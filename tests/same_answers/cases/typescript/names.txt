@@ -1,0 +1,42 @@
+Purr has every method as a function named after its class, and each must be the one that was called.
+
+### SameNameOnce
+class ItA {
+    n: i32 = 1;
+    b_go(): i32 { return this.n; }
+}
+class ItA_b {
+    n: i32 = 2;
+    go(): i32 { return this.n; }
+}
+export class It extends Simulated {
+    out: string[] = []; one: ItA = new ItA(); two: ItA_b = new ItA_b();
+    @on(Events.Spawned) run() { this.out.push(`${this.one.b_go()} ${this.two.go()}`); }
+}
+
+### SameNameEntity
+export class It_x extends Simulated {
+    y(): i32 { return 2; }
+}
+export class It extends Simulated {
+    out: string[] = []; it: It | null = null;
+    x_y(): i32 { return 1; }
+    static make(): i32 { return 5; }
+    make(): i32 { return 6; }
+    @on(Events.Spawned) run() { this.out.push(`${this.x_y()} ${It.make()} ${this.make()}`); }
+}
+
+### SameNameUnder
+class ItBase {
+    n: i32 = 1;
+    tick(): i32 { return 10; }
+    tick_any(): i32 { return 20; }
+    tick_base(): i32 { return 30; }
+}
+class ItMore extends ItBase {
+    override tick(): i32 { return super.tick() + 1; }
+}
+export class It extends Simulated {
+    out: string[] = []; kept: ItBase = new ItMore();
+    @on(Events.Spawned) run() { this.out.push(`${this.kept.tick()} ${this.kept.tick_any()} ${this.kept.tick_base()}`); }
+}

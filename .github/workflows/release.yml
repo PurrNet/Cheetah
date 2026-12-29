@@ -452,7 +452,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The archives on the oldest systems there are to try them on, with no
+  # The archives on the oldest systems there are to try them on, and a new Linux, with no
   # compiler: each builds games and runs them, and Linux runs what the other
   # systems' packages built for it. Nothing GitHub has is macOS 14 or 12, which
   # purr and its games are for: those are only read from the files, above.
@@ -471,6 +471,11 @@ jobs:
           - system: Ubuntu 20.04
             os: ubuntu-24.04
             image: ubuntu:20.04
+            platform: linux-x64
+          # The newest there is: it had OpenSSL 4 and no 3 long before a runner does
+          - system: the newest Fedora
+            os: ubuntu-24.04
+            image: fedora:latest
             platform: linux-x64
           - system: macOS 15
             os: macos-15

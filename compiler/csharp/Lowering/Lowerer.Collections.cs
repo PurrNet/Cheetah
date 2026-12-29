@@ -303,7 +303,7 @@ namespace PurrNet.Cheetah.CSharp
             if (ChainOf(other, model) is LinqChain first && ChainLooped(first) && (first.Steps.Count > 0 || RangeOf(first.Source) != null))
             {
                 string list = ChainName(verb == "Add" ? "added" : "removed", call), each = ChainName("item", call);
-                var lines = ChainLines(first, list, null, other, list: first.End == null);
+                var lines = ChainLinesFirst(first, list, other, list: first.End == null);
                 if (lines == null)
                     return;
                 foreach (var line in lines)
@@ -333,7 +333,7 @@ namespace PurrNet.Cheetah.CSharp
                 // What is worked out is kept first, once
                 var lines = new List<string>();
                 source = ChainName(verb == "Add" ? "added" : "removed", call);
-                string value = Once(other, lines, () => Expression(other));
+                string value = WithAhead(other, lines, () => Expression(other));
                 foreach (var line in lines)
                     Line(depth, line);
                 var element = type is IArrayTypeSymbol array ? array.ElementType : (type as INamedTypeSymbol)?.TypeArguments.FirstOrDefault();

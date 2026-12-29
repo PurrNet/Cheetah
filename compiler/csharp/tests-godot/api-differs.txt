@@ -170,6 +170,11 @@ PurrAnimator: Godot's Boolean IsInTransition(Int32 = 0)
 PurrAnimator: Unity's Void CrossFade(Int32, *
 PurrAnimator: Godot's Void CrossFade(Int32, *
 
+## Unity bakes a NavMesh for each agent type, by name. A Godot region has none: a larger agent's is a region of its own, on
+## a navigation layer that a path's mask names
+Navigation: Unity's AgentType For(String)
+Navigation.AgentType: only Unity's
+
 ## What each engine's component is set up by in its Inspector
 PurrAnimator: Unity's Avatar Avatar
 PurrAnimator: Unity's RuntimeAnimatorController RuntimeAnimatorController

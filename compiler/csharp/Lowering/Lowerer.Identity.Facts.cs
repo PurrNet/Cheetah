@@ -46,6 +46,9 @@ namespace PurrNet.Cheetah.CSharp
             public InvocationExpressionSyntax Call;         // The GetComponent or TryGetComponent call
             public string Has;                              // The bool a declared local's test reads
             public bool Read, Written;
+            // The code has it under its name: one it changes, or a copy, as a struct's local is in C#. A class's is asked of
+            // the World where the code reads it, as it is there (LookedUp)
+            public bool Named => Written || Read && Type.TypeKind == TypeKind.Struct;
             public IfStatementSyntax EditIf, EditRest;      // Where a written one is edited: an `if`'s block, or the rest of the method
             public SyntaxNode Refused;                      // A write no Edit can take
         }
@@ -55,7 +58,7 @@ namespace PurrNet.Cheetah.CSharp
             public INamedTypeSymbol Type;
             public VariableDeclaratorSyntax Declarator;
             public InvocationExpressionSyntax Call;
-            public bool Top, Leading, Tested;
+            public bool Top, Leading, Tested, Written;
         }
 
         sealed class Filter
@@ -171,6 +174,8 @@ namespace PurrNet.Cheetah.CSharp
             public readonly Dictionary<ISymbol, FoundLoop> Found = new Dictionary<ISymbol, FoundLoop>(SymbolEqualityComparer.Default);
             public readonly List<FoundQuery> Queries = new List<FoundQuery>();
             public readonly HashSet<ISymbol> Edited = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            // ...by it or by what it calls (Identity.Facts.Handed)
+            public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
@@ -254,6 +259,8 @@ namespace PurrNet.Cheetah.CSharp
 
             public SyntaxTree SyntaxTree => inner.SyntaxTree;
             public Compilation Compilation => inner.Compilation;
+
+            public Conversion GetConversion(ExpressionSyntax e) => inner.GetConversion(e);
 
             readonly HashSet<SyntaxNode> bound = new HashSet<SyntaxNode>();
 
@@ -798,6 +805,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a slot of a closed hierarchy of the game's data, by its declaration (Lowerer.Values.Hierarchy.cs)
             if (syntax == null && accessor == null)
                 accessor = FamilySlotDeclaration(method);
+            // ...and a constructor that makes a value, which asks the match about what it is handed (Lowerer.Small.cs)
+            if (syntax == null && accessor == null)
+                accessor = MakerDeclaration(method);
             if (syntax == null && accessor == null || IsGenerated(method))
                 return null;
             var f = new Facts { Method = method, Syntax = syntax, Accessor = accessor, Model = ModelOf((SyntaxNode)syntax ?? accessor), Entry = syntax != null && Entries.Any(k => Has(method, k)) };
@@ -1077,6 +1087,10 @@ namespace PurrNet.Cheetah.CSharp
                     // `new PhysicsMaterial2D()`, which the match counts (Unity.Physics2D.Materials)
                     case BaseObjectCreationExpressionSyntax made:
                         Material2DFacts(f, made);
+                        MakerSite(f, made); // (Lowerer.Small.cs)
+                        break;
+                    case ConstructorInitializerSyntax chained:
+                        MakerSite(f, chained);
                         break;
                     // The identity itself, handed on: the component is held. Compared, or kept in a place (`Instance =
                     // this`), it is the entity, and nothing of the component is read
@@ -1593,10 +1607,17 @@ namespace PurrNet.Cheetah.CSharp
                             {
                                 // A struct taken out of the entity is a copy in C#: changing it changes nothing there. What
                                 // TryGetComponent names is the entity's own, as where the test isn't at the top (Lookups)
-                                if (bound.Type.TypeKind == TypeKind.Struct && !(f.Candidates.TryGetValue(symbol, out var taken) && taken.Declarator == null))
+                                bool tried = f.Candidates.TryGetValue(symbol, out var taken) && taken.Declarator == null;
+                                if (bound.Type.TypeKind == TypeKind.Struct && !tried)
+                                {
                                     f.CopyWrites.Add(target);
+                                }
                                 else
+                                {
                                     bound.Use = Access.Write;
+                                    if (tried)
+                                        taken.Written = true;
+                                }
                             }
                             else if (f.Lookups.TryGetValue(symbol, out var lookup))
                             {
@@ -1895,6 +1916,8 @@ namespace PurrNet.Cheetah.CSharp
                                 changed |= EntityPassed(f, argument);
                         }
                     }
+                    changed |= ReachHanded(f); // (Identity.Facts.Handed)
+                    changed |= ReachCopies(f); // (Identity.Copies)
                 }
             }
         }

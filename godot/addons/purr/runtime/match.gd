@@ -13,13 +13,13 @@ static var time_scale: float:
 	get:
 		return float(_clock().get("time_scale", 1.0))
 	set(_value):
-		push_error("Match.time_scale is set in simulated code only (@simulate, @on or @command): move this line into a @command function, and call that here.")
+		push_error("Match.time_scale is set in simulated code only (#@simulate, #@on or #@command): move this line into a #@command function, and call that here.")
 
 
 ## Ends the match for everyone: this tick is its last, and what is left of the tick still runs. Only simulated code can
-## call it. Name what the match came to with `Simulated.match_result(...)`.
+## call it. Say what the match came to in static variables with `#@match_result` above them.
 static func finish() -> void:
-	push_error("Purr: Match.finish() ends the match for everyone, so only simulated code can call it: a function bound with Simulated.on(...), or a command. To leave this machine's match, use Session.leave().")
+	push_error("Purr: Match.finish() ends the match for everyone, so only simulated code can call it: a function with #@simulate, #@on(...) or #@command above it, or one those call. To leave this machine's match, use Session.leave().")
 
 
 # What the match said of its clock last (Purr's Time.Scale), kept by the runner: a static var here, read by this script's

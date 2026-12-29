@@ -1,6 +1,6 @@
 # `@purrnet/phaser`
 
-Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [Phaser](https://phaser.io) 4: a game object for each simulated entity, moved to where the match has it every frame.
+Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [Phaser](https://phaser.io) 3 (3.60 and newer) or 4: a game object for each simulated entity, moved to where the match has it every frame.
 
 **Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
 

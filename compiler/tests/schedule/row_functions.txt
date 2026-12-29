@@ -33,7 +33,7 @@ Plain loops over a query's rows, in functions handed the query: at once on the t
          Above, line 72: at once from 261 steps in a tick that's on the threads, 5209 in one that isn't (a step costs about 384)
          Prod, line 82: at once from 2223 steps in a tick that's on the threads, 44445 in one that isn't (a step costs about 45)
          Hatch, line 90: at once from 2223 steps in a tick that's on the threads, 44445 in one that isn't (a step costs about 45)
-         Find, line 100: at once from 100 microseconds in (about 66667 steps), sooner once it has run long two ticks in a row: the steps before run in order, as its 'break' may end it (a step costs about 60)
+         Find, line 100: at once from 100 microseconds in (about 65574 steps), sooner once it has run long two ticks in a row: the steps before run in order, as its 'break' may end it (a step costs about 61)
          Both, line 115: at once from 20000 steps in a tick that's on the threads, 400000 in one that isn't (a step costs about 5); in order where 'Look' passes it the query, a system that runs for each entity
          Each, line 123: in order: is in a function that no system that runs once a tick passes its query to ('Look' does, a system that runs for each entity) (line 123)
          Heard, line 131: in order: is in a function that no system that runs once a tick passes its query to ('Poked' does, a handler) (line 131)

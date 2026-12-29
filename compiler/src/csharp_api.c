@@ -585,6 +585,10 @@ static const struct {
     {"Session", "Lets others join this machine's match with the code in `Session.room`, or directly on `port`. The "
                 "web has no port. With no match running, starts one that others can join, in the scenes loaded or loading.",
      "public static void Open(int port) => PlainCSharp.Ask(PlainCSharp.Open, \"Session.Open\", null, port);"},
+    {"Session", "Lets others join this machine's match with a room code of your own, like `Session.Open(code: \"K7QF2M\")`. A code "
+                "has 6 letters and digits, without I, O, 0 and 1. If another room has it, the room doesn't open and the player "
+                "is told to use another code. Codes people choose are easier to guess than random ones.",
+     "public static void Open(string code) => PlainCSharp.Ask(PlainCSharp.Open, \"Session.Open\", code, PlainCSharp.NoPort);"},
     {"Session", "Stops new players from joining this machine's match. Players already in it stay.",
      "public static void Close() => PlainCSharp.Ask(PlainCSharp.Close, \"Session.Close\");"},
     {"Session", "Removes a player from this machine's match. They get `Disconnected` with the reason `Kicked` and "
@@ -605,8 +609,9 @@ static const struct {
                 "joining fails, the menu stays.",
      "public static global::System.Threading.Tasks.Task<SessionResult> JoinAsync(string code, string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Join, \"Session.JoinAsync\", code, 0, scene);"},
     {"Session", "Lets others join this machine's match, like `Open`, and returns once they can, with the code in `result.room`. "
-                "From a menu, pass the level as `scene`: a match starts in it, and it loads in the menu's place.",
-     "public static global::System.Threading.Tasks.Task<SessionResult> OpenAsync(string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Open, \"Session.OpenAsync\", null, PlainCSharp.NoPort, scene);"},
+                "From a menu, pass the level as `scene`: a match starts in it, and it loads in the menu's place. `code` is a room "
+                "code of your own, as `Open(code)` takes it. If another room has it, `result.message` says so.",
+     "public static global::System.Threading.Tasks.Task<SessionResult> OpenAsync(string scene = null, string code = null) => PlainCSharp.AskAsync(PlainCSharp.Open, \"Session.OpenAsync\", code, PlainCSharp.NoPort, scene);"},
     {"Session", "Lets others join this machine's match, like `Open(port)`, and returns once they can. A match on a port can have "
                 "no code: `result.room` is \"\" then, and `result.message` says why.",
      "public static global::System.Threading.Tasks.Task<SessionResult> OpenAsync(int port, string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Open, \"Session.OpenAsync\", null, port, scene);"},

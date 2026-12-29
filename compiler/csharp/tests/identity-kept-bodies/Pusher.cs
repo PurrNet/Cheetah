@@ -33,8 +33,8 @@ public class Pusher : SimulatedIdentity
             return;
         }
         // (read before the push, which it doesn't see: the push is the next step's)
-        weight = target.mass; // expect: PCS0902
-        crate = target.linearVelocity; // expect: PCS0902
+        weight = target.mass;
+        crate = target.linearVelocity;
         if (!pushed)
         {
             target.AddForce(Vector3.right * 2, ForceMode.Impulse);

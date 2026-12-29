@@ -63,10 +63,10 @@ namespace PurrNet.Cheetah.CSharp
             // and put back (Lowerer.Data.Changed.cs)
             if (DataStatement(s, depth))
                 return;
-            if (code != null && IdentityStatement(s, depth))
+            // `Add(ref row[i], 5);` (Lowerer.Arrays.Lent.cs)
+            if (LentStatement(s, depth))
                 return;
-            // A statement that only changes another entity's component is an Edit of it (Identity.References)
-            if (code != null && !(s is BlockSyntax) && Fold(new[] { s }, 0, depth, null) > 0)
+            if (code != null && IdentityStatement(s, depth))
                 return;
             // A value that may be missing, kept as it is: Purr makes its `T?` with statements (Lowerer.Maybe.cs)
             if (MaybeStatement(s, depth))
@@ -78,8 +78,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case BlockSyntax block:
                     Line(depth, "{");
-                    Statements(block.Statements, depth + 1,
-                        block.Parent is ForEachStatementSyntax || block.Parent is ForStatementSyntax || block.Parent is WhileStatementSyntax || block.Parent is DoStatementSyntax ? "continue" : null);
+                    Statements(block.Statements, depth + 1);
                     Line(depth, "}");
                     break;
                 case ExpressionStatementSyntax e:
@@ -90,7 +89,7 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case LocalDeclarationStatementSyntax d:
                     var first = new List<string>();
-                    var declared = Once(d.Declaration, first, () => Declaration(d.Declaration, allowMut: true));
+                    var declared = WithAhead(d.Declaration, first, () => Declaration(d.Declaration, allowMut: true));
                     foreach (var read in first)
                         Line(depth, read);
                     if (declared != null)
@@ -101,7 +100,7 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case IfStatementSyntax i:
                     var tested = new List<string>();
-                    string condition = Once(i.Condition, tested, () => Condition(i.Condition));
+                    string condition = WithAhead(i.Condition, tested, () => Condition(i.Condition));
                     foreach (var read in tested)
                         Line(depth, read);
                     // A test of a component the code holds (the one an Edit's block names) is known
@@ -110,12 +109,7 @@ namespace PurrNet.Cheetah.CSharp
                         Statement(i.Statement, depth);
                         break;
                     }
-                    // (Where its lines are held, what it tests and what it holds may be one look: Identity.Tested)
-                    var held = capture ?? kept;
-                    int head = held?.Count ?? -1;
                     Embedded("if (" + condition + ")", i.Statement, depth);
-                    if (held != null)
-                        TestedHead(i, held, head);
                     for (var e = i.Else; e != null;)
                     {
                         if (e.Statement is IfStatementSyntax elseIf)
@@ -140,8 +134,10 @@ namespace PurrNet.Cheetah.CSharp
                 case ForStatementSyntax f when ChildrenCounted(f, depth):
                     break;
                 case ForStatementSyntax f:
-                    // Its local is read-only in the body, as Purr's is, but where the body changes it (`list.RemoveAt(i); i--;`)
-                    bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped && AssignedIn(f.Statement, stepped, model);
+                    // Its local is read-only in the body, as Purr's is, but where the body changes it (`list.RemoveAt(i); i--;`),
+                    // or the condition (`i-- > 0`)
+                    bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped
+                        && (AssignedIn(f.Statement, stepped, model) || f.Condition != null && AssignedIn(f.Condition, stepped, model));
                     string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", f.Initializers.Select(Expression));
                     Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", f.Incrementors.Select(Expression)) + ")", f.Statement, depth);
                     break;
@@ -239,7 +235,7 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case ReturnStatementSyntax r:
                     var given = new List<string>();
-                    string returned = r.Expression == null ? "return;" : Once(r.Expression, given, () => Return(r.Expression));
+                    string returned = r.Expression == null ? "return;" : WithAhead(r.Expression, given, () => Return(r.Expression));
                     foreach (var read in given)
                         Line(depth, read);
                     Line(depth, returned);
@@ -284,7 +280,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A statement as one line, or null when it needs more than one (or isn't one). `before` is given the lines
-        // that go before it: what it reads more than once through the World, read once (Identity.Once).
+        // that go before it (Lowerer.Ahead.cs).
         string Simple(StatementSyntax s, List<string> before)
         {
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
@@ -317,16 +313,16 @@ namespace PurrNet.Cheetah.CSharp
                 case ReturnStatementSyntax r when IsLoopReturn(r):
                     return null;
                 case ExpressionStatementSyntax e when !IsBlockCall(e.Expression) && !IsIdentityStatement(e.Expression) && !IsReferenceWrite(e.Expression) && !IsActiveStatement(e.Expression):
-                    return Once(e.Expression, before, () => ExpressionLine(e.Expression));
+                    return WithAhead(e.Expression, before, () => ExpressionLine(e.Expression));
                 // What an identity's code writes its own way (a component looked up, a name for one it is handed)
                 case LocalDeclarationStatementSyntax d when code != null && d.Declaration.Variables.Count == 1 && model.GetDeclaredSymbol(d.Declaration.Variables[0]) is ILocalSymbol named
                     && (code.Aliases.ContainsKey(named) || code.TransformAliases.Contains(named) || code.Lookups.ContainsKey(named)):
                     return null;
                 case LocalDeclarationStatementSyntax d:
-                    var declared = Once(d.Declaration, before, () => Declaration(d.Declaration, allowMut: true));
+                    var declared = WithAhead(d.Declaration, before, () => Declaration(d.Declaration, allowMut: true));
                     return declared == null ? null : declared + ";";
                 case ReturnStatementSyntax r:
-                    return r.Expression == null ? "return;" : Once(r.Expression, before, () => Return(r.Expression));
+                    return r.Expression == null ? "return;" : WithAhead(r.Expression, before, () => Return(r.Expression));
                 case BreakStatementSyntax _:
                     return "break;";
                 case ContinueStatementSyntax _:
@@ -423,7 +419,7 @@ namespace PurrNet.Cheetah.CSharp
                             break;
                     }
                 }
-                Statements(section.Statements, depth + 2, null);
+                Statements(section.Statements, depth + 2);
             }
             Line(depth, "}");
         }
@@ -461,7 +457,7 @@ namespace PurrNet.Cheetah.CSharp
             if (TupleStatement(e, depth))
                 return;
             var before = new List<string>();
-            var line = Once(e, before, () => ExpressionLine(e));
+            var line = WithAhead(e, before, () => ExpressionLine(e));
             foreach (var read in before)
                 Line(depth, read);
             if (line != null)
@@ -534,15 +530,17 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
 
             // `var items = bag.items;` in C# is bag's own list: Purr names bag.items wherever items is read.
-            if (allowMut && v.Initializer != null && IsShared(type) && IsPlace(v.Initializer.Value))
+            if (allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
             {
                 if (Reassigned(local))
                 {
                     Report(v.Identifier, "PCS0400", $"`{v.Identifier.ValueText}` can't refer to {Describe(v.Initializer.Value)} and also be reassigned later. Use {Describe(v.Initializer.Value)} directly, or copy it: `{CopyOf(type, v.Initializer.Value.ToString())}`.");
                     return null;
                 }
-                borrows[local] = Expression(v.Initializer.Value);
-                return null;
+                if (BorrowOf(v, local, out bool copied) is string place) // (Lowerer.Collections.Shared.cs)
+                    borrows[local] = place;
+                if (!copied)
+                    return null;
             }
             // An array a NonAlloc query fills: the list the query's call fills (Unity.Physics.Buffers)
             if (BufferLocal(v) is string held)
@@ -552,7 +550,7 @@ namespace PurrNet.Cheetah.CSharp
             if (ArrayLocal(d, v, local, allowMut) is string array)
                 return array;
             if (allowMut && v.Initializer != null && d.Parent is LocalDeclarationStatementSyntax && NeverNamed(v, local))
-                return "_ = " + Expression(v.Initializer.Value);
+                return Strip(v.Initializer.Value) is DefaultExpressionSyntax ? null : "_ = " + Expression(v.Initializer.Value);
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
             if (ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
@@ -562,14 +560,25 @@ namespace PurrNet.Cheetah.CSharp
 
             bool mut = allowMut && mutableLocals.Contains(local);
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
-            bool newCollection = v.Initializer != null && (v.Initializer.Value is BaseObjectCreationExpressionSyntax || EveryValue((Strip(v.Initializer.Value) as CastExpressionSyntax)?.Expression, model) != null) && IsShared(type);
+            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
-            string typeName = d.Type.IsVar && !newCollection && !IsSimulatedInterface(type) ? "var" : TypeOf(local, type, d.Type);
+            string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) ? "var" : TypeOf(local, type, d.Type);
             string text = (mut ? "mut " : "") + typeName + " " + v.Identifier.ValueText;
             if (v.Initializer != null)
                 text += " = " + Expression(v.Initializer.Value);
             return text;
         }
+
+        // `e` writes a new collection, or picks one (`c ? new List<int> { 1 } : new List<int>()`): Purr's `[1]`, which
+        // says no type of its own.
+        bool MakesCollection(ExpressionSyntax e) => Strip(e) switch
+        {
+            BaseObjectCreationExpressionSyntax _ => true,
+            ConditionalExpressionSyntax either => MakesCollection(either.WhenTrue) || MakesCollection(either.WhenFalse),
+            SwitchExpressionSyntax picks => picks.Arms.Any(arm => MakesCollection(arm.Expression)),
+            CastExpressionSyntax cast => EveryValue(cast.Expression, model) != null,
+            _ => false,
+        };
 
         // Code that runs as the match: systems, match handlers, commands, and the functions and constants they reach.
         bool IsMatchCode() => !localCode && (context == "system" || context == "event" || context == "command");
@@ -588,16 +597,9 @@ namespace PurrNet.Cheetah.CSharp
             if (shared.Count == 0)
                 return;
             var scope = v.Ancestors().OfType<MemberDeclarationSyntax>().First();
-            foreach (var call in scope.Under<InvocationExpressionSyntax>())
-            {
-                if (call.Expression is MemberAccessExpressionSyntax access && access.Expression is MemberAccessExpressionSyntax field
-                    && field.Expression is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, local)
-                    && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m))
-                {
-                    var listField = (IFieldSymbol)model.GetSymbolInfo(field).Symbol;
-                    Report(call, "PCS0401", $"`{v.Identifier.ValueText}` is a copy, so this doesn't change {Describe(v.Initializer.Value)}. Change `{v.Initializer.Value}.{field.Name}` directly.");
-                }
-            }
+            foreach (var (node, place, set) in ChangedPlaces(scope))
+                if (!IsHanded(place) && ReachOf(place, set, local) >= 0 && Chain(place).OfType<MemberAccessExpressionSyntax>().LastOrDefault() is MemberAccessExpressionSyntax field && !PutBackNext(node, v, local))
+                    Report(node, "PCS0401", $"`{v.Identifier.ValueText}` is a copy, so this doesn't change {Describe(v.Initializer.Value)}. Change `{v.Initializer.Value}.{field.Name}` directly.");
             // ...and its list handed to a method that changes it (Lowerer.Collections.Methods.cs)
             CopyHanded(v, local, scope);
         }
@@ -749,7 +751,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             Line(depth, "{");
             if (lambda.Body is BlockSyntax block)
-                Statements(block.Statements, depth + 1, null);
+                Statements(block.Statements, depth + 1);
             else
                 ExpressionStatement((ExpressionSyntax)lambda.Body, depth + 1);
             Line(depth, "}");

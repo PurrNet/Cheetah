@@ -12,18 +12,7 @@ static var _lost := 0
 # queries over Probe + ProbeHealth.
 
 
-static func _ready() -> void:
-	Simulated.on(func(p: Probe): return p.poked, hit)
-	Simulated.local(func(p: Probe): return p.poked, show)
-	Simulated.verified(func(p: Probe): return p.poked, confirm)
-	Simulated.local(func(h: ProbeHealth): return h.health_lost, show_loss)
-	Simulated.local(Simulated.player_joined, _join)
-	Simulated.changed_local("hp", _health)
-	Simulated.on(Simulated.tick, step_one).before(Stages.TICK)
-	Simulated.on(Simulated.tick, step_two).after(step_one)
-	Simulated.on(Simulated.tick, step_post).after(Stages.PHYSICS)
-
-
+#@simulate @before(Stages.TICK)
 static func step_one(p: Probe, h: ProbeHealth) -> void:
 	p.order_trace = 1
 	h.ticks_seen += 1
@@ -31,11 +20,13 @@ static func step_one(p: Probe, h: ProbeHealth) -> void:
 		h.hp -= 5
 
 
+#@simulate @after(step_one)
 static func step_two(p: Probe) -> void:
 	if p.order_trace > 0:
 		p.order_trace = p.order_trace * 10 + 2
 
 
+#@simulate @after(Stages.PHYSICS)
 static func step_post(p: Probe) -> void:
 	if p.order_trace > 0:
 		p.order_trace = p.order_trace * 10 + 3
@@ -46,31 +37,37 @@ static func _process(_delta: float, p: Probe, h: ProbeHealth) -> void:
 		_static_hp = h.hp
 
 
+#@on(Simulated.player_joined) @local
 static func _join(_player: int, p: Probe, h: ProbeHealth) -> void:
 	if p.alive and h.alive:
 		_static_joins += 1
 
 
+#@on_changed(hp) @local
 static func _health(value: int, h: ProbeHealth) -> void:
 	if h.alive:
 		_observed_hp = value
 
 
+#@on(Probe.poked)
 static func hit(by: int, p: Probe, h: ProbeHealth) -> void:
 	if h.hp > 0:
 		p.system_poked += by
 
 
+#@on(Probe.poked) @local
 static func show(by: int, p: Probe, h: ProbeHealth) -> void:
 	if p.alive and h.alive:
 		_predicted += by
 
 
+#@on(Probe.poked) @local @verified
 static func confirm(by: int, p: Probe) -> void:
 	if p.alive:
 		_confirmed += by
 
 
+#@on(ProbeHealth.health_lost) @local
 static func show_loss(amount: int, p: Probe, h: ProbeHealth) -> void:
 	if p.alive and h.alive and h.get_parent() == p:
 		_lost += amount

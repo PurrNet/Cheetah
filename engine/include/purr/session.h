@@ -160,6 +160,10 @@ typedef struct purr_game {
     // world or to an entity `world` still has, with the rows their handlers read, into `events`: what a player whose
     // first world is `world` hears of the start, after hear_arrived's. Set with start_events.
     void (*hear_start)(const void *world, const purr_event_log *start, purr_event_log *events);
+    // Records Changed for each field local handlers watch that isn't the same in `world` as in `had`, of what both
+    // have, in world order: what a player hears of a world a debugger's edit made, when it comes in place of the one
+    // it has (purr_session_edit). NULL: no local handler watches a field.
+    void (*hear_changed)(const void *world, const void *had, purr_event_log *events);
     // Optional client projections. Equal permitted values encode identical
     // bytes, independently of heap offsets and archetype row placement. Bytes
     // belong to the caller (free). Loading installs an independently owned,
@@ -1610,6 +1614,13 @@ uint32_t purr_session_remote_players(const purr_session *s);
 // recorder ticks subtract the ticks cut from this session on both hosts and
 // guests. False, changing nothing, on a client or in a sharded match.
 bool purr_session_rewind(purr_session *s, const void *world);
+
+// The same, with `edit` run on the match's own world once it's `world`'s, before anyone is sent it: a debugger's
+// change of a field, and what the match's handlers do of it. What `edit` puts in `events` goes to this machine's
+// local handlers as its next tick's does; another machine's hear the fields that aren't as they had them
+// (purr_game.hear_changed).
+typedef void (*purr_session_edit_fn)(void *user, void *world, purr_event_log *events);
+bool purr_session_edit(purr_session *s, const void *world, purr_session_edit_fn edit, void *user);
 
 // Makes `to`, a zeroed world of the new build, from `from`, a world of the old.
 typedef bool (*purr_migrate_fn)(void *user, const void *from, void *to);

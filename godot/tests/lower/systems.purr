@@ -19,8 +19,8 @@ command(string label, List<int> scores, List<float> weights) Crate_tag(PlayerID 
     {
         crate.score_sum += s;
     }
-    Send(Godot.Views.V0 { self = this, line = 19 });
-    Send(Godot.Views.V1 { self = this, line = 20 });
+    Send(Godot.Views.V0 { self = this, line = 16 });
+    Send(Godot.Views.V1 { self = this, line = 17 });
 }
 
 component Health
@@ -83,7 +83,7 @@ event(Box3D.Touched t) CrateSystems__hit(with Crate, mut Health h, mut Box3D.Bod
 {
     h.hp -= 5;
     rb.impulse += float3(0, 1, 0);
-    Send(Godot.Views.V2 { self = this, line = 53, a0 = h.hp, a1 = rb.velocity });
+    Send(Godot.Views.V2 { self = this, line = 47, a0 = h.hp, a1 = rb.velocity });
 }
 
 [Each]

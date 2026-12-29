@@ -4,10 +4,7 @@ extends SimulatedIdentity
 var count := 0
 
 
-func _ready() -> void:
-	Simulated.command(add).with_sender()
-
-
+#@command @sender
 func add(_sender: int, amount: int) -> void:
 	count += amount
 

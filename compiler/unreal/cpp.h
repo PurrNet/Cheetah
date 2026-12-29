@@ -6,10 +6,20 @@
 
 typedef enum tok_kind { T_EOF, T_NAME, T_NUMBER, T_STRING, T_CHAR, T_PUNCT } tok_kind;
 
+// An #if whose answer isn't the same for the whole match, or isn't known (lex.c)
+typedef enum cond_why { COND_UNKNOWN, COND_BUILD, COND_MACHINE } cond_why;
+
+typedef struct if_line {
+    str said; // "if PLATFORM_WINDOWS"
+    loc at;
+    cond_why why;
+} if_line;
+
 typedef struct tok {
     tok_kind kind;
     str s; // A string's is what is between its quotes
     loc at;
+    const if_line *under; // The #if it's written under, where both its sides are kept. NULL for none
     bool stood; // Written there for a name of the project's own (cpp_name)
 } tok;
 
@@ -44,6 +54,7 @@ typedef struct type {
     const struct type *item; // A list's, a set's, a map's values'
     const struct type *key;  // A map's
     str name;                // As written, for K_BAD's message. K_STRING's is a text's, or FName
+    bool plain;              // A pointer to an Actor of a class that isn't simulated: AActor*, ATargetPoint* (plain.inc)
 } type;
 
 extern const type cpp_name_key; // An FName as a map's key or a set's item, in small letters (texts.inc)
@@ -70,6 +81,7 @@ typedef struct expr {
     struct method *code; // A lambda's parameters, what it says it returns and its body. NULL for TLess<>() and TGreater<>(), its name
     bool braces;         // A made value's: T{a}, {a} and not T(a)
     bool placed;         // ...whose type is its place's, with none written: TArray<float> At = {1, 2}
+    bool points;         // A member's: of what a pointer points at, Other->Hp
     bool copies;         // ...and that it keeps a copy of something around it: [=], [Count]
 } expr;
 
@@ -230,7 +242,7 @@ typedef struct field {
     const tok *replicated; // Its UPROPERTY's Replicated or ReplicatedUsing, NULL for neither
     const char *purr; // Its name in the Purr, of one of decl.purr's, NULL for its own
     bool timed;       // An FTimerHandle the match's code names: one it doesn't is this machine's own
-    bool asked;       // A collision component's the match's code names: one it doesn't is this machine's own (colliders.inc)
+    bool asked;       // A component's of Unreal's, or a plain Actor's (type.plain), the match's code names: one it doesn't is this machine's own (scenes.inc, plain.inc)
     bool any_timer;   // An FTimerHandle that may name a timer that isn't its own entity's (timers.inc)
 } field;
 
@@ -267,7 +279,8 @@ typedef struct decl {
     bool wheel;      // UPurrWheelComponent, which simulated code points at: an entity of its own, a part of its Actor's body
     bool constraint; // UPhysicsConstraintComponent, one too (constraints.inc)
     bool collider;   // A collision component of Unreal's, or one that derives from one, and one too (colliders.inc)
-    bool apart;      // Any of the three
+    bool scene;      // A component of Unreal's that only has a place, or one that derives from one, and one too (scenes.inc)
+    bool apart;      // Any of the four
     unsigned hides; // What Visibility sets of it (visibility.inc)
     unsigned shown; // ...and of an Actor of it, whole
     bool hidden;    // ...or of a class it shares its fields with

@@ -1,5 +1,6 @@
-## A navigation mesh over walkable triangles.
-## Finds paths, nearest points and surface raycasts with the same result on every machine.
+## Finds paths, nearest points and what stops a straight walk with the same result on every machine: over the
+## [NavigationRegion3D]s baked in the match's scenes ([method find_path]), or a navigation mesh simulated code makes
+## ([constant NavMesh]).
 class_name Navigation
 extends RefCounted
 
@@ -26,10 +27,28 @@ const NearestPoint = _NearestPoint
 class _NearestPoint extends RefCounted:
 	## True when a walkable triangle was found.
 	var found: bool = false
-	## Triangle index on the NavMesh, or -1 if none.
+	## Triangle index on the NavMesh, or -1 if none. [method Navigation.nearest] finds a point over every region, and has none.
 	var triangle: int = -1
 	## Closest point on the walkable surface.
 	var point: Vector3 = Vector3.ZERO
+
+## The path from [param from] to [param to] over the [NavigationRegion3D]s baked in the match's scenes, written into
+## [param corners]: both ends are in it, each at the nearest walkable point. [constant PathStatus.PARTIAL] leads as near as
+## can be walked. [param mask]: the navigation layers it may walk ([code]1 << 1[/code] is layer 2), -1 for all.
+static func find_path(_from: Vector3, _to: Vector3, _corners: Array[Vector3], _mask: int = -1) -> PathStatus:
+	_Only.say("Navigation.find_path")
+	return PathStatus.INVALID
+
+## Whether something stops a straight walk along the ground from [param from] to [param to], and where: the edge of what's
+## walkable, or [param to] where nothing does.
+static func raycast(_from: Vector3, _to: Vector3, _mask: int = -1) -> _Hit:
+	_Only.say("Navigation.raycast")
+	return _Hit.new()
+
+## The walkable point nearest [param point]. [member NearestPoint.found] is false where the match has no baked ground to walk.
+static func nearest(_point: Vector3, _mask: int = -1) -> _NearestPoint:
+	_Only.say("Navigation.nearest")
+	return _NearestPoint.new()
 
 ## A navigation mesh of triangles. Up is +Y and triangles face up.
 const NavMesh = _NavMesh

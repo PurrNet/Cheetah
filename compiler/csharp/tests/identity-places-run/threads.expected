@@ -5,6 +5,8 @@ Leaver_Leave (per entity): across threads
 Leaver_Look (per entity): across threads
 Looker_Look (per entity): across threads
 Orbiter_Orbit (per entity): across threads
+Pairer_Look (per entity): across threads
+Pairer_Pair (per entity): on one thread: it edits Transform through its World, on entities with Paired, and Transform is one of the engine's
 Placer_Place (per entity): across threads
 Probe_Look (per entity): across threads
 Spinner_Spin (per entity): across threads

@@ -27,6 +27,7 @@ const LANGS = {
         literals: words('true false null PI TAU INF NAN'),
         types: words('bool int float void String StringName NodePath Array Dictionary Variant Callable Signal'),
         annotation: /@[A-Za-z_]\w*/y,
+        mark: /#@[a-z_]\w*/y,   // Cheetah's attributes, comments to Godot: `#@on(damaged) @local   # a comment`
         node: /\$(?:"[^"\n]*"|[A-Za-z_][\w/]*)|%[A-Za-z_]\w*/y,
     },
     ts: {
@@ -80,6 +81,7 @@ export function highlight(src, lang) {
         const c = src[i];
         const rest2 = src.slice(i, i + 2);
         let m;
+        if (L.mark && c === '#' && (m = at(L.mark, src, i))) { tok('attr', m); i += m.length; continue; }
         if (rest2 === L.line || (L.hash && c === '#')) {
             const end = src.indexOf('\n', i);
             m = end < 0 ? src.slice(i) : src.slice(i, end);

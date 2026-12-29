@@ -1,0 +1,114 @@
+### NamedInOrder
+public class It
+{
+    int calls;
+    int Next() => ++calls;
+    static int Three(int a, int b = 5, int c = 7) => a * 100 + b * 10 + c;
+    void Run()
+    {
+        int x = 1, y = 2;
+        Say($"{Three(c: 3, a: x, b: y)} {Three(1, c: 2)} {Three(b: y, a: x)} {Three(4)}");
+        Say($"{Three(a: Next(), b: Next(), c: Next())} {Three(b: Next(), a: Next())} {calls}");
+    }
+}
+
+### NamedOfLibrary
+public class It
+{
+    void Run()
+    {
+        string title = "Meadow";
+        Say($"{title.Substring(length: 3, startIndex: 1)} {title.Replace(newValue: "o", oldValue: "e")} {title.IndexOf('d')}");
+        var items = new List<int> { 1, 2, 3 };
+        items.Insert(item: 9, index: 1);
+        Say($"{items[1]} {items.Count} {System.Math.Max(val2: 3, val1: 4) - System.Math.Min(1, 2)}");
+        Say($"{System.Math.Pow(y: 3, x: 2)} {System.Math.Clamp(max: 5, min: 1, value: 9)}");
+        Say($"{System.Math.Clamp(max: System.Math.Max(val2: 3, val1: 6), min: 1, value: System.Math.Min(val2: 9, val1: items[index: 1]))}");
+    }
+}
+
+### NamedOutOfOrder: refused PCS0200
+public class It
+{
+    int calls;
+    int Next() => ++calls;
+    void Run() { var part = "abcdef".Substring(length: Next(), startIndex: Next()); Say($"{part}"); }
+}
+
+### NamedAsFields
+public struct ItVec
+{
+    public float x, y;
+    public int hits;
+    public ItVec Moved(float x, float y) { this.x += x; this.y += y; hits++; var made = new ItVec { x = this.x, y = this.y }; return made; }
+    public void Set(int hits) { this.hits = hits; }
+    public float Sum(float x) => this.x * 10 + x + y;
+}
+public static class ItRules
+{
+    public static int Mut(int mut, int with) { int entity = mut + with; return entity * 2; }
+}
+public class It
+{
+    public int hp = 3;
+    int Read(int hp) => this.hp * 10 + hp;
+    void Run()
+    {
+        var v = new ItVec { x = 1, y = 2 };
+        v.Set(4);
+        var w = v.Moved(1, 1);
+        Say($"{v.x} {v.y} {v.hits} {w.x} {v.Sum(0.5f)}");
+        Say($"{Read(5)} {ItRules.Mut(2, 3)}");
+        int hp = 8;
+        this.hp += hp;
+        Say($"{this.hp} {hp}");
+    }
+}
+
+### RefAndOut
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    static void Add(ref int to, int by) { to += by; }
+    static bool Half(int n, out int half) { half = n / 2; return n % 2 == 0; }
+    void Run()
+    {
+        int i = 0;
+        Add(ref row[i], 5);
+        i++;
+        Add(ref row[i], row[0]);
+        Say($"{row[0]} {row[1]} {(Half(8, out var h) ? h : -1)} {(Half(9, out h) ? 1 : h)}");
+    }
+}
+
+### ElementsByRef
+public struct ItPoint { public int x; }
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    public ItPoint[] points = new ItPoint[2];
+    int calls;
+    int Next() => ++calls;
+    static void Add(ref int to, int by) { to += by; }
+    static int Twice(ref int to) { to *= 2; return to; }
+    static bool Find(int n, out int at) { at = n * 2; return n > 0; }
+    static void Swap<T>(ref T a, ref T b) { var kept = a; a = b; b = kept; }
+    int Doubled(int i) { return Twice(ref row[i]) + 1; }
+    void Run()
+    {
+        Swap(ref row[0], ref row[2]);
+        Add(ref points[1].x, row[0]);
+        Add(ref row[Next()], 5);
+        int n = Twice(ref row[calls]);
+        if (Find(4, out row[0])) Add(ref row[0], row[2]);
+        Say($"{row[0]} {row[1]} {row[2]} {n} {points[1].x} {calls} {Doubled(2)} {row[2]}");
+    }
+}
+
+### ElementByRefUsedToo: refused PCS0158
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    int Add(ref int to) { row[0] = 9; to += row[0]; return to; }
+    void Run() { int n = Add(ref row[0]); Say($"{n}"); }
+}

@@ -90,9 +90,9 @@ system Tower_Count(mut Tower tower, Health health, World world)
 [Tick]
 system Tower_Ask(mut Tower tower, World world)
 {
-    tower.partnerHas = world.TryGet<Tower>(tower.partner, out var partner) && (Tower_HasTarget() at tower.partner with partner) ? 1 : 0;
-    tower.partnerLevel = world.TryGet<Tower>(tower.partner, out var partner2) ? (Tower_Level() at tower.partner with partner2) : -1;
-    tower.maybe = (world.TryGet<Tower>(tower.partner, out var partner3) ? (Tower_TargetWorth() at tower.partner with partner3) : -2);
+    tower.partnerHas = world.Has<Tower>(tower.partner) && (Tower_HasTarget() at tower.partner) ? 1 : 0;
+    tower.partnerLevel = world.Has<Tower>(tower.partner) ? (Tower_Level() at tower.partner) : -1;
+    tower.maybe = (world.Has<Tower>(tower.partner) ? (Tower_TargetWorth() at tower.partner) : -2);
     tower.partnerGuard = world.Has<Tower>(tower.partner) ? (Tower_Guard() at tower.partner) : -3;
     tower.bare = (Tower_Level() at tower.partner);
 }
@@ -152,7 +152,7 @@ bool Tower_CanShoot() given (Tower tower, Health health, World world)
 
 int Tower_TargetWorth() given (Tower tower, World world)
 {
-    return world.TryGet<Enemy>(tower.target, out var target) ? target.worth : -1;
+    return world.Has<Enemy>(tower.target) ? world.Get<Enemy>(tower.target).worth : -1;
 }
 
 Entity Tower_Me() given (Entity self)
@@ -167,7 +167,7 @@ int Tower_Weighed() given (Tower tower)
 
 int Tower_Guard() given (World world, Entity self)
 {
-    return world.TryGet<Health>(self, out var health) ? health.hp : -1;
+    return world.Has<Health>(self) ? world.Get<Health>(self).hp : -1;
 }
 
 int Tower_Double(int of)
@@ -175,7 +175,7 @@ int Tower_Double(int of)
     return of * 2;
 }
 
-int Tower_Weigh(Tower of)
+int Tower_Weigh(in Tower of)
 {
     return of.shots + 1;
 }

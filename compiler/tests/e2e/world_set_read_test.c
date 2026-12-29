@@ -162,7 +162,7 @@ PURR_TEST(world_set_reads_follow_other_rows_and_replaced_pages)
     purr_world_free(&replay);
 }
 
-PURR_TEST(world_set_read_parameters_keep_their_values_in_handlers)
+PURR_TEST(world_set_read_parameters_see_sets_of_their_entity_in_handlers)
 {
     purr_world_init(&world, 1.0f);
     purr_world_copy(&kept, &world);
@@ -170,7 +170,7 @@ PURR_TEST(world_set_read_parameters_keep_their_values_in_handlers)
     world.Results.action = 1;
     purr_world_tick(&world);
     // First sees 10 and gives the second 13; the second sees that 13, then
-    // gives the first 16 and itself 14. Its read parameter remains 13.
+    // gives the first 16 and itself 14, which its read parameter is from then on.
     if (world.Results.before != 23 || world.Results.after != 25 || world.Results.stale != 0)
         printf("before %d, after %d, stale %d\n", world.Results.before, world.Results.after, world.Results.stale);
     PURR_CHECK(world.Results.before == 23 && world.Results.after == 25 && world.Results.stale == 0);

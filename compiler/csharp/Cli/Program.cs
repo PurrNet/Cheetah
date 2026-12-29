@@ -37,6 +37,8 @@
 //                                                     the same of Unity's 2D physics (PhysicsStandIn.cs)
 //   purr-cs --physics2d-members                       the members the 2D physics coverage goes through, a line each
 //   purr-cs --physics2d-coverage <folder> [--purrc <purrc>] [--update]   Unity's 2D physics, member by member (Physics2DCoverage.cs)
+//   purr-cs --reference-coverage <folder> [--host godot] [--purrc <purrc>] [--update]
+//                                                     every component's members, set through a reference (ReferenceCoverage.cs)
 //   purr-cs --collections-coverage <folder> [--purrc <purrc>] [--update]   .NET's collections, member by member (CollectionsCoverage.cs)
 //   purr-cs --note-examples <folder> [--update]       a page's examples as the folder's files (NoteExamples.cs)
 //   purr-cs --port <folder> [--purrc <purrc>] [--update] [<case>...]
@@ -116,6 +118,12 @@ static partial class Program
             return Physics2DMembers();
         if (args.Length >= 2 && args[0] == "--physics2d-coverage")
             return Physics2DCoverage(args[1], args.Length >= 4 && args[2] == "--purrc" ? args[3] : null, args.Contains("--update"));
+        if (args.Length >= 2 && args[0] == "--reference-coverage")
+        {
+            int purrcAt = Array.IndexOf(args, "--purrc"), hostAt = Array.IndexOf(args, "--host");
+            godotHost = hostAt > 0 && hostAt + 1 < args.Length && args[hostAt + 1] == "godot";
+            return ReferenceCoverage(args[1], purrcAt > 0 && purrcAt + 1 < args.Length ? args[purrcAt + 1] : null, args.Contains("--update"));
+        }
         if (args.Length >= 2 && args[0] == "--collections-coverage")
             return CollectionsCoverage(args[1], args.Length >= 4 && args[2] == "--purrc" ? args[3] : null, args.Contains("--update"));
         if (args.Length >= 2 && args[0] == "--note-examples")
@@ -324,6 +332,16 @@ static partial class Program
                     int physics2d = Physics2DCoverage(dir, compiler, false);
                     Console.WriteLine((physics2d == 0 ? "ok     " : "FAILED ") + "unity-physics2d-coverage");
                     if (physics2d != 0)
+                        failed++;
+                    continue;
+                }
+                // Every component's members, set through a reference (ReferenceCoverage.cs)
+                if (Path.GetFileName(dir) == "reference-coverage")
+                {
+                    run++;
+                    int referred = ReferenceCoverage(dir, compiler, false);
+                    Console.WriteLine((referred == 0 ? "ok     " : "FAILED ") + "reference-coverage");
+                    if (referred != 0)
                         failed++;
                     continue;
                 }
@@ -1196,6 +1214,19 @@ static partial class Program
         int failed = 0, run = 0;
         foreach (var dir in Directory.GetDirectories(folder).OrderBy(d => d, StringComparer.Ordinal))
         {
+            // Every node's members, set through a reference, as Unity's components' are (ReferenceCoverage.cs)
+            if (Path.GetFileName(dir) == "reference-coverage")
+            {
+                bool unitys = godotHost;
+                godotHost = true;
+                int referred = ReferenceCoverage(dir, compiler, update);
+                godotHost = unitys;
+                run++;
+                Console.WriteLine((referred == 0 ? "ok     " : "FAILED ") + "reference-coverage");
+                if (referred != 0)
+                    failed++;
+                continue;
+            }
             var expected = Directory.GetFiles(dir, "*.purr.expected").FirstOrDefault();
             var testArgs = new List<string> { "--host", "godot", dir, "--packages", Path.Combine(folder, "..", "..", "..", "packages") };
             if (update) testArgs.Add("--update");
@@ -1903,7 +1934,7 @@ public partial class Ball : SimulatedRigidBody3D
     // files, are compiled with it.
     // With `refused`, purrc's errors are gathered instead of said, each as `<File.cs>(<line>): <message>`: the C#
     // line that wrote the Purr line, and what purrc says of it.
-    static bool Compile(string purrc, LoweringResult result, string assetRoot, List<string> purr, List<string> refused = null)
+    static bool Compile(string purrc, LoweringResult result, string assetRoot, List<string> purr, List<string> refused = null, bool warned = false)
     {
         var dir = Path.Combine(Path.GetTempPath(), "purr-cs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -1937,7 +1968,8 @@ public partial class Ball : SimulatedRigidBody3D
             process.WaitForExit();
             said += errors.Result;
             // What is [Dev] is left out of that build: a game that has any is compiled as a development build too
-            if (process.ExitCode == 0 && said.Trim().Length == 0)
+            // (`warned`: what it only warns of is fine)
+            if (process.ExitCode == 0 && (warned || said.Trim().Length == 0))
                 return refused != null || (purr != null && purr.Contains("--dev"))
                     || !System.Text.RegularExpressions.Regex.IsMatch(result.Purr, @"^\s*(\[.*\] )?dev ", System.Text.RegularExpressions.RegexOptions.Multiline)
                     || Compile(purrc, result, assetRoot, (purr ?? new List<string>()).Append("--dev").ToList());

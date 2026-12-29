@@ -90,10 +90,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 Line(depth, "while (true)");
                 Line(depth, "{");
-                Statements(body, depth + 1, null);
+                Statements(body, depth + 1);
                 From(d.Condition);
                 var tested = new List<string>();
-                string condition = Once(d.Condition, tested, () => Condition(d.Condition));
+                string condition = WithAhead(d.Condition, tested, () => Condition(d.Condition));
                 foreach (var read in tested)
                     Line(depth + 1, read);
                 string stop = Negated(condition);
@@ -112,7 +112,7 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth + 1, "while (" + first + " || " + (IsAtom(again) ? again : "(" + again + ")") + ")");
             Line(depth + 1, "{");
             Line(depth + 2, first + " = false;");
-            Statements(body, depth + 2, "continue");
+            Statements(body, depth + 2);
             Line(depth + 1, "}");
             Line(depth, "}");
         }
@@ -193,7 +193,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 int one = i;
                 var first = new List<string>();
-                var declared = Once(v, first, () => Declaration(d.Declaration, allowMut: true, one));
+                var declared = WithAhead(v, first, () => Declaration(d.Declaration, allowMut: true, one));
                 foreach (var read in first)
                     Line(depth, read);
                 if (declared != null)
@@ -238,7 +238,7 @@ namespace PurrNet.Cheetah.CSharp
             if (stop != "false")
                 Line(depth + 2, "if (" + stop + ") break;");
             if (f.Statement is BlockSyntax block)
-                Statements(block.Statements, depth + 2, "continue");
+                Statements(block.Statements, depth + 2);
             else
                 Statement(f.Statement, depth + 2);
             Line(depth + 1, "}");
@@ -398,6 +398,9 @@ namespace PurrNet.Cheetah.CSharp
                 case StackAllocArrayCreationExpressionSyntax _:
                 case ImplicitStackAllocArrayCreationExpressionSyntax _:
                     return "`stackalloc` isn't supported in simulated code. Use an array: `new int[n]`.";
+                // (Every other is read as the collection it makes: Lowerer.ReadAs.Listed.cs)
+                case ExpressionSyntax _ when e.RawKind == CollectionExpression:
+                    return ListedRefused(e);
                 case WithExpressionSyntax with:
                     return $"`with` isn't supported in simulated code. Copy, then change: `var copy = {with.Expression}; copy.field = ...;`";
             }

@@ -1,6 +1,6 @@
 // A system that takes a component to read sets this entity's own through its
 // World: the code goes through every entity and writes the few it has
-// something for, and the parameter stays as the code came to the entity.
+// something for, and reading the parameter from there on reads what it set.
 
 component Counter
 {
@@ -36,9 +36,9 @@ system Climb(Counter counter, mut Tally tally, mut World world)
         next.value += 1;
         world.Set<Counter>(this, next);
         tally.set += 1;
-        // The parameter is the component as the code came to the entity
-        if (counter.value == next.value) tally.stale += 1;
-        // ...and the World has it as it is now
+        // The parameter is the entity's component, as it is now
+        if (counter.value != next.value) tally.stale += 1;
+        // ...and so is what the World has
         mut var now = world.Get<Counter>(this);
         now.seen = now.value;
         world.Set<Counter>(this, now);

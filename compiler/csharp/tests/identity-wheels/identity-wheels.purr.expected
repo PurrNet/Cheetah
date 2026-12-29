@@ -162,32 +162,44 @@ system Mechanic_Fix(mut Mechanic mechanic, mut Box3D.Wheel own, Box3D.Physics ph
 {
     own.brakeTorque = 50;
     if (!world.Has<Box3D.Wheel>(mechanic.spare)) return;
-    var spare = world.Get<Box3D.Wheel>(mechanic.spare);
-    mechanic.reach = UnityWheelUnscaled(spare.radius, UnityWheelScale(world, mechanic.spare)) + UnityWheelUnscaled(spare.suspensionDistance, UnityWheelScale(world, mechanic.spare));
+    mechanic.reach = UnityWheelUnscaled(world.Get<Box3D.Wheel>(mechanic.spare).radius, UnityWheelScale(world, mechanic.spare)) + UnityWheelUnscaled(world.Get<Box3D.Wheel>(mechanic.spare).suspensionDistance, UnityWheelScale(world, mechanic.spare));
     mechanic.was = (world.GetPrevious<Box3D.Wheel>(mechanic.spare).spin * 9.549296);
     if (UnityWheelGround(physics, world.GetPrevious<Box3D.Wheel>(mechanic.spare), out var hit)) mechanic.pressed = hit.force;
-    var wheelScale = UnityWheelScale(world, mechanic.spare);
-    var wheelFrame = UnityWheelFrame(world, mechanic.spare);
-    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
     {
-        wheelCollider.radius = Math.Max(0.2, 0) * wheelScale;
-        wheelCollider.center = Math.Transform(wheelFrame, float3(0, -1, 0) * 0.1);
-        wheelCollider.suspensionDistance = Math.Max(UnityWheelUnscaled(wheelCollider.suspensionDistance, wheelScale) - (0.05), 0) * wheelScale;
-        wheelCollider.mass = Math.Max(30, 0.00001);
-        wheelCollider.forceAppPointDistance = (0.05) * wheelScale;
+        spare.radius = Math.Max(0.2, 0) * UnityWheelScale(world, mechanic.spare);
     }
-    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
     {
-        wheelCollider.mask = ~(long(UnityEngine.LayerMasks.Water) & 0xFFFFFFFFL);
+        spare.center = Math.Transform(UnityWheelFrame(world, mechanic.spare), float3(0, -1, 0) * 0.1);
     }
-    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
     {
-        UnityWheelSetSpring(wheelCollider, UnityWheelSpring(own));
-        wheelCollider.enabled = true;
+        spare.suspensionDistance = Math.Max(UnityWheelUnscaled(spare.suspensionDistance, UnityWheelScale(world, mechanic.spare)) - (0.05), 0) * UnityWheelScale(world, mechanic.spare);
     }
-    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
     {
-        Box3D.ConfigureWheels(wheelCollider, 5, 12, 15);
+        spare.mass = Math.Max(30, 0.00001);
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
+    {
+        spare.forceAppPointDistance = (0.05) * UnityWheelScale(world, mechanic.spare);
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
+    {
+        spare.mask = ~(long(UnityEngine.LayerMasks.Water) & 0xFFFFFFFFL);
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
+    {
+        UnityWheelSetSpring(spare, UnityWheelSpring(own));
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
+    {
+        spare.enabled = true;
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, spare)
+    {
+        Box3D.ConfigureWheels(spare, 5, 12, 15);
     }
     UnityWheelPose(world, mechanic.spare, world.Get<Box3D.Wheel>(mechanic.spare), out mechanic.at, out _);
     mechanic.holds = UnityRigidbody(world, mechanic.spare);
@@ -205,10 +217,12 @@ system Mechanic_Find(mut Mechanic mechanic, query (with Box3D.Wheel) everyWheelC
         if (world.Has<Box3D.Body>(UnityRigidbody(world, wheel))) mechanic.parts++;
     }
     Entity<Box3D.Wheel> first = FirstOfBox3DWheel(everyWheelCollider);
-    var hasFirst = world.Has<Mechanic>(first);
-    world.Edit<Box3D.Wheel>(Maybe(first), wheelCollider)
+    if (world.Has<Box3D.Wheel>(first) && !world.Has<Mechanic>(first))
     {
-        if (!hasFirst) wheelCollider.dampingRate = Math.Max(0.375, 0.001);
+        world.Edit<Box3D.Wheel>(first, wheelCollider)
+        {
+            wheelCollider.dampingRate = Math.Max(0.375, 0.001);
+        }
     }
 }
 

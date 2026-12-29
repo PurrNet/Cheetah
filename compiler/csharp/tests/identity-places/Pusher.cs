@@ -3,8 +3,7 @@ using UnityEngine;
 
 // Changes of another entity's Transform: each is an Edit of it, whose block holds the Transform, so what it reads of
 // that entity is read where it is and only its parents through the World. A Transform is the engine's own component,
-// which is changed for one entity at a time: the hint on each Edit says so (lines that follow one another and read
-// nothing else are one Edit).
+// which is changed for one entity at a time: the hint on the first says so.
 public class Pusher : SimulatedIdentity
 {
     public Mark target;
@@ -28,18 +27,18 @@ public class Pusher : SimulatedIdentity
     [Simulate]
     void Moves()
     {
-        target.transform.Translate(aim); // expect: PCS0903 PCS0938
+        target.transform.Translate(aim, transform); // expect: PCS0903 PCS0938
+        target.transform.Translate(aim);
         target.transform.Translate(aim, Space.World);
         target.transform.Translate(aim, other.transform); // expect: PCS0938
-        target.transform.Translate(aim, transform);
     }
 
     [Simulate]
     void Turns()
     {
-        target.transform.Rotate(0, turn, 0); // expect: PCS0903 PCS0938
+        target.transform.LookAt(transform); // expect: PCS0903 PCS0938
+        target.transform.Rotate(0, turn, 0);
         target.transform.Rotate(aim, Space.World);
-        target.transform.LookAt(transform);
         target.transform.LookAt(other.transform); // expect: PCS0938
         target.transform.LookAt(at, Vector3.up);
     }

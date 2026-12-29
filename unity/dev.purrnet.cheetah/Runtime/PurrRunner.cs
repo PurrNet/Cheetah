@@ -1612,6 +1612,7 @@ namespace PurrNet.Cheetah.Unity
             sourceAsset = (int?)t?.Field("asset")?.offset ?? -1;
             sourceNode = (int?)t?.Field("node")?.offset ?? -1;
             if (sourceAsset < 0 || sourceNode < 0) sourceType = -1;
+            movesScenes = schema != null && schema.TypeIndex("UnityEngine.SceneContainer") >= 0;
         }
 
         // The build's map is there and could not be read whole: another program holds its file, as the one that
@@ -3822,6 +3823,7 @@ namespace PurrNet.Cheetah.Unity
                 view.PlacedUnder = parent;
                 return;
             }
+            if (movesScenes && parent == null) AtTop(view, over);
             // The entity's Transform this frame, where it has one. Purr is left-handed, y up, z forward, as Unity: the
             // same numbers
             Vector3 at = default, size = default;
@@ -3880,6 +3882,7 @@ namespace PurrNet.Cheetah.Unity
                     UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(view.gameObject, UnityEngine.SceneManagement.SceneManager.GetActiveScene());
                 }
             }
+            if (movesScenes && under == null && !view.Authored) ToItsScene(moved, over);
             if (value == null)
             {
                 // No Transform of the simulation's: where Unity's files have it under its parent, which is settled
@@ -4199,7 +4202,7 @@ namespace PurrNet.Cheetah.Unity
         {
             foreach (var view in shown.Values)
             {
-                if (view == null || !view.Authored || view.KeptAcross || view.Row < 0 || view.Row >= count || !ReferenceEquals(byRow[view.Row], view)) continue;
+                if (view == null || !view.Authored || view.Row < 0 || view.Row >= count || !ReferenceEquals(byRow[view.Row], view)) continue;
                 if (!scenesGoing.Contains(view.gameObject.scene)) continue;
                 var entity = packet.Entity(view.Row);
                 if (entity.hasParent && !IsScene((int)entity.parent)) continue;
@@ -4209,6 +4212,7 @@ namespace PurrNet.Cheetah.Unity
                     && its.IsValid() && its.isLoaded && !scenesGoing.Contains(its))
                 {
                     UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(view.gameObject, its);
+                    view.KeptAcross = true;
                     continue;
                 }
                 DontDestroyOnLoad(view.gameObject);
@@ -4595,6 +4599,7 @@ namespace PurrNet.Cheetah.Unity
                     if (first) placeTaken = Time.frameCount + 60;
                     sceneOf[root] = scene;
                     scenesToSettle.Add(scene);
+                    if (movesScenes) settled = false; // What the match moved there meanwhile is placed in it (AtTop)
                 }
                 else Unload(scene);
                 return;

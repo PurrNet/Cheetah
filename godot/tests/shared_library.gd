@@ -6,9 +6,7 @@ const SCRIPT := """class_name Fighter\nextends SimulatedIdentity
 var stats: Combat.Stats
 var kind: Combat.Kind
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
+#@simulate
 func _tick(_delta: float) -> void:
 	stats = Combat.create_stats(100)
 	stats.health -= Combat.calculate_damage(10, stats.armor)
@@ -106,9 +104,7 @@ var zones: Dictionary[Combat.Rules.Zone, int] = {}
 var tint: Color
 var score: int = 0
 
-func _ready() -> void:
-	Simulated.on(tick, _tick)
-
+#@simulate
 func _tick(_delta: float) -> void:
 	mark = Combat.Rules.place(mark, Vector2i(1, 2))
 	mark = Combat.Rules.place(mark, Vector2i(1, 2), 3, Combat.Rules.Zone.Far)
@@ -120,6 +116,8 @@ func _tick(_delta: float) -> void:
 	score = Combat.Rules.Inner.dig(other.deep)
 	if Combat.Rules.owns(1, [mark, other]):
 		score += 1
+	if mark.zone > Combat.Rules.Zone.Near:
+		score = int(mark.zone) + Combat.Rules.Zone.size()
 """
 
 
@@ -141,7 +139,8 @@ func _whole(exe: String, source: String) -> bool:
 	lower.lower([{"path": "res://fighter.gd", "text": WHOLE_SCRIPT}], [], {}, "Test")
 	for line in ["fighter.mark = Combat.Rules.Place(fighter.mark, int2(1, 2));", "Combat.Rules.Place(fighter.mark, int2(1, 2), 3, Combat.Rules.Zone.Far);",
 			"fighter.tint = Combat.Rules.Mixed(fighter.mark.tint);", "Map<Combat.Rules.Zone, int> zones", "Combat.Rules.Inner.Dig(other.deep)",
-			"Combat.Rules.Owns(PlayerID(0), [fighter.mark, other])"]:
+			"Combat.Rules.Owns(PlayerID(0), [fighter.mark, other])", "if (fighter.mark.zone > Combat.Rules.Zone.Near)",
+			"fighter.score = int(fighter.mark.zone) + Combat.Rules.Zone.Count();"]:
 		if not lower.errors.is_empty() or not lower.text.contains(line):
 			printerr("expected ", line, " of ", lower.errors, lower.text)
 			return false

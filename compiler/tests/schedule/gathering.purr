@@ -31,6 +31,12 @@ void Tell(mut Score score, int id)
     Send(Counted { id = id });
 }
 int Half(int id) { return id / 2; }
+int Halves(int id)
+{
+    mut var all = 0;
+    for (mut var left = id; left > 0; left = Half(left)) all += left;
+    return all;
+}
 
 // Counts, a float sum, a least, a list, text made of the row's values, a function handed the singleton: each
 // after work of the row's own
@@ -80,8 +86,10 @@ system Rank(mut Unit unit, mut Score score)
     unit.id = score.total;
     score.total++;
 }
-// What it takes from the row is a call of the game's, which isn't logged
-system Halve(Unit unit, mut Score score) { score.total += Half(unit.id); }
+// What it takes from the row is a call of the game's that loops, which isn't logged
+system Halve(Unit unit, mut Score score) { score.total += Halves(unit.id); }
+// ...and a small one's is, as if it was written there
+system Cut(Unit unit, mut Score score) { score.total += Half(unit.id); }
 // The function it hands the singleton to sends
 system Announce(Unit unit, mut Score score) { Tell(score, unit.id); }
 // It changes its own rows' lists as well

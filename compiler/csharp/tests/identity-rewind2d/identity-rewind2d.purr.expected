@@ -39,9 +39,12 @@ system Shooter2D_FireFromInput(Transform transform, mut Shooter2D shooter2D, Box
     {
         shooter2D.hitAny = true;
         var target = Entity<Target2D>(hit.part);
-        theWorld.Edit<Target2D>(Maybe(target), target2D)
+        if (theWorld.Has<Target2D>(target))
         {
-            target2D.hits += 1;
+            theWorld.Edit<Target2D>(target, target2D)
+            {
+                target2D.hits += 1;
+            }
         }
     }
     shooter2D.seen = UnityRewindOverlapPointAll2D(world, transform.position.xy, -5).count;

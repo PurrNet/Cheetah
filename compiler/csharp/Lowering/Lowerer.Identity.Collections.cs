@@ -36,12 +36,9 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A new collection, which holds nothing of Unity's yet (`var queue = new Queue<GameObject>();`): the
-        // simulation's, of entities, unless the code asks Unity's own of what it holds (AskedOfUnity). A collection
-        // expression (`[]`, C# 12) is told by its kind's name: the analyzer is built against Unity's Roslyn, which has
-        // no such syntax (Lowerer.Forms.Patterns' list patterns are told the same way).
+        // simulation's, of entities, unless the code asks Unity's own of what it holds (AskedOfUnity).
         static bool IsMadeCollection(ExpressionSyntax e) =>
-            e is BaseObjectCreationExpressionSyntax || e is ArrayCreationExpressionSyntax || e is ImplicitArrayCreationExpressionSyntax
-            || e.Kind().ToString() == "CollectionExpression";
+            e is BaseObjectCreationExpressionSyntax || e is ArrayCreationExpressionSyntax || e is ImplicitArrayCreationExpressionSyntax;
 
         // Whether a local or a parameter, named here, is kept by the code among entities: handed to a method of an
         // identity's field that holds Unity's objects (`available[key].Enqueue(obj)`, `keyOf.TryGetValue(obj, out

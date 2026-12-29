@@ -9,10 +9,7 @@ var met := 0.0
 var free := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var way := Vector3.RIGHT * 2.0
 	climbed = test_move(global_transform, way) and not test_move(global_transform.translated(Vector3.UP), way)

@@ -15,11 +15,7 @@ var let_go := false    # the made car's wheels meet nothing once its mask has no
 var on_road := false   # and that get_contact_body gave a body that isn't a car
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _set_up)
-	Simulated.on(tick, _drive)
-
-
+#@on(spawned)
 func _set_up() -> void:
 	wheels = rear.size() + (1 if front_left.wheel_radius > 0.0 else 0) + (1 if front_right.wheel_radius > 0.0 else 0)
 	front_left.wheel_friction_slip = 3.0
@@ -28,6 +24,7 @@ func _set_up() -> void:
 		wheel.wheel_friction_slip = 3.0
 
 
+#@simulate
 func _drive(_delta: float) -> void:
 	ticks += 1
 	engine_force = 1500.0 if ticks > 60 and ticks <= 240 else 0.0

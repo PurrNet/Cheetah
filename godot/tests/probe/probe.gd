@@ -34,41 +34,31 @@ var _viewed_verified := 0
 var _called := 0                   # what its view calls were handed: _show_tag(length, bonus), once
 var _called_verified := 0
 static var _called_static := 0
+#@match_result
 static var victor := 0             # what the match came to, which match_over.gd reads once it's over
+#@match_result
 static var points: Dictionary[int, int] = {}
+#@match_result
 static var words := ""
 
 
-func _ready() -> void:
-	Simulated.match_result(victor, points, words)
-	Simulated.view_call(_show_tag)
-	Simulated.view_call(_show_sum)
-	Simulated.view_call_verified(_show_confirmed)
-	Simulated.on(tick, _step)
-	Simulated.on(ProbeEvents.rang, _rang)
-	Simulated.command(add).with_sender()
-	Simulated.command(tag).with_sender()
-	Simulated.command(finish_match).with_sender()
-	Simulated.command(give_bonus).with_sender().dev()
-	Simulated.command(set_fov).dev().local()
-	Simulated.local(poked, _heard_poke)
-	Simulated.verified(poked, _heard_poke_verified)
-	Simulated.local(Simulated.player_joined, _heard_join)
-
-
+#@command @dev @local
 func set_fov(degrees: float) -> String:
 	set_meta("test_fov", degrees)
 	return str(degrees)
 
 
+#@on(poked) @local
 func _heard_poke(by: int) -> void:
 	_poked += by
 
 
+#@on(poked) @local @verified
 func _heard_poke_verified(by: int) -> void:
 	_poked_verified += by
 
 
+#@on(Simulated.player_joined) @local
 func _heard_join(player: int, rejoined: bool) -> void:
 	_joined.append(player)
 	_rejoined.append(rejoined)
@@ -76,6 +66,7 @@ func _heard_join(player: int, rejoined: bool) -> void:
 
 # Another node's fields, read and written from simulated code: the target the command picked; a `match` on what it
 # read, with a constant
+#@simulate
 func _step(_delta: float) -> void:
 	if not blipped:
 		blipped = true
@@ -101,6 +92,7 @@ func nudge() -> void:
 	aim.y += 1.0
 
 
+#@command @sender
 func add(_sender: int, amount: int, toward: Vector3, by: float, flag: bool, turn: Quaternion, pick: Target) -> void:
 	total += amount
 	aim = toward * by
@@ -111,6 +103,7 @@ func add(_sender: int, amount: int, toward: Vector3, by: float, flag: bool, turn
 	ProbeEvents.rang.emit(amount)
 
 
+#@command @sender
 func tag(_sender: int, label: String, scores: Array[int]) -> void:
 	tag_len = label.length()
 	tag_matched = label == "elite"
@@ -124,24 +117,29 @@ func tag(_sender: int, label: String, scores: Array[int]) -> void:
 
 
 # View calls: this machine's, which tag calls. The match sends each call, and the runner plays it once
+#@view_call
 func _show_tag(length: int, bonus := 100) -> void:
 	_called += length + bonus
 
 
+#@view_call
 static func _show_sum(sum: int) -> void:
 	_called_static += sum
 
 
+#@view_call @verified
 func _show_confirmed(sum: int, label: String) -> void:
 	_called_verified += sum + label.length()
 
 
 # An event of the whole match (tests/probe/probe_events.gd): every Probe, ProbeChild too, hears it
+#@on(ProbeEvents.rang)
 func _rang(by: int) -> void:
 	rung += by
 
 
 # The match's last tick: what it changes after the line that finishes it is in the result
+#@command @sender
 func finish_match(sender: int, score: int) -> void:
 	points[sender] = score
 	Match.finish()
@@ -149,5 +147,6 @@ func finish_match(sender: int, score: int) -> void:
 	words = "won with %d" % score
 
 
+#@command @sender @dev
 func give_bonus(_sender: int, amount: int) -> void:
 	dev_bonus = amount

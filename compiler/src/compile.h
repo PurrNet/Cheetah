@@ -18,6 +18,10 @@ typedef struct compile_input {
 // Errors go to stderr; returns false after reporting them.
 bool compile_inputs(const compile_input *inputs, int count, const codegen_options *opts, sb *schedule);
 
+// What every file's #if conditions read as defined: the build's own symbols, and its packages. `inputs` stay the lexer's
+// until its symbols are reset (lex_symbols_reset).
+void compile_symbols(const compile_input *inputs, int count, const codegen_options *opts);
+
 // TrackedTransform's declaration, for a game that names it: what tracked_prelude_add parses into the program, unless
 // the game declares its own. The language server adds it as purrc does.
 #define TRACKED_PRELUDE_PATH "<purr-tracked>"

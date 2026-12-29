@@ -82,8 +82,6 @@ namespace PurrNet.Cheetah.CSharp
         string Called(string name, Facts callee, IEnumerable<string> arguments, SyntaxNode at, string with = null)
         {
             Gives(callee, at);
-            if (callee.Hidden)
-                calledGiven.Add(name.Substring(name.LastIndexOf('.') + 1));
             string text = name + "(" + string.Join(", ", arguments) + ")";
             return with == null ? text : Standing(at, text + " with " + with);
         }
@@ -91,33 +89,6 @@ namespace PurrNet.Cheetah.CSharp
         // ...and one for the entity `entity`, whose component the code has as `with` where it has it
         static string CalledAt(string text, string entity, SyntaxNode at, string with = null) =>
             Standing(at, text + " at " + entity + (with == null ? "" : " with " + with));
-
-        // `Unit_Seen() at target with world.Get<Unit>(target)`: a call says what its function reads of the entity until the
-        // reads around it are settled (Identity.Shared). One made once for several is a local, whose name the call says;
-        // any other is purrc's to make, and is left out as the line is written.
-        static string AskedByCall(string text)
-        {
-            const string with = " with ";
-            for (int at = text.IndexOf(with, StringComparison.Ordinal); at >= 0; at = text.IndexOf(with, at + 1, StringComparison.Ordinal))
-            {
-                int end = at + with.Length;
-                while (end < text.Length && NameStart(text[end]))
-                    end++;
-                if (end == at + with.Length || string.CompareOrdinal(text, end, ".Get", 0, 4) != 0)
-                    continue;
-                int depth = 0;
-                for (end = text.IndexOf('(', end); end >= 0 && end < text.Length; end++)
-                    if (text[end] == '(')
-                        depth++;
-                    else if (text[end] == ')' && --depth == 0)
-                        break;
-                if (end < 0)
-                    continue;
-                text = text.Substring(0, at) + text.Substring(end + 1);
-                at--;
-            }
-            return text;
-        }
 
         // Such a call in parentheses where something may be asked of its value: what follows it would be of the entity
         static string Standing(SyntaxNode at, string text)

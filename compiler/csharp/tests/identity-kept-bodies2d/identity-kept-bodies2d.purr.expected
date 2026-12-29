@@ -275,8 +275,8 @@ system Tugger2D_Pull(mut Tugger2D tugger2D, mut World world)
 system Tugger2D_Watch(mut Tugger2D tugger2D, World world)
 {
     tugger2D.watches += 1;
-    if (!world.TryGet<Box2D.Body>(tugger2D.target, out var target) || tugger2D.movingAt != 0) return;
-    tugger2D.moving = target.velocity;
+    if (!world.Has<Box2D.Body>(tugger2D.target) || tugger2D.movingAt != 0) return;
+    tugger2D.moving = world.Get<Box2D.Body>(tugger2D.target).velocity;
     if (tugger2D.moving.x != 0) tugger2D.movingAt = tugger2D.watches;
 }
 
@@ -329,11 +329,10 @@ system Weigher2D_Weigh(mut Weigher2D weigher2D, mut World world)
         weigher2D.missing += 1;
         return;
     }
-    var targetBefore = world.GetPrevious<Box2D.Body>(weigher2D.target);
-    weigher2D.scale = targetBefore.gravityScale;
-    weigher2D.before = targetBefore.velocity;
-    weigher2D.place = targetBefore.position;
-    weigher2D.turned = Math.Degrees(targetBefore.angle);
+    weigher2D.scale = world.GetPrevious<Box2D.Body>(weigher2D.target).gravityScale;
+    weigher2D.before = world.GetPrevious<Box2D.Body>(weigher2D.target).velocity;
+    weigher2D.place = world.GetPrevious<Box2D.Body>(weigher2D.target).position;
+    weigher2D.turned = Math.Degrees(world.GetPrevious<Box2D.Body>(weigher2D.target).angle);
     if (!weigher2D.damped)
     {
         world.Edit<Box2D.Body>(weigher2D.target, target)
@@ -348,7 +347,7 @@ system Weigher2D_Weigh(mut Weigher2D weigher2D, mut World world)
 [Tick]
 system Weigher2D_Measure(mut Weigher2D weigher2D, Box2D.Physics physics2D, World world)
 {
-    if (world.Has<Box2D.Body>(weigher2D.target) && world.TryGetPrevious<Box2D.Body>(weigher2D.target, out var targetBefore)) weigher2D.weight = UnityMass2D(targetBefore, world.GetPrevious<Box2D.Weight>(weigher2D.target), physics2D);
+    if (world.Has<Box2D.Body>(weigher2D.target) && world.HasPrevious<Box2D.Body>(weigher2D.target)) weigher2D.weight = UnityMass2D(world.GetPrevious<Box2D.Body>(weigher2D.target), world.GetPrevious<Box2D.Weight>(weigher2D.target), physics2D);
 }
 
 [After(Weigher2D_Shove)]

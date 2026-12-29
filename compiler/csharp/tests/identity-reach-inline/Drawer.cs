@@ -31,11 +31,11 @@ public class Drawer : SimulatedIdentity
         seen += other.Step(); // expect: PCS0906
         seen = seen % 7 * 10 + other.Step();
         // The list is one, wherever it is named: what the call adds is in it
-        handed = pile.cards[pile.Put(ticks * 5)]; // expect: PCS0902
+        handed = pile.cards[pile.Put(ticks * 5)];
         // What a call gives, asked of and read once
-        kept = pile.Top()?.left ?? -1; // expect: PCS0902
+        kept = pile.Top()?.left ?? -1;
         found = (none ?? pile.Top()).Draw(); // expect: PCS0938
-        last = pile.left; // expect: PCS0902
+        last = pile.left;
     }
 
     public int Step()

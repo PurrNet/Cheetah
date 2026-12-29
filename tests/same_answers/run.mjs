@@ -1,0 +1,157 @@
+// What simulated code means, held to the language it's written in: the same source is run by that language (.NET, Godot,
+// Node, a C++ compiler) and as the match it is lowered to, and both must say the same. Code a front end can't have means
+// an error of the front end's own; an answer that differs is always a bug, and so is an error of purrc's about the Purr
+// that was written.
+//
+//   node tests/same_answers/run.mjs --host <csharp|godot-csharp|gdscript|typescript|unreal> --purr <installed purr>
+//        --work <folder> [--seed <n>] [--count <programs>] [--only <name>,...] [what the host needs: its own --help]
+//
+// Two kinds of programs:
+//   cases/<host>/*.txt   Written by hand: what once went wrong, and what a language has that no other does. A section
+//                        each, `### <name>` and its source, which the host's adapter puts into a class. A name with
+//                        `: refused <code>` after it must be refused by that code of the front end's, and one with
+//                        `: differs, <page>` is a difference the docs' page tells of (both sides run, and must differ).
+//   generate.mjs         Made from a seed: the same trees for every host, each written by its adapter.
+//                        A host can make more of its own (`also`): hosts/csharp/handed.mjs hands one object about under
+//                        several names.
+//
+// A generated program that goes wrong is made smaller while it still does, and said with its source and both answers.
+//
+// hosts/<host>.mjs exports a function (options) => adapter:
+//   traits            What its programs may have (generate.mjs: wraps, ordered, shifts, hides)
+//   source(body)      A generated program as this language's source, in the form its cases are written in
+//   async host(list)  [{name, source}] => Map name -> [line, ...], or {error} where the language doesn't take it
+//   async match(list) ...the same as the match: name -> [line, ...], {refused: [{code, message}]}, {leak: message} for
+//                     purrc's error, or {crash: message}. One that is refused must not take the others with it.
+//   also              Optional: programs only its language has, { made: (seed, count) => [{name, seed, body}, ...],
+//                     source: body => text, smaller: body => [body, ...] }
+//   covers(list)      Optional: a line about how much ran
+import { mkdirSync, readFileSync, readdirSync, existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { generate, smaller } from "./generate.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+// How many of the generated programs a front end may refuse: more, and the test holds too little
+const MOST_REFUSED = 0.1;
+
+export function readCases(text, file) {
+    const cases = [];
+    for (const part of text.replace(/\r/g, "").split(/^### /m).slice(1)) {
+        const end = part.indexOf("\n");
+        const head = /^(\w+)(?:: (refused) (P\w+)|: (differs), (\S+))?\s*$/.exec(part.slice(0, end));
+        if (!head) throw Error(`${file}: "### ${part.slice(0, end)}" is no "### <name>", "### <name>: refused <code>" or "### <name>: differs, <page>"`);
+        cases.push({ name: head[1], source: part.slice(end + 1).trimEnd() + "\n", refused: head[3], differs: head[5], file });
+    }
+    return cases;
+}
+
+// What is wrong with a program, or null. `want` is what the case says of itself
+export function judge(want, host, match) {
+    if (match === undefined) return "the match says nothing of it";
+    if (match.crash) return `the front end stopped: ${match.crash}`;
+    if (match.leak) return `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
+    if (want.refused) {
+        if (!match.refused) return `it should be refused by ${want.refused}, and it is accepted`;
+        return match.refused.some(e => e.code === want.refused) ? null : `it should be refused by ${want.refused}, and is by ${said(match.refused)}`;
+    }
+    if (host === undefined) return "the language says nothing of it";
+    if (host.error) return `the language doesn't take it: ${host.error}`;
+    if (match.refused) return want.generated ? null : `it is refused: ${said(match.refused)}`;
+    const same = host.length === match.length && host.every((line, i) => line === match[i]);
+    if (want.differs) return same ? `it differs no longer, and ${want.differs} says it does` : null;
+    if (!host.length) return "neither says anything";
+    return same ? null : "the match gives another answer";
+}
+const said = errors => errors.map(e => `${e.code}: ${e.message}`).join("; ");
+
+function show(name, source, host, match) {
+    const lines = v => (Array.isArray(v) ? v.map(l => "      " + l).join("\n") || "      (nothing)" : "      " + JSON.stringify(v));
+    console.log(source.trimEnd().split("\n").map(l => "    " + l).join("\n"));
+    if (Array.isArray(host) && Array.isArray(match) && host.length === match.length) {
+        host.forEach((line, i) => { if (line !== match[i]) console.log(`      ${line}   in the language\n      ${match[i]}   in the match`); });
+    } else console.log(`    in the language:\n${lines(host)}\n    in the match:\n${lines(match)}`);
+}
+
+async function both(adapter, list) {
+    const [host, match] = [await adapter.host(list), await adapter.match(list)];
+    return list.map(c => ({ ...c, answers: host.get(c.name), plays: match.get(c.name) }));
+}
+
+// The least of a program that still goes wrong in the same way. Many candidates a round, all in one run of each side
+async function least(adapter, found) {
+    let best = found;
+    const kind = why => why.split(":")[0];
+    for (let round = 0; round < 12; round++) {
+        const seen = new Set([best.source]), list = [];
+        for (const body of found.by.smaller(best.body)) {
+            const source = found.by.source(body);
+            if (seen.has(source)) continue;
+            seen.add(source);
+            list.push({ name: "S" + list.length, body, source, by: found.by, generated: true });
+            if (list.length === 60) break;
+        }
+        if (!list.length) break;
+        const wrong = (await both(adapter, list)).map(c => ({ ...c, why: judge(c, c.answers, c.plays) }))
+            .filter(c => c.why && kind(c.why) === kind(best.why));
+        if (!wrong.length) break;
+        best = wrong.reduce((a, b) => (b.source.length < a.source.length ? b : a));
+    }
+    return best;
+}
+
+function options(argv) {
+    const out = {};
+    for (let i = 0; i < argv.length; i += 2) {
+        if (!argv[i].startsWith("--") || argv[i + 1] === undefined) throw Error(`"${argv[i]}" is no "--<name> <value>" (the top of tests/same_answers/run.mjs)`);
+        out[argv[i].slice(2)] = argv[i + 1];
+    }
+    return out;
+}
+
+async function main() {
+    const opts = options(process.argv.slice(2));
+    const known = readdirSync(join(here, "hosts")).filter(f => f.endsWith(".mjs")).map(f => f.slice(0, -4));
+    if (!known.includes(opts.host)) throw Error(`--host is one of ${known.join(", ")}`);
+    for (const need of ["purr", "work"]) if (!opts[need]) throw Error(`--${need} is missing (the top of tests/same_answers/run.mjs)`);
+    opts.work = resolve(opts.work);
+    mkdirSync(opts.work, { recursive: true });
+    const adapter = await (await import(`./hosts/${opts.host}.mjs`)).default(opts);
+    const only = opts.only?.split(",");
+    const seed = Number(opts.seed ?? 104729), count = Number(opts.count ?? 200);
+
+    const folder = join(here, "cases", adapter.cases ?? opts.host);
+    const written = !existsSync(folder) ? [] : readdirSync(folder).filter(f => f.endsWith(".txt")).sort()
+        .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f));
+    const twice = written.find((c, i) => written.findIndex(o => o.name === c.name) !== i);
+    if (twice) throw Error(`${twice.file}: "${twice.name}" is the name of two cases`);
+    const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...(adapter.also ? [adapter.also] : [])];
+    const made = kinds.flatMap(by => by.made(seed, count).map(c => ({ ...c, by, source: by.source(c.body), generated: true })));
+    const list = [...written, ...made].filter(c => !only || only.includes(c.name));
+    if (!list.length) throw Error("no program has that name");
+
+    const results = (await both(adapter, list)).map(c => ({ ...c, why: judge(c, c.answers, c.plays) }));
+    const wrong = results.filter(c => c.why);
+    for (const c of wrong.filter(c => !c.generated)) {
+        console.log(`FAIL ${c.file} ${c.name}: ${c.why}`);
+        show(c.name, c.source, c.answers, c.plays);
+    }
+    // The first few of the generated, each made small. The rest are likely the same faults again
+    const bad = wrong.filter(c => c.generated);
+    for (const c of bad.slice(0, 3)) {
+        const small = await least(adapter, c);
+        console.log(`FAIL ${c.name} of seed ${seed}: ${small.why}`);
+        show(c.name, small.source, small.answers, small.plays);
+    }
+    if (bad.length > 3) console.log(`...and ${bad.length - 3} more generated: ${bad.slice(3).map(c => c.name).join(", ")}`);
+    const ran = results.filter(c => c.generated), refused = ran.filter(c => c.plays?.refused);
+    if (ran.length >= 50 && refused.length > ran.length * MOST_REFUSED) {
+        console.log(`FAIL ${refused.length} of ${ran.length} generated programs are refused, more than one in ten: the test holds too little. The first, ${refused[0].name}: ${said(refused[0].plays.refused)}`);
+        wrong.push(refused[0]);
+    }
+    console.log(`${opts.host}: ${results.length} programs (${results.length - ran.length} written, ${ran.length} made of seed ${seed}, ${refused.length} of those refused), ${wrong.length} wrong`);
+    process.exitCode = wrong.length ? 1 : 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+    await main().catch(e => { console.error("same_answers: " + (e.stack ?? e)); process.exitCode = 1; });

@@ -3,14 +3,16 @@
 // an event, what `x.GetComponent<T>()` gives for another entity and the row of a loop over FindAll<T>(). What the code
 // reads through one is read through the World (`world.Get<Enemy>(target).health`; `Has` for a test against null;
 // `GetPrevious` after `.Previous()`), and what it changes is changed in an Edit, a statement of its own:
-// `world.Edit<Enemy>(target, enemy) { enemy.health -= damage; }`. An Edit whose block reads nothing through the World
-// is what Purr puts off to the end of the system and so keeps on every thread, so the statements around a write fold
-// into its block wherever the result is the same: the test that guards it, the writes beside it, and what they read
-// of the same component; what they read of others is read before the block. A method no fold can keep on threads gets
-// a hint that says why and what to write.
+// `world.Edit<Enemy>(target, enemy) { enemy.health -= damage; }`. Each statement is written where it stands, whole, with
+// what it reads in it. Making that fast is purrc's, which has the types and does it for every front end: it puts such
+// an Edit off to the end of the system, which keeps the system on every thread, works out in the row what the block
+// takes of it (compiler/src/gather_codegen.inc), and makes neighbouring Edits of one component one (compiler/src/edits.c).
+// Moving code here would be deciding the same from the C# alone, where a member may be kept in another component than
+// the one it is written on. A method that can't be on threads gets a hint that says why and what to write.
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -72,13 +74,6 @@ namespace PurrNet.Cheetah.CSharp
             public Held Of;
             public string Key, Name, Entity;
             public bool Reads;                  // Nothing in the block changes `Of`'s own component: it is of the one beside it
-            public bool Hoist;
-
-            public bool Several;                // More than one statement: a read of another place keeps its turn
-            public bool Worked;                 // A value was worked out before it, in the row
-            public HashSet<ISymbol> Locals;
-            public readonly List<string> Hoists = new List<string>();
-            public readonly Dictionary<string, string> Hoisted = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
         sealed class Captured
@@ -91,8 +86,6 @@ namespace PurrNet.Cheetah.CSharp
         readonly List<Editing> editing = new List<Editing>();
         readonly Dictionary<IParameterSymbol, bool> referenceParameters = new Dictionary<IParameterSymbol, bool>(SymbolEqualityComparer.Default);
         List<Captured> capture;
-        int editNames;
-        bool working;
 
         CachedModel ModelFor(Facts f) => f?.Model ?? model;
 
@@ -158,9 +151,8 @@ namespace PurrNet.Cheetah.CSharp
                             return new Held { Kind = Hold.Own, Type = type, Bound = f.Find(type) };
                         if (f.Found.TryGetValue(symbol, out var loop))
                             return new Held { Kind = loop.Written || loop.Kept ? Hold.Reference : Hold.Found, Type = type, Variable = symbol, Entity = e };
-                        // (one that is a local of its own is what it was given: Identity.TestedNames)
                         if (f.Given.TryGetValue(symbol, out var given))
-                            return new Held { Kind = Hold.Reference, Type = type, Entity = testedKept.ContainsKey(symbol) ? e : given, Previous = PreviousOf(given, f) };
+                            return new Held { Kind = Hold.Reference, Type = type, Entity = e, Previous = PreviousOf(given, f) };
                     }
                     // (A chain's lambda is handed an element: a reference like any other, Lowerer.Linq.cs)
                     if (symbol is IParameterSymbol p && p.ContainingSymbol is IMethodSymbol lambda && lambda.MethodKind == MethodKind.AnonymousFunction && !IsChainLambda(lambda, m))
@@ -237,23 +229,41 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The component `a.b` is a field of, where that is an identity's or another entity's Transform.
-        Held Through(MemberAccessExpressionSyntax access, Facts f)
+        Held Through(ExpressionSyntax access, Facts f)
         {
             var symbol = ModelFor(f).GetSymbolInfo(access).Symbol;
+            var on = ReceiverOf(access);
             // (an event the simulation's code subscribes to is a list of the component's: Identity.Events)
             if (!(symbol is IFieldSymbol || symbol is IPropertySymbol || IsSubscribed(symbol)) || symbol.IsStatic)
                 return null;
             if (IsIdentity(symbol.ContainingType))
-                return Rebase(HeldOf(access.Expression, f), symbol.ContainingType, f) ?? HeldOf(access.Expression, f);
+                return Rebase(HeldOf(on, f), symbol.ContainingType, f) ?? HeldOf(on, f);
             if (IsUnity(symbol.ContainingType) && symbol.ContainingType.Name == "Transform")
-                return TransformOf(access.Expression, f);
+                return TransformOf(on, f);
             // A Rigidbody's member is its Body's (Unity.Physics.Kept); a PurrChunkViewer's is its Chunks.Viewer's
             if (IsKeptBody(symbol.ContainingType) || IsPurrChunkViewer(symbol.ContainingType) || IsPurrMeshCollider(symbol.ContainingType))
-                return HeldOf(access.Expression, f);
+                return HeldOf(on, f);
             // ...and a CharacterController's `enabled`, which Unity's is its Collider's (Unity.Controller)
-            if (IsControllerEnabled(symbol, access.Expression, ModelFor(f)))
-                return HeldOf(access.Expression, f);
+            if (IsControllerEnabled(symbol, on, ModelFor(f)))
+                return HeldOf(on, f);
             return null;
+        }
+
+        // The component `a.b` is kept in, where that is one beside what `a` names: a CharacterController's size is its
+        // entity's capsule's and its `rewind` the body's (Unity.Controller), a Rigidbody2D's mass the Weight's
+        // (Unity.Physics2D.Weight), a Rigidbody's constraints the BodySettings' (Unity.Physics.Beside). A set of one is an
+        // Edit of that component, and a read of one is a read of it. Null for any other member
+        Held KeptBeside(ExpressionSyntax e)
+        {
+            if (code == null || !(e is MemberAccessExpressionSyntax || e is MemberBindingExpressionSyntax))
+                return null;
+            var member = model.GetSymbolInfo(e).Symbol;
+            var type = ControllerBeside(member) ?? (IsWeight2D(member) ? BodyWeight2D : IsRigidbodyLock(member) ? BodySettings : null);
+            if (type == null || !(HeldOf(ReceiverOf(e), code) is Held of))
+                return null;
+            // One the method is handed has its component handed beside it; any other's is reached through the World
+            return of.Kind is Hold.Reference or Hold.Lookup || of.Kind == Hold.Own && of.Bound == null ? BesideBody(of, type)
+                : new Held { Kind = of.Kind, Type = type, Of = of.Type, Variable = of.Variable, Entity = of.Entity };
         }
 
         // A parameter of an identity's type is the component the caller holds (its fields are read and written where
@@ -291,6 +301,9 @@ namespace PurrNet.Cheetah.CSharp
 
         bool UsedAsEntity(IParameterSymbol p)
         {
+            // A constructor sets the value's fields and changes nothing it is handed: it asks the World (Lowerer.Small.cs)
+            if (p.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
+                return true;
             if (!(p.ContainingSymbol is IMethodSymbol method) || method.MethodKind != MethodKind.Ordinary)
                 return false;
             if (Entries.Any(k => Has(method, k)))
@@ -674,8 +687,6 @@ namespace PurrNet.Cheetah.CSharp
                 case IdentifierNameSyntax _:
                     if (symbol is ILocalSymbol || symbol is IParameterSymbol)
                     {
-                        if (code != null && code.Given.TryGetValue(symbol, out var given) && !testedKept.ContainsKey(symbol))
-                            return Path(given);
                         if (code != null && (code.Aliases.ContainsKey(symbol) || code.Lookups.ContainsKey(symbol) || code.TransformAliases.Contains(symbol)))
                             return "this";
                         return symbol.Name + "@" + (symbol.Locations.FirstOrDefault()?.SourceSpan.Start ?? 0);
@@ -730,10 +741,10 @@ namespace PurrNet.Cheetah.CSharp
         // The Edit a change `WriteOf` gave is made in, if one is being written
         Editing ChangingOf(Held held) => held?.Beside != null ? EntityEditing(held) : EditingOf(held);
 
-        // Whether the statements change only what is beside the component of a Godot node's class (`ball.Stop();`, which
+        // Whether a statement changes only what is beside the component of a Godot node's class (`ball.Stop();`, which
         // sets its velocity): the Edit is of that alone, and what a method reads of the class is read through the World
-        bool ChangesBeside(Held held, IReadOnlyList<SyntaxNode> region) =>
-            held.Beside != null && !region.SelectMany(n => n.DescendantNodesAndSelf()).OfType<ExpressionSyntax>().Any(e =>
+        bool ChangesBeside(Held held, SyntaxNode statement) =>
+            held.Beside != null && !statement.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Any(e =>
                 (e is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method ? CallWrites(call, method).Select(w => w.Held) : new[] { WriteOf(e) })
                 .Any(w => w != null && w.Beside == null && SameKey(w, held)));
 
@@ -929,16 +940,19 @@ namespace PurrNet.Cheetah.CSharp
         {
             var edit = EditingOf(held);
             if (edit != null)
-            {
-                editNames++;
                 return edit.Name;
-            }
             if (JustMade(held, at))
                 return "default";
+            ReadsNow(held, at);
+            // Every read is written where the C# has it: purrc makes equal ones one, where nothing between them can change it
+            return TheWorld(at) + (held.Previous ? ".GetPrevious<" : ".Get<") + TypeText(held) + ">(" + EntityOf(held, at) + ")";
+        }
+
+        // A read of what a reference names as it is now
+        void ReadsNow(Held held, SyntaxNode at)
+        {
             if (code != null && !held.Previous && !ChangedRow(at, held))
                 ReadsWhatItChanges(at, held, false);
-            // Several reads of one reference are one where nothing between them changes it (Identity.Shared)
-            return Shared(TheWorld(at) + (held.Previous ? ".GetPrevious<" : ".Get<") + TypeText(held) + ">(" + EntityOf(held, at) + ")", at, held);
         }
 
         // The component an expression holds, as Purr names it where the code is handed one.
@@ -949,6 +963,7 @@ namespace PurrNet.Cheetah.CSharp
                 case Hold.Own:
                     return held.Bound?.Name ?? "default";
                 case Hold.Lookup:
+                    return LookedUp(held.Variable) ?? held.Variable.Name;
                 case Hold.Edited:
                     return held.Variable.Name;
                 case Hold.Row:
@@ -972,29 +987,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "default";
             if (code != null && !held.Previous)
                 ReadsWhatItChanges(e, held, true);
-            int names = editNames;
             string has = TheWorld(e) + (held.Previous ? ".HasPrevious<" : ".Has<") + TypeText(held) + ">(" + EntityOf(held, e) + ")";
-            if (names == editNames)
-                has = Hoisted(has, e, "has" + Capitalize(LastName(held.Variable == null ? held.Entity : NamedBy(e)) ?? held.Type.Name));
             return present ? has : "!" + has;
-        }
-
-        // A read through the World in an Edit's block would keep the Edit from being put off: where the read doesn't
-        // depend on the block, it is read before it.
-        string Hoisted(string text, ExpressionSyntax read, string wanted)
-        {
-            var edit = editing.Count > 0 ? editing[editing.Count - 1] : null;
-            if (edit == null || !edit.Hoist || capture == null || working || text == "default")
-                return text;
-            if (read.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(id => model.GetSymbolInfo(id).Symbol is ISymbol named && edit.Locals.Contains(named)))
-                return text;
-            if (edit.Hoisted.TryGetValue(text, out var name))
-                return name;
-            name = Fresh(wanted);
-            code.Taken.Add(name);
-            edit.Hoisted[text] = name;
-            edit.Hoists.Add("var " + name + " = " + text + ";");
-            return name;
         }
 
         // `a.b` where `a` is an identity: a field of a component the code is handed, of a row's, or read through
@@ -1010,11 +1004,7 @@ namespace PurrNet.Cheetah.CSharp
                 return held.Previous
                     ? RefuseAt(m, "PCS0528", $"`{m.Expression}` is the entity from the start of the tick, which can't be changed. Write to `{((m.Expression as InvocationExpressionSyntax)?.Expression is MemberAccessExpressionSyntax now ? now.Expression.ToString() : "the reference")}.{symbol.Name}`.")
                     : RefuseAt(m, "PCS0528", $"Change another entity's `{symbol.Name}` in its own statement: `{m} = ...;`. Put the value in a local first.");
-            int names = editNames;
-            string text = IdentityField(m, symbol, ReferenceComponent(held, m));
-            if (edit == null && names == editNames)
-                text = Hoisted(text, m, (LastName(held.Variable == null ? held.Entity : NamedBy(m.Expression)) ?? "other") + Capitalize(symbol.Name));
-            return text;
+            return IdentityField(m, symbol, ReferenceComponent(held, m));
         }
 
         // `bomb.ownerPlayer.activeBombs -= 1`, `car.Rear[0].Brake = 1f`: what is changed is the entity the field (or an
@@ -1048,7 +1038,7 @@ namespace PurrNet.Cheetah.CSharp
                 && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && Changes(method, called.Expression);
         }
 
-        // ---- Writes: an Edit, and what folds into its block ----
+        // ---- Writes: an Edit each ----
 
         // The reference an expression statement changes a component of: `target.health -= 1`, `target.path.Add(p)`,
         // `target.transform.localPosition = p`, a method of the reference's identity that changes it, a helper handed
@@ -1063,15 +1053,9 @@ namespace PurrNet.Cheetah.CSharp
                 // `target.transform.parent = ...` changes nothing of the Transform: the entity is given its parent
                 case AssignmentExpressionSyntax a when IsAbove(model.GetSymbolInfo(Strip(a.Left)).Symbol):
                     return null;
-                // `target.mass = ...` changes the Weight of the entity's body (Unity.Physics2D.Weight)
-                case AssignmentExpressionSyntax a when Weight2DTarget(a.Left) is Held weighed:
-                    return weighed;
-                // ...`target.constraints = ...` its BodySettings (Unity.Physics.Beside)
-                case AssignmentExpressionSyntax a when BesideLocked(a.Left) is Held locked:
-                    return locked;
-                // ...and `target.height = ...` the capsule of its CharacterController (Unity.Controller)
-                case AssignmentExpressionSyntax a when ControllerTarget(a.Left) is Held sized:
-                    return sized;
+                // `target.mass = ...`, `target.constraints = ...`, `target.height = ...`: what the member is kept in
+                case AssignmentExpressionSyntax a when KeptBeside(Strip(a.Left)) is Held beside && beside.Kind == Hold.Reference && !beside.Previous:
+                    return beside;
                 case AssignmentExpressionSyntax a:
                     return Target(a.Left) ?? ChangedOn(a.Right);
                 case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression):
@@ -1231,7 +1215,7 @@ namespace PurrNet.Cheetah.CSharp
             var held = WriteOf(e);
             if (held == null || ChangingOf(held) != null)
                 return false;
-            Edit(held, new SyntaxNode[] { e }, depth, Quiet(e, true), inner =>
+            Edit(held, e, depth, inner =>
             {
                 // A second entity the same call changes: its Edit inside this one's (WriteOf)
                 if (ReferenceWrite(e, inner))
@@ -1245,31 +1229,20 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        // Writes an Edit: what its block reads through the World where it can be read first, then the block.
-        // `leave`: the statements were under `if (target == null) return;` (or `continue;`), which the Edit's own skip
-        // stands for. Where something is worked out before the Edit, the test stays, so it is worked out only for an
-        // entity that is there. `asked`: the developer's own test of the reference is what the skip stands for, so it is
-        // `Maybe(entity)`, and purrc says nothing where there is none.
-        bool Edit(Held held, IReadOnlyList<SyntaxNode> region, int depth, bool hoist, Action<int> block, string leave = null, bool asked = false)
+        // Writes the Edit a statement is: the block is the statement as it reads, in the order it reads it. Nothing is
+        // moved out of it and no other statement is taken into it: purrc does both where it can tell that nothing changes
+        // (a value the block takes of the row is worked out in the row, compiler/src/gather_codegen.inc, and neighbouring
+        // Edits of one component are one, compiler/src/edits.c), of the types it has checked and for every front end.
+        // `asked`: the statement is the developer's own test of the reference (`target?.Hit(2);`), which the Edit's skip
+        // stands for, so it is `Maybe(entity)`, and purrc says nothing where there is none.
+        void Edit(Held held, ExpressionSyntax statement, int depth, Action<int> block, bool asked)
         {
-            if (JustMade(held, region[0]))
-                return false;
-            if (ParallelEditRefused(region[0], TypeText(held)))
-                return false;
-            string entity = EntityOf(held, region[0]);
-            var edit = new Editing
-            {
-                Of = held, Key = KeyOf(held), Name = EditName(held), Entity = entity, Reads = ChangesBeside(held, region), Hoist = hoist, Several = !(region.Count == 1 && region[0] is ExpressionSyntax),
-                Locals = new HashSet<ISymbol>(SymbolEqualityComparer.Default),
-            };
-            foreach (var node in region.SelectMany(n => n.DescendantNodesAndSelf()))
-            {
-                var declared = node is VariableDeclaratorSyntax || node is SingleVariableDesignationSyntax || node is ForEachStatementSyntax ? model.GetDeclaredSymbol(node) : null;
-                if (declared != null)
-                    edit.Locals.Add(declared);
-            }
+            if (JustMade(held, statement) || ParallelEditRefused(statement, TypeText(held)))
+                return;
+            string entity = EntityOf(held, statement);
+            var edit = new Editing { Of = held, Key = KeyOf(held), Name = EditName(held), Entity = entity, Reads = ChangesBeside(held, statement) };
             if (!edit.Reads)
-                Costs(held, region);
+                Costs(held, statement);
             var outer = capture;
             capture = new List<Captured>();
             editing.Add(edit);
@@ -1277,32 +1250,37 @@ namespace PurrNet.Cheetah.CSharp
             editing.RemoveAt(editing.Count - 1);
             var lines = capture;
             capture = outer;
-            From(region[0]);
-            if (leave != null && edit.Worked)
-                Line(depth, "if (!" + TheWorld(region[0]) + ".Has<" + TypeText(held) + ">(" + entity + ")) " + leave + ";");
-            foreach (var read in edit.Hoists)
-                Line(depth, read);
-            string maybe = asked && !(leave != null && edit.Worked) ? "Maybe(" + entity + ")" : entity;
+            From(statement);
+            string maybe = asked ? "Maybe(" + entity + ")" : entity;
             if (lines.Count == 1 && AloneAt(lines[0].Text, edit, maybe) is string alone)
             {
                 lines[0].Text = alone;
                 Replay(lines, 1);
-                return edit.Worked;
+                return;
             }
-            Line(depth, TheWorld(region[0]) + ".Edit<" + (edit.Reads ? held.Beside : TypeText(held)) + ">(" + maybe + ", " + edit.Name + ")");
+            Line(depth, TheWorld(statement) + ".Edit<" + (edit.Reads ? held.Beside : TypeText(held)) + ">(" + maybe + ", " + edit.Name + ")");
             Line(depth, "{");
             Replay(lines, 0);
             Line(depth, "}");
-            return edit.Worked;
         }
 
         // A block that is one call for the entity (`target.Hit(2);`) needs no Edit written: the call `at` it is one
         static string AloneAt(string line, Editing edit, string maybe)
         {
             foreach (var end in new[] { " at " + edit.Entity + ";", " at " + edit.Entity + " with " + edit.Name + ";" })
-                if (line.EndsWith(end, StringComparison.Ordinal) && !NamePlaces(line.Substring(0, line.Length - end.Length), edit.Name).Any())
+                if (line.EndsWith(end, StringComparison.Ordinal) && !HasWord(line.Substring(0, line.Length - end.Length), edit.Name))
                     return line.Substring(0, line.Length - end.Length) + " at " + maybe + ";";
             return null;
+        }
+
+        // Whether `text` names `word`, and not a member of that name (`marshal.Pace` is no `Pace`)
+        static bool HasWord(string text, string word)
+        {
+            bool letter(int at) => at >= 0 && at < text.Length && (char.IsLetterOrDigit(text[at]) || text[at] == '_');
+            for (int at = text.IndexOf(word, StringComparison.Ordinal); at >= 0; at = text.IndexOf(word, at + 1, StringComparison.Ordinal))
+                if (!letter(at - 1) && !letter(at + word.Length) && !(at > 0 && text[at - 1] == '.'))
+                    return true;
+            return false;
         }
 
         void Replay(List<Captured> lines, int shallower)
@@ -1314,150 +1292,6 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // ---- What a block takes of the row, worked out in the row ----
-
-        // Purr runs a put-off Edit's block after the entities, on one thread, and counts all of the block as that
-        // thread's work: a system whose blocks are most of what it does stays on one thread. So a value the block
-        // only takes from the row (it names neither the component the block changes nor a variable of the block's)
-        // and that is real work (a call: math, a helper that only reads) is worked out before the Edit, on the
-        // entities' threads, and the block is handed the result.
-        string WorkedOut(ExpressionSyntax e)
-        {
-            if (working || capture == null || editing.Count == 0)
-                return null;
-            var edit = editing[editing.Count - 1];
-            if (!edit.Hoist || !IsWork(e, edit))
-                return null;
-            working = true;
-            string text = Expression(e);
-            working = false;
-            edit.Worked = true;
-            return Hoisted(text, e, WorkName(e));
-        }
-
-        bool IsWork(ExpressionSyntax e, Editing edit)
-        {
-            if (e is ParenthesizedExpressionSyntax || e is LiteralExpressionSyntax || e is AssignmentExpressionSyntax || e is DeclarationExpressionSyntax || e is AnonymousFunctionExpressionSyntax
-                || e is BaseObjectCreationExpressionSyntax || e is InitializerExpressionSyntax || IsWritten(e) || e.Parent is ExpressionStatementSyntax || e.Parent is ArgumentSyntax by && !by.RefKindKeyword.IsKind(SyntaxKind.None))
-                return false;
-            var info = model.GetTypeInfo(e);
-            var type = info.Type;
-            if (type == null || info.ConvertedType == null || !Same(type, info.ConvertedType) && !(info.ConvertedType.SpecialType != SpecialType.None))
-                return false;
-            // A plain value: a number, a truth, an enum, a vector, an entity
-            bool plain = type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_String && type.SpecialType != SpecialType.System_Void && type.SpecialType != SpecialType.System_Object
-                || type.TypeKind == TypeKind.Enum || type is INamedTypeSymbol value && value.IsValueType && (IsUnity(value) || IsMathematics(value) || IsPurr(value, "Entity"));
-            if (!plain || model.GetSymbolInfo(e).Symbol is INamedTypeSymbol)
-                return false;
-            bool work = false;
-            foreach (var node in e.DescendantNodesAndSelf())
-            {
-                switch (node)
-                {
-                    case AssignmentExpressionSyntax _:
-                    case AwaitExpressionSyntax _:
-                    case AnonymousFunctionExpressionSyntax _:
-                    case DeclarationExpressionSyntax _:
-                    case ConditionalAccessExpressionSyntax _:
-                    case IsPatternExpressionSyntax _:
-                    case BaseObjectCreationExpressionSyntax creation when !(model.GetTypeInfo(creation).Type is INamedTypeSymbol made && (IsUnity(made) || IsMathematics(made))):
-                    case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
-                    case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
-                        return false;
-                    case InvocationExpressionSyntax call:
-                        if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !IsQuiet(method))
-                            return false;
-                        work |= ApiOf(method) == Api.None;
-                        break;
-                    case IdentifierNameSyntax id:
-                        if (model.GetSymbolInfo(id).Symbol is ISymbol named && edit.Locals.Contains(named))
-                            return false;
-                        break;
-                }
-                // Unity's `normalized`, `magnitude` and the like are worked out too
-                if (node is MemberAccessExpressionSyntax member && model.GetSymbolInfo(member).Symbol is IPropertySymbol property && !property.IsStatic && property.ContainingType.IsValueType
-                    && IsUnity(property.ContainingType) && property.Name.Length > 1)
-                    work = true;
-                if (!(node is ExpressionSyntax part))
-                    continue;
-                // What `x.Previous()` is asked of names the entity as the tick started, not the block's component
-                if (part != e && part.Ancestors().TakeWhile(up => up != e.Parent).Any(IsPreviousCall))
-                    continue;
-                // What names the component the block changes stays in the block; and where the block has several
-                // statements, so does what reads another component of that type (the code's own entity's, a row's):
-                // the two may be one entity, and an earlier statement of the block may have changed it
-                if (edit.Of.Transform)
-                {
-                    if (TransformOf(part, code) is Held moved && (EditingOf(moved) != null || edit.Several && !moved.Previous) || edit.Several && IsSelfTransform(part, code))
-                        return false;
-                }
-                else if (HeldOf(part, code) is Held held)
-                {
-                    if (EditingOf(held) != null || edit.Several && !held.Previous && Same(held.Type, edit.Of.Type))
-                        return false;
-                }
-                if (!edit.Of.Transform && TransformOf(part, code) is Held other && EditingOf(other) != null)
-                    return false;
-            }
-            return work;
-        }
-
-        // The name a worked-out value has: what it is for.
-        string WorkName(ExpressionSyntax e)
-        {
-            SyntaxNode at = e;
-            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is CastExpressionSyntax)
-                at = at.Parent;
-            switch (at.Parent)
-            {
-                case AssignmentExpressionSyntax set when set.Right == at && LastName(set.Left) is string field:
-                    return set.IsKind(SyntaxKind.SimpleAssignmentExpression) ? "new" + Capitalize(field) : field + "Change";
-                case ArgumentSyntax argument when argument.Parent?.Parent is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && ParameterOf(argument, method) is IParameterSymbol parameter:
-                    return parameter.Name;
-            }
-            return "worked";
-        }
-
-        // The terms of `a && b && c`.
-        static IEnumerable<ExpressionSyntax> Conjuncts(ExpressionSyntax e)
-        {
-            e = Strip(e);
-            if (e is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.LogicalAndExpression))
-                return Conjuncts(b.Left).Concat(Conjuncts(b.Right));
-            return new[] { e };
-        }
-
-        // A term among others joined by `&&`, as Purr.
-        string Term(ExpressionSyntax term)
-        {
-            string text = Expression(term);
-            return term is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.LogicalOrExpression) || b.IsKind(SyntaxKind.CoalesceExpression)) || term is ConditionalExpressionSyntax ? "(" + text + ")" : text;
-        }
-
-        // A term that says the reference names an entity: `target != null`, `target`, `target is not null`.
-        bool IsPresent(ExpressionSyntax term, Held held)
-        {
-            term = Strip(term);
-            ExpressionSyntax tested = null;
-            switch (term)
-            {
-                case MemberAccessExpressionSyntax access when IsGodotAlive(access):
-                    tested = access.Expression;
-                    break;
-                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.NotEqualsExpression) && IsNull(b.Left) != IsNull(b.Right):
-                    tested = IsNull(b.Right) ? b.Left : b.Right;
-                    break;
-                case IsPatternExpressionSyntax pattern when pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax constant && IsNull(constant.Expression):
-                    tested = pattern.Expression;
-                    break;
-                default:
-                    if (model.GetTypeInfo(term).ConvertedType?.SpecialType == SpecialType.System_Boolean && model.GetTypeInfo(term).Type is INamedTypeSymbol type && IsIdentity(type))
-                        tested = term;
-                    break;
-            }
-            return tested != null && HeldOf(tested, code) is Held of && of.Kind == Hold.Reference && !of.Transform && SameKey(of, held);
-        }
-
         // `x.Previous()`: what is under it names the entity as the tick started, which no block changes.
         bool IsPreviousCall(SyntaxNode node) =>
             node is InvocationExpressionSyntax call && ApiOf(model.GetSymbolInfo(call).Symbol as IMethodSymbol) == Api.Previous;
@@ -1467,18 +1301,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             for (e = Strip(e); IsPreviousCall(e) && ReceiverOf((InvocationExpressionSyntax)e) is ExpressionSyntax of; e = Strip(of)) { }
             return e;
-        }
-
-        // Whether code names the component a reference is to: what has to be in the Edit's block. What it reads of
-        // the entity as the tick started (`target.Previous().health`) is no part of that component.
-        bool Names(SyntaxNode node, Held held)
-        {
-            foreach (var part in node.DescendantNodesAndSelf(n => !IsPreviousCall(n)).OfType<ExpressionSyntax>())
-            {
-                if (held.Transform ? SameKey(TransformOf(part, code), held) : HeldOf(part, code) is Held other && other.Kind == Hold.Reference && SameKey(other, held))
-                    return true;
-            }
-            return false;
         }
 
         // Whether code calls a function of the game's: what it does isn't known to be only a read, so nothing around
@@ -1515,333 +1337,6 @@ namespace PurrNet.Cheetah.CSharp
             return ns == "System" && (owner.Name == "Math" || owner.Name == "MathF" || owner.SpecialType == SpecialType.System_Char);
         }
 
-        // Whether code reads, through another reference, the component type this one is: the two may be one entity,
-        // so the read keeps its place among the writes.
-        bool ReadsAnother(SyntaxNode node, Held held)
-        {
-            if (held.Transform)
-                return false;
-            foreach (var access in node.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
-                if (Through(access, code) is Held other && other.Kind == Hold.Reference && !other.Transform && !other.Previous && Same(other.Type, held.Type) && !SameKey(other, held))
-                    return true;
-            return false;
-        }
-
-        // A condition that only works out a value, of what the block may read: the reference's own fields, what the
-        // code is handed, and other entities' (read before the block).
-        bool Works(ExpressionSyntax e, Held held) =>
-            !CallsCode(e) && !ReadsAnother(e, held) && !Writes(e).Any() && !e.DescendantNodesAndSelf().Any(n => n is AssignmentExpressionSyntax || n is DeclarationExpressionSyntax || n is IsPatternExpressionSyntax p && p.Pattern is DeclarationPatternSyntax);
-
-        // Whether a statement only changes the reference's component (and locals of its own): what an Edit's block
-        // may hold with the same result as the statement written alone.
-        bool Folds(StatementSyntax s, Held held, bool nested)
-        {
-            if (!nested && !KeyStays(s, held))
-                return false;
-            switch (s)
-            {
-                case ExpressionStatementSyntax e:
-                    return SameKey(WriteOf(e.Expression), held) && !ReadsAnother(e, held) && Quiet(e.Expression, false) && !Writes(e.Expression).Any();
-                case BlockSyntax block:
-                    return block.Statements.Count > 0 && block.Statements.All(inner => Folds(inner, held, true));
-                case IfStatementSyntax test:
-                    return Works(test.Condition, held) && Folds(test.Statement, held, true) && (test.Else == null || Folds(test.Else.Statement, held, true));
-                case WhileStatementSyntax loop:
-                    return Works(loop.Condition, held) && Folds(loop.Statement, held, true);
-                case ForStatementSyntax loop:
-                    return loop.Declaration != null && loop.Declaration.Variables.All(v => v.Initializer != null && Works(v.Initializer.Value, held)) && loop.Initializers.Count == 0
-                        && (loop.Condition == null || Works(loop.Condition, held)) && loop.Incrementors.All(i => !CallsCode(i) && WriteOf(i) == null && !ReadsAnother(i, held))
-                        && Folds(loop.Statement, held, true);
-                case LocalDeclarationStatementSyntax declared when nested:
-                    return declared.Declaration.Variables.All(v => v.Initializer != null && Works(v.Initializer.Value, held) && !(model.GetTypeInfo(v.Initializer.Value).Type is INamedTypeSymbol t && IsIdentity(t)));
-            }
-            return false;
-        }
-
-        // The entity an Edit is of is worked out once, before its block (`world.Edit<Unit>(squad.units[i], unit) { ... }`),
-        // so a statement folds into the block only where what names the entity stays the same all through it. It reads
-        // nothing the statement declares: a `for`'s own variable, a local of its block, a pattern's or an `out`'s (each
-        // out of scope where the Edit is written). And it reads nothing a loop in it changes, a counter its incrementors
-        // or its body move on (`n++`), which names another entity each turn, as C# reads it again each turn.
-        bool KeyStays(StatementSyntax s, Held held)
-        {
-            var names = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            if (held.Variable != null)
-                names.Add(held.Variable);
-            else
-                NamesIn(held.Entity, names, 0);
-            if (names.Count == 0)
-                return true;
-            foreach (var node in s.DescendantNodesAndSelf())
-            {
-                if ((node is VariableDeclaratorSyntax || node is SingleVariableDesignationSyntax || node is ForEachStatementSyntax || node is ParameterSyntax)
-                    && model.GetDeclaredSymbol(node) is ISymbol declared && names.Contains(declared))
-                    return false;
-                if (node is ForStatementSyntax || node is WhileStatementSyntax || node is DoStatementSyntax || node is CommonForEachStatementSyntax)
-                    foreach (var target in Writes(node))
-                        if (WrittenName(target) is ISymbol written && names.Contains(written))
-                            return false;
-            }
-            return true;
-        }
-
-        // The locals, parameters and fields an expression names, through the names that stand for a reference (StandsFor).
-        void NamesIn(ExpressionSyntax e, HashSet<ISymbol> names, int depth)
-        {
-            if (e == null || depth > 8)
-                return;
-            foreach (var id in e.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
-            {
-                if (!(model.GetSymbolInfo(id).Symbol is ISymbol symbol) || !(symbol is ILocalSymbol || symbol is IParameterSymbol || symbol is IFieldSymbol || symbol is IPropertySymbol))
-                    continue;
-                if (names.Add(symbol) && StandsFor(symbol, code) is ExpressionSyntax given)
-                    NamesIn(given, names, depth + 1);
-            }
-        }
-
-        // What a write changes, as a name an entity's expression may read: `n` of `n++`, `units` of `units[i] = u`, `hp`
-        // of `units[i].hp = 0`.
-        ISymbol WrittenName(ExpressionSyntax target)
-        {
-            target = Strip(target);
-            while (target is ElementAccessExpressionSyntax element)
-                target = Strip(element.Expression);
-            return model.GetSymbolInfo(target).Symbol;
-        }
-
-        // An expression statement that changes the reference and calls nothing of the game's but (at most) the one
-        // method that changes it: what it reads through the World can be read first, in the order C# reads it. Among
-        // other statements, that method may change nothing but the component it is handed.
-        bool Quiet(ExpressionSyntax e, bool alone)
-        {
-            foreach (var call in e.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
-            {
-                if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method))
-                    return false;
-                if (IsQuiet(method) || Changes(method))
-                    continue;
-                // Unity's Transform calls nothing of the game's: `target.transform.Translate(...)` after another
-                // change of the same Transform is the same Edit's
-                if (IsUnity(method.ContainingType) && method.ContainingType.Name == "Transform")
-                    continue;
-                // The call that is the statement: a method of the reference's identity, or a helper handed it
-                if ((call == Strip(e) || Strip(e) is ConditionalAccessExpressionSyntax conditional && conditional.WhenNotNull == call)
-                    && (alone || Known((method.ReducedFrom ?? method).OriginalDefinition) is Facts callee && callee.World == Access.None && !callee.Entity && callee.Transform == Access.None
-                        && !callee.Components.Any(b => b.Parameter == null && b.Use != Access.None)))
-                    continue;
-                return false;
-            }
-            return !e.DescendantNodesAndSelf().Any(n => n is AwaitExpressionSyntax || n is LambdaExpressionSyntax);
-        }
-
-        // The first reference a statement changes a component of.
-        Held Written(StatementSyntax s)
-        {
-            foreach (var e in s.DescendantNodesAndSelf().OfType<ExpressionStatementSyntax>())
-                if (WriteOf(e.Expression) is Held held)
-                    return held;
-            return null;
-        }
-
-        // Whether a statement writes a field the reference itself is reached through (`target.next = ...` where the
-        // Edit is of `target.next.next`): what follows names another entity, so it is the last of its Edit.
-        bool Moves(StatementSyntax s, Held held)
-        {
-            var path = held.Variable != null || held.Entity == null ? new List<ISymbol>() : held.Entity.DescendantNodesAndSelf().OfType<SimpleNameSyntax>()
-                .Select(n => model.GetSymbolInfo(n).Symbol).Where(symbol => symbol is IFieldSymbol || symbol is IPropertySymbol).ToList();
-            if (path.Count == 0)
-                return false;
-            foreach (var target in Writes(s))
-                for (var e = Strip(target); e != null; e = e is MemberAccessExpressionSyntax up ? Strip(up.Expression) : e is ElementAccessExpressionSyntax element ? Strip(element.Expression) : null)
-                    if (e is MemberAccessExpressionSyntax access && model.GetSymbolInfo(access).Symbol is ISymbol field && path.Any(p => Same(p, field)))
-                        return true;
-            return false;
-        }
-
-        // `if (...) return;` at a method's own top level, and `if (...) continue;` at a loop's: `leave` is the word
-        // that ends the statements there, or null where neither does.
-        static bool IsGuard(StatementSyntax s, string leave) =>
-            s is IfStatementSyntax test && test.Else == null && (leave == "return" ? OnlyReturns(test.Statement) : leave == "continue" && OnlyContinues(test.Statement));
-
-        static bool OnlyContinues(StatementSyntax s) =>
-            s is ContinueStatementSyntax || s is BlockSyntax block && block.Statements.Count == 1 && block.Statements[0] is ContinueStatementSyntax;
-
-        static bool Leaves(StatementSyntax s, string leave) =>
-            leave == "return" ? s is ReturnStatementSyntax last && last.Expression == null : s is ContinueStatementSyntax;
-
-        // A term of a guard that says the reference names nothing: `target == null`, `!target`, `target is null`.
-        bool IsMissing(ExpressionSyntax term, Held held)
-        {
-            term = Strip(term);
-            ExpressionSyntax tested = null;
-            switch (term)
-            {
-                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) && IsNull(b.Left) != IsNull(b.Right):
-                    tested = IsNull(b.Right) ? b.Left : b.Right;
-                    break;
-                case PrefixUnaryExpressionSyntax not when not.IsKind(SyntaxKind.LogicalNotExpression):
-                    tested = Strip(not.Operand) is MemberAccessExpressionSyntax access && IsGodotAlive(access) ? access.Expression : not.Operand;
-                    break;
-                case IsPatternExpressionSyntax pattern when pattern.Pattern is ConstantPatternSyntax constant && IsNull(constant.Expression):
-                    tested = pattern.Expression;
-                    break;
-            }
-            return tested != null && HeldOf(tested, code) is Held of && of.Kind == Hold.Reference && !of.Transform && SameKey(of, held);
-        }
-
-        bool GuardFolds(StatementSyntax s, Held held) =>
-            Disjuncts(((IfStatementSyntax)s).Condition).All(term => IsMissing(term, held) || Works(term, held));
-
-        // What follows a guard, to the end of the method or of the loop's body: guards of the same reference,
-        // statements that only change it, and a last `return;` or `continue;`.
-        bool RestFolds(IReadOnlyList<StatementSyntax> statements, int from, Held held, string leave)
-        {
-            bool writes = false;
-            for (int i = from; i < statements.Count; i++)
-            {
-                var s = statements[i];
-                if (Leaves(s, leave) && i == statements.Count - 1)
-                    break;
-                if (IsGuard(s, leave))
-                {
-                    if (!GuardFolds(s, held))
-                        return false;
-                    continue;
-                }
-                if (!Folds(s, held, false) || Moves(s, held) && i < statements.Count - 1)
-                    return false;
-                writes = true;
-            }
-            return writes;
-        }
-
-        // Folds the statements from `at` into one Edit where they change one reference's component and nothing else.
-        // Gives how many statements it wrote, or 0.
-        int Fold(IReadOnlyList<StatementSyntax> statements, int at, int depth, string leave)
-        {
-            if (code == null)
-                return 0;
-            var s = statements[at];
-            if (leave == "return" && !code.Method.ReturnsVoid)
-                leave = null;
-            // `if (target == null || target.health <= 0) return;` and a rest that only changes `target`: the Edit's
-            // block is skipped where the entity has none, and tests the rest inside. In a loop's body, the same
-            // with `continue`
-            if (leave != null && IsGuard(s, leave))
-            {
-                Held guarded = null;
-                for (int i = at + 1; i < statements.Count && guarded == null; i++)
-                    guarded = Written(statements[i]);
-                if (guarded != null && KeyOf(guarded) != null && ChangingOf(guarded) == null && GuardFolds(s, guarded) && RestFolds(statements, at + 1, guarded, leave))
-                {
-                    // Of the guard's terms, what tests the reference is the Edit's own skip, what reads its component
-                    // is tested in the block, and the rest is the code's own test, which stays where it is: an
-                    // entity it turns away does nothing more
-                    var terms = Disjuncts(((IfStatementSyntax)s).Condition).ToList();
-                    var missing = terms.Where(term => IsMissing(term, guarded)).ToList();
-                    var own = terms.Where(term => !missing.Contains(term) && !Names(term, guarded)).ToList();
-                    if (missing.Count > 0 || own.Count < terms.Count)
-                    {
-                        From(s);
-                        if (own.Count > 0)
-                            Line(depth, "if (" + string.Join(" || ", own.Select(Expression)) + ") " + leave + ";");
-                        var region = statements.Skip(at).ToList();
-                        Edit(guarded, region, depth, true, inner => Guarded(statements, at, inner, guarded, leave, own), missing.Count > 0 ? leave : null, missing.Count > 0);
-                        return statements.Count - at;
-                    }
-                }
-            }
-            var held = Written(s);
-            if (held == null || ChangingOf(held) != null || !Folds(s, held, false))
-                return 0;
-            int count = 1;
-            if (KeyOf(held) != null)
-                while (at + count < statements.Count && !Moves(statements[at + count - 1], held) && Folds(statements[at + count], held, false))
-                    count++;
-            // One expression statement is written where expression statements are
-            if (count == 1 && s is ExpressionStatementSyntax)
-                return 0;
-            // `if (target != null && cooldown <= 0) target.health -= ...;`: the code's own tests stay outside the Edit
-            // (an entity they turn away logs nothing), and so does the test of the reference where something is
-            // worked out for the block
-            if (count == 1 && s is IfStatementSyntax test && test.Else == null)
-            {
-                var terms = Conjuncts(test.Condition).ToList();
-                var present = terms.Where(term => IsPresent(term, held)).ToList();
-                var own = terms.Where(term => !present.Contains(term) && !Names(term, held)).ToList();
-                if (present.Count > 0 || own.Count > 0)
-                {
-                    var inside = terms.Where(term => !present.Contains(term) && !own.Contains(term)).ToList();
-                    var outer = capture;
-                    capture = new List<Captured>();
-                    bool worked = Edit(held, new SyntaxNode[] { s }, depth + 1, true, inner =>
-                    {
-                        From(s);
-                        if (inside.Count > 0)
-                            Embedded("if (" + string.Join(" && ", inside.Select(Term)) + ")", test.Statement, inner);
-                        else if (test.Statement is BlockSyntax block)
-                            Statements(block.Statements, inner, null);
-                        else
-                            Statement(test.Statement, inner);
-                    }, asked: present.Count > 0 || AsksItself(test.Statement, held));
-                    var lines = capture;
-                    capture = outer;
-                    From(s);
-                    var conditions = new List<string>();
-                    if (present.Count > 0 && worked)
-                        conditions.Add(TheWorld(s) + ".Has<" + TypeText(held) + ">(" + EntityOf(held, s) + ")");
-                    conditions.AddRange(own.Select(Term));
-                    if (conditions.Count == 0)
-                    {
-                        Replay(lines, 1);
-                        return 1;
-                    }
-                    Line(depth, "if (" + string.Join(" && ", conditions) + ")");
-                    Line(depth, "{");
-                    Replay(lines, 0);
-                    Line(depth, "}");
-                    return 1;
-                }
-            }
-            Edit(held, statements.Skip(at).Take(count).ToList(), depth, true, inner =>
-            {
-                for (int i = at; i < at + count; i++)
-                    Statement(statements[i], inner);
-            }, asked: statements.Skip(at).Take(count).All(one => AsksItself(one, held)));
-            return count;
-        }
-
-        // Whether a statement asks for the reference itself: `target?.Hurt(1);`, `if (target != null) target.hp -= 1;`
-        bool AsksItself(StatementSyntax s, Held held) =>
-            s is ExpressionStatementSyntax e ? Strip(e.Expression) is ConditionalAccessExpressionSyntax
-            : s is BlockSyntax block ? block.Statements.All(inner => AsksItself(inner, held))
-            : s is IfStatementSyntax test && (Conjuncts(test.Condition).Any(term => IsPresent(term, held)) && test.Else == null || AsksItself(test.Statement, held) && (test.Else == null || AsksItself(test.Else.Statement, held)));
-
-        // `outside`: the first guard's terms that were tested before the Edit.
-        void Guarded(IReadOnlyList<StatementSyntax> statements, int at, int depth, Held held, string leave, List<ExpressionSyntax> outside = null)
-        {
-            for (int i = at; i < statements.Count; i++)
-            {
-                var s = statements[i];
-                if (Leaves(s, leave))
-                    return;
-                if (!IsGuard(s, leave))
-                {
-                    Statement(s, depth);
-                    continue;
-                }
-                From(s);
-                var terms = Disjuncts(((IfStatementSyntax)s).Condition).Where(term => !IsMissing(term, held) && !(i == at && outside != null && outside.Contains(term))).ToList();
-                if (terms.Count == 0)
-                    continue;
-                Line(depth, "if (!(" + string.Join(" || ", terms.Select(Expression)) + "))");
-                Line(depth, "{");
-                Guarded(statements, i + 1, depth + 1, held, leave);
-                Line(depth, "}");
-                return;
-            }
-        }
-
         // ---- What a shape costs ----
 
         // Only a [Simulate] method runs for its entities on threads (a handler, a command and a view run one at a
@@ -1861,18 +1356,21 @@ namespace PurrNet.Cheetah.CSharp
             type.GetMembers().OfType<IFieldSymbol>().Any(f => !f.IsStatic && !f.IsConst && (f.Type.SpecialType == SpecialType.System_String || IsShared(f.Type)
                 || IsPurr(f.Type, "Grid2") || IsPurr(f.Type, "Grid3")));
 
-        readonly HashSet<(IMethodSymbol, ITypeSymbol)> costsSaid = new HashSet<(IMethodSymbol, ITypeSymbol)>();
+        readonly HashSet<(IMethodSymbol, ITypeSymbol, string)> costsSaid = new HashSet<(IMethodSymbol, ITypeSymbol, string)>();
+        readonly HashSet<(IMethodSymbol, string)> movesSaid = new HashSet<(IMethodSymbol, string)>();
 
-        // An Edit Purr can't put off keeps its method on one thread: said where the Edit is, with what to write.
-        // For calls inside expressions (`inline`), once for all of a method's that change one type.
-        void Costs(Held held, IReadOnlyList<SyntaxNode> region, bool inline = false)
+        // An Edit Purr can't put off keeps its method on one thread: said where the Edit is, with what to write. Once for
+        // all of a method's that change one entity's component, which are an Edit each and moved together; for calls inside
+        // expressions (`inline`), once for all of a method's that change one type.
+        void Costs(Held held, SyntaxNode at, bool inline = false)
         {
             if (!Threaded)
                 return;
-            var at = region[0];
             string method = code.Said;
             if (held.Transform)
             {
+                if (KeyOf(held) is string moved && !movesSaid.Add((code.Method, moved)))
+                    return;
                 // ...said by the method's name where a call moves it (Identity.Entities, Beyond)
                 if (MovedBy(at) is string moving)
                 {
@@ -1883,12 +1381,12 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             string type = held.Type.Name;
-            bool said = inline && !costsSaid.Add((code.Method, held.Type));
+            bool said = !costsSaid.Add((code.Method, held.Type, inline ? "" : KeyOf(held) ?? at.SpanStart.ToString(CultureInfo.InvariantCulture)));
             if (!said && code.Self != null && Same(code.Self.Type, held.Type) && code.Self.Use != Access.None)
                 ReportThread(at, "PCS0906", $"Changing another entity's `{type}` from a `{type}` method keeps `{method}` on one thread. Send that entity an event (`{held.Entity}.{EntityWord}.Send(new ...)`) and change the fields in `{type}`'s own `[On<T>]` method.");
             else if (!said && HoldsShared(held.Type))
                 ReportThread(at, "PCS0905", $"`{type}` holds text, a list or a grid, so changing it through a reference keeps `{method}` on one thread. Move the fields this changes into a separate identity that holds only numbers, vectors and entities.");
-            foreach (var call in region.SelectMany(n => n.DescendantNodesAndSelf()).OfType<InvocationExpressionSyntax>())
+            foreach (var call in at.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
                 if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol called) || !(ChangesItsOwn(called) || OfTasks(called)) || !(Known((called.ReducedFrom ?? called).OriginalDefinition) is Facts callee))
                     continue;
@@ -1906,7 +1404,8 @@ namespace PurrNet.Cheetah.CSharp
             if (held.Variable == null || held.Transform || !code.Found.TryGetValue(held.Variable, out var loop))
                 return false;
             if (Threaded && changedRows.Add(held.Variable))
-                ReportThread(at, "PCS0907", $"This loop both reads and changes the `{held.Type.Name}` of the entities it finds, which keeps `{code.Said}` on one thread. Read `{held.Variable.Name}.Previous()`, or move the change to a [Simulate] method of `{held.Type.Name}`.");
+                ReportThread(at, "PCS0907", $"This loop both reads and changes the `{held.Type.Name}` of the entities it finds, which keeps `{code.Said}` on one thread. Read `{held.Variable.Name}.Previous()`, or move the change to a [Simulate] method of `{held.Type.Name}`.",
+                    ReadsKeep(held));
             return true;
         }
 
@@ -1984,7 +1483,7 @@ namespace PurrNet.Cheetah.CSharp
             // can be above them, and of no other,
             // so the method keeps its threads unless one of its own entities is among those
             var said = ClassSaid(held, out var untyped, out bool known);
-            string asks = known && (said == null || OwnHas(said)) ? null : $"it changes {type} and reads";
+            string asks = known && (said == null || OwnHas(said)) ? null : $"*it changes {InSchedule(held)} and reads";
             // `.Previous()` is a simulated script's (`Previous<T>() where T : SimulatedIdentity`) and a held body's
             // (`PurrRigidbody`, `PurrRigidbody2D`): offered where what names the entity is one, and not for a
             // Transform or a GameObject held as itself, which has none
@@ -2000,7 +1499,7 @@ namespace PurrNet.Cheetah.CSharp
                     + (previous ? $" If the value at the start of the tick will do, {(test ? "check" : "read")} `{name}.Previous()`." : "")), asks);
             else if (!test && !held.Transform && code.Edited.Contains(held.Type))
                 ReportThread(at, "PCS0902", told($"`{code.Said}` reads a `{type}` and changes one through a reference, so it runs on one thread."
-                    + (previous ? $" If the value at the start of the tick will do, read `{name}.Previous()`." : "")));
+                    + (previous ? $" If the value at the start of the tick will do, read `{name}.Previous()`." : "")), ReadsKeep(held));
             // ...and where the read is through a field or a parameter that says nothing, saying what it holds may be
             // all it takes: held to purrc's own words for it, which name a class that would do and are said only
             // where one would (of a place in the world too, then). Asked of a method that changes the component,
@@ -2011,7 +1510,7 @@ namespace PurrNet.Cheetah.CSharp
                 string place = untyped is IParameterSymbol ? "parameter" : "field";
                 string still = declared == "GameObject" ? $"`{untyped.Name}.gameObject` still gives its GameObject" : declared == "Transform" ? $"`{untyped.Name}.transform` still gives its Transform" : $"`{untyped.Name}.entity` still gives its entity";
                 ReportThread(at, "PCS0911", told($"`{untyped.Name}` is {(declared == "Entity" ? "an" : "a")} `{declared}`, so it could be any entity, which keeps `{code.Said}` on one thread. Give the {place} the class it holds: `{(untyped is IParameterSymbol ? "" : "public ")}Enemy {untyped.Name}{(untyped is IParameterSymbol ? "" : ";")}`. {still}."),
-                    $"it changes {type} and reads other entities' through its World or a query: through an 'Entity<");
+                    $"it changes {InSchedule(held)} and reads other entities' through its World or a query: through an 'Entity<");
             }
         }
     }

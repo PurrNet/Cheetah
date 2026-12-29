@@ -88,8 +88,7 @@ system Marshal_Step(mut Marshal marshal, query (Car car) everyCar, mut World wor
     GodotCarSteeringSubtract(world, marshal.Pace, 0.1);
     GodotWheelBrake(world, world.Get<Car>(marshal.Pace).FrontLeft, world.Get<Vehicles.Vehicle>(marshal.Pace).brake + 2.0);
     GodotWheelSuspensionStiffness(world, world.Get<Car>(marshal.Pace).Rear[0], 60.0);
-    var PaceFrontRight = world.Get<Car>(marshal.Pace).FrontRight;
-    Car_Stop(PaceFrontRight) at marshal.Pace;
+    Car_Stop(world.Get<Car>(marshal.Pace).FrontRight) at marshal.Pace;
     GodotCarBrake(world, marshal.Parked, 10.0);
     marshal.Slowest = world.Get<Vehicles.Vehicle>(marshal.Parked).engineForce;
     if (marshal.Slowest > 100.0)

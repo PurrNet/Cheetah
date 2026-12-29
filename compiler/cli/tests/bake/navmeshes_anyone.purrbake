@@ -1,0 +1,7 @@
+{
+  "purrbake": 1, "host": "unreal",
+  "navmeshes": {
+    "meshes": [{ "name": "Yard", "agent": "Large", "vertices": [0,0,0, 0,0,4, 4,0,0], "indices": [0,1,2] }],
+    "asks": [{ "agent": "", "said": "FMatchNavigation::FindPath", "anyone": true }, { "agent": "Large", "said": "FMatchNavigation::For(TEXT(\"Large\")).Nearest", "anyone": true }]
+  }
+}

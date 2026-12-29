@@ -1,0 +1,1 @@
+PGD0205: `Navigation.find_path` asks a baked NavMesh, and the match has none. Add a NavigationRegion3D to a scene of the match, press Bake NavigationMesh with it selected and save, or make one in code with NavMesh.from_mesh.

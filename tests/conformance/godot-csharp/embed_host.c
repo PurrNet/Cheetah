@@ -1114,10 +1114,11 @@ int main(int argc, char **argv)
 
     char prog[] = "purr_godot_csharp_embed_host";
     char start[] = "--start"; // Each scenario is of the match it starts alone, and opens or leaves from there
-    char *e_argv[] = {prog, start};
+    char hosting[] = "--hosting", player[] = "player"; // C07's room is this process's own, on the relay the test runs
+    char *e_argv[] = {prog, start, hosting, player};
     purr_embed_desc desc = {0};
     desc.library_dir = library_dir;
-    desc.argc = 2;
+    desc.argc = 4;
     desc.argv = e_argv;
     desc.relay = relay;
 

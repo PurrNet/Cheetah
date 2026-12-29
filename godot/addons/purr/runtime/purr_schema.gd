@@ -70,7 +70,7 @@ func input_named(name: String) -> int:
 	return -1
 
 
-## The fields of the input named `name` that add up between two ticks (`Simulated.accumulate`), by their names
+## The fields of the input named `name` that add up between two ticks (`#@accumulate`), by their names
 func accumulates(name: String) -> PackedStringArray:
 	if not _accumulates.has(name):
 		var out := PackedStringArray()
@@ -184,6 +184,38 @@ func encode_numbers(t: Dictionary, numbers: PackedFloat32Array) -> PackedByteArr
 				_: return PackedByteArray()
 			next += 1
 	return bytes if next == numbers.size() else PackedByteArray()
+
+
+## What a script passes for a type's fields, in their order, with nobody as the match has it: a script may write no
+## player as a number below 0 (`-1`), and a player's number there is 0
+func with_nobody(t: Dictionary, values: Array) -> Array:
+	var fields: Array = t.get("fields", [])
+	var out := values.duplicate()
+	for i in mini(fields.size(), values.size()):
+		out[i] = _nobody_in(fields[i], values[i])
+	return out
+
+
+func _nobody_in(f: Dictionary, v) -> Variant:
+	match _code_of(f):
+		PLAYER:
+			return 0 if v is int and v < 0 else v
+		LIST, ARRAY, SET:
+			return Array(v).map(func(one) -> Variant: return _nobody_in(f.holds, one)) if v is Array and f.holds.code == PLAYER else v
+		MAP:
+			if v is Dictionary and PLAYER in [f.by.code, f.holds.code]:
+				var out := {}
+				for k in v:
+					out[_nobody_in(f.by, k)] = _nobody_in(f.holds, v[k])
+				return out
+		STRUCT:
+			if v is Dictionary:
+				var out: Dictionary = v.duplicate()
+				for g: Dictionary in types[int(f.ref)].get("fields", []):
+					if out.has(g.name):
+						out[g.name] = _nobody_in(g, out[g.name])
+				return out
+	return v
 
 
 static func _at_defaults(t: Dictionary) -> PackedByteArray:

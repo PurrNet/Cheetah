@@ -1,0 +1,81 @@
+using System.Collections;
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// asker.gd in C#: asks the NavigationRegion3Ds of the match, once its island is there and its ferry stands
+public partial class RigAsker : SimulatedIdentity
+{
+    const int Dry = ~(1 << 3);
+
+    [Export] public Vector3[] From;
+    [Export] public Vector3[] To;
+    [Export] public RigFerry Ferry;
+    [Export] public PackedScene Island;
+    public int Ticks;
+    public int Early = -1;
+    public List<int> Statuses = new List<int>(), Ends = new List<int>(), DryStatuses = new List<int>(), DryEnds = new List<int>();
+    public List<Vector3> Corners = new List<Vector3>(), DryCorners = new List<Vector3>();
+    public List<bool> Blocked = new List<bool>();
+    public List<Vector3> Stops = new List<Vector3>(), Near = new List<Vector3>();
+    public int Found;
+    public int OnIsland = -1, OnFerry = -1;
+    public List<Vector3> IslandCorners = new List<Vector3>(), FerryCorners = new List<Vector3>(), TollCorners = new List<Vector3>();
+    public Vector3 FerryStop, FerryAt;
+    public bool None = true;
+
+    // A list, which Godot itself can't read of a C# class
+    public Godot.Collections.Array Listed(string name)
+    {
+        var all = new Godot.Collections.Array();
+        foreach (var one in (IEnumerable)GetType().GetField(name).GetValue(this))
+            all.Add(one is int number ? number : one is bool yes ? yes : (Variant)(Vector3)one);
+        return all;
+    }
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        var path = new List<Vector3>();
+        Early = (int)Navigation.FindPath(From[0], To[0], path);
+    }
+
+    static void Keep(List<Vector3> path, List<Vector3> all, List<int> ends)
+    {
+        foreach (var corner in path) all.Add(corner);
+        ends.Add(all.Count);
+    }
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 1)
+        {
+            var made = Island.Instantiate<RigIsland>();
+            made.Position = new Vector3(100, 5, 40);
+            made.Rotation = new Vector3(0, Mathf.DegToRad(70), 0);
+            GetParent().AddChild(made);
+        }
+        if (Ticks != 40) return;
+        var path = new List<Vector3>();
+        for (var i = 0; i < From.Length; i++)
+        {
+            Statuses.Add((int)Navigation.FindPath(From[i], To[i], path));
+            Keep(path, Corners, Ends);
+            DryStatuses.Add((int)Navigation.FindPath(From[i], To[i], Dry, path));
+            Keep(path, DryCorners, DryEnds);
+            Blocked.Add(Navigation.Raycast(From[i], To[i], out Vector3 stop));
+            Stops.Add(stop);
+            if (Navigation.Nearest(To[i] + Vector3.Up, out Vector3 ground)) Found++;
+            Near.Add(ground);
+        }
+        OnIsland = (int)Navigation.FindPath(new Vector3(97, 5, 40), new Vector3(103, 5, 40), IslandCorners);
+        FerryAt = Ferry.Position;
+        OnFerry = (int)Navigation.FindPath(FerryAt + new Vector3(-1, 1, 2), FerryAt + new Vector3(1, 1, 8), FerryCorners);
+        Navigation.Raycast(FerryAt + new Vector3(0, 1, 5), FerryAt + new Vector3(5, 1, 5), out Vector3 end);
+        FerryStop = end;
+        Navigation.FindPath(new Vector3(-59, 0, 1), new Vector3(-55, 0, 1), TollCorners);
+        None = Navigation.Nearest(Vector3.Zero, 1 << 9, out _);
+    }
+}

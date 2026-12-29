@@ -12,10 +12,7 @@ var answers: Array[bool] = []
 var wholes: Array[int] = []
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if not done:
 		done = true

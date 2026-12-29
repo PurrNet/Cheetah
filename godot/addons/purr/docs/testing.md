@@ -77,7 +77,7 @@ a `Bell` while the bell declares `func ring(by: Climber)` or loops with `for c: 
 These references can form a cycle even if only one script exports a field. Loading such scripts can
 crash Godot at exit even without an addon. Break the cycle where one node only needs to tell the other something. For example, keep
 the game's reference to a paddle and have the paddle emit a match signal for pause or restart. The game handles
-the signal with `Simulated.on`.
+the signal with `#@on(...)`.
 
 Check spawn casts and queries together. If `Arena` uses `player_scene.instantiate() as Player` and
 `Player` calls `Simulated.find_all(Arena)` to update a counter, each script holds the other.
@@ -89,7 +89,7 @@ Also check for a script passing its own class as a value, such as `Simulated.fin
 `Climber`. For a fixed pair, export the partner node and assign it in the scene. When two nodes need
 each other's fields, one can reference a base class that declares just the fields it reads, as the
 [shooter's](shooter.md) shot names `Target` and not `Player`. If a
-spawner already uses `Ball`, put `.before(Ball)` on its tick instead of adding `.after(Spawner)`
+spawner already uses `Ball`, put `@before(Ball)` on its tick instead of adding `@after(Spawner)`
 to the ball's tick.
 
 This can happen even on the first import with the extension already listed. For example,
@@ -719,3 +719,7 @@ While it does, `background` is true.
 
 Save a simulated script while the game runs, and the running match goes on with the new code, keeping its state. A field
 you just added can be read by plain scripts after the next Play.
+
+Save the main scene, and a simulated node or a body you added to it joins the running match, and one you took out leaves
+it. One that is tied to others, by a joint, a field or a simulated parent, comes at the next Play. So does a new position
+or Inspector value of a node that was already there.

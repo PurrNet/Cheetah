@@ -8,10 +8,7 @@ var centre := Vector2.ZERO
 var share := Vector2.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	aim = get_global_mouse_position()
 	centre = get_viewport().get_camera_2d().get_screen_center_position()

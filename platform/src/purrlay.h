@@ -11,7 +11,11 @@
 // Whether `url` is a PurrLay balancer's address, not a relay of Purr's own (ws://, wss://).
 bool purrlay_is_balancer(const char *url);
 
-uint32_t purrlay_host(const char *balancer, const char *project_key);
+// Of a room whose code the game chose, which another room has
+#define ROOM_TAKEN "Another room already has the code %s. Open with another code, or with none for a random one."
+
+// `code`: the one the game chose, as rooms have it, or NULL for a random one
+uint32_t purrlay_host(const char *balancer, const char *project_key, const char *code);
 uint32_t purrlay_join(const char *balancer, const char *project_key, const char *code);
 // Host migration: room `code` again, with its `key` (purrlay_key, as its host
 // said it). purrlay_moved says how it went, as purr_platform_room_migrated.

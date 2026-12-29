@@ -60,10 +60,7 @@ var best: Price
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if not said.is_empty():
 		return

@@ -1,21 +1,21 @@
 // What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): each component the code names is an entity under its Actor's
-// with its size and its place, and UnrealSized says what its shapes are made with. Each shape says whose it is
+// with its place and its size, and UnrealSized says what its shapes are made with. Each shape says whose it is
 prefab PurrWheels0
 {
     AStretcher { Deck = PurrShape0, Ball = PurrShape1, Pill = PurrShape2, All = [PurrShape0, PurrShape1, PurrShape2] };
-    entity PurrShape0 { UPrimitiveComponent { Which = 1, Size = float3(200, 200, 10) }; UnrealSized { kind = 1, root = true, under = [2, 3] }; }
-    entity PurrShape1 { UPrimitiveComponent { Which = 2, Size = float3(40, 0, 0), At = float3(0, 0, 50) }; UnrealSized { kind = 2, at = float3(0, 0, 50), under = [3] }; }
-    entity PurrShape2 { UPrimitiveComponent { Which = 3, Size = float3(20, 0, 60), At = float3(100, 0, 0) }; UnrealSized { kind = 3, at = float3(100, 0, 0) }; }
+    entity PurrShape0 { USceneComponent { Which = 1, Kept = 1 }; UPrimitiveComponent { Which = 1, Size = float3(200, 200, 10) }; UnrealSized { kind = 1 }; }
+    entity PurrShape1 { USceneComponent { Which = 2, On = PurrShape0, At = float3(0, 0, 50) }; UPrimitiveComponent { Which = 2, Size = float3(40, 0, 0) }; UnrealSized { kind = 2 }; }
+    entity PurrShape2 { USceneComponent { Which = 3, On = PurrShape1, At = float3(100, 0, 0) }; UPrimitiveComponent { Which = 3, Size = float3(20, 0, 60) }; UnrealSized { kind = 3 }; }
 }
 prefab PurrWheels1
 {
     ADucker { Capsule = PurrShape0 };
-    entity PurrShape0 { UPrimitiveComponent { Which = 4, Size = float3(30, 0, 90) }; UnrealSized { kind = 3, root = true }; }
+    entity PurrShape0 { USceneComponent { Which = 4, Kept = 1 }; UPrimitiveComponent { Which = 4, Size = float3(30, 0, 90) }; UnrealSized { kind = 3 }; }
 }
 prefab PurrWheels2
 {
     AHatchway { Lid = PurrShape0 };
-    entity PurrShape0 { UPrimitiveComponent { Which = 5, Size = float3(50, 50, 10), At = float3(100, 0, 0) }; UnrealSized { kind = 1, at = float3(100, 0, 0) }; }
+    entity PurrShape0 { USceneComponent { Which = 5, At = float3(100, 0, 0) }; UPrimitiveComponent { Which = 5, Size = float3(50, 50, 10) }; UnrealSized { kind = 1 }; }
 }
 
 event(EarlySpawned) Rig(with Main)
@@ -25,7 +25,7 @@ event(EarlySpawned) Rig(with Main)
         Box3D.FollowsScale { unreal = true }, UnrealPiece { Which = 1, mask = 0x400000003FFFFFFF, density = 0.001 }, UnrealShapes, PurrParts { Which = 0 });
     Spawn(PurrWheels1, ASimulatedActor, ADucker { Other = made }, Transform { localPosition = float3(5000, 0, 1000) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
         Box3D.Capsule { radius = 30, height = 180, rotation = quaternion(0.70710678, 0, 0, 0.70710678), density = 0.001 }, Box3D.CollisionFilter { category = 4, mask = 0x400000003FFFFFFF },
-        Box3D.FollowsScale { unreal = true }, UnrealPiece { Which = 4, mask = 0x400000003FFFFFFF, density = 0.001 });
+        Box3D.FollowsScale { unreal = true }, UnrealPiece { Which = 4, mask = 0x400000003FFFFFFF, density = 0.001, turn = quaternion(0.70710678, 0, 0, 0.70710678) });
     Spawn(PurrWheels2, ASimulatedActor, Transform { localPosition = float3(0, 5000, 1000) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
         Box3D.Box { size = float3(40, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
         Box3D.FollowsScale { unreal = true }, UnrealShapes, PurrParts { Which = 1 });
@@ -40,7 +40,7 @@ event(EarlySpawned) PurrAddParts(PurrParts parts, mut World world)
         Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Sphere { radius = 40, offset = float3(0, 0, 50), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
             UnrealPiece { Which = 2, mask = 0x400000003FFFFFFF, density = 0.001 }, Box3D.FollowsScale { of = this, unreal = true });
         Entity part1 = Spawn(Box3D.Part { of = this }, Box3D.Capsule { radius = 20, height = 120, offset = float3(100, 0, 50), rotation = quaternion(0.70710678, 0, 0, 0.70710678), density = 0.001 },
-            Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealPiece { Which = 3, mask = 0x400000003FFFFFFF, density = 0.001 }, Box3D.FollowsScale { of = this, unreal = true });
+            Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealPiece { Which = 3, mask = 0x400000003FFFFFFF, density = 0.001, turn = quaternion(0.70710678, 0, 0, 0.70710678) }, Box3D.FollowsScale { of = this, unreal = true });
         world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); its.all.Add(part1); }
     }
     if (parts.Which == 1)

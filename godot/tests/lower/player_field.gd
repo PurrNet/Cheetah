@@ -11,12 +11,7 @@ var rounds := 0
 var partner: Lobby
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_joined)
-	Simulated.on(Simulated.player_left, _on_left)
-	Simulated.command(claim).with_sender()
-
-
+#@on(Simulated.player_joined)
 func _on_joined(player: int) -> void:
 	if seeker == 0:
 		seeker = player
@@ -25,12 +20,14 @@ func _on_joined(player: int) -> void:
 		rounds += 1
 
 
+#@on(Simulated.player_left)
 func _on_left(player: int) -> void:
 	if player == seeker:
 		seeker = 0
 	last_left = player
 
 
+#@command @sender
 func claim(sender: int) -> void:
 	holder = sender
 	if partner != null:

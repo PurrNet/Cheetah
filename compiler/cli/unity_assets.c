@@ -26,6 +26,7 @@ DISK_READS_ONLY
 #define UNITY_MONO_BEHAVIOUR 114
 #define UNITY_RECT_TRANSFORM 224
 #define UNITY_PREFAB_INSTANCE 1001
+#define UNITY_NAVMESH_SETTINGS 196
 #define UNITY_SCENE_ROOTS 1660057539
 #define UNITY_PREFAB_ITSELF 100100000 // The ID a reference names a whole prefab asset by (an instance's m_SourcePrefab)
 #define DEPTH_MOST 32 // Prefabs inside prefabs, at most
@@ -148,6 +149,8 @@ typedef struct map_field {
     bool listeners; // A UnityEvent the simulation raises: its Inspector's listeners (unity_listeners.inc)
     bool player_slots; // A PlayerID array with slots declared in code
     bool turned; // A GameObject the simulation turns on and off and never asks the place of (unity_referenced.inc)
+    char *starts; // What the struct in it starts with, `Stats { hp = 3 }`, as the facts write it: what a file saved before
+                  // the struct had one of its fields leaves out (start_of); NULL for zeros
 } map_field;
 
 typedef struct map_shape {
@@ -405,7 +408,8 @@ static map_field *read_fields(const json *fields, int *count)
         char *name = json_dup(f, "name"), *key = json_dup(f, "key");
         if (name && key && shape && shape->kind == JSON_NUMBER) {
             map_field *to = &out[(*count)++];
-            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
+            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+            to->starts = json_dup(f, "starts");
             if (formerly) to->formerly = read_strings(formerly, &to->formerly_count);
             const json *spawned = json_get(f, "spawned");
             to->spawned = spawned ? json_dup(spawned, "file") : NULL;
@@ -427,6 +431,7 @@ static void free_fields_of(map_field *fields, const int count)
         free(fields[k].formerly);
         free(fields[k].spawned);
         free(fields[k].initial);
+        free(fields[k].starts);
     }
     free(fields);
 }
@@ -845,6 +850,10 @@ static void wired_reset(void);
 
 static void animators_facts_read(const json *facts); // The names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
 static void animators_reset(void);
+// ...and its calls that ask a baked NavMesh, without which none is of the match (unity_navmeshes.inc)
+static bool navmeshes_asked;
+static void navmeshes_facts_read(const json *facts);
+static void navmeshes_reset(void);
 
 static void read_identities(void *user, const char *path)
 {
@@ -944,7 +953,8 @@ static void read_identities(void *user, const char *path)
                 if (strcmp(kind, "state") != 0 && strcmp(kind, "prefab") != 0 && !effect && !listeners) continue;
                 const int at = effect ? effect_shape(p) : listeners ? listeners_shape(p) : (int)shape->number + base;
                 map_field *to = &m->fields[m->field_count++];
-                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
+                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+                to->starts = json_dup(f, "starts");
                 to->formerly = read_strings(json_get(f, "formerly"), &to->formerly_count);
                 const json *turned = json_get(f, "turned");
                 to->turned = turned && turned->kind == JSON_TRUE;
@@ -973,6 +983,7 @@ static void read_identities(void *user, const char *path)
         listeners_read(facts); // ...and the pairs of its UnityEvents' Inspector listeners it read (unity_listeners.inc)
         wired_read(facts); // ...and its methods that no other event of the Inspector's may call (unity_wired.inc)
         animators_facts_read(facts); // ...and the names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
+        navmeshes_facts_read(facts); // ...and what it asks a baked NavMesh (unity_navmeshes.inc)
         read_data(p, json_get(facts, "data"), base);
         keys_read(p, facts);
         axes_read(p, facts);
@@ -1217,32 +1228,53 @@ static void index_component_guids(project *p)
     build_scan_guids(&p->scan_guids, p->scripts, p->script_count);
 }
 
-// The project's Packages/dev.purrnet.cheetah.generated/components.json, if purr unity has written it, and its simulated classes, if
-// its C# has been lowered (each assembly's identities.json, in name order).
-static void read_components(project *p)
+static char *components_file; // unity_assets_set_components
+
+void unity_assets_set_components(const char *path)
 {
-    char *path = grab(p->project_length + 64);
-    memcpy(path, p->assets, p->project_length);
-    strcpy(path + p->project_length, "Packages/dev.purrnet.cheetah.generated/components.json");
+    free(components_file);
+    components_file = path ? dup(path) : NULL;
+}
+
+// The components of the components.json at `path`, for the caller to read. With `gone`, only those there are none of yet,
+// and by their names alone: the game has them no more, and a prefab that does is told so as it compiles
+static void read_components_file(project *p, const char *path, const bool gone)
+{
     size_t size = 0;
-    char *body = disk_read(path, &size);
-    free(path);
+    char *body = path[0] ? disk_read(path, &size) : NULL;
     const json *map = body ? json_parse(body, size) : NULL;
     const json *components = json_get(map, "components"), *enums = json_get(map, "enums"), *shapes = json_get(map, "shapes");
-    const int shape_count = shapes && shapes->kind == JSON_ARRAY ? shapes->count : 0;
-    p->shapes = grab(sizeof *p->shapes * (size_t)(shape_count + 1));
-    for (int i = 0; i < shape_count; i++) read_shape(shapes->items[i], &p->shapes[p->shape_count++]);
+    if (!gone) {
+        const int shape_count = shapes && shapes->kind == JSON_ARRAY ? shapes->count : 0;
+        p->shapes = grab(sizeof *p->shapes * (size_t)(shape_count + 1));
+        for (int i = 0; i < shape_count; i++) read_shape(shapes->items[i], &p->shapes[p->shape_count++]);
+        for (int i = 0; enums && enums->kind == JSON_ARRAY && i < enums->count; i++) read_enum(p, enums->items[i]);
+    }
+    const int had = p->component_count;
     for (int i = 0; components && components->kind == JSON_ARRAY && i < components->count; i++) {
         const json *c = components->items[i];
         const char *name = json_str(json_get(c, "name")), *guid = json_str(json_get(c, "guid"));
-        if (!name || !guid) continue;
+        bool there = !name || !guid;
+        for (int k = 0; gone && !there && k < had; k++) there = strcmp(p->components[k].guid, guid) == 0;
+        if (there) continue;
         map_component *m = add_component(p, name);
         snprintf(m->guid, sizeof m->guid, "%s", guid);
-        m->fields = read_fields(json_get(c, "fields"), &m->field_count);
+        m->fields = read_fields(gone ? NULL : json_get(c, "fields"), &m->field_count);
     }
-    for (int i = 0; enums && enums->kind == JSON_ARRAY && i < enums->count; i++) read_enum(p, enums->items[i]);
     if (map) json_release();
     free(body);
+}
+
+// The game's .purr components, as the build found them (unity_assets_set_components) or the project's package has them, and
+// its simulated classes, if its C# has been lowered (each assembly's identities.json, in name order).
+static void read_components(project *p)
+{
+    text packaged = {0};
+    put(&packaged, p->assets, p->project_length);
+    puts_(&packaged, UNITY_COMPONENTS_FILE);
+    read_components_file(p, components_file ? components_file : packaged.s, false);
+    if (components_file && components_file[0]) read_components_file(p, packaged.s, true);
+    free(packaged.s);
     text folder = {0};
     put(&folder, p->assets, p->project_length);
     puts_(&folder, UNITY_CSHARP_FOLDER);
@@ -1259,6 +1291,7 @@ static void read_components(project *p)
     listeners_reset(); // ...and the pairs of the Inspector's listeners it read (unity_listeners.inc)
     wired_reset(); // ...and the methods a click can't call (unity_wired.inc)
     animators_reset(); // ...and uses PurrAnimators' names, or has clips' events (unity_animators.inc)
+    navmeshes_reset(); // ...and asks a baked NavMesh (unity_navmeshes.inc)
     disk_find(folder.s, UNITY_IDENTITIES_SUFFIX, read_identities, p);
     free(folder.s);
     if (p->tag_count) qsort(p->tags, (size_t)p->tag_count, sizeof *p->tags, compare_tags);
@@ -1684,10 +1717,11 @@ enum {
     SCAN_ANIMATOR = 1u << 4,
     SCAN_MESH_COLLIDER = 1u << 5,
     SCAN_CHUNK_VIEWER = 1u << 6,
+    SCAN_NAVMESH = 1u << 7, // Only where the game's code asks a baked NavMesh (unity_navmeshes.inc)
 };
 
 #define SCAN_RELEVANT_MASK (SCAN_PURR_ENTITY | SCAN_SCRIPT | SCAN_PHYSICS_3D | SCAN_PHYSICS_2D \
-                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER)
+                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER | SCAN_NAVMESH)
 
 static bool physics_2d(const char *type);
 static const scan_guid_table *builtin_scan_guids(void);
@@ -1776,6 +1810,12 @@ static uint32_t scan_unity_text(const char *body, const size_t size, const scan_
                     if (stop_any || (flags & want_mask) == want_mask) return flags;
                 }
             }
+        }
+
+        // A NavMesh baked in the editor, a scene's own or a NavMeshSurface's: "  m_NavMeshData: {fileID: 23800000, guid: ..."
+        if ((want_mask & SCAN_NAVMESH) && navmeshes_asked && len > 38 && memcmp(line, "  m_NavMeshData: {fileID: ", 26) == 0 && line[26] != '0') {
+            flags |= SCAN_NAVMESH;
+            if (stop_any || (flags & want_mask) == want_mask) return flags;
         }
 
         // GUID references ("guid: <32hex>") and optional m_SourcePrefab extraction
@@ -3001,6 +3041,7 @@ static void read_component(expansion *x, node *n, const map_component *c, const 
 }
 
 static bool physics_component(const map_component *c);
+static int navmesh_place(const map_component *c); // Which of its object's NavMeshSurfaces, or -1 (unity_navmeshes.inc)
 static const map_component animator_component; // The package's PurrAnimator (unity_animators.inc)
 static const map_component mesh_collider_component = {.name = (char *)"PurrMeshCollider"};
 static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkViewer"};
@@ -3135,7 +3176,7 @@ static void scan_guid_insert(scan_guid_table *t, const char *guid, const uint32_
 static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count)
 {
     free(t->slots);
-    const int total = 5 + PURR_TWINS + script_count;
+    const int total = 6 + PURR_TWINS + script_count;
     int cap = 64;
     while (cap < total * 2) cap *= 2;
     t->slots = calloc((size_t)cap, sizeof *t->slots);
@@ -3146,6 +3187,7 @@ static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], cons
     scan_guid_insert(t, PURR_MESH_COLLIDER_GUID, SCAN_MESH_COLLIDER);
     scan_guid_insert(t, PURR_CHUNK_VIEWER_GUID, SCAN_CHUNK_VIEWER);
     scan_guid_insert(t, PURR_CAR_GUID, SCAN_PHYSICS_3D);
+    if (navmeshes_asked) scan_guid_insert(t, NAVMESH_SURFACE_GUID, SCAN_NAVMESH);
     for (int i = 0; i < PURR_TWINS; i++) {
         scan_guid_insert(t, purr_twins[i].guid, physics_2d(purr_twins[i].as) ? SCAN_PHYSICS_2D : SCAN_PHYSICS_3D);
     }
@@ -3391,6 +3433,7 @@ static bool model_expanded(project *p, const asset *file, const yaml_file *f, as
 static void physics_read(struct expansion *x);
 static void physics_car_read(owned *o, const yaml_node *body, const char *file);
 static void animator_read(struct expansion *x); // The package's PurrAnimator (unity_animators.inc)
+static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3610,6 +3653,7 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
     }
     physics_read(&x); // Unity's own physics components (unity_physics.inc)
     animator_read(&x); // ...and the package's PurrAnimator (unity_animators.inc)
+    navmesh_read(&x); // ...and its NavMeshSurfaces, where the game's code asks them (unity_navmeshes.inc)
     purr_extras_read(&x); // ...and PurrMeshCollider / PurrChunkViewer
     // Parents: each own Transform's children in its order, then what went under an instance's objects
     for (int i = 0; i < f->count; i++) {
@@ -3853,6 +3897,7 @@ typedef struct emitter {
     const char *folders;    // The asset's, as its namespace has them: what its text finds a plain name from
     bool scene;
     bool row; // A data type's row is being written, `root` its asset (write_rows)
+    const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
 } emitter;
 
 static char *written_name(const emitter *e, const char *name);
@@ -4472,6 +4517,8 @@ static bool put_items(emitter *e, const node *n, const owned *o, const map_shape
     if (count < 0) count = 0;
     if (length > 0) count = length;
     puts_(t, "[");
+    const char *const started = e->start;
+    e->start = NULL; // (an element is Unity's own, made as zeros)
     for (long i = 0; i < count && i < 1000000; i++) {
         if (i) puts_(t, ", ");
         snprintf(inner, sizeof inner, "%s.Array.data[%ld]", path, i);
@@ -4481,8 +4528,79 @@ static bool put_items(emitter *e, const node *n, const owned *o, const map_shape
         puts_(t, given ? item.s : "default");
         free(item.s);
     }
+    e->start = started;
     puts_(t, "]");
     return true;
+}
+
+// `start`, what a struct starts with as the facts write it (`Stats { hp = 3, gear = Gear { armor = 5 } }`): the value of its
+// field `name`, malloc'd. NULL where it says none, which is a zero.
+static char *start_of(const char *start, const char *name)
+{
+    const char *c = start ? strchr(start, '{') : NULL;
+    while (c && *c) {
+        c++; // The `{`, or the `,` before the next
+        while (*c == ' ' || *c == '@') c++; // (`@view`: a word of Purr's)
+        const char *const is = strstr(c, " = ");
+        if (!is) return NULL;
+        const char *const value = is + 3, *end = value;
+        int depth = 0;
+        char quote = 0;
+        for (; *end && (quote || depth || (*end != ',' && *end != '}')); end++) {
+            if (quote) {
+                if (*end == '\\' && end[1]) end++;
+                else if (*end == quote) quote = 0;
+            } else if (*end == '"' || *end == '\'') quote = *end;
+            else if (*end == '(' || *end == '[' || *end == '{') depth++;
+            else if (*end == ')' || *end == ']' || *end == '}') depth--;
+        }
+        if ((size_t)(is - c) == strlen(name) && strncmp(c, name, strlen(name)) == 0) {
+            const char *last = end;
+            while (last > value && last[-1] == ' ') last--;
+            text found = {0};
+            put(&found, value, (size_t)(last - value));
+            return found.s;
+        }
+        if (*end != ',') return NULL;
+        c = end;
+    }
+    return NULL;
+}
+
+// A start's value (start_of) into `t`, each type in it (`Gear { ... }`) by the name this text has it by (written_name)
+static void put_start(const emitter *e, const char *value, text *t)
+{
+    char quote = 0;
+    for (const char *c = value; *c;) {
+        const bool name = !quote && (*c == '_' || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z'));
+        const char *end = c + 1;
+        if (name) {
+            while (*end == '_' || *end == '.' || (*end >= '0' && *end <= '9') || (*end >= 'a' && *end <= 'z') || (*end >= 'A' && *end <= 'Z')) end++;
+            const char *of = end;
+            if (*of == '<') { // `Slot<int> { ... }`
+                int depth = 0;
+                do {
+                    depth += *of == '<' ? 1 : *of == '>' ? -1 : 0;
+                    of++;
+                } while (depth && *of);
+            }
+            if (strncmp(of, " {", 2) == 0) {
+                text whole = {0};
+                put(&whole, c, (size_t)(of - c));
+                char *const written = written_name(e, whole.s);
+                puts_(t, written);
+                free(written);
+                free(whole.s);
+                c = of;
+                continue;
+            }
+        } else if (quote) {
+            if (*c == '\\' && *end) end++;
+            else if (*c == quote) quote = 0;
+        } else if (*c == '"' || *c == '\'') quote = *c;
+        put(t, c, (size_t)(end - c));
+        c = end;
+    }
 }
 
 // A value of shape `s` Unity serialized at `path` of an own component, as a Purr value into `t`: false where Unity has
@@ -4534,19 +4652,25 @@ static bool put_form(emitter *e, const node *n, const owned *o, const map_shape 
     if (strcmp(form, "struct") == 0) {
         // (A curve's or a gradient's the simulation doesn't work out is refused: unity_curves.inc)
         if (!curve_taken(e, n, o, s, path)) return false;
-        // Its fields Unity has, by Purr's names: none is its default
+        // Its fields Unity has, by Purr's names, and what those it hasn't start with: none it has is its default
         text fields = {0};
         puts_(&fields, "");
+        const char *const started = e->start;
+        bool any = false;
         for (int i = 0; i < s->field_count; i++) {
             snprintf(inner, sizeof inner, "%s.%s", path, s->fields[i].key);
             text value = {0};
             puts_(&value, "");
-            if (put_form(e, n, o, shape_of(e->p, s->fields[i].shape), inner, &value)) {
-                putf(&fields, "%s%s = %s", fields.n ? ", " : "", s->fields[i].name, value.s);
-            }
+            char *const start = start_of(started, s->fields[i].name);
+            e->start = start ? start : s->fields[i].starts;
+            const bool has = put_form(e, n, o, shape_of(e->p, s->fields[i].shape), inner, &value);
+            any = any || has;
+            if (!has && start) put_start(e, start, &value);
+            if (has || start) putf(&fields, "%s%s = %s", fields.n ? ", " : "", s->fields[i].name, value.s);
             free(value.s);
+            free(start);
         }
-        const bool any = fields.n > 0;
+        e->start = started;
         if (any) {
             char *type = written_name(e, s->type);
             putf(t, "%s { %s }", type, fields.s);
@@ -4685,7 +4809,7 @@ static char *write_rows(project *p)
     text_shape.form = string_form;
     text_shape.type = string_form;
     text_shape.element = -1;
-    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
+    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
     for (int i = 0; i < p->row_count; i++) {
         const map_row *row = &p->rows[i];
         const map_component *c = &p->data[row->type];
@@ -4706,7 +4830,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true};
+        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -4725,6 +4849,7 @@ static char *write_rows(project *p)
         for (int k = 0; k < c->field_count; k++) {
             const map_field *f = &c->fields[k];
             e.field = f;
+            e.start = f->starts;
             text value = {0};
             puts_(&value, "");
             if (put_form(&e, n, o, shape_of(p, f->shape), f->key, &value)) {
@@ -5075,6 +5200,7 @@ static void write_owned(emitter *e, const node *n, const owned *o, const int dep
         const map_field *f = &o->component->fields[i];
         if (unity_field_hidden(rules, f->name)) continue;
         e->field = f;
+        e->start = f->starts;
         const map_shape *shape = shape_of(e->p, f->shape);
         if (shape && strcmp(shape->form, "effect") == 0) { // An effect's, which the component has no field of
             put_effect(e, n, o, f);
@@ -5128,6 +5254,7 @@ static void write_owned(emitter *e, const node *n, const owned *o, const int dep
         free(value.s);
     }
     e->field = NULL;
+    e->start = NULL;
     indent(&e->out, depth);
     char *name = written_name(e, o->component->name);
     if (values.n) putf(&e->out, "%s { %s };\n", name, values.s);
@@ -5326,6 +5453,7 @@ static bool entity_itself(const node *n)
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_navmeshes.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
 // what is under it (unity_children.inc), by being on a path the code finds objects by (unity_names.inc), or by being
@@ -5513,6 +5641,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics_write(e, n, depth); // Unity's own Rigidbody and colliders (unity_physics.inc)
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
+    navmesh_write(e, n, depth, !transform); // ...and the NavMeshes baked for it (unity_navmeshes.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
@@ -5861,7 +5990,10 @@ static void scene_loads(text *t, const unity_scene *scenes, const int count, con
             "\n    int LoadedSceneNamed(SceneLoads.Scenes scenes, string name)\n    {\n        var scene = SceneNamed(name);\n"
             "        return SceneLoaded(scenes, scene) ? scene : 0;\n    }\n"
             "\n    int LoadedSceneIndexed(SceneLoads.Scenes scenes, int index)\n    {\n        var scene = BuildScene(index);\n"
-            "        return SceneLoaded(scenes, scene) ? scene : 0;\n    }\n", build_count);
+            "        return SceneLoaded(scenes, scene) ? scene : 0;\n    }\n"
+            "\n    // The scene's own entity, which SceneManager.MoveGameObjectToScene moves an object to; none for one not loaded\n"
+            "    Entity LoadedSceneEntity(SceneLoads.Scenes scenes, int scene)\n    {\n        if (!scenes.loaded.Has(scene)) return default;\n"
+            "        return scenes.loaded[scene];\n    }\n", build_count);
     putf(t, "\n    event(SceneRequest request) SceneAsked(mut SceneLoads.Scenes scenes, Time time)\n    {\n"
             "        mut int scene = 0;\n"
             "        if (request.again) scene = request.index == 0 ? scenes.current : BuildScene(SceneBuildIndex(scenes.current) + request.index);\n"
@@ -5983,6 +6115,8 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     if (count || loads || whole) {
         bool keeps = false;
         for (int i = 0; i < p->component_count; i++) keeps |= p->components[i].keeps != NULL;
+        // (DontDestroyOnLoad and SceneManager.MoveGameObjectToScene take an object out from under its scene's)
+        keeps |= csharp_says(p, (const char *const[]){"Scene.Move(", NULL});
         if (keeps) puts_(&t, "\n    [SceneContainer] component SceneContainer { }\n");
         // Which of the project's scenes the match has loaded is SceneLoads.Scenes', each by its number (scene_number). The
         // machine that runs the match chooses them, with a player in it or without ([HostOnly]), or the player who opened it
@@ -6075,9 +6209,10 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 
 // Build Settings, whose first scene the match starts with; Physics' and Physics 2D's settings, which the match falls by
 // (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); and the
-// game's components as Unity has them, which their YAML is read by
+// NavMeshes' agent types and areas (unity_navmeshes.inc). Not the game's components as Unity has them, which their YAML
+// is read by: a build writes those, and reads what the .purr files say of them (build.c, find_components)
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "Packages/dev.purrnet.cheetah.generated/components.json"};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset"};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6087,7 +6222,7 @@ void unity_assets_say_reads(const char *assets)
     char *absolute = path_absolute(assets);
     char *project = path_dir(absolute);
     say_read(absolute, kinds.s);
-    for (int i = 0; i < STAMPED_FILES - 1; i++) { // The last is written by purr
+    for (int i = 0; i < STAMPED_FILES; i++) {
         char *file = path_join(project, stamped_files[i]);
         say_read(file, NULL);
         free(file);
@@ -6167,6 +6302,7 @@ unsigned long long unity_meshes_stamp(const char *assets)
     disk_find(folder, ".mesh", stamp_file, &h);
     disk_find(folder, ".terrain", stamp_file, &h);  // ...and the terrains' (unity_meshes.inc, terrain_shape)
     disk_find(folder, ".shapes2d", stamp_file, &h); // ...and a scene's tilemaps' and composites' (unity_physics2d.inc)
+    disk_find(folder, ".navmesh", stamp_file, &h);  // ...and the NavMeshes' (unity_navmeshes.inc)
     free(folder);
     // ...and the controllers and clips the editor exported for PurrAnimators (unity_animators.inc)
     folder = path_join(project, ANIMATOR_EXPORTS);
@@ -6264,6 +6400,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     }
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
+    navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;
     read_components(&p); // Before walking Assets so we know whether ScriptableObject .asset metas are needed
     static const char *const walk_exts[1] = {".meta"};
@@ -6410,6 +6547,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     char *mesh_assets = NULL;
     out->meshes = meshes_take(&mesh_assets); // ...and the meshes its MeshColliders name (unity_meshes.inc)
     char *animator_assets = animators_take(&out->meshes); // ...and the controllers its PurrAnimators play (unity_animators.inc)
+    char *navmesh_rows = navmeshes_take(&out->meshes); // ...and the NavMeshes its code asks (unity_navmeshes.inc)
     models_take(&p, &out->meshes); // ...and the models whose instances it adds to (unity_models.inc)
     const bool whole = packages_unity_assets(p.assets);
     out->items[0].text = unity_declarations(&p, scenes, scene_count, first, loads, builds.count, whole);
@@ -6454,6 +6592,11 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     if (animator_assets) {
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(UNITY_ANIMATORS_PATH), animator_assets, NULL};
+    }
+    // ...and the NavMeshes baked in the editor, where the game's code asks them
+    if (navmesh_rows) {
+        grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
+        out->items[out->count++] = (unity_source){dup(UNITY_NAVMESHES_PATH), navmesh_rows, NULL};
     }
     // The game's data, its ScriptableObject assets' rows
     if (rows) {

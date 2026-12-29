@@ -74,7 +74,7 @@ event(Spawned) Listener_OnSpawned(mut Listener listener, mut Stamps stamps, Worl
 {
     stamps.next += 1;
     listener.startedAt = stamps.next;
-    if (world.TryGet<Greeter>(listener.greeter, out var greeter)) listener.heard = greeter.awakeAt;
+    if (world.Has<Greeter>(listener.greeter)) listener.heard = world.Get<Greeter>(listener.greeter).awakeAt;
 }
 
 [Tick]

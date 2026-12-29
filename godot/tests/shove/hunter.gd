@@ -7,11 +7,7 @@ extends SimulatedRigidBody3D
 var hits := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _chase)
-	Simulated.on(body_entered, _on_body_entered)
-
-
+#@simulate
 func _chase(_delta: float) -> void:
 	if game.state != Round.State.PLAYING:
 		return
@@ -26,6 +22,7 @@ func _chase(_delta: float) -> void:
 	linear_velocity = way.normalized() * speed
 
 
+#@on(body_entered)
 func _on_body_entered(body: Node3D) -> void:
 	if game.state == Round.State.PLAYING and body is Shover:
 		hits += 1

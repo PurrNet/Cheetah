@@ -1,0 +1,47 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Dropped", "class": "Dropped", "file": "Dropped.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "lands", "key": "lands", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "guide", "key": "guide", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Dropped_Setup", "method": "Setup", "kind": "on", "line": 10 }, { "purr": "Dropped_Land", "method": "Land", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Patrol", "class": "Patrol", "base": "Walker", "file": "Patrol.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "ground", "key": "ground", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Walker"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Walker", "class": "Walker", "file": "Walker.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "goal", "key": "goal", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "Patrol" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Patrol", "method": "Look", "file": "Patrol.cs", "line": 25 },
+    { "class": "Patrol", "method": "Stand", "file": "Patrol.cs", "line": 15 },
+    { "class": "Patrol", "method": "Walk", "file": "Walker.cs", "line": 10 },
+    { "class": "Walker", "method": "Walk", "file": "Walker.cs", "line": 10 }
+  ],
+  "navigation": [
+    { "agent": "", "said": "Navigation.Nearest", "file": "Dropped.cs", "line": 15, "class": null },
+    { "agent": "", "said": "Navigation.Nearest", "file": "Ground.cs", "line": 6, "class": null },
+    { "agent": "", "said": "Navigation.FindPath", "file": "Walker.cs", "line": 13, "class": "Walker" },
+    { "agent": "", "said": "Navigation.Nearest", "file": "Patrol.cs", "line": 18, "class": "Patrol" },
+    { "agent": "", "said": "Navigation.Raycast", "file": "Patrol.cs", "line": 23, "class": null }
+  ],
+  "classes": [
+    { "name": "Ground", "class": "Ground", "file": "Ground.cs", "line": 4, "methods": [], "commands": [] }
+  ] }

@@ -1,0 +1,19 @@
+#pragma once
+
+#include "ast.h"
+
+// Whether a test holds of an expression or of anything in it, or of any in a statement or in what is in it: the first
+// such expression, or NULL. What's in a call's block, a lambda, a sort's comparison and what an `out` or an `is` declares
+// is in the call.
+typedef bool find_test(const expr *e, const void *with);
+const expr *find_in_expr(const expr *e, find_test *test, const void *with);
+const expr *find_in_stmt(const stmt *s, find_test *test, const void *with);
+
+// Goes through all of it the same way: each expression and each statement, itself first and then what's in it
+typedef struct each_in {
+    void (*expr)(const expr *e, void *with);
+    void (*stmt)(const stmt *s, void *with);
+    void *with;
+} each_in;
+void each_in_expr(const expr *e, const each_in *each);
+void each_in_stmt(const stmt *s, const each_in *each);

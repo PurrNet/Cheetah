@@ -1,0 +1,2 @@
+`Navigation.FindPath` asks the NavMesh of the project's first agent type, and the match has none baked for it. The match has "Large". Name one, as in For("Large"), or bake a NavMesh for the first agent type.
+`Navigation.For("Small").Raycast` asks the NavMesh of the agent type "Small", and the match has none baked for it. The match has "Large". Use one of those, or bake a NavMesh for "Small".

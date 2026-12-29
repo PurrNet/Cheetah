@@ -675,7 +675,9 @@ namespace PurrNet.Cheetah.CSharp
                 Reach(constructor);
                 Reach(family.Root);
                 var of = SpaceOf(family.Root);
-                return (of.Length == 0 || of == space ? "" : of + ".") + MakerName(constructor) + "(" + string.Join(", ", args.Select(Argument)) + ")";
+                if (inDefault && HiddenParameters(Known(constructor)).Count > 0)
+                    return RefuseAt(creation, "PCS0109", $"The constructor of `{type.Name}` reads another object, which a field's starting value can't do. Set the field in `[On<Events.Spawned>] void OnSpawned()`.");
+                return MakerCall((of.Length == 0 || of == space ? "" : of + ".") + MakerName(constructor), constructor, args, creation);
             }
             if (FamilyLineageWhy(type, family) is string madeWhy)
             {
@@ -771,8 +773,6 @@ namespace PurrNet.Cheetah.CSharp
             var m = ModelOf(syntax);
             if (constructor.Parameters.FirstOrDefault(p => p.RefKind != RefKind.None || p.IsParams) is IParameterSymbol odd)
                 return $"takes `{odd.Name}` as `{(odd.IsParams ? "params" : odd.RefKind == RefKind.Out ? "out" : "ref")}`";
-            if (constructor.Parameters.FirstOrDefault(p => IsIdentity(p.Type)) is IParameterSymbol reference)
-                return $"takes the reference `{reference.Name}`";
             foreach (var handed in syntax.Initializer?.ArgumentList.Arguments ?? default)
                 if (FamilyNotHanded(handed.Expression, family, m) is string why)
                     return why;
@@ -853,14 +853,14 @@ namespace PurrNet.Cheetah.CSharp
             if (output.Length > 0)
                 output.Append('\n');
             string root = family.Root.Name;
-            Line(0, root + " " + MakerName(constructor) + "(" + Parameters(constructor.Parameters, syntax) + ")");
+            Line(0, root + " " + MakerName(constructor) + "(" + Parameters(constructor.Parameters, syntax) + ")" + Given(HiddenParameters(code)));
             Line(0, "{");
             bool chained = syntax.Initializer != null && syntax.Initializer.IsKind(SyntaxKind.ThisConstructorInitializer);
             string start;
             if (syntax.Initializer != null && m.GetSymbolInfo(syntax.Initializer).Symbol is IMethodSymbol above && above.DeclaringSyntaxReferences.Length > 0)
             {
                 Reach(above);
-                start = MakerName(above) + "(" + string.Join(", ", syntax.Initializer.ArgumentList.Arguments.Select(Argument)) + ")";
+                start = MakerCall(MakerName(above), above, syntax.Initializer.ArgumentList.Arguments, syntax.Initializer);
             }
             else
             {
@@ -1040,8 +1040,10 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var reference in symbol.DeclaringSyntaxReferences)
                 if (!(reference.GetSyntax() is VariableDeclaratorSyntax declared) || declared.Initializer != null && !NoValue(declared.Initializer.Value))
                     none = false;
-            // (one the Inspector fills is PCS0570's, above)
             if (symbol.DeclaringSyntaxReferences.Length == 0)
+                none = false;
+            // One Unity fills is no `null` of the code's: it is refused as such (PCS0570, FilledByAsset)
+            if ((symbol is IFieldSymbol || symbol is IPropertySymbol) && FilledBy(symbol, symbol.Name, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default)).Any())
                 none = false;
             var scope = symbol is ILocalSymbol local
                 ? new[] { local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax().Ancestors().FirstOrDefault(n => n is BaseMethodDeclarationSyntax || n is AccessorDeclarationSyntax || n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax) }.Where(n => n != null)
@@ -1071,47 +1073,114 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- What the Inspector or an asset fills ----
 
-        // A field of a simulated class or a ScriptableObject that Unity fills with a value of a family's, by the class it
-        // saves ([SerializeReference]) or as one class's fields: the bake writes no class yet, so it is made in code.
+        // A field Unity fills with an object by its class ([SerializeReference]), or with the fields of one class of a
+        // family's: the bake writes no class yet, so the value is made in code. It is one of the simulation's own, or in
+        // a class or a struct one of those holds. A field only plain C# reads (a MonoBehaviour's, a view's, an asset's
+        // the simulation never names) is Unity's alone, and can be anything Unity saves.
+        sealed class ByClass
+        {
+            public ISymbol Member;          // the field, or the property whose field Unity saves
+            public string Path;             // it, from the field the simulation has: `plan.step`, `plans[i].step`
+            public ITypeSymbol Type;
+            public INamedTypeSymbol Class;  // what it holds, or a list or an array of it does
+            public Family Family;           // null: a class of the game's data that is in no hierarchy
+            public bool Referenced;
+        }
+
+        // A simulated class's are said where they are declared. (An asset's are said where the simulation reads the field,
+        // with the rest of what a row can't hold: AssetLayout.)
         void FamilyFieldsFilled()
         {
+            var said = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             foreach (var tree in GameTrees())
             {
                 var m = ModelOf(tree);
-                foreach (var declared in tree.All<VariableDeclaratorSyntax>())
+                foreach (var declared in tree.Declared<ClassDeclarationSyntax>())
                 {
-                    if (!(declared.Parent?.Parent is FieldDeclarationSyntax) || !(m.GetDeclaredSymbol(declared) is IFieldSymbol field) || field.IsStatic || field.IsConst)
+                    if (!(m.GetDeclaredSymbol(declared) is INamedTypeSymbol type) || !IsIdentity(type))
                         continue;
-                    var held = HeldFamily(field.Type);
-                    if (held == null)
-                        continue;
-                    bool referenced = field.GetAttributes().Any(a => a.AttributeClass?.Name is "SerializeReference" or "SerializeReferenceAttribute");
-                    bool owner = IsIdentity(field.ContainingType) || IsAssetClass(field.ContainingType) || IsDataClass(field.ContainingType);
-                    bool saved = owner && Serialized(field, null)
-                        && HeldClasses(field.Type).Any(c => !c.IsAbstract && c.GetAttributes().Any(a => a.AttributeClass?.Name == "SerializableAttribute"));
-                    if (!referenced && !saved)
-                        continue;
-                    if (IsIdentity(field.ContainingType) && !dataFields.Contains(field) && !referenced)
-                        continue;
-                    var kind = held.Kinds.FirstOrDefault();
-                    Report(declared.Identifier, "PCS0570", $"Simulated code can't load `{field.Name}` from {(IsAssetClass(field.ContainingType) ? "the asset" : "the Inspector")}. Mark it [System.NonSerialized] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `{field.Name} = new {kind?.Name ?? held.Root.Name}(...);`");
+                    foreach (var member in type.GetMembers())
+                    {
+                        // (data that only plain C# names is plain C#'s: DataFields)
+                        var held = member is IFieldSymbol field ? field.Type : member is IPropertySymbol property ? property.Type : null;
+                        if (held == null || (HoldsData(held) ? !dataFields.Contains(member) : IsLocalMember(member)))
+                            continue;
+                        foreach (var filled in FilledBy(member, member.Name, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default)))
+                            if (said.Add(filled.Member))
+                                Report(filled.Member.Locations[0], "PCS0570", $"Simulated code can't load `{filled.Path}` from the Inspector. {MadeInstead(filled)}");
+                    }
                 }
             }
         }
 
-        static Family HeldFamily(ITypeSymbol type) => type switch
+        static string MadeInstead(ByClass filled)
         {
-            IArrayTypeSymbol array => HeldFamily(array.ElementType),
-            INamedTypeSymbol named => KeptFamily(named) ?? named.TypeArguments.Select(HeldFamily).FirstOrDefault(f => f != null),
-            _ => null,
-        };
+            bool property = filled.Member is IPropertySymbol;
+            string reference = property ? "[field: SerializeReference]" : "[SerializeReference]";
+            if (filled.Family == null)
+                return $"Remove {reference}{(property ? " and mark it [field: SerializeField]" : IsPublic(filled.Member) ? "" : " and mark it [SerializeField]")}: Unity saves a `{filled.Class.Name}` without it.";
+            string kept = property ? $"Remove {(filled.Referenced ? reference : "[field: SerializeField]")}"
+                : filled.Referenced ? $"Mark it [System.NonSerialized] instead of {reference}" : "Mark it [System.NonSerialized]";
+            string made = $"new {ExampleKind(filled)}(...)";
+            string value = filled.Type is IArrayTypeSymbol ? $"new {filled.Class.Name}[] {{ {made} }}"
+                : IsCollection(filled.Type, "List") ? $"new List<{filled.Class.Name}> {{ {made} }}" : made;
+            return $"{kept} and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `{filled.Path} = {value};`";
+        }
 
-        static IEnumerable<INamedTypeSymbol> HeldClasses(ITypeSymbol type) => type switch
+        // Why a row of an asset can't hold a field; null where nothing in it is filled so
+        static string FilledByAsset(IFieldSymbol field)
         {
-            IArrayTypeSymbol array => HeldClasses(array.ElementType),
-            INamedTypeSymbol named when KeptFamily(named) != null => new[] { named.OriginalDefinition },
-            INamedTypeSymbol named => named.TypeArguments.SelectMany(HeldClasses),
-            _ => Enumerable.Empty<INamedTypeSymbol>(),
-        };
+            var filled = FilledBy(field, field.Name, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default)).FirstOrDefault();
+            if (filled == null)
+                return null;
+            string can = $"`{filled.Path}` can't be loaded in simulated code";
+            if (filled.Family == null)
+                return $"{can}, because it's marked [SerializeReference]. {MadeInstead(filled).TrimEnd('.')}";
+            string kind = ExampleKind(filled);
+            var others = filled.Family.Kinds.Where(k => filled.Referenced || !Same(k.OriginalDefinition, filled.Class.OriginalDefinition)).ToList();
+            string named = string.Join(", ", others.Take(3).Select(k => $"`{k.Name}`")) + (others.Count > 3 ? ", ..." : "");
+            string why = filled.Referenced ? $"it can hold any `{filled.Class.Name}` ({named})"
+                : Same(filled.Class.OriginalDefinition, filled.Family.Root.OriginalDefinition) ? $"`{filled.Class.Name}` has subclasses ({named})"
+                : $"`{filled.Class.Name}` is one of several kinds of `{filled.Family.Root.Name}`";
+            return $"{can}, because {why}. Save an enum and plain values in the asset instead, and create it from them in code: `case Kind.{kind}: return new {kind}(...);`";
+        }
+
+        static string ExampleKind(ByClass filled) =>
+            (filled.Family.Kinds.FirstOrDefault(k => Same(k.OriginalDefinition, filled.Class.OriginalDefinition)) ?? filled.Family.Kinds.FirstOrDefault() ?? filled.Family.Root).Name;
+
+        // (Unity's and .NET's attributes, by their class)
+        static bool Marked(ISymbol symbol, string attribute) => symbol.GetAttributes().Any(a => a.AttributeClass?.Name == attribute);
+
+        static bool IsPublic(ISymbol member) => member.DeclaredAccessibility == Accessibility.Public;
+
+        static IEnumerable<ByClass> FilledBy(ISymbol member, string path, HashSet<INamedTypeSymbol> inside)
+        {
+            var saved = member as IFieldSymbol ?? member.ContainingType.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => Same(f.AssociatedSymbol, member));
+            if (saved == null || member.IsStatic || saved.IsConst || saved.IsReadOnly || Marked(saved, "NonSerializedAttribute"))
+                yield break;
+            bool referenced = Marked(saved, "SerializeReference");
+            if (!referenced && !Serialized(member, saved))
+                yield break;
+            // Unity saves a list or an array of what it saves, and no other collection
+            bool several = saved.Type is IArrayTypeSymbol || IsCollection(saved.Type, "List");
+            var held = saved.Type is IArrayTypeSymbol array ? array.ElementType : several ? ((INamedTypeSymbol)saved.Type).TypeArguments[0] : saved.Type;
+            if (!(held is INamedTypeSymbol type) || type.DeclaringSyntaxReferences.Length == 0)
+                yield break;
+            var family = KeptFamily(type);
+            bool data = IsDataClass(type);
+            bool written = Marked(type.OriginalDefinition, "SerializableAttribute");
+            if (referenced ? data : family != null && !type.IsAbstract && type.TypeKind == TypeKind.Class && written)
+            {
+                yield return new ByClass { Member = member, Path = path, Type = saved.Type, Class = type, Family = family, Referenced = referenced };
+                yield break;
+            }
+            if (referenced || family != null || !written || !data && type.TypeKind != TypeKind.Struct || !inside.Add(type.OriginalDefinition))
+                yield break;
+            foreach (var inner in type.GetMembers())
+                if (inner is IFieldSymbol field && !field.IsImplicitlyDeclared || inner is IPropertySymbol)
+                    foreach (var filled in FilledBy(inner, path + (several ? "[i]." : ".") + inner.Name, inside))
+                        yield return filled;
+            inside.Remove(type.OriginalDefinition);
+        }
     }
 }

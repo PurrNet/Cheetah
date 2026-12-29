@@ -1,0 +1,156 @@
+using System.Collections.Generic;
+using PurrNet.Cheetah.Unity;
+using Unity.AI.Navigation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+
+// How the project's prefab, scenes and NavMeshes were made. Run again in a batch editor and commit what it writes:
+//   node unity/tests/run.mjs --project unity/Navigation --setup --editor <Unity executable> --purr <purr> --purrnet <PurrNet> --work <folder>
+public static class Setup
+{
+    const string Baked = "Assets/NavMeshes";
+    const int Questions = 100;
+
+    public static void Make()
+    {
+        foreach (var folder in new[] { "Assets/Prefabs", "Assets/Scenes", Baked }) System.IO.Directory.CreateDirectory(folder);
+        AssetDatabase.Refresh();
+        var large = Settings();
+        var island = MakeIsland();
+
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Runner();
+        // The level, neither at the origin nor square to it, so what's baked is moved as the object is
+        var level = new GameObject("Level");
+        level.transform.SetPositionAndRotation(new Vector3(6, 1, -4), Quaternion.Euler(0, 25, 0));
+        Ground(level.transform, 40, 7);
+        Bake(level, 0, "Level");
+        Bake(level, large, "LevelLarge");
+        var asker = new GameObject("Asker").AddComponent<Asker>();
+        asker.islandPrefab = island;
+        asker.islandAt = new Vector3(100, 5, 40);
+        asker.islandTurned = 70;
+        Ask(asker, level.transform);
+        const string path = "Assets/Scenes/Navigation.unity";
+        EditorSceneManager.SaveScene(scene, path);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
+        MakeOlder();
+        AssetDatabase.SaveAssets();
+    }
+
+    // The fourth area, Mud, costs five times the ground, and a second agent type, Large, is wide. The ID of that one
+    static int Settings()
+    {
+        var settings = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/NavMeshAreas.asset")[0]);
+        var mud = settings.FindProperty("areas").GetArrayElementAtIndex(3);
+        mud.FindPropertyRelative("name").stringValue = "Mud";
+        mud.FindPropertyRelative("cost").floatValue = 5;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        if (NavMesh.GetSettingsCount() > 1) return NavMesh.GetSettingsByIndex(1).agentTypeID;
+        var made = NavMesh.CreateSettings();
+        settings.Update();
+        var all = settings.FindProperty("m_Settings");
+        var last = all.GetArrayElementAtIndex(all.arraySize - 1);
+        last.FindPropertyRelative("agentRadius").floatValue = 1.5f;
+        last.FindPropertyRelative("agentClimb").floatValue = 0.9f;
+        settings.FindProperty("m_SettingNames").GetArrayElementAtIndex(all.arraySize - 1).stringValue = "Large";
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        return made.agentTypeID;
+    }
+
+    static void Box(Transform under, string name, Vector3 at, Vector3 size, Quaternion turned, int area = 0)
+    {
+        var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = name;
+        box.transform.SetParent(under, false);
+        box.transform.localPosition = at;
+        box.transform.localRotation = turned;
+        box.transform.localScale = size;
+        if (area == 0) return;
+        var modifier = box.AddComponent<NavMeshModifier>();
+        modifier.overrideArea = true;
+        modifier.area = area;
+    }
+
+    // Ground with walls about it, a pool of mud, and a deck up a ramp
+    static void Ground(Transform under, float size, int seed)
+    {
+        Box(under, "Ground", new Vector3(0, -0.5f, 0), new Vector3(size, 1, size), Quaternion.identity);
+        Box(under, "Mud", new Vector3(-6, -0.45f, 4), new Vector3(12, 1, 9), Quaternion.identity, 3);
+        Box(under, "Ramp", new Vector3(9, 1, -8), new Vector3(4, 0.3f, 9), Quaternion.Euler(-15, 0, 0));
+        Box(under, "Deck", new Vector3(9, 2.1f, -0.7f), new Vector3(7, 0.3f, 6), Quaternion.identity);
+        var random = new System.Random(seed);
+        float Next(float least, float most) => least + (float)random.NextDouble() * (most - least);
+        for (var i = 0; i < size; i++)
+            Box(under, "Wall", new Vector3(Next(-size, size) / 2, 1, Next(-size, size) / 2), new Vector3(Next(2, 6), 3, 0.6f), Quaternion.Euler(0, Next(0, 180), 0));
+    }
+
+    static void Bake(GameObject on, int agentType, string name)
+    {
+        var surface = on.AddComponent<NavMeshSurface>();
+        surface.agentTypeID = agentType;
+        surface.collectObjects = CollectObjects.Children;
+        surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+        surface.BuildNavMesh();
+        AssetDatabase.CreateAsset(surface.navMeshData, $"{Baked}/{name}.asset");
+    }
+
+    static Island MakeIsland()
+    {
+        var made = new GameObject("Island");
+        made.AddComponent<Island>();
+        Box(made.transform, "Ground", new Vector3(0, -0.5f, 0), new Vector3(10, 1, 10), Quaternion.identity);
+        Box(made.transform, "Rock", new Vector3(0, 0.5f, 0), new Vector3(1, 3, 4), Quaternion.identity);
+        // Shown only: what's walked is baked, and nothing here is of the match's physics
+        Bake(made, 0, "Island");
+        foreach (var collider in made.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(collider);
+        var prefab = PrefabUtility.SaveAsPrefabAsset(made, "Assets/Prefabs/Island.prefab");
+        Object.DestroyImmediate(made);
+        return prefab.GetComponent<Island>();
+    }
+
+    // Places over the level, some of them in a wall, off the edge or above the ground
+    static void Ask(Asker asker, Transform level)
+    {
+        var random = new System.Random(3);
+        Vector3 Place() => level.TransformPoint(new Vector3((float)random.NextDouble() * 38 - 19, (float)random.NextDouble() * 2.5f, (float)random.NextDouble() * 38 - 19));
+        for (var i = 0; i < Questions; i++)
+        {
+            // On the ground of the first agent type, for Unity's questions to be asked from the same place
+            Vector3 a = Place(), b = Place();
+            if (!NavMesh.SamplePosition(a, out var near, 5, NavMesh.AllAreas) || !NavMesh.SamplePosition(b, out var far, 5, NavMesh.AllAreas)) continue;
+            asker.from.Add(near.position);
+            asker.to.Add(far.position);
+        }
+    }
+
+    // A scene the older Navigation window baked, whose NavMesh is the scene's and no object's
+    static void MakeOlder()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Runner();
+        var ground = new GameObject("Ground");
+        ground.transform.position = new Vector3(-8, 0, 3);
+        Ground(ground.transform, 24, 11);
+#pragma warning disable CS0618 // The older window's own, which Unity says are obsolete
+        foreach (var part in ground.GetComponentsInChildren<Transform>())
+            GameObjectUtility.SetStaticEditorFlags(part.gameObject, StaticEditorFlags.NavigationStatic);
+        var asker = new GameObject("Asker").AddComponent<Asker>();
+        const string path = "Assets/Scenes/Older.unity";
+        EditorSceneManager.SaveScene(scene, path);
+        UnityEditor.AI.NavMeshBuilder.BuildNavMesh();
+#pragma warning restore CS0618
+        Ask(asker, ground.transform);
+        EditorSceneManager.SaveScene(scene, path);
+    }
+
+    // Its match starts as Play does
+    static void Runner()
+    {
+        var runner = new GameObject("Purr").AddComponent<PurrRunner>();
+        runner.tickRate = 60;
+        runner.arguments = "--start";
+    }
+}

@@ -54,8 +54,8 @@ public class Depot : SimulatedIdentity
         // References: read through, and changed through
         foreach (Depot other in neighbours)
             total += other.total; // expect: PCS0902 PCS0938
-        if (neighbours.Length > 0) // expect: PCS0906
-            neighbours[0].total += 3; // expect: PCS0938
+        if (neighbours.Length > 0)
+            neighbours[0].total += 3; // expect: PCS0906 PCS0938
         // (a GameObject says no class, so the hint that this asks of another entity is said where the schedule gives
         // it as the method's reason, which here is the change above)
         foreach (GameObject crate in crates)
@@ -74,7 +74,7 @@ public class Depot : SimulatedIdentity
         next.spare = new int[costs.Length]; // expect: PCS0906 PCS0938
         total += Pick().Length;
         // ...and under what is asked of the other object
-        if (next != null && next.costs.Length == 3) // expect: PCS0906
+        if (next != null && next.costs.Length == 3) // expect: PCS0902
             next.costs = new int[2];
     }
 

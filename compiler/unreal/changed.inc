@@ -39,7 +39,8 @@ static const field *watched(lowering *l, const method *m, const decl **of)
         NOTE(l, "make it a UPROPERTY() if the match changes it");
         return NULL;
     }
-    const bool collides = holds_collider(f->type), holds = holds_constraint(f->type) || collides;
+    if (holds_plain(f->type)) asks(l, f);
+    const bool collides = holds_placed(f->type), holds = holds_constraint(f->type) || collides;
     if (is_part(f) || holds || f->type->kind == K_BODY || f->type->kind == K_ANIMATOR) {
         SAY(l, m->mark_at, "PUE0014: " STR_FMT " is a component of the Actor's, and stays the same one", STR_ARG(n));
         if (is_part(f)) NOTE(l, "watch a field of it, in the component's own class: ON_CHANGED(Current) in " STR_FMT, STR_ARG(f->type->of->name));

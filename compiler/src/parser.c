@@ -918,11 +918,39 @@ static bool at_held_word(parser *p, const expr *e)
     return (e->kind == E_CALL || e->kind == E_METHOD) && at(p, T_WITH);
 }
 
+// Combat.Health { ... }: a component or struct literal with a qualified name, `e` its name so far. NULL for anything else.
+static expr *parse_qualified_literal(parser *p, const expr *e)
+{
+    if (!at(p, T_LBRACE) || e->kind != E_MEMBER) return NULL;
+    const expr *first = e;
+    for (const expr *part = e; part; part = part->kind == E_MEMBER ? part->object : NULL) {
+        if (part->kind != E_MEMBER && part->kind != E_NAME) return NULL;
+        first = part;
+    }
+    // Rebuild "A.B.C" from the chain, innermost first.
+    str text = first->name;
+    const expr *chain[16];
+    int n = 0;
+    for (const expr *part = e; part->kind == E_MEMBER && n < 16; part = part->object) chain[n++] = part;
+    for (int i = n - 1; i >= 0; i--) text = join_names(text, chain[i]->member);
+    expr *lit = new_expr(E_LITERAL, e->at);
+    lit->name = text;
+    lit->qual_at = first->at;
+    parse_literal_inits(p, lit);
+    return lit;
+}
+
 static expr *parse_postfix(parser *p)
 {
     expr *e = parse_primary(p);
-    while (at(p, T_DOT) || at(p, T_LBRACKET) || at(p, T_NOT) || at(p, T_PLUS_PLUS) || at(p, T_MINUS_MINUS) || at_entity_word(p, e)
-           || at_held_word(p, e)) {
+    for (;;) {
+        expr *const literal = parse_qualified_literal(p, e);
+        if (literal) {
+            e = literal; // ...of which a member may be read, as of any value: Combat.Hit { by = 2 }.Total()
+            continue;
+        }
+        if (!at(p, T_DOT) && !at(p, T_LBRACKET) && !at(p, T_NOT) && !at(p, T_PLUS_PLUS) && !at(p, T_MINUS_MINUS) && !at_entity_word(p, e)
+            && !at_held_word(p, e)) break;
         if (at(p, T_IDENT) || at(p, T_WITH)) { // Unit_hit(2) at purrSelf.target
             if (!e->given) e->given = NEW(given_call);
             given_call *given = e->given;
@@ -989,29 +1017,6 @@ static expr *parse_postfix(parser *p)
             m->object = e;
             m->member = name->text;
             e = m;
-        }
-    }
-    // Combat.Health { ... }: a component literal with a qualified name.
-    if (at(p, T_LBRACE) && e->kind == E_MEMBER) {
-        str text = {NULL, 0};
-        const expr *first = e;
-        bool names_only = true;
-        for (const expr *part = e; part; part = part->kind == E_MEMBER ? part->object : NULL) {
-            if (part->kind != E_MEMBER && part->kind != E_NAME) names_only = false;
-            first = part;
-        }
-        if (names_only) {
-            text = first->name;
-            // Rebuild "A.B.C" from the chain, innermost first.
-            const expr *chain[16];
-            int n = 0;
-            for (const expr *part = e; part->kind == E_MEMBER && n < 16; part = part->object) chain[n++] = part;
-            for (int i = n - 1; i >= 0; i--) text = join_names(text, chain[i]->member);
-            expr *lit = new_expr(E_LITERAL, e->at);
-            lit->name = text;
-            lit->qual_at = first->at;
-            parse_literal_inits(p, lit);
-            return lit;
         }
     }
     return e;
@@ -2166,12 +2171,13 @@ static void parse_routine_param_list(parser *p, decl *m)
                 prm.placement_at = advance(p)->at;
                 prm.placement_local = true;
             }
-            // `in Stats stats`: `in` before a type and a name (the checker says it's only for extern functions)
+            // `in Stats stats`: `in` before a type and a name (the checker says what it's for)
             const tok_kind after = peek_at(p, 2)->kind;
             if (prm.mode == PARAM_READ && at(p, T_IDENT) && word_is(peek(p), "in") && peek_at(p, 1)->kind == T_IDENT
                 && (after == T_IDENT || after == T_DOT || after == T_LT)) {
                 advance(p);
-                prm.mode = PARAM_IN;
+                if (m->is_extern) prm.mode = PARAM_IN;
+                else prm.itself = p->prog->uses_givens = true;
             }
             // `out Health health`: `out` before a type and a name, as in C#. The call makes the caller's variable,
             // so it's a `mut` parameter to everything but what checks that the code assigns it

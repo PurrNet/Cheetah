@@ -272,7 +272,6 @@ namespace PurrNet.Cheetah.CSharp
             if (target.Place != null)
             {
                 string place = Expression(target.Place);
-                Changes(target.Place, place);
                 Line(depth, place + " = " + value() + ";");
                 return;
             }
@@ -433,7 +432,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var x in assigns)
                 TupleAssigned(x, inner + 1);
             if (fv.Statement is BlockSyntax block)
-                Statements(block.Statements, inner + 1, "continue");
+                Statements(block.Statements, inner + 1);
             else
                 Statement(fv.Statement, inner + 1);
             Line(inner, "}");

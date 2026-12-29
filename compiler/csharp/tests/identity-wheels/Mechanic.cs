@@ -57,7 +57,7 @@ public class Mechanic : SimulatedIdentity
             if (wheel.attachedRigidbody != null)
                 parts++;
         PurrWheelCollider first = FindFirstObjectByType<PurrWheelCollider>();
-        if (first != null && first.GetComponent<Mechanic>() == null)
+        if (first != null && first.GetComponent<Mechanic>() == null) // expect: PCS0902
             first.wheelDampingRate = 0.375f;
     }
 }

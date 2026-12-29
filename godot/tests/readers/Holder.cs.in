@@ -164,8 +164,8 @@ public partial class Holder : SimulatedIdentity
         if (Beat == 1) Fill();
         if (Beat % 20 == 0) Change();
         if (Beat % 20 == 5)
-            this.Send(new Told { Beat = Beat, Said = "beat " + Beat, Stone = Made(Beat), Numbers = Numbers, Gems = Gems, Words = Words,
-                Stones = Mines, Kinds = Kinds, By = Friend });
+            this.Send(new Told { Beat = Beat, Said = "beat " + Beat, Stone = Made(Beat), Numbers = new List<int>(Numbers), Gems = new List<Gem>(Gems),
+                Words = new List<string>(Words), Stones = new Dictionary<Zone, Stone>(Mines), Kinds = new HashSet<Gem>(Kinds), By = Friend });
     }
 
     void Fill()
@@ -206,7 +206,7 @@ public partial class Holder : SimulatedIdentity
         Pair[0] = Made(1);
         Pair[1] = Made(2);
         Kit.Of[Gem.Ruby] = 9;
-        Kits.Add(Kit);
+        Kits.Add(new Kit { Name = Kit.Name, Top = Kit.Top, Slots = new List<int>(Kit.Slots), Stones = new List<Stone>(Kit.Stones), Of = new Dictionary<Gem, int>(Kit.Of) });
         Kits.Add(new Kit { Name = "bare" });
         Friends.Add(Friend);
         Friends.Add(null);

@@ -1,0 +1,125 @@
+using Navigation;
+
+scene Main;
+
+// Baked NavMeshes in a match (levels.purrbake, which purrc writes as this package's rows), asked as an engine's code asks
+// them: the host (baked_test.c) sets a question and reads the answers.
+singleton Ask
+{
+    int agent; // of Agent's
+    float3 from;
+    float3 to;
+    int mask;
+    PathStatus status;
+    List<float3> corners;
+    bool blocked;
+    float3 hit;
+    bool found;
+    float3 near;
+    int first; // the corners a walker spawned before every surface found, in its Spawned
+    int early; // ...and one spawned after them, in its EarlySpawned
+    bool off; // the Turned surface at 100 is off
+    bool built; // each row is as Build makes it, but for the edges the baker joined and Build doesn't
+    int joined; // ...and how many of those Tiles has
+    int gridJoined; // ...and Grid, whose triangles share their corners
+}
+
+component Walker { }
+component Late { }
+component Switched { }
+
+string Agent(int i)
+{
+    if (i == 1) return "Grid";
+    if (i == 2) return "Apart";
+    if (i == 3) return "Toll";
+    if (i == 4) return "Turned";
+    if (i == 5) return "Nobody";
+    if (i == 6) return "Regions";
+    if (i == 7) return "Deck";
+    if (i == 8) return "Slant";
+    return "";
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Walker);
+    Spawn(Surfaces { all = [Surface { baked = Baked.Tiles }, Surface { baked = Baked.Grid }, Surface { baked = Baked.Apart }, Surface { baked = Baked.Toll }, Surface { baked = Baked.Regions }, Surface { baked = Baked.Deck }, Surface { baked = Baked.Slant }] });
+    // One NavMesh in two places: on an object turned a quarter, so that it runs along -x from (100, 5, 0), 1 along that object's
+    // own x and as big as it was baked; and where the scene has it
+    Spawn(Transform { localPosition = float3(100, 5, -2), localRotation = quaternion.Euler(float3(0, -Math.PI / 2, 0)), localScale = float3(2, 2, 2) },
+          Surfaces { all = [Surface { baked = Baked.Turned, position = float3(1, 0, 0) }] }, Switched);
+    Spawn(Surfaces { all = [Surface { baked = Baked.Turned, position = float3(200, 0, 0) }] });
+    Spawn(Late);
+}
+
+int Asked()
+{
+    mut List<float3> corners = default;
+    return BakedPath("", float3(1, 0, 1), float3(7, 0, 3), -1, corners) == PathStatus.Complete ? corners.count : -1;
+}
+
+event(Spawned) First(with Walker, mut Ask ask) { ask.first = Asked(); }
+event(EarlySpawned) Early(with Late, mut Ask ask) { ask.early = Asked(); }
+
+[Tick]
+system TurnOff(with Switched, without Off, Ask ask)
+{
+    if (ask.off) this.Add(Off);
+}
+
+[Tick]
+system TurnOn(with Switched, with Off, Ask ask)
+{
+    if (!ask.off) this.Remove(Off);
+}
+
+[Tick]
+system Answer(mut Ask ask)
+{
+    string agent = Agent(ask.agent);
+    ask.status = BakedPath(agent, ask.from, ask.to, ask.mask, ask.corners);
+    ask.blocked = BakedRaycast(agent, ask.from, ask.to, ask.mask, out var hit);
+    ask.hit = hit;
+    ask.found = BakedNearest(agent, ask.from, ask.mask, out var near);
+    ask.near = near;
+}
+
+bool Same(List<int> a, List<int> b)
+{
+    if (a.count != b.count) return false;
+    for (var i = 0; i < a.count; i++)
+        if (a[i] != b[i]) return false;
+    return true;
+}
+
+// Whether a row is what Build makes of its triangles, and how many edges have a triangle across that Build finds none over
+bool AsBuilt(NavMesh baked, out int joined)
+{
+    joined = 0;
+    mut NavMesh made = baked;
+    if (!made.Build() || !baked.built) return false;
+    if (made.centers.count != baked.centers.count) return false;
+    for (var i = 0; i < made.centers.count; i++)
+        if (made.centers[i] != baked.centers[i]) return false;
+    if (!Same(made.bucketStart, baked.bucketStart) || !Same(made.bucketItems, baked.bucketItems)) return false;
+    if (made.gridX != baked.gridX || made.gridZ != baked.gridZ || made.gridCell != baked.gridCell) return false;
+    if (made.gridCols != baked.gridCols || made.gridRows != baked.gridRows || made.neighbors.count != baked.neighbors.count) return false;
+    for (var i = 0; i < made.neighbors.count; i++)
+    {
+        if (made.neighbors[i] == baked.neighbors[i]) continue;
+        if (made.neighbors[i] >= 0) return false;
+        joined++;
+    }
+    return true;
+}
+
+event(Spawned) Check(with Main, mut Ask ask)
+{
+    ask.built = AsBuilt(Baked.Grid.mesh, out var grid);
+    ask.gridJoined = grid;
+    ask.built = AsBuilt(Baked.Tiles.mesh, out var tiles) && ask.built;
+    ask.joined = tiles;
+    ask.built = AsBuilt(Baked.Apart.mesh, out _) && AsBuilt(Baked.Toll.mesh, out _) && AsBuilt(Baked.Turned.mesh, out _)
+        && AsBuilt(Baked.Regions.mesh, out _) && AsBuilt(Baked.Deck.mesh, out _) && AsBuilt(Baked.Slant.mesh, out _) && ask.built;
+}

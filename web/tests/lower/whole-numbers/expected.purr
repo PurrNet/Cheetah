@@ -42,14 +42,14 @@ system Grid_tick(mut Grid purrSelf, query (Receiver purrReceiver) purrAllReceive
         cell = 7.0;
     }
     purrSelf.cells[int(cell)] = int(cell * 2.0);
-    float half = Math.Floor(purrSelf.x + 0.5) - 1.0;
+    float half = purrRound(purrSelf.x) - 1.0;
     purrSelf.last = int(half);
     purrSelf.last = int(purrSelf.x > 0.0 ? Math.Ceil(purrSelf.x) : 0.0);
     float kind = purrSelf.x > 0.0 ? 0.0 : 1.0;
     purrSelf.last = int(kind);
-    float count = purrSelf.x < 0.0 ? purrSelf.last : purrSelf.x > 0.0 ? Math.Floor(purrSelf.x + 0.5) : 0.0;
+    float count = purrSelf.x < 0.0 ? purrSelf.last : purrSelf.x > 0.0 ? purrRound(purrSelf.x) : 0.0;
     purrSelf.last = int(count);
-    int bar = int(Math.Floor(float((purrSelf.last - 1)) / 4));
+    int bar = purrFloorDivide((purrSelf.last - 1), 4);
     purrSelf.last = (purrSelf.last + bar) % 3;
     mut float cup = -1.0;
     foreach (var purrRow1 in purrAllReceiver)
@@ -57,4 +57,18 @@ system Grid_tick(mut Grid purrSelf, query (Receiver purrReceiver) purrAllReceive
         cup = purrRow1.purrReceiver.slot;
     }
     purrSelf.last = int(cup);
+}
+
+/// TypeScript's Math.floor(a / b) of whole numbers: Purr's / goes toward 0, so one under 0 goes down.
+int purrFloorDivide(int a, int b)
+{
+    int whole = a / b;
+    return a % b != 0 && (a < 0) != (b < 0) ? whole - 1 : whole;
+}
+
+/// TypeScript's Math.round(x): the nearest whole number, up at a half. x + 0.5 would itself be rounded, up from just under one.
+float purrRound(float x)
+{
+    float low = Math.Floor(x);
+    return x - low < 0.5 ? low : low + 1.0;
 }

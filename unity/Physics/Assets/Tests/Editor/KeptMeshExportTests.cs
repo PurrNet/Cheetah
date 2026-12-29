@@ -3,8 +3,8 @@
 // KeptMeshesSetup.cs) as the run's build left them: the build lists each kept mesh by its file's guid and the mesh's
 // fileID (Library/Purr/meshes/wanted.txt), and the editor exported each, the same points and triangles as the export of
 // Unity's own Plane and Cube they were copied from. Then the export is made again, by PurrMeshes.Export as each build
-// does, where it's missing, older than its file, of a file whose dependencies changed, or of a scene open with changes
-// not saved; and isn't where nothing changed. A scene the export opens is closed after.
+// does, where it's missing, older than its file, of a file that changed, or of a scene open with changes not saved; and
+// isn't, with no scene opened, where the file didn't change. A scene the export opens is closed after.
 
 using System.Collections.Generic;
 using System.IO;
@@ -142,7 +142,7 @@ namespace Yard.EditorTests
                 Assert.Greater(File.GetLastWriteTimeUtc(export), aged, $"an export older than {file} is made again");
             }
 
-            // Of what the file and its dependencies were (the first line beside it): the hash moved
+            // Of what the file was (the first line beside it): the hash moved
             var beside = Path.ChangeExtension(floor, ".txt");
             var from = File.ReadAllText(beside);
             File.WriteAllText(beside, from.Replace(" kept ", " kept 0"));
@@ -198,30 +198,112 @@ namespace Yard.EditorTests
             }
         }
 
-        // A dependency of the scene changed (the prefab it has an instance of), the scene's file not: its meshes are
-        // exported again, as the export is of the scene and what it depends on
+        // A scene's file with Windows line endings, as git checks one out on Windows: its colliders of an asset's mesh,
+        // which name none of the file's, took seconds each to pass over, with the editor held up meanwhile
         [Test]
-        public void AKeptMeshIsExportedAgainWhereItsFilesDependencyChanged()
+        public void AFileWithWindowsLineEndingsIsExportedAtOnce()
         {
-            var floor = Export(SceneGuid, Plane);
-            PurrMeshes.Export();
-            var written = File.GetLastWriteTimeUtc(floor);
-            var contents = PrefabUtility.LoadPrefabContents(ShelfPath);
+            const string path = "Assets/Scenes/KeptWindows.unity";
+            var wanted = Path.Combine(Exports, "wanted.txt");
+            var built = File.ReadAllLines(wanted);
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var made = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var cube = made.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(made);
+            new GameObject("Kept").AddComponent<MeshCollider>().sharedMesh = new Mesh { name = "KeptWindows", vertices = cube.vertices, triangles = cube.triangles };
+            for (var i = 0; i < 4; i++) new GameObject("Asset's " + i).AddComponent<MeshCollider>().sharedMesh = cube;
+            string export = null;
             try
             {
-                contents.transform.localScale = new Vector3(0.3f, 2, 0.3f);
-                PrefabUtility.SaveAsPrefabAsset(contents, ShelfPath);
-                File.SetLastWriteTimeUtc(floor, File.GetLastWriteTimeUtc(ScenePath).AddSeconds(1)); // Newer than the scene
-                written = File.GetLastWriteTimeUtc(floor);
-                PurrMeshes.Export();
-                Assert.Greater(File.GetLastWriteTimeUtc(floor), written, "the scene's mesh is exported again when a prefab it has changed");
+                Assert.IsTrue(EditorSceneManager.SaveScene(scene, path), "the scene is saved");
+                var guid = AssetDatabase.AssetPathToGUID(path);
+                var id = MeshesIn(path)["KeptWindows"];
+                export = Export(guid, id);
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                File.WriteAllText(path, File.ReadAllText(path).Replace("\r\n", "\n").Replace("\n", "\r\n"));
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                File.WriteAllLines(wanted, new[] { $"{guid} {id}" });
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                Assert.AreEqual(1, PurrMeshes.Export(), "the scene's mesh is exported");
+                Assert.Less(clock.Elapsed.TotalSeconds, 5, "...at once");
+                CollectionAssert.AreEqual(File.ReadAllBytes(Export(Builtin, 10202)), File.ReadAllBytes(export), "as Unity's Cube it was copied from");
             }
             finally
             {
-                contents.transform.localScale = new Vector3(0.3f, 1, 0.3f);
+                File.WriteAllLines(wanted, built);
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(path);
+                if (export != null)
+                {
+                    File.Delete(export);
+                    File.Delete(Path.ChangeExtension(export, ".txt"));
+                }
+            }
+        }
+
+        // What the scene has changed (the prefab it has instances of, and that prefab's material), the scene's file not: its
+        // meshes are in its file, so none is exported again and the scene isn't opened. With what the file names counted
+        // too, a line changed in any script opened every such scene, one after another, before the scripts loaded
+        [Test]
+        public void ASceneIsntOpenedWhereOnlyWhatItHasChanged()
+        {
+            const string materialPath = "Assets/Prefabs/KeptTest.mat";
+            var floor = Export(SceneGuid, Plane);
+            PurrMeshes.Export();
+            var written = File.GetLastWriteTimeUtc(floor);
+            var opened = new List<string>();
+            void Opening(string path, OpenSceneMode mode) => opened.Add(path);
+            var contents = PrefabUtility.LoadPrefabContents(ShelfPath);
+            var was = contents.transform.localScale;
+            EditorSceneManager.sceneOpening += Opening;
+            try
+            {
+                AssetDatabase.CreateAsset(new Material(Shader.Find("Hidden/Internal-Colored")), materialPath);
+                contents.AddComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+                contents.transform.localScale = new Vector3(0.3f, 2, 0.3f);
+                PrefabUtility.SaveAsPrefabAsset(contents, ShelfPath);
+                CollectionAssert.Contains(AssetDatabase.GetDependencies(ScenePath, true), materialPath, "the scene has the material by its prefab");
+                Assert.IsFalse(PurrMeshes.SceneChanged(), "no scene has to be opened for what the prefab is now");
+                PurrMeshes.Export();
+                var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+                material.renderQueue = 2222;
+                EditorUtility.SetDirty(material);
+                AssetDatabase.SaveAssets();
+                Assert.IsFalse(PurrMeshes.SceneChanged(), "...nor for what its material is");
+                PurrMeshes.Export();
+                CollectionAssert.IsEmpty(opened, "the exports opened no scene");
+                Assert.AreEqual(written, File.GetLastWriteTimeUtc(floor), "the scene's mesh isn't exported again");
+            }
+            finally
+            {
+                EditorSceneManager.sceneOpening -= Opening;
+                Object.DestroyImmediate(contents.GetComponent<MeshRenderer>());
+                contents.transform.localScale = was;
                 PrefabUtility.SaveAsPrefabAsset(contents, ShelfPath);
                 PrefabUtility.UnloadPrefabContents(contents);
+                AssetDatabase.DeleteAsset(materialPath);
             }
+        }
+
+        // A scene's changes that weren't saved are let go of: the export made of them is no export of its file's mesh,
+        // though the file is what it was and older than the export
+        [Test]
+        public void AnExportOfChangesLetGoOfIsMadeAgain()
+        {
+            var floor = Export(SceneGuid, Plane);
+            PurrMeshes.Export();
+            var saved = File.ReadAllBytes(floor);
+            var open = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var mesh = open.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MeshCollider>()).Select(c => c.sharedMesh).First(m => m.name == "KeptPlane");
+            mesh.vertices = mesh.vertices.Select(v => v * 2).ToArray();
+            EditorSceneManager.MarkSceneDirty(open);
+            PurrMeshes.Export();
+            CollectionAssert.AreNotEqual(saved, File.ReadAllBytes(floor), "the open scene's mesh is exported as it's shown");
+            Assert.IsFalse(PurrMeshes.SceneChanged(), "that export is of the scene as it's open");
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Assert.IsTrue(PurrMeshes.SceneChanged(), "with the changes gone, it's of nothing there is");
+            PurrMeshes.Export();
+            CollectionAssert.AreEqual(saved, File.ReadAllBytes(floor), "the mesh is the file's again");
         }
     }
 }

@@ -1,0 +1,184 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/navigation/island.gd" id="1_n8eow"]
+[ext_resource type="Script" path="res://tests/navigation/ferry.gd" id="2_n1kll"]
+[ext_resource type="Script" path="res://tests/navigation/asker.gd" id="3_dmr72"]
+[ext_resource type="PackedScene" path="res://tests/navigation/island.tscn" id="4_2rdxd"]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_ud15e"]
+vertices = PackedVector3Array(-16.5, 0.5, -11.75, -15.5, 0.5, -12.25, -15.5, 0.5, -15, -16.75, 0.5, -15.5, -19.5, 0.5, -9.5, -17.25, 0.5, -9.5, -19.5, 0.5, -19.5, -16.75, 0.5, -16.25, -15, 0.5, -19.5, -15.25, 0.5, -9, -16, 0.5, -8.5, -15.75, 0.5, -8, -13, 0.5, -7.25, -12, 0.5, -9.25, -12.5, 0.5, -9.5, -19.5, 0.5, -0.5, -13.75, 0.5, -0.5, -16, 0.5, -6, -12, 0.5, -19.5, -13, 0.5, -19.5, -13, 0.5, -18.5, -12, 0.5, -17.5, -14.5, 0.5, -10.75, -12.5, 0.5, -10.25, -14.75, 0.5, -15.25, -14.5, 0.5, -11.75, -12, 0.5, -11.25, -12, 0.5, -14.75, -16.25, 0.5, -7.5, -17, 0.5, -8.75, -12, 0.5, -1.5, -13.25, 0.5, -5.25, -12.75, 0.5, -6.25)
+polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(5, 4, 0), PackedInt32Array(0, 4, 3), PackedInt32Array(3, 4, 6), PackedInt32Array(6, 7, 3), PackedInt32Array(7, 6, 8), PackedInt32Array(10, 9, 11), PackedInt32Array(11, 9, 12), PackedInt32Array(12, 9, 14), PackedInt32Array(12, 14, 13), PackedInt32Array(16, 15, 17), PackedInt32Array(17, 15, 4), PackedInt32Array(19, 18, 20), PackedInt32Array(20, 18, 21), PackedInt32Array(23, 14, 22), PackedInt32Array(22, 14, 9), PackedInt32Array(2, 24, 1), PackedInt32Array(1, 24, 25), PackedInt32Array(25, 24, 27), PackedInt32Array(25, 27, 26), PackedInt32Array(21, 27, 20), PackedInt32Array(20, 27, 24), PackedInt32Array(22, 25, 23), PackedInt32Array(23, 25, 26), PackedInt32Array(11, 28, 10), PackedInt32Array(10, 28, 29), PackedInt32Array(30, 16, 31), PackedInt32Array(31, 16, 17), PackedInt32Array(28, 17, 29), PackedInt32Array(29, 17, 4), PackedInt32Array(4, 5, 29), PackedInt32Array(32, 12, 13), PackedInt32Array(32, 30, 31), PackedInt32Array(30, 32, 13)]
+border_size = 1.0
+filter_baking_aabb = AABB(-21, -2, -21, 10, 10, 21.5)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_an15o"]
+vertices = PackedVector3Array(-15.75, 0.5, 8.5, -13.5, 0.5, 8.5, -13.5, 0.5, 7.5, -15.75, 0.5, 5.75, -13, 0.5, 5, -13, 0.5, 3, -13.25, 0.5, 1, -13.75, 0.5, -0.5, -19.5, 0.5, -0.5, -17.75, 0.5, 4, -12, 0.5, 7, -17.75, 0.5, 8.5, -17.5, 0.5, 6, -18.25, 0.5, 5.5, -19.5, 0.5, 8.5, -18.25, 0.5, 4.5, -12, 0.5, 0.75)
+polygons = [PackedInt32Array(2, 1, 0), PackedInt32Array(0, 3, 2), PackedInt32Array(2, 3, 4), PackedInt32Array(6, 5, 7), PackedInt32Array(7, 5, 9), PackedInt32Array(7, 9, 8), PackedInt32Array(10, 2, 4), PackedInt32Array(12, 11, 13), PackedInt32Array(13, 11, 14), PackedInt32Array(13, 14, 15), PackedInt32Array(15, 14, 8), PackedInt32Array(4, 5, 10), PackedInt32Array(10, 5, 16), PackedInt32Array(8, 9, 15), PackedInt32Array(6, 16, 5)]
+border_size = 1.0
+filter_baking_aabb = AABB(-21, -2, -1.5, 10, 10, 11)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_qxb44"]
+vertices = PackedVector3Array(-19, 0.5, 17.25, -17.75, 0.5, 10.75, -17.75, 0.5, 8.5, -19.5, 0.5, 8.5, -19.5, 0.5, 19.5, -19.25, 0.5, 18.5, -13.75, 0.5, 19.5, -15, 0.5, 17.5, -17.5, 0.5, 19, -18.75, 0.5, 19, -16.25, 0.5, 16, -16.25, 0.5, 11, -15.5, 0.5, 16, -15.25, 0.5, 16.75, -14.75, 0.5, 16.25, -13.5, 0.5, 16.25, -12, 0.5, 11.75, -15.75, 0.5, 10.75, -13.5, 0.5, 8.5, -15.75, 0.5, 8.5, -12, 0.5, 18)
+polygons = [PackedInt32Array(5, 4, 0), PackedInt32Array(0, 4, 1), PackedInt32Array(1, 4, 2), PackedInt32Array(2, 4, 3), PackedInt32Array(8, 7, 6), PackedInt32Array(9, 8, 4), PackedInt32Array(4, 8, 6), PackedInt32Array(11, 10, 1), PackedInt32Array(1, 10, 0), PackedInt32Array(5, 9, 4), PackedInt32Array(14, 13, 12), PackedInt32Array(14, 12, 15), PackedInt32Array(15, 12, 16), PackedInt32Array(16, 12, 17), PackedInt32Array(17, 12, 11), PackedInt32Array(19, 18, 17), PackedInt32Array(17, 18, 16), PackedInt32Array(12, 10, 11), PackedInt32Array(16, 20, 15)]
+border_size = 1.0
+filter_baking_aabb = AABB(-21, -2, 7.5, 10, 10, 13.5)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_wvyfv"]
+vertices = PackedVector3Array(-8.75, 0.5, -16.25, -9.75, 0.5, -15.75, -8, 0.5, -15.5, -7.5, 0.5, -15, -7.75, 0.5, -14, -7, 0.5, -13.75, -5, 3, -3.5, -4.75, 3, -2.75, -4, 3, -3.5, -9.25, 0.5, -18, -12, 0.5, -19.5, -12, 0.5, -17.5, -5.5, 0.5, -4.25, -5.75, 0.5, -5.75, -10.75, 0.5, -9, -12, 0.5, -9.25, -12, 0.5, -1.5, 0, 0.5, -19.5, -12, 0.5, -11.25, -10.5, 0.5, -13.75, -12, 0.5, -14.75, -9.25, 3, -14.25, -9.25, 3, -13.75, -8.75, 3, -13.75, -8.75, 3, -14.25, -1.5, 0.5, -5.5, -2.25, 0.5, -4.5, -1.5, 0.5, -4, -5.75, 0.5, -2, -8.75, 0.5, -0.5, -5.5, 0.5, -0.5, -5.25, 0.5, -1.5, -7, 0.5, -11.5, -8, 0.5, -11.5, -5, 0.5, -6.25, -4, 0.5, -1.5, -3.75, 0.5, -6, -3, 0.5, -7, -2, 0.5, -2.5, -3.25, 0.5, -2.75, 0, 0.5, -1.5, -9, 0.5, -12.25, -1.5, 0.5, -3, -6.5, 0.5, -12.75, -2, 0.5, -7)
+polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(5, 4, 3), PackedInt32Array(8, 7, 6), PackedInt32Array(2, 0, 9), PackedInt32Array(9, 11, 10), PackedInt32Array(14, 13, 15), PackedInt32Array(15, 13, 12), PackedInt32Array(15, 12, 16), PackedInt32Array(10, 17, 9), PackedInt32Array(20, 19, 18), PackedInt32Array(24, 23, 21), PackedInt32Array(21, 23, 22), PackedInt32Array(27, 26, 25), PackedInt32Array(31, 30, 28), PackedInt32Array(28, 30, 29), PackedInt32Array(33, 32, 14), PackedInt32Array(14, 32, 13), PackedInt32Array(13, 32, 34), PackedInt32Array(30, 31, 35), PackedInt32Array(36, 34, 37), PackedInt32Array(37, 34, 32), PackedInt32Array(35, 39, 38), PackedInt32Array(35, 38, 30), PackedInt32Array(30, 38, 40), PackedInt32Array(14, 41, 33), PackedInt32Array(40, 38, 42), PackedInt32Array(40, 42, 27), PackedInt32Array(40, 27, 25), PackedInt32Array(5, 3, 43), PackedInt32Array(43, 3, 44), PackedInt32Array(44, 3, 17), PackedInt32Array(2, 9, 3), PackedInt32Array(3, 9, 17), PackedInt32Array(25, 44, 40), PackedInt32Array(40, 44, 17), PackedInt32Array(37, 32, 44), PackedInt32Array(44, 32, 43)]
+border_size = 1.0
+filter_baking_aabb = AABB(-13, -2, -21, 14, 10, 21.5)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_txaxr"]
+vertices = PackedVector3Array(-7.5, 0.5, 2, -4.75, 0.5, 1.5, -5.75, 0.5, 1, -5.5, 0.5, 7.75, -3.75, 0.5, 7.5, -4.75, 0.5, 5.75, -11, 0.5, 8.5, -9, 0.5, 8.5, -8.75, 0.5, 7, -12, 0.5, 7, -5.5, 0.5, -0.5, -8.75, 0.5, -0.5, -7.75, 0.5, 3.5, -12, 0.5, 0.75, -4.75, 0.5, 4, -2.5, 0.5, 0.75, -2.25, 0.5, 1.5, -1.5, 0.5, 1.5, 0, 0.5, 0.5, 0, 0.5, 3, -1.25, 0.5, 2.25, -4, 3, 2.75, -2.75, 3, 2.5, -3, 3, 2, -4, 3, 2.25, -1.25, 0.5, 7.75, -0.75, 0.5, 8.25, 0, 0.5, 7.75, 0, 0.5, 4.5, -1.25, 0.5, 4.75, -3, 0.5, 3.75, -3, 0.5, 4.75)
+polygons = [PackedInt32Array(2, 1, 0), PackedInt32Array(5, 4, 3), PackedInt32Array(7, 6, 8), PackedInt32Array(8, 6, 9), PackedInt32Array(2, 0, 10), PackedInt32Array(10, 0, 11), PackedInt32Array(0, 12, 11), PackedInt32Array(11, 12, 13), PackedInt32Array(13, 12, 8), PackedInt32Array(13, 8, 9), PackedInt32Array(5, 3, 14), PackedInt32Array(14, 3, 12), PackedInt32Array(12, 3, 8), PackedInt32Array(16, 15, 17), PackedInt32Array(17, 15, 18), PackedInt32Array(20, 17, 19), PackedInt32Array(19, 17, 18), PackedInt32Array(24, 23, 21), PackedInt32Array(21, 23, 22), PackedInt32Array(26, 25, 27), PackedInt32Array(27, 25, 29), PackedInt32Array(27, 29, 28), PackedInt32Array(30, 29, 31), PackedInt32Array(31, 29, 25)]
+border_size = 1.0
+filter_baking_aabb = AABB(-13, -2, -1.5, 14, 10, 11)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_j1mov"]
+vertices = PackedVector3Array(-1, 0.5, 14, 0, 0.5, 13.5, 0, 0.5, 13, -3.25, 0.5, 13, -1.75, 0.5, 10.75, -2, 0.5, 10, -2.75, 0.5, 9.75, -4.75, 0.5, 10, -3.5, 0.5, 11.5, -11, 0.5, 8.5, -11, 0.5, 9, -9.5, 0.5, 9, -9, 0.5, 8.5, -8.5, 0.5, 11.75, -8.5, 0.5, 13.25, -8.75, 0.5, 9, 0, 0.5, 19.5, 0, 0.5, 19.25, -0.75, 0.5, 18, 0, 0.5, 11, 0, 0.5, 10.5, -10, 0.5, 13.75, -12, 0.5, 18, -12, 0.5, 19.5, -10.75, 0.5, 12, -12, 0.5, 11.75)
+polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(5, 4, 6), PackedInt32Array(6, 4, 8), PackedInt32Array(6, 8, 7), PackedInt32Array(10, 9, 11), PackedInt32Array(11, 9, 12), PackedInt32Array(8, 3, 7), PackedInt32Array(7, 3, 13), PackedInt32Array(13, 3, 14), PackedInt32Array(11, 12, 15), PackedInt32Array(18, 17, 16), PackedInt32Array(20, 19, 4), PackedInt32Array(4, 19, 8), PackedInt32Array(0, 18, 3), PackedInt32Array(3, 18, 14), PackedInt32Array(11, 15, 13), PackedInt32Array(13, 15, 7), PackedInt32Array(21, 14, 22), PackedInt32Array(22, 14, 23), PackedInt32Array(23, 14, 18), PackedInt32Array(23, 18, 16), PackedInt32Array(24, 21, 25), PackedInt32Array(25, 21, 22)]
+border_size = 1.0
+filter_baking_aabb = AABB(-13, -2, 7.5, 14, 10, 13.5)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_xcovk"]
+vertices = PackedVector3Array(10.75, 0.5, -18, 11.75, 0.5, -18.5, 11.75, 0.5, -19.5, 0, 0.5, -19.5, 11, 0.5, -13, 10.75, 0.5, -14.25, 9.5, 0.5, -14.75, 6.5, 0.5, -10.75, 7.5, 0.75, -10.75, 7.5, 1.5, -8.75, 10.5, 1.5, -8.75, 10.833333, 0.5, -11.583334, 0.75, 0.5, -2.25, 0, 0.5, -1.5, 0.75, 0.5, -0.5, 4, 0.5, -2.5, 11.75, 0.5, -3, 11.5, 0.5, -4, 7, 0.5, -4, 6.75, 0.5, -3, 9.5, 0.5, -16, 12.75, 0.5, -18.25, 12.25, 0.5, -13, 13.75, 0.5, -15.25, 14, 0.5, -16.5, 13, 0.5, -17.25, 12.5, 0.5, -11.75, 15, 0.5, -12, 15.75, 0.5, -16.25, 16.5, 0.5, -13.25, 19.5, 0.5, -13.25, 19.5, 0.5, -19.5, 11.75, 0.5, -4.5, 12, 0.5, -4.5, 12.75, 0.5, -6, 11.75, 0.5, -9, 16, 0.5, -12, 12.5, 0.5, -9.25, 13.75, 0.5, -6, 14.5, 0.5, -5.25, 19.5, 0.5, -5.25, 0.5, 0.5, -2.75, 0.75, 0.5, -4.25, 6.5, 0.5, -8.75, 12, 2.75, -0.5, 12, 2.75, -3.25, 10.5, 2.75, -3.5, 7.5, 2.75, -3.5, 6, 2.75, -0.5, 6, 3, -3.5, 13.75, 0.5, -3, 6.5, 0.5, -5, 12.75, 0.5, -2.5, 19.5, 0.5, -0.5)
+polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(5, 4, 6), PackedInt32Array(6, 4, 8), PackedInt32Array(6, 8, 7), PackedInt32Array(9, 8, 10), PackedInt32Array(10, 8, 11), PackedInt32Array(11, 8, 4), PackedInt32Array(13, 12, 14), PackedInt32Array(14, 12, 15), PackedInt32Array(17, 16, 18), PackedInt32Array(18, 16, 19), PackedInt32Array(3, 0, 20), PackedInt32Array(21, 1, 2), PackedInt32Array(4, 5, 22), PackedInt32Array(22, 5, 23), PackedInt32Array(23, 5, 24), PackedInt32Array(24, 5, 25), PackedInt32Array(26, 22, 27), PackedInt32Array(27, 22, 23), PackedInt32Array(29, 28, 30), PackedInt32Array(30, 28, 31), PackedInt32Array(25, 21, 24), PackedInt32Array(24, 21, 28), PackedInt32Array(21, 2, 28), PackedInt32Array(28, 2, 31), PackedInt32Array(33, 32, 34), PackedInt32Array(34, 32, 35), PackedInt32Array(29, 30, 36), PackedInt32Array(35, 37, 34), PackedInt32Array(34, 37, 38), PackedInt32Array(38, 37, 39), PackedInt32Array(39, 37, 36), PackedInt32Array(39, 36, 40), PackedInt32Array(40, 36, 30), PackedInt32Array(27, 36, 26), PackedInt32Array(26, 36, 37), PackedInt32Array(41, 13, 42), PackedInt32Array(42, 13, 3), PackedInt32Array(43, 42, 7), PackedInt32Array(45, 44, 46), PackedInt32Array(46, 44, 47), PackedInt32Array(47, 44, 48), PackedInt32Array(48, 49, 47), PackedInt32Array(47, 9, 46), PackedInt32Array(46, 9, 10), PackedInt32Array(12, 13, 41), PackedInt32Array(50, 39, 40), PackedInt32Array(32, 33, 17), PackedInt32Array(17, 33, 16), PackedInt32Array(43, 51, 42), PackedInt32Array(6, 7, 20), PackedInt32Array(20, 7, 3), PackedInt32Array(3, 7, 42), PackedInt32Array(52, 19, 16), PackedInt32Array(52, 50, 53), PackedInt32Array(53, 50, 40), PackedInt32Array(15, 19, 14), PackedInt32Array(14, 19, 52), PackedInt32Array(14, 52, 53)]
+border_size = 1.0
+filter_baking_aabb = AABB(-1, -2, -21, 22, 10, 21.5)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_u8tsm"]
+vertices = PackedVector3Array(12.5, 0.5, 8.5, 13.75, 0.5, 8.5, 12.75, 0.5, 7.25, 12, 0.5, 7.75, 19, 0.5, 3.25, 18.75, 0.5, 5, 19.5, 0.5, 8.5, 11, 0.5, 7.75, 12.75, 0.5, 6, 13.75, 0.5, 5.5, 13.75, 0.5, 4.25, 12.5, 0.5, 3.75, 9.75, 0.5, 8.5, 0, 0.5, 4.5, 1, 0.5, 7.75, 1.5, 0.5, 8.5, 0.75, 0.5, 0.25, 0, 0.5, 3, 0, 0.5, 0.5, 0, 0.5, 7.75, 15.75, 0.5, 7.25, 15.75, 0.5, 8.5, 12, 2.75, -0.5, 6, 2.75, -0.5, 6, 2.75, 2, 12, 2.75, 2, 14.25, 0.5, 5.5, 19.5, 0.5, -0.5, 14.5, 0.5, 2.25, 12.5, 0.5, 2.75, 0.75, 0.5, -0.5, 12.75, 0.5, 2.25)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1), PackedInt32Array(6, 5, 4), PackedInt32Array(3, 7, 2), PackedInt32Array(2, 7, 8), PackedInt32Array(10, 9, 8), PackedInt32Array(10, 8, 11), PackedInt32Array(11, 8, 7), PackedInt32Array(11, 7, 12), PackedInt32Array(14, 13, 15), PackedInt32Array(15, 13, 17), PackedInt32Array(15, 17, 16), PackedInt32Array(17, 18, 16), PackedInt32Array(14, 19, 13), PackedInt32Array(21, 20, 6), PackedInt32Array(6, 20, 5), PackedInt32Array(25, 24, 22), PackedInt32Array(22, 24, 23), PackedInt32Array(26, 9, 10), PackedInt32Array(27, 6, 4), PackedInt32Array(26, 10, 20), PackedInt32Array(20, 10, 5), PackedInt32Array(27, 4, 28), PackedInt32Array(11, 12, 29), PackedInt32Array(29, 12, 15), PackedInt32Array(29, 15, 16), PackedInt32Array(29, 16, 30), PackedInt32Array(28, 31, 27), PackedInt32Array(27, 31, 30), PackedInt32Array(30, 31, 29)]
+border_size = 1.0
+filter_baking_aabb = AABB(-1, -2, -1.5, 22, 10, 11)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_ti85i"]
+vertices = PackedVector3Array(7.25, 0.5, 13.25, 9.75, 0.5, 12.5, 8.75, 0.5, 10.75, 6.75, 0.5, 12.5, 5.75, 0.5, 12.5, 8.75, 0.5, 9.75, 9.75, 0.5, 8.5, 1.5, 0.5, 8.5, 2.25, 0.5, 10, 2, 0.5, 12.5, 5.25, 0.5, 13.25, 14.75, 0.5, 12.75, 15.5, 0.5, 12.75, 15.5, 0.5, 12.25, 13.75, 0.5, 11.5, 14.25, 0.5, 9, 13.75, 0.5, 8.5, 12.5, 0.5, 8.5, 12.5, 0.5, 9.25, 13.75, 0.5, 10.25, 14.25, 0.5, 9.75, 11, 0.5, 10.25, 12.5, 0.5, 12.75, 12.25, 0.5, 16.75, 12.25, 0.5, 16, 11, 0.5, 14.25, 13.75, 0.5, 13.75, 12.5, 0.5, 14, 8.5, 0.5, 17, 7.25, 0.5, 17.5, 7.25, 0.5, 19.5, 13.5, 0.5, 19.5, 13.5, 0.5, 17.25, 17.25, 0.5, 11, 19.5, 0.5, 11.75, 19.5, 0.5, 8.5, 16.5, 0.5, 9.5, 8.5, 0.5, 15.75, 15.75, 0.5, 8.5, 0, 0.5, 13, 0, 0.5, 13.5, 0.75, 0.5, 13.75, 1.75, 0.5, 13, 5.25, 0.5, 14.25, 1.25, 0.5, 16.5, 1.25, 0.5, 19, 0, 0.5, 19.25, 0, 0.5, 19.5, 14.5, 0.5, 16.75, 19.5, 0.5, 13.75, 16, 0.5, 13, 16.25, 0.5, 14.25, 19.5, 0.5, 19.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1), PackedInt32Array(5, 4, 6), PackedInt32Array(6, 4, 8), PackedInt32Array(6, 8, 7), PackedInt32Array(2, 3, 5), PackedInt32Array(5, 3, 4), PackedInt32Array(10, 9, 4), PackedInt32Array(4, 9, 8), PackedInt32Array(12, 11, 13), PackedInt32Array(13, 11, 14), PackedInt32Array(20, 19, 15), PackedInt32Array(15, 19, 16), PackedInt32Array(16, 19, 18), PackedInt32Array(16, 18, 17), PackedInt32Array(19, 14, 18), PackedInt32Array(18, 14, 21), PackedInt32Array(21, 14, 22), PackedInt32Array(25, 24, 23), PackedInt32Array(27, 22, 26), PackedInt32Array(26, 22, 11), PackedInt32Array(11, 22, 14), PackedInt32Array(30, 29, 28), PackedInt32Array(23, 32, 31), PackedInt32Array(33, 36, 34), PackedInt32Array(34, 36, 35), PackedInt32Array(28, 37, 25), PackedInt32Array(15, 38, 20), PackedInt32Array(20, 38, 36), PackedInt32Array(36, 38, 35), PackedInt32Array(25, 37, 1), PackedInt32Array(1, 37, 0), PackedInt32Array(25, 27, 24), PackedInt32Array(25, 23, 28), PackedInt32Array(28, 23, 30), PackedInt32Array(30, 23, 31), PackedInt32Array(27, 26, 24), PackedInt32Array(40, 39, 41), PackedInt32Array(41, 39, 42), PackedInt32Array(29, 30, 43), PackedInt32Array(43, 30, 45), PackedInt32Array(43, 45, 44), PackedInt32Array(43, 44, 42), PackedInt32Array(46, 45, 47), PackedInt32Array(47, 45, 30), PackedInt32Array(9, 10, 42), PackedInt32Array(42, 10, 43), PackedInt32Array(44, 41, 42), PackedInt32Array(32, 48, 31), PackedInt32Array(51, 50, 49), PackedInt32Array(48, 51, 31), PackedInt32Array(31, 51, 49), PackedInt32Array(31, 49, 52)]
+border_size = 1.0
+filter_baking_aabb = AABB(-1, -2, 7.5, 22, 10, 13.5)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_f6mt6"]
+vertices = PackedVector3Array(0, 0.5, -19, 6, 0.5, -19, 6, 0.5, 19, 0, 0.5, 19)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_x0tyt"]
+vertices = PackedVector3Array(-26, 0.5, -19, -19.65, 0.5, -19, -19.65, 0.5, 19, -26, 0.5, 19)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_81f4u"]
+vertices = PackedVector3Array(0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 2)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_afp3f"]
+vertices = PackedVector3Array(2, 0, 0, 4, 0, 0, 4, 0, 2, 2, 0, 2)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_25lmh"]
+vertices = PackedVector3Array(4, 0, 0, 6, 0, 0, 6, 0, 2, 4, 0, 2)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_lf15g"]
+vertices = PackedVector3Array(0, 0, 2, 2, 0, 2, 2, 0, 6, 0, 0, 6)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_8mjea"]
+vertices = PackedVector3Array(2, 0, 4, 4, 0, 4, 4, 0, 6, 2, 0, 6)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_2fove"]
+vertices = PackedVector3Array(4, 0, 2, 6, 0, 2, 6, 0, 6, 4, 0, 6)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0mfv7"]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_16b40"]
+vertices = PackedVector3Array(-4, 0, -2, 4, 0, -2, 4, 0, 2, -4, 0, 2)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Level" type="Node3D" parent="."]
+transform = Transform3D(0.90630776, 0, 0.42261827, 0, 1, 0, -0.42261827, 0, 0.90630776, 6, 1, -4)
+
+[node name="Ground00" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_ud15e")
+
+[node name="Ground01" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_an15o")
+
+[node name="Ground02" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_qxb44")
+
+[node name="Ground10" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_wvyfv")
+
+[node name="Mud" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_txaxr")
+navigation_layers = 8
+travel_cost = 5.0
+
+[node name="Ground12" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_j1mov")
+
+[node name="Ground20" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_xcovk")
+
+[node name="Ground21" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_u8tsm")
+
+[node name="Ground22" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_ti85i")
+
+[node name="Harbor" type="Node3D" parent="Level"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19.65, 0, 0)
+script = ExtResource("1_n8eow")
+
+[node name="Dock" type="NavigationRegion3D" parent="Level/Harbor"]
+navigation_mesh = SubResource("NavigationMesh_f6mt6")
+
+[node name="Shut" type="NavigationRegion3D" parent="Level"]
+navigation_mesh = SubResource("NavigationMesh_x0tyt")
+use_edge_connections = false
+
+[node name="Toll" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 0, 0)
+
+[node name="Near" type="NavigationRegion3D" parent="Toll"]
+navigation_mesh = SubResource("NavigationMesh_81f4u")
+
+[node name="Gate" type="NavigationRegion3D" parent="Toll"]
+navigation_mesh = SubResource("NavigationMesh_afp3f")
+enter_cost = 20.0
+
+[node name="Far" type="NavigationRegion3D" parent="Toll"]
+navigation_mesh = SubResource("NavigationMesh_25lmh")
+
+[node name="Left" type="NavigationRegion3D" parent="Toll"]
+navigation_mesh = SubResource("NavigationMesh_lf15g")
+
+[node name="Round" type="NavigationRegion3D" parent="Toll"]
+navigation_mesh = SubResource("NavigationMesh_8mjea")
+
+[node name="Right" type="NavigationRegion3D" parent="Toll"]
+navigation_mesh = SubResource("NavigationMesh_2fove")
+
+[node name="Ferry" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 100)
+sync_to_physics = false
+script = ExtResource("2_n1kll")
+
+[node name="Shape" type="CollisionShape3D" parent="Ferry"]
+shape = SubResource("BoxShape3D_0mfv7")
+
+[node name="Deck" type="NavigationRegion3D" parent="Ferry"]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0, 1, 5)
+navigation_mesh = SubResource("NavigationMesh_16b40")
+
+[node name="Asker" type="Node3D" parent="." node_paths=PackedStringArray("ferry")]
+script = ExtResource("3_dmr72")
+from = PackedVector3Array(3.366113, 1.5, -9.602634, 25.498085, 1.5, -5.1290126, 23.928036, 1.5, -4.0117965, -7.063387, 1.5, -4.2315965, 3.2600033, 1.5, 1.667563, -6.665579, 1.5, -10.573015, -3.344473, 1.5, 5.151311, -10.425079, 1.5, 3.8930025, 15.974731, 1.5, -16.133415, 13.478821, 3.75, -5.965537, 21.372145, 1.5, -15.897805, -6.0042515, 1.5, -7.613115, 16.984444, 1.5, 8.374165, 17.035568, 1.5, -19.356133, -5.972671, 1.5, 5.307602, 16.41333, 1.5, -1.1278946, -10.013594, 1.5, -2.5488248, 13.602737, 1.5, -5.572855, -14.194296, 1.5, -4.6847143, 15.391882, 1.5, -11.308471, 11.836611, 1.5, -26.271702, -2.0326357, 1.5, 6.8293858, 10.822287, 1.5, 1.9107099, 17.722198, 1.5, -17.720402, 5.2957916, 1.5, -15.359222, 21.214863, 1.5, -2.1144395, 10.12803, 1.5, -23.39696, -2.404355, 1.5, -15.207883, 19.740097, 1.5, -7.924513, -10.350809, 1.5, -6.350654, -7.658327, 1.5, -17.053503, 18.252651, 1.5, 0.3077067, 24.035553, 1.5, 4.202514, 0.16694641, 1.5, 14.762991, -5.6864657, 1.5, 5.092801, 10.437492, 1.5, 5.5162315, -15.926347, 1.5, -13.761521, -4.849024, 1.5, 16.52487, 12.344191, 1.5, 4.337382, -6.5183706, 1.5, 3.724554, 17.988678, 1.5, 3.380795, 15.295743, 1.5, -11.992272, 8.444228, 1.8479594, -16.712845, 17.41929, 1.5, -2.7999601, -1.0514686, 1.5, -5.9217587, 0.09205198, 1.5, -19.426212, 0.36827087, 1.5, -12.134236, 9.928554, 1.5, -22.447906, 24.148235, 1.5, 3.465271, -12.130207, 1.5, -2.6441665, 19.421206, 1.5, 9.726045, -2.6288671, 1.5, 11.549582, -16.415844, 1.5, -9.630578, 14.196817, 1.5, 9.228924, 2.1225548, 1.5, 8.59037, 3.7606287, 1.5, 14.872492, 25.119469, 1.5, 0.5550009, 13.024147, 1.5, 1.3382883, 1.181705, 1.5, -19.23, -4.70839, 1.5, -18.189611, 3.1756053, 1.5, 12.282982, 18.025637, 1.5, -15.315588, 4.963804, 1.5, -7.880315, 9.557805, 1.5, -4.9788213, 7.333604, 1.5, -11.586657, -3.7373416, 1.5, 20.453165, -13.78378, 1.5, -12.093661, -3.4748182, 1.5, -19.70177, 12.526018, 1.5, 11.893596, 11.9656925, 1.5, 7.562064, 3.2172456, 1.5, 5.5765395, 2.138572, 1.5, -9.769032, 21.578747, 1.5, -9.111412, -5.136808, 1.5, 9.384712, 16.49976, 1.5, -5.452135, -9.870717, 1.5, 0.100441456, 0.3160305, 1.5, -9.798656, 24.240158, 1.5, -1.9194641, 11.262775, 1.5, -3.0454473, 11.299143, 1.9201175, -17.938438, 5.1708217, 1.5, 14.399912, 0.1940732, 1.5, -17.47803, 14.467572, 1.5, 0.50822926, -8.928807, 1.5, -5.2831864, 3.444473, 1.5, -11.217248, 14.463626, 1.5, -0.3113041, 20.675978, 1.5, -8.217852, 4.976111, 1.5, 15.185343, 22.36109, 1.5, 2.0321488, -9.760801, 1.5, 5.839408, -7.583563, 1.5, 6.1796007, 7.6874614, 1.5, -21.42951, 3.9401054, 1.5, 13.353533, -4.6720467, 1.5, -14.557289, -9.753009, 1.5, -12.089317, 24.751844, 1.5, -8.561613, -15.589691, 1.5, -7.0942817, -5.6980944, 1.5, -18.648922, -1.1006265, 1.5, 4.6924763, -14.097189, 1.5, -9.950987, -11.159882, 1.5, -16.106812, 14.9608965, 1.5, -12.2818, 17.969166, 1.5, 1.5164452, 0.36416435, 1.5, -17.291096, 3.1740613, 1.5, -21.149408, 14.546896, 1.5, 8.297177, 28.961155, 1.5, 6.1951675, 9.496415, 1.5, -11.882222, 17.913185, 1.5, -3.8610158, -13.877241, 1.5, -2.2307234, 14.492025, 1.5, -16.570038, 4.811792, 1.5, -4.9669385, 10.280309, 1.5, 13.462677, -4.5885677, 1.5, -15.920889, 5.189191, 1.5, -5.533987, -10.918064, 1.5, 0.12643433, 3.775238, 1.5, -19.147343, 20.483957, 1.5, 9.038597, 17.043097, 1.5, -3.1532102, 6.591765, 1.5, 0.80976236)
+to = PackedVector3Array(-3.98689, 1.5, -1.9751811, 19.0887, 1.5, -16.074877, -0.37545824, 1.5, 19.229454, -2.547121, 1.5, 6.9505053, 15.1386795, 1.5, 3.1873536, -4.126494, 1.5, 12.850222, -3.8604734, 1.5, 19.947676, 21.328922, 1.5, -8.362261, -2.5025635, 1.5, 16.302547, -4.4747944, 1.5, -12.653929, 5.7097874, 1.5, 16.4085, 17.540455, 1.5, -18.6068, 17.196896, 1.5, -14.22303, 14.3216, 1.5, -13.95714, 9.266213, 1.5, -2.4949226, -4.67292, 1.5, 9.34991, 20.416437, 1.5, 3.3762138, 5.2079425, 1.5, -22.703249, -11.645985, 1.5, -10.07266, -8.323955, 1.5, 2.9080076, 18.511948, 1.5, -0.540081, 3.4551961, 1.5, -15.625726, 17.319513, 1.5, -17.897781, 2.011782, 1.5, -8.672219, -4.7282467, 1.5, -11.440813, 15.689421, 1.5, 2.963297, 12.63194, 1.5, 4.069498, -11.285302, 1.5, -12.674028, -0.07475424, 1.5, -3.3556008, 11.621749, 1.5, -10.600758, 14.321835, 1.5, -25.953033, -11.161221, 1.5, -10.150049, -0.052128315, 1.5, 15.689896, 5.9871435, 1.5, -11.443748, 9.814259, 1.5, -21.904118, -4.9869986, 1.5, 13.090935, 3.6819763, 1.5, 15.636341, -0.98692155, 1.5, 10.809605, 21.652672, 1.5, 0.6546111, 17.086933, 1.5, 7.928643, 26.30273, 1.5, 0.9495901, 6.385128, 1.5, -10.844915, 18.472183, 1.5, -5.6199636, -2.2334661, 1.5, 2.3266764, -10.39278, 1.5, -7.65876, 17.321976, 1.5, 7.0531235, 5.7030478, 1.5, -2.1595228, 23.285015, 1.5, 1.2757006, 9.080823, 1.5, -6.1712003, 14.41881, 1.5, 11.096443, -2.611555, 1.5, -12.933432, 8.009219, 1.5, -4.3274565, 7.3339524, 1.5, 13.999058, -9.274455, 1.5, 1.3225021, -3.8669653, 1.5, -7.8175154, 3.5267515, 1.5, 5.336975, 5.7748795, 1.5, -13.388816, 9.924171, 2.9349418, -13.468827, 7.5213203, 1.5, 9.177486, 17.142668, 1.5, -12.974904, 17.72093, 3.75, -7.258804, -6.4546328, 1.5, -1.0310357, -5.916581, 1.5, -6.5240636, 7.711919, 1.5, 9.107379, -5.6698003, 1.5, 8.241705, -13.472698, 1.5, -14.175596, 1.7057741, 1.5, 11.75608, 10.259738, 1.5334986, -19.71122, 9.491102, 1.5, -8.609467, 17.24996, 1.5, 4.546282, 1.9269094, 1.5, -22.87846, 14.731899, 1.5, -17.852781, 4.051194, 1.5, -2.2637234, -0.71890736, 1.5, -8.133484, 1.9637445, 1.5, 7.8371716, 4.051194, 1.5, -2.2637234, 0.89443874, 1.5, 12.920868, 15.312637, 3.75, -9.283513, 15.731905, 1.5, 3.6085215, -1.6066108, 1.5, 1.283617, 0.012846231, 1.5, 8.722257, 0.6000366, 1.5, -10.712695, 11.106054, 1.5, 0.34831047, -7.3109016, 1.5, 3.6245022, 1.1321993, 1.5, -16.127739, -3.9791927, 1.5, 15.083912, 23.815596, 1.5, -2.9043288, 2.8391304, 1.5, 17.61591, 10.702945, 1.5, 14.328243, 4.230829, 1.5, -18.323074, -9.349085, 1.5, -11.815059, 14.981531, 1.5, -13.428714, -3.1678114, 1.5, 3.4839563, 10.971271, 2.2407594, -16.753824, 6.209228, 1.5, -24.350273, 8.705141, 1.5, -8.0528755, -3.409006, 1.5, 0.55901587, 18.747114, 1.5, 8.209162, 26.29793, 1.5, 4.6121736, -12.360802, 1.5, -0.96304226, 19.599497, 1.5, -26.892218, -21.184351, 1.5, -7.8743954, 20.867352, 1.5, -24.173294, -19.916496, 1.5, -5.1554728, 22.135206, 1.5, -21.454372, -18.648642, 1.5, -2.4365492, 23.40306, 1.5, -18.735449, -17.380787, 1.5, 0.2823739, 24.670916, 1.5, -16.016525, -16.112932, 1.5, 3.001297, 25.93877, 1.5, -13.297602, -14.8450775, 1.5, 5.7202206, 27.206625, 1.5, -10.578678, -13.577223, 1.5, 8.439144, 28.47448, 1.5, -7.859755, -12.309368, 1.5, 11.158068, 29.742334, 1.5, -5.140832, -11.041513, 1.5, 13.876991, 31.01019, 1.5, -2.4219084, -9.773659, 1.5, 16.595913)
+ferry = NodePath("../Ferry")
+island = ExtResource("4_2rdxd")

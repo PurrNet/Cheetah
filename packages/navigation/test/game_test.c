@@ -25,6 +25,18 @@ static bool at(purr_float3 p, float x, float z)
     return fabsf(p.x - x) < 1e-4f && fabsf(p.y) < 1e-4f && fabsf(p.z - z) < 1e-4f;
 }
 
+// A hash of a list of points, element by element: a long list is kept in chunks
+static uint64_t hash_of(purr_list points)
+{
+    uint64_t hash = 1469598103934665603ull;
+    for (int i = 0; i < purr_list_count(points); i++)
+    {
+        const unsigned char *bytes = (const unsigned char *)purr_list_at(points, i, sizeof(purr_float3));
+        for (size_t b = 0; b < sizeof(purr_float3); b++) hash = (hash ^ bytes[b]) * 1099511628211ull;
+    }
+    return hash;
+}
+
 PURR_TEST(navigation_an_l_corridor_turns_at_its_inner_corner)
 {
     run(1);
@@ -50,6 +62,47 @@ PURR_TEST(navigation_an_area_left_out_or_dear_is_gone_around)
     run(5); // every area, all at 1: straight across
     PURR_CHECK(corners() == 2 && at(corner(1), 1, 9));
 }
+
+#ifndef NAVIGATION_CALLS // (the package before it searched such ground by points along its edges)
+// What going from (1, 1) to (9, 8) costs through (5, z), where it's three times as dear past x 5
+static double bent(double z) { return sqrt(16 + (z - 1) * (z - 1)) + 3 * sqrt(16 + (8 - z) * (8 - z)); }
+
+PURR_TEST(navigation_a_path_bends_where_it_goes_into_dearer_ground)
+{
+    run(15);
+    PURR_CHECK(w.Fixture.status == Navigation_PathStatus_Complete);
+    double low = 1, high = 8;
+    for (int i = 0; i < 100; i++)
+    {
+        const double a = low + (high - low) / 3, b = high - (high - low) / 3;
+        if (bent(a) < bent(b)) high = b;
+        else low = a;
+    }
+    PURR_CHECK(corners() == 3 && fabs(corner(1).x - 5) < 1e-4);
+    PURR_CHECK(bent(corner(1).z) <= bent(low) * 1.001); // next to the least there is
+}
+
+PURR_TEST(navigation_paths_over_a_patchwork_of_areas_cost_no_more_than_going_straight)
+{
+    run(16);
+    double walked = 0, straight = 0;
+    int dearer = 0;
+    const int count = purr_list_count(w.Fixture.spent) / 2;
+    for (int i = 0; i < count; i++)
+    {
+        const float ours = *(const float *)purr_list_at(w.Fixture.spent, i * 2, sizeof(float));
+        const float line = *(const float *)purr_list_at(w.Fixture.spent, i * 2 + 1, sizeof(float));
+        walked += ours;
+        straight += line;
+        if (ours > line * 1.0001f) dearer++;
+    }
+    uint64_t hash = hash_of(w.Fixture.all);
+    printf("    %d walks cost %.1f, straight there %.1f; %d dearer than straight, %d corners, hash %016llx\n", count, walked, straight, dearer,
+        purr_list_count(w.Fixture.all), (unsigned long long)hash);
+    PURR_CHECK(count == 200 && dearer == 0 && !w.Fixture.hit && hash == 0x035aa71f2eb7134eull);
+}
+
+#endif
 
 PURR_TEST(navigation_an_island_out_of_reach_is_a_partial_path)
 {
@@ -85,16 +138,11 @@ PURR_TEST(navigation_a_thousand_paths_over_a_big_surface)
     purr_world_tick(&w);
     double paths_ms = (double)(purr_time_now_ns() - began) / 1e6;
     int count = purr_list_count(w.Fixture.all);
-    uint64_t hash = 1469598103934665603ull;
-    for (int i = 0; i < count; i++) // element by element: a long list is kept in chunks
-    {
-        const unsigned char *bytes = (const unsigned char *)purr_list_at(w.Fixture.all, i, sizeof(purr_float3));
-        for (size_t b = 0; b < sizeof(purr_float3); b++) hash = (hash ^ bytes[b]) * 1099511628211ull;
-    }
+    uint64_t hash = hash_of(w.Fixture.all);
     printf("    %d triangles built in %.2f ms; 1,000 paths in %.2f ms (%.1f us a path), %d corners, hash %016llx\n",
         purr_list_count(w.Fixture.mesh.indices) / 3, build_ms, paths_ms, paths_ms, count, (unsigned long long)hash);
-    // the corners the search through every triangle found, before the buckets
-    PURR_CHECK(count == 3540 && hash == 0x7d1e8064f965c79bull);
+    // 0.08% longer in all than the shortest there are, worked out by hand from the pillars' corners
+    PURR_CHECK(count == 3750 && hash == 0x54a415bb70e9b8a3ull);
 }
 
 // The search alone, as the package runs it (action 12), against the same A* written by hand in C over the same
@@ -102,7 +150,9 @@ PURR_TEST(navigation_a_thousand_paths_over_a_big_surface)
 typedef struct hand_search {
     int n;
     const int32_t *neighbors, *areas;
-    const purr_float3 *middles, *centers;
+    const purr_float3 *vertices;
+    const int32_t *indices;
+    const purr_float3 *centers;
     float *cost, *keys;
     int32_t *came, *heap;
     purr_float3 *at;
@@ -122,6 +172,18 @@ static void hand_swap(hand_search *s, int a, int b)
     const float k = s->keys[a];
     s->keys[a] = s->keys[b];
     s->keys[b] = k;
+}
+
+// Where the way through an edge is shortest, as the package's Crossing finds it
+static purr_float3 hand_crossing(purr_float3 from, purr_float3 to, purr_float3 a, purr_float3 b)
+{
+    const purr_float3 along = purr_sub_f3(b, a), p = purr_sub_f3(from, a), q = purr_sub_f3(to, a);
+    const float before = fabsf(along.x * p.z - along.z * p.x), after = fabsf(along.x * q.z - along.z * q.x);
+    const float whole = (before + after) * (along.x * along.x + along.z * along.z);
+    if (!(whole > 0)) return purr_f3((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f);
+    float at = ((along.x * p.x + along.z * p.z) * after + (along.x * q.x + along.z * q.z) * before) / whole;
+    at = at < 0 ? 0 : at > 1 ? 1 : at;
+    return purr_f3(a.x + along.x * at, a.y + along.y * at, a.z + along.z * at);
 }
 
 // The route's length, as the package's Search finds it
@@ -166,15 +228,15 @@ static int hand_route(hand_search *s, int start, int goal, purr_float3 from, pur
             const int next = s->neighbors[t * 3 + e];
             // mask -1: every area from 0 to 31 walkable; no costs, so each a metre's cost 1
             if (next < 0 || s->closed[next] || s->areas[next] < 0 || s->areas[next] >= 32) continue;
-            const purr_float3 middle = s->middles[t * 3 + e];
-            const float g = s->cost[t] + purr_distance_f3(s->at[t], middle) * 1.0f;
+            const purr_float3 door = hand_crossing(s->at[t], to, s->vertices[s->indices[t * 3 + e]], s->vertices[s->indices[t * 3 + (e + 1) % 3]]);
+            const float g = s->cost[t] + purr_distance_f3(s->at[t], door) * 1.0f;
             if (s->cost[next] >= 0 && g >= s->cost[next]) continue;
             s->cost[next] = g;
             s->came[next] = t;
-            s->at[next] = middle;
+            s->at[next] = door;
             int i = count++;
             s->heap[i] = next;
-            s->keys[i] = g + purr_distance_f3(middle, to);
+            s->keys[i] = g + purr_distance_f3(door, to);
             while (i > 0 && hand_before(s, i, (i - 1) / 2)) {
                 hand_swap(s, i, (i - 1) / 2);
                 i = (i - 1) / 2;
@@ -221,18 +283,10 @@ PURR_TEST(navigation_the_search_against_a_handwritten_one)
     int32_t *heap_room = malloc((size_t)n * 3u * sizeof(int32_t));
     float *key_room = malloc((size_t)n * 3u * sizeof(float));
     PURR_REQUIRE(purr_list_count(w.Fixture.mesh.areas) == n);
-    // Where A* enters a triangle across edge e: the edge's middle, worked out once (the package works it out as it goes)
     const purr_float3 *vertices = hand_copy(w.Fixture.mesh.vertices, sizeof(purr_float3));
     const int32_t *indices = hand_copy(w.Fixture.mesh.indices, sizeof(int32_t));
-    purr_float3 *middles = malloc((size_t)n * 3u * sizeof(purr_float3));
-    for (int t = 0; t < n; t++) {
-        for (int e = 0; e < 3; e++) {
-            const purr_float3 a = vertices[indices[t * 3 + e]], b = vertices[indices[t * 3 + (e + 1) % 3]];
-            middles[t * 3 + e] = purr_f3((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f);
-        }
-    }
     hand_search s = {n, hand_copy(w.Fixture.mesh.neighbors, sizeof(int32_t)), hand_copy(w.Fixture.mesh.areas, sizeof(int32_t)),
-        middles, hand_copy(w.Fixture.mesh.centers, sizeof(purr_float3)),
+        vertices, indices, hand_copy(w.Fixture.mesh.centers, sizeof(purr_float3)),
         malloc((size_t)n * sizeof(float)), key_room, malloc((size_t)n * sizeof(int32_t)), heap_room,
         malloc((size_t)n * sizeof(purr_float3)), malloc((size_t)n)};
     const int32_t *ends = hand_copy(w.Fixture.ends, sizeof(int32_t));
@@ -251,7 +305,6 @@ PURR_TEST(navigation_the_search_against_a_handwritten_one)
     free((void *)indices);
     free((void *)s.neighbors);
     free((void *)s.areas);
-    free((void *)s.middles);
     free((void *)s.centers);
     free(s.cost);
     free(s.keys);

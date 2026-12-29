@@ -131,7 +131,7 @@ public partial class Yard : SimulatedIdentity
     {
         while (last is Truck truck)
         {
-            last = truck.next; // expect: PCS0902
+            last = truck.next;
             truck.load += form;
         }
     }
@@ -188,7 +188,7 @@ public partial class Yard : SimulatedIdentity
         {
             last = spare;
             unit.health = form;
-            if (unit == first) first.load = unit.health; // expect: PCS0902 PCS0938
+            if (unit == first) first.load = unit.health; // expect: PCS0938
         }
     }
 

@@ -1,0 +1,6 @@
+// What a level would: a guard with no foe, which is its own, and one whose foe is the first
+event(EarlySpawned) Rig(with Main)
+{
+    var first = Spawn(ASimulatedActor, AGuard, USimulatedComponent, UVital, Transform { });
+    Spawn(ASimulatedActor, AGuard { Foe = first }, USimulatedComponent, UVital, Transform { });
+}

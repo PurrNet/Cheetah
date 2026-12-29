@@ -9,10 +9,7 @@ var stood := false   # the brakes had it standing
 var backwards := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _drive)
-
-
+#@simulate
 func _drive(_delta: float) -> void:
 	ticks += 1
 	car.throttle = 1.0 if ticks > 30 and ticks <= 420 else -1.0 if ticks > 540 else 0.0

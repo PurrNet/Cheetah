@@ -18,6 +18,7 @@ typedef enum purr_http_end {
     PURR_HTTP_NO_HOST,    // The name isn't known
     PURR_HTTP_NO_ANSWER,  // Nothing takes a connection there
     PURR_HTTP_NO_TLS,     // No secure connection this system trusts
+    PURR_HTTP_NO_OPENSSL, // Nothing to make a secure connection with: a Linux without OpenSSL
     PURR_HTTP_BAD_PROXY,  // The proxy the environment names isn't one it can go through, or refuses
     PURR_HTTP_CUT,        // The connection ended before the answer did, or what came isn't an answer
     PURR_HTTP_SILENT,     // `silence` passed with nothing heard

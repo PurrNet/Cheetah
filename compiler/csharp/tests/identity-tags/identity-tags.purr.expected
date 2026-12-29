@@ -190,7 +190,7 @@ system Game_Count(mut Totals totals, query (with Unit) everyUnit, query (with Un
         break;
     }
     Entity<Unit> first = found;
-    totals.firstHealth = world.TryGet<Unit>(first, out var unit) ? unit.health : -1;
+    totals.firstHealth = world.Has<Unit>(first) ? world.Get<Unit>(first).health : -1;
 }
 
 component Unit

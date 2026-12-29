@@ -1,0 +1,16 @@
+the eye is at 5050 0 1000, forward 1.0 0.0 0.0, on it at 50 0 0 of 1.0
+turned is at 5000 50 1100, forward 0.0 1.0 0.0, on it at 50 0 0 of 1.0
+walked is at 6000 50 1100, forward 0.0 1.0 0.0, on it at 50 0 0 of 1.0
+put is at 0 0 500, forward 1.0 0.0 0.0, on it at 0 6000 -600 of 1.0
+nudged is at 20 10 500, forward 1.0 0.0 0.0, on it at 10 5980 -600 of 1.0
+back is at 6000 0 1000, forward 1.0 0.0 0.0, on it at 0 0 -100 of 3.0
+on its mount is at 6000 0 1100, forward 0.0 1.0 0.0, on it at 0 0 0 of 1.0
+shut: 50 at 250 0, -1000 at 100 150, -1000 at 100 380, bell 300 0 50 faces 0
+a muzzle is at 6000 -20 1000, forward 1.0 0.0 0.0, on it at 0 -20 0 of 1.0
+a muzzle is at 6000 20 1000, forward 1.0 0.0 0.0, on it at 0 20 0 of 1.0
+rolled up is 0 1 0 and right 0 0 -1, 1 1
+open: -1000 at 250 0, 50 at 100 150, -1000 at 100 380, bell 100 200 50 faces 90
+another's bell is at 100 200 50, and 1
+long: -1000 at 250 0, 50 at 100 150, 50 at 100 380, bell 100 400 50 faces 90
+tall: -1000 at 250 0, 100 at 100 150, 100 at 100 380, bell 100 400 100 faces 90
+raised: 300 at 250 0, -1000 at 100 150, -1000 at 100 380, bell 300 0 300 faces 0

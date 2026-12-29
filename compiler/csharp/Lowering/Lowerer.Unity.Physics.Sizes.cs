@@ -113,9 +113,7 @@ namespace PurrNet.Cheetah.CSharp
                 : step is PrefixUnaryExpressionSyntax pre && (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression)) ? pre.Operand : null;
             if (operand == null || !(Strip(operand) is MemberAccessExpressionSyntax m) || !(ColliderSizeOf(m, model) is int at) || at < 0)
                 return null;
-            string set = MemberSet(step, m, () => ColliderSizeGetter(at), () => ColliderSizeSetter(at), ColliderSizes[at].Type);
-            Changes(m, null);
-            return set;
+            return MemberSet(step, m, () => ColliderSizeGetter(at), () => ColliderSizeSetter(at), ColliderSizes[at].Type);
         }
 
         // ---- What a method's facts take of it ----

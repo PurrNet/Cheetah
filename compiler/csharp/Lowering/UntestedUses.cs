@@ -208,6 +208,9 @@ namespace PurrNet.Cheetah.CSharp
                 return message;
             string start = message.Substring(0, from + first.Length), has = Regex.Match(message.Substring(from), @"!?world\.Has<[^>]*>\(").Value.TrimStart('!');
             string there = has.Length > 0 ? has + text + ")" : text + " != null", gone = has.Length > 0 ? "!" + has + text + ")" : text + " == null";
+            // (a constructor only sets fields, so its value is one or the other)
+            if (at.FirstAncestorOrSelf<MemberDeclarationSyntax>() is ConstructorDeclarationSyntax)
+                return start + there + " ? ... : ...";
             return at.FirstAncestorOrSelf<SyntaxNode>(n => n is AnonymousFunctionExpressionSyntax || n is StatementSyntax || n is MemberDeclarationSyntax) is LambdaExpressionSyntax lambda
                 && lambda.Body is ExpressionSyntax gives && !(gives is InvocationExpressionSyntax || gives is AssignmentExpressionSyntax || gives is PostfixUnaryExpressionSyntax)
                 ? start + there + " && ..." : start + "if (" + gone + ") " + LeaveAt(at) + ";";

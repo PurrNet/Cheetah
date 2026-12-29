@@ -175,7 +175,7 @@ system Walks(Unit unit, mut World world)
 {
     List<int> steps = [1, 2, 3];
     var left = world.Get<Health>(unit.target).value;
-    foreach (var step in steps) world.Edit<Health>(unit.target, health) { health.value = left - step; }
+    foreach (var step in steps) world.Edit<Health>(step > 1 ? unit.target : unit.other, health) { health.value = left - step; }
 }
 // Between a read and what's made from it, a statement of the row's own: it could go above the read
 system Between(mut Unit unit, mut World world)

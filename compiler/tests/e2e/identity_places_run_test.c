@@ -224,6 +224,18 @@ PURR_TEST(identity_places_run_leaves_keeping_its_place)
     PURR_CHECK(near3(own.localScale, 2, 2, 2));
 }
 
+// One object under two names: one.transform.localPosition = (1, 2, 3), then one.transform.localPosition =
+// other.transform.localPosition * 2, which reads what the line before left; its size the same way
+PURR_TEST(identity_places_run_reads_what_the_line_before_left)
+{
+    run();
+    PURR_REQUIRE(world.arch15_Pairer.count == 1);
+    const Pairer p = PURR_AT(&world, arch15_Pairer, Pairer, 0);
+    PURR_CHECK(p.done);
+    PURR_CHECK(near3(p.left, 2, 4, 6));
+    PURR_CHECK(near3(p.size, 4, 2, 2));
+}
+
 // The same ticks give the same world
 PURR_TEST(identity_places_run_is_the_same_twice)
 {

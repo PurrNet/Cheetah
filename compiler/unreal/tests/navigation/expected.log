@@ -1,0 +1,21 @@
+corner X=100.000 Y=500.000 Z=0.000
+corner X=200.000 Y=200.000 Z=0.000
+corner X=600.000 Y=200.000 Z=0.000
+corner X=700.000 Y=500.000 Z=0.000
+anywhere: there, 4 corners, last at X=700.000 Y=500.000 Z=0.000
+not over the obstacle: there, 3 corners, last at X=700.000 Y=200.000 Z=0.000
+over it alone: there, 2 corners, last at X=700.000 Y=500.000 Z=0.000
+a large one: there, 2 corners, last at X=150.000 Y=500.000 Z=0.000
+kept: there, 2 corners, last at X=150.000 Y=500.000 Z=0.000
+by a name it has: there, 2 corners, last at X=150.000 Y=500.000 Z=0.000
+a tiny one: no way, 0 corners, last at X=0.000 Y=0.000 Z=0.000
+the first by none: there, 4 corners, last at X=700.000 Y=500.000 Z=0.000
+nearest X=400.000 Y=200.000 Z=0.000
+nearest of the obstacle X=600.000 Y=400.000 Z=0.000
+nearest of the large one's X=150.000 Y=500.000 Z=0.000
+stopped at X=200.000 Y=500.000 Z=0.000
+sees the corner yes, and the goal no
+the large one's ends at X=100.000 Y=50.000 Z=0.000
+at X=200.000 Y=200.000 Z=0.000
+at X=600.000 Y=200.000 Z=0.000
+at X=700.000 Y=500.000 Z=0.000

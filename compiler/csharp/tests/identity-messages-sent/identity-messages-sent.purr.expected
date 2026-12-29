@@ -48,11 +48,13 @@ system Hotbar_Update(mut Hotbar hotbar, mut World world)
     }
     if (hotbar.ticks % 2 == 0)
     {
-        if (world.Has<Health>(hotbar.other))
+        var sentHealth = Entity<Health>(hotbar.other);
+        if (world.Has<Health>(sentHealth))
         {
-            Health_OnHit() at hotbar.other;
+            Health_OnHit() at sentHealth;
         }
-        if (world.Has<Shield>(hotbar.other)) Shield_OnHit_any() at hotbar.other;
+        var sentShield = Entity<Shield>(hotbar.other);
+        if (world.Has<Shield>(sentShield)) Shield_OnHit_any() at sentShield;
     }
     {
         var sentValue = Hotbar_NextHeal();

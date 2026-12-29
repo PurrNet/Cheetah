@@ -287,7 +287,7 @@ bool world_reads_what_it_writes(const decl *code, const decl *component)
     return false;
 }
 
-bool world_reads_own_writes(const decl *sys)
+const world_use *world_reads_own_writes(const decl *sys)
 {
     for (int i = 0; i < sys->world_uses.count; i++) {
         const world_use *u = &sys->world_uses.items[i];
@@ -301,10 +301,10 @@ bool world_reads_own_writes(const decl *sys)
         if (world_use_apart(u)) continue;
         for (int k = 0; k < sys->params.count; k++) {
             const param *q = &sys->params.items[k];
-            if (q->type.kind == TY_COMPONENT && q->mode == PARAM_MUT && q->type.decl == u->component) return true;
+            if (q->type.kind == TY_COMPONENT && q->mode == PARAM_MUT && q->type.decl == u->component) return u;
         }
     }
-    return false;
+    return NULL;
 }
 
 // Direct system effects are not the routine-capability `acts` summary. Every
@@ -315,7 +315,7 @@ static bool queued_expr(const expr *e)
     if (!e) return false;
     switch (e->call) {
     case CALL_SPAWN: case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY:
-    case CALL_PARENT: case CALL_SEND: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_SNAP: return true;
+    case CALL_PARENT: case CALL_SEND: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_MOVE_SCENE: case CALL_SNAP: return true;
     default: break;
     }
     if (e->method && !e->method->is_extern && e->method->acts[0]) return true;
@@ -1426,6 +1426,11 @@ bool system_one_thread(const decl *sys, const char *quote, const decl *from, sb 
             schedule_put_purr(out, sys->at, instead.data);
             break;
         }
+        case WORLD_KEPT_OWN: // (As it's said where that alone keeps them: below)
+            sb_put(out, ", and it changes ");
+            put_decl_name(out, sys->world_kept_of, quote, from);
+            sb_put(out, " and reads other entities' through its World or a query");
+            break;
         case WORLD_KEPT_QUERY: {
             sb name = {0};
             sb_put(&name, ": if it only reads it, take 'previous ");

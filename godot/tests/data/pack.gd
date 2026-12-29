@@ -49,16 +49,13 @@ var _said := ""   # this machine's: what the view was handed
 var _seen := ""   # and the rectangles
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(claim).with_sender()
-
-
+#@command @sender
 func claim(_sender: int, area: Rect2, tiles: Rect2i, room: AABB, more: Array[Rect2]) -> void:
 	claimed = [area, Rect2(tiles), Rect2(room.position.x, room.position.z, room.size.x, room.size.z)]
 	claimed.append_array(more)
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	paid = PRICES["axe"] * stock["axe"] + ticks

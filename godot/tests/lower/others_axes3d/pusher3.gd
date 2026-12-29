@@ -7,10 +7,7 @@ var o3: Walker3
 var b3: Ball3
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	var c := o3.scale
 	o3.scale.z = 2.0

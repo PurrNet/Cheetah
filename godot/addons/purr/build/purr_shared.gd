@@ -350,5 +350,21 @@ func _declare(declarations: Array) -> bool:
 			if ClassDB.class_has_method("RefCounted", f.name):
 				return _reject(d, f.name, "rename it", f)
 			fields[f.name] = f.as
-		types[d.name] = {"fields": fields, "members": d.get("members", [])}
+		var members := {}
+		for i in d.get("members", []).size():
+			members[d.members[i]] = int(d.values[i])
+		types[d.name] = {"fields": fields, "members": members}
+	for of: Dictionary in types.values():
+		for name in of.fields:
+			of.fields[name] = _typed(of.fields[name])
+	for helper: Dictionary in helpers.values():
+		helper.result = _typed(helper.result)
 	return true
+
+
+# A type as the lowering has it, which tells an enum from the rest
+func _typed(type: String) -> String:
+	var parts := PurrLower.parse_generic(type)
+	if not parts.is_empty():
+		return "%s[%s]" % [parts[0], ", ".join(parts.slice(1).map(_typed))]
+	return "Enum:" + type if types.has(type) and not types[type].members.is_empty() else type

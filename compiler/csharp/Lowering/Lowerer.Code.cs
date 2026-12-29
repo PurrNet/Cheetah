@@ -66,6 +66,9 @@ namespace PurrNet.Cheetah.CSharp
                 code = Known(getter);
                 lowered.Add(getter.OriginalDefinition);
             }
+            // ...and so is a constructor that makes a value (Lowerer.Small.cs)
+            else if (node is ConstructorDeclarationSyntax making && model.GetDeclaredSymbol(making) is IMethodSymbol maker)
+                code = Known(maker);
         }
 
         void Code(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)
@@ -604,10 +607,11 @@ namespace PurrNet.Cheetah.CSharp
                     RefKind.Out => "out ",
                     _ => "",
                 };
-                // An identity is a class in C#, which a method changes through any parameter: `mut` where it does
-                if (IsIdentity(p.Type) && p.RefKind == RefKind.None && p.ContainingSymbol is IMethodSymbol owner
-                    && facts.TryGetValue(owner.OriginalDefinition, out var learned) && learned.Aliases.TryGetValue(p, out var component) && component.Use == Access.Write)
-                    modifier = "mut ";
+                // An identity is a class in C#, which a method changes through any parameter: `mut` where it does, and
+                // `in` where it reads it, so that it sees what is changed of the same object meanwhile
+                if (IsIdentity(p.Type) && (p.RefKind == RefKind.None || p.RefKind == RefKind.In) && p.ContainingSymbol is IMethodSymbol owner
+                    && facts.TryGetValue(owner.OriginalDefinition, out var learned) && learned.Aliases.TryGetValue(p, out var component))
+                    modifier = component.Use == Access.Write ? "mut " : component.Use == Access.Read && HandedItself(learned) ? "in " : "";
                 // So is one of the game's data classes: what the method changes of it is changed where the caller
                 // keeps it (Lowerer.Data.Changed.cs)
                 if (p.ContainingSymbol is IMethodSymbol native && !IsWorker(native) &&
@@ -704,7 +708,7 @@ namespace PurrNet.Cheetah.CSharp
                     // A coroutine a name stops keeps its count of stops as it starts (Identity.Stops)
                     if (StopsKept(method.Body) is string count)
                         Line(depth + 1, count);
-                    Statements(method.Body.Statements, depth + 1, "return");
+                    Statements(method.Body.Statements, depth + 1);
                     break;
                 // A property's `get`, as a function: its `=>`, or its accessor
                 case ArrowExpressionClauseSyntax arrow:
@@ -714,7 +718,7 @@ namespace PurrNet.Cheetah.CSharp
                     ExpressionBody(accessor.ExpressionBody.Expression, true, depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.Body != null:
-                    Statements(accessor.Body.Statements, depth + 1, "return");
+                    Statements(accessor.Body.Statements, depth + 1);
                     break;
                 // A lambda subscribed to an event, as a function (Identity.Events.Lambdas)
                 case AnonymousFunctionExpressionSyntax lambda when lambda.ExpressionBody != null:
@@ -722,7 +726,7 @@ namespace PurrNet.Cheetah.CSharp
                     ExpressionBody(lambda.ExpressionBody, model.GetSymbolInfo(lambda).Symbol is IMethodSymbol gives && !gives.ReturnsVoid, depth + 1);
                     break;
                 case AnonymousFunctionExpressionSyntax lambda when lambda.Block != null:
-                    Statements(lambda.Block.Statements, depth + 1, "return");
+                    Statements(lambda.Block.Statements, depth + 1);
                     break;
             }
         }
@@ -737,9 +741,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             if (returns)
             {
-                // What `=> a + a` reads more than once is read once, as a `return` statement's is
+                // (with what goes before it, as a `return` statement's: Lowerer.Ahead.cs)
                 var given = new List<string>();
-                string returned = Once(expression, given, () => Return(expression));
+                string returned = WithAhead(expression, given, () => Return(expression));
                 foreach (var read in given)
                     Line(depth, read);
                 Line(depth, returned);
@@ -783,6 +787,10 @@ namespace PurrNet.Cheetah.CSharp
             DataBody(body);
             // A list handed, made where it is handed, to a method that changes it (Lowerer.Collections.Methods.cs)
             CollectionArguments(body);
+            NamedRefused(body);
+            // One list with two names, and what is changed of a copy (Lowerer.Collections.Shared.cs)
+            SharedStores(body);
+            ChangedCopies(body);
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is
@@ -794,7 +802,12 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 var symbol = model.GetSymbolInfo(Root(target)).Symbol;
                 if (symbol is ILocalSymbol)
+                {
                     mutableLocals.Add(symbol);
+                    // (`var same = xs; same[0] = 1;` writes xs)
+                    if (!(Strip(target) is IdentifierNameSyntax) && RootOf(target) is ILocalSymbol under)
+                        mutableLocals.Add(under);
+                }
                 // One of the game's data classes is changed through its parameter, which is `mut` for it
                 else if (symbol is IParameterSymbol handed && handed.RefKind == RefKind.None && IsDataClass(handed.Type) && (IsHanded(target) || !(Strip(target) is IdentifierNameSyntax)))
                     continue;
@@ -834,7 +847,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m, access.Expression)
                     && model.GetSymbolInfo(Root(access.Expression)).Symbol is ILocalSymbol local)
+                {
                     mutableLocals.Add(local);
+                    if (RootOf(access.Expression) is ILocalSymbol under)
+                        mutableLocals.Add(under);
+                }
             }
         }
 

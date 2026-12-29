@@ -38,7 +38,7 @@ public class Prober2D : SimulatedIdentity
             var above = part.collider.GetComponentInParent<PurrRigidbody2D>();
             partHasBody = above != null;
             if (partHasBody)
-                partBodyPlace = above.position; // expect: PCS0902
+                partBodyPlace = above.position;
             partOwnBody = part.collider.GetComponent<PurrRigidbody2D>() != null;
         }
     }

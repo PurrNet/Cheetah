@@ -677,10 +677,10 @@ namespace PurrNet.Cheetah.CSharp
             if (!chain.Steps.Any(step => Spread(StepName(step, model))) || chain.Steps.Any(step => IsOrder(StepName(step, model)))
                 || RangeOf(chain.Source) == null && Expression(chain.Source) == on)
                 return false;
-            // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already
+            // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already (one that is a
+            // chain of its own has its loop before the line, and the whole is made first)
             bool joins = StepName(chain.Steps[0], model) is "Concat" or "Union";
-            if (joins && chain.Steps[0] is InvocationExpressionSyntax join && join.ArgumentList.Arguments.Count == 1
-                && Strip(join.ArgumentList.Arguments[0].Expression) is var second && RangeOf(second) == null && Expression(second).Contains(on))
+            if (joins && JoinedTo(chain).Any(other => RangeOf(other) == null && (ChainOf(other, model) != null || Expression(other).Contains(on))))
                 return false;
             var steps = new LinqChain { Source = chain.Source, Query = chain.Query };
             steps.Steps.AddRange(chain.Steps);

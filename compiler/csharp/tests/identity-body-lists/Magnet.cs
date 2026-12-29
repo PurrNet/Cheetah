@@ -41,7 +41,7 @@ public class Magnet : SimulatedIdentity
                 continue;
             }
 
-            Vector3 offset = transform.position - rb.position; // expect: PCS0902
+            Vector3 offset = transform.position - rb.position;
             float sqrDist = offset.sqrMagnitude;
             if (sqrDist > range * range || sqrDist < 0.01f) continue;
 

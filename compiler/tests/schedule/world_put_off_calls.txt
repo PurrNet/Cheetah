@@ -43,7 +43,7 @@ stage 5  Again  (per entity)
 stage 5  Boards  (per entity)
          reads Unit, Crew
          writes any entity's Seat, through World
-         on one thread: it edits Seat through its World, on any entity, and in Board it passes on a component whose entity isn't known there (world_put_off_calls.purr:326)
+         on one thread: it edits Seat through its World, on any entity, and in Board it passes on a component whose entity isn't known there (world_put_off_calls.purr:330)
          after Own: it writes Unit.target (and 1 more of its fields), which this reads
          alongside Again, Copied, Asks, Reads, Far, Brush, Drive, Rake, Shouts, Relays, Quits, Trips, Owes, Counts, Loops, Aims, Waves, Light, Burst
 
@@ -286,7 +286,7 @@ stage 19 Loops  (per entity)
 stage 19 Aims  (per entity)
          reads Unit
          writes any entity's Health, through World
-         on one thread: it edits Health through its World, on any entity, and in Aim the entity it names isn't a plain value of the row (world_put_off_calls.purr:307)
+         on one thread: it edits Health through its World, on any entity, and in Aim the entity it names isn't a plain value of the row (world_put_off_calls.purr:311)
          after Direct: both write Health (and through Deep)
          after Deep: both write Health (and through Method)
          after Method: both write Health (and through Own)
@@ -335,7 +335,7 @@ stage 20 Waves  (per entity)
 stage 21 Light  (per entity)
          reads Unit
          writes any entity's Health, through World
-         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off_calls.purr:339)
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off_calls.purr:343)
          after Direct: both write Health (and through Deep)
          after Deep: both write Health (and through Method)
          after Method: both write Health (and through Own)
@@ -361,7 +361,7 @@ stage 21 Light  (per entity)
 stage 22 Burst  (per entity)
          reads Unit
          writes any entity's Health, through World
-         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off_calls.purr:344)
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off_calls.purr:348)
          after Direct: both write Health (and through Deep)
          after Deep: both write Health (and through Method)
          after Method: both write Health (and through Own)

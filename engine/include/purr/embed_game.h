@@ -592,6 +592,11 @@ typedef struct purr_embed_game {
     // type, offset or size, an entity that hasn't the component, or bytes that aren't the field's.
     bool (*write_match_field)(void *world, int32_t type, uint32_t offset, uint64_t birth, uint64_t lineage, const void *value,
                               uint32_t size);
+    // The same between two ticks of a match, as a tick would have changed it: the handlers that watch the field
+    // (Changed<...>) run on `world` until nothing they watch changes, and what local handlers hear of it all goes into
+    // `events` (purr/events.h), if any, as purr_game.tick_events records a tick's.
+    bool (*edit_match_field)(void *world, int32_t type, uint32_t offset, uint64_t birth, uint64_t lineage, const void *value,
+                             uint32_t size, purr_event_log *events);
     // Adds a command to the opening of `start`, a purr_start: commands the match takes as its first player sent them,
     // before anything of its start, so their handlers run before its scene's EarlySpawned handlers. `type` and `value`
     // as `command` takes them, of a command with no text or lists. False for any other, or an opening with no room

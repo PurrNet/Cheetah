@@ -6,10 +6,7 @@ extends SimulatedIdentity
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	ticks += 1
 	position += Vector3(2, 0, 0) * delta

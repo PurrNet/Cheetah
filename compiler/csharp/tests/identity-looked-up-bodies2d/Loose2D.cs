@@ -34,7 +34,7 @@ public class Loose2D : SimulatedIdentity
         if (rb != null)
         {
             rb.bodyType = RigidbodyType2D.Dynamic;
-            rb.AddForce(Vector2.up * rb.mass); // expect: PCS0902
+            rb.AddForce(Vector2.up * rb.mass);
             rb.mass *= 2;
             at = rb.position;
         }

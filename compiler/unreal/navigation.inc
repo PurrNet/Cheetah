@@ -1,0 +1,126 @@
+// The NavMeshes baked in the editor, those a level's Nav Mesh Bounds Volumes have made: FMatchNavigation::FindPath(From, To,
+// Corners), and FMatchNavigation::For(TEXT("Large")) for another of the project's agents. They are packages/navigation's
+// own calls, which purrc hands what they need of the match. Each is told the editor (game.asks), which has the match's
+// NavMeshes in the build only where one is (PurrNavBake.cpp), and purr says one that no NavMesh of the match answers.
+//
+// An AreaMask has a bit for each area, as the editor numbers them: FMatchNavigation::MaskOf(UNavArea_Road::StaticClass())
+// is a constant that it writes with the level, UnrealNavArea_UNavArea_Road.
+// Included by geometry.inc, whose points are turned the same: the package's have y up and are meters.
+
+static const char baked_types[] =
+    "USTRUCT(meta = (Purr = \"Navigation.AgentType\")) struct FMatchNavigation { GENERATED_BODY()\n"
+    "UFUNCTION(meta = (Purr = \"UnrealBakedPath(default, $0, $1, $2, $3)\")) static EPathStatus FindPath(FVector From, FVector To, TArray<FVector>& Corners, int32 AreaMask = -1);\n"
+    "UFUNCTION(meta = (Purr = \"UnrealBakedNearest(default, $0, $1, $2)\")) static bool Nearest(FVector Point, FVector& OnGround, int32 AreaMask = -1);\n"
+    "UFUNCTION(meta = (Purr = \"UnrealBakedRaycast(default, $0, $1, $2, $3)\")) static bool Raycast(FVector From, FVector To, FVector& Hit, int32 AreaMask = -1);\n"
+    "UFUNCTION(meta = (Purr = \"Navigation.AgentType { name = $0 }\")) static FMatchNavAgent For(FString Agent);\n"
+    "UFUNCTION(meta = (Purr = \"$0\")) static int32 MaskOf(int32 Area); };\n"
+    "USTRUCT(meta = (Purr = \"Navigation.AgentType\")) struct FMatchNavAgent { GENERATED_BODY()\n"
+    "UPROPERTY(meta = (Purr = \"name\")) FName Name;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealBakedPath($s, $0, $1, $2, $3)\")) EPathStatus FindPath(FVector From, FVector To, TArray<FVector>& Corners, int32 AreaMask = -1) const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealBakedNearest($s, $0, $1, $2)\")) bool Nearest(FVector Point, FVector& OnGround, int32 AreaMask = -1) const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealBakedRaycast($s, $0, $1, $2, $3)\")) bool Raycast(FVector From, FVector To, FVector& Hit, int32 AreaMask = -1) const; };\n";
+
+static bool loose(const method *m);
+
+// Who asks: a class of the match's, or `*` for a function any may call: one of no class's, or a static one
+static const char *who_asks(const lowering *l)
+{
+    return loose(l->m) || l->m->is_static ? "*" : str_to_cstr(l->m->owner->name);
+}
+
+// The text `e` is as it's written, NULL where only the running game knows it: TEXT("Large"), FName(TEXT("Large")), NAME_None
+static const str *name_written(const expr *e)
+{
+    static const str none = {"", 0};
+    for (;;) {
+        if (e->kind == E_PAREN) e = e->a;
+        else if ((e->kind == E_MAKE && e->type && str_eq_c(e->type->name, "FName") && e->args.count == 1) || (e->kind == E_CALL && e->a->kind == E_NAME && str_eq_c(e->a->name, "FName") && e->args.count == 1))
+            e = e->args.items[0];
+        else break;
+    }
+    if (e->kind == E_NAME && str_eq_c(e->name, "NAME_None")) return &none;
+    if (e->kind != E_STRING) return NULL;
+    char *const small = str_to_cstr(e->name);
+    for (char *c = small; *c; c++) *c = (char)tolower((unsigned char)*c);
+    return strcmp(small, "none") == 0 ? &none : &e->name;
+}
+
+// What the editor holds to the match's NavMeshes, a line each: `navigation <class> <first, agent or any> <its name> <the call>
+// <where>`. The editor leaves out what a class asks that none of a match's levels has or spawns
+static void tell_navigation(lowering *l, const char *which, const str agent, const char *said, const loc at)
+{
+    if (!l->said) return;
+    const char *const who = who_asks(l);
+    char *const line = text("navigation\t%s\t%s\t" STR_FMT "\t%s\t%s:%d\n", who, which, STR_ARG(agent), said, diag_source(at.file)->path, at.line);
+    if (!l->asks.data || !strstr(l->asks.data, line)) sb_put(&l->asks, line); // A method written for each of its classes asks once
+    const char *const kept = strstr(said, ")."); // For(TEXT("Large")).FindPath: told of its For alone as that was read
+    char *const alone = kept ? text("navigation\t%s\t%s\t" STR_FMT "\t%.*s\t%s:%d\n", who, which, STR_ARG(agent), (int)(kept + 1 - said), said, diag_source(at.file)->path, at.line) : NULL;
+    char *const had = alone ? strstr(l->asks.data, alone) : NULL;
+    if (!had) return;
+    memmove(had, had + strlen(alone), strlen(had + strlen(alone)) + 1);
+    l->asks.len -= strlen(alone);
+}
+
+// `made`: the FMatchNavigation::For(...) it's called on, NULL for one that was kept
+static void tell_agent(lowering *l, const expr *made, const char *called, const loc at)
+{
+    const str *const name = made && made->args.count == 1 ? name_written(made->args.items[0]) : NULL;
+    if (!name) tell_navigation(l, "any", (str){0}, text("FMatchNavigation::For(...)%s", called), at);
+    else if (!name->len) tell_navigation(l, "first", (str){0}, text("FMatchNavigation::For(NAME_None)%s", called), at);
+    else tell_navigation(l, "agent", *name, text("FMatchNavigation::For(TEXT(\"" STR_FMT "\"))%s", STR_ARG(*name), called), at);
+}
+
+static bool makes_agent(const expr *e)
+{
+    return e->kind == E_CALL && e->a->kind == E_SCOPE && str_eq_c(e->a->scope, "FMatchNavigation") && str_eq_c(e->a->name, "For");
+}
+
+// FMatchNavigation::MaskOf(UNavArea_Road::StaticClass()): its bit, by the class's name
+static value area_mask(lowering *l, const expr *call)
+{
+    if (!takes(l, call, 1, 1)) return lost(l);
+    const expr *e = call->args.items[0];
+    while (e->kind == E_PAREN) e = e->a;
+    if (e->kind != E_CALL || e->a->kind != E_SCOPE || !str_eq_c(e->a->name, "StaticClass") || e->args.count) {
+        SAY(l, e->at, "PUE0005: MaskOf takes the area's class by its name, which is made a number as the match is built");
+        NOTE(l, "write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), and choose between two of those where it changes");
+        return lost(l);
+    }
+    if (l->said) {
+        char *const line = text("navarea\t%s\t" STR_FMT "\t%s:%d\n", who_asks(l), STR_ARG(e->a->scope), diag_source(e->at.file)->path, e->at.line);
+        if (!l->asks.data || !strstr(l->asks.data, line)) sb_put(&l->asks, line);
+    }
+    return (value){.s = text("UnrealNavArea_" STR_FMT, STR_ARG(e->a->scope)), .type = &t_int, .simple = true};
+}
+
+// What own_call does besides for a call of FMatchNavigation's, or of an FMatchNavAgent's: `out` where that is all of it
+static bool navigates(lowering *l, const expr *call, const method *m, value *out)
+{
+    const bool agent = str_eq_c(m->owner->name, "FMatchNavAgent");
+    if (!agent && !str_eq_c(m->owner->name, "FMatchNavigation")) return false;
+    l->navigates = true;
+    if (str_eq_c(m->name, "MaskOf")) {
+        *out = area_mask(l, call);
+        return true;
+    }
+    if (str_eq_c(m->name, "For")) {
+        if (!takes(l, call, 1, 1)) {
+            *out = lost(l);
+            return true;
+        }
+        const value name = {.s = lower_as(l, call->args.items[0], &t_name).s};
+        use(l, m->returns->of);
+        tell_agent(l, call, "", call->at);
+        *out = made(text("Navigation.AgentType { name = %s }", name.s), m->returns);
+        return true;
+    }
+    const char *const called = text("%s" STR_FMT, agent ? "." : "FMatchNavigation::", STR_ARG(m->name));
+    if (!agent) tell_navigation(l, "first", (str){0}, called, call->at);
+    else {
+        const expr *on = call->a->a;
+        while (on->kind == E_PAREN) on = on->a;
+        if (makes_agent(on)) tell_agent(l, on, called, call->at);
+        else tell_navigation(l, "any", (str){0}, text("FMatchNavAgent::" STR_FMT, STR_ARG(m->name)), call->at);
+    }
+    return false;
+}

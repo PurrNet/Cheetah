@@ -94,43 +94,43 @@ system Seeker_Count(mut Seeker seeker)
 [Tick]
 system Seeker_Reads(mut Seeker seeker, World world)
 {
-    seeker.read = (world.TryGet<Health>(seeker.target, out var target) ? target.hp : -1);
-    seeker.above = (world.TryGet<Health>(seeker.target, out var target2) && target2.hp > 2);
+    seeker.read = (world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp : -1);
+    seeker.above = (world.Has<Health>(seeker.target) && world.Get<Health>(seeker.target).hp > 2);
     seeker.nothing = !world.Has<Health>(seeker.target);
     seeker.something = world.Has<Health>(seeker.target);
     seeker.isNull = !world.Has<Health>(seeker.target);
-    seeker.dead = (world.TryGet<Health>(seeker.target, out var target3) && target3.IsDead == true);
-    seeker.notDead = (!world.TryGet<Health>(seeker.target, out var target4) || target4.IsDead != true);
-    seeker.same = (world.TryGet<Health>(seeker.target, out var target5) ? world.TryGet<Health>(seeker.spare, out var spare) && target5.hp == spare.hp : !world.Has<Health>(seeker.spare));
-    seeker.differ = (world.TryGet<Health>(seeker.target, out var target6) ? !world.TryGet<Health>(seeker.spare, out var spare2) || target6.hp != spare2.hp : world.Has<Health>(seeker.spare));
-    seeker.more = (world.TryGet<Health>(seeker.spare, out var spare3) && world.TryGet<Health>(seeker.target, out var target7) && spare3.hp > target7.hp);
+    seeker.dead = (world.Has<Health>(seeker.target) && world.Get<Health>(seeker.target).IsDead == true);
+    seeker.notDead = (!world.Has<Health>(seeker.target) || world.Get<Health>(seeker.target).IsDead != true);
+    seeker.same = (world.Has<Health>(seeker.target) ? world.Has<Health>(seeker.spare) && world.Get<Health>(seeker.target).hp == world.Get<Health>(seeker.spare).hp : !world.Has<Health>(seeker.spare));
+    seeker.differ = (world.Has<Health>(seeker.target) ? !world.Has<Health>(seeker.spare) || world.Get<Health>(seeker.target).hp != world.Get<Health>(seeker.spare).hp : world.Has<Health>(seeker.spare));
+    seeker.more = (world.Has<Health>(seeker.spare) && world.Has<Health>(seeker.target) && world.Get<Health>(seeker.spare).hp > world.Get<Health>(seeker.target).hp);
     seeker.x = (world.Has<Health>(seeker.target) ? world.Get<Transform>(seeker.target).localPosition.x : -1.0);
-    seeker.next = (world.TryGet<Health>(seeker.target, out var target8) && world.Has<Health>(target8.next) ? world.Get<Health>(world.Get<Health>(seeker.target).next).hp : -4);
-    seeker.peek = (world.TryGet<Health>(seeker.target, out var target9) ? (Health_Peek(2) at seeker.target with target9) : -5);
+    seeker.next = (world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next) ? world.Get<Health>(world.Get<Health>(seeker.target).next).hp : -4);
+    seeker.peek = (world.Has<Health>(seeker.target) ? (Health_Peek(2) at seeker.target) : -5);
 }
 
 [Tick]
 system Seeker_Works(mut Seeker seeker, World world)
 {
     mut int? hp2 = null;
-    if (world.TryGet<Health>(seeker.target, out var target)) hp2 = target.hp;
+    if (world.Has<Health>(seeker.target)) hp2 = world.Get<Health>(seeker.target).hp;
     seeker.half = Seeker_Half(hp2);
     mut int? kept = null;
-    if (world.TryGet<Health>(seeker.target, out var target2)) kept = target2.hp + 1;
+    if (world.Has<Health>(seeker.target)) kept = world.Get<Health>(seeker.target).hp + 1;
     seeker.halfSum = Seeker_Half(kept);
-    seeker.lifted = (world.TryGet<Health>(seeker.target, out var target3) ? target3.hp + 1 : -9);
+    seeker.lifted = (world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp + 1 : -9);
     seeker.liftedBoth = (world.Has<Health>(seeker.target) && world.Has<Health>(seeker.spare) ? world.Get<Health>(seeker.target).hp + world.Get<Health>(seeker.spare).hp * 2 : -10);
-    seeker.minus = (world.TryGet<Health>(seeker.target, out var target4) ? -target4.hp : -13);
-    seeker.liftedAbove = (world.TryGet<Health>(seeker.target, out var target5) && seeker.best != null && target5.hp * 2 > seeker.best!);
+    seeker.minus = (world.Has<Health>(seeker.target) ? -world.Get<Health>(seeker.target).hp : -13);
+    seeker.liftedAbove = (world.Has<Health>(seeker.target) && seeker.best != null && world.Get<Health>(seeker.target).hp * 2 > seeker.best!);
     seeker.liftedNull = !(world.Has<Health>(seeker.target) && seeker.best != null);
     if (seeker.best != null) seeker.keptSum = seeker.best! + 1;
     else seeker.keptSum = null;
     mut int? hp3 = null;
-    if (world.TryGet<Health>(seeker.target, out var target6)) hp3 = target6.hp;
+    if (world.Has<Health>(seeker.target)) hp3 = world.Get<Health>(seeker.target).hp;
     if (hp3 is int hp) seeker.found = hp;
     else seeker.found = -11;
-    seeker.chained = (world.TryGet<Health>(seeker.target, out var target7) && world.Has<Health>(target7.next) ? (Health_Peek(1) at world.Get<Health>(seeker.target).next) : -12);
-    if (world.TryGet<Health>(seeker.target, out var target8) && world.Has<Health>(target8.next)) seeker.keptDeep = world.Get<Health>(target8.next).hp;
+    seeker.chained = (world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next) ? (Health_Peek(1) at world.Get<Health>(seeker.target).next) : -12);
+    if (world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next)) seeker.keptDeep = world.Get<Health>(world.Get<Health>(seeker.target).next).hp;
     else seeker.keptDeep = null;
 }
 
@@ -145,7 +145,7 @@ system Seeker_Breeds(Seeker seeker, World world)
 {
     if (seeker.age == 1 || seeker.age == 8)
     {
-        if (world.TryGet<Health>(seeker.target, out var target) && world.Has<Health>(target.next)) Health_Breed() at world.Get<Health>(seeker.target).next;
+        if (world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next)) Health_Breed() at world.Get<Health>(seeker.target).next;
     }
 }
 
@@ -164,20 +164,20 @@ system Seeker_Names(mut Seeker seeker, World world)
 [Tick]
 system Seeker_Keeps(mut Seeker seeker, World world)
 {
-    if (world.TryGet<Health>(seeker.target, out var target)) seeker.kept = target.hp;
+    if (world.Has<Health>(seeker.target)) seeker.kept = world.Get<Health>(seeker.target).hp;
     else seeker.kept = null;
     if (seeker.age > 1)
     {
-        if (world.TryGet<Health>(seeker.target, out var target2)) seeker.late = target2.hp;
+        if (world.Has<Health>(seeker.target)) seeker.late = world.Get<Health>(seeker.target).hp;
         else seeker.late = null;
     }
     mut int? h = null;
-    if (world.TryGet<Health>(seeker.target, out var target3)) h = target3.hp;
+    if (world.Has<Health>(seeker.target)) h = world.Get<Health>(seeker.target).hp;
     if (h is int v) seeker.fromLocal = v;
     else seeker.fromLocal = -2;
     seeker.asked = Seeker_Ask() ?? -3;
     seeker.told = Seeker_Tell() ?? -3;
-    var following = (world.TryGet<Health>(seeker.target, out var target4) ? target4.next : default);
+    var following = (world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).next : default);
     seeker.nextThere = world.Has<Health>(following);
     mut float3? p = null;
     if (world.Has<Health>(seeker.target)) p = world.Get<Transform>(seeker.target).localPosition;
@@ -251,9 +251,9 @@ system Seeker_Aims(mut Seeker seeker)
 [Tick]
 system Seeker_Owns(mut Seeker seeker, World world)
 {
-    var hasMine = world.TryGet<Health>(this, out var mine);
-    seeker.own = (hasMine ? mine.hp : -6);
-    seeker.ownAbove = (hasMine && mine.hp > 6);
+    var hasMine = world.Has<Health>(this);
+    seeker.own = (hasMine ? world.Get<Health>(this).hp : -6);
+    seeker.ownAbove = (hasMine && world.Get<Health>(this).hp > 6);
     seeker.ownInline = (world.Has<Health>(this) ? world.Get<Health>(this).hp : -7);
 }
 
@@ -322,14 +322,14 @@ void Health_Breed()
 
 int? Seeker_Ask() given (Seeker seeker, World world)
 {
-    if (world.TryGet<Health>(seeker.target, out var target)) return target.hp;
+    if (world.Has<Health>(seeker.target)) return world.Get<Health>(seeker.target).hp;
     return null;
 }
 
 int? Seeker_Tell() given (Seeker seeker, World world)
 {
     if (seeker.age > 100) return null;
-    if (world.TryGet<Health>(seeker.target, out var target)) return target.hp;
+    if (world.Has<Health>(seeker.target)) return world.Get<Health>(seeker.target).hp;
     return null;
 }
 

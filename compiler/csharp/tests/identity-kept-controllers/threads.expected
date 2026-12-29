@@ -70,3 +70,6 @@ Box3D.WriteWheels (per entity, in C)
 Commander_Find (per entity): on one thread: it edits Box3D.CharacterController through its World, on any entity, and Transform is one of the engine's
 Commander_Move (per entity): on one thread: it edits Box3D.CharacterController through its World, on any entity, and Transform is one of the engine's
 Commander_Set (per entity): on one thread: it edits Box3D.CharacterController through its World, on any entity, and what it reads of Box3D.CharacterController reaches code that changes more than what it edits
+Fitter_Fit (per entity): on one thread: it edits Box3D.Capsule through its World, on any entity, and that is most of what its entities do
+Mirror_Find (per entity): across threads
+Mirror_Turn (per entity): on one thread: it changes Box3D.CharacterController and reads other entities' through its World or a query

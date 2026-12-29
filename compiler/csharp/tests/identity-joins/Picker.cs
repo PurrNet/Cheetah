@@ -84,7 +84,7 @@ public class Picker : SimulatedIdentity
         next.rotation.eulerAngles = new Vector3(0f, turn, 0f); // expect: PCS0906
         Vector3 now = next.rotation.eulerAngles; // expect: PCS0902
         int had = next.best ?? 0; // expect: PCS0902
-        next.best ??= low.rank + 6; // expect: PCS0906
+        next.best ??= low.rank + 6;
         int has = next.best ?? 0; // expect: PCS0902
         angles = before + now;
         after = had + has;

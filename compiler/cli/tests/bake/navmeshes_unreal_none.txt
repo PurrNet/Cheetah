@@ -1,0 +1,1 @@
+PUE0088: `FMatchNavigation::Nearest` asks a baked NavMesh, and the match has none. Add a Nav Mesh Bounds Volume to the match's level, choose Build > Build Paths and save, or make one in code with FMatchNavMesh::FromMesh.

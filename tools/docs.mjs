@@ -800,7 +800,11 @@ function checkUnreal(purr, purrc, source, into, library) {
     // How far each Input Action's value goes, which the editor writes by the project's assets. A data asset's line has a fourth word
     const actions = readFileSync(join(into, 'game.fields'), 'utf8').split('\n').map((line) => line.split('\t')).filter((words) => words[0] === 'action' || (words[0] === 'asset' && words.length === 3)).map((words) => words.at(-1));
     writeFileSync(join(into, 'actions.purr'), actions.length ? `namespace UnrealActionLimits\n{\n${actions.map((field) => `    const float ${field} = 1.0;\n`).join('')}}\n` : '');
-    const compiled = spawnSync(purrc, [join(into, 'game.purr'), join(into, 'classes.purr'), join(into, 'actions.purr'), '--packages', join(root, 'packages'), '-o', join(into, 'c')], { encoding: 'utf8', env, windowsHide: true });
+    // ...and the areas code names, by the ground of the project's levels
+    const asks = existsSync(join(into, 'game.asks')) ? readFileSync(join(into, 'game.asks'), 'utf8').split('\n').map(l => l.split('\t')) : [];
+    const areas = [...new Set(asks.filter(w => w[0] === 'navarea').map(w => w[2]))];
+    writeFileSync(join(into, 'areas.purr'), areas.map((area, i) => `const int UnrealNavArea_${area} = ${2 << i};\n`).join(''));
+    const compiled = spawnSync(purrc, [join(into, 'game.purr'), join(into, 'classes.purr'), join(into, 'actions.purr'), join(into, 'areas.purr'), '--packages', join(root, 'packages'), '-o', join(into, 'c')], { encoding: 'utf8', env, windowsHide: true });
     // Nothing puts its Actors in a level here, and an event may be sent by a line of the page's words, which purrc says
     const wrong = (compiled.stdout + compiled.stderr).split('\n').filter(l => /(error|warning): /.test(l) && !/this method never runs|nothing sends '/.test(l));
     return compiled.status !== 0 || wrong.length ? compiled.stdout + compiled.stderr : null;

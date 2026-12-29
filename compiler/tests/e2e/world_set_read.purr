@@ -1,5 +1,6 @@
-// Read parameters capture a row when it is entered; Set is immediate, so
-// following rows see its writes, including a replacement snapshot page.
+// Set is immediate: following rows see its writes, including a replacement
+// snapshot page, and so does what the row reads of its own parameters after one
+// that may have been of its own entity.
 component Link { int index; int direct = 1; int helper = 1; }
 component Filtered { int value = 1; }
 component Seen { int direct; int helper; int filtered; }
@@ -129,9 +130,10 @@ event(Change change) Apply(Record record, mut Results results, mut World world)
     Replace(change.target, before + 3, world);
     Replace(this, before + 1, world);
     results.after += world.Get<Record>(this).value;
-    // Even self Set via a helper leaves this invocation's parameter as it was,
-    // including containers whose stored allocations the replacement may reuse.
-    if (record.value != before || record.label != label || record.data[0] != first) results.stale++;
+    // A Set of this entity through a helper is seen by the parameter, its
+    // containers too, and what was read before it stays what it was.
+    if (record.value != before + 1 || record.label != "after" || record.data[0] != before + 1) results.stale++;
+    if (label != (before == 10 ? "before" : "after") || first == record.data[0]) results.stale++;
 }
 
 async event(Resume) Continue(Record record, mut Results results, mut World world)
@@ -139,13 +141,13 @@ async event(Resume) Continue(Record record, mut Results results, mut World world
     var before = record.value;
     var first = record.data[0];
     Replace(this, before + 1, world);
-    if (record.value != before || record.data[0] != first) results.asyncStale++;
+    if (record.value != before + 1 || record.data[0] != before + 1 || first == record.data[0]) results.asyncStale++;
     results.resumes++;
     await Wait.Ticks(1);
     var resumed = record.value;
     var data = record.data[0];
     Replace(this, resumed + 2, world);
-    if (record.value != resumed || record.data[0] != data) results.asyncStale++;
+    if (record.value != resumed + 2 || record.data[0] != resumed + 2 || data == record.data[0]) results.asyncStale++;
     results.resumes++;
 }
 

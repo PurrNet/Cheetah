@@ -34,6 +34,54 @@ public class Hop : IStep
     public int Size() => 1;
 }
 
+// Data in no hierarchy: Unity saves its fields, but for one saved as the class it holds
+[System.Serializable]
+public class Leg
+{
+    public int length;
+}
+
+[System.Serializable]
+public class Trip
+{
+    public int cost;
+    [UnityEngine.SerializeReference] public IStep first; // expect: PCS0570
+}
+
+// A class with another under it, which Unity saves by its own fields; and a struct that holds one
+[System.Serializable]
+public class Toll
+{
+    public int cost;
+}
+
+[System.Serializable]
+public class NightToll : Toll
+{
+    public int extra;
+}
+
+[System.Serializable]
+public struct Gate
+{
+    public int width;
+    public NightToll toll; // expect: PCS0570
+}
+
+// An asset: what no row holds is said where the simulation reads it, and only there
+public class Sign : UnityEngine.ScriptableObject
+{
+    public int cost;
+    [UnityEngine.SerializeReference] public IStep step;
+    public Walk walk;
+    public Toll toll;
+    [UnityEngine.SerializeReference] public Leg leg;
+    [UnityEngine.SerializeReference] public IStep unread;
+    [UnityEngine.SerializeReference] System.Collections.Generic.List<IStep> steps = new System.Collections.Generic.List<IStep>();
+
+    public int Steps() => steps.Count; // expect: PCS0566
+}
+
 // A property each class answers its own way: no value
 public abstract class Shape
 {

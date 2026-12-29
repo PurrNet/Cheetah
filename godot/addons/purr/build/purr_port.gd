@@ -76,6 +76,8 @@ func _port(known: Array) -> void:
 	for path in ported:
 		_own_nodes(path)
 	for path in ported:
+		_open_ready(path)
+	for path in ported:
 		_start_places(path)
 	for path in ported:
 		_physics_process(path)
@@ -518,9 +520,9 @@ func _make_tick(path: String, was: String, name: String) -> void:
 		_edit(each, edits)
 		if was == "_process":
 			_note(each, name, "`_process` changed the match, so it is `%s` now and runs every tick, not every frame." % name)
-	for each: String in having:   # What the script it extends connects calls this one in its place
+	for each: String in having:   # Where the script it extends has it, that one's mark is this one's too
 		if not _above(each).any(func(p: String) -> bool: return having.has(p)):
-			_connect(each, "Simulated.on(tick, %s)" % name)
+			_mark(each, name, "#@simulate")
 
 
 func _function_named(path: String, name: String) -> Dictionary:
@@ -530,39 +532,33 @@ func _function_named(path: String, name: String) -> Dictionary:
 	return {}
 
 
-# Adds a line to what `_ready` connects at its top, and `_ready` where there's none
-func _connect(path: String, line: String) -> void:
-	var parts := _parts(path)
-	var toks: Array = parts.toks
-	var tab := _tab(path)
-	for f: Dictionary in parts.funcs:
-		if f.name != "_ready":
-			continue
-		if f.inline:
-			var rest: String = texts[path].substr(toks[f.body].pos, _line_end(path, toks[f.body].pos) - toks[f.body].pos)
-			_edit(path, [[toks[f.colon].end, _line_end(path, toks[f.colon].pos), "\n" + tab + line + ("" if rest.strip_edges() == "pass" else "\n" + tab + rest)]])
-			return
-		var at: int = _line_end(path, toks[f.colon].pos)
-		for s: Dictionary in f.statements:
-			if toks[s.from].text != "Simulated":
-				break
-			at = _line_end(path, toks[s.to - 1].end)
-		var edits := [[at, at, "\n" + tab + line]]
-		if f.statements.size() == 1 and toks[f.statements[0].from].text == "pass":
-			edits.append([_line_start(path, toks[f.statements[0].from].pos) - 1, _line_end(path, toks[f.statements[0].from].pos), ""])
-			edits = [[edits[1][0], edits[1][1], "\n" + tab + line]]
-		_edit(path, edits)
+# Puts `mark` (`#@simulate`) on the line above a function, with the comments that were over what it is in place of
+func _mark(path: String, name: String, mark: String, comments := PackedStringArray()) -> void:
+	var f := _function_named(path, name)
+	if not mark in _marks(path, f):
+		comments.append(mark)
+	texts[path] = PurrGDUpgrade.edited(texts[path], {PurrGDUpgrade.place(texts[path].split("\n"), f.line - 1): comments}, {})
+
+
+# The lines of comments right above a function
+func _marks(path: String, f: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	var lines: PackedStringArray = texts[path].split("\n")
+	var at: int = f.line - 2
+	while at >= 0 and lines[at].begins_with("#"):
+		out.append(lines[at].strip_edges())
+		at -= 1
+	return out
+
+
+# `func _ready(): label.hide()` over two lines: what it does may go elsewhere
+func _open_ready(path: String) -> void:
+	var f := _function_named(path, "_ready")
+	if f.is_empty() or not f.inline:
 		return
-	var made := "func _ready() -> void:\n%s%s\n" % [tab, line]
-	if parts.funcs.is_empty():
-		texts[path] = texts[path].rstrip("\n") + "\n\n\n" + made
-		return
-	var first: Dictionary = parts.funcs[0]
-	var i: int = first.from
-	while i > 0 and toks[i - 1].line == toks[i].line:   # `static`, an annotation
-		i -= 1
-	var start := _above_comments(path, _line_start(path, toks[i].pos))
-	_edit(path, [[start, start, made + "\n\n"]])
+	var toks := _toks(path)
+	if toks[f.body].text != "pass":
+		_edit(path, [[toks[f.colon].end, toks[f.body].pos, "\n" + _tab(path)]])
 
 
 # Where the comments right above a line start
@@ -580,7 +576,7 @@ func _above_comments(path: String, start: int) -> int:
 
 func _fix(lower: Object) -> bool:
 	var problems := _problems(lower).filter(func(e: Dictionary) -> bool: return ported.has(e.file))
-	for how: Callable in [_type_a_field, _type_a_spawn, _keep_out, _take_in, _connect_signals, _connect_docked, _process_that_changes, _start_of_the_match, _call_across, _type_a_parameter, _show]:
+	for how: Callable in [_type_a_field, _type_a_spawn, _keep_out, _take_in, _mark_signals, _mark_docked, _process_that_changes, _start_of_the_match, _call_across, _type_a_parameter, _show]:
 		var fixed := false
 		for path: String in ported:
 			if how.call(lower, path, problems.filter(func(e: Dictionary) -> bool: return e.file == path)):
@@ -698,8 +694,8 @@ func _set_by_frames(path: String, name: String) -> bool:
 	return false
 
 
-# A body's signal connected to its own function in the editor's Node dock, which the match doesn't hear: the script connects it
-func _connect_docked(lower: Object, path: String, _problems_here: Array) -> bool:
+# A body's signal connected to its own function in the editor's Node dock, which the match doesn't hear: a mark does
+func _mark_docked(lower: Object, path: String, _problems_here: Array) -> bool:
 	if not _headers[_root(path)].extends.begins_with("Simulated"):
 		return false
 	for scene: String in scenes:
@@ -714,7 +710,7 @@ func _connect_docked(lower: Object, path: String, _problems_here: Array) -> bool
 				if node.path != c.from or f.is_empty() or (node.script if node.script != "" else _root_script(node.instance)) != path:
 					continue
 				_docked[c.signal + path + c.method] = scene
-				_connect(path, "Simulated.%s(%s, %s)" % ["on" if _changes(lower, path, f) else "local", c.signal, c.method])
+				_mark(path, c.method, "#@on(%s)" % c.signal + ("" if _changes(lower, path, f) else " @local"))
 				return true
 	return false
 
@@ -722,8 +718,9 @@ func _connect_docked(lower: Object, path: String, _problems_here: Array) -> bool
 var _docked := {}   # "<signal><script><function>": the scene that connects it
 
 
-# `died.connect(_on_died)` in `_ready`: the match's own signal, or its body's, which only `Simulated` hears
-func _connect_signals(lower: Object, path: String, _problems_here: Array) -> bool:
+# `died.connect(_on_died)` in `_ready`: the match's own signal, or its body's, which the match hears by a mark. A function of
+# the script it extends is named here still: a mark there would have every other script of the line hear it too
+func _mark_signals(lower: Object, path: String, _problems_here: Array) -> bool:
 	var parts := _parts(path)
 	var toks: Array = parts.toks
 	var signals := _signals(path)
@@ -744,8 +741,15 @@ func _connect_signals(lower: Object, path: String, _problems_here: Array) -> boo
 			if not own and not (words[0] in BODY_SIGNALS and _headers[_root(path)].extends.begins_with("Simulated")):
 				continue
 			var runs := _changes(lower, functions[words[4]][0], functions[words[4]][1])
-			_edit(path, [[_line_start(path, toks[s.from].pos), _line_end(path, toks[s.to - 1].end) + 1, ""]])
-			_connect(path, "Simulated.%s(%s, %s)" % ["on" if runs else "local", words[0], words[4]])
+			if functions[words[4]][0] != path:
+				_edit(path, [[toks[s.from].pos, toks[s.to - 1].end, "Simulated.%s(%s, %s)" % ["on" if runs else "local", words[0], words[4]]]])
+				return true
+			var start := _line_start(path, toks[s.from].pos)
+			var comments := PackedStringArray()
+			for line: String in texts[path].substr(0, start).substr(_above_comments(path, start)).split("\n", false):
+				comments.append(line.strip_edges())
+			_drop(path, [[s.line - comments.size(), s.last]])
+			_mark(path, words[4], "#@on(%s)" % words[0] + ("" if runs else " @local"), comments)
 			return true
 	return false
 
@@ -801,18 +805,27 @@ func _start_of_the_match(lower: Object, path: String, _problems_here: Array) -> 
 							locals[named[1].text] = true
 							more = true
 		var body := ""
-		var edits := []
+		var lines := []
 		for i in tops.size():
 			if goes.has(i):
 				var from := _above_comments(path, _line_start(path, toks[tops[i][0]].pos))
 				var to: int = _line_end(path, toks[tops[i][1] - 1].end) + 1
 				body += texts[path].substr(from, to - from).trim_suffix("\n") + "\n"
-				edits.append([from, to, ""])
-		_edit(path, edits)
-		var name := _add_to_start(path, body)
+				lines.append([texts[path].count("\n", 0, from) + 1 if from > 0 else 1, toks[tops[i][1] - 1].line])
+		var name := _add_to_start(path, body)   # under `_ready`, whose lines are where they were
+		_drop(path, lines)
 		_note(path, name, "What `_ready` set of the match is in `%s` now, which the match runs once everything made with the node is there." % name)
 		return true
 	return false
+
+
+# Takes [first, last] lines of `_ready` out, and `_ready` where that was all of it
+func _drop(path: String, lines: Array) -> void:
+	var gone := {}
+	for each: Array in lines:
+		for line in range(each[0] - 1, each[1]):
+			gone[line] = true
+	texts[path] = PurrGDUpgrade.edited(texts[path], {}, gone)
 
 
 var _starts := {}   # the function each script got for what `_ready` set, by path
@@ -830,11 +843,21 @@ func _add_to_start(path: String, lines: String) -> String:
 	var name := "_on_spawned"
 	if _family(path).any(func(p: String) -> bool: return _function_named(p, "_on_spawned").size() > 0):
 		name = "_on_%s_spawned" % _class(path).to_snake_case()
-	_connect(path, "Simulated.on(spawned, %s)" % name)
+	var made := "#@on(spawned)\nfunc %s() -> void:\n%s" % [name, lines]
+	var parts := _parts(path)
 	var ready := _function_named(path, "_ready")
-	var toks := _toks(path)
-	var end: int = mini(_line_end(path, toks[ready.statements.back().to - 1].end) + 1, texts[path].length())
-	_edit(path, [[end, end, "\n\nfunc %s() -> void:\n%s" % [name, lines]]])
+	if not ready.is_empty():
+		var last: Dictionary = parts.toks[ready.body if ready.inline else ready.statements.back().to - 1]
+		var end := _line_end(path, last.end)
+		_edit(path, [[end, end, "\n\n\n" + made.trim_suffix("\n")]])
+	elif parts.funcs.is_empty():
+		texts[path] = texts[path].rstrip("\n") + "\n\n\n" + made
+	else:
+		var i: int = parts.funcs[0].from
+		while i > 0 and parts.toks[i - 1].line == parts.toks[i].line:   # `static`, an annotation
+			i -= 1
+		var start := _above_comments(path, _line_start(path, parts.toks[i].pos))
+		_edit(path, [[start, start, made + "\n\n"]])
 	_starts[path] = name
 	return name
 
@@ -1027,10 +1050,10 @@ func _handed(name: String, place: int) -> String:
 func _touching(path: String, toks: Array, at: int, name: String) -> String:
 	for f: Dictionary in _parts(path).funcs:
 		if at > f.from and at < f.to and toks[f.at + 2].text == name:
-			for i in range(1, toks.size() - 2):
-				if toks[i].text in BODY_SIGNALS and toks[i + 1].text == "," and toks[i + 2].text == f.name:
+			for sig: String in BODY_SIGNALS:
+				if _marks(path, f).has("#@on(%s)" % sig) or _marks(path, f).has("#@on(%s) @local" % sig):
 					var flat: bool = _headers[_root(path)].extends.ends_with("2D")
-					return ("Node" if toks[i].text.begins_with("body") else "Area") + ("2D" if flat else "3D")
+					return ("Node" if sig.begins_with("body") else "Area") + ("2D" if flat else "3D")
 	return ""
 
 
@@ -1245,8 +1268,8 @@ func _leave(lower: Object, known: Array) -> void:
 			for f: Dictionary in _parts(path).funcs:
 				for sig: String in BODY_SIGNALS:
 					if key == sig + path + f.name:
-						_leave_word(path, f.line, sig, "%s connects `%s` to `%s` in the editor's Node dock too. Disconnect it there: the script connects it now." % [
-							_docked[key].get_file(), sig, f.name])
+						_leave_word(path, f.line, sig, "%s connects `%s` to `%s` in the editor's Node dock too. Disconnect it there: `#@on(%s)` above it has it run now." % [
+							_docked[key].get_file(), sig, f.name, sig])
 	left.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.line < b.line if a.path == b.path else a.path < b.path)
 	for note in notes:
 		var parts := _parts(note.path)

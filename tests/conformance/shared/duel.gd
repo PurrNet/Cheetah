@@ -9,10 +9,7 @@ var reach: int = 0
 var latest: int = 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, Tick)
-
-
+#@simulate
 func Tick(_delta: float) -> void:
 	turn += 1
 	stance = Combat.Stance.Strike

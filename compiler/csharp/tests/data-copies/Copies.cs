@@ -1,6 +1,6 @@
 // A struct a list gives is a copy in C#: its own method called on `marks[0]` changes the copy, and the list's is as
 // it was. A game with data classes has its classes' elements taken out, changed and put back, and a struct's own
-// change is none of that: it is written as it is, and purrc says of it what C# does (purrc.expected).
+// change is none of that: the line would change nothing, in C# too, and is refused.
 
 using System.Collections.Generic;
 using PurrNet.Cheetah;
@@ -44,7 +44,7 @@ public static class Copies
         // A class's is the one kept, and its text is the element taken out and put back
         keeper.things[0].name = "kept";
         // A struct's is a copy: C# changes nothing the list keeps
-        keeper.marks[0].Bump();
+        keeper.marks[0].Bump(); // expect: PCS0401
         keeper.seen = keeper.marks[0].n;
     }
 

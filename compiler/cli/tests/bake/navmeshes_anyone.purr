@@ -1,0 +1,5 @@
+data Navigation.Baked Yard
+{
+    mesh = Navigation.NavMesh { vertices = [float3(0, 0, 0), float3(0, 0, 4), float3(4, 0, 0)], indices = [0, 1, 2], neighbors = [-1, -1, -1], centers = [float3(1.33333337, 0, 1.33333337)], gridX = 0, gridZ = 0, gridCell = 5.65685415, gridCols = 1, gridRows = 1, bucketStart = [0, 1], bucketItems = [0], built = true },
+    agent = "large"
+}

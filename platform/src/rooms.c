@@ -17,10 +17,11 @@
 #include "purr/page.h"
 #include "purr/time.h"
 #include "embedded.h"
+#include "purrlay.h"
 
 // The room this program is in, whichever machine does the work: `number`
 // tells rooms apart, so a transport left over from the last one does nothing.
-static uint32_t backend_host(void);
+static uint32_t backend_host(const char *code); // The room's, NULL for a random one
 static uint32_t backend_join(const char *code);
 static uint32_t backend_migrate(const char *code, const char *key);
 static int backend_moved(uint32_t number); // purr_platform_room_migrated's answer, for room `number`
@@ -47,9 +48,12 @@ static bool relay_named(void)
     return true; // The page says which
 }
 
-static uint32_t backend_host(void)
+static char chosen_code[PURR_ROOM_CODE_LENGTH + 1]; // What the game opened the last room it hosts with, "" for none
+
+static uint32_t backend_host(const char *code)
 {
-    return purr_web_room_host();
+    snprintf(chosen_code, sizeof chosen_code, "%s", code ? code : "");
+    return purr_web_room_host(chosen_code);
 }
 
 static uint32_t backend_join(const char *code)
@@ -100,7 +104,10 @@ static bool backend_failed(void)
 
 static const char *backend_why(void)
 {
-    return ""; // The page's console has it
+    if (!purr_web_room_taken()) return ""; // The page's console has it
+    static char why[160];
+    snprintf(why, sizeof why, ROOM_TAKEN, chosen_code);
+    return why;
 }
 
 static void backend_send(const uint32_t number, const uint32_t to, const void *data, const uint32_t size)
@@ -149,7 +156,6 @@ void purr_platform_set_project_key(const char *key)
 #else
 
 #include "consensus.h"
-#include "purrlay.h"
 #include "rtc/rtc.h"
 
 #define RELAY "https://purrtransport.purrservers.com" // PurrLay's balancer
@@ -168,6 +174,7 @@ typedef struct native_room {
     int moved;
     bool failed;
     char why[400];
+    bool chosen;    // Hosting: with a code of the game's, and no other will do
     bool reachable; // Hosting: the relay knows the room
     bool connected; // Joining: the host is reached
     double opened;
@@ -442,6 +449,9 @@ static void on_relay(native_room *r, const char *text)
         r->moving = false;
         r->moved = -1;
         failed_as(r, "room %s has another match now", r->code);
+    } else if (rtc_json_get(m, "taken").text && r->chosen) {
+        r->reachable = false;
+        failed_as(r, ROOM_TAKEN, r->code);
     } else if (rtc_json_get(m, "taken").text) {
         char wanted[PURR_ROOM_CODE_LENGTH + 1];
         if (purr_platform_room_wanted(wanted) && strcmp(wanted, r->code) == 0) {
@@ -599,7 +609,7 @@ static uint32_t open_room(const bool hosting, const char *code, const char *key)
     on_purrlay = purrlay_is_balancer(relay_url());
     if (on_purrlay) {
         if (key) return purrlay_migrate(relay_url(), project_key(), code, key);
-        return hosting ? purrlay_host(relay_url(), project_key()) : purrlay_join(relay_url(), project_key(), code);
+        return hosting ? purrlay_host(relay_url(), project_key(), code) : purrlay_join(relay_url(), project_key(), code);
     }
     room = calloc(1, sizeof *room);
     if (!room) return 0;
@@ -612,7 +622,9 @@ static uint32_t open_room(const bool hosting, const char *code, const char *key)
     if (key) snprintf(room->key, sizeof room->key, "%s", key);
     else if (hosting) new_key(room->key);
     if (hosting) {
-        if (!purr_platform_room_wanted(room->code)) new_code(room->code);
+        room->chosen = code != NULL;
+        if (code) snprintf(room->code, sizeof room->code, "%s", code);
+        else if (!purr_platform_room_wanted(room->code)) new_code(room->code);
     } else {
         // Case and spaces don't matter
         size_t n = 0;
@@ -633,9 +645,9 @@ static uint32_t open_room(const bool hosting, const char *code, const char *key)
     return room->number;
 }
 
-static uint32_t backend_host(void)
+static uint32_t backend_host(const char *code)
 {
-    return open_room(true, NULL, NULL);
+    return open_room(true, code, NULL);
 }
 
 static uint32_t backend_join(const char *code)
@@ -677,7 +689,7 @@ static void backend_end(const uint32_t number)
         purrlay_end(number);
         return;
     }
-    if (!room || room->number != number || !room->hosting) return;
+    if (!room || room->number != number || !room->hosting || (room->chosen && room->failed)) return; // (Another's room)
     goodbye *g = calloc(1, sizeof *g);
     if (!g) return;
     snprintf(g->code, sizeof g->code, "%s", room->code);
@@ -820,9 +832,12 @@ static uint32_t room_receive(void *self, purr_address *from, void *data, const u
     return size;
 }
 
+static room_transport *hosts; // The room this machine hosts, NULL for none
+
 static void room_close(void *self)
 {
     room_transport *r = self;
+    if (hosts == r) hosts = NULL;
     backend_close(r->number);
     free(r);
 }
@@ -883,11 +898,16 @@ static char wanted_code[PURR_ROOM_CODE_LENGTH + 1];
 
 bool purr_platform_room_want(const char *code)
 {
-    uint32_t packed = 0;
     wanted_code[0] = '\0';
-    if (!code || !code[0]) return true;
+    return !code || !code[0] || purr_platform_room_read(code, wanted_code);
+}
+
+bool purr_platform_room_read(const char *code, char out[PURR_ROOM_CODE_LENGTH + 1])
+{
+    uint32_t packed = 0;
     if (!pack(code, &packed)) return false;
-    for (int i = PURR_ROOM_CODE_LENGTH - 1; i >= 0; i--, packed >>= 5) wanted_code[i] = PURR_ROOM_CODE_LETTERS[packed & 31u];
+    for (int i = PURR_ROOM_CODE_LENGTH - 1; i >= 0; i--, packed >>= 5) out[i] = PURR_ROOM_CODE_LETTERS[packed & 31u];
+    out[PURR_ROOM_CODE_LENGTH] = '\0';
     return true;
 }
 
@@ -897,9 +917,11 @@ bool purr_platform_room_wanted(char out[PURR_ROOM_CODE_LENGTH + 1])
     return wanted_code[0] != '\0';
 }
 
-bool purr_platform_room_host(purr_transport *out)
+bool purr_platform_room_host(const char *code, purr_transport *out)
 {
-    return transport(backend_host(), 0, out);
+    if (!transport(backend_host(code), 0, out)) return false;
+    hosts = out->self;
+    return true;
 }
 
 bool purr_platform_room_join(const char *code, purr_transport *out, purr_address *server)
@@ -1034,6 +1056,16 @@ static bool hosted_room_lost(void)
     return true;
 }
 
+bool purr_platform_room_host_again(const char *code)
+{
+    if (!hosts || !backend_why()[0]) return false;
+    const uint32_t number = backend_host(code); // Closes the last
+    if (!number) return false;
+    hosts->number = number;
+    if (hosted) hosted->room_lost = false;
+    return true;
+}
+
 static void both_send(void *self, const purr_address to, const void *data, const uint32_t size)
 {
     const both *b = self;
@@ -1084,14 +1116,14 @@ static void both_end(void *self)
     if (b->room.end) b->room.end(b->room.self);
 }
 
-bool purr_platform_host_open(const uint16_t port, purr_transport *out)
+bool purr_platform_host_open(const char *code, const uint16_t port, purr_transport *out)
 {
     purr_transport udp = {0}, in_room = {0};
     // A hidden run (a test nobody watches) is reached from this machine alone, as purr_platform_serve's is: no port
     // opens to the network, which a firewall would ask about, and no room on the public relay, only on one it was given
     const bool hidden = purr_hidden();
     const bool has_udp = hidden ? purr_platform_udp_open_local(port, &udp) : purr_platform_udp_open(port, &udp);
-    const bool has_room = (!hidden || relay_named()) && purr_platform_room_host(&in_room);
+    const bool has_room = (!hidden || relay_named()) && purr_platform_room_host(code, &in_room);
     both *b = has_udp && has_room ? malloc(sizeof *b) : NULL;
     if (b) {
         *b = (both){udp, in_room, false, NULL, port, false};

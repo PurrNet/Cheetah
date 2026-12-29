@@ -118,7 +118,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsPath(entity))
             {
                 var before = new List<string>();
-                var line = Once(e, before, () => ExpressionLine(e));
+                var line = WithAhead(e, before, () => ExpressionLine(e));
                 foreach (var read in before)
                     Line(depth, read);
                 if (line != null)

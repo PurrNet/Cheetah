@@ -41,16 +41,13 @@ static var rage := 1.0                                   # the match's, one for 
 var _flash := 0.0                                        # this machine's
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _on_spawned)                   # once it, and what was made with it, is made
-	Simulated.on(tick, _move)                            # every tick, on every machine
-
-
+#@on(spawned)   # once it, and what was made with it, is made
 func _on_spawned() -> void:
 	if leader != null:
 		speed = leader.speed
 
 
+#@simulate   # every tick, on every machine
 func _move(delta: float) -> void:
 	position += -basis.z * speed * rage * delta
 
@@ -270,6 +267,17 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
 - **`UPROPERTY` is what makes a field the match's**, as it is what Unreal's own replication sees. Simulated code that reads
   a member without one is refused, with what to write. A `UPROPERTY` of a type the match can't hold (a mesh, a sound, a
   widget) is this machine's.
+- **An Actor set in Details** (`UPROPERTY(EditAnywhere) TObjectPtr<ATargetPoint> Muzzle`, a `TArray` of them, one in a
+  `USTRUCT`) is the match's too. It needs no class of yours: a Target Point, a mesh dragged in or a `BP_Lamp` comes into the
+  match because simulated code reads a `UPROPERTY` set to it, with its place, its tags and its collision. Simulated code
+  moves it, attaches it and destroys it as any other Actor (`Muzzle->GetActorLocation()`). What else its class has is this
+  machine's, and `Cast<ASimulatedActor>` of it is null.
+- **An Actor's own component** (`UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Muzzle`, an arrow, a camera, a mesh)
+  is in the match with its place where simulated code names it: `Muzzle->GetComponentLocation()`, or `Door->Muzzle` from
+  another Actor. Simulated code moves it too, and what collides on it moves along
+  ([A part that moves](physics.md#a-part-that-moves)). What it shows is this machine's.
+- **An Actor only `Tick` and other plain code name** stays this machine's, as does one spawned by plain code: a command
+  sent one is refused with an error in the Output Log.
 - **Simulated code has no static variables.** What belongs to the whole match goes on one Actor of the level.
 - `IsOwner()` is this machine's answer, read in `Tick`, an `ON(..., Local)` method and plain C++, and refused in the
   match's code: compare `OwnerId` with a player there (see [Spawning](spawning.md)).
@@ -288,7 +296,7 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
 - **One on a bone goes with the animation** where the match plays it, by a {{purr-animator}}
   ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
   build says so (PGD0106).
-- **Simulated functions** are the ones you connect with `Simulated.on` or `Simulated.command`, and the helpers they
+- **Simulated functions** are the ones with `#@simulate`, `#@on(...)` or `#@command` above them, and the helpers they
   call. A helper's name doesn't start with `_`.
 :::
 
@@ -337,7 +345,6 @@ second `alive`, say):
 | `alive` | For plain code and views. A destroyed node is hidden first because a correction can bring it back. In simulated code, `is_instance_valid(target)`, `target != null` and `if target:` say whether the node is still in the match |
 | `entity` | Which of the match's entities the node shows. Empty until the match makes it |
 | `give_ownership(player)`, `remove_ownership()` | Change the owner, in simulated code |
-| `tick` | The signal of every tick: `Simulated.on(tick, _move)` |
 | `early_spawned`, `spawned`, `destroyed` | Signals: the node is made (before its first tick), is in the match, is gone |
 | `shown`, `hidden` | Signals: this machine starts or stops showing it ([Hiding state from players](visibility.md)) |
 | `joint_broke` | A signal of `SimulatedRigidBody3D`, `SimulatedAnimatableBody3D` and `SimulatedVehicleBody3D`: a joint on it broke ([Physics](physics.md#joints)) |
@@ -405,40 +412,37 @@ extends SimulatedIdentity
 var hunger := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-	Simulated.on(tick, _bite).after(_move)               # after another function of this script
-	Simulated.on(tick, _chase).after(Enemy)              # after Enemy's
-	Simulated.on(tick, _prep).before(Stages.TICK)        # before every other tick function
-	Simulated.on(tick, _clamp).after(Stages.TICK)        # after every other tick function
-	Simulated.on(tick, _land).after(Stages.PHYSICS)      # after the physics step
-	Simulated.on(tick, _aim).after(Stages.ANIMATION)     # after the animator step, before the physics
-
-
+#@simulate
 func _move(delta: float) -> void:
 	hunger += delta
 
 
+#@simulate @after(_move)   # after another function of this script
 func _bite(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Enemy)   # after Enemy's
 func _chase(_delta: float) -> void:
 	pass
 
 
+#@simulate @before(Stages.TICK)   # before every other tick function
 func _prep(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Stages.TICK)   # after every other tick function
 func _clamp(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Stages.PHYSICS)   # after the physics step
 func _land(_delta: float) -> void:
 	pass
 
 
+#@simulate @after(Stages.ANIMATION)   # after the animator step, before the physics
 func _aim(_delta: float) -> void:
 	pass
 ```
@@ -557,8 +561,34 @@ The match's clock (its tick, the tick's length, pausing) is on `Match`: see
 [The match clock, pausing and slow motion](time-scale.md).
 
 :::godot
-Connect what a script runs at the very top of `_ready()`, one line after another, before anything else. A tick
-function takes the tick's length, `delta`.
+### Attributes
+
+`#@simulate` is one of Cheetah's **attributes**: comments that start with `#@`, on the lines right above what they are for.
+Several go on one line, with an `@` before each, or on lines of their own, and a comment of yours can follow them. The
+script editor offers them as you type `#@`, and a misspelled one is an error as you save. A tick function takes the
+tick's length, `delta`.
+
+| Above a function | It runs |
+|---|---|
+| `#@simulate` | Every tick |
+| `#@on(damaged)` | In the match, as a signal is emitted ([Events](events.md)) |
+| `#@on(damaged) @local` | On this machine, as the signal is emitted. With `@verified` too, once the server confirmed it |
+| `#@on_changed(hp)` | As a field changes, with `@local` and `@verified` as above ([Views](views.md#reacting-when-a-field-changes)) |
+| `#@command @with_ownership`, `#@command @sender` | As a player's machine sends it: the owner's alone, or anyone's ([Commands](commands.md)) |
+| `#@view_call` | On this machine, where simulated code calls it ([Views](views.md)) |
+
+`@after(...)` and `@before(...)` order what the match runs. Above a field go `#@position` and `#@rotation`
+([Smoothing](views.md)), `#@match_result` ([The result](match-result.md)) and those of an [input](input.md).
+
+Write every simulated script with attributes. They replace the calls that scripts made in `_ready`, like
+`Simulated.on(tick, _move)`. Those calls are obsolete: they still work, and each is a warning with the attribute to write
+instead. **Project > Tools > Cheetah: Update Scripts** changes them all ([From 0.56 and older](upgrade.md#from-056-and-older)).
+
+Two things are still calls in `_ready`:
+
+- **What a plain script hears**, as a HUD or a camera has no attributes: `Simulated.local(target.hit, _flash)`
+  ([Events](events.md#on-this-machine)). So is its console command ([Run a command on this machine](dev.md#run-a-command-on-this-machine)).
+- **A function of the script it extends**, run for this class alone: `Simulated.on(damaged, _flinch)`.
 :::
 
 ## When it is made, and destroyed
@@ -576,11 +606,11 @@ destroyed.
 :::
 
 :::godot
-| Moment | Connect |
+| Moment | Mark |
 |---|---|
-| As it is made | `Simulated.on(early_spawned, fn)` |
-| Everything made with it is ready | `Simulated.on(spawned, fn)` |
-| Destroyed | `Simulated.on(destroyed, fn)` |
+| As it is made | `#@on(early_spawned)` |
+| Everything made with it is ready | `#@on(spawned)` |
+| Destroyed | `#@on(destroyed)` |
 
 Use `early_spawned` to initialize the node's own fields. Read exported links to other scene nodes
 in `spawned`, after the scene has wired them. For example, a puzzle can compute its grid position in
@@ -628,8 +658,9 @@ nothing of it. Marking one of them `[Simulate]` or `[On<T>]` is refused (PGC0001
 :::
 
 :::godot
-`_ready()` connects; `_process` is this machine's code. Simulated functions run only once connected: an unconnected
-`_tick` or `_on_<signal>` is refused (PGD0097).
+Godot's `_ready`, `_process` and `_physics_process` stay Godot's: this machine's code, which reads the match and changes
+nothing of it. A function runs in the match only with a mark above it: a `_tick` or `_on_<signal>` with none is refused
+(PGD0097).
 :::
 
 :::web
@@ -680,7 +711,8 @@ func refill() -> void:
 func flash() -> void:
 	_label.show()           # uses what only this machine has
 
-func _step(_delta: float) -> void:   # connected with Simulated.on
+#@simulate
+func _step(_delta: float) -> void:
 	refill()
 	flash()                 # PGD0021: write Simulated.view(func(): flash())
 
@@ -808,9 +840,9 @@ public partial class Purse : SimulatedIdentity
 :::
 
 :::godot
-`Simulated.on(tick, _move)` registers a callback, so `_move` can run in the match. Inside it, call
-`advance(direction, delta)` as in [Your first game](getting-started.md). An unregistered
-`_advance` is local: a leading `_` marks a function as this machine's, whatever it does. For PGD0021, rename both the
+With `#@simulate` above it, `_move` runs in the match. Inside it, call
+`advance(direction, delta)` as in [Your first game](getting-started.md). An `_advance` with no mark
+is local: a leading `_` marks a function as this machine's, whatever it does. For PGD0021, rename both the
 helper and its calls if it does simulation work. For display work, call it in a view: `Simulated.view(func(): _flash())`.
 
 ### Constants and grid cells
@@ -828,9 +860,7 @@ extends SimulatedIdentity2D
 const CELL_SIZE := 32
 var cells: Array[Vector2i] = []
 
-func _ready() -> void:
-	Simulated.on(spawned, _fill)
-
+#@on(spawned)
 func _fill() -> void:
 	cells.append(Vector2i(0, 0))
 	cells.append(Vector2i(1, 0))
@@ -854,6 +884,8 @@ The field is mutable match state.
   [Collections](collections.md)), and LINQ over them ([LINQ](linq.md)).
 - Your own structs and plain classes, kept as values, with their methods (see
   [Logic that several scripts share](modules.md)).
+  A struct's operators such as `+`, `*`, `<` and `==` work. A conversion, an indexer, `++` and `operator true` of your
+  own are refused (PCS0154): write a method for each, `Fixed.FromInt(3)`.
 - `Action` and `Func` (see [Events](events.md)).
 
 These are types the simulation can use. Plain C# sees only an array field's starting value.
@@ -872,6 +904,21 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
   (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
   [Collections](collections.md)). An untyped `Array` or `Dictionary` is refused (PGD0005, PGD0008).
+- A player's number. A variable that holds a player has one number for nobody: 0, or a number below it that your scripts
+  give it, as in `var seeker := -1`. Your scripts read that number in the match and in a view. A script that uses
+  another one for the same variable, such as `seeker == 0`, is refused with what to write (PGD0135). `owner_id` is 0 for
+  nobody.
+
+An `int` and a `float` of the match have 32 bits, where Godot's have 64:
+
+| You write | Godot | The match |
+|---|---|---|
+| `big * big` of 100000, `t += t` of 2000000000 | `10000000000`, `4000000000` | goes round to the other end past 2147483647: `1410065408`, `-294967296` |
+| `3000000000`, `0xFFFFFFFF`, `1 << 40` | the number | refused (PGD0103): keep a big count in a `float`, or in smaller units |
+| `9999999.0 + 0.6`, `float(16777217)` | exact | `10000000`, `16777216`: a `float` keeps about 7 digits |
+| `a / b` and `a % b` of `int`s where `b` is 0 as it runs | an error, and the function stops | `0` |
+
+A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
 :::
 
 :::godot-csharp
@@ -885,6 +932,8 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
 - Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).
+  A struct's operators such as `+`, `*`, `<` and `==` work. A conversion, an indexer, `++` and `operator true` of your
+  own are refused (PCS0154): write a method for each, `Fixed.FromInt(3)`.
 - `Action` and `Func`, which hold a method or a lambda of a simulated script (see
   [Generic ones, and callbacks](modules.md#generic-ones-and-callbacks)).
 :::
@@ -901,6 +950,18 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
 through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. For a remainder, give the local an
 integer type. For example, `const gate: i32 = Math.floor(this.age / 120)` lets you use `gate % 2`.
+
+Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
+
+| You write | JavaScript | The match |
+|---|---|---|
+| `i32`s past 2147483647: `big + big` of 2000000000 | `4000000000` | goes round to the other end: `-294967296` |
+| `a % b` and `Math.trunc(a / b)` of `i32`s where `b` is 0 | `NaN`, `Infinity` | `0` |
+| `x + y` of `f32`s 0.1 and 0.2 | `0.30000000000000004` | `0.3`: a 32-bit float keeps about 7 digits |
+| `Math.max(x, y)`, `Math.min(x, y)` where one is `NaN` | `NaN` | the other one |
+
+`this.target?.hp` is `undefined` where there is no target, which the match can't keep or show. Compare it where you
+read it (`if (this.target?.hp === 0)` is false where there is none), or say what it is then: `this.target?.hp ?? 0`.
 :::
 
 :::unreal
@@ -908,11 +969,37 @@ integer type. For example, `const gate: i32 = Math.floor(this.age / 120)` lets y
 - `FVector`, `FVector2D`, `FRotator`, `FQuat`, `FIntVector`, `FLinearColor` and `FColor`, with their usual methods, and
   `FMath`'s functions. A `FVector` is rounded to 32-bit floats as it's kept in the match.
 - `FPlayerID`, a player of the match (see [Spawning](spawning.md)).
-- Another simulated Actor or component by a pointer (`ASimulatedActor` for an Actor of any class), a class to spawn by
-  `TSubclassOf`, and a data asset (see [Read-only data assets](scriptable-objects.md)).
+- An Actor by a pointer: a simulated class, or `AActor`, `ATargetPoint` and any other for its place, tags and collision
+  ([The match's and this machine's](#the-matchs-and-this-machines)). A simulated component by a pointer, a class to spawn by `TSubclassOf`, and a data asset (see [Read-only data assets](scriptable-objects.md)).
 - `TArray`, `TMap` and `TSet` of those (see [Collections](collections.md)).
 - Your own `USTRUCT()`s, kept as values, with their functions (see [Logic that several scripts share](modules.md)).
 - `FMatchTask`, a method that waits, to stop it or wait for it (see [Coroutines](coroutines.md)).
+
+Numbers are C++'s: `0.1` is a `double` and `0.1f` a `float`, and an `int32` goes round to the other end past 2147483647.
+These differ:
+
+| You write | C++ | The match |
+|---|---|---|
+| `V.X`, `V.Size()` and a sum of an `FVector`'s | a `double` | a `float`: about 7 digits. For more, keep the parts in `double` fields |
+| `FMath::FInterpTo`, `SmoothStep`, `GridSnap`, `Wrap` and the `Interp` functions of a `double` | work in 64 bits | work in 32 bits. `Max`, `Min`, `Clamp`, `Lerp`, `Abs`, `Sqrt`, `Pow`, `Fmod`, the rounding and the angle functions keep a `double` |
+| `5u`, `0xFF000000` | a `uint32`, with no sign | a mask, or a number to store: `Color & 0xFF000000`. Other sums of one are refused (`PUE0004`): write an `int64`, as `5LL` |
+
+**A `const T&`** is another name of what it's made of, as in C++. Where the match would have to copy it (an argument, an item
+of an array handed to a `T&`) and your code could tell, it is refused (`PUE0005`):
+
+```cpp unreal fragment
+void AHero::Heal(const int32& Amount) { Hp += Amount; Shield += Amount; }
+Heal(Hp);                                     // PUE0005: Hp changes while Heal reads it as Amount
+void AHero::Heal(int32 Amount) { ... }        // Take it by value
+```
+
+Two items of one array are taken for two: `Trade(Slots[A], Slots[B])` with `A` and `B` the same hands the method two copies of
+that item, and the last one is kept.
+
+**An `#if`** in simulated code takes one side on every machine, so it can ask only what all of them agree on: numbers, your
+file's own `#define`s, `WITH_EDITOR` (0: the match has no editor) and `ENGINE_MAJOR_VERSION`. `PLATFORM_WINDOWS`,
+`UE_BUILD_SHIPPING`, `DO_CHECK` and a macro of a header are refused (`PUE0002`): players' machines would play two matches. Use a
+`UPROPERTY`, or write it in `Tick`.
 :::
 
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
@@ -970,10 +1057,7 @@ class_name StunSystem
 extends SimulatedSystem
 
 
-static func _ready() -> void:
-	Simulated.on(Simulated.tick, recover).before(Stages.PHYSICS)
-
-
+#@simulate @before(Stages.PHYSICS)
 static func recover(guard: Guard, stunnable: Stunnable, delta: float) -> void:   # each node with both
 	stunnable.seconds_left = maxf(0.0, stunnable.seconds_left - delta)
 ```

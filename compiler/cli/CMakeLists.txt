@@ -58,7 +58,7 @@ add_executable(purr_cli_tests tests/libraries_test.c tests/packages_test.c
     tests/unzip_test.c tests/sys_test.c tests/unity_assets_test.c tests/unity_code_test.c tests/unity_own_physics_test.c
     tests/unity_own_physics2d_test.c tests/unity_hints_test.c tests/unity_meshes_test.c tests/unity_part_hears_test.c tests/unity_hides_test.c
     tests/unity_animators_test.c tests/unity_models_test.c tests/unity_scene_scale_test.c tests/unity_kept_test.c tests/folder_look_test.c
-    tests/baked_shapes_test.c tests/unity_moved_test.c
+    tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c
     libraries.c fetch.c hulls.c line.c sys.c unity_assets.c unity_code.c unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c" "${PROJECT_SOURCE_DIR}/tests/test_main.c"
     "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c") # A zip's CRC (unzip.c)
@@ -154,7 +154,7 @@ add_test(NAME purr_cli_help
 # Content an engine's editor authored, as the Purr it stands for
 add_test(NAME purr_cli_bake
     COMMAND "${CMAKE_COMMAND}" "-DPURR=$<TARGET_FILE:purr_cli>" "-DPURRC=$<TARGET_FILE:purrc>"
-            "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/bake" "-DPACKAGE=${PROJECT_SOURCE_DIR}/packages/animator"
+            "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/bake" "-DPACKAGES=${PROJECT_SOURCE_DIR}/packages"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/bake_test.cmake")
 
 # Games with packages: in folders, and from git through a folder that stands
@@ -438,13 +438,19 @@ if(PURR_TEST_INSTALLATION AND PURR_NODE)
         COMMAND "${CMAKE_COMMAND}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_fresh_animators_test"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_fresh_animators_test.cmake")
+    # The .purr components prefabs and scenes hold are in the first build of a project whose generated package is gone or
+    # another game's (tests/unity_components_test.cmake)
+    add_test(NAME purr_cli_unity_components
+        COMMAND "${CMAKE_COMMAND}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
+                "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_components_test"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_components_test.cmake")
     # A prefab's body spawned at another scale than its prefab's has its shapes sized by it, where the game's code
     # sets a scale, played (tests/unity_spawn_scale_test.cmake)
     add_test(NAME purr_cli_unity_spawn_scale
         COMMAND "${CMAKE_COMMAND}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_spawn_scale_test"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_spawn_scale_test.cmake")
-    set_tests_properties(purr_cli_cpp purr_cli_unity_ios purr_cli_unity_fresh_animators purr_cli_unity_spawn_scale
+    set_tests_properties(purr_cli_cpp purr_cli_unity_ios purr_cli_unity_fresh_animators purr_cli_unity_components purr_cli_unity_spawn_scale
         PROPERTIES TIMEOUT 1800 LABELS installation)
     # Colliders whose objects a Unity project's C# moves and sizes, under a body and beside one, lowered and played
     # (tests/unity_follows_test.cmake)

@@ -26,9 +26,9 @@ system Gatherer_Tick(mut Gatherer gatherer, mut Worker worker, mut World world)
 {
     Worker_Tick_base();
     Gatherer_FindWork();
-    if (worker.ticks % 3 == 0)
+    if (worker.ticks % 3 == 0 && world.Has<Node>(gatherer.node))
     {
-        Node_Release() at Maybe(gatherer.node);
+        Node_Release() at gatherer.node;
     }
 }
 
@@ -169,11 +169,10 @@ Entity<Node> Node_FindBest() given (World world, NodeStatics nodeStatics)
     for (int i = 0; i < nodeStatics.Nodes.count; i++)
     {
         Entity<Node> node = nodeStatics.Nodes[i];
-        var node2 = world.Get<Node>(node);
-        if (node2.IsDepleted || !node2.HasRoom) continue;
-        if (node2.amount > most)
+        if (world.Get<Node>(node).IsDepleted || !world.Get<Node>(node).HasRoom) continue;
+        if (world.Get<Node>(node).amount > most)
         {
-            most = node2.amount;
+            most = world.Get<Node>(node).amount;
             best = node;
         }
     }

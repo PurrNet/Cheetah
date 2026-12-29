@@ -137,7 +137,13 @@ event(Spawned) Watcher_OnSpawned(Watcher watcher, mut World world)
     world.Edit<Siren>(watcher.siren, siren)
     {
         Siren_Rang_subscribe(siren.Rang, world, this, 1);
+    }
+    world.Edit<Siren>(watcher.siren, siren)
+    {
         Siren_Rang_subscribe(siren.Rang, world, this, 2);
+    }
+    world.Edit<Siren>(watcher.siren, siren)
+    {
         siren.then = PurrHeard { who = this, which = 1 };
     }
 }

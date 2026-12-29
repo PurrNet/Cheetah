@@ -24,9 +24,12 @@ system Picker_Pick(mut Picker picker, Box3D.Physics physics, UnityInput playerIn
     if (UnityRaycast(physics, UnityRay { origin = playerInput.screen0, direction = UnityAnglesForward(playerInput.screen1) }, 100.0, -5, true, out UnityRaycastHit again))
     {
         var target = Entity<Target>(again.part);
-        world.Edit<Target>(Maybe(target), otherTarget)
+        if (world.Has<Target>(target))
         {
-            otherTarget.picked++;
+            world.Edit<Target>(target, otherTarget)
+            {
+                otherTarget.picked++;
+            }
         }
     }
 }

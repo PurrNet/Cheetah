@@ -9,11 +9,7 @@ var home := Vector3.ZERO
 var other: Tug
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(body_entered, _entered)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	apply_central_impulse(Vector3.UP * mass)
 	apply_impulse(Vector3(10.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0))
@@ -32,6 +28,7 @@ func _step(_delta: float) -> void:
 			other.angular_velocity.y = 0.0
 
 
+#@on(body_entered)
 func _entered(body: Node3D) -> void:
 	if body is Tug:
 		(body as Tug).pulls += 1

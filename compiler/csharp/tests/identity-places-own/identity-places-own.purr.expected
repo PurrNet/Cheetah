@@ -16,12 +16,10 @@ component Facing
 [Tick]
 system Facing_Look(Transform transform, mut Facing facing, World world)
 {
-    var ownParents = world.ParentToWorld(this);
-    var ownRotation = Math.Mul(UnityRotationOf(ownParents), transform.localRotation);
-    facing.ahead = transform.position + Math.Forward(ownRotation);
-    facing.facing = ownRotation;
-    facing.point = Math.Transform(Math.Mul(ownParents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), float3(0, 1, 0));
-    facing.size = UnityLossyScale(ownParents, transform.localRotation, transform.localScale);
+    facing.ahead = transform.position + Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    facing.facing = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation);
+    facing.point = Math.Transform(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), float3(0, 1, 0));
+    facing.size = UnityLossyScale(world.ParentToWorld(this), transform.localRotation, transform.localScale);
 }
 
 scene Main { }

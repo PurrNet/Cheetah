@@ -77,7 +77,8 @@ component Turret
 [Tick]
 system Turret_Shoot(Turret turret, mut World world)
 {
-    world.Edit<Health>(Maybe(turret.target), target)
+    if (!world.Has<Health>(turret.target)) return;
+    world.Edit<Health>(turret.target, target)
     {
         target.value -= turret.power * 2;
     }

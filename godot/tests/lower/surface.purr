@@ -30,6 +30,28 @@ singleton HeroStatics
     List<float> samples;
 }
 
+event(EarlySpawned) Hero__setup(mut Hero hero)
+{
+    hero.score[1] = 10;
+    hero.opened[1] = true;
+}
+
+event(Spawned) Hero__begin(with Hero, mut HeroStatics heroStatics)
+{
+    heroStatics.collected += 1;
+}
+
+event(Destroyed) Hero__gone(with Hero, mut HeroStatics heroStatics)
+{
+    heroStatics.collected -= 1;
+}
+
+[Each]
+event(PlayerJoined e) Hero__joined(with Hero)
+{
+    this.Add(Owner { player = e.player });
+}
+
 [Tick(First)]
 system Hero__prep(with Hero, Time time, mut Time.Scale timeScale)
 {
@@ -96,28 +118,6 @@ system Hero__after_move(Hero hero)
     }
 }
 
-event(EarlySpawned) Hero__setup(mut Hero hero)
-{
-    hero.score[1] = 10;
-    hero.opened[1] = true;
-}
-
-event(Spawned) Hero__begin(with Hero, mut HeroStatics heroStatics)
-{
-    heroStatics.collected += 1;
-}
-
-event(Destroyed) Hero__gone(with Hero, mut HeroStatics heroStatics)
-{
-    heroStatics.collected -= 1;
-}
-
-[Each]
-event(PlayerJoined e) Hero__joined(with Hero)
-{
-    this.Add(Owner { player = e.player });
-}
-
 event(Godot.Signals.damaged e) Hero__hurt(mut Hero hero)
 {
     hero.hp -= e.amount;
@@ -125,10 +125,10 @@ event(Godot.Signals.damaged e) Hero__hurt(mut Hero hero)
     {
         hero.hp -= e.tags[0];
     }
-    Send(Godot.Views.V0 { self = this, line = 99, a0 = hero.hp, a1 = e.note });
+    Send(Godot.Views.V0 { self = this, line = 91, a0 = hero.hp, a1 = e.note });
     if (hero.hp <= 0)
     {
-        Send(Godot.Views.V1 { self = this, line = 105 });
+        Send(Godot.Views.V1 { self = this, line = 97 });
     }
 }
 
@@ -198,8 +198,17 @@ namespace Godot
     }
     int ToInt(string s)
     {
-        if (int.TryParse(s.Trim(), out var n)) return n;
-        return 0;
+        mut int whole = 0;
+        mut int sign = 1;
+        for (mut int i = 0; i < s.length; i++)
+        {
+            string one = s.Substring(i, 1);
+            int digit = "0123456789".IndexOf(one);
+            if (one == ".") break;
+            if (digit >= 0) whole = whole * 10 + digit;
+            else if (whole == 0 && one == "-") sign = -sign;
+        }
+        return whole * sign;
     }
     int PopBack_int(mut List<int> list)
     {

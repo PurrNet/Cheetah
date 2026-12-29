@@ -642,13 +642,114 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 		else:
 			_system_views.append(plan)
 	_load_views(data.get("views", {}))
+	_here = data.get("here", {})
+	_here_of.clear()
+	for s in _slot_node.size():   # (those a newer build finds shown)
+		if _slot_node[s] != null and is_instance_valid(_slot_node[s]):
+			_hear_here(s)
 	_data.write = _write_field
 	_data.key = _convert_val
 	_data.read(data.get("data", {}))
+	for sig: String in _data.signals():   # the extension emits every signal but those named here itself, and its values are the match's
+		if not _system_signals.has(sig):
+			_system_signals[sig] = {}
 	_of_csharp = data.get("host", "") == "godot-csharp"
 	_turns = data.get("turns", false)
 	_load_screen(data.get("screen", {}))
 	_collect_watched_classes()
+
+
+## What `#@... @local` has this machine run, by a script's path (godot.json's `here`): {fn, on, of, verified} for a signal,
+## {fn, field, verified} for a field's change and {fn, command} for this machine's console
+var _here := {}
+var _here_of := {}       # a script: those of it and of the scripts it extends
+var _heard_here := false # whether any node had some, which a build that takes them out takes from it
+
+
+func _here_in(script: Script) -> Array:
+	if not _here_of.has(script):
+		var its := []
+		var at := script
+		while at != null:
+			for one: Dictionary in _here.get(at.resource_path, []):
+				if not one in its:   # (above a function of its parent's and above its own of that name)
+					its.append(one)
+			at = at.get_base_script()
+		_here_of[script] = its
+	return _here_of[script]
+
+
+# Has the functions of a slot's node and its components heard here, as `Simulated.local` and `verified` in `_ready` would
+func _hear_here(s: int) -> void:
+	if _here.is_empty() and not _heard_here:
+		return
+	for node in [_slot_node[s]] + (_slot_comp_nodes[s] if _slot_comp_nodes[s] != null else []):
+		if not is_instance_valid(node) or not node.get_script() is GDScript:
+			continue
+		for one: Array in node.get_meta(&"_purr_here", []):   # what it had before, or in an older build
+			_stop_here(one)
+		var made := []   # [a signal, what is connected to it, whether it's the whole match's], [a field, the function, whether
+		# the server confirms it first] or [null, a command]
+		for one: Dictionary in _here_in(node.get_script()):
+			var fn := Callable(node, one.fn)
+			if one.has("command"):
+				Simulated.command(fn).dev().local()
+				made.append([null, fn])
+			elif one.has("field"):
+				Simulated._register_changed(one.field, fn, one.verified)
+				made.append([one.field, fn, one.verified])
+			else:
+				var sig := _signal_here(_slot_node[s], node, one)
+				if sig.is_null():
+					push_error("Purr: %s has no signal `%s`, which runs `%s`. Build the game again." % [node.name, one.on, one.fn])
+				else:
+					made.append(Simulated._hear(sig, fn, one.verified) + [one.of != ""])
+		if not made.is_empty():
+			_heard_here = true
+			node.set_meta(&"_purr_here", made)
+		elif node.has_meta(&"_purr_here"):
+			node.remove_meta(&"_purr_here")
+
+
+# The signal an attribute names: the node's own (its body's, for a component without it), the whole match's or an events
+# autoload's
+func _signal_here(body: Node, node: Node, one: Dictionary) -> Signal:
+	match one.of:
+		"":
+			var on := node if node.has_signal(one.on) else body
+			return Signal(on, one.on) if on.has_signal(one.on) else Signal()
+		"Simulated":
+			return Simulated.player_joined if one.on == "player_joined" else Simulated.player_left
+		"Chunks":
+			return Chunks.loading if one.on == "loading" else Chunks.unloading
+	var events := get_node_or_null("/root/" + one.of)
+	return Signal(events, one.on) if events != null and events.has_signal(one.on) else Signal()
+
+
+func _stop_here(one: Array) -> void:
+	if one[0] is Signal:
+		if not one[0].is_null() and one[0].is_connected(one[1]):
+			one[0].disconnect(one[1])
+	elif one[0] is String:
+		var node: Object = one[1].get_object()
+		node.set_meta(&"_purr_changed", node.get_meta(&"_purr_changed", []).filter(func(h: Dictionary) -> bool:
+			return h.field != one[0] or h.fn != one[1] or h.verified != one[2]))
+	else:
+		Simulated._forget_command(one[1])
+
+
+# A node that left the match hears nothing more of the whole match, nor this machine's console. Its own signals it still
+# hears: `destroyed`, and what the server confirms of it later
+func _hush_here(node: Variant) -> void:
+	if not is_instance_valid(node) or not node.has_meta(&"_purr_here"):
+		return
+	var kept := []
+	for one: Array in node.get_meta(&"_purr_here"):
+		if one[0] == null or one[0] is Signal and one[2]:
+			_stop_here(one)
+		else:
+			kept.append(one)
+	node.set_meta(&"_purr_here", kept)
 
 
 # Surviving slots get no spawn row. Rebase their authored indices onto the new
@@ -1418,6 +1519,9 @@ func _unbind_slot(s: int) -> void:
 	_slot_node[s] = null
 	if was != null and is_instance_valid(was):
 		_slot_of.erase(was.get_instance_id())
+	if _heard_here:
+		for node in [was] + (_slot_comp_nodes[s] if _slot_comp_nodes[s] != null else []):
+			_hush_here(node)
 	_frame_views.erase(s)
 	_view_slots.erase(s)
 	_gd_view_slots.erase(s)
@@ -1845,6 +1949,7 @@ func _apply_step(step: Array) -> void:
 						if cnode != null:
 							comp_entries.append({"node": cnode, "class": str(comp_d.get("class", ""))})
 			var need_sync := _bind_slot_components(s, comp_entries, birth, lineage, owner_player, me)
+			_hear_here(s)
 			_bind_place(s)
 			_bind_script(s, node)
 			_register_views(s, node, birth, lineage)
@@ -2721,7 +2826,8 @@ func _raise_step(events: Array) -> void:
 			continue
 		if ename.begins_with("Changed<") and _system_signals.has(ename):
 			var target = _slot_node[target_slot] if target_slot >= 0 and target_slot < _slot_node.size() else null
-			_hear_systems(ename, target, [_convert_val(fields.get("old")), _convert_val(fields.get("value"))], predicted, verified)
+			var held := _data.signalled(ename)
+			_hear_systems(ename, target, [_heard_value(held, 0, fields.get("old")), _heard_value(held, 1, fields.get("value"))], predicted, verified)
 		if WORLD_SIGNALS.has(ename):
 			if birth == 0 and lineage == 0:
 				var who := [int(fields.get("player", 0))]
@@ -2821,9 +2927,14 @@ func _raise_step(events: Array) -> void:
 			continue
 		if node.has_signal(sig):
 			_emit_heard(node, sig, args, predicted, verified)
-		elif _system_signals.has(sig):
-			# A child component can declare the signal. The event targets its parent entity.
+			continue
+		# A component declares it, and the event is of the entity they're of
+		if _system_signals.has(sig):
 			_hear_systems(sig, node, args, predicted, verified)
+		if comps != null:
+			for comp in comps:
+				if comp != null and is_instance_valid(comp) and comp.has_signal(sig):
+					_emit_on(comp, sig, args, predicted, verified)
 
 
 func _dispatch_gd_changed(node: Node, field_name: String, fields: Dictionary, predicted: bool, verified: bool, owner_class: String = "") -> void:
@@ -2845,12 +2956,15 @@ func _dispatch_gd_changed(node: Node, field_name: String, fields: Dictionary, pr
 		if not fn.is_valid():
 			continue
 		var argc := fn.get_argument_count()
+		var script: Script = _class_scripts.get(owner_class, node.get_script())
+		var type: String = _data.held_by(script).get(field_name, "")   # a player's, with the script's own number for nobody
+		var given := func(v) -> Variant: return _data.made(type, v) if type != "" else _convert_val(v)
 		if argc == 0:
 			fn.call()
 		elif argc == 1:
-			fn.call(_convert_val(fields.get("value")))
+			fn.call(given.call(fields.get("value")))
 		else:
-			fn.call(_convert_val(fields.get("old")), _convert_val(fields.get("value")))
+			fn.call(given.call(fields.get("old")), given.call(fields.get("value")))
 
 
 ## The game's C# that is no node's: its handlers of events no entity is named in, its static [ViewCall]s and the
@@ -2930,13 +3044,20 @@ func _convert_val(v):
 	return v
 
 
+# A value of a signal's or a change's, `at` its place there, for this machine's code: `held` is what `_data` makes of them
+func _heard_value(held: Dictionary, at: int, v: Variant) -> Variant:
+	var type: String = held.get(str(at), "")
+	return _data.made(type, v) if type != "" else _convert_val(v)
+
+
 # An event's values as the parameters of `on`'s signal. A handler's `Array[int]` takes no plain Array, and an event's list
 # comes with no type, so it is given the one the signal declares.
 func _signal_args(on: Object, sig: String, fields: Dictionary) -> Array:
 	var args := []
 	var types = null
+	var held := _data.signalled(sig)
 	for v in fields.values():
-		var value = _convert_val(v)
+		var value = _heard_value(held, args.size(), v)
 		if value is Array or value is Dictionary:
 			if types == null:
 				types = _signal_types(on, sig)
@@ -3020,6 +3141,10 @@ func _call_systems(handlers: Array, args: Array, predicted: bool, verified: bool
 func _emit_heard(on: Object, sig: String, args: Array, predicted: bool, verified: bool) -> void:
 	if _system_signals.has(sig):
 		_hear_systems(sig, on if on is Node and not on is SimulatedEvents else null, args, predicted, verified)
+	_emit_on(on, sig, args, predicted, verified)
+
+
+func _emit_on(on: Object, sig: String, args: Array, predicted: bool, verified: bool) -> void:
 	if predicted:
 		on.callv("emit_signal", [sig] + args)
 	if verified:
@@ -3184,7 +3309,7 @@ var _input_said := {}    # What was refused, each said once a build
 ## Sets what this player's input is from now on: an object of the script that extends `SimulatedInput`. Call it in a
 ## plain script's `_process`, as often as it changes. The last one set is every tick's, and a bool that was true for one
 ## frame is in the next tick. Its fields are copied, so you can keep one object and set it again. A field with
-## `Simulated.accumulate` is added to what was set of it since the last tick, and is 0 (or false) in your object after
+## `#@accumulate` is added to what was set of it since the last tick, and is 0 (or false) in your object after
 ## this. A game with several sets each on its own, and the others stay as they are.
 ##   Purr.set_input(aim)
 ## False, said once, where it isn't an input of the game's.
@@ -3233,7 +3358,7 @@ const _STILL := {TYPE_BOOL: false, TYPE_INT: 0, TYPE_FLOAT: 0.0, TYPE_VECTOR2: V
 	TYPE_VECTOR3I: Vector3i.ZERO, TYPE_VECTOR4: Vector4.ZERO, TYPE_VECTOR4I: Vector4i.ZERO}
 
 
-# How far something moved (`Simulated.accumulate`) is in what was just set, so it's 0 in what's set or kept after it
+# How far something moved (`#@accumulate`) is in what was just set, so it's 0 in what's set or kept after it
 func _no_movement(input_name: String, of: Variant) -> void:
 	for name in schema.accumulates(input_name) if schema else PackedStringArray():
 		var type := typeof(of.get(name))
@@ -3295,7 +3420,7 @@ func command(node: Node, method: StringName, values: Array = []) -> bool:
 			cmd_name = candidate
 		script = script.get_base_script()
 	if cmd_name == "":
-		push_error("Purr: %s has no command `%s`. Declare it in `_ready` with `Simulated.command(%s).with_sender()` or `.with_ownership()`, then build again." % [cls, method, method])
+		push_error("Purr: %s has no command `%s`. Write `#@command @with_ownership` (its owner sends it) or `#@command @sender` (anyone does) on the line above it, then build again." % [cls, method])
 		return false
 	var encoded_values := []
 	encoded_values.resize(values.size())
@@ -3305,6 +3430,7 @@ func command(node: Node, method: StringName, values: Array = []) -> bool:
 		if enc is Dictionary and enc.has("_purr_err"):
 			return false
 		encoded_values[i] = enc
+	encoded_values = schema.with_nobody(schema.type_at(schema.type_named(cmd_name)), encoded_values)
 	if not simulation.send_command(cmd_name, node.entity.birth, node.entity.lineage, encoded_values):
 		push_error(simulation.last_error())
 		return false

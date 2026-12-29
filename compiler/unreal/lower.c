@@ -8,6 +8,7 @@
 #include "unreal.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,7 @@ typedef struct local {
     bool fresh; // Spawned in this method: in the match from the tick's end on
     bool chosen; // ...by a TSubclassOf, which may name none
     const struct value *is; // Another name of this, which is read and written where it is
+    const struct value *among; // ...and the list this is an item of, a loop's T&
     bool asked; // Made of a value.asked
     bool bare; // Declared with no value, or an FTimerHandle with its own entity's
     const expr *lambda; // What it keeps is a lambda, made when there were `there` locals (lambdas.inc)
@@ -57,7 +59,8 @@ typedef struct value {
     const decl *of;      // This entity's, or the other's: the class whose field it is; NULL for a local's
     const local *local;
     bool is_constant;
-    bool exact; // A number C++ has in 64 bits, as 0.1 and not 0.1f: written so where a double goes
+    bool exact; // A number written with no f, as 0.1, which C++ has in 64 bits: where a float goes it's the float nearest it (single)
+    bool no_sign; // ...with no sign in C++, as 0xFF000000, a uint32: a mask, and a number to store (signed_only)
     bool fresh; // An Actor the tick's end makes
     bool chosen; // ...of the class a TSubclassOf names, if it names one
     bool asked;  // What a Cast gives: none where it isn't there, so only that is to be asked of it
@@ -198,10 +201,15 @@ typedef struct lowering {
     decl *wheel;  // UPurrWheelComponent
     decl *constraint; // UPhysicsConstraintComponent
     decl *collider;   // UPrimitiveComponent
+    decl *scene;      // USceneComponent
+    bool places;      // The code asks where a component is (scenes.inc)
+    bool shifts;      // ...or says it
+    bool switches;    // ...and whether a collision component meets anything, or how big it is
     bool physics; // The match has bodies
     bool scales; // ...and a class is spawned at a scale code gives it (put_wheels_rescale)
     bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
-    bool sizes; // ...and one's collision components are given a size or a place (colliders.inc)
+    bool plains; // Its code reads a UPROPERTY that may hold an Actor of a class that isn't simulated (plain.inc)
+    bool sizes; // ...and one's collision components are asked for their size, or given one (colliders.inc)
     float gravity;
     level_names levels; // What OpenLevel names, the 1st level is 1: the level Play opened, `level`, is 0
     const char *level;
@@ -217,6 +225,7 @@ typedef struct lowering {
     unsigned touches, touched_at; // ...a bit each finger it asks for, and whose place
     unsigned long long own; // Which of geometry.inc's functions it calls
     bool animator; // It uses packages/animator
+    bool navigates; // It asks the NavMeshes baked in the editor (navigation.inc)
     unsigned chunks;  // What of chunks.inc it uses
     int timer_roots, timer_classes; // How many classes have a list of timers, and how many have methods timers call (timers.inc)
     bool any_timer; // A handle may name another Actor's timer, which the World is asked for
@@ -409,6 +418,16 @@ static bool derives(const program *prog, const decl *d, const char *root);
 static bool holds_collider(const type *t);
 static void use_colliders(lowering *l);
 static void asks_collider(lowering *l, const field *f);
+static bool is_scene(const type *t); // scenes.inc
+static bool holds_placed(const type *t);
+static void use_scenes(lowering *l);
+static bool only_shown(lowering *l, const expr *on, loc at, str n);
+static const char *placed_kind(const type *t);
+static decl *every_actor(const lowering *l); // finds.inc
+static bool holds_plain(const type *t); // plain.inc
+static void asks(lowering *l, const field *f);
+static bool unasked(const field *f);
+static void say_plain(lowering *l, loc at, const type *t, str n);
 
 static const field *field_of(const decl *const in, const str name, const decl **of)
 {
@@ -735,7 +754,7 @@ static char *exists(lowering *l, const value v)
     if (v.fresh || v.type->kind == K_CLASS || v.type->kind == K_ASSET) return text("%s != default", wrap(v));
     if (v.type->of) use(l, v.type->of);
     if (holds_constraint(v.type)) use_constraints(l);
-    if (is_collider(v.type)) use_colliders(l);
+    if (is_scene(v.type)) use_scenes(l);
     l->physics |= is_wheel(v.type);
     return v.type->of ? text("%s.Has<" STR_FMT ">(%s)", world(l, false), STR_ARG(v.type->of->name), v.s) : text("%s != default", wrap(v));
 }
@@ -791,6 +810,16 @@ static bool converted(lowering *l, value v, const type *to, loc at, char **s);
 static char *name_of(lowering *l, value v, const type *to);
 static value face_cast(lowering *l, loc at, value v, decl *to); // interfaces.inc
 
+static bool is_literal(value v); // texts.inc
+
+// 0.1d, or -0.1d, as the float it is
+static char *single(const char *s)
+{
+    char *const is = text("%s", s), *const letter = strrchr(is, 'd');
+    if (letter) memmove(letter, letter + 1, strlen(letter));
+    return is;
+}
+
 static char *as(lowering *l, const value v, const type *to, const loc at)
 {
     const type *from = v.type;
@@ -801,8 +830,9 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
             SAY(l, at, "PUE0005: a " STR_FMT "* isn't a " STR_FMT "*", STR_ARG(from->of->name), STR_ARG(to->of->name));
             if (from->of->wheel) NOTE(l, "a wheel is no Actor: Wheel->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (from->of->constraint) NOTE(l, "a constraint is no Actor: Hinge->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
-            else if (from->of->collider) NOTE(l, "a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
-            else if (to->of->collider) NOTE(l, "name the Actor's component, as Door->Shield");
+            else if (from->of->scene && to->of->collider) NOTE(l, "give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Shield;");
+            else if (from->of->collider || from->of->scene) NOTE(l, "a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
+            else if (to->of->collider || to->of->scene) NOTE(l, "name the Actor's component, as Door->Shield");
             else if (to->of->wheel) NOTE(l, "name the Actor's wheel, as Car->FrontLeft, or take its first: Car->FindComponentByClass<UPurrWheelComponent>()");
             else if (to->of->constraint) NOTE(l, "name the Actor's constraint, as Door->Hinge");
             else if (from->of->face && !to->of->component) NOTE(l, "write Cast<" STR_FMT ">(...), which is nullptr where it's another class", STR_ARG(to->of->name));
@@ -825,6 +855,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
     if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER)) return "default";
     if (to->kind == K_BOOL) {
         if (from->kind == K_FOUND) return v.s;
+        if (from->kind == K_STRING && is_literal(v)) return "true"; // TEXT("Red"), a pointer in C++
         if (number(from)) return text("%s != 0", wrap(v));
         if (from->kind == K_OBJECT || from->kind == K_CLASS || from->kind == K_ASSET || from->kind == K_BODY || from->kind == K_ANIMATOR) return exists(l, v);
     }
@@ -832,8 +863,8 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
     if (from->kind == K_BYTE && to->kind == K_CHAR) return text("char(%s)", v.s);
     if (from->kind == K_CHAR && to->kind == K_INT && !v.compound) return text("int(%s)", v.s); // Else what writes it writes the character
     if (number(from) && number(to)) {
-        if (to->kind == K_DOUBLE && v.exact) return text("%sd", v.s);
-        if (to->kind > from->kind || (to->kind == K_FLOAT && v.is_constant)) return v.s;
+        if (to->kind == K_FLOAT && v.exact) return single(v.s);
+        if (to->kind > from->kind && !(from->kind == K_LONG && to->kind == K_FLOAT)) return v.s;
         return text("%s(%s)", type_name(l, to, at), v.s);
     }
     if (from->kind == K_BOOL && number(to)) return text("(%s ? 1 : 0)", wrap(v));
@@ -857,7 +888,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
 static bool unheld(const type *t)
 {
     if (is_input(t)) return true; // This machine's, which fills and sends it
-    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider)) return !t->of->used; // Which a game whose code uses none has no need of
+    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene)) return !t->of->used; // Which a game whose code uses none has no need of
     if (t->kind == K_MAP) return !keys(t->key) || unheld(t->item);
     if (t->kind == K_SET) return !keys(t->item);
     return t->kind == K_LIST ? unheld(t->item) : t->kind == K_PAIR || t->kind == K_BAD || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS || t->kind == K_AUTO || t->kind == K_VOID;
@@ -1019,13 +1050,14 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
-// sizes one, `~` of one with animators
+// sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
+// and `#` of one with bodies
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
             case '|': has &= !l->attaches; break;
@@ -1033,6 +1065,9 @@ static void put_lines(lowering *l, const char *const *lines, const size_t count)
             case '-': has &= !l->uses_shoves; break;
             case '^': has &= l->collider->used; break;
             case '%': has &= l->sizes; break;
+            case '@': has &= l->resizes; break;
+            case '!': has &= !l->resizes; break;
+            case '#': has &= l->physics; break;
             default: has &= l->animator; break;
             }
         }
@@ -1184,7 +1219,8 @@ static char *safe(const str name)
 // ...and a local's, which stands beside what Purr has built in (a local 'float3' would hide it) and the Actor itself
 static char *safe_local(const str name)
 {
-    return str_eq_c(name, "self") || is_language_name(name) ? text(STR_FMT "_", STR_ARG(name)) : safe(name);
+    const bool ours = str_starts_with_c(name, "purr") && !str_starts_with_c(name, CPP_UNUSED) && !str_eq_c(name, "purrBase"); // purrMe, purrWorld: what the lowering names
+    return ours || str_eq_c(name, "self") || is_language_name(name) ? text(STR_FMT "_", STR_ARG(name)) : safe(name);
 }
 
 // A member's name there: a package's own (geometry.inc), or as the project has it
@@ -1222,6 +1258,7 @@ static const char *unreal_only(const str name)
         {"GetWorld", "spawn with Match::Spawn<AClass>(Location), and read time from Match::DeltaTime(), Match::Time() and Match::Tick()"},
         {"SpawnActor", "write Match::Spawn<AClass>(Location)"},
         {"GEngine", "UE_LOG(LogTemp, Log, TEXT(\"...\")) logs from the match. A message on this machine's screen is written from Tick, or from a VIEW_CALL the match calls"},
+        {"sizeof", "how many bytes something takes isn't the match's to ask: a TArray's Num() says how many it has"},
         {"GWorld", "spawn with Match::Spawn<AClass>(Location), and read time from Match::DeltaTime(), Match::Time() and Match::Tick()"},
         {"SetGlobalTimeDilation", "write Match::SetTimeScale(0.5f), the match's own scale, the same on every machine: 0 pauses it and 1 is its normal speed"},
         {"SetGamePaused", "write Match::SetTimeScale(0), which pauses the match on every machine, and Match::SetTimeScale(1) to go on"},
@@ -1382,7 +1419,7 @@ static value own_field(lowering *l, const decl *d, const expr *e)
     if (!f || f->constant) return (value){0};
     if (f->type->kind == K_BODY || f->type->kind == K_ANIMATOR) return (value){.s = "", .type = f->type->kind == K_BODY ? &t_body : &t_animator, .simple = true};
     if (holds_constraint(f->type)) use_constraints(l);
-    asks_collider(l, f);
+    asks(l, f);
     if (unheld(f->type)) {
         if (unreals(f->type) && shows(l, e->at, e->name, false)) return lost(l);
         type_name(l, f->type, e->at);
@@ -1397,6 +1434,9 @@ static value own_field(lowering *l, const decl *d, const expr *e)
     return (value){.s = text("%s." STR_FMT, self_of(l, of), STR_ARG(f->name)), .type = f->type, .simple = true, .place = true, .of = of,
         .fresh = mine && is_fresh(l, f->name), .chosen = mine && is_chosen(l, f->name), .handle = handle_in(l, f)};
 }
+
+static bool *hide(lowering *l, int there); // lambdas.inc
+static void unhide(lowering *l, int there, int had, const bool *was);
 
 static value lower_name(lowering *l, const expr *e)
 {
@@ -1483,39 +1523,72 @@ static value lower_name(lowering *l, const expr *e)
     return lost(l);
 }
 
-static value lower_number(const expr *e)
+// A number as C++ has it: 0.1 is a double and 0.1f a float, 1LL an int64, 017 is 15, and 5u has no sign
+static value lower_number(lowering *l, const expr *e)
 {
     const str s = e->name;
-    char *out = arena_alloc((size_t)s.len + 4);
+    char *out = arena_alloc((size_t)s.len + 8);
     int n = 0;
-    const bool hex = str_starts_with_c(s, "0x") || str_starts_with_c(s, "0X");
-    bool real = false, single = false, big = false;
-    for (int i = 0; i < s.len; i++) {
+    const char kind = s.len > 1 && s.ptr[0] == '0' ? (char)(s.ptr[1] | 32) : '\0';
+    const int base = kind == 'x' ? 16 : kind == 'b' ? 2 : 10;
+    bool f = false, no_sign = false, real = false;
+    int end = s.len;
+    for (; end > 1 && strchr(base == 10 ? "uUlLfF" : "uUlL", s.ptr[end - 1]); end--) {
+        f |= (s.ptr[end - 1] | 32) == 'f';
+        no_sign |= (s.ptr[end - 1] | 32) == 'u';
+    }
+    const bool big = end < s.len && !f && memchr(s.ptr + end, 'l', (size_t)(s.len - end)) != NULL;
+    const bool bigger = end < s.len && !f && memchr(s.ptr + end, 'L', (size_t)(s.len - end)) != NULL;
+    bool right = true;
+    for (int i = 0; i < end; i++) {
         const char c = s.ptr[i];
         if (c == '\'') continue;
-        if (!hex && (c == 'f' || c == 'F')) {
-            real = single = true;
-            continue;
-        }
-        if (c == 'u' || c == 'U') continue;
-        if (c == 'l' || c == 'L') {
-            big = !real;
-            continue;
-        }
-        if (!hex && (c == '.' || c == 'e' || c == 'E')) real = true;
+        const bool part = base == 10 && (c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-');
+        real |= part;
+        if (i > 1 || base == 10) right &= part || (base == 16 ? isxdigit((unsigned char)c) : base == 2 ? c == '0' || c == '1' : isdigit((unsigned char)c));
         if (c == '.' && n == 0) out[n++] = '0';
         out[n++] = c;
-        if (c == '.' && (i + 1 == s.len || !strchr("0123456789", s.ptr[i + 1]))) out[n++] = '0'; // 1.f, 1.e-4f
-    }
-    if (single && !strchr(out, '.') && !strchr(out, 'e')) {
-        out[n++] = '.';
-        out[n++] = '0';
+        if (c == '.' && (i + 1 == end || !isdigit((unsigned char)s.ptr[i + 1]))) out[n++] = '0'; // 1.f, 1.e-4f
     }
     out[n] = '\0';
-    value v = made(out, real ? &t_float : big ? &t_long : &t_int);
+    if (real || f) {
+        if (!strpbrk(out, ".eE")) strcpy(out + n, ".0");
+        if (!f) strcat(out, "d");
+        value v = made(out, f ? &t_float : &t_double);
+        v.simple = v.is_constant = true;
+        v.exact = !f;
+        if (right) return v;
+    }
+    const bool eights = base == 10 && n > 1 && out[0] == '0'; // 017
+    for (int i = 0; eights && i < n; i++) right &= out[i] < '8';
+    errno = 0;
+    const unsigned long long is = right && !real ? strtoull(base == 2 ? out + 2 : out, NULL, eights ? 8 : base) : 0;
+    if (!right || errno || is > INT64_MAX) {
+        SAY(l, e->at, right ? "PUE0004: " STR_FMT " is past what an int64 holds, and simulated code has no uint64" : "PUE0001: " STR_FMT " isn't a number of C++'s", STR_ARG(s));
+        if (right) NOTE(l, "write it as the int64 with the same bits, or keep it as two int32");
+        return lost(l);
+    }
+    if (no_sign && (big || bigger)) {
+        SAY(l, e->at, "PUE0004: " STR_FMT " is a uint64, and simulated code has none: in C++ what is worked out with one never goes below 0", STR_ARG(s));
+        NOTE(l, "write it as an int64: %lluLL", is);
+        return lost(l);
+    }
+    const bool wide = big || bigger || no_sign || is > INT32_MAX;
+    if (eights) out = text("%llu", is);
+    value v = made(wide ? text("%sL", out) : out, wide ? &t_long : &t_int);
     v.simple = v.is_constant = true;
-    v.exact = real && !single;
+    v.no_sign = no_sign || (wide && !big && !bigger && (base != 10 || eights) && is <= UINT32_MAX);
     return v;
+}
+
+// Whether `v` is a number of the match's. One that C++ has as a uint32, 5u and 0x80000000, is right where it's kept, and as
+// the mask of an &. What else is worked out with one wraps at 32 bits and never goes below 0, which nothing here does
+static bool signed_only(lowering *l, const value v, const loc at)
+{
+    if (!v.no_sign) return true;
+    SAY(l, at, "PUE0004: this is a uint32 in C++, as 5u and 0x80000000 are, and what is worked out with one never goes below 0: simulated code has no such type");
+    NOTE(l, "write a number with no u: 5. Past 0x7FFFFFFF, write (int32)0x80000000 for the int32 with those bits, and 0x80000000LL for the number itself, an int64");
+    return false;
 }
 
 static void names_any(lowering *l, value v);
@@ -1589,6 +1662,7 @@ static value entry_value(const lowering *l, const entry *of)
 static void say_wheel_member(lowering *l, loc at, str n);
 static void say_no_constraint(lowering *l, loc at, str n);
 static void say_no_collider(lowering *l, loc at, str n);
+static void say_no_scene(lowering *l, loc at, const type *t, str n);
 
 static bool too_early(lowering *l, const value v, const loc at)
 {
@@ -1691,10 +1765,14 @@ static value lower_member(lowering *l, const expr *e)
     if (t->kind == K_ASSET) return asset_member(l, a, e);
     if (same(t, &t_camera)) return camera_member(l, a, e->at, n);
     if (same(t, &t_box)) return box_member(l, a, e->at, n);
-    if (t->kind == K_OBJECT && e->a->kind == E_THIS) {
+    if (t->kind == K_OBJECT && e->a->kind == E_THIS) { // The field, whatever local has its name
         expr own = *e;
         own.kind = E_NAME;
-        return lower_name(l, &own);
+        const int had = l->locals.count;
+        const bool *was = hide(l, 0);
+        const value v = lower_name(l, &own);
+        unhide(l, 0, had, was);
+        return v;
     }
     if (t->kind == K_OBJECT && a.own) {
         use(l, t->of);
@@ -1707,6 +1785,7 @@ static value lower_member(lowering *l, const expr *e)
     }
     if (is_apart(t)) {
         if (is_collider(t)) say_no_collider(l, e->at, n);
+        else if (is_scene(t)) say_no_scene(l, e->at, t, n);
         else say_no_constraint(l, e->at, n);
         return lost(l);
     }
@@ -1722,7 +1801,7 @@ static value lower_member(lowering *l, const expr *e)
         }
         if (f && is_part(f)) return (value){.s = a.s, .type = f->type, .simple = a.simple};
         if (f && holds_constraint(f->type)) use_constraints(l);
-        if (f) asks_collider(l, f);
+        if (f) asks(l, f);
         if (f && !f->constant && unheld(f->type)) {
             if (unreals(f->type) && shows(l, e->at, n, false)) return lost(l);
             type_name(l, f->type, e->at);
@@ -1743,6 +1822,7 @@ static value lower_member(lowering *l, const expr *e)
     for (const decl *d = t->kind == K_OBJECT ? t->of : NULL; d; d = d->parent)
         for (int i = 0; d->simulated && i < d->plain.count; i++)
             if (str_eq(d->plain.items[i].name, n) && plain_of(d, n) && shows(l, e->at, n, true)) return lost(l);
+    if (t->plain) return say_plain(l, e->at, t, n), lost(l);
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
     if (matrix_in(t)) {
         matrix_note(l);
@@ -2011,6 +2091,11 @@ static bool apart_own(lowering *l, const loc at, const str name, const decl *d)
         NOTE(l, "%s", collider_named);
         return false;
     }
+    if (d->scene) {
+        SAY(l, at, "PUE0002: the match knows a component, a " STR_FMT ", by the UPROPERTY that names it, and can't look for one", STR_ARG(name));
+        NOTE(l, "name the component itself in a UPROPERTY of the class that has it, UPROPERTY() USceneComponent* Muzzle;, and write Muzzle->GetComponentLocation()");
+        return false;
+    }
     const char *const is = d->wheel ? "UPurrWheelComponent" : "UPhysicsConstraintComponent";
     if (str_eq_c(name, is)) return true;
     SAY(l, at, "PUE0002: a " STR_FMT " is a %s in the match, which can't tell it from the others", STR_ARG(name), is);
@@ -2123,7 +2208,9 @@ static value wheel_call(lowering *l, const expr *call, const str n, const value 
 }
 
 #include "constraints.inc"
+#include "scenes.inc"
 #include "colliders.inc"
+#include "plain.inc"
 
 // ---------------------------------------------------------------------------
 // Calls
@@ -2396,6 +2483,24 @@ static value input_call(lowering *l, const expr *call, const str n)
     return v;
 }
 
+// `form` for doubles: its own functions are others then, and the whole number it gives, where that's an int32 of a float
+static char *form_of_double(const unreal_sum *sum)
+{
+    sb out = {0};
+    const char *at = sum->form;
+    if (sum->gives == 'j') {
+        sb_put(&out, "long");
+        at += strlen("int");
+    }
+    while (*at) {
+        const size_t name = strncmp(at, "Unreal", 6) == 0 ? strcspn(at, "(") : 0;
+        if (!name) sb_putn(&out, at++, 1);
+        else sb_printf(&out, "%.*sOfDouble", (int)name, at);
+        at += name;
+    }
+    return out.data;
+}
+
 static const type *sum_type(const char letter)
 {
     return letter == 'v' ? &t_vec3 : letter == 'w' ? &t_vec2 : letter == 'q' ? &t_quat : letter == 'r' ? &t_turn : letter == 'b' ? &t_bool : letter == 'i' ? &t_int
@@ -2409,26 +2514,30 @@ static value sum_call(lowering *l, const expr *call, const unreal_sum *sum, cons
     if (!takes(l, call, (int)needed, (int)all)) return lost(l);
     value given[5];
     const type *widest = &t_int, *first = NULL;
+    bool wide = false; // FMath::RoundToInt(double), which isn't the float's
     for (int i = 0; i < call->args.count; i++) {
         given[i] = lower_expr(l, call->args.items[i]);
         const char letter = sum->takes[i + ((size_t)i >= needed)];
         if (letter == 'n' && number(given[i].type) && given[i].type->kind > widest->kind) widest = given[i].type;
+        wide |= letter == 'e' && given[i].type->kind == K_DOUBLE;
         if (letter == 't' && !first) first = given[i].type->kind == K_VEC3 ? &t_vec3 : given[i].type->kind == K_VEC2 ? &t_vec2 : &t_float;
     }
     const bool told = call->type && number(call->type); // FMath::Max3<float>(1, 2, 3)
     if (told) widest = call->type;
+    const char *const form = wide ? form_of_double(sum) : sum->form;
     sb out = {0};
-    for (const char *at = sum->form; *at; at++) {
+    for (const char *at = form; *at; at++) {
         if (*at != '$') sb_printf(&out, "%c", *at);
         else if (*++at == 's') sb_put(&out, on);
         else {
             const int i = *at - '0';
             const char letter = sum->takes[i + ((size_t)i >= needed)];
-            sb_put(&out, i >= call->args.count ? sum->unsaid : told && letter == 'n' ? widened(l, given[i], widest, call->args.items[i]->at).s : as(l, given[i], letter == 'n' ? widest : letter == 't' ? first : sum_type(letter), call->args.items[i]->at));
+            sb_put(&out, i >= call->args.count ? sum->unsaid : told && letter == 'n' ? widened(l, given[i], widest, call->args.items[i]->at).s : as(l, given[i], letter == 'n' ? widest : letter == 't' ? first : wide && letter == 'e' ? &t_double : sum_type(letter), call->args.items[i]->at));
         }
     }
-    unreal_sum_need(sum->form, &l->sums);
-    return made(out.data, sum->gives == 'n' ? widest : sum->gives == 't' ? first : sum_type(sum->gives));
+    unreal_sum_need(form, &l->sums);
+    const char gives = sum->gives == 'j' && !wide ? 'i' : sum->gives;
+    return made(out.data, gives == 'j' ? &t_long : wide && gives == 'e' ? &t_double : gives == 'n' ? widest : gives == 't' ? first : sum_type(gives));
 }
 
 static const type *color_type(lowering *l); // colors.inc
@@ -2466,16 +2575,16 @@ static value math_call(lowering *l, const expr *call, const str n)
     static const named floats[] = {{"Sin", "Sin"}, {"Cos", "Cos"}, {"Tan", "Tan"}, {"Atan", "Atan"},
         {"Atan2", "Atan2"}, {"Sqrt", "Sqrt"}, {"Pow", "Pow"}, {"Exp", "Exp"}, {"Loge", "Log"}, {"DegreesToRadians", "Radians"},
         {"RadiansToDegrees", "Degrees"}, {"FloorToFloat", "Floor"}, {"CeilToFloat", "Ceil"}};
-    static const named ints[] = {{"FloorToInt", "Floor"}, {"FloorToInt32", "Floor"}, {"CeilToInt", "Ceil"}, {"CeilToInt32", "Ceil"}};
+
     static const named any[] = {{"Max", "Max"}, {"Min", "Min"}, {"Clamp", "Clamp"}, {"Abs", "Abs"}};
     const int args = call->args.count;
     for (size_t i = 0; i < sizeof floats / sizeof *floats; i++)
         if (str_eq_c(n, floats[i].cpp) && takes(l, call, i == 4 || i == 6 ? 2 : 1, i == 4 || i == 6 ? 2 : 1)) {
-            return args == 2 ? made(text("Math.%s(%s, %s)", floats[i].purr, arg(l, call, 0, &t_float), arg(l, call, 1, &t_float)), &t_float)
-                : made(text("Math.%s(%s)", floats[i].purr, arg(l, call, 0, &t_float)), &t_float);
+            const value a = lower_expr(l, call->args.items[0]), b = args == 2 ? lower_expr(l, call->args.items[1]) : a;
+            const type *t = a.type->kind == K_DOUBLE || b.type->kind == K_DOUBLE ? &t_double : &t_float; // Unreal has both of each
+            const char *const x = as(l, a, t, call->args.items[0]->at);
+            return made(args == 2 ? text("Math.%s(%s, %s)", floats[i].purr, x, as(l, b, t, call->args.items[1]->at)) : text("Math.%s(%s)", floats[i].purr, x), t);
         }
-    for (size_t i = 0; i < sizeof ints / sizeof *ints; i++)
-        if (str_eq_c(n, ints[i].cpp) && takes(l, call, 1, 1)) return made(text("int(Math.%s(%s))", ints[i].purr, arg(l, call, 0, &t_float)), &t_int);
     for (size_t i = 0; i < sizeof any / sizeof *any; i++) {
         if (!str_eq_c(n, any[i].cpp) || !takes(l, call, i == 2 ? 3 : i == 3 ? 1 : 2, i == 2 ? 3 : i == 3 ? 1 : 2)) continue;
         const type *widest = &t_int;
@@ -2507,16 +2616,21 @@ static value math_call(lowering *l, const expr *call, const str n)
             unreal_sum_need("UnrealRLerp(", &l->sums);
             return made(text("UnrealRLerp(%s, %s, %s)", a.s, arg(l, call, 1, &t_turn), arg(l, call, 2, &t_float)), &t_turn);
         }
-        const value b = lower_expr(l, call->args.items[1]);
-        char *const between = text("Math.Lerp(%s, %s, %s)", as(l, a, t, call->at), as(l, b, t, call->args.items[1]->at), arg(l, call, 2, &t_float));
-        if (!whole(a.type) || !whole(b.type)) return made(between, t);
+        const value b = lower_expr(l, call->args.items[1]), by = lower_expr(l, call->args.items[2]);
+        const bool wide = t == &t_float && (a.type->kind == K_DOUBLE || b.type->kind == K_DOUBLE || by.type->kind == K_DOUBLE);
+        const type *in = wide ? &t_double : t;
+        char *const between = text("Math.Lerp(%s, %s, %s)", as(l, a, in, call->at), as(l, b, in, call->args.items[1]->at), as(l, by, wide ? &t_double : &t_float, call->args.items[2]->at));
+        if (wide && a.type->kind != K_DOUBLE && b.type->kind != K_DOUBLE && !(whole(a.type) && whole(b.type))) return made(text("float(%s)", between), t); // Of two floats it's one
+        if (!whole(a.type) || !whole(b.type)) return made(between, in);
         const type *one = a.type->kind == K_LONG || b.type->kind == K_LONG ? &t_long : &t_int; // Of two ints it's one, as Unreal's is
         return made(text("%s(%s)", one == &t_long ? "long" : "int", between), one);
     }
     value toward;
     if (str_eq_c(n, "CInterpTo") && takes(l, call, 4, 4) && color_sum(l, call, "PurrInterpTo", lower_for(l, call->args.items[0], color_type(l)), &toward)) return toward;
     if (str_eq_c(n, "IsNearlyZero") && takes(l, call, 1, 2)) {
-        return made(text("(Math.Abs(%s) <= %s)", arg(l, call, 0, &t_float), args == 2 ? arg(l, call, 1, &t_float) : "0.00000001"), &t_bool);
+        const value v = lower_expr(l, call->args.items[0]);
+        const type *t = v.type->kind == K_DOUBLE ? &t_double : &t_float;
+        return made(text("(Math.Abs(%s) <= %s)", as(l, v, t, call->args.items[0]->at), args == 2 ? arg(l, call, 1, t) : t == &t_double ? "0.00000001d" : "0.00000001"), &t_bool);
     }
     const char *instead = unreal_only(n);
     SAY(l, call->at, "PUE0002: simulated code can't call FMath::" STR_FMT, STR_ARG(n));
@@ -2906,6 +3020,9 @@ static bool may_refer(const lowering *l, str n);
 static bool ask_function(lowering *l, const expr *written, const value *items, int count, value *gives);
 static bool takes_all(lowering *l, const expr *call, const method *m, const char *name);
 static bool ends_in(str whole, str part);
+static bool may_alias(lowering *l, method *m, const value *on, const expr *on_from, const value *given, const expr *const *from, int count); // aliases.inc
+static bool may_bind(lowering *l, const method *code, const value *given, const expr *call);
+static bool told_apart(lowering *l, value v, const expr *from, const stmt *s, str name);
 static bool gives_itself(lowering *l, method *m);
 
 typedef VEC(lent) lents;
@@ -2946,7 +3063,7 @@ static method *view_call_of(method *m)
 
 static bool view_call_carries(const type *t)
 {
-    if (holds_constraint(t) || holds_collider(t)) return false; // Its Actor is, whose UPROPERTY it is
+    if (holds_constraint(t) || holds_placed(t)) return false; // Its Actor is, whose UPROPERTY it is
     return number(t) || t->kind == K_BOOL || t->kind == K_STRING || vector(t) || t->kind == K_QUAT || t->kind == K_TURN
         || t->kind == K_PLAYER || t->kind == K_ENUM || t->kind == K_OBJECT || t->kind == K_ASSET || (t->kind == K_STRUCT && !holds_more(t) && !is_input(t));
 }
@@ -3142,9 +3259,11 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
     }
     if (!takes_all(l, call, m, text(STR_FMT, STR_ARG(m->name)))) return lost(l);
     texts args = {0};
+    VEC(value) given = {0};
     for (int i = 0; i < call->args.count; i++) {
         const param *p = &m->params.items[i];
         const value v = p->changes ? lower_place(l, call->args.items[i], p->type) : lower_for(l, call->args.items[i], p->type);
+        vec_push(given, v);
         lent it = {.name = NULL};
         if (p->changes && v.type->kind != K_BAD) {
             if (!same(v.type, p->type)) {
@@ -3156,6 +3275,9 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
         }
         vec_push(args, it.name ? (char *)(uintptr_t)it.name : as(l, v, p->type, call->args.items[i]->at));
     }
+    const expr *const on_from = call->a->kind == E_MEMBER ? call->a->a : NULL;
+    for (int i = -1; i < over.count; i++)
+        if (!may_alias(l, i < 0 ? m : over.items[i], on, on_from, given.items, (const expr *const *)call->args.items, given.count)) return lost(l);
     for (int i = call->args.count; i < m->params.count; i++) // Its defaults
         vec_push(args, lower_as(l, cpp_parse_value(&l->prog, m->params.items[i].value), m->params.items[i].type).s);
     sb all_args = {0};
@@ -3175,6 +3297,8 @@ static value call_method(lowering *l, const expr *call, method *m, const value *
     return gives;
 }
 
+#define SHORTEST "0.00000001" // How long squared a vector has a way from: Unreal's UE_SMALL_NUMBER
+
 static value vector_call(lowering *l, const expr *call, const value v, const str n)
 {
     const unreal_sum *sum = unreal_sum_of(str_from(text(STR_FMT ".", STR_ARG(v.type->name))), n);
@@ -3189,8 +3313,13 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     const char *s = flat && v.type->kind == K_VEC3 ? text("%s.xy", wrap(v)) : v.s;
     if (str_eq_c(n, "Size") || str_eq_c(n, "Length") || str_eq_c(n, "Size2D")) return made(text("Math.Length(%s)", s), &t_float);
     if (str_eq_c(n, "SizeSquared") || str_eq_c(n, "SquaredLength") || str_eq_c(n, "SizeSquared2D")) return made(text("Math.LengthSq(%s)", s), &t_float);
-    if (str_eq_c(n, "GetSafeNormal")) return made(text("Math.Normalize(%s)", s), v.type);
-    if (str_eq_c(n, "GetSafeNormal2D")) return made(text("float3(Math.Normalize(%s), 0)", s), &t_vec3);
+    if (str_eq_c(n, "GetSafeNormal") || flat) {
+        if (!takes(l, call, 0, 1)) return lost(l);
+        const bool two = flat || v.type->kind == K_VEC2;
+        char *const its = text("UnrealSafeNormal%s(%s, %s)", two ? "2D" : "", s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
+        unreal_sum_need(its, &l->sums);
+        return flat ? made(text("float3(%s, 0)", its), &t_vec3) : made(its, v.type);
+    }
     if (str_eq_c(n, "IsZero")) return made(text("(%s == default)", wrap(v)), &t_bool);
     SAY(l, call->at, "PUE0002: simulated code can't call " STR_FMT "::" STR_FMT, STR_ARG(v.type->name), STR_ARG(n));
     NOTE(l, "it has Size, SizeSquared, Size2D, GetSafeNormal, GetSafeNormal2D, GetClampedToMaxSize, ProjectOnTo, RotateAngleAxis, Rotation, GetAbs, Equals, IsZero, IsNearlyZero and ToString, "
@@ -3198,16 +3327,22 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     return lost(l);
 }
 
-// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. A vector of no length stays so
+// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. A vector too short to have a way stays as it is
 static value normalize_call(lowering *l, const expr *call, const value on)
 {
-    const bool turn = on.type->kind == K_TURN;
+    const bool turn = on.type->kind == K_TURN, way = !turn && on.type->kind != K_QUAT;
     if (!takes(l, call, 0, turn ? 0 : 1) || !can_change(l, call->a->a, on)) return lost(l);
     char *const to = text(turn ? "UnrealNormalized(%s)" : "Math.Normalize(%s)", on.s);
     unreal_sum_need(to, &l->sums);
+    const char *does = way ? text("Math.LengthSq(%s) > %s", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST) : NULL;
+    if (way && l->line != call) {
+        const char *const name = text("purrLong%d", ++l->made);
+        put(l, call->at, "bool %s = %s;", name, does);
+        does = name;
+    }
     write_to(l, on);
-    put_change(l, call->at, on, "", text(" = %s", to));
-    return turn || on.type->kind == K_QUAT || l->line == call ? made("", &t_void) : made(text("(%s != default)", wrap(on)), &t_bool);
+    put_change(l, call->at, on, "", way ? text(" = %s ? %s : %s", does, to, on.s) : text(" = %s", to));
+    return !way || l->line == call ? made("", &t_void) : (value){.s = (char *)(uintptr_t)does, .type = &t_bool, .simple = true};
 }
 
 static void write_to(lowering *l, const value to)
@@ -3354,6 +3489,8 @@ static void lower_expr_stmt(lowering *l, const expr *e);
 #include "levels.inc"
 typedef VEC(str) names; // Those an Actor just spawned goes by (lower_list)
 static bool one_of(const names *all, str name);
+static int gives_at(const expr *call);
+#include "aliases.inc"
 static bool names_one(const expr *e, const names *all);
 #include "finds.inc"
 #include "interfaces.inc"
@@ -3659,6 +3796,7 @@ static value lower_call(lowering *l, const expr *e)
     const int sets = l->sets;
     l->sets = 0;
     if (f->kind == E_SCOPE) return static_call(l, e, f);
+    if (f->kind == E_LAMBDA && f->code) return call_lambda(l, e); // [&] { return Hp > 3; }()
     if (f->kind == E_NAME) {
         const local *kept = find_local(l, f->name);
         if (kept && kept->lambda) return call_lambda(l, e);
@@ -3674,6 +3812,7 @@ static value lower_call(lowering *l, const expr *e)
         value rooted;
         if (tags_call(l, e, &rooted)) return rooted;
         if (root_call(l, e, f, &rooted)) return rooted;
+        if (only_shown(l, f->a, e->at, n)) return lost(l);
         const bool had = l->captures;
         l->captures |= writes_twice(n) || (l->line != e && str_eq_c(n, "Add")) || may_refer(l, n) || (found_by_more(f->a) && moves_on(l, e)); // It writes where its map is more than once
         value on = is_find_all(f->a) ? every_one(l, f->a) : lower_expr(l, f->a);
@@ -3761,6 +3900,7 @@ static value lower_call(lowering *l, const expr *e)
             if (too_early(l, on, e->at)) return lost(l);
             if (is_wheel(t)) return wheel_call(l, e, n, on);
             if (is_collider(t)) return collider_call(l, e, n, on);
+            if (is_scene(t)) return scene_call(l, e, n, on);
             if (is_apart(t)) return constraint_call(l, e, n, on);
             decl *const of = own && l->m && t->of->face ? l->m->owner : t->of; // This Actor by an interface it implements
             use(l, of);
@@ -3849,6 +3989,11 @@ static value lower_call(lowering *l, const expr *e)
             else NOTE(l, "%s", collider_named);
             return lost(l);
         }
+        if (is_scene(v.type) || (e->type->of && e->type->of->scene)) {
+            SAY(l, e->at, "PUE0005: a component is only where it is in simulated code, whatever class it's of, so there's nothing to Cast");
+            NOTE(l, "name it in a UPROPERTY of its own class, UPROPERTY() UBoxComponent* Shield;, or use it as it is. The Actor it's on is Muzzle->GetOwner(), and GetOwner<AShip>() that as one, or nullptr");
+            return lost(l);
+        }
         if (is_apart(v.type)) {
             SAY(l, e->at, "PUE0005: a Physics Constraint is only that in simulated code, so there's nothing to Cast");
             NOTE(l, "the Actor it's on is Hinge->GetOwner(), and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(e->type->name));
@@ -3863,7 +4008,7 @@ static value lower_call(lowering *l, const expr *e)
             SAY(l, e->at, "PUE0005: Cast here is to a simulated class, or an interface one implements, and " STR_FMT " isn't one", STR_ARG(e->type->name));
             return lost(l);
         }
-        return seen_as(l, v.s, e->type->of);
+        return v.type->plain && e->type->of == every_actor(l) && !e->type->plain ? simulated_one(l, v) : seen_as(l, v.s, e->type->of);
     }
     value gives;
     if (named_call(l, e, n, &gives)) return gives;
@@ -3944,6 +4089,9 @@ static char *item_as(lowering *l, const expr *made, const int i, const type *to,
     return last && !*said ? text("%s(%s)", type_name(l, to, one->at), s) : s;
 }
 
+static value cast_to(lowering *l, value v, const type *to, loc at);
+static const expr *in_turn(lowering *l, const expr *e);
+
 static value lower_make(lowering *l, const expr *e)
 {
     const type *t = e->type;
@@ -3955,6 +4103,7 @@ static value lower_make(lowering *l, const expr *e)
         SAY(l, e->at, "PUE0005: write what these values make, like FVector{1, 2, 3}");
         return lost(l);
     }
+    if (e->braces || e->placed) e = in_turn(l, e);
     const int args = e->args.count;
     const char *name;
     switch (t->kind) {
@@ -4121,18 +4270,31 @@ static value lower_make(lowering *l, const expr *e)
     }
     if (!takes(l, e, 1, 1)) return lost(l);
     const value one = lower_for(l, e->args.items[0], t);
-    return widened(l, one, t, e->args.items[0]->at);
+    return one.type->kind == K_ENUM || t->kind == K_ENUM ? cast_to(l, one, t, e->args.items[0]->at) : widened(l, one, t, e->args.items[0]->at);
+}
+
+// `v` made a `to`, as (T)a, static_cast<T>(a) and T(a) are: an enum of a number and a number of an enum too
+static value cast_to(lowering *l, const value v, const type *to, const loc at)
+{
+    if (to->kind == K_ENUM && number(v.type)) {
+        const bool byte = str_eq_c(to->of->base, "uint8") || str_eq_c(to->of->base, "TEnumAsByte");
+        char *end;
+        const long is = strtol(v.s, &end, 0);
+        const bool holds = v.type->kind == K_BYTE || (v.is_constant && !*end && is >= 0 && is < 256);
+        char *const n = as(l, v, &t_int, at);
+        return made(text(byte && !holds ? "%s(int(byte(%s)))" : "%s(%s)", type_name(l, to, at), n), to); // What a uint8 has left of 300
+    }
+    if (v.type->kind == K_ENUM && number(to)) return made(text("%s(%s)", type_name(l, to, at), v.s), to);
+    if (number(v.type) && number(to)) return made(v.exact && to->kind == K_FLOAT ? single(v.s) : text("%s(%s)", type_name(l, to, at), v.s), to);
+    return widened(l, v, to, at);
 }
 
 static value lower_cast(lowering *l, const expr *e)
 {
     const value v = lower_expr(l, e->a);
     if (!e->type) return lost(l);
-    if (e->type->kind == K_ENUM && number(v.type)) return made(text("%s(%s)", type_name(l, e->type, e->at), as(l, v, &t_int, e->at)), e->type);
-    if (v.type->kind == K_ENUM && number(e->type)) return made(text("%s(%s)", type_name(l, e->type, e->at), v.s), e->type);
-    if (number(v.type) && number(e->type)) return made(text("%s(%s)", type_name(l, e->type, e->at), v.s), e->type);
     if (v.type->kind == K_ASSET && e->type->kind == K_ASSET && is_a(e->type->of, v.type->of)) return made(v.s, e->type); // static_cast<UGun*>(Weapon), which C++ takes at its word
-    return widened(l, v, e->type, e->at);
+    return cast_to(l, v, e->type, e->at);
 }
 
 static bool op(const expr *e, const char *what)
@@ -4171,6 +4333,12 @@ static value closed(const expr *e, value v)
     return v;
 }
 
+// Whether a `from` is made a `to` by saying so
+static bool narrows(const type *from, const type *to)
+{
+    return from->kind > to->kind || (from->kind == K_LONG && to->kind == K_FLOAT);
+}
+
 // `a op b`: what C++ makes of the two, each made what the operator takes
 static value lower_operator(lowering *l, const expr *e, value a, value b, const char *sign)
 {
@@ -4204,17 +4372,19 @@ static value lower_operator(lowering *l, const expr *e, value a, value b, const 
     const type *t = NULL;
     const bool numbers = (number(x) || x->kind == K_BOOL) && (number(y) || y->kind == K_BOOL);
     if (numbers && !(compares && x->kind == K_BOOL && y->kind == K_BOOL)) {
-        t = x->kind > y->kind ? x : y;
+        const bool shifts = strcmp(sign, "<<") == 0 || strcmp(sign, ">>") == 0;
+        t = shifts || x->kind > y->kind ? x : y; // What is shifted says what it is, and not by how many
         if (t->kind < K_INT) t = &t_int;
-        const bool bits = strchr("%&|^", c) || strcmp(sign, "<<") == 0 || strcmp(sign, ">>") == 0;
+        const bool bits = strchr("%&|^", c) || shifts;
         if (bits && !(whole(x) && whole(y))) {
             if (x->kind == K_BOOL && y->kind == K_BOOL) return (value){.s = text("%s %s %s", wrap(a), sign, wrap(b)), .type = &t_bool, .compound = true};
             SAY(l, e->at, "PUE0005: %s is for whole numbers", sign);
             return lost(l);
         }
         // Purr widens as C++ does: only what isn't a number yet is made one
-        a.s = x->kind == K_BOOL || a.exact ? as(l, a, t, e->a->at) : a.s;
-        b.s = y->kind == K_BOOL || b.exact ? as(l, b, t, e->b->at) : b.s;
+        // ...but an int64 beside a float, which C++ makes one
+        a.s = x->kind == K_BOOL || (x->kind == K_LONG && t->kind == K_FLOAT) ? as(l, a, t, e->a->at) : a.s;
+        b.s = y->kind == K_BOOL || (y->kind == K_LONG && t->kind == K_FLOAT) || (shifts && y->kind == K_LONG && t->kind == K_INT) ? as(l, b, t, e->b->at) : b.s;
     } else if (compares && x->kind == K_STRING && y->kind == K_STRING) { // As Unreal compares them: "Red" is "red"
         if (strcmp(a.s, "\"\"") == 0 || strcmp(b.s, "\"\"") == 0) return (value){.s = text("%s.length %s 0", wrap(strcmp(a.s, "\"\"") == 0 ? b : a), sign), .type = &t_bool, .compound = true};
         return (value){.s = text("%s %s %s", in_small(a), sign, in_small(b)), .type = &t_bool, .compound = true};
@@ -4238,18 +4408,18 @@ static value lower_operator(lowering *l, const expr *e, value a, value b, const 
     else if (vector(x) && same(x, y) && strchr("+-*/", c) && !sign[1]) t = x;
     else if (vector(x) && number(y) && strchr("*/", c) && !sign[1]) {
         t = x;
-        if (y->kind > axis_of(t)->kind) b = turned(l, b, axis_of(t), e->b->at);
+        if (narrows(y, axis_of(t))) b = turned(l, b, axis_of(t), e->b->at);
     } else if (vector(y) && axis_of(y) == &t_float && number(x) && c == '*' && !sign[1]) {
         t = y;
-        if (x->kind > K_FLOAT) a = turned(l, a, &t_float, e->a->at);
+        if (narrows(x, &t_float)) a = turned(l, a, &t_float, e->a->at);
     }
     else if (x->kind == K_TURN && y->kind == K_TURN && strchr("+-", c) && !sign[1]) t = x;
     else if (x->kind == K_TURN && number(y) && c == '*' && !sign[1]) {
         t = x;
-        if (y->kind > K_FLOAT) b = turned(l, b, &t_float, e->b->at);
+        if (narrows(y, &t_float)) b = turned(l, b, &t_float, e->b->at);
     } else if (y->kind == K_TURN && number(x) && c == '*' && !sign[1]) {
         t = y;
-        if (x->kind > K_FLOAT) a = turned(l, a, &t_float, e->a->at);
+        if (narrows(x, &t_float)) a = turned(l, a, &t_float, e->a->at);
     }
     if (!t) {
         SAY(l, e->at, "PUE0005: there's no " STR_FMT " %s " STR_FMT " in simulated code", STR_ARG(said_name(x)), sign, STR_ARG(said_name(y)));
@@ -4259,8 +4429,15 @@ static value lower_operator(lowering *l, const expr *e, value a, value b, const 
         if (x->kind == K_TURN && y->kind == K_TURN && c == '*') NOTE(l, "to turn by both, write (B.Quaternion() * A.Quaternion()).Rotator()");
         return lost(l);
     }
+    // Beside an int64 or a fraction, a uint32 is made one of those, as in C++
+    const bool beside = (a.no_sign || x->kind < K_LONG) && (b.no_sign || y->kind < K_LONG);
+    const bool masks = numbers && (a.no_sign || b.no_sign) && (beside || strcmp(sign, "<<") == 0 || strcmp(sign, ">>") == 0);
+    if (masks && !(strcmp(sign, "&") == 0 || (strcmp(sign, ">>") == 0 && !b.no_sign) || ((compares || orders) && (a.no_sign || (a.is_constant && a.s[0] != '-')) && (b.no_sign || (b.is_constant && b.s[0] != '-'))))) {
+        if (signed_only(l, a, e->a->at)) signed_only(l, b, e->b->at);
+        return lost(l);
+    }
     if (compares || orders) t = &t_bool;
-    return (value){.s = text("%s %s %s", a.s, sign, b.s), .type = t, .compound = true};
+    return (value){.s = text("%s %s %s", a.s, sign, b.s), .type = t, .compound = true, .no_sign = masks && t != &t_bool};
 }
 
 static void lower_change(lowering *l, const expr *e);
@@ -4366,6 +4543,36 @@ static value changed_value(lowering *l, const expr *e)
     return e->kind == E_POSTFIX ? was : lower_expr(l, e->a);
 }
 
+// `v`, read before lines that were put since `had`, which change what it reads: N of { N, N++ }, kept on a line before them
+static value kept_before(lowering *l, const value v, const since had, const loc at)
+{
+    const type_kind k = v.type->kind;
+    if (v.is_constant || v.own || is_literal(v) || k == K_BAD || k == K_VOID || k == K_NULL || k == K_FOUND || k == K_PAIR || k == K_BODY || k == K_ANIMATOR || is_apart(v.type)) return v;
+    const taken after = take_back(l, had);
+    char *const name = text("purrWas%d", ++l->made);
+    put(l, at, "%s %s = %s;", type_name(l, v.type, at), name, v.s);
+    put_back(l, after);
+    return (value){.s = name, .type = v.type, .simple = true};
+}
+
+// { A, B }, whose values C++ works out from the first to the last: those before one that changes something are read before it
+static const expr *in_turn(lowering *l, const expr *e)
+{
+    int last = e->args.count - 1;
+    while (last > 0 && !expr_changes(l, e->args.items[last])) last--;
+    if (last <= 0 || !l->m) return e;
+    expr *is = NEW(expr);
+    *is = *e;
+    is->args.items = arena_alloc(sizeof(expr *) * (size_t)e->args.count);
+    for (int i = 0; i < e->args.count; i++) {
+        expr *const one = is->args.items[i] = e->args.items[i];
+        if (i >= last || (one->kind == E_MAKE && !one->type) || one->kind == E_LAMBDA || looked_at(l, one, NULL).type->kind == K_BAD) continue;
+        const value v = kept_before(l, lower_expr(l, one), put_so_far(l), one->at);
+        if (v.simple && !v.is_constant && !is_literal(v)) is->args.items[i] = named_value(l, v, one->at);
+    }
+    return is;
+}
+
 static value lower_unary(lowering *l, const expr *e)
 {
     if (op(e, "*") || op(e, "&")) {
@@ -4398,12 +4605,14 @@ static value lower_unary(lowering *l, const expr *e)
     if (op(e, "!") && (v.type->kind == K_CLASS || v.type->kind == K_ASSET || (v.type->kind == K_OBJECT && v.fresh))) return is_there(l, v, false);
     if (op(e, "!")) return made(text("!%s", wrap((value){.s = as(l, v, &t_bool, e->at), .compound = v.compound || number(v.type)})), &t_bool);
     if (v.type->kind == K_BAD) return lost(l);
-    if (op(e, "+")) return v;
+    if (op(e, "+")) return number(v.type) && v.type->kind < K_INT ? made(v.s, &t_int) : v;
+    if (!signed_only(l, v, e->at)) return lost(l);
     if (!number(v.type) && !vector(v.type)) {
         SAY(l, e->at, "PUE0005: there's no " STR_FMT " of " STR_FMT, STR_ARG(e->name), STR_ARG(said_name(v.type)));
         return lost(l);
     }
-    value n = made(text(STR_FMT "%s", STR_ARG(e->name), wrap(v)), v.type->kind < K_INT ? &t_int : v.type);
+    const bool joins = !v.compound && v.s[0] == e->name.ptr[0]; // - -N, which --N isn't
+    value n = made(text(STR_FMT "%s", STR_ARG(e->name), joins ? text("(%s)", v.s) : wrap(v)), v.type->kind < K_INT ? &t_int : v.type);
     n.is_constant = v.is_constant;
     n.exact = v.exact;
     return n;
@@ -4511,7 +4720,11 @@ static value lower_choice(lowering *l, const expr *e)
     const taken second = take_back(l, had);
     l->depth--;
     if (a.type->kind == K_BAD || b.type->kind == K_BAD) return lost(l);
-    const type *t = a.type->kind == K_NULL || (number(a.type) && number(b.type) && b.type->kind > a.type->kind) ? b.type : a.type;
+    if (!signed_only(l, a, e->b->at) || !signed_only(l, b, e->c->at)) return lost(l);
+    const bool wider = (number(a.type) || a.type->kind == K_BOOL) && number(b.type) && b.type->kind > a.type->kind; // bReady ? true : 5 is an int
+    const bool derives = a.type->kind == K_OBJECT && b.type->kind == K_OBJECT && a.type->of && b.type->of && a.type->of != b.type->of && is_a(a.type->of, b.type->of);
+    const type *t = a.type->kind == K_NULL || wider || derives ? b.type : a.type;
+    if (number(t) && !same(a.type, b.type) && t->kind < K_INT) t = &t_int;
     if (t->kind == K_FOUND || t->kind == K_BODY || t->kind == K_ANIMATOR) { // Another name of what is there, which one line can't choose
         SAY(l, e->at, "PUE0002: simulated code can't choose one of two " STR_FMT " by ?:", STR_ARG(said_name(t)));
         NOTE(l, "%s", t->kind == K_FOUND ? "choose the key, and find that: Map.Find(bFirst ? 1 : 2). Or write an if and an else" : "write an if and an else, or choose the Actor: (bFirst ? A : B)->Body");
@@ -4531,7 +4744,7 @@ static value lower_choice(lowering *l, const expr *e)
 static value read_expr(lowering *l, const expr *e)
 {
     switch (e->kind) {
-    case E_NUMBER: return lower_number(e);
+    case E_NUMBER: return lower_number(l, e);
     case E_STRING: return text_value(l, e);
     case E_CHAR: return char_value(l, e);
     case E_BOOL: return (value){.s = str_to_cstr(e->name), .type = &t_bool, .simple = true, .is_constant = true};
@@ -4554,7 +4767,10 @@ static value read_expr(lowering *l, const expr *e)
     case E_UNARY: return lower_unary(l, e);
     case E_BINARY: {
         if (op(e, "&&") || op(e, "||")) return lower_both(l, e);
-        const value a = lower_expr(l, e->a), b = lower_expr(l, e->b);
+        value a = lower_expr(l, e->a);
+        const since had = put_so_far(l);
+        const value b = lower_expr(l, e->b);
+        if (put_any(l, had) && expr_changes(l, e->b)) a = kept_before(l, a, had, e->a->at);
         return lower_operator(l, e, closed(e->a, a), closed(e->b, b), str_to_cstr(e->name));
     }
     case E_PAREN: {
@@ -4655,6 +4871,22 @@ static bool can_change(lowering *l, const expr *e, const value v)
         NOTE(l, "keep which one in an enum and choose with a switch, or make each an Actor: a TObjectPtr to a simulated Actor can be set");
         return false;
     }
+    while (e->kind == E_PAREN) e = e->a;
+    if (e->kind == E_COND) {
+        SAY(l, e->at, "PUE0005: what ?: gives is a copy in the match, so changing it changes nothing");
+        NOTE(l, "write an if and an else, each with its own line");
+        return false;
+    }
+    if (e->kind == E_MEMBER && str_eq_c(e->name, "Key") && lower_expr(l, e->a).type->kind == K_PAIR) {
+        SAY(l, e->at, "PUE0005: a map's key stays as it is");
+        NOTE(l, "remove it, and add the value by its new key, after the loop");
+        return false;
+    }
+    if (e->kind == E_MEMBER && e->a->kind == E_NAME && lower_expr(l, e->a).type->kind == K_PAIR) {
+        SAY(l, e->at, "PUE0005: " STR_FMT " is const, or a copy of what the map has: its value can't be changed by it", STR_ARG(e->a->name));
+        NOTE(l, "write for (auto& " STR_FMT " : ...) to change the map's own, or keep the value in a local and change that", STR_ARG(e->a->name));
+        return false;
+    }
     SAY(l, e->at, "PUE0005: this can't be changed");
     return false;
 }
@@ -4716,11 +4948,14 @@ static void lower_change(lowering *l, const expr *e)
     }
     char *sign = str_to_cstr(e->name);
     sign[strlen(sign) - 1] = '\0';
-    const value whole_thing = lower_operator(l, e, to, (value){.s = wrap(v), .type = v.type, .is_constant = v.is_constant}, sign);
+    value by = v;
+    by.s = wrap(v);
+    by.compound = false;
+    const value whole_thing = lower_operator(l, e, to, by, sign);
     if (whole_thing.type->kind == K_BAD) return;
     // a op= b where b needs nothing made of it, and the whole spelled out where C++ makes it a's again
     if (same(whole_thing.type, to.type) && (number(v.type) || same(v.type, to.type)) && to.type->kind != K_QUAT && to.type->kind != K_BYTE)
-        put_change(l, e->at, to, "", text(" %s %s", str_to_cstr(e->name), number(v.type) && v.type->kind > axis_of(to.type)->kind && (vector(to.type) || to.type->kind == K_TURN) ? as(l, v, axis_of(to.type), e->at) : v.s));
+        put_change(l, e->at, to, "", text(" %s %s", str_to_cstr(e->name), number(v.type) && narrows(v.type, number(to.type) ? to.type : axis_of(to.type)) ? as(l, v, number(to.type) ? to.type : axis_of(to.type), e->at) : v.s));
     else put_change(l, e->at, to, "", text(" = %s", as(l, whole_thing, to.type, e->at)));
 }
 
@@ -4821,7 +5056,11 @@ static void lower_local(lowering *l, const stmt *s)
         return;
     }
     value v = {0};
-    const bool refers = s->refers && !s->constant;
+    bool refers = s->refers && !s->constant;
+    if (s->refers && s->constant && s->e && !s->kept) { // A copy of it does where nobody can tell
+        const value is = looked_at(l, s->e, s->type->kind == K_AUTO ? NULL : s->type);
+        refers = (s->type->kind == K_AUTO || same(s->type, is.type)) && told_apart(l, is, s->e, s, s->name);
+    }
     const bool finds = s->e && s->e->kind == E_CALL && s->e->a->kind == E_MEMBER && str_eq_c(s->e->a->name, "Find");
     const bool had = l->captures;
     l->captures = refers || finds;
@@ -4852,14 +5091,15 @@ static void lower_local(lowering *l, const stmt *s)
         add_local(l, s->name, is->type)->is = is;
         return;
     }
-    if (refers && s->e && !v.place && v.gave) {
+    if (refers && s->e && !v.place && v.gave && !s->constant) {
         can_change(l, s->e, v);
         return;
     }
     if (s->e && (v.type->kind == K_OBJECT || v.type->kind == K_ASSET) && s->refers && t->kind == K_BAD && t->of && (t->of->simulated || t->of->face || t->of->asset)) t = pointer_to(t->of); // const AHero& Hero = *Other
-    if (s->e && ((v.type->kind == K_FOUND) || (refers && (v.place || v.asset)) || (s->refers && v.row) || (is_input(v.type) && (t->kind == K_AUTO || same(t, v.type))))) { // Another name of what is there, and written where it is
+    if (s->e && ((v.type->kind == K_FOUND) || (refers && (v.place || v.asset || (s->constant && (v.of || v.local)))) || (s->refers && v.row) || (is_input(v.type) && (t->kind == K_AUTO || same(t, v.type))))) { // Another name of what is there, and written where it is
         value *is = NEW(value);
         *is = v;
+        if (s->constant) is->place = false;
         local *named = add_local(l, s->name, v.type);
         if (v.type->kind == K_FOUND && !v.simple) {
             put(l, s->at, "bool %s = %s;", named->out, v.s);
@@ -4869,10 +5109,18 @@ static void lower_local(lowering *l, const stmt *s)
         named->is = is;
         return;
     }
+    if (refers && s->e && v.type->kind != K_BAD && v.type->kind != K_OBJECT && v.type->kind != K_ASSET) {
+        SAY(l, s->e->at, "PUE0005: " STR_FMT " is another name of what this gives, which in the match is a copy", STR_ARG(s->name));
+        if (s->e->kind == E_COND) NOTE(l, "choose by an if and an else, with the lines that use " STR_FMT " in each, or choose the index and name the item: Items[bFirst ? 0 : 1]", STR_ARG(s->name));
+        else NOTE(l, "%s", s->constant ? text("leave the & out where a copy will do: what it's a copy of changes while " STR_FMT " is read", STR_ARG(s->name)) : "name the field, the local or the item itself here");
+        add_local(l, s->name, v.type);
+        return;
+    }
     if (t->kind == K_AUTO || (t->kind == K_BAD && str_eq_c(t->name, "auto"))) {
-        if (!s->e) return;
+        if (!s->e || !signed_only(l, v, s->e->at)) return;
         t = v.type->kind == K_NULL ? &bad : v.type;
     }
+    if (s->e && t->kind == K_BAD && t->plain && v.type->kind == K_OBJECT && v.type->plain) t = v.type; // ATargetPoint* Next = Points[0];
     if (t->kind == K_VOID) {
         SAY(l, s->at, "PUE0005: it returns nothing to keep");
         t = &bad;
@@ -5193,7 +5441,9 @@ static void lower_each(lowering *l, const stmt *s)
         return;
     }
     const bool kept = l->captures;
-    l->captures = s->init->refers && !s->init->constant;
+    bool apart = false; // The loop writes the list by another name while it reads the item by this one
+    if (s->init->refers && !(e->kind == E_MAKE && !e->type)) apart = told_apart(l, looked_at(l, e, NULL), e, s, s->init->second.len ? s->init->second : s->init->name);
+    l->captures = s->init->refers && (!s->init->constant || apart);
     const type *among = NULL; // for (AActor* One : { Left, Right }): a list of what goes through it
     if (e->kind == E_MAKE && !e->type && e->args.count) among = t->kind == K_AUTO ? looked_at(l, e->args.items[0], NULL).type : t;
     value v = among ? lower_for(l, e, list_of(among)) : lower_expr(l, e);
@@ -5218,6 +5468,7 @@ static void lower_each(lowering *l, const stmt *s)
         *pair = (type){.kind = K_PAIR, .key = v.type->key, .item = v.type->item, .name = {"TPair", 5}};
         local *it = add_local(l, parts ? s->init->second : s->init->name, parts ? v.type->item : pair);
         of->slot = it->slot;
+        if (apart) changes(l, it->slot);
         *is = parts ? entry_value(l, of) : (value){.s = of->row, .type = pair, .simple = true, .entry = of};
         it->is = is;
         put(l, s->at, "foreach (var %s in %s)", of->row, v.s);
@@ -5240,18 +5491,36 @@ static void lower_each(lowering *l, const stmt *s)
     local *item = add_local(l, s->init->name, v.type->item);
     if (refers && v.type->kind == K_LIST) {
         value *is = NEW(value);
-        *is = (value){.s = item->out, .type = v.type->item, .simple = true, .place = true};
+        *is = (value){.s = item->out, .type = v.type->item, .simple = true, .place = !s->init->constant};
         item->is = is;
+        value *const among_it = NEW(value);
+        *among_it = v;
+        item->among = among_it;
+        if (apart) changes(l, item->slot);
         if (is_changed(l, item->slot)) {
             const char *at = text("purrAt%d", ++l->made);
             *is = map_at(v, at);
+            is->place = !s->init->constant;
             put(l, s->at, "for (mut int %s = 0; %s < %s.count; %s++)", at, at, v.s, at);
             lower_body(l, s->body);
             l->locals.count = had;
             return;
         }
-    } else item->constant = true; // A copy of the item, as C++'s without & is
+    } else item->constant = s->init->constant; // A copy of the item, as C++'s without & is
     if (v.asset) of_asset(s, item, v);
+    if (!item->is && is_changed(l, item->slot)) { // for (FItem One : Items) One.Count = 0;, which changes the copy
+        const char *const own = item->out, *const one = text("purrOne%d", ++l->made);
+        put(l, s->at, "foreach (var %s in %s)", one, v.s);
+        put(l, (loc){0}, "{");
+        l->depth++;
+        put(l, s->at, "mut %s %s = %s;", type_name(l, item->type, s->at), own, one);
+        if (s->body->kind == S_BLOCK) lower_list(l, s->body);
+        else lower_stmt(l, s->body);
+        l->depth--;
+        put(l, (loc){0}, "}");
+        l->locals.count = had;
+        return;
+    }
     put(l, s->at, "foreach (var %s in %s)", item->out, v.s);
     lower_body(l, s->body);
     l->locals.count = had;
@@ -5275,6 +5544,18 @@ static void lower_round(lowering *l, const stmt *s, const taken its, const char 
     put(l, (loc){0}, "}");
     l->locals.count = had;
     l->linked.count = had_linked;
+}
+
+static bool is_label(const stmt *s) { return s->kind == S_CASE || s->kind == S_DEFAULT; }
+
+// Whether what comes after `s` never runs, as purrc sees it too
+static bool never_past(const stmt *s)
+{
+    if (!s) return false;
+    if (s->kind == S_BREAK || s->kind == S_RETURN || s->kind == S_CONTINUE) return true;
+    for (int i = 0; s->kind == S_BLOCK && i < s->list.count; i++)
+        if (never_past(s->list.items[i])) return true;
+    return s->kind == S_IF && never_past(s->body) && never_past(s->other);
 }
 
 static void lower_one(lowering *l, const stmt *s);
@@ -5457,17 +5738,25 @@ static void lower_one(lowering *l, const stmt *s)
         put(l, s->at, "switch (%s)", v.s);
         put(l, (loc){0}, "{");
         const int had = l->locals.count;
-        for (int i = 0; i < s->body->list.count; i++) {
+        const int all = s->body->list.count;
+        for (int i = 0; i < all; i++) {
             const stmt *one = s->body->list.items[i];
             l->depth++;
             if (one->kind == S_CASE) put(l, one->at, "case %s:", as(l, lower_expr(l, one->e), v.type, one->at));
             else if (one->kind == S_DEFAULT) put(l, one->at, "default:");
-            else {
-                l->depth++;
-                lower_stmt(l, one);
-                l->depth--;
+            l->depth++;
+            // Its lines, and where they run into the next case's, those too: Purr's cases each end by themselves
+            bool ends = false;
+            for (int k = is_label(one) ? all : i; k < all && !ends; k++) {
+                const stmt *const line = s->body->list.items[k];
+                if (is_label(line)) continue;
+                lower_stmt(l, line);
+                ends = never_past(line);
             }
-            l->depth--;
+            if (is_label(one) ? i + 1 == all : !ends) put(l, one->at, "break;");
+            while (!is_label(one) && i + 1 < all && !is_label(s->body->list.items[i + 1])) i++;
+            l->locals.count = had;
+            l->depth -= 2;
         }
         l->locals.count = had;
         put(l, (loc){0}, "}");
@@ -5787,8 +6076,8 @@ static void lower_run(lowering *l, method *m, const run_for *one)
                 add_local(l, p->name, lost(l).type); // Said once
                 continue;
             }
-            if (holds_collider(p->type)) {
-                SAY(l, p->at, "PUE0003: a COMMAND can't be sent a collision component, which its Actor names");
+            if (holds_placed(p->type)) {
+                SAY(l, p->at, "PUE0003: a COMMAND can't be sent a %s, which its Actor names", placed_kind(p->type));
                 NOTE(l, "send the Actor, or which of them is meant, and have it take its own: a UPROPERTY of the class's, as Door->Shield");
                 lose(l, p->at);
                 add_local(l, p->name, lost(l).type); // Said once
@@ -5953,16 +6242,16 @@ static void put_members(lowering *l, const decl *d)
     l->in = d;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->constant || (d->kind == D_CLASS && (unheld(f->type) || is_part(f) || (f->type->kind == K_TIMER && !f->timed) || (holds_collider(f->type) && !f->asked))) || names_bone(l, d, f)) continue;
+        if (f->constant || (d->kind == D_CLASS && (unheld(f->type) || is_part(f) || (f->type->kind == K_TIMER && !f->timed) || unasked(f))) || names_bone(l, d, f)) continue;
         if (d->kind == D_STRUCT && holds_constraint(f->type)) {
             SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a Physics Constraint is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name));
             NOTE(l, "write UPROPERTY() UPhysicsConstraintComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", STR_ARG(f->name));
             lose(l, f->at);
             return;
         }
-        if (d->kind == D_STRUCT && holds_collider(f->type)) {
-            SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a collision component is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name));
-            NOTE(l, "write UPROPERTY() UPrimitiveComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", STR_ARG(f->name));
+        if (d->kind == D_STRUCT && holds_placed(f->type)) {
+            SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a %s is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name), placed_kind(f->type));
+            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
             lose(l, f->at);
             return;
         }
@@ -6073,6 +6362,63 @@ static void put_constant(lowering *l, const field *f, const char *name)
     } else put(l, f->at, "const %s %s = %s;", of, name, made_of);
 }
 
+static bool names_value(const expr *e)
+{
+    return e && (e->kind == E_NAME || e->kind == E_SCOPE || names_value(e->a) || names_value(e->b) || names_value(e->c) || (e->args.count && names_value(e->args.items[0])));
+}
+
+static bool enum_value(lowering *l, const decl *d, str name, long long *is, int deep);
+
+// What `e` of `d`, an enum, comes to. False where it's more than numbers and values of an enum
+static bool enum_sum(lowering *l, const decl *d, const expr *e, long long *is, const int deep)
+{
+    long long a = 0, b = 0;
+    if (!e) return false;
+    if (e->kind == E_NAME) return enum_value(l, d, e->name, is, deep);
+    if (e->kind == E_SCOPE) {
+        decl *const of = cpp_find(&l->prog, e->scope);
+        if (!of || of->kind != D_ENUM) return false;
+        cpp_parse_decl(&l->prog, of);
+        return enum_value(l, of, e->name, is, deep);
+    }
+    if (e->kind == E_NUMBER || e->kind == E_CHAR) {
+        const value v = lower_expr(l, e);
+        *is = strtoll(v.s, NULL, 0);
+        return v.type->kind == K_INT;
+    }
+    if (e->kind == E_PAREN || e->kind == E_CAST) return enum_sum(l, d, e->a, is, deep);
+    if (e->kind == E_MAKE) return e->args.count == 1 && enum_sum(l, d, e->args.items[0], is, deep);
+    if (e->kind == E_UNARY && strchr("-~+", e->name.ptr[0]) && enum_sum(l, d, e->a, &a, deep)) {
+        *is = op(e, "-") ? -a : op(e, "~") ? ~a : a;
+        return true;
+    }
+    if (e->kind != E_BINARY || !enum_sum(l, d, e->a, &a, deep) || !enum_sum(l, d, e->b, &b, deep)) return false;
+    if (op(e, "+")) *is = a + b;
+    else if (op(e, "-")) *is = a - b;
+    else if (op(e, "*")) *is = a * b;
+    else if (op(e, "|")) *is = a | b;
+    else if (op(e, "&")) *is = a & b;
+    else if (op(e, "^")) *is = a ^ b;
+    else if (op(e, "<<")) *is = (long long)((unsigned long long)a << (b & 63));
+    else if (op(e, ">>")) *is = a >> (b & 63);
+    else return false;
+    return true;
+}
+
+// What the value `name` of `d` is: what it's written as, or one more than the one before it
+static bool enum_value(lowering *l, const decl *d, const str name, long long *is, const int deep)
+{
+    long long now = -1;
+    for (int i = 0; i < d->fields.count && deep < 32; i++) {
+        const field *const v = &d->fields.items[i];
+        now++;
+        if (v->value && !enum_sum(l, d, cpp_parse_value(&l->prog, v->value), &now, deep + 1)) return false;
+        *is = now;
+        if (str_eq(v->name, name)) return true;
+    }
+    return false;
+}
+
 static void put_types(lowering *l)
 {
     for (int i = 0; i < l->prog.decls.count; i++) {
@@ -6092,7 +6438,10 @@ static void put_types(lowering *l)
             for (int k = 0; k < d->fields.count; k++) {
                 const field *v = &d->fields.items[k];
                 sb_printf(&out, "%s%s", k ? ", " : "", safe(v->name));
-                if (v->value) sb_printf(&out, " = %s", lower_as(l, cpp_parse_value(&l->prog, v->value), &t_int).s);
+                long long is;
+                const expr *const said = v->value ? cpp_parse_value(&l->prog, v->value) : NULL;
+                if (said && names_value(said) && enum_value(l, d, v->name, &is, 0)) sb_printf(&out, " = %lld", is); // Both = Left | Right
+                else if (said) sb_printf(&out, " = %s", lower_as(l, said, &t_int).s);
             }
             put(l, d->at, "enum " STR_FMT " { %s }", STR_ARG(d->name), out.data ? out.data : "");
         } else if (d->kind == D_STRUCT || !d->simulated) { // A class the match hasn't has its constants alone here
@@ -6432,7 +6781,7 @@ static void put_physics(lowering *l)
     if (l->said) sb_put(&l->held, "physics\n");
     // So each class's bodies say their scale, or every Actor's do (PurrBuild.cpp)
     if (l->said && (l->scales || l->resizes)) sb_put(&l->held, l->resizes ? "resizes\n" : "scales\n");
-    if (l->said && l->sizes) sb_put(&l->held, "sizes\n"); // ...and each collision component code names its size and its place
+    if (l->said && l->sizes) sb_put(&l->held, "sizes\n"); // ...and each collision component code names its size
     if (l->said && l->asks_kinds) sb_put(&l->held, "kinds\n"); // ...and what is only asked for, which kinds of object it blocks
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");
@@ -7029,6 +7378,7 @@ static void pass(lowering *l, const unreal_game *game)
     // Before every class: a system that waits for it would else be put after those written between them, which don't
     find_life_spans(l);
     put_life_spans(l);
+    put_plains(l);
     put_tags(l);
     put_wheels_rescale(l);
     put_loose(l);
@@ -7049,6 +7399,7 @@ static void pass(lowering *l, const unreal_game *game)
                 sb_printf(&l->held, "command\t" STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->methods.items[k]->name), d->methods.items[k]->with_sender ? "Sender" : "Nobody");
     }
     put_any_methods(l);
+    put_scenes(l);
     put_physics(l);
     put_cars(l);
     put_chunks(l);
@@ -7482,7 +7833,7 @@ static void check_shown(const lowering *l, method *m)
     VEC(shown) own = {0};
     for (int i = 0; i < m->params.count; i++) {
         const type *t = m->params.items[i].type;
-        vec_push(own, ((shown){m->params.items[i].name, t && t->kind == K_OBJECT && t->of && points_at(t->of) ? t->of : NULL}));
+        vec_push(own, ((shown){m->params.items[i].name, t && t->kind == K_OBJECT && !t->plain && t->of && points_at(t->of) ? t->of : NULL}));
     }
     for (const tok *t = m->from + 1; t < end; t++) { // A local hides the field of its name
         if (t->kind != T_NAME || (t[-1].kind != T_NAME && !tok_is(t - 1, "*") && !tok_is(t - 1, "&") && !tok_is(t - 1, ">"))) continue;
@@ -7536,6 +7887,15 @@ static void check_shown(const lowering *l, method *m)
                 if (in->used) check_shown_constraint(m, name);
                 break;
             }
+            if (in->scene) { // One its Tick moves is seen where the match hasn't it
+                const struct placing *const p = tok_is(next, "(") ? placing_of(name->s) : NULL;
+                if (!p && tok_is(next, "(")) showed(name->at, name->s, false, NULL);
+                if (in->used && p && p->how == TAKES && !probed(name->at, "where a component is")) {
+                    diag_error(name->at, "PUE0006: " STR_FMT " moves a component on this machine alone, and " STR_FMT " is this machine's: the match asks where that component is, and has it where it was", STR_ARG(name->s), STR_ARG(m->name));
+                    say_where(m, "it", ". To move only what's seen, attach another component to this one and move that");
+                }
+                break;
+            }
             if (in->collider) {
                 bool known = !tok_is(next, "(") || sizes_one(name->s) || !collider_shows(name->s);
                 for (size_t i = 0; i < sizeof collider_calls / sizeof *collider_calls; i++) known |= str_eq_c(name->s, collider_calls[i]);
@@ -7564,7 +7924,7 @@ static void check_shown(const lowering *l, method *m)
                 if (f->timed) say_match_timer(name->at, m, f->name);
                 break;
             }
-            if (f->constant || unheld(f->type) || (holds_collider(f->type) && !f->asked) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) {
+            if (f->constant || unheld(f->type) || unasked(f) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) {
                 if ((f->type->kind == K_OBJECT || unreals(f->type)) && tok_is(next, "->")) showed(name->at, f->name, false, NULL);
                 break;
             }
@@ -7797,8 +8157,9 @@ static void say_marked_apart(const decl *d)
     const tok *const end = cpp_past(d->body - 1);
     for (const tok *t = d->body; t < end; t = tok_is(t, "{") ? cpp_past(t) : t + 1) {
         if ((!tok_is(t, "SIMULATE") && !tok_is(t, "ON") && !tok_is(t, "COMMAND") && !tok_is(t, "VIEW_CALL")) || !tok_is(t + 1, "(")) continue;
-        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : "collision component", STR_ARG(t->s));
+        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
         if (d->wheel) diag_note("write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)");
+        else if (d->scene) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Muzzle->GetComponentLocation(). One with code of the match's derives from USimulatedComponent");
         else if (d->collider) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision)");
         else diag_note("write it in the ASimulatedActor that has the constraint, or in a USimulatedComponent beside it, and call the constraint there: Hinge->BreakConstraint()");
     }
@@ -7830,7 +8191,14 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         vec_push(l.prog.decls, one);
         if (!i) l.collider = one;
     }
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), mesh_types, chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    for (size_t i = 0; i < sizeof scene_names / sizeof *scene_names; i++) {
+        decl *const one = NEW(decl);
+        *one = (decl){.kind = D_CLASS, .name = str_from(scene_names[i]), .parsed = true, .scene = true, .apart = true};
+        vec_push(l.prog.decls, one);
+        if (!i) l.scene = one;
+    }
+    l.collider->parent = l.scene; // A pointer to a component takes one
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s", mesh_types, baked_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);
@@ -7859,7 +8227,8 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         d->wheel = d == l.wheel || (d->kind == D_CLASS && derives(&l.prog, d, "UPurrWheelComponent"));
         d->constraint = d == l.constraint || (d->kind == D_CLASS && derives(&l.prog, d, "UPhysicsConstraintComponent"));
         for (size_t k = 0; !d->collider && d->kind == D_CLASS && k < sizeof collider_names / sizeof *collider_names; k++) d->collider = derives(&l.prog, d, collider_names[k]);
-        d->apart = d->wheel || d->constraint || d->collider;
+        for (size_t k = 0; !d->scene && !d->wheel && !d->constraint && !d->collider && d->kind == D_CLASS && k < sizeof scene_names / sizeof *scene_names; k++) d->scene = derives(&l.prog, d, scene_names[k]);
+        d->apart = d->wheel || d->constraint || d->collider || d->scene;
         d->is_event = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchEvent");
         for (int k = 1; d->kind == D_STRUCT && k < d->bases.count; k++) // One made in the editor that a graph sends is a table's row too
             d->is_event |= str_eq_c(d->bases.items[k], "FMatchEvent");

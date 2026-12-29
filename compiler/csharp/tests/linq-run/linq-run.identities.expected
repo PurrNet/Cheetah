@@ -37,6 +37,9 @@
         { "name": "stackReversed", "key": "stackReversed", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "queueReversed", "key": "queueReversed", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "joinedAny", "key": "joinedAny", "kind": "state", "serialized": true, "shape": 14 },
+        { "name": "joinedThree", "key": "joinedThree", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joinedThreeTake", "key": "joinedThreeTake", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joinedThreeFirst", "key": "joinedThreeFirst", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "any", "key": "any", "kind": "state", "serialized": true, "shape": 14 },
         { "name": "all", "key": "all", "kind": "state", "serialized": true, "shape": 14 },
         { "name": "contains", "key": "contains", "kind": "state", "serialized": true, "shape": 14 },
@@ -90,7 +93,7 @@
         { "name": "seenAbove", "key": "seenAbove", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Ledger_Fill", "method": "Fill", "kind": "simulate", "line": 64 }, { "purr": "Ledger_Steps", "method": "Steps", "kind": "simulate", "line": 107 }, { "purr": "Ledger_Ends", "method": "Ends", "kind": "simulate", "line": 146 }, { "purr": "Ledger_Sorted", "method": "Sorted", "kind": "simulate", "line": 191 }, { "purr": "Ledger_Loops", "method": "Loops", "kind": "simulate", "line": 207 }],
+      "methods": [{ "purr": "Ledger_Fill", "method": "Fill", "kind": "simulate", "line": 64 }, { "purr": "Ledger_Steps", "method": "Steps", "kind": "simulate", "line": 108 }, { "purr": "Ledger_Ends", "method": "Ends", "kind": "simulate", "line": 151 }, { "purr": "Ledger_Sorted", "method": "Sorted", "kind": "simulate", "line": 196 }, { "purr": "Ledger_Loops", "method": "Loops", "kind": "simulate", "line": 212 }],
       "commands": [] }
   ],
   "shapes": [

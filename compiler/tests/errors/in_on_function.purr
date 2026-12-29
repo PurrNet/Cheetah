@@ -1,4 +1,5 @@
-// expect: only extern functions can have 'in' parameters
+// expect: 'in' is for a component a function is handed
+// expect: remove 'in': a Purr function's parameters are already read-only
 scene Main { }
 struct Stats { float health; }
 float Health(in Stats stats) { return stats.health; }

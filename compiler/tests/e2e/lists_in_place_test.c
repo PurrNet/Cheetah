@@ -11,7 +11,7 @@ PURR_TEST(lists_in_place_all_checks_pass)
     purr_world_tick(&world);
     const Results r = purr_get_Results(&world, purr_entity_in_slot(&world.entities, 1));
     if (r.firstFailure) printf("    check %d failed\n", (int)r.firstFailure);
-    PURR_CHECK(r.checks == 25);
+    PURR_CHECK(r.checks == 37);
     PURR_CHECK(r.passed == r.checks);
     PURR_CHECK(purr_scratch_mark() == 0);
 }

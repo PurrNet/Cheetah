@@ -10,10 +10,7 @@ var health := 100.0
 var _seen := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if not walking:
 		return

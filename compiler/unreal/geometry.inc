@@ -132,6 +132,34 @@ static const struct {
         "    hit = found.xzy * 100;\n"
         "    return blocked;\n"
         "}"},
+    // navigation.inc's
+    {"UnrealAgentNamed(", // An FName's is the same in capitals or small letters, as the editor writes one, and None the first
+        "string UnrealAgentNamed(Navigation.AgentType agent)\n"
+        "{\n"
+        "    string name = agent.name.ToLower();\n"
+        "    return name == \"none\" ? \"\" : name;\n"
+        "}"},
+    {"UnrealBakedPath(",
+        "Navigation.PathStatus UnrealBakedPath(Navigation.AgentType agent, float3 from, float3 to, mut List<float3> corners, int mask)\n"
+        "{\n"
+        "    Navigation.PathStatus status = Navigation.BakedPath(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, corners);\n"
+        "    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;\n"
+        "    return status;\n"
+        "}"},
+    {"UnrealBakedNearest(",
+        "bool UnrealBakedNearest(Navigation.AgentType agent, float3 at, mut float3 ground, int mask)\n"
+        "{\n"
+        "    bool any = Navigation.BakedNearest(UnrealAgentNamed(agent), at.xzy / 100, mask, out var found);\n"
+        "    ground = any ? found.xzy * 100 : at;\n"
+        "    return any;\n"
+        "}"},
+    {"UnrealBakedRaycast(",
+        "bool UnrealBakedRaycast(Navigation.AgentType agent, float3 from, float3 to, mut float3 hit, int mask)\n"
+        "{\n"
+        "    bool blocked = Navigation.BakedRaycast(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, out var found);\n"
+        "    hit = found.xzy * 100;\n"
+        "    return blocked;\n"
+        "}"},
     // texts.inc's
     {"UnrealName(", "string UnrealName(string name) { return name.ToLower() == \"none\" ? \"\" : name; }"},
     {"UnrealNumbered(", "string UnrealNumbered(string name, int number) { return number == 0 ? name : name + \"_\" + (number - 1); }"},
@@ -251,6 +279,7 @@ static void put_own(lowering *l)
 {
     for (size_t i = 0; i < sizeof own_code / sizeof *own_code; i++)
         if (l->own & 1ull << i) put_code(l, own_code[i].code);
+    if (l->said && l->navigates) sb_put(&l->held, "navigation\n"); // The editor has the levels' NavMeshes in the match (PurrNavBake.cpp)
     for (int i = 0; i < l->prog.decls.count; i++) {
         const decl *d = l->prog.decls.items[i];
         if (!d->meshes) continue;
@@ -288,9 +317,13 @@ typedef struct returned {
     const char *from;
 } returned;
 
+#include "navigation.inc"
+
 // A call of a package's own: `Ground.AddBox(Center, Size)`, `FMatchNavMesh::FromMesh(Ground)`, on nothing
 static value own_call(lowering *l, const expr *call, const method *m, const value *on)
 {
+    value asked;
+    if (navigates(l, call, m, &asked)) return asked;
     int least = 0;
     while (least < m->params.count && !m->params.items[least].value) least++;
     if (!takes(l, call, least, m->params.count)) {

@@ -94,7 +94,7 @@ system Loose_Driven(mut Loose loose, mut World world)
 system Loose_Read(mut Loose loose, World world)
 {
     loose.ticks++;
-    if (world.TryGet<Box3D.Body>(this, out var rb) && !world.Has<Box3D.ColliderOnly>(this)) loose.speed = Math.Length(rb.velocity);
+    if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) loose.speed = Math.Length(world.Get<Box3D.Body>(this).velocity);
 }
 
 [Tick]

@@ -100,6 +100,16 @@ void unity_assets_set_listeners(bool write, bool held, bool strict);
 // schema names neither it nor a [Dev] command.
 void unity_assets_set_dev(bool dev);
 
+// How Unity saves the game's .purr components, which their values in the prefabs and scenes are read by: the project's
+// own UNITY_COMPONENTS_FILE, from the project's folder, which the last build wrote (unity_code.h). A build for which that
+// isn't of the game as it is names another here, "" for none; a script neither has is one of Unity's own, and no part
+// of the match. One only the project's has is still read as a component: the game has it no more, and compiling the
+// prefab that does says so. NULL, the default, is the project's.
+#define UNITY_COMPONENTS_FILE "Packages/dev.purrnet.cheetah.generated/components.json"
+void unity_assets_set_components(const char *path);
+// Whether a prefab or a scene under `assets`, or an unsaved copy of one, names one of these scripts
+bool unity_assets_hold(const char *assets, const char (*scripts)[33], int count);
+
 // Where a build keeps what it reads of the project, for the next to take as it is where nothing it was read from has
 // changed (unity_kept.inc): `folder` is the build's own, and `made_by` says which purr this is.
 // NULL, the default, keeps nothing. PURR_KEPT_CHECK=1 reads the project all the same, and fails where what was kept
@@ -143,7 +153,7 @@ unsigned long long unity_csharp_stamp(const char *assets);
 // ...and of the maps beside it that say which C# line each of its lines is, which move nothing the build makes.
 unsigned long long unity_csharp_maps_stamp(const char *assets);
 // ...and whenever a mesh the editor exported does (UNITY_MESHES_PATH), or a controller or a clip it exported for a
-// PurrAnimator (UNITY_ANIMATORS_PATH), which no asset import tells of either.
+// PurrAnimator (UNITY_ANIMATORS_PATH) or a NavMesh (UNITY_NAVMESHES_PATH), which no asset import tells of either.
 unsigned long long unity_meshes_stamp(const char *assets);
 
 // The game's schema (the JSON a build's library gives, `size` bytes) with the project's simulated classes as its
@@ -205,6 +215,13 @@ void unity_assets_set_meshes(bool required);
 // and apply its root motion. One not exported is left out and said, as a mesh is; with `required` it's an error.
 #define PURR_ANIMATOR_GUID "50fc6548c246430487d600973f1ffc99"
 #define UNITY_ANIMATORS_PATH "Library/Purr/UnityAnimators.purr"
+
+// A NavMesh baked in the editor, a NavMeshSurface's or a scene's own, is the Navigation package's Surface where the game's
+// code asks a baked NavMesh, of the triangles the editor exported beside the meshes as <guid>_<fileID>.navmesh: each a
+// bake read is a line of the meshes' wanted list (`<guid> <fileID> navmesh`), and each a surface names is in a source of its
+// own. One not exported is left out and said, as a mesh is; with `required` it's an error.
+#define UNITY_NAVMESHES_PATH "Library/Purr/UnityNavMeshes.purr"
+#define NAVMESH_SURFACE_GUID "7a5ac11cc976e418e8d13136b07e1f52" // com.unity.ai.navigation's NavMeshSurface.cs, the same in every version
 #define PURR_MESH_COLLIDER_GUID "7b3c8d42e6a94520b11f3d7e9c5a2b43" // PurrMeshCollider.cs.meta's (Runtime/Api)
 #define PURR_CHUNK_VIEWER_GUID "5f8a2b75d9e14842b33f5a9b2e7c4d65"  // PurrChunkViewer.cs.meta's (Runtime/Api)
 #define PURR_CAR_GUID "495488126f3542dea596692d50ce9fc0"           // PurrCar.cs.meta's (Runtime/Api)

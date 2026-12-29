@@ -23,6 +23,9 @@
 #include "types.h"
 #include "indexing.h"
 #include "purity.h"
+#include "edits.h"
+#include "own_tests.h"
+#include "repeats.h"
 #include "host_words.h"
 #include "say.h"
 
@@ -588,6 +591,8 @@ static decl *find_in_folders(const program *prog, const str ns, const str name, 
     return found ? find_in(prog, decl_ns(found), name, kind) : NULL;
 }
 
+static bool add_own_component(program *prog, decl *d, const char *why);
+
 static decl *find_in(const program *prog, const str ns, const str name, const name_kind kind)
 {
     const decl_index *index = decls_by(prog, false);
@@ -598,9 +603,7 @@ static decl *find_in(const program *prog, const str ns, const str name, const na
             if (!prog->quiet_names && (d == prog->visibility || d == prog->visibility_group || d == prog->audience))
                 ensure_visibility((program *)prog);
             if (d == prog->transform && d->index < 0) {
-                program *p = (program *)prog;
-                d->index = p->components.count;
-                vec_push(p->components, d);
+                add_own_component((program *)prog, d, "Transform");
                 d->named = true;
             }
             // Generated C only has these in games that name them
@@ -3190,6 +3193,7 @@ static bool equatable(const type t)
 }
 
 static type check_list_literal(checker *c, expr *e, type want, bool checked);
+static type check_conditional(checker *c, expr *e, type want, bool checked);
 static type check_read(checker *c, expr *e, bool set);
 static type check_list_method(checker *c, expr *e, type list);
 static type check_map_method(checker *c, expr *e, type map);
@@ -3240,7 +3244,7 @@ static bool fold_int(const expr *e, int64_t *out);
 
 // A list argument's ordinary elements may already be checked for overload
 // resolution, while the list itself still waits for the chosen parameter's type.
-static type check_switch_value(checker *c, expr *e, type want);
+static type check_switch_value(checker *c, expr *e, type want, bool checked);
 
 // Whether `of` is a Transform that the root of the prefab `made` spawns has only as offered (`offered Transform;`,
 // transform_kept.inc): the entity is made with it where code reaches it, which is decided once all the code is
@@ -3340,6 +3344,35 @@ static bool prefab_name(const checker *c, const expr *e)
     return c->prog->prefab_value && (e->kind == E_NAME || e->kind == E_MEMBER) && !e->enum_shorthand && prefab_named(c, e);
 }
 
+// Whether a side of `?:` is a list with no type of its own: `[a, b]`, and a `?:` or a `switch` of only such. It takes
+// the type the whole goes to, or else the other side's
+static bool untyped_list_side(const expr *side)
+{
+    if (side->kind == E_CONDITIONAL) return untyped_list_side(side->lhs) && untyped_list_side(side->rhs);
+    if (side->kind != E_SWITCH) return side->kind == E_LIST;
+    for (int i = 0; i < side->args.count; i++) {
+        if (!untyped_list_side(side->args.items[i])) return false;
+    }
+    return side->args.count > 0;
+}
+
+// Whether a `switch` expression's arm takes its type from the others, or from where the whole goes
+static bool untyped_switch(const expr *e);
+static bool untyped_arm(const expr *arm)
+{
+    return arm->kind == E_DEFAULT || arm->kind == E_NULL || arm->enum_shorthand || untyped_list_side(arm) || untyped_switch(arm);
+}
+
+// Whether every arm of a `switch` expression does, so that it has no type of its own
+static bool untyped_switch(const expr *e)
+{
+    if (e->kind != E_SWITCH) return false;
+    for (int i = 0; i < e->args.count; i++) {
+        if (!untyped_arm(e->args.items[i])) return false;
+    }
+    return e->args.count > 0;
+}
+
 static type check_expr_want_any(checker *c, expr *e, const type stored, const bool checked)
 {
     if (is_callable(stored) && !checked && (e->lambda || e->kind == E_NAME || e->kind == E_MEMBER)) {
@@ -3347,8 +3380,8 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
         if (bound.kind != TY_VOID) return bound;
     }
     const type want = read_type(stored); // A field declared T? takes what a T? does
-    if (e->kind == E_SWITCH && !checked) {
-        return check_switch_value(c, e, read_type(want));
+    if (e->kind == E_SWITCH && (!checked || untyped_switch(e))) {
+        return check_switch_value(c, e, read_type(want), checked);
     }
     // As in C#, `default` of a T? is nothing.
     if (want.kind == TY_OPTIONAL && (e->kind == E_NULL || e->kind == E_DEFAULT)) {
@@ -3364,8 +3397,11 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
     if (!checked && is_prefab_value(inner) && prefab_name(c, e)) return check_prefab_name(c, e, prefab_named(c, e), inner);
     if (e->kind == E_CONDITIONAL && (inner.kind == TY_ENUM ||(inner.decl && inner.decl->asset_ref_of)) && !checked) e->type_decl = inner.decl;
     if (e->kind == E_CONDITIONAL && is_prefab_value(inner) && !checked) e->wanted_of = inner.of; // cond ? Wolf : Bear
+    const bool takes_list = inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY || inner.kind == TY_ERROR;
+    if (e->kind == E_CONDITIONAL && takes_list && (untyped_list_side(e->lhs) || untyped_list_side(e->rhs))) { // ready ? [1, 2] : []
+        return e->type = check_conditional(c, e, inner, checked);
+    }
     if (e->kind == E_LIST) {
-        const bool takes_list = inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY || inner.kind == TY_ERROR;
         if (!takes_list) diag_error(e->at, "a list's type comes from where it goes: 'List<int> scores = [1, 2];'");
         return check_list_literal(c, e, takes_list ? inner : T_ERR, checked);
     }
@@ -5556,13 +5592,26 @@ static void check_arg_types(checker *c, expr *e, decl *m)
 }
 
 // Whether an argument takes its type from the parameter it goes to: `default`,
-// `null`, [a, b] and a grid's size. Which function a shared name means is
-// picked without it.
+// `null`, [a, b], a `?:` of two of those lists, a `switch` of only those and
+// a grid's size. Which function a shared name means is picked without it.
 static bool untyped_arg(const expr *arg)
 {
     if (arg->lambda || arg->callable_reference) return true;
     if (arg->is_out) return out_untyped(arg); // `out var health`, `out _`
-    return arg->enum_shorthand || arg->kind == E_DEFAULT || arg->kind == E_NULL || arg->kind == E_LIST || is_new_grid(arg);
+    return arg->enum_shorthand || arg->kind == E_DEFAULT || arg->kind == E_NULL || untyped_list_side(arg) || untyped_switch(arg) || is_new_grid(arg);
+}
+
+static bool check_switch_cases(checker *c, expr *e);
+
+// The condition of a `?:`
+static type check_condition(checker *c, expr *e)
+{
+    const type cond = check_expr(c, e->cond);
+    if (cond.kind != TY_ERROR && cond.kind != TY_BOOL) {
+        diag_error(e->cond->at, "the condition of '?:' must be bool, not %s", type_name(cond));
+        if (type_is_numeric(cond) && type_dim(cond) == 1) diag_note("compare it, for example 'x != 0 ? a : b'");
+    }
+    return cond;
 }
 
 // A context-typed list doesn't choose an overload, but its elements still
@@ -5570,6 +5619,25 @@ static bool untyped_arg(const expr *arg)
 // apply the chosen element type later without checking those expressions again.
 static void check_untyped_items(checker *c, expr *arg)
 {
+    if (arg->kind == E_CONDITIONAL && untyped_arg(arg)) {
+        check_condition(c, arg);
+        c->branch_depth++;
+        check_untyped_items(c, arg->lhs);
+        check_untyped_items(c, arg->rhs);
+        c->branch_depth--;
+        return;
+    }
+    if (untyped_switch(arg)) {
+        check_switch_cases(c, arg);
+        c->branch_depth++;
+        for (int i = 0; i < arg->args.count; i++) {
+            push_scope(c);
+            check_untyped_items(c, arg->args.items[i]);
+            pop_scope(c);
+        }
+        c->branch_depth--;
+        return;
+    }
     if (arg->kind != E_LIST) return;
     for (int i = 0; i < arg->args.count; i++) { // (Its elements, or a sized list's length)
         expr *item = arg->args.items[i];
@@ -5595,6 +5663,13 @@ static bool arg_fits(const expr *arg, const param *p)
     if (arg->kind == E_LIST && arg->entries) return p->mode != PARAM_MUT && inner.kind == TY_MAP;
     if (arg->kind == E_LIST && arg->sized) return p->mode != PARAM_MUT && inner.kind == TY_LIST;
     if (arg->kind == E_LIST) return p->mode != PARAM_MUT && (inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY);
+    if (arg->kind == E_CONDITIONAL && untyped_list_side(arg)) return arg_fits(arg->lhs, p) && arg_fits(arg->rhs, p); // ready ? [1, 2] : []
+    if (untyped_switch(arg)) {
+        for (int i = 0; i < arg->args.count; i++) {
+            if (!arg_fits(arg->args.items[i], p)) return false;
+        }
+        return true;
+    }
     if (is_new_grid(arg)) return false; // Functions take no grids
     const type t = arg->type;
     if (t.kind == TY_ERROR || p->type.kind == TY_ERROR) return true;
@@ -5657,7 +5732,7 @@ static void put_routine(sb *out, const decl *m)
             continue;
         }
         sb_printf(out, "%s%s" STR_FMT " " STR_FMT, i ? ", " : "",
-                  p->is_out ? "out " : p->mode == PARAM_MUT ? "mut " : p->mode == PARAM_IN ? "in " : "", STR_ARG(p->type_name),
+                  p->is_out ? "out " : p->mode == PARAM_MUT ? "mut " : p->mode == PARAM_IN || p->itself ? "in " : "", STR_ARG(p->type_name),
                   STR_ARG(p->name));
         if (p->default_value) sb_printf(out, " = " STR_FMT, STR_ARG(p->default_text));
     }
@@ -7674,7 +7749,8 @@ static type check_session_call(checker *c, expr *e)
     e->call = CALL_SESSION;
     const int least = watch ? 2 : join || connect || kick || ban || unban ? 1 : 0;
     const int most = connect || kick || ban || watch ? 2 : open || kick_all || start ? 1 : least;
-    const char *named = start ? "scene" : join ? "code" : connect ? "address, port" : open ? "port"
+    const bool by_code = open && e->arg_names.count && str_eq_c(e->arg_names.items[0], "code");
+    const char *named = start ? "scene" : join || by_code ? "code" : connect ? "address, port" : open ? "port"
                         : kick || ban ? "player, message" : unban ? "player" : kick_all ? "message" : watch ? "center, size" : "";
     if (!order_named_args(e, named, most - least)) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
@@ -7684,8 +7760,8 @@ static type check_session_call(checker *c, expr *e)
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         diag_error(e->at, "%s", start     ? "Session.Start takes a scene, or nothing for Main: 'Session.Start(Arena)' "
                                             "or 'Session.Start()'"
-                               : open    ? "Session.Open takes nothing, or a port: 'Session.Open()' or "
-                                           "'Session.Open(7777)'"
+                               : open    ? "Session.Open takes nothing, a port or a room's code: 'Session.Open()', "
+                                           "'Session.Open(7777)' or 'Session.Open(\"K7QF2M\")'"
                                : join    ? "Session.Join takes a room's code: 'Session.Join(\"K7QF2M\")'"
                                : connect ? "Session.Connect takes the server's address, and optionally a port: "
                                            "'Session.Connect(\"192.168.1.5\")' or 'Session.Connect(\"192.168.1.5\", "
@@ -7729,8 +7805,14 @@ static type check_session_call(checker *c, expr *e)
         return T_VOID_;
     }
     if (open && e->args.count == 1) {
+        const expr *arg = e->args.items[0];
         const type t = check_expr(c, e->args.items[0]);
-        if (!type_assignable(T_INT_, t)) diag_error(e->args.items[0]->at, "a port is an int, like 7777");
+        if (t.kind == TY_STRING && arg->kind == E_STRING && !room_code(arg->text)) {
+            diag_error(arg->at, "\"" STR_FMT "\" can't be a room's code. A code has 6 characters: letters and digits, without "
+                       "I, O, 0 or 1", STR_ARG(arg->text));
+        } else if (t.kind != TY_ERROR && t.kind != TY_STRING && !type_assignable(T_INT_, t)) {
+            diag_error(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
+        }
     }
     if (watch) {
         int axes = 0;
@@ -7929,6 +8011,63 @@ static type check_scene_call(checker *c, expr *e)
         e->call = CALL_KEEP;
         return T_VOID_;
     }
+    // Scene.Move(entity, scene): the entity, with what is under it, is the other scene's, where it is in the world:
+    // Unity's MoveGameObjectToScene. At the tick's end, in its turn, as a SetParent is
+    if (str_eq_c(e->name, "Move")) {
+        for (int i = 0; i < e->args.count; i++) {
+            if (i == 1) check_expr_want(c, e->args.items[i], (type){TY_ENTITY, NULL});
+            else check_expr(c, e->args.items[i]);
+        }
+        if (e->args.count != 2 && e->args.count != 4) {
+            diag_error(e->at, "Scene.Move takes the entity to move and the scene it goes to: Scene.Move(entity, scene)");
+            return T_ERR;
+        }
+        // Scene.Move(entity, scene, "under", "not loaded"): what the match says, once, where the entity is under
+        // another, and where the scene isn't loaded (a front end's sentences)
+        for (int i = 2; i < e->args.count; i++) {
+            if (e->args.items[i]->kind == E_STRING) continue;
+            diag_error(e->args.items[i]->at, "Scene.Move's last two arguments are what to say where the entity is under another and where the scene isn't loaded, written as strings: Scene.Move(entity, scene, \"...\", \"...\")");
+            return T_ERR;
+        }
+        for (int i = 2; i < e->args.count; i++) vec_push(c->prog->move_words, e->args.items[i]->text);
+        for (int i = 0; i < 2; i++) {
+            const type_kind kind = e->args.items[i]->type.kind;
+            if (kind == TY_LOCAL_ENTITY) {
+                diag_error(e->args.items[i]->at, "Scene.Move moves an entity of the match to a scene of the match. This machine's own entities and scenes can't be in it");
+                return T_ERR;
+            }
+            if (kind != TY_ENTITY && kind != TY_ERROR) {
+                diag_error(e->args.items[i]->at, i ? "Scene.Move takes the scene's entity, as Scene.Load gives it: Scene.Move(entity, scene)"
+                                                   : "Scene.Move takes an entity: Scene.Move(entity, scene)");
+                return T_ERR;
+            }
+        }
+        if (refuse_act(c, e->at, "move entities between scenes", "a match system or handler")) return T_ERR;
+        if (e->placement_local || e->object->placement_local || (!inherits(c) && local_code(c))) {
+            diag_error(e->at, "only the simulation can move the match's entities between scenes. Call Scene.Move(entity, scene) in a match system or handler");
+            return T_ERR;
+        }
+        if (c->prog->shards) {
+            diag_error(e->at, "a sharded match can't use Scene.Move, because its scenes are on several shards. Destroy the entity and spawn it in the other scene");
+            return T_ERR;
+        }
+        if (in_async_function(c) && !note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
+        if (inherits(c)) {
+            note_act(c, false, e->at, "moves an entity to another scene", false, false);
+            c->method->acts_turn = "moves an entity to another scene";
+        }
+        // It is a SetParent under the scene's container, or the scene's own entity
+        ensure_hierarchy(c->prog, false);
+        component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
+        parent_site moved = {.at = e->at};
+        entity_reach(c, e->args.items[0], &moved.child_from, &moved.child_spawn, &moved.child_of);
+        vec_push(c->prog->move_sites, moved);
+        note_give(c, NULL, (str){0}, e->args.items[0], e->args.items[1]);
+        record_transform(c, e->args.items[0], false, e->at, "Scene.Move");
+        c->prog->moves_scene = true;
+        e->call = CALL_MOVE_SCENE;
+        return T_VOID_;
+    }
     // Scene.Of(entity): the scene the entity is in, itself for a scene's own entity, null for none or an entity that's
     // gone. A handler's, which runs at the tick's end, where no system moves rows
     if (str_eq_c(e->name, "Of")) {
@@ -7990,7 +8129,7 @@ static type check_scene_call(checker *c, expr *e)
     const bool placed = e->placement_local || (e->object && e->object->placement_local);
     if (!load && !unload) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep and Of", STR_ARG(e->name));
+        diag_error(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep, Move and Of", STR_ARG(e->name));
         if (str_eq_c(e->name, "AddPlayer") || str_eq_c(e->name, "RemovePlayer"))
             diag_note("choose who sees a scene with Visibility.Set(group, audience), using its root's Visibility "
                       "group");
@@ -8862,7 +9001,7 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
         return false;
     }
     // The code's own entity, whose component it may have already. Beside a read-only parameter of it, an Edit is
-    // what a Set is there: the stored component changes, and the parameter keeps the value it was read with
+    // what a Set is there: the stored component changes, and the parameter is read there from then on (given.inc)
     if (e->args.items[0]->kind == E_THIS) {
         for (int i = 0; !helper && i < code->params.count; i++) {
             const param *p = &code->params.items[i];
@@ -12260,14 +12399,18 @@ static void state_given_twice(const expr *e, const int i, const int64_t number)
     else diag_error_host(label->at, HW_STATE_SAME_VALUE, STR_ARG(name), STR_ARG(other->enum_member->name));
 }
 
-// cond ? a : b. As in C#, the sides need the same type, or one that converts
-// to the other's (int to float). A side that's `default` takes the other's.
-// Constant arms use the statement switch's types and numbers. Values are checked
-// in their own scopes; only the selected arm runs, as with a conditional's side.
-static type check_switch_value(checker *c, expr *e, type want)
+// Whether a `switch` expression takes a value of `t`
+static bool switch_takes(const type t)
+{
+    return type_is_integer(t) || t.kind == TY_ENUM || t.kind == TY_CHAR;
+}
+
+// What a `switch` expression is on and its cases, false where they are none it can have. Constant arms use the
+// statement switch's types and numbers.
+static bool check_switch_cases(checker *c, expr *e)
 {
     const type value = check_expr(c, e->object);
-    const bool switchable = type_is_integer(value) || value.kind == TY_ENUM || value.kind == TY_CHAR;
+    const bool switchable = switch_takes(value);
     if (value.kind != TY_ERROR && !switchable) {
         diag_error(e->object->at, "switch works on ints, longs, chars and enums, not %s", type_name(value));
     }
@@ -12307,20 +12450,36 @@ static type check_switch_value(checker *c, expr *e, type want)
         diag_error(e->at, "a switch expression needs a final '_' arm");
         diag_note("add '_ => ...'. An enum can hold a number that none of its members has");
     }
+    return switchable && fallback;
+}
+
+// cond ? a : b. As in C#, the sides need the same type, or one that converts
+// to the other's (int to float). A side that's `default` takes the other's.
+// Values are checked
+// in their own scopes; only the selected arm runs, as with a conditional's side. `checked`: the cases and what the arms
+// hold were already (check_untyped_items)
+static type check_switch_value(checker *c, expr *e, type want, const bool checked)
+{
+    const bool cases_ok = checked ? switch_takes(e->object->type) && !e->inits.items[e->inits.count - 1].value : check_switch_cases(c, e);
     c->branch_depth++;
     const bool contextual = want.kind != TY_ERROR;
+    bool failed = false;
     // Work out the common type before giving it to default/null/list arms.
     for (int i = 0; i < e->args.count; i++) {
         expr *arm = e->args.items[i];
-        if (!contextual && (arm->kind == E_DEFAULT || arm->kind == E_NULL || arm->kind == E_LIST || arm->enum_shorthand)) continue;
+        if (!contextual && untyped_arm(arm)) continue;
         push_scope(c);
-        const type t = contextual ? check_expr_want(c, arm, want) : check_expr_any(c, arm);
+        const type t = contextual ? check_expr_want_checked(c, arm, want, checked) : check_expr_any(c, arm);
         pop_scope(c);
         if (t.kind == TY_VOID) {
             diag_error(arm->at, "a switch expression's arm must produce a value");
+            failed = true;
             continue;
         }
-        if (t.kind == TY_ERROR) continue;
+        if (t.kind == TY_ERROR) {
+            failed = true;
+            continue;
+        }
         if (want.kind == TY_ERROR) want = t;
         else if (!type_assignable(want, t)) {
             if (!contextual && type_assignable(t, want)) want = t;
@@ -12330,28 +12489,38 @@ static type check_switch_value(checker *c, expr *e, type want)
     if (!contextual) {
         for (int i = 0; i < e->args.count; i++) {
             expr *arm = e->args.items[i];
-            if (arm->kind != E_DEFAULT && arm->kind != E_NULL && arm->kind != E_LIST && !arm->enum_shorthand) continue;
+            if (!untyped_arm(arm)) continue;
             push_scope(c);
-            const type t = check_expr_want(c, arm, want);
+            // (With none that says the type, and nothing said yet, each is told that it has none)
+            const type t = want.kind == TY_ERROR && !failed && !checked ? check_expr(c, arm) : check_expr_want_checked(c, arm, want, checked);
             pop_scope(c);
             check_side(arm, t);
         }
     }
     c->branch_depth--;
-    return e->type = switchable && fallback ? want : T_ERR;
+    return e->type = cases_ok ? want : T_ERR;
 }
 
-static type check_conditional(checker *c, expr *e)
+// `want_list`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
+// and what the sides hold were already (check_untyped_items)
+static type check_conditional(checker *c, expr *e, const type want_list, const bool checked)
 {
-    const type cond = check_expr(c, e->cond);
-    if (cond.kind != TY_ERROR && cond.kind != TY_BOOL) {
-        diag_error(e->cond->at, "the condition of '?:' must be bool, not %s", type_name(cond));
-        if (type_is_numeric(cond) && type_dim(cond) == 1) diag_note("compare it, for example 'x != 0 ? a : b'");
-    }
+    const type cond = checked ? e->cond->type : check_condition(c, e);
+    const bool a_untyped = untyped_list_side(e->lhs);
+    const bool b_untyped = untyped_list_side(e->rhs);
     c->branch_depth++;
     type a;
     type b;
-    if (e->type_decl) {
+    if (want_list.kind != TY_VOID) { // List<int> steps = ready ? [1, 2] : []
+        a = check_expr_want_checked(c, e->lhs, want_list, checked);
+        b = check_expr_want_checked(c, e->rhs, want_list, checked);
+    } else if (a_untyped != b_untyped) { // ready ? [1, 2] : steps
+        expr *typed = a_untyped ? e->rhs : e->lhs;
+        const type said = check_expr(c, typed);
+        const type taken = check_expr_want(c, a_untyped ? e->lhs : e->rhs, said);
+        a = a_untyped ? taken : said;
+        b = a_untyped ? said : taken;
+    } else if (e->type_decl) {
         type want = {e->type_decl->asset_ref_of ? TY_STRUCT : TY_ENUM, e->type_decl};
         if (e->type_decl->prefab_value) want.of = e->wanted_of; // A Prefab<Enemy>'s two sides are each one
         a = check_expr_want(c, e->lhs, want);
@@ -12530,23 +12699,61 @@ static type items_type(const expr *list, const int from, const int step)
     return held;
 }
 
-// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])'. One
-// written there has no place that says its type, so its values do. `set`: a set is read, by its Has
+// The wider of two types values have (items_type): one that says nothing gives way, and a wrong one stays
+static type wider_type(const type held, const type next)
+{
+    if (held.kind == TY_ERROR || next.kind == TY_VOID) return held;
+    if (next.kind == TY_ERROR || held.kind == TY_VOID) return next;
+    return !type_assignable(held, next) && type_assignable(next, held) ? next : held;
+}
+
+// The lists that `e` is, or that a '?:' or a 'switch' of only such picks one of
+typedef VEC(expr *) written_lists;
+static void add_written_lists(expr *e, written_lists *to)
+{
+    if (e->kind == E_CONDITIONAL) {
+        add_written_lists(e->lhs, to);
+        add_written_lists(e->rhs, to);
+    } else if (e->kind == E_SWITCH) {
+        for (int i = 0; i < e->args.count; i++) add_written_lists(e->args.items[i], to);
+    } else {
+        vec_push(*to, e);
+    }
+}
+
+// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])', and one
+// of '(c ? [a, b] : [])'. One written there has no place that says its type, so its values do. `set`: a set is read, by
+// its Has
 static type check_read(checker *c, expr *e, const bool set)
 {
-    if (e->kind != E_LIST || e->sized || !e->args.count) return check_expr(c, e);
+    if (!untyped_list_side(e)) return check_expr(c, e);
+    written_lists lists = {0};
+    add_written_lists(e, &lists);
+    bool sized = false, entries = false;
+    int values = 0;
+    for (int i = 0; i < lists.count; i++) {
+        sized |= lists.items[i]->sized;
+        entries |= lists.items[i]->entries;
+        values += lists.items[i]->args.count;
+    }
+    if (sized || !values) return check_expr(c, e);
     check_untyped_items(c, e);
-    const type first = items_type(e, 0, e->entries ? 2 : 1), value = e->entries ? items_type(e, 1, 2) : first;
+    type first = T_VOID_, value = T_VOID_;
+    for (int i = 0; i < lists.count; i++) {
+        const expr *list = lists.items[i];
+        first = wider_type(first, items_type(list, 0, list->entries ? 2 : 1));
+        value = list->entries ? wider_type(value, items_type(list, 1, 2)) : entries ? value : first;
+    }
     if (first.kind == TY_ERROR || value.kind == TY_ERROR) return e->type = T_ERR;
     if (first.kind == TY_VOID || value.kind == TY_VOID) {
         diag_error(e->at, "a list's type comes from where it goes, or from its values, and these have none of their own");
         diag_note("keep it in a local first: 'List<int> scores = [default];'");
         return e->type = T_ERR;
     }
-    if ((set || e->entries) && !map_key_ok(first, e->at, !e->entries)) return e->type = T_ERR;
-    if ((!set || e->entries) && !element_ok(value, e->at, e->entries ? &first : NULL, false)) return e->type = T_ERR;
-    return check_list_literal(c, e, e->entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true)
-                                               : list_of(c->prog, first), true);
+    if ((set || entries) && !map_key_ok(first, e->at, !entries)) return e->type = T_ERR;
+    if ((!set || entries) && !element_ok(value, e->at, entries ? &first : NULL, false)) return e->type = T_ERR;
+    return check_expr_want_checked(c, e, entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true)
+                                                 : list_of(c->prog, first), true);
 }
 
 // scores.Has(k), scores.Get(k), scores.Remove(k), scores.Clear(), and a
@@ -12696,6 +12903,7 @@ static void check_compare_expr(checker *c, const expr *e)
     case CALL_FINISH: what = "finish the match"; break;
     case CALL_JOIN_AGAIN: what = "make players join again"; break;
     case CALL_KEEP: what = "keep entities across scene loads"; break;
+    case CALL_MOVE_SCENE: what = "move entities between scenes"; break;
     case CALL_SESSION: what = "change the session"; break;
     case CALL_CLIPBOARD: what = "use the clipboard"; break;
     case CALL_QUIT: what = "quit"; break;
@@ -13223,7 +13431,8 @@ static type check_coalesce(checker *c, expr *e)
     const type r = check_expr_want_any(c, e->rhs, value.kind == TY_VOID ? T_ERR : value, false);
     c->short_circuit_depth--;
     c->short_circuit_side = outer_side;
-    if (l.kind == TY_ERROR || r.kind == TY_ERROR) return T_ERR;
+    if (l.kind == TY_ERROR) return T_ERR;
+    // Said before the right side's own error: `default`, `null` and [a, b] have no type to take here, and say nothing
     if (!is_wrapped(l)) {
         diag_error(e->at, "'?\?' needs a call that can fail or a T?, and %s is %s", wrapped_what(e->lhs),
                    type_name(l));
@@ -13234,6 +13443,7 @@ static type check_coalesce(checker *c, expr *e)
         diag_note("ignore its error with '!', or handle it with 'is %s'", pattern_example(wrapped_error(l), true));
         return T_ERR;
     }
+    if (r.kind == TY_ERROR) return T_ERR;
     if (r.kind == TY_VOID) {
         diag_error(e->rhs->at, "this has no value to fall back to");
         return T_ERR;
@@ -13573,8 +13783,8 @@ static type check_expr_any_raw(checker *c, expr *e)
         note_operator_call(c, e->method, e);
         break;
     }
-    case E_CONDITIONAL: t = check_conditional(c, e); break;
-    case E_SWITCH: t = check_switch_value(c, e, T_ERR); break;
+    case E_CONDITIONAL: t = check_conditional(c, e, T_VOID_, false); break;
+    case E_SWITCH: t = check_switch_value(c, e, T_ERR, false); break;
     case E_BLOCK: // What a list's method became, checked as it was written, or a call at an entity (given.inc)
         if (e->given && e->given->gives) {
             push_scope(c);
@@ -15369,6 +15579,7 @@ static void rows_expr(row_scan *r, const expr *e)
     case CALL_FINISH: ROWS_STAY(r, e->at, "finishes the match"); break;
     case CALL_JOIN_AGAIN: ROWS_STAY(r, e->at, "makes players join again"); break;
     case CALL_KEEP: ROWS_STAY(r, e->at, "keeps an entity across scene loads"); break;
+    case CALL_MOVE_SCENE: ROWS_STAY(r, e->at, "moves an entity to another scene"); break;
     case CALL_SESSION: case CALL_CLIPBOARD: case CALL_QUIT: ROWS_STAY(r, e->at, "calls Session, Clipboard or Quit"); break;
     case CALL_SNAP: ROWS_STAY(r, e->at, "snaps"); break;
     case CALL_VISIBILITY:
@@ -15887,6 +16098,7 @@ static void check_step_expr(checker *c, const expr *e)
     case CALL_FINISH: what = "finish the match"; break;
     case CALL_JOIN_AGAIN: what = "make players join again"; break;
     case CALL_KEEP: what = "keep entities across scene loads"; break;
+    case CALL_MOVE_SCENE: what = "move entities between scenes"; break;
     case CALL_VISIBILITY:
         if (e->visibility_operation & VISIBILITY_STORAGE) what = "use the server's store";
         else if (e->visibility_operation & VISIBILITY_WORLD) what = "change visibility groups";
@@ -17088,7 +17300,7 @@ static bool stands_alone(const expr *e)
     const builtin_call call = called->call;
     return (called->kind == E_METHOD && (call == CALL_ADD || call == CALL_REMOVE || call == CALL_DESTROY || call == CALL_PARENT))
         || (called->kind == E_CALL && call == CALL_SPAWN) || call == CALL_METHOD || call == CALL_FUNCTION
-        || call == CALL_SEND || call == CALL_LOAD || call == CALL_UNLOAD || call == CALL_FINISH || call == CALL_JOIN_AGAIN || call == CALL_KEEP
+        || call == CALL_SEND || call == CALL_LOAD || call == CALL_UNLOAD || call == CALL_FINISH || call == CALL_JOIN_AGAIN || call == CALL_KEEP || call == CALL_MOVE_SCENE
         || call == CALL_ACTION || call == CALL_SESSION || call == CALL_CLIPBOARD || call == CALL_QUIT
         || call == CALL_SNAP || call == CALL_TASK || (call == CALL_TASKS && called->tasks_call == 2)
         || (call == CALL_SKINNED && (skinned_lookup(called->skin_operation)
@@ -20095,10 +20307,16 @@ static void check_signature(checker *c, decl *m)
                 p->type = T_ERR;
             }
         }
-        if (p->mode == PARAM_IN && !m->is_extern) {
-            diag_error(p->at, "only extern functions can have 'in' parameters");
-            diag_note("remove 'in': a Purr %s's parameters are already read-only", m->owner ? "method" : "function");
-            p->mode = PARAM_READ;
+        if (p->itself && (p->type.kind != TY_COMPONENT || m->owner || m->is_async) && p->type.kind != TY_ERROR) {
+            // (given.inc has written what it means by now)
+            if (m->is_async) {
+                diag_error(p->at, "a task can't be handed a component as itself: it goes on when the entity may have changed");
+                diag_note("take the 'Entity', and read it with 'world.Get<" STR_FMT ">(entity)'", STR_ARG(p->type_name));
+            } else {
+                diag_error(p->at, "'in' is for a component a function is handed%s", m->owner ? ", and this is a method" : "");
+                diag_note("remove 'in': a Purr %s's parameters are already read-only", m->owner ? "method" : "function");
+            }
+            p->itself = false;
         }
         if (p->is_out && m->is_operator) {
             diag_error(p->out_at, "an operator's parameters can't be 'out'");
@@ -22069,7 +22287,7 @@ static bool call_acts(const expr *e)
     if (e->kind != E_CALL && e->kind != E_METHOD) return false;
     if (e->tasks_call == 2) return true; // Task.CancelAll
     switch (e->call) {
-    case CALL_SPAWN: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_SEND: case CALL_ADD:
+    case CALL_SPAWN: case CALL_LOAD: case CALL_UNLOAD: case CALL_FINISH: case CALL_JOIN_AGAIN: case CALL_KEEP: case CALL_MOVE_SCENE: case CALL_SEND: case CALL_ADD:
     case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_ACTION: case CALL_SESSION:
     case CALL_CLIPBOARD: case CALL_QUIT: case CALL_SNAP: case CALL_GRID: case CALL_RANDOM: case CALL_ROLL:
     case CALL_TASK:
@@ -23577,6 +23795,21 @@ static int above_site(const program *prog, const int child, const int parent)
     return -1;
 }
 
+// A Scene.Move puts its entity under the scene's container, or under the scene's own entity where it has none: a
+// parent_site for each type of those
+static void link_moves(program *prog)
+{
+    for (int m = 0; m < prog->move_sites.count; m++) {
+        for (int i = 0; i < prog->components.count; i++) {
+            const decl *d = prog->components.items[i];
+            if (d->is_local || (!d->scene_container && !d->is_scene)) continue;
+            parent_site site = prog->move_sites.items[m];
+            site.parent_of = d;
+            vec_push(prog->parent_sites, site);
+        }
+    }
+}
+
 // An entity nested in a prefab is under the one it's nested in, wherever the prefab is spawned or loaded: a
 // parent_site once for each pair of archetypes
 static void link_prefabs(program *prog)
@@ -23687,7 +23920,8 @@ static void derive_owned(const checker *c)
     const int written = prog->parent_sites.count;
     while (diag_error_count() == 0) {
         const int n = prog->archetypes.count;
-        link_prefabs(prog);
+        link_moves(prog);
+    link_prefabs(prog);
         const int sites = prog->parent_sites.count;
         arch_bits *to = arena_alloc(sizeof(arch_bits) * ((size_t)n + 1u));
         arch_bits *children = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u)), *parents = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u));
@@ -23753,6 +23987,7 @@ static void derive_under(program *prog)
     prog->site_children = prog->site_parents = NULL;
     prog->above_settled = false;
     if (n > MAX_ARCHETYPES) return; // Said already
+    link_moves(prog);
     link_prefabs(prog);
     const int sites = prog->parent_sites.count;
     if (n == 0) return;
@@ -23852,6 +24087,30 @@ static bool position_call(const program *prog, const call_site *site, uint64_t *
         *params |= (uint64_t)1 << p;
     }
     return true;
+}
+
+static int by_from(const void *a, const void *b)
+{
+    const uintptr_t x = (uintptr_t)((const moved_call *)a)->from, y = (uintptr_t)((const moved_call *)b)->from;
+    return x < y ? -1 : x > y;
+}
+
+// Where a call merge_repeats moved is now, through as many moves as it made
+static const expr *moved_to(const expr *call, const moved_calls *moved)
+{
+    for (const moved_call *at; (at = bsearch(&(moved_call){.from = call}, moved->items, (size_t)moved->count, sizeof *moved->items, by_from));) call = at->to;
+    return call;
+}
+
+// The calls the checker keeps by their places in the tree, once some were moved (repeats.h)
+static void follow_moved(checker *c, moved_calls *moved)
+{
+    if (!moved->count) return;
+    qsort(moved->items, (size_t)moved->count, sizeof *moved->items, by_from);
+    for (int i = 0; i < c->calls.count; i++) c->calls.items[i].call = moved_to(c->calls.items[i].call, moved);
+    for (int i = 0; i < c->prog->above_asks.count; i++) {
+        c->prog->above_asks.items[i].call = (expr *)moved_to(c->prog->above_asks.items[i].call, moved);
+    }
 }
 
 // What each function and method asks of the Transforms it's handed (decl.position_params, decl.position_others):
@@ -26698,7 +26957,7 @@ static void check_this_calls(const checker *c)
         }
         if (!site->to->uses_this || call->kind != E_METHOD) continue;
         const expr *object = call->object;
-        if (component_binding(object)) continue;
+        if (component_binding(object) || got_from_world(object)) continue; // (As for an argument: whose it is, is named)
         const decl *m = site->to;
         char *name = str_to_cstr(m->owner->name);
         name[0] = (char)tolower((unsigned char)name[0]);
@@ -28147,11 +28406,18 @@ bool check(program *prog)
     check_workers(&c);
     check_build_code(&c);
     // Which functions are pure, once what each one does through its calls is known; then, in code that
-    // builds, repeated calls of one with the same arguments become one (purity.c). After the loops' indexes
+    // builds, repeated calls of one with the same arguments become one (repeats.c). After the loops' indexes
     // are planned, from the code as written, and before the schedule, which goes by the code as it will run.
     // An editor reads the tree as written.
     infer_purity(prog);
-    if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) merge_pure_calls(prog);
+    if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
+        merge_edits(prog); // Neighbouring Edits of one entity's component too (edits.c), first: a merged call's local would part them
+        order_own_tests(prog); // And a row's own tests come before its reads of other entities (own_tests.c)
+        merge_edit_tests(prog); // Those of what a change after them is of go into the change
+        moved_calls moved = {0};
+        merge_repeats(prog, &moved); // Then what's worked out more than once, a look at another entity among it (repeats.c)
+        follow_moved(&c, &moved);
+    }
     // A singleton something snaps counts its snaps: views blend it between ticks with the same count.
     // So does a field something snaps alone, after the rest.
     for (int i = 0; i < prog->decls.count; i++) {

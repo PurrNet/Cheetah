@@ -48,7 +48,7 @@ PURR_TEST(world_sets_this_entitys_own_beside_a_read_parameter)
     PURR_CHECK(total(&world, &seen) == expected + slow);
     PURR_CHECK(seen == expected + slow);           // Get after the Set had what was set
     PURR_CHECK(world.Tally.set == expected + slow); // One Set for each step up
-    PURR_CHECK(world.Tally.stale == 0);            // The parameter didn't follow the Set
+    PURR_CHECK(world.Tally.stale == 0);            // The parameter follows the Set
     purr_world_free(&world);
 }
 

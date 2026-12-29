@@ -50,7 +50,7 @@ async function run(kind, expected = 1) {
     console.log(kind, ms, "ms");
 }
 await run("cold");
-await run("second"); // The generated components.json is itself an input.
+await run("second");
 await run("unchanged");
 for (let n = 2; n <= 4; n++) {
     edit(n);

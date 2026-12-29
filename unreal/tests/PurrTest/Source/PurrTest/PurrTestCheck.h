@@ -34,6 +34,9 @@ void CheckTimers(class UPurrMatch* Match, class UWorld* World);
 /** Actors the match attaches to others, attached in Unreal too. */
 void CheckAttached(class UPurrMatch* Match, class UWorld* World);
 
+/** Actors of the level whose class isn't simulated, that a simulated one points at. */
+void CheckPlains(class UPurrMatch* Match, class UWorld* World);
+
 /** What a character and a radial force push in the match, held to Unreal's own character. */
 void CheckForces(class UPurrMatch* Match, class UWorld* World);
 void CheckMotors(class UPurrMatch* Match, class UWorld* World);
@@ -44,6 +47,9 @@ void CheckConstraints(class UPurrMatch* Match, class UWorld* World);
 /** Set Collision Enabled of one component, by C++ and by a graph, and what this machine shows of it. */
 void CheckColliders(class UPurrMatch* Match, class UWorld* World);
 void CheckSizes(class UPurrMatch* Match, class UWorld* World);
+
+/** Where an Actor's components are, asked and said by C++ and by a graph, and what this machine shows of it. */
+void CheckPlaces(class UPurrMatch* Match, class UWorld* World);
 
 void CheckColumns(class UPurrMatch* Match, class UWorld* World);
 
@@ -82,6 +88,9 @@ void CheckTables(class UPurrMatch* Match, class UWorld* World);
 
 /** Curves in the match, held to Unreal's own at the same times, and in a graph. */
 void CheckCurves(class UPurrMatch* Match, class UWorld* World);
+
+/** Paths over the ground of a level's Nav Mesh Bounds Volumes, held to Unreal's own, and in a graph. */
+void CheckNavigation(class UPurrMatch* Match, class UWorld* World);
 
 /** A Blueprint's Timelines, held to Unreal's own of the same graph, and what its events read of one another. */
 void CheckTimelines(class UPurrMatch* Match, class UWorld* World);

@@ -1,0 +1,10 @@
+a NavMesh needs a 'name'
+'vertices' are three numbers each, and 'indices' three a triangle
+'indices' must have places in 'vertices', of 3 points
+'areas' must have one for each of the 1 triangles
+'areas' must have areas, 0 to 31
+the area 1 costs 0 a metre, which is no cost to compare the others with. Give it one of 0.001 or more
+colour
+a region's 'triangles' are how many it has, of the 1 in 'indices'
+'regions' have 0 of the 1 triangles
+two NavMeshes are named 'Twice'

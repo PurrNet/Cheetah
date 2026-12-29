@@ -10,7 +10,8 @@
 //   --project the project to copy: unity/Identities when it's not given, unity/Physics (Unity's own Rigidbody and
 //             colliders as the simulation's physics), unity/Physics2D (its Rigidbody2D and 2D colliders),
 //             unity/Porter (a MonoBehaviour made simulated by the package's Make Simulated, in a launch before the
-//             game's build) or unity/InputActions (the Input System's actions), each in a work folder of its own
+//             game's build), unity/InputActions (the Input System's actions) or unity/Navigation (the NavMeshes baked in
+//             the editor, asked by simulated code), each in a work folder of its own
 //   --purrnet the folder with PurrNet's package.json (dev.purrnet.purrnet; in its repository, Assets/PurrNet): read,
 //             never written, and copied into the project's copy (batch.mjs, withPurrNet)
 //   --clean   starts from no Library (a first import) rather than the work folder's last
@@ -40,7 +41,7 @@ if (!options.purrnet) fail(`--purrnet is missing: ${usage}`);
 const { version, work, copy } = copyProject(editor, options.work, options.clean, options.project, purr);
 withPurrNet(editor, copy, options.purrnet);
 // Each project's Setup.Make, in its editor assembly's namespace
-const setups = { Identities: "Identities.Editor.Setup.Make", Physics: "Yard.Editor.Setup.Make", Physics2D: "Yard2D.Editor.Setup.Make", Porter: "Porter.Editor.Steps.Make", InputActions: "Setup.Make" };
+const setups = { Identities: "Identities.Editor.Setup.Make", Physics: "Yard.Editor.Setup.Make", Physics2D: "Yard2D.Editor.Setup.Make", Porter: "Porter.Editor.Steps.Make", InputActions: "Setup.Make", Navigation: "Setup.Make" };
 // What a project's copy goes through before its game is built, in a launch of its own: the porter's project has its
 // MonoBehaviour made simulated by the package's "Make Simulated" function (Steps.Port), as each run starts from the
 // project as committed

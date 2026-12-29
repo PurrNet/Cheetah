@@ -420,7 +420,7 @@ int Hands_Turned_At() given (mut Hands hands)
     return hands.turns % hands.own.count;
 }
 
-int Hands_Of_At(Hands hands, int id)
+int Hands_Of_At(in Hands hands, int id)
 {
     return hands.own.FindIndex(t2) { return t2.id == id; };
 }

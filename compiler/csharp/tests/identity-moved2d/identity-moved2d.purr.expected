@@ -72,10 +72,19 @@ system Poker_Look(Transform transform, mut Poker poker)
 
 void Poker_ApplyPoke() given (Poker poker, mut World world)
 {
-    world.Edit<Transform>(poker.stickObject, stickObjectTransform)
+    if (poker.pokeCheck)
     {
-        if (poker.pokeCheck) stickObjectTransform.localPosition = poker.pokePosition;
-        else stickObjectTransform.localPosition = float3(0, 0, 0);
+        world.Edit<Transform>(poker.stickObject, stickObjectTransform)
+        {
+            stickObjectTransform.localPosition = poker.pokePosition;
+        }
+    }
+    else
+    {
+        world.Edit<Transform>(poker.stickObject, stickObjectTransform)
+        {
+            stickObjectTransform.localPosition = float3(0, 0, 0);
+        }
     }
 }
 

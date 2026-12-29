@@ -35,7 +35,7 @@ system Wearer_Tick(mut Wearer wearer, mut World world)
     {
         Wearer_Soak(shield, 2);
     }
-    if (world.TryGet<Shield>(this, out var read)) wearer.seen = Wearer_Look(read);
+    if (world.Has<Shield>(this)) wearer.seen = Wearer_Look(world.Get<Shield>(this));
 }
 
 [Tick]
@@ -54,7 +54,7 @@ void Wearer_Soak(mut Shield s, int by) given (mut Wearer wearer)
     wearer.soaked += 1;
 }
 
-int Wearer_Look(Shield s)
+int Wearer_Look(in Shield s)
 {
     return s.hp;
 }

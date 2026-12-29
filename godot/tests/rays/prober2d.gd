@@ -40,10 +40,7 @@ var asked_within := Vector2.ZERO # ...with hit_from_inside
 var asked_normal := Vector2.ONE
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	for ray in others:

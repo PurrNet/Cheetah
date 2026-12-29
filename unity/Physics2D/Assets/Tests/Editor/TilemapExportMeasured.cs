@@ -4,10 +4,9 @@
 // CompositeCollider2D into Polygons and one into Outlines. Made and saved here, then closed, as a build finds a scene
 // that isn't open. Five rounds of: the first export of the three (no export there yet: the scene opened beside the
 // others, each tilemap processed, its shapes asked and written, the scene closed), then an export with nothing
-// changed (what every build pays: the hash of what the scene depends on, and each export's .txt and date looked at),
-// then AssetDatabase.GetDependencies of the scene alone, and with the hash of each dependency, ten times each. The
-// least and the median of each are logged as `[measured]` lines; nothing is checked of the times, which are the
-// machine's. The exports are left in Library/PurrMeasured, which the bench's polygons and outlines were taken from.
+// changed (what every build pays: each export's .txt, the hash of what it names, and its date looked at). The least and
+// the median of each are logged as `[measured]` lines; nothing is checked of the times, which are the machine's. The
+// exports are left in Library/PurrMeasured, which the bench's polygons and outlines were taken from.
 
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -102,21 +101,6 @@ namespace Yard2D.EditorTests
                 unchanged.Add(clock.Elapsed.TotalMilliseconds);
             }
 
-            var dependencies = new List<double>();
-            var hashed = new List<double>();
-            var found = 0;
-            for (var round = 0; round < 10; round++)
-            {
-                var clock = Stopwatch.StartNew();
-                found = AssetDatabase.GetDependencies(ScenePath, true).Length;
-                dependencies.Add(clock.Elapsed.TotalMilliseconds);
-                clock.Restart();
-                var hash = new Hash128();
-                foreach (var dependency in AssetDatabase.GetDependencies(ScenePath, true))
-                    hash.Append(AssetDatabase.GetAssetDependencyHash(dependency).ToString());
-                hashed.Add(clock.Elapsed.TotalMilliseconds);
-            }
-
             static string Of(List<double> ms)
             {
                 var sorted = ms.OrderBy(m => m).ToList();
@@ -124,7 +108,6 @@ namespace Yard2D.EditorTests
             }
             Debug.Log($"[measured] Export of three 1000-tile levels, first: {Of(first)}");
             Debug.Log($"[measured] Export of three 1000-tile levels, nothing changed: {Of(unchanged)}");
-            Debug.Log($"[measured] AssetDatabase.GetDependencies of the scene ({found} assets): {Of(dependencies)}; with each one's GetAssetDependencyHash: {Of(hashed)}");
             for (var i = 0; i < ids.Count; i++)
             {
                 var file = Path.Combine(Folder, $"{guid}_{ids[i]}.shapes2d");

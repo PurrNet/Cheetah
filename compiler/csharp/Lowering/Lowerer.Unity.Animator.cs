@@ -388,7 +388,7 @@ namespace PurrNet.Cheetah.CSharp
                 return "default";
             if (held.Previous)
                 return RefuseAt(at, "PCS0515", $"`{receiver}` is the animator from the start of the tick, which has no place in the world. Drop `.Previous()` for the current value.");
-            return Hoisted(TheWorld(at) + ".LocalToWorld(" + EntityOf(held, receiver) + ")", receiver, (LastName(held.Variable == null ? held.Entity : NamedBy(receiver)) ?? "other") + "World");
+            return TheWorld(at) + ".LocalToWorld(" + EntityOf(held, receiver) + ")";
         }
 
         // The code's own entity's matrix in the world, as `transform.localToWorldMatrix` reads it (Identity.Places)

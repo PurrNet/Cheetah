@@ -256,7 +256,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (lf.ExpressionBody != null)
                     ExpressionBody(lf.ExpressionBody.Expression, !local.ReturnsVoid, 1);
                 else if (lf.Body != null)
-                    Statements(lf.Body.Statements, 1, "return");
+                    Statements(lf.Body.Statements, 1);
                 Line(0, "}");
             }
             finally

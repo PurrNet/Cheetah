@@ -124,12 +124,15 @@ namespace PurrNet.Cheetah.Editor
                 var whole = compileFailed || PurrCSharp.TakeKept().Length == 0;
                 Changed(false);
                 // Outside Play, start purr now so it compiles in parallel with Unity's 1.5-3 s domain reload
-                // instead of waiting until after the scripts finish loading.
+                // instead of waiting until after the scripts finish loading. Where a scene has to be opened for what it
+                // exports (PurrMeshes), both wait for the load: a tile's script says its collider as its scene opens,
+                // and what's loaded here is still the last compile's.
                 if (!EditorApplication.isPlayingOrWillChangePlaymode && !BuildPipeline.isBuildingPlayer
                     && !compileFailed && !EditorUtility.scriptCompilationFailed
                     && PurrSettings.instance.buildWhileEditing && !Building
                     && whole && PurrCSharp.HasProjectCode
-                    && !PurrToolchain.Coming() && Stale())
+                    && !PurrToolchain.Coming() && Stale()
+                    && !(SessionState.GetBool(AssetsDirtyKey, true) && PurrMeshes.SceneChanged()))
                 {
                     Start(exportAssets: false);
                 }
@@ -148,9 +151,10 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // While a match plays, Unity's load of changed scripts waits for Play's end (PurrSettings.holdScriptsWhilePlaying):
-        // loading them while playing ends the match, as the runner's objects are disabled and its game let go of. The
-        // scripts still compile, so the simulation's side of a change is lowered, built and taken in; what plain C# is
-        // goes with the reload, when Play ends. Unity's own count of holds is kept even: one hold, one release.
+        // loading them while playing ends the match, as the runner's objects are disabled and its game let go of. Unity
+        // compiles nothing either while they are held (seen on Unity 6), so PurrLive lowers the simulation's side of a
+        // change, which is built and taken in; what plain C# is goes with the reload, when Play ends. Unity's own count
+        // of holds is kept even: one hold, one release.
         static void HoldScripts()
         {
             if (SessionState.GetBool(HeldKey, false) || !PurrSettings.instance.holdScriptsWhilePlaying || PurrRunner.current == null) return;
@@ -172,9 +176,10 @@ namespace PurrNet.Cheetah.Editor
         // Script Changes While Playing): 0 compiles and loads them while playing, 1 when Play ends, 2 ends Play first.
         // Read, never written: the preference is the editor's user's.
         internal static int ScriptsWhilePlaying => EditorPrefs.GetInt("ScriptCompilationDuringPlay", 0);
-        const int AfterPlay = 1;
+        const int AfterPlay = 1, EndsPlay = 2;
 
-        internal static bool ScriptsCompileAfterPlay => ScriptsWhilePlaying == AfterPlay;
+        // Whether a script that changes now is Unity's only once Play ends: as its user set it, or as it is held (HoldScripts)
+        internal static bool ScriptsCompileAfterPlay => ScriptsWhilePlaying == AfterPlay || ScriptsHeld && ScriptsWhilePlaying != EndsPlay;
 
         // Whether a build in Play has Unity's own compile to wait for. Unity 7 begins one it was told to leave for
         // Play's end at once, and says it finished only then. What it lowers goes beside the match's (PurrLiveHold).
@@ -355,7 +360,7 @@ namespace PurrNet.Cheetah.Editor
 
         // Unity may wait for focus before importing an external save. Let the usual build debounce
         // run while the programmer stays in the IDE. Only the editor thread may touch Unity's API.
-        static readonly Dictionary<string, FileSystemWatcher> libraries = new Dictionary<string, FileSystemWatcher>();
+        static readonly Dictionary<string, PurrFolderWatch> libraries = new Dictionary<string, PurrFolderWatch>();
         static readonly List<string> missingLibraries = new List<string>();
         static double retryLibrariesAt;
         static int libraryChanged;
@@ -437,25 +442,12 @@ namespace PurrNet.Cheetah.Editor
             foreach (var dir in roots)
             {
                 if (libraries.ContainsKey(dir)) continue;
-                FileSystemWatcher watcher = null;
                 try
                 {
-                    watcher = new FileSystemWatcher(dir)
-                    {
-                        IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite
-                    };
-                    watcher.Changed += LibraryChanged;
-                    watcher.Created += LibraryChanged;
-                    watcher.Deleted += LibraryChanged;
-                    watcher.Renamed += LibraryChanged;
-                    watcher.Error += WatchFailed;
-                    watcher.EnableRaisingEvents = true;
-                    libraries.Add(dir, watcher);
+                    libraries.Add(dir, new PurrFolderWatch(dir, LibraryChanged, WatchFailed));
                 }
                 catch (Exception e) when (e is IOException || e is NotSupportedException || e is UnauthorizedAccessException || e is ArgumentException)
                 {
-                    watcher?.Dispose();
                     if (dir != assets)
                         Debug.LogWarning($"Purr: can't watch {dir} for package changes ({e.Message}). Use Build now after editing it.");
                 }
@@ -484,27 +476,26 @@ namespace PurrNet.Cheetah.Editor
              string.Equals(Path.GetFileName(path), "purr.packages", StringComparison.OrdinalIgnoreCase)) && !BuildCache(path);
 
         // Whether purr reads the file: `name` is its path in the folder that's watched. Also a package's C and assets,
-        // wherever the package is
+        // wherever the package is. Of a folder that's gone (it ends with '/'), whether it may have read one of its files
         static bool Reads(string name, string path)
         {
             if (name == null || BuildCache(name)) return false;
             path = path.Replace('\\', '/');
-            return LibrarySource(name) || Array.Exists(packageReads, read => read.Has(path));
+            if (!path.EndsWith("/", StringComparison.Ordinal)) return LibrarySource(name) || Array.Exists(packageReads, read => read.Has(path));
+            // (A checkout's .git loses folders at any git command)
+            return !("/" + name.Replace('\\', '/')).Contains("/.") && Array.Exists(packageReads, read => read.In(path));
         }
 
-        static void LibraryChanged(object sender, FileSystemEventArgs change)
+        static void LibraryChanged(string name, string path, bool gone)
         {
             // A new .purr file saved from the IDE may not be in Unity's asset index yet.
-            var source = LibrarySource(change.Name);
-            if (change.ChangeType != WatcherChangeTypes.Deleted && source
-                && change.FullPath.Replace('\\', '/').StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase))
-                savedSource = change.FullPath;
-            if (Reads(change.Name, change.FullPath) || (change is RenamedEventArgs moved && Reads(moved.OldName, moved.OldFullPath)))
-                System.Threading.Interlocked.CompareExchange(ref libraryChanged, 1, 0);
+            if (!gone && LibrarySource(name) && path.Replace('\\', '/').StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase))
+                savedSource = path;
+            if (Reads(name, path)) System.Threading.Interlocked.CompareExchange(ref libraryChanged, 1, 0);
         }
 
         // A buffer overflow drops an unknown set of edits. Invalidate once and reattach the watchers.
-        static void WatchFailed(object sender, ErrorEventArgs error)
+        static void WatchFailed()
         {
             System.Threading.Interlocked.Exchange(ref libraryChanged, 2);
         }
@@ -514,6 +505,7 @@ namespace PurrNet.Cheetah.Editor
 
         static void Update()
         {
+            foreach (var watch in libraries.Values) watch.Look();
             var changed = System.Threading.Interlocked.Exchange(ref libraryChanged, 0);
             if (changed == 2)
             {
@@ -896,7 +888,9 @@ namespace PurrNet.Cheetah.Editor
             // The package was updated and its scripts aren't loaded: their load owes the build, with the new version's purr
             if (PurrUpdate.Unloaded != null) return false;
             return SessionState.GetBool(ChangedKey, false) || SessionState.GetString(BuiltKey, "") != Stamp()
-                || (!HasErrors && !File.Exists(Path.Combine(PurrLibrary.BuildFolder, PurrLibrary.LibraryName)));
+                || (!HasErrors && !File.Exists(Path.Combine(PurrLibrary.BuildFolder, PurrLibrary.LibraryName)))
+                // ...and for a tile or its sprite, which no file purr reads has: only its scenes' exports say they changed
+                || (!EditorApplication.isPlaying && SessionState.GetBool(AssetsDirtyKey, false) && PurrMeshes.SceneChanged());
         }
 
         // The C# purr writes of the game, by its files' sizes and times: another after a build is Unity's to import.
@@ -1062,7 +1056,8 @@ namespace PurrNet.Cheetah.Editor
             if (exportAssets || SessionState.GetBool(AssetsDirtyKey, true))
             {
                 PurrMeshes.Export();
-                SessionState.SetBool(AssetsDirtyKey, false);
+                // (no scene is opened in Play: one that has to be is still to export once it ends)
+                SessionState.SetBool(AssetsDirtyKey, EditorApplication.isPlaying && PurrMeshes.SceneChanged());
             }
             var buildFolder = PurrLibrary.BuildFolder;
             Directory.CreateDirectory(buildFolder);
@@ -1252,9 +1247,8 @@ namespace PurrNet.Cheetah.Editor
             }
             if (!generated) return;
             const string preference = "Preferences > General > Script Changes While Playing";
-            var scripts = ScriptsWhilePlaying;
-            var then = scripts == AfterPlay || ScriptsHeld && scripts != 2 ? "That happens when Play ends."
-                : scripts == 2 ? $"Unity will stop playing first. To keep playing, set {preference} to Recompile After Finished Playing."
+            var then = ScriptsCompileAfterPlay ? "That happens when Play ends."
+                : ScriptsWhilePlaying == EndsPlay ? $"Unity will stop playing first. To keep playing, set {preference} to Recompile After Finished Playing."
                 : "That ends the match. To keep playing, turn on Hold script reloads while playing in Project Settings > PurrNet Cheetah.";
             Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, null, "{0}",
                 $"purr: the game's types changed. The match runs the new build, but new and changed fields don't show in Unity until its scripts reload. {then}");

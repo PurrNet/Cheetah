@@ -7,7 +7,7 @@ extends CharacterBody3D
 
 ## Records this body for `Simulated.rewind_3d()`. Needs `cheetah/max_rewind` above 0.
 @export var rewind := false
-var entity: Dictionary = {}
+var entity: Dictionary = preload("res://addons/purr/runtime/simulated_only.gd").entity_of(self)
 var alive := false
 ## Whether this machine's player owns the entity.
 var is_owner := false

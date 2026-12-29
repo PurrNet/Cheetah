@@ -32,15 +32,15 @@ system Enemy_Walk(mut Transform transform, Enemy enemy, Time time)
 [Tick]
 system Enemy_Envy(mut Enemy enemy, World world)
 {
-    if (!world.TryGet<Enemy>(enemy.rival, out var rival)) return;
-    enemy.speed = rival.speed + 1;
+    if (!world.Has<Enemy>(enemy.rival)) return;
+    enemy.speed = world.Get<Enemy>(enemy.rival).speed + 1;
 }
 
 [Tick]
 system Enemy_Chase(mut Enemy enemy, World world)
 {
     var ahead = enemy.rival;
-    if (world.TryGet<Enemy>(ahead, out var enemy2)) enemy.speed = enemy2.speed;
+    if (world.Has<Enemy>(ahead)) enemy.speed = world.Get<Enemy>(ahead).speed;
 }
 
 scene Main { }

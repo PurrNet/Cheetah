@@ -23,7 +23,7 @@ public class Watcher : SimulatedIdentity
         if (age == 1)
         {
             // What a method gives, worked out once, then asked of and read
-            read = first.Next()?.hp ?? -1; // expect: PCS0902 PCS0938
+            read = first.Next()?.hp ?? -1; // expect: PCS0938
             var found = second.Next() ?? first; // expect: PCS0938
             if (found == first) picked += 1;
             second.Next()?.Take(9);

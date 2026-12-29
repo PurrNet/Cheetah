@@ -4,7 +4,7 @@ Bank_Watch (per entity): across threads
 Camp_Warm (per entity): on one thread: it changes the singleton CampStatics
 Creep_Tick (per entity): across threads: what its entities change of BankStatics is changed after them, in their order
 Fallen_Tick (per entity): on one thread: it changes Fallen and reads other entities' through its World or a query
-Fan_OnTick (per entity): on one thread: it edits Keeper through its World, on any entity, and it reads through its World or a query a component it changes
+Fan_OnTick (per entity): on one thread: it edits Keeper through its World, on any entity, and it changes Fan and reads other entities' through its World or a query
 Game_ByHand (per entity): across threads
 Game_ByNothing (per entity): across threads
 Game_Fill (once)

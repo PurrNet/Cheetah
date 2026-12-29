@@ -70,9 +70,12 @@ async void Meeter_Later() given (Transform transform, mut Meeter meeter, Box3D.P
     foreach (var found in UnityOverlapSphere(physics, transform.position, 4.0, -1, true))
     {
         var crate = Entity<Crate>(found);
-        world.Edit<Crate>(Maybe(crate), otherCrate)
+        if (world.Has<Crate>(crate))
         {
-            otherCrate.seen++;
+            world.Edit<Crate>(crate, otherCrate)
+            {
+                otherCrate.seen++;
+            }
         }
         await Wait.Ticks(1);
     }

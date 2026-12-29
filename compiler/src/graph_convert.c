@@ -1241,7 +1241,7 @@ static jv *param_json(cv *c, const param *p)
     case PARAM_WITHOUT: mode = "without"; break;
     case PARAM_IN: mode = "in"; break;
     case PARAM_QUERY: mode = "query"; break;
-    default: break;
+    default: mode = p->itself ? "in" : mode; break;
     }
     set(o, "mode", jv_c(mode));
     if (p->mode == PARAM_QUERY) {

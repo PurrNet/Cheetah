@@ -42,7 +42,7 @@ system Letters_Tick(mut Letters letters)
     letters.ticks++;
     for (int i = from; i < from + 1700 && i < 65536; i++)
     {
-        char c = char(i);
+        char c = char(i & 65535);
         if (CharIsDigit(c))
         {
             letters.digits++;
@@ -74,10 +74,10 @@ system Letters_Tick(mut Letters letters)
             letters.spaceHash = Letters_Mix(letters.spaceHash, i);
         }
     }
-    for (int i = 0; i < 128; i++) letters.cased = Letters_Mix(letters.cased, CharToUpper(char(i)) * 128 + CharToLower(char(i)));
+    for (int i = 0; i < 128; i++) letters.cased = Letters_Mix(letters.cased, CharToUpper(char(i & 65535)) * 128 + CharToLower(char(i & 65535)));
     letters.score = 0;
     foreach (char c in $"a{letters.ticks}B c") letters.score = letters.score * 3 + (CharIsDigit(c) ? c - '0' : CharIsUpper(c) ? 2 : CharIsWhiteSpace(c) ? 1 : 0);
-    letters.next = CharIsLetter(letters.next) && letters.next < 'z' ? char((letters.next + 1)) : 'a';
+    letters.next = CharIsLetter(letters.next) && letters.next < 'z' ? char((letters.next + 1) & 65535) : 'a';
 }
 
 component Packs

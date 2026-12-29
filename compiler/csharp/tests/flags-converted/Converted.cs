@@ -1,8 +1,6 @@
 // A value C# converts to an enum that is not its constant 0: a struct of the game's with a conversion of its own.
-// C#'s 0 where an enum goes is written as the enum's zero (../identity-flags); nothing else is, so this value is
-// written as it stands and the compiler refuses the line (purrc.expected), where taking it for a 0 would compile
-// and mean something else. (A conversion a game's struct declares is not carried over at all yet, which is why the
-// refusal is the compiler's own and in its words.)
+// C#'s 0 where an enum goes is written as the enum's zero (../identity-flags); nothing else is, so this value isn't
+// taken for a 0. The conversion itself is refused where it is used, with the method to write (PCS0154).
 
 using System;
 using PurrNet.Cheetah;
@@ -28,8 +26,8 @@ public class Converted : SimulatedIdentity
     [Simulate]
     void Run()
     {
-        sides = pick;
-        if (sides == pick) sides |= Sides.Right;
+        sides = pick; // expect: PCS0154
+        if (sides == pick) sides |= Sides.Right; // expect: PCS0154
     }
 }
 

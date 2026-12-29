@@ -291,6 +291,16 @@ if(NOT PURR_WEB)
     set_target_properties(purr_perf_embed_far PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 
+# A debugger's change of a field while the match plays, which the handlers that watch it hear on every machine
+purr_add_game(purr_platform_embed_edits SOURCES tests/embed_edits.purr NAME game EMBED
+    HOST tests/embed_edits.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_edits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_edits PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_edits COMMAND purr_platform_embed_edits)
+    set_tests_properties(purr_platform_embed_edits PROPERTIES TIMEOUT 60)
+endif()
+
 # What a match came to, in the packets of the frames after it
 purr_add_game(purr_platform_embed_result SOURCES tests/embed_result.purr NAME game EMBED
     HOST tests/embed_result.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")

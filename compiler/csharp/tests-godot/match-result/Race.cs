@@ -21,7 +21,7 @@ public partial class Race : SimulatedIdentity
         if (OwnerId == default) return;
         var laps = Result.Laps;
         laps[OwnerId] = Lap;
-        Result = new RaceResult { Winner = OwnerId, Laps = laps }; // expect: PCS0931
+        Result = new RaceResult { Winner = OwnerId, Laps = laps };
         Match.Finish();
     }
 

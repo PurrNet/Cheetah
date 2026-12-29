@@ -52,7 +52,73 @@ func _initialize() -> void:
 	_filters()
 	_followed()
 	_tick_rate()
+	_baked_ground()
 	quit(1 if _failed > 0 else 0)
+
+
+# NavigationRegion3Ds, which navigation_cases.gd has every kind of, in a C# game: the main scene's own, there before anything of
+# it is spawned; one under a body that moves; and one in a scene code makes, whose root the code spawned
+func _baked_ground() -> void:
+	var region := func(name: String) -> NavigationRegion3D:
+		var one := NavigationRegion3D.new()
+		one.name = name
+		one.navigation_mesh = NavigationMesh.new()
+		one.navigation_mesh.vertices = PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 2), Vector3(0, 0, 2)])
+		one.navigation_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+		return one
+	var root := Node3D.new()
+	root.add_child(region.call("Ground"))
+	var ferry := AnimatableBody3D.new()
+	ferry.name = "Ferry"
+	_shape_3d(ferry, BoxShape3D.new())
+	ferry.add_child(region.call("Deck"))
+	root.add_child(ferry)
+	var raft := RigidBody3D.new()
+	_shape_3d(raft, BoxShape3D.new())
+	raft.add_child(region.call("Deck"))
+	var bake := PurrBuildCSharp.new()
+	var nodes := []
+	var moves := PurrLowerCarried.moves("")
+	var main := PurrLower.main_scene_path()
+	bake._read_scene(root, {}, {}, [], nodes, [], [], {})
+	bake._navigation = PurrBuildNavigation.new()
+	bake._navigation.asked = true
+	bake._navigation.read(root, main, PurrBuild._world_of)
+	bake._navigation.read(raft, "res://raft.tscn", PurrBuild._world_of)
+	bake._settle(nodes, [], {}, moves)
+	bake._navigation.settle(main, nodes)
+	bake._navigation.settle("res://raft.tscn", [], true)
+	var made := {"path": "res://raft.tscn", "class": "Raft", "flat": false, "typed_body": true, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {},
+		"body": {"type": "Dynamic", "shapes": []}, "root": {"class": "Raft", "chain_comps": []}}
+	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\n", nodes, [], [], [made], [], "3d")
+	var row := func(key: String) -> String: return "Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.%s }] }" % PurrBuildNavigation._name(key)
+	_check("baked ground: the scene's own, before what it spawns", purr.contains("this.Add(%s)" % row.call(main + "|"))
+		and purr.find(row.call(main + "|")) < purr.find("Spawn("), purr)
+	_check("baked ground: a moving body's", purr.contains("%s, GodotSource" % row.call(main + "|Ferry")), purr)
+	var at := purr.find("GodotCSharp_SpawnScene0(")
+	_check("baked ground: a made scene's root's, a body given a Transform", at > 0 and purr.find("this.Add(Transform { localPosition = position", at) > at
+		and purr.find("this.Add(%s);" % row.call("res://raft.tscn|made|."), at) > at and purr.contains("Godot_FollowBody"), purr)
+	# What the game's code asks is held to its ground where a node of the match has the class, and anyone's is told apart
+	var at_home := OS.get_user_data_dir().path_join("case_navigation_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(at_home)
+	var asks := [["Guard", 3], ["Absent", 4], [null, 5]].map(func(one: Array) -> Dictionary:
+		return {"agent": "", "said": "Navigation.FindPath", "file": "Guard.cs", "line": one[1], "class": one[0]})
+	bake._write_navigation({"navigation": asks}, at_home.path_join("scene.purr"), {"Guard": true})
+	var file := at_home.path_join(PurrBuildNavigation.FILE)
+	var written: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file)).navmeshes
+	var places := FileAccess.get_file_as_string(file + ".map").split("\n")
+	_check("baked ground: asked by the match's classes and by anyone", written.asks.size() == 2 and not written.asks[0].anyone and written.asks[1].anyone
+		and places.size() == 2 and places[0].ends_with("Guard.cs\t3\t1") and places[1].ends_with("Guard.cs\t5\t1"), "%s %s" % [written.asks, places])
+	for left: String in [file, file + ".map", at_home]:
+		DirAccess.remove_absolute(left)
+	bake._navigation.asked = false
+	_check("baked ground: none where no code asks", not bake._emit_scene_purr("", nodes, [], [], [], [], "3d").contains("Navigation"), "")
+	var adds := PurrLowerCarried.moves("event(EarlySpawned) A_Go(with A)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    made.SetParent(world.Parent(this), false);\n}\n")
+	var puts := PurrLowerCarried.moves("event(EarlySpawned) A_Go(A a)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    a.held.SetParent(made, false);\n}\n")
+	_check("a node put under another as it's made moves no other", adds.under and not adds.others and puts.others, "%s %s" % [adds, puts])
+	bake._navigation = PurrBuildNavigation.new()
+	root.free()
+	raft.free()
 
 
 # A game with no Settings attribute ticks at the project's Physics Ticks per Second, as GDScript's does

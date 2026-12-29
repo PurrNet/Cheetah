@@ -1,4 +1,4 @@
-// What the passes that read C# as longer C# share (Lowerer.ReadAs.cs). There are twenty-one, each asked of the whole
+// What the passes that read C# as longer C# share (Lowerer.ReadAs.cs). There are twenty-four, each asked of the whole
 // assembly, and most change nothing: what was bound and studied for one is the next one's too, until a pass writes a
 // new compilation. Without it each pass binds and studies the assembly from the start, which in a game with a thousand
 // plain files was most of its compile.
@@ -120,6 +120,7 @@ namespace PurrNet.Cheetah.CSharp
             Take(dataChangedDirect, basis.dataChangedDirect);
             Take(dataMoved, basis.dataMoved);
             Take(dataSet, basis.dataSet);
+            Take(dataReplaced, basis.dataReplaced);
             Take(dataArguments, basis.dataArguments);
             Take(dataParameters, basis.dataParameters);
             Take(dataEvents, basis.dataEvents);

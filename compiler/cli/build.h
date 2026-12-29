@@ -63,6 +63,9 @@ typedef struct build_options {
     // purr unity --declarations: the game's types alone (its systems, views, handlers and functions left out), for
     // the C# of its components while its code doesn't build. Run by purr unity itself, quietly.
     bool declarations;
+    // purr unity --components: of those, how Unity saves the game's .purr components alone (components.json), into
+    // `output`. Run by a build that finds the project's to be another game's (build.c, find_components), quietly.
+    bool components;
     // purr unity --batch: a build nobody edits the project for (Unity's batch mode): a file the build would write for
     // Unity to compile (the Inspector's listeners, unity_listeners.inc) that is out of date is an error, not written
     bool batch;

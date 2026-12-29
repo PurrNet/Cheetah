@@ -9,10 +9,7 @@ var left_at := Vector3.ZERO
 var foot_at := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _follow)
-
-
+#@simulate
 func _follow(delta: float, rig: Rig) -> void:
 	position += quaternion * Vector3(rig.move.x, 0.0, rig.move.y) * delta
 	head_at = position + quaternion * rig.head.position

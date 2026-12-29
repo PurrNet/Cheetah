@@ -29,9 +29,10 @@ event(EarlySpawned) Hero_Begin(Hero hero, mut World world)
 {
     if (!world.Has<Animator.Animated>(hero.model)) return;
     hero.model.SetParent(this, false);
-    if (world.Has<Model>(hero.model))
+    var its = Entity<Model>(hero.model);
+    if (world.Has<Model>(its))
     {
-        world.Edit<Model>(hero.model, model)
+        world.Edit<Model>(its, model)
         {
             model.hero = this;
         }
@@ -104,11 +105,12 @@ system Hero_Others(Hero hero, mut World world)
             Animator.SetValue(weapon, Animator.ParameterOfHash(weapon.controller, -316645540), 1);
         }
     }
-    if (world.Has<Animator.Animated>(hero.model))
+    var other = Entity<Animator.Animated>(hero.model);
+    if (world.Has<Animator.Animated>(other))
     {
-        world.Edit<Animator.Animated>(hero.model, model)
+        world.Edit<Animator.Animated>(other, purrAnimator)
         {
-            Animator.SetValue(model, Animator.ParameterOfHash(model.controller, -539739123), 2);
+            Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -539739123), 2);
         }
     }
     world.Edit<Animator.Animated>(this, own)
@@ -131,10 +133,9 @@ system Hero_Others(Hero hero, mut World world)
 system Hero_Reach(Hero hero, Time time, mut World world)
 {
     if (!world.Has<Animator.Animated>(hero.model)) return;
-    var modelWorld = world.LocalToWorld(hero.model);
     world.Edit<Animator.Animated>(hero.model, model)
     {
-        Animator.SetIKPosition(model, time, Animator.HumanBone(model.controller, 5), AnimatorIKPlace(modelWorld, hero.footGoal));
+        Animator.SetIKPosition(model, time, Animator.HumanBone(model.controller, 5), AnimatorIKPlace(world.LocalToWorld(hero.model), hero.footGoal));
     }
     world.Edit<Animator.Animated>(hero.model, model)
     {

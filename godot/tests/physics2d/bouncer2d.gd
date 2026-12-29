@@ -8,10 +8,7 @@ var speed := Vector2(240, 0)
 var bounces := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	var hit := move_and_collide(speed * delta)
 	if hit and hit.get_collider() != null:

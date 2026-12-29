@@ -1,0 +1,3 @@
+navigation
+navigation	*	first		FMatchNavigation::Nearest	Lookout.cpp:6
+navigation	*	first		FMatchNavigation::FindPath	Lookout.cpp:12

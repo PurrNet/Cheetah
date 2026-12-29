@@ -15,7 +15,7 @@ public class Hunter : SimulatedIdentity
         age += 1;
         ownAlive = GetComponent<Health>().Alive;
         if (target == null) return;
-        if (target.IsDead) // expect: PCS0902
+        if (target.IsDead)
         {
             seenDead += 1;
             return;

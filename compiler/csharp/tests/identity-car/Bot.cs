@@ -21,7 +21,7 @@ public class Bot : SimulatedIdentity
             return;
         target.throttle = 1;
         target.steer = Mathf.Clamp(speed, 0, 0.5f);
-        if (target.drive != wanted)
+        if (target.drive != wanted) // expect: PCS0902
             target.drive = wanted;
         speed = target.speed; // expect: PCS0902
     }

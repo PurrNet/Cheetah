@@ -67,8 +67,8 @@ system Holder_Pushed(mut Holder holder, mut World world)
 system Holder_Looked(mut Holder holder, World world)
 {
     holder.ticks++;
-    var hasRb = world.TryGet<Box3D.Body>(this, out var rb) && !world.Has<Box3D.ColliderOnly>(this);
-    holder.kept = hasRb && rb.mass > 0;
+    var hasRb = world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this);
+    holder.kept = hasRb && world.Get<Box3D.Body>(this).mass > 0;
 }
 
 component Marked

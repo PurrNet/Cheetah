@@ -1,0 +1,28 @@
+Forms.cpp:14:3: error: PUE0002: simulated code is under `#if PLATFORM_WINDOWS` of line 13, which two machines of one match may answer differently, and all of them run the same simulated code
+   14 | 		Hp = 4;
+      | 		^
+      = note: take the line out of the #if, or make it a constant and an if: static constexpr bool bLogs = true; ... if (bLogs) { ... }. What only shows goes in Tick, where an #if is this machine's
+Forms.cpp:26:3: error: PUE0002: simulated code is under `#ifndef SOMEONES_OWN` of line 25, and nothing in this file says what that is
+   26 | 		Hp = 4;
+      | 		^
+      = note: make it a constant and an if, which every machine of the match has the same: static constexpr bool bCheats = false; ... if (bCheats) { ... }. Or #define it above, in this file
+Forms.cpp:31:44: error: PUE0002: a for of simulated code has one counter of its own
+   31 | 	SIMULATE() void Comma() { for (int32 I = 0, J = 4; I < J; I++, J--) Hp++; }
+      | 	                                          ^
+      = note: declare the other on the line above, and change it at the end of the loop's body, and before each continue
+Forms.cpp:32:36: error: PUE0002: simulated code has no `goto`
+   32 | 	SIMULATE() void Jumps() { if (Hp) goto End; Hp = 1; End: Hp = 2; }
+      | 	                                  ^
+      = note: leave a loop by break or by a return: a method of its own can return out of several
+Forms.cpp:33:31: error: PUE0004: simulated code can't hold a number of the type `unsigned`
+   33 | 	SIMULATE() void Unsigned() { unsigned int N = 3; Hp = N; }
+      | 	                             ^
+      = note: write int32, int64 or uint8
+Forms.cpp:34:41: error: PUE0002: simulated code has no raw string, R"(...)"
+   34 | 	SIMULATE() void Raw() { FString Said = R"(go)"; Hp = Said.Len(); }
+      | 	                                       ^
+      = note: write a \ before each " and each \ in it: TEXT("say \"go\"")
+Forms.cpp:35:33: error: PUE0002: simulated code takes a value apart by [...] only where a for goes through a TMap
+   35 | 	SIMULATE() void Apart() { auto [A, B] = Two(); Hp = A; }
+      | 	                               ^
+      = note: keep the whole of it, and read its fields: const FSpan Span = Find(); Span.From

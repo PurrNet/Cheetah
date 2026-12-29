@@ -20,10 +20,6 @@ Wrong.cpp:10:46: error: PUE0005: SetRelativeLocation doesn't sweep in the match,
    10 | 	Box->SetRelativeLocation(FVector(0, 0, 50), true);
       | 	                                            ^
       = note: to stop at it, ask the match first: FHitResult Hit; if (!Match::LineTrace(Hit, GetActorLocation(), To, this)) ... A UPurrCharacterMovement slides along it, as Match::MoveCapsule does
-Wrong.cpp:11:7: error: PUE0007: a collision component has no SetRelativeScale3D in simulated code
-   11 | 	Box->SetRelativeScale3D(FVector(2));
-      | 	     ^
-      = note: it has SetCollisionEnabled and GetCollisionEnabled, SetRelativeLocation, and its size: SetBoxExtent, SetSphereRadius, SetCapsuleSize. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method
 Wrong.cpp:12:34: error: PUE0005: a float goes here, which it writes the radius to
    12 | 	Capsule->GetUnscaledCapsuleSize(Whole, Whole);
       | 	                                ^

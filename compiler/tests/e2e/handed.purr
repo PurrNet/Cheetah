@@ -1,0 +1,168 @@
+// A component a function is handed as itself, `in Shield from`: what it reads of it once such a component may have
+// changed is what the entity's is now, whichever way it changed. Each system runs in a tick of its own, for an entity
+// whose `other` is itself and for one whose `other` is another. One that's nobody's (as the tick started, a copy in a
+// local), or handed over as a value (`Shield from`), stays what it was
+
+settings { title = "handed"; }
+scene Main { }
+component Unit { int index; Entity<Shield> other; }
+component Shield
+{
+    int left;
+    int most;
+    int Both() { return left * 100 + most; }
+    int half { get { return left / 2; } }
+}
+component Quiet { int left; }
+singleton Said { List<int> all; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Unit { index = 0 }, Shield, Quiet);
+    var target = Spawn(Shield);
+    Spawn(Unit { index = 1, other = Entity<Shield>(target) }, Shield);
+}
+
+void Say(int what) given (mut Said purrSaid) { purrSaid.all.Add(what); }
+int Ticks() given (Time time) { return int(time.tick); }
+Entity<Shield> Other() given (Unit purrUnit) { return purrUnit.other; }
+
+[Tick] system Restore(mut Shield shield) { shield = Shield { left = 50, most = 90 }; }
+[Tick, After(Restore)] system Aim(mut Unit unit) { if (unit.index == 0) unit.other = Entity<Shield>(this); }
+
+void Strike(Entity<Shield> at, int by) given (mut World purrWorld) { purrWorld.Edit<Shield>(at, s) { s.left -= by; } }
+int Read(in Shield from) { return from.left; }
+int Struck(in Shield from, Entity<Shield> at) { Strike(at, 1); return from.left; }
+int Copied(Shield from, Entity<Shield> at) { Strike(at, 1); return from.left; }
+int On(in Shield from, Entity<Shield> at) { Strike(at, 3); return Read(from); }
+int Deep(in Shield from, Entity<Shield> at) { return Struck(from, at); }
+int Mine(in Shield from) given (mut Shield purrShield) { purrShield.left -= 2; return from.left; }
+int Through(in Shield from) given (Shield purrShield) { int had = Mine(from); return had * 100 + from.left; }
+int Both(mut Shield to, in Shield from) { to.left -= 5; return from.left; }
+int Weigh(Entity<Shield> at) given (Shield purrShield) { Strike(at, 4); return purrShield.left; }
+int WeighOf(in Shield it, Entity<Shield> at) { return Weigh(at) with it; }
+int Hit(in Shield from) given (mut Shield purrShield) { purrShield.left -= 6; return from.left; }
+int Half(in Shield from, Entity<Shield> at) { Strike(at, 10); return from.half * 10000 + from.Both(); }
+int Looped(in Shield from, Entity<Shield> at)
+{
+    mut int all = 0;
+    for (mut int i = 0; i < 3; i++)
+    {
+        all = all * 100 + from.left;
+        Strike(at, 10);
+    }
+    return all;
+}
+int Any<T>(in Shield from, T what, Entity<Shield> at) { Strike(at, 1); return from.left; }
+int Pick(in Shield from, Entity<Shield> at) given (Entity<Unit> self) = Quiet: PickQuiet, PickAny;
+int PickQuiet(in Shield from, Entity<Shield> at) given (Unit purrUnit) { Strike(at, 2); return from.left * 10 + purrUnit.index; }
+int PickAny(in Shield from, Entity<Shield> at) given (Unit purrUnit) { Strike(at, 3); return from.left * 10 + purrUnit.index; }
+int Two(in Shield a, in Shield b, Entity<Shield> at) { Strike(at, 1); return a.left * 100 + b.left; }
+int OtherField(in Shield from, Entity<Shield> at) given (mut World purrWorld) { purrWorld.Edit<Shield>(at, s) { s.most++; } return from.left; }
+int Earlier(in Shield from, Entity<Shield> at) { var had = from.left; Strike(at, 1); return had; }
+
+[Tick, After(Aim)] system Own(Unit unit, Shield shield)
+{
+    if (Ticks() != 1) return;
+    Say(Struck(shield, unit.other));
+    Say(Copied(shield, unit.other)); // A value is what it was
+    Say(shield.left);
+}
+[Tick, After(Own)] system Gets(Unit unit, World world)
+{
+    if (Ticks() != 2) return;
+    Say(Struck(world.Get<Shield>(unit.other), unit.other));
+    Say(On(world.Get<Shield>(unit.other), unit.other));
+}
+[Tick, After(Gets)] system Deeper(Unit unit, Shield shield) { if (Ticks() == 3) Say(Deep(shield, unit.other)); }
+[Tick, After(Deeper)] system Changes(Unit unit, mut Shield shield, World world)
+{
+    if (Ticks() != 4) return;
+    Say(Mine(shield));
+    Say(Mine(world.Get<Shield>(unit.other)));
+    Say(Through(shield));
+}
+[Tick, After(Changes)] system Nobodys(Unit unit, World world)
+{
+    if (Ticks() != 5) return;
+    Say(Struck(world.GetPrevious<Shield>(unit.other), unit.other));
+    var copy = world.Get<Shield>(unit.other);
+    Say(Struck(copy, unit.other));
+    Say(Deep(copy, unit.other));
+}
+[Tick, After(Nobodys)] system Rows(with Unit, query (Shield shield) all)
+{
+    if (Ticks() != 6) return;
+    foreach (var row in all) Say(Struck(row.shield, row.entity));
+}
+[Tick, After(Rows)] system Edits(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 7) return;
+    world.Edit<Shield>(unit.other, held) { Say(Both(held, shield)); }
+    world.Edit<Shield>(Other(), held)
+    {
+        held.left -= 1;
+        Say(Struck(held, unit.other));
+    }
+    world.Edit<Shield>(unit.other, held)
+    {
+        Say(Both(held, held));
+    }
+}
+[Tick, After(Edits)] system With(Unit unit, World world) { if (Ticks() == 8) Say(WeighOf(world.Get<Shield>(unit.other), unit.other)); }
+[Tick, After(With)] system Written(Unit unit, Shield shield, World world)
+{
+    if (Ticks() != 9) return;
+    Say(Struck(unit.index == 0 ? shield : world.Get<Shield>(unit.other), unit.other));
+    Say(Struck(world.Get<Shield>(Other()), unit.other));
+    Say(Struck(at: unit.other, from: shield));
+    Say(Struck(world.Get<Shield>(Other()), unit.other) == 46 ? 1 : 0);
+}
+[Tick, After(Written)] system At(Unit unit, Shield shield, World world)
+{
+    if (Ticks() != 10) return;
+    Say(Hit(shield) at Other());
+    Say(Hit(world.Get<Shield>(unit.other)) at unit.other);
+}
+[Tick, After(At)] system Whole(Unit unit, Shield shield) { if (Ticks() == 11) Say(Half(shield, unit.other)); }
+[Tick, After(Whole)] system Loops(Unit unit, Shield shield) { if (Ticks() == 12) Say(Looped(shield, unit.other)); }
+[Tick, After(Loops)] system Generic(Unit unit, Shield shield) { if (Ticks() == 13) Say(Any(shield, 2.5, unit.other)); }
+[Tick, After(Generic)] system Picks(Unit unit, Shield shield) { if (Ticks() == 14) Say(Pick(shield, unit.other) at Entity<Unit>(this)); }
+[Tick, After(Picks)] system Pairs(Unit unit, Shield shield, World world)
+{
+    if (Ticks() == 15) Say(Two(shield, world.Get<Shield>(unit.other), unit.other));
+}
+
+// ...and nothing is asked again for what no change can have been of (handed_codegen.cmake)
+[Tick, After(Pairs)] system Unchanged(Unit unit, Shield shield)
+{
+    if (Ticks() != 16) return;
+    Say(OtherField(shield, unit.other));
+    Say(Earlier(shield, unit.other));
+}
+
+// Its entity's own, which a function only reads, is what it is now too, where one it's handed to change may be the same
+void Lose(int by) given (mut Shield purrShield) { purrShield.left -= by; }
+int Taken(mut Shield to) given (Shield purrShield) { to.left -= 5; return purrShield.left; }
+int TakenWith(mut Shield to) given (Shield purrShield) { Lose(5) with to; return purrShield.left; }
+int TakenOn(mut Shield to) given (Shield purrShield) { int had = Taken(to); return had * 100 + purrShield.left; }
+int TakenOther(mut Shield to) given (Shield purrShield) { to.most -= 5; return purrShield.left; }
+int TakenAfter(mut Shield to) given (Shield purrShield) { int had = purrShield.left; to.left -= 5; return had; }
+
+[Tick, After(Unchanged)] system Takes(with Unit, mut Shield shield)
+{
+    if (Ticks() != 17) return;
+    Say(Taken(shield));
+    Say(TakenWith(shield));
+    Say(TakenOn(shield));
+}
+[Tick, After(Takes)] system TakesOther(Unit unit, Shield shield, mut World world)
+{
+    if (Ticks() != 18) return;
+    world.Edit<Shield>(unit.other, held) { Say(Taken(held)); }
+    world.Edit<Shield>(unit.other, held) { Say(TakenWith(held)); }
+    world.Edit<Shield>(unit.other, held) { Say(TakenOn(held)); }
+    world.Edit<Shield>(unit.other, held) { Say(TakenOther(held)); }
+    world.Edit<Shield>(unit.other, held) { Say(TakenAfter(held)); }
+    Say(shield.left);
+}

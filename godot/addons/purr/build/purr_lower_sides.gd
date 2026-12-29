@@ -174,7 +174,7 @@ func wired(lower: RefCounted, file: String, name: String, sig: String, own: bool
 			return ""
 		var said := "`%s`, which %s (%s), and it calls it on this machine only. " % [name, change.does, _at(change, "")]
 		if own and (sig.begins_with("body_") or sig.begins_with("area_")):
-			return said + "Disconnect it there, and write `Simulated.on(%s, %s)` in `_ready`." % [sig, name]
+			return said + "Disconnect it there, and write `#@on(%s)` on the line above it." % sig
 		if lower._classes[run[0]].cmd_names.has(name):
 			return said + "Connect a function that sends it: `Simulated.send_command(%s, [...])`." % name
 		return said + "Connect a function that sends a command, and call `%s` in the command." % name

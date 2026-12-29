@@ -1,0 +1,100 @@
+// The generator and the judge, with JavaScript as the language and JavaScript as the match: the same answers of a front
+// end that is right, and one that loses parentheses, or takes a field for the local that hides it, is found.
+//   node --test tests/same_answers/run.test.mjs
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { FIELDS, generate, smaller, writer } from "./generate.mjs";
+import { judge, readCases } from "./run.mjs";
+
+const binary = { "*": 12, "/": 12, "%": 12, "+": 11, "-": 11, "<<": 10, ">>": 10, "<": 9, ">": 9, "<=": 9, ">=": 9,
+    "==": 8, "!=": 8, "&": 7, "^": 6, "|": 5, "&&": 4, "||": 3 };
+const traits = { ordered: true, shifts: true };
+
+// `field` how one is named, `flat` a front end that forgets a choice's parentheses
+function source(body, { field = n => "self." + n, flat = false } = {}) {
+    const write = writer({ binary, unary: 13, choice: 2, choose: (t, a, b) => `${t} ? ${a} : ${b}`,
+        leaf(n, write) {
+            switch (n.k) {
+            case "int": case "float": case "bool": return String(n.value);
+            case "text": return JSON.stringify(n.value);
+            case "field": return field(n.name);
+            case "local": return n.name;
+            case "call": return `self.${n.name}(${n.args.map(a => write(a)).join(", ")})`;
+            case "index": return `self.${n.list}[${write(n.at)}]`;
+            case "join": return [write(n.a, 11) + " + " + write(n.b, 12), 11];
+            case "textLength": return write(n.a, 100) + ".length";
+            }
+            throw Error(n.k);
+        } });
+    const text = flat ? (n => { const t = write(n); return n.k === "binary" ? t.replace(/[()]/g, m => (/mix|bump|ready/.test(t) ? m : "")) : t; }) : write;
+    const whole = e => (e.type === "int" ? `(${text(e)}) | 0` : text(e));
+    const lines = list => list.map(l => {
+        switch (l.k) {
+        case "local": return `let ${l.name} = ${whole(l.value)};`;
+        case "set": return `self.${l.name} ${l.op} ${whole(l.value)}; self.${l.name} |= 0;`;
+        case "put": return `self.${l.list}[${text(l.at)}] = ${whole(l.value)};`;
+        case "step": return `${l.name}++;`;
+        case "add": return `${l.name} += ${whole(l.value)};`;
+        case "say": return `out.push(String(${whole(l.value)}));`;
+        case "if": return `if (${text(l.test)}) { ${lines(l.then)} }` + (l.other ? ` else { ${lines(l.other)} }` : "");
+        case "count": return `for (let ${l.name} = 0; ${l.name} < ${l.turns}; ${l.name}++) { ${lines(l.body)} }`;
+        }
+        throw Error(l.k);
+    }).join("\n");
+    return lines(body);
+}
+
+function run(code) {
+    const self = { ...Object.fromEntries(FIELDS.map(f => [f.name, structuredClone(f.value)])),
+        bump(by) { this.calls++; this.hp = (this.hp + by) % 97; return this.hp; },
+        mix(a, b) { return a * 10 + b; },
+        ready(n) { this.calls++; return n > 5; } };
+    const out = [];
+    new Function("self", "out", code)(self, out);
+    return out;
+}
+
+test("the same seed makes the same programs, and each runs", () => {
+    const made = generate(7, 300, traits);
+    assert.deepEqual(made, generate(7, 300, traits));
+    assert.notDeepEqual(made, generate(8, 300, traits));
+    for (const c of made) {
+        const code = source(c.body);
+        assert.doesNotThrow(() => assert.ok(run(code).length), code);
+    }
+    const all = made.map(c => source(c.body)).join("\n");
+    for (const part of ["?", "&&", "||", "<<", "~", ".length", "for (", "if (", "self.bump", "self.ready", "let hp"]) assert.ok(all.includes(part), part);
+});
+
+test("a host with no order between a read and a call has no expression with both", () => {
+    for (const c of generate(3, 300, {})) for (const line of source(c.body).split("\n"))
+        assert.ok((line.match(/self\.(bump|ready)\(/g) ?? []).length < 2 || /[{]/.test(line), line);
+});
+
+test("lost parentheses and a hidden field are found, and made small", () => {
+    for (const broken of [{ flat: true }, { field: n => (["hp", "speed"].includes(n) ? `(typeof ${n} === "undefined" ? self.${n} : ${n})` : "self." + n) }]) {
+        const wrong = body => {
+            try { return judge({ generated: true }, run(source(body)), run(source(body, broken))); } catch { return null; }
+        };
+        const bad = generate(11, 200, traits).filter(c => wrong(c.body));
+        assert.ok(bad.length > 5, `${bad.length} found`);
+        let body = bad[0].body;
+        for (let less = body; less;) { less = null; for (const s of smaller(body)) if (wrong(s)) { body = less = s; break; } }
+        assert.ok(body.length <= 3, source(body));
+    }
+});
+
+test("what is judged", () => {
+    const [plain, refused, differs] = readCases("### A\nx\n### B: refused PCS0300\ny\n### C: differs, text.md\nz\n", "f.txt");
+    assert.equal(plain.source, "x\n");
+    assert.equal(judge(plain, ["1"], ["1"]), null);
+    assert.match(judge(plain, ["1"], ["2"]), /another answer/);
+    assert.match(judge(plain, ["1"], { refused: [{ code: "PCS1", message: "m" }] }), /is refused/);
+    assert.match(judge(plain, ["1"], { leak: "bad" }), /purrc/);
+    assert.match(judge(plain, [], []), /neither/);
+    assert.equal(judge(refused, ["1"], { refused: [{ code: "PCS0300", message: "" }] }), null);
+    assert.match(judge(refused, ["1"], ["1"]), /accepted/);
+    assert.equal(judge(differs, ["1"], ["2"]), null);
+    assert.match(judge(differs, ["1"], ["1"]), /no longer/);
+    assert.throws(() => readCases("### A: maybe\nx", "f.txt"), /f\.txt/);
+});

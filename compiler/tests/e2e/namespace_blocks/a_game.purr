@@ -58,6 +58,7 @@ singleton Seen
     int order;
     int bag;
     int tool;
+    int read;
     int hits;
 }
 
@@ -78,6 +79,8 @@ namespace Combat
         seen.combat = Double(7);
         seen.rules = health.hp;
         seen.stance = int(Stance.High);
+        // A member of a value written there, its name a namespace's
+        seen.read = Combat.Rules.Limit { most = 25 }.Cap(40) + Combat.Rules.Limit { }.most;
         seen.order = seen.order * 10 + 1;
         Send(Hit { amount = CRIT });
     }

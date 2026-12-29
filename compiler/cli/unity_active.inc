@@ -122,6 +122,7 @@ static void settle_text(text *t, const project *p)
     char bodies[64] = "";
     if (unity_rules_of(&p->mappings, "Box3D.Body")) strcat(bodies, ", Box3D.Off");
     if (unity_rules_of(&p->mappings, "Box2D.Body")) strcat(bodies, ", Box2D.Off");
+    if (navmeshes_asked) strcat(bodies, ", Navigation.Off"); // ...and the NavMeshes on it (unity_navmeshes.inc)
     puts_(t, "\n"
              "    // Where objects are under others, a turn and a change of parent send the object Settle: its place in the scene,\n"
              "    // and that of every object under it, is worked out again as its turn in the tick's queue comes\n"

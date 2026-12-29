@@ -122,7 +122,7 @@ func _start() -> void:
 		return
 	_returns = plan[1]
 	_returns_data = _sim()._data().returned_by(worker_name)
-	_work = runner.work_start(worker_name, _priority, _given.map(PurrData.values_of), _hear, _sim()._lists_as(_returns))
+	_work = runner.work_start(worker_name, _priority, _sim()._data().given(worker_name, _given), _hear, _sim()._lists_as(_returns))
 	if _work == 0:
 		_know(null)
 

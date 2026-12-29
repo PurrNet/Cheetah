@@ -102,6 +102,7 @@ public class Ledger : SimulatedIdentity
     public int reversedFirst, reversedHash, pageHash, joined, joinedTake, rangeSum, rangeFrom, queueFirst, queueHash;
     public int stackHash, stackReversed, queueReversed;
     public bool joinedAny;
+    public int joinedThree, joinedThreeTake, joinedThreeFirst;
 
     [Simulate]
     void Steps()
@@ -122,6 +123,10 @@ public class Ledger : SimulatedIdentity
         joined = scores.Concat(marks).Count(s => s > 3);
         joinedTake = scores.Concat(marks).Take(11).Sum();
         joinedAny = scores.Concat(marks).Any(s => s == 8);
+        // ...and more than two, a part of them made a list where it is joined
+        joinedThree = scores.Concat(marks).Concat(scores).Count(s => s > 3);
+        joinedThreeTake = scores.Concat(marks).Concat(new int[] { ticks, 7 }).Concat(marks).Skip(3).Take(scores.Count + 9).Sum();
+        joinedThreeFirst = scores.Where(s => s > 100).ToList().Concat(marks.Where(s => s > 6).ToList()).Concat(scores).FirstOrDefault(s => s % 2 == 1); // expect: PCS0916
         rangeSum = Enumerable.Range(0, ticks % 5).Sum();
         rangeFrom = Enumerable.Range(ticks, 3).Select(i => i * i).Sum();
         queueFirst = orders.Where(o => o > 1).FirstOrDefault();

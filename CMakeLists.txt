@@ -339,6 +339,7 @@ add_subdirectory(examples/network) # A game on a network of its own, and its tes
 if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
     add_subdirectory(godot/extension) # Godot's extension and addon (godot/addons/purr)
     add_subdirectory(godot/tests) # The addon's tests in a real Godot, where the configure names one (PURR_GODOT)
+    add_subdirectory(tests/same_answers) # What simulated code means, held to the language it's written in, for every front end
     add_subdirectory(unreal/native) # What Unreal's plugin (unreal/Purr) loads to run a match, and its test
     if(PURR_PLATFORM)
         # Native embed conformance host for Godot 4 .NET (C#) lowered games (C01-C04, C07-C09, C11)

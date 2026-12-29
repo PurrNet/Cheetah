@@ -27,17 +27,15 @@ event(EarlySpawned) Kicker_Setup(with Main)
     Spawn(Pusher);
     Spawn(Runner, Walker, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
     Spawn(Sitter, Walker, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Nudger, Transform);
 }
 
 [Tick]
 system Kicker_Step(mut Kicker kicker, mut World world)
 {
     if (!world.Has<Ball>(kicker.Other)) return;
-    world.Edit<Box3D.Body>(kicker.Other, Other)
-    {
-        Ball_Stop() at kicker.Other;
-        Ball_Kick() at kicker.Other;
-    }
+    Ball_Stop() at kicker.Other;
+    Ball_Kick() at kicker.Other;
     kicker.Ticks += 1;
     Ball_Kick() at kicker.Other;
     kicker.Ticks += 1;
@@ -45,36 +43,27 @@ system Kicker_Step(mut Kicker kicker, mut World world)
     kicker.Ticks += 1;
     Ball_Kick() at kicker.Second;
     kicker.Ticks += 1;
-    var hasOther = world.Has<Ball>(kicker.Other);
-    world.Edit<Box3D.Body>(Maybe(kicker.Other), Other)
+    if (world.Has<Ball>(kicker.Other)) Ball_Kick() at Maybe(kicker.Other);
+    if (world.Has<Ball>(kicker.Other) && kicker.Ticks > 4)
     {
-        if (hasOther) Ball_Kick() at kicker.Other;
-        if (hasOther && kicker.Ticks > 4) Ball_Kick() at kicker.Other;
+        Ball_Kick() at kicker.Other;
     }
 }
 
 [Tick]
 system Kicker_Guarded(Kicker kicker, mut World world)
 {
-    var OtherKicks = world.Get<Ball>(kicker.Other).Kicks;
-    world.Edit<Box3D.Body>(Maybe(kicker.Other), Other)
-    {
-        if (!(OtherKicks > 4))
-        {
-            Ball_Kick() at kicker.Other;
-            Ball_Stop() at kicker.Other;
-        }
-    }
+    if (!world.Has<Ball>(kicker.Other) || world.Get<Ball>(kicker.Other).Kicks > 4) return;
+    Ball_Kick() at kicker.Other;
+    Ball_Stop() at kicker.Other;
 }
 
 [Tick]
 system Kicker_Counted(Kicker kicker, mut World world)
 {
-    world.Edit<Ball>(Maybe(kicker.Other), Other)
-    {
-        Ball_Count() at kicker.Other with Other;
-        Ball_Stop() at kicker.Other with Other;
-    }
+    if (!world.Has<Ball>(kicker.Other)) return;
+    Ball_Count() at kicker.Other;
+    Ball_Stop() at kicker.Other;
 }
 
 [Tick]
@@ -82,11 +71,8 @@ system Kicker_Rows(query (Ball ball) everyBall, mut World world, with Kicker)
 {
     foreach (var ball in everyBall)
     {
-        world.Edit<Box3D.Body>(ball.entity, otherBall)
-        {
-            Ball_Kick() at ball.entity;
-            Ball_Stop() at ball.entity;
-        }
+        Ball_Kick() at ball.entity;
+        Ball_Stop() at ball.entity;
     }
     foreach (var ball in everyBall)
     {
@@ -107,6 +93,55 @@ system Kicker_Spin(Kicker kicker, mut World world)
     {
         world.Edit<Box3D.Body>(kicker.Other, purrEd) { purrEd.rotation = quaternion.Euler(Godot.Euler(purrEd.rotation) - (float3(0.0, 0.5, 0.0))); }
     }
+}
+
+component Nudger
+{
+    Entity<Ball> Other;
+    Entity<Ball> Second;
+    Entity<Nudger> Twin;
+}
+
+[Tick]
+system Nudger_Place(Nudger nudger, mut World world)
+{
+    if (!world.Has<Ball>(nudger.Other)) return;
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.position = purrEd.position + float3(0, 1, 0); }
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.position = Math.Lerp(purrEd.position, float3(0, 0, 0), 0.5); }
+}
+
+[Tick]
+system Nudger_Turn(Nudger nudger, mut World world)
+{
+    if (!world.Has<Ball>(nudger.Other)) return;
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.rotation = quaternion.Euler(Godot.Euler(purrEd.rotation) * 0.5); }
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.rotation = Math.Slerp(purrEd.rotation, quaternion.identity, 0.5); }
+}
+
+[Tick]
+system Nudger_Slow(Nudger nudger, mut World world)
+{
+    if (!world.Has<Ball>(nudger.Other)) return;
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.velocity = purrEd.velocity * 0.5; }
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.angularVelocity = purrEd.velocity + purrEd.angularVelocity; }
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.rewind = !purrEd.rewind; }
+}
+
+[Tick]
+system Nudger_Aim(Nudger nudger, mut World world)
+{
+    if (!world.Has<Ball>(nudger.Other) || !world.Has<Nudger>(nudger.Twin)) return;
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.rotation = quaternion.Euler(Godot.Euler(purrEd.rotation) * 0.5); }
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.rotation = quaternion.Euler(Godot.Euler(purrEd.rotation) + (float3(0, 1, 0))); }
+    world.Edit<Transform>(nudger.Twin, purrEd) { purrEd.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(nudger.Twin))), quaternion.Euler(Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(nudger.Twin)), purrEd.localRotation)) * 0.5)); }
+}
+
+[Tick]
+system Nudger_Follow(Nudger nudger, mut World world)
+{
+    if (!world.Has<Ball>(nudger.Other) || !world.Has<Ball>(nudger.Second)) return;
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.velocity = purrEd.velocity + world.Get<Box3D.Body>(nudger.Second).velocity; }
+    world.Edit<Box3D.Body>(nudger.Other, purrEd) { purrEd.position = world.Get<Box3D.Body>(nudger.Second).position; }
 }
 
 component Pusher
@@ -216,4 +251,12 @@ void Sitter_Steer() given (Godot.Character3D character, mut Sitter sitter)
 void GodotPushOther3D(mut World world, Entity other, float3 push)
 {
     world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
 }

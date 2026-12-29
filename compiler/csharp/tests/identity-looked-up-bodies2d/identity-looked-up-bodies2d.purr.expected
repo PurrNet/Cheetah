@@ -29,7 +29,7 @@ system Loose2D_Weighed(mut Loose2D loose2D, mut World world)
 system Loose2D_Asked(mut Loose2D loose2D, Box2D.Physics physics2D, World world)
 {
     loose2D.ticks++;
-    if (world.TryGet<Box2D.Body>(this, out var rb) && !world.Has<Box2D.ColliderOnly>(this)) loose2D.speed = UnityMass2D(rb, world.Get<Box2D.Weight>(this), physics2D);
+    if (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this)) loose2D.speed = UnityMass2D(world.Get<Box2D.Body>(this), world.Get<Box2D.Weight>(this), physics2D);
 }
 
 [Tick]

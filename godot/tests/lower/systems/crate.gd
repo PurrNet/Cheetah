@@ -7,10 +7,7 @@ var score_sum := 0
 var _flash := 0.0
 
 
-func _ready() -> void:
-	Simulated.command(tag).with_sender()
-
-
+#@command @sender
 func tag(_sender: int, label: String, scores: Array[int], weights: PackedFloat32Array) -> void:
 	tag_len = label.length() + weights.size()
 	is_elite = label == "elite"

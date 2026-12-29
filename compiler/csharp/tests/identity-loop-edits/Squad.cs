@@ -57,7 +57,7 @@ public class Squad : SimulatedIdentity
             for (int i = 0; i < 2; i++)
                 units[n++].hp = 6; // expect: PCS0938
         }
-        // A unit nothing of the loop names: one Edit around the loop
+        // A unit nothing of the loop names
         if (ticks == 6)
             for (int i = 0; i < 3; i++)
                 units[0].hp += 1; // expect: PCS0938

@@ -53,7 +53,7 @@ public class Wrong : SimulatedIdentity
     void Inside()
     {
         wheel.excludeLayers |= 1 << 3; // expect: PCS0533
-        wheel.GetWorldPose(quat: out var turned, pos: out at); // expect: PCS0533 PCS0902
+        wheel.GetWorldPose(quat: out var turned, pos: out at); // expect: PCS0902
         wheel.Previous().motorTorque = 3; // expect: PCS0528
     }
 

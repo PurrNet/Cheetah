@@ -1,7 +1,8 @@
 ## Reads a GDScript file into what the lowering needs: its class name, what it extends, its fields, statics, constants,
-## signals, `_ready` bindings (`Simulated.on`, `Simulated.local`, `Simulated.verified`, `Simulated.command`), and its
-## simulated functions' statements and expressions, each with its line and column (1-based). Godot's own parser is never
-## reached from an addon, so this reads the language itself; what it doesn't know is an error at its line, never a guess.
+## signals, what its attributes say (`#@simulate`, `#@on(damaged)`, `#@command`: PurrGDAttributes) and the calls in
+## `_ready` that did before them (`Simulated.on`, `local`, `verified`, `command`), and its simulated functions'
+## statements and expressions, each with its line and column (1-based). Godot's own parser is never reached from an
+## addon, so this reads the language itself; what it doesn't know is an error at its line, never a guess.
 @tool
 class_name PurrGDParser
 extends RefCounted
@@ -11,10 +12,10 @@ var _file := ""
 var _source := ""
 var _toks: Array = []
 var _i := 0
-var _bound_sim := {}     # function names bound with Simulated.on / Simulated.command (own or inherited)
+var _bound_sim := {}     # function names the match runs, by an attribute or a call in `_ready` (own or inherited)
 var _local_commands := {} # Typed signatures, arbitrary local bodies
-var _bound_local := {}   # function names bound with Simulated.local / Simulated.verified
-var _view_calls := {}    # function names registered with Simulated.view_call / Simulated.view_call_verified
+var _bound_local := {}   # function names this machine runs as a signal is emitted or a field changes
+var _view_calls := {}    # function names simulated code calls to run here (`#@view_call`)
 var _misplaced: Array = []
 var _car := false        # The script is a car's (SimulatedVehicleBody3D): what `$` is told there is about its wheels
 var _shapes := {}        # path: the field made for a collision shape written where it's used (`$Door.disabled = true`)
@@ -23,7 +24,8 @@ var _nodeless := false   # Reading a static function, which has no node for `$` 
 
 
 ## {file, name, extends, extends_path, extends_line, line, fields, statics, funcs, signals, consts, bindings, commands,
-## misplaced_bindings, ready_lines (`_ready`'s first and last line, none without one), errors}. `inherited_bound`:
+## misplaced_bindings, field_marks (what its attributes say of an input's fields, as PurrLower.guess_marks), ready_lines
+## (`_ready`'s first and last line, none without one), errors}. `inherited_bound`:
 ## function names bound as simulated on ancestor scripts. `known`: the tokens of what was read before, by its text.
 func parse(source: String, file: String, inherited_bound := {}, known := {}) -> Dictionary:
 	_file = file
@@ -40,13 +42,16 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_nodeless = false
 	var c := {"file": file, "name": "", "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
 		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
-		"bindings": [], "commands": [], "view_calls": [], "misplaced_bindings": _misplaced,
+		"bindings": [], "commands": [], "view_calls": [], "field_marks": [], "misplaced_bindings": _misplaced,
 		"has_ready": false, "ready_static": false, "ready_lines": [], "errors": errors}
 	if not errors.is_empty():
 		return c
-	# Pass 1: read `_ready`'s top `Simulated.on` / `local` / `verified` / `command` declarations so Pass 2 knows which
-	# functions are simulated regardless of declaration order.
+	# Pass 1: read the attributes, and `_ready`'s top `Simulated.on` / `local` / `verified` / `command` calls, so Pass 2
+	# knows which functions are simulated regardless of declaration order.
 	_scan_ready(c)
+	if errors.is_empty():
+		_read_attributes(c)
+		errors.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.line < b.line)
 	if not errors.is_empty():
 		return c
 	_i = 0
@@ -318,7 +323,7 @@ func _eval_enum_int(e: Dictionary, known: Dictionary) -> Dictionary:
 	return {"ok": false, "val": 0}
 
 
-## Lightweight scan of a script's `_ready` simulated bindings (`Simulated.on` / `Simulated.command`) so child scripts
+## Lightweight scan of what a script has the match run (`#@simulate`, `#@on`, `#@command`) so child scripts
 ## know which function names they may override even before their parent is fully lowered.
 static func quick_bound_names(source: String, known := {}) -> Dictionary:
 	var p := new()
@@ -326,8 +331,9 @@ static func quick_bound_names(source: String, known := {}) -> Dictionary:
 	p._toks = p.read(source, known)
 	if not p.errors.is_empty():
 		return {}
-	var dummy := {"bindings": [], "commands": [], "view_calls": []}
+	var dummy := {"extends": "", "bindings": [], "commands": [], "view_calls": [], "field_marks": []}
 	p._scan_ready(dummy)
+	p._read_attributes(dummy)
 	return p._bound_sim
 
 
@@ -441,11 +447,152 @@ func _error(t: Dictionary, code: String, message: String) -> void:
 	errors.append({"file": _file, "line": t.get("line", 0), "col": t.get("col", 1), "code": code, "message": message})
 
 
+# What is wrong with one attribute says nothing of the next, so each is told
+func _mark_error(t: Dictionary, message: String) -> void:
+	errors.append({"file": _file, "line": t.get("line", 0), "col": t.get("col", 1), "code": PurrGDAttributes.CODE, "message": message})
+
+
 # ---------------------------------------------------------------------------
 # Pass 1: `_ready`'s top registration statements
 
 const REG_KINDS := ["on", "local", "verified", "changed", "changed_local", "changed_verified", "command", "position", "rotation",
 	"match_result", "view_call", "view_call_verified"]
+
+
+# Godot's own callbacks, which Godot runs on this machine whatever is above them
+const GODOTS_OWN := ["_init", "_ready", "_process", "_physics_process", "_input", "_unhandled_input", "_unhandled_key_input", "_shortcut_input",
+	"_gui_input", "_enter_tree", "_exit_tree", "_notification", "_draw", "_static_init"]
+
+
+# The attributes above the script's functions and fields, each as the call in `_ready` that says the same has it, with
+# `mark`. A script's run in the order its functions are written, after those its `_ready` names
+func _read_attributes(c: Dictionary) -> void:
+	if not PurrGDAttributes.may_have(_source):
+		return
+	var results := []
+	var result_at := {}
+	for its: Dictionary in PurrGDAttributes.read(_source, _toks, self):
+		var first: Dictionary = its.marks[0]
+		if its.cls != "":
+			_mark_error(first, "`%s` is in the class `%s`, whose functions and fields take no attributes. Put `#@%s` above one of the script's own." % [its.name, its.cls, first.name])
+			continue
+		var its_name := {"k": "name", "id": its.name, "line": its.line, "col": its.col}
+		if its.kind == PurrGDAttributes.FIELD:
+			for m: Dictionary in its.marks:
+				if m.name in PurrGDAttributes.OF_INPUT:
+					c.field_marks.append({"mark": m.name, "name": its.name, "value": "".join(m.args.map(func(t: Dictionary) -> String: return t.text)),
+						"line": m.line, "col": m.col})
+				elif m.name == "match_result":
+					results.append(its_name)
+					result_at = m if result_at.is_empty() else result_at
+				else:
+					c.bindings.append(_rec(m, m.name, [its_name], []))
+		elif its.name in GODOTS_OWN:
+			_mark_error(first, "`%s` is Godot's own, which it runs on this machine. Give `#@%s` a function of its own, like `func %s`." % [
+				its.name, first.name, "_step(delta: float)" if first.name == "simulate" else "_hurt()"])
+		else:
+			var heard := {}
+			for marks: Array in its.runs:
+				_read_run(c, its_name, marks, heard)
+	if not results.is_empty():
+		c.bindings.append(_rec(result_at, "match_result", results, []))
+
+
+# One line of attributes that has a function run. `heard`: the signals and fields the lines above it named
+func _read_run(c: Dictionary, its_name: Dictionary, marks: Array, heard: Dictionary) -> void:
+	var has := {}
+	var orders := []
+	for m: Dictionary in marks:
+		has[m.name] = m
+		if m.name in ["after", "before"]:
+			var given := _args_of(m)
+			if given.is_empty():
+				return
+			orders.append({"name": m.name, "args": given, "line": m.line, "col": m.col})
+	if has.has("command"):
+		var chain := []
+		for word: Array in [["sender", "with_sender"], ["with_ownership", "with_ownership"], ["secret", "secret"], ["dev", "dev"], ["local", "local"]]:
+			if has.has(word[0]):
+				chain.append({"name": word[1], "args": [], "line": has[word[0]].line, "col": has[word[0]].col})
+		c.commands.append(_rec(has.command, "command", [its_name], chain))
+		if has.has("local"):
+			_local_commands[its_name.id] = true
+			_bound_local[its_name.id] = true
+		else:
+			_bound_sim[its_name.id] = true
+		return
+	if has.has("view_call"):
+		c.view_calls.append(_rec(has.view_call, "view_call_verified" if has.has("verified") else "view_call", [its_name], []))
+		_view_calls[its_name.id] = true
+		return
+	var kind: String = "" if not has.has("local") else "verified" if has.has("verified") else "local"
+	for m: Dictionary in marks:
+		var named := ""
+		if m.name == "simulate":
+			var at := {"line": m.line, "col": m.col}
+			c.bindings.append(_rec(m, "on", [{"k": "attr", "obj": {"k": "name", "id": "Simulated"}.merged(at), "name": "tick"}.merged(at), its_name], orders))
+		elif m.name == "on":
+			var given := _args_of(m)
+			if given.is_empty():
+				return
+			if given.size() != 1 or not given[0].k in ["name", "attr"]:
+				_mark_error(m, "`#@on` takes one signal: `#@on(damaged)`. For several, write one `@on` each: `#@on(damaged) @on(healed)`.")
+				return
+			if given[0].k == "name" and given[0].id == "tick" or given[0].k == "attr" and given[0].name == "tick":
+				_mark_error(given[0], "A function that runs every tick is `#@simulate`. Write that above `%s`." % its_name.id)
+				return
+			c.bindings.append(_rec(m, "on" if kind == "" else kind, [given[0], its_name], orders))
+			named = "#@on(%s)" % signal_text(given[0])
+		elif m.name == "on_changed":
+			var given := _args_of(m)
+			if given.is_empty():
+				return
+			if given.size() != 1 or given[0].k != "name":
+				_mark_error(m, "`#@on_changed` takes a field by its name, without quotes: `#@on_changed(%s)`." % (
+					given[0].text if given.size() == 1 and given[0].k == "str" and given[0].text != "" else "hp"))
+				return
+			c.bindings.append(_rec(m, "changed" if kind == "" else "changed_" + kind,
+				[{"k": "str", "text": given[0].id, "line": given[0].line, "col": given[0].col}, its_name], orders))
+			named = "#@on_changed(%s)" % given[0].id
+		if named != "":
+			if heard.has(named + kind):
+				_mark_error(m, "`%s` has `%s` twice, and would run twice. Remove one." % [its_name.id, named])
+				return
+			heard[named + kind] = true
+	if has.has("local"):
+		_bound_local[its_name.id] = true
+	else:
+		_bound_sim[its_name.id] = true
+
+
+## A signal as an attribute names it: `damaged`, `Simulated.player_joined`, and `Probe.poked` for a static system's
+## `func(p: Probe): return p.poked`. "" for what is no signal's name
+static func signal_text(e: Dictionary) -> String:
+	if e.k == "name":
+		return e.id
+	if e.k == "attr" and e.obj.k == "name":
+		return e.name if e.obj.id == "self" else "%s.%s" % [e.obj.id, e.name]
+	if e.k == "lambda" and e.params.size() == 1 and e.toks.size() == 4 and e.toks[3].k == "ident":
+		return "%s.%s" % [e.params[0].type, e.toks[3].text] if e.params[0].type != "" else ""
+	return ""
+
+
+static func _rec(at: Dictionary, kind: String, args: Array, chain: Array) -> Dictionary:
+	return {"kind": kind, "args": args, "chain": chain, "line": at.line, "col": at.col, "mark": true}
+
+
+# What an attribute takes, as expressions: none, once it's told, for what can't be read
+func _args_of(mark: Dictionary) -> Array:
+	var reader: PurrGDParser = PurrGDParser.new()
+	var last: Dictionary = mark.args.back()
+	reader._toks = mark.args + [{"k": "eof", "text": "", "line": last.line, "col": last.col + last.text.length(), "pos": last.end, "end": last.end}]
+	var out := [reader._expr()]
+	while reader.errors.is_empty() and reader._accept(","):
+		out.append(reader._expr())
+	if reader.errors.is_empty() and reader._peek().k == "eof":
+		return out
+	_mark_error(mark, "`#@%s(%s)` can't be read. Write it like `%s`." % [mark.name, " ".join(mark.args.map(func(t: Dictionary) -> String: return t.text)), PurrGDAttributes.written(mark.name)])
+	return []
 
 
 func _scan_ready(c: Dictionary) -> void:
@@ -575,6 +722,7 @@ func _is_worker_priority(at: int) -> bool:
 func _parse_reg_stmt(c: Dictionary) -> void:
 	var start: Dictionary = _peek()
 	var e := _expr()
+	var last: int = _toks[_i - 1].line
 	_end_line()
 	if not errors.is_empty():
 		return
@@ -584,7 +732,7 @@ func _parse_reg_stmt(c: Dictionary) -> void:
 	while cur.k == "call" and cur.callee.k == "attr":
 		if cur.callee.obj.k == "name" and cur.callee.obj.id == "Simulated" and cur.callee.name in REG_KINDS:
 			chain.reverse()
-			var rec := {"kind": cur.callee.name, "args": cur.args, "chain": chain, "line": start.line, "col": start.col}
+			var rec := {"kind": cur.callee.name, "args": cur.args, "chain": chain, "line": start.line, "col": start.col, "last": last}
 			if cur.callee.name in ["view_call", "view_call_verified"]:
 				c.view_calls.append(rec)
 				if cur.args.size() >= 1 and cur.args[0].k == "name":
@@ -697,6 +845,36 @@ func read(source: String, known: Dictionary) -> Array:
 	return toks
 
 
+# Whether the character at `at` has a `\` of its own before it
+static func _escaped(s: String, at: int) -> bool:
+	var slashes := 0
+	while at - slashes > 0 and s[at - slashes - 1] == "\\":
+		slashes += 1
+	return slashes % 2 == 1
+
+
+# A text's `\n`, `\"` and `\u00e9` as what they stand for
+static func _unescaped(s: String) -> String:
+	if not "\\" in s:
+		return s
+	var out := ""
+	var i := 0
+	while i < s.length():
+		if s[i] != "\\" or i + 1 >= s.length():
+			out += s[i]
+			i += 1
+			continue
+		var c := s[i + 1]
+		i += 2
+		if c == "u" or c == "U":
+			var digits := 4 if c == "u" else 6
+			out += String.chr(s.substr(i, digits).hex_to_int())
+			i += digits
+		elif c != "\n":   # (a `\` at a line's end joins it to the next)
+			out += {"n": "\n", "t": "\t", "r": "\r", "a": String.chr(7), "b": String.chr(8), "f": String.chr(12), "v": String.chr(11)}.get(c, c)
+	return out
+
+
 # With `header`, only those before the first declaration that is neither `class_name` nor `extends`
 func _tokens(s: String, header := false) -> Array:
 	var out := []
@@ -744,7 +922,21 @@ func _tokens(s: String, header := false) -> Array:
 				return out + [{"k": "eof", "text": "", "line": line, "col": 1, "pos": n, "end": n}]
 		var kind := kinds[code] if code < 128 else 0
 		var col := i - line_end
-		if (kind & _WORD and not kind & _DIGIT) or (code > 127 and _in_name(s[i])):
+		if code == 114 and (codes[i + 1] == 34 or codes[i + 1] == 39):   # r"C:\dir": every `\` as it stands
+			var quote := s.substr(i + 1, 3) if codes[i + 2] == codes[i + 1] and codes[i + 3] == codes[i + 1] else s[i + 1]
+			var close := i + 1 + quote.length()
+			while close < n and s.substr(close, quote.length()) != quote and (quote.length() == 3 or codes[close] != 10):
+				close += 2 if codes[close] == 92 else 1
+			if s.substr(close, quote.length()) != quote:
+				_error({"line": line, "col": col}, "PGD0035", "This text has no closing `%s`." % quote)
+				return out + [{"k": "eof", "text": "", "line": line, "col": col, "pos": i, "end": i}]
+			var written := s.substr(i + 1 + quote.length(), close - i - 1 - quote.length()).replace("\r\n", "\n")
+			out.append({"k": "str", "text": written, "line": line, "col": col, "pos": i, "end": close + quote.length()})
+			line += written.count("\n")
+			if "\n" in written:
+				line_end = s.rfind("\n", close)
+			i = close + quote.length()
+		elif (kind & _WORD and not kind & _DIGIT) or (code > 127 and _in_name(s[i])):
 			var j := i + 1
 			while codes[j] < 128 and kinds[codes[j]] & _WORD:
 				j += 1
@@ -801,16 +993,19 @@ func _tokens(s: String, header := false) -> Array:
 				path_at = i
 		elif (code == 34 or code == 39) and codes[i + 1] == code and codes[i + 2] == code:   # """text""", over lines
 			var close := s.find(s.substr(i, 3), i + 3)
+			while close > 0 and _escaped(s, close):
+				close = s.find(s.substr(i, 3), close + 1)
 			if close < 0:
 				_error({"line": line, "col": col}, "PGD0035", "This text has no closing `%s`." % s.substr(i, 3))
 				return out + [{"k": "eof", "text": "", "line": line, "col": col, "pos": i, "end": i}]
 			var written := s.substr(i + 3, close - i - 3).replace("\r\n", "\n")
-			written = written.c_unescape()
+			var breaks := written.count("\n")
+			written = _unescaped(written)
 			out.append({"k": "str", "text": str(NodePath(written)) if i == path_at else written, "line": line, "col": col, "pos": i, "end": close + 3})
 			var last_break := s.rfind("\n", close)
 			if last_break > i:
 				line_end = last_break
-			line += written.count("\n")
+			line += breaks
 			i = close + 3
 		elif kind & _OP:
 			var found := s[i]
@@ -828,22 +1023,13 @@ func _tokens(s: String, header := false) -> Array:
 		elif code == 34 or code == 39:   # " '
 			var start_pos := i
 			var j := i + 1
-			var from := j   # what is taken as it stands, up to the next `\`
-			var text := ""
 			while j < n and codes[j] != code and codes[j] != 10:
 				if codes[j] == 92 and j + 1 < n:
-					text += s.substr(from, j - from)
 					j += 1
-					match codes[j]:
-						110: text += "\n"
-						114: text += "\r"
-						116: text += "\t"
-						_: text += s[j]
 					if codes[j] == 10:
 						line_end = j
-					from = j + 1
 				j += 1
-			text += s.substr(from, j - from)
+			var text := _unescaped(s.substr(start_pos + 1, j - start_pos - 1))
 			var end_pos := mini(j + 1, n)
 			if start_pos == path_at:   # as Godot has it: "Hud//Score/" is Hud/Score
 				text = str(NodePath(text))
@@ -992,6 +1178,9 @@ func _var_decl(class_level := false) -> Dictionary:
 		return v
 	if class_level and _is(_peek(), ":=") and _nodes_of(v, 1):
 		return v
+	if _is(_peek(), ":") and _is(_toks[_i + 1], "="):   # `var x: = 3`
+		_i += 1
+		_toks[_i] = _toks[_i].merged({"text": ":="}, true)
 	if _accept(":="):
 		v.value = _expr()
 		v["inferred"] = true
@@ -1370,6 +1559,11 @@ func _suite() -> Array:
 # Statements
 
 func _statement() -> Dictionary:
+	while _peek().k == "annotation" and _peek().text.begins_with("@warning_ignore"):   # what Godot is told of a line
+		_i += 1
+		_skip_parens()
+		while _peek().k == "newline":
+			_i += 1
 	var t: Dictionary = _peek()
 	if _is(t, "pass") or _is(t, "break") or _is(t, "continue"):
 		_i += 1
@@ -1425,22 +1619,13 @@ func _statement() -> Dictionary:
 		return _match()
 	var e := _expr()
 	var op: Dictionary = _peek()
-	if op.k == "op" and op.text in ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]:
+	if op.k == "op" and op.text in ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "**="]:
 		_i += 1
 		var value := _expr()
 		_end_line()
 		if not (e.k in ["name", "attr", "index"]):
 			_error(op, "PGD0042", "Only a field, a local or one of their members can be assigned.")
 		return {"k": "assign", "target": e, "op": op.text, "value": value, "line": t.line, "col": t.col}
-	if _is(op, "**="):
-		_i += 1
-		var by := _expr()
-		_end_line()
-		if not (e.k in ["name", "attr", "index"]):
-			_error(op, "PGD0042", "Only a field, a local or one of their members can be assigned.")
-		var power := {"k": "binary", "op": "**", "l": e.duplicate(true), "r": {"k": "paren", "e": by, "line": op.line, "col": op.col},
-			"line": op.line, "col": op.col}
-		return {"k": "assign", "target": e, "op": "=", "value": power, "line": t.line, "col": t.col}
 	_end_line()
 	return {"k": "expr", "e": e, "line": t.line, "col": t.col}
 
@@ -1497,59 +1682,44 @@ func _match() -> Dictionary:
 
 
 # ---------------------------------------------------------------------------
-# Expressions, by GDScript's precedence: `a if c else b`, or, and, not, comparisons, bits, shifts, + -, * / %,
-# unary, **, then calls, members and subscripts
+# Expressions, by GDScript's precedence
 
-func _expr() -> Dictionary:
-	var a := _or()
-	if _is(_peek(), "if"):
-		var t: Dictionary = _next()
-		var c := _or()
-		_expect("else")
-		var b := _expr()
-		return {"k": "ternary", "cond": c, "a": a, "b": b, "line": t.line, "col": t.col}
-	return a
+# How strongly each operator between two values holds them, in the order of Godot's own parser
+# (GDScriptParser::Precedence): each is worked out from the left, `**` too, and `as` and a choice take all before them
+enum { AS, CHOICE, OR, AND, NOT, IN, COMPARISON, BIT_OR, BIT_XOR, BIT_AND, SHIFT, SUM, PRODUCT, SIGN, BIT_NOT, POWER, IS }
+const STRENGTH := {"as": AS, "if": CHOICE, "or": OR, "||": OR, "and": AND, "&&": AND, "in": IN, "not": IN,
+	"==": COMPARISON, "!=": COMPARISON, "<": COMPARISON, ">": COMPARISON, "<=": COMPARISON, ">=": COMPARISON,
+	"|": BIT_OR, "^": BIT_XOR, "&": BIT_AND, "<<": SHIFT, ">>": SHIFT, "+": SUM, "-": SUM,
+	"*": PRODUCT, "/": PRODUCT, "%": PRODUCT, "**": POWER, "is": IS}
+const BEFORE := {"not": NOT, "!": NOT, "-": SIGN, "+": SIGN, "~": BIT_NOT}   # the operators before one value
 
 
-func _binary_left(next: Callable, ops: Array) -> Dictionary:
-	var l: Dictionary = next.call()
-	while (_peek().k == "op" or _peek().k == "kw") and _peek().text in ops:
-		var t: Dictionary = _next()
-		var r: Dictionary = next.call()
-		l = {"k": "binary", "op": t.text, "l": l, "r": r, "line": t.line, "col": t.col}
-	return l
-
-
-func _or() -> Dictionary:
-	return _binary_left(_and, ["or", "||"])
-
-
-func _and() -> Dictionary:
-	return _binary_left(_not, ["and", "&&"])
-
-
-func _not() -> Dictionary:
-	if _is(_peek(), "not") or _is(_peek(), "!"):
-		var t: Dictionary = _next()
-		return {"k": "unary", "op": "!", "e": _not(), "line": t.line, "col": t.col}
-	return _compare()
-
-
-func _compare() -> Dictionary:
-	var l := _bit_or()
-	while true:
+# An expression of operators that hold as strongly as `least`, or stronger
+func _expr(least := AS) -> Dictionary:
+	var l := _prefixed()
+	while errors.is_empty():
 		var t: Dictionary = _peek()
-		if _is(t, "not") and _is(_peek(1), "in"):   # `x not in list`: `not (x in list)`
-			_i += 2
-			l = _negated({"k": "binary", "op": "in", "l": l, "r": _bit_or(), "line": t.line, "col": t.col})
-		elif _is(t, "is") and _is(_peek(1), "not"):   # `body is not Player`
-			_i += 2
-			l = _negated({"k": "binary", "op": "is", "l": l, "r": _bit_or(), "line": t.line, "col": t.col})
-		elif (t.k == "op" or t.k == "kw") and t.text in ["==", "!=", "<", ">", "<=", ">=", "in", "is", "as"]:
-			_i += 1
-			l = {"k": "binary", "op": t.text, "l": l, "r": _bit_or(), "line": t.line, "col": t.col}
-		else:
+		if not (t.k == "op" or t.k == "kw") or STRENGTH.get(t.text, -1) < least:
 			return l
+		_i += 1
+		var at := {"line": t.line, "col": t.col}
+		match t.text:
+			"if":
+				var c := _expr(CHOICE)
+				_expect("else")
+				l = {"k": "ternary", "cond": c, "a": l, "b": _expr(CHOICE)}.merged(at)
+			"as":
+				l = {"k": "binary", "op": "as", "l": l, "r": _type_named()}.merged(at)
+			"is":
+				var is_not := _accept("not")   # `body is not Player`
+				l = {"k": "binary", "op": "is", "l": l, "r": _type_named()}.merged(at)
+				if is_not:
+					l = _negated(l)
+			"not":   # `x not in list`: `not (x in list)`
+				_expect("in")
+				l = _negated({"k": "binary", "op": "in", "l": l, "r": _expr(IN + 1)}.merged(at))
+			_:
+				l = {"k": "binary", "op": t.text, "l": l, "r": _expr(STRENGTH[t.text] + 1)}.merged(at)
 	return l
 
 
@@ -1557,47 +1727,46 @@ static func _negated(e: Dictionary) -> Dictionary:
 	return {"k": "unary", "op": "!", "e": {"k": "paren", "e": e, "line": e.line, "col": e.col}, "line": e.line, "col": e.col}
 
 
-func _bit_or() -> Dictionary:
-	return _binary_left(_bit_xor, ["|"])
+# A value, with the operators before it
+func _prefixed() -> Dictionary:
+	var t: Dictionary = _peek()
+	if not (t.k == "op" or t.k == "kw") or not BEFORE.has(t.text):
+		return _postfix()
+	_i += 1
+	if t.text in ["not", "!"]:
+		return {"k": "unary", "op": "!", "e": _expr(NOT), "line": t.line, "col": t.col}
+	# `-2` is one number to Godot, so `-2 ** 2` is 4, and `- 2 ** 2` and `-x ** 2` are the power's
+	var number: Dictionary = _peek()
+	if t.text == "-" and number.k == "num" and number.pos == t.end:
+		var written := _postfix()
+		var first := written
+		while not first.k == "num" and first.has("obj" if first.k != "call" else "callee"):
+			first = first.obj if first.k != "call" else first.callee
+		if first.k == "num":
+			first.text = "-" + first.text
+			first.line = t.line
+			first.col = t.col
+		return written
+	var e := _expr(BEFORE[t.text])
+	if e.k == "num" and t.text == "-" and not e.text.begins_with("-"):
+		e.text = "-" + e.text
+		return e
+	return {"k": "unary", "op": t.text, "e": e, "line": t.line, "col": t.col}
 
 
-func _bit_xor() -> Dictionary:
-	return _binary_left(_bit_and, ["^"])
-
-
-func _bit_and() -> Dictionary:
-	return _binary_left(_shift, ["&"])
-
-
-func _shift() -> Dictionary:
-	return _binary_left(_sum, ["<<", ">>"])
-
-
-func _sum() -> Dictionary:
-	return _binary_left(_product, ["+", "-"])
-
-
-func _product() -> Dictionary:
-	return _binary_left(_unary, ["*", "/", "%"])
-
-
-func _unary() -> Dictionary:
-	if _is(_peek(), "-") or _is(_peek(), "+") or _is(_peek(), "~"):
-		var t: Dictionary = _next()
-		var e := _unary()
-		if e.k == "num" and t.text == "-" and not e.text.begins_with("-"):
-			e.text = "-" + e.text
-			return e
-		return {"k": "unary", "op": t.text, "e": e, "line": t.line, "col": t.col}
-	return _power()
-
-
-func _power() -> Dictionary:
-	var base := _postfix()
-	if _is(_peek(), "**"):
-		var t: Dictionary = _next()
-		return {"k": "binary", "op": "**", "l": base, "r": _unary(), "line": t.line, "col": t.col}
-	return base
+# The type after `as` and `is`, as a name: `Player`, `Backpack.Slot`, `int`
+func _type_named() -> Dictionary:
+	var t: Dictionary = _peek()
+	if t.k != "ident":
+		return _postfix()
+	var type := _type_written()
+	var made := {"k": "name", "id": type, "line": t.line, "col": t.col}
+	if "." in type and not "[" in type:   # as an expression has it
+		var names := type.split(".")
+		made = {"k": "name", "id": names[0], "line": t.line, "col": t.col}
+		for name in names.slice(1):
+			made = {"k": "attr", "obj": made, "name": name, "line": t.line, "col": t.col}
+	return made
 
 
 func _postfix() -> Dictionary:

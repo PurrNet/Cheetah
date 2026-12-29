@@ -75,7 +75,8 @@ PURR_WEB_IMPORT(eval) bool purr_web_eval(const char *script);
 // relay, with WebRTC data channels between them. One at a time: opening one
 // closes the last. Each has a number, which the calls about it take; the host
 // is player 0 to those who join, and they're 1 and up to it.
-PURR_WEB_IMPORT(room_host) uint32_t purr_web_room_host(void);
+PURR_WEB_IMPORT(room_host) uint32_t purr_web_room_host(const char *code); // Of a code the game chose, "" for a random one
+PURR_WEB_IMPORT(room_taken) bool purr_web_room_taken(void); // ...which another room has: this one has no code
 PURR_WEB_IMPORT(room_join) uint32_t purr_web_room_join(const char *code);
 // Host migration: room `code` again, with its `key` (see purr_platform_room_migrate)
 PURR_WEB_IMPORT(room_migrate) uint32_t purr_web_room_migrate(const char *code, const char *key);

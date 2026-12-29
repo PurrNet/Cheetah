@@ -49,6 +49,8 @@ namespace PurrNet.Cheetah
             case "Directory":
             case "Path": instead = " In plain C#, use System.IO."; break;
             case "Application": instead = " In plain C#, use UnityEngine.Application."; break;
+            case "Navigation":
+            case "Navigation.AgentType": instead = " In plain C#, use UnityEngine.AI.NavMesh, or read a field the match keeps the answer in."; break;
             case "Clipboard": instead = " In plain C#, use UnityEngine.GUIUtility.systemCopyBuffer."; break;
             case "Web":
             case "WebRequest": instead = " In plain C#, use UnityEngine.Networking.UnityWebRequest."; break;

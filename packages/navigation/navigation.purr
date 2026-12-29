@@ -33,6 +33,8 @@ struct NavMesh
     List<int> indices; // three a triangle
     List<int> areas; // one a triangle (0 to 31), or empty: all 0
     List<float> costs; // a metre's cost in each area, or empty: all 1
+    List<float> entering; // ...and what walking into each from another costs once, or empty: nothing
+    float climb; // The most that two triangles which meet are apart in height there: 0 but for one baked in an engine's editor
 
     List<int> neighbors; // built: three a triangle, the one across edge i (corners i and i + 1), or -1
     List<float3> centers; // built
@@ -230,6 +232,13 @@ struct NavMesh
         return area >= 0 && area < costs.count ? Math.Max(costs[area], 1) : 1;
     }
 
+    // What walking from a triangle into the one beside it costs once
+    float Entering(int from, int into)
+    {
+        int area = AreaOf(into);
+        return area != AreaOf(from) && area >= 0 && area < entering.count ? Math.Max(entering[area], 0) : 0;
+    }
+
     // The point on a walkable triangle nearest `p`, and its triangle; -1 with no walkable triangle.
     int Nearest(float3 p, int mask, out float3 point)
     {
@@ -290,43 +299,231 @@ struct NavMesh
         int goal = Nearest(to, mask, out var b);
         if (start < 0 || goal < 0) return PathStatus.Invalid;
         mut List<int> route = default;
-        bool reached = Search(start, goal, a, b, mask, route);
+        mut List<float3> doors = default;
+        bool priced = Priced(mask, out float least);
+        bool reached = priced ? SearchPriced(start, goal, a, b, mask, least, route, doors) : Search(start, goal, a, b, mask, route);
         int last = route[route.count - 1];
         float3 finish = reached ? b : ClosestOnTriangle(b, Corner(last, 0), Corner(last, 1), Corner(last, 2));
-        Funnel(route, a, finish, corners);
-        // a shortcut crosses only areas the route walked: one through a dearer area isn't cheaper
-        mut int walked = 0;
-        for (var i = 0; i < route.count; i++)
-            walked |= 1 << AreaOf(route[i]);
-        Straighten(corners, mask & walked);
+        mut List<float> spent = default;
+        mut List<int> bends = default;
+        if (priced) Pull(route, doors, a, finish, corners, spent);
+        else Tighten(route, a, finish, corners, bends);
+        Straighten(corners, spent, mask);
         return reached ? PathStatus.Complete : PathStatus.Partial;
     }
 
-    // The funnel's line is the shortest in the triangles A* went through, which may bend where a straight line fits
-    // (a grid's diagonals all one way): each corner the surface lets one see past is dropped.
-    void Straighten(mut List<float3> corners, int mask)
+    // ...asked for its status alone
+    PathStatus FindPath(float3 from, float3 to, int mask)
+    {
+        mut List<float3> corners = [];
+        return FindPath(from, to, mask, corners);
+    }
+
+    // The shortest line from `from` to `to` that `route` can be pulled to without lifting it over what isn't walked: the
+    // funnel's corners, and where the surface goes on behind one of them, the route by its other side
+    void Tighten(mut List<int> route, float3 from, float3 to, mut List<float3> corners, mut List<int> bends)
+    {
+        for (var pass = 0; pass < 256; pass++)
+        {
+            corners.Clear();
+            bends.Clear();
+            Funnel(route, from, to, corners, bends);
+            mut int upTo = route.count; // the route from here on is another than the bends are of
+            for (var i = corners.count - 2; i > 0; i--)
+            {
+                float3 before = corners[i] - corners[i - 1];
+                float3 after = corners[i + 1] - corners[i];
+                float turn = before.x * after.z - before.z * after.x;
+                if (turn * turn <= 1e-10 * (before.x * before.x + before.z * before.z) * (after.x * after.x + after.z * after.z)) continue; // straight on
+                if (bends[i] / 2 > upTo) continue;
+                int changed = RoundCorner(route, bends[i] / 2, bends[i] % 2 == 0);
+                if (changed >= 0) upTo = changed;
+            }
+            if (upTo == route.count) return;
+        }
+        corners.Clear();
+        bends.Clear();
+        Funnel(route, from, to, corners, bends);
+    }
+
+    // Takes `route` round the other side of a corner it goes round: the one at the left (or right) end of the edge between
+    // its triangles `at` - 1 and `at`. The first place in the route that's before the change, or -1 where the corner is one of
+    // the surface's own, or the other side is of areas the route isn't in there.
+    int RoundCorner(mut List<int> route, int at, bool onLeft)
+    {
+        mut int k = 0;
+        for (var e = 0; e < 3; e++)
+            if (neighbors[route[at - 1] * 3 + e] == route[at]) k = onLeft ? e : (e + 1) % 3;
+        float3 corner = Corner(route[at - 1], k);
+        // A triangle's edges at its corner k are k and k + 2: one is the way the route turns round it, one the other way
+        int on = onLeft ? 0 : 2;
+        int back = 2 - on;
+        mut int first = at - 1;
+        while (first > 0 && neighbors[route[first] * 3 + (k + back) % 3] == route[first - 1])
+        {
+            first--;
+            k = PlaceOf(route[first], corner);
+        }
+        mut int last = at;
+        while (last + 1 < route.count && neighbors[route[last] * 3 + (PlaceOf(route[last], corner) + on) % 3] == route[last + 1]) last++;
+        mut int walked = 0;
+        for (var i = first; i <= last; i++) walked |= 1 << AreaOf(route[i]);
+        mut List<int> other = default;
+        mut int t = route[first];
+        while (true)
+        {
+            t = neighbors[t * 3 + (k + back) % 3];
+            if (t < 0 || other.count > 256) return -1;
+            if (t == route[last]) break;
+            if (!Walkable(t, walked)) return -1;
+            other.Add(t);
+            k = PlaceOf(t, corner);
+        }
+        mut List<int> made = default;
+        for (var i = 0; i <= first; i++) made.Add(route[i]);
+        for (var i = 0; i < other.count; i++) made.Add(other[i]);
+        for (var i = last; i < route.count; i++) made.Add(route[i]);
+        route = made;
+        return first;
+    }
+
+    // Which of a triangle's corners is at a point another has a corner at, or nearest it (the two may be joined a step apart)
+    int PlaceOf(int t, float3 p)
+    {
+        float a = Math.LengthSq(Corner(t, 0) - p);
+        float b = Math.LengthSq(Corner(t, 1) - p);
+        float c = Math.LengthSq(Corner(t, 2) - p);
+        return a <= b && a <= c ? 0 : (b <= c ? 1 : 2);
+    }
+
+    // The cheapest line from `from` to `to` through `route`, whose triangles don't all cost the same: a straight line where
+    // they do, bent at each door from an area into a cheaper or a dearer one, as light is going into water. `doors` has where
+    // the search went into each triangle, from which each of those is moved to where the ways to and from it cost the least,
+    // until none moves. `spent` has what walking to each corner costs.
+    void Pull(List<int> route, mut List<float3> doors, float3 from, float3 to, mut List<float3> corners, mut List<float> spent)
+    {
+        mut List<int> gates = default; // the route's places where what a metre costs changes: a part of it begins at each
+        gates.Add(0);
+        for (var i = 1; i < route.count; i++)
+            if (CostOf(route[i]) != CostOf(route[i - 1])) gates.Add(i);
+        doors[0] = from;
+        doors.Add(to);
+        gates.Add(route.count);
+        mut List<int> part = default;
+        mut List<int> bends = default;
+        for (var pass = 0; pass < 16; pass++)
+        {
+            mut float moved = 0;
+            for (var g = 1; g < gates.count - 1; g++)
+            {
+                int at = gates[g];
+                Part(route, gates[g - 1], at, part);
+                corners.Clear();
+                bends.Clear();
+                Funnel(part, doors[gates[g - 1]], doors[at], corners, bends);
+                float3 before = corners[Math.Max(corners.count - 2, 0)];
+                Part(route, at, gates[g + 1], part);
+                corners.Clear();
+                bends.Clear();
+                Funnel(part, doors[at], doors[gates[g + 1]], corners, bends);
+                float3 after = corners[Math.Min(1, corners.count - 1)];
+                int t = route[at - 1];
+                for (var e = 0; e < 3; e++)
+                {
+                    if (neighbors[t * 3 + e] != route[at]) continue;
+                    float3 door = Bent(before, after, Corner(t, e), Corner(t, (e + 1) % 3), CostOf(t), CostOf(route[at]));
+                    moved = Math.Max(moved, Math.LengthSq(door - doors[at]));
+                    doors[at] = door;
+                    break;
+                }
+            }
+            if (moved <= gridCell * gridCell * 1e-6) break;
+        }
+        // Each part pulled taut by itself, and the parts one after another
+        mut List<float3> line = default;
+        corners.Clear();
+        corners.Add(from);
+        spent.Clear();
+        spent.Add(0);
+        mut int behind = route[0]; // the last triangle walked
+        for (var g = 0; g < gates.count - 1; g++)
+        {
+            Part(route, gates[g], gates[g + 1], part);
+            Tighten(part, doors[gates[g]], doors[gates[g + 1]], line, bends);
+            mut int walked = 0;
+            for (var i = 1; i <= line.count; i++)
+            {
+                mut float cost = i < line.count ? Math.Distance(line[i - 1], line[i]) * CostOf(part[0]) : 0;
+                int upTo = i + 1 < line.count ? bends[i] / 2 : part.count;
+                for (; walked < upTo; walked++)
+                {
+                    cost += Entering(behind, part[walked]);
+                    behind = part[walked];
+                }
+                if (i < line.count)
+                {
+                    corners.Add(line[i]);
+                    spent.Add(spent[spent.count - 1] + cost);
+                }
+                else spent[spent.count - 1] += cost; // (a part that is one point: its door in and its door out)
+            }
+        }
+    }
+
+    // The line is the shortest on its side of everything it goes round; where the surface lets one see past some of its
+    // corners, straight there is shorter still, and is taken if the areas it goes through don't cost more than what's
+    // `spent` up to each corner (empty where they all cost the same).
+    void Straighten(mut List<float3> corners, List<float> spent, int mask)
     {
         if (corners.count < 3) return;
+        bool priced = spent.count > 0;
         mut List<float3> kept = default;
         kept.Add(corners[0]);
         mut int i = 0;
         while (i < corners.count - 1)
         {
             mut int j = corners.count - 1;
-            while (j > i + 1 && Raycast(corners[i], corners[j], mask, out _)) j--;
+            while (j > i + 1)
+            {
+                if (!Walk(corners[i], corners[j], mask, priced, out var there, out var straight) && Math.Abs(there.y - corners[j].y) <= climb + 0.01 && (!priced || straight <= (spent[j] - spent[i]) * 1.0001)) break;
+                j--;
+            }
             kept.Add(corners[j]);
             i = j;
         }
         corners = kept;
     }
 
-    // A* over the triangles: their order from start to goal (or to the reachable one nearest the goal) in `route`.
+    // Whether what a walk costs depends on the areas it goes through, of those `mask` lets it, and the least a metre does
+    bool Priced(int mask, out float least)
+    {
+        least = 1;
+        if (areas.count == 0 || (costs.count == 0 && entering.count == 0)) return false;
+        mut int there = 0;
+        for (var t = 0; t < areas.count; t++) there |= 1 << areas[t];
+        there &= mask;
+        mut int count = 0;
+        mut bool differ = false;
+        for (var area = 0; area < 32; area++)
+        {
+            if (((there >> area) & 1) == 0) continue;
+            float cost = area < costs.count ? Math.Max(costs[area], 1) : 1;
+            if (count > 0 && cost != least) differ = true;
+            if (area < entering.count && entering[area] > 0) differ = true;
+            least = count == 0 ? cost : Math.Min(least, cost);
+            count++;
+        }
+        return differ && count > 1;
+    }
+
+    // A* over the triangles, where a metre costs the same in all of them: their order from start to goal (or to the
+    // reachable one nearest the goal) in `route`.
     bool Search(int start, int goal, float3 from, float3 to, int mask, mut List<int> route)
     {
         int n = TriangleCount();
         mut List<float> cost = default;
         mut List<int> came = default;
-        mut List<float3> at = default; // where a triangle was entered: its edge's middle
+        mut List<float3> at = default; // where a triangle was entered: the point of its edge on the shortest way (Crossing)
         mut List<byte> closed = default;
         cost.Resize(n);
         came.Resize(n);
@@ -391,18 +588,17 @@ struct NavMesh
             {
                 int next = neighbors[t * 3 + e];
                 if (next < 0 || closed[next] != 0) continue;
-                // Walkable, Corner and CostOf, written here for the same reason as the heap
+                // Walkable and Corner, written here for the same reason as the heap
                 int nextArea = areas.count > 0 ? areas[next] : 0;
                 if (!(nextArea >= 0 && nextArea < 32 && ((mask >> nextArea) & 1) != 0)) continue;
-                float3 middle = (vertices[indices[t * 3 + e]] + vertices[indices[t * 3 + (e + 1) % 3]]) * 0.5;
-                int area = areas.count > 0 ? areas[t] : 0;
-                float g = cost[t] + Math.Distance(at[t], middle) * (area >= 0 && area < costs.count ? Math.Max(costs[area], 1) : 1);
+                float3 door = Crossing(at[t], to, vertices[indices[t * 3 + e]], vertices[indices[t * 3 + (e + 1) % 3]]);
+                float g = cost[t] + Math.Distance(at[t], door);
                 if (cost[next] >= 0 && g >= cost[next]) continue;
                 cost[next] = g;
                 came[next] = t;
-                at[next] = middle;
+                at[next] = door;
                 heap.Add(next); // onto the heap, sifted up
-                keys.Add(g + Math.Distance(middle, to));
+                keys.Add(g + Math.Distance(door, to));
                 mut int j = heap.count - 1;
                 while (j > 0)
                 {
@@ -430,8 +626,188 @@ struct NavMesh
         return nearest == goal;
     }
 
-    // The corners of the straightest line through the triangles of `route` (the simple stupid funnel)
-    void Funnel(List<int> route, float3 from, float3 to, mut List<float3> corners)
+    // ...and where it doesn't: the cheapest way there may be round a dear area or a short way through it, so where a triangle
+    // is gone into matters as much as which it is. So A* is over points along the edges, the longer an edge the more, each
+    // reached through the triangle on one side of it and left through the other's. `doors` has the point each of the route's
+    // triangles is gone into at.
+    bool SearchPriced(int start, int goal, float3 from, float3 to, int mask, float least, mut List<int> route, mut List<float3> doors)
+    {
+        // Each triangle's edges' first point and how many it has, the same ones for the two triangles an edge is of
+        mut List<int> first = default;
+        mut List<int> many = default;
+        first.Resize(indices.count);
+        many.Resize(indices.count);
+        mut int count = 0;
+        for (var i = 0; i < indices.count; i++)
+        {
+            int t = i / 3;
+            int next = neighbors[i];
+            if (next < 0) continue;
+            if (next < t)
+            {
+                int k = neighbors[next * 3] == t ? 0 : (neighbors[next * 3 + 1] == t ? 1 : 2);
+                first[i] = first[next * 3 + k];
+                many[i] = many[next * 3 + k];
+                continue;
+            }
+            first[i] = count;
+            many[i] = int(Math.Clamp(Math.Ceil(Math.Distance(Corner(t, i % 3), Corner(t, (i + 1) % 3)) / (gridCell * 0.75)) + 1, 2, 9));
+            count += many[i];
+        }
+        mut List<float3> at = default; // each point's place, once it's reached
+        mut List<float> cost = default; // what getting there costs, below 0 until it's reached
+        mut List<int> came = default; // the point before it, -1 for the start
+        mut List<int> over = default; // the edge it's reached over, as the triangle before it has it (`neighbors`' place)
+        mut List<byte> closed = default;
+        at.Resize(count);
+        cost.Resize(count);
+        came.Resize(count);
+        over.Resize(count);
+        closed.Resize(count);
+        for (var i = 0; i < count; i++) cost[i] = -1;
+        mut List<int> heap = default;
+        mut List<float> keys = default;
+        mut bool reached = false;
+        mut float cheapest = 0; // of the ways there
+        mut int end = -1; // the last point of the route
+        mut int nearest = start;
+        mut float nearestSq = Math.LengthSq(centers[start] - to);
+        mut int p = -1;
+        while (true)
+        {
+            int t = p < 0 ? start : neighbors[over[p]];
+            int back = p < 0 ? -1 : over[p] / 3;
+            float3 here = p < 0 ? from : at[p];
+            float price = CostOf(t);
+            mut float spent = p < 0 ? 0 : cost[p];
+            if (back >= 0) spent += Entering(back, t);
+            if (t == goal)
+            {
+                float all = spent + Math.Distance(here, to) * price;
+                if (!reached || all < cheapest)
+                {
+                    reached = true;
+                    cheapest = all;
+                    end = p;
+                }
+            }
+            else if (!reached)
+            {
+                float sq = Math.LengthSq(centers[t] - to);
+                if (sq < nearestSq || (sq == nearestSq && t < nearest))
+                {
+                    nearest = t;
+                    nearestSq = sq;
+                    end = p;
+                }
+            }
+            // The points of its three edges in one loop, and not a loop an edge: what a loop reads of a list it finds again each
+            // time it's begun
+            mut int edge = t * 3 - 1;
+            mut int next = -1;
+            mut int q = 0;
+            mut int upTo = 0;
+            mut float3 at0 = here;
+            mut float3 step = here;
+            while (true)
+            {
+                if (q == upTo)
+                {
+                    edge++;
+                    if (edge == t * 3 + 3) break;
+                    next = neighbors[edge];
+                    // (Back out over the edge it was come in by, only from along the edge of cheaper ground)
+                    if (next < 0 || (next == back && CostOf(next) <= price) || !Walkable(next, mask)) continue;
+                    q = first[edge];
+                    upTo = q + many[edge];
+                    // The two triangles go along their edge opposite ways (and not quite to its ends, where many edges meet)
+                    int e = edge - t * 3;
+                    float3 a = Corner(t, t < next ? e : (e + 1) % 3);
+                    float3 along = Corner(t, t < next ? (e + 1) % 3 : e) - a;
+                    step = along * (0.96 / float(many[edge] - 1));
+                    at0 = a + along * 0.02;
+                }
+                int point = q;
+                q++;
+                if (closed[point] != 0) continue;
+                float3 place = at0 + step * float(point - first[edge]);
+                float g = spent + Math.Distance(here, place) * price;
+                if (cost[point] >= 0 && g >= cost[point]) continue;
+                at[point] = place;
+                cost[point] = g;
+                came[point] = p;
+                over[point] = edge;
+                // Onto the heap: those above it that come after it move down, and it goes in their place
+                float key = g + Math.Distance(place, to) * least;
+                heap.Add(point);
+                keys.Add(key);
+                mut int hole = heap.count - 1;
+                while (hole > 0)
+                {
+                    int up = (hole - 1) / 2;
+                    if (!(key < keys[up] || (key == keys[up] && point < heap[up]))) break;
+                    heap[hole] = heap[up];
+                    keys[hole] = keys[up];
+                    hole = up;
+                }
+                heap[hole] = point;
+                keys[hole] = key;
+            }
+            p = -1;
+            while (heap.count > 0 && p < 0)
+            {
+                if (reached && keys[0] >= cheapest) break;
+                // The least off the heap: the last goes in its place, once those below that come before it have moved up
+                int popped = heap[0];
+                int last = heap[heap.count - 1];
+                float key = keys[heap.count - 1];
+                heap.RemoveAt(heap.count - 1);
+                keys.RemoveAt(keys.count - 1);
+                mut int hole = 0;
+                while (hole * 2 + 1 < heap.count)
+                {
+                    int l = hole * 2 + 1;
+                    int up = l + 1 < heap.count && (keys[l + 1] < keys[l] || (keys[l + 1] == keys[l] && heap[l + 1] < heap[l])) ? l + 1 : l;
+                    if (!(keys[up] < key || (keys[up] == key && heap[up] < last))) break;
+                    heap[hole] = heap[up];
+                    keys[hole] = keys[up];
+                    hole = up;
+                }
+                if (heap.count > 0)
+                {
+                    heap[hole] = last;
+                    keys[hole] = key;
+                }
+                if (closed[popped] == 0) p = popped;
+            }
+            if (p < 0) break;
+            closed[p] = 1;
+        }
+        route.Clear();
+        doors.Clear();
+        for (var q = end; q >= 0; q = came[q])
+        {
+            route.Add(neighbors[over[q]]);
+            doors.Add(at[q]);
+        }
+        route.Add(start);
+        doors.Add(from);
+        for (var i = 0; i < route.count / 2; i++)
+        {
+            int j = route.count - 1 - i;
+            int t = route[i];
+            route[i] = route[j];
+            route[j] = t;
+            float3 door = doors[i];
+            doors[i] = doors[j];
+            doors[j] = door;
+        }
+        return reached;
+    }
+
+    // The corners of the straightest line through the triangles of `route` (the simple stupid funnel), and which corner of
+    // the triangles each is: the place in the route of the triangle after the edge it's an end of, twice, and 1 for its right end
+    void Funnel(List<int> route, float3 from, float3 to, mut List<float3> corners, mut List<int> bends)
     {
         // Each step's portal: the edge two triangles share, its left and right as one walks through it
         mut List<float3> lefts = default;
@@ -442,10 +818,10 @@ struct NavMesh
         // triangles that holds the start, and ends at the first after it that holds the end
         mut int first = 0;
         for (var i = 0; i < route.count; i++)
-            if (Inside(route[i], float2(from.x, from.z))) first = i;
+            if (Inside(route[i], float2(from.x, from.z)) && Level(route[i], from)) first = i;
         mut int end = route.count - 1;
         for (var i = route.count - 1; i >= first; i--)
-            if (Inside(route[i], float2(to.x, to.z))) end = i;
+            if (Inside(route[i], float2(to.x, to.z)) && Level(route[i], to)) end = i;
         for (var i = first; i < end; i++)
         {
             int t = route[i];
@@ -462,6 +838,7 @@ struct NavMesh
         lefts.Add(to);
         rights.Add(to);
         corners.Add(from);
+        bends.Add(first * 2);
         mut float3 apex = from;
         mut float3 left = lefts[0];
         mut float3 right = rights[0];
@@ -489,6 +866,7 @@ struct NavMesh
                     apex = left;
                     apexAt = leftAt;
                     Add(corners,apex);
+                    if (corners.count > bends.count) bends.Add((first + apexAt) * 2);
                     left = apex;
                     right = apex;
                     leftAt = apexAt;
@@ -510,6 +888,7 @@ struct NavMesh
                     apex = right;
                     apexAt = rightAt;
                     Add(corners,apex);
+                    if (corners.count > bends.count) bends.Add((first + apexAt) * 2 + 1);
                     left = apex;
                     right = apex;
                     leftAt = apexAt;
@@ -520,13 +899,18 @@ struct NavMesh
             }
         }
         Add(corners,to);
+        if (corners.count > bends.count) bends.Add((end + 1) * 2);
     }
 
     // How far along the surface from `from` toward `to` one can walk in a straight line: true and where, where an
     // edge with nothing walkable across it is met first; false where `to` is reached (`hit` is then `to`, on the
     // surface).
-    bool Raycast(float3 from, float3 to, int mask, out float3 hit)
+    bool Raycast(float3 from, float3 to, int mask, out float3 hit) { return Walk(from, to, mask, false, out hit, out _); }
+
+    // ...and with `priced`, what walking it costs in the areas it goes through
+    bool Walk(float3 from, float3 to, int mask, bool priced, out float3 hit, out float spent)
     {
+        spent = 0;
         hit = from;
         mut int t = Nearest(from, mask, out var start);
         if (t < 0 || !Finite(to)) return true;
@@ -535,30 +919,33 @@ struct NavMesh
         float2 b = float2(to.x, to.z);
         // On an edge or a corner several triangles hold the start: the one the ray goes into
         if (Math.LengthSq(b - a) == 0) return false;
-        float2 ahead = a + Math.Normalize(b - a) * 0.001;
+        // Rounding: a millionth of how far out it is, as triangles that meet have (SamePoints)
+        float close = Math.Max(0.0001, Math.Max(Math.Max(Math.Abs(a.x), Math.Abs(a.y)), Math.Max(Math.Abs(b.x), Math.Abs(b.y))) * 0.000001);
+        // ...a millimetre ahead, or a tenth of one: past a corner nearer than that, the first is in a triangle that the start isn't in
         mut bool into = false;
-        int k = BucketZ(a.y) * gridCols + BucketX(a.x); // every triangle holding the start is in its bucket, in order
-        for (var j = bucketStart[k]; j < bucketStart[k + 1] && !into; j++)
+        mut int came = -1; // the triangle it has come out of
+        for (var closer = 0; closer < 2 && !into; closer++)
         {
-            int i = bucketItems[j];
-            if (Walkable(i, mask) && Inside(i, a) && Inside(i, ahead))
-            {
-                t = i;
-                into = true;
-            }
-        }
-        // On a diagonal/shared edge, ClosestOnTriangle can leave `start` 1 ULP on the neighbor's side while `ahead`
-        // enters the adjacent triangle; accept a walkable triangle containing `ahead` that touches `start`.
-        if (!into)
-        {
-            int ka = BucketZ(ahead.y) * gridCols + BucketX(ahead.x);
-            for (var j = bucketStart[ka]; j < bucketStart[ka + 1] && !into; j++)
+            float2 ahead = a + Math.Normalize(b - a) * (closer == 0 ? 0.001 : 0.0001);
+            int k = BucketZ(a.y) * gridCols + BucketX(a.x); // every triangle holding the start is in its bucket, in order
+            for (var j = bucketStart[k]; j < bucketStart[k + 1] && !into; j++)
             {
                 int i = bucketItems[j];
-                if (Walkable(i, mask) && Inside(i, ahead))
+                if (Walkable(i, mask) && Inside(i, a) && Inside(i, ahead) && Level(i, start))
                 {
-                    float3 on = ClosestOnTriangle(start, Corner(i, 0), Corner(i, 1), Corner(i, 2));
-                    if (Math.LengthSq(on - start) <= 1e-8)
+                    t = i;
+                    into = true;
+                }
+            }
+            // On a diagonal/shared edge, ClosestOnTriangle can leave `start` 1 ULP on the neighbor's side while `ahead`
+            // enters the adjacent triangle; accept a walkable triangle containing `ahead` that touches `start`.
+            if (!into)
+            {
+                int ka = BucketZ(ahead.y) * gridCols + BucketX(ahead.x);
+                for (var j = bucketStart[ka]; j < bucketStart[ka + 1] && !into; j++)
+                {
+                    int i = bucketItems[j];
+                    if (Walkable(i, mask) && Inside(i, ahead) && Beside(i, a, close) && Level(i, start))
                     {
                         t = i;
                         into = true;
@@ -566,14 +953,41 @@ struct NavMesh
                 }
             }
         }
+        // ...or the one across the gap that begins there, of two pieces of ground that are joined over one
+        if (!into)
+        {
+            float2 on = a + Math.Normalize(b - a);
+            int k = BucketZ(a.y) * gridCols + BucketX(a.x);
+            for (var j = bucketStart[k]; j < bucketStart[k + 1] && !into; j++)
+            {
+                int i = bucketItems[j];
+                if (!Walkable(i, mask) || !Level(i, start)) continue;
+                for (var e = 0; e < 3 && !into; e++)
+                {
+                    float3 p = Corner(i, e);
+                    float3 q = Corner(i, (e + 1) % 3);
+                    int next = neighbors[i * 3 + e];
+                    if (next < 0 || !Walkable(next, mask) || Side(p, q, float3(on.x, 0, on.y)) >= 0 || !Near(p, q, a, close)) continue;
+                    t = next;
+                    came = i;
+                    into = true;
+                }
+            }
+        }
         if (!into) return true; // from an edge straight off the surface
 
-        mut int came = -1;
+        mut float3 entered = start;
+        mut float2 there = a; // where it came into `t`, and out of the last triangle it has walked
+        mut int walked = came;
+        mut int facing = -1; // the edge of `t` that faces the gap it goes along, or that is on round the end of one that does
+        mut float wide = 0; // ...how wide that is
+        if (priced && came >= 0) spent += Entering(came, t);
         for (var steps = 0; steps < TriangleCount() + 1; steps++)
         {
             if (Inside(t, b))
             {
                 hit = OnTriangle(t, b);
+                if (priced) spent += Math.Distance(entered, hit) * CostOf(t);
                 return false;
             }
             mut int exit = -1;
@@ -591,17 +1005,86 @@ struct NavMesh
             }
             if (exit < 0)
             {
-                hit = OnTriangle(t, b);
-                return false;
+                // It ends here, or goes by the triangle: past a corner of it by no more than rounding, whose edges it's taken
+                // to cross there, one with ground across it first
+                if (Beside(t, b, close))
+                {
+                    hit = OnTriangle(t, b);
+                    if (priced) spent += Math.Distance(entered, hit) * CostOf(t);
+                    return false;
+                }
+                mut bool open = false;
+                for (var i = 0; i < 6; i++)
+                {
+                    int e = i / 2;
+                    int across = neighbors[t * 3 + e];
+                    if (across == came && came >= 0) continue;
+                    float3 p = Corner(t, (e + i % 2) % 3);
+                    if (!Passes(a, b, float2(p.x, p.z), close, out var f)) continue;
+                    bool goes = across >= 0 && Walkable(across, mask);
+                    if (exit >= 0 && (goes == open ? f < along : open)) continue;
+                    exit = e;
+                    along = f;
+                    open = goes;
+                }
             }
-            float2 there = a + (b - a) * along;
+            if (exit < 0 && came >= 0)
+            {
+                // ...or past the end of the edge that faces the gap it came over: round that end into the next, unless it ends
+                // in the gap
+                bool first = facing < 0;
+                if (first)
+                {
+                    facing = EdgeTo(t, came);
+                    int back = EdgeTo(came, t);
+                    wide = close + Math.Max(Across(Corner(t, facing), Corner(came, (back + 1) % 3)), Across(Corner(t, (facing + 1) % 3), Corner(came, back)));
+                }
+                bool gap = first || Gap(t, facing);
+                float3 goal = float3(b.x, 0, b.y);
+                if (gap && Near(Corner(t, facing), Corner(t, (facing + 1) % 3), b, wide))
+                {
+                    hit = OnTriangle(t, b);
+                    return false;
+                }
+                // Seen from the gap, the edge's second corner is on the left. A triangle on the ray's right is gone by on its left
+                int turn = Side(float3(a.x, 0, a.y), goal, centers[t]) > 0 ? 1 : 2;
+                int round = neighbors[t * 3 + (gap ? facing + turn : facing) % 3];
+                if (round < 0 || !Walkable(round, mask))
+                {
+                    hit = OnTriangle(walked, there);
+                    return true;
+                }
+                if (priced)
+                {
+                    spent += Entering(walked, round) - Entering(walked, t);
+                    entered = OnTriangle(round, there);
+                }
+                facing = (EdgeTo(round, t) + turn) % 3;
+                came = t;
+                t = round;
+                continue;
+            }
+            if (exit < 0)
+            {
+                hit = OnTriangle(t, there);
+                return true;
+            }
+            there = a + (b - a) * along;
             int next = neighbors[t * 3 + exit];
+            if (priced) spent += Math.Distance(entered, OnTriangle(t, there)) * CostOf(t);
             if (next < 0 || !Walkable(next, mask))
             {
                 hit = OnTriangle(t, there);
                 return true;
             }
+            if (priced)
+            {
+                entered = OnTriangle(next, there);
+                spent += Entering(t, next);
+            }
+            walked = t;
             came = t;
+            facing = -1;
             t = next;
         }
         return true;
@@ -615,6 +1098,26 @@ struct NavMesh
         float3 c = Corner(t, 2);
         float3 q = float3(p.x, 0, p.y);
         return Side(a, b, q) >= 0 && Side(b, c, q) >= 0 && Side(c, a, q) >= 0;
+    }
+
+    // Whether a point seen from above is in a triangle, or this near it
+    bool Beside(int t, float2 p, float by)
+    {
+        return Inside(t, p) || Near(Corner(t, 0), Corner(t, 1), p, by) || Near(Corner(t, 1), Corner(t, 2), p, by) || Near(Corner(t, 2), Corner(t, 0), p, by);
+    }
+
+    // Whether the triangle a point is over or under, seen from above, is of the ground the point is on, and not of a bridge
+    // over it or of what's under one
+    bool Level(int t, float3 p) { return Math.Abs(OnTriangle(t, float2(p.x, p.z)).y - p.y) <= climb + 0.01; }
+
+    // Which of a triangle's edges another is across
+    int EdgeTo(int t, int other) { return neighbors[t * 3] == other ? 0 : (neighbors[t * 3 + 1] == other ? 1 : 2); }
+
+    // Whether a triangle's edge is one of the surface's own, or the triangle across it is joined to it over a gap or a step
+    bool Gap(int t, int edge)
+    {
+        int across = neighbors[t * 3 + edge];
+        return across < 0 || Math.LengthSq(Corner(across, (EdgeTo(across, t) + 1) % 3) - Corner(t, edge)) > 1e-6;
     }
 
     // A point seen from above, put on a triangle's plane (its height there)
@@ -662,6 +1165,64 @@ bool Crosses(float2 a, float2 b, float2 p, float2 q, out float along)
     return true;
 }
 
+// How far apart two points are, seen from above
+float Across(float3 a, float3 b) { return Math.Distance(float2(a.x, a.z), float2(b.x, b.z)); }
+
+// Whether a point is this near the segment a to b, seen from above
+bool Near(float3 a, float3 b, float2 p, float by) { return Passes(float2(a.x, a.z), float2(b.x, b.z), p, by, out _); }
+
+// Whether segment a to b passes a point this near, and where, as a fraction of it
+bool Passes(float2 a, float2 b, float2 p, float by, out float along)
+{
+    float2 r = b - a;
+    float whole = Math.LengthSq(r);
+    along = whole > 0 ? Math.Clamp(Math.Dot(p - a, r) / whole, 0, 1) : 0;
+    return Math.LengthSq(a + r * along - p) <= by * by;
+}
+
+// Where a way from `from` to `to` through the edge a to b is shortest, seen from above: on the straight line between them
+// where that goes through it, or nearest that
+float3 Crossing(float3 from, float3 to, float3 a, float3 b)
+{
+    float3 along = b - a;
+    float3 p = from - a;
+    float3 q = to - a;
+    float beforeIt = Math.Abs(along.x * p.z - along.z * p.x);
+    float afterIt = Math.Abs(along.x * q.z - along.z * q.x);
+    float whole = (beforeIt + afterIt) * (along.x * along.x + along.z * along.z);
+    if (!(whole > 0)) return (a + b) * 0.5;
+    float at = ((along.x * p.x + along.z * p.z) * afterIt + (along.x * q.x + along.z * q.z) * beforeIt) / whole;
+    return a + along * Math.Clamp(at, 0, 1);
+}
+
+// ...and where walking to it costs `before` a metre and on from it `after`, the point where the two cost the least together:
+// further along where it's cheap
+float3 Bent(float3 from, float3 to, float3 a, float3 b, float before, float after)
+{
+    float3 along = b - a;
+    mut float low = 0;
+    mut float high = 1;
+    for (var i = 0; i < 20; i++)
+    {
+        float middle = (low + high) * 0.5;
+        float3 p = a + along * middle;
+        float there = Math.Length(p - from);
+        float on = Math.Length(p - to);
+        // Which way the cost falls: each length's change along the edge
+        float rises = (there > 0 ? Math.Dot(p - from, along) / there * before : 0) + (on > 0 ? Math.Dot(p - to, along) / on * after : 0);
+        if (rises > 0) high = middle;
+        else low = middle;
+    }
+    return low == 0 ? a : (high == 1 ? b : a + along * ((low + high) * 0.5)); // (an end of it exactly, where that's the one)
+}
+
+// `route` from `first` up to `end`
+void Part(List<int> route, int first, int end, mut List<int> part)
+{
+    part.Clear();
+    for (var i = first; i < end; i++) part.Add(route[i]);
+}
+
 // The point of triangle a, b, c nearest p (Ericson, Real-Time Collision Detection, 5.1.5)
 float3 ClosestOnTriangle(float3 p, float3 a, float3 b, float3 c)
 {
@@ -687,4 +1248,129 @@ float3 ClosestOnTriangle(float3 p, float3 a, float3 b, float3 c)
     if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
     float denom = 1 / (va + vb + vc);
     return a + ab * (vb * denom) + ac * (vc * denom);
+}
+
+// ---------------------------------------------------------------- what an engine's editor baked
+
+// A NavMesh baked in an engine's editor: a row each, which purr's baker writes built (compiler/src/bake_navmeshes.c)
+data Baked
+{
+    NavMesh mesh;
+    string agent; // the agent type it's for, by the project's name for it
+    bool first; // ...which is the one code that names none asks for
+    List<int> layers; // the bits of a query's mask that walk each area, where they aren't 1 << area
+}
+
+// One of those in the match, where it is under its entity's Transform, or in the world where the entity has none. Its
+// entity's scale moves it and doesn't size it: a NavMesh was baked at its size
+struct Surface
+{
+    Baked baked;
+    float3 position;
+    quaternion rotation = quaternion.identity;
+}
+
+// Those an entity's object has, on it and on what is under it that's no entity: there as the entity is
+component Surfaces { List<Surface> all; }
+
+// On an entity whose surfaces are off: no path is on them until this is taken away
+[Sparse] component Off { }
+
+// The NavMeshes of an agent type, which `Navigation.For("Large")` is in an engine's code. "": the project's first
+struct AgentType { string name; }
+
+// The surface with the walkable ground nearest a point
+struct SurfaceNear
+{
+    bool found; // false: no NavMesh of that agent type is in the match, or none of its ground is in the mask
+    Entity entity;
+    int index; // ...of its entity's
+    Baked baked;
+    float3 position;
+    quaternion rotation;
+    bool turned;
+    int mask; // the query's, in the mesh's own areas
+    float3 point; // ...the ground, in the world
+}
+
+float3 Into(SurfaceNear on, float3 p) { return on.turned ? Math.Rotate(Math.Inverse(on.rotation), p - on.position) : p - on.position; }
+float3 OutOf(SurfaceNear on, float3 p) { return on.turned ? Math.Rotate(on.rotation, p) + on.position : p + on.position; }
+
+// A query's mask in the areas of a mesh whose areas are walked by other bits
+int AreasOf(List<int> layers, int mask)
+{
+    if (layers.count == 0) return mask;
+    mut int areas = 0;
+    for (var i = 0; i < layers.count; i++)
+        if ((layers[i] & mask) != 0) areas |= 1 << i;
+    return areas;
+}
+
+SurfaceNear NearestSurface(string agent, float3 p, int mask) given (query (Surfaces surfaces, without Off) purrSurfaces, World purrWorld)
+{
+    mut SurfaceNear best = default;
+    mut float bestSq = 0;
+    foreach (var row in purrSurfaces)
+    {
+        bool placed = purrWorld.Has<Transform>(row.entity);
+        float4x4 place = placed ? purrWorld.LocalToWorld(row.entity) : float4x4.identity;
+        for (var i = 0; i < row.surfaces.all.count; i++)
+        {
+            Surface surface = row.surfaces.all[i];
+            Baked baked = surface.baked;
+            if (agent.length == 0 ? !baked.first : baked.agent != agent) continue;
+            mut SurfaceNear on = SurfaceNear { found = true, entity = row.entity, index = i, baked = baked, position = surface.position, rotation = surface.rotation };
+            if (placed)
+            {
+                on.position = place.c0.xyz * surface.position.x + place.c1.xyz * surface.position.y + place.c2.xyz * surface.position.z + place.c3.xyz;
+                on.rotation = Math.Mul(quaternion.LookRotation(place.c2.xyz, place.c1.xyz), surface.rotation);
+            }
+            on.turned = Math.LengthSq(on.rotation.value.xyz) > 1e-12;
+            on.mask = AreasOf(baked.layers, mask);
+            if (baked.mesh.Nearest(Into(on, p), on.mask, out var ground) < 0) continue;
+            on.point = OutOf(on, ground);
+            float sq = Math.LengthSq(on.point - p);
+            if (best.found && sq >= bestSq) continue;
+            best = on;
+            bestSq = sq;
+        }
+    }
+    return best;
+}
+
+// The path over the baked NavMesh nearest `from`: Complete where the ground nearest `to` is on it too
+PathStatus BakedPath(string agent, float3 from, float3 to, int mask, mut List<float3> corners)
+{
+    corners.Clear();
+    SurfaceNear start = NearestSurface(agent, from, mask);
+    if (!start.found || !Finite(to)) return PathStatus.Invalid;
+    PathStatus status = start.baked.mesh.FindPath(Into(start, from), Into(start, to), start.mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = OutOf(start, corners[i]);
+    if (status != PathStatus.Complete) return status;
+    SurfaceNear end = NearestSurface(agent, to, mask);
+    return end.entity == start.entity && end.index == start.index ? status : PathStatus.Partial;
+}
+
+// ...asked for its status alone
+PathStatus BakedPath(string agent, float3 from, float3 to, int mask)
+{
+    mut List<float3> corners = [];
+    return BakedPath(agent, from, to, mask, corners);
+}
+
+bool BakedNearest(string agent, float3 p, int mask, out float3 point)
+{
+    SurfaceNear on = NearestSurface(agent, p, mask);
+    point = on.found ? on.point : p;
+    return on.found;
+}
+
+bool BakedRaycast(string agent, float3 from, float3 to, int mask, out float3 hit)
+{
+    hit = from;
+    SurfaceNear on = NearestSurface(agent, from, mask);
+    if (!on.found) return true;
+    bool blocked = on.baked.mesh.Raycast(Into(on, from), Into(on, to), on.mask, out var at);
+    hit = OutOf(on, at);
+    return blocked;
 }

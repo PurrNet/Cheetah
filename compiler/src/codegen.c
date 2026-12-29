@@ -1,6 +1,7 @@
 #include "codegen.h"
 #include "say.h"
 #include "purity.h"
+#include "find.h"
 #include "build_code.h"
 #include "builtins.h"
 #include "tweaks.h"
@@ -9423,10 +9424,11 @@ static void gen_ix_par_marks(gen *g, const stmt *s);
 static void gen_query_walk(gen *g, const stmt *s, const char *gather);
 static void gen_sort_call(gen *g, const expr *sort);
 static uint64_t step_cost(const stmt *s);
+static uint64_t value_cost(const expr *e);
 // What a reckoning leaves out where it's asked what code costs without part of it (gather_row_cost: a gathering
-// system's rows without what they log): given a statement, whether all of it; given a call, whether the call's
-// own cost, its arguments and what it runs still counted
-static bool (*cost_leaves_out)(const stmt *s, const expr *call, const void *with);
+// system's rows without what they log): given a statement, whether all of it, and what counts `instead`; given a
+// call, whether the call's own cost, its arguments and what it runs still counted
+static bool (*cost_leaves_out)(const stmt *s, const expr *call, const void *with, uint64_t *instead);
 static const void *cost_leaves_with;
 
 // Keep a stored foreach receiver's indexes once, but find its container again
@@ -9720,6 +9722,13 @@ static void gen_session_call(gen *g, const expr *e)
         return;
     }
     const bool open = str_eq_c(e->name, "Open");
+    if (open && e->args.count == 1 && e->args.items[0]->type.kind == TY_STRING) {
+        indent(g, o);
+        sb_put(o, "purr_request_room(purr_l, ");
+        gen_c_text(g, o, e->args.items[0]);
+        sb_put(o, ");\n");
+        return;
+    }
     if (open || str_eq_c(e->name, "Close")) {
         indent(g, o);
         sb_printf(o, "purr_l->purr_request_open = (purr_session_request){.kind = %s",
@@ -9938,8 +9947,6 @@ static void gen_body_stmt(gen *g, const stmt *s)
     gen_body_contents(g, s);
 }
 
-typedef bool gather_test(const expr *e, const void *with);
-static const expr *gather_find_stmt(const stmt *s, gather_test *test, const void *with);
 
 // A spawn, a load, or a call of code that spawns in the match
 static bool edit_spawns(const expr *e, const void *prog)
@@ -9967,7 +9974,7 @@ static void gen_scene_edit(gen *g, const expr *e)
 {
     const decl *d = e->type_decl;
     if (g->has_scene || d->is_local || !has_scenes(g->prog, false) || !e->args.count || !plain_entity(e->args.items[0])
-        || !gather_find_stmt(e->block, edit_spawns, g->prog)) {
+        || !find_in_stmt(e->block, edit_spawns, g->prog)) {
         gen_world_edit(g, e);
         return;
     }
@@ -11201,6 +11208,17 @@ static void gen_stmt_now(gen *g, const stmt *s)
             sb_printf(o, "purr_cmd_push(purr_w, PURR_CMD_KEEP, %d, ", site);
             gen_expr(g, o, s->value->args.items[0]);
             sb_put(o, ", PURR_COMMAND_HEAD);\n");
+        } else if (s->value->call == CALL_MOVE_SCENE) { // The entity, in its turn, goes to the scene (purr_move_scene_now)
+            indent(g, o);
+            int site = 0; // As Keep's, of the pairs in prog->move_words
+            for (int k = 0; s->value->args.count == 4 && k < g->prog->move_words.count; k += 2) {
+                if (g->prog->move_words.items[k].ptr == s->value->args.items[2]->text.ptr) site = k / 2 + 1;
+            }
+            sb_printf(o, "purr_cmd_move_scene(purr_w, %d, ", site);
+            gen_expr(g, o, s->value->args.items[0]);
+            sb_put(o, ", ");
+            gen_expr(g, o, s->value->args.items[1]);
+            sb_put(o, ");\n");
         } else if (s->value->call == CALL_UNLOAD) {
             indent(g, o);
             sb_printf(o, "%scmd_unload(%s, ", s->value->local_world ? "purr_local_" : "purr_", s->value->local_world ? "purr_l" : "purr_w");
@@ -15505,6 +15523,12 @@ static void gen_session_helpers(gen *g)
     sb_put(o, "    size_t n = strlen(address);\n");
     sb_put(o, "    if (n >= sizeof l->purr_request.text) n = sizeof l->purr_request.text - 1u;\n");
     sb_put(o, "    memcpy(l->purr_request.text, address, n);\n}\n\n");
+    sb_put(o, "// Session.Open(code): the room's code, cut short the same way.\n");
+    sb_put(o, "PURR_HELPER void purr_request_room(purr_local *l, const char *code)\n{\n");
+    sb_put(o, "    l->purr_request_open = (purr_session_request){.kind = PURR_REQUEST_OPEN, .port = PURR_PORT_UNSAID};\n");
+    sb_put(o, "    size_t n = strlen(code);\n");
+    sb_put(o, "    if (n >= sizeof l->purr_request_open.text) n = sizeof l->purr_request_open.text - 1u;\n");
+    sb_put(o, "    memcpy(l->purr_request_open.text, code, n);\n}\n\n");
     sb_put(o, "// Session.Kick(player, message), Session.KickAll(message), Session.Ban(player,\n");
     sb_put(o, "// message) and Session.Unban(player), in order, up to as many each frame as the\n");
     sb_put(o, "// game takes players. The message is cut where a character starts.\n");
@@ -16429,6 +16453,15 @@ static bool scene_used(const program *prog, const decl *scene)
     return false;
 }
 
+// Whether archetype `a` has a [SceneContainer]: the entity a front end puts a scene's own objects under
+static bool arch_scene_container(const gen *g, const int a)
+{
+    for (int i = 0; i < g->prog->components.count; i++) {
+        if (g->prog->components.items[i]->scene_container && has_component(g->prog->archetypes.items[a], i)) return true;
+    }
+    return false;
+}
+
 // Scene.Keep(entity), as its command is applied (PURR_CMD_KEEP): the entity and every entity under it leave their
 // scene, so purr_unload, which takes the rows whose scene is the one it unloads, passes them by: they stay until
 // they're destroyed, as an entity spawned for no scene does. One right under its scene's own entity (a scene's object
@@ -16473,10 +16506,7 @@ static void gen_scene_keep(gen *g)
               "        switch (purr_entity_location(&w->entities, parent).archetype) {\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
-        bool top = arch_scene(g, a) != NULL;
-        for (int i = 0; !top && i < prog->components.count; i++)
-            top = prog->components.items[i]->scene_container && has_component(prog->archetypes.items[a], i);
-        if (top) sb_printf(o, "        case %d: break;\n", a);
+        if (arch_scene(g, a) || arch_scene_container(g, a)) sb_printf(o, "        case %d: break;\n", a);
     }
     sb_printf(o, "        default:\n"
                  "            purr_debug_missed(said, NULL, 0);\n"
@@ -16500,6 +16530,65 @@ static void gen_scene_keep(gen *g)
               "        if (purr_entity_equal(at, e)) break;\n"
               "        at = current.next;\n"
               "    }\n}\n\n");
+}
+
+// Scene.Move(entity, scene), as its command is applied (PURR_CMD_MOVE_SCENE): the entity goes under the scene's
+// container, as the scene's own objects are, or under the scene's own entity where it has none, and stays where it is
+// in the world. purr_set_parent_now has it and what is under it in that scene, whose unload takes them from then on. One
+// under another entity, and a scene that isn't loaded, are the game's errors (purr_debug_missed, said once), and
+// the entity stays, as Unity's MoveGameObjectToScene leaves it.
+static void gen_scene_move(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    // At the top of its scene: under nothing, a scene's own entity or its container
+    sb_put(o, "PURR_HELPER bool purr_scene_top(const purr_world *w, purr_entity parent)\n{\n"
+              "    if (purr_entity_is_null(parent)) return true;\n"
+              "    switch (purr_entity_location(&w->entities, parent).archetype) {\n");
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!arch_local(g, a) && (arch_scene(g, a) || arch_scene_container(g, a))) sb_printf(o, "    case %d: return true;\n", a);
+    }
+    sb_put(o, "    default: return false;\n    }\n}\n\n");
+    // What a scene's own objects are under: its container, which is one of its entities, or the scene's own entity
+    sb_put(o, "PURR_HELPER purr_entity purr_scene_holder(purr_world *w, purr_entity scene)\n{\n"
+              "    static const uint32_t held[] = {");
+    for (int a = 0; has_scenes(prog, false) && a < prog->archetypes.count; a++) {
+        if (!arch_local(g, a) && arch_scene_container(g, a)) sb_printf(o, "%du, ", a);
+    }
+    sb_put(o, "UINT32_MAX};\n"
+              "    for (uint32_t k = 0; held[k] != UINT32_MAX; k++) {\n"
+              "        purr_table *const t = purr_arch_table(w, held[k]);\n"
+              "        const purr_columns *const columns = purr_arches[held[k]].columns;\n"
+              "        for (uint32_t i = 0; i < t->count; i++) {\n"
+              "            const purr_entity *const e = purr_table_get(t, columns, i, 0);\n"
+              "            if (purr_row_gone(e)) continue; // A hole\n"
+              "            if (purr_entity_equal(*(const purr_entity *)purr_table_get(t, columns, i, 1), scene)) return *e;\n"
+              "        }\n    }\n    return scene;\n}\n\n");
+    sb_put(o, "PURR_HELPER void purr_move_scene_now(purr_world *w, purr_entity e, purr_entity scene, uint16_t site)\n{\n"
+              "    if (purr_entity_is_null(e) || !purr_entity_alive(&w->entities, e) || purr_scene_root(w, e)) return;\n"
+              "    static const char *const words[] = {\n"
+              "        (\"Scene.Move can't move an entity that is under another entity: only one at the top of its scene \"\n"
+              "        \"goes to another, and this one stays where it is. Move the entity at the top that it is under, \"\n"
+              "        \"or take its parent away first with SetParent(null)\"),\n"
+              "        (\"Scene.Move was given a scene that isn't loaded, so the entity stays in the scene it is in. \"\n"
+              "        \"Load the scene first, and give Scene.Move the entity Scene.Load gave\"),\n");
+    for (int k = 0; k < prog->move_words.count; k++) {
+        sb_put(o, "        ");
+        if (g->opts->strip_names) sb_put(o, "NULL");
+        else gen_c_literal(o, prog->move_words.items[k], false);
+        sb_put(o, ",\n");
+    }
+    sb_printf(o, "    };\n    const uint32_t said = site <= %d && words[site * 2u] ? site * 2u : 0u;\n", prog->move_words.count / 2);
+    sb_printf(o, "    if (purr_entity_is_null(scene) || !purr_entity_alive(&w->entities, scene) || !purr_scene_root(w, scene)) {\n"
+                 "        purr_debug_missed(words[said + 1u], NULL, 0);\n        return;\n    }\n"
+                 "    if (!purr_scene_top(w, purr_parent_of(w, e))) {\n"
+                 "        purr_debug_missed(words[said], NULL, 0);\n        return;\n    }\n"
+                 "    if (purr_entity_equal(purr_scene_of(w, e), scene)) return;\n"
+                 "    const purr_entity under = purr_scene_holder(w, scene);\n"
+                 "    if (purr_entity_equal(under, e)) return;\n"
+                 "    %s placed;\n"
+                 "    purr_set_parent_now(w, e, under, purr_load_%s(w, e, &placed));\n}\n\n",
+              type_cname(prog->transform), type_cname(prog->transform));
 }
 
 static void gen_scene_filters(gen *g)
@@ -16914,6 +17003,7 @@ static void gen_command_fits(gen *g)
     if (prog->uses_finish) sb_put(o, "    case PURR_CMD_FINISH: break;\n");
     if (prog->joins_again) sb_put(o, "    case PURR_CMD_JOIN_AGAIN: break;\n");
     if (prog->keeps_scene) sb_put(o, "    case PURR_CMD_KEEP: break;\n");
+    if (prog->moves_scene) sb_put(o, "    case PURR_CMD_MOVE_SCENE: need = PURR_COMMAND_SIZE(parent); break;\n");
     if (prog->hierarchy[0] || prog->hierarchy[1]) sb_put(o, "    case PURR_CMD_PARENT: need = PURR_COMMAND_SIZE(parent); break;\n");
     sb_put(o, "    default: return false;\n    }\n    return c->size >= need;\n}\n\n");
 }
@@ -16991,6 +17081,7 @@ static void gen_command_recorders(gen *g)
     if (prog->uses_finish) sb_put(o, ", PURR_CMD_FINISH");
     if (prog->joins_again) sb_put(o, ", PURR_CMD_JOIN_AGAIN");
     if (prog->keeps_scene) sb_put(o, ", PURR_CMD_KEEP");
+    if (prog->moves_scene) sb_put(o, ", PURR_CMD_MOVE_SCENE");
     sb_put(o, " };\n\n");
     gen_sent_runs(g);
     if (prog->preparing) sb_put(o, "typedef struct purr_preparation_birth { uint32_t size, pad; purr_entity entity; } purr_preparation_birth;\n"
@@ -17148,6 +17239,12 @@ static void gen_command_recorders(gen *g)
                          "    memset(&c->data.parent, 0, sizeof c->data.parent);\n"
                          "    c->data.parent.parent = parent;\n    c->data.parent.keep = keep;\n}\n\n", p, world_type(local),
                       shard ? "    if (!purr_shard_may(w, child) || !purr_shard_may(w, parent)) return;\n" : "", p);
+            // Scene.Move: the scene where a SetParent has the parent
+            if (!local && prog->moves_scene) {
+                sb_put(o, "PURR_HELPER void purr_cmd_move_scene(purr_world *w, uint16_t site, purr_entity e, purr_entity scene)\n{\n"
+                          "    purr_command *c = purr_cmd_push(w, PURR_CMD_MOVE_SCENE, site, e, PURR_COMMAND_SIZE(parent));\n"
+                          "    memset(&c->data.parent, 0, sizeof c->data.parent);\n    c->data.parent.parent = scene;\n}\n\n");
+            }
             // ...through an Entity<T>, the child, the parent or both (each's purr_changing_<T>, or NULL): nothing
             // where one's entity has no T now
             if (prog->through_changes[side]) {
@@ -18236,6 +18333,11 @@ static void gen_apply(gen *g, const bool local)
         gen_scene_keep(g);
         sb_put(&parent_case, "        case PURR_CMD_KEEP: purr_keep_now(w, c->entity, c->id); break;\n");
     }
+    // Scene.Move: the entity and what is under it go to another scene (gen_scene_move)
+    if (!local && prog->moves_scene) {
+        gen_scene_move(g);
+        sb_put(&parent_case, "        case PURR_CMD_MOVE_SCENE: purr_move_scene_now(w, c->entity, c->data.parent.parent, c->id); break;\n");
+    }
     const bool sends = sends_spawned(prog, local);
     if (sends) gen_spawned_send(g, local);
     sb_printf(o,
@@ -18996,6 +19098,15 @@ static bool program_reacts(const program *prog)
     return false;
 }
 
+// Whether local handlers watch some field, whether or not match code handles its change too.
+static bool hears_changes(const program *prog)
+{
+    for (int i = 0; i < prog->changed.count; i++) {
+        if (prog->changed.items[i]->listeners.count) return true;
+    }
+    return false;
+}
+
 // Where a Changed<...> event's field is in its component or singleton: its
 // first byte, through the structs it's in.
 static int watched_offset(const decl *event)
@@ -19393,6 +19504,59 @@ static void gen_hear_arrived(gen *g)
         sb_put(o, "static void purr_world_hear_arrived(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
                   "    purr_world_hear_availability(w, had, NULL, 0, events, false, NULL);\n}\n\n");
     }
+}
+
+// What local handlers of Changed<...> hear of a world that came in place of `had` with a debugger's edit in it
+// (purr_game.hear_changed): each field they watch that isn't the same in both, of the singletons, and of the entities
+// that have the component in both. A tick's own changes are gen_changes'.
+static void gen_hear_changed(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (!hears_changes(prog)) return;
+    sb_put(o, "static void purr_world_hear_changed(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
+              "    if (!events || !w || !had) return;\n    purr_listening = events;\n");
+    for (int k = 0; k < prog->changed.count; k++) {
+        const decl *e = prog->changed.items[k];
+        if (!e->listeners.count) continue;
+        const char *name = type_cname(e), *of = type_cname(e->watches);
+        sb path = {0};
+        for (int n = 0; n < e->watch_path.count; n++) sb_printf(&path, ".%s", field_cname(e->watch_path.items[n]));
+        sb_printf(o, "    { // " STR_FMT "\n", STR_ARG(e->name));
+        const int runs = gen_floats(o, e->watch_path.items[e->watch_path.count - 1]->type, "        ", "purr_floats_at");
+        const bool component = e->watches->kind == DECL_COMPONENT;
+        const int tables = component ? prog->archetypes.count : 1;
+        for (int a = 0; a < tables; a++) {
+            const char *in = "        ", *now = "w->", *was = "had->", *skip = "";
+            if (component) {
+                const int c = e->watches->index;
+                if (arch_local(g, a) || !arch_stores(g, a, c)) continue;
+                sb_printf(o, "        for (uint32_t purr_row = 0; purr_row < w->%s.count; purr_row++) { // %s\n", arch_name(g, a), arch_label(g, a));
+                sb_printf(o, "            if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n",
+                          arch_cell(g, "w", a, 0, "purr_entity", "purr_row", false));
+                sb_printf(o, "            const purr_entity purr_e = *(const purr_entity *)purr_table_get(&w->%s, %s, purr_row, 0);\n"
+                             "            %s purr_now, purr_was;\n"
+                             "            if (!purr_load_%s(w, purr_e, &purr_now) || !purr_load_%s(had, purr_e, &purr_was)) continue;\n",
+                          arch_name(g, a), arch_columns(g, a), of, of, of);
+                in = "            ";
+                now = "purr_now";
+                was = "purr_was";
+            } else skip = of;
+            sb_printf(o, "%sif (memcmp(&%s%s%s, &%s%s%s, sizeof %s%s%s) != 0", in, was, skip, path.data, now, skip, path.data, now, skip, path.data);
+            if (runs) sb_printf(o, "\n%s    && !purr_nan_same(&%s%s%s, &%s%s%s, sizeof %s%s%s, purr_floats_at, %du)",
+                                in, was, skip, path.data, now, skip, path.data, now, skip, path.data, runs);
+            sb_printf(o, ") {\n%s    %s purr_v;\n%s    memset(&purr_v, 0, sizeof purr_v);\n"
+                         "%s    memcpy(&purr_v.old, &%s%s%s, sizeof purr_v.old);\n"
+                         "%s    memcpy(&purr_v.value, &%s%s%s, sizeof purr_v.value);\n"
+                         "%s    purr_hear_%s((purr_world *)(uintptr_t)w, %s, &purr_v);\n%s}\n",
+                      in, name, in, in, was, skip, path.data, in, now, skip, path.data, in, name,
+                      component ? "purr_e" : "(purr_entity){0, 0}", in);
+            if (component) sb_put(o, "        }\n");
+        }
+        sb_put(o, "    }\n");
+    }
+    if (g->heard_rows.count) sb_put(o, "    purr_hear_rows(w, events);\n");
+    sb_put(o, "    purr_listening = NULL;\n}\n\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -27474,7 +27638,7 @@ static uint64_t expr_cost(const expr *e)
     uint64_t cost = 1u + expr_cost(e->object) + expr_cost(e->lhs) + expr_cost(e->rhs) + expr_cost(e->cond);
     for (int i = 0; i < e->args.count; i++) cost += expr_cost(e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) cost += expr_cost(e->inits.items[i].value);
-    if ((e->kind == E_CALL || e->kind == E_METHOD) && !(cost_leaves_out && cost_leaves_out(NULL, e, cost_leaves_with))) cost += 30u;
+    if ((e->kind == E_CALL || e->kind == E_METHOD) && !(cost_leaves_out && cost_leaves_out(NULL, e, cost_leaves_with, NULL))) cost += 30u;
     if (cost_callees > 0 && (e->kind == E_CALL || e->kind == E_METHOD) && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method
         && !e->method->is_extern && e->method->body) {
         cost_callees--;
@@ -27494,6 +27658,16 @@ static uint64_t step_cost(const stmt *s)
     const int was = cost_callees;
     cost_callees = 4;
     const uint64_t cost = stmt_cost(s);
+    cost_callees = was;
+    return cost;
+}
+
+// A value's, the same way
+static uint64_t value_cost(const expr *e)
+{
+    const int was = cost_callees;
+    cost_callees = 4;
+    const uint64_t cost = expr_cost(e);
     cost_callees = was;
     return cost;
 }
@@ -27531,7 +27705,8 @@ static uint64_t loop_trips(const stmt *s, bool *known)
 static uint64_t stmt_cost(const stmt *s)
 {
     if (!s) return 0;
-    if (cost_leaves_out && cost_leaves_out(s, NULL, cost_leaves_with)) return 0;
+    uint64_t instead = 0;
+    if (cost_leaves_out && cost_leaves_out(s, NULL, cost_leaves_with, &instead)) return instead;
     uint64_t cost = 1u + expr_cost(s->value) + expr_cost(s->target) + expr_cost(s->cond);
     for (int i = 0; i < s->stmts.count; i++) cost += stmt_cost(s->stmts.items[i]);
     for (int i = 0; i < s->cases.count; i++) {
@@ -28512,6 +28687,7 @@ static bool direct_lanes_expr_ok(const gen *g, const decl *sys, const expr *e, b
     case CALL_UNLOAD:
     case CALL_SCENE_OF:
     case CALL_KEEP:
+    case CALL_MOVE_SCENE:
     case CALL_WORLD:
         *non_simd = true;
         break;
@@ -33642,6 +33818,7 @@ static void gen_api(gen *g)
     }
     gen_start_events(g);
     gen_hear_arrived(g);
+    gen_hear_changed(g);
     if (journals_clients(prog)) {
         sb_put(o, "// One authoritative tick, recording genuine lifecycle state separately for each permitted recipient,\n"
                   "// and into `all`, if any, everything the tick sent, as purr_world_tick_events does.\n"
@@ -36539,6 +36716,10 @@ static void gen_game_api(gen *g)
         sb_put(o, "static void purr_game_hear_arrived(const void *w, const void *had, purr_event_log *events)\n{\n"
                   "    purr_world_hear_arrived(w, had, events);\n}\n\n");
     }
+    if (hears_changes(prog)) {
+        sb_put(o, "static void purr_game_hear_changed(const void *w, const void *had, purr_event_log *events)\n{\n"
+                  "    purr_world_hear_changed(w, had, events);\n}\n\n");
+    }
     if (hears_start(prog)) {
         sb_put(o, "static void purr_game_start_events(void *w, float dt, const void *start, uint32_t seed, purr_event_log *events)\n{\n");
         if (!prog->uses_seed) sb_put(o, "    (void)seed;\n");
@@ -36808,6 +36989,7 @@ static void gen_game_api(gen *g)
     if (journals_clients(prog)) sb_put(o, "    .tick_client_events = purr_game_tick_client_events,\n    .check_client_events = purr_game_check_client_events,\n"
                                          "    .tick_own_events = purr_game_tick_own_events,\n    .client_event_same = purr_game_client_event_same,\n");
     if (hears_arrivals(prog)) sb_put(o, "    .hear_arrived = purr_game_hear_arrived,\n");
+    if (hears_changes(prog)) sb_put(o, "    .hear_changed = purr_game_hear_changed,\n");
     if (hears_start(prog)) sb_put(o, "    .start_events = purr_game_start_events,\n    .hear_start = purr_game_hear_start,\n");
     if (hears_visibility(prog)) sb_put(o, "    .hear_visibility = purr_game_hear_visibility,\n");
     sb_put(o, "    .copy_world = purr_game_copy,\n    .hash_world = purr_game_hash,\n");

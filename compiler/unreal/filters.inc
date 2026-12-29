@@ -72,13 +72,15 @@ static bool filter_call(lowering *l, const expr *call, const str n, const char *
 #define PUT_ASKS "// On a shape that is only asked for (Query Only), which stops nothing whatever it answers, and the kinds of object it blocks", "component UnrealAsks { long kinds; }",
 
 // Lines of the match's: `T` first, one only where it hears Touched or Parted, `C`, only where code turns collision components
-// off and on. `$O` is the channels that are kinds of object
+// off and on, `Z` where it sizes one and `N` where it doesn't, `Y` where it moves a component and `X` where it doesn't, `Q` where
+// it does either and `M` where it does neither. `$O` is the channels that are kinds of object
 static void put_filter_lines(lowering *l, const char *const *lines, const size_t count, const bool touches)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i], *const o = strstr(line, "$O");
-        if ((*line == 'T' && !touches) || (*line == 'C' && !l->collider->used) || (*line == 'Z' && !l->sizes) || (*line == 'N' && l->sizes)) continue;
-        line += strchr("TCZN", *line) && *line;
+        if ((*line == 'T' && !touches) || (*line == 'C' && !l->collider->used) || (*line == 'Z' && !l->sizes) || (*line == 'N' && l->sizes)
+            || (*line == 'Y' && !l->shifts) || (*line == 'X' && l->shifts) || (*line == 'M' && (l->sizes || l->shifts)) || (*line == 'Q' && !l->sizes && !l->shifts)) continue;
+        line += strchr("TCZNXYMQ", *line) && *line;
         if (o) put(l, (loc){0}, "%.*s%lldL%s", (int)(o - line), line, l->objects, o + 2);
         else put(l, (loc){0}, "%s", line);
     }

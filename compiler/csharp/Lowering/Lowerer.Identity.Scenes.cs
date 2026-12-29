@@ -71,6 +71,7 @@ namespace PurrNet.Cheetah.CSharp
                     case "GetSceneByName":
                     case "GetSceneByPath":
                     case "GetSceneByBuildIndex":
+                    case "MoveGameObjectToScene":
                         return true;
                     case "GetActiveScene":
                         return !(node.Parent is InvocationExpressionSyntax call && AsSceneToLoad(call, m));
@@ -205,7 +206,6 @@ namespace PurrNet.Cheetah.CSharp
                 case "activeSceneChanged":
                     return $"{named} isn't heard in simulated code: a scene's objects hear `[On<Events.Spawned>] void OnSpawned()` as the match loads it, and `[On<Events.Destroyed>]` as it unloads it.";
                 case "SetActiveScene":
-                case "MoveGameObjectToScene":
                 case "CreateScene":
                 case "MergeScenes":
                     return $"{named} changes Unity's scenes as this machine holds them, and the match has no such act. Load and unload scenes with `SceneManager.LoadScene` and `SceneManager.UnloadSceneAsync`.";
@@ -218,6 +218,8 @@ namespace PurrNet.Cheetah.CSharp
         // methods, as an expression of the simulation's
         string SceneCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
+            if (method.Name == "MoveGameObjectToScene")
+                return SceneMove(call);
             if (!IsSceneLoad(method))
                 return SceneRead(call, method) ?? RefuseAt(call, "PCS0108", SceneManagerWords(method));
             if (code == null)
@@ -242,6 +244,24 @@ namespace PurrNet.Cheetah.CSharp
             if (args.Count == 0 || mode == 2 && args.Count > 1)
                 return RefuseAt(call, "PCS0108", $"Give `SceneManager.{method.Name}` the scene's name or its index in Build Settings.");
             return SceneRequest(args[0].Expression, mode);
+        }
+
+        // `SceneManager.MoveGameObjectToScene(x.gameObject, scene);`: the match's object, with what is under it, is the other
+        // scene's from the end of the tick, so the unload of the one it left passes it by; the runner moves its GameObject
+        string SceneMove(InvocationExpressionSyntax call)
+        {
+            if (code == null)
+                return RefuseAt(call, "PCS0108", "`SceneManager.MoveGameObjectToScene` moves the match's objects from a method: call it in a [Command], a [Simulate] or an [On<T>] method.");
+            if (code.Local && !code.Match)
+                return RefuseAt(call, "PCS0108", "`SceneManager.MoveGameObjectToScene` in this machine's code would move the object on this machine only. Move it in simulated code, or call a [Command] whose body moves it.");
+            var args = call.ArgumentList.Arguments;
+            if (args.Count != 2)
+                return RefuseAt(call, "PCS0108", "Give `SceneManager.MoveGameObjectToScene` the object and the scene it goes to.");
+            var place = call.GetLocation().GetLineSpan();
+            string where = $"{code.Identity?.Name ?? "This code"} ({System.IO.Path.GetFileName(place.Path)}:{place.StartLinePosition.Line + 1}) moves an object with `SceneManager.MoveGameObjectToScene`, but ";
+            return "Scene.Move(" + EntityText(args[0].Expression) + ", UnityEngine.LoadedSceneEntity(" + ScenesName(call) + ", " + Expression(args[1].Expression) + "), "
+                + Quote(where + "the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene goes to another, so this one stays where it is. Move the object at the top that it's under instead, or call `transform.SetParent(null)` on this one first.")
+                + ", " + Quote(where + "the match hasn't loaded the scene it goes to, so the object stays in its own. Load the scene first, with `SceneManager.LoadScene(..., LoadSceneMode.Additive)`: the match has it from the end of that tick.") + ")";
         }
 
         // The request for a scene given as Unity's code gives it: a name, an index, the active scene's own, or a Scene

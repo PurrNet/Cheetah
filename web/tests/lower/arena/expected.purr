@@ -237,7 +237,7 @@ system Bumper_push(Aim aim, mut Bumper purrSelf, mut Transform purrTransform, Ti
     purrSelf.kicks = int(Math.Min(float_, 3.0));
     if (aim.kick && purrSelf.kicks < 3)
     {
-        purrSelf.kicks = int(Math.Trunc(purrSelf.kicks + Math.Floor(purrSelf.speed + 0.5) / 2.0));
+        purrSelf.kicks = int(Math.Trunc(purrSelf.kicks + purrRound(purrSelf.speed) / 2.0));
     }
     float @system = purrSelf.kicks % 2 == 0 ? -1.0 : 1.0;
     purrSelf.speed = 4.0 + @system * 0.5 + (purrSelf.kicks & 1);
@@ -339,7 +339,7 @@ event(Struck hit) Bumper_struck(mut Bumper purrSelf, Time purrTime)
         purrSelf.hitTicks[0] = purrSelf.hitTicks[0] + 1;
     }
     mut List<int> recent = purrSelf.hitTicks;
-    recent.Sort(a, b) { return b - a < 0; }
+    recent.Sort(a, b) { return b < a; }
     purrSelf.name = "" + (purrTextSlice(purrSelf.name, 0, -2)) + " " + (purrSelf.hp) + "/" + (recent[0]) + " at " + ($"{(purrSelf.speed):F1}") + " (" + (("" + (Bumper_hitSum()))) + ")";
     float wobble = Random.NextFloat();
     switch (purrSelf.hp)
@@ -442,6 +442,13 @@ event PurrShown_Bumper_1
     Entity self;
     int line;
     float3 a0;
+}
+
+/// TypeScript's Math.round(x): the nearest whole number, up at a half. x + 0.5 would itself be rounded, up from just under one.
+float purrRound(float x)
+{
+    float low = Math.Floor(x);
+    return x - low < 0.5 ? low : low + 1.0;
 }
 
 /// TypeScript's text.slice(start, end): a start or an end under 0 counts from the end.

@@ -1,0 +1,68 @@
+// A match whose fields a debugger changes while it plays (purr_embed_match_field: an Inspector): platform/tests/embed_edits.c
+// checks that the handlers that watch a field run then as they do when a tick changes it.
+settings { tickRate = 30; maxPlayers = 4; }
+
+scene Main { }
+
+component Door
+{
+    int hp = 10;
+    int breaks;
+    int old;
+    bool follow;
+    int paint; // Local handlers alone watch it
+    string label = "a door with a name longer than text that is kept in place";
+}
+
+component Chip { int of; }
+
+singleton Alarm
+{
+    int level;
+    int rings;
+}
+
+event Broke { int by; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Door { });
+}
+
+// The tick after a change makes another, whose handler spawns from the same line for the same entity
+system Follow(mut Door door)
+{
+    if (!door.follow) return;
+    door.follow = false;
+    door.hp -= 1;
+}
+
+event(Changed<Door.hp> change) Hurt(mut Door door, mut Alarm alarm)
+{
+    door.breaks += 1;
+    door.old = change.old;
+    door.follow = change.old == 10;
+    door.label = "broken, with a name longer than text that is kept in place";
+    alarm.level += 1;
+    Spawn(Chip { of = change.value });
+    Send(Broke { by = change.old - change.value });
+}
+
+// ...and what a handler changes is heard in a round after it
+event(Changed<Alarm.level> change) Ring(mut Alarm alarm)
+{
+    alarm.rings += 1;
+}
+
+extern void HeardHp(int old, int value, int breaks);
+extern void HeardPaint(int old, int value);
+extern void HeardBroke(int by);
+extern void SawDoor(Entity door, int hp, int breaks, int old, int paint, int rings);
+extern void SawChip(int of);
+
+local event(Changed<Door.hp> change) OnHp(Door door) { HeardHp(change.old, change.value, door.breaks); }
+local event(Changed<Door.paint> change) OnPaint() { HeardPaint(change.old, change.value); }
+local event(Broke broke) OnBroke() { HeardBroke(broke.by); }
+
+view ShowDoor(Door door, Alarm alarm) { SawDoor(this, door.hp, door.breaks, door.old, door.paint, alarm.rings); }
+view ShowChip(Chip chip) { SawChip(chip.of); }

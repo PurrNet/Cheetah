@@ -734,7 +734,7 @@ namespace PurrNet.Cheetah.CSharp
                     loopReturns = lambda;
                     try
                     {
-                        Statements(block.Statements, depth + 1, "continue");
+                        Statements(block.Statements, depth + 1);
                     }
                     finally
                     {
@@ -1104,6 +1104,10 @@ namespace PurrNet.Cheetah.CSharp
                                                            && Names(a.Left, symbol):
                         yield return a;
                         break;
+                    case PrefixUnaryExpressionSyntax u when (u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression)) && !(Strip(u.Operand) is IdentifierNameSyntax) && Names(u.Operand, symbol):
+                    case PostfixUnaryExpressionSyntax p when (p.IsKind(SyntaxKind.PostIncrementExpression) || p.IsKind(SyntaxKind.PostDecrementExpression)) && !(Strip(p.Operand) is IdentifierNameSyntax) && Names(p.Operand, symbol):
+                        yield return node;
+                        break;
                     case ArgumentSyntax arg when (arg.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || arg.RefKindKeyword.IsKind(SyntaxKind.OutKeyword)) && Names(arg.Expression, symbol):
                         yield return arg;
                         break;
@@ -1158,7 +1162,7 @@ namespace PurrNet.Cheetah.CSharp
             try
             {
                 // (By a name for an element too: `foreach (var unit in all) unit.hp--;`, Lowerer.Data.Changed.cs)
-                bool through(ExpressionSyntax at) => Same((model.GetSymbolInfo(Root(at)).Symbol as IParameterSymbol)?.OriginalDefinition, parameter) || AnyKept() && Same(RootOf(at)?.OriginalDefinition, parameter);
+                bool through(ExpressionSyntax at) => Same((model.GetSymbolInfo(Root(at)).Symbol as IParameterSymbol)?.OriginalDefinition, parameter) || Same(RootOf(at)?.OriginalDefinition, parameter);
                 bool changed = Writes(syntax).Any(target => (!(Strip(target) is IdentifierNameSyntax) || IsHanded(target)) && through(target))
                     || syntax.Under<InvocationExpressionSyntax>().Any(call => call.Expression is MemberAccessExpressionSyntax on
                         && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && Changes(method, on.Expression) && through(on.Expression));
@@ -1364,16 +1368,21 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(Strip(argument.Expression) is MemberAccessExpressionSyntax field && field.Expression is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, local)
                     && model.GetSymbolInfo(field).Symbol is IFieldSymbol listField && IsShared(listField.Type) && CollectionArgumentChanged(argument)))
                     continue;
-                // Put back on the next line (`slots[0] = slot;`): the place is the copy again before anything reads it
-                if (argument.Parent.Parent.Parent is ExpressionStatementSyntax line && line.Parent is BlockSyntax block)
-                {
-                    int at = block.Statements.IndexOf(line);
-                    if (at + 1 < block.Statements.Count && block.Statements[at + 1] is ExpressionStatementSyntax next && next.Expression is AssignmentExpressionSyntax back
-                        && back.IsKind(SyntaxKind.SimpleAssignmentExpression) && back.Left.ToString().Trim() == from && Strip(back.Right) is IdentifierNameSyntax again && Same(model.GetSymbolInfo(again).Symbol, local))
-                        continue;
-                }
+                if (PutBackNext(argument.Parent.Parent, v, local))
+                    continue;
                 Report(argument, "PCS0401", $"`{name}` is a copy of {Describe(v.Initializer.Value)}, so this changes only the copy's `{field.Name}`. Write it back on the next line: `{from} = {name};`");
             }
+        }
+
+        // Put back on the next line (`slots[0] = slot;`): the place is the copy again before anything reads it
+        bool PutBackNext(SyntaxNode change, VariableDeclaratorSyntax v, ILocalSymbol local)
+        {
+            if (!(change.Parent is ExpressionStatementSyntax line) || !(line.Parent is BlockSyntax block))
+                return false;
+            int at = block.Statements.IndexOf(line);
+            return at + 1 < block.Statements.Count && block.Statements[at + 1] is ExpressionStatementSyntax next && next.Expression is AssignmentExpressionSyntax back
+                && back.IsKind(SyntaxKind.SimpleAssignmentExpression) && back.Left.ToString().Trim() == v.Initializer.Value.ToString().Trim() && Strip(back.Right) is IdentifierNameSyntax again
+                && Same(model.GetSymbolInfo(again).Symbol, local);
         }
 
         // ---- Where C# throws ----
@@ -1463,7 +1472,8 @@ namespace PurrNet.Cheetah.CSharp
             if (collection == null)
                 return;
             // (A change of an object or a list the collection holds changes that, and C#'s collection is as it was)
-            bool ofElement(SyntaxNode node) => (node is AssignmentExpressionSyntax a ? Chain(a.Left).Skip(1) : node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } ? Chain(on.Expression) : Enumerable.Empty<ExpressionSyntax>())
+            bool ofElement(SyntaxNode node) => (node is AssignmentExpressionSyntax a ? Chain(a.Left).Skip(1) : node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } ? Chain(on.Expression)
+                    : node is PrefixUnaryExpressionSyntax pre ? Chain(pre.Operand).Skip(1) : node is PostfixUnaryExpressionSyntax post ? Chain(post.Operand).Skip(1) : Enumerable.Empty<ExpressionSyntax>())
                 .Any(part => part is ElementAccessExpressionSyntax && model.GetTypeInfo(part).Type is ITypeSymbol held && (IsDataClass(held) || IsShared(held)));
             var change = CollectionChanges(loop.Statement, collection).FirstOrDefault(node => !ofElement(node) && LoopEnds(node, loop) == null); // (`list.Remove(item); break;` ends it)
             if (change == null)

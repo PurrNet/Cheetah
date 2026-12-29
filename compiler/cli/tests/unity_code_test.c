@@ -95,7 +95,7 @@ PURR_TEST(unity_code_writes_the_samples_package)
     size_t outline_size = 0;
     char *outline = sys_read_file(PURR_UNITY_SAMPLE_OUTLINE, &outline_size);
     PURR_REQUIRE(outline != NULL);
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0, NULL));
     free(schema);
     // The game's data and Unity's side of it, each with its script's record, and components.json; then a script and
     // its record for each of the schema's twelve components and singletons
@@ -122,7 +122,7 @@ PURR_TEST(unity_code_writes_the_samples_package)
     snprintf(from, sizeof from, "%s/schema.json", PURR_UNITY_SAMPLE_PACKAGE);
     schema = sys_read_file(from, &size);
     PURR_REQUIRE(schema != NULL);
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0, NULL));
     free(schema);
     free(outline);
     PURR_CHECK(!sys_exists(to));
@@ -185,13 +185,13 @@ PURR_TEST(unity_code_files_say_the_folder_is_purrs_and_are_written_once)
     char *schema = sys_read_file(from, &size);
     char *outline = sys_read_file(PURR_UNITY_SAMPLE_OUTLINE, &outline_size);
     PURR_REQUIRE(schema && outline);
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0, NULL));
     // The words' first line names the folder, as the editor looks for it
     PURR_CHECK(strncmp(UNITY_CODE_WORDS, "// Packages/dev.purrnet.cheetah.generated is purr's", 51) == 0);
     sys_sleep_ms(50); // A file written from here on has a later time than this
     const uint64_t before = sys_time();
     sys_sleep_ms(50);
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0, NULL));
     written_files w = {dir, 0, 0, before, 0, 0};
     sys_list(dir, written_file, &w);
     PURR_CHECK(w.scripts == 14); // PurrGame.cs, PurrGameData.cs and twelve components' scripts
@@ -199,7 +199,7 @@ PURR_TEST(unity_code_files_say_the_folder_is_purrs_and_are_written_once)
     PURR_CHECK(w.unsaid == 0);
     PURR_CHECK(w.rewritten == 0);
     // ...and from the declarations alone (a game that doesn't build), which adds and takes nothing away
-    PURR_REQUIRE(unity_code_add(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_add(dir, schema, outline, NULL, 0, NULL));
     written_files a = {dir, 0, 0, before, 0, 0};
     sys_list(dir, written_file, &a);
     PURR_CHECK(a.rewritten == 0);
@@ -237,7 +237,7 @@ PURR_TEST(unity_code_writes_one_data_struct_a_type)
         "  {\"kind\": \"singleton\", \"name\": \"Depths\", \"local\": true, \"file\": \"Purr/Bounce.purr\", \"line\": 70, \"column\": 1}\n"
         "], \"csharpHelpers\": \"namespace PurrNet.Cheetah.Game.Combat { public static class Combat { "
         "public static int CalculateDamage(int damage) => throw new System.InvalidOperationException(); } }\\n\"}\n";
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0, NULL));
     free(schema);
     // Unity's side of every component, the C#'s too
     snprintf(path, sizeof path, "%s/Components/Spinner.cs", dir);
@@ -346,7 +346,7 @@ PURR_TEST(unity_code_adds_no_struct_beside_a_kept_component)
     size_t size = 0;
     char *schema = sys_read_file(path, &size);
     PURR_REQUIRE(schema != NULL);
-    PURR_REQUIRE(unity_code_write(dir, schema, NULL, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, NULL, NULL, 0, NULL));
     // Owner, the first component listed, no component: its number written over with spaces ([   11,...)
     char *listed = strstr(schema, "\"components\":[");
     PURR_REQUIRE(listed != NULL);
@@ -354,7 +354,7 @@ PURR_TEST(unity_code_adds_no_struct_beside_a_kept_component)
     PURR_REQUIRE(strstr(listed, "[ ") == listed + strlen("\"components\":") && strstr(listed, ",") != NULL);
     // ...and its comma, so the list is the rest
     *strchr(listed, ',') = ' ';
-    PURR_REQUIRE(unity_code_add(dir, schema, NULL, NULL, 0));
+    PURR_REQUIRE(unity_code_add(dir, schema, NULL, NULL, 0, NULL));
     free(schema);
     snprintf(path, sizeof path, "%s/Components/Owner.cs", dir);
     PURR_CHECK(sys_exists(path));
@@ -380,7 +380,7 @@ PURR_TEST(unity_code_writes_a_packages_rules)
     char *schema = sys_read_file(path, &size);
     PURR_REQUIRE(schema != NULL);
     const unity_package rules[] = {{PURR_UNITY_RULES_PACKAGE, "Rules"}};
-    PURR_REQUIRE(unity_code_write(dir, schema, NULL, rules, 1));
+    PURR_REQUIRE(unity_code_write(dir, schema, NULL, rules, 1, NULL));
     snprintf(path, sizeof path, "%s/Components/Spinner.cs", dir);
     char *spinner = sys_read_file(path, &size);
     PURR_REQUIRE(spinner != NULL);
@@ -405,7 +405,7 @@ PURR_TEST(unity_code_writes_a_packages_rules)
     snprintf(path, sizeof path, "%s/unity.json", bad);
     PURR_REQUIRE(sys_write_text(path, "{\"components\": {\"Spinner\": {\"shape\": {\"capsule\": \"speed\"}}}}\n"));
     const unity_package wrong[] = {{bad, "Bad"}};
-    PURR_CHECK(!unity_code_write(dir, schema, NULL, wrong, 1));
+    PURR_CHECK(!unity_code_write(dir, schema, NULL, wrong, 1, NULL));
     free(schema);
     sys_remove_tree(dir);
 }
@@ -435,7 +435,7 @@ static bool refused(const char *dir, const char *schema, const char *outline, co
     snprintf(path, sizeof path, "%s/unity.json", bad);
     if (!sys_write_text(path, text)) return false;
     const unity_package wrong[] = {{bad, "Bad"}};
-    return !unity_code_write(dir, schema, outline, wrong, 1);
+    return !unity_code_write(dir, schema, outline, wrong, 1, NULL);
 }
 
 // The physics packages' rules (their real unity.json files, over tests/unity_rules_physics: the schema and outline
@@ -455,7 +455,7 @@ PURR_TEST(unity_code_writes_a_physics_packages_rules)
     char *outline = read_written(PURR_UNITY_RULES_PHYSICS, "outline.json");
     PURR_REQUIRE(schema && outline);
     const unity_package rules[] = {{PURR_BOX3D_PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, rules, 2));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, rules, 2, NULL));
     char *body = read_written(dir, "Components/Box3D/Body.cs");
     PURR_CHECK(body && strstr(body, "public float gravityScale = 1f;") != NULL && strstr(body, "        public long id") == NULL);
     free(body);
@@ -591,7 +591,7 @@ PURR_TEST(unity_code_writes_purrs_docs_and_where_each_type_is)
              "]}\n",
              escaped_package, escaped_library);
     const unity_package packages[] = {{package, "Box3D"}};
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, packages, 1));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, packages, 1, NULL));
     char *health = read_written(dir, "Components/Combat/Health.cs");
     PURR_CHECK(holds(health, "    // Purr's component Combat.Health: its fields as authored outside Play, its entity's values in Play (PurrComponent)\n"
                              "    /// <summary>\n"
@@ -619,7 +619,7 @@ PURR_TEST(unity_code_writes_purrs_docs_and_where_each_type_is)
     PURR_CHECK(types && !strstr(types, "purr's own")); // Library/Purr's declarations are purr's, and purrc's own, with none
     // Written again from the same, nothing changes
     char *before = read_written(dir, "Components/Combat/Health.cs");
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, packages, 1));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, packages, 1, NULL));
     char *after = read_written(dir, "Components/Combat/Health.cs");
     PURR_CHECK(before && after && strcmp(before, after) == 0);
     free(before);
@@ -645,14 +645,14 @@ PURR_TEST(unity_code_marks_a_flags_enum)
                                 "\"line\": 16, \"column\": 6, \"members\": [\"Calm\", \"Angry\"]}\n]}\n";
     static const char flags[] = "{\"declarations\": [\n  {\"kind\": \"enum\", \"name\": \"Mode\", \"file\": \"Purr/combat.purr\", "
                                 "\"line\": 16, \"column\": 6, \"flags\": true, \"members\": [\"Calm\", \"Angry\"]}\n]}\n";
-    PURR_REQUIRE(unity_code_write(dir, schema, plain, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, plain, NULL, 0, NULL));
     char *types = read_written(dir, "PurrGame.cs");
     char *map = read_written(dir, "components.json");
     PURR_CHECK(types && strstr(types, "    public enum Mode : int\n") && !strstr(types, "System.Flags"));
     PURR_CHECK(map && strstr(map, "{\"name\": \"Mode\", \"members\": [") && !strstr(map, "\"flags\""));
     free(types);
     free(map);
-    PURR_REQUIRE(unity_code_write(dir, schema, flags, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, flags, NULL, 0, NULL));
     types = read_written(dir, "PurrGame.cs");
     map = read_written(dir, "components.json");
     PURR_CHECK(types && strstr(types, "    [global::System.Flags]\n    public enum Mode : int\n    {\n        Calm = 0,\n"));
@@ -707,9 +707,9 @@ PURR_TEST(unity_code_names_none_of_the_projects_content)
     "{\"name\":\"Blueprint\",\"members\":[\"no Blueprint\"" rows "],\"values\":[0" row_values "]}," \
     "{\"name\":\"Side\",\"members\":[\"Left\",\"Right\"],\"values\":[0,1]}," \
     "{\"name\":\"Weapon\",\"members\":[\"no Weapon\",\"Sword\"],\"values\":[0,1]}]}"
-    PURR_REQUIRE(unity_code_write(dir, CONTENT_SCHEMA("", "", "", ""), outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, CONTENT_SCHEMA("", "", "", ""), outline, NULL, 0, NULL));
     char *none = read_written(dir, "PurrGame.cs");
-    PURR_REQUIRE(unity_code_write(dir, CONTENT_SCHEMA(",\"UnityEngine.Prefabs.Ball\"", ",1", ",\"Missile\"", ",1"), outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, CONTENT_SCHEMA(",\"UnityEngine.Prefabs.Ball\"", ",1", ",\"Missile\"", ",1"), outline, NULL, 0, NULL));
 #undef CONTENT_SCHEMA
     char *some = read_written(dir, "PurrGame.cs");
     char *map = read_written(dir, "components.json");
@@ -893,7 +893,7 @@ PURR_TEST(unity_code_writes_a_local_entitys_component_whole)
         "  {\"kind\": \"component\", \"name\": \"Spark\", \"file\": \"Purr/Bounce.purr\", \"line\": 1, \"column\": 1},\n"
         "  {\"kind\": \"singleton\", \"name\": \"Sparks\", \"local\": true, \"file\": \"Purr/Bounce.purr\", \"line\": 9, \"column\": 1}\n"
         "]}\n";
-    PURR_REQUIRE(unity_code_write(dir, moved, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, moved, outline, NULL, 0, NULL));
     snprintf(path, sizeof path, "%s/PurrGameData.cs", dir);
     char *data = sys_read_file(path, &size);
     PURR_REQUIRE(data != NULL);
@@ -933,7 +933,7 @@ PURR_TEST(unity_code_writes_a_local_entitys_component_whole)
     snprintf(gone_meta, sizeof gone_meta, "%s/Components/Gone.meta", dir);
     PURR_REQUIRE(sys_write_text(ns_meta, "fileFormatVersion: 2\nguid: 0123456789abcdef0123456789abcdef\n"));
     PURR_REQUIRE(sys_write_text(gone_meta, "fileFormatVersion: 2\nguid: fedcba9876543210fedcba9876543210\n"));
-    PURR_REQUIRE(unity_code_write(dir, moved, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, moved, outline, NULL, 0, NULL));
     PURR_CHECK(sys_exists(ns_meta));
     PURR_CHECK(!sys_exists(gone_meta));
     free(moved);
@@ -958,7 +958,7 @@ PURR_TEST(unity_code_writes_a_local_singletons_component)
     PURR_REQUIRE(strstr(schema, "{\"name\":\"Tuning\",\"kind\":\"struct\",\"size\":136,\"local\":-1,\"defaults\":\"") != NULL);
     char *outline = sys_read_file(PURR_UNITY_SAMPLE_OUTLINE, &size);
     PURR_REQUIRE(outline != NULL);
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0, NULL));
     snprintf(path, sizeof path, "%s/Components/Tuning.cs", dir);
     char *tuning = sys_read_file(path, &size);
     PURR_REQUIRE(tuning != NULL);
@@ -1008,6 +1008,59 @@ PURR_TEST(unity_code_guid_is_the_names)
     PURR_CHECK(strcmp(a, b) != 0);
 }
 
+// components.json alone, for a build that reads the project before its package has it, is the package's to the byte and
+// comes with no C#; what it says it was written of, and its scripts, read back; and one that says nothing, isn't
+// there or was left with a merge's marks in it is of nothing.
+PURR_TEST(unity_code_components_alone)
+{
+    char dir[1024], alone[1024], path[1024];
+    temp_folder(dir, sizeof dir, "purr_unity_components_test");
+    snprintf(alone, sizeof alone, "%s/alone", dir);
+    sys_remove_tree(dir);
+    PURR_REQUIRE(sys_mkdirs(alone));
+    snprintf(path, sizeof path, "%s/schema.json", PURR_UNITY_SAMPLE_PACKAGE);
+    char *schema = sys_read_file(path, NULL);
+    PURR_REQUIRE(schema != NULL);
+    PURR_REQUIRE(unity_code_write(dir, schema, NULL, NULL, 0, "0123456789abcdef"));
+    PURR_REQUIRE(unity_code_components(alone, schema, NULL, NULL, 0, "0123456789abcdef"));
+    char *whole = read_written(dir, "components.json"), *map = read_written(alone, "components.json");
+    PURR_REQUIRE(whole && map);
+    PURR_CHECK(strcmp(whole, map) == 0);
+    PURR_CHECK(strstr(map, "\", \"declared\": \"0123456789abcdef\", \"components\": [") != NULL);
+    snprintf(path, sizeof path, "%s/PurrGame.cs", alone);
+    PURR_CHECK(!sys_exists(path));
+    snprintf(path, sizeof path, "%s/Components", alone);
+    PURR_CHECK(!sys_exists(path));
+
+    snprintf(path, sizeof path, "%s/components.json", alone);
+    unity_components found = unity_code_read_components(path);
+    char ball[33];
+    unity_code_guid("Ball", ball);
+    bool there = false;
+    for (int i = 0; i < found.count; i++) there = there || strcmp(found.guids[i], ball) == 0;
+    PURR_CHECK(strcmp(found.of, "0123456789abcdef") == 0 && there);
+    free(found.guids);
+    const size_t size = strlen(map) + 64;
+    char *marked = malloc(size);
+    PURR_REQUIRE(marked != NULL);
+    snprintf(marked, size, "<<<<<<< HEAD\n%s", map);
+    PURR_REQUIRE(sys_write_text(path, marked));
+    found = unity_code_read_components(path);
+    PURR_CHECK(!found.of[0] && !found.count && !found.guids);
+    free(marked);
+    PURR_REQUIRE(unity_code_components(alone, schema, NULL, NULL, 0, NULL)); // As purr wrote it before
+    found = unity_code_read_components(path);
+    PURR_CHECK(!found.of[0] && found.count > 0);
+    free(found.guids);
+    PURR_REQUIRE(sys_remove(path));
+    found = unity_code_read_components(path);
+    PURR_CHECK(!found.of[0] && !found.count);
+    free(map);
+    free(whole);
+    free(schema);
+    sys_remove_tree(dir);
+}
+
 // A simulated class of the game's C# (the schema's "identities" names its component, as purr unity's build adds them):
 // the game's class is the script Unity's objects hold, so the package has no component script of it (the one written
 // when it was a component of the C#'s is removed), no entry in components.json, which the converter would bake a
@@ -1027,7 +1080,7 @@ PURR_TEST(unity_code_writes_no_script_of_a_simulated_class)
         "  {\"kind\": \"component\", \"name\": \"Spinner\", \"file\": \"Library/Purr/csharp/Game.purr\", \"line\": 1, \"column\": 1},\n"
         "  {\"kind\": \"component\", \"name\": \"Ball\", \"file\": \"Purr/Bounce.purr\", \"line\": 9, \"column\": 1}\n"
         "]}\n";
-    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0, NULL));
     snprintf(path, sizeof path, "%s/Components/Spinner.cs", dir);
     PURR_CHECK(sys_exists(path));
     char *map = read_written(dir, "components.json");
@@ -1041,7 +1094,7 @@ PURR_TEST(unity_code_writes_no_script_of_a_simulated_class)
     memcpy(named, schema, size - 1);
     memcpy(named + size - 1, identities, sizeof identities);
     free(schema);
-    PURR_REQUIRE(unity_code_write(dir, named, outline, NULL, 0));
+    PURR_REQUIRE(unity_code_write(dir, named, outline, NULL, 0, NULL));
     free(named);
     snprintf(path, sizeof path, "%s/Components/Spinner.cs", dir);
     PURR_CHECK(!sys_exists(path));

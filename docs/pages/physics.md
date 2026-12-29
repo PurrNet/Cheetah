@@ -89,10 +89,7 @@ extends SimulatedRigidBody3D
 var wants_to_jump := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _jump)
-
-
+#@simulate
 func _jump(_delta: float) -> void:
 	if wants_to_jump:
 		apply_central_impulse(Vector3.UP * 5.0)
@@ -740,10 +737,7 @@ var snapped := false
 var held := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(joint_broke, _on_joint_broke)
-
-
+#@on(joint_broke)
 func _on_joint_broke(_other: Node3D, force: Vector3, _torque: Vector3) -> void:
 	snapped = true
 	held = force.length()
@@ -1040,7 +1034,7 @@ Simulated code can't add or remove a single joint between existing bodies, retar
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and
-**Node B** both hear the break, in GDScript by `Simulated.on(joint_broke, fn)` (`fn(other, force, torque)`, on a
+**Node B** both hear the break, in GDScript by `#@on(joint_broke)` (its function takes `other, force, torque`, on a
 `SimulatedRigidBody3D` or `SimulatedAnimatableBody3D`), in C# by `[On<Events.JointBroke>]` (`e.Joint`, `e.Other`,
 `e.Force`, `e.Torque`). `other` is the body on the joint's other side.
 For a breakable joint anchored to the world, leave A empty.
@@ -1151,10 +1145,7 @@ var grounded := false
 var stomped := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
-
+#@simulate
 func _look(_delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(position, position + Vector3.DOWN * 1.1, 1)
@@ -1333,10 +1324,7 @@ var grounded := false
 var ground_at := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	velocity += get_gravity() * delta
 	move_and_slide()
@@ -1397,10 +1385,7 @@ var near := 0
 var drop := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _probe)
-
-
+#@simulate
 func _probe(_delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var ball := SphereShape3D.new()
@@ -1562,10 +1547,7 @@ var grounded := false
 var room := 5.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _look)
-
-
+#@simulate
 func _look(_delta: float) -> void:
 	grounded = test_move(global_transform, Vector3.DOWN * 0.1)
 	room = 5.0
@@ -1678,10 +1660,7 @@ extends SimulatedRigidBody3D
 var health := 3
 
 
-func _ready() -> void:
-	Simulated.on(tick, _die)
-
-
+#@simulate
 func _die(_delta: float) -> void:
 	if health <= 0:
 		collision_layer = 2
@@ -1933,17 +1912,14 @@ var crouched := false
 var keys := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(crouch).with_ownership()
-
-
+#@command @with_ownership
 func crouch(down: bool) -> void:
 	crouched = down
 	standing.disabled = down
 	$Crouched.disabled = not down   # start this one with Disabled on in the scene
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if door and keys > 0:
 		door.disabled = true        # everyone walks through
@@ -2003,11 +1979,7 @@ extends SimulatedCharacterBody3D
 var crouched := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(crouch).with_ownership()
-
-
+#@command @with_ownership
 func crouch(down: bool) -> void:
 	if down == crouched:
 		return
@@ -2016,6 +1988,7 @@ func crouch(down: bool) -> void:
 	body.position.y += -0.5 if down else 0.5   # the feet stay where they are
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	move_and_slide()
 ```
@@ -2187,8 +2160,8 @@ a component meets stays the Actor's: `Body->SetCollisionResponseToChannel`.
 ## A collider's size
 
 Your code resizes a collision component as in Unreal, `SetBoxExtent`, `SetSphereRadius`, `SetCapsuleSize`,
-`SetCapsuleRadius` and `SetCapsuleHalfHeight`, and moves it on its Actor with `SetRelativeLocation` and
-`AddRelativeLocation`. The getters read them back, scaled and unscaled. What it touches follows from the next step.
+`SetCapsuleRadius` and `SetCapsuleHalfHeight`, and [moves it](#a-part-that-moves) on its Actor. The getters read them back,
+scaled and unscaled. What it touches follows from the next step.
 
 ```cpp unreal
 #include "Components/CapsuleComponent.h"
@@ -2214,10 +2187,72 @@ public:
 In a Blueprint: drag the component into **Simulated Tick**'s graph and use its **Set Box Extent**, **Set Sphere Radius**,
 **Set Capsule Size**, **Set Relative Location** and the others.
 
-The Actor's scale sizes it as in Unreal, what's attached to a component goes with it when it moves, and the components
-show the match's size on every machine. A character that walks by its capsule crouches with
+The Actor's scale sizes it as in Unreal, and the components show the match's size on every machine. A character that walks by its capsule crouches with
 `Match::SetCapsuleHalfHeight` ([A character](#a-character)). Set the Purr Body's **Mass** if a resized Actor should keep its
-weight. An Actor's root isn't moved on itself: `SetActorLocation` moves the Actor.
+weight.
+
+## A part that moves
+
+A door's panel on a hinge, a turret's barrel, a muzzle: name the component in a `UPROPERTY` and simulated code asks where
+it is and moves it, by Unreal's own calls. Any component with a place will do: a Scene Component, an Arrow, a Camera, a
+light, a mesh, a collision component. What is attached to one goes with it, and so does its collision.
+
+```cpp unreal
+#include "Components/StaticMeshComponent.h"
+
+UCLASS()
+class AHingedDoor : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Hinge;         // at the door's edge
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Panel;    // attached to Hinge: it blocks where it is
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Handle;        // attached to Panel
+	UPROPERTY() bool bOpen = false;
+	UPROPERTY() float Angle = 0;
+
+	AHingedDoor()
+	{
+		Hinge = CreateDefaultSubobject<USceneComponent>(TEXT("Hinge"));
+		Hinge->SetupAttachment(RootComponent);
+		Panel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Panel"));
+		Panel->SetupAttachment(Hinge);
+		Panel->SetRelativeLocation(FVector(50, 0, 0));
+		Handle = CreateDefaultSubobject<USceneComponent>(TEXT("Handle"));
+		Handle->SetupAttachment(Panel);
+	}
+
+	SIMULATE() void Swing()
+	{
+		Angle = FMath::FInterpConstantTo(Angle, bOpen ? 90.f : 0.f, Match::DeltaTime(), 180.f);
+		Hinge->SetRelativeRotation(FRotator(0, Angle, 0));
+	}
+
+	bool IsInReach(const FVector& From) const { return FVector::Dist(From, Handle->GetComponentLocation()) < 150; }
+};
+```
+
+- **Asked**: `GetComponentLocation`, `GetComponentRotation`, `GetComponentQuat`, `GetComponentScale`,
+  `GetComponentTransform`, `GetForwardVector`, `GetRightVector`, `GetUpVector`, and `GetRelativeLocation`,
+  `GetRelativeRotation`, `GetRelativeScale3D`, `GetRelativeTransform`.
+- **Said**: `SetRelativeLocation`, `SetRelativeRotation`, `SetRelativeLocationAndRotation`, `SetRelativeScale3D`,
+  `SetRelativeTransform`, the same of `World`, and `AddRelativeLocation`, `AddRelativeRotation`, `AddLocalOffset`,
+  `AddLocalRotation`, `AddWorldOffset` and `AddWorldRotation`. None of them sweeps: trace first where something may be in
+  the way.
+
+In a Blueprint: drag the component into **Simulated Tick**'s graph and use the same nodes, **Get World Location**, **Set
+Relative Rotation**, **Get Forward Vector** and the others.
+
+Every machine shows the parts moving smoothly between ticks. A component no simulated code names is this machine's alone.
+
+| What | Do this |
+| --- | --- |
+| The Actor's root | It's the Actor: move it with `SetActorLocation` and `SetActorRotation` |
+| A component on a bone, or at the end of a Spring Arm | The match has it where it rests. Ask a Purr Animator for a bone: `Animator->GetSocketLocation(TEXT("hand_r"))` |
+| A camera with **Use Pawn Control Rotation** | Read which way the player looks with `Input::GetControlRotation()` |
+| A Skeletal Mesh that a Purr Animator plays or with collision on its bones, a Purr Wheel, a Physics Constraint, or what carries one | Its place can be asked and not moved |
+| `AttachToComponent`, `DetachFromComponent` | A component stays on the one it's made on. Attach an Actor with `AttachToActor` |
+| An Actor of the level attached to a part that moves | It goes with the Actor's root. Make it a component, or move it in simulated code |
 :::
 
 ## Touches
@@ -2253,10 +2288,7 @@ extends SimulatedArea3D
 var taken := false
 
 
-func _ready() -> void:
-	Simulated.on(body_entered, _entered)
-
-
+#@on(body_entered)
 func _entered(body: Node3D) -> void:
 	if body is Crate and not taken:
 		(body as Crate).apply_central_impulse(Vector3.UP * 5.0 * (body as Crate).mass)
@@ -2432,9 +2464,9 @@ public class Bell : SimulatedIdentity
 :::
 
 :::godot
-A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals, connected with `Simulated.on` in `_ready`: `body_entered(body)` as
-another body starts touching it (or comes into the area), `body_exited(body)` as it stops. `Simulated.local` and
-`Simulated.verified` connect what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
+A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a function with `#@on(body_entered)` above it runs as
+another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Add `@local` for
+what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
 where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
 match only where a simulated field is set to it (nothing else would hear it).
 
@@ -2449,7 +2481,7 @@ If a crate leaves a `SimulatedArea3D`, the simulated `body_exited(body)` handler
 but `body == null` and the type check fails. To count all occupants, decrement the count before
 checking the body's type.
 
-For a ball striking an animatable gate, connect the signals on the rigid ball. The 3D crate example
+For a ball striking an animatable gate, hear the signals on the rigid ball. The 3D crate example
 uses the rigid body's `mass` to scale the impulse. In [2D](physics2d.md), the Inspector's **Mass**
 affects physics but simulated GDScript can't read it. Give the ball a tuned impulse directly.
 
@@ -2568,10 +2600,7 @@ var speed := 5.0
 var jump_speed := 6.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	velocity.x = Input.get_axis("ui_left", "ui_right") * speed
 	if is_on_floor():
@@ -2743,10 +2772,7 @@ var travelled := 0.0
 var direction := 1.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
+#@simulate
 func _move(delta: float) -> void:
 	position += Vector3(direction * speed * delta, 0.0, 0.0)
 	travelled += speed * delta
@@ -2789,10 +2815,7 @@ extends SimulatedCharacterBody3D
 @export var shove := 3.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _walk)
-
-
+#@simulate
 func _walk(delta: float) -> void:
 	var input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	velocity.x = input.x * speed
@@ -2904,10 +2927,7 @@ extends SimulatedRigidBody3D
 var hit_y := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _fire)
-
-
+#@simulate
 func _fire(_delta: float) -> void:
 	var space := Simulated.rewind_3d()
 	if space == null:

@@ -102,7 +102,7 @@ namespace PurrNet.Cheetah.CSharp
             var parts = data ? symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>().ToList() : new List<TypeDeclarationSyntax> { syntax };
             foreach (var constructor in parts.SelectMany(part => part.Members).OfType<ConstructorDeclarationSyntax>())
             {
-                // C# 10's parameterless constructor is what lets fields have initializers: those are the defaults.
+                // C# 10's parameterless constructor is what lets fields have initializers: those are what `new` starts with.
                 if (constructor.ParameterList.Parameters.Count == 0 && (constructor.Body == null || constructor.Body.Statements.Count == 0) && constructor.ExpressionBody == null)
                     continue;
                 if (constructor.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)))
@@ -110,7 +110,9 @@ namespace PurrNet.Cheetah.CSharp
                 // One that only sets fields from what it is handed is a function that makes the value (Lowerer.Small.cs)
                 if (model.GetDeclaredSymbol(constructor) is IMethodSymbol made && MakerOf(made) is MadeBy maker)
                 {
-                    if (maker.Why != null)
+                    if (constructor.ParameterList.Parameters.Count == 0)
+                        Report(constructor.Identifier, "PCS0003", $"The constructor of `{symbol.Name}` takes no parameters, so it has to be empty in simulated code. Set starting values where the fields are declared: `{StartingValue(constructor)}`.");
+                    else if (maker.Why != null)
                         Report(constructor.Identifier, "PCS0003", $"The constructor of `{symbol.Name}` {maker.Why}. {MakerAdvice} Use `new {symbol.Name} {{ ... }}` instead.");
                     continue;
                 }
@@ -129,7 +131,7 @@ namespace PurrNet.Cheetah.CSharp
             header.Append(kind).Append(' ').Append(symbol.Name).Append(TypeParameters(symbol.TypeParameters, syntax));
             // C# asks for Equals and GetHashCode beside an `==` operator; Purr's `==` is the operator alone.
             var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && !IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
-                || m is OperatorDeclarationSyntax || (m is PropertyDeclarationSyntax p && ModelOf(m).GetDeclaredSymbol(p) is IPropertySymbol own && !own.IsStatic && !IsAutoProperty(own) && !IsNumbered(own))).ToList();
+                || m is OperatorDeclarationSyntax op && !IsOwnForm(op) || (m is PropertyDeclarationSyntax p && ModelOf(m).GetDeclaredSymbol(p) is IPropertySymbol own && !own.IsStatic && !IsAutoProperty(own) && !IsNumbered(own))).ToList();
             if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && !ScreenFieldsIn(symbol, kind))
             {
                 Line(0, header + " { }");
@@ -160,8 +162,8 @@ namespace PurrNet.Cheetah.CSharp
                     case MethodDeclarationSyntax method:
                         Method(method, symbol, kind);
                         break;
-                    case OperatorDeclarationSyntax op:
-                        Operator(op);
+                    case OperatorDeclarationSyntax does:
+                        Operator(does);
                         break;
                     case PropertyDeclarationSyntax property:
                         Property(property);
@@ -242,7 +244,11 @@ namespace PurrNet.Cheetah.CSharp
             else if (def != null)
                 value = DefaultValue(member, type, def, syntax);
             else if (initializer != null)
+            {
                 value = TagFieldDefault(member, initializer) ?? DefaultExpression(initializer);
+                if (StartsInConstructor(member.ContainingType)) // (said where one is made: Lowerer.Small.cs)
+                    value = null;
+            }
             if (value != null)
                 text.Append(" = ").Append(value);
             From(syntax);
@@ -386,6 +392,8 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var accessor in syntax.AccessorList?.Accessors ?? default)
             {
                 Begin(accessor, "method");
+                if (accessor.IsKind(SyntaxKind.GetAccessorDeclaration) && symbol.ContainingType.TypeKind == TypeKind.Struct && WritesOwnFields(accessor, symbol.ContainingType))
+                    Report(accessor, "PCS0157", $"Reading `{symbol.Name}` changes `{symbol.ContainingType.Name}`, which a `get` can't in simulated code. Make it a method: `public {symbol.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} Take{symbol.Name}()`.");
                 Line(2, accessor.Keyword.Text);
                 Line(2, "{");
                 if (accessor.ExpressionBody != null)
@@ -507,7 +515,7 @@ namespace PurrNet.Cheetah.CSharp
         string PassedAttributes(ISymbol symbol, string fieldKind = null)
         {
             var list = new List<string>();
-            foreach (var a in symbol.GetAttributes())
+            foreach (var a in WithOrder(symbol))
             {
                 if (a.AttributeClass == null || !IsApiSpace(a.AttributeClass.ContainingNamespace) || Spelling.Contains(a.AttributeClass.Name))
                     continue;
@@ -531,6 +539,8 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 }
                 var args = a.ConstructorArguments.Select((v, i) => AttributeArgument(name, i, v, a, symbol)).Where(s => s != null).ToList();
+                if (args.Count == 0 && name is "Before" or "After")
+                    continue; // A method no entity runs (abstract, with no override): there's nothing to be on a side of
                 list.Add(args.Count == 0 ? name : name + "(" + string.Join(", ", args) + ")");
             }
             // A native view that comes after a plain one: the native pass Unity's runner asks for (Identity.Passes)
@@ -544,8 +554,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             if ((attribute == "Before" || attribute == "After") && value.Value is string declaration)
             {
-                // nameof(Ball.Move) names a class's method, which is `Ball_Move` in Purr, in its own namespace
-                string name(IMethodSymbol m) => on == null || SpaceOf(m).Length == 0 || SpaceOf(m) == SpaceOf(on) ? PurrName(m) : QualifiedMethod(m);
+                // nameof(Ball.Move) names a class's method, which is `Ball_Move` in Purr, in its own namespace, and with it
+                // what runs in its place for the classes under it
+                string name(IMethodSymbol m) => on == null ? PurrName(m) : RunsOf(m, on) is { Count: > 0 } runs ? string.Join(", ", runs) : null;
                 var written = (data?.ApplicationSyntaxReference?.GetSyntax() as AttributeSyntax)?.ArgumentList?.Arguments.ElementAtOrDefault(index)?.Expression;
                 if (written is InvocationExpressionSyntax nameof && nameof.ArgumentList.Arguments.Count == 1)
                 {
@@ -554,8 +565,12 @@ namespace PurrNet.Cheetah.CSharp
                     if (method != null && BesideItsClass(method))
                         return name(method);
                 }
-                // "Move" is the class's own method where it has one, as `nameof(Move)` is; any other text is Purr's name
-                return on?.ContainingType?.GetMembers(declaration).OfType<IMethodSymbol>().FirstOrDefault(BesideItsClass) is IMethodSymbol own ? name(own) : declaration;
+                // "Move" is the class's own method where it or a class above it has one, as `nameof(Move)` is; any other
+                // text is Purr's name
+                for (var of = on?.ContainingType; of != null; of = of.BaseType)
+                    if (of.GetMembers(declaration).OfType<IMethodSymbol>().FirstOrDefault(BesideItsClass) is IMethodSymbol own)
+                        return name(own);
+                return declaration;
             }
             if (attribute == "Stage" && index == 1 && value.Value is int offset && offset == 0)
                 return null;

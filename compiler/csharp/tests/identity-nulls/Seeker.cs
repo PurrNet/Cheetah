@@ -84,7 +84,7 @@ public class Seeker : SimulatedIdentity
     // `a?.b?.M();`: the call where both are there. (The hint: the Health it reads `next` of and the one it changes
     // may be one entity's.)
     [Simulate]
-    void Pokes() => target?.next?.Poke(1); // expect: PCS0902
+    void Pokes() => target?.next?.Poke(1);
 
     // ...and one that changes nothing of the entity it is called for: each reference is asked for
     [Simulate]

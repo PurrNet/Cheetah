@@ -8,7 +8,8 @@
 // in the scene's code, and so may a developer. Nothing in the match changes them, and every build has them, so they're
 // the pack's: the match holds which list it is and not its elements, which aren't hashed page by page, copied with a
 // world, or sent to who joins, and nothing builds them on the stack. Code that writes to such a field gets the match's
-// own copy, as of any asset's list (purr_list_prepare), so what the program means is what it was.
+// own copy, as of any asset's list (purr_list_prepare), so what the program means is what it was. The lists of a struct
+// that a data row holds are too: a baked nav mesh's.
 //
 void constant_lists_kept(program *prog);
 

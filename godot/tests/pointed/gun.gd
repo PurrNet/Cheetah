@@ -15,10 +15,7 @@ var marked := Vector3.ZERO
 var zoned := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks == 20:

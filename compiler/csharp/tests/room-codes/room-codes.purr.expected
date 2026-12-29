@@ -1,0 +1,9 @@
+scene Main { }
+
+local event(Connected) RoomCodes_Arrived()
+{
+    Session.Open(code: "K7QF2M");
+    Session.Open("FRXDAY");
+    Session.Open(7777);
+    Session.Open();
+}

@@ -36,9 +36,10 @@ event(Box3D.Touched touched) Spikes_Hurt(mut Spikes spikes, mut World world)
     if (touched.sensor) return;
     spikes.lastCollider = touched.otherPart;
     if (world.Has<Box3D.Body>(UnityRigidbody(world, touched.otherPart))) spikes.bodies += 1;
-    if (world.Has<Health>(touched.other))
+    var health = Entity<Health>(touched.other);
+    if (world.Has<Health>(health))
     {
-        world.Edit<Health>(touched.other, otherHealth)
+        world.Edit<Health>(health, otherHealth)
         {
             otherHealth.hp -= spikes.damage;
         }

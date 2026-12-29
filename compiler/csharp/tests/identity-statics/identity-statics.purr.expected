@@ -304,7 +304,7 @@ component Looks
 [Tick]
 system Looks_Look(mut Looks looks, World world, CampStatics campStatics, HubStatics hubStatics, LeadStatics leadStatics)
 {
-    looks.hub = world.TryGet<Hub>(hubStatics.Instance, out var Instance) ? Instance.mark : -1;
+    looks.hub = world.Has<Hub>(hubStatics.Instance) ? world.Get<Hub>(hubStatics.Instance).mark : -1;
     looks.lead = world.Get<Lead>(leadStatics.Current).mark;
     looks.camp = world.Get<Camp>(campStatics.Home).mark;
 }
@@ -365,8 +365,8 @@ component Scorer
 [Tick]
 system Scorer_Read(mut Scorer scorer, World world, ManagerStatics managerStatics)
 {
-    if (!world.TryGet<Manager>(managerStatics.Instance, out var Instance)) return;
-    scorer.seen = Instance.score;
+    if (!world.Has<Manager>(managerStatics.Instance)) return;
+    scorer.seen = world.Get<Manager>(managerStatics.Instance).score;
     if (scorer.seen == 3) this.Send(Paid { });
 }
 
@@ -378,7 +378,10 @@ system Scorer_Score(mut World world, ManagerStatics managerStatics, with Scorer)
 
 event(Paid) Scorer_Paid(Scorer scorer, mut World world)
 {
-    Creep_Reward() at Maybe(scorer.marked);
+    if (world.Has<Creep>(scorer.marked))
+    {
+        Creep_Reward() at scorer.marked;
+    }
 }
 
 [Each]
@@ -472,8 +475,8 @@ component ViaGuard
 [Tick]
 system ViaGuard_Read(mut ViaGuard viaGuard, World world, ManagerStatics managerStatics)
 {
-    if (!world.TryGet<Manager>(managerStatics.Instance, out var Instance)) return;
-    viaGuard.seen += Instance.score;
+    if (!world.Has<Manager>(managerStatics.Instance)) return;
+    viaGuard.seen += world.Get<Manager>(managerStatics.Instance).score;
 }
 
 component ViaInstance
@@ -634,7 +637,7 @@ Entity<Creep> Tower_Nearest() given (Transform transform, Tower tower, query (Cr
 
 void Wisp_Crown(Entity<Wisp> wisp) given (World world, mut WispStatics wispStatics)
 {
-    if (!world.TryGet<Wisp>(wispStatics.Brightest, out var Brightest) || world.Get<Wisp>(wisp).glow > Brightest.glow) wispStatics.Brightest = Entity<Wisp>(wisp);
+    if (!world.Has<Wisp>(wispStatics.Brightest) || world.Get<Wisp>(wisp).glow > world.Get<Wisp>(wispStatics.Brightest).glow) wispStatics.Brightest = Entity<Wisp>(wisp);
 }
 
 void Bank_Pay(int amount) given (mut BankStatics bankStatics)

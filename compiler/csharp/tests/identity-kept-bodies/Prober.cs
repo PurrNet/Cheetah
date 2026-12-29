@@ -25,7 +25,7 @@ public class Prober : SimulatedIdentity
         }
         if (Physics.Raycast(new Vector3(40, 3, 0), Vector3.down, out RaycastHit box, 10f) && box.transform.GetComponent<PurrRigidbody>() != null)
         {
-            boxMass = box.transform.GetComponent<PurrRigidbody>().mass; // expect: PCS0902
+            boxMass = box.transform.GetComponent<PurrRigidbody>().mass;
             if (!damped)
             {
                 var body = box.collider.GetComponent<PurrRigidbody>();
@@ -37,7 +37,7 @@ public class Prober : SimulatedIdentity
         // has no Rigidbody
         if (Physics.Raycast(new Vector3(50, 3, 0), Vector3.down, out RaycastHit part, 10f))
         {
-            partBodyMass = part.collider.GetComponentInParent<PurrRigidbody>().mass; // expect: PCS0902 PCS0938
+            partBodyMass = part.collider.GetComponentInParent<PurrRigidbody>().mass; // expect: PCS0938
             partHasBody = part.collider.GetComponent<PurrRigidbody>() != null;
         }
     }

@@ -1,0 +1,147 @@
+What each operator and conversion of numbers gives.
+
+### pow_neg: differs, text.md
+print("pow_neg ", -2 ** 2, " ", 2 ** -1, " ", 2 ** 3 ** 2, " ", 7 - 2 ** 2)
+var x := 3
+print("pow_neg ", -x ** 2, " ", 2.0 ** 3 ** 2)
+
+### pow_chain_var
+func go() -> void:
+	var x := 2.0
+	print("pow_chain_var ", int(x ** 2 ** 3))
+
+### as_tern
+var c := true
+var n := 1.5 if c else 2.5 as int
+print("as_tern ", n)
+
+### as_neg
+print("as_neg ", 1.7 + 1.7 as int, " ", -2.7 as int)
+
+### as_float
+var hp := 5
+var top := 2
+func go() -> void:
+	var share := (hp as float) / top
+	print("as_float ", share * 10.0 == 25.0, " ", int(share * 10.0))
+
+### as_float_bare
+func go() -> void:
+	var a := 5
+	var f := a as float
+	print("as_float_bare ", int(f / 2 * 10))
+
+### divmod
+var a := -7
+var b := 3
+print("divmod ", a / b, " ", a % b, " ", posmod(a, b), " ", fmod(-7.5, 2.0), " ", fposmod(-7.5, 2.0))
+
+### shifts
+var a := -8
+print("shifts ", a >> 1, " ", 1 << 4 + 1, " ", 5 & 3 == 1, " ", ~5 + 1, " ", -a >> 1)
+
+### rounds
+print("rounds ", roundi(2.5), " ", roundi(-2.5), " ", roundi(3.5), " ", int(-2.7), " ", floori(-2.5), " ", ceili(-2.5), " ", roundi(0.5))
+
+### implicit_trunc
+var n: int = 0
+n = 2.7
+print("implicit_trunc ", n)
+
+### int_mul_float
+var n := 5
+n *= 1.5
+print("int_mul_float ", n)
+
+### ret_trunc
+func f() -> int:
+	return 2.9
+func go() -> void:
+	print("ret_trunc ", f())
+
+### param_trunc
+func f(n: int) -> int:
+	return n
+func go() -> void:
+	print("param_trunc ", f(3.7))
+
+### div_int_param
+func f(n: float) -> float:
+	return n
+func go() -> void:
+	print("div_int_param ", f(7 / 2) == 3.0, " ", f(7) / 2 == 3.5)
+
+### arr_float_int
+func go() -> void:
+	var a: Array[float] = [1, 2]
+	a.append(3)
+	print("arr_float_int ", a[0] / 2 == 0.5, " ", a[2] / 2 == 1.5)
+
+### bool_order
+func go() -> void:
+	var a := 1
+	var b := a == 1 == true
+	print("bool_order ", b, " ", 2 > 1 == true, " ", 1 + 2 == 3 and not false)
+
+### not_prec
+var n := 4
+var h := 3
+print("not_prec ", not n % 2, " ", not n & 1, " ", not n == h, " ", not n - 4, " ", not n > h and h > 0)
+
+### not_or
+var n := 4
+print("not_or ", not (n > 3 or n < 1), " ", not n in [1, 2], " ", !(n == 4))
+
+### paren_type
+func go() -> void:
+	var a := 1
+	var b := (a) if (a) else (2)
+	print("paren_type ", b, " ", -(-a), " ", - -a, " ", a - -1, " ", 5 - (3 - 1), " ", 2 * (3 % 2), " ", 8 / (4 / 2), " ", -(a + 2) * 2)
+
+### out_range
+func go() -> void:
+	var a: Array[int] = [1, 2]
+	var i := 5
+	a[1] = 7
+	print("out_range ", a[i] if i < a.size() else -1)
+
+### overflow: differs, scripts.md
+var big := 100000
+print("overflow ", big * big / big)
+
+### int_float: differs, scripts.md
+var a := 16777217
+print("int_float ", int(float(a)), " ", int(a * 1.0))
+
+### float_acc: differs, scripts.md
+func go() -> void:
+	var t := 0.0
+	for i in 100: t += 0.1
+	print("float_acc ", int(t * 1000000.0), " ", t < 10.0, " ", t == 10.0, " ", 0.1 + 0.2 == 0.3, " ", int(0.7 * 10.0 + 0.0), " ", int(4.35 * 100.0))
+
+### min_int: differs, scripts.md
+func go() -> void:
+	var m := -2147483648
+	print("min_int ", absi(m), " ", m - 1 < m, " ", m / -1)
+
+### number_too_big: refused PGD0103
+func go() -> void:
+	var far := 3000000000
+	print(far)
+
+### hex_neg: refused PGD0103
+print("hex_neg ", 0xFFFFFFFF, " ", 0x7FFFFFFF)
+
+### shift_too_far: refused PGD0103
+func go() -> void:
+	print(1 << 40)
+
+### number_becomes_float: refused PGD0008
+func go() -> void:
+	var b = 3
+	b = 2.5
+	print(b)
+
+### not_there: refused PGD0020
+func go() -> void:
+	print(is_nan(1.0))

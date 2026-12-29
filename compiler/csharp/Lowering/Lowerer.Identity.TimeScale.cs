@@ -132,7 +132,6 @@ namespace PurrNet.Cheetah.CSharp
             string scale = TimeScaleName(Access.Write), wanted = Expression(a.Right);
             if (op.Length > 0)
                 wanted = scale + ".value " + op + " " + Operand(a.Right, wanted);
-            Changes(a.Left, scale + ".value");
             return ScaleSet + "(" + scale + ", " + wanted + ", \"" + TimeScaleSaid + "\")";
         }
     }

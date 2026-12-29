@@ -1,0 +1,281 @@
+// What a game reads through its World more than once, and what it changes more than once, made one where nothing
+// between can tell the two apart (repeats.h, edits.h). Each system is one rule. `me` names the entity itself, `other`
+// another one, and `same` is `other` under a second name, so a change through one name is read through another.
+// repeated_reads_test.c checks what each system must read, purrc_repeated_reads_same that a build with every read as
+// it's written gives the same worlds, and repeated_reads_codegen.cmake how many looks each system's C makes.
+
+component Unit
+{
+    int hp;
+    int armor;
+    int worth;
+    int hits;
+}
+component Links
+{
+    Entity<Unit> me;
+    Entity<Unit> other;
+    Entity<Unit> same;
+    Entity<Unit> none;
+    Entity<Links> next;
+    Entity<Links> self;
+    int rows;
+    int count;
+}
+component Told // What each system read
+{
+    int[4] once;
+    int[4] changed;
+    int[4] own;
+    int[4] moved;
+    int[4] tested;
+    int[4] guarded;
+    int[4] listed;
+    int[4] looped;
+    int[4] sides;
+    int[4] before;
+    int[4] called;
+    int[4] acted;
+    int[4] unsure;
+    int[4] picked;
+    int[4] inside;
+    int[4] lines;
+    int[4] left;
+    int[4] missing;
+    float[4] placed;
+}
+singleton Everyone
+{
+    Entity<Told> one;
+    Entity<Told> two;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Everyone everyone)
+{
+    var a = Spawn(Unit { hp = 10, armor = 1, worth = 100 }, Transform { localPosition = float3(1, 2, 3) });
+    var b = Spawn(Unit { hp = 20, armor = 2, worth = 200 }, Transform { localPosition = float3(4, 5, 6) });
+    everyone.one = Spawn(Links { me = a, other = b, same = b, count = 100 }, Told);
+    everyone.two = Spawn(Links { me = b, other = a, same = a }, Told);
+}
+
+// (`self` is one's own entity, and two's is one's too: there it's another's count, which no line of two's changes)
+system Joined(mut Links links, Everyone everyone)
+{
+    links.next = Entity<Links>(this == everyone.one ? everyone.two : everyone.one);
+    links.self = Entity<Links>(everyone.one);
+}
+
+int Hit(mut World world, Entity<Unit> of, int by)
+{
+    world.Edit<Unit>(of, unit) { unit.hp -= by; }
+    return by;
+}
+int Strength(int by) given (Unit unit) { return unit.hp * by + unit.armor; }
+int Both(World world, Entity<Unit> of) { return world.Get<Unit>(of).hp + world.Get<Unit>(of).armor; }
+
+// Three lines that read one entity: one look
+system Once(Links links, mut Told told, World world)
+{
+    told.once[0] = world.Get<Unit>(links.other).hp;
+    told.once[1] = world.Get<Unit>(links.other).armor;
+    told.once[2] = world.Get<Unit>(links.other).worth;
+}
+
+// Another name of the entity changes it between: read again
+system Changed(Links links, mut Told told, mut World world)
+{
+    told.changed[0] = world.Get<Unit>(links.other).hits;
+    world.Edit<Unit>(links.same, unit) { unit.hits += 5; }
+    told.changed[1] = world.Get<Unit>(links.other).hits;
+    told.changed[2] = world.Get<Unit>(links.other).hits + world.Get<Unit>(links.other).armor;
+}
+
+// The system's own component, read through a reference that names its entity
+system Own(mut Links links, mut Told told, World world)
+{
+    told.own[0] = world.Get<Links>(links.self).count;
+    links.count += 7;
+    told.own[1] = world.Get<Links>(links.self).count;
+}
+
+// Which entity is read changes between
+system Moved(Links links, mut Told told, World world)
+{
+    mut var at = links.next;
+    told.moved[0] = world.Get<Links>(at).rows + world.Get<Unit>(world.Get<Links>(at).me).armor;
+    at = world.Get<Links>(at).next;
+    told.moved[1] = world.Get<Links>(at).rows + world.Get<Unit>(world.Get<Links>(at).me).armor;
+}
+
+// A test and what it guards: one look for the two, on either side of `||`, in `?:`, and in what an `if` holds
+system Tested(Links links, mut Told told, World world)
+{
+    told.tested[0] = world.Has<Unit>(links.other) && world.Get<Unit>(links.other).armor > 1 ? 1 : 0;
+    told.tested[1] = !world.Has<Unit>(links.none) || world.Get<Unit>(links.none).armor > 1 ? 1 : 0;
+    if (world.Has<Unit>(links.me)) told.tested[2] = world.Get<Unit>(links.me).armor + world.Get<Unit>(links.me).worth % 10;
+}
+
+// ...and what comes after a guard
+system Guarded(Links links, mut Told told, World world)
+{
+    told.guarded[0] += 1;
+    if (!world.Has<Unit>(links.other)) return;
+    told.guarded[1] = world.Get<Unit>(links.other).armor;
+    told.guarded[2] = world.Get<Unit>(links.other).armor * 2;
+}
+
+system Listed(Links links, mut Told told, World world)
+{
+    told.listed[0] = 0;
+    List<Entity<Unit>> all = [links.me, links.none, links.other];
+    foreach (var each in all)
+    {
+        if (!world.Has<Unit>(each)) continue;
+        told.listed[0] += world.Get<Unit>(each).armor;
+        told.listed[1] = world.Get<Unit>(each).armor;
+    }
+}
+
+// A loop comes round: what its end changes, its start reads again
+system Looped(Links links, mut Told told, mut World world)
+{
+    told.looped[0] = world.Get<Unit>(links.other).hits;
+    told.looped[1] = 0;
+    for (int i = 0; i < 3; i++)
+    {
+        told.looped[1] = told.looped[1] * 100 + world.Get<Unit>(links.other).hits % 100;
+        world.Edit<Unit>(links.same, unit) { unit.hits++; }
+    }
+}
+
+// Changed on one way through an `if`: read again after it, and not on the way that leaves
+system Sides(Links links, mut Told told, mut World world)
+{
+    told.sides[0] = world.Get<Unit>(links.other).hits;
+    if (links.rows == 0) world.Edit<Unit>(links.same, unit) { unit.hits += 50; }
+    told.sides[1] = world.Get<Unit>(links.other).hits;
+    if (links.rows == 9)
+    {
+        world.Edit<Unit>(links.same, unit) { unit.hits = 0; }
+        return;
+    }
+    told.sides[2] = world.Get<Unit>(links.other).hits;
+}
+
+// As the tick started is another read than now, and stays what it is whatever changes
+system Before(Links links, mut Told told, mut World world)
+{
+    told.before[0] = world.GetPrevious<Unit>(links.other).hits;
+    told.before[1] = world.Get<Unit>(links.other).hits;
+    world.Edit<Unit>(links.same, unit) { unit.hits += 3; }
+    told.before[2] = world.GetPrevious<Unit>(links.other).hits;
+    told.before[3] = world.Get<Unit>(links.other).hits;
+}
+
+// What a function is given of an entity it's called for is that look too, and so is one that only reads through its World
+system Called(Links links, mut Told told, World world)
+{
+    told.called[0] = (Strength(2) at links.other) + world.Get<Unit>(links.other).armor;
+    told.called[1] = Both(world, links.other);
+    told.called[2] = Both(world, links.other) * 2;
+}
+
+// A function that changes the World between, in one expression with the reads and on its own
+system Acted(Links links, mut Told told, mut World world)
+{
+    told.acted[0] = world.Get<Unit>(links.other).hp;
+    told.acted[1] = Hit(world, links.same, 1) + world.Get<Unit>(links.other).hp;
+    told.acted[2] = world.Get<Unit>(links.other).hp;
+}
+
+// What may not have run is no value for what comes after
+system Unsure(Links links, mut Told told, World world)
+{
+    if (links.rows == 1 && world.Get<Unit>(links.none).hp > 0) told.unsure[0] = 1;
+    told.unsure[1] = world.Get<Unit>(links.other).armor > 5 || world.Get<Unit>(links.me).armor > 0 ? 1 : 0;
+    told.unsure[2] = world.Get<Unit>(links.me).armor;
+}
+
+// One statement with no braces of its own, and a switch's section
+system Picked(Links links, mut Told told, World world)
+{
+    if (links.rows == 0) told.picked[0] = world.Get<Unit>(links.other).armor * 10 + world.Get<Unit>(links.other).worth % 10;
+    switch (links.rows)
+    {
+        case 0:
+            told.picked[1] = world.Get<Unit>(links.me).armor;
+            told.picked[2] = world.Get<Unit>(links.me).armor + 1;
+            break;
+        default:
+            break;
+    }
+}
+
+// Inside what's changed: one look for the block, and the entity it changes under another name is read as it is by then
+system Inside(Links links, mut Told told, mut World world)
+{
+    world.Edit<Unit>(links.other, unit)
+    {
+        unit.hits = world.Get<Links>(links.next).rows + world.Get<Links>(links.next).rows * 2 + 40;
+        unit.hits += world.Get<Unit>(links.same).hits;
+    }
+    told.inside[0] = world.Get<Unit>(links.other).hits;
+}
+
+// Two changes of one entity in two lines: found once. Not where the reference moves on between
+system Lines(mut Links links, mut Told told, mut World world)
+{
+    world.Edit<Unit>(links.other, unit) { unit.hits = 1; }
+    world.Edit<Unit>(links.other, unit) { unit.hits = unit.hits * 10 + 2; }
+    told.lines[0] = world.Get<Unit>(links.other).hits;
+    links.same = links.me;
+    world.Edit<Unit>(links.same, unit) { unit.hits = 7; }
+    links.same = links.other;
+    world.Edit<Unit>(links.same, unit) { unit.hits += 1; }
+    told.lines[1] = world.Get<Unit>(links.me).hits;
+    told.lines[2] = world.Get<Unit>(links.other).hits;
+}
+
+// Changed on a way that leaves a switch or a loop by `break`: read again after it
+system Left(Links links, mut Told told, mut World world)
+{
+    int was = world.Get<Unit>(links.other).hits;
+    switch (links.rows)
+    {
+        case 0:
+            if (was > 0)
+            {
+                world.Edit<Unit>(links.same, unit) { unit.hits += 100; }
+                break;
+            }
+            told.left[2] = 5;
+            break;
+        default:
+            break;
+    }
+    told.left[0] = world.Get<Unit>(links.other).hits - was;
+    for (int i = 0; i < 3; i++)
+    {
+        if (i == 1)
+        {
+            world.Edit<Unit>(links.same, unit) { unit.hits += 100; }
+            break;
+        }
+        told.left[2] += 1;
+    }
+    told.left[1] = world.Get<Unit>(links.other).hits - was;
+}
+
+// A place in the world, as two matrices' worth of parents: worked out once, and again once something moved. And two
+// rotations' product
+system Placed(Links links, mut Told told, mut World world)
+{
+    told.placed[0] = world.LocalToWorld(links.other).c3.x;
+    told.placed[1] = world.LocalToWorld(links.other).c3.y;
+    world.Edit<Transform>(links.same, transform) { transform.localPosition.x += 10; }
+    told.placed[2] = world.LocalToWorld(links.other).c3.x;
+    told.placed[3] = Math.Mul(world.Get<Transform>(links.other).localRotation, world.Get<Transform>(links.me).localRotation).value.w * 3;
+    told.placed[3] += (world.Get<Transform>(links.other).localRotation * world.Get<Transform>(links.me).localRotation).value.w;
+    told.placed[3] += Math.Mul(world.Get<Transform>(links.other).localRotation, world.Get<Transform>(links.me).localRotation).value.w;
+}

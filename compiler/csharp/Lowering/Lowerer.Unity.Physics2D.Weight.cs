@@ -120,10 +120,6 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        // The Weight an assignment through a reference changes, which its Edit is of (Identity.References, WriteOf)
-        Held Weight2DTarget(ExpressionSyntax left) =>
-            code != null && WeighedHeld2D(left, code) is Held held && !held.Previous ? WeightHeld2D(held) : null;
-
         // ---- Lowering ----
 
         // The Weight a Rigidbody2D's mass and inertia are kept in: the own body's, handed to the method, or another's
@@ -145,11 +141,7 @@ namespace PurrNet.Cheetah.CSharp
                         : $"Change `{LastName(m)}` of another entity's PurrRigidbody2D in its own statement: `{m} = ...;`. Put the value in a local first.");
                     return null;
                 }
-                int names = editNames;
-                string text = ReferenceComponent(held, m);
-                if (edit == null && names == editNames)
-                    text = Hoisted(text, receiver, (LastName(body.Variable == null ? body.Entity : NamedBy(receiver)) ?? "other") + "Weight");
-                return text;
+                return ReferenceComponent(held, m);
             }
             // Any other: what Rigidbody2DOn says of it
             Rigidbody2DOn(receiver, m, changes);

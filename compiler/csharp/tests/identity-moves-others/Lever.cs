@@ -45,15 +45,17 @@ public class Lever : SimulatedIdentity
                 continue;
             if (ticks == 2)
             {
-                was = held.constraints; // expect: PCS0902
+                was = held.constraints;
                 held.constraints = RigidbodyConstraints.FreezePosition;
                 held.constraints |= RigidbodyConstraints.FreezeRotationX;
             }
             else
             {
-                now = held.constraints; // expect: PCS0902
+                now = held.constraints;
                 held.constraints &= ~RigidbodyConstraints.FreezePosition;
                 held.freezeRotation = true;
+                // (set from themselves, inside a call: the turns', which are more than the one axis')
+                held.constraints = (RigidbodyConstraints)Mathf.Max((int)held.constraints, (int)RigidbodyConstraints.FreezeRotationX);
             }
         }
     }

@@ -36,7 +36,7 @@
       "requires": ["Box2D.Body", "Box2D.Weight"],
       "methods": [{ "purr": "Heavy2D_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 30 }, { "purr": "Heavy2D_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 36 }],
       "commands": [] },
-    { "name": "Weigher2D", "class": "Weigher2D", "file": "Weigher2D.cs", "line": 8, "transform": false,
+    { "name": "Weigher2D", "class": "Weigher2D", "file": "Weigher2D.cs", "line": 10, "transform": false,
       "fields": [
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "otherMass", "key": "otherMass", "kind": "state", "serialized": true, "shape": 1 },
@@ -45,7 +45,7 @@
         { "name": "setInertia", "key": "setInertia", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Weigher2D_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 14 }, { "purr": "Weigher2D_Later", "method": "Later", "kind": "simulate", "line": 31 }],
+      "methods": [{ "purr": "Weigher2D_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 16 }, { "purr": "Weigher2D_Later", "method": "Later", "kind": "simulate", "line": 33 }, { "purr": "Weigher2D_Lighten", "method": "Lighten", "kind": "simulate", "line": 43 }],
       "commands": [] }
   ],
   "shapes": [

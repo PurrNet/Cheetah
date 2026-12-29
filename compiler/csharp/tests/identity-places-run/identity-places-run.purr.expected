@@ -33,6 +33,8 @@ event(EarlySpawned) Game_Setup(with Main)
     Spawn(Turner { target = turned });
     Spawn(Leaf { above = under, top = anchor }, Transform);
     Spawn(Leaver, Under { anchor = anchor }, Transform { localPosition = float3(0, 0, 2) });
+    var paired = Spawn(Paired, Transform { localScale = float3(1, 1, 1) });
+    Spawn(Pairer { one = paired, other = paired });
 }
 
 component Leaf
@@ -137,6 +139,48 @@ system Orbiter_Orbit(mut Transform transform, mut Orbiter orbiter, World world)
     transform.localRotation = UnityTurned(world.ParentToWorld(this), transform.localRotation, turn);
 }
 
+component Paired { }
+
+component Pairer
+{
+    Entity<Paired> one;
+    Entity<Paired> other;
+    bool done;
+    float3 left;
+    float3 size;
+}
+
+[Tick]
+system Pairer_Pair(mut Pairer pairer, mut World world)
+{
+    if (pairer.done || !world.Has<Paired>(pairer.one) || !world.Has<Paired>(pairer.other)) return;
+    pairer.done = true;
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localPosition = float3(1, 2, 3);
+    }
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localPosition = world.Get<Transform>(pairer.other).localPosition * 2.0;
+    }
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localScale = float3(4, 1, 1);
+    }
+    world.Edit<Transform>(pairer.one, oneTransform)
+    {
+        oneTransform.localScale = Math.Max(world.Get<Transform>(pairer.other).localScale, float3(2, 2, 2));
+    }
+}
+
+[Tick]
+system Pairer_Look(mut Pairer pairer, World world)
+{
+    if (!world.Has<Paired>(pairer.one)) return;
+    pairer.left = world.Get<Transform>(pairer.one).localPosition;
+    pairer.size = world.Get<Transform>(pairer.one).localScale;
+}
+
 component Placer { }
 
 [Tick]
@@ -165,19 +209,16 @@ component Probe
 system Probe_Look(Transform transform, mut Probe probe, World world)
 {
     probe.place = transform.position;
-    var ownParents = world.ParentToWorld(this);
-    var ownRotation = Math.Mul(UnityRotationOf(ownParents), transform.localRotation);
-    probe.facing = ownRotation;
-    probe.forward = Math.Forward(ownRotation);
-    probe.right = Math.Right(ownRotation);
-    probe.up = Math.Up(ownRotation);
-    probe.scale = UnityLossyScale(ownParents, transform.localRotation, transform.localScale);
-    var ownMatrix = Math.Mul(ownParents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale));
-    probe.point = Math.Transform(ownMatrix, float3(0, 0, 1));
-    probe.back = Math.Transform(Math.Inverse(ownMatrix), probe.point);
-    probe.direction = Math.Rotate(ownRotation, float3(0, 0, 1));
-    probe.vector = Math.Rotate(ownMatrix, float3(0, 0, 1));
-    probe.matrix = ownMatrix;
+    probe.facing = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation);
+    probe.forward = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    probe.right = Math.Right(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    probe.up = Math.Up(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    probe.scale = UnityLossyScale(world.ParentToWorld(this), transform.localRotation, transform.localScale);
+    probe.point = Math.Transform(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), float3(0, 0, 1));
+    probe.back = Math.Transform(Math.Inverse(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale))), probe.point);
+    probe.direction = Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(0, 0, 1));
+    probe.vector = Math.Rotate(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), float3(0, 0, 1));
+    probe.matrix = Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale));
 }
 
 component Spinner
@@ -242,6 +283,9 @@ system Turner_Turn(mut Turner turner, mut World world)
     world.Edit<Transform>(turner.target, targetTransform)
     {
         targetTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(turner.target))), quaternion.identity);
+    }
+    world.Edit<Transform>(turner.target, targetTransform)
+    {
         targetTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(turner.target)), targetTransform.localRotation), float3(0, 0, 1));
     }
 }
@@ -277,19 +321,15 @@ component Watcher
 [Tick]
 system Watcher_Watch(mut Watcher watcher, World world)
 {
-    var targetMatrix = world.LocalToWorld(watcher.target);
-    watcher.place = targetMatrix.c3.xyz;
-    var targetParents = world.ParentToWorld(watcher.target);
-    var targetTransform = world.Get<Transform>(watcher.target);
-    var targetRotation = Math.Mul(UnityRotationOf(targetParents), targetTransform.localRotation);
-    watcher.facing = targetRotation;
-    watcher.forward = Math.Forward(targetRotation);
-    watcher.right = Math.Right(targetRotation);
-    watcher.scale = UnityLossyScale(targetParents, targetTransform.localRotation, targetTransform.localScale);
-    watcher.point = Math.Transform(targetMatrix, float3(0, 0, 1));
-    watcher.back = Math.Transform(Math.Inverse(targetMatrix), watcher.point);
-    watcher.direction = Math.Rotate(targetRotation, float3(0, 0, 1));
-    watcher.matrix = targetMatrix;
+    watcher.place = world.LocalToWorld(watcher.target).c3.xyz;
+    watcher.facing = Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation);
+    watcher.forward = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation));
+    watcher.right = Math.Right(Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation));
+    watcher.scale = UnityLossyScale(world.ParentToWorld(watcher.target), world.Get<Transform>(watcher.target).localRotation, world.Get<Transform>(watcher.target).localScale);
+    watcher.point = Math.Transform(world.LocalToWorld(watcher.target), float3(0, 0, 1));
+    watcher.back = Math.Transform(Math.Inverse(world.LocalToWorld(watcher.target)), watcher.point);
+    watcher.direction = Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(watcher.target)), world.Get<Transform>(watcher.target).localRotation), float3(0, 0, 1));
+    watcher.matrix = world.LocalToWorld(watcher.target);
 }
 
 const float Game_Quarter = 1.5707964;

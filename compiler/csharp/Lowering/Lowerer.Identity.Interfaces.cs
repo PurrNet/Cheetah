@@ -243,8 +243,6 @@ namespace PurrNet.Cheetah.CSharp
                 return code == null || ReceiverOf(call) == null || SelfEntity(ReceiverOf(call), code)
                     ? OwnInterface(call, (INamedTypeSymbol)method.TypeArguments[0], method.Name)
                     : OtherComponent(call, method, Api.GetComponent, ReceiverOf(call), method.TypeArguments[0]);
-            if (code != null && model.GetSymbolInfo(e).Symbol is ILocalSymbol local && code.Given.TryGetValue(local, out var given) && !testedKept.ContainsKey(local))
-                return EntityText(given);
             return Plain(e);
         }
 
@@ -358,10 +356,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string said = toInterface ? entity : "Entity<" + ComponentName(tested) + ">(" + entity + ")";
                 kept = NameKept(at, e, named, said, toInterface ? "Entity" : null);
-                if (kept == null)
-                    borrows[named] = said;
-                else
-                    entity = kept.Value.Name;
+                entity = kept.Value.Name;
             }
             // A class that implements the interface: whether there is one
             if (!fromInterface && from.AllInterfaces.Any(i => Same(i.OriginalDefinition, tested.OriginalDefinition)))

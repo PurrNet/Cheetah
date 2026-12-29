@@ -30,8 +30,8 @@ namespace PurrNet.Cheetah.CSharp
 
         // A constructor that sets fields from what it is handed, and nothing else, is the value written with those
         // fields: `public Wave(int count, float delay) { this.count = count; this.delay = delay; }` makes
-        // `Wave { count = count, delay = delay }`. The fields it leaves take their defaults, as in C# since its
-        // field initializers. Anything more (a statement of another kind, a field read back, a clock, a roll) has
+        // `Wave { count = count, delay = delay }`, with what the fields it leaves start with (`Starting`, below).
+        // Anything more (a statement of another kind, a field read back, a clock, a roll) has
         // no meaning in a value made in one expression, and says what to write.
         MadeBy MakerOf(IMethodSymbol constructor)
         {
@@ -63,8 +63,6 @@ namespace PurrNet.Cheetah.CSharp
                 return $"calls another constructor (`{Short(syntax.Initializer)}`)";
             if (constructor.Parameters.FirstOrDefault(p => p.RefKind != RefKind.None || p.IsParams) is IParameterSymbol odd)
                 return $"takes `{odd.Name}` as `{(odd.IsParams ? "params" : odd.RefKind == RefKind.Out ? "out" : "ref")}`";
-            if (constructor.Parameters.FirstOrDefault(p => IsIdentity(p.Type)) is IParameterSymbol reference)
-                return $"takes the reference `{reference.Name}`";
             var lines = new List<ExpressionSyntax>();
             if (syntax.ExpressionBody != null)
                 lines.Add(syntax.ExpressionBody.Expression);
@@ -121,8 +119,12 @@ namespace PurrNet.Cheetah.CSharp
                     case InvocationExpressionSyntax call when m.GetSymbolInfo(call).Symbol is IMethodSymbol method:
                         if (method.ContainingType?.Name == "Random")
                             return $"uses a random value (`{Short(call)}`)";
-                        if (method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method) && HiddenParameters(Known(method.OriginalDefinition)).Count > 0)
-                            return $"calls `{method.Name}`, which needs the match time or an entity";
+                        // (one that only reads what it is handed is given what it reads it from, as the constructor is)
+                        if (method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method) && MoreThanReads(method) is string more)
+                        {
+                            Reach(method); // (simulated code all the same: nothing else is said of it)
+                            return $"calls `{method.Name}`, which {more}";
+                        }
                         break;
                     case MemberAccessExpressionSyntax member when m.GetSymbolInfo(member).Symbol is ISymbol reached && reached.IsStatic
                         && (IsMatchClock(reached) || (reached.ContainingType?.Name == "Time" || reached.ContainingType?.Name == "Random") && (IsUnity(reached.ContainingType) || IsPurrApi(reached))):
@@ -130,6 +132,41 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             return null;
+        }
+
+        // What a method a constructor calls does more than read what it is handed: null where it only does that
+        string MoreThanReads(IMethodSymbol method)
+        {
+            var needs = HiddenParameters(Known(method.OriginalDefinition));
+            return needs.Any(p => p.StartsWith("mut ", StringComparison.Ordinal)) ? "changes the match"
+                : needs.Any(p => new[] { "Time ", "ViewTime ", "Devices ", "Screen " }.Any(of => p.StartsWith(of, StringComparison.Ordinal))) ? "needs the match time, input or the screen" : null;
+        }
+
+        // The code of a constructor that makes a value of the game's, which is learned as a method's is: what it asks of an
+        // entity it is handed (`position = body.position;`) it asks the World. Null for any other method.
+        SyntaxNode MakerDeclaration(IMethodSymbol method) =>
+            method.MethodKind == MethodKind.Constructor && !IsIdentity(method.ContainingType) && (method.ContainingType.TypeKind == TypeKind.Struct || IsDataClass(method.ContainingType))
+                ? method.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ConstructorDeclarationSyntax>().FirstOrDefault() : null;
+
+        // `new Wave(3, 0.5f)`, and a constructor's `: base(...)`: a call of the function the constructor is
+        void MakerSite(Facts f, SyntaxNode made)
+        {
+            if (f.Model.GetSymbolInfo(made).Symbol is IMethodSymbol constructor && MakerDeclaration(constructor.OriginalDefinition) != null)
+                f.Calls.Add(new CallSite { Callee = constructor.OriginalDefinition });
+        }
+
+        // The call of that function
+        string MakerCall(string name, IMethodSymbol constructor, SeparatedSyntaxList<ArgumentSyntax> args, SyntaxNode at) =>
+            Called(name, Known(constructor), HandedArguments(args, constructor), at);
+
+        // The first field a constructor of no parameters sets, as its declaration would say it: `public int bar = 1;`
+        string StartingValue(ConstructorDeclarationSyntax syntax)
+        {
+            var m = ModelOf(syntax);
+            foreach (var set in syntax.DescendantNodes().OfType<AssignmentExpressionSyntax>().Where(s => s.IsKind(SyntaxKind.SimpleAssignmentExpression)))
+                if (m.GetSymbolInfo(set.Left).Symbol is IFieldSymbol field && field.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<VariableDeclaratorSyntax>().FirstOrDefault()?.Parent is VariableDeclarationSyntax { Parent: FieldDeclarationSyntax declared } of)
+                    return $"{declared.Modifiers} {of.Type} {field.Name} = {Short(set.Right)};".TrimStart();
+            return "public int count = 1;";
         }
 
         const string MakerAdvice = "In simulated code, a constructor can only set fields from its parameters.";
@@ -153,9 +190,10 @@ namespace PurrNet.Cheetah.CSharp
             if (output.Length > 0)
                 output.Append('\n');
             string name = TypeName(type, syntax);
-            Line(0, name + " " + made.Name + "(" + Parameters(constructor.Parameters, syntax) + ")");
+            Line(0, name + " " + made.Name + "(" + Parameters(constructor.Parameters, syntax) + ")" + Given(HiddenParameters(code)));
             Line(0, "{");
-            Line(1, "return " + name + " { " + string.Join(", ", made.Sets.Select(s => s.Key + " = " + Expression(s.Value))) + (made.Sets.Count > 0 ? " " : "") + "};");
+            var sets = Starting(type, constructor, set => made.Sets.Any(s => s.Key == set)).Concat(made.Sets.Select(s => Word(s.Key) + " = " + Expression(s.Value))).ToList();
+            Line(1, "return " + name + " { " + string.Join(", ", sets) + (sets.Count > 0 ? " " : "") + "};");
             Line(0, "}");
         }
 
@@ -182,10 +220,96 @@ namespace PurrNet.Cheetah.CSharp
             // (the struct and the function are written where the game's other declarations are)
             string name = TypeName(type, creation);
             if (inDefault)
+            {
+                if (HiddenParameters(Known(constructor)).Count > 0)
+                    return RefuseAt(creation, "PCS0109", $"The constructor of `{type.Name}` reads another object, which a field's starting value can't do. Set the field in `[On<Events.Spawned>] void OnSpawned()`.");
                 return MadeInPlace(name, constructor, made, args);
+            }
             Reach(constructor);
             var of = SpaceOf(type);
-            return (of.Length == 0 || of == space ? "" : of + ".") + made.Name + "(" + string.Join(", ", args.Select(Argument)) + ")";
+            return MakerCall((of.Length == 0 || of == space ? "" : of + ".") + made.Name, constructor, args, creation);
+        }
+
+        // ---- What a struct's fields start with ----
+
+        // `public int bar = 1;` in a struct is a line of its constructors, in C#: `new Foo()` runs it, and a Foo nobody made
+        // (`default`, a field with no value, an array's element, a dictionary's answer for a key it hasn't) is all zeros. So
+        // the struct is written without it, and each `new` with it. A class of the game's data is null until it is made, and
+        // the match's own structs (a component, an event, an input) have starting values an editor shows and a scene leaves
+        // out: those are declared, and their `default` says its zeros (`ZeroOf`).
+        static bool StartsInConstructor(INamedTypeSymbol type) =>
+            type != null && type.TypeKind == TypeKind.Struct && !IsGenerated(type) && Kind(type) == "struct";
+
+        static ExpressionSyntax InitializerOf(ISymbol member)
+        {
+            var syntax = member.DeclaringSyntaxReferences.Length == 0 ? null : member.DeclaringSyntaxReferences[0].GetSyntax();
+            return (syntax as VariableDeclaratorSyntax)?.Initializer?.Value ?? (syntax as PropertyDeclarationSyntax)?.Initializer?.Value;
+        }
+
+        // The fields of a struct of the game's with an initializer, in the order they are written, and that initializer
+        static IEnumerable<KeyValuePair<ISymbol, ExpressionSyntax>> Initialized(INamedTypeSymbol type)
+        {
+            if (type.TypeKind != TypeKind.Struct || IsGenerated(type))
+                yield break;
+            foreach (var member in type.OriginalDefinition.GetMembers().Where(m => !m.IsStatic && (m is IFieldSymbol || m is IPropertySymbol)))
+            {
+                if (InitializerOf(member) is ExpressionSyntax value)
+                    yield return new KeyValuePair<ISymbol, ExpressionSyntax>(member, value);
+            }
+        }
+
+        // What `new` by `constructor` starts a struct's fields with that nothing else sets (`set`), each `field = value`. A
+        // struct whose constructors all take something has no `new Foo()` of its own: C#'s is all zeros, as `default` is.
+        List<string> Starting(INamedTypeSymbol type, IMethodSymbol constructor, Func<string, bool> set)
+        {
+            var starts = new List<string>();
+            bool runs = constructor != null && !constructor.IsImplicitlyDeclared, inConstructor = StartsInConstructor(type);
+            if (type.TypeKind != TypeKind.Struct || runs != inConstructor)
+                return starts;
+            var saved = model;
+            try
+            {
+                foreach (var field in Initialized(type).Where(f => !set(f.Key.Name)))
+                {
+                    model = ModelOf(field.Value.SyntaxTree);
+                    starts.Add(Word(field.Key.Name) + " = " + (runs ? TagFieldDefault(field.Key, field.Value) ?? DefaultExpression(field.Value) : "default"));
+                }
+            }
+            finally
+            {
+                model = saved;
+            }
+            return starts;
+        }
+
+        // `default` of one of the match's own structs that declares what its fields start with: its zeros. Null for any other.
+        string ZeroOf(ITypeSymbol type, SyntaxNode at)
+        {
+            if (!(type is INamedTypeSymbol named) || StartsInConstructor(named) || IsIdentity(named))
+                return null;
+            var fields = Initialized(named).Select(f => Word(f.Key.Name) + " = default").ToList();
+            return fields.Count == 0 ? null : TypeName(named, at) + " { " + string.Join(", ", fields) + " }";
+        }
+
+        // What `public Stats stats = new Stats();` starts with, for the bake (`<assembly>.identities.json`): a scene saved
+        // before Stats had one of its fields has none of it, and Unity's object keeps what the constructor set. Named from
+        // outside every namespace. Nothing for a struct that starts as zeros, which is what one a scene leaves out is.
+        string StartsFact(ISymbol field, ITypeSymbol type)
+        {
+            if (!StartsInConstructor(type as INamedTypeSymbol) || Attribute(field, "Default") != null || !(InitializerOf(field) is ExpressionSyntax value))
+                return "";
+            string text = "";
+            var saved = model;
+            HeldBack(() => // (what is wrong with it is said where the field is written)
+            {
+                model = ModelOf(value.SyntaxTree);
+                // `= Presets.Heavy`: a `static readonly` one's own
+                for (int i = 0; i < 8 && model.GetSymbolInfo(Strip(value)).Symbol is IFieldSymbol { IsStatic: true, IsReadOnly: true } preset && InitializerOf(preset) is ExpressionSyntax its; i++)
+                    model = ModelOf((value = its).SyntaxTree);
+                text = Outside(() => DefaultExpression(value));
+            });
+            model = saved;
+            return text.Contains(" = ") ? ", \"starts\": " + Json(text) : "";
         }
 
         // ---- A constructor in a field's default ----
@@ -234,11 +358,11 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 foreach (var pair in given)
                     handed[pair.Key] = pair.Value;
-                var sets = new List<string>();
+                var sets = Starting(constructor.ContainingType, constructor, set => made.Sets.Any(s => s.Key == set));
                 foreach (var set in made.Sets)
                 {
                     model = ModelOf(set.Value.SyntaxTree);
-                    sets.Add(set.Key + " = " + Expression(set.Value));
+                    sets.Add(Word(set.Key) + " = " + Expression(set.Value));
                 }
                 return name + " { " + string.Join(", ", sets) + (sets.Count > 0 ? " " : "") + "}";
             }
@@ -354,8 +478,8 @@ namespace PurrNet.Cheetah.CSharp
                 string text = Expression(logged);
                 bool isText = model.GetTypeInfo(logged).Type?.SpecialType == SpecialType.System_String;
                 if (kind.Length == 0)
-                    return "Debug.Log(" + (isText ? text : "$\"{" + text + "}\"") + ")";
-                return "Debug.Log(\"" + kind + "\" + " + (!isText ? "$\"{" + text + "}\"" : logged is InterpolatedStringExpressionSyntax ? text : Operand(logged, text)) + ")";
+                    return "Debug.Log(" + (isText ? text : Logged(logged, text)) + ")";
+                return "Debug.Log(\"" + kind + "\" + " + (!isText ? Logged(logged, text) : logged is InterpolatedStringExpressionSyntax ? text : Operand(logged, text)) + ")";
             }
             if (name == "LogFormat" || name == "LogWarningFormat" || name == "LogErrorFormat")
             {

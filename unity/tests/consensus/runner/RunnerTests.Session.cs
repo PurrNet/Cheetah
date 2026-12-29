@@ -90,6 +90,23 @@ public partial class RunnerTests
     }
 
     [UnityTest]
+    public IEnumerator ARoomHasTheCodeItsGameGaveIt()
+    {
+        Begin(PurrHostingMode.ProjectDefault, Key, alone: true);
+        yield return Until(() => LobbyView.ticks >= 30, "alone");
+        LogAssert.ignoreFailingMessages = true; // The runner logs what is no code too
+        var wrong = Session.OpenAsync(code: "FRIDAY");
+        yield return Done(wrong, "no code");
+        Assert.IsFalse(wrong.Result.ok);
+        StringAssert.Contains("Session.Open: \"FRIDAY\" can't be a room's code. A code has 6 characters", wrong.Result.message);
+        LogAssert.ignoreFailingMessages = false;
+
+        Session.Open(code: "frxday");
+        yield return Until(() => InRoom(runner), "in the room");
+        Assert.AreEqual("FRXDAY", runner.room);
+    }
+
+    [UnityTest]
     public IEnumerator AnAwaitedJoinThatFailsSaysWhy()
     {
         using var lobby = new Lobbied();

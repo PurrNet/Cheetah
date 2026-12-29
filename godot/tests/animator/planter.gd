@@ -10,11 +10,7 @@ var planted := Vector3(-10.0, 0.3, 10.1)
 var felt := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _plant)
-	Simulated.on(tick, _feel).after(_plant)
-
-
+#@simulate
 func _plant(_delta: float) -> void:
 	walked += 1
 	velocity = Vector3(0.3, 0.0, 0.0) if walked <= 60 else Vector3.ZERO
@@ -26,6 +22,7 @@ func _plant(_delta: float) -> void:
 	anim.set_look_at_weight(1.0)
 
 
+#@simulate @after(_plant)
 func _feel(_delta: float) -> void:
 	if sole != null:
 		felt = sole.global_position

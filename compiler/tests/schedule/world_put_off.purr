@@ -43,8 +43,21 @@ void Hurt(mut Health health, int amount)
     health.hits++;
 }
 int Sight(Entity target, World world) { return world.Get<Health>(target).value; }
-Entity Nearest(Unit unit) { return unit.power > 2 ? unit.target : unit.other; }
-Armor Plate(Unit unit) { return Armor { value = unit.power }; }
+// Small functions that change nothing: what they give is a plain value of the row's
+Entity Either(Unit unit) { return unit.power > 2 ? unit.target : unit.other; }
+Armor Plated(Unit unit) { return Armor { value = unit.power }; }
+// ...and two with a loop in them, which could go on for long
+Entity Nearest(Unit unit)
+{
+    for (var i = 0; i < unit.power; i++) if (i > 2) return unit.other;
+    return unit.target;
+}
+Armor Plate(Unit unit)
+{
+    mut var value = 0;
+    for (var i = 0; i < unit.power; i++) value += i;
+    return Armor { value = value };
+}
 void Twice(Action content)
 {
     content();
@@ -158,7 +171,7 @@ system Stop(Unit unit, mut World world)
 {
     for (var i = 0; i < unit.power; i++)
     {
-        world.Edit<Health>(unit.target, health)
+        world.Edit<Health>(i % 2 == 0 ? unit.target : unit.other, health)
         {
             if (health.value < i) break;
             health.value -= i;
@@ -188,7 +201,7 @@ system Lean(Unit unit, mut World world)
 {
     world.Edit<Health>(unit.target, health) { health.value += world.Get<Armor>(unit.other).value; }
 }
-// The entity is a call of the game's
+// The entity is a call of the game's that loops
 system Seek(Unit unit, mut World world)
 {
     world.Edit<Health>(Nearest(unit), health) { health.value -= 1; }
@@ -197,6 +210,15 @@ system Seek(Unit unit, mut World world)
 system Forge(Unit unit, mut World world)
 {
     world.Set<Armor>(unit.target, Plate(unit));
+}
+// ...where a small one's is as if it was written there
+system Nudge(Unit unit, mut World world)
+{
+    world.Edit<Health>(Either(unit), health) { health.value -= 1; }
+}
+system Fit(Unit unit, mut World world)
+{
+    world.Set<Armor>(unit.target, Plated(unit));
 }
 // A component with text changes a heap
 system Name(Unit unit, mut World world)

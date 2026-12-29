@@ -2,6 +2,8 @@
 ## worker keep one as its values, a Dictionary by field, and a script reads and passes the object. What the classes are,
 ## and which variables hold one, is godot.json's `data` (PurrLowerData.shown). A type is as the build names it:
 ## `Backpack_Slot`, `Array[Backpack_Slot]`, `Dictionary[int, Backpack_Slot]`, or `Backpack_Slot?` where null is one.
+## A player whose variable has another number than 0 for nobody (`var seeker := -1`) is one too, `Player:-1`: the match
+## gives nobody as 0, and the script is given its own number.
 class_name PurrData
 extends RefCounted
 
@@ -15,6 +17,9 @@ var _scripts := {}   # a class's name in the match: {script, path, name}
 var _held := {}      # a script, or a class: the variables of its own that hold one, by name, and the type of each
 var _known := {}     # ...with those of the scripts it extends (held_by)
 var _returns := {}   # a worker that returns one: the type
+var _signals := {}   # a signal that hands one on, or a field's change (`Changed<Rules.seeker>`): {the value's place, as text: type}
+var _takes := {}     # a worker that is passed a player: {the parameter's place, as text: type}
+var _missing := {}   # a class the scripts have no more, which is said once
 
 
 ## Reads godot.json's `data`
@@ -22,7 +27,10 @@ func read(data: Dictionary) -> void:
 	_scripts.clear()
 	_held.clear()
 	_known.clear()
+	_missing.clear()
 	_returns = data.get("returns", {})
+	_signals = data.get("signals", {})
+	_takes = data.get("takes", {})
 	var classes: Dictionary = data.get("classes", {})
 	for type: String in classes:
 		var path: String = classes[type].path
@@ -31,6 +39,7 @@ func read(data: Dictionary) -> void:
 		if script is Script:
 			_scripts[type] = {"script": script, "path": path, "name": classes[type].name}
 		else:
+			_missing[type] = true
 			push_error("Purr: %s has no `class %s`, which the game was built with. Build the game again." % [path, classes[type].name])
 	var held: Dictionary = data.get("held", {})
 	for of: String in held:
@@ -58,6 +67,16 @@ func returned_by(worker: String) -> String:
 	return _returns.get(worker, "")
 
 
+## The types of a signal's values that hold one: {the value's place, as text: type}
+func signalled(sig: String) -> Dictionary:
+	return _signals.get(sig, {})
+
+
+## The signals, and the changes, that hand one on
+func signals() -> Array:
+	return _signals.keys()
+
+
 ## A value of `type`, as the match or a worker has it, for this machine's code: `kept`, the object, list or dictionary a
 ## script already holds, given the values, or a new one
 func made(type: String, v: Variant, kept: Variant = null) -> Variant:
@@ -66,9 +85,12 @@ func made(type: String, v: Variant, kept: Variant = null) -> Variant:
 		v = v.get("value") if v.get("ok", false) else null
 	if v == null:
 		return null
+	if type.begins_with("Player:"):
+		return type.trim_prefix("Player:").to_int() if v is int and v == 0 else v
 	if type.begins_with("Array["):
 		var one := type.trim_prefix("Array[").trim_suffix("]")
-		var list: Array = kept if kept is Array else Array([], TYPE_OBJECT, &"RefCounted", _scripts.get(one, {}).get("script"))
+		var of_one := _typed(one)
+		var list: Array = kept if kept is Array else Array([], of_one[0], of_one[1], of_one[2])
 		var had := list.size()
 		list.resize(v.size())
 		for i in v.size():
@@ -80,10 +102,12 @@ func made(type: String, v: Variant, kept: Variant = null) -> Variant:
 		var had := of.duplicate()
 		of.clear()   # in the match's order
 		for k in v:
-			var at = key.call(k) if key.is_valid() else k
+			var at = made(type.get_slice(",", 0).trim_prefix("Dictionary["), k)
 			of[at] = made(one, v[k], had.get(at))
 		return of
-	if not _scripts.has(type) or not v is Dictionary:
+	if not _scripts.has(type):   # a value of any other type, beside one in a dictionary
+		return null if _missing.has(type) else key.call(v) if key.is_valid() else v
+	if not v is Dictionary:
 		return null
 	var known: Dictionary = _scripts[type]
 	# A new one has its fields' first values, and its `_init` isn't run: what it would be handed isn't known
@@ -95,6 +119,29 @@ func made(type: String, v: Variant, kept: Variant = null) -> Variant:
 		else:
 			_put(out, f, v[f])
 	return out
+
+
+## What a worker is passed for `values`: objects as `values_of` has them, and nobody as the match has it, 0
+func given(worker: String, values: Array) -> Array:
+	var out := values.map(values_of)
+	for place: String in _takes.get(worker, {}):
+		var i := place.to_int()
+		if i < out.size():
+			out[i] = _with_nobody(_takes[worker][place], out[i])
+	return out
+
+
+func _with_nobody(type: String, v: Variant) -> Variant:
+	if type == "PlayerID":
+		return 0 if v is int and v < 0 else v
+	if type.begins_with("Array[") and v is Array:
+		return Array(v).map(func(one) -> Variant: return _with_nobody(type.trim_prefix("Array[").trim_suffix("]"), one))
+	if type.begins_with("Dictionary[") and v is Dictionary:
+		var out := {}
+		for k in v:
+			out[_with_nobody(type.get_slice(",", 0).trim_prefix("Dictionary["), k)] = _with_nobody(type.get_slice(",", 1).strip_edges().trim_suffix("]"), v[k])
+		return out
+	return v
 
 
 ## What a worker is passed for `v`: an object of a data class as its fields' values, in a list or a dictionary too
@@ -126,9 +173,19 @@ func _put(on: Object, field: String, v: Variant) -> void:
 		on.set(field, v)
 
 
-const _KEYS := {"int": TYPE_INT, "String": TYPE_STRING, "Vector2i": TYPE_VECTOR2I, "Vector3i": TYPE_VECTOR3I}
+const _VALUES := {"int": TYPE_INT, "PlayerID": TYPE_INT, "float": TYPE_FLOAT, "bool": TYPE_BOOL, "String": TYPE_STRING,
+	"Vector2": TYPE_VECTOR2, "Vector3": TYPE_VECTOR3, "Vector2i": TYPE_VECTOR2I, "Vector3i": TYPE_VECTOR3I}
 
 
-# A Dictionary of a data class by a key. A key that isn't one of a script's own values (a node, an enum) is left any
+# A Dictionary of a data class, or of players, by a key
 func _empty(of: String, one: String) -> Dictionary:
-	return Dictionary({}, _KEYS.get(of, TYPE_NIL), &"", null, TYPE_OBJECT, &"RefCounted", _scripts.get(one, {}).get("script"))
+	var by := _typed(of)
+	var to := _typed(one)
+	return Dictionary({}, by[0], by[1], by[2], to[0], to[1], to[2])
+
+
+# What a list or a dictionary of `type` is made with: [type, class, script]. One that isn't a script's own value (a node, an enum) is left any
+func _typed(type: String) -> Array:
+	if _scripts.has(type):
+		return [TYPE_OBJECT, &"RefCounted", _scripts[type].script]
+	return [TYPE_INT if type.begins_with("Player:") else _VALUES.get(type, TYPE_NIL), &"", null]

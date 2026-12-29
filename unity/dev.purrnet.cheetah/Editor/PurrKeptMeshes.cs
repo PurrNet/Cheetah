@@ -14,26 +14,29 @@ namespace PurrNet.Cheetah.Editor
     // The meshes of MeshColliders kept in a scene's or a prefab's own file, not a model's (ProBuilder's, or one a script
     // made and the scene saved), exported for the simulation as PurrMeshes exports a model's:
     // Library/Purr/meshes/<the file's guid>_<the mesh's fileID>.mesh, which the bake names as it does a model's mesh
-    // (physics_kept_in in compiler/cli/unity_physics.inc). What an export is of is the file and everything it depends on,
-    // as the asset database hashes them; one is exported again where that changed, where the file is newer than the
-    // export, or where the file is open with changes not saved, which purr builds from (PurrUnsaved). A prefab's mesh is
-    // one of its assets, found as a model's is; a scene's is found through its MeshColliders (by its fileID there: FileIdOf), the scene opened beside the
-    // others and closed after where it isn't loaded, and left for the next build at rest in Play.
+    // (physics_kept_in in compiler/cli/unity_physics.inc). What an export is of is the file, as the asset database hashes
+    // it: the mesh is in it, so nothing the file names (a script, a material, a prefab) changes it. One is exported again
+    // where the file changed, where it's newer than the export, or where it's open with changes not saved, which purr
+    // builds from (PurrUnsaved). A prefab's mesh is one of its assets, found as a model's is; a scene's is found through
+    // its MeshColliders (by its fileID there: FileIdOf), the scene opened beside the others and closed after where it
+    // isn't loaded, and left for the next build at rest in Play.
     static class PurrKeptMeshes
     {
-        // A pass's hashes of the files it met, each hashed once (Begin clears them)
-        static readonly Dictionary<string, string> hashes = new Dictionary<string, string>();
-
-        internal static void Begin() => hashes.Clear();
-
         internal static bool IsScene(string path) => path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase);
         internal static bool IsPrefab(string path) => path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase);
 
-        // What an export of a mesh kept in `path` is of: the file and everything it depends on (PurrMeshes.FileHash)
-        internal static string From(string path)
+        // What an export of a mesh kept in `path` is of: the file alone
+        internal static string From(string path) => $"PURRMESH {PurrMeshes.Version} kept {AssetDatabase.GetAssetDependencyHash(path)}";
+
+        static string NameOf(string guid, long id) => $"{guid}_{id.ToString(CultureInfo.InvariantCulture)}";
+
+        // Whether the export of a scene's mesh is there and of what the scene's file is
+        internal static bool Current(string folder, string guid, long id, string path)
         {
-            if (!hashes.TryGetValue(path, out var hash)) hashes[path] = hash = PurrMeshes.FileHash(path);
-            return $"PURRMESH {PurrMeshes.Version} kept {hash}";
+            var name = Path.Combine(folder, NameOf(guid, id));
+            var file = Path.Combine(PurrSettings.ProjectFolder, path);
+            return PurrMeshes.Current(name + ".mesh", name + ".txt", From(path), file)
+                || (PurrMeshes.OpenUnsaved(path) && PurrMeshes.Current(name + ".mesh", name + ".txt", From(path) + PurrMeshes.Unsaved, file));
         }
 
         // Whether the prefab is open in Prefab Mode with changes not saved
@@ -57,16 +60,14 @@ namespace PurrNet.Cheetah.Editor
                 if (string.IsNullOrEmpty(path) || !IsScene(path)) continue;
                 var scene = SceneManager.GetSceneByPath(path);
                 var loaded = scene.IsValid() && scene.isLoaded;
-                var from = From(path);
-                var file = Path.Combine(PurrSettings.ProjectFolder, path);
+                var from = From(path) + (loaded && scene.isDirty ? PurrMeshes.Unsaved : "");
                 var stale = new List<long>();
                 foreach (var id in pair.Value)
                 {
-                    var name = Path.Combine(folder, $"{pair.Key}_{id.ToString(CultureInfo.InvariantCulture)}");
-                    if ((loaded && scene.isDirty) || !PurrMeshes.Current(name + ".mesh", name + ".txt", from, file)) stale.Add(id);
+                    if ((loaded && scene.isDirty) || !Current(folder, pair.Key, id, path)) stale.Add(id);
                 }
                 if (stale.Count == 0) continue;
-                if (EditorApplication.isPlayingOrWillChangePlaymode) continue; // Play's objects aren't the file's: the next build at rest
+                if (EditorApplication.isPlaying) continue; // Play's objects aren't the file's: the next build at rest (as Play is pressed, they still are)
                 var opened = false;
                 if (!loaded)
                 {
@@ -83,11 +84,11 @@ namespace PurrNet.Cheetah.Editor
                 }
                 try
                 {
-                    var found = MeshesOf(scene, file);
+                    var found = MeshesOf(scene, Path.Combine(PurrSettings.ProjectFolder, path));
                     foreach (var id in stale)
                     {
                         if (!found.TryGetValue(id, out var mesh)) continue; // Gone since the build: the next one names it no more
-                        if (PurrMeshes.TryWrite(mesh, path, Path.Combine(folder, $"{pair.Key}_{id.ToString(CultureInfo.InvariantCulture)}.mesh"), from)) exported++;
+                        if (PurrMeshes.TryWrite(mesh, path, Path.Combine(folder, NameOf(pair.Key, id) + ".mesh"), from)) exported++;
                     }
                 }
                 finally
@@ -98,8 +99,10 @@ namespace PurrNet.Cheetah.Editor
             return exported;
         }
 
-        // A MeshCollider of the file's own and the mesh of the file's its m_Mesh names: `{fileID: N}`, no guid
-        static readonly Regex kept = new Regex(@"--- !u!64 &(-?\d+)\r?\nMeshCollider:(?:\r?\n  .*)*?\r?\n  m_Mesh: \{fileID: (-?\d+)\}", RegexOptions.CultureInvariant);
+        // A MeshCollider of the file's own and the mesh of the file's its m_Mesh names: `{fileID: N}`, no guid. A line's
+        // text takes no '\r' (`.` would): with Windows line endings each line would match two ways, and a collider of an
+        // asset's mesh, which matches none, would be tried in all their combinations, seconds for each
+        static readonly Regex kept = new Regex(@"--- !u!64 &(-?\d+)\r?\nMeshCollider:(?:\r?\n  [^\r\n]*)*?\r?\n  m_Mesh: \{fileID: (-?\d+)\}", RegexOptions.CultureInvariant);
 
         // The meshes of the scene's MeshColliders that are kept in the scene's file, by their fileIDs there: each
         // collider of the scene's own found by its fileID (its GlobalObjectId) and the mesh its document names, as the

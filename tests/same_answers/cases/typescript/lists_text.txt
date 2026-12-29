@@ -1,0 +1,79 @@
+Lists and text.
+
+### PastTheEnd
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [4, 5]; n: i32 = 0;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.l[this.l.length] = this.next();
+        this.l[(this.l.length)] = 8;
+        this.out.push(`${this.l.length} ${this.l[2]} ${this.l[3]} ${this.n}`);
+        const names: string[] = [];
+        names[names.length] = "a";
+        this.out.push(`${names.length} ${names[0]}`);
+    }
+}
+
+### FarPastTheEnd: differs, collections.md
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [4, 5];
+    @on(Events.Spawned) run() { this.l[5] = 1; this.out.push(`${this.l.length}`); }
+}
+
+### LeftUnused: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [4, 5];
+    @on(Events.Spawned) run() { let sum = 0; this.l.some(x => { sum += x; return false; }); this.out.push(`${sum}`); }
+}
+
+### ReplaceDollar
+export class It extends Simulated {
+    out: string[] = []; s = "a-b-c";
+    @on(Events.Spawned) run() { this.out.push(`${this.s.replaceAll("-", "$$")} ${this.s.replaceAll("-", "$")} ${this.s.replaceAll("-", "$1")} ${this.s.replaceAll("-", "$$$$")}`); }
+}
+
+### ReplaceWithFound: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; s = "a-b-c";
+    @on(Events.Spawned) run() { this.out.push(this.s.replaceAll("-", "[$&]")); }
+}
+
+### SmallExponent: differs, text.md
+export class It extends Simulated {
+    out: string[] = []; x: f32 = 0.00000005;
+    @on(Events.Spawned) run() { this.out.push(`${this.x}`); }
+}
+
+### FixedHalf: differs, text.md
+export class It extends Simulated {
+    out: string[] = []; x: f32 = 1.45;
+    @on(Events.Spawned) run() { this.out.push(this.x.toFixed(1)); }
+}
+
+### OddSpaces: differs, text.md
+export class It extends Simulated {
+    out: string[] = []; s = "\u00a0a\u3000";
+    @on(Events.Spawned) run() { this.out.push(`[${this.s.trim()}]`); }
+}
+
+### AndCall: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; ready = true;
+    go() { this.out.push("go"); }
+    @on(Events.Spawned) run() { this.ready && this.go(); }
+}
+
+### ListPickedNew
+export class It extends Simulated {
+    out: string[] = []; kept: i32[] = [5];
+    total(xs: i32[]): i32 { let t: i32 = 0; for (const x of xs) t = t * 10 + x; return t; }
+    @on(Events.Spawned) run() {
+        for (let n: i32 = 0; n < 4; n += 1) {
+            const picked: i32[] = n % 2 == 0 ? [1, n] : [];
+            if (n >= 1) this.kept = n == 1 ? [8, n] : [n];
+            let looped: i32 = 0;
+            for (const x of picked) looped = looped * 10 + x;
+            this.out.push(`${this.total(picked)} ${this.total(this.kept)} ${looped} ${this.total(n < 2 ? [] : [4])}`);
+        }
+    }
+}

@@ -1,0 +1,187 @@
+An async method goes on ticks later: what it was given or took is a copy from before the wait, and what is read before a wait is read before it.
+
+### WaitGivenList: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1];
+    async go(l: i32[]) { await Match.nextTick(); this.out.push(`${l.length}`); }
+    @on(Events.Spawned) run() { this.go(this.l); this.l.push(2); }
+}
+
+### WaitGivenObject: refused PTS0002
+class ItB { n: i32 = 1; }
+export class It extends Simulated {
+    out: string[] = []; b: ItB = new ItB();
+    async go(b: ItB) { await Match.nextTick(); this.out.push(`${b.n}`); }
+    @on(Events.Spawned) run() { this.go(this.b); this.b.n = 5; }
+}
+
+### WaitFound: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }];
+    async go() { const c = this.cells.find(c => c.hp === 3)!; await Match.nextTick(); this.out.push(`${c.hp}`); }
+    @on(Events.Spawned) run() { this.go(); this.cells[0]!.hp = 9; }
+}
+
+### WaitGivenElement: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }];
+    async go(c: ItC) { await Match.nextTick(); this.out.push(`${c.hp}`); }
+    @on(Events.Spawned) run() { this.go(this.cells[0]!); this.cells[0]!.hp = 9; }
+}
+
+### WaitInLoop
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2];
+    async go() { for (const x of this.l) { await Match.nextTick(); this.out.push(`${x}`); } }
+    @on(Events.Spawned) run() { this.go(); this.l = [7, 8, 9]; }
+}
+
+### WaitInLoopOfObjects: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }];
+    async go() { for (const c of this.cells) { await Match.nextTick(); this.out.push(`${c.hp}`); } }
+    @on(Events.Spawned) run() { this.go(); this.cells[0]!.hp = 9; }
+}
+
+### WaitReadBefore
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }]; l: i32[] = [4]; k: i32[] = [5, 6];
+    async go(l: i32[], k: i32[]) { const n = l.length; await Match.nextTick(); this.out.push(`${n} ${this.l.length} ${k.length}`); }
+    @on(Events.Spawned) run() { this.go(this.l, this.k); this.l.push(2); }
+}
+
+### WaitGivenVariable: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    async go(l: i32[]) { await Match.nextTick(); this.out.push(`${l.length}`); }
+    @on(Events.Spawned) run() { const l: i32[] = [1]; this.go(l); l.push(2); }
+}
+
+### WaitFilledFirst
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [];
+    async go(l: i32[]) { await Match.nextTick(); this.out.push(`${l.length}`); }
+    @on(Events.Spawned) run() { this.l.push(2); this.l.push(3); this.go(this.l); }
+}
+
+### WaitVariableAwaited
+export class It extends Simulated {
+    out: string[] = [];
+    async go(l: i32[]) { await Match.nextTick(); this.out.push(`${l.length}`); }
+    @on(Events.Spawned) run() { this.run2(); }
+    async run2() { const l: i32[] = [1]; l.push(2); await this.go(l); l.push(3); this.out.push(`${l.length}`); this.go(l); }
+}
+
+### WaitTakenFromGiven: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }];
+    async go(cells: ItC[]) { const c = cells.find(c => c.hp === 3)!; await Match.nextTick(); this.out.push(`${c.hp}`); }
+    @on(Events.Spawned) run() { this.go(this.cells); this.cells[0]!.hp = 9; }
+}
+
+### TakenFromGiven: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }];
+    go(cells: ItC[]) { const c = cells.find(c => c.hp === 3)!; this.cells[0]!.hp = 9; this.out.push(`${c.hp}`); }
+    @on(Events.Spawned) run() { this.go(this.cells); }
+}
+
+### GivenElement: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }];
+    go(c: ItC) { this.cells[0]!.hp = 9; this.out.push(`${c.hp}`); }
+    @on(Events.Spawned) run() { this.go(this.cells[0]!); }
+}
+
+### WaitInLoopMoved: refused PTS0002
+class ItB { n: i32 = 0; up() { this.n += 1; } }
+export class It extends Simulated {
+    out: string[] = []; b: ItB[] = [new ItB(), new ItB()];
+    async go() { for (const b of this.b) { await Match.nextTick(); b.up(); } this.out.push(`${this.b.length}`); }
+    @on(Events.Spawned) run() { this.go(); this.b.splice(0, 1); }
+}
+
+### WaitInLoopKept
+class ItB { n: i32 = 0; up() { this.n += 1; } }
+export class It extends Simulated {
+    out: string[] = []; b: ItB[] = [new ItB()];
+    async go() { for (const b of this.b) { b.up(); await Match.nextTick(); b.up(); this.out.push(`${b.n}`); } }
+    @on(Events.Spawned) run() { this.go(); this.b[0]!.n = 5; }
+}
+
+### WaitGivenAnother
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1];
+    async go(l: i32[]) { await Match.nextTick(); this.out.push(`${l.length} ${this.l.length}`); }
+    @on(Events.Spawned) run() { this.go(this.l); this.l = [1, 2, 3]; }
+}
+
+### WaitGivenCopy
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1];
+    async go(l: i32[]) { await Match.nextTick(); this.out.push(`${l.length} ${this.l.length}`); }
+    @on(Events.Spawned) run() { this.go([...this.l]); this.l.push(2); }
+}
+
+### WaitReadsFirst
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 1; gold: i32 = 1; s = "a"; armed = false; l: i32[] = [3];
+    async one(): Promise<i32> { await Match.nextTick(); return 10; }
+    async go() { const s = this.hp + await this.one(); this.out.push(`${s}`); }
+    async add() { this.gold += await this.one(); this.out.push(`gold ${this.gold}`); }
+    async text() { this.s += await this.one(); this.out.push(this.s); }
+    async shown() { this.out.push(`${this.hp} ${await this.one()} ${this.hp}`); }
+    async asked() { if (this.hp + 1 === await this.one()) this.out.push("same"); else this.out.push("not"); }
+    async list() { this.l[0]! += await this.one(); this.out.push(`l ${this.l[0]}`); }
+    async max() { this.out.push(`m ${Math.max(this.hp, await this.one() - 8)}`); }
+    @on(Events.Spawned) run() { this.go(); this.add(); this.text(); this.shown(); this.asked(); this.list(); this.max(); this.hp = 9; this.gold = 50; this.s = "z"; this.l[0] = 100; }
+}
+
+### WaitAfterAnd
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 1; yes = true;
+    async one(): Promise<i32> { await Match.nextTick(); return 10; }
+    async go() { if (this.yes && await this.one() > 3) this.out.push("y"); if (this.yes && this.hp > 0) this.out.push("z"); }
+    @on(Events.Spawned) run() { this.go(); this.hp = 9; }
+}
+
+### WaitReadAfterAnd: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 1; yes = true;
+    async one(): Promise<i32> { await Match.nextTick(); return 10; }
+    async go() { if (this.yes && this.hp + await this.one() > 11) this.out.push("y"); this.out.push("end"); }
+    @on(Events.Spawned) run() { this.go(); this.hp = 9; }
+}
+
+### WaitPlace: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [0, 0]; at: i32 = 0;
+    async one(): Promise<i32> { await Match.nextTick(); return 10; }
+    async go() { this.l[this.at] = await this.one(); this.out.push(`${this.l[0]}`); }
+    @on(Events.Spawned) run() { this.go(); this.at = 1; }
+}
+
+### WaitSteady
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [0, 0]; size: i32 = 4; x: i32 = 0;
+    async one(by: i32): Promise<i32> { await Match.nextTick(); return 10 * by; }
+    async go(by: i32) { const n: i32 = 2; this.x = this.size * await this.one(by) + n; this.l[by] = n + await this.one(3) ; this.out.push(`${this.x} ${this.l[1]}`); }
+    @on(Events.Spawned) run() { this.go(1); }
+}
+
+### WaitCounted
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 1; n: i32 = 1;
+    async one(): Promise<i32> { await Match.nextTick(); return 10; }
+    async go(): Promise<i32> { return this.hp + await this.one(); }
+    async sum() { this.n -= await this.one() + 1; this.out.push(`${this.n}`); }
+    async all() { this.out.push(`${await this.go()}`); }
+    @on(Events.Spawned) run() { this.all(); this.sum(); this.hp += 1; this.n++; }
+}

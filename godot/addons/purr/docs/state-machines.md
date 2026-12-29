@@ -19,11 +19,7 @@ var sees_player := false
 var speed := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _think)
-	Simulated.view_call(_play_growl)
-
-
+#@simulate
 func _think(_delta: float) -> void:
 	match mood:
 		Mood.WANDER:
@@ -44,6 +40,7 @@ func change_mood(next: Mood) -> void:
 		_play_growl()
 
 
+#@view_call
 func _play_growl() -> void:
 	(get_node("Growl") as AudioStreamPlayer3D).play()
 ```

@@ -13,7 +13,7 @@ public partial class Runner : SimulatedIdentity
     [Simulate]
     void Named()
     {
-        if (target is Runner other && other.hp > 3) other.hp -= 1; // expect: PCS0902 PCS0906
+        if (target is Runner other && other.hp > 3) other.hp -= 1; // expect: PCS0906
     }
 
     [Simulate]

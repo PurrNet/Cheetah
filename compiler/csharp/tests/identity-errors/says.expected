@@ -392,7 +392,10 @@ PCS0112 The local function `Local` can't send messages. Make it a method of the 
 PCS0200 Store `Random.value` in a local before calling `float.IsNaN`: `var value = Random.value;`
 PCS0015 You can't assign another `Small` to the parameter `target`. Use a local: `var current = target;`
 PCS0003 The constructor of `Odd` sets `a` twice. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
-PCS0003 The constructor of `Odd` takes the reference `owner`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Odd` calls `Waited`, which needs the match time, input or the screen. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Filled` takes no parameters, so it has to be empty in simulated code. Set starting values where the fields are declared: `public int hp = 1;`.
+PCS0003 The constructor of `Struck` calls `Strike`, which changes the match. In simulated code, a constructor can only set fields from its parameters. Use `new Struck { ... }` instead.
+PCS0109 The constructor of `Seen` reads another object, which a field's starting value can't do. Set the field in `[On<Events.Spawned>] void OnSpawned()`.
 PCS0003 The constructor of `Odd` takes `was` as `out`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
 PCS0003 The constructor of `Odd` reads its own `a`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
 PCS0003 The constructor of `Odd` sets something that isn't its own field (`c`). In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
@@ -458,7 +461,7 @@ PCS0522 `Guard` needs the object's `Shield`, and `Raise` only gets the `Carton` 
 # An effect prefab (Makes.cs): what makes one, said where an
 # `Instantiate` of one of Unity's own makes none, with the line that kept it from being one; and a field tested on a
 # line of the simulation's, which keeps no such field, told at the test with the effect's line to write.
-PCS0523 `sparks` is a `ParticleSystem`, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`. `sparks` can't be an effect here, because Makes.cs line 254 uses it in simulated code (`made.sparks = null`).
+PCS0523 `sparks` is a `ParticleSystem`, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`. `sparks` can't be an effect here, because Makes.cs line 250 uses it in simulated code (`made.sparks = null`).
 PCS0523 `made` uses features only Unity has, so simulated code can't spawn it. For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`.
 PCS0523 `blastEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (blastEffect != null) Instantiate(blastEffect).GetComponent<ParticleSystem>().Play(); });`. If its prefab has a simulated class, type the field as that class: `public Enemy blastEffect;`
 PCS0523 `smokeEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (smokeEffect != null) { var fx = Instantiate(smokeEffect, ...); ... } });`. If its prefab has a simulated class, type the field as that class: `public Enemy smokeEffect;`

@@ -1,0 +1,229 @@
+// TypeScript: each program is a module with a simulated class, `It`, run as plain JavaScript by Node, and lowered by the
+// Vite plugin of this checkout into one game with the others, which `purr run` plays.
+//
+//   node tests/same_answers/run.mjs --host typescript --purr <installed purr> --work <folder>
+//
+// It needs `npm ci` run in web/, and builds the plugin itself, which is quick where nothing changed.
+//
+// A written case is all the module has but its import:
+//
+//   ### SumOfTwo
+//   type ItPair = { a: i32; b: i32 };
+//   export class It extends Simulated {
+//       out: string[] = [];
+//       pair: ItPair = { a: 1, b: 2 };
+//       @on(Events.Spawned) run() { this.out.push(`${this.pair.a + this.pair.b}`); }
+//   }
+//
+// `run` runs once, and what is in `out` two ticks later is its answer (`await Match.nextTick()` waits one). Every name of a case's own starts with It, which becomes the
+// case's name: a game has one of each name.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { FIELDS, writer } from "../generate.mjs";
+
+const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
+const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
+
+// JavaScript's own strengths, but a shift's, which is in parentheses beside `<` and `>`: TypeScript takes the bare
+// `a << 4 > (b)` for a call of `a` with a type between `<` and `>`, and refuses it
+const write = writer({
+    binary: { "*": 12, "/": 12, "%": 12, "+": 11, "-": 11, "<<": 8.5, ">>": 8.5, "<": 9, ">": 9, "<=": 9, ">=": 9,
+        "==": 8, "!=": 8, "&": 7, "^": 6, "|": 5, "&&": 4, "||": 3 },
+    unary: 14, choice: 2,
+    said: { "==": "===", "!=": "!==" },
+    choose: (test, a, b) => `${test} ? ${a} : ${b}`,
+    leaf(node, write) {
+        switch (node.k) {
+        case "int": case "float": case "bool": return String(node.value);
+        case "text": return JSON.stringify(node.value);
+        case "field": return "this." + node.name;
+        case "local": return node.name;
+        case "call": return `this.${node.name}(${node.args.map(a => write(a)).join(", ")})`;
+        case "index": return `this.${node.list}[${write(node.at)}]!`;
+        case "join": return [write(node.a, 11) + " + " + write(node.b, 12), 11];
+        case "textLength": return write(node.a, 100) + ".length";
+        case "whole": return `Math.trunc(${write(node.of)})`;
+        }
+        throw Error(node.k);
+    },
+});
+
+// Whole numbers divided give a fraction in TypeScript: Math.trunc makes the whole number of it, as the docs have it
+function whole(node) {
+    if (Array.isArray(node)) return node.map(whole);
+    if (!node || typeof node !== "object") return node;
+    const made = Object.fromEntries(Object.entries(node).map(([key, part]) => [key, whole(part)]));
+    return node.k === "binary" && node.op === "/" && node.type === "int" ? { k: "whole", of: made, type: "int" } : made;
+}
+
+const types = { int: "i32", float: "f32", bool: "boolean", text: "string", ints: "i32[]" };
+const members = `    out: string[] = [];
+${FIELDS.map(f => `    ${f.name}: ${types[f.type]} = ${JSON.stringify(f.value)};`).join("\n")}
+    bump(by: i32): i32 { this.calls += 1; this.hp = (this.hp + by) % 97; return this.hp; }
+    mix(a: i32, b: i32): i32 { return a * 10 + b; }
+    ready(n: i32): boolean { this.calls += 1; return n > 5; }
+`;
+
+function source(body) {
+    const lines = (list, pad) => list.flatMap(l => {
+        switch (l.k) {
+        case "local": return [`${pad}${l.changes ? "let" : "const"} ${l.name}: ${types[l.type]} = ${write(l.value)};`];
+        case "set": return [`${pad}this.${l.name} ${l.op} ${write(l.value)};`];
+        case "put": return [`${pad}this.${l.list}[${write(l.at)}] = ${write(l.value)};`];
+        case "step": return [`${pad}${l.name}++;`];
+        case "add": return [`${pad}${l.name} += ${write(l.value)};`];
+        case "say": {
+            // A float in whole parts: 64 bits show more of one than 32 (docs/pages/text.md)
+            if (l.value.type !== "float") return [`${pad}this.out.push("${l.name}=" + ${write(l.value, 12)});`];
+            return [`${pad}const ${l.name} = ${write(l.value)};`, `${pad}this.out.push(\`${l.name}=\${${l.name} * ${l.value.parts ?? 8}}\`);`];
+        }
+        case "if": return [`${pad}if (${write(l.test)}) {`, ...lines(l.then, pad + "    "), ...(l.other ? [`${pad}} else {`, ...lines(l.other, pad + "    ")] : []), `${pad}}`];
+        case "count": return [`${pad}for (let ${l.name}: i32 = 0; ${l.name} < ${l.turns}; ${l.name}++) {`, ...lines(l.body, pad + "    "), `${pad}}`];
+        }
+        throw Error(l.k);
+    });
+    return `export class It extends Simulated {\n${members}    @on(Events.Spawned) run() {\n${lines(whole(body), "        ").join("\n")}\n    }\n}\n`;
+}
+
+// What the module's import gives a program run as plain JavaScript
+const PAGE = `const on = () => () => {}, simulate = () => {}, Events = {}, Match = { nextTick: () => new Promise(setImmediate) };
+class Vec3 {
+    constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+    add(o) { return new Vec3(this.x + o.x, this.y + o.y, this.z + o.z); }
+    sub(o) { return new Vec3(this.x - o.x, this.y - o.y, this.z - o.z); }
+    scale(s) { return new Vec3(this.x * s, this.y * s, this.z * s); }
+    equals(o) { return this.x === o.x && this.y === o.y && this.z === o.z; }
+}
+class Vec2 {}
+class Quat {}
+class Simulated {}
+`;
+
+// `purr run`, and all it says. One that doesn't end is stopped with the game it started, which would go on without it
+const play = (purr, game) => new Promise(done => {
+    const windows = process.platform === "win32";
+    const run = spawn(purr, ["run", game, "--frames", "8"], { detached: !windows, windowsHide: true, env: { ...process.env, PURR_HIDDEN: "1" } });
+    let said = "", ended = null;
+    for (const stream of [run.stdout, run.stderr]) stream.setEncoding("utf8").on("data", text => { said += text; });
+    const late = setTimeout(() => {
+        ended = "no end after two minutes";
+        if (windows) spawnSync("taskkill", ["/PID", String(run.pid), "/T", "/F"]);
+        else process.kill(-run.pid, "SIGKILL");
+    }, 120000);
+    run.on("error", e => { clearTimeout(late); done({ said, ended: String(e.message) }); });
+    run.on("close", (code, signal) => { clearTimeout(late); done({ said: said.replace(/\r/g, ""), ended: ended ?? code ?? signal }); });
+});
+
+export default async function typescript(options) {
+    if (!existsSync(options.purr)) throw Error(`--purr names ${options.purr}, which is no file`);
+    if (!existsSync(join(web, "node_modules"))) throw Error(`web/node_modules isn't there. Run npm ci in ${resolve(web)}`);
+    const built = spawnSync(process.execPath, [join(web, "node_modules/typescript/bin/tsc"), "-b", "packages/cheetah", "packages/vite"], { cwd: web, encoding: "utf8" });
+    if (built.status !== 0) throw Error(`the Vite plugin doesn't build:\n${built.stdout}${built.stderr}`);
+    const { Frontend } = await import(pathToFileURL(join(web, "packages/vite/dist/lower/index.js")).href);
+    const { default: ts } = await import(pathToFileURL(join(web, "node_modules/@typescript/typescript6/lib/typescript.js")).href);
+
+    const game = join(options.work, "game"), src = join(game, "src");
+    rmSync(game, { recursive: true, force: true });
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(game, "tsconfig.json"), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler",
+        lib: ["ES2022"], types: [], strict: true, noEmit: true, skipLibCheck: true,
+        paths: { "@purrnet/cheetah": [resolve(web, "packages/cheetah/dist/index.d.ts").replaceAll("\\", "/")] } }, include: ["src"] }));
+    const frontend = new Frontend(game);
+    const named = c => c.source.replace(/\bIt(?=[A-Z_]|\b)/g, c.name);
+
+    async function host(list) {
+        const answers = new Map();
+        for (const c of list) {
+            try {
+                const code = ts.transpileModule(named(c), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } })
+                    .outputText.replace(/^export /gm, "");
+                const it = new Function(`${PAGE}${code}\nconst it = new ${c.name}(); it.run(); return it;`)();
+                if (/\bawait\b/.test(code)) for (let tick = 0; tick < 2; tick++) await new Promise(setImmediate);
+                answers.set(c.name, it.out);
+            } catch (e) {
+                answers.set(c.name, { error: String(e.message) });
+            }
+        }
+        return answers;
+    }
+
+    function lower(list) {
+        rmSync(src, { recursive: true, force: true });
+        mkdirSync(src);
+        for (const c of list) writeFileSync(join(src, c.name + ".ts"), IMPORT + named(c));
+        writeFileSync(join(src, "Starter.ts"), IMPORT + list.map(c => `import { ${c.name} } from "./${c.name}.js";\n`).join("") +
+            `export class Starter extends Simulated {\n    @on(Events.Started) static start() {\n${list.map(c => `        ${c.name}.spawn();\n`).join("")}    }\n}\n`);
+        return frontend.lower({ title: "Same" });
+    }
+
+    // Those the front end itself stops at: each half, down to one
+    function stoppers(list) {
+        try {
+            lower(list);
+            return [];
+        } catch (e) {
+            if (list.length === 1) return [[list[0].name, { crash: String(e.stack).split("\n").slice(0, 3).join(" ") }]];
+            const half = list.length >> 1, found = [...stoppers(list.slice(0, half)), ...stoppers(list.slice(half))];
+            if (!found.length) throw e;
+            return found;
+        }
+    }
+
+    // Lowered and played together. One that is refused, or the game stops at, is said and left out of another go
+    async function match(list) {
+        const answers = new Map();
+        let left = list;
+        const without = found => {
+            if (!found.some(([name]) => left.some(c => c.name === name))) throw Error(`${found[0][0]} is no program of these: ${JSON.stringify(found[0][1])}`);
+            for (const [name, said] of found) if (!answers.has(name) || !Array.isArray(said)) answers.set(name, said);
+            left = left.filter(c => !found.some(([name]) => name === c.name));
+        };
+        while (left.length) {
+            let lowered;
+            try {
+                lowered = lower(left);
+            } catch {
+                without(stoppers(left));
+                continue;
+            }
+            const refused = new Map();
+            for (const { code, file, message } of lowered.problems) {
+                const name = basename(file, ".ts");
+                if (!left.some(c => c.name === name)) throw Error(`${file}: ${code} ${message}`);
+                if (!refused.has(name)) refused.set(name, []);
+                refused.get(name).push({ code, message });
+            }
+            if (refused.size) {
+                without([...refused].map(([name, refused]) => [name, { refused }]));
+                continue;
+            }
+            // What each has to say, once it ran: in Purr, as the page has no console here
+            const says = left.map(({ name }) => `[Tick]\nsystem PurrSays_${name}(${name} it, Time time)\n{\n    if (time.tick != 3) return;\n    Debug.Log("@@${name}");\n    foreach (var line in it.out) Debug.Log("@@${name}|" + line);\n}\n`);
+            writeFileSync(join(game, "game.purr"), lowered.purr + "\n" + says.join("\n"));
+            writeFileSync(join(game, "game.purr.map"), lowered.map);
+            const { said, ended } = await play(options.purr, game);
+            const leaks = new Map();
+            for (const [, name, message] of said.matchAll(/(\w+)\.ts\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, { leak: message });
+            if (leaks.size) {
+                without([...leaks]);
+                continue;
+            }
+            let at = null;
+            for (const [, name, line] of said.matchAll(/@@(\w+)(?:\|(.*))?$/gm)) {
+                if (line === undefined) answers.set(at = name, []);
+                else answers.get(name).push(line);
+            }
+            if (ended === 0 && at !== null) return answers;
+            // It crashed, or a program never ends: each half by itself, down to the one
+            if (left.length === 1) return answers.set(left[0].name, { crash: `the game (${game}) ended with ${ended}:\n${said.slice(-3000)}` });
+            const half = left.length >> 1;
+            for (const part of [left.slice(0, half), left.slice(half)]) for (const [name, answer] of await match(part)) answers.set(name, answer);
+            return answers;
+        }
+        return answers;
+    }
+
+    return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match };
+}

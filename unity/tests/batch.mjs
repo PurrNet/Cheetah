@@ -9,6 +9,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { endTree, kill, killTrees, processes } from "../../tools/test_program.mjs";
 import { unityDiagnostic } from "./unity-diagnostic.mjs";
+import { isNewer, writeNewer } from "./newer.mjs";
 import { isOlder, writeOlder } from "./older.mjs";
 import { bringPurrNet } from "../demo.mjs";
 
@@ -105,7 +106,8 @@ export function bundled(editor, name, otherwise) {
 // stays for the next import (`clean`: it goes too, for a first import). The package is the project's by its folder,
 // the test framework and Mathematics as the editor has them, the modules of Unity's own the project's manifest
 // lists (the physics project's, com.unity.modules.physics) as it lists them, and the IDE packages it lists (the
-// porter's project's, com.unity.ide.rider and com.unity.ide.visualstudio) as the editor brings them. `purr`, the command
+// porter's project's, com.unity.ide.rider and com.unity.ide.visualstudio), the Input System and AI Navigation as the
+// editor brings them. `purr`, the command
 // the run builds with: the C# an earlier run's purr wrote of the game goes where it was another (generatedBy).
 export function copyProject(editor, workFolder, clean, from, purr, role = "") {
     const version = editorVersion(editor);
@@ -123,13 +125,14 @@ export function copyProject(editor, workFolder, clean, from, purr, role = "") {
     cpSync(join(source, "Assets"), join(copy, "Assets"), { recursive: true });
     cpSync(join(source, "ProjectSettings"), join(copy, "ProjectSettings"), { recursive: true });
     if (isOlder(version)) writeOlder(copy);
+    if (isNewer(version)) writeNewer(copy);
     const listed = join(source, "Packages", "manifest.json");
     const modules = {};
     if (existsSync(listed)) {
         for (const [name, version] of Object.entries(JSON.parse(readFileSync(listed, "utf8")).dependencies ?? {})) {
             if (name.startsWith("com.unity.modules.")) modules[name] = version;
             else if (name.startsWith("com.unity.ide.")) modules[name] = bundled(editor, name, version);
-            else if (name === "com.unity.inputsystem") modules[name] = builtIn(editor, name, bundled(editor, name, version));
+            else if (name === "com.unity.inputsystem" || name === "com.unity.ai.navigation") modules[name] = builtIn(editor, name, bundled(editor, name, version));
         }
     }
     writeFileSync(join(copy, "ProjectSettings", "ProjectVersion.txt"), `m_EditorVersion: ${version}\n`);

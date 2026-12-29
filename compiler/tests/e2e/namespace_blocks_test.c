@@ -20,6 +20,7 @@ PURR_TEST(namespace_blocks_put_declarations_in_their_namespace)
     PURR_CHECK(world.Seen.order == 123);             // [After] by a block's plain name, and by a qualified one from outside
     PURR_CHECK(world.Seen.bag == 4 * 10 + 3);        // Game.Items from two files; Game.Scale from around it; CRIT by `using`
     PURR_CHECK(world.Seen.tool == 23 + 5);           // Tools.Sharpen by `using`, and Game.Tools.Deep.Edge
+    PURR_CHECK(world.Seen.read == 25 + 30);          // Combat.Rules.Limit { ... }.Cap(40), and { }.most
     PURR_CHECK(world.Seen.hits == 3);                // A handler in the block of its event
     PURR_CHECK(purr_get_Combat_Health(&world, e).hp == 23);
 }

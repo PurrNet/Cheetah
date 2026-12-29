@@ -1,0 +1,9 @@
+// What the editor writes of it (PurrBuild.cpp, PurrScenes.cpp)
+prefab PurrWheels0
+{
+    ATurret { Barrel = PurrPlace0, Muzzle = PurrPlace1 };
+    entity PurrPlace0 { USceneComponent { Which = 1 }; UPrimitiveComponent { Which = 1 }; }
+    entity PurrPlace1 { USceneComponent { Which = 2, On = PurrPlace0, At = float3(100, 0, 0) }; }
+}
+
+event(EarlySpawned) Rig(with Main) { Spawn(PurrWheels0, ASimulatedActor, Transform); }

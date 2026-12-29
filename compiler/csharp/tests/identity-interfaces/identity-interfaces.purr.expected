@@ -61,13 +61,16 @@ system Gunner_Tick(mut Gunner gunner, mut World world, with Unit)
     }
     gunner.weighed = Rules_Weigh(gunner.target, 2) + Rules_Weigh(gunner.none, 7);
     gunner.used += (IUsable_Use_any(1) at gunner.tool);
-    if (world.Has<Harvester>(gunner.other)) gunner.kinds += world.Get<Harvester>(Entity<Harvester>(gunner.other)).carried + 10;
+    var h = Entity<Harvester>(gunner.other);
+    if (world.Has<Harvester>(h)) gunner.kinds += world.Get<Harvester>(h).carried + 10;
     if (world.Has<Crate>(gunner.target)) gunner.kinds += 100;
-    if (world.Has<Crate>(gunner.box)) gunner.armors += (IDamageable_Armor_any() at gunner.box);
+    Entity a = gunner.box;
+    if (world.Has<Crate>(a)) gunner.armors += (IDamageable_Armor_any() at a);
     if (IDamageable_has(gunner.none, world)) gunner.found += 100000;
     Entity asked = gunner.box;
     if (IUsable_has(asked, world)) gunner.used += (IUsable_Use_any(2) at asked);
-    if (IDamageable_has(gunner.box, world)) gunner.found += (IDamageable_Armor_any() at gunner.box);
+    Entity boxed = gunner.box;
+    if (IDamageable_has(boxed, world)) gunner.found += (IDamageable_Armor_any() at boxed);
     if (IUsable_has(gunner.ally, world)) gunner.found += 1000;
     Entity usable = gunner.other;
     if (!IUsable_has(usable, world)) gunner.found += 10;
@@ -124,13 +127,13 @@ component Unit
     }
 }
 
-void Crate_TakeDamage(int amount, Unit from) given (mut Crate crate)
+void Crate_TakeDamage(int amount, in Unit from) given (mut Crate crate)
 {
     crate.hp -= amount;
     crate.dents += from.health > 35 ? 2 : 1;
 }
 
-void Harvester_TakeDamage(int amount, Unit from) given (mut Harvester harvester, mut Unit unit)
+void Harvester_TakeDamage(int amount, in Unit from) given (mut Harvester harvester, mut Unit unit)
 {
     Unit_TakeDamage(amount - harvester.Armor, from);
     harvester.carried = 0;

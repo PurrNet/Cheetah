@@ -138,15 +138,9 @@ namespace PurrNet.Cheetah.CSharp
             receiver != null && BoundOf(receiver, f) == null && HeldOf(receiver, f) is Held held && IsCharacterController(held.Type)
             && (held.Kind is Hold.Reference or Hold.Lookup || held.Kind == Hold.Own && held.Bound == null) ? held : null;
 
-        // The component an assignment of such a member through a reference changes, which its Edit is of
-        // (Identity.References, WriteOf)
-        Held ControllerTarget(ExpressionSyntax left) =>
-            code != null && Strip(left) is MemberAccessExpressionSyntax m && ControllerBeside(model.GetSymbolInfo(m).Symbol) is INamedTypeSymbol type
-            && ControllerHeld(m.Expression, code) is Held held && !held.Previous ? BesideController(held, type) : null;
-
-        // ...as Purr names it: handed to the method, the name an Edit's block has it under, or a copy read through the
+        // That component as Purr names it: handed to the method, the name an Edit's block has it under, or a copy read through the
         // World. Null, said, for a change through a reference that isn't a statement of its own
-        string ControllerBesideOf(ExpressionSyntax receiver, SyntaxNode at, INamedTypeSymbol type, string what, bool changes)
+        string ControllerBesideOf(ExpressionSyntax receiver, SyntaxNode at, INamedTypeSymbol type, bool changes)
         {
             if (!(ControllerHeld(receiver, code) is Held controller))
                 return code.Find(type)?.Name;
@@ -158,11 +152,7 @@ namespace PurrNet.Cheetah.CSharp
                     : $"Change `{at}` of another entity in its own statement: `{at} = ...;`. Put the value in a local first.");
                 return null;
             }
-            int names = editNames;
-            string text = ReferenceComponent(held, at);
-            if (edit == null && names == editNames)
-                text = Hoisted(text, receiver, (LastName(controller.Variable == null ? controller.Entity : NamedBy(receiver)) ?? "other") + what);
-            return text;
+            return ReferenceComponent(held, at);
         }
 
         // `controller.isGrounded`, `controller.slopeLimit`, `controller.height`: read, or a setting set as a field.
@@ -187,7 +177,7 @@ namespace PurrNet.Cheetah.CSharp
                     RefuseController(ReceiverOf(m), m);
                     return "default";
                 }
-                return ControllerBesideOf(ReceiverOf(m), m, ControllerBody, "Body", IsWritten(m)) is string body ? body + ".rewind" : "default";
+                return ControllerBesideOf(ReceiverOf(m), m, ControllerBody, IsWritten(m)) is string body ? body + ".rewind" : "default";
             }
             string controller = ControllerOn(ReceiverOf(m), m, IsWritten(m));
             if (controller == null)
@@ -195,7 +185,7 @@ namespace PurrNet.Cheetah.CSharp
             if (ControllerFields.TryGetValue(name, out var field))
                 return controller + "." + field;
             if (ControllerShape.TryGetValue(name, out var shape))
-                return ControllerBesideOf(ReceiverOf(m), m, ControllerCapsule, "Capsule", false) is string capsule ? ControllerSize(name, controller, capsule + "." + shape) : "default";
+                return ControllerBesideOf(ReceiverOf(m), m, ControllerCapsule, false) is string capsule ? ControllerSize(name, controller, capsule + "." + shape) : "default";
             if (name == "isGrounded")
                 return "((" + controller + ".collisionFlags & 4) != 0)";
             return ControllerRefusal(m, name, "has no simulated version.");
@@ -293,7 +283,7 @@ namespace PurrNet.Cheetah.CSharp
             string worked = CompoundOperator(a);
             if (worked == null && !a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                 return RefuseAt(a, "PCS0533", $"Set all of `{m}` at once: `{m} = ...;`");
-            string capsule = ControllerBesideOf(m.Expression, m, ControllerCapsule, "Capsule", true), controller = capsule == null ? null : ControllerOn(m.Expression, m);
+            string capsule = ControllerBesideOf(m.Expression, m, ControllerCapsule, true), controller = capsule == null ? null : ControllerOn(m.Expression, m);
             if (controller == null)
                 return "default";
             string size = capsule + "." + shape;

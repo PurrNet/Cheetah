@@ -30,12 +30,12 @@ component Gun
 system Gun_Reads(mut Gun gun, World world)
 {
     gun.at = world.LocalToWorld(gun.muzzle).c3.xyz;
-    var muzzleRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(gun.muzzle)), world.Get<Transform>(gun.muzzle).localRotation);
-    gun.ahead = Math.Forward(muzzleRotation) + Math.Up(muzzleRotation);
+    gun.ahead = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(gun.muzzle)), world.Get<Transform>(gun.muzzle).localRotation)) + Math.Up(Math.Mul(UnityRotationOf(world.ParentToWorld(gun.muzzle)), world.Get<Transform>(gun.muzzle).localRotation));
     gun.at += world.Get<Transform>(gun.spawnPoint).localPosition;
     gun.there = world.Exists(gun.muzzle) && (world.Exists(gun.spawnPoint));
     if (world.Has<Health>(gun.spawnPoint)) gun.count += 1;
-    if (world.Has<Health>(gun.muzzle)) gun.count += world.Get<Health>(gun.muzzle).hp;
+    var health = Entity<Health>(gun.muzzle);
+    if (world.Has<Health>(health)) gun.count += world.Get<Health>(health).hp;
     gun.count += gun.waypoints.count;
     foreach (var point in gun.waypoints) gun.at += world.LocalToWorld(point).c3.xyz;
 }
@@ -46,6 +46,9 @@ system Gun_Changes(Gun gun, mut World world)
     world.Edit<Transform>(gun.muzzle, muzzleTransform)
     {
         muzzleTransform.localPosition = gun.at;
+    }
+    world.Edit<Transform>(gun.muzzle, muzzleTransform)
+    {
         muzzleTransform.localRotation = Math.Mul(muzzleTransform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
     }
     world.Edit<Transform>(gun.spawnPoint, spawnPointTransform)

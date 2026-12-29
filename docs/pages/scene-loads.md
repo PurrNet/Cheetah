@@ -30,17 +30,14 @@ class_name Arena
 extends SimulatedIdentity
 
 
-func _ready() -> void:
-	Simulated.command(restart).with_sender()
-	Simulated.command(next).with_sender()
-
-
 # The level again: everything in it is where the scene has it, and each player gets a body again
+#@command @sender
 func restart(_sender: int) -> void:
 	get_tree().reload_current_scene()
 
 
 # The next level, by its scene's path
+#@command @sender
 func next(_sender: int) -> void:
 	get_tree().change_scene_to_file("res://level_2.tscn")
 ```
@@ -189,10 +186,7 @@ extends SimulatedIdentity
 var points := 0
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-
-
+#@on(early_spawned)
 func _setup() -> void:
 	# This node starts in the opening scene and lives for the whole match.
 	if Match.tick > 0:
@@ -298,11 +292,7 @@ extends SimulatedIdentity
 @export var floor_scene: PackedScene
 
 
-func _ready() -> void:
-	Simulated.command(open).with_sender()
-	Simulated.command(close).with_sender()
-
-
+#@command @sender
 func open(_sender: int) -> void:
 	for there: ShopFloor in Simulated.find_all(ShopFloor):
 		return   # it's open already
@@ -311,6 +301,7 @@ func open(_sender: int) -> void:
 	add_sibling(made)
 
 
+#@command @sender
 func close(_sender: int) -> void:
 	for there: ShopFloor in Simulated.find_all(ShopFloor):
 		there.queue_free()
@@ -423,6 +414,40 @@ public class Shop : SimulatedIdentity
     public void Close([Sender] PlayerID sender = default) => SceneManager.UnloadSceneAsync("ShopFloor");
 }
 ```
+:::
+
+:::unity
+**Moving an object to another scene.** `SceneManager.MoveGameObjectToScene` moves one of the match's objects, with
+everything under it, to another scene the match has loaded. Unloading the scene it left doesn't take it, and unloading
+the one it's in does. Here a crate goes to the shop's floor, and stays there when the scene it came from is unloaded:
+:::
+
+:::unity
+```csharp unity
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine.SceneManagement;
+
+public class Crate : SimulatedIdentity
+{
+    [Command]
+    public void Deliver([Sender] PlayerID sender = default)
+    {
+        var floor = SceneManager.GetSceneByName("ShopFloor");
+        if (floor.isLoaded) SceneManager.MoveGameObjectToScene(gameObject, floor);
+    }
+}
+```
+:::
+
+:::unity
+As in Unity, the object must be at the top of its scene. One under another object stays where it is, and the Console
+says so once: move the object it's under instead, or call `transform.SetParent(null)` on it first. A scene the match hasn't
+loaded is said the same way. The move is done at the end of the tick, so a scene loaded in this tick can be moved to
+from the next one.
+
+If players can join after the scene an object came from is unloaded, make that object a prefab the match
+instantiates, as for [an object kept across loads](#keeping-an-object-across-loads).
 :::
 
 ## Waiting for a load
@@ -605,10 +630,7 @@ var wave := 0
 var level := ""
 
 
-func _ready() -> void:
-	Simulated.on(tick, _spawning)
-
-
+#@simulate
 func _spawning(_delta: float) -> void:
 	if get_tree().current_scene.scene_file_path != "res://arena.tscn":   # or .name
 		return
@@ -666,7 +688,7 @@ Each of these is an error that says what to write instead:
   `[On<Events.Spawned>]` as the match loads it, and `[On<Events.Destroyed>]` as it unloads it.
 - **`allowSceneActivation`, `completed`, `isDone` and `progress`**: the match has the scene whole at the end of the tick
   that loads it. Write what follows after `yield return load;`.
-- **`SetActiveScene`, `MoveGameObjectToScene`, `CreateScene` and `MergeScenes`**, and a scene's `GetRootGameObjects()`
+- **`SetActiveScene`, `CreateScene` and `MergeScenes`**, and a scene's `GetRootGameObjects()`
   and `rootCount`: these are Unity's scenes as this machine holds them. Find a scene's objects with `FindAll<T>()`.
 - **`Time.timeSinceLevelLoad`**: write `Match.timeSinceLevelLoad`, as for the rest of `Time`.
 
@@ -695,9 +717,9 @@ Subsystem's, as in any Unreal game.
 :::
 
 :::godot
-A change in a view (`Simulated.view(...)`), in `_process` or in another function of this machine's (a
-`Simulated.local` handler, `_ready` past its bindings) is an error: it would change the scene on one machine only.
-Change it in a function `Simulated.on` runs, or send a command whose function changes it.
+A change in a view (`Simulated.view(...)`), in `_process` or in another function of this machine's (one with
+`@local` above it, `_ready`) is an error: it would change the scene on one machine only.
+Change it in a function with `#@simulate` or `#@on(...)` above it, or send a command whose function changes it.
 
 A change in plain GDScript (a menu) is this machine's alone, as before. Where it is one of the match's scenes, the
 Output says once that the copy is this machine's and shows nothing of the match.

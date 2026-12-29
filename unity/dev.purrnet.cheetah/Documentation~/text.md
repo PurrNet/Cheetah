@@ -48,6 +48,8 @@ They work in `ToString`, in `$"{x:F2}"`, in `string.Format`, `StringBuilder.Appe
 
 Thousands are always parted by `,`. Passing `CultureInfo.InvariantCulture` is allowed and changes nothing. A bool is
 written `true` and `false`, where C#'s text of one is `True` and `False`: text compared with `"True"` is never equal.
+A zero is written `0`, where .NET writes `-0` for the one that `-x` gives, and a big number is written in full:
+`1e20f` is `100000000000000000000`, where .NET writes `1E+20`.
 `AppendLine` adds `"\n"` on every machine.
 
 ## What text can do

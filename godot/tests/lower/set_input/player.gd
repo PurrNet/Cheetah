@@ -13,11 +13,7 @@ var reach := Aim.REACH
 var mark: Player
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(hurt, _hurt)
-
-
+#@simulate
 func _step(delta: float, aim: Aim) -> void:
 	heading = aim.yaw
 	position += aim.wish(4.0) * delta
@@ -32,6 +28,7 @@ func _step(delta: float, aim: Aim) -> void:
 		Simulated.view(func() -> void: print(aim.yaw, " ", shots))
 
 
+#@on(hurt)
 func _hurt(amount: int, aim: Aim) -> void:
 	shots -= amount + aim.slot
 

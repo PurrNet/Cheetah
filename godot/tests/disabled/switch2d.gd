@@ -10,10 +10,7 @@ var ticks := 0
 var eye_sees := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	eye_sees = eye.is_colliding()

@@ -345,7 +345,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (held?.Kind == Hold.Lookup && known.Self != null && known.Self.Use != Access.None)
                 {
                     Reach(getter);
-                    return Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
+                    // (one that may have changed since: the World's, as for another entity)
+                    return LookedUp(held.Variable) != null ? CalledAt(Reference(getter) + "()", code.Own, at) : Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
                 }
             }
             // ...and on a component the code is handed, its entity, handed beside it (Identity.Entities, Handed)
@@ -364,7 +365,8 @@ namespace PurrNet.Cheetah.CSharp
         // A method's name as its author wrote it: a `get`'s is its property's.
         static string NameSaid(IMethodSymbol method) =>
             method.MethodKind == MethodKind.PropertyGet && method.AssociatedSymbol != null ? method.AssociatedSymbol.Name
-            : method.MethodKind == MethodKind.AnonymousFunction ? LambdaSaid(method) : method.Name; // (a lambda subscribed to an event: Identity.Events.Lambdas)
+            : method.MethodKind == MethodKind.AnonymousFunction ? LambdaSaid(method)
+            : method.MethodKind == MethodKind.Constructor ? "new " + method.ContainingType.Name : method.Name; // (a lambda subscribed to an event: Identity.Events.Lambdas)
 
         // The first [Local] field a `get`'s own code names: null where it names none.
         string LocalIn(Facts getter)

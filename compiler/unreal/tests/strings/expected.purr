@@ -35,7 +35,7 @@ system AScribe_Step(AScribe self)
 
 void AScribe_Work()
 {
-    AScribe_Formats(7, 3.14159, 12345678901);
+    AScribe_Formats(7, 3.14159, 12345678901L);
     AScribe_Reads();
     AScribe_Changes();
     AScribe_Splits();
@@ -59,7 +59,7 @@ void AScribe_Formats(int N, float X, long Far) given (AScribe self)
     AScribe_Say($"{Small} {((N > 3) ? 1 : 0)} {Exact:F1}" + " joined \"quoted\" \\ é\ttab");
     AScribe_Say($"{double(16777216.0):F2}" + $" {double(12345.678):F3}");
     AScribe_Say($"{-N}" + "|" + $"{1234567:N0}" + "|" + $"{'-'}".Repeat(3) + $"{'>'}");
-    AScribe_Say($"{double(1.5):0.0#####}" + " " + $"{double(2.0):0.0#####}" + " " + $"{double(2.0):0.######}" + " " + $"{double(0.25):0.000###}" + " " + $"{double(X):0.0#####}");
+    AScribe_Say($"{1.5d:0.0#####}" + " " + $"{2.0d:0.0#####}" + " " + $"{2.0d:0.######}" + " " + $"{0.25d:0.000###}" + " " + $"{double(X):0.0#####}");
     AScribe_Say($"{N}" + ((N > 3) ? "true" : "false") + " " + $"{double(X):F6}" + Name);
     AScribe_Say($"EMood::{self.Mood}");
 }

@@ -75,7 +75,8 @@ component Spike
 
 event(Box3D.Touched t) Spike_Hurt(mut World world, with Spike)
 {
-    if (IDamageable_has(t.other, world)) IDamageable_Damage_any(1) at t.other;
+    Entity hurt = t.other;
+    if (IDamageable_has(hurt, world)) IDamageable_Damage_any(1) at hurt;
 }
 
 event(Box3D.Touched t) Spike_Changed(mut Spike spike, mut World world)
@@ -102,7 +103,7 @@ event(Box3D.Touched t) Spike_Changed(mut Spike spike, mut World world)
         if (IDamageable_has(turned, world)) IDamageable_Damage_any(5) at turned;
     }
     if (spike.Next > 3) spike.Next = 0;
-    else if (IDamageable_has(spike.Kept, world)) IDamageable_Damage_any(6) at spike.Kept;
+    else if (UnityKept<Entity>(spike.Kept, out var kept) && IDamageable_has(kept, world)) IDamageable_Damage_any(6) at kept;
 }
 
 component Turner
@@ -158,3 +159,10 @@ void RectSetSize(mut Rect rect, float2 to) { rect.width = to.x; rect.height = to
 Rect RectWithPosition(Rect was, float2 to) { mut var rect = was; rect.x = to.x; rect.y = to.y; return rect; }
 
 Rect RectWithSize(Rect was, float2 to) { mut var rect = was; rect.width = to.x; rect.height = to.y; return rect; }
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

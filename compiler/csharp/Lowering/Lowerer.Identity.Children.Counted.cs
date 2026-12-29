@@ -63,7 +63,7 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth + 1, all ? walk : "for (int " + named + " = 0; " + Condition(f.Condition) + "; " + named + "++)");
             Line(depth + 1, "{");
             Line(depth + 2, all ? named + "++;" : child + " = " + named + " == 0 ? " + from + " : " + next + ";");
-            Statements(body, depth + 2, "continue");
+            Statements(body, depth + 2);
             Line(depth + 1, "}");
             Line(depth, "}");
             return true;

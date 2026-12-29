@@ -200,43 +200,11 @@ static func write(descs: Array, source: String, host: String, players: Array, us
 	elif not files.is_empty():
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	for file: String in files:
-		var wrong := _write(folder.path_join(file), files[file])
+		var wrong := PurrBuildBaked.write_bytes(folder.path_join(file), files[file])
 		if wrong != "":
 			return wrong
-	var path := source.path_join(FILE)
-	if controllers.is_empty():
-		for left: String in [path, path + ".map"]:
-			if FileAccess.file_exists(left):
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(left))
-		return ""
-	# Where each controller and each name is, in a map of its own as game.purr has: a line added above one isn't another game
-	var places := []
-	var place := RegEx.create_from_string("^(.*?)(?::(\\d+))?(?::(\\d+))?$")
-	var placed := func(one: Dictionary) -> Dictionary:
-		var numbered := one.duplicate()
-		var at := place.search(str(one.at))   # a path, from the project's folder or whole, then its line and column where it has them
-		var path_ := at.get_string(1) if at.get_string(1).is_absolute_path() else ProjectSettings.globalize_path("res://" + at.get_string(1))
-		numbered.at = places.size() + 1
-		places.append("%d\t%s\t%d\t%d" % [numbered.at, path_.replace("\\", "/"), int(at.get_string(2)), maxi(int(at.get_string(3)), 1)])
-		return numbered
-	controllers = controllers.map(placed)
-	var baked := {"purrbake": 1, "host": host, "animators": {
-		"controllers": controllers, "clips": clips, "players": players, "uses": uses.map(placed), "clipEvents": events}}
-	var unwritten := _write(path + ".map", "\n".join(places).to_utf8_buffer())
-	return unwritten if unwritten != "" else _write(path, JSON.stringify(baked, " ", false, true).to_utf8_buffer())
-
-
-# A file whose bytes are these is left alone: purr knows an unchanged game by its files' times
-static func _write(path: String, bytes: PackedByteArray) -> String:
-	if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) == bytes:
-		return ""
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return "Purr: can't write %s: %s. Close what has it open, and build again." % [path, error_string(FileAccess.get_open_error())]
-	f.store_buffer(bytes)
-	var err := f.get_error()
-	f.close()
-	return "" if err == OK else "Purr: can't write all of %s: %s. Check the disk has room, and build again." % [path, error_string(err)]
+	return PurrBuildBaked.write(source, FILE, host, "animators", {} if controllers.is_empty() else {
+		"controllers": controllers, "clips": clips, "players": players, "uses": uses, "clipEvents": events}, ["controllers", "uses"])
 
 
 # The scene file a node is of, from the project's folder: where a message about its animator is

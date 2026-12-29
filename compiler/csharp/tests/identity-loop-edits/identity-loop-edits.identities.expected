@@ -26,5 +26,5 @@
   ],
   "enums": [],
   "classes": [
-    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 12, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 13, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
   ] }

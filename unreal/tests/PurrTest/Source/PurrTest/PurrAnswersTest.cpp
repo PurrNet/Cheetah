@@ -377,7 +377,7 @@ void CheckAnswers(UPurrMatch* Match, UWorld* World)
 	bBuilt = FPurrBuild::Build(World);
 	Check(!bBuilt && Wraps->ErrorMsg.Contains(TEXT("The match can't take its 'Paper'")), *FString::Printf(TEXT("an interface's function that takes what the match has none of is refused: %s"), *Wraps->ErrorMsg));
 	Check(Mine->ErrorMsg.Contains(TEXT("untick Transient")), *FString::Printf(TEXT("a variable this machine keeps is said, by what makes it so: %s"), *Mine->ErrorMsg));
-	Check(Anyone->ErrorMsg.Contains(TEXT("Choose Simulated Actor as its type")), *FString::Printf(TEXT("...one of the type Actor: %s"), *Anyone->ErrorMsg));
+	Check(!Anyone->bHasCompilerMessage, *FString::Printf(TEXT("...and one of the type Actor isn't, as the match has what it points at: %s"), *Anyone->ErrorMsg));
 	Check(Picture->ErrorMsg.Contains(TEXT("a type only Unreal has")), *FString::Printf(TEXT("...and one of a type the match has none of: %s"), *Picture->ErrorMsg));
 	Actor->Destroy();
 }

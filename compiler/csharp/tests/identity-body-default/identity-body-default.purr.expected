@@ -10,7 +10,7 @@ system Tug_Find(mut Tug tug, query (with Tug) everyTug, World world)
 {
     mut Entity<Box3D.Body> ahead = default;
     foreach (var t in everyTug) ahead = UnityRigidbodyOn(world, t.entity);
-    if (world.TryGet<Box3D.Body>(ahead, out var rigidbody)) tug.weight = rigidbody.mass;
+    if (world.Has<Box3D.Body>(ahead)) tug.weight = world.Get<Box3D.Body>(ahead).mass;
 }
 
 event(EarlySpawned) Rules_Setup(with Main)

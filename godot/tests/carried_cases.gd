@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_heights()
 	_flat_ones()
 	_made()
+	_many()
 	print("%d of %d scenes of bodies under nodes as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -76,7 +77,7 @@ func _their_own_way() -> void:
 
 
 func _under_a_body() -> void:
-	var s := _script("extends SimulatedArea3D\n\n\nfunc _ready() -> void:\n\tSimulated.on(body_entered, _in)\n\n\nfunc _in(_body: Node3D) -> void:\n\tpass\n")
+	var s := _script("extends SimulatedArea3D\n\n\n#@on(body_entered)\nfunc _in(_body: Node3D) -> void:\n\tpass\n")
 	_case("a wall and an area under a body that falls, and a wall under that one", _lower(_root([_node(RigidBody3D.new(), "Crate", {}, [_shape("Shape", BoxShape3D.new()),
 		_wall("Lid", [_wall("Knob")]), _node(Area3D.new(), "Reach", s, [_shape("Shape", BoxShape3D.new())])])]), [s]),
 		["body_1.SetParent(node_0); // it goes with Crate", "body_2.SetParent(body_1); // it goes with Crate/Lid", "body_3.SetParent(node_0); // it goes with Crate"])
@@ -157,3 +158,25 @@ func _made() -> void:
 	s.text += TICKS + "\tvar one := cart.instantiate() as CaseCart\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a wall in a scene code makes goes with its root", _lower(_root([maker]), [cart, s]),
 		["GodotCarried, GodotPart { root = root, node = ", "part_0.SetParent(root, false);"])
+
+
+# Every body asks whether a component is right under what it's in. Looked for again by each, two thousand walls under one
+# node took seconds as a simulated script was saved, with the editor frozen
+func _many() -> void:
+	var part := _script("extends SimulatedComponent\n")
+	var simulated := {part.path: "component"}
+	var walls := range(2000).map(func(k: int) -> Node: return _wall("Wall%d" % k))
+	var tram := _node(Node3D.new(), "Tram", {}, [_node(Node.new(), "Part", part, []), _wall("Floor")])
+	var root := _root(walls + [tram])
+	var from := Time.get_ticks_msec()
+	var above := walls.map(func(wall: Node) -> String: return PurrLowerCarried.above(root, wall, simulated, {"type": "Static"}))
+	var took := Time.get_ticks_msec() - from
+	var on_tram := PurrLowerCarried.above(root, tram.get_node("Floor"), simulated, {"type": "Static"})
+	root.free()
+	cases += 1
+	if took < 500 and above.all(func(path: String) -> bool: return path == "") and on_tram == "Tram":
+		print("ok   two thousand walls under one node are read at once, and one beside a component goes with its node (%d ms)" % took)
+		return
+	failed += 1
+	printerr("FAIL two thousand walls under one node: read in %d ms, wanted under 500; the first is under `%s`, wanted none; the one beside a component is under `%s`, wanted `Tram`" % [
+		took, above[0], on_tram])

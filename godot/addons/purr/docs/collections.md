@@ -17,11 +17,7 @@ var opened: Dictionary[int, bool] = {}          # a set: the keys are what it ho
 var total := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _tally)
-	Simulated.command(score).with_sender()
-
-
+#@command @sender
 func score(sender: int) -> void:
 	scores[sender] = scores.get(sender, 0) + 1
 	recent.append(Match.tick)
@@ -30,6 +26,7 @@ func score(sender: int) -> void:
 	opened[scores[sender]] = true
 
 
+#@simulate
 func _tally(_delta: float) -> void:
 	names.sort()                                # "Alpha", "beta", "zeta" on every machine
 	total = 0
@@ -62,14 +59,12 @@ class Slot:
 var slots: Array[Slot] = []
 var held: Slot          # null until something is picked
 
-func _ready() -> void:
-	Simulated.on(spawned, _fill)
-	Simulated.on(tick, _use)
-
+#@on(spawned)
 func _fill() -> void:
 	slots.append(Slot.new(1, 20))
 	slots.append(Slot.new(2))
 
+#@simulate
 func _use(_delta: float) -> void:
 	for slot in slots:
 		if slot.count > 1:
@@ -115,10 +110,7 @@ var weights: Array[int] = [1, 5, 9]
 var total := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var limit := 4
 	var heavy := func(w: int) -> bool: return w > limit
@@ -159,6 +151,8 @@ Unicode, the same on every machine: every capital comes before every small lette
 | a function of several lines inside `items.filter(...)` and the like | the call becomes a loop around one value | a function of your script, by its name: `items.filter(is_heavy)`, or one a local keeps |
 | `step = func(n: int) -> int: return n * 3` of a local that keeps another (`PGD0127`), `var step: Callable` in the script (`PGD0005`) | the match's state holds values, not functions | a local for each function, or a field that says which, and an `if` or a `match` where you call it |
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |
+| `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, or a copy: `last = hand.duplicate()` |
+| `get_hand().append(3)`, where the function returns a field (`PGD0124`) | the match gives the caller a copy | `hand.append(3)` |
 | `other.append(slots[0])` of a data class the match changes (`PGD0124`) | the object would be in two places | `other.append(slots.pop_front())`, or a new one |
 | `slot.count` after `slots.remove_at(0)`, where `var slot := slots[0]` (`PGD0125`) | the array has moved on | read what you need first, or name `slots[i]` again |
 | `a == b`, `slots.has(slot)` of data classes (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |

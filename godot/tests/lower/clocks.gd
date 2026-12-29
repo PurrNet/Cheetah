@@ -13,10 +13,7 @@ var unscaled_now := 0.0
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _sample)
-
-
+#@simulate
 func _sample(_delta: float) -> void:
 	step = Match.delta_time
 	fixed_step = Match.fixed_delta_time

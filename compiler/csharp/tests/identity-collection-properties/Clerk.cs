@@ -11,10 +11,10 @@ public class Clerk : SimulatedIdentity
     void Tidy()
     {
         ticks++;
-        if (inventory == null) // expect: PCS0905
+        if (inventory == null)
             return;
         if (ticks % 3 == 0)
-            inventory.Raw.Add(new ItemStack { item = 100 + ticks, count = 1 });
+            inventory.Raw.Add(new ItemStack { item = 100 + ticks, count = 1 }); // expect: PCS0905
         if (ticks % 5 == 0)
             inventory.Raw.RemoveAt(0);
     }

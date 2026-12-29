@@ -2,12 +2,11 @@
 
 # Navigation
 
-`Navigation.NavMesh` finds paths over walkable triangles you give it: the shortest path between two points, the
-nearest walkable point, and whether a straight walk along the ground is blocked. It runs in simulated code, and every
-machine gets the same path, to the bit.
+Simulated code finds paths over walkable ground: the shortest path between two points, the nearest walkable point, and
+whether a straight walk along the ground is blocked. Every machine gets the same path, to the bit.
 
-Up is +Y, and the triangles face up. Build one from a mesh made in code (see [Procedural geometry](geometry.md)),
-keep it in a field, and query it each tick.
+A level made in code gives its walkable triangles itself, to a `Navigation.NavMesh`. Up is +Y, and the triangles face up.
+Build one from a mesh (see [Procedural geometry](geometry.md)), keep it in a field, and query it each tick.
 
 The first corner is the start projected onto the mesh. On open ground a direct path usually
 has just two corners, the start and the goal. A turn can lie on a tile edge, and adjacent corners

@@ -7,6 +7,7 @@ using System.Text;
 using Unity.Collections;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using PurrNet.Cheetah.Unity;
 
 namespace PurrNet.Cheetah.Editor
@@ -20,9 +21,9 @@ namespace PurrNet.Cheetah.Editor
     // missing, or older than its model, its import settings or its TerrainData, is exported; after one, so is one the
     // build listed that wasn't, and the game is built once more with it (PurrBuild). Nothing is said of it: the
     // Console is for what needs fixing. The list's `animator` lines, a PurrAnimator's controller on its avatar, are
-    // PurrAnimators' to export, and its `model` lines, a model's objects an instance of it adds to, PurrModels'. A mesh
-    // kept in a scene's or a prefab's own file (ProBuilder's) is listed by that file's guid, and is PurrKeptMeshes' to
-    // say the staleness of, and to find in a scene.
+    // PurrAnimators' to export, its `model` lines, a model's objects an instance of it adds to, PurrModels', and its
+    // `navmesh` lines, a NavMesh simulated code asks, PurrNavMeshes'. A mesh kept in a scene's or a prefab's own file
+    // (ProBuilder's) is listed by that file's guid, and is PurrKeptMeshes' to say the staleness of, and to find in a scene.
     //
     // An export is the asset's own numbers, with no arithmetic on them: a mesh's points each once, two being one where
     // every bit of them is the same, and the triangles of its submeshes in their order, a quad two of them, a triangle
@@ -68,7 +69,6 @@ namespace PurrNet.Cheetah.Editor
             var exported = 0;
             var clips = new HashSet<string>(); // A clip two controllers play is sampled once a pass (PurrAnimators)
             Dictionary<string, List<long>> shapes = null, kept = null;
-            PurrKeptMeshes.Begin();
             foreach (var line in lines)
             {
                 var parts = line.Split(' ');
@@ -85,6 +85,14 @@ namespace PurrNet.Cheetah.Editor
                 if (parts.Length == 3 && parts[2] == "model")
                 {
                     if (parts[0].Length == 32 && PurrModels.Export(parts[0])) exported++;
+                    continue;
+                }
+                if (parts.Length == 3 && parts[2] == "navmesh")
+                {
+#if PURR_UNITY_AI
+                    if (parts[0].Length == 32 && long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var navMesh)
+                        && PurrNavMeshes.Export(Folder, parts[0], navMesh)) exported++;
+#endif
                     continue;
                 }
                 var terrain = parts.Length == 3 && parts[2] == "terrain";
@@ -120,14 +128,40 @@ namespace PurrNet.Cheetah.Editor
             return exported;
         }
 
-        // What an export of `path` is of: the file and everything it depends on, as the asset database hashes them (a
-        // scene's tilemaps' shapes, PurrShapes2D; a mesh kept in a scene or a prefab, PurrKeptMeshes)
-        internal static string FileHash(string path)
+        // What an export of a scene open with changes not saved says after what it's of: once they're let go of, it's no
+        // export of the scene's file, which didn't change
+        internal const string Unsaved = " unsaved";
+
+        internal static bool OpenUnsaved(string path)
         {
-            var hash = new Hash128();
-            foreach (var dependency in AssetDatabase.GetDependencies(path, true))
-                hash.Append(AssetDatabase.GetAssetDependencyHash(dependency).ToString());
-            return hash.ToString();
+            var scene = SceneManager.GetSceneByPath(path);
+            return scene.IsValid() && scene.isLoaded && scene.isDirty;
+        }
+
+        /// <summary>
+        /// Whether what the last build listed has an export only its scene can give (a mesh kept in it, its tilemaps'
+        /// shapes) that's missing or of what the scene was: Export would open it.
+        /// </summary>
+        internal static bool SceneChanged()
+        {
+            try
+            {
+                var list = Path.Combine(Folder, Wanted);
+                if (!File.Exists(list)) return false;
+                foreach (var line in File.ReadAllLines(list))
+                {
+                    var parts = line.Split(' ');
+                    var shaped = parts.Length == 3 && parts[2] == PurrShapes2D.Word;
+                    if ((parts.Length != 2 && !shaped) || !long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)) continue;
+                    var path = AssetDatabase.GUIDToAssetPath(parts[0]);
+                    if (string.IsNullOrEmpty(path) || !PurrKeptMeshes.IsScene(path)) continue;
+                    if (!(shaped ? PurrShapes2D.Current(Folder, parts[0], id, path) : PurrKeptMeshes.Current(Folder, parts[0], id, path))) return true;
+                }
+            }
+            catch (IOException)
+            {
+            }
+            return false;
         }
 
         // After a build: what it listed and wasn't exported is now, and the game is owed a build with it

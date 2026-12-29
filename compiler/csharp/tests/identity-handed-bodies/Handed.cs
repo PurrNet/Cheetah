@@ -1,13 +1,26 @@
 // What a body handed as a parameter is in each place a method can take one: read (after the step), named and not
 // read (a filter), in a handler, beside a GetComponent of the same body (one binding), tested against null (it is
 // there), sent somewhere and locked (the Target and the BodySettings come with it), named twice, `ref` and `in`
-// (which say nothing more: what the code does with it says whether it is changed), and beside a component of the
-// game's.
+// (which say nothing more: what the code does with it says whether it is changed), beside a component of the
+// game's, and in a constructor, which reads it.
 
 using PurrNet.Cheetah;
 using UnityEngine;
 
 public struct Fuel : IComponent { public float left; }
+
+public readonly ref struct BodyState
+{
+    public BodyState(PurrRigidbody body)
+    {
+        position = body.position;
+        velocity = body.linearVelocity;
+        com = body.centerOfMass;
+        up = body.rotation * Vector3.up;
+    }
+
+    public readonly Vector3 position, velocity, com, up;
+}
 
 public class Handed : SimulatedIdentity
 {
@@ -39,4 +52,11 @@ public class Handed : SimulatedIdentity
     [Simulate] void ByRef(ref PurrRigidbody rb) { ticks++; }
     [Simulate] void ReadIn(in PurrRigidbody rb) => speed = rb.angularVelocity.magnitude;
     [Simulate] void Burn(PurrRigidbody rb, ref Fuel fuel) { if (fuel.left > 0) { fuel.left -= 1; rb.AddForce(Vector3.up); } }
+
+    [Simulate]
+    void Made(PurrRigidbody rb)
+    {
+        var state = new BodyState(rb);
+        if (rb != null) speed = Vector3.Dot(state.velocity, state.up);
+    }
 }

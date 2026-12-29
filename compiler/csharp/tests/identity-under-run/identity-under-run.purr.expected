@@ -80,7 +80,7 @@ system Probe_OnTick(mut Probe probe, World world, without UnityEngine.Inactive)
 
 int Probe_Number(Entity<Part> p) given (World world)
 {
-    return !world.TryGet<Part>(p, out var part) ? 0 : part.n;
+    return !world.Has<Part>(p) ? 0 : world.Get<Part>(p).n;
 }
 
 int Probe_Digits(List<Entity<Part>> parts) given (World world)

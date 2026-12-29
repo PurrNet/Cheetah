@@ -49,6 +49,9 @@ component Ledger
     int stackReversed;
     int queueReversed;
     bool joinedAny;
+    int joinedThree;
+    int joinedThreeTake;
+    int joinedThreeFirst;
     bool any;
     bool all;
     bool contains;
@@ -296,61 +299,193 @@ system Ledger_Steps(mut Ledger ledger)
         }
     }
     ledger.joinedAny = any;
-    mut int sum7 = 0;
-    var count7 = ledger.ticks % 5;
-    for (int item = 0; item < count7; item++)
+    mut int count7 = 0;
+    foreach (var s in ledger.scores)
     {
+        if (s > 3) count7 += 1;
+    }
+    foreach (var s in ledger.marks)
+    {
+        if (s > 3) count7 += 1;
+    }
+    foreach (var s in ledger.scores)
+    {
+        if (s > 3) count7 += 1;
+    }
+    ledger.joinedThree = count7;
+    mut int sum7 = 0;
+    mut int skipped = 0;
+    var limit = ledger.scores.count + 9;
+    mut int taken6 = 0;
+    mut bool ended3 = false;
+    foreach (var item in ledger.scores)
+    {
+        if (skipped < 3)
+        {
+            skipped += 1;
+            continue;
+        }
+        if (taken6 >= limit)
+        {
+            ended3 = true;
+            break;
+        }
+        taken6 += 1;
         sum7 += item;
     }
-    ledger.rangeSum = sum7;
+    if (!ended3)
+    {
+        foreach (var item in ledger.marks)
+        {
+            if (skipped < 3)
+            {
+                skipped += 1;
+                continue;
+            }
+            if (taken6 >= limit)
+            {
+                ended3 = true;
+                break;
+            }
+            taken6 += 1;
+            sum7 += item;
+        }
+    }
+    if (!ended3)
+    {
+        foreach (var item in [ledger.ticks, 7])
+        {
+            if (skipped < 3)
+            {
+                skipped += 1;
+                continue;
+            }
+            if (taken6 >= limit)
+            {
+                ended3 = true;
+                break;
+            }
+            taken6 += 1;
+            sum7 += item;
+        }
+    }
+    if (!ended3)
+    {
+        foreach (var item in ledger.marks)
+        {
+            if (skipped < 3)
+            {
+                skipped += 1;
+                continue;
+            }
+            if (taken6 >= limit) break;
+            taken6 += 1;
+            sum7 += item;
+        }
+    }
+    ledger.joinedThreeTake = sum7;
+    mut List<int> list3 = [];
+    foreach (var s in ledger.scores)
+    {
+        if (!(s > 100)) continue;
+        list3.Add(s);
+    }
+    mut List<int> list4 = [];
+    foreach (var s in ledger.marks)
+    {
+        if (!(s > 6)) continue;
+        list4.Add(s);
+    }
+    mut int first2 = default;
+    mut bool ended4 = false;
+    foreach (var s in list3)
+    {
+        if (s % 2 == 1)
+        {
+            first2 = s;
+            ended4 = true;
+            break;
+        }
+    }
+    if (!ended4)
+    {
+        foreach (var s in list4)
+        {
+            if (s % 2 == 1)
+            {
+                first2 = s;
+                ended4 = true;
+                break;
+            }
+        }
+    }
+    if (!ended4)
+    {
+        foreach (var s in ledger.scores)
+        {
+            if (s % 2 == 1)
+            {
+                first2 = s;
+                break;
+            }
+        }
+    }
+    ledger.joinedThreeFirst = first2;
     mut int sum8 = 0;
+    var count8 = ledger.ticks % 5;
+    for (int item = 0; item < count8; item++)
+    {
+        sum8 += item;
+    }
+    ledger.rangeSum = sum8;
+    mut int sum9 = 0;
     for (int i6 = 0; i6 < 3; i6++)
     {
         var i = ledger.ticks + i6;
-        sum8 += i * i;
+        sum9 += i * i;
     }
-    ledger.rangeFrom = sum8;
-    mut int first2 = default;
+    ledger.rangeFrom = sum9;
+    mut int first3 = default;
     for (int i7 = ledger.orders.head; i7 < ledger.orders.items.count; i7++)
     {
         var o = ledger.orders.items[i7];
         if (!(o > 1)) continue;
-        first2 = o;
+        first3 = o;
         break;
     }
-    ledger.queueFirst = first2;
-    mut List<int> list3 = [];
+    ledger.queueFirst = first3;
+    mut List<int> list5 = [];
     for (int i8 = ledger.orders.head; i8 < ledger.orders.items.count; i8++)
     {
         var o = ledger.orders.items[i8];
-        list3.Add(o * 2);
+        list5.Add(o * 2);
     }
-    ledger.queueHash = Ledger_Hash(list3);
-    mut List<int> list4 = [];
-    mut int taken6 = 0;
+    ledger.queueHash = Ledger_Hash(list5);
+    mut List<int> list6 = [];
+    mut int taken7 = 0;
     for (int i9 = ledger.undo.items.count - 1; i9 >= 0; i9--)
     {
         var item = ledger.undo.items[i9];
-        if (taken6 >= 3) break;
-        taken6 += 1;
-        list4.Add(item);
+        if (taken7 >= 3) break;
+        taken7 += 1;
+        list6.Add(item);
     }
-    ledger.stackHash = Ledger_Hash(list4);
-    mut List<int> list5 = [];
+    ledger.stackHash = Ledger_Hash(list6);
+    mut List<int> list7 = [];
     for (int i10 = 0; i10 < ledger.undo.items.count; i10++)
     {
         var item = ledger.undo.items[i10];
-        list5.Add(item);
+        list7.Add(item);
     }
-    ledger.stackReversed = Ledger_Hash(list5);
-    mut int first3 = default;
+    ledger.stackReversed = Ledger_Hash(list7);
+    mut int first4 = default;
     for (int i11 = ledger.orders.items.count - 1; i11 >= ledger.orders.head; i11--)
     {
         var item = ledger.orders.items[i11];
-        first3 = item;
+        first4 = item;
         break;
     }
-    ledger.queueReversed = first3;
+    ledger.queueReversed = first4;
 }
 
 [Tick]

@@ -12,16 +12,22 @@ component Fighter
 }
 
 [Tick]
-[After(Box3D.PhysicsStages.Step)]
-system Fighter__land(mut Fighter fighter)
+#if PACKAGE_ANIMATOR
+[After(Animator.AnimatorStages.Step)]
+#endif
+system Fighter__settle(mut Fighter fighter)
 {
-    fighter.punch = false;
+    fighter.attacking = false;
 }
 
-[Tick(Last)]
-system Fighter__clamp(mut Fighter fighter)
+[Tick]
+[After(Fighter__peek)]
+#if PACKAGE_ANIMATOR
+[Before(Animator.AnimatorStages.Step)]
+#endif
+system Fighter__prepare(mut Fighter fighter)
 {
-    fighter.velocity = Math.Max(fighter.velocity, 0.0);
+    fighter.punch = true;
 }
 
 [Tick]
@@ -80,28 +86,24 @@ system Fighter__peek(mut Fighter fighter, Animator.Animated anim)
     fighter.velocity = Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238));
 }
 
-[Tick]
-#if PACKAGE_ANIMATOR
-[After(Animator.AnimatorStages.Step)]
-#endif
-system Fighter__settle(mut Fighter fighter)
-{
-    fighter.attacking = false;
-}
-
-[Tick]
-#if PACKAGE_ANIMATOR
-[Before(Animator.AnimatorStages.Step)]
-#endif
-system Fighter__prepare(mut Fighter fighter)
-{
-    fighter.punch = true;
-}
-
 [Tick(Last)]
+[After(Fighter__clamp)]
 system Fighter__finish(Fighter fighter, mut Animator.Animated anim)
 {
     Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -432685563), (fighter.velocity > 1.0) ? 1.0 : 0.0);
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system Fighter__land(mut Fighter fighter)
+{
+    fighter.punch = false;
+}
+
+[Tick(Last)]
+system Fighter__clamp(mut Fighter fighter)
+{
+    fighter.velocity = Math.Max(fighter.velocity, 0.0);
 }
 
 void Fighter_set_speed() given (Fighter fighter, mut Animator.Animated anim)

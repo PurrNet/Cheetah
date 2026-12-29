@@ -217,7 +217,7 @@ namespace PurrNet.Cheetah.CSharp
                     return IsOwnerRefused(binding);
                 if (IsIdentity(owner) && (symbol is IFieldSymbol || symbol is IPropertySymbol) && !symbol.IsStatic)
                 {
-                    // The read is behind the `?.`: where it is, is the binding, which is not sure to run (Identity.Once)
+                    // The read is behind the `?.`: where it is, is the binding
                     string component = held.Kind == Hold.Reference ? ReferenceComponent(held, binding)
                         // The code's own entity's, asked for where it's written: read through the World
                         : held.Kind == Hold.Own && held.Bound == null ? code.WorldName + ".Get<" + ComponentName(held.Type) + ">(" + OwnEntity(binding) + ")"
@@ -378,9 +378,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(a.OperatorToken, "PCS0132", $"`??=` isn't supported on `{a.Left}`. Use `if ({a.Left} == null)`.");
                 return "default";
             }
-            // What is assigned is noted, as any assignment's is: a read after it may be another read (Identity.Shared)
             string target = Expression(a.Left);
-            Changes(a.Left, target);
             // A reference a static keeps is typed (Identity.Statics)
             return "if (" + missing + ") " + target + " = " + (statics.Count > 0 ? StaticReferenceValue(a.Left, Expression(a.Right)) : Expression(a.Right));
         }
@@ -469,6 +467,8 @@ namespace PurrNet.Cheetah.CSharp
         // The lines the statement being written puts before itself: null where it can put none (a loop's test, an
         // `else if`'s)
         List<string> keptFirst;
+        // ...and what of the statement is being written
+        SyntaxNode keptIn;
 
         // C#'s arithmetic on what may be missing, which is missing where either side is.
         bool IsLifted(ExpressionSyntax e) =>
@@ -557,9 +557,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             var type = model.GetTypeInfo(e).Type;
             bool lifted = !(e is ConditionalAccessExpressionSyntax);
-            if (keptFirst == null || gatheringIn == null || !Calm(e) || !OnlyReads(gatheringIn)
+            if (keptFirst == null || keptIn == null || !Calm(e) || !OnlyReads(keptIn)
                 || e.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(id => model.GetSymbolInfo(id).Symbol is ILocalSymbol local
-                    && local.DeclaringSyntaxReferences.Any(r => r.SyntaxTree == gatheringIn.SyntaxTree && gatheringIn.Span.Contains(r.Span))))
+                    && local.DeclaringSyntaxReferences.Any(r => r.SyntaxTree == keptIn.SyntaxTree && keptIn.Span.Contains(r.Span))))
                 return lifted ? NoPlace(e) : null;
             var value = MaybeOf(e);
             if (value == null)
@@ -569,7 +569,7 @@ namespace PurrNet.Cheetah.CSharp
             string name = Fresh(lifted ? "kept" : LastName(e) ?? "kept");
             code?.Taken.Add(name);
             keptFirst.Add("mut " + TypeName(type, e) + " " + name + " = null;");
-            keptFirst.Add(TestedLine(value.There, " " + name + " = " + value.Read + ";"));
+            keptFirst.Add("if (" + value.There + ") " + name + " = " + value.Read + ";");
             return name;
         }
 
@@ -707,7 +707,6 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string place = Expression(stepped);
                 var step = ((ExpressionStatementSyntax)s).Expression;
-                Changes(stepped, place);
                 Line(depth, "if (" + place + " != null) " + place + " = " + place + "! "
                     + (step.IsKind(SyntaxKind.PostIncrementExpression) || step.IsKind(SyntaxKind.PreIncrementExpression) ? "+" : "-") + " 1;");
                 return true;
@@ -729,7 +728,7 @@ namespace PurrNet.Cheetah.CSharp
                         return true;
                     }
                     Line(depth, "mut " + type + " " + name + " = null;");
-                    Line(depth, TestedLine(value.There, " " + name + " = " + value.Read + ";"));
+                    Line(depth, "if (" + value.There + ") " + name + " = " + value.Read + ";");
                     return true;
                 }
                 case ExpressionStatementSyntax e:
@@ -743,7 +742,7 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, place + " = " + value.Read + ";");
                         return true;
                     }
-                    Line(depth, TestedLine(value.There, " " + place + " = " + value.Read + ";"));
+                    Line(depth, "if (" + value.There + ") " + place + " = " + value.Read + ";");
                     Line(depth, "else " + place + " = null;");
                     return true;
                 }
@@ -763,7 +762,7 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, "return " + value.Read + ";");
                 return true;
             }
-            Line(depth, TestedLine(value.There, " return " + value.Read + ";"));
+            Line(depth, "if (" + value.There + ") return " + value.Read + ";");
             Line(depth, "return null;");
             return true;
         }

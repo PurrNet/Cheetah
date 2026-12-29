@@ -8,10 +8,7 @@ var worth := 0
 var none := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	left = Simulated.find_all(Coin).size()
 	var coins := Simulated.find_all(Coin)

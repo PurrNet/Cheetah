@@ -126,6 +126,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "set-input/Aimer.h"
 #include "shared/Fighter.h"
+#include "hero/Hero.h"
 
 namespace
 {
@@ -4044,9 +4045,64 @@ static void CheckIcons()
 	Check(FPaths::FileExists(IPluginManager::Get().FindPlugin(TEXT("Purr"))->GetBaseDir() / TEXT("Resources/Icon128.png")), TEXT("and the plugin in the Plugins window"));
 }
 
+// Many simulated Actors pointing at one another in a chain: ordering their Spawns stays linear
+static void CheckLargeLevel(UWorld* World)
+{
+	constexpr int32 Count = 600;
+	TArray<AHero*> Heroes;
+	Heroes.Reserve(Count);
+	for (int32 i = 0; i < Count; i++)
+	{
+		Heroes.Add(World->SpawnActor<AHero>(FVector(i * 100.0, 0, 0), FRotator::ZeroRotator));
+	}
+	for (int32 i = 0; i + 1 < Count; i++)
+	{
+		Heroes[i]->Rival = Heroes[i + 1];
+	}
+	AHero* Alone = World->SpawnActor<AHero>(FVector(0, 500.0, 0), FRotator::ZeroRotator);
+	const TArray<FString> Fields = { TEXT("AHero\tRival\tRival") };
+	const double Began = FPlatformTime::Seconds();
+	const FPurrLevelText Text = FPurrBuild::LevelText(World, Fields);
+	const double TookMs = (FPlatformTime::Seconds() - Began) * 1000.0;
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %d chained simulated Actors lowered in %.1f ms"), Count, TookMs);
+	TArray<FString> Lines;
+	Text.Purr.ParseIntoArrayLines(Lines);
+	TSet<FString> Seen;
+	int32 Refs = 0;
+	bool bOrdered = true;
+	for (const FString& Line : Lines)
+	{
+		if (int32 Ref = Line.Find(TEXT("Rival = ")); Ref != INDEX_NONE)
+		{
+			const int32 Start = Ref + 8;
+			int32 End = Start;
+			while (End < Line.Len() && (FChar::IsAlnum(Line[End]) || Line[End] == '_')) End++;
+			const FString Target = Line.Mid(Start, End - Start);
+			bOrdered &= Seen.Contains(Target);
+			Refs++;
+		}
+		if (Line.TrimStart().StartsWith(TEXT("Entity ")))
+		{
+			FString Rest = Line.TrimStart().Mid(7), Name;
+			if (Rest.Split(TEXT(" = "), &Name, nullptr))
+			{
+				Seen.Add(Name);
+			}
+		}
+	}
+	Check(Text.bGood && Refs == Count - 1 && bOrdered && TookMs < 500.0,
+		TEXT("a chain of 600 simulated Actors referencing one another is ordered before what points at it, and fast"));
+	Alone->Destroy();
+	for (AHero* One : Heroes)
+	{
+		One->Destroy();
+	}
+}
+
 static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, const FString& Only)
 {
 	const TPair<const TCHAR*, TFunction<void()>> All[] = {
+		{ TEXT("LargeLevel"), [&] { CheckLargeLevel(World); } },
 		{ TEXT("Icons"), [&] { CheckIcons(); } },
 		{ TEXT("Math"), [&] { CheckMath(Match, World); } },
 		{ TEXT("Maps"), [&] { CheckMaps(Match, World); } },
@@ -4061,6 +4117,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Actions"), [&] { CheckActions(Match, World); } },
 		{ TEXT("Bodies"), [&] { CheckBodies(Match, World); } },
 		{ TEXT("Attached"), [&] { CheckAttached(Match, World); } },
+		{ TEXT("Plains"), [&] { CheckPlains(Match, World); } },
 		{ TEXT("Traces"), [&] { CheckTraces(Match, World); } },
 		{ TEXT("Rewind"), [&] { CheckRewind(Match, World); } },
 		{ TEXT("Visibility"), [&] { CheckVisibility(Match, World); } },
@@ -4103,6 +4160,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Constraints"), [&] { CheckConstraints(Match, World); } },
 		{ TEXT("Colliders"), [&] { CheckColliders(Match, World); } },
 		{ TEXT("Sizes"), [&] { CheckSizes(Match, World); } },
+		{ TEXT("Places"), [&] { CheckPlaces(Match, World); } },
 		{ TEXT("Columns"), [&] { CheckColumns(Match, World); } },
 		{ TEXT("Shared"), [&] { CheckShared(Match, World); } },
 		{ TEXT("Tags"), [&] { CheckTags(Match, World); } },
@@ -4120,6 +4178,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Tables"), [&] { CheckTables(Match, World); } },
 		{ TEXT("Curves"), [&] { CheckCurves(Match, World); } },
 		{ TEXT("Timelines"), [&] { CheckTimelines(Match, World); } },
+		{ TEXT("Navigation"), [&] { CheckNavigation(Match, World); } },
 		{ TEXT("EventGraphs"), [&] { CheckEventGraphs(World); } },
 		{ TEXT("PlainGraphs"), [&] { CheckPlainGraphs(World); } },
 		{ TEXT("Packages"), [&] { if (!Only.IsEmpty()) CheckPackages(); } }, // Else it was checked before the level began

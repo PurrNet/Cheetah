@@ -3,7 +3,7 @@
 {"spans": [{"text": "game: 2 systems each tick, 2 stages deep; none can run at the same time."}]},
 {"spans": [{"text": "A system starts once everything it runs after is done."}]},
 {"spans": []},
-{"spans": [{"text": "stage 1  "}, {"text": "Turret.work", "file": "C:/Yard/turret.gd", "line": 10, "column": 1}, {"text": "  (per entity)   <- hint: "}, {"text": "turret.gd:8", "file": "C:/Yard/turret.gd", "line": 8, "column": 2, "tip": "PGD0186: This changes another node's Mark, which keeps Turret.work on one thread. If many nodes do it in a tick, emit a signal of that node instead, and change it in Mark's own handler (Simulated.on)."}], "system": 0, "stage": 1},
+{"spans": [{"text": "stage 1  "}, {"text": "Turret.work", "file": "C:/Yard/turret.gd", "line": 10, "column": 1}, {"text": "  (per entity)   <- hint: "}, {"text": "turret.gd:8", "file": "C:/Yard/turret.gd", "line": 8, "column": 2, "tip": "PGD0186: This changes another node's Mark, which keeps Turret.work on one thread. If many nodes do it in a tick, emit a signal of that node instead, and change it in Mark's own #@on(...) function."}], "system": 0, "stage": 1},
 {"spans": [{"text": "         reads "}, {"text": "Turret", "file": "C:/Yard/turret.gd", "line": 2, "column": 1}]},
 {"spans": [{"text": "         writes any entity's "}, {"text": "Mark", "file": "C:/Yard/mark.gd", "line": 2, "column": 1}, {"text": ", through World"}]},
 {"spans": [{"text": "         on one thread: it edits "}, {"text": "Mark", "file": "C:/Yard/mark.gd", "line": 2, "column": 1}, {"text": " through its World, on any entity, and "}, {"text": "Mark", "file": "C:/Yard/mark.gd", "line": 2, "column": 1}, {"text": " holds text, lists or grids ("}, {"text": "turret.gd:11", "file": "C:/Yard/turret.gd", "line": 11, "column": 2}, {"text": ")"}]},
@@ -27,7 +27,7 @@
 {"name": "Mark.show_total", "file": "C:/Yard/mark.gd", "line": 11, "column": 1, "purr": "Mark_Show", "kind": "(a view)", "threads": ""}
 ],
 "hints": [
-{"id": "PGD0186", "asked": true, "file": "C:/Yard/turret.gd", "line": 8, "column": 2, "message": "This changes another node's Mark, which keeps Turret.work on one thread. If many nodes do it in a tick, emit a signal of that node instead, and change it in Mark's own handler (Simulated.on).", "methods": ["Turret.work"], "purr": ["Turret_Work"]}
+{"id": "PGD0186", "asked": true, "file": "C:/Yard/turret.gd", "line": 8, "column": 2, "message": "This changes another node's Mark, which keeps Turret.work on one thread. If many nodes do it in a tick, emit a signal of that node instead, and change it in Mark's own #@on(...) function.", "methods": ["Turret.work"], "purr": ["Turret_Work"]}
 ],
 "mistakes": [],
 "untested": [

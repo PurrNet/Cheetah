@@ -1,0 +1,4 @@
+Shown.h:28:11: error: PUE0006: AddRelativeLocation moves a component on this machine alone, and Tick is this machine's: the match asks where that component is, and has it where it was
+   28 | 		Muzzle->AddRelativeLocation(FVector(0, 0, 5));
+      | 		        ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand. To move only what's seen, attach another component to this one and move that

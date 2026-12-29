@@ -42,7 +42,8 @@ system Unit_Tick(mut Unit unit, World world, without Harvester)
 {
     Unit_Rest();
     var other = unit.target;
-    if (world.Has<Harvester>(other) && world.Get<Harvester>(Entity<Harvester>(other)).carried > 0) unit.seen++;
+    var near = Entity<Harvester>(other);
+    if (world.Has<Harvester>(near) && world.Get<Harvester>(near).carried > 0) unit.seen++;
 }
 
 [Tick]
@@ -50,7 +51,8 @@ system Harvester_Tick(mut Unit unit, World world, with Harvester)
 {
     Harvester_Rest();
     var other = unit.target;
-    if (world.Has<Harvester>(other) && world.Get<Harvester>(Entity<Harvester>(other)).carried > 0) unit.seen++;
+    var near = Entity<Harvester>(other);
+    if (world.Has<Harvester>(near) && world.Get<Harvester>(near).carried > 0) unit.seen++;
 }
 
 [Tick]
@@ -70,7 +72,7 @@ system Walker_March(Transform transform, mut Unit unit, World world, with Walker
 [Tick]
 system Unit_Look(mut Unit unit, World world, without Bomber)
 {
-    if (world.TryGet<Gear>(unit.gear, out var gear) && gear.power > 3) unit.seen += 100;
+    if (world.Has<Gear>(unit.gear) && world.Get<Gear>(unit.gear).power > 3) unit.seen += 100;
     Unit_Hit();
 }
 
@@ -115,9 +117,12 @@ void Unit_Hit() given (mut Unit unit)
 
 void Bomber_Hit() given (Unit unit, mut World world)
 {
-    world.Edit<Gear>(Maybe(unit.gear), gear)
+    if (world.Has<Gear>(unit.gear))
     {
-        gear.hits += 1;
+        world.Edit<Gear>(unit.gear, gear)
+        {
+            gear.hits += 1;
+        }
     }
 }
 

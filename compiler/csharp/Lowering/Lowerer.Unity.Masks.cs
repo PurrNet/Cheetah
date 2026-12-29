@@ -270,7 +270,6 @@ namespace PurrNet.Cheetah.CSharp
             if (join == SyntaxKind.None || n == 0 || RepeatsWork(a.Left))
                 return null;
             string target = Expression(a.Left);
-            Changes(a.Left, target);
             return target + " = " + JoinFunction(join, a.OperatorToken.Text.Substring(0, 1), n) + "(" + target + ", " + Expression(a.Right) + ")";
         }
 
@@ -303,7 +302,6 @@ namespace PurrNet.Cheetah.CSharp
             if (element && !Calm(a.Right))
                 return RefuseAt(a.Right, "PCS0551", $"Store `{Short(a.Right)}` in a local before setting `{Short(part)}` to it.");
             string rect = Expression(part.Expression), to = Expression(a.Right);
-            Changes(a.Left, rect);
             if (!whole)
                 to = Expression(part) + " " + a.OperatorToken.Text.TrimEnd('=') + " " + Operand(a.Right, to);
             if (element)
@@ -322,7 +320,6 @@ namespace PurrNet.Cheetah.CSharp
                 || model.GetTypeInfo(part).Type?.SpecialType != SpecialType.System_Boolean)
                 return null;
             string target = Operand(part.Expression, Expression(part.Expression)) + "." + part.Name.Identifier.ValueText;
-            Changes(a.Left, target);
             return target + " " + a.OperatorToken.Text + " (" + Operand(a.Right, Expression(a.Right)) + " ? 1 : 0)";
         }
     }

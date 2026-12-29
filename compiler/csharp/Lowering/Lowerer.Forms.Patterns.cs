@@ -163,7 +163,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var designation in label.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>())
                     if (model.GetDeclaredSymbol(designation) is ILocalSymbol named && designatedAs.TryGetValue(named, out var text) && NamedAfter(named, designation))
                         Line(depth, (mutableLocals.Contains(named) ? "mut " : "") + "var " + named.Name + " = " + text + ";");
-            Statements(SectionBody(section), depth, null);
+            Statements(SectionBody(section), depth);
         }
 
         // What each pattern's names stand for, kept for the case's block
@@ -226,7 +226,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             string name = FormLocal(at, "value");
             var reads = new List<string>();
-            string text = Once(e, reads, () => Expression(e));
+            string text = WithAhead(e, reads, () => Expression(e));
             before.AddRange(reads);
             before.Add("var " + name + " = " + text + ";");
             return new PatternValue { Text = name, Type = type };
@@ -313,6 +313,35 @@ namespace PurrNet.Cheetah.CSharp
             if (value == null)
                 return "false";
             return PatternTest(pattern.Pattern, value, new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default), "PCS0149") ?? "false";
+        }
+
+        // `best is int found` where Purr's own `is` can't name it (it does in an `if`'s or a loop's condition, joined by `&&`): the
+        // test alone, with `found` read as `best!`. Null where Purr's can.
+        string NamedValue(IsPatternExpressionSyntax pattern)
+        {
+            if (!(((DeclarationPatternSyntax)pattern.Pattern).Designation is SingleVariableDesignationSyntax single) || !(model.GetDeclaredSymbol(single) is ILocalSymbol local)
+                || !(model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { OriginalDefinition: { SpecialType: SpecialType.System_Nullable_T } }))
+                return null;
+            SyntaxNode at = pattern;
+            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is BinaryExpressionSyntax both && both.IsKind(SyntaxKind.LogicalAndExpression))
+                at = at.Parent;
+            if (at.Parent is IfStatementSyntax || at.Parent is WhileStatementSyntax || at.Parent is ForStatementSyntax f && f.Condition == at)
+                return null;
+            var value = Strip(pattern.Expression);
+            string name = single.Identifier.ValueText;
+            var scope = pattern.Ancestors().OfType<MemberDeclarationSyntax>().First();
+            var root = PlaceRoot(value);
+            bool own = root is ILocalSymbol || root is IParameterSymbol { RefKind: RefKind.None };
+            var uses = scope.Under<IdentifierNameSyntax>().Where(id => Same(model.GetSymbolInfo(id).Symbol, local)).ToList();
+            // What may put another value there before the last use of the name
+            var changed = Writes(scope).Where(target => Same(PlaceRoot(target), root) || !own)
+                .Concat(own ? Enumerable.Empty<ExpressionSyntax>() : scope.Under<InvocationExpressionSyntax>().Where(call => !Calm(call)))
+                .FirstOrDefault(change => uses.Any(use => MayComeBefore(change, pattern, use)));
+            if (!IsRepeatable(value) || changed != null)
+                return RefuseAt(pattern, "PCS0149", $"`{name}` can't be declared here{(changed != null ? $", because `{Short(changed.Parent is AssignmentExpressionSyntax set && set.Left == changed ? set : changed)}` may change `{value}` before `{name}` is read" : "")}. Store it in a local first: `var kept = {value};`, then test `kept is int {name}` in an `if`.".Replace("is int ", "is " + local.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + " "));
+            string text = OperandText(Expression(value));
+            borrows[local] = text + "!";
+            return text + " != null";
         }
 
         // ---- The tests patterns are ----

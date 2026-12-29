@@ -156,7 +156,13 @@ system Porter_Update(mut Porter porter, mut World world)
     world.Edit<Inventory>(porter.target, target)
     {
         target.slots[0].count += 1;
+    }
+    world.Edit<Inventory>(porter.target, target)
+    {
         target.slots[0].name = "ported";
+    }
+    world.Edit<Inventory>(porter.target, target)
+    {
         target.hand.Take(1);
     }
     world.Edit<Inventory>(porter.target, target)
@@ -166,38 +172,40 @@ system Porter_Update(mut Porter porter, mut World world)
             last.Take(1);
             target.slots[target.slots.count - 1] = last;
         }
+    }
+    world.Edit<Inventory>(porter.target, target)
+    {
         target.slots[target.slots.count - 1].name = "last";
     }
-    var target = world.Get<Inventory>(porter.target);
-    porter.carried += target.slots[0].count + target.slots[target.slots.count - 1].count;
+    porter.carried += world.Get<Inventory>(porter.target).slots[0].count + world.Get<Inventory>(porter.target).slots[world.Get<Inventory>(porter.target).slots.count - 1].count;
     for (int slotAt = 0; slotAt < world.Get<Inventory>(porter.target).slots.count; slotAt++)
     {
-        world.Edit<Inventory>(porter.target, inventory)
+        world.Edit<Inventory>(porter.target, target)
         {
-            inventory.slots[slotAt].count += 1;
+            target.slots[slotAt].count += 1;
         }
     }
     for (int slotAt = 0; slotAt < world.Get<Inventory>(porter.target).slots.count; slotAt++)
     {
-        world.Edit<Inventory>(porter.target, inventory)
+        world.Edit<Inventory>(porter.target, target)
         {
-            inventory.slots[slotAt].marks.Add(porter.carried);
+            target.slots[slotAt].marks.Add(porter.carried);
         }
     }
-    world.Edit<Inventory>(porter.target, inventory)
+    world.Edit<Inventory>(porter.target, target)
     {
         {
-            mut var taken = inventory.slots[0];
+            mut var taken = target.slots[0];
             Inventory_Refill(taken, 3);
-            inventory.slots[0] = taken;
+            target.slots[0] = taken;
         }
     }
-    world.Edit<Inventory>(porter.target, inventory)
+    world.Edit<Inventory>(porter.target, target)
     {
         {
-            mut var last = inventory.slots[inventory.slots.count - 1];
+            mut var last = target.slots[target.slots.count - 1];
             Inventory_Refill(last, 2);
-            inventory.slots[inventory.slots.count - 1] = last;
+            target.slots[target.slots.count - 1] = last;
         }
     }
 }

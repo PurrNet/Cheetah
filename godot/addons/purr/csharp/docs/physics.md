@@ -179,7 +179,7 @@ Simulated code can't add or remove a single joint between existing bodies, retar
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and
-**Node B** both hear the break, in GDScript by `Simulated.on(joint_broke, fn)` (`fn(other, force, torque)`, on a
+**Node B** both hear the break, in GDScript by `#@on(joint_broke)` (its function takes `other, force, torque`, on a
 `SimulatedRigidBody3D` or `SimulatedAnimatableBody3D`), in C# by `[On<Events.JointBroke>]` (`e.Joint`, `e.Other`,
 `e.Force`, `e.Torque`). `other` is the body on the joint's other side.
 For a breakable joint anchored to the world, leave A empty.

@@ -1,0 +1,203 @@
+Statements C++ has: what an #if leaves out, a switch that runs on, what a loop declares
+
+### IfsKnown
+#if 0
+Say(1);
+#elif 1
+Say(2);
+#else
+Say(3);
+#endif
+#if !1
+Say(4);
+#else
+Say(5);
+#endif
+#if 1 && !0 || nothing
+Say(6);
+#endif
+#if (2 + 3) * 2 == 10 && defined(__cplusplus)
+Say(7);
+#endif
+#if WITH_EDITOR
+Say(8);
+#else
+Say(9);
+#endif
+#if !WITH_EDITOR
+Say(10);
+#endif
+
+### IfsOfThisFile
+// file
+#define FEATURE_A 1
+#define FEATURE_B 0
+#define FEATURE_C
+#undef FEATURE_C
+#define FEATURE_D (FEATURE_A + 1)
+// run
+#if FEATURE_A
+Say(1);
+#if FEATURE_B
+Say(2);
+#elif FEATURE_D == 2
+Say(3);
+#endif
+#endif
+#ifdef FEATURE_C
+Say(4);
+#else
+Say(5);
+#endif
+#ifndef FEATURE_C
+Say(6);
+#endif
+#if FEATURE_B // Off
+Say(7);
+#endif
+
+### IfOfAPlatform: refused PUE0002
+#if PLATFORM_WINDOWS
+Hp = 1;
+#else
+Hp = 2;
+#endif
+Say(Hp);
+
+### IfOfABuild: refused PUE0002
+#if !UE_BUILD_SHIPPING
+Say(1);
+#endif
+Say(2);
+
+### IfUnknown: refused PUE0002
+#ifdef NOT_THERE
+Say(1);
+#else
+Say(2);
+#endif
+
+### IfAroundAField: refused PUE0002
+// class
+#if PLATFORM_WINDOWS
+UPROPERTY() int32 More = 1;
+#endif
+// run
+Say(1);
+
+### SwitchRunsOn
+// class
+int32 Of(int32 N)
+{
+	int32 Sum = 0;
+	switch (N)
+	{
+	case 0: Sum += 1;
+	case 1: Sum += 10; [[fallthrough]];
+	case 2: { Sum += 100; break; }
+	case 3:
+	case 4: Sum += 1000; if (Sum > 0) return Sum; else break;
+	default: Sum += 10000;
+	case 6: Sum += 100000;
+	}
+	return Sum;
+}
+// run
+for (int32 N = 0; N < 8; N++) Say(Of(N));
+
+### SwitchLastLabel
+switch (Hp)
+{
+case 1: Say(1); break;
+default: ;
+}
+Say(2);
+
+### WhileDeclares
+// class
+UPROPERTY() int32 Left = 3;
+int32 Take() { return Left--; }
+// run
+while (int32 Now = Take()) {
+	if (Now == 2) continue;
+	Say(Now);
+}
+Say(Left);
+
+### LoopOverCopies
+for (int32 One : Items) {
+	One *= 2;
+	Say(One);
+}
+for (auto One : Items) if (One > 5) One = 5; else Say(One);
+Say(Items[0]);
+Say(Items[3]);
+
+### TwoCounters: refused PUE0002
+for (int32 I = 0, J = 5; I < J; I++, J--) Say(I * J);
+
+### Attributes
+[[maybe_unused]] int32 N = 3;
+Say(N);
+if (Hp > 3) [[likely]] Say(1);
+
+### OrderInBraces
+// file
+USTRUCT()
+struct FPair4
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 A = 0;
+	UPROPERTY() int32 B = 0;
+	UPROPERTY() int32 C = 0;
+	UPROPERTY() int32 D = 0;
+};
+// run
+int32 N = 1;
+const FPair4 P{N, N++, N, ++N};
+Say(P.A * 1000 + P.B * 100 + P.C * 10 + P.D);
+const TArray<int32> All = {N, N += 5, N * 2, N--, N};
+for (const int32 One : All) Say(One);
+const FPair4 Q = {Hp, Hp++, Bump(2), Hp};
+Say(Q.A);
+Say(Q.B);
+Say(Q.C);
+Say(Q.D);
+
+### PointersToBool
+// class
+int32 Text(bool bIs) { return 1; }
+int32 Text(const FString& Is) { return 2; }
+int32 Near(int64 V) { return 1; }
+int32 Near(bool V) { return 2; }
+int32 Two(int32 A, double B) { return 1; }
+int32 Two(int32 A, int32 B) { return 2; }
+// run
+Say(Text(TEXT("x")));
+Say(Text(Title));
+Say(Near(5000000000));
+Say(Near(bArmed));
+Say(Two(1, 1.5f));
+Say(Two(1, static_cast<uint8>(1)));
+
+### LambdaAtOnce
+[&]() { Hp = 4; }();
+const int32 More = [&](int32 By) { if (By > 3) return Hp + By; return Hp; }(5);
+Say(More + Hp);
+
+### NamesOfTheMatchs
+int32 purrMe = 3, purrPlace = 4;
+Hp += purrMe * purrPlace;
+Say(Hp);
+
+### TakesAPairApart: refused PUE0002
+// file
+struct FSpan { int32 From = 1; int32 To = 2; };
+// run
+auto [From, To] = FSpan();
+Say(From + To);
+
+### Jumps: refused PUE0002
+if (Hp > 3) goto End;
+Say(1);
+End: Say(2);

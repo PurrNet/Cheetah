@@ -61,10 +61,9 @@ public class Radar : SimulatedIdentity
         }
     }
 
-    // A query's rows are read: a loop that changes the rows it finds changes each through the World, in an Edit
-    // that holds the test with the change. Purr puts such changes off to the end of the method, its entities on
-    // threads, where they are not most of what an entity does: here they are all it does, the test among them
-    // (threads.expected)
+    // A query's rows are read: a loop that changes the rows it finds changes each through the World, in an Edit. Purr
+    // puts such changes off to the end of the method with the test they are under, its entities on threads, where they
+    // are not most of what an entity does: here they are all it does, the test among them (threads.expected)
     [Simulate]
     void Burn()
     {
@@ -105,14 +104,14 @@ public class Radar : SimulatedIdentity
         }
     }
 
-    // The same where the row is asked through a method of its class before it is changed: the query binds nothing,
-    // every read of the row being through the World
+    // A row asked through a method of its class before it is changed: the query binds nothing, every read of the row
+    // being through the World, and the test is put off with the change
     [Simulate]
     void Mend()
     {
         foreach (var enemy in FindAll<Enemy>())
         {
-            if (enemy.IsDead()) continue; // expect: PCS0907
+            if (enemy.IsDead()) continue;
             enemy.Hit(-1);
         }
     }

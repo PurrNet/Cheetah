@@ -13,9 +13,9 @@ using PurrNet.Cheetah.Kept;
 
 namespace PurrNet.Cheetah.Editor
 {
-    // Simulated C# changed while a match plays. Unity, set as
-    // most have it, compiles a changed script when Play ends; until then the simulation would run the code it was
-    // built from. This runs Unity's own compiler for the script's assembly as Unity's compile last ran it
+    // Simulated C# changed while a match plays. Unity compiles a changed script when Play ends, as its user set it or as
+    // the package holds its reload (PurrBuild.HoldScripts); until then the simulation would run the code it was built
+    // from. This runs Unity's own compiler for the script's assembly as Unity's compile last ran it
     // (PurrSideCompile, with the same options but for where its files go), so the package's analyzer lowers the
     // assembly's simulated code as it does in Unity's compile. What it lowered is copied to Library/Purr/csharp, where
     // the editor's build (PurrBuild) takes it into the match that plays. Nothing Unity
@@ -25,7 +25,8 @@ namespace PurrNet.Cheetah.Editor
     // So only what those don't know of may go in: the code of the simulated methods there were. What the lowering
     // says of the assembly but its code (its simulated classes' fields, methods and commands, and every type it
     // declares) has to be what it was when the scripts last loaded; a change to any of it waits for Play's end, with
-    // a line saying what and why, and the lowered files stay as they are so the rest of the game still builds.
+    // a line saying what and why, and the lowered files stay as they are so the rest of the game still builds. A save
+    // that changes no simulated code says that it waits too.
     //
     // What a compile here lowered goes with the Play it was for. Unity's build compiles an assembly again where
     // its scripts are other than at its last compile, and knows nothing of the lowered files, which its compiler
@@ -62,6 +63,9 @@ namespace PurrNet.Cheetah.Editor
         static readonly Dictionary<string, string> waits = new Dictionary<string, string>(); // Assemblies whose change waits for Play's end, and why
         static readonly Dictionary<string, string> structural = new Dictionary<string, string>(); // ...a script added, moved or removed
         static readonly Dictionary<string, HashSet<string>> scripts = new Dictionary<string, HashSet<string>>(); // The scripts that changed, by assembly
+        static readonly Dictionary<string, SortedSet<string>> saved = new Dictionary<string, SortedSet<string>>(); // ...since it was last compiled here
+        static SortedSet<string> savedNow; // ...and that the compile under way, or the last one, is of
+        static bool failed; // The compile before it had errors
         static double pendingAt;
         static PurrSideCompile running;
         static string compiling;
@@ -125,14 +129,22 @@ namespace PurrNet.Cheetah.Editor
             if (PurrBuild.ScriptsCompileAfterPlay) PurrLiveHold.Hold();
 #endif
             if (!PurrSettings.instance.lowerWhilePlaying) return;
+            if (Array.IndexOf(PurrCSharp.PackageAssemblies, assembly) >= 0) return;
             // An assembly with no simulated code is Unity's alone, as it was: its scripts load when Unity loads them
-            if (Array.IndexOf(PurrCSharp.PackageAssemblies, assembly) >= 0 || !File.Exists(Path.Combine(LoweredFolder, assembly + ".purr"))) return;
+            if (!File.Exists(Path.Combine(LoweredFolder, assembly + ".purr")))
+            {
+                if (structure == null && PurrBuild.ScriptsCompileAfterPlay && PurrNet.Cheetah.Unity.PurrRunner.current != null)
+                    Later($"{path} waits until Play ends, because {assembly} has no simulated code");
+                return;
+            }
             Keep(assembly);
             if (structure != null) structural[assembly] = $"{path} {structure}";
             else
             {
                 if (!scripts.TryGetValue(assembly, out var changed)) scripts[assembly] = changed = new HashSet<string>();
                 changed.Add(path);
+                if (!saved.TryGetValue(assembly, out var since)) saved[assembly] = since = new SortedSet<string>(StringComparer.Ordinal);
+                since.Add(path);
             }
             pending.Add(assembly);
             pendingAt = EditorApplication.timeSinceStartup;
@@ -676,6 +688,13 @@ namespace PurrNet.Cheetah.Editor
             PurrBuild.Notify($"{assembly}'s change waits until Play ends. See the Console.");
         }
 
+        // A save that leaves the match as it was: what it changed is plain C#, which Unity loads
+        static void Later(string why)
+        {
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", $"purr: {why}.");
+            PurrBuild.Notify("No simulated code changed. Other C# waits until Play ends.");
+        }
+
         /// <summary>
         /// Whether the game may be built for the match that plays: false where the C# Unity itself compiled while
         /// playing changed more than the code of its simulated methods, which the loaded scripts weren't made for.
@@ -724,6 +743,7 @@ namespace PurrNet.Cheetah.Editor
 
         static void Start(string assembly)
         {
+            failed = HasErrors;
             HasErrors = false;
             if (structural.TryGetValue(assembly, out var moved))
             {
@@ -770,6 +790,8 @@ namespace PurrNet.Cheetah.Editor
                 return;
             }
             compiling = assembly;
+            saved.TryGetValue(assembly, out savedNow);
+            saved.Remove(assembly);
             task = Progress.Start(TaskName, $"Compiling {assembly} for the running match", Progress.Options.Indefinite);
         }
 
@@ -834,7 +856,10 @@ namespace PurrNet.Cheetah.Editor
                 return;
             }
             // Its simulated classes are as the loaded scripts were made for again: its code goes in as it changes
-            waits.Remove(assembly);
+            var waited = waits.Remove(assembly);
+            var has = ReadOrNone(Path.Combine(LoweredFolder, assembly + ".purr"));
+            if (savedNow != null && !waited && !failed && has != null && now.purr.SequenceEqual(has))
+                Later("no simulated code changed in " + string.Join(", ", savedNow) + ", so the match goes on as it was. Other C# waits until Play ends");
             // The code of its simulated methods alone: the editor's build takes it from here
             PurrLiveHold.Hold();
             var made = Path.Combine(folder, assembly);
@@ -856,6 +881,8 @@ namespace PurrNet.Cheetah.Editor
             waits.Clear();
             structural.Clear();
             scripts.Clear();
+            saved.Clear();
+            savedNow = null;
             errors.Clear();
             loaded.Clear();
             PurrBuild.RemoveLocated(ConsoleIdentifier);

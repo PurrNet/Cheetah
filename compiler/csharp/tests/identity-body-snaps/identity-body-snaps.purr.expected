@@ -48,6 +48,9 @@ event(Moved) Rig_Bring(Rig rig, mut World world)
         {
             rigidbodyTransform.position = rigidbody.position;
         }
+    }
+    world.Edit<Box3D.Body>(body, rigidbody)
+    {
         rigidbody.velocity = float3(0, 0, 0);
     }
     rig.other.Snap();

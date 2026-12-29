@@ -58,13 +58,13 @@ void Everyday_loops() given (mut Everyday everyday)
         everyday.said.Add(i);
     }
     everyday.tags = [1, 2];
-    int i__end_41 = everyday.tags.count;
-    for (mut int i = 0; i < i__end_41; i++)
+    int i__end_38 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_38; i++)
     {
         everyday.tags.Add(i);
     }
-    int i__end_43 = everyday.tags.count;
-    for (mut int i = 0; i < i__end_43; i++)
+    int i__end_40 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_40; i++)
     {
         everyday.tags[i] += 10;
     }
@@ -84,8 +84,8 @@ void Everyday_loops() given (mut Everyday everyday)
         t += 1;
         everyday.said.Add(t);
     }
-    List<int> n__in_53 = [5, 6];
-    foreach (var n in n__in_53)
+    List<int> n__in_50 = [5, 6];
+    foreach (var n in n__in_50)
     {
         everyday.said.Add(n);
     }
@@ -109,8 +109,8 @@ void Everyday_loops() given (mut Everyday everyday)
     everyday.said.Add(turns);
     while (true)
     {
-        mut List<int> handed__63_14 = [1, 2];
-        if (!(Everyday_grown(handed__63_14) + turns < 9)) break;
+        mut List<int> handed__60_14 = [1, 2];
+        if (!(Everyday_grown(handed__60_14) + turns < 9)) break;
         turns += 1;
     }
     everyday.said.Add(turns);
@@ -141,20 +141,20 @@ void Everyday_branches() given (mut Everyday everyday)
     }
     for (mut int n = 0; n < 4; n++)
     {
-        int matched_80_0 = n;
-        int matched_80_1 = everyday.tags.count;
-        if (matched_80_0 == 0)
+        int matched_77_0 = n;
+        int matched_77_1 = everyday.tags.count;
+        if (matched_77_0 == 0)
         {
             everyday.said.Add(300);
         }
-        else if ((matched_80_0 == 1 && matched_80_1 == 4) || (matched_80_0 == 2 && matched_80_1 == 5))
+        else if ((matched_77_0 == 1 && matched_77_1 == 4) || (matched_77_0 == 2 && matched_77_1 == 5))
         {
             everyday.said.Add(301);
         }
-        else if (matched_80_0 == 2)
+        else if (matched_77_0 == 2)
         {
-            int a = matched_80_0;
-            int b = matched_80_1;
+            int a = matched_77_0;
+            int b = matched_77_1;
             everyday.said.Add(a * 10 + b);
         }
         else
@@ -193,8 +193,8 @@ void Everyday_branches() given (mut Everyday everyday)
     }
     else
     {
-        mut List<int> handed__104_13 = [1];
-        if (Everyday_grown(handed__104_13) == 2)
+        mut List<int> handed__101_13 = [1];
+        if (Everyday_grown(handed__101_13) == 2)
         {
             everyday.said.Add(410);
         }
@@ -247,18 +247,18 @@ void Everyday_values() given (mut Everyday everyday)
     everyday.said.Add(Everyday_NEITHER);
     everyday.said.Add(Godot.PowInt(2, 10));
     mut int power = 3;
-    power = Godot.PowInt(power, (3));
+    power = Godot.PowInt(power, 3);
     everyday.said.Add(power);
     everyday.said.Add(Godot.PowInt((-2), 3));
     everyday.said.Add(int(Math.Pow(2.0, 3) / 3.0));
-    mut List<int> joined__148_21 = everyday.tags;
-    List<int> more__148_21 = [70, 71];
-    foreach (var part__148_21 in more__148_21) joined__148_21.Add(part__148_21);
-    mut List<int> joined = joined__148_21;
-    List<int> more__149_2 = [72];
-    foreach (var part__149_2 in more__149_2) joined.Add(part__149_2);
+    mut List<int> joined__145_21 = everyday.tags;
+    List<int> more__145_21 = [70, 71];
+    foreach (var part__145_21 in more__145_21) joined__145_21.Add(part__145_21);
+    mut List<int> joined = joined__145_21;
+    List<int> more__146_2 = [72];
+    foreach (var part__146_2 in more__146_2) joined.Add(part__146_2);
     everyday.said.Add(joined.count);
-    everyday.said.Add(joined[-1 + joined.count]);
+    everyday.said.Add(joined[Godot.At(-1 + joined.count, joined.count)]);
     List<int> row = [40, 41, 42, 43, 44, 45, 46, 47];
     everyday.said.Add(row[int(Everyday_Mode.FLEE)]);
     everyday.said.Add("name".length);
@@ -337,3 +337,12 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+}

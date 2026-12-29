@@ -18,6 +18,7 @@ singleton Fixture
     List<int> ends; // action 12: each search's start and goal triangles...
     List<int> routes; // ...and its route's length
     List<float3> points; // ...and where it starts and aims, on the surface
+    List<float> spent; // action 16: what each walk costs, and what going straight there does
     int first; // action 12 runs searches first to first + many - 1 (all 1,000 with 0 and 0)
     int many;
 }
@@ -29,15 +30,17 @@ int CellArea(int shape, int x, int z)
     if (shape == 2) return 0; // all open
     if (shape == 3) return (z == 4 || z == 5) && x < 8 ? 1 : 0; // a band of area 1 with a gap at x 8 and 9
     if (shape == 4) return x < 3 && z < 3 ? 0 : (x >= 7 && z >= 7 ? 0 : -1); // two islands
+    if (shape == 6) return x < 5 ? 0 : 1; // halves of two areas
+    if (shape == 7) return (x * 7 + z * 13 + x * z * 5) % 11 < 4 ? 1 : ((x / 4 + z / 3) % 3 == 0 ? 2 : 0); // a patchwork of three
     if (shape == 5) return (x % 10 >= 4 && x % 10 <= 5 && z % 10 >= 3 && z % 10 <= 6) ? -1 : 0; // pillars
     return -1;
 }
 
-// Shape 5 is 100 by 100 cells (20,000 triangles less its pillars), the others 10 by 10
+// Shape 5 is 100 by 100 cells (20,000 triangles less its pillars), shape 7 30 by 30, the others 10 by 10
 void Make(mut NavMesh mesh, int shape)
 {
     mesh = default;
-    int size = shape == 5 ? 100 : 10;
+    int size = shape == 5 ? 100 : (shape == 7 ? 30 : 10);
     for (var z = 0; z <= size; z++)
         for (var x = 0; x <= size; x++)
             mesh.vertices.Add(float3(float(x), 0, float(z)));
@@ -167,6 +170,39 @@ system Run(mut Fixture f)
         f.mesh = FromMesh(tiles);
         f.built = f.mesh.built;
         f.status = f.mesh.FindPath(float3(0.35, 0, 0.35), float3(6.65, 0, 0.35), -1, f.corners);
+    }
+    if (action == 15) // from ground into ground three times as dear
+    {
+        Make(f.mesh, 6);
+        f.mesh.costs = [1, 3];
+        f.built = f.mesh.Build();
+        f.status = f.mesh.FindPath(float3(1, 0, 1), float3(9, 0, 8), -1, f.corners);
+    }
+    if (action == 16) // 200 walks over a patchwork: open ground, mud that costs 5 and brush that costs 2 and 1 to go into
+    {
+        Make(f.mesh, 7);
+        f.mesh.costs = [1, 5, 2];
+        f.mesh.entering = [0, 0, 1];
+        f.built = f.mesh.Build();
+        f.all.Clear();
+        f.spent.Clear();
+        for (var i = 0; i < 200; i++)
+        {
+            float3 from = float3(float((i * 37) % 30) + 0.5, 0, float((i * 61 + 7) % 30) + 0.25);
+            float3 to = float3(float((i * 53 + 17) % 30) + 0.75, 0, float((i * 29 + 41) % 30) + 0.5);
+            f.status = f.mesh.FindPath(from, to, -1, f.corners);
+            mut float walked = 0;
+            for (var c = 0; c < f.corners.count; c++)
+            {
+                f.all.Add(f.corners[c]);
+                if (c == 0) continue;
+                f.hit = f.mesh.Walk(f.corners[c - 1], f.corners[c], -1, true, out _, out var leg) || f.hit;
+                walked += leg;
+            }
+            f.mesh.Walk(from, to, -1, true, out _, out var straight);
+            f.spent.Add(walked);
+            f.spent.Add(straight);
+        }
     }
     if (action == 13)
     {

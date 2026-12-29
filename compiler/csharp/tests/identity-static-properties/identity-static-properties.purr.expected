@@ -23,8 +23,8 @@ component Buyer
 [Tick]
 system Buyer_Look(mut Buyer buyer, World world)
 {
-    if (world.TryGet<Stall>(buyer.stall, out var stall) && (Stall_CanPay() at buyer.stall with stall)) buyer.seen++;
-    if (world.TryGet<Stall>(buyer.stall, out var stall2)) buyer.spare = (Stall_Spare() at buyer.stall with stall2);
+    if (world.Has<Stall>(buyer.stall) && (Stall_CanPay() at buyer.stall)) buyer.seen++;
+    if (world.Has<Stall>(buyer.stall)) buyer.spare = (Stall_Spare() at buyer.stall);
 }
 
 scene Main { }

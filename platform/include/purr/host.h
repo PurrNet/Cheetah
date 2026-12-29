@@ -365,6 +365,9 @@ static bool purr_run_beside;
 static uint32_t purr_run_alongside_ended;
 // The room the last frame told local code the match is in (Session.room)
 static char purr_run_room[PURR_NETWORK_ADDRESS_BYTES];
+// The code the room this machine opened last was asked for with (Session.Open's), "" for a random one
+static char purr_run_room_asked[PURR_ROOM_CODE_LENGTH + 1];
+static char purr_run_room_kept[PURR_ROOM_CODE_LENGTH + 1]; // ...and the one it kept as PURR_REFUSED_OTHER_ROOM refused another
 
 // Checkpoints (purr/checkpoint.h), a dev build's: their folder (--checkpoints; purr run gives the project's
 // `checkpoints`), the one the run starts from, and starts over from (--from, then the last loaded). What a script
@@ -756,8 +759,8 @@ static inline bool purr_run_consensus_begin(const char *code, const bool opens)
                            ? (const uint8_t *)purr_run_kept_start + game->start_opening : NULL;
     uint32_t opening_bytes = 0;
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
-    purr_consensus_room want = {.code = code, .players = purr_game_players(game), .region = purr_run_region,
-                                .tick_rate = purr_run_rate(), .registers = purr_run_registers,
+    purr_consensus_room want = {.code = code, .opens = purr_run_room_asked, .players = purr_game_players(game),
+                                .region = purr_run_region, .tick_rate = purr_run_rate(), .registers = purr_run_registers,
                                 .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);
@@ -1002,6 +1005,32 @@ static inline bool purr_run_joins_own(const purr_session_request *request)
         && server.port == purr_run_listens;
 }
 
+static inline bool purr_run_opens_room(const purr_session_request *open);
+
+// The code `open` is of a room with, as rooms have it, into its text. A room this machine opens or has opened already
+// keeps the code it has; one with none (another room had it, or the relay was lost) is asked for again.
+static inline purr_refusal purr_run_open_code(purr_session_request *open)
+{
+    if (!open->text[0]) return PURR_REFUSED_NOT;
+    if (purr_run_registered()) return PURR_REFUSED_NETWORK_ROOMS;
+    char code[PURR_ROOM_CODE_LENGTH + 1], room[PURR_ROOM_CODE_LENGTH + 1] = "";
+    if (!purr_platform_room_read(open->text, code)) return PURR_REFUSED_ROOM_CODE;
+    snprintf(open->text, sizeof open->text, "%s", code);
+    const purr_session_status s = purr_session_status_of(purr_run_session);
+    const char *has = NULL;
+    if (purr_platform_players()) return PURR_REFUSED_NOT; // Its rooms are made up, and so are their codes
+    if (purr_run_held) has = purr_run_held_open.kind == PURR_REQUEST_OPEN && purr_run_held_open.text[0] ? purr_run_held_open.text : NULL;
+    else if (purr_run_opening.phase != OPEN_IDLE && !purr_run_opening.joins) has = purr_run_opening.request.text;
+    else if (purr_run_consensus_room == CONSENSUS_OPENING || purr_run_room_first) has = purr_run_room_asked;
+    else if (s.server && !purr_platform_room_why()[0]) {
+        purr_platform_room_code(room, sizeof room); // (Of a closed match too: it opens again where it was)
+        has = room[0] ? room : s.open ? purr_run_room_asked : NULL;
+    }
+    if (!has || strcmp(has, code) == 0) return PURR_REFUSED_NOT;
+    snprintf(purr_run_room_kept, sizeof purr_run_room_kept, "%s", has);
+    return PURR_REFUSED_OTHER_ROOM;
+}
+
 // Does `request`, or says why it does nothing. What comes of a join, a connect, a start or an open on its way is the
 // session's Connected and Disconnected to say, and no refusal.
 static inline purr_refusal purr_run_try_request(const purr_session_request *request, const void *start)
@@ -1009,6 +1038,13 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     if (request->kind == PURR_REQUEST_OPEN && request->port > 65535u) return PURR_REFUSED_PORT;
     const purr_refusal mode = purr_run_mode_refuses(request->kind);
     if (mode) return mode;
+    purr_session_request opens;
+    if (request->kind == PURR_REQUEST_OPEN) {
+        opens = *request;
+        const purr_refusal code = purr_run_open_code(&opens);
+        if (code) return code;
+        request = &opens;
+    }
     if (!purr_run_releasing && (request->kind == PURR_REQUEST_START || request->kind == PURR_REQUEST_JOIN
                                 || request->kind == PURR_REQUEST_CONNECT || request->kind == PURR_REQUEST_LEAVE)) purr_run_moves++;
     if (purr_run_joins_own(request)) { // The match goes on, with its player in it
@@ -1057,7 +1093,8 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         case PURR_REQUEST_OPEN:
             if (purr_run_held_open.kind == PURR_REQUEST_JOIN)
                 return purr_run_supplied_consensus ? PURR_REFUSED_ROOMS : PURR_REFUSED_IN_MATCH;
-            purr_run_held_open = *request;
+            if (!opens.text[0]) memcpy(opens.text, purr_run_held_open.text, sizeof opens.text); // It has its code
+            purr_run_held_open = opens;
             return PURR_REFUSED_NOT;
         case PURR_REQUEST_CLOSE:
             if (purr_run_held_open.kind == PURR_REQUEST_JOIN) break; // Of the match it leaves
@@ -1178,6 +1215,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
             if (purr_run_consensus_room == CONSENSUS_OPENING) break;
             purr_run_consensus_leave(); // One left for the match this machine runs now
             const char *refusal = purr_run_consensus_refusal();
+            snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", request->text);
             if (!refusal && !purr_run_consensus_begin(NULL, true)) refusal = "Not enough memory to open a room.";
             if (refusal) purr_run_consensus_deny(refusal);
             else {
@@ -1187,6 +1225,9 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
             }
             break;
         }
+        // Another code for a match whose room has none
+        if (request->text[0] && !own && purr_platform_room_host_again(request->text))
+            snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", request->text);
         if (purr_session_open(s, (purr_transport){0})) break;
         // On the game's own network, where it registered one, and on nothing else: no port, and no room
         if (own) {
@@ -1196,8 +1237,10 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
             break;
         }
         // In a run of several players, the network is made up (purr_platform_players)
-        if (!(purr_platform_players() ? purr_platform_players_open(port, &network) : purr_platform_host_open(port, &network)))
+        if (!(purr_platform_players() ? purr_platform_players_open(port, &network)
+                                      : purr_platform_host_open(request->text[0] ? request->text : NULL, port, &network)))
             return PURR_REFUSED_PORT_TAKEN;
+        snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", request->text);
         purr_run_listens = port;
         purr_session_open(s, network);
         break;
@@ -1321,7 +1364,7 @@ static inline void purr_run_say(const char text[PURR_REFUSAL_BYTES])
 // Says that `request` did nothing, and `why`, which it leaves in `text`
 static inline void purr_run_say_refused(char text[PURR_REFUSAL_BYTES], const purr_refusal why, const purr_session_request *request)
 {
-    purr_refusal_text(text, purr_run_front(), why, request, purr_run_room);
+    purr_refusal_text(text, purr_run_front(), why, request, why == PURR_REFUSED_OTHER_ROOM ? purr_run_room_kept : purr_run_room);
     purr_run_say(text);
 }
 
@@ -1356,6 +1399,7 @@ static inline void purr_run_open_first(const purr_session_request *open)
     purr_run_room_first = true;
     purr_run_room_waited = 0.0;
     purr_run_room_seen = purr_run_now;
+    snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", open->text);
     purr_run_request(open, NULL);
 }
 

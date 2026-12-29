@@ -1150,7 +1150,7 @@ static bool hands_on(const decl *code)
 static void use_of(flow *f, const state *st, expr *site, const expr *entity, const int id, const decl *of, const expr *use, const expr *call,
                    const loc at)
 {
-    if (st->dead || f->quiet || f->sorting || f->asked || site->expected.len || entity->maybe || entity->type.kind != TY_ENTITY) return;
+    if (st->dead || f->quiet || f->sorting || f->asked || site->expected.len || entity->maybe || entity->given_again || entity->type.kind != TY_ENTITY) return;
     const bool part = f->part == PART_UNHINTED && base_of(f, id) == f->part_of;
     if (f->part > PART_UNHINTED && base_of(f, id) == f->part_of) {
         if (f->part == PART_QUIET) return;

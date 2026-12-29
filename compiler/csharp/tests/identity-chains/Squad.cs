@@ -137,7 +137,7 @@ public class Squad : SimulatedIdentity
     [Simulate]
     void Mark()
     {
-        foreach (var unit in FindAll<Unit>().Where(u => u.hp == 0)) // expect: PCS0907
+        foreach (var unit in FindAll<Unit>().Where(u => u.hp == 0))
             unit.marked = true;
     }
 

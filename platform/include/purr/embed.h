@@ -744,10 +744,11 @@ bool purr_embed_continue(purr_embed *e);
 // plain bytes is exactly its size). The world written is the tick shown while paused, else the latest; the match goes
 // on from it as purr_embed_continue goes on (purr_session_rewind: players of other machines are sent the world again,
 // and the recording keeps it as a jump), and a paused match stays paused, showing the changed tick, the ticks after it
-// let go. The game's components and singletons of the match and Transform are written so (purr/embed_game.h,
-// write_match_field); a local part's fields are purr_embed_local_field's. False, changing nothing and saying why in
-// purr_embed_refused, on a client, in a sharded match, while a recording shows, for what isn't such a field, or for
-// bytes that aren't its.
+// let go. The handlers that watch the field (Changed<...>, C#'s [OnChanged]) run as if a tick had changed it: the
+// match's at once, on what's written, and each machine's local ones with its next frame. The game's components and
+// singletons of the match and Transform are written so (purr/embed_game.h, edit_match_field); a local part's fields are
+// purr_embed_local_field's. False, changing nothing and saying why in purr_embed_refused, on a client, in a sharded
+// match, while a recording shows, for what isn't such a field, or for bytes that aren't its.
 bool purr_embed_match_field(purr_embed *e, uint32_t type, uint32_t offset, uint64_t birth, uint64_t lineage,
                             const void *value, uint32_t size);
 

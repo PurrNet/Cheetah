@@ -59,5 +59,9 @@ public static class Game
         Spawn(new Leaf { above = under, top = anchor });
         var leaver = Spawn(new Leaver(), new Under { anchor = anchor }).GetComponent<Leaver>();
         leaver.transform.localPosition = new float3(0, 0, 2);
+
+        // One object under two names, changed through the one and read through the other
+        var paired = Spawn(new Paired(), new Transform { localScale = new float3(1, 1, 1) }).GetComponent<Paired>();
+        Spawn(new Pairer { one = paired, other = paired });
     }
 }

@@ -16,10 +16,6 @@ var spots: Array[Rect2] = [Rect2(0, 0, 1, 1), Rect2(5, 5, 2, 3)]
 var rooms: Dictionary[String, Rect2i] = {"hall": Rect2i(0, 0, 9, 3)}
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
 func flat(r: Rect2) -> int:
 	return int(r.position.x * 10.0) * 1000 + int(r.position.y * 10.0) * 100 + int(r.size.x * 10.0) * 10 + int(r.size.y * 10.0)
 
@@ -41,6 +37,7 @@ func wider(r: Rect2, by: float) -> Rect2:
 	return r
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if not said.is_empty():
 		return

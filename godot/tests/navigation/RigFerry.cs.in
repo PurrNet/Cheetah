@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// ferry.gd in C#: takes the region under it along
+public partial class RigFerry : SimulatedAnimatableBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks <= 30) Position += new Vector3(6 * Match.DeltaTime, 0, 0);
+    }
+}

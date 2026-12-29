@@ -67,11 +67,24 @@ system Kicker2D_Kick(mut Box2D.Body body, Kicker2D kicker2D, Time time, mut Worl
     GodotPushOtherAt2D(world, kicker2D.Crate, world.Get<Box2D.Body>(kicker2D.Crate).velocity, float2(1, 0));
     GodotPushOther2D(world, kicker2D.Crate, (float2(0, -1)) * time.dt);
     GodotTurnOther2D(world, kicker2D.Crate, (3.0) * time.dt);
-    world.Edit<Crate2D>(kicker2D.Crate, Crate)
+    if (kicker2D.Contacts > 0)
     {
-        if (kicker2D.Contacts > 0) Crate2D_Deliver() at kicker2D.Crate with Crate;
-        else Crate2D_Cast() at kicker2D.Crate with Crate;
+        Crate2D_Deliver() at kicker2D.Crate;
     }
+    else
+    {
+        Crate2D_Cast() at kicker2D.Crate;
+    }
+}
+
+[Tick]
+system Kicker2D_Nudge(Kicker2D kicker2D, mut World world)
+{
+    if (!world.Has<Crate2D>(kicker2D.Crate)) return;
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.velocity = purrEd.velocity * 0.5; }
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.spin = purrEd.spin * 0.5; }
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.position = purrEd.position + float2(0, -1); }
+    world.Edit<Box2D.Body>(kicker2D.Crate, purrEd) { purrEd.angle = purrEd.angle * 0.5; }
 }
 
 component Prober2D

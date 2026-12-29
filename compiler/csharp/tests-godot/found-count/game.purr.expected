@@ -40,7 +40,7 @@ system Field_CheckPresence(mut Field field, World world)
 [Tick]
 system Field_CheckSelection(mut Field field, World world)
 {
-    if (world.TryGet<Rock>(field.Chosen, out var Chosen)) field.SelectedSize = Chosen.Size;
+    if (world.Has<Rock>(field.Chosen)) field.SelectedSize = world.Get<Rock>(field.Chosen).Size;
 }
 
 [Tick]

@@ -34,6 +34,7 @@ typedef struct pctx {
     const program *prog;
     decl *code;
     bool native; // Checking the standalone call graph, independently of purity for call merging
+    bool looks;  // Finding what only reads entities (decl.looks): a read through the World is let
     VEC(called) calls; // The functions and methods the code calls, where it first calls each
 } pctx;
 
@@ -84,7 +85,7 @@ static const char *outside_type(const type t)
 
 // The names whose functions only work a value out of their arguments: Math,
 // Path, and the numeric types' own (quaternion.AxisAngle, float4x4.TRS).
-static bool pure_owner(const str name)
+bool pure_owner_name(const str name)
 {
     if (str_eq_c(name, "Math") || str_eq_c(name, "Path") || str_eq_c(name, "string")) return true;
     type t;
@@ -94,7 +95,7 @@ static bool pure_owner(const str name)
 }
 
 // A name that is no variable: Math, a type, a namespace.
-static bool owner_name(const expr *e)
+bool names_no_value(const expr *e)
 {
     return e && e->kind == E_NAME && (e->bind == BIND_NONE || e->bind == BIND_TYPE || e->bind == BIND_NAMESPACE);
 }
@@ -129,13 +130,13 @@ static void walk_expr(pctx *c, const expr *e)
             return;
         }
         if (e->bind == BIND_ASSET || e->data_field || e->kind == E_INTERP || e->kind == E_LIST ||
-            (e->type.kind != TY_ERROR && e->type.kind != TY_VOID && !native_value(e->type, 0) && !owner_name(e))) {
+            (e->type.kind != TY_ERROR && e->type.kind != TY_VOID && !native_value(e->type, 0) && !names_no_value(e))) {
             impure(c, e->at, "uses data outside plain values and indexed buffer access");
             return;
         }
     }
     const char *outside = outside_type(e->type);
-    if (outside) {
+    if (outside && !(c->looks && e->type.kind == TY_WORLD)) {
         impure(c, e->at, outside);
         return;
     }
@@ -170,10 +171,10 @@ static void walk_expr(pctx *c, const expr *e)
             }
             calls(c, e->property->get, e->at);
         }
-        if (owner_name(e->object)) {
+        if (names_no_value(e->object)) {
             // Page.Title and quaternion.identity are constants; Frame.dt, Random.seed and Cursor.locked aren't
             if (e->enum_member || e->bind == BIND_CONST || e->bind == BIND_ASSET || e->object->bind == BIND_NAMESPACE) return;
-            if (e->object->bind == BIND_NONE && !pure_owner(e->object->name)) {
+            if (e->object->bind == BIND_NONE && !pure_owner_name(e->object->name)) {
                 impure(c, e->at, text("reads " STR_FMT "." STR_FMT, STR_ARG(e->object->name), STR_ARG(e->member)));
             }
             return;
@@ -259,9 +260,9 @@ static void walk_expr(pctx *c, const expr *e)
             impure(c, e->at, text("calls '" STR_FMT "', which the engine runs", STR_ARG(e->name)));
             return;
         }
-        if (owner_name(e->object)) {
+        if (names_no_value(e->object)) {
             if (!c->native && str_eq_c(e->object->name, "Debug") && str_eq_c(e->name, "Assert")) break; // Says nothing while it holds
-            if (!pure_owner(e->object->name)) {
+            if (!pure_owner_name(e->object->name)) {
                 impure(c, e->at, str_eq_c(e->object->name, "Debug") ? "writes to the log"
                                  : text("calls " STR_FMT "." STR_FMT, STR_ARG(e->object->name), STR_ARG(e->name)));
                 return;
@@ -287,10 +288,14 @@ static void walk_expr(pctx *c, const expr *e)
     case CALL_SEND: impure(c, e->at, "sends an event"); return;
     case CALL_FINISH: impure(c, e->at, "finishes the match"); return;
     case CALL_JOIN_AGAIN: impure(c, e->at, "makes players join again"); return;
-    case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_UNLOAD: case CALL_SNAP: case CALL_KEEP:
+    case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_UNLOAD: case CALL_SNAP: case CALL_KEEP: case CALL_MOVE_SCENE:
         impure(c, e->at, "changes entities");
         return;
-    case CALL_WORLD: case CALL_TRANSFORM: case CALL_EXISTS: case CALL_IS_PREPARED: case CALL_SCENE_OF: case CALL_PLAYER_CAMERA: impure(c, e->at, "reads the World"); return;
+    case CALL_WORLD: case CALL_TRANSFORM: case CALL_EXISTS:
+        if (c->looks && !str_eq_c(e->name, "Set") && !str_eq_c(e->name, "Edit")) break; // (A TryGet's variable is a local's place)
+        impure(c, e->at, "reads the World");
+        return;
+    case CALL_IS_PREPARED: case CALL_SCENE_OF: case CALL_PLAYER_CAMERA: impure(c, e->at, "reads the World"); return;
     case CALL_SESSION: impure(c, e->at, "uses the Session"); return;
     case CALL_ACTION: impure(c, e->at, "runs an Action"); return;
     case CALL_WAIT: case CALL_TASK: impure(c, e->at, "waits"); return;
@@ -298,7 +303,7 @@ static void walk_expr(pctx *c, const expr *e)
         impure(c, e->at, text("calls '" STR_FMT "', which has side effects", STR_ARG(e->name)));
         return;
     }
-    if (!owner_name(e->object)) walk_expr(c, e->object);
+    if (!names_no_value(e->object)) walk_expr(c, e->object);
     for (int i = 0; i < e->args.count; i++) walk_expr(c, e->args.items[i]);
     walk_expr(c, e->priority_arg);
     for (int i = 0; i < 2; i++) walk_stmt(c, e->compare[i]);
@@ -354,7 +359,7 @@ static void check_signature(pctx *c)
             impure(c, p->at, text("sets its 'out' parameter '" STR_FMT "'", STR_ARG(p->name)));
         } else if (p->mode != PARAM_READ) {
             impure(c, p->at, text("takes '" STR_FMT "' as 'mut', so it can change the caller's value", STR_ARG(p->name)));
-        } else if (outside_type(p->type)) {
+        } else if (outside_type(p->type) && !(c->looks && p->type.kind == TY_WORLD)) {
             impure(c, p->at, outside_type(p->type));
         } else if (p->type.kind == TY_SINGLETON && p->type.decl == c->prog->time && !names_unscaled(c->prog, p)) {
             impure(c, p->at, "reads Time");
@@ -383,7 +388,7 @@ static void check_flags(pctx *c)
     if (d->uses_workers) impure(c, d->worker_at, "awaits a worker");
     if (d->reaches_extern) impure(c, d->at, "reaches a function written in C");
     if (d->calls_c) impure(c, d->at, "makes engine calls that must keep their order");
-    if (d->world_match || d->world_local || d->world_sets || d->world_uses.count) impure(c, d->at, "reads the World");
+    if (c->looks ? d->world_local || d->world_sets : d->world_match || d->world_local || d->world_sets || d->world_uses.count) impure(c, d->at, "reads the World");
     if (d->uses_this || d->uses_owner_world) impure(c, d->at, "reads the entity it runs for");
     if (d->loads_scenes || d->preparation_reads) impure(c, d->at, "loads or reads scenes");
     for (int i = 0; i < DEVICE_WORDS; i++) {
@@ -423,6 +428,49 @@ void check_native_entries(const program *prog)
         walk_stmt(&c, fn->body);
         if (!copy.pure) diag_error(copy.impure_at, "[Native] can't run '" STR_FMT "' independently: it %s. Pass plain values and index buffers directly",
                                    STR_ARG(fn->name), copy.impure_why);
+    }
+}
+
+static bool calls_only(const pctx *c, const bool looks)
+{
+    for (int i = 0; i < c->calls.count; i++) {
+        const decl *to = c->calls.items[i].to;
+        if (!has_code(to) || !(to->pure || (looks && to->looks))) return false;
+    }
+    return true;
+}
+
+// The functions that are pure but for what they read through a World (decl.looks), once it's known which are pure: gone
+// through the same way, as copies, whose own marks stay what keeps them from being pure
+static void infer_looks(const program *prog, decl *const *code, const int count)
+{
+    VEC(pctx) each = {0};
+    VEC(decl *) of = {0};
+    for (int i = 0; i < count; i++) {
+        decl *d = code[i];
+        d->looks = false;
+        bool reads = false;
+        for (int k = 0; k < d->params.count; k++) reads |= d->params.items[k].type.kind == TY_WORLD && d->params.items[k].mode == PARAM_READ;
+        if (d->pure || !reads || d->world_sets) continue;
+        decl *copy = NEW(decl);
+        *copy = *d;
+        copy->pure = true;
+        pctx c = {.prog = prog, .code = copy, .looks = true};
+        check_signature(&c);
+        walk_stmt(&c, copy->body);
+        check_flags(&c);
+        if (!copy->pure) continue;
+        d->looks = true;
+        vec_push(each, c);
+        vec_push(of, d);
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (int i = 0; i < of.count; i++) {
+            if (!of.items[i]->looks || calls_only(&each.items[i], true)) continue;
+            of.items[i]->looks = false;
+            changed = true;
+        }
     }
 }
 
@@ -478,6 +526,7 @@ void infer_purity(program *prog)
         }
         for (int i = 0; pass == 0 && i < code.count; i++) check_flags(&each[i]);
     }
+    infer_looks(prog, code.items, code.count);
     say_cached_errors(prog);
 }
 
@@ -568,11 +617,32 @@ static bool same_type(const type a, const type b)
     return a.kind == b.kind && a.decl == b.decl;
 }
 
+// An entity said to be one of another component, Entity<Enemy>(unit.target), is that entity
+static const expr *entity_named(const expr *e)
+{
+    while (e && e->kind == E_CALL && e->call == CALL_CONSTRUCT && e->type.kind == TY_ENTITY && e->args.count == 1
+           && e->args.items[0]->type.kind == TY_ENTITY) e = e->args.items[0];
+    return e;
+}
+
+// (What its own type says an entity has is no part of which it is)
+bool pure_same_entity(const expr *a, const expr *b)
+{
+    a = entity_named(a);
+    b = entity_named(b);
+    if (a->kind != b->kind || a->type.decl == b->type.decl) return pure_same_expr(a, b);
+    expr as = *a;
+    as.type = b->type;
+    return pure_same_expr(&as, b);
+}
+
 static bool same_args(const expr *a, const expr *b)
 {
     if (a->args.count != b->args.count) return false;
     for (int i = 0; i < a->args.count; i++) {
-        if (!pure_same_expr(a->args.items[i], b->args.items[i])) return false;
+        const expr *x = a->args.items[i], *y = b->args.items[i];
+        const bool entities = x && y && x->type.kind == TY_ENTITY && y->type.kind == TY_ENTITY;
+        if (!(entities ? pure_same_entity(x, y) : pure_same_expr(x, y))) return false;
     }
     if (a->arg_want.count != b->arg_want.count) return false;
     for (int i = 0; i < a->arg_want.count; i++) {
@@ -644,7 +714,9 @@ bool pure_same_expr(const expr *a, const expr *b)
     case E_METHOD:
         if (a->call != b->call || a->method != b->method || a->ctor != b->ctor || !same_text(a->c_callee, b->c_callee)
             || !same_text(a->c_pack, b->c_pack) || !str_eq(a->name, b->name) || !str_eq(a->type_arg, b->type_arg)
-            || a->type_decl != b->type_decl || a->skin_operation != b->skin_operation || a->path_operation != b->path_operation) {
+            || a->type_decl != b->type_decl || a->skin_operation != b->skin_operation || a->path_operation != b->path_operation
+            // (Of the tick's start or of now, and what an Entity<T> must have for its entity to be found)
+            || a->world_previous != b->world_previous || a->through != b->through) {
             return false;
         }
         if ((a->object == NULL) != (b->object == NULL)) return false;
@@ -678,7 +750,7 @@ bool pure_same_expr(const expr *a, const expr *b)
 
 // Whether the code can change the world it reads while it runs: a component or
 // singleton it was handed read-only is then not sure to stay as it was.
-static bool code_changes_world(const decl *code)
+bool code_changes_world(const decl *code)
 {
     if (code->world_sets || code->reaches_extern || code->starts_tasks || code->is_async) return true;
     for (int i = 0; i < code->world_uses.count; i++) {
@@ -701,29 +773,51 @@ static bool plain_number(const type t)
         || t.kind == TY_QUATERNION || t.kind == TY_COLOR || t.kind == TY_RECT || t.kind == TY_ENTITY || t.kind == TY_PLAYER;
 }
 
-// Whether a call is of a pure function or method of the game's, one whose
-// value can stand in for another call's with the same arguments.
-static bool pure_call(const expr *e)
+static bool plain_routine_call(const expr *e)
 {
-    if ((e->kind != E_CALL && e->kind != E_METHOD) || (e->call != CALL_FUNCTION && e->call != CALL_METHOD) || !e->method) return false;
-    const decl *m = e->method;
-    return m->pure && has_code(m) && m->fails.kind == TY_VOID && !e->block && !e->task_start_value && !e->lambda;
+    return (e->kind == E_CALL || e->kind == E_METHOD) && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method
+        && has_code(e->method) && e->method->fails.kind == TY_VOID && !e->block && !e->task_start_value && !e->lambda;
 }
+
+bool pure_call(const expr *e)
+{
+    return plain_routine_call(e) && e->method->pure;
+}
+
+bool pure_turn(const expr *e)
+{
+    if (e->type.kind != TY_QUATERNION && matrix_dim(e->type) <= 0) return false;
+    if (e->kind == E_BINARY) return !e->method;
+    return e->kind == E_METHOD && e->call == CALL_BUILTIN && !e->arg_mut && !e->arg_out && !e->block && names_no_value(e->object)
+        && pure_owner_name(e->object->name);
+}
+
+bool pure_look(const expr *e)
+{
+    if ((e->kind != E_CALL && e->kind != E_METHOD) || e->block || e->expected.len || e->arg_order.count) return false;
+    if (e->call == CALL_WORLD) return e->args.count == 1 && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "Has"));
+    return e->call == CALL_TRANSFORM || e->call == CALL_EXISTS || (plain_routine_call(e) && e->method->looks);
+}
+
+// What's asked is whether an expression is made only of names, what's in them and looks (pure_followed_expr), and not
+// whether it stays what it is
+static _Thread_local bool following;
 
 static bool stable(const decl *code, const expr *e, const bool world_changes)
 {
     if (!e) return true;
-    if (e->lambda || e->is_out || e->window || outside_type(e->type)) return false;
+    if (e->lambda || e->is_out || e->window || (outside_type(e->type) && !(following && e->type.kind == TY_WORLD))) return false;
     switch (e->kind) {
     case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NULL:
         return true;
     case E_DEFAULT:
         return plain_number(e->type);
     case E_THIS:
-        return e->type.kind == TY_ENTITY || e->type.kind == TY_LOCAL_ENTITY || (!code->is_mut_method && !world_changes);
+        return e->type.kind == TY_ENTITY || e->type.kind == TY_LOCAL_ENTITY || (!following && !code->is_mut_method && !world_changes);
     case E_NAME:
         if (e->bind == BIND_CONST || e->bind == BIND_ASSET) return true;
         if (comparing) return e->bind == BIND_LOCAL || e->bind == BIND_PARAM; // Nothing changes while a list is sorted
+        if (following) return (e->bind == BIND_LOCAL && e->local) || (e->bind == BIND_PARAM && e->param && !e->param->task_ref);
         if (e->bind == BIND_LOCAL) {
             const stmt *local = e->local;
             // One that isn't `mut` never changes. Not a for's own variable, which its step changes, a query's
@@ -746,9 +840,9 @@ static bool stable(const decl *code, const expr *e, const bool world_changes)
     case E_MEMBER:
         if (e->property || e->local_field || e->edge != EDGE_NONE || e->typed_text || e->task_completion || e->mesh_part)
             return false;
-        if (owner_name(e->object)) {
+        if (names_no_value(e->object)) {
             if (e->enum_member || e->bind == BIND_CONST || e->bind == BIND_ASSET) return true;
-            return e->object->bind == BIND_NONE && pure_owner(e->object->name) && e->c_constant != NULL;
+            return e->object->bind == BIND_NONE && pure_owner_name(e->object->name) && e->c_constant != NULL;
         }
         return e->object && stable(code, e->object, world_changes);
     case E_INDEX:
@@ -776,14 +870,15 @@ static bool stable(const decl *code, const expr *e, const bool world_changes)
         if (e->block || e->task_start_value || e->io_operation) return false;
         bool ok = false;
         if (e->call == CALL_CONSTRUCT) ok = true;
-        else if (e->call == CALL_BUILTIN) ok = e->kind == E_METHOD && owner_name(e->object) && pure_owner(e->object->name);
+        else if (e->call == CALL_BUILTIN) ok = e->kind == E_METHOD && names_no_value(e->object) && pure_owner_name(e->object->name);
         else if (e->call == CALL_TEXT) ok = true;
-        else if (e->call == CALL_WORLD) ok = comparing && !e->expected.len && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "Has"));
+        else if (e->call == CALL_WORLD) ok = (comparing || following) && !e->expected.len && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "Has"));
+        else if (following && pure_look(e)) ok = true;
         else if (e->call == CALL_LIST) ok = str_eq_c(e->name, "Contains") || str_eq_c(e->name, "IndexOf");
         else if (e->call == CALL_MAP) ok = str_eq_c(e->name, "Has") || str_eq_c(e->name, "Get");
         else ok = pure_call(e);
         if (!ok) return false;
-        if (e->object && e->call != CALL_WORLD && !owner_name(e->object) && !stable(code, e->object, world_changes)) return false;
+        if (e->object && e->call != CALL_WORLD && !names_no_value(e->object) && !stable(code, e->object, world_changes)) return false;
         for (int i = 0; i < e->args.count; i++) {
             if (!stable(code, e->args.items[i], world_changes)) return false;
         }
@@ -797,6 +892,14 @@ static bool stable(const decl *code, const expr *e, const bool world_changes)
 bool pure_stable_expr(const decl *code, const expr *e)
 {
     return stable(code, e, code_changes_world(code));
+}
+
+bool pure_followed_expr(const expr *e)
+{
+    following = true;
+    const bool ok = stable(NULL, e, true);
+    following = false;
+    return ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -950,395 +1053,4 @@ sort_by_key pure_sort_key(const expr *sort)
     }
     comparing = NULL;
     return out;
-}
-
-// ---------------------------------------------------------------------------
-// One call for several
-//
-// The body is gone through in the order it runs. A call of a pure function
-// whose arguments stay what they are (a candidate) is remembered where it's
-// sure to run: not on the right of `&&` or `||`, in a side of `?:`, or in an
-// expression's switch. A later candidate that is the same expression, within
-// the block the first one's statement is in, reads the first one's value: the
-// first is worked out into a read-only local just before its statement, which
-// both then name. Nothing between them can change what the call reads, as its
-// arguments name only what the code never changes; and working a pure call
-// out a little earlier in its own statement is no change either, since it
-// reads nothing that statement writes and does nothing but give its value.
-//
-// A loop's body that other threads run (a parallel loop, a query's rows, a
-// grid's cells) and a call's block start over: they share no local with the
-// code around them that the code didn't write itself.
-
-typedef struct available {
-    expr *first;     // The call, where it's sure to run: once it has a local, the E_NAME it became
-    expr *call;      // ...and the call itself, the local's value
-    stmt *local;     // The local it's worked out into, once a second one asked for it
-    stmt *block;     // The block its statement is in
-    int statement;   // ...and which statement of it, as the block was before anything was added to it
-    int found;       // When it was found, among all of them: one found inside another's arguments comes first
-} available;
-
-typedef struct insertion {
-    stmt *block;
-    int before; // The statement it goes before, as the block was
-    int order;  // Among the ones before the same statement
-    stmt *local;
-} insertion;
-
-typedef struct mctx {
-    program *prog;
-    decl *code;
-    bool world_changes;
-    VEC(available) known;
-    VEC(insertion) insertions;
-    stmt *block;   // The block being gone through
-    int statement; // ...and its statement
-    int unsure;    // Inside something that may not run: nothing found there is remembered
-    int frozen;    // Inside a loop's guards an index was planned from: nothing there changes
-    int found;
-    int temps;
-    int merged;
-} mctx;
-
-static bool mergeable_type(const type t)
-{
-    if (t.kind == TY_VOID || t.kind == TY_ERROR || t.kind == TY_GRID || t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE
-        || outside_type(t) || t.kind == TY_MESH) return false;
-    return !holds_grid(t, 0);
-}
-
-static bool candidate(const mctx *m, const expr *e)
-{
-    return pure_call(e) && !e->hoisted && mergeable_type(e->type) && stable(m->code, e, m->world_changes);
-}
-
-static stmt *make_local(mctx *m, const expr *call)
-{
-    stmt *local = NEW(stmt);
-    local->kind = S_VAR;
-    local->at = call->at;
-    local->name_at = call->at;
-    local->type_at = call->at;
-    local->type_qual_at = call->at;
-    local->name = str_from(text("purr_same%d", ++m->temps));
-    local->type = call->type;
-    local->read = true;
-    return local;
-}
-
-static void name_local(expr *e, stmt *local)
-{
-    const loc at = e->at;
-    const uint32_t site = e->causal_site;
-    // A component value given to Spawn or Add names its component (check_component_arg), which codegen reads of it
-    decl *const component = e->type.kind == TY_COMPONENT ? e->type_decl : NULL;
-    memset(e, 0, sizeof *e);
-    e->kind = E_NAME;
-    e->at = at;
-    e->causal_site = site;
-    e->name = local->name;
-    e->bind = BIND_LOCAL;
-    e->local = local;
-    e->type = local->type;
-    e->type_decl = component;
-    e->spawn_archetype = -1;
-}
-
-static void merge_stmt(mctx *m, stmt *s);
-static void merge_block(mctx *m, stmt *s, int skip);
-
-// A region of its own: what's known outside isn't inside, and the other way.
-// `skip` of a block's first statements stay as they are.
-static void merge_apart(mctx *m, stmt *s, const int skip)
-{
-    if (!s) return;
-    available *const items = m->known.items;
-    const int count = m->known.count, cap = m->known.cap;
-    stmt *const block = m->block;
-    const int statement = m->statement, unsure = m->unsure;
-    m->known.items = NULL;
-    m->known.count = m->known.cap = 0;
-    m->unsure = 0;
-    if (s->kind == S_BLOCK) {
-        merge_block(m, s, skip);
-    } else { // One statement with no braces: nothing can go before it, so nothing of it is remembered
-        m->unsure = 1;
-        merge_stmt(m, s);
-    }
-    m->known.items = items;
-    m->known.count = count;
-    m->known.cap = cap;
-    m->block = block;
-    m->statement = statement;
-    m->unsure = unsure;
-}
-
-// Whether a call wrote its argument `i` itself. One it left out is its
-// parameter's own default, the same expression at every such call, in
-// whichever code: it's read, never changed.
-static bool written_arg(const expr *e, const int i)
-{
-    if (!e->settled) return true;
-    for (int k = 0; k < e->written.count; k++) {
-        if (e->written.items[k] == e->args.items[i]) return true;
-    }
-    return false;
-}
-
-static void merge_expr(mctx *m, expr *e)
-{
-    if (!e || e->pure_seen) return;
-    e->pure_seen = true;
-    if (e->lambda) return; // Its body is another function's
-    if (!m->frozen && candidate(m, e)) {
-        // The arguments first: a call inside them that's the first of its own kind goes before this one
-        if (e->object) merge_expr(m, e->object);
-        for (int i = 0; i < e->args.count; i++) {
-            if (written_arg(e, i)) merge_expr(m, e->args.items[i]);
-        }
-        for (int i = 0; i < m->known.count; i++) {
-            available *known = &m->known.items[i];
-            if (!pure_same_expr(known->call, e)) continue;
-            if (!known->local) {
-                known->local = make_local(m, known->call);
-                expr *value = NEW(expr);
-                *value = *known->first;
-                known->local->value = value;
-                known->call = value;
-                name_local(known->first, known->local);
-                known->first->pure_seen = true;
-                // Among the locals that go before one statement, in the order their calls were found: a call
-                // inside another's arguments was found first, and the other's local reads its local
-                const insertion add = {known->block, known->statement, known->found, known->local};
-                vec_push(m->insertions, add);
-            }
-            name_local(e, known->local);
-            e->pure_seen = true;
-            m->merged++;
-            return;
-        }
-        if (!m->unsure && m->block) {
-            const available found = {.first = e, .call = e, .block = m->block, .statement = m->statement, .found = m->found++};
-            vec_push(m->known, found);
-        }
-        return;
-    }
-    switch (e->kind) {
-    case E_BINARY:
-        merge_expr(m, e->lhs);
-        if (e->op == T_AND || e->op == T_OR) m->unsure++;
-        merge_expr(m, e->rhs);
-        if (e->op == T_AND || e->op == T_OR) m->unsure--;
-        return;
-    case E_COALESCE:
-        merge_expr(m, e->lhs);
-        m->unsure++;
-        merge_expr(m, e->rhs);
-        m->unsure--;
-        return;
-    case E_CONDITIONAL:
-        merge_expr(m, e->cond);
-        m->unsure++;
-        merge_expr(m, e->lhs);
-        merge_expr(m, e->rhs);
-        m->unsure--;
-        return;
-    case E_SWITCH:
-        merge_expr(m, e->object);
-        m->unsure++;
-        for (int i = 0; i < e->inits.count; i++) merge_expr(m, e->inits.items[i].value);
-        for (int i = 0; i < e->args.count; i++) merge_expr(m, e->args.items[i]);
-        m->unsure--;
-        return;
-    case E_STEP: // Its assignment names the same place again: left as written
-    case E_AWAIT:
-        return;
-    default:
-        break;
-    }
-    merge_expr(m, e->object);
-    merge_expr(m, e->lhs);
-    merge_expr(m, e->rhs);
-    merge_expr(m, e->cond);
-    for (int i = 0; i < e->args.count; i++) {
-        if (written_arg(e, i)) merge_expr(m, e->args.items[i]);
-    }
-    for (int i = 0; i < e->inits.count; i++) merge_expr(m, e->inits.items[i].value);
-    merge_expr(m, e->priority_arg);
-    if (e->block) merge_apart(m, e->block, 0);
-}
-
-// A statement inside another: a block of its own, or one statement, where
-// nothing can go before it.
-static void merge_inner(mctx *m, stmt *s)
-{
-    if (!s) return;
-    if (s->kind == S_BLOCK) {
-        merge_block(m, s, 0);
-        return;
-    }
-    m->unsure++;
-    merge_stmt(m, s);
-    m->unsure--;
-}
-
-// How many of a loop's first statements are its guards, which an index was
-// planned from (indexing.c, walk_guards): they stay as they are.
-static int guards(const stmt *loop)
-{
-    if (!loop->index && !loop->indexed && !loop->index_guarded) return 0;
-    const stmt *body = loop->then_stmt;
-    if (!body || body->kind != S_BLOCK) return -1;
-    int n = 0;
-    while (n < body->stmts.count && (body->stmts.items[n]->kind == S_VAR || body->stmts.items[n]->kind == S_IF)) n++;
-    return n;
-}
-
-static void merge_stmt(mctx *m, stmt *s)
-{
-    if (!s) return;
-    switch (s->kind) {
-    case S_BLOCK:
-        merge_block(m, s, 0);
-        return;
-    case S_IF:
-        merge_expr(m, s->cond);
-        merge_inner(m, s->then_stmt);
-        merge_inner(m, s->else_stmt);
-        return;
-    case S_WHILE: // Its condition runs again each time round: after the body, which nothing known in is known to
-        m->unsure++;
-        merge_expr(m, s->cond);
-        m->unsure--;
-        merge_inner(m, s->then_stmt);
-        return;
-    case S_FOR: {
-        // Its own variable's scope: what's first found in its parts has nowhere to go
-        const int known = m->known.count;
-        m->unsure++;
-        merge_stmt(m, s->init);
-        merge_expr(m, s->cond);
-        m->unsure--;
-        merge_inner(m, s->then_stmt);
-        m->unsure++;
-        merge_stmt(m, s->step);
-        m->unsure--;
-        m->known.count = known;
-        return;
-    }
-    case S_FOREACH:
-    case S_PARALLEL: {
-        merge_expr(m, s->value);
-        merge_expr(m, s->by);
-        merge_expr(m, s->offset);
-        const int skip = guards(s);
-        if (s->kind == S_PARALLEL || s->parallel || s->query || s->value == NULL
-            || (s->value && s->value->type.kind == TY_GRID)) {
-            if (skip >= 0) merge_apart(m, s->then_stmt, skip);
-            return;
-        }
-        if (skip == 0) merge_inner(m, s->then_stmt);
-        else if (skip > 0) merge_block(m, s->then_stmt, skip);
-        return;
-    }
-    case S_SWITCH:
-        merge_expr(m, s->cond);
-        for (int i = 0; i < s->cases.count; i++) {
-            switch_case *part = &s->cases.items[i];
-            // A section's statements are in the switch's braces, with no block of their own to add a local to
-            const int known = m->known.count;
-            m->unsure++;
-            for (int k = 0; k < part->body.count; k++) merge_stmt(m, part->body.items[k]);
-            m->unsure--;
-            m->known.count = known;
-        }
-        return;
-    case S_ASSIGN:
-        // A property's assignment is its setter's call, which reads the getter's own call as its place: as written
-        if (s->property_set || (s->target && s->target->property)) return;
-        if (s->target) { // The place stays a place; what works out where it is (an index) is a value like any
-            s->target->pure_seen = true;
-            merge_expr(m, s->target->object);
-            merge_expr(m, s->target->lhs);
-        }
-        merge_expr(m, s->value);
-        return;
-    case S_VAR:
-    case S_EXPR:
-    case S_RETURN:
-    case S_FAIL:
-        merge_expr(m, s->value);
-        return;
-    default:
-        return;
-    }
-}
-
-static void merge_block(mctx *m, stmt *s, const int skip)
-{
-    stmt *const outer_block = m->block;
-    const int outer_statement = m->statement;
-    const int known = m->known.count;
-    const int unsure = m->unsure;
-    m->unsure = 0; // Its statements run in order, once it does
-    for (int i = 0; i < s->stmts.count; i++) {
-        m->block = s;
-        m->statement = i;
-        if (i < skip) m->frozen++;
-        merge_stmt(m, s->stmts.items[i]);
-        if (i < skip) m->frozen--;
-    }
-    m->block = outer_block;
-    m->statement = outer_statement;
-    m->unsure = unsure;
-    m->known.count = known; // Its locals end with it
-}
-
-static int by_place(const void *a, const void *b)
-{
-    const insertion *x = a, *y = b;
-    if (x->block != y->block) return (uintptr_t)x->block < (uintptr_t)y->block ? -1 : 1;
-    if (x->before != y->before) return x->before - y->before;
-    return x->order - y->order;
-}
-
-static void merge_code(program *prog, decl *code, stmt *body, int *merged)
-{
-    if (!body || body->kind != S_BLOCK) return;
-    mctx m = {.prog = prog, .code = code, .world_changes = code_changes_world(code)};
-    merge_block(&m, body, 0);
-    *merged += m.merged;
-    if (!m.insertions.count) return;
-    // Each block's new locals go in from its end, so the places the others were found at still hold
-    qsort(m.insertions.items, (size_t)m.insertions.count, sizeof *m.insertions.items, by_place);
-    for (int i = m.insertions.count - 1; i >= 0; i--) {
-        const insertion *add = &m.insertions.items[i];
-        stmt *block = add->block;
-        vec_push(block->stmts, NULL);
-        for (int k = block->stmts.count - 1; k > add->before; k--) block->stmts.items[k] = block->stmts.items[k - 1];
-        block->stmts.items[add->before] = add->local;
-    }
-}
-
-int merge_pure_calls(program *prog)
-{
-    if (prog->calls_merged) return 0;
-    prog->calls_merged = true;
-    int merged = 0;
-    for (int i = 0; i < prog->decls.count; i++) {
-        decl *d = prog->decls.items[i];
-        for (int k = -1; k < d->methods.count; k++) {
-            decl *code = k < 0 ? d : d->methods.items[k];
-            if (k < 0 && d->kind != DECL_FUNCTION && d->kind != DECL_SYSTEM && d->kind != DECL_METHOD) continue;
-            if (d->kind == DECL_INPUT) continue;
-            if (code->is_extern || code->is_async || code->is_worker || code->is_build
-                || code->builtin || code->takes_action || code->extern_system) continue;
-            merge_code(prog, code, code->body, &merged);
-            if (code->placement_method && code->placement_method->body) {
-                merge_code(prog, code->placement_method, code->placement_method->body, &merged);
-            }
-        }
-    }
-    return merged;
 }

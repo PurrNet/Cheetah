@@ -10,18 +10,13 @@ var left := false
 var free_seats := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_joined)
-	Simulated.on(Simulated.player_left, _on_left)
-	Simulated.on(Events.reset, _on_reset)
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if left:
 		Events.reset.emit()
 
 
+#@on(Simulated.player_joined)
 func _on_joined(player: int) -> void:
 	var count := 0
 	for other: Seat in Simulated.find_all(Seat):
@@ -32,12 +27,14 @@ func _on_joined(player: int) -> void:
 		taken = true
 
 
+#@on(Simulated.player_left)
 func _on_left(player: int) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if player == owner_id:
 		left = true
 
 
+#@on(Events.reset)
 func _on_reset() -> void:
 	position = Vector3(0, 1, 0)
 	taken = false

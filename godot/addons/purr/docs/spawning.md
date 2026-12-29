@@ -30,10 +30,7 @@ extends SimulatedIdentity
 var joined := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-
-
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	for body: Player in Simulated.find_all(Player):
 		if body.owner_id == player:
@@ -84,10 +81,7 @@ extends SimulatedIdentity
 var number := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_left, _on_player_left)
-
-
+#@on(Simulated.player_left)
 func _on_player_left(player: int) -> void:
 	if owner_id == player:
 		for board: Scoreboard in Simulated.find_all(Scoreboard):
@@ -98,7 +92,7 @@ func _on_player_left(player: int) -> void:
 `queue_free()` destroys it at the end of the tick, on every machine. Another object is destroyed the same way through a
 reference to it, as an entity you hold is. This machine's code (a HUD, a `_process`) doesn't destroy what the
 match has: it sends a [command](commands.md) that does. For an explosion or a sound as it goes, hear its destroyed
-event in a function connected with `Simulated.local(<signal>, fn)` in `_ready` ([Events](events.md)).
+event in a function with `#@on(<signal>) @local` above it ([Events](events.md)).
 
 The build refuses it at its line (PGD0099): `queue_free()` in `_process`, in a `Simulated.view` or in a button's function.
 A node your code made for itself, like a ghost that shows where a wall would go, is its own to free.
@@ -144,10 +138,7 @@ var seeker: int                                          # the player who seeks
 var has_seeker := false
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-
-
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	if not has_seeker:
 		seeker = player
@@ -197,10 +188,7 @@ extends SimulatedIdentity
 var reach := 8.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _shoot)
-
-
+#@simulate
 func _shoot(_delta: float) -> void:
 	var target: Target = null
 	var best := reach
@@ -245,10 +233,7 @@ extends SimulatedIdentity
 @export var seat: Seat
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _mount)
-
-
+#@on(spawned)
 func _mount() -> void:
 	if seat == null:
 		return
@@ -275,10 +260,7 @@ extends SimulatedIdentity
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _fall)
-
-
+#@simulate
 func _fall(_delta: float) -> void:
 	if position.y > -10.0:
 		return

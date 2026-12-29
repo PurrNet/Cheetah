@@ -1,0 +1,7 @@
+// What a level would: its NavMeshes (rig.purrbake, as the editor writes one), then a scout at one end of the first
+const int UnrealNavArea_UNavArea_Obstacle = 2;
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig }, Navigation.Surface { baked = Navigation.Baked.Nav_Rig_Large }] });
+    Spawn(ASimulatedActor, AScout, Transform { localPosition = float3(100, 500, 0) });
+}

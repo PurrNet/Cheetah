@@ -17,10 +17,7 @@ var time := ""
 var board := ""
 
 
-func _ready() -> void:
-	Simulated.on(tick, _write)
-
-
+#@simulate
 func _write(delta: float) -> void:
 	seconds += delta
 	var minutes := int(seconds / 60.0)
@@ -50,7 +47,9 @@ You write it as in GDScript: `str()`, `+` and a `%` format, `"%.2f s" % seconds`
 | `%%` | a `%` | `"%d%%" % 40` is `40%` |
 
 The format is written right before `%`, so its places are known when the game is built. A whole float is written
-without `.0`: `str(3.0)` and `"%s" % 3.0` are `3` in the match, where Godot writes `3.0`.
+without `.0`: `str(3.0)` and `"%s" % 3.0` are `3` in the match, where Godot writes `3.0`. So are a vector's parts and
+an array's floats: `(1, 2.5)`, `[1, 2.5]`. A float is written with the digits 32 bits have, `0.33333334`, and a very small
+one with an exponent: `1E-7`.
 
 **Rounding is the match's own**: a float's first 7 digits, then a half rounds away from zero. `"%.2f" % 1.005` is
 `1.01` in the match, where Godot, which keeps a float in 64 bits, writes `1.00`; `"%.2f" % -0.001` is `0.00`, where
@@ -71,6 +70,8 @@ What a `String` can do in the match: `length`, `is_empty`, `contains`, `begins_w
 | `"%c" % code`, `"%o" % x` | the match writes no character from its number, and no octal | the character in the format; `%d` or `%x` |
 | `"%8v" % v` | a width on a whole vector | each part: `"(%6.2f, %6.2f)" % [v.x, v.y]` |
 | `"%d %d" % hp`, `"%d" % "hp"` | a place with no value, a value with no place, a number's place given text | one value for each place, of its kind |
+| `"%s" % cards` of an array | Godot takes its items as the values, one for each place | `"%s" % [cards]` for the array itself |
+| a control character but `\n`, `\r`, `\t` in text (`PGD0029`) | it isn't the same text everywhere | leave it out |
 
 Every message names the line and says what to write.
 

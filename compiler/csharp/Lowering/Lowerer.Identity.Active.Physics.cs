@@ -21,7 +21,7 @@ namespace PurrNet.Cheetah.CSharp
         // whose `Off` it declares (Identity.Active, Turned)
         IEnumerable<string> OffComponents()
         {
-            foreach (var package in new[] { "Box3D", "Box2D" })
+            foreach (var package in new[] { "Box3D", "Box2D", "Navigation" })
                 if (compilation.GetTypeByMetadataName("PurrNet.Cheetah.Game." + package + ".Off") != null)
                     yield return package + ".Off";
         }

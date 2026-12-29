@@ -1,0 +1,37 @@
+Wrong.h:19:3: error: PUE0005: it takes 3 to 4 values, not 2
+   19 | 		FMatchNavigation::FindPath(FVector(0, 0, 0), Corners);
+      | 		^
+      = note: FindPath(FVector From, FVector To, TArray& Corners, int32 AreaMask (or none))
+Wrong.h:20:66: error: PUE0005: FindPath fills this in, so it's a TArray of yours, and this is FVector
+   20 | 		FMatchNavigation::FindPath(FVector(0, 0, 0), FVector(1, 1, 1), Ground);
+      | 		                                                               ^
+Wrong.h:21:3: error: PUE0007: FMatchNavigation has no FindNearest simulated code can call
+   21 | 		FMatchNavigation::FindNearest(FVector(0, 0, 0), Ground);
+      | 		^
+      = note: it has FindPath, Nearest, Raycast, For and MaskOf
+Wrong.h:22:25: error: PUE0005: this is int32, and FName goes here
+   22 | 		FMatchNavigation::For(3).FindPath(FVector(0, 0, 0), FVector(1, 1, 1), Corners);
+      | 		                      ^
+      = note: write FName(*FString::Printf(TEXT("Team%d"), ...))
+Wrong.h:23:3: error: PUE0005: it takes 1 value, not 2
+   23 | 		FMatchNavigation::For(TEXT("Large"), TEXT("Small"));
+      | 		^
+Wrong.h:24:3: error: PUE0007: Nearest is called on an FMatchNavAgent, and this names none
+   24 | 		FMatchNavAgent::Nearest(FVector(0, 0, 0), Ground);
+      | 		^
+      = note: keep one, as UPROPERTY() FMatchNavAgent Name;, and write Name.Nearest(...)
+Wrong.h:25:7: error: PUE0007: FMatchNavAgent has no For simulated code can call
+   25 | 		Big.For(TEXT("Large"));
+      | 		    ^
+      = note: it has FindPath, Nearest and Raycast
+Wrong.h:26:35: error: PUE0005: MaskOf takes the area's class by its name, which is made a number as the match is built
+   26 | 		Hits = FMatchNavigation::MaskOf(Hits);
+      | 		                                ^
+      = note: write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), and choose between two of those where it changes
+Wrong.h:27:35: error: PUE0005: MaskOf takes the area's class by its name, which is made a number as the match is built
+   27 | 		Hits = FMatchNavigation::MaskOf(UNavArea_Obstacle());
+      | 		                                ^
+      = note: write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), and choose between two of those where it changes
+Wrong.h:28:10: error: PUE0005: it takes 1 value, not 0
+   28 | 		Hits = FMatchNavigation::MaskOf();
+      | 		       ^

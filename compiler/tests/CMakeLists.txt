@@ -608,6 +608,15 @@ purr_e2e_test(identity_messages_sent_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/id
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-lookups-handed/identity-lookups-handed.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_lookups_handed_run/game.purr" COPYONLY)
 purr_e2e_test(identity_lookups_handed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_lookups_handed_run/game.purr")
+# `new Pose(transform)`, `new Report(post, 2)`: a value whose constructor reads the object it is handed, as that object is
+# where the `new` stands (compiler/csharp/tests/identity-made-from)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-from/identity-made-from.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_made_from_run/game.purr" COPYONLY)
+purr_e2e_test(identity_made_from_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_from_run/game.purr")
+# `new Foo()` and `default` of a struct whose fields have starting values, as .NET has them (compiler/csharp/tests/identity-defaults)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-defaults/identity-defaults.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_defaults_run/game.purr" COPYONLY)
+purr_e2e_test(identity_defaults_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_defaults_run/game.purr")
 # `BroadcastMessage` and `SendMessageUpwards` by a name (compiler/csharp/tests/identity-messages-broadcast): each class
 # of the game with the method, on each object under the sender or above it that is on, in Unity's order of them, the
 # classes in the order of their files
@@ -1682,6 +1691,14 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-run/linq-run.cs
     "${CMAKE_CURRENT_BINARY_DIR}/linq_run/linq_run_csharp.h" COPYONLY)
 purr_e2e_test(linq_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/linq_run/game.purr")
 target_include_directories(purrc_e2e_linq_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/linq_run")
+# C# 12's collection expressions in a simulated class (compiler/csharp/tests/listed-run): `[]`, `[1, 2]` and
+# `[..a, b]` in every place one goes, held tick by tick to what C# gives for the same files, as above
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr" COPYONLY)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/listed-run/listed-run.csharp.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/listed_run/listed_run_csharp.h" COPYONLY)
+purr_e2e_test(listed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/listed_run/game.purr")
+target_include_directories(purrc_e2e_listed_run PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/listed_run")
 # LINQ's rest in a simulated class (compiler/csharp/tests/linq-more): text in order, held tick by tick to what C#
 # gives for the same files, as above
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/linq-more/linq-more.purr.expected"
@@ -1934,6 +1951,14 @@ purr_e2e_test(query_borrows) # Borrowed helper queries retain selection, row pro
 purr_e2e_test(given) # What each function is given of its caller, worked out by purrc
 purr_e2e_test(given_places) # ...where another entity is, which it reads of a Transform it's handed by value
 purr_e2e_test(rows_now) # A query row is what its entity holds, after its loop changed it
+purr_e2e_test(read_again) # ...and so is the entity's own component, after code changed it through the World
+add_test(NAME purrc_read_again_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_read_again/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/read_again_codegen.cmake")
+purr_e2e_test(handed) # ...and a component a function is handed as itself (`in Shield from`)
+add_test(NAME purrc_handed_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_handed/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/handed_codegen.cmake")
 purr_e2e_test(given_rows) # ...and a call for a row, by what its entity has
 purr_e2e_test(given_others) # ...and one inside a larger expression, in its turn there
 purr_e2e_test(given_tasks) # ...and a task started for another entity, of all it takes
@@ -2030,6 +2055,20 @@ set_tests_properties(purrc_pure_calls_same PROPERTIES TIMEOUT 600)
 if(PURR_PLATFORM)
     purr_threads_test(purrc_pure_calls_same purrc_e2e_pure_calls purrc_e2e_pure_calls_plain)
 endif()
+# What a game reads and changes through its World more than once, made one where nothing between can tell (repeats.h,
+# edits.h): the same game with all of it as it's written gives the same worlds, and each system looks as often as it must
+purr_e2e_test(repeated_reads NO_TEST)
+purr_add_game(purrc_e2e_repeated_reads_plain NO_CALL_MERGING SOURCES e2e/repeated_reads.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/repeated_reads_test.c")
+target_include_directories(purrc_e2e_repeated_reads_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_repeated_reads_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_repeated_reads>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_repeated_reads_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=repeatedreads -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
+add_test(NAME purrc_repeated_reads_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads/game.c"
+        "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads_plain/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_codegen.cmake")
 purr_e2e_test(world_local) # ...in views and local handlers
 purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses
@@ -2167,6 +2206,29 @@ if(PURR_NODE)
     purr_e2e_test(differential SOURCES "${probe_dir}/probe.purr")
     target_include_directories(purrc_e2e_differential PRIVATE "${probe_dir}")
     set_tests_properties(purrc_e2e_differential PROPERTIES WORKING_DIRECTORY "${probe_dir}")
+    # A random game that reads and changes others through references that may name the same one, its repeated looks made
+    # one and as they're written, on one thread and on a pool: one world
+    set(random_reads "${CMAKE_CURRENT_BINARY_DIR}/random_reads/game.purr")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/random_reads")
+    add_custom_command(OUTPUT "${random_reads}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_random.mjs" "${random_reads}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS repeated_reads_random.mjs VERBATIM)
+    add_custom_target(purrc_random_reads_game DEPENDS "${random_reads}") # One target makes it for both builds
+    foreach(build IN ITEMS repeated_reads_random repeated_reads_random_plain)
+        set(plain)
+        if(build MATCHES "plain")
+            set(plain NO_CALL_MERGING)
+        endif()
+        purr_add_game(purrc_e2e_${build} ${plain} SOURCES "${random_reads}" NAME game
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/repeated_reads_random_test.c")
+        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_dependencies(purrc_e2e_${build} purrc_random_reads_game)
+    endforeach()
+    add_test(NAME purrc_repeated_reads_random_same
+        COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_repeated_reads_random>"
+            "-DPLAIN=$<TARGET_FILE:purrc_e2e_repeated_reads_random_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+            -DWORD=randomreads -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
+    set_tests_properties(purrc_repeated_reads_random_same PROPERTIES TIMEOUT 600)
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal
@@ -2523,6 +2585,7 @@ purr_e2e_test(scenes_fallback)
 purr_e2e_test(scenes_switch) # Scene.Switch, and functions that load, switch and unload
 purr_e2e_test(scenes_switch_local) # ...in local code, where the startup scene only comes back offline
 purr_e2e_test(scene_lifetime) # Unity scene container and read-only PlayerJoined spawner
+purr_e2e_test(scene_move) # Scene.Move: an entity and what is under it go to another scene, as MoveGameObjectToScene
 purr_e2e_test(match_events_each) # [Each]: an event of the whole match heard by each entity of a class, with its scene
 purr_e2e_test(match_events_each_time) # ...beside the loop by hand: the same result, and its time (PURR_EACH_TIME=10000)
 purr_e2e_test(scene_loads) # SceneLoads: a scene opened by its number, as each engine's code asks, and others beside it
@@ -3524,6 +3587,11 @@ if(TARGET purrc_core)
     target_include_directories(purrc_lexer_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(purrc_lexer_tests PRIVATE purr purrc_core)
     add_test(NAME purrc_lexer COMMAND purrc_lexer_tests)
+    # Which components a game has and what they're made of, by its files' words (src/declared.c)
+    add_executable(purrc_declared_tests declared_test.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_include_directories(purrc_declared_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purrc_declared_tests PRIVATE purr purrc_core)
+    add_test(NAME purrc_declared COMMAND purrc_declared_tests)
     add_executable(purrc_fbx_files_tests fbx_files_test.c fbx_parity_test.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
     target_include_directories(purrc_fbx_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_compile_definitions(purrc_fbx_files_tests PRIVATE FBX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/e2e/fbx"
@@ -3745,7 +3813,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
-        identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
+        identity_collection_properties identity_reach_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"

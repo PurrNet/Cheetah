@@ -65,7 +65,13 @@ event(Spawned) Keeper_OnSpawned(Keeper keeper, mut World world)
     world.Edit<Health>(keeper.watched, watched)
     {
         Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+    }
+    world.Edit<Health>(keeper.watched, watched)
+    {
         Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+    }
+    world.Edit<Health>(keeper.watched, watched)
+    {
         Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 2 });
     }
     int bonus = 7;
@@ -76,8 +82,17 @@ event(Spawned) Keeper_OnSpawned(Keeper keeper, mut World world)
     world.Edit<Health>(keeper.watched, watched)
     {
         PurrUnlisten_Health_onHit(watched.onHit, this, 1);
+    }
+    world.Edit<Health>(keeper.watched, watched)
+    {
         Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+    }
+    world.Edit<Health>(keeper.watched, watched)
+    {
         Health_onChanged_subscribe(watched.onChanged, world, this, 1);
+    }
+    world.Edit<Health>(keeper.watched, watched)
+    {
         Health_onDeath_subscribe(watched.onDeath, world, this, 2);
     }
     world.Edit<Health>(keeper.watched, watched)

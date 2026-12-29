@@ -63,6 +63,9 @@ PURR_TEST(linq_is_what_csharp_gives_tick_by_tick)
         SAME(joined);
         SAME(joinedTake);
         SAME(joinedAny);
+        SAME(joinedThree);
+        SAME(joinedThreeTake);
+        SAME(joinedThreeFirst);
         SAME(rangeSum);
         SAME(rangeFrom);
         SAME(queueFirst);

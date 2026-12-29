@@ -19,16 +19,16 @@ system Blasts_Tick(query (Bomb bomb) everyBomb, mut World world, with Blasts)
 {
     foreach (var bomb in everyBomb)
     {
-        if (bomb.bomb.fuse == 1)
+        if (bomb.bomb.fuse == 1 && world.Has<Bomber>(bomb.bomb.ownerPlayer))
         {
-            world.Edit<Bomber>(Maybe(bomb.bomb.ownerPlayer), ownerPlayer)
+            world.Edit<Bomber>(bomb.bomb.ownerPlayer, ownerPlayer)
             {
                 ownerPlayer.score = ownerPlayer.score + 2;
             }
         }
-        if (bomb.bomb.fuse == 2)
+        if (bomb.bomb.fuse == 2 && world.Has<Bomber>(bomb.bomb.ownerPlayer))
         {
-            Bomber_Lose(1) at Maybe(bomb.bomb.ownerPlayer);
+            Bomber_Lose(1) at bomb.bomb.ownerPlayer;
         }
     }
 }
@@ -47,6 +47,9 @@ system Bomb_Burn(mut Bomb bomb, mut World world)
     world.Edit<Bomber>(bomb.ownerPlayer, ownerPlayer)
     {
         ownerPlayer.activeBombs -= 1;
+    }
+    world.Edit<Bomber>(bomb.ownerPlayer, ownerPlayer)
+    {
         ownerPlayer.score++;
     }
     this.Destroy();

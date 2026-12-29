@@ -89,12 +89,18 @@ static void say_no_constraint(lowering *l, const loc at, const str n)
     if (l->said) suggest_note(&near);
 }
 
+static void put_stands(lowering *l); // scenes.inc
+static const char *placed_kind(const type *t);
+static bool holds_placed(const type *t);
+static bool is_scene(const type *t);
+static value owner_of(lowering *l, const expr *call, value on);
+
 // Which constraint a UPROPERTY names is its class's to say, as the Actor this machine shows has it
 static bool sets_constraint(lowering *l, const loc at, const value v)
 {
-    if (v.of && holds_collider(v.type)) {
-        SAY(l, at, "PUE0006: a UPROPERTY of a collision component is the one its class or Details gives it, and simulated code can't make it another");
-        NOTE(l, "keep it in a local: UPrimitiveComponent* Which = bLeft ? Left : Right;, or a bool that says which");
+    if (v.of && holds_placed(v.type)) {
+        SAY(l, at, "PUE0006: a UPROPERTY of a %s is the one its class or Details gives it, and simulated code can't make it another", placed_kind(v.type));
+        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
         return true;
     }
     if (!v.of || !holds_constraint(v.type)) return false;
@@ -136,7 +142,7 @@ static const char *holder_of(lowering *l, const expr *e)
         if (t && calls && t->kind == K_STRUCT && str_eq_c(t->of->name, "FHitResult") && str_eq_c(what->name, "GetComponent")) return text("%s.HitActor", wrap(lower_expr(l, what->a)));
         const decl *const of = mine ? l->m && !l->m->is_static && !l->within && !find_local(l, what->name) ? l->m->owner : NULL : t->kind == K_OBJECT ? t->of : NULL;
         const field *f = of && !calls ? field_of(of, what->name, NULL) : NULL;
-        if (of && of->simulated && (roots || (f && ((f->type->kind == K_BAD && f->type->name.ptr[0] == 'U') || is_collider(f->type))))) {
+        if (of && of->simulated && (roots || (f && ((f->type->kind == K_BAD && f->type->name.ptr[0] == 'U') || is_collider(f->type) || is_scene(f->type))))) {
             if (mine) return me(l);
             const value a = lower_expr(l, what->a);
             return too_early(l, a, e->at) ? NULL : by_name(l, e->at, a);
@@ -237,11 +243,7 @@ static value constraint_call(lowering *l, const expr *call, const str n, const v
         put_edit(l, call->at, "UPhysicsConstraintComponent", on.s, text("purrOther.%s = %s;", by ? "Offset" : "Turn", arg(l, call, 0, by ? &t_vec3 : &t_quat)));
         return made("", &t_void);
     }
-    if (str_eq_c(n, "GetOwner") && takes(l, call, 0, 0)) {
-        const value owner = made(text("%s.Parent(%s)", world(l, false), on.s), pointer_to(cpp_find(&l->prog, str_from("ASimulatedActor"))));
-        if (!call->type || !call->type->of || !call->type->of->simulated) return owner;
-        return seen_as(l, by_name(l, call->at, owner), call->type->of);
-    }
+    if (str_eq_c(n, "GetOwner") && takes(l, call, 0, 0)) return owner_of(l, call, on);
     for (size_t i = 0; i < sizeof constraint_more / sizeof *constraint_more; i++)
         if (str_eq_c(n, constraint_more[i])) return lost(l); // Given another count of values, which `takes` said
     say_no_constraint(l, call->at, n);
@@ -305,17 +307,8 @@ static void put_constraints(lowering *l)
         "    Entity Joint;",
         "}",
         "",
-        "// Where an Actor stands: the one whose method asks, as that has left it so far",
-        "struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }",
-        "",
-        "UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)",
-        "{",
-        "    if (e != default && e == self.who) return self;",
-        "    if (!world.Has<Transform>(e)) return UnrealStands { };",
-        "    float4x4 on = world.LocalToWorld(e);",
-        "    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };",
-        "}",
-        "",
+    };
+    static const char *const does[] = {
         "Entity UnrealConstraintOf(World world, Entity on)",
         "{",
         "    for (var e = world.FirstChild(on); e != default; e = world.NextSibling(e))",
@@ -662,4 +655,6 @@ static void put_constraints(lowering *l)
     if (!l->constraint->used) return;
     if (l->said) sb_put(&l->held, "constraints\n"); // So each class's are an entity under it (PurrBodies.cpp)
     PUT_LINES(l, glue);
+    put_stands(l);
+    PUT_LINES(l, does);
 }

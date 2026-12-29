@@ -36,8 +36,8 @@ public class Compass : SimulatedIdentity
     [Simulate]
     void Tells()
     {
-        if (seen == null) return; // expect: PCS0906
-        seen.told = seen.transform.localEulerAngles.y + seen.transform.eulerAngles.x;
+        if (seen == null) return;
+        seen.told = seen.transform.localEulerAngles.y + seen.transform.eulerAngles.x; // expect: PCS0906
     }
 
     // A Transform kept through `?.` and `??` is the entity it is of: the one seen, or the code's own

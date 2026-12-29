@@ -1,0 +1,149 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "navigation"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AScout
+{
+    float3 Goal = float3(700, 500, 0);
+    string Kind = "LARGE";
+    Navigation.AgentType Big;
+    List<float3> Corners;
+    Navigation.PathStatus Way = Navigation.PathStatus.Invalid;
+    float3 Stop = float3(0);
+    int Steps = 0;
+}
+
+component ASurveyor
+{
+    List<float3> Starts;
+    List<float3> Goals;
+    Navigation.AgentType Agent;
+    bool bNoObstacles = false;
+    List<int> Ways;
+    List<float3> Ends;
+    List<float> Lengths;
+    List<float3> Stops;
+    List<bool> Blocked;
+    List<float3> Grounds;
+    List<float3> Corners;
+}
+
+event(Spawned) AScout_Look(mut AScout self, Transform purrPlace)
+{
+    float3 From = purrPlace.position;
+    self.Way = UnrealBakedPath(default, From, self.Goal, self.Corners, -1);
+    foreach (var Corner in self.Corners)
+    {
+        Debug.Log($"corner {UnrealText(Corner)}");
+    }
+    AScout_Say("anywhere", self.Way);
+    int Slow = UnrealNavArea_UNavArea_Obstacle;
+    AScout_Say("not over the obstacle", UnrealBakedPath(default, From, self.Goal, self.Corners, ~Slow));
+    AScout_Say("over it alone", UnrealBakedPath(default, From, self.Goal, self.Corners, Slow));
+    AScout_Say("a large one", UnrealBakedPath(Navigation.AgentType { name = "Large" }, From, self.Goal, self.Corners, -1));
+    self.Big = Navigation.AgentType { name = "large" };
+    AScout_Say("kept", UnrealBakedPath(self.Big, From, self.Goal, self.Corners, -1));
+    AScout_Say("by a name it has", UnrealBakedPath(Navigation.AgentType { name = self.Kind }, From, self.Goal, self.Corners, -1));
+    AScout_Say("a tiny one", UnrealBakedPath(Navigation.AgentType { name = UnrealName($"Tiny{1}") }, From, self.Goal, self.Corners, -1));
+    AScout_Say("the first by none", UnrealBakedPath(Navigation.AgentType { name = "" }, From, self.Goal, self.Corners, -1));
+    mut float3 Ground = default;
+    if (UnrealBakedNearest(default, float3(400, 400, 90), Ground, -1))
+    {
+        Debug.Log($"nearest {UnrealText(Ground)}");
+    }
+    if (UnrealBakedNearest(default, float3(400, 400, 90), Ground, Slow))
+    {
+        Debug.Log($"nearest of the obstacle {UnrealText(Ground)}");
+    }
+    if (UnrealBakedNearest(Navigation.AgentType { name = "Large" }, self.Goal, Ground, -1))
+    {
+        Debug.Log($"nearest of the large one's {UnrealText(Ground)}");
+    }
+    bool bBlocked = UnrealBakedRaycast(default, From, self.Goal, self.Stop, -1);
+    Debug.Log($"{(bBlocked ? "stopped" : "clear")} at {UnrealText(self.Stop)}");
+    Debug.Log($"sees the corner {(AScout_Sees(float3(150, 150, 0)) ? "yes" : "no")}, and the goal {(AScout_Sees(self.Goal) ? "yes" : "no")}");
+    if (UnrealBakedRaycast(self.Big, From, float3(100, -300, 0), self.Stop, -1))
+    {
+        Debug.Log($"the large one's ends at {UnrealText(self.Stop)}");
+    }
+    UnrealBakedPath(default, From, self.Goal, self.Corners, -1);
+}
+
+[Tick]
+system AScout_Walk(mut AScout self, mut Transform purrPlace)
+{
+    if (self.Steps + 1 >= self.Corners.count)
+    {
+        return;
+    }
+    self.Steps++;
+    purrPlace.position = self.Corners[self.Steps];
+    Debug.Log($"at {UnrealText(purrPlace.position)}");
+}
+
+void AScout_Say(string What, Navigation.PathStatus Status) given (AScout self)
+{
+    string Found = (Status == Navigation.PathStatus.Complete) ? "there" : (Status == Navigation.PathStatus.Partial) ? "as near as it gets" : "no way";
+    Debug.Log($"{What}: {Found}, {self.Corners.count} corners, last at {(UnrealText(((self.Corners.count != 0) ? self.Corners[self.Corners.count - 1] : float3(0))))}");
+}
+
+bool AScout_Sees(float3 There) given (Transform purrPlace)
+{
+    mut float3 Hit = default;
+    return !UnrealBakedRaycast(default, purrPlace.localPosition, There, Hit, -1);
+}
+
+event(Spawned) ASurveyor_Survey(mut ASurveyor self)
+{
+    int Mask = self.bNoObstacles ? ~UnrealNavArea_UNavArea_Obstacle : -1;
+    for (mut int i = 0; i < self.Starts.count; i++)
+    {
+        self.Ways.Add(int(UnrealBakedPath(self.Agent, self.Starts[i], self.Goals[i], self.Corners, Mask)));
+        mut float Length = 0;
+        for (mut int k = 1; k < self.Corners.count; k++)
+        {
+            Length += Math.Distance(self.Corners[k - 1], self.Corners[k]);
+        }
+        self.Lengths.Add(Length);
+        self.Ends.Add((self.Corners.count != 0) ? self.Corners[self.Corners.count - 1] : self.Starts[i]);
+        mut float3 At = default;
+        self.Blocked.Add(UnrealBakedRaycast(self.Agent, self.Starts[i], self.Goals[i], At, Mask));
+        self.Stops.Add(At);
+        UnrealBakedNearest(self.Agent, self.Goals[i] + float3(0, 0, 100), At, Mask);
+        self.Grounds.Add(At);
+    }
+}
+
+string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
+string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
+string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
+string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
+string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }
+string UnrealAgentNamed(Navigation.AgentType agent)
+{
+    string name = agent.name.ToLower();
+    return name == "none" ? "" : name;
+}
+Navigation.PathStatus UnrealBakedPath(Navigation.AgentType agent, float3 from, float3 to, mut List<float3> corners, int mask)
+{
+    Navigation.PathStatus status = Navigation.BakedPath(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;
+    return status;
+}
+bool UnrealBakedNearest(Navigation.AgentType agent, float3 at, mut float3 ground, int mask)
+{
+    bool any = Navigation.BakedNearest(UnrealAgentNamed(agent), at.xzy / 100, mask, out var found);
+    ground = any ? found.xzy * 100 : at;
+    return any;
+}
+bool UnrealBakedRaycast(Navigation.AgentType agent, float3 from, float3 to, mut float3 hit, int mask)
+{
+    bool blocked = Navigation.BakedRaycast(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, out var found);
+    hit = found.xzy * 100;
+    return blocked;
+}
+string UnrealName(string name) { return name.ToLower() == "none" ? "" : name; }

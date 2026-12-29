@@ -1,0 +1,92 @@
+component Armor
+{
+    int left;
+}
+
+component Ball
+{
+    Entity<Ball> other;
+    Entity<Box3D.Body> kept;
+    float seen;
+    int was;
+    int now;
+}
+
+[Tick]
+system Ball_ByCall(mut Ball ball, Box3D.Body body, mut World world)
+{
+    Ball_Push() at ball.other;
+    ball.seen = body.velocity.y;
+}
+
+[Tick]
+system Ball_ByReference(mut Ball ball, Box3D.Body rigidbody, mut World world)
+{
+    world.Edit<Box3D.Body>(ball.kept, kept)
+    {
+        kept.velocity = float3(0, 1, 0);
+    }
+    ball.seen = rigidbody.velocity.y;
+}
+
+[Tick]
+system Ball_Before(mut Ball ball, Box3D.Body rigidbody, mut World world)
+{
+    ball.seen = rigidbody.velocity.y;
+    world.Edit<Box3D.Body>(ball.kept, kept)
+    {
+        kept.velocity = float3(0, 1, 0);
+    }
+}
+
+[Tick]
+system Ball_Copied(mut Ball ball, Armor ownArmor, mut World world)
+{
+    var armor = ownArmor;
+    Ball_Wear();
+    ball.was = armor.left;
+    ball.now = ownArmor.left;
+}
+
+[Tick]
+system Ball_Tested(mut Ball ball, Armor ownArmor, mut World world)
+{
+    var armor = ownArmor;
+    Ball_Wear();
+    ball.was = armor.left;
+    ball.now = ownArmor.left;
+}
+
+[Tick]
+system Ball_Worn(mut Ball ball, mut Armor armor, mut World world)
+{
+    armor.left--;
+    Ball_Wear();
+    ball.now = armor.left;
+}
+
+[Tick]
+system Ball_Alone(mut Ball ball, Armor armor)
+{
+    ball.was = armor.left;
+}
+
+scene Main { }
+
+event(EarlySpawned) Starts_Setup(with Main)
+{
+    Spawn(Ball, Box3D.Body, Armor { left = 1 });
+}
+
+void Ball_Push() given (mut Box3D.Body rigidbody)
+{
+    rigidbody.velocity = float3(0, 1, 0);
+}
+
+void Ball_Wear() given (mut World world, Entity self)
+{
+    world.Edit<Armor>(self, armor)
+    {
+        armor.left = 5;
+    }
+}

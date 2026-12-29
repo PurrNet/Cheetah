@@ -5,10 +5,7 @@ extends SimulatedIdentity
 @export var car: PurrCar
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	car.top_speed = 5.0
 	car.throttle = 0.5 if car.speed < 4.0 else 0.0

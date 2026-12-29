@@ -28,13 +28,17 @@ Its Mesh Filter and Mesh Renderer have no marks. A Mesh Collider with no mesh ge
 ## Values in Play
 
 In Play, the Inspector shows the match's current values in your simulated scripts' fields and in a `PurrRigidbody` or
-`PurrRigidbody2D`, whether or not your own code reads them. Change one there and the match goes on with it. A body's
-**Info** shows its speeds and whether it sleeps.
+`PurrRigidbody2D`, whether or not your own code reads them. Change one there and the match goes on with it, and its
+`[OnChanged]` methods run. A body's **Info** shows its speeds and whether it sleeps. To change code instead, see
+[Change a script while playing](testing.md#change-a-script-while-playing).
 
 A component is gray where a change wouldn't reach the match:
 
-- Your scripts and bodies, while another machine runs the match or a recording is showing.
+- Your scripts and bodies, while another machine runs the match, in a Consensus room, or while a recording is showing.
 - Colliders, joints and animators, always. They show what the game was built with. Change them outside Play.
+
+A new project plays in a Consensus room. To change values there, first set
+**Project Settings > PurrNet Cheetah > Hosting mode** to **Single Player**.
 
 In Edit mode the Hierarchy has a separate dot beside each object that becomes an entity. Blue means the
 object participates and amber means something was left out. Hover for details.

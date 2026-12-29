@@ -1,0 +1,4 @@
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ALookout, Transform { localPosition = float3(1, 0, 0) });
+}

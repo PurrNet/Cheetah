@@ -1,0 +1,78 @@
+What a value is as text, and text as a value.
+
+### str_esc
+func go() -> void:
+	print("str_esc ", "tab\there {brace} \"q\" \\ \u00e9 $x", ' single "x" ', r"raw\n", " ", "é".length(), " ", "%s {0}" % "{a}")
+
+### str_num: differs, text.md
+func go() -> void:
+	print("str_num ", 0.1, " ", 1.0 / 3.0, " ", 1000000.0 * 10.0 + 0.5, " ", 1e20, " ", -0.0, " ", 1e-7)
+
+### str_fns
+func go() -> void:
+	var s := "Hello"
+	print("str_fns ", s.substr(1), " ", s.substr(-2, 2), " ", s.substr(3, 9), " ", s.find("z"), " ", s.replace("l", "L"), " ", "12".to_int() + 1, " ", int("  7"), " ", "3.5".to_float() * 2 == 7.0, " ", "-5x3".to_int())
+
+### str_cmp
+func go() -> void:
+	print("str_cmp ", "a" == "A", " ", "B" < "a", " ", "10" < "9", " ", "a" in "cat")
+
+### enum_print
+enum Mode { IDLE, CHASE }
+var mode := Mode.CHASE
+func go() -> void:
+	print("enum_print ", mode, " ", str(mode), " %d" % mode, " %s" % mode)
+
+### enum_dict_str
+enum Mode { IDLE, CHASE }
+func go() -> void:
+	var s: String = "m" + str(Mode.CHASE)
+	print("enum_dict_str ", s, " ", s == "m1")
+
+### truth_str
+var s := ""
+var t := "a"
+print("truth_str ", 1 if s else 0, " ", 1 if t else 0, " ", 1 if not s else 0)
+
+### truth_arr
+var s: Array[int] = []
+var v := Vector2(0, 1)
+var f := 0.0
+print("truth_arr ", 1 if s else 0, " ", 1 if v else 0, " ", 1 if f else 0)
+
+### fmt_dict
+func go() -> void:
+	var d: Dictionary[int, int] = {1: 2}
+	print("fmt_dict ", "%s" % d, " %s" % [d])
+
+### leak_arr_eq
+var a: Array[int] = [1]
+var b: Array[int] = [1]
+func go() -> void:
+	print("leak_arr_eq ", a == b)
+
+### arr_eq
+func go() -> void:
+	var a: Array[int] = [1, 2]
+	var b: Array[int] = [1, 2]
+	print("arr_eq ", a == b, " ", a != b)
+
+### leak_xy: differs, text.md
+var xy := Vector2(1, 2)
+func go() -> void:
+	xy = Vector2(3, 4)
+	print("leak_xy ", xy.x)
+
+### bool_arith: differs, text.md
+func go() -> void:
+	var b := true
+	print("bool_arith ", int(b) + 1, " ", 1 == 1.0, " ", float(b))
+
+### array_as_values: refused PGD0107
+func go() -> void:
+	var one: Array[int] = [7]
+	print("%s" % one)
+
+### text_of_a_control: refused PGD0029
+func go() -> void:
+	print("a\u0007b")

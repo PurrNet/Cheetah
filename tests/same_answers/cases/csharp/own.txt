@@ -1,0 +1,55 @@
+### OwnThroughReference
+public class It
+{
+    public int calls;
+    public It me;
+    void Bump() { calls++; }
+    void Set() { me.calls = 40; }
+    int Twice() => calls * 2;
+    void Go()
+    {
+        me.Bump();
+        me.calls += 2;
+        Say($"{calls} {me.calls}");
+        int was = calls;
+        Set();
+        Say($"{was} {Twice()} {calls}");
+    }
+    void Run() { me = this; Go(); }
+}
+
+### OwnThroughLambda
+public class It
+{
+    int calls;
+    static void Twice(Action f) { f(); f(); }
+    void Tell() { Say($"{calls}"); }
+    void Run()
+    {
+        Action a = () => calls++;
+        a();
+        Say($"{calls}");
+        a();
+        Tell();
+        Twice(() => calls += 10);
+        Say($"{calls}");
+    }
+}
+
+### OwnThroughMethodValue
+public class It
+{
+    int calls;
+    int Next() { calls++; return calls; }
+    void Run() { Func<int> f = Next; int a = f() + f(); Say($"{calls} {a}"); }
+}
+
+### OwnThroughEvent
+public class It
+{
+    int calls;
+    public event Action Died;
+    void OnDied() { calls++; }
+    void Go() { Died?.Invoke(); Say($"{calls}"); }
+    void Run() { Died += OnDied; Go(); }
+}

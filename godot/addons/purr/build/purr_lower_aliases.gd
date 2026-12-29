@@ -1,0 +1,240 @@
+## Arrays and dictionaries two names hold: in Godot they are one, and what is done by one name the other sees. The match
+## keeps a value in each place, so a second name of one is the place itself where that can be (`var row := grid_row`),
+## a copy where nobody could tell, and refused otherwise.
+@tool
+class_name PurrLowerAliases
+extends RefCounted
+
+const SET := PurrLowerOrder.SET
+const EDITED := PurrLowerOrder.EDITED
+
+
+## `var b := a` of an array or a dictionary: whether `b` was made another name of `a`'s place, or refused, so there is
+## no more to write for it
+static func named(ctx: PurrLowerCtx, s: Dictionary) -> bool:
+	if s.value == null:
+		return false
+	var sources := _held_by(ctx, s.value)
+	if sources.is_empty():
+		return false
+	var after := _after(ctx, s.name)
+	var others := {}   # the names given what `b` holds in turn
+	var type := _type_of(ctx, s.value)
+	_handed_on(ctx, after, s.name, PurrLower.by_reference(type.substr(type.find("[") + 1).trim_suffix("]").get_slice(", ", 1 if type.begins_with("Dictionary") else 0)), others)
+	if not others.values().has(PurrLowerOrder.FIELD):
+		after = _while_read(after, [s.name] + others.keys())
+	var changes := ctx.lower.order.changed_in(after, ctx.fname)
+	var own: int = changes.get(s.name, 0)
+	var theirs := 0
+	for name in sources:
+		theirs |= changes.get(name, 0)
+		if others.values().has(PurrLowerOrder.FIELD) and sources[name] == PurrLowerOrder.FIELD and ctx.lower.order.edited(name):
+			theirs |= EDITED
+	for name in others:
+		own |= changes.get(name, 0) & EDITED
+		if others[name] == PurrLowerOrder.FIELD and ctx.lower.order.edited(name):
+			own |= EDITED
+	if own & EDITED == 0 and theirs & EDITED == 0:
+		return false   # a copy, which nobody can tell from it
+	if not PurrLower.by_reference(type):
+		return false
+	if own & EDITED == 0 and not _mentions(after, s.name) or _gone(ctx, sources, after):
+		return false
+	var place := PurrLowerLists.written(s.value)
+	if own & SET == 0 and _still(ctx, place, changes):
+		ctx.aliases[s.name] = _own(ctx, place)
+		ctx.locals[s.name] = "Alias"
+		ctx.renamed.erase(s.name)
+		return true
+	_one(ctx, s, "`%s`" % s.name, s.value)
+	ctx.locals[s.name] = "Failed"
+	return true
+
+
+## `a = b` of an array or a dictionary: false where the match would keep two that Godot has as one, which is said
+static func stored(ctx: PurrLowerCtx, s: Dictionary, type: String) -> bool:
+	if s.op != "=" or not PurrLower.by_reference(type):
+		return true
+	return _apart(ctx, s, PurrLowerLists.written(s.target), s.value)
+
+
+## The same of what a call hands a function that keeps it: `keep(tags)`, where `keep` does `held = tags`
+static func handed(ctx: PurrLowerCtx, e: Dictionary, fn: String) -> bool:
+	var kept := ctx.lower.order.stores(fn)
+	for i in kept:
+		if i < e.args.size():
+			for into in kept[i]:
+				if not _apart(ctx, e.args[i], {"k": "attr", "obj": {"k": "name", "id": "self"}, "name": into}, e.args[i]):
+					return false
+	return true
+
+
+static func _apart(ctx: PurrLowerCtx, at: Dictionary, target: Dictionary, value: Dictionary) -> bool:
+	var sources := _held_by(ctx, value)
+	var into := _last(target)
+	sources.erase(into)
+	if sources.is_empty() or into == "":
+		return true
+	var only: String = sources.keys()[0] if sources.size() == 1 and sources.values()[0] == PurrLowerOrder.LOCAL else ""
+	var after := _after(ctx, only)
+	var changes := ctx.lower.order.changed_in(after, ctx.fname)
+	var is_field: bool = target.k != "name" or not ctx.locals.has(into)
+	if _gone(ctx, sources, after):
+		return true
+	var seen := false
+	for name: String in sources:
+		if ctx.locals.has(name) and sources[name] == PurrLowerOrder.LOCAL:
+			seen = seen or changes.get(name, 0) & EDITED != 0 or (changes.get(into, 0) & EDITED != 0 and _mentions(after, name))
+		elif is_field:
+			seen = seen or ctx.lower.order.edited(name) or ctx.lower.order.edited(into)
+		else:
+			seen = seen or changes.get(name, 0) & EDITED != 0 or changes.get(into, 0) & EDITED != 0
+	if not seen or not PurrLower.by_reference(_type_of(ctx, value)):
+		return true
+	_one(ctx, at, "`%s`" % into, value)
+	return false
+
+
+## A call that changes the array another call gives, `get_tags().append(3)`: the match would change a copy
+static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name: String) -> bool:
+	on = PurrLowerLists.written(on)
+	if on.k != "call" and on.k != "ternary":
+		return false
+	var sources := ctx.lower.order.sources(on, {}, ctx.fname)
+	if sources.is_empty() and on.k == "call" and not ctx._has_script_call(on):
+		return false
+	ctx.err(e, "PGD0124", "`%s` changes what %s gives, and the match hands that out as a copy. %s" % [name, "`%s()`" % ctx._gd_text(on.callee) if on.k == "call" else "this",
+		"Change `%s` itself: `%s.%s(...)`." % [sources.keys()[0], sources.keys()[0], name] if sources.size() == 1 else "Change the array itself where it is kept, or a local that holds a copy: `var mine := ....duplicate()`."])
+	return true
+
+
+static func _one(ctx: PurrLowerCtx, at: Dictionary, name: String, value: Dictionary) -> void:
+	var of := ctx._gd_text(PurrLowerLists.written(value))
+	var what := "dictionary" if _type_of(ctx, value).begins_with("Dictionary") else "array"
+	ctx.err(at, "PGD0124", "%s and %s would be one %s in Godot, where a change to either is seen in both, and the match keeps two. Use one name for it, or take a copy%s." % [
+		name, "`%s`" % of if of != "it" else "what it is given", what, ": `%s.duplicate()`" % of if of != "it" else " with `.duplicate()`"])
+
+
+# The type of a place, asked without writing anything
+static func _type_of(ctx: PurrLowerCtx, value: Dictionary) -> String:
+	return ctx._quietly(value)[1]
+
+
+# Whether what a name was given is out of anybody's reach after this: a local nothing reads again, or a field set to
+# something else straight after (`last = now`, then `now = []`)
+static func _gone(ctx: PurrLowerCtx, sources: Dictionary, after: Array) -> bool:
+	for name: String in sources:
+		if sources[name] == PurrLowerOrder.LOCAL and ctx.locals.has(name):
+			if ctx.locals[name] == "Alias" or ctx.is_given(name) or _mentions(after, name):
+				return false
+			continue
+		if after.is_empty():
+			return false
+		var next: Dictionary = after[0]
+		if next.k != "assign" or next.op != "=" or PurrLowerOrder.own_name(next.target) != name or ctx.lower.order.sources(next.value, {}, ctx.fname).has(name):
+			return false
+	return true
+
+
+# Whether a place can be named again and still be the same one: nothing on the way to it is set to another
+static func _still(ctx: PurrLowerCtx, place: Dictionary, changes: Dictionary) -> bool:
+	while place.k in ["attr", "index", "paren"]:
+		if place.k == "attr" and changes.get(place.name, 0) & SET != 0:
+			return false
+		if place.k == "index":
+			return false
+		place = place.e if place.k == "paren" else place.obj
+	return place.k == "name" and changes.get(place.id, 0) & SET == 0 and (place.id == "self" or not ctx.locals.has(place.id) or PurrLower.by_reference(ctx.locals[place.id]) or ctx.locals[place.id] == "Alias" or not ctx.lower._classes.has(place.id))
+
+
+# A field of the node's, named so whatever local of the name comes after
+static func _own(ctx: PurrLowerCtx, place: Dictionary) -> Dictionary:
+	var name := PurrLowerOrder.own_name(place)
+	return {"k": "name", "id": name, "own": true, "line": place.line, "col": place.col} if name != "" and ctx._late(place) != "" else place
+
+
+static func _last(e: Dictionary) -> String:
+	while e.k in ["index", "paren"]:
+		e = e.e if e.k == "paren" else e.obj
+	return e.id if e.k == "name" else e.name if e.k == "attr" else ""
+
+
+# What runs after the statement being lowered while `local` still lives: the rest of its block, then of those around it,
+# and all of a loop's body, which comes round again
+static func _after(ctx: PurrLowerCtx, local: String) -> Array:
+	var out := []
+	for i in range(ctx._frames.size() - 1, -1, -1):
+		var frame: Dictionary = ctx._frames[i]
+		out.append_array(frame.stmts.slice(frame.at + 1))
+		var above: Dictionary = ctx._frames[i - 1] if i > 0 else {}
+		var loops: bool = not above.is_empty() and above.stmts[above.at].k in ["for", "while", "for_place"]
+		if loops:
+			if local != "" and _declares(frame.stmts, local):
+				break
+			out.append_array(frame.stmts.slice(0, frame.at + 1))
+			out.append({"k": "expr", "e": above.stmts[above.at].get("cond", above.stmts[above.at].get("iter", {"k": "null"})), "line": 0})
+		elif local != "" and _declares(frame.stmts, local):
+			break
+	return out
+
+
+# Of the lines after a local is named, those until the last that has one of its names: what is done later no one sees by
+# them
+static func _while_read(after: Array, names: Array) -> Array:
+	var last := -1
+	for i in after.size():
+		if names.any(func(name: String) -> bool: return _mentions(after[i], name)):
+			last = i
+	return after.slice(0, last + 1)
+
+
+# The names of `ctx`'s function and of its fields that `node` gives what `name` holds, and those it gives it to in turn
+# (`parts`: whether an element of it is an array too; `made`: the locals declared on the way)
+static func _handed_on(ctx: PurrLowerCtx, node, name: String, parts: bool, out: Dictionary, made := {}) -> void:
+	if node is Array:
+		for part in node:
+			_handed_on(ctx, part, name, parts, out, made)
+		return
+	if not node is Dictionary:
+		return
+	if node.get("k", "") == "var":
+		made[node.name] = true
+	var into := {}
+	if node.get("k", "") in ["var", "assign"] and node.get("op", "=") == "=" and node.get("value") is Dictionary \
+			and (parts or not PurrLowerLists.written(node.value).k in ["index", "data_some"]) and ctx.lower.order.sources(node.value, {}, ctx.fname).keys().any(func(n: String) -> bool: return n == name or out.has(n)):
+		if node.k == "var":
+			into[node.name] = PurrLowerOrder.LOCAL
+		else:
+			into[_last(node.target)] = PurrLowerOrder.LOCAL if node.target.k == "name" and (ctx.locals.has(node.target.id) or made.has(node.target.id)) else PurrLowerOrder.FIELD
+	elif node.get("k", "") == "call" and node.callee.k in ["name", "attr"]:
+		var kept := ctx.lower.order.stores(node.callee.id if node.callee.k == "name" else node.callee.name)
+		for i in kept:
+			if i < node.args.size() and ctx.lower.order.sources(node.args[i], {}, ctx.fname).keys().any(func(n: String) -> bool: return n == name or out.has(n)):
+				for field in kept[i]:
+					into[field] = PurrLowerOrder.FIELD
+	into.erase("")
+	into.erase(name)
+	out.merge(into)
+	for key in node:
+		if node[key] is Array or node[key] is Dictionary:
+			_handed_on(ctx, node[key], name, parts, out, made)
+
+
+# What holds the array a value is, a local that is another name of a place told as that place
+static func _held_by(ctx: PurrLowerCtx, value: Dictionary) -> Dictionary:
+	var out := {}
+	var sources := ctx.lower.order.sources(value, {}, ctx.fname)
+	for name: String in sources:
+		if sources[name] == PurrLowerOrder.LOCAL and ctx.aliases.has(name):
+			out.merge(_held_by(ctx, ctx.aliases[name]) if not ctx.aliases[name].get("own", false) else {ctx.aliases[name].id: PurrLowerOrder.FIELD})
+		else:
+			out[name] = sources[name]
+	return out
+
+
+static func _declares(stmts: Array, name: String) -> bool:
+	return stmts.any(func(s: Dictionary) -> bool: return s.k == "var" and s.name == name)
+
+
+static func _mentions(node, name: String) -> bool:
+	return PurrLowerOrder.names_in(node).has(name)

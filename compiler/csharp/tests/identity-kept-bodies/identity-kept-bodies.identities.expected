@@ -61,6 +61,19 @@
       "requires": [],
       "methods": [{ "purr": "Tugger_Find", "method": "Find", "kind": "simulate", "line": 20 }, { "purr": "Tugger_Pull", "method": "Pull", "kind": "simulate", "line": 29 }, { "purr": "Tugger_Lift", "method": "Lift", "kind": "simulate", "line": 39 }, { "purr": "Tugger_Watch", "method": "Watch", "kind": "simulate", "line": 49 }],
       "commands": [] },
+    { "name": "Twin", "class": "Twin", "file": "Twin.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "mine", "key": "mine", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mass", "key": "mass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "massSet", "key": "massSet", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "movingSet", "key": "movingSet", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "both", "key": "both", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Twin_Find", "method": "Find", "kind": "simulate", "line": 15 }, { "purr": "Twin_Change", "method": "Change", "kind": "simulate", "line": 23 }],
+      "commands": [] },
     { "name": "Weigher", "class": "Weigher", "file": "Weigher.cs", "line": 12, "transform": false,
       "fields": [
         { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
@@ -92,5 +105,5 @@
   ],
   "enums": [],
   "classes": [
-    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 22, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] }
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 23, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 26 }], "commands": [] }
   ] }

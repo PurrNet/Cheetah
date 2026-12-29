@@ -30,10 +30,10 @@ public sealed class Weapon : SimulatedIdentity
         ship
             .Twice();
         if (ship.race != null) ship.Skip(ship.race);
-        ship.scores.Fill(4); // expect: PCS0905
-        ship.cargo.Load(5); // expect: PCS0905
-        worth = ship.Worth(1); // expect: PCS0902
-        Tools.Credit(ship, 3); // expect: PCS0905
+        ship.scores.Fill(4);
+        ship.cargo.Load(5);
+        worth = ship.Worth(1);
+        Tools.Credit(ship, 3);
     }
 
     [Simulate]
