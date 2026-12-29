@@ -26,7 +26,7 @@ func cases() -> void:
 		scenario("walks_down_slope_of_%d" % degrees, 3.0, "A character walks at 3 m/s down a slope of %d degrees, kept on it by Floor Snap Length." % degrees, {"place": {"within": 0.1}})
 		watch(_on(degrees, 20, {"run": Vector3(-3, 0, 0)}), "place floor")
 	for degrees in [55, 70]:
-		scenario("starts_on_slope_of_%d" % degrees, 1.5, "A character with no keys pressed starts on a slope of %d degrees, too steep to stand on." % degrees)
+		scenario("starts_on_slope_of_%d" % degrees, 1.3, "A character with no keys pressed starts on a slope of %d degrees, too steep to stand on, and slides down it." % degrees)
 		ground()
 		watch(_on(degrees, 8), "place floor wall")
 	scenario("walks_across_slope", 3.0, "A character walks at 3 m/s across a slope of 30 degrees.")

@@ -2,57 +2,11 @@
 # until it's here, and one that's here fails once it no longer differs (the top of judge.mjs has the form of a line). Where
 # no issue is open of it, a line says what differs. "The page says so" is what docs/pages/physics.md tells players itself.
 
-# Characters: slopes and steps too steep to be a floor
-2d/walks_at_slope_of_50: differs: #238
-2d/walks_at_slope_of_60: differs: #238
-2d/walks_at_slope_of_70: differs: #238
-2d/walks_at_slope_of_80: differs: #238
-2d/floor_max_angle_20: differs: #238
-3d/walks_at_slope_of_50: differs: #238
-3d/walks_at_slope_of_60: differs: #238
-3d/walks_at_slope_of_70: differs: #238
-3d/walks_at_slope_of_80: differs: #238
-3d/floor_max_angle_20: differs: #238
-2d/walks_at_step_of_5: differs: #238
-2d/walks_at_step_of_12: differs: #238
-3d/walks_at_step_of_20: differs: #238
-3d/walks_at_step_of_35: differs: #238
-3d/block_on_wall_off: differs: #238
-2d/starts_on_slope_of_55: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
-2d/starts_on_slope_of_70: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
-3d/starts_on_slope_of_55: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
-3d/starts_on_slope_of_70: differs: a too steep slope is slid down at one slow speed, where Godot's character goes faster and faster
-
-# Characters in 2D that stand on a slope
-2d/stands_on_slope_of_10: differs: #239
-2d/stands_on_slope_of_20: differs: #239
-2d/stands_on_slope_of_30: differs: #239
-2d/stands_on_slope_of_40: differs: #239
-2d/stands_pulled: differs: #239
-2d/slides_with_stop_on_slope_off: differs: #239
-2d/rides_a_turning_platform: differs: #239
-2d/deck_that_turns: differs: #239
-2d/lands_on_a_character: differs: #239
-
-# Characters in 2D that walk up a slope
-2d/walks_at_slope_of_10: differs: #240
-2d/walks_at_slope_of_20: differs: #240
-2d/walks_at_slope_of_30: differs: #240
-2d/walks_at_slope_of_40: differs: #240
-2d/walks_at_step_of_2: differs: #240
-2d/floor_max_angle_60: differs: #240
-2d/stops_on_slope: differs: #240
-2d/jumps_on_slope: differs: #240
-2d/over_a_ridge: differs: #240
-2d/feels_a_slope: differs: #240
-
-# ...and down one
-2d/walks_down_slope_of_10_snap_1: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
-2d/walks_down_slope_of_10_snap_10: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
-2d/walks_down_slope_of_25_snap_1: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
-2d/walks_down_slope_of_25_snap_10: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
-2d/walks_down_slope_of_40_snap_1: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
-2d/walks_down_slope_of_40_snap_10: differs: a 2D character goes down a slope faster than Godot's, and keeps to it where Godot's leaves it
+# Characters on slopes
+2d/floor_max_angle_20: differs: is_on_floor() is no for some ticks as a character comes against a slope a little too steep, and never in Godot
+3d/floor_max_angle_20: differs: is_on_floor() is no for some ticks as a character comes against a slope a little too steep, and never in Godot
+2d/slides_with_stop_on_slope_off: differs: Stop On Slope off: Godot's character slides down slowly, and a 2D one stays in the match
+2d/over_a_ridge: differs: a 2D character keeps to the floor over a ridge and down, and Godot's leaves it (Floor Snap Length is 1 px)
 
 # Characters: settings that do nothing
 2d/constant_speed_up: differs: #244
@@ -70,11 +24,7 @@
 3d/platform_wall_layers: differs: #244
 
 # Characters: the rest
-2d/walks_into_a_crate_of_1: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
-2d/walks_into_a_crate_of_50: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
-3d/walks_into_a_crate_of_1: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
-3d/walks_into_a_crate_of_50: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
-3d/walks_into_a_corner: differs: is_on_floor() is no for a tick (in 2D again and again) as a character goes against a crate or into a corner
+3d/walks_into_a_corner: differs: is_on_floor() is no for a tick as a character comes into a corner
 2d/stands_on_a_crate: differs: a 2D character that stands on a crate squeezes it out from under itself
 2d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
 3d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
@@ -86,34 +36,18 @@
 3d/stands_on_a_conveyor: differs: PGD0092
 
 # Layers and masks
-2d/body_on_0_1_1: differs: #222
-2d/body_on_0_2_1: differs: #222
-2d/body_on_1_2_1: differs: #222
-2d/body_on_2_1_1: differs: #222
-2d/body_at_door_0_1_1: differs: #222
-2d/body_at_door_0_2_1: differs: #222
-2d/body_at_door_1_2_1: differs: #222
-2d/body_at_door_2_1_1: differs: #222
-2d/bodies_meet_0_1_1: differs: #222
-2d/bodies_meet_1_1_0: differs: #222
-2d/bodies_meet_2_1_1: differs: #222
-2d/bodies_meet_0_2_1: differs: #222
-2d/bodies_meet_1_2_1: differs: #222
-2d/bodies_meet_2_2_0: differs: #222
-3d/body_on_0_1_1: differs: #222
-3d/body_on_0_2_1: differs: #222
-3d/body_on_1_2_1: differs: #222
-3d/body_on_2_1_1: differs: #222
-3d/body_at_door_0_1_1: differs: #222
-3d/body_at_door_0_2_1: differs: #222
-3d/body_at_door_1_2_1: differs: #222
-3d/body_at_door_2_1_1: differs: #222
-3d/bodies_meet_0_1_1: differs: #222
-3d/bodies_meet_1_1_0: differs: #222
-3d/bodies_meet_2_1_1: differs: #222
-3d/bodies_meet_0_2_1: differs: #222
-3d/bodies_meet_1_2_1: differs: #222
-3d/bodies_meet_2_2_0: differs: #222
+2d/bodies_meet_0_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_1_1_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_2_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_0_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_1_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_2_2_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_0_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_1_1_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_2_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_0_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_1_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_2_2_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
 
 # Rigid bodies
 2d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so

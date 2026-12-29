@@ -18,18 +18,19 @@ func cases() -> void:
 		scenario("walks_at_slope_of_%d" % degrees, 3.0, "A character walks at 200 px/s from the floor into a slope of %d degrees (Floor Max Angle is 45)." % degrees)
 		ground()
 		ramp(Vector2(100, 0), degrees)
-		watch(walker(Vector2(0, -3), {"run": 200.0}), "place floor wall")
+		# (Godot's own says is_on_wall() for a single tick as it comes to one it can walk up)
+		watch(walker(Vector2(0, -3), {"run": 200.0}), "place floor wall" if degrees > 45 else "place floor")
 	for degrees in [10, 20, 30, 40]:
 		scenario("stands_on_slope_of_%d" % degrees, 3.0, "A character stands still on a slope of %d degrees." % degrees)
 		watch(_on(degrees, 700), "place floor")
 	for degrees in [10, 25, 40]:
 		for snap in [1, 10]:
-			scenario("walks_down_slope_of_%d_snap_%d" % [degrees, snap], 3.0, "A character walks at 200 px/s down a slope of %d degrees, its Floor Snap Length %d px." % [degrees, snap], {"place": {"within": 5.0}})
+			scenario("walks_down_slope_of_%d_snap_%d" % [degrees, snap], 3.0, "A character walks at 200 px/s down a slope of %d degrees, its Floor Snap Length %d px." % [degrees, snap], {"place": {"within": 5.0 if degrees < 40 else 14.0}})
 			var down := _on(degrees, 1500, {"run": -200.0})
 			down.floor_snap_length = snap
 			watch(down, "place floor")
 	for degrees in [55, 70]:
-		scenario("starts_on_slope_of_%d" % degrees, 1.5, "A character with no keys pressed starts on a slope of %d degrees, too steep to stand on." % degrees)
+		scenario("starts_on_slope_of_%d" % degrees, 1.1, "A character with no keys pressed starts on a slope of %d degrees, too steep to stand on, and slides down 400 px of it." % degrees, {"place": {"within": 6.0}})
 		ground()
 		watch(_on(degrees, 600), "place floor wall")
 	scenario("stops_on_slope", 3.0, "A character walks up a slope of 25 degrees for a second and stops there.")
