@@ -100,3 +100,30 @@ see them go a little too far and ease back. Your own player never does this. To 
   in the past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
 - **Guess less**: give your own input an `Extrapolate` method ([Input](input.md#guess-less-of-another-players-input)).
 - **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.
+
+## Run the simulation on its own thread
+
+A tick that takes long holds up the frame it runs in. That shows most on a client, which runs several ticks again when a
+guess was wrong. With a **separate thread**, your game keeps drawing while the simulation works.
+
+It is off by default, as it has a cost: everything you see is one frame later, your own input included, and later still
+while ticks are slow. Turn it on if the profiler shows frames held up by the simulation. A game whose ticks are short
+gains nothing from it. Each player can have their own setting.
+
+```csharp
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+
+public class ThreadOption : MonoBehaviour
+{
+    // A toggle in your options menu calls this
+    public void Set(bool on) => PurrRunner.current.separateThread = on;
+}
+```
+
+The value it starts with is **Separate Thread** on the `PurrRunner`, under **Advanced Settings**. It does nothing in a web
+build.
+
+Your own scripts work as before. A command you send while a tick runs goes out right after it. Most other calls on the
+session wait for that tick, so call them only when something happens, and not every frame. A component your code reads for
+the first time can take a frame more to have its values.

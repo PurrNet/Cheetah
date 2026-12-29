@@ -13510,7 +13510,9 @@ const void *purr_session_over(const purr_session *s)
 
 void purr_session_set_alongside(purr_session *s, const bool on)
 {
-    if (s) s->desc.alongside = on;
+    if (!s) return;
+    if (!on) settle(s);
+    s->desc.alongside = on;
 }
 
 uint64_t purr_session_alongside_ns(const purr_session *s, uint32_t *ended)

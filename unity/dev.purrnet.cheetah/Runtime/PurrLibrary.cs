@@ -367,6 +367,9 @@ namespace PurrNet.Cheetah.Unity
         internal IntPtr Create(PurrEmbedDesc* desc) => PurrWebCreate(desc);
         public void Destroy(IntPtr embed) => PurrWebDestroy();
         public void ReloadCheck(IntPtr embed) { }
+        internal static readonly bool Steps = false; // Whether a frame can run on the simulation's own thread, which a page has none of
+        public byte FrameBegin(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) => 0;
+        public byte FrameReady(IntPtr embed, byte wait) => 1;
         public double Frame(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height)
         {
             if (PurrWebFrame(seconds, input, sizeof(PurrEmbedInput), width, height) == 0 || failureSaid) return 0;
@@ -541,6 +544,9 @@ namespace PurrNet.Cheetah.Unity
         public void Destroy(IntPtr embed) => purr_embed_destroy(embed);
         public double Frame(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) =>
             purr_embed_frame(embed, seconds, input, width, height);
+        internal static readonly bool Steps = Environment.ProcessorCount > 1;
+        public byte FrameBegin(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) =>
+            purr_embed_frame_begin(embed, seconds, input, width, height);
         public void Status(IntPtr embed, PurrEmbedStatus* status) => purr_embed_status_of(embed, status);
         public uint Request(IntPtr embed, uint kind, byte* text, uint port) => purr_embed_request(embed, kind, text, port);
         public byte* ProfileWindow(IntPtr embed, float seconds, uint* size) => purr_embed_profile_window(embed, seconds, size);

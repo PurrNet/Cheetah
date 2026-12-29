@@ -330,6 +330,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match")
 	float GetCorrectionSmoothing() const;
 
+	/** Runs the simulation on its own thread, so a slow tick doesn't hold up the frame. What you see is one frame later, or more while ticks are slow. Starts as Project Settings > Plugins > PurrNet Cheetah > Separate Thread. */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match")
+	void SetSeparateThread(bool bOn);
+
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Match")
+	bool GetSeparateThread() const;
+
 	/** Turns the desync check on or off for this match: Project Settings > Plugins > PurrNet Cheetah > Desync Check says what it does, and starts every match with it. Does nothing in a Shipping game. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Debug")
 	void SetDesyncCheck(bool bOn);
@@ -441,6 +448,7 @@ public:
 
 	/** Steps the match by hand, for a test or a program with no world to tick it. */
 	void Advance(float DeltaSeconds);
+	void ShowFrame(bool bRead, double Began); // What the match's frame made
 
 	/** The Actor that shows an entity of a simulated class. Null where none does. */
 	ASimulatedActor* GetActor(const FPurrEntity& Entity) const;
@@ -482,6 +490,11 @@ public:
 
 	// What SetCorrectionSmoothing was last given, which later matches of this subsystem start with too
 	TOptional<float> CorrectionSmoothing;
+
+	// As SetSeparateThread was last given
+	TOptional<bool> SeparateThread;
+	bool bStepping = false; // A frame of the match runs on the simulation's own thread
+	float Owed = 0;         // Seconds since the last one began
 
 	/** Whether matches time their systems and views: the editor's Profiler window sets it. */
 	static bool bProfiled;

@@ -38,6 +38,9 @@ struct purr_unreal_match {
     // by name since. All that the frames after carry; until then they carry everything
     uint64_t *read, *carried; // `carried`: what `packet` has, with what came late
     uint32_t words;
+    uint64_t *asked;     // `read` and `whole` as the frame on its way was asked for
+    bool asked_whole;
+    bool running;        // One is (frame_begin): the packet in hand is the one before it, and nothing is read late of it
     bool said, unsaid, whole; // `unsaid`: `read` has more than the embed knows. `whole`: `packet` has every type
     late *late;
     uint32_t late_count, late_room;
@@ -68,6 +71,7 @@ static void close_match(purr_unreal_match *m)
     free(m->later);
     free(m->read);
     free(m->carried);
+    free(m->asked);
     purr_view_cmd_free(&m->sending);
     purr_shown_free(m->showing);
     purr_view_index_free(&m->columns);
@@ -210,15 +214,52 @@ static bool learn(purr_unreal_match *m, const uint64_t hash)
     }
     free(m->read);
     free(m->carried);
+    free(m->asked);
     m->words = m->schema->type_count / 64 + 1;
     m->read = calloc(m->words, sizeof *m->read);
     m->carried = calloc(m->words, sizeof *m->carried);
+    m->asked = calloc(m->words, sizeof *m->asked);
     m->said = m->unsaid = false;
-    if (m->read && m->carried && purr_view_index_learn(&m->columns, m->schema->type_count)) return true;
+    if (m->read && m->carried && m->asked && purr_view_index_learn(&m->columns, m->schema->type_count)) return true;
     snprintf(m->error, sizeof m->error, "Out of memory");
     purr_view_schema_free(m->schema);
     m->schema = NULL;
     return false;
+}
+
+// What a frame's packet is to carry, said before it runs
+static void ask(purr_unreal_match *m)
+{
+    if (m->said && m->unsaid) process.api.view_want(m->embed, m->read, m->schema->type_count, NULL, NULL, 0);
+    m->unsaid = m->unsaid && !m->said;
+    m->asked_whole = !m->said;
+    if (m->schema) memcpy(m->asked, m->read, m->words * sizeof *m->asked);
+    if (m->later_count) process.api.hear_again(m->embed, m->later, m->later_count);
+    m->later_count = 0;
+}
+
+static void drop_frame(purr_unreal_match *m)
+{
+    m->shown = false;
+    purr_view_index_open(&m->columns, NULL);
+    drop_late(m);
+    m->error[0] = '\0';
+}
+
+// What the frame that ran shows
+static bool show_frame(purr_unreal_match *m)
+{
+    uint32_t size = 0;
+    const uint8_t *bytes = process.api.view(m->embed, &size);
+    if (!bytes) return true; // Nothing to show yet
+    if (!purr_shown_open(m->showing, &m->packet, bytes, size, m->error, sizeof m->error)) return false;
+    if (!learn(m, m->packet.game_hash)) return false;
+    m->whole = m->asked_whole || !m->said; // Another build's first has everything
+    memcpy(m->carried, m->asked, m->words * sizeof *m->carried);
+    purr_view_event_iter_begin(&m->events, &m->packet);
+    purr_view_index_open(&m->columns, &m->packet);
+    m->shown = true;
+    return true;
 }
 
 static bool frame(purr_unreal_match *m, const float seconds, const float width, const float height,
@@ -226,27 +267,29 @@ static bool frame(purr_unreal_match *m, const float seconds, const float width, 
 {
     purr_embed_input in;
     take_input(input, &in);
-    m->shown = false;
-    purr_view_index_open(&m->columns, NULL);
-    drop_late(m);
-    m->error[0] = '\0';
-    if (m->said && m->unsaid) process.api.view_want(m->embed, m->read, m->schema->type_count, NULL, NULL, 0);
-    m->unsaid = m->unsaid && !m->said;
-    m->whole = !m->said;
-    if (m->later_count) process.api.hear_again(m->embed, m->later, m->later_count);
-    m->later_count = 0;
+    drop_frame(m);
+    ask(m);
     process.api.frame(m->embed, seconds, &in, width, height);
-    uint32_t size = 0;
-    const uint8_t *bytes = process.api.view(m->embed, &size);
-    if (!bytes) return true; // Nothing to show yet
-    if (!purr_shown_open(m->showing, &m->packet, bytes, size, m->error, sizeof m->error)) return false;
-    if (!learn(m, m->packet.game_hash)) return false;
-    m->whole = m->whole || !m->said; // Another build's first has everything
-    memcpy(m->carried, m->read, m->words * sizeof *m->carried);
-    purr_view_event_iter_begin(&m->events, &m->packet);
-    purr_view_index_open(&m->columns, &m->packet);
-    m->shown = true;
-    return true;
+    m->running = false;
+    return show_frame(m);
+}
+
+static bool frame_begin(purr_unreal_match *m, const float seconds, const float width, const float height,
+                        const purr_unreal_input *input)
+{
+    purr_embed_input in;
+    take_input(input, &in);
+    ask(m);
+    return m->running = process.api.frame_begin(m->embed, seconds, &in, width, height);
+}
+
+static purr_unreal_ready frame_ready(purr_unreal_match *m, const bool wait)
+{
+    if (!m->running) return PURR_UNREAL_SHOWN;
+    if (!process.api.frame_ready(m->embed, wait)) return PURR_UNREAL_RUNNING;
+    m->running = false;
+    drop_frame(m);
+    return show_frame(m) ? PURR_UNREAL_SHOWN : PURR_UNREAL_UNREADABLE;
 }
 
 static uint32_t request(purr_unreal_match *m, const purr_unreal_ask ask, const char *text, const uint32_t number)
@@ -351,6 +394,7 @@ static void reads_first(purr_unreal_match *m, uint32_t type)
     m->unsaid = m->unsaid || !has_bit(m->read, type);
     m->read[type / 64] |= bit;
     if (m->whole || has_bit(m->carried, type) || t->kind == PURR_VIEW_TYPE_EVENT) return; // An event not listened for is gone
+    if (m->running) return; // The embed's worlds are a later frame's than the packet: the one begun next has it
     m->carried[type / 64] |= bit;
     if (m->late_count == m->late_room) {
         const uint32_t room = m->late_room ? m->late_room * 2 : 4;
@@ -1016,7 +1060,7 @@ const purr_unreal_api *purr_unreal(void)
         .network_says_lost = call_network_says_lost, .consensus_registers = call_consensus_registers,
         .proof_wanted = call_proof_wanted,
         // </embed_api>
-        .version = PURR_UNREAL_VERSION, .open = open_match, .close = close_match, .key = key, .frame = frame, .request = request, .last_error = last_error,
+        .version = PURR_UNREAL_VERSION, .open = open_match, .close = close_match, .key = key, .frame = frame, .frame_begin = frame_begin, .frame_ready = frame_ready, .request = request, .last_error = last_error,
         .status = status, .log = said, .refused = refused, .session_next = session_next, .words = words_of, .players = players, .entity_count = entity_count, .entity = entity, .has = has, .read = read_field,
         .build = build_of, .type = type_of, .field = field_of, .rows = rows_of, .singleton = singleton_of, .bytes = bytes_of,
         .find = find, .place = place_of, .follow = follow, .changes = changes, .hold = hold, .again = again, .let_go = let_go, .values = values_of, .lost = lost,

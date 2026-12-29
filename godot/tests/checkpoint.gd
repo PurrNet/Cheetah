@@ -7,6 +7,7 @@ var saved_at := 0
 var rewinding := false
 var passes := 0
 var joins := []   # Each join this machine heard: whether the player was in the match before
+var threaded := false # A frame ran on the simulation's own thread
 var players := [] # ...and who, heard by a function that takes the player alone
 
 
@@ -39,6 +40,7 @@ func _process(_delta: float) -> bool:
 		return _fail("timeout at tick %d after %d restores" % [tick, passes])
 	if runner and runner.error != "":
 		return _fail(runner.error)
+	threaded = threaded or runner._stepping
 	if tick < 10:
 		return false
 	if saved.is_empty():
@@ -64,6 +66,13 @@ func _process(_delta: float) -> bool:
 		if tick < saved_at + 60:
 			passes += 1
 			rewinding = false
+			# The second restore and the ticks after it on the simulation's own thread, the third on Godot's again
+			if threaded != (passes > 1):
+				return _fail("frames ran on the simulation's own thread: %s, with separate_thread %s" % [threaded, runner.separate_thread])
+			if helper:
+				helper.call("SetSeparateThread", passes == 1)
+			else:
+				runner.separate_thread = passes == 1
 	elif tick >= saved_at + 60:
 		if passes == 3:
 			if helper:

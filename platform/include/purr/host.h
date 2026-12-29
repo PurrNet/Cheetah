@@ -360,6 +360,8 @@ static float purr_run_smoothing = 1.0f;
 // --ticks-alongside: the match this machine runs has its ticks beside the frame (purr_session_desc.alongside),
 // whatever the game's ticksAlongsideViews setting says; and how many of them the profile report has heard of
 static bool purr_run_alongside;
+// The whole frame runs beside the other program's (purr_embed_frame_begin): no tick of it goes beside that
+static bool purr_run_beside;
 static uint32_t purr_run_alongside_ended;
 // The room the last frame told local code the match is in (Session.room)
 static char purr_run_room[PURR_NETWORK_ADDRESS_BYTES];
@@ -3205,7 +3207,7 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
     }
     const uint64_t update_began = measured_netcode ? purr_time_now_ns() : 0;
     // Asked every frame, as a reload can bring the setting or take it away
-    purr_session_set_alongside(s, purr_run_alongside || game->game->ticks_alongside);
+    purr_session_set_alongside(s, !purr_run_beside && (purr_run_alongside || game->game->ticks_alongside));
     purr_session_update(s, purr_run_now);
     purr_run_consensus_sent();
     // A join refused because the joiner's build is another, said once a joiner where a host's messages go: here,

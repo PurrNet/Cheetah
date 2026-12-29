@@ -58,6 +58,9 @@ var correction_smoothing := float(ProjectSettings.get_setting(CORRECTION_SMOOTHI
 		correction_smoothing = value
 		if simulation:
 			simulation.correction_smoothing(value)
+## Runs the simulation on its own thread, so a slow tick doesn't hold up the frame. What you see is one frame later, or
+## more while ticks are slow. Has no effect on the web. Starts as Project Settings > Cheetah > Separate Thread.
+var separate_thread := bool(ProjectSettings.get_setting(SEPARATE_THREAD_SETTING, false))
 var _network: PurrUdpNetwork   # while godot_network is on: before_frame, after_frame, close
 
 ## Emitted every frame, after the match's state was read.
@@ -151,6 +154,8 @@ const REGION_SETTING := "cheetah/region"
 const DESYNC_CHECK_SETTING := "cheetah/debug/desync_check"
 ## Project Settings > Cheetah > Correction Smoothing, which an exported game carries
 const CORRECTION_SMOOTHING_SETTING := "cheetah/correction_smoothing"
+## Project Settings > Cheetah > Separate Thread, which an exported game carries
+const SEPARATE_THREAD_SETTING := "cheetah/separate_thread"
 const TIME_TRAVEL_SETTING := "cheetah/debug/time_travel_seconds"
 
 
@@ -3628,6 +3633,73 @@ func _process(delta: float) -> void:
 			host_gone.emit(room)
 	if simulation == null or not simulation.is_running():
 		return
+	if separate_thread and simulation.has_method("frame_begin"):
+		_process_beside(delta)
+		return
+	if _stepping:   # Turned off with one on its way
+		simulation.frame_ready(true)
+		_stepping = false
+		_frame_after(_step_shown, _step_poll_us)
+		return
+	var sampled := _frame_before(delta)
+	simulation.frame(sampled[0], sampled[1].x, sampled[1].y)
+	_frame_after(delta, sampled[2])
+
+
+# separate_thread: this frame shows the step that ended, and _begin_step starts the next once every other node had its
+# _process. One that isn't ready leaves what is shown as it is, until the match is STEP_BEHIND_MOST behind: that is waited for
+const STEP_BEHIND_MOST := 0.1
+var _stepping := false
+var _step_owed := 0.0    # Seconds since the last step was started
+var _step_shown := 0.0   # ...and since one was last shown
+var _step_poll_us := -1
+var _step_last: Node
+
+
+func _process_beside(delta: float) -> void:
+	if _step_last == null:
+		_step_last = _StepLast.new()
+		_step_last.runner = self
+		add_child(_step_last, false, Node.INTERNAL_MODE_BACK)
+	_step_owed += delta
+	_step_shown += delta
+	if not _stepping:
+		return
+	if not simulation.frame_ready(_step_owed > STEP_BEHIND_MOST):
+		return
+	_stepping = false
+	var shown := _step_shown
+	_step_shown = 0.0
+	_frame_after(shown, _step_poll_us)
+	if simulation != null and simulation.is_running():
+		var _now := status   # Read once here, so asking for it later doesn't wait for the step
+
+
+func _begin_step() -> void:
+	if not separate_thread or _stepping or simulation == null or not simulation.is_running():
+		return
+	var sampled := _frame_before(_step_owed)
+	_step_owed = 0.0
+	_step_poll_us = sampled[2]
+	_stepping = simulation.frame_begin(sampled[0], sampled[1].x, sampled[1].y)
+	if not _stepping:   # No thread to be had
+		simulation.frame(sampled[0], sampled[1].x, sampled[1].y)
+		_step_shown = 0.0
+		_frame_after(sampled[0], sampled[2])
+
+
+class _StepLast extends Node:
+	var runner: Node
+
+	func _init() -> void:
+		process_priority = 0x7FFFFFFF
+
+	func _process(_delta: float) -> void:
+		runner._begin_step()
+
+
+# What a frame is given: [seconds, the screen's size, when a guest's network was read (-1 for none)]
+func _frame_before(delta: float) -> Array:
 	# On Web, WASM compiles asynchronously after open(); parse the schema once Purr.exports() becomes ready
 	if schema == null:
 		var late_schema: String = simulation.schema()
@@ -3666,7 +3738,11 @@ func _process(delta: float) -> void:
 	# capped in the next one. Date guest inputs at the actual network poll.
 	var poll_us := Time.get_ticks_usec() if _guest_frame_us >= 0 else -1
 	var seconds := (poll_us - _guest_frame_us) * 0.000001 if poll_us >= 0 else delta
-	simulation.frame(seconds, size.x, size.y)
+	return [seconds, size, poll_us]
+
+
+# What a frame left is taken and shown
+func _frame_after(delta: float, poll_us: int) -> void:
 	if _network:
 		_network.after_frame(simulation)
 	_authentication.frame()
