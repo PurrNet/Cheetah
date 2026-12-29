@@ -517,6 +517,18 @@ if(NOT PURR_WEB)
     add_test(NAME purr_platform_alongside COMMAND purr_platform_alongside)
     set_tests_properties(purr_platform_alongside PROPERTIES TIMEOUT 300)
     purr_threads_test(purr_platform_alongside)
+
+    # ...and the ticks a player who comes late to a Consensus room missed, which that thread runs too
+    add_executable(purr_platform_consensus_late "${PROJECT_SOURCE_DIR}/tests/test_session_consensus.c"
+        "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_compile_definitions(purr_platform_consensus_late PRIVATE PURR_CONSENSUS_REAL_POOL=1)
+    target_include_directories(purr_platform_consensus_late PRIVATE "${PROJECT_SOURCE_DIR}/tests"
+        "${PROJECT_SOURCE_DIR}/engine/src")
+    target_link_libraries(purr_platform_consensus_late PRIVATE purr_platform)
+    add_test(NAME purr_platform_consensus_late COMMAND purr_platform_consensus_late
+        consensus_session_joins_late_on_the_pools_own_thread)
+    set_tests_properties(purr_platform_consensus_late PROPERTIES TIMEOUT 120)
+    purr_threads_test(purr_platform_consensus_late)
 endif()
 
 # Time travel inside another program (purr/embed.h) and the timeline under it (purr/timeline.h): pausing,
