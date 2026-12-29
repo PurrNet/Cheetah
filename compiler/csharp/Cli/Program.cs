@@ -726,8 +726,6 @@ static partial class Program
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
             File.WriteAllText(output, result.Purr);
-            if (Lowerer.SayCopies)
-                File.WriteAllText(Path.ChangeExtension(output, ".values"), Lowerer.PlainValues());
             if (result.Failed)
                 return 1;
             // An assembly with no identity has no facts, as Unity's compile leaves none
