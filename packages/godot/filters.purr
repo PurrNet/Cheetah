@@ -1,8 +1,8 @@
-// Collision layers and masks as Godot has them, over Box3D's and Box2D's filters. Godot's bodies meet where either one's
-// mask has the other's layer, an Area and a body where the Area's mask has the body's, and a ray, a wheel and a
+// Collision layers and masks as Godot has them, over Box3D's and Box2D's filters. Godot's bodies meet where the mask of
+// one that physics moves has the other's layer (a static, animatable or character body's own holds nothing up), an Area and a body where the Area's mask has the body's, and a ray, a wheel and a
 // character's own casts what their own mask has. Box's shapes meet where each one's category is in the other's mask. So
 // a body's category is its layer and, 32 bits up, its mask, and its mask is its mask and, 32 bits up, its layer: each
-// half of Box's test then asks Godot's question whole. An Area's mask is its own alone. A query is of every category,
+// half of Box's test then asks Godot's question whole. A body physics doesn't move is written with no mask. An Area's mask is its own alone. A query is of every category,
 // which asks nothing of a shape's mask (an Area with none is found), with the mask it was given. The scenes' are written
 // worked out (PurrLowerLayers in purr_lower_layers.gd)
 namespace Godot;
@@ -45,6 +45,14 @@ system WheelsMeet(Box3D.Part part, mut Box3D.Wheel wheel, World world)
 
 #endif
 #if PACKAGE_NAMED_Layers
+#if PACKAGE_BOX3D
+long Asked(World world, Box3D.Body body, Entity e, long mask) { return body.type == Box3D.BodyType.Dynamic || world.Has<Area>(e) ? mask : 0; }
+
+#endif
+#if PACKAGE_BOX2D
+long Asked(World world, Box2D.Body body, Entity e, long mask) { return body.type == Box2D.BodyType.Dynamic || world.Has<Area>(e) ? mask : 0; }
+
+#endif
 // Another body's, set from code that has it as an entity
 void SetLayers(mut World world, Entity e, long layer, long mask)
 {
@@ -56,13 +64,21 @@ void SetLayers(mut World world, Entity e, long layer, long mask)
         layers.mask = mask;
     }
 #if PACKAGE_BOX3D
-    if (world.Has<Box3D.CollisionFilter>(e)) world.Edit<Box3D.CollisionFilter>(e, filter) { SetFilter(filter, layer, mask, world.Has<Area>(e)); }
+    if (world.Has<Box3D.CollisionFilter>(e))
+    {
+        long asked = world.TryGet<Box3D.Body>(e, out var body3) ? Asked(world, body3, e, mask) : mask;
+        world.Edit<Box3D.CollisionFilter>(e, filter) { SetFilter(filter, layer, asked, world.Has<Area>(e)); }
+    }
 #if PACKAGE_NAMED_Character3D && (PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask)
     if (world.Has<Character3D>(e)) world.Edit<Character3D>(e, character) { character.meets = mask; }
 #endif
 #endif
 #if PACKAGE_BOX2D
-    if (world.Has<Box2D.CollisionFilter>(e)) world.Edit<Box2D.CollisionFilter>(e, filter) { SetFilter(filter, layer, mask, world.Has<Area>(e)); }
+    if (world.Has<Box2D.CollisionFilter>(e))
+    {
+        long asked = world.TryGet<Box2D.Body>(e, out var body2) ? Asked(world, body2, e, mask) : mask;
+        world.Edit<Box2D.CollisionFilter>(e, filter) { SetFilter(filter, layer, asked, world.Has<Area>(e)); }
+    }
 #if PACKAGE_NAMED_Character2D && (PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask)
     if (world.Has<Character2D>(e)) world.Edit<Character2D>(e, character) { character.meets = mask; }
 #endif

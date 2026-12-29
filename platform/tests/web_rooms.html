@@ -40,22 +40,21 @@
     registration = null;
     return true;
   }
-  if (['host', 'handover-host'].includes(query.get('args'))) {
-    const Socket = WebSocket;
-    window.WebSocket = class extends Socket {
-      // Purr's relay registers a room in text, {host: ...}; PurrLay's host in binary, its hello first
-      send(data) {
-        let said = null;
-        try {
-          said = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data));
-        } catch { /* Not JSON: PurrLay's keepalive or a datagram */ }
-        if (said && (said.host || said.clientSecret) && !registered) {
-          registered = true;
-          registration = () => super.send(data);
-        } else super.send(data);
-      }
-    };
-  }
+  // Purr's relay registers a room in text, {host: ...}; PurrLay's host in binary, its hello first, on a WebSocket or WebRTC
+  const sending = (data, send) => {
+    let said = null;
+    if (!registered && ['host', 'handover-host'].includes(query.get('args'))) try {
+      said = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data));
+    } catch { /* Not JSON: PurrLay's keepalive or a datagram */ }
+    if (said && (said.host || said.clientSecret)) {
+      registered = true;
+      registration = () => send(data);
+    } else send(data);
+  };
+  const Socket = WebSocket;
+  window.WebSocket = class extends Socket {
+    send(data) { sending(data, bytes => super.send(bytes)); }
+  };
   // Retain handshake progress if a hosted run fails before the match connects.
   // These listeners observe WebRTC without changing its signaling or packets:
   // each connection's states, and its data channel's opening, closing and
@@ -75,7 +74,7 @@
     const send = channel.send.bind(channel);
     channel.send = data => {
       seen.sent++;
-      send(data);
+      sending(data, send);
     };
     channel.addEventListener('message', () => { seen.got++; });
     for (const event of ['open', 'close', 'error']) channel.addEventListener(event, () => tell('rtc ' + id + ': ' + made + ' channel ' + event));

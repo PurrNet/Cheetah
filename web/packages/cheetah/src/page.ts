@@ -25,6 +25,7 @@ export interface PageCalls {
     tick_rate: [rate: number];
     timeout: [seconds: number];
     network_says_lost: [says: number];
+    network_reliable: [serial: number, reliable: number];
     network_takes_codes: [takes: number];
     network_peer: [serial: number, peer: number, connected: number];
     network_self: [number: number];

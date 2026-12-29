@@ -34,7 +34,10 @@ enum {
     CLIENT_KEY_EXCHANGE = 16,
     FINISHED = 20,
 };
-enum { EXT_GROUPS = 10, EXT_POINT_FORMATS = 11, EXT_SIGNATURES = 13, EXT_EXTENDED_MASTER = 23, EXT_RENEGOTIATION = 0xff01 };
+enum { EXT_GROUPS = 10, EXT_POINT_FORMATS = 11, EXT_SIGNATURES = 13, EXT_SRTP = 14, EXT_EXTENDED_MASTER = 23, EXT_RENEGOTIATION = 0xff01 };
+// The way to protect sound and pictures every WebRTC has (RFC 8827). Ours sends neither, and yet agrees to it: a peer made
+// with Pion, as PurrLay's gateway is, ends a handshake without one
+#define SRTP_AES128_CM_SHA1_80 0x0001u
 
 // Bytes being written
 typedef struct out {
@@ -334,6 +337,15 @@ static void put_finished(rtc_dtls *d)
 // ---------------------------------------------------------------------------
 // The client
 
+static void put_srtp(out *o)
+{
+    put16(o, EXT_SRTP);
+    put16(o, 5);
+    put16(o, 2);
+    put16(o, SRTP_AES128_CM_SHA1_80);
+    put8(o, 0); // No key identifier
+}
+
 static void send_client_hello(rtc_dtls *d, const double now)
 {
     uint8_t body[400];
@@ -366,6 +378,7 @@ static void send_client_hello(rtc_dtls *d, const double now)
     put16(&o, 4);
     put16(&o, 2);
     put16(&o, ECDSA_SHA256);
+    put_srtp(&o);
     rtc_put16(body + extensions_at, (uint32_t)(o.size - extensions_at - 2));
 
     // Kept out of the transcript until a ServerHello answers this one
@@ -381,8 +394,8 @@ static void send_client_hello(rtc_dtls *d, const double now)
     send_flight(d, now);
 }
 
-// Extensions: whether the other side has the extended master secret and
-// renegotiation_info.
+// Extensions: whether the other side has the extended master secret,
+// renegotiation_info and our SRTP profile.
 static void read_extensions(rtc_dtls *d, in *r)
 {
     if (r->at == r->size) return;
@@ -391,9 +404,12 @@ static void read_extensions(rtc_dtls *d, in *r)
     while (!r->short_read && r->at + 4 <= end) {
         const uint32_t type = take16(r);
         const uint32_t n = take16(r);
-        take(r, n);
+        const uint8_t *data = take(r, n);
         if (type == EXT_EXTENDED_MASTER) d->extended_master = true;
         if (type == EXT_RENEGOTIATION) d->renegotiation_info = true;
+        if (type != EXT_SRTP || !data || n < 2) continue;
+        const uint32_t profiles = rtc_get16(data);
+        for (uint32_t i = 0; i + 2 <= profiles && 2 + i + 2 <= n; i += 2) d->srtp |= rtc_get16(data + 2 + i) == SRTP_AES128_CM_SHA1_80;
     }
     if (r->at != end || end != r->size) r->short_read = true; // Extensions end the message, exactly
 }
@@ -524,6 +540,7 @@ static bool server_message(rtc_dtls *d, const uint8_t type, in *r, const uint8_t
         put16(&o, 2);
         put8(&o, 1);
         put8(&o, 0);
+        if (d->srtp) put_srtp(&o);
         rtc_put16(body + extensions_at, (uint32_t)(o.size - extensions_at - 2));
         handshake_out(d, SERVER_HELLO, body, o.size, 0);
         put_certificate(d);

@@ -154,6 +154,15 @@ namespace PurrNet.Cheetah.Unity
             return Channel.ReliableOrdered;
         }
 
+        // Whether all `t` sends arrives in order, whatever it's sent as: it has no other way (a WebSocket, PurrNet's
+        // Local Transport). `server`: whether players join this machine, on the lines of a Composite Transport they
+        // chose, which may differ
+        internal static bool Reliable(GenericTransport t, bool server)
+        {
+            if (t is CompositeTransport several) t = server ? null : several.clientTransport;
+            return t != null && Pick(t.transport) == Channel.ReliableOrdered;
+        }
+
         void OnEnable()
         {
             Hear(Transport);
@@ -411,6 +420,7 @@ namespace PurrNet.Cheetah.Unity
         void Say(PurrRunner from)
         {
             said = true;
+            from.NetworkReliable(acted, Reliable(heard, doing == PurrNetworkAsk.Host));
             // (For a match that changed hands, a host's address is also its word that it listens: the match is
             // taken over then, and not before)
             if (doing == PurrNetworkAsk.Host)

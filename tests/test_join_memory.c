@@ -258,7 +258,7 @@ static uint32_t jm_welcome(uint8_t *out, const uint32_t nonce, const uint32_t nu
 {
     purr_writer w = {out, 128u, 0, false, false};
     purr_write_u16(&w, 0x5449u);
-    purr_write_u8(&w, 37u); // PROTOCOL
+    purr_write_u8(&w, 38u); // PROTOCOL
     purr_write_u8(&w, 2u);  // WELCOME
     purr_write_u32(&w, nonce);
     purr_write_varint(&w, 1);

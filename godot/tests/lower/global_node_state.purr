@@ -21,7 +21,7 @@ event(PlayerJoined e) Gate__on_joined(with Gate, mut Box3D.Body body, World worl
     if (e.player == Godot.OwnerOf(world, this))
     {
         layers.layer = 0x2;
-        Godot.SetFilter(filter, layers.layer, layers.mask, false);
+        Godot.SetFilter(filter, layers.layer, 0, false);
         body.position.y += 1.0;
     }
 }

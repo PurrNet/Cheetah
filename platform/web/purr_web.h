@@ -104,6 +104,8 @@ PURR_WEB_IMPORT(room_receive) uint32_t purr_web_room_receive(uint32_t room, uint
 // When the datagram room_receive last gave arrived in the page: milliseconds,
 // by the clock the program's own goes by (performance.now).
 PURR_WEB_IMPORT(room_arrived) double purr_web_room_arrived(void);
+// Whether what's sent to that room arrives, once and in order: through a relay's WebSocket (purr_transport.reliable)
+PURR_WEB_IMPORT(room_reliable) bool purr_web_room_reliable(uint32_t room);
 // What the session measures to the room's host (see purr_platform_room_ping).
 PURR_WEB_IMPORT(room_ping) void purr_web_room_ping(int32_t ping_ms, uint32_t answer_ms);
 // Consensus rooms (platform/src/consensus.c), whose steps are the program's: a GET with headers that follows no redirect

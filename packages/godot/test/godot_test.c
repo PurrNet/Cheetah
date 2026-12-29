@@ -126,6 +126,7 @@ PURR_TEST(godot_layers_and_masks_meet_as_godots_do)
     PURR_CHECK(w.Layered.pairs == 42 * 42 * 3 && w.Layered.wrong == 0 && w.Layered.misses == 0);
     for (int i = 0; i < 100; i++) purr_world_tick(&w);
     PURR_CHECK(w.Layered.stood && w.Layered.ghostFound);
+    PURR_CHECK(purr_get_Box3D_Body(&w, w.Layered.loner).position.y < 1.5f); // Past the ledge, whose own mask holds nothing up
     PURR_CHECK(purr_get_Box3D_Body(&w, w.Layered.diver).position.y < -2.0f); // Through the floor once code changed its layer and mask
     const float landed = purr_get_Box3D_Body(&w, w.Layered.lander).position.y; // On the shelf, whose top is at 2.5
     if (fabsf(landed - 2.75f) > 0.05f) printf("    the body that meets layer 32 alone is at %g\n", (double)landed);

@@ -21,6 +21,11 @@ component AMarshal
 {
 }
 
+component AHorn
+{
+    int Volume = 0;
+}
+
 [Tick]
 system AGuard_Watch(mut AGuard self, without ASentry)
 {
@@ -113,4 +118,30 @@ int AMarshal_Armor()
 {
     return ASentry_Armor() * 2;
 }
+
+int AHorn_Loudness(int Times)
+{
+    return 11 * Times;
+}
+
+void AHorn_Rest() given (mut AHorn self)
+{
+    self.Volume = 0;
+}
+
+[Tick]
+system AHorn_Honk(mut AHorn self)
+{
+    Entity purrMe = this;
+    if (self.Volume != 0)
+    {
+        return;
+    }
+    AHorn_Rest();
+    self.Volume = AHorn_Loudness(2);
+    Send(PurrShown_AHorn_Shine { self = purrMe, line = 0, a0 = 1 });
+    Debug.Log($"a horn at {self.Volume}");
+}
+
+[Shown] event PurrShown_AHorn_Shine { Entity self; int line; int a0; }
 

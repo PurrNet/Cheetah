@@ -121,6 +121,8 @@ static struct {
     uint32_t last_order[2][ENDS];  // The latest sent of those handed over, each way and end: one before it is late
     uint32_t longest[2][ENDS];     // The longest datagram carried, to the embed (1) or from it (0), by end
     uint32_t over;                 // Datagrams longer than a session ever sends
+    uint64_t bytes;                // Sent, both ways
+    bool ends_reliable;            // The ends say all they send arrives
 } carrier;
 
 static double chance(void)
@@ -150,6 +152,7 @@ static void carry(const bool to_embed, const uint32_t end, const void *data, con
         return;
     }
     carrier.sent++;
+    carrier.bytes += size;
     if (size > carrier.longest[to_embed][end]) carrier.longest[to_embed][end] = size;
     if (chance() < carrier.loss) {
         carrier.lost++;
@@ -202,9 +205,17 @@ static uint32_t end_receive(void *self, purr_address *from, void *data, const ui
     return 0u;
 }
 
+static bool end_reliable(void *self, const purr_address to)
+{
+    (void)self;
+    (void)to;
+    return carrier.ends_reliable;
+}
+
 static purr_transport end_transport(const uint32_t end, const uint32_t datagram)
 {
-    return (purr_transport){.self = &end_numbers[end], .send = end_send, .receive = end_receive, .datagram = datagram};
+    return (purr_transport){.self = &end_numbers[end], .send = end_send, .receive = end_receive, .datagram = datagram,
+                            .reliable = end_reliable};
 }
 
 // ---------------------------------------------------------------------------
@@ -1956,6 +1967,35 @@ PURR_TEST(embed_network_waits_for_a_silent_player_as_long_as_its_program_says)
     run(0.1);
     PURR_CHECK(said("--timeout ignored; it takes a whole number of seconds from 2 to 3600, not '1'"));
     bench_end();
+}
+
+// The bytes a match of two sends in five seconds, on a network whose program said what it sends arrives
+static uint64_t bytes_where(const bool said, const uint32_t of, const bool ends)
+{
+    char network[] = "--network", bytes[] = "0", host[] = "--host";
+    bench_start(4, (char *[]){program, network, bytes, host}, 0.02, 0.0, 0.0);
+    if (!bench.e) return 0u;
+    carrier.ends_reliable = ends;
+    run(0.1); // The match asks for the network
+    if (said) purr_embed_network_reliable(bench.e, bench.state.serial + of, true);
+    join_as(1u, 0u);
+    run(4.0);
+    PURR_CHECK(purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED);
+    const uint64_t before = carrier.bytes;
+    run(5.0);
+    const uint64_t took = carrier.bytes - before;
+    PURR_CHECK(bench.differed == 0u);
+    bench_end();
+    return took;
+}
+
+PURR_TEST(embed_network_sends_everything_once_where_both_ends_say_it_arrives)
+{
+    const uint64_t unsaid = bytes_where(false, 0u, true), once = bytes_where(true, 0u, true);
+    printf("    %.1f KB a second, and %.1f where it arrives\n", (double)unsaid / 5000.0, (double)once / 5000.0);
+    PURR_CHECK(once && once * 10u < unsaid * 9u);
+    PURR_CHECK(bytes_where(true, 0u, false) == unsaid); // The other end's connection may lose some
+    PURR_CHECK(bytes_where(true, 1u, true) == unsaid);  // Said of a match that's over
 }
 
 PURR_TEST(embed_network_a_host_says_once_that_it_refused_a_join_of_another_build)

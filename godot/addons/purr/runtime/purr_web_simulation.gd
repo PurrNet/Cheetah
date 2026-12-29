@@ -1170,6 +1170,10 @@ func network_says_lost(says: bool) -> void:
 	_keep("network_says_lost", str(int(says)))
 
 
+func network_reliable(serial: int, reliable: bool) -> void:
+	_keep("network_reliable", str(serial) + "," + str(int(reliable)))
+
+
 func network_takes_codes(takes: bool) -> void:
 	_keep("network_takes_codes", str(int(takes)))
 # </embed_api>

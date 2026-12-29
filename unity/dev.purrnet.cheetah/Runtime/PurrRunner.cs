@@ -5905,6 +5905,14 @@ namespace PurrNet.Cheetah.Unity
             return embed != IntPtr.Zero && library.NetworkPeer(embed, serial, peer, (byte)(connected ? 1 : 0)) != 0;
         }
 
+        // Whether all this machine sends in the match `serial` asked for arrives, once and in order, as over a WebSocket:
+        // each datagram then goes once, with no copies for lost ones (purr_embed_network_reliable). Say it as the match's
+        // network is up. Unsaid it's false.
+        public void NetworkReliable(uint serial, bool reliable)
+        {
+            if (embed != IntPtr.Zero) library.NetworkReliable(embed, serial, (byte)(reliable ? 1 : 0));
+        }
+
         // The network can't carry the match `serial` asked for: it ends on this machine, and the game's
         // Disconnected handler hears `reason` and `message` (purr_embed_network_failed). False for a serial that is over.
         public bool NetworkFailed(uint serial, PurrDisconnect reason, string message)

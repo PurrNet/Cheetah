@@ -51,6 +51,15 @@ double rtc_now(void)
 #endif
 }
 
+void rtc_nap(void)
+{
+#ifdef _WIN32
+    Sleep(1);
+#else
+    nanosleep(&(struct timespec){0, 1000000}, NULL);
+#endif
+}
+
 static bool started(void)
 {
 #ifdef _WIN32

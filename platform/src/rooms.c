@@ -43,6 +43,11 @@ static void backend_netcode(const double *values, uint32_t count);
 
 #include "purr_web.h"
 
+// A page that closes says goodbye itself (purr.js's leaveRooms)
+void purr_platform_room_finish(void)
+{
+}
+
 static bool relay_named(void)
 {
     return true; // The page says which
@@ -124,6 +129,11 @@ static uint32_t backend_receive(const uint32_t number, uint32_t *from, void *dat
 static double backend_arrived(void)
 {
     return purr_web_room_arrived() * 1e-3;
+}
+
+static bool backend_reliable(const uint32_t number)
+{
+    return purr_web_room_reliable(number);
 }
 
 static void backend_ping(const int32_t ping_ms, const uint32_t answer_ms)
@@ -553,6 +563,7 @@ typedef struct goodbye {
 } goodbye;
 
 static goodbye *goodbyes;
+#define FINISH_SECONDS 2.0 // How long those have, where no frame may come after (purr_platform_room_finish)
 
 static void goodbyes_update(void)
 {
@@ -587,6 +598,12 @@ static void goodbyes_update(void)
     }
 }
 
+void purr_platform_room_finish(void)
+{
+    purrlay_finish();
+    for (const double began = rtc_now(); goodbyes && rtc_now() - began < FINISH_SECONDS; rtc_nap()) goodbyes_update();
+}
+
 static void backend_close(const uint32_t number)
 {
     if (purrlay_owns(number)) {
@@ -603,12 +620,13 @@ static void backend_close(const uint32_t number)
 
 static uint32_t open_room(const bool hosting, const char *code, const char *key)
 {
-    goodbyes_update();
     if (room) backend_close(room->number);
     if (purrlay_current()) purrlay_close(purrlay_current());
     on_purrlay = purrlay_is_balancer(relay_url());
+    // Before what's left of the room it was in goes, which stays for this
+    if (on_purrlay && key) return purrlay_migrate(relay_url(), project_key(), code, key);
+    goodbyes_update();
     if (on_purrlay) {
-        if (key) return purrlay_migrate(relay_url(), project_key(), code, key);
         return hosting ? purrlay_host(relay_url(), project_key(), code) : purrlay_join(relay_url(), project_key(), code);
     }
     room = calloc(1, sizeof *room);
@@ -748,7 +766,7 @@ static void backend_send(const uint32_t number, const uint32_t to, const void *d
     }
     if (!room || room->number != number) return;
     for (int i = 0; i < room->peer_count; i++) {
-        if (room->peers[i].number == to) rtc_peer_send(room->peers[i].peer, data, size);
+        if (room->peers[i].number == to) rtc_peer_send(room->peers[i].peer, 0, data, size);
     }
 }
 
@@ -783,6 +801,11 @@ static double backend_arrived(void)
 {
     if (on_purrlay) return purrlay_arrived();
     return room ? room->arrived : 0.0;
+}
+
+static bool backend_reliable(const uint32_t number)
+{
+    return purrlay_owns(number) && purrlay_reliable(number); // Players' own WebRTC, and UDP, lose some
 }
 
 // Only a page plays at a slow connection.
@@ -863,6 +886,14 @@ static double room_arrived(void *self)
     return backend_arrived();
 }
 
+// Whether its connection to a relay is one that brings everything: a WebSocket. It may be another each time the room opens
+static bool room_reliable(void *self, const purr_address to)
+{
+    (void)to; // Everyone in a room is reached the same way
+    const room_transport *r = self;
+    return backend_reliable(r->number);
+}
+
 // A transport for room `number`: false, closing it, without the memory.
 static bool transport(const uint32_t number, const uint32_t code, purr_transport *out)
 {
@@ -873,7 +904,7 @@ static bool transport(const uint32_t number, const uint32_t code, purr_transport
     }
     *r = (room_transport){number, code};
     *out = (purr_transport){.self = r, .send = room_send, .receive = room_receive, .close = room_close, .end = room_end,
-                            .clock = room_clock, .arrived = room_arrived};
+                            .clock = room_clock, .arrived = room_arrived, .reliable = room_reliable};
     return true;
 }
 
@@ -1101,6 +1132,12 @@ static double both_arrived(void *self)
     return b->gave ? b->gave->arrived(b->gave->self) : 0.0;
 }
 
+static bool both_reliable(void *self, const purr_address to)
+{
+    const both *b = self;
+    return purr_transport_reliable(to.kind == PURR_ADDRESS_ROOM ? &b->room : &b->udp, to);
+}
+
 static void both_close(void *self)
 {
     both *b = self;
@@ -1129,7 +1166,7 @@ bool purr_platform_host_open(const char *code, const uint16_t port, purr_transpo
         *b = (both){udp, in_room, false, NULL, port, false};
         hosted = b;
         *out = (purr_transport){.self = b, .send = both_send, .receive = both_receive, .close = both_close, .end = both_end,
-                                .clock = both_clock, .arrived = both_arrived};
+                                .clock = both_clock, .arrived = both_arrived, .reliable = both_reliable};
         // It carries what both of them do: the lesser of what they say (purr_transport.datagram)
         const uint32_t udp_most = purr_transport_datagram(&udp), room_most = purr_transport_datagram(&in_room);
         out->datagram = udp_most < room_most ? udp_most : room_most;
