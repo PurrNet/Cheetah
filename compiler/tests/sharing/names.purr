@@ -198,3 +198,41 @@ event(Spawned) LoopRows_Run(mut LoopRows c)
         row.Add(2);
     }
 }
+
+// One name for either of two places, one of them kept twice: a name is the store's number or a place's own, so both go
+component Beside
+{
+    bool first;
+    List<int> kept; // place
+    List<int> also; // place
+    List<int> by; // beside
+    List<int> alone; // nobody's
+}
+event(Spawned) Beside_Run(mut Beside c)
+{
+    c.kept = [1];
+    c.also = c.kept;
+    c.by = [2];
+    c.alone = [3];
+    var either = c.first ? c.kept : c.by;
+    Debug.Log($"{either.count} {c.alone.count}");
+}
+
+// ...and an argument is one of the function's own names, each call's: what is kept twice takes no other call with it
+component BesideCalls
+{
+    List<int> kept; // place
+    List<int> also; // place
+    List<int> alone; // nobody's
+}
+void BesideCalls_Add(mut List<int> to)
+{
+    to.Add(1);
+}
+event(Spawned) BesideCalls_Run(mut BesideCalls c)
+{
+    c.kept = [1];
+    c.also = c.kept;
+    BesideCalls_Add(c.kept);
+    BesideCalls_Add(c.alone);
+}

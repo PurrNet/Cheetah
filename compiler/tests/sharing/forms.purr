@@ -39,7 +39,7 @@ component Out
     List<Slot> bag; // nobody's | nobody's
     List<Slot> chest; // nobody's | nobody's
     List<Slot> left; // nobody's | place
-    List<Slot> both; // nobody's | place
+    List<Slot> both; // nobody's | beside, place
     Map<int, Slot> by; // nobody's | nobody's
 }
 // Out of one list and into another, by a name or by its place
