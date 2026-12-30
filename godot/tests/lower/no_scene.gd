@@ -67,13 +67,17 @@ var word := "default"
 
 #@simulate
 func _sides(_delta: float) -> void:
-	scenes = scenes if on else [null]
-	scenes = [null, null] if word == "[default]" else [big, null]
-	scenes += [null] if scenes.size() > 3 else scenes
-	seen += many([null] if word == "default" else [null, null])
+	scenes = two(word == "[default]")
+	scenes.append_array([] if on else [null])
+	scenes.assign([null, null] if word == "default" else [big])
+	seen += two(on).count(null) + none_or_one(on).size()
 	for scene in (scenes if on else [null]):
 		keep(scene)
 
 
-func many(list: Array[PackedScene]) -> int:
-	return list.count(null)
+func two(empty: bool) -> Array[PackedScene]:
+	return [null, null] if empty else [big, null]
+
+
+func none_or_one(one: bool) -> Array[PackedScene]:
+	return [null] if one else []

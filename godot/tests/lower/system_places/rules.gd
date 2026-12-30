@@ -25,11 +25,12 @@ static func lift(node: Balloon) -> void:
 
 
 static func show_up(node: Balloon) -> void:
-	Simulated.view(func(): print(node.up))
+	Simulated.view(func(): print(node.up, _FLAG.instantiate()))
 
 
 # ...and it makes one beside the node it's given. One named `me` is a name as any
 const SPARE := preload("res://balloon.tscn")
+const _FLAG := preload("res://flag.tscn")   # (this machine's)
 
 
 #@simulate

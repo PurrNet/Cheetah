@@ -14,6 +14,11 @@ var place := Vector3.UP
 var cell := Vector2i(3, 4)
 var mood := Mood.CHASE
 var tags: Array[int] = [5, 6]
+var hand := Hand.new()
+
+
+class Hand:
+	var cards: Array[int] = [3, 1, 2]
 
 
 #@simulate
@@ -27,6 +32,7 @@ func _step(_delta: float) -> void:
 	ranges()
 	lasts()
 	matched()
+	handed()
 
 
 func add(yes: bool) -> void:
@@ -200,3 +206,34 @@ func matched() -> void:
 			said.append(5)
 		_:
 			said.append(6)
+
+
+# A list handed beside what changes it meanwhile is one that both have: what's taken from it is gone for both. Another that
+# the field is given instead is not
+func handed() -> void:
+	var list: Array[int] = [3, 1, 2]
+	said.append(sizes(list, sorted(drawn(list))))
+	said.append(sizes(hand.cards, sorted(drawn(hand.cards))))
+	hand.cards.append(5)
+	said.append(sizes(hand.cards, sorted(dealt())))
+	hand.cards = [1, 2, 3]
+	said.append(sizes(hand.cards, sorted(list.filter(func(card: int) -> bool: return card + dealt().size() > 1))))
+	said.append(hand.cards.size())
+
+
+func sizes(a: Array[int], b: Array[int]) -> int:
+	return a.size() * 10 + b.size()
+
+
+func sorted(list: Array[int]) -> Array[int]:
+	list.sort()
+	return list
+
+
+func drawn(list: Array[int]) -> Array[int]:
+	return [list.pop_back(), list.pop_back()]
+
+
+func dealt() -> Array[int]:
+	hand.cards = [4, 6, 5, 7]
+	return [8]

@@ -79,11 +79,10 @@ system NoScene__lists(mut NoScene noScene)
 [Tick]
 system NoScene__sides(mut NoScene noScene)
 {
-    noScene.scenes = (noScene.on ? noScene.scenes : [-1]);
-    noScene.scenes = (noScene.word == "[default]" ? [-1, -1] : [noScene.big, -1]);
-    List<int> more__72_2 = (noScene.scenes.count > 3 ? [-1] : noScene.scenes);
-    foreach (var part__72_2 in more__72_2) noScene.scenes.Add(part__72_2);
-    noScene.seen += NoScene_many((noScene.word == "default" ? [-1] : [-1, -1]));
+    noScene.scenes = NoScene_two(noScene.word == "[default]");
+    Godot.AppendAll_int(noScene.scenes, (noScene.on ? [] : [-1]));
+    noScene.scenes = (noScene.word == "default" ? [-1, -1] : [noScene.big]);
+    noScene.seen += Godot.CountOf_int(NoScene_two(noScene.on), -1) + NoScene_none_or_one(noScene.on).count;
     foreach (var scene in (noScene.on ? noScene.scenes : [-1]))
     {
         NoScene_keep(scene);
@@ -103,9 +102,14 @@ void NoScene_keep(int scene) given (mut NoScene noScene)
     }
 }
 
-int NoScene_many(List<int> list)
+List<int> NoScene_two(bool empty) given (NoScene noScene)
 {
-    return Godot.CountOf_int(list, -1);
+    return (empty ? [-1, -1] : [noScene.big, -1]);
+}
+
+List<int> NoScene_none_or_one(bool one)
+{
+    return (one ? [-1] : []);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -157,5 +161,9 @@ namespace Godot
         int taken = list[from];
         list.RemoveAt(from);
         return taken;
+    }
+    void AppendAll_int(mut List<int> list, List<int> more)
+    {
+        foreach (var one in more) list.Add(one);
     }
 }

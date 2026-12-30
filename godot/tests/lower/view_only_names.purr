@@ -30,11 +30,12 @@ system Chest__t(mut Chest chest, Time time)
 }
 
 [Tick]
-system Chest__shown(with Chest)
+system Chest__shown(Chest chest)
 {
     Send(Godot.Views.V0 { self = this, line = 51 });
     Send(Godot.Views.V1 { self = this, line = 52 });
     Send(Godot.Views.V2 { self = this, line = 53 });
+    Send(Godot.Views.V3 { self = this, line = 54, a0 = chest.opened, a1 = Chest__SPEED });
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -47,6 +48,7 @@ namespace Godot.Views
     [Shown] event V0 { Entity self; int line; }
     [Shown] event V1 { Entity self; int line; }
     [Shown] event V2 { Entity self; int line; }
+    [Shown] event V3 { Entity self; int line; float a0; float a1; }
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)

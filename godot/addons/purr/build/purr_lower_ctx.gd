@@ -865,9 +865,18 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 			late[own] = true
 			late_at[i] = true
 	for i in range(parts.size() - 2, -1, -1):
-		if puts.back() > puts[i] and not late_at.has(i) and not places.has(i) and not _stays(parts[i]):
+		if puts.back() > puts[i] and not late_at.has(i) and not places.has(i) and not _stays(parts[i]) and not _shared(parts[i], said[i][1], parts.slice(i + 1)):
 			said[i] = _kept_before(said[i], parts[i], ends[i], "before")
 	return said
+
+
+# Whether `e` names an array or a dictionary that `after`, which runs next, doesn't set to another: Godot hands over the one
+# both have, so what's done to it meanwhile is seen in it
+func _shared(e: Dictionary, type: String, after: Array) -> bool:
+	if not PurrLower.by_reference(type):
+		return false
+	e = PurrLowerLists.written(e)
+	return e.k == "name" and locals.has(e.id) or PurrLowerAliases._still(self, e, lower.order.changed_by(after, fname))
 
 
 # A dictionary's keys and values, in that order: [[key, value], ...]
@@ -2666,8 +2675,12 @@ func _kept_as(r: Array, type: String) -> String:
 		return "-1"
 	if type == "Array[PackedScene]" and r[1] == "Array[Null]":   # `[null, null]`, or one such list or another
 		var scenes: String = r[0]
-		for list in RegEx.create_from_string("\\[default(, default)*\\]").search_all(r[0]):
-			scenes = scenes.replace(list.get_string(), list.get_string().replace("default", "-1"))
+		# (a text may say the same, and `due[default]` is a dictionary's)
+		var lists := RegEx.create_from_string("\"(?:\\\\.|[^\"])*\"|(?<![\\w\\])])\\[\\(*default\\)*(?:, \\(*default\\)*)*\\]").search_all(scenes)
+		lists.reverse()
+		for list in lists:
+			if list.get_string().begins_with("["):
+				scenes = scenes.left(list.get_start()) + list.get_string().replace("default", "-1") + scenes.substr(list.get_end())
 		return scenes
 	if type in ["int", "float"]:
 		r = _count(r, type)
@@ -2930,6 +2943,9 @@ func _expr(e: Dictionary, target := false) -> Array:
 			var a := expr(e.a)
 			var second := _ahead.size()
 			var b := expr(e.b)
+			for sides in [[a, b], [b, a]]:   # `[] if c else [null]`: an empty one is of the other's type
+				if sides[0][1] == "EmptyArray" and sides[1][1].begins_with("Array[") or sides[0][1] == "EmptyDictionary" and sides[1][1].begins_with("Dictionary["):
+					sides[0][1] = sides[1][1]
 			if "Null" in [a[1], b[1]] and not e.has("data"):   # `x if c else null`: a node, or none
 				var held: String = b[1] if a[1] == "Null" else a[1]
 				if PurrLower.TYPES.has(held) or held in ["EmptyArray", "EmptyDictionary"] or ["Enum:", "Array[", "Dictionary["].any(held.begins_with):
@@ -6940,6 +6956,15 @@ func _has_const(cls: String, id: String) -> bool:
 	return of != "" and not lower.shown_const(lower._classes[of].consts[id], of)
 
 
+# What a view finds a constant `id` of `cls` by that isn't handed to it, `Chest` for `Chest._SPARKS`: the views are in a
+# script of their own, where what's made of it has a type only so. "" where `cls` has no such constant
+func _shown_by(id: String, cls: String) -> String:
+	var of: Dictionary = lower._classes.get(lower.declaring(cls, "consts", id), lower._systems.get(cls, {}))
+	if of.is_empty() or not of.consts.has(id):
+		return ""
+	return of.name if of.named else "preload(\"%s\")" % of.file
+
+
 func _is_sim_member(id: String) -> bool:
 	if info.is_empty():
 		return false
@@ -7040,8 +7065,9 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		if i > 0 and toks[i - 1].k == "op" and toks[i - 1].text == ".":
 			i += 1
 			continue
-		# Skip declarations / type annotations
-		if i > 0 and toks[i - 1].text in ["var", "for", "as", "is", "->"]:
+		var shown := _shown_by(t.text, const_class) if not lam_locals.has(t.text) and not locals.has(t.text) else ""
+		# Skip declarations / type annotations, but `_Popup` of `const _Popup := preload("res://popup.gd")`
+		if i > 0 and toks[i - 1].text in ["var", "for", "as", "is", "->"] and shown == "":
 			i += 1
 			continue
 		# Case A: `Match.<member>`
@@ -7098,7 +7124,8 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
 				i += 3
 				continue
-			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "_self"})
+			shown = _shown_by(toks[i + 2].text, const_class) if i + 2 < n and toks[i + 1].text == "." else ""
+			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": shown if shown != "" else "_self"})
 			i += 1
 			continue
 		# Case C2: `<sys_param>.<member>` inside a `SimulatedSystem`
@@ -7172,9 +7199,9 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			i += 1
 			continue
 		var is_upper: bool = id.length() > 0 and id[0] >= "A" and id[0] <= "Z"
-		if not is_upper and not id in ["PI", "TAU", "INF", "NAN"]:
-			# Node property or `_` local field (e.g. `is_owner`, `visible`, `_sprite`)
-			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "_self." + id})
+		if shown != "" or (not is_upper and not id in ["PI", "TAU", "INF", "NAN"]):
+			# Node property, `_` local field or constant (e.g. `is_owner`, `visible`, `_sprite`, `_SPARKS`)
+			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": (shown if shown != "" else "_self") + "." + id})
 		i += 1
 	var self_expr := "default" if is_global_sys else me()
 	if not _emitting():

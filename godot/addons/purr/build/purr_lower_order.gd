@@ -34,8 +34,10 @@ func _calls_in(node, inside: String, out: Dictionary) -> void:
 		for part in node:
 			_calls_in(part, inside, out)
 		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
+	if not node is Dictionary:
 		return
+	if node.get("k", "") == "lambda":   # Handed to `map` and its like, which run it there
+		_merge(out, changed_in(node.get("body", []), inside))
 	if node.get("k", "") == "call":
 		_merge(out, _call(node, inside))
 	for key in node:
