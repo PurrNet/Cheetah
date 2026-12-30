@@ -10930,7 +10930,8 @@ static bool foreach_looks(const gen *g, const stmt *s)
     return look && looked_unchanged(look, s);
 }
 
-static const char *foreach_value(gen *g, const stmt *s)
+// `view`: where a list that stays as it is for the whole loop is, found once (purr_list_loop); left as it was for any other
+static const char *foreach_value(gen *g, const stmt *s, const char **view)
 {
     expr *e = s->value;
     // (`bag.nums.Copy()` is the list as it is now, which the list itself stays where the loop changes none of its type)
@@ -10944,6 +10945,12 @@ static const char *foreach_value(gen *g, const stmt *s)
         sb_put(&g->c, ";\n");
         sb through = {0};
         sb_printf(&through, "(*%s)", at);
+        if (view && !s->ref_at && loop_viewed(list_elem(e->type.decl))) {
+            const char *const name = *view = made_up(g, "lv"), *const ec = elem_ctype(list_elem(e->type.decl));
+            line(g, &g->c, "purr_list_loop %s;", name);
+            line(g, &g->c, "purr_list_loop_find(&%s, %s, sizeof(%s));", name, through.data, ec);
+            line(g, &g->c, "const %s *const %s_f = (const %s *)(const void *)%s.flat;", ec, name, ec, name);
+        }
         return through.data;
     }
     // A task's loop over an asset reads it where it is each round, as nothing but a pack loaded again changes one: a
@@ -12465,17 +12472,23 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const char *index = s->ref_at ? local_cname(g, s->ref_at->name) : made_up(g, "i");
         line(g, o, "{");
         g->indent++;
-        const char *list = foreach_value(g, s);
+        const char *view = NULL;
+        const char *list = foreach_value(g, s, &view);
         const int once_before = g->once.count;
         (void)once_open(g, s, false);
         line(g, o, "int32_t %s = 0;", index);
         task_declare_place(g, index, (type){TY_INT, NULL});
-        line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
+        if (view) line(g, o, "for (; %s < (int32_t)%s.count; %s++) {", index, view, index);
+        else line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
         g->indent++;
         const int round = task_mark(g);
         // Each element is a copy, or borrowed where nothing in the body can change it (foreach_borrows)
         const bool copy = type_has_list(s->type) && !borrows;
-        if (!s->ref_at) { // (Its steps read the list: refs.h)
+        if (view) {
+            line(g, o, "const %s %s = purr_list%d_lget(&%s, %s_f, %s.count, %s, %s);", elem_vtype(s->type), local_cname(g, s->name), k, view, view, view, list, index);
+            line(g, o, "(void)%s;", local_cname(g, s->name));
+            task_declare_local(g, local_cname(g, s->name), s->type, s);
+        } else if (!s->ref_at) { // (Its steps read the list: refs.h)
             line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task || s->is_mut ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
                  copy ? element_copy_open(s->type) : "", k, list, index, copy ? ")" : "");
             line(g, o, "(void)%s;", local_cname(g, s->name));
@@ -23772,7 +23785,7 @@ static void gen_map_foreach(gen *g, const stmt *s)
         task_declare_place(g, order, (type){TY_LONG, NULL});
         task_declare_place(g, next, (type){TY_INT, NULL});
     }
-    const char *map = foreach_value(g, s);
+    const char *map = foreach_value(g, s, NULL);
     const int once_before = g->once.count;
     (void)once_open(g, s, false);
     line(g, o, "for (;;) {");

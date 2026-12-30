@@ -8,7 +8,7 @@ struct Bag { Row row; List<Row> rows; List<int> nums; }
 
 component Unit { Row row; Row same; Bag bag; int id; }
 
-singleton Match { int ticks; List<Row> rows; string said; int total; Row a; Row b; Bag bag; }
+singleton Match { int ticks; List<Row> rows; List<Row> many; string said; int total; Row a; Row b; Bag bag; }
 
 scene Main { }
 
@@ -22,6 +22,7 @@ event(EarlySpawned) Setup(mut Match match, with Main)
     }
     match.a = match.rows[3];
     match.b = match.rows[30];
+    for (int i = 0; i < 3000; i++) match.many.Add(match.rows[i % 40]);
 }
 
 void Say(mut Match match, int what) { match.said += $"{what} "; }
@@ -162,6 +163,69 @@ int Never(mut Row row, int count)
     return row.sum;
 }
 
+// Through a list in many pieces, which stays as it is while its objects change and lists of another type grow
+int Walked(List<Row> many, mut Row row)
+{
+    mut int seen = 0;
+    foreach (var one in many)
+    {
+        seen += one.hp;
+        row.log.Add(one.hp);
+        one.sum += 1;
+    }
+    return (seen + row.log.count) * 100 + row.sum; // 63600, 3001 and 75
+}
+
+// ...and through one that grows by another name of it
+int Longer(List<int> a, mut List<int> b)
+{
+    mut int seen = 0;
+    foreach (int one in a)
+    {
+        seen += one;
+        if (one < 4) b.Add(one + 1);
+    }
+    return seen * 10 + a.count; // 1 + 2 + 3 + 4, and 4
+}
+
+void Put(mut List<int> nums, int at, int one) { nums[at] = one; }
+
+// ...that a function changes further on
+int Changed(List<int> a, mut List<int> b)
+{
+    mut int seen = 0;
+    foreach (int one in a)
+    {
+        seen = seen * 10 + one;
+        if (one == 1) Put(b, 3, 9);
+    }
+    return seen; // 0, 1, 2, 9, 4
+}
+
+// ...and that ends early
+int Cleared(List<int> a, mut List<int> b)
+{
+    mut int seen = 0;
+    foreach (int one in a)
+    {
+        seen += 1;
+        if (one == 2) b.Clear();
+    }
+    return seen * 10 + a.count; // 3 and 0
+}
+
+// ...while objects of its elements' type are made
+int Beside(List<Row> rows, mut Bag bag)
+{
+    mut int seen = 0;
+    foreach (var one in rows)
+    {
+        bag.row = Next(one);
+        seen += bag.row.hp;
+    }
+    return seen; // 848 and 40
+}
+
 // The even ticks make everything ready, and the odd ones have one case each
 void Ready(mut Match match)
 {
@@ -199,6 +263,11 @@ system Play(mut Match match)
         case 11: Say(match, Indexed(match.rows)); break;
         case 12: Say(match, Never(match.a, 0)); break;
         case 13: Say(match, Never(match.a, 4)); break;
+        case 14: Say(match, Walked(match.many, match.a)); break;
+        case 15: Say(match, Longer(match.a.log, match.rows[3].log)); break;
+        case 16: Say(match, Changed(match.bag.row.log, match.bag.row.log)); break;
+        case 17: Say(match, Cleared(match.bag.row.log, match.bag.row.log)); break;
+        case 18: Say(match, Beside(match.rows, match.bag)); break;
         default: break;
     }
 }
