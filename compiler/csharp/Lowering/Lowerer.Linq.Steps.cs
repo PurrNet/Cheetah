@@ -521,18 +521,6 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(lambda, "PCS0550", "`Aggregate` needs a single-expression lambda. Move the block to a method and write `(total, item) => ...`.");
                 return false;
             }
-            var inner = lambda.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                .FirstOrDefault(c => model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsQuery(m) && !OverGroup(c));
-            if (inner != null)
-            {
-                RefuseAt(inner, "PCS0550", $"`{Short(inner)}` is a query inside `Aggregate`. Use two nested `foreach` loops, or move it to a method.");
-                return false;
-            }
-            if (!ChainQuiet(lambda.Body, lambdas: GroupsIn(lambda.Body)))
-            {
-                RefuseAt(lambda, "PCS0550", DevicesInChain(lambda.Body, "`Aggregate`'s lambda") ?? "The lambda in `Aggregate` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { total = ...; }`");
-                return false;
-            }
             return true;
         }
 

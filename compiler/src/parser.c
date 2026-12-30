@@ -520,6 +520,8 @@ static void parse_literal_inits(parser *p, expr *lit)
     parse_inits(p, lit, false);
 }
 
+static stmt *parse_block(parser *p);
+
 static expr *parse_primary(parser *p)
 {
     const token *t = peek(p);
@@ -538,6 +540,14 @@ static expr *parse_primary(parser *p)
         advance(p);
         expr *e = parse_primary(p);
         e->placement_local = true;
+        return e;
+    }
+    // `purr_value { ...; return count; }`: what a front end's own lines leave, worked out where it stands in its line.
+    // No name of a game's starts with 'purr_', so only a front end writes it.
+    if (t->kind == T_IDENT && word_is(t, "purr_value") && peek_at(p, 1)->kind == T_LBRACE) {
+        advance(p);
+        expr *e = new_expr(E_BLOCK, t->at);
+        e->block = parse_block(p);
         return e;
     }
     switch (t->kind) {
@@ -900,8 +910,6 @@ static bool takes_list_block(const str name)
     }
     return false;
 }
-
-static stmt *parse_block(parser *p);
 
 // `at` after a call, before the entity the call is for: a word of its own there, where no name could be
 static bool at_entity_word(const parser *p, const expr *e)

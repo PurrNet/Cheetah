@@ -734,3 +734,22 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     e->lhs = result;
     return diag_error_count() == errors ? gives : T_ERR;
 }
+
+// `purr_value { ...; return count; }`: a front end's own lines, where what they leave is read. They run in their turn in
+// the line, as a list method's loop does, so a front end never asks what may run before what. The `return` is the last.
+static type check_value_block(checker *c, expr *e)
+{
+    stmt *last = e->block->stmts.count ? e->block->stmts.items[e->block->stmts.count - 1] : NULL;
+    if (!last || last->kind != S_RETURN || !last->value) {
+        diag_error(e->at, "a 'purr_value' ends with the 'return' of its value");
+        e->lhs = lb_expr(E_DEFAULT, e->at);
+        return T_ERR;
+    }
+    e->lhs = last->value;
+    e->block->stmts.count--;
+    push_scope(c);
+    for (int i = 0; i < e->block->stmts.count; i++) check_stmt(c, e->block->stmts.items[i]);
+    const type gives = check_expr(c, e->lhs);
+    pop_scope(c);
+    return gives;
+}

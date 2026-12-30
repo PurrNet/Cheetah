@@ -13929,6 +13929,10 @@ static type check_expr_any_raw(checker *c, expr *e)
     case E_CONDITIONAL: t = check_conditional(c, e, T_VOID_, false); break;
     case E_SWITCH: t = check_switch_value(c, e, T_ERR, false); break;
     case E_BLOCK: // What a list's method became, checked as it was written, or a call at an entity (given.inc)
+        if (!e->lhs) { // A front end's own lines (parser.c)
+            t = check_value_block(c, e);
+            break;
+        }
         if (e->given && e->given->gives) {
             push_scope(c);
             e->given->gives = NULL;

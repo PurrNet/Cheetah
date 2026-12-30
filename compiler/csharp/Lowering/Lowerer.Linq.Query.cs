@@ -102,27 +102,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (step is InvocationExpressionSyntax call)
                 return ChainLambda(call, SortLambda(call));
-            return ClauseValid(step, StepBody(step));
-        }
-
-        // Whether what a clause works out (`body`) is one the loop can be written with: said where it isn't.
-        bool ClauseValid(SyntaxNode step, ExpressionSyntax body)
-        {
-            if (body == null)
-                return true;
-            // A chain in a clause: a loop for each row of another
-            var inner = body.DescendantNodesAndSelf().FirstOrDefault(c => c is QueryExpressionSyntax
-                || c is InvocationExpressionSyntax i && model.GetSymbolInfo(i).Symbol is IMethodSymbol m && IsQuery(m) && !OverGroup(i));
-            if (inner != null)
-            {
-                RefuseAt(inner, "PCS0550", $"`{Short(inner)}` is a query inside this query's `{ClauseWord(step)}`. Use two nested `foreach` loops, or move it to a method.");
-                return false;
-            }
-            if (!ChainQuiet(body, lambdas: GroupsIn(body)))
-            {
-                RefuseAt(body, "PCS0550", DevicesInChain(body, $"The query's `{ClauseWord(step)}`") ?? $"The query's `{ClauseWord(step)}` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) {{ ... }}`");
-                return false;
-            }
             return true;
         }
 

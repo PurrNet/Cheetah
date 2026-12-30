@@ -98,9 +98,6 @@ namespace PurrNet.Cheetah.CSharp
                     if (declared != null)
                         Line(depth, declared + ";");
                     break;
-                // `if (ready && items.Any(...))`: the chain's loop under the test before it (Lowerer.Linq.cs)
-                case IfStatementSyntax i when ChainIf(i, depth):
-                    break;
                 case IfStatementSyntax i:
                     var tested = new List<string>();
                     string condition = WithAhead(i.Condition, tested, () => Condition(i.Condition));

@@ -28,6 +28,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
 import * as handed from "./handed.mjs";
+import { queries, source as asQueries, smaller as fewerQueries } from "./queries.mjs";
 
 const compiler = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../compiler/csharp");
 const USINGS = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n";
@@ -309,5 +310,5 @@ export function csharp(options, { engine, print }) {
     }
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
-        also: { made: handed.handed, source: handed.source, smaller: handed.smaller } };
+        also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller }, { made: queries, source: asQueries, smaller: fewerQueries }] };
 }

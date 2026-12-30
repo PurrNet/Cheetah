@@ -70,12 +70,7 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(step, "PCS0550", $"{Shown(step)} can't group entities directly. Group their values (`.Select(e => e.team).GroupBy(t => t)`), or fill a `Dictionary<key, List<...>>` in a `foreach`.");
                 return false;
             }
-            if (step is GroupClauseSyntax clause)
-            {
-                if (!ClauseValid(step, clause.ByExpression) || !ClauseValid(step, clause.GroupExpression))
-                    return false;
-            }
-            else
+            if (!(step is GroupClauseSyntax))
             {
                 var call = (InvocationExpressionSyntax)step;
                 var args = call.ArgumentList.Arguments;
@@ -469,8 +464,6 @@ namespace PurrNet.Cheetah.CSharp
                     RefuseAt(join.Type, "PCS0550", $"Remove the type from this `join`: `join {join.Identifier} in ...`.");
                     return false;
                 }
-                if (!ClauseValid(step, join.LeftExpression) || !ClauseValid(step, join.RightExpression))
-                    return false;
                 inner = join.InExpression;
                 outerKey = join.LeftExpression;
             }

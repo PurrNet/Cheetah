@@ -397,126 +397,6 @@ namespace PurrNet.Cheetah.CSharp
             return method.Name is "CompareTo" or "Equals" or "ToString" or "GetHashCode" && method.DeclaringSyntaxReferences.Length == 0;
         }
 
-        // The tests that stand before a chain on its line, which C# asks before it runs it: each with whether it
-        // must hold. Null where the chain stands under what no loop can be written under.
-        static List<(ExpressionSyntax Test, bool Holds)> Guards(SyntaxNode read, SyntaxNode within)
-        {
-            var guards = new List<(ExpressionSyntax, bool)>();
-            for (var at = read; at != null && at != within; at = at.Parent)
-            {
-                switch (at.Parent)
-                {
-                    case BinaryExpressionSyntax both when both.Right == at && both.IsKind(SyntaxKind.LogicalAndExpression):
-                        guards.Insert(0, (both.Left, true));
-                        break;
-                    case BinaryExpressionSyntax either when either.Right == at && either.IsKind(SyntaxKind.LogicalOrExpression):
-                        guards.Insert(0, (either.Left, false));
-                        break;
-                    case ConditionalExpressionSyntax c when c.WhenTrue == at:
-                        guards.Insert(0, (c.Condition, true));
-                        break;
-                    case ConditionalExpressionSyntax c when c.WhenFalse == at:
-                        guards.Insert(0, (c.Condition, false));
-                        break;
-                    case BinaryExpressionSyntax b when b.Right == at && b.IsKind(SyntaxKind.CoalesceExpression):
-                    case ConditionalAccessExpressionSyntax maybe when maybe.WhenNotNull == at:
-                    case AnonymousFunctionExpressionSyntax _:
-                    case SwitchExpressionArmSyntax _:
-                        return null;
-                }
-            }
-            return guards;
-        }
-
-        // Whether a line changes nothing but at its top (what it assigns, the call it makes): what it tests may
-        // then be tested before it too.
-        bool LineQuiet(SyntaxNode root) => root.ChildNodes().All(child => ChainQuiet(child, lambdas: true));
-
-        // Whether an expression holds a chain that is a loop (not what a list says of itself).
-        bool HoldsLoop(SyntaxNode e) =>
-            e.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsLinq(method)
-                && ChainOf(call, model) is LinqChain chain && chain.End == call && ChainDirect(chain, peek: true) == null)
-            || e.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>().Any(m => FoundCounted(m, model) != null);
-
-        // `if (ready && items.Any(...)) ...` with no `else`: the loop under the test that stands before it, as a
-        // person nests them, so that it runs only when C# runs it. False where the `if` is no such one.
-        bool ChainIf(IfStatementSyntax i, int depth)
-        {
-            if (i.Else != null)
-                return false;
-            var tests = new List<ExpressionSyntax>();
-            void flatten(ExpressionSyntax e)
-            {
-                if (Strip(e) is BinaryExpressionSyntax both && both.IsKind(SyntaxKind.LogicalAndExpression))
-                {
-                    flatten(both.Left);
-                    flatten(both.Right);
-                }
-                else
-                    tests.Add(e);
-            }
-            flatten(i.Condition);
-            int first = tests.FindIndex(HoldsLoop);
-            if (first <= 0 && tests.FindLastIndex(HoldsLoop) <= 0)
-                return false;
-            ChainIf(tests, i.Statement, depth);
-            return true;
-        }
-
-        void ChainIf(List<ExpressionSyntax> tests, StatementSyntax body, int depth)
-        {
-            // The tests that stand before the first loop, then the loop's own test, then what stands after it
-            int loop = tests.FindIndex(HoldsLoop);
-            int count = loop < 0 ? tests.Count : loop == 0 ? (tests.Skip(1).Any(HoldsLoop) ? 1 : tests.Count) : loop;
-            var before = new List<string>();
-            var parts = new List<string>();
-            for (int t = 0; t < count; t++)
-            {
-                var test = tests[t];
-                string text = t == 0 ? WithAhead(test, before, () => Condition(test)) : Condition(test);
-                bool whole = Strip(test) is BinaryExpressionSyntax either && (either.IsKind(SyntaxKind.LogicalOrExpression) || either.IsKind(SyntaxKind.CoalesceExpression))
-                    || Strip(test) is ConditionalExpressionSyntax || Strip(test) is AssignmentExpressionSyntax;
-                parts.Add(whole && count > 1 && !(test is ParenthesizedExpressionSyntax) ? "(" + text + ")" : text);
-            }
-            foreach (var line in before)
-                Line(depth, line);
-            string head = "if (" + string.Join(" && ", parts) + ")";
-            if (count == tests.Count)
-            {
-                Embedded(head, body, depth);
-                return;
-            }
-            Line(depth, head);
-            Line(depth, "{");
-            ChainIf(tests.Skip(count).ToList(), body, depth + 1);
-            Line(depth, "}");
-        }
-
-        // What the statement does before `at` that could change what a chain reads, or be changed by it: null where
-        // there is nothing.
-        SyntaxNode ChangedBefore(SyntaxNode at, SyntaxNode within)
-        {
-            foreach (var node in within.DescendantNodesAndSelf())
-            {
-                if (node.SpanStart >= at.SpanStart || node.Span.Contains(at.Span))
-                    continue;
-                // What another chain reads is weighed where that chain is
-                if (node.Ancestors().TakeWhile(a => a != within).Any(a => a is AnonymousFunctionExpressionSyntax))
-                    continue;
-                switch (node)
-                {
-                    case AssignmentExpressionSyntax _:
-                    case AwaitExpressionSyntax _:
-                    case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
-                    case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
-                    case ArgumentSyntax argument when !argument.RefKindKeyword.IsKind(SyntaxKind.None) && !argument.RefKindKeyword.IsKind(SyntaxKind.InKeyword):
-                    case ExpressionSyntax e when (e is InvocationExpressionSyntax || e is MemberAccessExpressionSyntax) && !ChainQuiet(e, lambdas: true) && !(e is MemberAccessExpressionSyntax held && held.Parent is InvocationExpressionSyntax):
-                        return node;
-                }
-            }
-            return null;
-        }
-
         // ---- A chain where a value is read ----
 
         string ChainCall(InvocationExpressionSyntax call, IMethodSymbol method)
@@ -556,68 +436,22 @@ namespace PurrNet.Cheetah.CSharp
         string FoundCount(MemberAccessExpressionSyntax m) =>
             FoundCounted(m, model) is LinqChain chain ? ChainAhead(chain, m) : null;
 
-        // A chain whose loop goes before the line (`ahead`), and the name of what it works out, which the line reads.
-        // `call` is the chain's end: its call, or `FindAll<T>().Count`. A chain with no end is taken as a list of its rows.
+        // A chain as a value: its loop where it stands in the line, and what it leaves (`purr_value { ... }`). Where in the
+        // line that runs, and what it may change there, is purrc's to work out, as for any call. `call` is the chain's
+        // end: its call, or `FindAll<T>().Count`. A chain with no end is taken as a list of its rows.
         string ChainAhead(LinqChain chain, ExpressionSyntax call)
         {
-            // (One that is all a lambda gives, `lines => lines.Sum(l => l.count)`, is the whole of what is written here)
-            if (call.AncestorsAndSelf().TakeWhile(a => a != aheadIn).Any(a => a is AnonymousFunctionExpressionSyntax || a is QueryBodySyntax))
-                return RefuseAt(call, "PCS0550", $"`{Short(call)}` is a query inside another query. Use two nested `foreach` loops, or move it to a method.");
-            if (ahead == null)
-                return RefuseAt(call, "PCS0550", $"`{Short(call)}` can't run here. Store it on the line before: `var found = {Short(call)};`. For a loop condition, compute it inside the loop and `break`.");
-            var guards = Guards(call, aheadIn);
-            if (guards == null)
-                return RefuseAt(call, "PCS0550", $"`{Short(call)}` can't run under `??`, `?.` or a `switch` expression. Use an `if` and store the result in a local on the line before.");
-            if (guards.Count > 0 && !LineQuiet(aheadIn))
-                return RefuseAt(call, "PCS0550", $"`{Short(call)}` runs only sometimes, and this line also changes something. Use an `if` and store the result in a local on the line before.");
-            if (ChangedBefore(call, aheadIn) is SyntaxNode changed)
-                return RefuseAt(call, "PCS0550", $"`{Short(changed)}` may change what `{Short(call)}` reads. Store one of them in a local on the line before.");
-            // What the chain reads is read before the line: it may change nothing the line reads before it (its source,
-            // and what its steps and its end are handed: `Take(n)`, `Concat(other)`, `Contains(x)`)
-            var unquiet = new[] { chain.Source }.Concat(chain.Steps.OfType<InvocationExpressionSyntax>().Append(chain.End).Where(c => c != null).SelectMany(c => c.ArgumentList.Arguments).Select(a => a.Expression)
-                    .Where(a => !(Strip(a) is LambdaExpressionSyntax) && !SortComparer(a)))
-                .FirstOrDefault(part => !ChainQuiet(part, lambdas: true));
-            if (unquiet != null)
-                return RefuseAt(unquiet, "PCS0550", $"`{Short(unquiet)}` may change something, so it can't run inside a query. Store it in a local on the line before.");
             string into = ChainName(IntoName(chain.Counted ? "Count" : chain.End == null ? "ToList" : EndName(chain.End, model)), call);
-            if (aheadMade.Contains(call))
-                return into;
             bool taken = chain.End == null && !chain.Counted, wasQuiet = quietList;
             quietList |= taken;
             var lines = ChainLines(chain, into, null, call, list: taken);
             quietList = wasQuiet;
-            if (lines == null)
-                return "default";
-            // What may be missing and was kept before the statement so far stays before the loop
-            if (keptFirst != null && keptFirst.Count > 0)
-            {
-                ahead.AddRange(keptFirst);
-                keptFirst.Clear();
-            }
-            aheadMade.Add(call);
-            if (guards.Count == 0)
-            {
-                ahead.AddRange(lines);
-                return into;
-            }
-            // Under the tests that stand before it: what the loop works out starts as nothing found, and the loop
-            // runs where C# runs it. The line then asks the tests again, which change nothing
-            var tests = new List<string>();
-            foreach (var (test, holds) in guards)
-            {
-                string text = Condition(test);
-                bool whole = Strip(test) is BinaryExpressionSyntax || Strip(test) is ConditionalExpressionSyntax || Strip(test) is IsPatternExpressionSyntax;
-                tests.Add(holds ? (whole && guards.Count > 1 && !(test is ParenthesizedExpressionSyntax) ? "(" + text + ")" : text) : Not(text));
-            }
-            int loop = lines.FindIndex(line => line.StartsWith("foreach ", StringComparison.Ordinal) || line.StartsWith("for ", StringComparison.Ordinal));
-            bool starts(string line, int at) => at < loop && line.StartsWith("mut ", StringComparison.Ordinal);
-            ahead.AddRange(lines.Where(starts));
-            ahead.Add("if (" + string.Join(" && ", tests) + ")");
-            ahead.Add("{");
-            ahead.AddRange(lines.Where((line, at) => !starts(line, at)).Select(line => "    " + line));
-            ahead.Add("}");
-            return into;
+            return lines == null ? "default" : ValueOf(lines, into);
         }
+
+        // Lines of the lowering's own as one value, `value`, which they leave
+        static string ValueOf(List<string> lines, string value) =>
+            "purr_value {" + string.Concat(lines.SelectMany(line => line.Split('\n')).Select(line => "\n    " + line)) + "\n    return " + value + ";\n}";
 
         static string Short(SyntaxNode node) => Short(node.ToString());
 
@@ -1037,25 +871,6 @@ namespace PurrNet.Cheetah.CSharp
             if (LambdaBody(lambda) == null)
             {
                 RefuseAt(lambda, "PCS0550", $"`{name}` needs a single-expression lambda. Move the block to a method and write `item => ...`.");
-                return false;
-            }
-            // A chain in a chain's lambda: a loop for each row of another
-            var inner = lambda.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                .FirstOrDefault(c => model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsQuery(m) && !OverGroup(c));
-            if (inner != null)
-            {
-                RefuseAt(inner, "PCS0550", $"`{Short(inner)}` is a query inside `{name}`. Use two nested `foreach` loops, or move it to a method.");
-                return false;
-            }
-            if (!ChainQuiet(lambda.Body, lambdas: GroupsIn(lambda.Body)))
-            {
-                // A sort by a roll is a shuffle (Linq.Compare)
-                if (ShuffleRefused(step, name, lambda) is string shuffle)
-                {
-                    RefuseAt(lambda, "PCS0550", shuffle);
-                    return false;
-                }
-                RefuseAt(lambda, "PCS0550", DevicesInChain(lambda.Body, $"`{name}`'s lambda") ?? $"The lambda in `{name}` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) {{ ... }}`");
                 return false;
             }
             return true;

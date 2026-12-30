@@ -910,42 +910,33 @@ namespace PurrNet.Cheetah.CSharp
         // ---- A loop's count, a TryAdd, as a value ----
 
         // `int gone = set.RemoveWhere(x => ...);`, `if (set.RemoveWhere(...) > 0)`, `return set.RemoveWhere(...)`: the
-        // loop is written before the line, as a chain's is (Lowerer.Linq.cs, `ahead`), and the line reads how many it
-        // took out. Only where the call is the first thing the line works out (FirstOnLine).
+        // loop where the call stands, and how many it took out.
         string RemovedCount(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
             // A statement of its own that is none of CollectionStatement's (another entity's list): 3c's words
             if (call.Parent is ExpressionStatementSyntax)
                 return LoopRefused(call, method);
-            if (!FirstOnLine(call, receiver) || !IsPlace(receiver) || !Calm(receiver))
-                return RefuseAt(call, "PCS0551", $"`{method.Name}` must come first in its line, on a {CollectionKind(method.ContainingType)} in a field or local. Write `int gone = {Short(call)};` on the line before, then use `gone`.");
+            if (!IsPlace(receiver) || !Calm(receiver))
+                return RefuseAt(call, "PCS0551", $"`{method.Name}` needs a {CollectionKind(method.ContainingType)} in a field or local. Store it in one on the line before.");
             string on = Expression(receiver), before = ChainName("before", call);
-            if (aheadMade.Contains(call))
-                return before + " - " + on + ".count";
-            aheadMade.Add(call);
             var lines = LinesOf(() =>
             {
                 Line(0, "var " + before + " = " + on + ".count;");
                 CollectionStatement(call, 0);
             });
-            ahead.AddRange(lines);
-            return before + " - " + on + ".count";
+            return ValueOf(lines, before + " - " + on + ".count");
         }
 
-        // `bool added = map.TryAdd(key, value);`, `if (!seen.TryAdd(id, at)) continue;`: whether the key was new,
-        // worked out before the line, where the value is put in.
+        // `bool added = map.TryAdd(key, value);`, `if (!seen.TryAdd(id, at)) continue;`: whether the key was new, worked
+        // out where the call stands, which puts the value in.
         string AddedValue(InvocationExpressionSyntax call)
         {
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
             var args = call.ArgumentList.Arguments;
-            if (!FirstOnLine(call, receiver) || !IsPlace(receiver) || !Calm(receiver))
-                return RefuseAt(call, "PCS0551", "`TryAdd` must come first in its line, on a dictionary in a field or local. Write `bool added = map.TryAdd(key, value);` on the line before, then use `added`.");
-            string added = ChainName("added", call);
-            if (aheadMade.Contains(call))
-                return added;
-            aheadMade.Add(call);
-            string on = Expression(receiver);
+            if (!IsPlace(receiver) || !Calm(receiver))
+                return RefuseAt(call, "PCS0551", "`TryAdd` needs a dictionary in a field or local. Store it in one on the line before.");
+            string added = ChainName("added", call), on = Expression(receiver);
             // The key and the value are worked out once each, as C# hands them, whether or not the key is new
             var lines = new List<string>();
             string Kept(ExpressionSyntax e, string wanted)
@@ -959,11 +950,10 @@ namespace PurrNet.Cheetah.CSharp
             string key = Kept(args[0].Expression, "key"), value = Kept(args[1].Expression, "value");
             lines.Add("bool " + added + " = !" + on + ".Has(" + key + ");");
             lines.Add("if (" + added + ") " + on + "[" + key + "] = " + value + ";");
-            ahead.AddRange(lines);
-            return added;
+            return ValueOf(lines, added);
         }
 
-        // The lines `write` writes, as text at no depth: what goes before a line (`ahead`).
+        // The lines `write` writes, as text at no depth.
         List<string> LinesOf(Action write)
         {
             var outer = capture;
@@ -979,29 +969,6 @@ namespace PurrNet.Cheetah.CSharp
                 capture = outer;
             }
             return lines.Select(line => new string(' ', 4 * line.Depth) + line.Text).ToList();
-        }
-
-        // Whether `call` is the first thing its line works out, and runs whenever the line does: nothing before it on
-        // the line calls anything or names what it changes, and no `&&`, `||`, `?:`, `??` or `?.` decides whether it
-        // runs. What it does, written before the line, then happens where C# does it.
-        bool FirstOnLine(InvocationExpressionSyntax call, ExpressionSyntax receiver)
-        {
-            if (ahead == null || aheadIn == null || call.Ancestors().TakeWhile(a => a != aheadIn).Any(a => a is AnonymousFunctionExpressionSyntax))
-                return false;
-            var guards = Guards(call, aheadIn);
-            if (guards == null || guards.Count > 0)
-                return false;
-            var changed = model.GetSymbolInfo(receiver is MemberAccessExpressionSyntax field ? field.Name : receiver).Symbol;
-            foreach (var node in aheadIn.DescendantNodesAndSelf())
-            {
-                if (node.Span.End > call.SpanStart)
-                    continue;
-                if (node is InvocationExpressionSyntax || node is BaseObjectCreationExpressionSyntax)
-                    return false;
-                if (node is SimpleNameSyntax name && Same(model.GetSymbolInfo(name).Symbol, changed))
-                    return false;
-            }
-            return true;
         }
 
         // ---- A local that is one of two places ----

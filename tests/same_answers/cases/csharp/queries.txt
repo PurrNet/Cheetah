@@ -1,0 +1,157 @@
+### QueryMakes
+public struct ItRow { public int score, twice; public ItRow(int s) { score = s; twice = s * 2; } }
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5 };
+    public List<ItRow> rows = new List<ItRow>();
+    void Run()
+    {
+        rows = scores.Select(s => new ItRow { score = s, twice = s + s }).ToList();
+        Say($"{rows.Count} {rows[1].score} {rows[2].twice}");
+        rows = (from s in scores where s > 3 select new ItRow { score = s }).ToList();
+        Say($"{rows.Count} {rows[0].score} {rows[0].twice}");
+        rows = scores.Select(s => new ItRow(s) { score = s + 1 }).Where(r => r.twice > 6).ToList();
+        Say($"{rows.Count} {rows[0].score} {rows[1].twice}");
+    }
+}
+
+### QueryChanges
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5, 1 };
+    public int seen, sum;
+    int Next() => ++seen;
+    bool Mark(int s) { sum = sum * 10 + s; return s > 2; }
+    void Run()
+    {
+        Say($"{scores.Count(s => s > Next())} {seen}");
+        Say($"{scores.Select(s => { return s + Next(); }).Sum()} {seen}");
+        Say($"{(scores.Any(s => Mark(s) && s > 5) ? 1 : 0)} {sum}");
+        Say($"{(scores.All(s => Mark(s)) ? 1 : 0)} {sum}");
+        Say($"{scores.Where(s => Mark(s)).Select(s => s + Next()).Take(2).Sum()} {sum} {seen}");
+        Say($"{scores.Aggregate((a, b) => a * 2 + b + Next())} {seen}");
+        int local = 0;
+        Say($"{scores.Sum(s => local += s)} {local}");
+    }
+}
+
+### QueryInItsTurn
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5, 1 };
+    public int hp = 4;
+    int Hit(int by) { hp -= by; return hp; }
+    int Gain(int s) { hp += s; return s; }
+    static int Join(int a, int b, int c) => a * 10000 + b * 100 + c;
+    void Run()
+    {
+        Say($"{Hit(1) + scores.Count(s => s > hp)}");
+        Say($"{hp + scores.Sum(s => Gain(s)) + hp}");
+        Say($"{Join(hp, scores.Count(s => Gain(s) > 2), hp)}");
+        Say($"{scores.Max(s => Gain(s)) - Hit(5) + scores.Min(s => s + hp)}");
+        hp = scores.Sum() - hp + scores.Count(s => Hit(1) > 2);
+        Say($"{hp}");
+    }
+}
+
+### QueryOnlySometimes
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5, 1 };
+    public List<int> none;
+    public int hp = 4, ran;
+    int Gain(int s) { hp += s; ran += 1; return s; }
+    void Run()
+    {
+        int a = hp > 10 && scores.Any(s => Gain(s) > 2) ? 1 : 0;
+        Say($"{a} {hp} {ran}");
+        a = hp > 2 && scores.Any(s => Gain(s) > 4) ? 1 : 0;
+        Say($"{a} {hp} {ran}");
+        a = hp > 2 || scores.Any(s => Gain(s) > 4) ? 1 : 0;
+        Say($"{a} {hp} {ran}");
+        a = hp > 100 ? scores.Sum(s => Gain(s)) : scores.Count(s => s > 2);
+        Say($"{a} {hp} {ran}");
+        a = hp switch { 0 => 1, > 10 => scores.Sum(s => Gain(s)), _ => scores.Count(s => Gain(s) > 0) };
+        Say($"{a} {hp} {ran}");
+        int? maybe = hp > 1000 ? 5 : null;
+        a = maybe ?? scores.Last(s => Gain(s) > 2);
+        Say($"{a} {hp} {ran}");
+        if (hp == 0) hp = 1;
+        else if (scores.Any(s => s < 2)) hp = scores.First(s => s > 4);
+        Say($"{hp}");
+    }
+}
+
+### QueryInALoop
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5, 1, 9 };
+    public int turns;
+    void Run()
+    {
+        while (scores.Any(s => s > 4))
+        {
+            scores.RemoveAt(scores.FindIndex(s => s > 4));
+            turns++;
+        }
+        Say($"{scores.Count} {turns}");
+        for (int i = 0; i < scores.Count(s => s > 0) && i < 10; i++)
+        {
+            if (i < 3) scores.Add(i);
+            turns++;
+        }
+        Say($"{scores.Count} {turns}");
+        do { scores.RemoveAt(0); } while (scores.Sum(s => s + 1) > 5);
+        Say($"{scores.Count}");
+    }
+}
+
+### QueryInAQuery
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5, 1 };
+    public List<int> legs = new List<int> { 5, 3, 3, 7 };
+    void Run()
+    {
+        Say($"{legs.Count(l => scores.Any(s => s == l))}");
+        Say($"{scores.Where(s => legs.All(l => l != s)).Sum()}");
+        Say($"{scores.Select(s => legs.Count(l => l == s) * s).Max()}");
+        Say($"{scores.Aggregate((a, b) => a + legs.Count(m => m > b))}");
+        int sum = 0;
+        foreach (var s in from s in scores where legs.Any(m => m == s) select s) sum = sum * 10 + s;
+        foreach (var s in scores.Where(s => !legs.Contains(s)).Select(s => legs.Where(l => l < s).Sum())) sum = sum * 10 + s;
+        Say($"{sum}");
+    }
+}
+
+### QueryKeysInTurn
+public class It
+{
+    public Dictionary<int, int> stock = new Dictionary<int, int> { { 1, 5 } };
+    public HashSet<int> seen = new HashSet<int> { 1, 2, 3, 4 };
+    public int count = 1;
+    int Next() => ++count;
+    void Run()
+    {
+        if (count > 0 && stock.TryAdd(3, 4)) count += 1;
+        if (count > 5 && stock.TryAdd(4, 4)) count += 1;
+        Say($"{count} {stock.Count} {stock[3]}");
+        int sum = stock.Count + (stock.TryAdd(9, Next()) ? 10 : 0) + stock.Count;
+        Say($"{sum} {stock[9]} {count}");
+        sum = seen.Count + seen.RemoveWhere(s => s > 2) * 10 + seen.Count;
+        Say($"{sum}");
+    }
+}
+
+### QueryArguments
+public class It
+{
+    public List<int> scores = new List<int> { 3, 8, 5, 1 };
+    public int count;
+    int Next() => ++count;
+    void Run()
+    {
+        Say($"{(scores.Select(s => s + Next()).Contains(Next() + 9) ? 1 : 0)} {count}");
+        Say($"{scores.Aggregate(Next(), (a, b) => a + b + Next())} {count}");
+    }
+}

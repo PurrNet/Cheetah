@@ -602,6 +602,13 @@ namespace PurrNet.Cheetah.CSharp
 
         void Line(int depth, string text)
         {
+            // (a line with a value of several of its own, ValueOf)
+            if (text.IndexOf('\n') >= 0)
+            {
+                foreach (var part in text.Split('\n'))
+                    Line(depth, part);
+                return;
+            }
             if (depth == 0 && devWord.Length > 0)
                 text = DevLine(text);
             // An Edit's block is written after what it reads through the World (Identity.References)
