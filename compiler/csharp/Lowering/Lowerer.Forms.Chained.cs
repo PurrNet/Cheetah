@@ -211,7 +211,8 @@ namespace PurrNet.Cheetah.CSharp
             return at.Parent switch
             {
                 InitializerExpressionSyntax _ => false,
-                AnonymousFunctionExpressionSyntax _ => false,
+                // (A chain's lambda, in its loop: Lowerer.Linq.cs)
+                AnonymousFunctionExpressionSyntax lambda => lambda.Parent is ArgumentSyntax,
                 ExpressionSyntax _ => true,
                 ArgumentSyntax _ => true,
                 EqualsValueClauseSyntax _ => true,

@@ -24,6 +24,7 @@ namespace PurrNet.Cheetah.CSharp
             public int At, End;
             public string Name;
             public bool Bodied;
+            public bool Works;              // Whether a lambda of the chain calls something, which could change what the loop reads
             public SyntaxNode Started;      // A `Skip` first of all, which the loop starts past (ChainHeader)
             // A step's value the loop's lines after it are run for once more (Lowerer.Linq.Many.cs)
             public RunOnce Extra;
@@ -61,8 +62,6 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Steps ----
 
         // Whether a step beyond Where, Select and a sort stands where the simulation writes it: said where it doesn't.
-        // (A chain that joins two sources comes here from ChainLines alone, which writes the second loop: a `foreach`
-        // over one and AddRange of one take it as a list, ChainForeach and Each.)
         bool MoreStep(LinqChain chain, SyntaxNode step, string name)
         {
             if (!WrittenSteps.Contains(name))
@@ -94,7 +93,7 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(step, "PCS0550", $"`{name}` needs a whole number here: `{name}(3)`. For a range like `Take(2..5)`, use `Skip(2).Take(3)`.");
                         return false;
                     }
-                    return QuietPart(args[0].Expression);
+                    return true;
                 }
                 case "Distinct":
                 {
@@ -125,11 +124,6 @@ namespace PurrNet.Cheetah.CSharp
                     if (!(IsCollection(type, "List") || type is IArrayTypeSymbol || IsQueue(type) || IsStack(type)) || FoundSource(chain.Source, model, out _, out _) != null)
                     {
                         RefuseAt(step, "PCS0550", $"`Reverse` needs a List, an array, a Queue or a Stack. Use `.ToList()` and loop from the end: `for (int i = list.Count - 1; i >= 0; i--)`.");
-                        return false;
-                    }
-                    if (!IsPlace(chain.Source) || !Calm(chain.Source))
-                    {
-                        RefuseAt(chain.Source, "PCS0550", $"Store `{Short(chain.Source)}` in a local before using `Reverse` on it.");
                         return false;
                     }
                     return true;
@@ -164,21 +158,57 @@ namespace PurrNet.Cheetah.CSharp
                             return false;
                         }
                     }
-                    return ChainSource(second, model.GetTypeInfo(second).Type)
-                            && QuietPart(second);
+                    return ChainSource(second, model.GetTypeInfo(second).Type);
                 }
             }
             return true;
         }
 
-        // Whether what a step is handed (how many, a second source) changes nothing: the loop works it out in another
-        // place than C# does. (Where the loop goes before its line, ChainCall says so first, for every part.)
-        bool QuietPart(ExpressionSyntax part)
+        // What a chain is handed beside its lambdas (its source, how many, a second source, what is sought), where any of it
+        // calls something: worked out first and kept, in the order it is written, as C# works it out before the loop.
+        // `write` then writes the chain, which reads what is kept. (A `Prepend`'s value goes through the lambdas before the
+        // loop over the source, which is worked out ahead of that too.)
+        List<string> Handing(LinqChain chain, Func<List<string>> write)
         {
-            if (ChainQuiet(part, lambdas: true))
-                return true;
-            RefuseAt(part, "PCS0550", $"`{Short(part)}` may change something, so it can't run inside a query. Store it in a local on the line before.");
-            return false;
+            var handed = chain.Steps.OfType<InvocationExpressionSyntax>().Append(chain.End).Where(call => call != null).SelectMany(call => call.ArgumentList.Arguments)
+                .Select(argument => Strip(argument.Expression)).Where(e => !(e is LambdaExpressionSyntax)).ToList();
+            var kept = new List<ExpressionSyntax>();
+            var lines = new List<string>();
+            if (handed.Any(e => !Calm(e)) || chain.Steps.Any(step => StepName(step, model) == "Prepend"))
+            {
+                if (chain.Source != null && FoundSource(chain.Source, model, out _, out _) == null)
+                    handed.Insert(0, chain.Source);
+                foreach (var e in handed.SelectMany(e => RangeOf(e) is InvocationExpressionSyntax range ? range.ArgumentList.Arguments.Select(a => Strip(a.Expression)) : new[] { e }))
+                {
+                    var type = model.GetTypeInfo(e).Type;
+                    if (chainKept.ContainsKey(e) || model.GetConstantValue(e).HasValue || Calm(e) && (e == chain.Source || ElementOf(type) != null))
+                        continue;
+                    string name = ChainName(e == chain.Source ? "source" : "handed", e);
+                    lines.Add("var " + name + " = " + Expression(e) + ";");
+                    kept.Add(e);
+                    chainKept[e] = name;
+                }
+            }
+            var written = write();
+            foreach (var e in kept)
+                chainKept.Remove(e);
+            return written == null ? null : lines.Concat(written).ToList();
+        }
+
+        // Whether one of a chain's lambdas (or clauses) calls something.
+        bool Works(LinqChain chain) => chain.Steps.Append(chain.End).Where(step => step != null).Any(step => step is InvocationExpressionSyntax call
+            ? call.ArgumentList.Arguments.Any(argument => Strip(argument.Expression) is LambdaExpressionSyntax lambda && !Calm(lambda)) : !Calm(step));
+
+        // A source the loop reads by its places: kept first, where it is worked out.
+        string Once(string source, ExpressionSyntax from, List<string> lines) =>
+            Simple(source) || IsPlace(from) && Calm(from) ? source : KeptSource(source, from, lines);
+
+        // A source worked out once, before the loop: the local it is kept in.
+        string KeptSource(string source, SyntaxNode at, List<string> lines)
+        {
+            string kept = ChainName("source", at);
+            lines.Add("var " + kept + " = " + source + ";");
+            return kept;
         }
 
         // Whether the simulation keeps `type` in a set (or as a dictionary's key): said where it doesn't.
@@ -234,18 +264,25 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case "Take":
                 {
-                    string limit = Kept(((InvocationExpressionSyntax)step).ArgumentList.Arguments[0].Expression, "limit", loop.Bodied, step, line => Before(loop, lines, line));
-                    string taken = ChainName("taken", step);
+                    string limit = Kept(((InvocationExpressionSyntax)step).ArgumentList.Arguments[0].Expression, "limit", loop.Bodied || loop.Works, step, line => Before(loop, lines, line));
+                    string taken = ChainName("taken", step), enough = "    if (" + taken + " >= " + limit + ") break;";
                     Before(loop, lines, "mut int " + taken + " = 0;");
-                    lines.Add("    if (" + taken + " >= " + limit + ") break;");
+                    // As .NET ends it: once it has them, before the steps ahead of it see another row (in each loop there is
+                    // so far; and here, for a value run through once more: Lowerer.Linq.Many.cs)
+                    if (lines.Contains(RunMark))
+                        lines.Add(enough);
                     lines.Add("    " + taken + " += 1;");
+                    for (int l = lines.Count - 1; l >= loop.End; l--)
+                        if (lines[l].StartsWith(NestMark, StringComparison.Ordinal))
+                            lines.Insert(l + 1, enough);
+                    lines.Insert(loop.End, enough);
                     return true;
                 }
                 case "Skip" when loop.Started == step:
                     return true;
                 case "Skip":
                 {
-                    string skip = Kept(((InvocationExpressionSyntax)step).ArgumentList.Arguments[0].Expression, "skip", loop.Bodied, step, line => Before(loop, lines, line));
+                    string skip = Kept(((InvocationExpressionSyntax)step).ArgumentList.Arguments[0].Expression, "skip", loop.Bodied || loop.Works, step, line => Before(loop, lines, line));
                     string skipped = ChainName("skipped", step);
                     Before(loop, lines, "mut int " + skipped + " = 0;");
                     lines.Add("    if (" + skipped + " < " + skip + ")");
@@ -310,14 +347,15 @@ namespace PurrNet.Cheetah.CSharp
         {
             loop.Name = name;
             loop.Bodied = body != null;
+            loop.Works = Works(chain);
             // (A list a step before made has no source of the code's: a `foreach` over it, Lowerer.Linq.Query.cs)
             var type = from == null ? null : model.GetTypeInfo(from).Type;
-            bool reversed = chain.Steps.Any(s => StepName(s, model) == "Reverse");
+            bool reversed = chain.Backwards || chain.Steps.Any(s => StepName(s, model) == "Reverse");
             if (!plain && from != null && RangeOf(from) is InvocationExpressionSyntax range)
             {
                 var args = range.ArgumentList.Arguments;
-                string start = Kept(args[0].Expression, "start", body != null, from, lines.Add);
-                string count = Kept(args[1].Expression, "count", body != null, from, lines.Add);
+                string start = Kept(args[0].Expression, "start", loop.Bodied || loop.Works, from, lines.Add);
+                string count = Kept(args[1].Expression, "count", loop.Bodied || loop.Works, from, lines.Add);
                 loop.At = lines.Count;
                 if (start == "0")
                 {
@@ -335,14 +373,16 @@ namespace PurrNet.Cheetah.CSharp
             }
             else if (!plain && (IsQueue(type) || IsStack(type) || reversed))
             {
-                // C#'s `Reverse` takes the source as it is when the loop starts: where the loop's body may change it,
-                // the loop goes through a copy
-                if (reversed && body != null && Mentions(body, from))
+                // C#'s `Reverse` takes the source as it is when the loop starts: where the loop may change it, the loop goes
+                // through a copy
+                if (reversed && !chain.Backwards && (body != null && Mentions(body, from) || loop.Works))
                 {
                     string copy = ChainName("reversed", from);
                     lines.Add("var " + copy + " = " + source + ";");
                     source = copy;
                 }
+                else
+                    source = Once(source, from, lines);
                 loop.At = lines.Count;
                 string i = ChainName("i", from);
                 string items = IsQueue(type) || IsStack(type) ? source + ".items" : source;
@@ -358,7 +398,8 @@ namespace PurrNet.Cheetah.CSharp
             else if (!plain && from != null && chain.Steps.FirstOrDefault() is InvocationExpressionSyntax first && StepName(first, model) == "Skip" && (IsCollection(type, "List") || RankOf(type) == 1) && (body == null || !Mentions(body, from)))
             {
                 var past = first.ArgumentList.Arguments[0].Expression;
-                string skip = Kept(past, "skip", body != null, first, lines.Add), i = ChainName("i", from);
+                string skip = Kept(past, "skip", loop.Bodied || loop.Works, first, lines.Add), i = ChainName("i", from);
+                source = Once(source, from, lines);
                 loop.Started = first;
                 loop.At = lines.Count;
                 lines.Add("for (int " + i + " = " + (Strip(past) is LiteralExpressionSyntax ? skip : skip + " > 0 ? " + skip + " : 0") + "; " + i + " < " + source + ".count; " + i + "++)");
@@ -397,30 +438,13 @@ namespace PurrNet.Cheetah.CSharp
             var concat = (InvocationExpressionSyntax)chain.Steps[0];
             var body = lines.Skip(loop.End).ToList();
             var joined = lines.Take(loop.At).ToList();
-            bool ends = body.Any(line => line.TrimStart() == "break;" || line.EndsWith(") break;", StringComparison.Ordinal));
-            string ended = ends ? ChainName("ended", concat) : null;
-            if (ended != null)
-                joined.Add("mut bool " + ended + " = false;");
+            string ended = body.Any(Breaks) ? ChainName("ended", concat) : null;
             // The body with what says it ended the chain, for every loop another comes after
-            var told = new List<string>();
-            foreach (var line in body)
+            var told = body;
+            if (ended != null)
             {
-                string text = line.TrimStart(), indent = line.Substring(0, line.Length - text.Length);
-                if (ended != null && text == "break;")
-                {
-                    told.Add(indent + ended + " = true;");
-                    told.Add(line);
-                }
-                else if (ended != null && text.StartsWith("if (", StringComparison.Ordinal) && text.EndsWith(") break;", StringComparison.Ordinal))
-                {
-                    told.Add(indent + text.Substring(0, text.Length - " break;".Length));
-                    told.Add(indent + "{");
-                    told.Add(indent + "    " + ended + " = true;");
-                    told.Add(indent + "    break;");
-                    told.Add(indent + "}");
-                }
-                else
-                    told.Add(line);
+                joined.Add("mut bool " + ended + " = false;");
+                Ended(body, ended, told = new List<string>());
             }
             // What is written out (`a.Concat(new[] { b, c })`) and only added is added, one by one, with no loop over it
             string add = body.Count == 2 && body[1] == "}" && body[0].EndsWith(".Add(" + loop.Name + ");", StringComparison.Ordinal) ? body[0].Substring(0, body[0].Length - loop.Name.Length - 2).Trim() : null;

@@ -34,6 +34,9 @@ namespace PurrNet.Cheetah.CSharp
         // names its locals the same
         readonly Dictionary<SyntaxNode, HashSet<string>> chainTaken = new Dictionary<SyntaxNode, HashSet<string>>();
         readonly Dictionary<(SyntaxNode At, string Wanted), string> chainNames = new Dictionary<(SyntaxNode, string), string>();
+        // The names in the chains being written, for the loops inside them; and how many chains those are
+        readonly List<string> elementNames = new List<string>();
+        int chainsWritten;
 
         sealed class LinqChain
         {
@@ -51,6 +54,8 @@ namespace PurrNet.Cheetah.CSharp
             // of `Source`: the local's name and what it holds (Lowerer.Linq.Query.cs, `Staged`)
             public string Made;
             public ITypeSymbol MadeElement;
+            // Whether the loop goes from the last element to the first (`Last(test)` of a list, as .NET looks for it)
+            public bool Backwards;
             // The groups a GroupBy before made, which the chain goes through in place of `Source` (Lowerer.Linq.Group.cs):
             // the lists of their keys and of their rows, the list of their places where they are sorted, what a group
             // is, and whether the chain's end is read for a group's key alone (`.First().Key`)
@@ -257,19 +262,25 @@ namespace PurrNet.Cheetah.CSharp
         string ChainName(string wanted, SyntaxNode at, bool own = false)
         {
             if (chainNames.TryGetValue((at, wanted), out var known))
+            {
+                if (chainsWritten > 0)
+                    elementNames.Add(known);
                 return known;
+            }
             string name = wanted;
             var member = (SyntaxNode)at.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().FirstOrDefault() ?? at.SyntaxTree.GetRoot();
             if (!chainTaken.TryGetValue(member, out var taken))
                 chainTaken[member] = taken = new HashSet<string>(StringComparer.Ordinal);
             // (one an element taken out has in the method's own lines: Lowerer.Data.Changed.cs, `Take`)
             dataNames.TryGetValue(member, out var kept);
-            for (int n = 2; IsLanguages(name) || taken.Contains(name) || kept != null && kept.Contains(name) || code != null && code.Taken.Contains(name)
+            for (int n = 2; IsLanguages(name) || taken.Contains(name) || elementNames.Contains(name) || kept != null && kept.Contains(name) || code != null && code.Taken.Contains(name)
                  || !(own && name == wanted) && Declares(member, name) || model.LookupSymbols(at.SpanStart, name: name).Any(s => NamedBare(s)); n++)
                 name = wanted + n;
             taken.Add(name);
             code?.Taken.Add(name);
             chainNames[(at, wanted)] = name;
+            if (chainsWritten > 0)
+                elementNames.Add(name);
             return name;
         }
 
@@ -290,13 +301,14 @@ namespace PurrNet.Cheetah.CSharp
                 || code.World != Access.None && code.WorldName == name);
 
         // The loop's variable: the name the code gave the element (a lambda's parameter, the foreach's variable)
-        // where nothing else the statement can name has it.
-        string ElementName(string wanted, SyntaxNode at, IEnumerable<ISymbol> own, SyntaxNode body = null)
+        // where nothing else the statement can name has it. `other`: a name the loop gives what a later step makes
+        string ElementName(string wanted, SyntaxNode at, IEnumerable<ISymbol> own, SyntaxNode body = null, string other = null)
         {
             string name = wanted;
-            for (int n = 2; IsLanguages(name) || HandedAs(name) || body != null && Declares(body, name)
+            for (int n = 2; IsLanguages(name) || name == other || elementNames.Contains(name) || HandedAs(name) || body != null && Declares(body, name)
                  || model.LookupSymbols(at.SpanStart, name: name).Any(s => NamedBare(s) && !own.Any(o => Same(o, s))); n++)
                 name = wanted + n;
+            elementNames.Add(name);
             return name;
         }
 
@@ -441,12 +453,32 @@ namespace PurrNet.Cheetah.CSharp
         // end: its call, or `FindAll<T>().Count`. A chain with no end is taken as a list of its rows.
         string ChainAhead(LinqChain chain, ExpressionSyntax call)
         {
-            string into = ChainName(IntoName(chain.Counted ? "Count" : chain.End == null ? "ToList" : EndName(chain.End, model)), call);
             bool taken = chain.End == null && !chain.Counted, wasQuiet = quietList;
             quietList |= taken;
-            var lines = ChainLines(chain, into, null, call, list: taken);
+            string into = null;
+            var lines = Named(() =>
+            {
+                into = ChainName(IntoName(chain.Counted ? "Count" : chain.End == null ? "ToList" : EndName(chain.End, model)), call);
+                return ChainLines(chain, into, null, call, list: taken);
+            });
             quietList = wasQuiet;
             return lines == null ? "default" : ValueOf(lines, into);
+        }
+
+        // A chain's lines, as `write` writes them: the names they take are free again after.
+        List<string> Named(Func<List<string>> write)
+        {
+            int named = elementNames.Count;
+            chainsWritten++;
+            try
+            {
+                return write();
+            }
+            finally
+            {
+                chainsWritten--;
+                elementNames.RemoveRange(named, elementNames.Count - named);
+            }
         }
 
         // Lines of the lowering's own as one value, `value`, which they leave
@@ -511,62 +543,61 @@ namespace PurrNet.Cheetah.CSharp
 
         void ChainForeach(ForEachStatementSyntax fe, LinqChain chain, int depth)
         {
-            var lines = new List<string>();
+            foreach (var line in Named(() => Handing(chain, () => ChainForeachLines(fe, chain))) ?? new List<string>())
+                WriteBodied(depth, line);
+        }
+
+        // The lines of a `foreach` over a chain, its body among them. Null where it is refused.
+        List<string> ChainForeachLines(ForEachStatementSyntax fe, LinqChain chain)
+        {
+            // (The groups of a GroupBy: the grouping, then the loop over them, Lowerer.Linq.Group.cs)
+            if (chain.Steps.Any(step => StepName(step, model) == "GroupBy"))
+                return GroupForeach(fe, chain);
+            List<string> lines = new List<string>(), first = new List<string>();
             string wanted = fe.Identifier.ValueText;
             // A list the code asks for (the loop's body may change what the chain reads), and a sorted chain, are a
             // list first, which the loop then goes through
             bool sorted = chain.Steps.Any(step => IsOrder(StepName(step, model)));
-            // (and one that joins two sources, whose loop is written twice: Lowerer.Linq.Steps.cs; or whose loop's lines
-            // are run once more, Lowerer.Linq.Many.cs. A loop inside the chain's is the `foreach`'s too, where its body
-            // has no `break` of its own)
-            bool joined = chain.Steps.Any(step => Spread(StepName(step, model))) && !Nested(chain, fe);
-            // (The groups of a GroupBy: the grouping, then the loop over them, Lowerer.Linq.Group.cs)
-            if (GroupForeach(fe, chain, depth))
-                return;
             // (a sort with steps after it, the sorted list first and the loop over it with them: Lowerer.Linq.Query.cs)
             var (head, tail) = chain.End == null && sorted ? Staged(chain, true) : default;
             if (head != null)
             {
                 string sortedList = ChainName(wanted + "Sorted", fe);
-                var made = ChainLines(head, sortedList, null, fe.Expression, list: true);
-                if (made == null)
-                    return;
-                foreach (var line in made)
-                    Line(depth, line);
+                first = ChainLines(head, sortedList, null, fe.Expression, list: true);
+                if (first == null)
+                    return null;
                 tail.Made = sortedList;
                 chain = tail;
             }
-            else if (chain.End != null || sorted || joined)
+            else if (chain.End != null || sorted)
             {
                 string list = ChainName(wanted + (sorted ? "Sorted" : "Items"), fe);
                 var sourceType = chain.Source == null ? null : HandedType(chain.Source) ?? model.GetTypeInfo(chain.Source).Type;
                 // A list read as a list is one copy
-                var made = chain.Steps.Count == 0 && (IsCollection(sourceType, "List") || sourceType is IArrayTypeSymbol) && FoundSource(chain.Source, model, out _, out _) == null
+                lines = chain.Steps.Count == 0 && (IsCollection(sourceType, "List") || sourceType is IArrayTypeSymbol) && FoundSource(chain.Source, model, out _, out _) == null
                     ? new List<string> { "var " + list + " = " + Expression(chain.Source) + ";" }
                     : ChainLinesFirst(chain, list, fe.Expression, list: chain.End == null);
-                if (made == null)
-                    return;
-                foreach (var line in made)
-                    Line(depth, line);
-                Embedded("foreach (var " + wanted + " in " + list + ")", fe.Statement, depth);
-                return;
+                lines?.AddRange(BodyLines(null, () => Embedded("foreach (var " + wanted + " in " + list + ")", fe.Statement, 0)));
+                return lines;
             }
             var element = ChainOpen(chain, lines, wanted, fe.Expression, model.GetDeclaredSymbol(fe), fe.Statement);
             if (element == null)
-                return;
-            // The loops inside the chain's, each closed after the body (Lowerer.Linq.Many.cs)
-            int inner = Opened(lines, opened);
+                return null;
+            var loop = opened;
             // (The groups' loop's lines are written: a chain over a group in the body is the body's own)
             groupLines = null;
-            foreach (var line in lines)
-                Line(depth, line);
-            if (fe.Statement is BlockSyntax block)
-                Statements(block.Statements, depth + 1 + inner);
-            else
-                Statement(fe.Statement, depth + 1 + inner);
-            for (int i = inner; i > 0; i--)
-                Line(depth + i, "}");
-            Line(depth, "}");
+            lines.AddRange(BodyLines(chain.Steps.Any(step => Spread(StepName(step, model))) ? fe : null, () =>
+            {
+                if (fe.Statement is BlockSyntax block)
+                    Statements(block.Statements, 1);
+                else
+                    Statement(fe.Statement, 1);
+            }));
+            lines.Add("}");
+            lines = Finished(lines, loop, fe.Expression);
+            if (chain.Steps.Count > 0 && StepName(chain.Steps[0], model) is "Concat" or "Union")
+                lines = Joined(chain, lines, loop, fe.Expression);
+            return first.Concat(lines).ToList();
         }
 
         // A chain's lines where they stand alone, with those of a list one of its sources is made into before them
@@ -689,7 +720,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // The groups a GroupBy made, each by its place: its rows' list there, its key there (Lowerer.Linq.Group.cs)
                 source = null;
-                group = ElementName(selects < 0 && wanted != null ? wanted : first ?? "group", at, parameters, body);
+                group = ElementName(selects < 0 && wanted != null ? wanted : first ?? "group", at, parameters, body, selects < 0 ? null : wanted);
                 element.Name = chain.GroupRows + "[" + group + "]";
                 groupKeyText[element.Name] = chain.GroupKeys + "[" + group + "]";
             }
@@ -697,7 +728,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // The sorted list a step before made (Lowerer.Linq.Query.cs, `Staged`)
                 source = chain.Made;
-                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? "item", at, parameters, body);
+                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? "item", at, parameters, body, selects < 0 ? null : wanted);
             }
             else if (rows != null)
             {
@@ -717,7 +748,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (model.GetSymbolInfo(rows).Symbol is IMethodSymbol searched && SearchOf(searched) == Search.All)
                     SearchCost(rows, searched, false, type.Name, chained: true);
                 string camelName = char.ToLowerInvariant(type.Name[0]) + type.Name.Substring(1);
-                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? camelName, at, parameters, body);
+                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? camelName, at, parameters, body, selects < 0 ? null : wanted);
                 // A `foreach` over the chain that waits goes over the entities kept as it starts (Identity.Entities,
                 // `KeptLoop`); its steps are still each row's own, tested when the loop comes to it, as LINQ's are
                 if (body != null && WaitsInside(body))
@@ -747,7 +778,7 @@ namespace PurrNet.Cheetah.CSharp
                     return null;
                 // (`Enumerable.Range(a, n)` is a `for` of its own, ChainHeader)
                 source = RangeOf(chain.Source) != null ? null : Expression(chain.Source);
-                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? "item", at, parameters, body);
+                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? "item", at, parameters, body, selects < 0 ? null : wanted);
             }
             foreach (var parameter in parameters)
                 renamed[parameter] = element.Name;
@@ -795,7 +826,9 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 // What a Select gives is the element from here on: named as the code names it next
                 bool lastSelect = !steps.Skip(i + 1).Any(later => Changes(StepName(later, model)));
-                if (i == steps.Count - 1 && wanted == null && (chain.End == null || LambdaOf(chain.End) == null))
+                // (One that calls something, where the end counts and reads none, is worked out all the same, as C# does)
+                bool read = !(chain.End != null && EndName(chain.End, model) is "Count" or "LongCount" or "Any") || Calm(StepBody(step));
+                if (i == steps.Count - 1 && wanted == null && read && (chain.End == null || LambdaOf(chain.End) == null))
                 {
                     element = new Element { Name = Simple(value) ? value : "(" + value + ")", Inline = value };
                     continue;
@@ -897,12 +930,7 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             // A queue from its first element, a stack from its top, as a `foreach` over one goes (ChainHeader)
             if (IsQueue(type) || IsStack(type))
-            {
-                if (IsPlace(source) && Calm(source))
-                    return true;
-                RefuseAt(source, "PCS0550", $"Store this {type.Name} in a local before running a query on it.");
-                return false;
-            }
+                return true;
             // (Its numbers are worked out once, before its loop, as C# works them out where the chain is made)
             if (RangeOf(source) != null)
                 return true;
@@ -938,9 +966,8 @@ namespace PurrNet.Cheetah.CSharp
             var (saved, made) = (groupLines, groupMade);
             try
             {
-                if (chain.Steps.Any(step => StepName(step, model) == "GroupBy"))
-                    return GroupWrite(chain, at, list, tail => ChainLines(tail, into, declared, at, list));
-                return ChainWritten(chain, into, declared, at, list);
+                return Named(() => Handing(chain, () => chain.Steps.Any(step => StepName(step, model) == "GroupBy")
+                    ? GroupWrite(chain, at, list, tail => ChainLines(tail, into, declared, at, list)) : ChainWritten(chain, into, declared, at, list)));
             }
             finally
             {
@@ -1033,6 +1060,9 @@ namespace PurrNet.Cheetah.CSharp
             if (order != null && !StepValid(order))
                 return null;
 
+            // `xs.Last(test)` of a list or an array looks from its end, as a list's own `FindLast` does
+            chain.Backwards = end is "Last" or "LastOrDefault" && endLambda != null && chain.Steps.Count == 0 && chain.Source != null && FoundSource(chain.Source, model, out _, out _) == null
+                && (HandedType(chain.Source) ?? model.GetTypeInfo(chain.Source).Type) is ITypeSymbol looked && (IsCollection(looked, "List") || looked is IArrayTypeSymbol);
             string rowKey = order != null && best || by ? ChainName("key", at) : null;
             bool wasApart = loopApart;
             loopApart = true;
@@ -1134,7 +1164,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "First": case "FirstOrDefault": case "Last": case "LastOrDefault": case "MinBy": case "MaxBy":
                 {
                     // (`MinBy` and `MaxBy` take the first of equal keys, as `First` after a sort does)
-                    bool firstOne = end.StartsWith("First", StringComparison.Ordinal) || by;
+                    bool firstOne = end.StartsWith("First", StringComparison.Ordinal) || by || chain.Backwards;
                     before.Add("mut " + type + " " + into + " = default;");
                     if (by)
                         order = endCall;
@@ -1213,29 +1243,12 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     if (order != null)
                     {
-                        // Sorted as C#'s OrderBy sorts: equal keys keep their order, and ThenBy's keys order them first
-                        string a = ChainName("a", at), b = ChainName("b", at);
                         var sorts = chain.Steps.Where(step => IsOrder(StepName(step, model)) || IsThen(StepName(step, model))).ToList();
-                        after.Add(into + ".Sort(" + a + ", " + b + ")");
-                        after.Add("{");
-                        for (int k = 0; k < sorts.Count; k++)
-                        {
-                            var keyed = StepParameter(sorts[k]);
-                            var keyType = model.GetTypeInfo(StepBody(sorts[k])).Type;
-                            if (!SortKey(sorts[k], keyType))
-                                return null;
-                            string left = SortSide(chain, sorts[k], keyed, a), right = SortSide(chain, sorts[k], keyed, b);
-                            string less = Precedes(left, right, keyType, down: StepName(sorts[k], model).EndsWith("Descending", StringComparison.Ordinal));
-                            after.Add(k == sorts.Count - 1 ? "    return " + less + ";" : "    if (" + left + " != " + right + ") return " + less + ";");
-                        }
-                        after.Add("}");
+                        if (!SortLines(after, into, elementType, sorts, (step, side) => SortSide(chain, step, StepParameter(step), side), at))
+                            return null;
                     }
                     if (!quietList)
-                        Report(endCall ?? order ?? at, "PCS0916", endCall == null && chain.Steps.Any(step => StepName(step, model) == "Concat")
-                            ? $"`{Short(at)}` is copied into a list each time this line runs. Use one `foreach` for each source, with the shared code in a method, to avoid the copy."
-                            : endCall == null && SpreadHint(chain, at) is string spread
-                            ? spread
-                            : order != null
+                        Report(endCall ?? order ?? at, "PCS0916", order != null
                             ? $"{Shown(order)} builds and sorts a list each time this line runs. If you only need the first item, use {(order is InvocationExpressionSyntax ? $"`.{StepName(order, model)}(...).First()`" : "`(from ... orderby ... select ...).First()`")}."
                             : endCall == null
                             ? $"`{Short(at)}` is copied into a list each time this line runs, because the loop changes its source. Loop over a different list to avoid the copy."
@@ -1252,8 +1265,7 @@ namespace PurrNet.Cheetah.CSharp
             // `a.Concat(b)`, `a.Union(b)`: the loop again, over `b` (Lowerer.Linq.Steps.cs)
             if (lines.Count > 0 && chain.Steps.Count > 0 && StepName(chain.Steps[0], model) is "Concat" or "Union")
                 lines = Joined(chain, lines, loop, at);
-            // (What a step declares and nothing reads: Lowerer.Linq.Many.cs)
-            before.AddRange(Unread(lines));
+            before.AddRange(lines);
             before.AddRange(after);
             return before;
         }

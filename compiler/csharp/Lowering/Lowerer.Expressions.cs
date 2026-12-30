@@ -270,12 +270,14 @@ namespace PurrNet.Cheetah.CSharp
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    if (IsAssignmentValue(a) && diagnostics.Count == said)
+                    bool taken = IsAssignmentValue(a) && diagnostics.Count == said;
+                    if (taken && !PlaceIndexes(a.Left).All(Calm))
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                         assigned = StaticReferenceValue(a.Left, assigned);
-                    return target + " " + a.OperatorToken.Text + " " + assigned;
+                    string written = target + " " + a.OperatorToken.Text + " " + assigned;
+                    return taken ? ValueOf(new List<string> { written + ";" }, target) : written;
                 }
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:

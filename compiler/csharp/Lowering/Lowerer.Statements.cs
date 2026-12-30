@@ -240,8 +240,8 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, read);
                     Line(depth, returned);
                     break;
-                case BreakStatementSyntax _:
-                    Line(depth, "break;");
+                case BreakStatementSyntax exit:
+                    Line(depth, LeavesSpread(exit) ? OwnBreak : "break;"); // (Lowerer.Linq.Many.cs)
                     break;
                 case ContinueStatementSyntax _:
                     Line(depth, "continue;");
@@ -327,8 +327,8 @@ namespace PurrNet.Cheetah.CSharp
                     return declared == null ? null : declared + ";";
                 case ReturnStatementSyntax r:
                     return r.Expression == null ? "return;" : WithAhead(r.Expression, before, () => Return(r.Expression));
-                case BreakStatementSyntax _:
-                    return "break;";
+                case BreakStatementSyntax exit:
+                    return LeavesSpread(exit) ? null : "break;";
                 case ContinueStatementSyntax _:
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`

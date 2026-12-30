@@ -173,6 +173,52 @@ namespace PurrNet.Cheetah.CSharp
             return key;
         }
 
+        // The lines that sort `list` as C#'s OrderBy sorts: equal keys keep their order, and ThenBy's keys order them first.
+        // `side` is a sort's key of the element it is told the name of. A key that calls something is worked out once for
+        // each element, in their order, and kept beside them, as .NET does; any other is read where two are compared, which
+        // comes out the same and keeps nothing. False where a key is refused.
+        bool SortLines(List<string> lines, string list, string elementType, List<SyntaxNode> sorts, Func<SyntaxNode, string, string> side, SyntaxNode at)
+        {
+            var types = sorts.Select(sort => model.GetTypeInfo(StepBody(sort)).Type).ToList();
+            for (int k = 0; k < sorts.Count; k++)
+                if (!SortKey(sorts[k], types[k]))
+                    return false;
+            bool kept = sorts.Any(sort => !Calm(StepBody(sort)));
+            string places = list;
+            var keys = new List<string>();
+            if (kept)
+            {
+                string each = ChainName("one", at), i = ChainName("i", at);
+                for (int k = 0; k < sorts.Count; k++)
+                {
+                    keys.Add(ChainName(list + "Keys", sorts[k]));
+                    lines.Add("mut List<" + TypeName(types[k], at) + "> " + keys[k] + " = [];");
+                    lines.Add("foreach (var " + each + " in " + list + ") " + keys[k] + ".Add(" + side(sorts[k], each) + ");");
+                }
+                places = ChainName(list + "Places", at);
+                lines.Add("mut List<int> " + places + " = [];");
+                lines.Add("for (int " + i + " = 0; " + i + " < " + list + ".count; " + i + "++) " + places + ".Add(" + i + ");");
+            }
+            string a = ChainName("a", at), b = ChainName("b", at);
+            lines.Add(places + ".Sort(" + a + ", " + b + ")");
+            lines.Add("{");
+            for (int k = 0; k < sorts.Count; k++)
+            {
+                string left = kept ? keys[k] + "[" + a + "]" : side(sorts[k], a), right = kept ? keys[k] + "[" + b + "]" : side(sorts[k], b);
+                string less = Precedes(left, right, types[k], down: StepName(sorts[k], model).EndsWith("Descending", StringComparison.Ordinal));
+                lines.Add(k == sorts.Count - 1 ? "    return " + less + ";" : "    if (" + left + " != " + right + ") return " + less + ";");
+            }
+            lines.Add("}");
+            if (kept)
+            {
+                string inOrder = ChainName(list + "InOrder", at), place = ChainName("place", at);
+                lines.Add("mut List<" + elementType + "> " + inOrder + " = [];");
+                lines.Add("foreach (var " + place + " in " + places + ") " + inOrder + ".Add(" + list + "[" + place + "]);");
+                lines.Add(list + " = " + inOrder + ";");
+            }
+            return true;
+        }
+
         // Where steps a loop takes in the order the rows come follow a sort, the chain is two: what comes up to the sort
         // (and its ThenBys), made into a sorted list, and the rest over that list, a loop of its own. So for a list made
         // or gone through (`orderby ... select ...`, `.OrderBy(...).Select(...).ToList()`), for `Take`, `Skip`,
