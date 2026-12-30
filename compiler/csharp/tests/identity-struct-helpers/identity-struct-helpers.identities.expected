@@ -1,0 +1,47 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Blinker", "class": "Blinker", "file": "Blinker.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "time", "key": "time", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "interfaces": ["ILook"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Lamp", "class": "Lamp", "file": "Lamp.cs", "line": 4, "transform": true,
+      "fields": [],
+      "requires": [],
+      "interfaces": ["ILook"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Walker", "class": "Walker", "file": "Walker.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "friend", "key": "friend", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ground", "key": "ground", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "deep", "key": "deep", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "walkers", "key": "walkers", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "feet", "key": "feet", "kind": "state", "serialized": false, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Walker_Tick", "method": "Tick", "kind": "simulate", "line": 17 }],
+      "commands": [],
+      "statics": { "singleton": "WalkerStatics", "fields": [{ "name": "Asked", "key": "Asked", "kind": "state", "shape": 3 }] } }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "Feet", "fields": [] }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Blinker", "method": "Look", "file": "Blinker.cs", "line": 7 },
+    { "class": "Lamp", "method": "Look", "file": "Lamp.cs", "line": 6 }
+  ],
+  "classes": [
+    { "name": "Helper", "class": "Helper", "file": "Helper.cs", "line": 4, "methods": [], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }
