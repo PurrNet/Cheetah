@@ -8,7 +8,7 @@ event(EarlySpawned) Setup(with Main)
     List<int> shared = [1];
     Spawn(Made { a = shared });
     Spawn(Twin { a = [1] }, Holder);
-    Spawn(Dices, Hands);
+    Spawn(Dices, Hands, Slow);
 }
 
 struct Slot
@@ -21,7 +21,7 @@ struct Slot
 struct Pair
 {
     int n;
-    List<int> xs; // copy, kept
+    List<int> xs; // kept, named
 }
 
 component Made
@@ -93,8 +93,8 @@ struct Dice
 }
 component Dices
 {
-    List<Dice> all; // late
-    List<Dice> before; // nobody's
+    List<Dice> all; // crossed
+    List<Dice> before; // crossed
 }
 void Dices_Turn(mut Dices c, List<Dice> all)
 {
@@ -116,7 +116,7 @@ event(Spawned) Dices_Run(mut Dices c)
 struct Hand
 {
     int n;
-    List<int> xs; // late
+    List<int> xs; // named
 }
 component Hands { Hand a; }
 void Hands_Tell(Hand hand) { Debug.Log($"{hand.xs.count}"); }
@@ -130,8 +130,8 @@ event(Spawned) Hands_Run(mut Hands c)
 // A copy of a component reads what it holds as it was
 component Seen
 {
-    List<int> a; // late
-    List<int> b; // nobody's
+    List<int> a; // named
+    List<int> b; // named
 }
 int Seen_Look(Entity who) given (mut World world)
 {
@@ -167,8 +167,8 @@ event(Spawned) Later_Run(Later c)
 // Told apart by a comparison, looked at one at a time
 component Sorted
 {
-    List<Slot> bag; // nobody's | nobody's
-    Map<int, Slot> by; // nobody's | nobody's
+    List<Slot> bag; // nobody's | named
+    Map<int, Slot> by; // nobody's | named
 }
 event(Spawned) Sorted_Run(mut Sorted c)
 {
@@ -182,9 +182,9 @@ event(Spawned) Sorted_Run(mut Sorted c)
 // Made by a function, by an optional's other side, by a choice
 component Given
 {
-    List<int> a; // kept
-    List<int> b; // kept
-    List<int> c; // kept
+    List<int> a; // kept, one of
+    List<int> b; // kept, one of
+    List<int> c; // kept, one of
 }
 List<int> Given_Make(int n)
 {
@@ -203,5 +203,27 @@ event(Spawned) Given_Run(mut Given x)
     x.b = x.a.count > 1 ? Given_Make(1) : [4];
     x.b = Given_Maybe(3) ?? x.c;
 }
+
+// One made once and spawned twice: both have what's in it
+component Spare
+{
+    List<int> each; // after
+}
+event(Spawned) Spare_Twice(Made made)
+{
+    Spare one = Spare { each = [1] };
+    Spawn(one);
+    Spawn(one);
+}
+
+// Ticks go by in the middle of a line: whoever runs meanwhile can write what it began with
+component Slow
+{
+    List<int> a; // crossed
+}
+async int Slow_Number() { await Wait.Ticks(1); return 1; }
+void Slow_Tell(List<int> a, int n) { Debug.Log($"{a.count + n}"); }
+async void Slow_Later() given (Slow c) { Slow_Tell(c.a, await Slow_Number()); }
+event(Spawned) Slow_Run(Slow c) { Slow_Later(); }
 
 // plain values: Pair,Dice,Hand

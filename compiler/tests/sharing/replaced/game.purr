@@ -6,9 +6,11 @@ scene Main { }
 
 component Replaced
 {
-    List<int> kept; // kept, late
-    List<int> also; // kept, late
+    List<int> kept; // crossed, kept
+    List<int> also; // crossed, kept
     List<int> alone; // nobody's
+    List<int> held; // crossed, kept
+    List<int> into; // crossed, kept
 }
 
 override List<int> Holding.Kept(mut List<int> given) { return given; }
@@ -19,4 +21,5 @@ event(Spawned) Replaced_Run(mut Replaced c)
 {
     c.also = Kept(c.kept);
     Grown(c.alone);
+    Hold(c.held, c.into); // The package's, which calls the game's Kept
 }

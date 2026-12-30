@@ -1949,6 +1949,7 @@ struct expr {
     // CALL_WORLD Edit, `world.Edit<Party>(id, party) { ... }`: the block's binding, the entity's component itself, as a
     // `mut` component parameter is (param.edit), which the block's end puts back (gen_world_edit)
     struct param *edit_binding;
+    struct expr *over;    // E_BLOCK, of a list's method: the list it goes through by index, which its statements say again each time, or NULL
     struct stmt *step;    // E_STEP: the assignment it makes, `lhs += 1`, which is all of it when it's a statement
     bool postfix;         // ...written after its variable: the value is what the variable held before
     const char *hoisted;  // Spawns, and calls, units and operators that keep their order: the temporary codegen ran it into, before the statement
