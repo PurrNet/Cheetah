@@ -62,42 +62,22 @@ system Dog__step(mut Dog dog)
     {
         dog.barks += 1;
     }
-    for (mut int trick__at60 = 0; trick__at60 < dog.tricks.count; trick__at60++)
+    foreach (var trick in dog.tricks)
     {
-        mut Dog_Cooldown out__60_2_0 = dog.tricks[trick__at60];
-        Dog_Cooldown__step(out__60_2_0);
-        dog.tricks[trick__at60] = out__60_2_0;
-        mut Dog_Cooldown out__60_2_0_n2 = dog.tricks[trick__at60];
-        mut int gave__62_12 = Dog_Cooldown__scratch(out__60_2_0_n2, 1);
-        dog.tricks[trick__at60] = out__60_2_0_n2;
-        if (gave__62_12 > 3)
+        Dog_Cooldown__step(trick);
+        if (Dog_Cooldown__scratch(trick, 1) > 3)
         {
-            mut Dog_Cooldown out__60_2_0_n3 = dog.tricks[trick__at60];
-            Dog_Cooldown__use(out__60_2_0_n3);
-            dog.tricks[trick__at60] = out__60_2_0_n3;
-            mut Dog_Cooldown out__60_2_1 = dog.tricks[trick__at60];
-            mut int gave__64_24 = Dog_Cooldown__scratch(out__60_2_1, -3);
-            dog.tricks[trick__at60] = out__60_2_1;
-            mut Dog_Cooldown out__60_2_0_n4 = dog.tricks[trick__at60];
-            Dog_Cooldown__scratch(out__60_2_0_n4, gave__64_24);
-            dog.tricks[trick__at60] = out__60_2_0_n4;
+            Dog_Cooldown__use(trick);
+            Dog_Cooldown__scratch(trick, Dog_Cooldown__scratch(trick, -3));
         }
     }
-    int held__at65_0 = dog.at + 1;
-    mut Dog_Cooldown out__65_20_0 = dog.tricks[Godot.At(held__at65_0, dog.tricks.count)];
-    Dog_Cooldown__step(out__65_20_0);
-    dog.tricks[Godot.At(held__at65_0, dog.tricks.count)] = out__65_20_0;
-    mut Dog_Cooldown out__65_20_0_n2 = dog.tricks[Godot.At(held__at65_0, dog.tricks.count)];
-    Dog_Cooldown__step(out__65_20_0_n2);
-    dog.tricks[Godot.At(held__at65_0, dog.tricks.count)] = out__65_20_0_n2;
+    mut Dog_Cooldown held = dog.tricks[Godot.At(dog.at + 1, dog.tricks.count)];
+    Dog_Cooldown__step(held);
+    Dog_Cooldown__step(held);
     if (dog.by_name.Has("roll"))
     {
-        mut Dog_Cooldown out__69_34_1 = dog.by_name["roll"];
-        mut int gave__69_43 = Dog_Cooldown__scratch(out__69_34_1, 1);
-        dog.by_name["roll"] = out__69_34_1;
-        mut Dog_Cooldown out__69_10_0 = dog.by_name["roll"];
-        Dog_Cooldown__scratch(out__69_10_0, gave__69_43);
-        dog.by_name["roll"] = out__69_10_0;
+        mut int first__69_43 = Dog_Cooldown__scratch(dog.by_name["roll"], 1);
+        Dog_Cooldown__scratch(dog.by_name["roll"], first__69_43);
     }
     Dog_Leash__step(dog.leash, this);
 }
@@ -209,3 +189,5 @@ namespace Godot
         return index < 0 ? index + count : index;
     }
 }
+
+// plain values: 

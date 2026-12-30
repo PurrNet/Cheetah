@@ -55,3 +55,5 @@ input Rig
     [DontExtrapolate, Precision(0.01)] TrackedTransform left_foot;
     float2 move = float2(0, 0);
 }
+
+// plain values: 

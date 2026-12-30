@@ -56,3 +56,5 @@ namespace Godot
 input GodotInput
 {
 }
+
+// plain values: 

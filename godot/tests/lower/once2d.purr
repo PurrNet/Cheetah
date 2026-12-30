@@ -127,3 +127,5 @@ namespace Godot
         return list[Random.NextInt(0, list.count)];
     }
 }
+
+// plain values: 

@@ -81,7 +81,7 @@ system NoScene__sides(mut NoScene noScene)
 {
     noScene.scenes = NoScene_two(noScene.word == "[default]");
     Godot.AppendAll_int(noScene.scenes, (noScene.on ? [] : [-1]));
-    noScene.scenes = (noScene.word == "default" ? [-1, -1] : [noScene.big]);
+    Godot.Assign_int(noScene.scenes, (noScene.word == "default" ? [-1, -1] : [noScene.big]));
     noScene.seen += Godot.CountOf_int(NoScene_two(noScene.on), -1) + NoScene_none_or_one(noScene.on).count;
     foreach (var scene in (noScene.on ? noScene.scenes : [-1]))
     {
@@ -164,6 +164,15 @@ namespace Godot
     }
     void AppendAll_int(mut List<int> list, List<int> more)
     {
-        foreach (var one in more) list.Add(one);
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
+    }
+    void Assign_int(mut List<int> list, List<int> from)
+    {
+        while (list.count > from.count) list.RemoveAt(list.count - 1);
+        for (mut int i = 0; i < list.count; i++) list[i] = from[i];
+        while (list.count < from.count) list.Add(from[list.count]);
     }
 }
+
+// plain values: 

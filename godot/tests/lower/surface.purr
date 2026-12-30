@@ -78,7 +78,7 @@ system Hero__move(mut Hero hero, mut Transform transform, Time time, Time.Scale 
     }
     hero.names.Sort(a, b) { return a.CompareTo(b) < 0; }
     hero.hits.Sort(a, b) { return a < b; }
-    mut List<int> copy = hero.hits;
+    mut List<int> copy = hero.hits.Copy();
     if (!(copy.count == 0))
     {
         int last = Godot.PopBack_int(copy);
@@ -230,3 +230,5 @@ namespace Godot
         return out;
     }
 }
+
+// plain values: 

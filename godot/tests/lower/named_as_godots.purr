@@ -79,3 +79,5 @@ bool None_Layers(query (with Layers) rows)
     foreach (var row in rows) return false;
     return true;
 }
+
+// plain values: 

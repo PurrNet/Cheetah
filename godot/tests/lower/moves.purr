@@ -51,3 +51,5 @@ namespace Godot
         return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
     }
 }
+
+// plain values: 

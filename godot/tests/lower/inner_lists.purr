@@ -47,18 +47,19 @@ system Table__t(mut Table table)
     Godot.AppendAll_int(table.seats[0].hand.cards, [1, 2]);
     table.got += Godot.PopFront_int(table.seats[0].hand.cards);
     Godot.Reverse_int(table.seats[0].hand.cards);
-    for (mut int hand__at40 = 0; hand__at40 < table.hands.count; hand__at40++)
+    foreach (var hand__at in table.hands)
     {
-        table.hands[hand__at40].cards.Sort(a, b) { return a < b; }
-        if (table.hands[hand__at40].cards.count > 1)
+        mut Table_Hand hand = hand__at;
+        hand.cards.Sort(a, b) { return a < b; }
+        if (hand.cards.count > 1)
         {
-            table.got += Godot.PopBack_int(table.hands[hand__at40].cards);
+            table.got += Godot.PopBack_int(hand.cards);
         }
     }
-    int last__at44_0 = table.hands.count - 1;
-    Godot.Reverse_int(table.hands[Godot.At(last__at44_0, table.hands.count)].cards);
-    table.got += Godot.PopBack_int(table.hands[Godot.At(last__at44_0, table.hands.count)].cards);
-    table.hands[Godot.At(last__at44_0, table.hands.count)].worth = table.got;
+    mut Table_Hand last = table.hands[table.hands.count - 1];
+    Godot.Reverse_int(last.cards);
+    table.got += Godot.PopBack_int(last.cards);
+    last.worth = table.got;
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -80,7 +81,8 @@ namespace Godot
 {
     void AppendAll_int(mut List<int> list, List<int> more)
     {
-        foreach (var one in more) list.Add(one);
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
     }
     int PopBack_int(mut List<int> list)
     {
@@ -131,8 +133,6 @@ namespace Godot
     {
         for (mut int i = 0; i < list.count; i++) list[i] = value;
     }
-    int At(int index, int count) // An index below 0 counts from the end
-    {
-        return index < 0 ? index + count : index;
-    }
 }
+
+// plain values: 

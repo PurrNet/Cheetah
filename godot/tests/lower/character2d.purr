@@ -108,3 +108,5 @@ namespace Godot.Actions.ui_right
     float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
     float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
 }
+
+// plain values: 

@@ -257,7 +257,7 @@ func _check_holding() -> void:
 					continue
 				if one == type:
 					lower._file = d.file
-					_err(f, "PGD0123", "A `%s` can't hold a `%s` in a field: the match keeps the whole of each inside the other. Keep them all in one array and hold a number: `var %s_at := -1`." % [d.name, d.name, f.name])
+					_err(f, "PGD0123", "A `%s` can't hold a `%s`%s: the match keeps the whole of each inside the other. Keep them all in one array and hold a number: `var %s_at := -1`." % [d.name, d.name, " in a field" if f.type == type else " through this `%s`" % _shown(f.type), f.name])
 					break
 				if not met.has(one):
 					met[one] = true

@@ -1,7 +1,7 @@
-class_name WaitingArraysProblems
+class_name WaitingArrays
 extends SimulatedIdentity
-# An array handed to a function that waits is one array in Godot, and in the match a copy the function keeps from when
-# it starts
+# An array handed to a function that waits is the same array there too, with what is changed in it while the function waits
+# (each was refused while the match kept lists as values)
 
 var targets: Array[int] = []
 var road: Array[int] = []
@@ -26,7 +26,7 @@ func _tick(_delta: float) -> void:
 	marks[1] = 2
 
 
-# Fine: nothing changes it, a copy by its own words, read before the first wait, and not used after
+# A copy by its own words, one read before the first wait, and one not used after
 #@simulate
 func _after(_delta: float) -> void:
 	volley(road)

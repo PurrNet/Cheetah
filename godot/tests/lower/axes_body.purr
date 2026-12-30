@@ -101,3 +101,5 @@ namespace Godot.Actions.ui_accept
     float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
     float Raw(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed ? 1.0 : 0.0; }
 }
+
+// plain values: 

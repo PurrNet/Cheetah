@@ -375,3 +375,20 @@ func go() -> void:
 	other.merge(more)
 	other.assign({})
 	print("fill_in_place ", d.size(), more)
+
+### param_changed_then_set
+var a: Array[int] = [1]
+var d: Dictionary[int, int] = {1: 1}
+func both(to: Array[int]) -> void:
+	to.append(2)
+	to = []
+	to.append(9)
+	print("in ", to.size(), " ", to[0])
+func set_first(to: Dictionary[int, int]) -> void:
+	to = {5: 5}
+	to[6] = 6
+	print("in ", to.size())
+func go() -> void:
+	both(a)
+	set_first(d)
+	print("param_changed_then_set ", a.size(), " ", d.size())

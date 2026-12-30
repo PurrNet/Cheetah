@@ -70,3 +70,5 @@ namespace Godot.Actions.move_back
     float Strength(Devices devices) { return Math.Max(devices.keyboard.s.pressed || devices.keyboard.downArrow.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.y, 0.2)); }
     float Raw(Devices devices) { return Math.Max(devices.keyboard.s.pressed || devices.keyboard.downArrow.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.y, 0.0, 1.0)); }
 }
+
+// plain values: 

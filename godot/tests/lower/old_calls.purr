@@ -143,3 +143,5 @@ input Look
     [Accumulate] int steps = 0;
     [Precision(0.01)] TrackedTransform hand;
 }
+
+// plain values: 

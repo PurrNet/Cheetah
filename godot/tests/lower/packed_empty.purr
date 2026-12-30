@@ -31,7 +31,7 @@ system Board__t(mut Board board)
 
 List<int> Board_filled(List<int> from, int count)
 {
-    mut List<int> more = from;
+    mut List<int> more = from.Copy();
     for (mut int i = 0; i < count; i++)
     {
         more.Add(i);
@@ -58,6 +58,9 @@ namespace Godot
 {
     void AppendAll_float2(mut List<float2> list, List<float2> more)
     {
-        foreach (var one in more) list.Add(one);
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
     }
 }
+
+// plain values: 

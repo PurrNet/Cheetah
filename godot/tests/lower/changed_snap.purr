@@ -74,3 +74,5 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 [Embed] local event(Changed<ForgeNode.heat> heard) PurrEmbed_Changed_ForgeNode_heat_ForgeNode(with ForgeNode) { }
 [Embed] local event(verified Changed<ForgeNode.heat> heard) PurrEmbed_Changed_ForgeNode_heat_ForgeNode_Verified(with ForgeNode) { }
+
+// plain values: 

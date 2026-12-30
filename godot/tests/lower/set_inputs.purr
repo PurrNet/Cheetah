@@ -126,3 +126,5 @@ local singleton GodotScreen
     // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 10.0) (player.gd line 43)
     float3 screen1;
 }
+
+// plain values: 

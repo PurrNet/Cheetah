@@ -153,3 +153,5 @@ namespace Godot
     }
     Entity Nobody() { return default; }
 }
+
+// plain values: 
