@@ -220,7 +220,7 @@ namespace PurrNet.Cheetah.CSharp
             var beyond = BeyondOf(callee);
             // The devices this code is handed are its own entity's owner's (Identity.Input)
             if (callee.Devices && callee.DevicesParameter == null || callee.Screen && callee.InputParameter == null)
-                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{owner}`, or pass `{name}` the values.");
+                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices || callee.ReadsActions ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{owner}`, or pass `{name}` the values.");
             if (callee.ViewTime && callee.ViewTimeParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{name}` uses the owning player's view time, which is only available here for this object, not `{receiver}`. Call it in a [Simulate] method of `{owner}`, or pass `ViewTime`.");
             bool changes = callee.Self != null && callee.Self.Use == Access.Write;
@@ -378,7 +378,7 @@ namespace PurrNet.Cheetah.CSharp
             if (what != null)
                 return RefuseAt(call, "PCS0522", $"`{name}` needs the object's {what}, and `{function}` only gets the `{type}` component. Add `if ({receiver} == null) return;` to `{function}` to get the whole object.");
             if (callee.Devices && callee.DevicesParameter == null || callee.Screen && callee.InputParameter == null)
-                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{type}`, or pass `{name}` the values.");
+                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices || callee.ReadsActions ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{type}`, or pass `{name}` the values.");
             if (callee.ViewTime && callee.ViewTimeParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{name}` uses the owning player's view time, which is only available here for this object, not `{receiver}`. Call it in a [Simulate] method of `{type}`, or pass `ViewTime`.");
             if (callee.Entity && handed.EntityName == null)

@@ -1,0 +1,188 @@
+settings
+{
+    title = "Unshown";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event Paid
+{
+    int Count;
+    Bag Bag;
+    Pack Pack;
+}
+
+component Hero
+{
+    Bag Bag = Bag { };
+    List<Bag> Bags = [];
+    Map<int, Bag> Banks = [];
+    Queue<int> Orders = Queue<int> { };
+    Stack<Bag> Pile = Stack<Bag> { };
+    Array2<int> Map = Array2<int> { items = [default; 2 * 3], length0 = 2, length1 = 3 };
+    Pack Pack;
+    Mood Mood;
+    MoodKind Kind;
+    Bag Purse = Bag { };
+    Bag Chest = Bag { };
+    int Spent;
+    List<int> Scores = [];
+    List<List<int>> Rows = [default, default];
+    Bag Unread = Bag { };
+
+    int Coins
+    {
+        get
+        {
+            return Purse.Gold;
+        }
+    }
+}
+
+[Tick]
+system Hero_Tick(mut Hero hero)
+{
+    hero.Bag.Gold += 1;
+    hero.Unread.Gold += 1;
+    hero.Bags.Add(Bag { Gold = 2 });
+    hero.Banks[1] = Bag { Gold = 3 };
+    hero.Orders.Enqueue(hero.Orders.Count());
+    hero.Pile.Push(Bag { });
+    hero.Map.items[Array2At(hero.Map.length1, 1, 2)] += 1;
+    hero.Pack.Count += 1;
+    hero.Mood = Mood { kind = 2, Heat = 1 };
+    hero.Kind = MoodKind.Angry;
+    hero.Purse.Gold += 1;
+    hero.Chest.Gold += hero.Coins;
+    hero.Spent = Hero_Rich();
+    hero.Scores.Add(1);
+    {
+        hero.Rows[0].Clear();
+        hero.Rows[0].Resize(2);
+    }
+    this.Send(Paid { Count = 1, Bag = Bag { Gold = 1 } });
+}
+
+struct Bag
+{
+    int Gold;
+}
+
+struct Pack
+{
+    int Count;
+    Queue<int> Next;
+}
+
+struct Mood
+{
+    [Kind("Calm", "Angry")] int kind;
+    float Since;
+    int Heat;
+}
+
+enum MoodKind
+{
+    Calm,
+    Angry,
+}
+
+int Hero_Rich() given (Hero hero)
+{
+    return hero.Chest.Gold + hero.Coins;
+}
+
+// .NET's T[,]: every element in one list, row by row, with the two lengths beside it.
+[InPlace]
+struct Array2<T>
+{
+    List<T> items;
+    int length0;
+    int length1;
+
+    mut void Make(int a, int b)
+    {
+        items.Clear();
+        items.Resize(a * b);
+        length0 = a;
+        length1 = b;
+    }
+}
+
+// Where `cells[x, y]` is in the list, or -1 where .NET throws, which reads as zero and writes nothing.
+int Array2At(int length1, int x, int y) { return y >= 0 && y < length1 ? x * length1 + y : -1; }
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}
+
+// What purrc --embed hears for the C# that hears `Changed<Hero.Bag>` on this machine ([On<T>, Local])
+[Embed]
+local event(Changed<Hero.Bag> heard) PurrEmbed_Changed_Hero_Bag__Hero(with Hero) { }
+
+// What purrc --embed hears for the C# that hears `Changed<Hero.Mood>` on this machine ([On<T>, Local])
+[Embed]
+local event(Changed<Hero.Mood> heard) PurrEmbed_Changed_Hero_Mood__Hero(with Hero) { }

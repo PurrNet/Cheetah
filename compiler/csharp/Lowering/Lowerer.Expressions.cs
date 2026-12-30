@@ -935,7 +935,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))
                 {
                     Reach(original);
-                    return Reference(original) + (on.Name is GenericNameSyntax typed ? TypeArguments(typed, call) : "")
+                    return Reference(original) + SampledSuffix(original) + (on.Name is GenericNameSyntax typed ? TypeArguments(typed, call) : "")
                         + "(" + string.Join(", ", CallArguments(call, method).Prepend(Expression(on.Expression))) + ")";
                 }
             }
@@ -957,10 +957,10 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsPurrApi(method))
                     return (receiver != null && !(model.GetSymbolInfo(receiver).Symbol is INamedTypeSymbol owner && owner.Name == "Match") ? Expression(receiver) + "." : "") + method.Name + typeArguments;
                 Reach(method);
-                return Reference(method) + typeArguments;
+                return Reference(method) + SampledSuffix(method) + typeArguments;
             }
             // (`this.Alive()` in a value's own method, as `this.hp` is `hp`)
-            return (receiver != null && !(receiver is ThisExpressionSyntax) ? Expression(receiver) + "." + method.Name : Word(method.Name)) + typeArguments;
+            return (receiver != null && !(receiver is ThisExpressionSyntax) ? Expression(receiver) + "." + method.Name + SampledSuffix(method) : Word(method.Name + SampledSuffix(method))) + typeArguments;
         }
 
         string Arguments(InvocationExpressionSyntax call) =>

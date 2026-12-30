@@ -360,6 +360,12 @@ namespace PurrNet.Cheetah.CSharp
             string mut = WritesOwnFields(syntax, owner) ? "mut " : "";
             Line(1, PassedAttributes(symbol) + (IsDev(symbol) && !IsDev(owner) ? "dev " : "") + mut + Signature(symbol, syntax));
             Body(syntax, 1);
+            SampledCopy(symbol, () =>
+            {
+                Begin(syntax, "method");
+                Line(1, mut + Signature(symbol, syntax));
+                Body(syntax, 1);
+            });
         }
 
         // `void Sample()` that reads the devices by the engine's own words (`Input.IsActionPressed("fire")`) and takes no

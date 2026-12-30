@@ -126,6 +126,8 @@ namespace PurrNet.Cheetah.CSharp
             public IParameterSymbol DevicesParameter;
             // ...and what it asks the player's camera and screen (Identity.Screen): read from the player's input, which it is handed
             public bool ReadsScreen, Screen;
+            public bool ReadsActions;           // ...some of it an action of the engine's (Identity.Actions)
+            public bool Sampled, SampledReads;  // An input's `Sample` or what it calls, and it reads an action of Godot's (Godot.InputMap)
             public SyntaxNode ScreenAt;
             public string ScreenName;
             public IParameterSymbol InputParameter; // The input it takes that has those: none of a game's several, which one of its own is made beside
@@ -251,7 +253,7 @@ namespace PurrNet.Cheetah.CSharp
             // The parameters a helper is handed beside its own: what its callers pass, in this order
             public bool Hidden => Transform != Access.None || Self != null && Self.Use != Access.None || Components.Any(b => b.Parameter == null && b.Use != Access.None)
                 || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity
-                || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null
+                || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null || SampledReads
                 || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None
                 || ChunksStreaming != Access.None;
         }
@@ -1815,6 +1817,7 @@ namespace PurrNet.Cheetah.CSharp
                 f.Placed = true;
             }
             Reach();
+            SettleSampled(); // Who reads Godot's actions for an input's `Sample` (Godot.InputMap)
             foreach (var f in facts.Values)
                 Name(f);
             // A query a method hands a function is bound as the function reads it: the rows' component where any
