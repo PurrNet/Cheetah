@@ -1541,6 +1541,9 @@ typedef struct thin_line {
     uint32_t boundary, asked, taken, total, late;
     uint64_t hash; // Of the last tick reported
     double done, backlog; // When the last of the copy came, and the most seconds of it an input had to wait for
+    bool loose;    // Inputs go beside the rest, and the adapter says what of that it hasn't sent (PURR_CONSENSUS_WAITING)...
+    uint32_t said; // ...the last it said
+    double queued; // The most there was, in bytes
 } thin_line;
 
 enum { THIN_WORLD = 1700 * 1024 };
@@ -1565,6 +1568,11 @@ static void thin_send(void *self, purr_address to, const void *data, uint32_t si
     purr_reader r = {data, size, 0, false};
     const uint8_t kind = purr_read_u8(&r);
     const double waits = line->free_at > line->now ? line->free_at - line->now : 0.0;
+    if (line->loose && kind == 0x10) { // It waits for nothing the adapter still has
+        line->came[purr_read_u32(&r)] = line->now + 0.02;
+        return;
+    }
+    if (waits * line->rate > line->queued) line->queued = waits * line->rate;
     line->free_at = line->now + waits + (size + 40.0) / line->rate;
     line->random = line->random * 1664525u + 1013904223u;
     double came = line->free_at + 0.02 + line->jitter * ((line->random >> 8) % 1000u) / 1000.0;
@@ -1592,6 +1600,15 @@ static void thin_send(void *self, purr_address to, const void *data, uint32_t si
 static uint32_t thin_receive(void *self, purr_address *from, void *data, uint32_t capacity)
 {
     thin_line *line = self;
+    const uint32_t waiting = line->free_at > line->now ? (uint32_t)((line->free_at - line->now) * line->rate) : 0u;
+    if (line->loose && waiting != line->said) {
+        const uint8_t word[5] = {PURR_CONSENSUS_WAITING, (uint8_t)waiting, (uint8_t)(waiting >> 8), (uint8_t)(waiting >> 16),
+                                 (uint8_t)(waiting >> 24)};
+        line->said = waiting;
+        *from = purr_loopback_address(1);
+        memcpy(data, word, sizeof word);
+        return sizeof word;
+    }
     const uint32_t size = line->size;
     if (!size || size > capacity) return 0;
     *from = purr_loopback_address(1);
@@ -1678,6 +1695,24 @@ PURR_TEST(consensus_session_a_copy_of_the_world_leaves_a_slow_line_to_the_inputs
         PURR_CHECK(line.total == THIN_WORLD && line.taken == line.total);
         PURR_CHECK(line.late <= lines[i].late && took < lines[i].seconds); // It was 895, 448 and 176 of them
         PURR_CHECK(line.backlog < 0.15);
+    }
+}
+
+// Where inputs go beside the rest and wait for none of it, they say nothing of a copy that goes too fast: what the
+// adapter hasn't sent yet does. A page's connection closes over a megabyte of it.
+PURR_TEST(consensus_session_a_copy_of_the_world_leaves_no_faster_than_the_line_takes_it)
+{
+    static const struct { const char *name; double rate, seconds; } lines[] = {
+        {"1 Mbit/s", 125e3, 24}, {"5 Mbit/s", 625e3, 5}, {"100 Mbit/s", 12.5e6, 2.6}};
+    for (uint32_t i = 0; i < sizeof lines / sizeof *lines; i++) {
+        static thin_line line;
+        line = (thin_line){.rate = lines[i].rate, .loose = true, .random = 7};
+        thin_copy(&line);
+        const double took = line.done - (0.27 + (line.asked + 1) / 60.0);
+        printf("    %s: %u of %u KB in %.1f s, %u inputs too late, %.0f KB waiting at most\n", lines[i].name, line.taken / 1024u,
+               line.total / 1024u, took, line.late, line.queued / 1024.0);
+        PURR_CHECK(line.total == THIN_WORLD && line.taken == line.total && !line.late);
+        PURR_CHECK(took < lines[i].seconds && line.queued < 64.0 * 1024.0);
     }
 }
 
@@ -3378,6 +3413,12 @@ PURR_TEST(consensus_session_plays_a_full_wide_room_whose_ticks_come_in_parts)
     PURR_CHECK(purr_session_send_command(link.s, world.said, WIDE_INPUT));
     wide_queue(&link, row, size);
     PURR_CHECK(link.count > 13);
+    // Another player's packet, beside the stream, between two of them
+    memmove(link.parts + 4, link.parts + 3, sizeof link.parts[0] * (link.count - 3u));
+    memmove(link.sizes + 4, link.sizes + 3, sizeof link.sizes[0] * (link.count - 3u));
+    memcpy(link.parts[3], (const uint8_t[]){0x94, 2, 7, 0, 0, 0, 1}, 7);
+    link.sizes[3] = 7;
+    link.count++;
     purr_session_update(link.s, 0.25);
     PURR_CHECK(!link.closes && link.reports == 1 && link.active == UINT64_MAX && link.hash == wide_hash(&world));
     PURR_CHECK(link.inputs && link.commands == 1);

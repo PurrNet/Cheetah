@@ -694,13 +694,20 @@ typedef enum c_kind {
 
 static const char *const debug_levels[] = {[C_GAME] = "-O0", [C_GENERATED] = "-O2", [C_ENGINE] = "-O3"};
 
+// PURR_TEST_QUICK_BUILD: an editor's tests build a hundred games and play each for a second, so they compile the same
+// plumbing without optimizing it, which was most of their time.
+static const char *debug_level(const c_kind kind)
+{
+    return kind == C_GENERATED && sys_env("PURR_TEST_QUICK_BUILD") ? "-O0" : debug_levels[kind];
+}
+
 // Optimization is independent of symbols, assertions and shipping policy.
 // Only -O0..3 reach opts->optimization; none relax floating-point rules. It
 // replaces the level rather than following it, so a build told the level a
 // file has already makes the same object (editor_key).
 static void build_flags(args *a, const build_options *opts, const c_kind kind)
 {
-    arg(a, opts->optimization ? opts->optimization : opts->distribution || opts->release ? "-O3" : debug_levels[kind]);
+    arg(a, opts->optimization ? opts->optimization : opts->distribution || opts->release ? "-O3" : debug_level(kind));
     arg(a, opts->distribution ? "-DNDEBUG" : "-g");
 }
 

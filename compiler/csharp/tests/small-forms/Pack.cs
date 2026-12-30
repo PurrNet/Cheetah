@@ -102,6 +102,7 @@ public class Pack : SimulatedIdentity
         byId[5] = (1, 2);
         foreach (var (id, (a, b)) in byId) nested += id * 100 + a * 10 + b;
         foreach (var (a, b) in byId.Values) nested += a + b;
+        foreach (var (id, (a, b)) in byId.Where(p => p.Value.Item1 < 4)) nested += id * 1000 + a * 10 + b;
         foreach (var (a, b) in FindAll<Pack>().Select(p => (p.copied, p.piled))) found += a;
     }
 

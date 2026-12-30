@@ -135,7 +135,7 @@ struct Threat
 void Board_Texts() given (mut Board board)
 {
     board.said = "Say \"hi\" twice";
-    board.joined = TextJoinOf(", ", [1, 2, 3]);
+    board.joined = TextJoinOf<int>(", ", [1, 2, 3]);
     board.smaller = Bag_Smaller("pear", "fig");
     board.lower = Bag_Smaller(4, 3);
 }
@@ -147,7 +147,7 @@ void Board_Lists() given (mut Board board)
     part[0]++;
     board.middle = all[1] * 1000 + part.count * 100 + part[0] * 10 + part[1];
     board.counted = Bag_CountOf([1, 2]);
-    var others = [board.lower, 1, 4];
+    List<int> others = [board.lower, 1, 4];
     mut bool same = true;
     mut int matched = 0;
     foreach (var item in [3, 1, 4])
@@ -280,7 +280,7 @@ void Pack_Pairs() given (mut Pack pack, query (Pack pack) everyPack)
         var count = item4.Item2;
         pack.grouped = pack.grouped * 100 + key * 10 + count;
     }
-    var others = [7, 8];
+    List<int> others = [7, 8];
     mut int zipped = 0;
     foreach (var item in pack.pairs)
     {
@@ -330,6 +330,14 @@ void Pack_Pairs() given (mut Pack pack, query (Pack pack) everyPack)
         var a = entry2.value.Item1;
         var b = entry2.value.Item2;
         pack.nested += a + b;
+    }
+    foreach (var entry3 in pack.byId)
+    {
+        if (!(entry3.value.Item1 < 4)) continue;
+        var id = entry3.key;
+        var a = entry3.value.Item1;
+        var b = entry3.value.Item2;
+        pack.nested += id * 1000 + a * 10 + b;
     }
     foreach (var p in everyPack)
     {

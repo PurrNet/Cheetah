@@ -46,13 +46,11 @@ public class Tally : SimulatedIdentity
         return count;
     }
 
-    // A loop over a query that takes its item apart
+    // A dictionary's entries sorted, whose loop takes them apart
     [Simulate]
     void Apart()
     {
-        foreach (var (key, price) in prices.Where(p => p.Value > 3)) total += price; // expect: PCS0550
-        foreach (var (key, price) in prices.OrderByDescending(p => p.Value)) total += price; // expect: PCS0300
-        foreach (var (a, b) in scores.Zip(more, (one, two) => (one, two))) total += a * b; // expect: PCS0550
+        foreach (var (key, price) in prices.OrderByDescending(p => p.Value)) total += price; // expect: PCS0300 PCS0916
     }
 
     List<int> Made()
