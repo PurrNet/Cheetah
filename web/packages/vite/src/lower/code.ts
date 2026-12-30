@@ -6424,8 +6424,8 @@ export class Code {
                 const fromAst = this.classes.containerFromInit(node, node, false);
                 if (fromAst === null) throw new Refused();
                 if (args.length === 1) {
-                    const copied = this.expression(args[0]!, fromAst ?? want);
-                    if (copied.type.k !== "map") {
+                    const copied = ts.isArrayLiteralExpression(skipOuter(args[0]!)) ? null : this.expression(args[0]!, fromAst ?? want);
+                    if (copied?.type.k !== "map") {
                         throw this.refuse("PTS0002", args[0]!, "new Map(...) can only copy another Map. Add entries with .set(k, v).");
                     }
                     if (fromAst && !sameType(fromAst, copied.type)) {
@@ -6517,6 +6517,7 @@ export class Code {
         if (!parts) {
             throw this.refuse("PTS0002", node, made?.kind === "event" ? `Send an event with Match.send: Match.send(${made.name}, { ... })`
                 : made ? `${made.name} is a player's input: a @simulate method that takes one is handed it, like move(input: ${made.name})`
+                : node.expression.getText() === "Array" ? "new Array isn't supported in simulated code. Write a list, like [] or [1, 2]."
                 : `new ${node.expression.getText()} isn't supported in simulated code. Create it in View(() => ...) or @view.`);
         }
         const args = this.args(node, [0, parts]);

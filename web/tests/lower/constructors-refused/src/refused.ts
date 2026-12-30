@@ -81,3 +81,9 @@ export class Uses extends Simulated {
     }
     glows() { for (const one of Glows.findAll()) one.hp++; }
 }
+
+// What a list and a Map start with is written another way
+export class Filled extends Simulated {
+    first: Map<string, i32> = new Map([["a", 1]]); // expect: PTS0002 includes: Add entries with .set(k, v).
+    second: i32[] = new Array(3); // expect: PTS0002 includes: Write a list, like [] or [1, 2].
+}
