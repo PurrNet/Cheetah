@@ -637,10 +637,47 @@ static bool has_kept(type t)
     return false;
 }
 
+// The type of one value that comes from an `a` or from a `b`, which are the same but for what of them is kept as objects: what
+// either has as an object is one in it, so an object of one of them goes on as itself, and what's new in the other is made one
+static type kept_in_either(const checker *c, const type a, const type b, const loc at)
+{
+    if (same_type(a, b) || !a.decl || !b.decl || !same_but_kept(a, b)) return a;
+    if (is_kept(a) || is_kept(b)) {
+        const type of_a = is_kept(a) ? unkept(a) : a, of_b = is_kept(b) ? unkept(b) : b, in = kept_in_either(c, of_a, of_b, at);
+        return is_kept(a) && same_value(in, of_a) ? a : is_kept(b) && same_value(in, of_b) ? b : kept_type(c, in, at);
+    }
+    const field *x = a.decl->fields.items, *y = b.decl->fields.items;
+    switch (a.kind) {
+    case TY_LIST: return list_of(c->prog, kept_in_either(c, type_inside(a, x[0].type), type_inside(b, y[0].type), at));
+    case TY_MAP: return map_of(c->prog, x[0].type, kept_in_either(c, type_inside(a, x[1].type), type_inside(b, y[1].type), at), false);
+    case TY_OPTIONAL: return optional_type(c, kept_in_either(c, type_inside(a, x[0].type), type_inside(b, y[0].type), at), at);
+    case TY_ARRAY: {
+        type of = array_of(c->prog, kept_in_either(c, type_inside(a, x[0].type), type_inside(b, y[0].type), at), a.decl->array_length, at);
+        if (of.decl) of.decl->named |= a.decl->named || b.decl->named;
+        return of;
+    }
+    case TY_STRUCT: break;
+    default: return a;
+    }
+    if (a.decl->values_of || b.decl->values_of) return kept_in_either(c, whole(c, a, at), whole(c, b, at), at);
+    const int count = a.decl->type_args.count;
+    type *const args = arena_alloc((size_t)(count + 1) * sizeof *args);
+    for (int i = 0; i < count; i++) args[i] = kept_in_either(c, a.decl->type_args.items[i], b.decl->type_args.items[i], at);
+    decl *const d = struct_instance((checker *)c, a.decl->generic_of, args, at, false, NULL, NULL);
+    return d ? (type){TY_STRUCT, d, a.of ? a.of : b.of} : a;
+}
+
+// The T? or the failable's result `t`, with a `value` in it
+static type wrapped_as(const checker *c, const type t, const type value, const loc at)
+{
+    return t.kind == TY_OPTIONAL ? optional_type(c, value, at) : result_of(c->prog, value, wrapped_error(t), false);
+}
+
 // The two sides `a` and `b` of one value, checked: where one has objects and the other something new, that is made one too
 static void keep_alike(checker *c, expr *a, type *of_a, expr *b, type *of_b)
 {
     if (!c->prog->objects || !of_a->decl || !of_b->decl || same_type(*of_a, *of_b) || !same_but_kept(*of_a, *of_b)) return;
-    if (has_kept(*of_a)) *of_b = check_expr_want_checked(c, b, *of_a, true);
-    else *of_a = check_expr_want_checked(c, a, *of_b, true);
+    const type of = kept_in_either(c, *of_a, *of_b, a->at);
+    if (!same_type(*of_a, of)) *of_a = check_expr_want_checked(c, a, of, true);
+    if (!same_type(*of_b, of)) *of_b = check_expr_want_checked(c, b, of, true);
 }

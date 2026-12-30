@@ -6082,7 +6082,7 @@ static bool arg_fits(const expr *arg, const param *p)
     return inner.kind == TY_BYTE && t.kind == TY_INT && fold_int(arg, &value) && value >= 0 && value <= 255;
 }
 
-static bool infer_type(const decl *g, const type_ref *pattern, type actual, type *bound, bool *set, int *clash);
+static bool infer_type(const checker *c, const decl *g, const type_ref *pattern, type actual, type *bound, bool *set, int *clash);
 
 // Whether a value of type `from` goes where a `to` does by itself, as C# has it for the types two functions take: an int? where
 // a float? does, though no T? converts to another here, and a long where a float does
@@ -6121,7 +6121,7 @@ static int better_wrap(const expr *arg, const type a, const type b)
 
 // Whether C# would find the types of generic instantiation `m` from the arguments too: it learns nothing of a T? from a value that isn't
 // one, which says its T here
-static bool types_said(const expr *e, const decl *m, const int *param_of)
+static bool types_said(const checker *c, const expr *e, const decl *m, const int *param_of)
 {
     const decl *g = m->generic_of;
     const int n = g->type_params.count;
@@ -6134,7 +6134,7 @@ static bool types_said(const expr *e, const decl *m, const int *param_of)
         const type_ref *pattern = m->params.items[param_of[i]].type_ref;
         if (arg->is_out || untyped_arg(arg) || (pattern && pattern->optional && arg->type.kind != TY_OPTIONAL)) continue;
         int clash = -1;
-        infer_type(g, pattern, arg->type, bound, set, &clash);
+        infer_type(c, g, pattern, arg->type, bound, set, &clash);
     }
     for (int k = 0; k < n; k++) if (!set[k]) return false;
     return true;
@@ -6144,10 +6144,10 @@ static bool types_said(const expr *e, const decl *m, const int *param_of)
 // than to `b` and one goes better; when that's neither, when the call wrote
 // all of `a`'s parameters and `b` fills defaults in; and then when `a` is
 // plain and `b` generic. 1: `a`, -1: `b`, 0: neither.
-static int better_candidate(const expr *e, const decl *a, const int *a_param, const decl *b, const int *b_param)
+static int better_candidate(const checker *c, const expr *e, const decl *a, const int *a_param, const decl *b, const int *b_param)
 {
     const int plain = (b->generic_of != NULL) - (a->generic_of != NULL);
-    if (plain && !types_said(e, plain > 0 ? b : a, plain > 0 ? b_param : a_param)) return plain;
+    if (plain && !types_said(c, e, plain > 0 ? b : a, plain > 0 ? b_param : a_param)) return plain;
     bool a_better = false;
     bool b_better = false;
     int wrap_a = 0, wrap_b = 0;
@@ -6256,27 +6256,27 @@ static bool type_arg_ok(const type t, const loc at, const str param)
 // Binds the type parameters `pattern` names to what `actual` has in their
 // places: `List<T>` against a List<Corner> makes T Corner. False where a
 // parameter is already something else, which `clash` says.
-static bool infer_type(const decl *g, const type_ref *pattern, type actual, type *bound, bool *set, int *clash)
+static bool infer_type(const checker *c, const decl *g, const type_ref *pattern, type actual, type *bound, bool *set, int *clash)
 {
     if (actual.kind == TY_ERROR || !pattern) return true;
     if (is_box(actual) && (pattern->args.count || pattern->sizes.count)) actual = unkept(actual); // A list that's an object, by what it holds
     if (pattern->optional) {
         type_ref inner = *pattern;
         inner.optional = false;
-        return infer_type(g, &inner, actual.kind == TY_OPTIONAL ? actual.decl->fields.items[0].type : actual, bound, set, clash);
+        return infer_type(c, g, &inner, actual.kind == TY_OPTIONAL ? actual.decl->fields.items[0].type : actual, bound, set, clash);
     }
     if (pattern->sizes.count > 0) { // T[4][8]: the outer array's elements are T[8]
         if (actual.kind != TY_ARRAY) return true;
         type_ref inner = *pattern;
         inner.sizes.items = pattern->sizes.items + 1;
         inner.sizes.count = pattern->sizes.count - 1;
-        return infer_type(g, &inner, actual.decl->fields.items[0].type, bound, set, clash);
+        return infer_type(c, g, &inner, actual.decl->fields.items[0].type, bound, set, clash);
     }
     if (pattern->args.count == 0) {
         for (int k = 0; k < g->type_params.count; k++) {
             if (!str_eq(g->type_params.items[k], pattern->name)) continue;
             if (set[k] && same_but_kept(bound[k], actual)) { // An object in one place, and one made for this in the other
-                if (!has_kept(bound[k])) bound[k] = actual;
+                bound[k] = kept_in_either(c, bound[k], actual, g->at);
                 continue;
             }
             if (set[k] && !same_type(bound[k], actual)) {
@@ -6291,20 +6291,20 @@ static bool infer_type(const decl *g, const type_ref *pattern, type actual, type
     const str name = pattern->name;
     if ((str_eq_c(name, "List") && actual.kind == TY_LIST) || (str_eq_c(name, "Set") && actual.kind == TY_SET)
         || ((str_eq_c(name, "Grid2") || str_eq_c(name, "Grid3")) && actual.kind == TY_GRID)) {
-        return pattern->args.count != 1 || infer_type(g, pattern->args.items[0], actual.decl->fields.items[0].type, bound, set, clash);
+        return pattern->args.count != 1 || infer_type(c, g, pattern->args.items[0], actual.decl->fields.items[0].type, bound, set, clash);
     }
     if (str_eq_c(name, "Map") && actual.kind == TY_MAP && pattern->args.count == 2) {
-        return infer_type(g, pattern->args.items[0], actual.decl->fields.items[0].type, bound, set, clash)
-            && infer_type(g, pattern->args.items[1], actual.decl->fields.items[1].type, bound, set, clash);
+        return infer_type(c, g, pattern->args.items[0], actual.decl->fields.items[0].type, bound, set, clash)
+            && infer_type(c, g, pattern->args.items[1], actual.decl->fields.items[1].type, bound, set, clash);
     }
     if (str_eq_c(name, "Mesh") && pattern->args.count == 1) { // Mesh<V>, or an Asset<Mesh<V>> that is one: its vertices
         const decl *mesh = actual.kind == TY_MESH ? actual.decl : actual.kind == TY_STRUCT ? actual.decl->asset_ref_of : NULL;
-        if (mesh && mesh->kind == DECL_MESH) return infer_type(g, pattern->args.items[0], mesh->fields.items[0].type, bound, set, clash);
+        if (mesh && mesh->kind == DECL_MESH) return infer_type(c, g, pattern->args.items[0], mesh->fields.items[0].type, bound, set, clash);
     }
     const decl *of = actual.kind == TY_STRUCT ? actual.decl->generic_of : NULL;
     if (of && (str_eq(name, of->name) || str_eq(name, of->qualified)) && pattern->args.count == of->type_params.count) {
         for (int k = 0; k < pattern->args.count; k++) { // Pair<T> against a Pair<int>: T is int
-            if (!infer_type(g, pattern->args.items[k], actual.decl->type_args.items[k], bound, set, clash)) return false;
+            if (!infer_type(c, g, pattern->args.items[k], actual.decl->type_args.items[k], bound, set, clash)) return false;
         }
     }
     return true; // Its shape isn't the argument's: whether the instantiation takes it is the call's to say
@@ -6556,7 +6556,7 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
             return NULL;
         }
         int clash = -1;
-        if (infer_type(g, g->params.items[param_of[i]].type_ref, arg->type, bound, set, &clash)) continue;
+        if (infer_type(c, g, g->params.items[param_of[i]].type_ref, arg->type, bound, set, &clash)) continue;
         if (loud) {
             diag_error(arg->at, "'" STR_FMT "' is %s from an earlier argument, and this one gives another type",
                        STR_ARG(g->type_params.items[clash]), type_name(bound[clash]));
@@ -7088,7 +7088,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         bool wins = true;
         for (int j = 0; j < same.count && wins; j++) {
             if (j == k || !fits[j]) continue;
-            wins = better_candidate(e, same.items[k], param_of[k], same.items[j], param_of[j]) > 0;
+            wins = better_candidate(c, e, same.items[k], param_of[k], same.items[j], param_of[j]) > 0;
         }
         if (wins) best = k;
     }
@@ -13182,10 +13182,10 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
         }
         if (want.kind == TY_ERROR) want = t;
         else if (!contextual && c->prog->objects && !same_type(want, t) && same_but_kept(want, t)) { // (As keep_alike, for the arms before)
-            const bool these = !has_kept(want);
-            if (these) want = t;
-            for (int k = these ? 0 : i; k < (these ? i : i + 1); k++) {
-                if (untyped_arm(e->args.items[k])) continue;
+            const type before = want;
+            want = kept_in_either(c, want, t, arm->at);
+            for (int k = same_type(before, want) ? i : 0; k <= i; k++) {
+                if (untyped_arm(e->args.items[k]) || same_type(e->args.items[k]->type, want)) continue;
                 push_scope(c);
                 check_expr_want_checked(c, e->args.items[k], want, true);
                 pop_scope(c);
@@ -13395,9 +13395,18 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
     return want;
 }
 
+// The wider of two types values have (items_type): one that says nothing gives way, and a wrong one stays
+static type wider_type(const checker *c, const type held, const type next, const loc at)
+{
+    if (held.kind == TY_ERROR || next.kind == TY_VOID) return held;
+    if (next.kind == TY_ERROR || held.kind == TY_VOID) return next;
+    if (c->prog->objects && held.decl != next.decl && same_but_kept(held, next)) return kept_in_either(c, held, next, at);
+    return !type_assignable(held, next) && type_assignable(next, held) ? next : held;
+}
+
 // The type every value of a list written in place has, already checked: the widest of theirs, 'float' for '[1, 2.5]'.
 // `step` is 2 for a map's keys, and its values from 1. TY_VOID where none says it: '[]', '[default]'
-static type items_type(const expr *list, const int from, const int step)
+static type items_type(const checker *c, const expr *list, const int from, const int step)
 {
     type held = T_VOID_;
     for (int i = from; i < list->args.count; i += step) {
@@ -13405,17 +13414,9 @@ static type items_type(const expr *list, const int from, const int step)
         if (untyped_arg(item)) continue;
         if (item->type.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the list");
         if (item->type.kind == TY_ERROR || item->type.kind == TY_VOID) return T_ERR; // Reported
-        if (held.kind == TY_VOID || (!type_assignable(held, item->type) && type_assignable(item->type, held))) held = item->type;
+        held = wider_type(c, held, item->type, item->at);
     }
     return held;
-}
-
-// The wider of two types values have (items_type): one that says nothing gives way, and a wrong one stays
-static type wider_type(const type held, const type next)
-{
-    if (held.kind == TY_ERROR || next.kind == TY_VOID) return held;
-    if (next.kind == TY_ERROR || held.kind == TY_VOID) return next;
-    return !type_assignable(held, next) && type_assignable(next, held) ? next : held;
 }
 
 // The lists that `e` is, or that a '?:' or a 'switch' of only such picks one of
@@ -13455,8 +13456,8 @@ static type check_read(checker *c, expr *e, const bool set)
     type first = T_VOID_, value = T_VOID_;
     for (int i = 0; i < lists.count; i++) {
         const expr *list = lists.items[i];
-        first = wider_type(first, items_type(list, 0, list->entries ? 2 : 1));
-        value = list->entries ? wider_type(value, items_type(list, 1, 2)) : entries ? value : first;
+        first = wider_type(c, first, items_type(c, list, 0, list->entries ? 2 : 1), list->at);
+        value = list->entries ? wider_type(c, value, items_type(c, list, 1, 2), list->at) : entries ? value : first;
     }
     if (first.kind == TY_ERROR || value.kind == TY_ERROR) return e->type = T_ERR;
     if (first.kind == TY_VOID || value.kind == TY_VOID) {
@@ -14143,13 +14144,20 @@ static type check_defaulted(checker *c, expr *e)
 // a ?? b: a's value, or b when a fails or is nothing. b only runs then.
 static type check_coalesce(checker *c, expr *e)
 {
-    const type l = check_expr_any(c, e->lhs);
-    const type value = is_wrapped(l) ? wrapped_value(l) : T_ERR;
+    type l = check_expr_any(c, e->lhs);
+    type value = is_wrapped(l) ? wrapped_value(l) : T_ERR;
     const char *outer_side = c->short_circuit_side;
     c->short_circuit_depth++;
     c->short_circuit_side = "on the right side of '?\?'";
-    const type r = c->prog->objects && value.decl ? check_expr_want_checked(c, e->rhs, value, false)
+    type r = c->prog->objects && is_kept(value) ? check_expr_want_checked(c, e->rhs, value, false)
         : check_expr_want_any(c, e->rhs, value.kind == TY_VOID ? T_ERR : value, false);
+    const type other = is_wrapped(r) ? wrapped_value(r) : r;
+    if (c->prog->objects && value.decl != other.decl && same_but_kept(value, other)) { // Each side as the objects either has
+        const type of = kept_in_either(c, value, other, e->at);
+        if (!same_type(value, of)) l = remade(c, e->lhs, wrapped_as(c, l, of, e->at));
+        if (!same_type(other, of)) r = is_wrapped(r) ? remade(c, e->rhs, wrapped_as(c, r, of, e->at)) : check_expr_want_checked(c, e->rhs, of, true);
+        value = of;
+    }
     c->short_circuit_depth--;
     c->short_circuit_side = outer_side;
     if (l.kind == TY_ERROR) return T_ERR;
@@ -14215,14 +14223,11 @@ static type check_is(checker *c, expr *e)
     type t = check_expr_any(c, e->lhs);
     const enum_member *member = NULL;
     type pattern = is_pattern_type(c, e, &member);
-    // `c.found is Row r`: the name is for what's there, so it has the object where the place keeps one
-    if (is_wrapped(t) && !member && !has_kept(pattern) && has_kept(wrapped_value(t)) && same_but_kept(pattern, wrapped_value(t))) {
-        pattern = wrapped_value(t);
-    }
+    // `c.found is Row r`: the name is for what's there, so it has the object where the place keeps one. And
     // `await Storage.Load(key) is List<byte> bytes`: what isn't the match's yet, for a name that has an object
-    if (is_wrapped(t) && !member && (has_kept(pattern) || holds_objects(pattern)) && !has_kept(wrapped_value(t)) && !holds_objects(wrapped_value(t))
-        && same_but_kept(pattern, wrapped_value(t))) {
-        t = remade(c, e->lhs, t.kind == TY_OPTIONAL ? optional_type(c, pattern, e->at) : result_of(c->prog, pattern, wrapped_error(t), false));
+    if (c->prog->objects && is_wrapped(t) && !member && pattern.decl && same_but_kept(pattern, wrapped_value(t))) {
+        pattern = kept_in_either(c, wrapped_value(t), pattern, e->at);
+        if (!same_type(pattern, wrapped_value(t))) t = remade(c, e->lhs, wrapped_as(c, t, pattern, e->at));
     }
     // ...and an error, which `fail` made or a function gave as the plain value it has
     if (t.kind == TY_FAILABLE && !member && same_but_kept(pattern, wrapped_error(t))) {

@@ -136,9 +136,9 @@ static decl *callable_instance(checker *c, decl *g, const decl *signature, const
     for (int k = 0; k < n; k++) set[k] = false;
     int clash = -1;
     for (int i = 0; i < arguments; i++) {
-        if (!infer_type(g, g->params.items[i].type_ref, signature->call_types.items[i], bound, set, &clash)) return NULL;
+        if (!infer_type(c, g, g->params.items[i].type_ref, signature->call_types.items[i], bound, set, &clash)) return NULL;
     }
-    if (!infer_type(g, g->return_type_ref, signature->call_types.items[arguments], bound, set, &clash)) return NULL;
+    if (!infer_type(c, g, g->return_type_ref, signature->call_types.items[arguments], bound, set, &clash)) return NULL;
     for (int k = 0; k < n; k++) {
         if (!set[k] || bound[k].kind == TY_ERROR) return NULL;
         const bool quiet_ok = bound[k].kind != TY_VOID && bound[k].kind != TY_OPTIONAL && bound[k].kind != TY_FAILABLE

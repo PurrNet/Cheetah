@@ -2487,6 +2487,11 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_hidden_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # Every two and three values that can meet in one, each its own object or a new one, in every order (objects_arms.mjs)
+    set(objects_arms "${CMAKE_CURRENT_BINARY_DIR}/objects_arms.purr")
+    add_custom_command(OUTPUT "${objects_arms}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_arms.mjs" "${objects_arms}" DEPENDS objects_arms.mjs VERBATIM)
+    purr_e2e_test(objects_arms SOURCES "${objects_arms}")
     add_test(NAME purrc_constants_carried
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/constants_carried_test.mjs" "${PURRC_PATH}" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_constants_carried.purr")
     add_test(NAME purrc_split_code_stable
