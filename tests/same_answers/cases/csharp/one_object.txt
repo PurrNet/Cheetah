@@ -208,7 +208,7 @@ public class It
     void Run() { Later(); a = new List<int>(); }
 }
 
-### ObjWaitGiven: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+### ObjWaitGiven: refused PCS0402
 public class It
 {
     List<int> a = new List<int> { 1 };
@@ -216,7 +216,7 @@ public class It
     void Run() { Later(a); a.Add(2); }
 }
 
-### ObjWaitGivenWrite: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+### ObjWaitGivenWrite: refused PCS0402
 public class It
 {
     List<int> a = new List<int> { 1 };
@@ -523,7 +523,7 @@ public class It
     void Run() { Action f = () => a.Add(2); b = a; a = new List<int>(); f(); Say($"{a.Count} {b.Count}"); }
 }
 
-### ObjLoopRows: wrong, Lowerer.Collections.Methods.cs, a list out of a list in foreach
+### ObjLoopRows
 public class It
 {
     List<List<int>> rows = new List<List<int>>();

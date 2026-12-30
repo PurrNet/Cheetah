@@ -3606,6 +3606,9 @@ export class Code {
             throw this.refuse("PTS0002", e, `[...] can only copy a list, and this is ${spoken(value.type)}. Loop over it, and push what it has.`);
         };
         const type = want?.k === "list" ? want : spread(node.elements.find(ts.isSpreadElement)!).type;
+        // A first list is read before what's joined to it: `[...this.all, this.grow()]` has the items from before `grow` ran
+        const rest = node.elements.slice(1), to = rest.findIndex(ts.isSpreadElement), next = to < 0 ? rest : rest.slice(0, Math.max(to, 1));
+        const calls = (n: ts.Node): boolean => ts.isCallExpression(n) || ts.isNewExpression(n) || !!ts.forEachChild(n, calls);
         const parts: string[] = [];
         let run: string[] = [];
         const ended = (): void => {
@@ -3616,7 +3619,7 @@ export class Code {
             if (ts.isSpreadElement(e)) {
                 const value = spread(e);
                 ended();
-                parts.push(this.coerce(value, type, e.expression));
+                parts.push(this.coerce(value, type, e.expression) + (e === node.elements[0] && next.some(calls) ? saidCopy : ""));
             } else run.push(this.stored(e, type.of));
         }
         ended();
