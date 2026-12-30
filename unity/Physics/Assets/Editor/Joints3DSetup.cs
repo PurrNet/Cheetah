@@ -14,9 +14,8 @@ namespace Yard.Editor
     //   Swing: on a hinge about z, 1.5 meters right of its pivot and 1.5 down, so it swings from 45 degrees;
     //   Hinged, Welded, Sprung, Charactered, Configured: hanging a meter under its pivot on a hinge, a fixed joint, a
     //   spring (50 N/m, its damper 5, which settles it), a character joint and a configurable joint with every motion
-    //   locked. No body is damped: Unity's PhysX damps a body's velocity after gravity each step, so a damped hanging
-    //   ball's joint holds less than its weight in Unity (m g / (1 + damping dt): 11.4 N for 12 at a damping of 2 and
-    //   steps of 0.025 s) and its weight in Box3D.
+    //   locked. No body is damped: a damped hanging ball's joint holds a little less than its weight, here as in Unity
+    //   (m g (1 - damping dt): 11.4 N for 12 at a damping of 2 and steps of 0.025 s).
     // Setup.Make makes it after the Bodies scene: copy Assets/Scenes/Joints3D.unity and its .meta back. Not in Build
     // Settings: its tests open it by its path.
     public static class Joints3DSetup

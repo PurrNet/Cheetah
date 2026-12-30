@@ -75,6 +75,11 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	b3Vec3 gravity = context->world->gravity;
 	float h = context->h;
 
+	// Purr: damped once a step (b3SetDampOnce)
+	bool dampOnce = context->dampOnce;
+	bool dampNow = context->subStep == 0;
+	float dt = context->dt;
+
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
 		b3BodySim* sim = sims + i;
@@ -97,9 +102,22 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 		float gravityScale = sim->invMass > 0.0f ? sim->gravityScale : 0.0f;
 
 		b3Vec3 linearVelocityDelta = b3Blend2( h * sim->invMass, sim->force, h * gravityScale, gravity );
-		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
-
 		b3Vec3 angularVelocityDelta = b3MulSV( h, b3MulMV( sim->invInertiaWorld, sim->torque ) );
+
+		// Purr: what the body had is damped for the whole step in its first substep, and what each substep adds as it
+		// does, so the step ends at (v + dt * a) * (1 - c * dt). A kinematic body goes as fast as it's told.
+		if ( dampOnce )
+		{
+			bool damped = sim->invMass > 0.0f;
+			float linearKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->linearDamping ) : 1.0f;
+			float angularKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->angularDamping ) : 1.0f;
+			linearVelocityDelta = b3MulSV( linearKept, linearVelocityDelta );
+			angularVelocityDelta = b3MulSV( angularKept, angularVelocityDelta );
+			linearDamping = dampNow ? linearKept : 1.0f;
+			angularDamping = dampNow ? angularKept : 1.0f;
+		}
+
+		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
 		w = b3MulAdd( angularVelocityDelta, angularDamping, w );
 
 		// Gyroscopic torque by solving this nonlinear equation using Newton-Raphson.
@@ -1398,6 +1416,9 @@ static void b3SolverTask( void* taskContext )
 			// stageIndex restarted each iteration
 			// syncBits still increases monotonically because the upper bits increase each iteration
 			int iterationStageIndex = stageIndex;
+
+			// Purr: no stage runs here, so no worker reads it meanwhile
+			context->subStep = subStepIndex;
 
 			// Integrate velocities
 			syncBits = ( bodySyncIndex << 16 ) | iterationStageIndex;

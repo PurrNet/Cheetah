@@ -1085,6 +1085,13 @@ extern long AttachCapsule(long body, in Capsule capsule);
 [NativeName("b3t_length_units")]
 extern void UseLengthUnits(float units);
 
+// Bodies are damped once a step, as Unity's are: the velocity a body has, with what the step's forces and gravity add,
+// times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it. Kinematic
+// bodies, which Box3D damps too, then go as fast as they're told. It holds for every world of the program, and a game that
+// wants it calls it before each step ([Before(PhysicsStages.Step)]).
+[NativeName("b3t_damp_once")]
+extern void DampOnce();
+
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
                       float bounceSpeed, float hitSpeed, bool sleeping);
