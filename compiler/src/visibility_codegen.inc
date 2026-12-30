@@ -266,24 +266,91 @@ static void gen_visibility(gen *g)
     // ticks made. Of those, what it put in a group hidden from it (above) is
     // the server's alone: not in what it says its world is (client_state, its
     // hashes), as it isn't in the server's projection for it.
-    sb_put(o, "PURR_HELPER bool purr_visibility_client_hidden(const purr_world *w, purr_entity e)\n{\n"
-              "    Visibility visibility = {0};\n"
-              "    const purr_entity scene = purr_visibility_scene(w, e);\n"
-              "    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e) && purr_load_Visibility(w, scene, &visibility)\n"
-              "        && visibility.group.id < 0) return true;\n"
-              "    return purr_load_Visibility(w, e, &visibility) && visibility.group.id < 0;\n}\n\n"
-              "PURR_HELPER bool purr_visibility_client_hidden_at(const purr_world *w, const purr_entity e, const purr_location loc,\n"
-              "                                                  purr_visibility_walk *walk)\n{\n"
-              "    const purr_entity scene = purr_visibility_scene_at(w, loc);\n"
-              "    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e)) {\n"
-              "        if (!purr_entity_equal(scene, walk->scene)) {\n"
-              "            Visibility root = {0};\n            walk->scene = scene;\n"
-              "            const bool rooted = purr_load_Visibility(w, scene, &root);\n"
-              "            walk->scene_group = rooted ? root.group.id : 0;\n"
-              "            walk->audience = rooted && root.group.id < 0 ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
-              "        }\n        if (walk->scene_group < 0) return true;\n    }\n"
-              "    Visibility visibility = {0};\n"
-              "    return purr_load_Visibility_at(w, loc, &visibility) && visibility.group.id < 0;\n}\n\n");
+    sb_put(o, "PURR_HELPER bool purr_visibility_client_any_hidden(const purr_world *w)\n{\n"
+              "    if (!w->purr_visibility_state.client) return false;\n");
+    const int vis = prog->visibility->index;
+    const bool vis_sparse = comp_sparse(g, vis);
+    const bool vis_word_lanes = comp_width(prog->visibility) == 4;
+    bool any_vis_arch = false;
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (arch_local(g, a) || !arch_stores(g, a, vis)) continue;
+        any_vis_arch = true;
+        break;
+    }
+    if (any_vis_arch && vis_word_lanes) {
+        sb_put(o, "    _Static_assert(offsetof(Visibility, group) == 0 && offsetof(VisibilityGroup, id) == 0 && sizeof(((Visibility *)0)->group.id) == 8,\n"
+                  "                   \"Visibility.group.id is the first two four-byte lanes\");\n");
+    }
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (arch_local(g, a) || !arch_stores(g, a, vis)) continue;
+        const char *table = arch_name(g, a), *columns = arch_columns(g, a);
+        const int col = arch_column(g, a, vis);
+        sb_printf(o, "    if (w->%s.count) {\n"
+                     "        const purr_table *const t = &w->%s;\n"
+                     "        const purr_columns *const cols = %s;\n"
+                     "        for (uint32_t chunk = 0; chunk < t->chunks; chunk++) {\n"
+                     "            const uint32_t n = purr_table_rows(t, cols->shift, chunk);\n"
+                     "            const bool whole = purr_table_whole(t, chunk);\n"
+                     "            const purr_entity *const ent = purr_table_column(t, cols, chunk, 0u);\n",
+                  table, table, columns);
+        if (vis_sparse) {
+            sb_printf(o, "            const uint8_t *const pres = purr_table_column(t, cols, chunk, %du);\n",
+                      (unsigned)arch_presence(g, a, vis));
+        }
+        if (vis_word_lanes) {
+            sb_printf(o, "            const uint8_t *const l0 = purr_table_column(t, cols, chunk, %du);\n"
+                         "            const uint8_t *const l1 = purr_table_column(t, cols, chunk, %du);\n"
+                         "            for (uint32_t r = 0; r < n; r++) {\n"
+                         "                if (!whole && purr_row_gone(&ent[r])) continue;\n%s"
+                         "                uint32_t pair[2];\n"
+                         "                memcpy(&pair[0], l0 + (size_t)r * 4u, 4u);\n"
+                         "                memcpy(&pair[1], l1 + (size_t)r * 4u, 4u);\n"
+                         "                int64_t id;\n"
+                         "                memcpy(&id, pair, sizeof id);\n"
+                         "                if (id < 0) return true;\n"
+                         "            }\n",
+                      (unsigned)col, (unsigned)(col + 1), vis_sparse ? "                if (!pres[r]) continue;\n" : "");
+        } else {
+            sb_printf(o, "            const uint32_t first = chunk << cols->shift;\n"
+                         "            for (uint32_t r = 0; r < n; r++) {\n"
+                         "                if (!whole && purr_row_gone(&ent[r])) continue;\n%s"
+                         "                Visibility vis = {0};\n"
+                         "                if (purr_load_Visibility_at(w, (purr_location){%du, first + r}, &vis) && vis.group.id < 0) return true;\n"
+                         "            }\n",
+                      vis_sparse ? "                if (!pres[r]) continue;\n" : "", (unsigned)a);
+        }
+        sb_put(o, "        }\n    }\n");
+    }
+    sb_put(o, "    return false;\n}\n\n"
+              "PURR_HELPER bool purr_visibility_client_hidden(const purr_world *w, purr_entity e)\n{\n");
+    if (!any_vis_arch) {
+        sb_put(o, "    (void)w;\n    (void)e;\n    return false;\n}\n\n"
+                  "PURR_HELPER bool purr_visibility_client_hidden_at(const purr_world *w, const purr_entity e, const purr_location loc,\n"
+                  "                                                  purr_visibility_walk *walk)\n{\n"
+                  "    (void)w;\n    (void)e;\n    (void)loc;\n    (void)walk;\n    return false;\n}\n\n");
+    } else {
+        sb_put(o, "    const purr_location loc = purr_entity_location(&w->entities, e);\n"
+                  "    if (loc.archetype == PURR_ARCHETYPE_NONE) return false;\n"
+                  "    Visibility visibility = {0};\n"
+                  "    const purr_entity scene = purr_visibility_scene_at(w, loc);\n"
+                  "    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e) && purr_load_Visibility(w, scene, &visibility)\n"
+                  "        && visibility.group.id < 0) return true;\n"
+                  "    return loc.archetype < PURR_ARCHETYPE_COUNT && purr_comp_col_Visibility[loc.archetype] != UINT16_MAX\n"
+                  "        && purr_load_Visibility_at(w, loc, &visibility) && visibility.group.id < 0;\n}\n\n"
+                  "PURR_HELPER bool purr_visibility_client_hidden_at(const purr_world *w, const purr_entity e, const purr_location loc,\n"
+                  "                                                  purr_visibility_walk *walk)\n{\n"
+                  "    const purr_entity scene = purr_visibility_scene_at(w, loc);\n"
+                  "    if (!purr_entity_is_null(scene) && !purr_entity_equal(scene, e)) {\n"
+                  "        if (!purr_entity_equal(scene, walk->scene)) {\n"
+                  "            Visibility root = {0};\n            walk->scene = scene;\n"
+                  "            const bool rooted = purr_load_Visibility(w, scene, &root);\n"
+                  "            walk->scene_group = rooted ? root.group.id : 0;\n"
+                  "            walk->audience = rooted && root.group.id < 0 ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
+                  "        }\n        if (walk->scene_group < 0) return true;\n    }\n"
+                  "    if (loc.archetype >= PURR_ARCHETYPE_COUNT || purr_comp_col_Visibility[loc.archetype] == UINT16_MAX) return false;\n"
+                  "    Visibility visibility = {0};\n"
+                  "    return purr_load_Visibility_at(w, loc, &visibility) && visibility.group.id < 0;\n}\n\n");
+    }
     sb_put(o, "PURR_HELPER bool purr_visibility_entity(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
               "    if (w->purr_visibility_state.client) return purr_entity_alive(&w->entities, e) && !purr_visibility_client_hidden(w, e);\n"
               "    return purr_audience_contains(purr_visibility_audience(w, e, -1), player);\n}\n\n"
@@ -291,7 +358,7 @@ static void gen_visibility(gen *g)
               "// found once for the rows that share them): the same answer, without looking the entity up\n"
               "PURR_HELPER bool purr_visibility_entity_at(const purr_world *w, const purr_entity e, const purr_location loc,\n"
               "                                          const purr_player_id player, purr_visibility_walk *walk)\n{\n"
-              "    if (w->purr_visibility_state.client) return purr_visibility_entity(w, e, player);\n"
+              "    if (w->purr_visibility_state.client) return !purr_visibility_client_hidden_at(w, e, loc, walk);\n"
               "    Visibility visibility;\n    memset(&visibility, 0, sizeof visibility);\n"
               "    bool has = false;\n    int64_t groups[2];\n"
               "    return purr_audience_contains(purr_visibility_base_at(w, e, loc, &visibility, &has, walk, groups), player);\n}\n\n"

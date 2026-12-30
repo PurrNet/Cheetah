@@ -7,7 +7,8 @@
 ## The first level's keeper (reparent(get_tree().root)) stays through both changes, the one node of its class, under the
 ## tree's root, and reads the scene the match has (get_tree().current_scene's path and name) and the match's time since
 ## it came (Match.time_since_level_load). So does the pack it made there, as a player's node is made, with the item it
-## took from that level (pack_seen), for the client that joins again in the next level too. The keeper's: the tick that time goes back to is 0 in the first level and the change's after
+## took from that level (pack_seen), for the client that joins again in the next level too, and the body it added to that root,
+## while the one it adds to each scene the match has goes with it (marks_seen). The keeper's: the tick that time goes back to is 0 in the first level and the change's after
 ## each, the same on both machines, and this machine's own code reads the same of it.
 extends SceneTree
 
@@ -195,6 +196,9 @@ static func seen(tree: SceneTree, path: String, after: int) -> String:
 	var pack := pack_seen(tree)
 	if pack != "":
 		return pack
+	var marks := marks_seen(tree, after)
+	if marks != "":
+		return marks
 	if scene.has_node("Cone") and scene.get_node("Cone").visible:
 		return "the level's Cone is shown, and it freed itself"
 	var name := "Level2" if path.ends_with("level_2.tscn") else "Level1"
@@ -241,6 +245,25 @@ static func pack_seen(tree: SceneTree) -> String:
 		var lying := Simulated.find_all(SceneItem).filter(func(one: SceneItem) -> bool: return one != item)
 		if lying.size() != 1 or lying[0] != scene.get_node_or_null("Shelf/Item") or not lying[0].is_visible_in_tree():
 			return "the fresh copy's own item isn't on its shelf: %s" % [lying]
+	return ""
+
+
+## "" where the body the keeper added to the tree's root is there still, and one it added to the scene the match has, made after
+## tick `after`: the last scene's went with it; else what differs
+static func marks_seen(tree: SceneTree, after: int) -> String:
+	var marks := Simulated.find_all(SceneMark)
+	var kept := marks.filter(func(one: SceneMark) -> bool: return one.stays)
+	var here := marks.filter(func(one: SceneMark) -> bool: return not one.stays)
+	if kept.size() != 1 or here.size() != 1:
+		return "%d marks at the root and %d in the scene, and there is one of each" % [kept.size(), here.size()]
+	if kept[0].born != 0 or kept[0].steps < 10:
+		return "the root's mark was born at tick %d and is at step %d: the first level's wasn't kept" % [kept[0].born, kept[0].steps]
+	if here[0].born <= after:
+		return "the scene's mark was born at tick %d, before the change at %d: it didn't go with its scene" % [here[0].born, after]
+	if kept[0].get_parent() != tree.root and kept[0].get_parent() != tree.current_scene:   # (moved as its first scene goes)
+		return "the root's mark is under %s" % kept[0].get_parent()
+	if here[0].get_parent() != tree.current_scene or not here[0].global_position.is_equal_approx(Vector3(0, 40, 9)):
+		return "the scene's mark is under %s, at %s" % [here[0].get_parent(), here[0].global_position]
 	return ""
 
 

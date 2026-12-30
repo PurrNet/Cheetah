@@ -1,0 +1,83 @@
+settings
+{
+    title = "Portals";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Portal
+{
+    Prefab NextLevel;
+    List<Prefab> Levels;
+    List<Prefab> More;
+    Prefab Both;
+    Prefab Spare;
+    Entity<Portal> Other;
+    Prefab Queued;
+    int Index;
+    bool Won;
+}
+
+command() Portal_Go(Portal portal, PlayerID sender)
+{
+    Godot.Levels.Packed(portal.NextLevel);
+}
+
+command(int i) Portal_Pick(Portal portal, PlayerID sender)
+{
+    if (i < 0 || i >= portal.Levels.count) return;
+    Godot.Levels.Packed(portal.Levels[i]);
+}
+
+[Tick]
+system Portal_Tick(mut Portal portal, mut World world)
+{
+    if (portal.Won) Godot.Levels.Packed(GodotScenePicked(portal.Won && portal.Index > 2 ? GodotScenes.Scene_bonus : portal.NextLevel));
+    if (portal.Index > 4 && portal.Spare != default) Godot.Levels.Packed(portal.Spare);
+    if (portal.Index > 5) Godot.Levels.Packed(GodotScenePicked(GodotSceneOr(portal.Spare, GodotScenes.Scene_home)));
+    if (portal.Index > 7) Godot.Levels.Named("res://home.tscn");
+    if (portal.Index > 8) portal.Queued = GodotScenes.Scene_queued;
+    if (portal.Queued != default) Portal_Leave(portal.Queued);
+    if (portal.Index > 9)
+    {
+        Entity made = Spawn(portal.Both);
+        Godot.PutUnder(world, made, this);
+        Portal_Leave(portal.Both);
+    }
+    if (portal.Index > 10)
+    {
+        Entity made2 = Spawn(GodotScenes.Scene_arena);
+        Godot.PutUnder(world, made2, this);
+        Godot.Levels.Named("res://arena.tscn");
+    }
+    foreach (var level in portal.More)
+    {
+        if (level != portal.NextLevel) Portal_Leave(level);
+    }
+}
+
+[Tick]
+system Portal_Follow(Portal portal, World world)
+{
+    if (world.Has<Portal>(portal.Other) && portal.Index > 6) Godot.Levels.Packed(world.Get<Portal>(portal.Other).NextLevel);
+}
+
+event(EarlySpawned) Portal_Setup(with Main)
+{
+    Spawn(Portal);
+}
+
+void Portal_Leave(Prefab level)
+{
+    Godot.Levels.Packed(level);
+}
+
+// C#'s `??` of two PackedScenes
+Prefab GodotSceneOr(Prefab scene, Prefab otherwise) { return scene != default ? scene : otherwise; }
+
+// One of several scenes
+Prefab GodotScenePicked(Prefab scene) { return scene; }
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
