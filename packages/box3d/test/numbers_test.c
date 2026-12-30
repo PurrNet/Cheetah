@@ -7,10 +7,10 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 #include "numbers.h"
 #include "purr/debug.h"
+#include "purr/time.h"
 #include "purr_test.h"
 
 // bridge.c
@@ -273,9 +273,9 @@ PURR_TEST(a_shape_of_any_size_is_asked_of_a_height_field)
         start(&w, 3);
         w.Ask.on = true;
         w.Ask.radius = radius[k];
-        const clock_t from = clock();
+        const uint64_t from = purr_time_now_ns();
         purr_world_tick(&w);
-        PURR_CHECK(clock() - from < 2 * CLOCKS_PER_SEC); // About 1 ms, where the largest took 5 s
+        PURR_CHECK(purr_time_now_ns() - from < 2000000000u); // About 1 ms, where the largest took 5 s
         if (radius[k] <= 500 && !(w.Ask.cast == 1 && w.Ask.over >= 1)) printf("  %g m: cast %d, over %d\n", (double)radius[k], w.Ask.cast, w.Ask.over);
         if (radius[k] <= 500) PURR_CHECK(w.Ask.cast == 1 && w.Ask.over >= 1);
         purr_world_free(&w);
