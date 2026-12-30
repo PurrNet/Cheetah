@@ -22,6 +22,7 @@
 //              such a one is in no other, as the language itself may then answer either way
 //   declares   What a line that declares a name begins with, where the language has none under an `if` without braces of its own
 //   comment    What starts a comment. Every line of a place has its name in one, as errors are told apart by it
+//   names      What the names of its places and of its mixes start with, for a host with several tables
 import { randomOf } from "./generate.mjs";
 
 const TOGETHER = 12; // Places in one program: most of a program is the same in all, and takes long to build
@@ -32,7 +33,7 @@ const holes = place => parts(place).flatMap(text => [...text.matchAll(HOLE)].map
 const loose = place => /[ +]/.test(place.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\]|"[^"]*"/g, ""));
 const alone = (part, from, to) => /(?:[(\[]|, |[^=!<>]= |\breturn )$/.test(part.slice(0, from)) && /^(?:[)\],;\n]|$)/.test(part.slice(to));
 
-export function effects({ places, calls, nothing = {}, shows, source, changes, declares, comment = "//" }) {
+export function effects({ places, calls, nothing = {}, shows, source, changes, declares, comment = "//", names = ["E", "M"] }) {
     const refused = new Set(); // Of the table's places, those marked with ?
     const unmarked = place => {
         if (parts(place)[0][0] !== "?" && place[0] !== "?") return place;
@@ -44,8 +45,8 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, d
     for (const place of [...Object.values(places).flat(), ...Object.values(shows)])
         for (const type of holes(place)) if (!calls[type]) throw Error(`no call gives a ${type}: ${parts(place).join(" ")}`);
 
-    const call = type => ({ place: calls[type][0], of: [] });
     const filled = (place, fill = call) => ({ place, of: holes(place).map(fill) });
+    const call = type => filled(calls[type][0]);
     const shown = (type, node) => (type === "line" ? node : { place: shows[type], of: holes(shows[type]).map((of, i) => (i ? call(of) : node)) });
 
     const mixes = type => place => !Array.isArray(place) && (type === "line" || !changes?.test(place));
@@ -66,7 +67,7 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, d
             const node = depth => type => (depth && inner[type]?.length && pick(10) < 6 ? filled(taken(inner[type]), node(depth - 1)) : filled(one(leaves[type]), node(0)));
             return filled(taken([...places.line, ...Object.values(shows)]), node(2));
         });
-        return [...every.map((body, i) => ({ name: "E" + (i + 1), body, every: true })), ...mixed.map((body, i) => ({ name: "M" + (i + 1), body, mixed: true }))];
+        return [...every.map((body, i) => ({ name: names[0] + (i + 1), body, every: true })), ...mixed.map((body, i) => ({ name: names[1] + (i + 1), body, mixed: true }))];
     }
 
     // A place with its holes filled, each call with the next number from 1 to 9
@@ -120,7 +121,7 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, d
                 const errors = answer.refused ?? answer.leaks ?? [];
                 const wrong = new Map();
                 for (const e of errors) {
-                    const at = list.length === 1 ? list[0].name : new RegExp(`${comment} ([EMS]\\d+)$`).exec(e.at?.trimEnd() ?? "")?.[1];
+                    const at = list.length === 1 ? list[0].name : new RegExp(`${comment} ([${names.join("")}S]\\d+)$`).exec(e.at?.trimEnd() ?? "")?.[1];
                     if (at) wrong.set(at, answer.refused ? { refused: [...(wrong.get(at)?.refused ?? []), e] } : { leak: e.message });
                 }
                 if (!wrong.size && list.length === 1) wrong.set(list[0].name, answer);

@@ -132,11 +132,14 @@ function file(c, base, run, say) {
 const PART = `public struct Vector3
 {
     public float x, y, z;
+    public float X => x;
+    public float Y => y;
     public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
     public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z);
+    public static Vector3 operator *(Vector3 a, float b) => new Vector3(a.x * b, a.y * b, a.z * b);
 }
 public class Transform { public Vector3 localPosition; }
-public class Part
+public partial class Part
 {
     Part[] all;
     public Transform transform = new Transform();
@@ -168,7 +171,8 @@ const PLAIN = `<Project Sdk="Microsoft.NET.Sdk">
 </Project>
 `;
 
-export function csharp(options, { engine, print }) {
+// `nodes`: { NODES, loads, prefabs, table } of an engine whose code makes nodes of scenes (hosts/godot-csharp/made.mjs)
+export function csharp(options, { engine, print, nodes }) {
     const dotnet = options.dotnet ?? "dotnet";
     const start = (program, args, more = {}) => {
         const ran = spawnSync(program, args, { encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28, windowsHide: true, ...more, env: { ...process.env, PURR_HIDDEN: "1", ...more.env } });
@@ -185,6 +189,7 @@ export function csharp(options, { engine, print }) {
         if (built.status !== 0 || !existsSync(lowerer)) throw Error(`compiler/csharp/Cli doesn't build:\n${built.said.slice(-3000)}`);
     }
 
+    const makes = c => nodes !== undefined && /\bclass ItCrate\b/.test(c.source); // ...nodes of the two scenes it has
     const spelled = engine === "godot" ? godotSpelled : text => text;
     const plain = join(options.work, "plain"), game = join(options.work, "game"), src = join(options.work, "src");
     const fresh = folder => {
@@ -206,10 +211,11 @@ export function csharp(options, { engine, print }) {
         fresh(join(plain, "src"));
         writeFileSync(join(plain, "Plain.csproj"), PLAIN);
         for (const c of list) writeFileSync(join(plain, "src", c.name + ".cs"), file(c, " : Part", "public void Run()", "Console.WriteLine"));
-        writeFileSync(join(plain, "src/Part.cs"), USINGS + PART);
+        writeFileSync(join(plain, "src/Part.cs"), USINGS + PART + (nodes?.NODES ?? ""));
         for (let left = list; left.length;) {
             writeFileSync(join(plain, "src/Program.cs"), `${USINGS}static class Program\n{\n    static void One(string name, Action run)\n    {\n        Console.WriteLine("@@" + name);\n`
                 + `        try { run(); } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
+                + left.filter(makes).map(c => nodes.loads(c.name)).join("")
                 + left.map(c => `        One("${c.name}", () => Part.Made(${made(c)}).Run());\n`).join("") + "    }\n}\n");
             const built = start(dotnet, ["build", plain, "-c", "Release", "--nologo", "-v", "q", "-clp:NoSummary"]);
             if (built.status === 0) {
@@ -236,7 +242,7 @@ export function csharp(options, { engine, print }) {
 
     // A case as the game's files: each of its classes is a script's, and has a file of its own
     function files(c) {
-        const usings = `using PurrNet.Cheetah;\n${/\btransform\b/.test(c.source) ? (engine === "godot" ? "using Godot;\n" : "using UnityEngine;\n") : ""}${USINGS}`;
+        const usings = `using PurrNet.Cheetah;\n${/\btransform\b/.test(c.source) || makes(c) ? (engine === "godot" ? "using Godot;\n" : "using UnityEngine;\n") : ""}${USINGS}`;
         const others = [];
         const text = spelled(file(c, " : SimulatedIdentity", `[On<Events.Spawned>] public void Run()`, print))
             .replace(/(\[On<Events\.Spawned>\] public void Run\(\)\s*)(\{|=>)/, (all, head, body) => (body === "{" ? `${head}{ ${print}("@@${c.name}");` : all))
@@ -259,6 +265,8 @@ export function csharp(options, { engine, print }) {
         // (What purr built of the last game stays: the engine, which is the same for each)
         mkdirSync(game, { recursive: true });
         for (const name of readdirSync(game)) if (name !== ".purr") rmSync(join(game, name), { recursive: true, force: true });
+        const makers = list.filter(makes).map(c => c.name);
+        if (makers.length) writeFileSync(join(game, "objects.tprefab"), nodes.prefabs(makers));
         return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")], { env: { DOTNET_GCHeapHardLimit: MOST_MEMORY.toString(16) } });
     }
 
@@ -328,5 +336,5 @@ export function csharp(options, { engine, print }) {
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
         also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller },
-            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }], effects };
+            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }, ...(nodes ? [nodes.table] : [])], effects };
 }

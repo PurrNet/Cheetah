@@ -11,6 +11,7 @@ import { limited } from "../limited.mjs";
 import * as objects from "../named.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./gdscript/effects.mjs";
+import made, { SCENES, UNIT } from "./gdscript/made.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -97,6 +98,8 @@ export default function gdscript(options) {
     cpSync(addon, join(project, "addons/purr"), { recursive: true, filter: from => !/purr\.gdextension|[\\/]bin$/.test(from) });
     cpSync(join(here, "gdscript.gd"), join(project, "gdscript.gd"));
     writeFileSync(join(project, "project.godot"), 'config_version=5\n[application]\nconfig/name="Same"\n');
+    writeFileSync(join(project, "same_unit.gd"), UNIT);
+    for (const [name, text] of Object.entries(SCENES)) writeFileSync(join(project, name + ".tscn"), text);
     const ready = godot(120, "--import").then(right);
 
     async function ask(what, list, seconds) {
@@ -173,7 +176,7 @@ export default function gdscript(options) {
         source,
         host,
         match,
-        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }],
+        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }, made],
         effects,
     };
 }

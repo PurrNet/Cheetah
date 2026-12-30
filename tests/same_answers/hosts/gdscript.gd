@@ -26,7 +26,9 @@ class Heard extends Logger:
 		return had
 
 
+const UNIT := "res://same_unit.gd"   # What the scenes of gdscript/made.mjs have at their root
 var heard := Heard.new()
+var build := PurrBuild.new()
 
 
 func _initialize() -> void:
@@ -56,12 +58,21 @@ func _run(list: Array) -> Dictionary:
 		script.source_code = _script(program, 1)
 		heard.take()
 		if script.reload() == OK:
-			var node: Object = script.new()
+			var node: Node = script.new()
+			root.add_child(node)   # (a node outside the tree has no place in the world)
 			node.call("go")
 			node.free()
 		var said := heard.take()
 		out[program.name] = {"error": "; ".join(said[1])} if not said[1].is_empty() else said[0]
 	return out
+
+
+# With what the scenes that a program names have
+func _lowered(lower: PurrLower, scripts: Array) -> void:
+	if scripts.any(func(s: Dictionary) -> bool: return s.text.contains("SameUnit")):
+		scripts = [{"path": UNIT, "text": FileAccess.get_file_as_string(UNIT)}] + scripts
+	lower.scene_reader = func(path: String) -> Dictionary: return build._scene_root(path, {UNIT: true})
+	lower.lower(scripts, [], {}, "Same")
 
 
 func _lower(list: Array) -> Dictionary:
@@ -71,7 +82,7 @@ func _lower(list: Array) -> Dictionary:
 		var one := {"path": "res://%s.gd" % program.name, "text": _script(program, scripts.size() + 1)}
 		var lower := PurrLower.new()
 		heard.take()
-		lower.lower([one], [], {}, "Same")
+		_lowered(lower, [one])
 		var said := heard.take()
 		if not said[1].is_empty():
 			out.said[program.name] = {"crash": "; ".join(said[1])}
@@ -82,10 +93,10 @@ func _lower(list: Array) -> Dictionary:
 			out.order.append(program.name)
 			out.texts[program.name] = one.text
 	var game := PurrLower.new()
-	game.lower(scripts, [], {}, "Same")
+	_lowered(game, scripts)
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
 	if not wrong.is_empty():
 		out["together"] = wrong
-	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(%s { });\n" % name))
+	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(Transform { }, %s { });\n" % name))
 	out.map = PurrLineMap.text(game.lines, game.host_names())
 	return out
