@@ -24614,7 +24614,7 @@ static void settle_position_walks(checker *c)
         sys->row_walk = sys->row_keeps = false;
         if (sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
             || sys->extern_system || sys->preparation_reads || !sys->body || sys->is_async || sys->starts_tasks
-            || sys->position_settled) continue;
+            || sys->position_settled || sys->made_over_own) continue;
         const world_use *u = NULL;
         for (int k = 0; k < sys->world_uses.count && !u; k++) {
             if (sys->world_uses.items[k].component == prog->transform) u = &sys->world_uses.items[k];

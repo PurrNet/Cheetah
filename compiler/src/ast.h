@@ -1154,6 +1154,9 @@ typedef struct decl {
     // (check.c, settle_position_walks): position of its own Transform, read and set, and world.ParentToWorld(this).
     // And of Transform's rowPosition accessors, `row_above`: they are handed the row's walk (purr_above_row).
     bool row_walk, row_above;
+    // ...but not where its code puts an entity that has a row under one it has just spawned (made.h): what is above the
+    // row's own can then change as it runs
+    bool made_over_own;
     // ...and whose rows read nothing above their entities that another of its rows writes: it writes no Transform,
     // or none of its entities can be above another of its own. A run of its rows keeps what is above the last
     // parent it walked up from (its matrix, and that matrix's inverse) for the next row under the same parent.
