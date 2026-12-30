@@ -146,6 +146,7 @@ func _process(_delta: float) -> bool:
 		shortcut.pressed = true
 		shortcut.physical_keycode = KEY_F6
 		runner._input(shortcut)
+		_other_console_key(runner)
 		refused_short = not Simulated.send_command(probe.add, [5])
 		probed = Simulated.send_command(probe.add, [5, Vector3(1, 2, 3), 2.0, true, TURN, pick])
 		tagged = Simulated.send_command(probe.tag, ["elite", [10, 20, 30]])
@@ -393,6 +394,44 @@ func _simulated(node: Node) -> Array:
 	for c in node.get_children():
 		out.append_array(_simulated(c))
 	return out
+
+
+# Project Settings > Cheetah > Debug > Console Key: backquote is the game's then, F10 opens and closes the console, and a
+# letter only opens it, as commands are typed with it
+func _other_console_key(runner: Node) -> void:
+	var console: Variant = runner._console
+	var press := func(key: Key, echo := false, down := true) -> void:
+		var stroke := InputEventKey.new()
+		stroke.physical_keycode = key
+		stroke.echo = echo
+		stroke.pressed = down
+		runner._input(stroke)
+	assert(runner._console_key == KEY_QUOTELEFT and not console.opened)
+	runner._console_key = KEY_F10
+	console.setup(runner.simulation, KEY_F10)
+	assert(console._line("bind F10 network", 6) == "!F10 opens the console. Choose another key.")
+	press.call(KEY_QUOTELEFT)
+	press.call(KEY_QUOTELEFT, false, false)
+	assert(not console.opened)
+	press.call(KEY_F10)
+	press.call(KEY_F10, true)
+	assert(console.opened)
+	press.call(KEY_F10, false, false)
+	press.call(KEY_F10)
+	assert(not console.opened)
+	press.call(KEY_F10, false, false)
+	runner._console_key = KEY_C
+	press.call(KEY_C)
+	assert(console.opened and runner._console_opening)
+	press.call(KEY_C, false, false)
+	press.call(KEY_C)
+	assert(console.opened and not runner._console_opening)
+	console.toggle()
+	runner._console_key = KEY_NONE
+	press.call(KEY_NONE)
+	assert(not console.opened)
+	runner._console_key = KEY_QUOTELEFT
+	console.setup(runner.simulation, KEY_QUOTELEFT)
 
 
 func _loses_focus(runner: PurrRunner, by: int) -> String:

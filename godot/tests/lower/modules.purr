@@ -126,7 +126,7 @@ int Dog_Cooldown__scratch(mut Dog_Cooldown self__, int times)
     return self__.uses;
 }
 
-void Dog_Leash__step(mut Dog_Leash self__, Entity on) given (mut World world, Entity me)
+void Dog_Leash__step(mut Dog_Leash self__, Entity on) given (mut World world)
 {
     Dog_Cooldown__step(self__.pull);
     if (!Dog_Cooldown__use(self__.pull))

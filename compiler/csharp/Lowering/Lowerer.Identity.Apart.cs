@@ -65,6 +65,8 @@ namespace PurrNet.Cheetah.CSharp
                 return ClassRefused(kept) + $" Where `{asked}` only shows something, write it in a `View(() => ...)`.";
             if (IsGodotHost && GodotNavigationWords(node, m, asked) is string navigation)
                 return navigation;
+            if (IsGodotHost && GodotScenesHeldWords(node, m) is string scenes)
+                return scenes;
             string who = EngineWho(node, m);
             string wrapped = node is ExpressionStatementSyntax statement ? $"View(() => {Brief(statement.Expression)});"
                 : node is ExpressionSyntax body ? $"View(() => {Brief(body)})"

@@ -34,6 +34,16 @@ void c_out_two(const float seed, float *a, purr_float3 *b)
     *b = (purr_float3){seed, seed + 1.0f, seed + 2.0f};
 }
 
+// The game's int[2]
+typedef struct ends {
+    int32_t at[2];
+} ends;
+
+void c_out_ends(const int length, ends *out)
+{
+    *out = (ends){{1, 1 + length}};
+}
+
 int c_out_squares(const int count, purr_list_out *squares)
 {
     int32_t *room = purr_list_out_room(squares, (uint32_t)count);

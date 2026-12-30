@@ -451,6 +451,24 @@ compares the two after every step.
   so one whose mask is empty, that nothing meets, is still found (Godot's `Area` with no Collision Mask, Unity's
   collider whose layer meets none). `QueryFilter`'s own test, of a tick past, is the same (`box2d.purr`).
 
+### A body a step can't move
+
+All of it 2026-12-30, marked `Purr:`. No number a game writes may end the program, or leave a body nowhere. The
+package refuses those that aren't numbers before Box2D has them (`numbers.inc`); these are for what a step makes of
+numbers that are.
+
+- **`solver.c`, `body.h`, `physics_world.h`, `joint.c`: a body whose speed isn't a number stays where it was.**
+  `b2FinalizeBodiesTask` asserted it, and in a build without assertions the body had no place from then on. Now it's
+  left where the step found it, at rest, and the impulses its contacts and joints would start the next step with are
+  cleared (`b2ClearUnstableBodies`, `b2ClearJointImpulses`). `b2World_GetUnstableBody` says how many there were in the
+  last step and which was the first, for the package to say. The look is one comparison a body that's awake.
+  `b2_isUnstable` is set and cleared within the step, so it's in no image.
+- **`prismatic_joint.c`, `weld_joint.c`: the assertions on the speeds a solve leaves are gone**, as what isn't a
+  number there is caught by the above.
+- **`body.c`: a body too light or too heavy for one over its mass, or its center, to be a number weighs nothing**, as
+  one whose shapes' densities are 0 (`b2UpdateBodyMassData`): under 1e-30 kg or over 1e30. An inertia whose inverse
+  isn't a number is none.
+
 ## What the package asks of it
 
 Nothing here is changed for these, but the package rests on them, and a new
@@ -585,3 +603,11 @@ linear constraints do. Upstream's switch omitted these valid joint types and
 asserted when the package read their reaction loads. The package's complete
 fixture steps all nine joint types, reads each load and replays snapshots on
 native and WASI. No solver equations or snapshot representation changed.
+
+## A point in a polygon (2026-12-30)
+
+`geometry.c`, `b2PointInPolygon`: this function checks the edges first. A point on the inner side of every edge is in the
+polygon. Upstream (3fb7f9d too) uses `b2ShapeDistance` only, and for a box the distance must be exactly 0. The centre of
+a box is on a diagonal. Rounding puts the point about 2e-8 from the diagonal, and `b2SolveSimplex3` can then round the
+side of the diagonal to 0. The simplex keeps two vertices, so the result is the distance to the diagonal and not 0. The
+physics step and the snapshots do not change. The test is `purr_box2d_box_centre`.

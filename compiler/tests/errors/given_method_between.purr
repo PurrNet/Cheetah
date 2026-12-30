@@ -1,0 +1,11 @@
+// expect: purr:7:80: error: this needs the Unit of the entity it is of, and a method can't be given anything
+// expect: make 'Sum' a function
+scene Main { }
+component Unit { int hp; }
+int Say(string text) { return 3; }
+int Say(int a) given (mut Unit unit) { unit.hp += a; return a; }
+component Two { int x; int Sum() { return Twice("x") + Greet(1) + Greet(2.5) + Greet("x"); } }
+int Greet(int n) { return Say("x") + n; }
+int Greet(string n) { return Say(3); }
+int Greet(float n) { return Greet(int(n)); }
+int Twice(string n) { return Say(n); }

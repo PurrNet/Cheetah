@@ -251,7 +251,7 @@ void FPurrGraphWriter::RunArray(const UK2Node_CallFunction* Node)
 	}
 	else
 	{
-		Fail(Node, OnlyReads(Node) ? HidePins : TEXT("A simulated graph can't do this to an array yet. It has Add, Add Unique, Insert, Append Array, Remove Index, Remove Item, Clear, Resize, Swap, Reverse, Shuffle, Sort, Filter Array, Set Array Elem, Length, Contains, Find Item, Get, Is Valid Index, Is Empty and Last Index."));
+		Fail(Node, OnlyReads(Node) ? HidePins : Purr::RollsArray(Name) ? Purr::RollsArray(Name) : TEXT("A simulated graph can't do this to an array yet. It has Add, Add Unique, Insert, Append Array, Remove Index, Remove Item, Clear, Resize, Swap, Reverse, Shuffle, Sort, Filter Array, Set Array Elem, Length, Contains, Find Item, Get, Is Valid Index, Is Empty and Last Index."));
 	}
 }
 

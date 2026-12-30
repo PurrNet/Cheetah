@@ -199,6 +199,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
 | A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
+| A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, and `hit.collider` is the same whichever of them it met |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
 | A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
@@ -734,7 +735,8 @@ read: the match's physics holds a touch off in its own way.
 Each of the package's 2D joints (Add Component > PurrNet Cheetah > Purr Hinge Joint 2D and the others; adding one
 adds a `PurrRigidbody2D`) joins its object's body to its **Connected Rigid Body**, another object's `PurrRigidbody2D`,
 or, with none, to the world at its **Connected Anchor**, as Unity's 2D physics does: the same Box2D joints, between
-the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing, as in Unity.
+the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing until your code
+sets its `enabled`, as in Unity.
 **Enable Collision** lets the two bodies meet; **Auto Configure Connected Anchor** and **Auto Configure Distance** are
 worked out from where the scene has the objects, as Unity works them out when the game starts. A joint you add in the
 Inspector has Auto Configure Connected Anchor on, where Unity's is added with it off. Unity's own 2D joints hold bodies
@@ -1021,6 +1023,7 @@ public class Reacher : SimulatedIdentity
 ```
 
 - **`OverlapPoint`** has no skin: a point on the edge is in, one 5 mm out isn't.
+- **A disabled collider** is skipped, as in Unity.
 - **`ClosestPoint`** gives the point of the collider (or of the body's colliders, the nearest) nearest the point, or
   the point itself where it's inside. **`Distance`** gives a `ColliderDistance2D`: `distance` between the nearest
   points, less than nothing by how deep they overlap (`isOverlapped`), `pointA` on the first and `pointB` on the
@@ -1691,8 +1694,9 @@ added by code to a child collider's object.
 
 - **100 pixels are a meter** to the match's physics, whose slop (half a pixel), speeds at rest and greatest speed are
   a meter's. A Godot 2D game's bodies are tens of pixels, which suits it.
-- **A character keeps a pixel** from what it stands on and walks into, where Godot's keeps its **Safe Margin** (0.08);
-  a character that starts in something, or touching it, first goes the shortest way out, half of it a tick (in the Floating motion mode, back the way it came).
+- **A character with a box shape keeps a pixel** from what it stands on and walks into, and a round one touches it, where
+  Godot's keep their **Safe Margin** (0.08); a character that starts in something first goes the shortest way out, half
+  of it a tick.
   Movement meets the character's own collision mask, as code changes it too.
 - **Moving a lift by writing its position** places it at the next position each tick. Rigid cargo can slip
   through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a

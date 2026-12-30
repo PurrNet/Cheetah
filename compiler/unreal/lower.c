@@ -156,6 +156,7 @@ typedef struct lowering {
     const decl *view; // ...and for the Actors of which class: its own, or one under that (version_of)
     VEC(struct any_method *) any_methods; // The functions that call what an Actor's own class has (put_any_methods)
     const decl *in;   // Whose fields' defaults are, outside a method
+    const decl *constant; // The D_CONST whose value is written, NULL for none
     VEC(local) locals;
     methods none_of;  // Those a call may be of, where none takes what it's handed
     VEC(struct fresh_name {
@@ -1413,7 +1414,8 @@ static decl *lone_constant(const lowering *l, const expr *e)
         const int more = d->within.len - e->scope.len; // Swords::Reach is Combat::Swords::Reach
         if (e->kind == E_SCOPE && (more < 0 || !str_eq((str){d->within.ptr + more, e->scope.len}, e->scope) || (more && d->within.ptr[more - 1] != ':'))) continue;
         const bool here = d->at.file == e->at.file, header = cpp_in_header(d->at);
-        const str in = l->within ? l->within->within : (str){0};
+        const decl *const from = !l->constant ? l->within : l->constant->kept ? l->constant->of : l->constant;
+        const str in = from ? from->within : (str){0};
         const int near = str_eq(d->within, in) ? 3 : !d->within.len ? 2 : in.len > d->within.len && strncmp(in.ptr, d->within.ptr, (size_t)d->within.len) == 0 ? 2 : 1;
         const int score = (here || header ? 10 : 0) + near * 2 + here;
         if (score <= most) continue;
@@ -1559,6 +1561,11 @@ static value lower_name(lowering *l, const expr *e)
         return lost(l);
     }
     if (l->m && !l->within && tree_named(l, l->m->owner, e->name)) return tree_held(l, e->at, e->name);
+    for (const decl *k = l->constant ? l->constant->before : NULL; k; k = k->before)
+        if (str_eq(k->name, e->name)) {
+            cpp_parse_decl(&l->prog, (decl *)(uintptr_t)k);
+            return lone_value(l, e, (decl *)(uintptr_t)k);
+        }
     for (const decl *c = l->m ? NULL : l->in; c; c = c->parent)
         for (int i = 0; i < c->fields.count; i++)
             if (c->fields.items[i].constant && str_eq(c->fields.items[i].name, e->name))
@@ -1959,7 +1966,7 @@ static value mesh_call(lowering *l, const expr *call, str n, const char *e, decl
 static bool filter_call(lowering *l, const expr *call, str n, const char *e, decl *of, value *v); // filters.inc
 static bool says_filter(lowering *l, str n);
 #include "forces.inc"
-static value body_call(lowering *l, const expr *call, const str n, const char *e, const decl *of)
+static value body_call(lowering *l, const expr *call, const str n, const char *e, const bool simple, const decl *of)
 {
     static const struct {
         const char *name, *field, *after;
@@ -1987,6 +1994,9 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     };
     l->physics = true;
     decl *const whose = (decl *)(uintptr_t)(e ? of : l->m->owner);
+    // Whose body it is, asked once where what follows needs it again: Next()->Body->SetEnableGravity(true)
+    if (e && (str_eq_c(n, "SetMesh") || str_eq_c(n, "SetEnableGravity") || (l->attaches && str_eq_c(n, "SetSimulatePhysics"))))
+        e = named_once(l, (value){.s = (char *)(uintptr_t)e, .simple = simple}, call->at);
     if (str_eq_c(n, "SetMesh") || str_eq_c(n, "ClearMesh")) return mesh_call(l, call, n, e, whose);
     value filtered;
     if (filter_call(l, call, n, e, whose, &filtered) || force_call(l, call, n, e, whose, &filtered)) return filtered;
@@ -3805,7 +3815,7 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
     }
     if (d->component || !(str_eq_c(n, "FindComponentByClass") || str_eq_c(n, "TryGetComponent")) || !call->type) return false;
     if (str_eq_c(call->type->name, "UPurrBodyComponent")) {
-        *v = (value){.s = e ? str_to_cstr(str_from(e)) : "", .entity = e ? str_to_cstr(str_from(e)) : NULL, .type = &t_body, .simple = simple};
+        *v = (value){.s = e ? str_to_cstr(str_from(e)) : "", .entity = e ? str_to_cstr(str_from(e)) : NULL, .type = &t_body, .of = d, .simple = simple};
         return true;
     }
     if (str_eq_c(call->type->name, "UPurrAnimatorComponent")) {
@@ -4041,7 +4051,7 @@ static value lower_call(lowering *l, const expr *e)
                 "and the static Slerp, FastLerp, FindBetween, FindBetweenVectors, FindBetweenNormals, MakeFromEuler and MakeFromRotationVector");
             return lost(l);
         }
-        if (t->kind == K_BODY) return body_call(l, e, n, on.entity, on.of);
+        if (t->kind == K_BODY) return body_call(l, e, n, on.entity, on.simple, on.of);
         if (t->kind == K_ANIMATOR) return animator_call(l, e, n, on.entity, on.of);
         if (t->kind == K_STRUCT && str_eq_c(t->of->name, "FPurrTimeline") && str_eq_c(n, "Snap")) { // It's shown where it is, and not on its way there
             put(l, e->at, "%s.Snap();", on.s);
@@ -5201,7 +5211,8 @@ static void lower_change(lowering *l, const expr *e)
 }
 
 // co_await e;
-// co_await Match::WaitUntil([this] { return bReady; }): asked at once, and then once a tick
+// co_await Match::WaitUntil([this] { return bReady; }): asked at once, and then once a tick. Where it's so already, it goes
+// on a tick later without being asked again: every wait takes a tick at least, so a loop around one always ends its tick
 static void wait_until(lowering *l, const expr *e, const expr *asks, const bool until)
 {
     int there;
@@ -5215,15 +5226,25 @@ static void wait_until(lowering *l, const expr *e, const expr *asks, const bool 
     const taken its = take_back(l, had);
     l->depth--;
     if (v.type->kind == K_BAD) return;
-    const char *test = until ? text("!%s", wrap(v)) : v.s;
+    const char *so = until ? v.s : text("!%s", wrap(v));
     if (!*its.out) {
-        put(l, e->at, "while (%s) await Wait.Ticks(1);", test);
+        put(l, e->at, "if (%s) await Wait.Ticks(1);", so);
+        put(l, (loc){0}, "else while (true)");
+        put(l, (loc){0}, "{");
+        put(l, e->at, "    await Wait.Ticks(1);");
+        put(l, e->at, "    if (%s) break;", so);
+        put(l, (loc){0}, "}");
         return;
     }
-    put(l, e->at, "while (true)");
+    const char *first = text("purrFirst%d", ++l->made);
+    put(l, e->at, "for (mut bool %s = true; ; %s = false)", first, first);
     put(l, (loc){0}, "{");
     put_back(l, its);
-    put(l, e->at, until ? "    if (%s) break;" : "    if (!%s) break;", wrap(v));
+    put(l, e->at, "    if (%s)", so);
+    put(l, (loc){0}, "    {");
+    put(l, e->at, "        if (%s) await Wait.Ticks(1);", first);
+    put(l, e->at, "        break;");
+    put(l, (loc){0}, "    }");
     put(l, e->at, "    await Wait.Ticks(1);");
     put(l, (loc){0}, "}");
 }
@@ -5312,6 +5333,7 @@ static void lower_local(lowering *l, const stmt *s)
     const type *t = s->type;
     if (s->kept) {
         value *is = NEW(value);
+        s->kept->of = l->within ? l->within : l->m->owner;
         cpp_parse_decl(&l->prog, s->kept);
         *is = lone_value(l, &(expr){.kind = E_NAME, .at = s->at, .name = s->name}, s->kept);
         local *named = add_local(l, s->name, s->kept->fields.items[0].type);
@@ -6663,10 +6685,12 @@ static bool enum_value(lowering *l, const decl *d, const str name, long long *is
 
 static void put_types(lowering *l)
 {
+    l->locals.count = 0; // The last method's
     for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
         if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, and put_obstacles a Nav Modifier
         if (d->space) continue;
+        l->in = d->kind == D_CONST ? d->of : d;
         if (d->asset && !d->parent) put_rows(l, d);
         if (d->purr) { // The package's: what the plugin finds it by, and its members
             if (l->said) sb_printf(&l->held, "own\t" STR_FMT "\t%s\n", STR_ARG(d->name), d->purr);
@@ -6674,8 +6698,11 @@ static void put_types(lowering *l)
                 sb_printf(&l->held, STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->fields.items[k].name), purr_of(&d->fields.items[k]));
             continue;
         }
-        if (d->kind == D_CONST) put_constant(l, &d->fields.items[0], lone_name(l, d));
-        else if (d->kind == D_ENUM) {
+        if (d->kind == D_CONST) {
+            l->constant = d;
+            put_constant(l, &d->fields.items[0], lone_name(l, d));
+            l->constant = NULL;
+        } else if (d->kind == D_ENUM) {
             sb out = {0};
             for (int k = 0; k < d->fields.count; k++) {
                 const field *v = &d->fields.items[k];
@@ -6867,7 +6894,17 @@ static void put_physics(lowering *l)
         "^    if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;",
         "    mut var ignore = Box3D.Body { };",
         "    if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;",
-        "    if (!physics.Cast(capsule, $A, quaternion.identity, $A - float3(0, 0, 4), out var met, ignore, filter)) return float3(0, 0, 0);",
+        "    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet",
+        "    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in",
+        "    float3 low = $A + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));",
+        "    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));",
+        "    mut bool found = physics.Cast(capsule, $A, quaternion.identity, $A - far, out mut var met, ignore, filter);",
+        "    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)",
+        "    {",
+        "        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };",
+        "        found = physics.Cast(wide, $A + far, quaternion.identity, $A - far, out met, ignore, filter);",
+        "        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);",
+        "    }",
         "    if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);",
         "+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });",
         "    float3 arm = met.point - floor.position;",
@@ -6881,7 +6918,7 @@ static void put_physics(lowering *l)
         "&        quaternion turn = UnrealTurnOf(world, met.entity, there);",
         "&        if (to != floor.position || turn.value != floor.rotation.value) return to + Math.Rotate(turn, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;",
         "&    }",
-        "    return (floor.velocity + Math.Cross(floor.angularVelocity, arm)) * dt;",
+        "    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;",
         "}",
         "",
         "float UnrealCapsuleHalfHeight(World world, Entity e)",

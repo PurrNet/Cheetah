@@ -1,2 +1,3 @@
 ../../../../packages/box3d
 ../../../../packages/vehicles
+objects.tprefab

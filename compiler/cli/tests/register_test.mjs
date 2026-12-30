@@ -450,8 +450,10 @@ async function hidden() {
         } finally {
             look();
         }
-        if (seen) await says(asking, upload ? /^replay: / : /^answer: /, "HTTP 500");
-        else await asking;
+        const said = await asking;
+        // Or curl was seen, and gave up before the look was over
+        if (tries > 1 && said.out.includes("(curl's error 28)")) seen = false;
+        if (seen) await says(said, upload ? /^replay: / : /^answer: /, "HTTP 500");
     }
     // Its words kept in a file, as an editor's builds are
     const log = join(root, "logs", "register.log");

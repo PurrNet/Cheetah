@@ -147,11 +147,17 @@ void UPurrCharacterMovement::Move()
 	{
 		const FVector Next = NextVelocity(Flat, Acceleration * AirControl, MaxSpeed, FallingLateralFriction, BrakingDecelerationFalling);
 		const float Fall = FMath::Max(Velocity.Z + Match::GravityZ() * GravityScale * Delta, -4000.0f);
-		const FCapsuleMove Met = Match::MoveCapsule(FVector(Next.X * Delta, Next.Y * Delta, (Velocity.Z + Fall) * 0.5f * Delta), 0, WalkableFloorAngle, Across);
+		const float Falls = (Velocity.Z + Fall) * 0.5f;
+		const FCapsuleMove Met = Match::MoveCapsule(FVector(Next.X * Delta, Next.Y * Delta, Falls * Delta), 0, WalkableFloorAngle, Across);
 		const FVector Went = (GetOwner()->GetActorLocation() - From) / Delta;
 		Push(Met.bSimulatingPhysics, Next);
-		Velocity = Met.bSide ? FVector(Went.X, Went.Y, Fall) : FVector(Next.X, Next.Y, Fall);
-		if (Met.bCeiling && Fall > 0) Velocity.Z = 0;
+		// Ground too steep to stand on, or an edge over its round head, pushes it off its way along its normal: it keeps the
+		// speed it has along that
+		const FVector Off = Went - FVector(Next.X, Next.Y, Falls);
+		const bool bSlides = Met.bSide && !Met.bFloor && (Fall < 0 ? Off.Z > 1 : Off.Z < -1);
+		if (bSlides) Velocity = FVector::VectorPlaneProject(FVector(Next.X, Next.Y, Fall), Off.GetSafeNormal());
+		else Velocity = Met.bSide ? FVector(Went.X, Went.Y, Fall) : FVector(Next.X, Next.Y, Fall);
+		if (Met.bCeiling && !bSlides && Fall > 0) Velocity.Z = 0;
 		if (Met.bFloor && Fall <= 0 && Purr::StepsNow()) // When the floor's own speed is known
 		{
 			bOnGround = true;

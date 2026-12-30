@@ -31,9 +31,10 @@ function check(is, what) {
     if (!is) throw new Error(what);
 }
 
-// Several cases at once: each has a PurrLay of its own
-const cases = [];
-const test = (name, options, run) => (!only || name.includes(only)) && cases.push(async () => {
+// Several cases at once: each has a PurrLay of its own. One with a player who holds up their program is by itself on the
+// web, after the others (`alone`): it would hold up all of the page
+const cases = [], last = [];
+const test = (name, { alone, ...options }, run) => (!only || name.includes(only)) && (web && alone ? last : cases).push(async () => {
     const lay = await createConsensus({ projects: [KEY], ...options });
     const log = [], players = [];
     const player = (who, args, steps, env = {}) => {
@@ -460,9 +461,10 @@ for (const says of [false, true]) test(`the next nearest region${says ? ', from 
         check(!paths(lay).some(p => p.startsWith('/relay/')), 'a relay was asked through the balancer');
     });
 
-// Both have answered by the next frame, the one listed first after the other
-test('the nearest region for a program that is busy', { regions: ['far', 'near'], away: { far: 250, near: 20 } }, async (lay, player) => {
-    const a = player('opener', mode, ['frames:600', 'open', 'wait:1500', 'frames:0', 'in', 'leave']);
+// Both have answered by the next frame, the one listed first after the other. One frame can take longer than they have to answer
+for (const [how, ms, wait] of [['is busy', 600, 1500], ['stands still', 5500, 6000]]) test(`the nearest region for a program that ${how}`,
+    { regions: ['far', 'near'], away: { far: 250, near: 20 }, alone: true }, async (lay, player) => {
+    const a = player('opener', mode, [`frames:${ms}`, 'open', `wait:${wait}`, 'frames:0', 'in', 'leave']);
     await a.done();
     const asked = lay.asked.filter(x => x.path === '/consensus/allocate').map(x => x.headers.region);
     check(asked.join() === 'near', 'regions ' + asked);
@@ -805,6 +807,7 @@ const queue = cases.slice();
 await Promise.all(Array.from({ length: 6 }, async () => {
     for (let run; (run = queue.shift());) results.push(await run());
 }));
+for (const run of last) results.push(await run());
 if (page) results.push(await page.close());
 console.log(results.every(Boolean) ? 'ok: Consensus rooms' : 'FAILED');
 process.exit(results.every(Boolean) ? 0 : 1);

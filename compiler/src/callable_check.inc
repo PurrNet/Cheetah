@@ -17,16 +17,29 @@ static expr *callable_member(expr *object, const str name, const loc at)
     return e;
 }
 
+// What the function is given of its caller isn't among a Func's arguments: one that is given anything is refused once it's
+// picked (callable_given)
 static bool callable_matches(const decl *signature, const decl *fn)
 {
+    const int count = fn->params.count - fn->given_count;
     if (fn->kind != DECL_FUNCTION || fn->is_extern || fn->is_async || fn->takes_action
-        || fn->fails.kind != TY_VOID || fn->params.count != signature->call_types.count - 1) return false;
+        || fn->fails.kind != TY_VOID || count != signature->call_types.count - 1) return false;
     if (!same_type(fn->return_type, signature->call_types.items[signature->call_types.count - 1])) return false;
-    for (int i = 0; i < fn->params.count; i++) {
-        const param *p = &fn->params.items[i];
+    for (int i = 0; i < count; i++) {
+        const param *p = &fn->params.items[fn->given_count + i];
         const param_mode mode = signature->call_mut & (1u << i) ? PARAM_MUT : PARAM_READ;
         if (p->mode != mode || p->is_out || !same_type(p->type, signature->call_types.items[i])) return false;
     }
+    return true;
+}
+
+// Whether `fn`, which `e` names as a value, is given something of the code that calls it: says it can't be one then
+static bool callable_given(const expr *e, const decl *fn)
+{
+    if (!fn->given_count) return false;
+    diag_error(e->at, "'" STR_FMT "' is given what it needs by the code that calls it, so it can't be kept or passed as a value",
+               STR_ARG(fn->name));
+    diag_note("call it here, or take what it needs as parameters");
     return true;
 }
 
@@ -41,9 +54,33 @@ static bool callable_contains(const type t, const decl *signature, const int dep
     return false;
 }
 
+// Whether a value of type `t` is one a lambda can keep
+static bool callable_keeps(const type t)
+{
+    return !(holds_heap(t) || holds_grid(t) || holds_render_resource(t) || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON
+             || t.kind == TY_WORLD || t.kind == TY_QUERY || t.kind == TY_INPUT || t.kind == TY_ACTION || t.kind == TY_MESH);
+}
+
+static void given_refuse_lambda(const expr *call, int put); // given.inc
+
+// What the function a lambda calls is given of the code around it is captured too: false, and said, where it can't be
+static bool callable_keeps_given(checker *c, const expr *call)
+{
+    for (int i = 0; call->given && i < call->given->put; i++) {
+        const expr *root = call->args.items[i];
+        while (root->kind == E_METHOD) root = root->object; // (world.Get<Unit>(...))
+        root = chain_root(root);
+        const param *p = root->kind == E_NAME && !find_local(c, root->name) ? find_param(c, root->name) : NULL;
+        if (!p || callable_keeps(p->type)) continue;
+        given_refuse_lambda(call, i);
+        return false;
+    }
+    return true;
+}
+
 static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captures *captures, const decl *signature)
 {
-    if (!e) return;
+    if (!e || !callable_keeps_given(c, e)) return;
     if (e->lambda) {
         diag_error(e->at, "a lambda that captures variables can't contain another lambda yet. Use a named helper");
         return;
@@ -58,9 +95,7 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
                 diag_error(e->at, "a Func can't capture a value of its own type. Pass it to a helper as an argument");
                 return;
             }
-            if (holds_heap(t) || holds_grid(t) || holds_render_resource(t) || t.kind == TY_COMPONENT
-                || t.kind == TY_SINGLETON || t.kind == TY_WORLD || t.kind == TY_QUERY || t.kind == TY_INPUT
-                || t.kind == TY_ACTION || t.kind == TY_MESH) {
+            if (!callable_keeps(t)) {
                 diag_error(e->at, "a stored callable can only capture plain values, not %s. Pass it as an argument",
                            type_name(t));
                 return;
@@ -170,8 +205,8 @@ static type check_callable_value(checker *c, expr *e, const type want)
         str name;
         if (!qualified_text(e, &name)) return T_VOID_;
         const expr *root = chain_root(e);
-        if (root->kind == E_NAME && (find_local(c, root->name) || find_param(c, root->name) || field_in_scope(c, root->name)))
-            return T_VOID_;
+        if (root->kind == E_NAME && (find_local(c, root->name) || find_param(c, root->name) || field_in_scope(c, root->name)
+            || own_method(c, root->name))) return T_VOID_;
         decl *first = find_named(c, name, e->at, NAME_FUNCTION);
         if (!first) return T_VOID_;
         decl_list choices = {0};
@@ -201,6 +236,7 @@ static type check_callable_value(checker *c, expr *e, const type want)
             diag_note("call it in a lambda, like '(int a, int b) => " STR_FMT "<int>(a, b)'", STR_ARG(name));
             return e->type = T_ERR;
         }
+        if (fn && callable_given(e, fn)) return e->type = T_ERR;
         if (fn && fn->generic_of) place_generic_instance(c, fn); // A value of it is called, so it's generated
         if (!fn) {
             diag_error(e->at, "function '" STR_FMT "' doesn't match this Func's arguments, result or 'mut' parameters",

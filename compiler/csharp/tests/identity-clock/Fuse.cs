@@ -41,7 +41,7 @@ public class Fuse : SimulatedIdentity
         afterFixed = age;
         yield return new WaitUntil(() => ready);
         afterUntil = age;
-        // True already: no wait
+        // True already: a tick later
         yield return new WaitUntil(() => ready && age > 0);
         afterTrue = age;
         yield return new WaitWhile(() => age < 23);
