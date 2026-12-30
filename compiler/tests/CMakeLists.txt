@@ -2756,6 +2756,7 @@ purr_e2e_test(objects_workers) # A worker's objects are in stores of its own, an
 purr_e2e_test(objects_constants) # A constant and a row of data that a component has too: the match has an object of each
 purr_e2e_test(objects_local)   # ...as has what this machine's own code makes and keeps
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
+purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and rows with nothing in some give
 purr_e2e_test(task_handles LAYOUT)
 # What tasks cost a tick, printed: handles kept in a list, and a system whose rows may start a task (e2e/task_costs_test.c);
 # the times are said, and how many times the handles' collector went through them is checked

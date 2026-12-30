@@ -41,6 +41,7 @@ static bool replaces_name(const expr *e, const void *with)
     if (e->kind != E_CALL && e->kind != E_METHOD) return false;
     for (int i = 0; i < e->args.count; i++) {
         const expr *a = e->args.items[i];
+        if (a && a->is_out && a->kind == E_NAME && str_eq(a->name, s->name)) return true;
         if (a && a->kind == E_NAME && str_eq(a->name, s->name) && param_named_replaced(s->prog, e->name, i)) return true;
     }
     return false;
@@ -112,11 +113,15 @@ static void objects_begin(program *prog)
     }
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
-        if (d->kind == DECL_GENERIC && d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) prog->object_remake = d;
+        if (d->kind == DECL_GENERIC && d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) *(str_eq_c(d->name, "PurrRemade") ? &prog->object_remake : &prog->object_remake_or) = d;
         if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) continue;
         if (d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
             if (d->kind == DECL_STRUCT) {
                 prog->object_constants = d;
+                continue;
+            }
+            if (str_eq_c(d->name, "PurrRowMaybe")) {
+                prog->object_maybe = d;
                 continue;
             }
             d->is_object = d->is_box = true;
@@ -425,7 +430,8 @@ static type plain_again(checker *c, expr *e, type t, type want)
     }
     if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL) return t;
     if (holds_objects(want) ? lost_object(c, e) : local_copy(c, e, t)) return T_ERR;
-    return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL ? remade(c, e, want) : made_again(c, e, want);
+    const bool line = c->method || c->system || c->in_input; // A field's default and a constant have no line for a loop to be in
+    return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL || !line ? remade(c, e, want) : made_again(c, e, want);
 }
 
 // Whether the class of an object has an operator of its own for `op`. It works on plain values, which its operands are
@@ -691,6 +697,16 @@ static decl *version_called(checker *c, const expr *e, decl *m, const int *param
         return NULL;
     }
     return generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, version);
+}
+
+// Whether C is to change an object of the match's where it is, which `arg` is the plain value of: said
+static bool object_to_c(const decl *m, const param *p, const expr *arg)
+{
+    if (!m->is_extern || p->mode != PARAM_MUT || p->is_out || arg->kind != E_LITERAL || !arg->of_value) return false;
+    diag_error(arg->at, "'" STR_FMT "' is C, which changes its '" STR_FMT "', and this %s is an object the match has in another place too: C can't "
+               "change one of those yet", STR_ARG(m->name), STR_ARG(p->name), type_name(arg->type));
+    diag_note("hand it a local with what C needs, and set the object's fields from that after");
+    return true;
 }
 
 // The type `t` of the checked expression `e`, for a place that takes its type from it (`var x = ...`): an object is kept

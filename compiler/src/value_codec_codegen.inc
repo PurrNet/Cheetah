@@ -28,6 +28,16 @@ static void refuse_kept(const loc at, const char *what, const char *who)
     diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
 }
 
+// ...as is one `fn` has as it waits, in a `t`, for `who`, who is sent its tasks. Whether there is one
+static bool refuse_waiting(const decl *fn, const type t, const char *who)
+{
+    if (!type_has_shared(t)) return false;
+    diag_error(fn->at, "'" STR_FMT "' has %s as it waits, an object the match has in another place too, and %s can't be given one of those yet",
+               STR_ARG(fn->name), type_name(t), who);
+    diag_note("read what it needs of it before the wait, or give the task one of its own with '.Copy()'");
+    return true;
+}
+
 // The codec of a component, a singleton or an event that `who` is sent
 static void sent_codec(gen *g, const type t, const char *who)
 {

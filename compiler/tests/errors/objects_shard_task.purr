@@ -1,0 +1,27 @@
+// expect: 'Later' has List<int> as it waits, an object the match has in another place too, and another server of the match can't be given one of those yet
+// expect: read what it needs of it before the wait, or give the task one of its own with '.Copy()'
+settings
+{
+    shards = true;
+    reach = 4;
+}
+
+component Keeper
+{
+    [Position] float2 position;
+    int seen;
+}
+
+async void Later(mut Keeper k)
+{
+    mut List<int> one = [1];
+    mut List<int> two = one;
+    await Wait.Ticks(2);
+    two.Add(2);
+    k.seen = one.count;
+}
+
+event(Spawned) Begin(mut Keeper k) { Later(k); }
+
+scene Main { }
+// plain values:

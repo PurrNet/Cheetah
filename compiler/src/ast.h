@@ -2121,6 +2121,7 @@ struct stmt {
     loc form_end; // The block stands for a `machine` or a `tree` statement (state_forms.inc): just past its '}'. Else no line
 
     // S_VAR
+    str called;      // S_VAR: the command's field whose object it is, which is what the code calls it (objects_on_entry)
     bool is_mut;
     bool loop_var; // Declared by a for: only its step changes it, unless it's mut
     bool read;     // Something reads it: its name is somewhere other than where an assignment writes
@@ -2542,7 +2543,9 @@ typedef struct program {
     const struct names *names_found; // ...and what this one did
     const struct object_marks *objects_found; // ...those, or NULL where the game is right with values alone (objects_flow.h)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
+    decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one
     decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
+    decl *object_remake_or;    // ...and PurrRemadeOr<From, To, Error>, of what may have failed
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them

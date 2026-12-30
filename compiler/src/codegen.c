@@ -33486,6 +33486,12 @@ static void gen_asset_storage(const gen *g, sb *o, const decl *d, const bool lef
     }
 }
 
+static bool gives_object(const expr *e, const void *with)
+{
+    (void)with;
+    return e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared;
+}
+
 static void gen_assets(gen *g)
 {
     const program *prog = g->prog;
@@ -33663,6 +33669,12 @@ static void gen_assets(gen *g)
         for (int k = 0; k < vertex->fields.count; k++) {
             const field *f = &vertex->fields.items[k];
             defaults |= mesh_fills(f) == FILL_NONE && declared_default(f);
+            const expr *const kept = mesh_fills(f) == FILL_NONE ? find_in_expr(f->default_value, gives_object, NULL) : NULL;
+            if (!kept) continue;
+            diag_error(kept->at, "a mesh's file is read before the match has anything, and this %s is an object of the match's", type_name(kept->type));
+            diag_note("write the number the vertex starts with, or a constant that is one");
+            defaults = false;
+            break;
         }
         if (!defaults) continue;
         gen_asset_lookup(g, d, vertex);

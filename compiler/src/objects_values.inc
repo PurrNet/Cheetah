@@ -174,13 +174,38 @@ static stmt *remade_body(const type from, const type to, const loc at)
     return lb_block(at, &all);
 }
 
+// ...and that of PurrRemadeOr<From, To, Error>: `if (from is Error why) fail why; return from!;`
+static stmt *remade_or_body(const type error, const loc at)
+{
+    stmts_of all = {0};
+    type_ref *const written = NEW(type_ref);
+    written->known = error;
+    written->at = written->name_at = at;
+    expr *const failed = lb_expr(E_IS, at);
+    failed->lhs = lb_name(at, str_from("from"));
+    failed->pattern = str_from("Error");
+    failed->pattern_at = failed->pattern_qual_at = at;
+    failed->pattern_ref = written;
+    failed->binding = lb_local(at, str_from("why"), error, NULL);
+    stmt *const fails = lb_stmt(S_FAIL, at);
+    fails->value = lb_name(at, str_from("why"));
+    vec_push(all, lb_if(failed, fails, NULL));
+    stmt *const back = lb_stmt(S_RETURN, at);
+    back->value = lb_expr(E_DEFAULTED, at);
+    back->value->lhs = lb_name(at, str_from("from"));
+    back->value->taken = true;
+    vec_push(all, back);
+    return lb_block(at, &all);
+}
+
 // The function that makes a `to` of a `from`, which is the same but for what of it is kept as objects
 static decl *remake_of(checker *c, const type from, const type to, const loc at)
 {
-    const type args[2] = {from, to};
-    decl *const fn = generic_instance(c, c->prog->object_remake, args, at, (object_version){0});
+    const bool fails = from.kind == TY_FAILABLE;
+    const type args[3] = {from, fails ? wrapped_value(to) : to, fails ? wrapped_error(to) : T_VOID_};
+    decl *const fn = generic_instance(c, fails ? c->prog->object_remake_or : c->prog->object_remake, args, at, (object_version){0});
     if (!fn) return NULL;
-    if (!fn->generic_placed) fn->body = remade_body(from, to, at);
+    if (!fn->generic_placed) fn->body = fails ? remade_or_body(args[2], at) : remade_body(from, to, at);
     place_generic_instance(c, fn);
     return fn;
 }
@@ -256,15 +281,18 @@ static void objects_on_entry(checker *c, decl *code, stmt *body, const bool comm
         c->on_entry = false;
         if (own.kind == TY_ERROR || same_type(own, given) || !same_but_kept(own, given)) continue;
         expr *value;
+        sb text = {0};
+        sb_printf(&text, "purr_given_" STR_FMT, STR_ARG(name));
+        const str given_name = {text.data, (int)text.len};
         if (p) {
-            sb given_name = {0};
-            sb_printf(&given_name, "purr_given_" STR_FMT, STR_ARG(name));
             p->outside_name = p->name;
-            p->name = (str){given_name.data, (int)given_name.len};
+            p->name = given_name;
             value = lb_name(at, p->name);
             value->taken = true;
         } else value = vl_member(at, lb_name(at, code->params.items[0].name), name);
-        vec_push(all, lb_local(at, name, own, value));
+        stmt *const local = lb_local(at, p ? name : given_name, own, value);
+        if (!p) local->called = name;
+        vec_push(all, local);
     }
     if (!all.count) return;
     for (int i = 0; i < body->stmts.count; i++) vec_push(all, body->stmts.items[i]);

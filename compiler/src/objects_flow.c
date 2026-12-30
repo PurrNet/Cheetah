@@ -945,7 +945,7 @@ static void lost_in_stmt(const stmt *s, void *with)
 
 static void lost_in(flow *f, const decl *d, const stmt *body)
 {
-    if (!body || local_code(d) || d->is_operator || (d->generic_of && d->generic_of == f->prog->object_remake)) return;
+    if (!body || local_code(d) || d->is_operator || (d->generic_of && (d->generic_of == f->prog->object_remake || d->generic_of == f->prog->object_remake_or))) return;
     each_in_stmt(body, &(each_in){.expr = lost_in_expr, .stmt = lost_in_stmt, .with = (void *)d});
 }
 

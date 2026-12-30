@@ -379,19 +379,26 @@ static void gen_client_waits(gen *g)
     if (!waits_told(g)) return;
     const program *prog = g->prog;
     sb *o = &g->c;
+    static const char who[] = "a player in a match that hides things";
     // The values its frames keep, through codecs of their own where no component has them
     client_codec *codec = &g->value_codec;
     const int first = codec->count;
     for (int i = 0; i < g->tasks.count; i++) {
         const task_info *ti = &g->tasks.items[i];
-        if (task_waits(ti->fn) && result_told(g, ti->fn) && ti->fn->result.kind != TY_VOID) wait_slot_codecs(codec, ti->fn->result);
+        if (task_waits(ti->fn) && result_told(g, ti->fn) && ti->fn->result.kind != TY_VOID) {
+            refuse_waiting(ti->fn, ti->fn->result, who);
+            wait_slot_codecs(codec, ti->fn->result);
+        }
         if (task_is_completion(ti->fn) || !wait_frame_told(g, ti)) continue;
         if (ti->fn->rolls) client_codec_type(codec, (type){TY_STRUCT, prog->random});
         for (int k = 0; k < ti->points.count; k++) {
             kept_slots needs = {0};
             comp_mask own;
             if (!wait_point_told(g, ti, k, &needs, &own)) continue;
-            for (int n = 0; n < needs.count; n++) wait_slot_codecs(codec, needs.items[n].type);
+            for (int n = 0; n < needs.count; n++) {
+                refuse_waiting(ti->fn, needs.items[n].type, who);
+                wait_slot_codecs(codec, needs.items[n].type);
+            }
         }
     }
     sb_put(o, "// ---------------------------------------------------------------------------\n"

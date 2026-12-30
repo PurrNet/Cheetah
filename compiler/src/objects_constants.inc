@@ -97,6 +97,8 @@ static void constants_kept(checker *c)
             if (!holds_objects(f->type)) continue;
             const type t = f->type, plain = valued(c, t, f->at);
             f->type = plain;
+            const type inner = is_stored_optional(t) ? t.decl->fields.items[0].type : T_ERR;
+            decl *const maybe = inner.decl ? struct_instance(c, prog->object_maybe, &inner, f->at, false, NULL, NULL) : NULL;
             expr *rows = lb_expr(E_LIST, f->at);
             for (int row = -1; row < d->data_rows.count; row++) { // The first is of no row
                 expr *of = lb_expr(row < 0 ? E_DEFAULT : E_MEMBER, f->at);
@@ -113,9 +115,17 @@ static void constants_kept(checker *c)
                 value->object = built_value(of, (type){TY_ENUM, d});
                 value->member = f->name;
                 value->data_field = f;
-                vec_push(rows->args, built_value(value, plain));
+                built_value(value, read_type(plain));
+                expr *const slot = maybe ? lb_expr(E_LITERAL, f->at) : value;
+                if (maybe) {
+                    slot->name = maybe->name;
+                    slot->made_type = maybe;
+                    const field_init one = {.name = maybe->fields.items[0].name, .at = f->at, .value = value};
+                    vec_push(slot->inits, one);
+                }
+                vec_push(rows->args, slot);
             }
-            f->kept_as = constants_add(c, list_of(prog, t), rows, f->at);
+            f->kept_as = constants_add(c, list_of(prog, maybe ? (type){TY_STRUCT, maybe} : t), rows, f->at);
         }
     }
     c->unit = was;
@@ -167,7 +177,15 @@ static type kept_row(checker *c, expr *e, const field *f)
     at->object = constants_field(c, f->kept_as, e->at);
     at->lhs = number;
     at->end = e->end;
-    *e = *at;
+    if (!is_stored_optional(f->type)) {
+        *e = *at;
+        return check_expr_any(c, e);
+    }
+    expr *const value = lb_expr(E_MEMBER, e->at);
+    value->object = at;
+    value->member = c->prog->object_maybe->fields.items[0].name;
+    value->end = e->end;
+    *e = *value;
     return check_expr_any(c, e);
 }
 

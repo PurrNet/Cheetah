@@ -369,6 +369,11 @@ static bool is_scalar_number(const type t)
 // enum and its number convert neither way by themselves.
 static void note_conversion(const type want, const type have)
 {
+    if (want.decl && have.decl && want.decl != have.decl && strcmp(type_name(want), type_name(have)) == 0) {
+        diag_note("one of the two has objects in it that the match has in other places too, and the other can't yet: "
+                  "give it copies of its own, with '.Copy()'");
+        return;
+    }
     // Where an Entity went that an Entity<T> was wanted: how to say it is one
     if (want.of && type_is_entity(want) && have.kind == want.kind) {
         diag_note("'%s(value)' converts it, without checking that the entity has a '" STR_FMT "'", type_name(want),
@@ -972,9 +977,20 @@ static void pop_scope_keeping_out(checker *c)
 static stmt *find_local(const checker *c, const str name)
 {
     for (int i = c->locals.count - 1; i >= 0; i--) {
-        if (str_eq(c->locals.items[i]->name, name)) return c->locals.items[i];
+        const stmt *local = c->locals.items[i];
+        if (str_eq(local->name, name) || (local->called.len && str_eq(local->called, name))) return c->locals.items[i];
     }
     return NULL;
+}
+
+static param *find_param(const checker *c, str name);
+
+// Whether the code has a local or a parameter called that, which another can't be. (A command's field is no local, though
+// its object is in one: objects_on_entry)
+static bool name_declared(const checker *c, const str name)
+{
+    const stmt *local = find_local(c, name);
+    return (local && !local->called.len) || find_param(c, name);
 }
 
 static bool field_named(const decl *d, const str name)
@@ -1423,6 +1439,7 @@ static void check_shared_names(const checker *c, const decl_kind kind)
 // Expressions
 
 static type check_expr(checker *c, expr *e);
+static type check_expr_value(checker *c, expr *e);
 static type check_expr_any(checker *c, expr *e);
 static bool same_place(const expr *a, const expr *b);
 static type check_snap(checker *c, expr *e, decl *singleton);
@@ -2648,9 +2665,11 @@ static type resolve_generic(const checker *c, const type_ref *r, const loc at, c
 
 static void skinned_contract_catalogs(program *prog, decl *mesh, loc at);
 
+static type valued(const checker *c, type t, loc at);
+
 static type resolve_skinned_mesh(const checker *c, const type_ref *r, const loc at)
 {
-    const type vertex = resolve_type(c, r->args.items[0], ARG_ELEMENT, at);
+    const type vertex = valued(c, resolve_type(c, r->args.items[0], ARG_ELEMENT, at), at); // A mesh has plain values
     if (vertex.kind == TY_ERROR) return T_ERR;
     if (vertex.kind != TY_STRUCT) {
         diag_error(at, "a SkinnedMesh's vertices are a struct with a 'float3 position', like 'SkinnedMesh<Vertex3>'");
@@ -2673,7 +2692,7 @@ static type resolve_skinned_mesh(const checker *c, const type_ref *r, const loc 
 
 static type resolve_mesh(const checker *c, const type_ref *r, const type_place place, const loc at)
 {
-    const type vertex = resolve_type(c, r->args.items[0], ARG_ELEMENT, at);
+    const type vertex = valued(c, resolve_type(c, r->args.items[0], ARG_ELEMENT, at), at);
     if (vertex.kind == TY_ERROR) return T_ERR;
     if (vertex.kind != TY_STRUCT) {
         diag_error(at, "a Mesh's vertices are a struct with a 'float3 position', like 'Mesh<Vertex3>', not %s", type_name(vertex));
@@ -5337,7 +5356,7 @@ static void begin_out_arg(checker *c, expr *arg)
         local->type = local->type_name.len ? method_type(c, type_ref_or_text(local->type_ref, local->type_name), local->type_qual_at, false) : T_ERR;
         if (!local->discard) {
             check_reserved(local->name, local->name_at);
-            if (find_local(c, local->name) || find_param(c, local->name)) {
+            if (name_declared(c, local->name)) {
                 diag_error(local->name_at, "'" STR_FMT "' is already declared", STR_ARG(local->name));
                 diag_note("write 'out " STR_FMT "' to assign the existing variable, or pick a new name",
                           STR_ARG(local->name));
@@ -5845,6 +5864,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         if (arg->kind == E_LITERAL) arg->passed = true;
         const bool exact = p->type.kind == arg->type.kind && p->type.decl == arg->type.decl;
         if (m->is_async && p->type.kind == TY_GRID && second_grid(c, arg, p->type_ref)) continue; // It's kept as the task waits
+        if (object_to_c(m, p, arg)) continue;
         const bool fits = check_out_param(c, m, p, arg);
         if (!fits || p->is_out) continue;
         if (p->mode == PARAM_MUT && arg->type.kind != TY_ERROR && p->type.kind != TY_ERROR && !exact) {
@@ -9416,7 +9436,7 @@ static void check_edit_block(checker *c, expr *e, decl *d)
     binding->mode = PARAM_MUT;
     binding->edit = e;
     if (d) check_reserved(name->name, name->at);
-    if (d && (find_local(c, name->name) || find_param(c, name->name))) {
+    if (d && name_declared(c, name->name)) {
         diag_error(name->at, "'" STR_FMT "' is already declared", STR_ARG(name->name));
         diag_note("pick a new name for the Edit's component");
     }
@@ -10256,6 +10276,7 @@ static type check_json_call(checker *c, expr *e)
     for (int i = 0; i < e->args.count; i++) {
         expr *arg = e->args.items[i];
         if (reads && arg->kind == E_LIST) check_expr_want(c, arg, list_of(c->prog, (type){TY_BYTE, NULL})); // [0x7B, 0x7D]: bytes
+        else if (reads) check_expr_value(c, arg);
         else check_expr(c, arg);
     }
     if (!reads && !str_eq_c(e->name, "Write")) {
@@ -10372,7 +10393,7 @@ static type check_from_bytes(checker *c, expr *e)
     for (int i = 0; i < e->args.count; i++) {
         expr *arg = e->args.items[i];
         if (arg->kind == E_LIST) check_expr_want(c, arg, list_of(c->prog, (type){TY_BYTE, NULL})); // [0x68, 0x69]: bytes
-        else check_expr(c, arg);
+        else check_expr_value(c, arg);
     }
     if (!str_eq_c(e->name, "FromBytes")) {
         diag_error(e->at, "string has no function '" STR_FMT "'", STR_ARG(e->name));
@@ -12559,6 +12580,7 @@ static type check_name(checker *c, expr *e)
     if (local) {
         e->bind = BIND_LOCAL;
         e->local = local;
+        if (local->called.len) e->name = local->name;
         if (e == c->write_root) local->assigned = true; // `count += 1` alone never uses count
         else local->read = true;
         if (local->query && ((c->parallel && c->parallel != local) || c->block_depth || c->compare)) {
@@ -13437,7 +13459,7 @@ static type check_sort(checker *c, expr *e, const type list)
         local->name_at = arg->at;
         local->type = element;
         check_reserved(arg->name, arg->at);
-        if (find_local(c, arg->name) || find_param(c, arg->name)) {
+        if (name_declared(c, arg->name)) {
             diag_error(arg->at, "'" STR_FMT "' is already declared", STR_ARG(arg->name));
         } else if (i == 1 && str_eq(arg->name, e->args.items[0]->name)) {
             diag_error(arg->at, "the two elements need two names");
@@ -13651,7 +13673,7 @@ static type check_new_mesh(checker *c, expr *e, const type want)
         }
     }
     type vertices = into.kind == TY_STRUCT ? check_expr_want(c, e->args.items[0], into.decl->fields.items[1].type)
-                                           : check_expr(c, e->args.items[0]);
+                                           : check_expr_value(c, e->args.items[0]);
     const type indices = check_expr_want(c, e->args.items[1], list_of(c->prog, T_INT_));
     if (vertices.kind == TY_ERROR || indices.kind == TY_ERROR) return e->type = T_ERR;
     if (vertices.kind != TY_LIST || vertices.decl->fields.items[0].type.kind != TY_STRUCT) {
@@ -13928,12 +13950,16 @@ static type is_pattern_type(checker *c, const expr *e, const enum_member **membe
 // by &&, holds it, so the code it guards can use it.
 static type check_is(checker *c, expr *e)
 {
-    const type t = check_expr_any(c, e->lhs);
+    type t = check_expr_any(c, e->lhs);
     const enum_member *member = NULL;
     type pattern = is_pattern_type(c, e, &member);
     // `c.found is Row r`: the name is for what's there, so it has the object where the place keeps one
     if (is_wrapped(t) && !member && !has_kept(pattern) && has_kept(wrapped_value(t)) && same_but_kept(pattern, wrapped_value(t))) {
         pattern = wrapped_value(t);
+    }
+    // `await Storage.Load(key) is List<byte> bytes`: what isn't the match's yet, for a name that has an object
+    if (is_wrapped(t) && !member && has_kept(pattern) && !has_kept(wrapped_value(t)) && same_but_kept(pattern, wrapped_value(t))) {
+        t = remade(c, e->lhs, t.kind == TY_OPTIONAL ? optional_type(c, pattern, e->at) : result_of(c->prog, pattern, wrapped_error(t), false));
     }
     if (e->binding) {
         stmt *b = e->binding;
@@ -13946,7 +13972,7 @@ static type check_is(checker *c, expr *e)
                       STR_ARG(e->pattern));
         }
         check_reserved(b->name, b->name_at);
-        if (find_local(c, b->name) || find_param(c, b->name)) {
+        if (name_declared(c, b->name)) {
             diag_error(b->name_at, "'" STR_FMT "' is already declared", STR_ARG(b->name));
         }
         vec_push(c->locals, b);
@@ -14088,6 +14114,13 @@ static type check_expr(checker *c, expr *e)
     unwrap_error(e, t);
     unwrap_fix(c, e, t);
     return e->type = T_ERR; // Reported: what takes it doesn't again
+}
+
+// ...for what reads it whole, as it is now, and asks what type it is: an object's plain value
+static type check_expr_value(checker *c, expr *e)
+{
+    const type t = check_expr(c, e);
+    return is_kept(t) ? open_object(c, e) : t;
 }
 
 // An expression of any type, failable calls' and T? values too: what `??`,
@@ -16785,7 +16818,7 @@ static void check_parallel_steps(checker *c, stmt *s)
         diag_note("call it from one of those, or use a 'for' loop");
     }
     check_reserved(s->name, s->name_at);
-    if (find_local(c, s->name) || find_param(c, s->name)) {
+    if (name_declared(c, s->name)) {
         diag_error(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
     }
     push_scope(c);
@@ -17761,7 +17794,7 @@ static void check_var(checker *c, stmt *s)
     }
 
     if (!s->named) check_reserved(s->name, s->at);
-    if (find_local(c, s->name) || find_param(c, s->name)) {
+    if (name_declared(c, s->name)) {
         diag_error(s->at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
     }
     s->awaits_before = c->awaits; // (task_world.inc)
@@ -17999,7 +18032,7 @@ static void check_stmt(checker *c, stmt *s)
         }
         s->type = element;
         if (!s->typed) check_reserved(s->name, s->name_at);
-        if (find_local(c, s->name) || find_param(c, s->name)) {
+        if (name_declared(c, s->name)) {
             diag_error(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
         }
         push_scope(c);

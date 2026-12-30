@@ -641,7 +641,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     if (prog->objects) {
         source *src = NEW(source);
         src->path = OBJECTS_PRELUDE_PATH;
-        src->text = "shared struct PurrKept<T> { T value; }\nshared struct PurrConstantObjects { }\nTo PurrRemade<From, To>(From from) { return default; }\n";
+        src->text = "shared struct PurrKept<T> { T value; }\nshared struct PurrConstantObjects { }\nstruct PurrRowMaybe<T> { T? value; }\nTo PurrRemade<From, To>(From from) { return default; }\nTo PurrRemadeOr<From, To, Error>(From from) fails Error { return default; }\n";
         src->len = strlen(src->text);
         diag_add_source(src);
         token *toks = lex(src);
