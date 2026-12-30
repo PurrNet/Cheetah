@@ -1022,20 +1022,22 @@ static decl *given_type_of(checker *c, const given_code *to)
 // The function made for the calls of `to` at an entity whose value is used, or whose entity is worked out: it takes the
 // entity and what `to` takes, and returns what `to` does, or the type's default where the entity lacks what `to` changes.
 // `mark`: the call's Maybe, Previous or Expected of the entity, or NULL. What an Expected says is its own call's alone
-static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark)
+// `asks`: the call is a statement at a Maybe, which runs nothing where the entity isn't there
+static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark, const bool asks)
 {
     decl *fn = to->code;
     const bool says = mark && !given_is_maybe(mark) && !given_is_previous(mark);
     for (int i = 0; i < fn->given_wrappers.count; i++) {
         const expr *had = fn->given_wrappers.items[i]->given_mark;
         const bool same = mark && had ? str_eq(mark->name, had->name) && (!says || !given_before(mark->at, had->at)) : mark == had;
-        if (same) return fn->given_wrappers.items[i];
+        if (same && asks == fn->given_wrappers.items[i]->given_asks) return fn->given_wrappers.items[i];
     }
     decl *made = NEW(decl);
     made->kind = DECL_FUNCTION;
     made->given_mark = mark;
+    made->given_asks = asks;
     sb name = {0};
-    sb_printf(&name, "purrAt" STR_FMT, STR_ARG(mark ? mark->name : (str){0}));
+    sb_printf(&name, asks ? "purrWhere" STR_FMT : "purrAt" STR_FMT, STR_ARG(mark ? mark->name : (str){0}));
     if (says) sb_printf(&name, "%d", fn->given_wrappers.count);
     sb_printf(&name, "_" STR_FMT, STR_ARG(fn->name));
     made->name = (str){name.data, (int)name.len};
@@ -1078,7 +1080,7 @@ static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark)
         target = marked;
     }
     given_of(call)->entity = target;
-    given_of(call)->stands = nothing && !fn->is_async;
+    given_of(call)->stands = asks || (nothing && !fn->is_async);
     for (int i = fn->given_count; i < fn->params.count; i++) {
         param p = fn->params.items[i];
         if (p.default_value) p.default_value = given_copy(p.default_value);
@@ -1161,12 +1163,13 @@ static void given_call_value(given_walk *w, expr *e, given_code *to)
     const expr *mark = given_marked(given_in(e)->entity);
     const expr *of = mark ? mark->args.items[0] : given_in(e)->entity;
     const bool plain = given_plain(of) && !given_moves(e, of);
-    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to)) {
+    const bool generic = given_named_decl(to->code)->kind == DECL_GENERIC; // No function could be made of it that says its types
+    const bool asks = given_in(e)->stands && mark && given_is_maybe(mark) && !generic;
+    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to) && !asks) {
         given_exprs none = {0};
         given_call_at(w, e, to, given_in(e)->entity, &none);
         return;
     }
-    const bool generic = given_named_decl(to->code)->kind == DECL_GENERIC; // No function could be made of it that says its types
     const bool makes = given_makes(w, e);
     const bool alone = to->code->is_async || to->code->fails_name.len || makes;
     if (generic && alone) {
@@ -1213,7 +1216,7 @@ static void given_call_value(given_walk *w, expr *e, given_code *to)
         e->lhs = given_new_name(said, call->at);
         return;
     }
-    const decl *made = given_wrapper(w, to, mark);
+    const decl *made = given_wrapper(w, to, mark, asks);
     const decl *whose = given_type_of(w->c, to);
     expr *entity = whose ? given_as(w, of, whose) : (expr *)of;
     e->kind = E_CALL;
@@ -1919,7 +1922,8 @@ static stmt *given_statement_at(given_walk *w, stmt *s, expr *call, given_code *
     const expr *mark = given_marked(given_in(call)->entity);
     expr **entity = mark ? &((expr *)mark)->args.items[0] : &given_of(call)->entity;
     // Worked out once. (A Maybe's may be asked for before the call, below, so it is read twice)
-    const bool twice = (mark && given_is_maybe(mark) && s->kind == S_EXPR) || !given_once(*entity, to);
+    bool asks = mark && given_is_maybe(mark) && given_in(call)->stands;
+    const bool twice = asks || !given_once(*entity, to);
     if ((!given_plain(*entity) && twice) || given_moves(call, *entity)) {
         before = given_new_stmt(S_VAR, (*entity)->at);
         before->name = given_name(w->code, "purrAt");
@@ -1931,15 +1935,24 @@ static stmt *given_statement_at(given_walk *w, stmt *s, expr *call, given_code *
     }
     given_exprs held = {0};
     given_call_at(w, call, to, given_in(call)->entity, &held);
-    stmt *run = given_in_edits(&held, s);
-    if (mark && given_is_maybe(mark) && !held.count && s->kind == S_EXPR) { // Nothing it changes is the test, so it's asked
+    asks &= !held.count; // What it changes is the test
+    bool makes = false; // An `out` of the function made for the call, which is assigned where that doesn't run too
+    for (int i = 0; i < call->args.count && (held.count || asks); i++) makes |= call->args.items[i]->is_out;
+    stmt *inner = s;
+    if (makes && s->kind == S_EXPR) {
+        inner = given_new_stmt(S_BLOCK, s->at);
+        vec_push(inner->stmts, s);
+        vec_push(inner->stmts, given_new_stmt(S_RETURN, s->at));
+    }
+    stmt *run = given_in_edits(&held, inner);
+    if (asks) {
         stmt *asked = given_new_stmt(S_IF, s->at);
         asked->cond = given_there(w, *entity, to);
         asked->then_stmt = given_new_stmt(S_BLOCK, s->at);
         vec_push(asked->then_stmt->stmts, run);
         run = asked;
     }
-    const bool ends = s->kind == S_RETURN && held.count;
+    const bool ends = makes || (s->kind == S_RETURN && (held.count || asks));
     if (!before && !ends) return run;
     stmt *block = given_new_stmt(S_BLOCK, s->at);
     block->given_several = true;
@@ -1957,7 +1970,7 @@ static stmt *given_statement_at(given_walk *w, stmt *s, expr *call, given_code *
         }
         stmt *none = given_new_stmt(S_RETURN, s->at);
         none->value = given_new(E_DEFAULT, s->at);
-        vec_push(block->stmts, none);
+        if (s->kind == S_RETURN) vec_push(block->stmts, none);
     }
     return block;
 }
@@ -2064,7 +2077,7 @@ static stmt *given_stmt(given_walk *w, stmt *s)
         }
         given_code *to = calls && w->mode == GIVEN_WRITE && given_in(call)->entity ? given_in(call)->callee : NULL;
         const int before = w->before.count;
-        if (calls && w->mode == GIVEN_COLLECT && s->kind == S_EXPR && given_in(call)->entity) given_of(call)->stands = !given_makes(w, call);
+        if (calls && w->mode == GIVEN_COLLECT && s->kind == S_EXPR && given_in(call)->entity) given_of(call)->stands = true;
         given_value(w, call, to != NULL, true);
         if (!to) return given_after(w, before, s);
         if (!given_makes(w, call)) return given_after(w, before, given_statement_at(w, s, call, to));

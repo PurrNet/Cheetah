@@ -1,0 +1,105 @@
+// A call at an entity with an `out`: what follows it reads that whether or not the entity was there, and where it wasn't,
+// or hasn't what the function changes, it's the type's default. A statement at a Maybe runs nothing where there's no entity,
+// with an `out` as without one
+
+settings { title = "given outs"; }
+scene Main { }
+component Unit { int hp; }
+component Aura { int a; List<int> last; }
+component Links { Entity<Unit> unit; Entity bare; Entity none; int n; }
+struct Report { int left; string words; }
+singleton Said { List<int> all; int runs; }
+
+void Say(int what) given (mut Said said) { said.all.Add(what); }
+
+// Nothing returned: one that changes its entity's, one that reads it, and one that shares its name
+void Hit(int by, out int left) given (mut Unit unit) { unit.hp -= by; left = unit.hp; }
+void See(int more, out int seen) given (Unit unit, mut Said said) { said.runs += 1; seen = unit.hp + more; }
+void See(float2 more, out int seen) given (mut Aura aura) { aura.a += 1; seen = aura.a; }
+// ...on several ways out of it, with one that isn't a number
+void Tell(int by, out Report report, out bool hurt) given (mut Unit unit)
+{
+    report = Report { left = unit.hp, words = "none" };
+    hurt = by > 0;
+    if (by <= 0) return;
+    unit.hp -= by;
+    report = Report { left = unit.hp, words = $"hit for {by}" };
+}
+// Its value and what it makes
+bool Take(int by, out int left) given (mut Unit unit) { left = unit.hp - by; if (left < 0) return false; unit.hp = left; return true; }
+bool Reads(int more, out int seen) given (Unit unit, mut Said said) { said.runs += 1; seen = unit.hp + more; return true; }
+int Next() given (mut Links links) { links.n += 1; return links.n; }
+
+event(EarlySpawned) Start(with Main)
+{
+    var unit = Spawn(Unit { hp = 20 }, Aura { a = 5 });
+    var bare = Spawn(Aura { a = 1 });
+    Spawn(Links { unit = unit, bare = bare });
+}
+
+[Tick] system Hits(Links links, Time time)
+{
+    if (time.tick != 1) return;
+    Hit(2, out var left) at links.unit;
+    Say(left); // 18
+    mut int again = 7;
+    Hit(1, out again) at links.unit;
+    Say(again); // 17
+    Hit(1, out again) at links.bare; // It has no Unit
+    Say(again); // 0
+    again = 7;
+    Hit(1, out again) at links.none;
+    Say(again); // 0
+    Hit(1, out _) at links.unit;
+    See(1, out var seen) at links.unit;
+    Say(seen); // 17
+    See(float2(0, 0), out var other) at links.bare;
+    Say(other); // 2
+    if (links.n == 0) Hit(6, out again) at links.unit;
+    Say(again); // 10
+}
+
+[Tick] system Tells(Links links, Time time)
+{
+    if (time.tick != 2) return;
+    Tell(3, out mut var report, out mut var hurt) at links.unit;
+    Say(report.left + report.words.length + (hurt ? 100 : 0)); // 116: 7 left, "hit for 3" and hurt
+    Tell(0, out report, out hurt) at links.unit;
+    Say(report.left + report.words.length + (hurt ? 100 : 0)); // 11: "none"
+    Tell(3, out report, out hurt) at links.none;
+    Say(report.left + report.words.length + (hurt ? 100 : 0)); // 0
+}
+
+// At a Maybe a statement runs where the entity is there: See and Reads change nothing of it, so that's asked
+[Tick] system Asks(mut Links links, Said said, Time time)
+{
+    if (time.tick != 3) return;
+    mut int seen = 9;
+    See(1, out seen) at Maybe(links.none);
+    Say(seen + said.runs * 100); // 100: once, two ticks ago
+    See(1, out seen) at Maybe(links.unit);
+    Say(seen); // 8
+    Reads(1, out seen) at Maybe(links.none);
+    Say(seen + said.runs * 100); // 200
+    Reads(1, out seen) at Maybe(links.unit);
+    Say(seen); // 8
+    Hit(1, out seen) at Maybe(links.none);
+    Say(seen); // 0
+    Hit(Next(), out seen) at Maybe(links.unit);
+    Say(seen); // 6
+    if (Take(100, out seen) at Maybe(links.unit)) Say(1);
+    Say(seen); // -94
+    if (Take(2, out seen) at Maybe(links.unit)) Say(1); // 1
+    Say(seen); // 4
+}
+
+// As it was when the tick began
+[Tick] system Was(mut Links links, mut World world, Time time)
+{
+    if (time.tick != 4) return;
+    world.Edit<Unit>(links.unit, unit) { unit.hp = 50; }
+    See(Next(), out var was) at Previous(links.unit);
+    Say(was); // 6: 4 and 2
+    See(Next(), out var now) at links.unit;
+    Say(now); // 53
+}

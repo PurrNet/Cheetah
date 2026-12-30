@@ -1064,6 +1064,7 @@ typedef struct decl {
     bool dispatch_hands;         // A dispatch's own, named for it: what looks up for one body what that takes (IHurt_Hurt_any_Body)
     VEC(struct decl *) given_wrappers; // The functions made for its calls at another entity whose value is used, one for each
     const struct expr *given_mark;     // way the entity is marked: of one of those, the first call's mark, or NULL
+    bool given_asks;                   // ...which runs the call only where the entity is there: of calls that are statements
     bool body_checked; // Prevents repeated checks of lazily instantiated placement methods
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
     property *accessor;       // A property's ordinary, inlineable getter or setter.

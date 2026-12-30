@@ -916,6 +916,19 @@ static char *in_host_words(const int file, char *message, const char *fixed)
     return said;
 }
 
+// A function made for the calls of another `at` an entity (given.inc) goes by that one's name: 'Hit' for 'purrAt_Hit'
+static void name_called(char *message)
+{
+    char *to = message;
+    for (const char *p = message; *p; *to++ = *p++) {
+        if (*p != 'p' || (p > message && (isalnum((unsigned char)p[-1]) || p[-1] == '_'))) continue;
+        const char *end = strncmp(p, "purrAt", 6) == 0 ? p + 6 : strncmp(p, "purrWhere", 9) == 0 ? p + 9 : NULL;
+        while (end && isalnum((unsigned char)*end)) end++;
+        if (end && *end == '_' && end[1]) p = end + 1;
+    }
+    *to = '\0';
+}
+
 // A diagnostic's message, in `fixed` where it fits, else malloc'd. Not const: va_list is an array on some targets.
 static char *message_of(char *fixed, const size_t room, const char *fmt, va_list args)
 {
@@ -929,6 +942,7 @@ static char *message_of(char *fixed, const size_t room, const char *fmt, va_list
         else message = fixed;
     }
     va_end(again);
+    name_called(message);
     return message;
 }
 
