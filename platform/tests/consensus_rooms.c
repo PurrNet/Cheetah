@@ -49,6 +49,9 @@ static bool makes;      // ...and whether this machine opens the one it asked fo
 static uint32_t given;  // The asking that has its room
 static float progress;  // As the last frame had the join's
 static bool went_back;  // ...which only ever goes on, or is 0 again outside a match
+static uint32_t voice;  // `talks`: the type of packet it says and hears, from that step on
+static uint32_t said;
+static int heard_said;
 
 void Seen(const int t, const int p, const int h, const int b, const int l, const int began, const int who)
 {
@@ -340,6 +343,18 @@ static bool over(const char *name, const char *value, const bool began, const pu
         }
         return false;
     }
+    if (strcmp(name, "talks") == 0) { // It has heard `value` packets of others, whom it sends some from here on
+        if (!voice) {
+            voice = purr_embed_packet_type(embed, "Test.Voice", "data:bytes");
+            if (!voice || !purr_embed_hear_packets(embed, &voice, 1)) printf("FAIL: no packets: %s\n", purr_embed_refused(embed));
+        }
+        return heard_said >= atoi(value);
+    }
+    if (strcmp(name, "unheard") == 0) { // Nobody can hear one
+        const uint32_t type = purr_embed_packet_type(embed, "Test.Voice", "data:bytes");
+        printf("sent %d: %s\n", purr_embed_send_packet(embed, type, NULL, 0, "", 0), purr_embed_refused(embed));
+        return true;
+    }
     if (strcmp(name, "stay") == 0) {
         waited = 0.0;
         return false;
@@ -361,6 +376,26 @@ static void open_in(const purr_embed_status *s)
         if (!purr_embed_opening(embed, place, &value, sizeof value)) printf("FAIL: the opening isn't taken\n");
     }
 #endif
+}
+
+// A packet about every 30 ms, as a voice chat sends them, and those that came: each is whole, and another player's
+static void talk(const purr_embed_status *s, const float seconds)
+{
+    static float since;
+    static uint8_t frame_said[120];
+    uint32_t sender, type, size;
+    for (const uint8_t *data; voice && (data = purr_embed_packet_next(embed, &sender, &type, &size)) != NULL;) {
+        bool whole = type == voice && size == sizeof frame_said && sender != s->player;
+        for (uint32_t i = 1; whole && i < size; i++) whole = data[i] == (uint8_t)(data[0] + i);
+        if (!whole) printf("FAIL: a packet of type %08x with %u bytes came from player %u\n", (unsigned)type, (unsigned)size, (unsigned)sender);
+        heard_said++;
+    }
+    since += seconds;
+    if (!voice || since < 0.03f || s->consensus != 2u || s->state != PURR_SESSION_CONNECTED) return;
+    since = 0.0f;
+    said++;
+    for (uint32_t i = 0; i < sizeof frame_said; i++) frame_said[i] = (uint8_t)(said + i);
+    purr_embed_send_packet(embed, voice, NULL, 0, frame_said, sizeof frame_said);
 }
 
 // The room another program's network has the match in, once the match asks for one, and who is in it
@@ -407,6 +442,7 @@ static int frame(void *user, const float seconds)
     purr_embed_status s;
     purr_embed_status_of(embed, &s);
     open_in(&s);
+    talk(&s, seconds);
     if (s.join_progress != 0.0f && s.join_progress < progress) went_back = true;
     progress = s.join_progress;
     if (step < step_count) { // One a frame at most, so what it saw is of the match as that step left it
