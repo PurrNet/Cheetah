@@ -1705,6 +1705,15 @@ target_link_libraries(purr_box3d_walls_unreal PRIVATE purr_box3d)
 add_test(NAME purr_box3d_walls_unreal COMMAND purr_box3d_walls_unreal)
 set_tests_properties(purr_box3d_walls_unreal PROPERTIES TIMEOUT 300)
 
+# A level's static bodies left alone while nothing writes them: a match comes out as it does with each looked at in every
+# tick, whatever is done to one, and what code writes into one is there at once
+purr_add_game(purr_box3d_walls_changed SOURCES box3d/bridge.c box3d/test/walls_changed.purr NAME walls_changed PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/walls_changed_test.c)
+target_include_directories(purr_box3d_walls_changed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_walls_changed PRIVATE purr_box3d)
+add_test(NAME purr_box3d_walls_changed COMMAND purr_box3d_walls_changed)
+set_tests_properties(purr_box3d_walls_changed PROPERTIES TIMEOUT 300)
+
 # The same of Box2D's capsules, polygons, segments and chains, which are looked at where their rows were written:
 # a match comes out as it does with every one looked at every tick, and as it did before any was left alone
 # (box2d/test/shapes_test.c, box2d/others.inc)
