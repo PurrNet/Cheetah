@@ -574,7 +574,7 @@ func _block(stmts: Array, depth: int) -> Array:
 						# (a list's type is that of what it's kept in)
 						stated = "_ = " + (_kept_ahead(its, stated, r[1], "made") if its.k == "array" and lower.purr_of_ctx(r[1]) != "" else stated)
 					var put := stated.rfind(".SetParent(") if s.e.k == "call" else -1
-					out.append({"text": "%s%s%s%s" % [pad, stated, semi, PurrLowerOff.moved(stated.substr(0, put)) if put > 0 else ""], "line": s.line})
+					out.append({"text": pad + (stated + semi if put <= 0 else PurrLowerOff.moves(stated + semi, put)), "line": s.line})
 			"await":
 				_reparented_keep.clear()
 				if _is_worker_start(s.e):

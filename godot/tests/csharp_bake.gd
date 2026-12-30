@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_cars()
 	_pedals()
 	_player_spawners()
+	_put_under()
 	_frozen_root()
 	_plain_roots()
 	_plain_places()
@@ -1478,6 +1479,14 @@ func _values_of_scenes() -> void:
 	_check("an empty field, and a scene whose root is another class", said.size() == 2 and said[0].begins_with("res://Maker.cs:7 Purr: `Spare.Instantiate()` has no scene: the Spare field is empty on Maker in ")
 		and said[1].contains("More on Maker holds res://tests/crate-2.tscn, whose root isn't a Ball, which `More[i].Instantiate()` asks for."), "\n    ".join(said))
 	root.free()
+
+
+# In a C# game that turns nodes off, one put under another is looked at again, and one a call gives is asked for once
+func _put_under() -> void:
+	var fitted := PurrLowerOff.into("    gate.other.SetParent(this);\n    if (on) Gate_Pick(gate, (1)).SetParent(Gate_Pick(gate, 2), false);", [])
+	_check("a node put under another is looked at again", fitted.get_slice("\n", 0) == "    { gate.other.SetParent(this); Godot.ProcessMoved(gate.other); }", fitted)
+	_check("...and one a call gives is asked for once", fitted.get_slice("\n", 1)
+		== "    if (on) { mut Entity moved__ = Gate_Pick(gate, (1)); moved__.SetParent(Gate_Pick(gate, 2), false); Godot.ProcessMoved(moved__); }", fitted)
 
 
 # Inspector text of several lines is written as Purr text takes it (as a GDScript game's: PurrLower._escape_str)
