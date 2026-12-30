@@ -1135,12 +1135,19 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
+	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
+		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % root.get_path_to(node))
+	if d.get("parent", "") != "" and node.get("top_level"):   # (a body's is "": it has a place of its own, as in Godot)
+		_warn(root, "%s has Top Level on, which the match does for bodies only: there it goes along with %s. Turn Top Level off and move the node out from under %s." % [
+			root.get_path_to(node), d.parent, d.parent])
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := str(root.get_path_to(node))
 	var dim := "2D" if node is Node2D else "3D"
 	if path == ".":
 		path = str(node.name)
+	if (node is RigidBody3D or node is RigidBody2D) and node.custom_integrator and d.get("body", {}).get("type", "") == "Dynamic":
+		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and set its Gravity Scale to 0 if its script has a gravity of its own." % path)
 	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
 			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
 		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
@@ -1172,9 +1179,11 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 		at = at.get_parent()
 
 
-# A character's settings that aren't Godot's defaults and that the match moves it without. In Floating none of them counts
+# A character's settings that aren't Godot's defaults and that the match moves it without. In Floating only Axis Lock counts
 static func _unplayed_of_character(node: Node) -> Array[String]:
 	var out: Array[String] = []
+	if node is CharacterBody3D and (node.axis_lock_linear_x or node.axis_lock_linear_y or node.axis_lock_linear_z):
+		out.append("Axis Lock")
 	if node.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING:
 		return out
 	for one: Array in [["Constant Speed", node.floor_constant_speed], ["Block On Wall", not node.floor_block_on_wall],
@@ -1648,10 +1657,9 @@ static func _joint_end(root: Node, j: Joint3D, path: NodePath) -> String:
 
 static func _world_of(root: Node, node: Node3D) -> Transform3D:
 	var t := node.transform
-	var parent := node.get_parent() if node != root else null
-	while parent is Node3D:
-		t = (parent as Node3D).transform * t
-		parent = parent.get_parent() if parent != root else null
+	while node != root and not node.top_level and node.get_parent() is Node3D:   # (Top Level: its own is the world's already)
+		node = node.get_parent()
+		t = node.transform * t
 	return t
 
 

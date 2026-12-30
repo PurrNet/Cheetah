@@ -99,7 +99,8 @@ PGC0002 in C#).
 
 **Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
 and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
-each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
+each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so set its Gravity Scale to 0 where
+its script does that. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
 
 ### A body under a node that moves
 
@@ -113,6 +114,9 @@ These stay out of it:
 
 - **A `RigidBody3D` or a `CharacterBody3D` goes its own way**, wherever it is in the scene.
 - **Top Level** on the body, or a plain `Node` between the two, keeps it where the scene has it, as in Godot.
+
+**Top Level** works for bodies only. On another simulated node it does nothing in the match: the node still goes along with the
+simulated one it's under, and the build warns (PGD0092). Move it out from under that one in the scene.
 
 A platform's own script moves it as what it's under takes it along. It moves it in the world: `position` of a physics
 body is its `global_position`.
@@ -603,7 +607,8 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   it doesn't slide along what it meets more squarely than **Wall Min Slide Angle**.
 
 **Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in Floating), **Platform Floor
-Layers** and **Platform Wall Layers** do nothing in the match. The build warns where one isn't Godot's default (PGD0092).
+Layers**, **Platform Wall Layers** and **Axis Lock** do nothing in the match. The build warns where one isn't Godot's default
+(PGD0092). To keep a character in line, set that axis of its `velocity` to 0 before `move_and_slide()`.
 
 `move_and_slide()` and the others on another class, or a character whose shape isn't one box, sphere or capsule, are
 refused (PGD0093; PGC0003 in C#).

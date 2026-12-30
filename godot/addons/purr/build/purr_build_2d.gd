@@ -71,10 +71,9 @@ static func put_from(to_root: Transform2D, at: Dictionary) -> void:
 ## A node's transform in the scene's root's frame (the scene isn't in the tree, so global_transform isn't there)
 static func world_of(root: Node, node: Node2D) -> Transform2D:
 	var t := node.transform
-	var parent := node.get_parent() if node != root else null
-	while parent is Node2D:
-		t = (parent as Node2D).transform * t
-		parent = parent.get_parent() if parent != root else null
+	while node != root and not node.top_level and node.get_parent() is Node2D:   # (Top Level: its own is the world's already)
+		node = node.get_parent()
+		t = node.transform * t
 	return t
 
 
@@ -138,7 +137,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 	for child in node.get_children():
 		if not (child is CollisionShape2D or child is CollisionPolygon2D):
 			continue
-		var local := frame * world_of(root, child as Node2D)
+		var local := above * (child as Node2D).transform
 		var made := []
 		if child is CollisionShape2D:
 			var c := child as CollisionShape2D

@@ -29,6 +29,8 @@ func _initialize() -> void:
 	_no_place()
 	_animated()
 	_unplayed()
+	_unplayed_settings()
+	_top_level()
 	_bones()
 	_types()
 	_asked_kind()
@@ -234,6 +236,53 @@ func _unplayed() -> void:
 		_lower(_root([_node(ClassDB.instantiate("Node" + d), "Arm", {}, [made.call("StaticBody", "Deck")]), _player("Arm:position")]), [])
 		_says("%s: ...and one under a node it moves" % d, ["PGD0092 Arm/Deck is moved by the animations of Player with Arm, "])
 	assert(said.is_empty() or said[0].severity == "warning")
+
+
+func _unplayed_settings() -> void:
+	var hero := func(name: String, set: Dictionary) -> Node:
+		var node := _node(CharacterBody3D.new(), name, {}, [_shape("Shape", BoxShape3D.new())])
+		for p: String in set:
+			node.set(p, set[p])
+		return node
+	_lower(_root([hero.call("Hero", {"axis_lock_linear_z": true, "floor_block_on_wall": false}), hero.call("Turns", {"axis_lock_angular_y": true}),
+		hero.call("Ship", {"motion_mode": CharacterBody3D.MOTION_MODE_FLOATING, "axis_lock_linear_x": true})]), [])
+	_says("a character's Axis Lock, in Floating too", ["PGD0092 Hero's Axis Lock and Block On Wall do nothing in the match.",
+		"PGD0092 Ship's Axis Lock does nothing in the match."])
+	var body := func(node: Node, name: String) -> Node: return _node(node, name, {}, [_shape2d("Shape", CircleShape2D.new())])
+	for flat: bool in [false, true]:   # (one that's frozen, nothing moves in either)
+		var made := []
+		for name: String in ["Moon", "Frozen", "Plain"]:
+			var rigid := _node(RigidBody2D.new() if flat else RigidBody3D.new(), name, {}, [_shape2d("Shape", CircleShape2D.new()) if flat else _shape("Shape", BoxShape3D.new())])
+			rigid.custom_integrator = name != "Plain"
+			rigid.freeze = name == "Frozen"
+			made.append(rigid)
+		_lower(_root(made, flat), [])
+		_says("a %s body's Custom Integrator" % ("2D" if flat else "3D"), ["PGD0092 Moon has Custom Integrator on, which does nothing in the match"])
+	var pin := func(name: String, softness: float) -> Node:
+		var joint := PinJoint2D.new()
+		joint.node_a = ^"../Hook"
+		joint.node_b = ^"../Rope"
+		joint.softness = softness
+		return _node(joint, name, {}, [])
+	_lower(_root([body.call(StaticBody2D.new(), "Hook"), body.call(RigidBody2D.new(), "Rope"), pin.call("Stiff", 0.0), pin.call("Soft", 16.0)], true), [])
+	_says("a pin's Softness", ["PGD0092 Soft's Softness does nothing in the match"])
+
+
+# Top Level on a node that isn't a body: the match has it under the simulated node above it all the same, from where Godot has it start
+func _top_level() -> void:
+	for flat: bool in [false, true]:
+		var d := "2D" if flat else "3D"
+		var s := _script("extends SimulatedIdentity%s\n\n@export var spot: Node%s%s\tposition.x += 1.0\n" % ["2D" if flat else "", d, TICKS])
+		var node := func(name: String, script: Dictionary, x: float, top: bool, children := []) -> Node:
+			var made := _node(ClassDB.instantiate("Node" + d), name, script, children)
+			made.position.x = x
+			made.top_level = top
+			return made
+		var root := _root([node.call("Cart", s, 100.0, false, [node.call("Flag", s, 3.0, true), node.call("Seat", s, 4.0, false), node.call("Spot", {}, 5.0, true)]),
+			node.call("Post", s, 6.0, true)], flat)
+		_case("%s: Top Level starts a node where its own place says" % d, _lower(_set_spot(root, "Cart", "Cart/Spot"), [s]),
+			["localPosition = float3(3.0, 0.0, 0.0)", "localPosition = float3(104.0, 0.0, 0.0)", "localPosition = float3(5.0, 0.0, 0.0)", "localPosition = float3(6.0, 0.0, 0.0)"])
+		_says("%s: ...and is said of one that goes along with another all the same" % d, ["PGD0092 Cart/Flag has Top Level on, which the match does for bodies only: there it goes along with Cart. "])
 
 
 func _animated() -> void:
