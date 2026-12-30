@@ -314,6 +314,8 @@ async function everyFlag() {
     await quit(guest, dedicated);
     step("the same on Godot's own UDP");
 
+    // (Another system's library, of a folder that both open, is no part of it)
+    writeFileSync(join(root, '.godot/purr', process.platform === 'darwin' ? 'game-99.dll' : 'game-99.dylib'), '');
     await runsServer('', false);
     step('Dedicated Server: the first runs it on this computer, and both join it');
     // The game changes, so that server would refuse it: the next Play has to build one again
