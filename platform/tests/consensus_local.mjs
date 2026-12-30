@@ -48,11 +48,13 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // grant: what a ticket says instead of what it would.
 // older: the relay takes whoever comes with no ticket and has matches of two players and 600 ticks, as one on this machine
 // started with --consensus-local has them, whose welcome is an older one. late: how many hellos it answers only once their player closes.
+// silence: whether a player it hears nothing of for the timeout the room's opener said leaves the match until it does, as a
+// relay from before 2026-12-31 doesn't: `silent` then counts them, and `timeouts` has what each player's hello said.
 // lates: how each player said it joins. refuses: the reason a late player hears instead of the ticks.
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
     const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
-        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, loosely: 0, again: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
+        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, silence: true, silent: 0, timeouts: [], loosely: 0, again: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
     const tickets = new Map();
 
     const relay = createServer((request, response) => response.writeHead(404).end());
@@ -135,6 +137,15 @@ export async function createConsensus(options = {}) {
 
     // A tick of the room: what everyone hears of it, and what a late player is given of it
     function closeTick(room) {
+        // Who said nothing for so long is out of the match, whose ticks they go on hearing. The room's own standstill is
+        // nobody's: only while it hears somebody does it count
+        const heard = performance.now() - room.heardAt < 1000;
+        for (const c of room.seats) {
+            if (!heard || !room.timeout || c?.live !== true || ++c.quiet <= room.timeout * room.rate) continue;
+            room.events.push(1, c.slot);
+            Object.assign(c, { live: 'away', before: null, hearsFrom: undefined });
+            lay.silent++;
+        }
         // In the order they came
         for (const c of room.seats.filter(s => s?.live === 'next').sort((a, b) => a.came - b.came)) {
             c.live = true;
@@ -158,8 +169,10 @@ export async function createConsensus(options = {}) {
         room.rows.push(row);
         room.chain = sha256(room.chain, row);
         room.tick++;
-        for (const c of active) say(c, Buffer.concat([Buffer.from([0x82]), row]));
+        for (const c of hearing(room)) say(c, Buffer.concat([Buffer.from([0x82]), row]));
     }
+
+    const hearing = room => room.seats.filter(c => c?.live === true || c?.live === 'away');
 
     // The same where inputs are told early: only what changed is in the row, and those who were told an input aren't sent it again
     function closeCompact(room, active) {
@@ -190,9 +203,9 @@ export async function createConsensus(options = {}) {
         room.rows.push(whole);
         room.chain = sha256(room.chain, whole);
         const more = waiting(room);
-        for (const c of active) {
+        for (const c of hearing(room)) {
             // One who came since some of it was told gets those ticks whole
-            const heard = c.hearsFrom ??= room.toldThrough + 1;
+            const heard = c.live === 'away' ? Infinity : c.hearsFrom ??= room.toldThrough + 1;
             const without = tick >= heard ? left : [];
             lay.leftOut += without.length;
             say(c, Buffer.concat([Buffer.from([0x92, 40]), row(without, more)]));
@@ -253,10 +266,12 @@ export async function createConsensus(options = {}) {
             || hello.create !== !room.capacity) return conn.close();
         const inline = lay.sized && hello.inline || 64, rate = lay.sized && hello.rate || 60;
         if (hello.capacity > (lay.sized ? 64 : 8)) return conn.close();
-        if (!room.capacity) Object.assign(room, { capacity: lay.older ? 2 : hello.capacity, inline, rate,
+        const timeout = lay.silence && !lay.older && hello.timeout || 0;
+        if (!room.capacity) Object.assign(room, { capacity: lay.older ? 2 : hello.capacity, inline, rate, timeout, heardAt: 0,
             early: lay.early && lay.sized && !lay.older && hello.early === 1, fresh: [], toldThrough: -1 });
         lay.hellos.push(hello.early);
-        if (rate !== room.rate || inline < room.inline || (room.early && hello.early === 0)) return conn.close();
+        lay.timeouts.push(hello.timeout);
+        if (rate !== room.rate || (room.timeout && !timeout) || inline < room.inline || (room.early && hello.early === 0)) return conn.close();
         let slot;
         if (ticket.seat !== undefined) { // Theirs, wherever they were with it before
             slot = ticket.seat;
@@ -278,7 +293,7 @@ export async function createConsensus(options = {}) {
             conn.sequence = 0;
         }
         lay.lates.push(hello.late);
-        Object.assign(conn, { room, slot, came: room.came++, inputs: new Map(), live: false, lost: false, farewell: false, history: room.tick,
+        Object.assign(conn, { room, slot, came: room.came++, inputs: new Map(), live: false, quiet: 0, lost: false, farewell: false, history: room.tick,
             batches: lay.batches && hello.batch === 1, tools: lay.tools && hello.tools === 1, hears: lay.packets && hello.packets === 1 ? [] : null, runs: null, told: new Map(), toldOnce: new Set(), before: null, hearsFrom: undefined });
         room.seats[slot] = conn;
         lay.over[conn.over]++;
@@ -333,6 +348,9 @@ export async function createConsensus(options = {}) {
             return admit(conn, hello);
         }
         const room = conn.room;
+        conn.quiet = 0;
+        room.heardAt = performance.now();
+        if (conn.live === 'away') Object.assign(conn, { live: 'next', came: room.came++ });
         const number = m.length >= 5 ? m.readUInt32LE(1) : 0;
         const take = (tick, input, guessed) => {
             if (!loose) lay.inOrder++;
@@ -401,7 +419,7 @@ export async function createConsensus(options = {}) {
             conn.runs = m.subarray(1).toString('hex');
             const here = room.seats.filter(c => c?.live === true);
             if (lay.tools && 2 * here.filter(c => c.runs === conn.runs).length > here.length) room.build = conn.runs;
-        } else if (![0x14, 0x16].includes(m[0])) {
+        } else if (![0x14, 0x16].includes(m[0]) && !(m[0] === 0x21 && m.length === 1 && room.timeout)) {
             lay.unknown = m[0]; // The session's notes to its own machine never come here
             conn.close();
         }

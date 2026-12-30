@@ -7911,6 +7911,7 @@ typedef struct pending_frame {
     uint8_t name_count;
     bool read;
     uint64_t roster, rejoined; // Local consensus only, after this frame's membership changes: a bit a seat
+    bool out; // ...and this machine's own player isn't in the match (purr_client.out)
     purr_entity *destroyed;
     uint32_t destroyed_count;
     purr_event_log events;
@@ -7978,6 +7979,9 @@ struct purr_client {
     uint32_t prepared_count, prepared_room;
     purr_client_desc desc;
     struct consensus_client *consensus; // Only the local transport can opt in, never a packet.
+    // Its player isn't in the match, as of the last tick run and of the last one heard: the relay heard nothing of them for
+    // the game's timeout. The ticks come all the same, and the first thing this machine says puts them back in.
+    bool out, out_ahead;
     packet_port *packets; // Its session's: NULL for a client with none
     struct early_inputs *early; // The others' inputs before their ticks run: NULL in a match without them (session_early.h)
     // Its session's, for a recorder (purr_session_record): each tick it confirms from the server's frame, as a
@@ -10039,10 +10043,13 @@ static bool own_late(const purr_client *c, const pending_frame *f)
 
 #include "session_presses.h"
 
+static void forget_owed(purr_client *c, uint32_t from);
+
 // The movement in the inputs of the ticks before `end` that the server ran without them, as they came too late: owed to
 // the next one it samples (pack_sample), so a mouse turned that far turns the player that far, and so are the presses
 // that were in no others. Each tick is asked once, as its frame is run or a world that has it is taken in its place,
-// which has no movement of its own in it either.
+// which has no movement of its own in it either. A player who left is owed nothing: what they did before is no part of
+// what they do once they're back.
 static void owe_late(purr_client *c, const uint32_t end)
 {
     const purr_game *g = c->game;
@@ -10056,6 +10063,10 @@ static void owe_late(purr_client *c, const uint32_t end)
         const pending_frame *f = &c->frames[tick % c->w.history];
         uint32_t size = 0;
         const bool came = f->data && f->tick == tick && f->had == f->pieces && !f->invalid;
+        if (came && (f->out || c->out_ahead)) {
+            forget_owed(c, tick);
+            continue;
+        }
         const bool late = came && own_late(c, f);
         if (!came) press_untold(c, tick + 1u);
         if (!late && !(came && c->presses)) continue;
@@ -10245,6 +10256,7 @@ static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64
     if (c->consensus) {
         actual = consensus_hash(c, actual);
         consensus_retain(c, f->tick + 1u, actual);
+        c->out = f->out;
         if (f->roster) {
             // Only the local adapter receives this player list. Emit it on
             // application, never when the packet first enters the queue.
@@ -10712,7 +10724,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
         }
     }
     uint32_t size = 0;
-    const uint8_t *own = g->set_input ? own_input(c, tick, &size) : NULL;
+    const uint8_t *own = g->set_input && !c->out && !c->out_ahead ? own_input(c, tick, &size) : NULL;
     if (own && g->read_input(own, size, c->input)) {
         view_in_world(g, world, tick, c->input);
         const purr_player_id me = purr_player_from_index(c->player);

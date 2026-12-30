@@ -4694,6 +4694,101 @@ PURR_TEST(consensus_every_press_is_in_the_match_once)
     PURR_CHECK(again > 200);
 }
 
+enum { OUT_LATE = 48, OUT_FROM = 60, OUT_TO = 140, OUT_TICKS = 260 };
+
+static void out_sample(void *user, uint32_t tick, void *input)
+{
+    press_sample(user, tick, input);
+    *(uint8_t *)input |= 1;
+}
+
+// As reel_send, where a machine that stood still goes on from later ticks than it left off at
+static void out_send(void *self, purr_address to, const void *data, uint32_t size)
+{
+    room_link *link = self;
+    const uint8_t *m = data;
+    if (*m == 0x10) {
+        const uint32_t tick = m[1] | (uint32_t)m[2] << 8;
+        PURR_REQUIRE(size == 6 && tick >= link->inputs);
+        link->inputs = tick;
+    }
+    reel_send(self, to, data, size);
+}
+
+// The relay heard nothing of this player for the game's timeout: they leave the match, whose ticks go on coming, and their
+// first word brings them back. What they did meanwhile and right before isn't in the match, and isn't added once they're
+// back. `stood`: the machine stood still from OUT_LATE on and gets it all at once
+static void room_out_and_back(const bool stood)
+{
+    purr_game game = reel_game;
+    game.presses = 4;
+    game.pressed = reel_pressed;
+    game.press = reel_press;
+    press_clear();
+    press_from(OUT_LATE + 4, OUT_LATE + 6, 1); // Late, then left
+    press_from(OUT_FROM + 30, OUT_FROM + 33, 2);
+    press_from(OUT_TO + 60, OUT_TO + 63, 4);
+    memset(reel_sent, 0, sizeof reel_sent);
+    room_link link = {.limit = 600};
+    link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = out_sample, .user = &link});
+    const purr_transport network = {.self = &link, .send = out_send, .receive = room_receive, .close = room_close};
+    purr_session_join_consensus(link.s, network, purr_loopback_address(1), NULL, 0);
+    purr_session_update(link.s, 0);
+    room_welcome(&link, 1, 0);
+    reel_world expected = {.seed = 87, .active = 3};
+    static room_record rows[OUT_TICKS];
+    uint32_t queued = 0;
+    for (uint32_t tick = 0; tick < OUT_TICKS; tick++) {
+        const bool out = tick >= OUT_FROM && tick < OUT_TO, late = tick >= OUT_LATE && tick < OUT_FROM;
+        PURR_REQUIRE(!link.closes && (out || late || link.inputs > tick));
+        const uint8_t mine = out || late ? 0 : reel_sent[tick];
+        room_record *row = &rows[queued++];
+        purr_writer w = {row->bytes, sizeof row->bytes, 0, false, false};
+        purr_write_u8(&w, 0x82);
+        purr_write_varint(&w, tick);
+        purr_write_u8(&w, tick == 0 ? 2 : tick == OUT_FROM || tick == OUT_TO ? 1 : 0);
+        if (tick == 0) purr_write_bytes(&w, (const uint8_t[]){0, 0, 0, 1}, 4);
+        if (tick == OUT_FROM || tick == OUT_TO) purr_write_bytes(&w, (const uint8_t[]){tick == OUT_FROM, 0}, 2);
+        purr_write_u8(&w, late ? 1 : 0);
+        if (!out && !late) purr_write_bytes(&w, (const uint8_t[]){1, mine}, 2);
+        purr_write_bytes(&w, (const uint8_t[]){1, 0x22}, 2);
+        purr_write_u8(&w, 0);
+        PURR_REQUIRE(!w.overflow);
+        row->size = w.size;
+        if (tick == OUT_FROM) reel_left(&expected, purr_player_from_index(0));
+        if (tick == OUT_TO) reel_joined(&expected, purr_player_from_index(0));
+        reel_input(&expected, purr_player_from_index(1), &(uint8_t){0x22});
+        if (!out && !late) reel_input(&expected, purr_player_from_index(0), &mine);
+        reel_tick(&expected, NULL);
+        if (stood && tick >= OUT_LATE && tick < OUT_TO - 1) continue; // It comes to with all of them, and speaks
+        link.batch = rows;
+        link.queued = queued;
+        queued = 0;
+        purr_session_update(link.s, 0.25 + tick / 60.0);
+        for (int i = 0; i < 200 && link.reports < tick + 1u; i++) purr_session_update(link.s, 0.25 + tick / 60.0 + i * 1e-5);
+        PURR_REQUIRE(!link.queued && link.reports == tick + 1u);
+        PURR_CHECK(link.hash == reel_hash(&expected));
+        const purr_view_worlds view = purr_session_view(link.s);
+        PURR_REQUIRE(view.current);
+        const reel_world *now = view.current;
+        // Nothing of theirs is guessed at in a match they aren't in
+        if (tick >= OUT_FROM && tick < OUT_TO) PURR_CHECK(now->active == 2 && now->turned[0] == expected.turned[0]);
+        if (tick > OUT_TO) PURR_CHECK(now->active == 3 && now->turned[0] >= expected.turned[0]);
+    }
+    // Each tick is turned once from the return on, and only the press made then is there
+    for (uint32_t t = OUT_TO; t < OUT_TICKS; t++) PURR_CHECK(reel_sent[t] == (press_made[t] << 4 | 1));
+    PURR_CHECK(expected.turned[0] == 1u * (OUT_LATE + OUT_TICKS - OUT_TO) && expected.held[0] == 4 * 3);
+    const purr_client_status status = purr_session_status_of(link.s).client;
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED && status.player.id == 1);
+    purr_session_destroy(link.s);
+}
+
+PURR_TEST(consensus_session_plays_on_after_the_match_had_its_player_leave)
+{
+    room_out_and_back(false);
+    room_out_and_back(true);
+}
+
 static void wide_let_go(void *input, const void *held)
 {
     (void)held;

@@ -134,6 +134,7 @@ typedef struct lay_room {
     uint8_t simulation[32];
     uint32_t players, tick_rate;
     int32_t late; // How it joins a match under way, as the relay takes it (say_hello)
+    uint32_t timeout; // Seconds of a player's silence the match of a room it opens waits for
     lay_region regions[REGIONS_MOST];
     uint32_t region_count, region; // `region`: the one asked for the room
     uint32_t answers;              // How many of them have answered
@@ -800,10 +801,10 @@ static void say_hello(lay_room *r)
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
                      "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,\"packets\":1,"
-                     "\"late\":%d%s",
+                     "\"late\":%d,\"timeout\":%u%s",
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
                      (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
-                     (int)r->late, MARGIN(r->hears));
+                     (int)r->late, (unsigned)r->timeout, MARGIN(r->hears));
     if (r->ticket[0]) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"batch\":1,\"ticket\":\"%s\"", r->ticket);
     if (r->over_direct) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"loose\":1");
     if (r->claims) {
@@ -1151,8 +1152,9 @@ static void room_send(void *self, const purr_address to, const void *data, const
         return;
     }
     if (r && !r->failed && r->stage >= WELCOME && size <= PACKET_MOST
-        && ((size > 2u && m[0] == 0x1bu) || (size && (m[0] == 0x1fu || m[0] == 0x20u)))) {
-        // One tool to another, and the players' packets: apart from the match's own, which wait for the frame
+        && ((size > 2u && m[0] == 0x1bu) || (size && (m[0] == 0x1fu || m[0] == 0x20u)) || (size == 1u && m[0] == 0x21u))) {
+        // One tool to another, the players' packets, and that this machine is here with nothing else to say: apart from the
+        // match's own, which wait for the frame
         if (m[0] == 0x20u && r->loose && size <= LOOSE_MOST && lay_socket_send_loose(r->socket, m, size)) return;
         lay_socket_send(r->socket, m, size);
         return;
@@ -1286,6 +1288,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     r->tick_rate = want->tick_rate;
     // The relay's: the seconds it may take to run every tick since the start, 0 for no such time, -1 for as long as it takes
     r->late = want->late_join == PURR_LATE_JOIN_NEVER ? 0 : want->late_join ? want->late_join : PURR_LATE_JOIN_DEFAULT;
+    r->timeout = want->timeout ? want->timeout : PURR_TIMEOUT_DEFAULT;
     r->began = lay_now();
     memcpy(r->simulation, want->simulation, 32);
     to_hex(r->build, want->simulation);

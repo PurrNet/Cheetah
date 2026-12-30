@@ -53,8 +53,8 @@ async function serve(answer) {
     return 'http://127.0.0.1:' + server.address().port;
 }
 
-function player(name, url, args, steps, quiet) {
-    args = ['--hosting', 'consensus', ...args, '--', ...steps];
+function player(name, url, args, steps, quiet, more = []) {
+    args = ['--hosting', 'consensus', ...args, ...more, '--', ...steps];
     const child = page ? page.player(args, url, project) : spawn(program, args,
         { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PURR_RELAY: url, PURR_PROJECT_KEY: project } });
     children.push(child);
@@ -329,5 +329,15 @@ for (const [how, replays] of [['20', true], ['never', false], ['always', true]])
     assert.equal(JSON.parse(c.said[0].toString('utf8')).late, { always: -1, never: 0 }[how] ?? Number(how));
     assert.equal(!worlds, replays, `"${how}" was ${worlds ? '' : 'not '}given a player's world`);
 }
+
+// A program that stands still for longer than its room's timeout is out of the match until it goes on, on the connection
+// it had: its player leaves for the others and is back, and what it says from then on is in the match
+const waits = player('waits', url, [], ['open', 'in', 'players:2', 'bumps:1', 'players:1', 'players:2', 'bumps:2', 'bump', 'bumps:3', 'players:1', 'leave'],
+    false, ['--timeout', '3']);
+const [, waited] = await waits(/^room (\w{6})/);
+const before = connections.length, still = player('still', url, ['--join', waited], ['in', 'players:2', 'bump', 'bumps:1',
+    'frames:4500', 'frames:0', 'players:2', 'bump', 'bumps:3', 'leave']);
+await Promise.all([waits(/^done/), still(/^done/)]);
+assert.equal(connections.length, before + 1, 'It joined again');
 console.log('ok: Consensus rooms on PurrLay');
 await stop(0);

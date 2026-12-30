@@ -218,6 +218,28 @@ test('each player says how it joins, and how far it is', {}, async (lay, player)
     check([a, b, c, d].every(p => p.lines.includes('progress 100, never back')), 'how far a join is went back');
 });
 
+// A program that stands still says nothing: after the timeout of whoever opened the room its player leaves the match for
+// everybody, and is back by themselves as the program goes on, as the same player with what they say from then on
+for (const beside of web ? [] : [false, true]) test('a player who stands still leaves the match and is back' + (beside ? ', with a thread for the match' : ''), {}, async (lay, player) => {
+    const env = beside ? { PURR_TEST_BESIDE: '1' } : {};
+    const a = player('opener', [...mode, '--timeout', '3', '--host'], ['in', 'players:2', 'bumps:1', 'players:1', 'players:2', 'bumps:2', 'bump', 'bumps:3', 'players:1', 'leave'], env);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--timeout', '4', '--join', code], ['in', 'players:2', 'bump', 'bumps:1', 'frames:4500', 'frames:0', 'players:2', 'bump', 'bumps:3', 'leave'], env);
+    await Promise.all([a.done(), b.done()]);
+    check(lay.silent === 1, `${lay.silent} players fell silent`);
+    check(lay.timeouts.join() === '3,4', `the hellos said ${lay.timeouts}`);
+    check(b.lines.some(l => /this machine stood still for 4\.\d seconds.* An online room can take a machine this silent out of the match until/.test(l)), 'no word of why');
+    check(!b.lines.some(l => l.startsWith('gone')) && lay.over.udp + lay.over.websocket === 2, 'it joined again');
+});
+
+test('a player who stands still stays in the match of a relay from before that', { silence: false, alone: true }, async (lay, player) => {
+    const a = player('opener', [...mode, '--timeout', '2', '--host'], ['in', 'players:2', 'bumps:1', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'frames:3500', 'frames:0', 'bump', 'bumps:1', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(!lay.silent, 'it left the match');
+});
+
 for (const [why, says] of [[1, /^This match has gone on too long to check from its start \(Late Joiners is Always Checked\)/], [2, /^This machine is too slow to join this match/],
     [3, /^The game's code was changed while this match was played/], [4, /disagree on its world/], [5, /couldn't give this machine the match's world/]]) {
     test(`a player who can't be let in hears why (${why})`, { refuses: why }, async (lay, player) => {

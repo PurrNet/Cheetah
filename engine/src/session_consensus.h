@@ -31,6 +31,7 @@ enum {
     CONSENSUS_REBUILD_UNTIL = CONSENSUS_CHECKPOINT_INTERVAL - 60,
 };
 #define CONSENSUS_REBUILD_SECONDS 10.0 // How long a host has to put in the build everyone agreed on
+#define CONSENSUS_HERE_SECONDS 1.0 // How often it says that it's here meanwhile: the least timeout is two
 // Seconds an update spends, at the least, on the ticks a match had before this player came, where no other thread runs
 // them (consensus_missed). More than running predicted ticks again may take: nobody plays yet, so a late frame costs
 // less than a longer wait. The relay gives whoever would need too long the world of a player who's alone in the room,
@@ -201,6 +202,7 @@ typedef struct consensus_client {
     bool ended;
     bool hello, sealed, finished;
     bool away; // The system took this player away (purr_session_away): no farewell.
+    double here_at; // When it last said that it's here, with nothing else to say
     bool left; // Its player went on purpose: the world it had isn't kept to come back with.
     consensus_lead lead;
     double trip; // The link's round trip in seconds as it was joined, by the adapter's hello and its answer: 0 for unsaid
@@ -1490,7 +1492,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     // Decode can also substitute a malformed sample below. That says
     // nothing about its arrival time. Only the relay's bit is feedback.
     if (!historical) room->lead.missing = (late & mine) != 0;
-    if (!historical && (!(room->active & mine) || (tick == room->history && !(joined & mine)))) return false;
+    if (!historical && tick == room->history && !(joined & mine)) return false;
     const uint64_t rejoined = room->seen & joined;
     room->seen |= joined;
     for (uint32_t p = 0; p < room->players; p++) {
@@ -1596,8 +1598,10 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     room->row.late = late;
     room->row.early = (flags & 32u) != 0;
     room->row.commands_at = accepted ? at : 0;
+    c->out_ahead = !historical && !(room->active & mine);
     *out = (pending_frame){.tick = tick, .size = w.size, .data = w.data,
-                           .roster = events ? room->active : 0, .rejoined = rejoined};
+                           .roster = events ? room->active : 0, .rejoined = rejoined,
+                           .out = c->out_ahead};
     consensus_agree(c, tick, historical);
     return true;
 }
@@ -1878,7 +1882,7 @@ static bool consensus_frame(purr_client *c, purr_reader *r, const bool historica
     }
 #if !defined(PURR_CONSENSUS_FIXED_TEST)
     // Only protocol 3 has the recovery and live-input contract we measured.
-    else if (room->paged && !room->replay) {
+    else if (room->paged && !room->replay && !frame.out) {
         consensus_judge(c, tick);
         consensus_pace(c, tick);
     }
@@ -2601,6 +2605,13 @@ static void consensus_update(purr_client *c)
         cmd->uploaded = true;
     }
     if (room->snapshot.boundary) consensus_upload(c);
+    // Every tick run is said something of. One that waits for its new code runs none.
+    if (room->agreed && c->now - room->here_at >= CONSENSUS_HERE_SECONDS) {
+        purr_writer w = {c->packet, PURR_NET_MTU, 0, false, false};
+        purr_write_u8(&w, 0x21);
+        send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+        room->here_at = c->now;
+    }
     adjust_delay(c);
 }
 

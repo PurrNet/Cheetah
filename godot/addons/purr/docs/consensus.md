@@ -99,6 +99,9 @@ others later, not only what was caught in a stall. With 90 ms stalls twice a sec
 The ping doesn't show this, since it leaves out the time an input waits at the relay. If a player looks late to everyone
 while their ping is low, try a cable, or turn off what makes the Wi-Fi stall, such as AirDrop on a Mac.
 
+A player the relay hears nothing from for the game's [timeout](settings.md), 5 seconds unless you change it, leaves the
+match. They're back in it as soon as it hears them again: [When a player's game freezes](network.md#when-a-players-game-freezes).
+
 To see it, subtract `verified_tick` from `predicted_tick` in `Purr.status`: that's how many ticks the player is ahead.
 
 ## What a room takes
