@@ -141,6 +141,7 @@ public static class Game
         box.total ^= new Point { x = 1 }.GetHashCode(); // expect: PCS0200
         box.total ^= unchecked((int)(Unity.Mathematics.math.hash(box.at) + 1u)); // expect: PCS0200
         box.total ^= (int)Unity.Mathematics.math.hash(new Unity.Mathematics.bool2(true, false)); // expect: PCS0200
+        if (((ulong)box.total & 1UL << 40) != 0) box.total++; // expect: PCS0300
     }
 
     // Assignments whose value is taken in the middle of a line, and a chain whose place depends on another of its own
