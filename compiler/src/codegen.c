@@ -5665,11 +5665,15 @@ static place_owner owner_of_place(const expr *e, const decl *code)
 
 // Whether places `a` and `b` are in different parameters or locals of `code`, which calls: then no list of one
 // is a list of the other. A value's lists are its own; two parameters are the same lists only where the caller
-// handed them places of one thing, and a read-only one of those was handed over as a copy (this rule, there).
+// handed them places of one thing, and a read-only one of those was handed over as a copy (this rule, there). Two `mut`
+// ones can both be it: `Both(log.bag, log.bag)`, where one's type can hold the other's.
 static bool places_apart(const expr *a, const expr *b, const decl *code)
 {
     const place_owner x = owner_of_place(a, code), y = owner_of_place(b, code);
     if ((!x.param && !x.local) || (!y.param && !y.local)) return false;
+    if (x.param && y.param && x.param->mode == PARAM_MUT && y.param->mode == PARAM_MUT && x.param->function_param) {
+        if (value_contains_type(x.param->type, y.param->type, 0) || value_contains_type(y.param->type, x.param->type, 0)) return false;
+    }
     if (x.param && y.param) return x.param != y.param;
     if (x.local && y.local) return x.local != y.local;
     return true;
@@ -6281,14 +6285,14 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         gen_expr(g, o, e->lhs);
         sb_put(o, ")");
         break;
-    case E_LIST: { // [a, b, c], in the scratch area
+    case E_LIST: { // [a, b, c], in the scratch area: each has lists of its own, as what a variable is given has
         if (e->type.kind == TY_ARRAY) { // An array's values, all of them
             const type element = e->type.decl->fields.items[0].type;
             sb_printf(o, "((%s){{", c_type(e->type));
             for (int i = 0; i < e->args.count; i++) {
                 if (i) sb_put(o, ", ");
                 if (element.kind == TY_STRING) sb_put(o, "purr_text_temp(");
-                gen_as(g, o, e->args.items[i], element);
+                gen_value_of(g, o, e->args.items[i], element);
                 if (element.kind == TY_STRING) sb_put(o, ")");
             }
             sb_put(o, "}})");
@@ -6305,7 +6309,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 sb_printf(o, "(%s[]){", elem_vtype(of));
                 for (int i = part; i < e->args.count; i += 2) {
                     if (i > 1) sb_put(o, ", ");
-                    gen_as(g, o, e->args.items[i], of);
+                    gen_value_of(g, o, e->args.items[i], of);
                 }
                 sb_put(o, "}, ");
             }
@@ -6345,7 +6349,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 gen_expr(g, o, e->args.items[i]);
                 sb_put(o, ")");
             } else {
-                gen_as(g, o, e->args.items[i], element);
+                gen_value_of(g, o, e->args.items[i], element);
             }
         }
         sb_printf(o, "}, %d, sizeof(%s))", e->args.count, elem_ctype(element));
