@@ -24,6 +24,35 @@ Unreal lists each command as you type `cheetah.`, with its arguments. **Tab** co
 lines you ran before.
 :::
 
+## Open it with another key
+
+:::unity
+Pick it in **Edit > Project Settings > PurrNet Cheetah > Debugging > Console key**. It's saved for the whole project, and
+development builds use it too. With **None**, no key opens the console.
+:::
+:::godot godot-csharp
+Pick it in **Project Settings > Cheetah > Debug > Console Key**. Debug exports use it too. With **None**, no key opens the
+console.
+:::
+:::web
+Name it as the page loads the game, as [`KeyboardEvent.code`](https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code)
+does. With `null`, no key opens the console.
+
+```ts web fragment
+const sim = await Simulation.load(game, { consoleKey: "F10" });
+```
+:::
+
+:::unity godot godot-csharp web
+A function key, **Insert**, **Page Up** or **Page Down** also closes the console, like backquote. Any other key only opens
+it, since you may need that key while you type. Close it with **Esc** then.
+:::
+:::unreal
+Unreal's own setting has the keys that open its console: **Project Settings > Engine > Input > Console > Console Keys**.
+:::
+
+The key that opens the console can't have a [shortcut](#save-a-shortcut).
+
 ## Look around
 
 :::unreal

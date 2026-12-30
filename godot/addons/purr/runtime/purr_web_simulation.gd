@@ -667,7 +667,7 @@ func _follow() -> int:
 	var reads := PackedByteArray()
 	reads.append_array(_read_of(SCENE, "GodotScene", false, [&"scene"]))
 	reads.append_array(_read_of(SOURCE, "GodotSource", false, [&"node"]))
-	reads.append_array(_read_of(PART, "GodotPart", false, [&"node", &"root"]))
+	reads.append_array(_read_of(PART, "Godot.ScenePart" if _schema.type_named("Godot.ScenePart") >= 0 else "GodotPart", false, [&"node", &"root"]))   # (GodotPart: a match's code from before it)
 	reads.append_array(_read_of(SCENE_OF, "GodotScene"))
 	reads.append_array(_read_of(BODY_3D, "Box3D.Body", false, [], [&"position", &"rotation"], 1))
 	reads.append_array(_read_of(BODY_2D, "Box2D.Body", false, [], [&"position", &"angle"], 1))

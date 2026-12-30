@@ -1166,6 +1166,14 @@ target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tes
 target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
 
+# Where the bodies of a scene code spawns are, in the tick that spawns it and after
+purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/scenes.purr godot/process.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/scenes_test.c)
+target_include_directories(purr_godot_scene_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_scene_bodies PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_scene_bodies COMMAND purr_godot_scene_bodies)
+
 # A NavigationObstacle3D by each of its settings, on a node and from code, and a NavigationRegion3D that's switched
 purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/test/obstacles.purr NAME obstacles
     PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr

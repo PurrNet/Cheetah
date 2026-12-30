@@ -61,9 +61,8 @@ static func resolve(lower, text: String, code := {}) -> String:
 			has.append("Godot.Layers { layer = %s, mask = %s }" % [literal(b[0]), literal(b[1])])
 			if b[2] and code.get("tagged", false):
 				has.append("Godot.Area")
-		# One of a list of components, or a line that adds it to an entity there is
-		var lines := RegEx.create_from_string("(?m)^( *)this\\.Add\\(%s\\);\\n" % mark)
-		text = lines.sub(text, "".join(Array(has).map(func(c: String) -> String: return "$1this.Add(%s);\n" % c)), true)
+		# One of a list of components, or a line of its own in a prefab
+		text = RegEx.create_from_string("(?m)^( *)%s;\\n" % mark).sub(text, "".join(Array(has).map(func(c: String) -> String: return "$1%s;\n" % c)), true)
 		text = text.replace(", " + mark, "" if has.is_empty() else ", " + ", ".join(has))
 	for m in RegEx.create_from_string(", @@(ray|character|wheel|raycast):(-?\\d+)@@").search_all(text):
 		var mask := int(m.get_string(2)) & 0xFFFFFFFF

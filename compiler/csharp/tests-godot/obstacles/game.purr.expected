@@ -70,6 +70,7 @@ component Keeper
     Entity KeepOut;
     List<Entity> Walls;
     List<Entity> Ways;
+    Prefab<Crate> CrateScene;
     List<float3> Corners;
     int Seen;
     Godot.Obstacle Kept;
@@ -109,10 +110,7 @@ system Keeper_Guard(Box3D.Body body, Godot.Character3D character, mut Keeper kee
 
 event(Navigation.WaypointReached at) Keeper_Drop(mut Keeper keeper, World world)
 {
-    mut Box3D.Body madeBody = GodotScene0_Box3D_Body();
-    madeBody.position = at.position;
-    madeBody.rotation = GodotScene0__rotation();
-    Entity<Crate> made = Spawn(GodotScene0_Crate(), madeBody, GodotScene { scene = 0 }); // @spawn 0 Crate
+    Entity<Crate> made = Spawn(keeper.CrateScene, Box3D.Body { position = at.position });
     mut var shape = Godot.Obstacle { radius = 0.5, velocity = float3(1, 0, 0) };
     shape.height = 2.0;
     if (shape.avoidance_enabled) Godot.SetObstacle(Maybe(made), shape);
@@ -133,12 +131,6 @@ Godot.Obstacle Crate_Outline(float size)
 {
     return Godot.Obstacle { vertices = [float3(-size, 0, -size), float3(size, 0, -size), float3(size, 0, size), float3(-size, 0, size)], avoidance_layers = 1 << 2, affect_navigation_mesh = true };
 }
-
-Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
-
-Crate GodotScene0_Crate() { return Crate { }; } // @scene 0 Crate
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
 
 // Unity's Mathf.MoveTowards: current moved toward target by at most maxDelta.
 float UnityMathfMoveTowards(float current, float target, float maxDelta)
