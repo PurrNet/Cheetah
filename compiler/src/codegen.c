@@ -496,6 +496,8 @@ typedef struct gen {
     int qrow_arch;
     const struct qmut_entry *qrow_muts;
     int qrow_mut_count;
+    unsigned qrow_blocks_live; // Which qrow_muts may still hold rows not yet in their lanes on this path
+    unsigned qrow_blocks_done; // Which qrow_muts already ran their Edit on the current row purr_qi
     const struct loop_layouts *qrow_layouts; // Which body the row is in: its archetype's, or one many share
     const char *shape_table; // What the game's purr_shapes is, once gen_shapes wrote its rows
 } gen;
@@ -517,6 +519,7 @@ typedef struct qmut_entry {
 #define ROW_BLOCK 16
 
 static bool stmt_writes_component(const stmt *s, const decl *comp);
+static void flush_qrow_blocks_before(gen *g, const stmt *s);
 static bool edit_alone(const stmt *block, const decl *comp);
 static void edit_lane_analysis(const stmt *block, const param *binding, const decl *d, uint64_t *read_mask, uint64_t *write_mask);
 static int direct_lane_field_kind(const decl *comp, const field *f, int *lane_out, int *width_out);
@@ -10264,6 +10267,7 @@ static void gen_world_edit(gen *g, const expr *e)
     // reuses the loop's known archetype/chunk/row and chunk-cached column pointers, loading only
     // lanes read before written and scattering only written lanes.
     const qmut_entry *qmut = NULL;
+    int qmut_mi = -1;
     if (!place && !own && !through_tested(g, e) && g->qrow_mut_count > 0 && g->qrow_arch >= 0 && !d->is_local
         && !d->has_preparation_state && comp_lanes(d) > 0 && !sharded(g) && !e->made && !e->added
         && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
@@ -10272,7 +10276,7 @@ static void gen_world_edit(gen *g, const expr *e)
         && arch_stores(g, g->qrow_arch, d->index) && !comp_sparse(g, d->index)
         && edit_alone(e->block, d)) {
         for (int mi = 0; mi < g->qrow_mut_count; mi++) {
-            if (g->qrow_muts[mi].comp == d) { qmut = &g->qrow_muts[mi]; break; }
+            if (g->qrow_muts[mi].comp == d) { qmut = &g->qrow_muts[mi]; qmut_mi = mi; break; }
         }
     }
     const bool blocks = qmut && qmut->hoisted && qmut->blocks;
@@ -10336,12 +10340,19 @@ static void gen_world_edit(gen *g, const expr *e)
         const held_edit edit_scope = {d, binding, entity, world, value};
         vec_push(g->held_edits, edit_scope);
         const int saved_qrow_arch = g->qrow_arch;
+        const unsigned saved_qbl = g->qrow_blocks_live;
         g->qrow_arch = -1;
+        g->qrow_blocks_live = 0;
         gen_body_stmt(g, e->block);
         g->qrow_arch = saved_qrow_arch;
+        g->qrow_blocks_live = saved_qbl;
         g->held_edits.count--;
         g->containers.count--;
         if (store.len) line(g, o, "%s", store.data);
+        if (blocks && qmut_mi >= 0) {
+            g->qrow_blocks_done |= 1u << qmut_mi;
+            g->qrow_blocks_live |= 1u << qmut_mi;
+        }
         g->indent--;
         line(g, o, "}");
         return;
@@ -10606,7 +10617,7 @@ static void gen_run(gen *g, stmt *const *run, const int count)
 {
     stmt *const *outer = g->run;
     const int outer_count = g->run_count, outer_at = g->run_at;
-    const bool places = places_many(g, run, count);
+    const bool places = !g->qrow_blocks_live && places_many(g, run, count);
     for (int i = 0; i < count;) i += gen_run_at(g, run, count, i, places);
     g->run = outer;
     g->run_count = outer_count;
@@ -10615,6 +10626,7 @@ static void gen_run(gen *g, stmt *const *run, const int count)
 
 static void gen_stmt(gen *g, const stmt *s)
 {
+    flush_qrow_blocks_before(g, s);
     // A gathering system's statement that changes its singleton, or writes through its World: logged where the
     // rows are on threads. So is a World write of a function the system's rows call, in the function's second
     // form and where the function is copied into such code (a block run by such a copy is the code's it's in).
@@ -10718,14 +10730,17 @@ static void gen_stmt_now(gen *g, const stmt *s)
         if (wrapped_in_parens(cond)) sb_printf(o, "if %s {\n", cond);
         else sb_printf(o, "if (%s) {\n", cond);
         g->indent++;
+        const unsigned saved_qbl = g->qrow_blocks_live;
         gen_body_stmt(g, s->then_stmt);
         g->indent--;
         if (s->else_stmt) {
             line(g, o, "} else {");
             g->indent++;
+            g->qrow_blocks_live = saved_qbl;
             gen_body_stmt(g, s->else_stmt);
             g->indent--;
         }
+        g->qrow_blocks_live = saved_qbl;
         line(g, o, "}");
         if (bindings) {
             g->indent--;
@@ -22407,11 +22422,58 @@ static bool edit_unseen(const stmt *s, const decl *comp, int *edits)
     }
 }
 
+// Same as edit_unseen, but inside a branch whose condition cannot look at `comp`, a statement that may look at `comp`
+// (or leave the loop) is allowed: flush_qrow_blocks_before puts the waiting rows into their lanes right before it, so a
+// branch that isn't taken costs nothing. Unconditional observations are still refused so rows aren't flushed one by one.
+static bool edit_block_ok(const stmt *s, const decl *comp, const bool conditional, int *edits)
+{
+    if (!s) return true;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) {
+            if (!edit_block_ok(s->stmts.items[i], comp, conditional, edits)) return false;
+        }
+        return true;
+    case S_IF:
+        if (pure_followed_expr(s->cond) && !expr_reaches_component(s->cond, comp, true)) {
+            return edit_block_ok(s->then_stmt, comp, true, edits)
+                && edit_block_ok(s->else_stmt, comp, true, edits);
+        }
+        return conditional && !stmt_writes_component(s, comp);
+    case S_VAR:
+        if (pure_followed_expr(s->value) && !expr_reaches_component(s->value, comp, true)) return true;
+        return conditional && !stmt_writes_component(s, comp);
+    case S_ASSIGN:
+        if (!s->property_set && (!s->operator_decl || s->operator_decl->pure)
+            && pure_followed_expr(s->target) && !expr_reaches_component(s->target, comp, true)
+            && pure_followed_expr(s->value) && !expr_reaches_component(s->value, comp, true)) return true;
+        return conditional && !stmt_writes_component(s, comp);
+    case S_EXPR: {
+        const expr *e = s->value;
+        if (e && e->call == CALL_WORLD && str_eq_c(e->name, "Edit") && e->type_decl && e->block && e->args.count) {
+            bool args_ok = true;
+            for (int i = 1; i < e->args.count; i++) args_ok &= e->args.items[i]->kind == E_NAME;
+            if (e->type_decl == comp) {
+                if (conditional || !args_ok) return false;
+                (*edits)++;
+                return pure_followed_expr(e->args.items[0]) && !expr_reaches_component(e->args.items[0], comp, true)
+                    && edit_unseen(e->block, comp, edits);
+            }
+            if (args_ok && pure_followed_expr(e->args.items[0]) && !expr_reaches_component(e->args.items[0], comp, true)
+                && edit_unseen(e->block, comp, edits)) return true;
+        }
+        return conditional && !stmt_writes_component(s, comp);
+    }
+    default:
+        return conditional && !stmt_writes_component(s, comp);
+    }
+}
+
 static bool rows_in_blocks(const qmut_entry *m, const stmt *body)
 {
     int edits = 0;
     return m->unconditional && comp_width(m->comp) == 4 && __builtin_popcountll(m->write_mask) >= ROW_BLOCK_LANES_LEAST
-        && edit_unseen(body, m->comp, &edits) && edits == 1;
+        && edit_block_ok(body, m->comp, false, &edits) && edits == 1;
 }
 
 // The blocks (rows_in_blocks) a run of rows is changed in, empty; or with `end`, the row after the last one changed, what
@@ -22434,6 +22496,31 @@ static void gen_row_blocks(gen *g, const qmut_entry *m, const int count, const c
         line(g, o, "purr_blocked_%s = 0;", m[i].id);
         g->indent--;
         line(g, o, "}");
+    }
+}
+
+static void flush_qrow_blocks_before(gen *g, const stmt *s)
+{
+    if (!g->qrow_blocks_live || g->qrow_arch < 0 || !s || s->kind == S_BLOCK) return;
+    for (int mi = 0; mi < g->qrow_mut_count; mi++) {
+        if (!(g->qrow_blocks_live >> mi & 1u)) continue;
+        const qmut_entry *m = &g->qrow_muts[mi];
+        if (!m->hoisted || !m->blocks) continue;
+        bool need = false;
+        if (s->kind == S_IF) {
+            need = !pure_followed_expr(s->cond) || expr_reaches_component(s->cond, m->comp, true);
+        } else if (s->kind == S_CONTINUE) {
+            need = !(g->qrow_blocks_done >> mi & 1u);
+        } else if (s->kind == S_BREAK || s->kind == S_RETURN || s->kind == S_FAIL) {
+            need = true;
+        } else {
+            int dummy = 0;
+            need = !edit_unseen(s, m->comp, &dummy);
+        }
+        if (need) {
+            gen_row_blocks(g, m, 1, (g->qrow_blocks_done >> mi & 1u) ? "purr_qi + 1u" : "purr_qi");
+            g->qrow_blocks_live &= ~(1u << mi);
+        }
     }
 }
 
@@ -23216,8 +23303,11 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                 const size_t step_at = o->len;
                 const str saved_qvar = g->qrow_var, saved_qent = g->qrow_entity;
                 const int saved_qarch = g->qrow_arch, saved_qmc = g->qrow_mut_count;
+                const unsigned saved_qbl = g->qrow_blocks_live, saved_qbd = g->qrow_blocks_done;
                 const qmut_entry *saved_qm = g->qrow_muts;
                 const loop_layouts *saved_ql = g->qrow_layouts;
+                g->qrow_blocks_live = 0;
+                g->qrow_blocks_done = 0;
                 if (qrow_direct && qmut_count > 0) {
                     g->qrow_var = s->name;
                     g->qrow_entity = row->fields.items[0].name;
@@ -23225,6 +23315,9 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                     g->qrow_layouts = &layouts;
                     g->qrow_muts = qmuts;
                     g->qrow_mut_count = qmut_count;
+                    for (int mi = 0; mi < qmut_count; mi++) {
+                        if (qmuts[mi].hoisted && qmuts[mi].blocks) g->qrow_blocks_live |= 1u << mi;
+                    }
                 } else {
                     g->qrow_arch = -1;
                 }
@@ -23235,6 +23328,8 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                 g->qrow_muts = saved_qm;
                 g->qrow_layouts = saved_ql;
                 g->qrow_mut_count = saved_qmc;
+                g->qrow_blocks_live = saved_qbl;
+                g->qrow_blocks_done = saved_qbd;
                 if (s->rows_own) g->held_loops.count--;
                 causal_held(g, s, step_at);
                 const gen_target done = g->targets.items[--g->targets.count];
