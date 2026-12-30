@@ -1,0 +1,2 @@
+/// What it's worth to who takes it. Unreal has an APawn, so this is UPurrPawn.
+component Pawn { int worth = 4; }

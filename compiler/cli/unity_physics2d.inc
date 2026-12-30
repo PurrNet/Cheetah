@@ -102,7 +102,7 @@ static bool physics2d_codes(const node *n, const physics_kind kind)
 // Whether a 2D collider is one the simulation has: on, and of a kind it reads (on a body Unity doesn't simulate too, which
 // is paused), or off where code may turn it on (physics2d_switchable), baked turned off
 static bool physics2d_merged(const node *n, const owned *o);
-static const mesh_export *physics2d_export(const owned *o);
+static const mesh_export *physics2d_export(const node *n, const owned *o);
 
 // Whether a TilemapCollider2D or a CompositeCollider2D is on, or code may turn it on. A composite always is: Unity 6000.3 keeps one on whatever
 // its file says (enabled = false leaves it on in the editor, and one saved off merges its colliders in Play Mode as
@@ -118,7 +118,7 @@ static bool physics2d_carried(const node *n, const owned *o, const physics_kind 
     // A tilemap or a composite: on (or to be), its shapes exported by the editor, and a tilemap not merged into a composite
     if (kind == PHYSICS_TILEMAP_2D || kind == PHYSICS_COMPOSITE_2D) {
         if (!physics2d_exported_on(n, o, kind) || (kind == PHYSICS_TILEMAP_2D && physics2d_merged(n, o))) return false;
-        const mesh_export *x = physics2d_export(o);
+        const mesh_export *x = physics2d_export(n, o);
         return x && x->state == MESH_READ;
     }
     if (kind < PHYSICS_BOX_2D || kind > PHYSICS_EDGE_2D || physics2d_merged(n, o)) return false;
@@ -179,15 +179,16 @@ static bool physics2d_merged(const node *n, const owned *o)
     return physics2d_composite_of(n) != NULL;
 }
 
-// The editor's export of a scene's TilemapCollider2D's or CompositeCollider2D's shapes (unity_meshes.inc,
-// shapes2d_export_of); NULL for one of a prefab, which the editor doesn't export
-static const mesh_export *physics2d_export(const owned *o)
+// The editor's export of the shapes of `n`'s TilemapCollider2D or CompositeCollider2D `o` (unity_meshes.inc,
+// shapes2d_export_of), as they are in the file being baked, a scene or a prefab: an instance of a prefab may have other
+// tiles than the prefab, or another Grid, so it has an export of its own, by its ID in that file. Each file it's
+// instanced in added one (add_instance_ids), the file being baked the last
+static const mesh_export *physics2d_export(const node *n, const owned *o)
 {
-    const char *guid = get_flat(o, PHYSICS_FROM), *id = get_flat(o, PHYSICS_ID);
-    const asset *file = guid && id ? asset_of(meshes.p, guid) : NULL;
-    const size_t length = file ? strlen(file->local) : 0;
-    if (length < 6 || strcmp(file->local + length - 6, ".unity") != 0) return NULL;
-    return shapes2d_export_of(guid, strtoll(id, NULL, 10));
+    for (int i = n->id_count - 1; i >= 0; i--) {
+        if (n->ids[i].what == 3 && n->ids[i].component == o->component) return shapes2d_export_of(n, &n->ids[i]);
+    }
+    return NULL;
 }
 
 // ---------------------------------------------------------------------------
@@ -887,7 +888,7 @@ static void physics2d_collider_add(physics2d_collider **out, int *count, int *ca
 static void physics2d_exported(const node *n, const owned *o, const physics_kind k, const int place, const physics2d_frame *b,
                                physics2d_collider **out, int *count, int *capacity)
 {
-    const mesh_export *x = physics2d_export(o);
+    const mesh_export *x = physics2d_export(n, o);
     if (!x || !x->shapes) return;
     const physics2d_place at = physics2d_place_on(n, b);
     const bool sensor = physics_number(o, "m_IsTrigger", 0) != 0;
@@ -1158,24 +1159,22 @@ static bool physics_transformless(const emitter *e, const node *n)
 // What a Rigidbody2D weighs
 
 // The weight of a body's colliders as Unity's 2D physics has it (each one's Density times its area): its object's,
-// and those under it that have no Rigidbody2D of their own, solid and triggers apart; and whether it has edges, which
-// weigh nothing
+// and those under it that have no Rigidbody2D of their own, solid and triggers apart
 typedef struct physics2d_weights {
     double solid, triggers;
-    bool edges;
     int colliders; // How many weigh anything, solid or not
     bool switched; // Whether code may turn one of them off or on, or make it a trigger or solid (physics2d_switchable)
 } physics2d_weights;
 
 static void physics2d_weigh(const node *n, const node *body, const physics2d_frame *b, physics2d_weights *w)
 {
-    if (!n->active || physics_unity_only(n) || (n != body && physics2d_rigidbody(n))) return;
+    // (a body saved off weighs what it will once code turns it on)
+    if (physics_unity_only(n) || (n != body && (!n->active || physics2d_rigidbody(n)))) return;
     physics2d_collider *all;
     const int count = physics2d_colliders_of(n, b, &all);
     for (int i = 0; i < count; i++) {
         const physics2d_shape *sh = &all[i].shape;
         *(sh->light ? &w->triggers : &w->solid) += sh->density * sh->unity_area;
-        w->edges |= all[i].kind == PHYSICS_EDGE_2D;
         if (sh->unity_area == 0) continue;
         w->colliders += i == 0 || all[i].o != all[i - 1].o;
         w->switched |= physics2d_switchable(n);
@@ -1275,7 +1274,7 @@ typedef struct physics2d_mass_sum {
 static void physics2d_masses(const node *n, const node *body, const physics2d_frame *b, const owned *rb, const physics2d_weights *w,
                              physics2d_mass_sum *sum)
 {
-    if (!n->active || physics_unity_only(n) || (n != body && physics2d_rigidbody(n))) return;
+    if (physics_unity_only(n) || (n != body && (!n->active || physics2d_rigidbody(n)))) return;
     physics2d_collider *all;
     const int count = physics2d_colliders_of(n, b, &all);
     for (int i = 0; i < count; i++) {
@@ -1872,7 +1871,8 @@ static bool physics2d_sized_on(const node *n, const node *body, const bool spawn
 // and every one where any code of the game does another object's (the facts' "weighsEveryBody2D"); and where code may
 // switch one of several colliders of a body that moves, or one that Auto Mass weighs, or size one, or spawn it at another
 // scale, so its mass stays what Unity's does as they leave it, come back and grow. One collider's alone is its Mass whatever
-// it is, and needs none
+// it is, and needs none. And a body that moves with nothing on it that weighs anything (edges, a composite's Outlines, or
+// no collider at all), which Box2D would give no mass, so it would never fall: Unity's falls by its Mass
 static bool physics2d_weighed(const emitter *e, const node *n)
 {
     if (physics_sent(n, PHYSICS2D_WEIGHT_NEED) || e->p->weighs_every_body_2d) return true;
@@ -1882,6 +1882,7 @@ static bool physics2d_weighed(const emitter *e, const node *n)
     const physics2d_frame frame = physics2d_frame_of(n);
     physics2d_weights w = {0};
     physics2d_weigh(n, n, &frame, &w);
+    if (w.solid == 0 && w.triggers == 0) return true;
     return w.switched && (w.colliders > 1 || physics_number(rb, "m_UseAutoMass", 0) != 0);
 }
 
@@ -2050,21 +2051,17 @@ static bool physics2d_layered(const owned *o)
 }
 
 // What's said of a TilemapCollider2D or a CompositeCollider2D the simulation leaves out, with what to do, or has from
-// an export older than its scene; and of its material. A tilemap merged into a composite is the composite's
+// an export older than its scene or prefab, in each file that has it, as each has an export of its own; and of its
+// material, at its own file. A tilemap merged into a composite is the composite's
 static void physics2d_exported_unsaid(const emitter *e, const node *n)
 {
     for (int k = PHYSICS_TILEMAP_2D; k <= PHYSICS_COMPOSITE_2D; k++) {
         const owned *o = physics_owned(n, (physics_kind)k);
-        if (!o || !physics_said_here(e, o) || !physics2d_exported_on(n, o, (physics_kind)k)) continue;
+        if (!o || !physics2d_exported_on(n, o, (physics_kind)k)) continue;
         if (k == PHYSICS_TILEMAP_2D && physics2d_merged(n, o)) continue;
         char what[160];
-        const mesh_export *x = physics2d_export(o);
-        if (!x) {
-            snprintf(what, sizeof what, "a %s in a prefab", physics_keys[k]);
-            physics_warn(e, n, what, "which only works on objects placed in a scene, so it's left out of the simulation. Put it "
-                                     "in the scene, or add UnityOnlyPhysics to keep Unity's physics");
-            continue;
-        }
+        const mesh_export *x = physics2d_export(n, o);
+        if (!x) continue;
         const char *state = x->state == MESH_MISSING ? "the editor hasn't exported" : "purr can't read as the editor exported";
         if (x->state != MESH_READ && meshes.required) {
             char *object = object_said(e, n);
@@ -2083,9 +2080,10 @@ static void physics2d_exported_unsaid(const emitter *e, const node *n)
             continue;
         }
         if (x->stale) {
-            snprintf(what, sizeof what, "a %s whose shapes were exported before its scene last changed", physics_keys[k]);
+            snprintf(what, sizeof what, "a %s whose shapes were exported before its scene or prefab last changed", physics_keys[k]);
             physics_warn(e, n, what, "so the simulation uses the old ones. Build in the editor to update them");
         }
+        if (!physics_said_here(e, o)) continue;
         snprintf(what, sizeof what, "a %s", physics_keys[k]);
         physics2d_material_unsaid(e, n, o, what, "so it uses its Rigidbody2D's material, or Unity's default (0.4 "
                                                  "friction, no bounce). Set it to a material in the project");
@@ -2227,21 +2225,6 @@ static void physics2d_unsaid(const emitter *e, const node *n)
     if (fabs(f.q[0]) > 1e-6 || fabs(f.q[1]) > 1e-6) {
         physics_warn(e, n, "a PurrRigidbody2D on an object rotated around X or Y", "which is lost once the body moves, because 2D "
                            "bodies only rotate around Z. Use SpriteRenderer's Flip, or rotate a child object");
-    }
-    // A body with a Weight weighs its Mass whatever its colliders, as Unity's does (physics2d_weight_put)
-    if (type == 0 && !physics2d_weighed(e, n)) {
-        const physics2d_frame b = physics2d_frame_of(n);
-        physics2d_weights w = {0};
-        physics2d_weigh(n, n, &b, &w);
-        if (w.solid == 0 && w.triggers == 0 && w.edges) {
-            physics_warn(e, n, "a PurrRigidbody2D with only EdgeCollider2Ds", "which have no mass, so it doesn't fall. Add a "
-                               "BoxCollider2D, CircleCollider2D, CapsuleCollider2D or PolygonCollider2D, or make it "
-                               "Kinematic");
-        } else if (w.solid == 0 && w.triggers == 0) {
-            physics_warn(e, n, "a PurrRigidbody2D and no simulated collider", "so it doesn't fall and nothing hits it. Add a "
-                               "BoxCollider2D, CircleCollider2D, CapsuleCollider2D or PolygonCollider2D (a trigger if "
-                               "nothing should hit it), or make it Kinematic");
-        }
     }
     if (type == 1 && physics_number(rb, "m_UseFullKinematicContacts", 0) != 0) {
         physics_warn(e, n, "a PurrRigidbody2D with Use Full Kinematic Contacts", "which isn't supported, so it only "

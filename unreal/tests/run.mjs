@@ -55,9 +55,17 @@ for (const name of ["actions", "animator", "animator-body", "arrays", "attached"
     copy(join(here, "..", "..", "compiler", "unreal", "tests", name), to);
     for (const file of readdirSync(to, { recursive: true })) if (/^(expected\.|rig\.purr)|\.purr\.h$/.test(basename(file))) rmSync(join(to, file));
 }
-// Said another way for an Unreal without a function that C++ calls
 const { MajorVersion: major, MinorVersion: minor } = JSON.parse(readFileSync(join(engine, "Build", "Build.version"), "utf8"));
 const older = (than) => major === 5 && minor < than;
+// The compiler has what this Unreal calls types of its own, or it's an older one, some of whose types are gone
+if (!older(8) && (!share || share.startsWith("1/")) && !args.has("--only") && !args.has("--pressed")) {
+    const names = join(work, "names.log");
+    if (await run("the names' check", process.execPath, [join(here, "..", "..", "tools", "unreal_names.mjs"), dirname(engine), "--check"], names, 300)) {
+        console.error(readFileSync(names, "utf8"));
+        process.exit(1);
+    }
+}
+// Said another way for an Unreal without a function that C++ calls
 const instead = (file, line, by) => {
     const at = join(project, "Source", "PurrTest", file), text = readFileSync(at, "utf8");
     if (!text.includes(line)) throw new Error(`${file} doesn't have ${line} anymore. Change unreal/tests/run.mjs too.`);
