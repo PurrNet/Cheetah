@@ -2,6 +2,9 @@ One object that has two names, and what ends that: a local's last use, a call, a
 C#'s own answer or is refused, and never another answer. The same programs are in the other languages' one_object.txt, under
 the same names, where the language can say them.
 
+Three have no object of two names: ObjCallRefNumber and ObjCallRefStruct have a number and a struct, plain values that `ref`
+names a second time, and ObjJustSpawned changes the one list of what it spawned the line before.
+
 ### ObjFresh: wrong, Lowerer.Collections.Shared.cs ToldApart
 public class It
 {
@@ -155,7 +158,7 @@ public class It
     void Run() { var old = a; F(ref a); Say($"{old.Count} {a.Count}"); }
 }
 
-### ObjCallRefNumber: wrong, Lowerer.Code.cs, a field read beside the ref of it
+### ObjCallRefNumber: wrong, Lowerer.Code.cs, a plain value read beside the ref of it
 public class It
 {
     int hp = 1;
@@ -163,7 +166,7 @@ public class It
     void Run() { int n = F(ref hp); Say($"{n} {hp}"); }
 }
 
-### ObjCallRefStruct: wrong, Lowerer.Code.cs, a field read beside the ref of it
+### ObjCallRefStruct: wrong, Lowerer.Code.cs, a plain value read beside the ref of it
 public struct ItStat { public int now, max; }
 public class It
 {
@@ -275,7 +278,7 @@ public class It
     void Run() { one = Match.Spawn(new ItBag()).GetComponent<ItBag>(); two = one; Later(); }
 }
 
-### ObjJustSpawned: wrong, purrc, an object spawned this tick
+### ObjJustSpawned
 public class ItBag { public List<int> items = new List<int> { 3 }; }
 public class It
 {
