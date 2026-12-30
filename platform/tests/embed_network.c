@@ -2105,6 +2105,9 @@ PURR_TEST(embed_network_checks_who_joins_the_match_it_hosts)
     purr_embed_check check;
     PURR_REQUIRE(status().server && !status().open && status().state == PURR_SESSION_CONNECTED);
     const uint32_t host_player = status().player;
+    purr_embed_session_event event;
+    while (purr_embed_session_next(bench.e, &event)) {} // Told that it's in its match, as a game that asks every frame is
+    PURR_REQUIRE(purr_embed_player_at(bench.e, 0) == host_player);
     PURR_REQUIRE(purr_embed_proof_wanted(bench.e));
     purr_embed_prove(bench.e, (const uint8_t *)"bad", 3);
     PURR_REQUIRE(purr_embed_check_next(bench.e, &check));
@@ -2113,6 +2116,11 @@ PURR_TEST(embed_network_checks_who_joins_the_match_it_hosts)
     run(0.1);
     PURR_CHECK(!status().open && status().player == host_player && status().state == PURR_SESSION_CONNECTED);
     PURR_CHECK(status().reason == PURR_DISCONNECT_DENIED && !strcmp(status().message, "Host refused."));
+    uint32_t refused = 0; // Told as an open that was, which leaves its player in the match
+    while (purr_embed_session_next(bench.e, &event)) {
+        refused += event.kind == PURR_EMBED_SESSION_DISCONNECTED && event.ok && !strcmp(event.text, "Host refused.");
+    }
+    PURR_CHECK(refused == 1u && purr_embed_player_at(bench.e, 0) == host_player);
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, 0));
     run(0.1);
     PURR_REQUIRE(purr_embed_proof_wanted(bench.e));
@@ -2159,6 +2167,12 @@ PURR_TEST(embed_network_checks_who_joins_the_match_it_hosts)
     PURR_CHECK(purr_client_status_of(bench.clients[2]).state != PURR_SESSION_CONNECTED);
     PURR_CHECK(purr_gate_denied(gates[2]) && strcmp(purr_gate_denied(gates[2]), "Buy the game first.") == 0);
     PURR_CHECK(seen().joined == 2);
+    // A match that ends is told as one, with nobody in it
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_END, NULL, 0));
+    run(0.1);
+    uint32_t ended = 0;
+    while (purr_embed_session_next(bench.e, &event)) ended += event.kind == PURR_EMBED_SESSION_DISCONNECTED && !event.ok;
+    PURR_CHECK(ended == 1u && purr_embed_player_at(bench.e, 0) == 0u);
     bench_end();
     for (uint32_t end = 1; end <= 2; end++) purr_gate_destroy(gates[end]);
 }
