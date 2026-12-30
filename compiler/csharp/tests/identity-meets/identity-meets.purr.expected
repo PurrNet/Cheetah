@@ -37,12 +37,14 @@ system Stall_OnTick(mut Stall stall)
         stall.lastTime = stall.last.time;
         stall.done.Add(stall.last);
     }
-    mut int count = 0;
-    foreach (var o in stall.done)
-    {
-        if (o.cost > 3) count += 1;
-    }
-    stall.big = count;
+    stall.big = purr_value {
+        mut int count = 0;
+        foreach (var o in stall.done)
+        {
+            if (o.cost > 3) count += 1;
+        }
+        return count;
+    };
 }
 
 scene Main { }
@@ -103,12 +105,14 @@ event(Spawned) Watch_OnSpawned(mut Watch watch, World world)
 system Watch_OnTick(mut Watch watch, query (Walker walker) everyWalker, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, World world)
 {
     watch.age++;
-    mut int count = 0;
-    foreach (var w in everyWalker)
-    {
-        if (w.walker.hp > 1) count += 1;
-    }
-    watch.strong = count;
+    watch.strong = purr_value {
+        mut int count = 0;
+        foreach (var w in everyWalker)
+        {
+            if (w.walker.hp > 1) count += 1;
+        }
+        return count;
+    };
     mut var count2 = 0;
     foreach (var row in everyWalker) count2 += 1;
     watch.walkers = count2;

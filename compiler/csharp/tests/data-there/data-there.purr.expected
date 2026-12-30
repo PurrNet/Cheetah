@@ -32,28 +32,10 @@ system Ward_Tick(mut Ward ward)
     if (ward.ticks % 3 == 1 && ward.units.count < 6) ward.units.Add(Unit { id = ward.ticks });
     if (ward.ticks % 9 == 5) ward.byId[ward.ticks % 4] = Unit { id = ward.ticks };
     Ward_Hit(ward.boss, true, 5);
-    {
-        mut var taken = ward.units[ward.ticks % ward.units.count];
-        Ward_Hit(taken, true, 2);
-        ward.units[ward.ticks % ward.units.count] = taken;
-    }
-    for (int unitAt = 0; unitAt < ward.units.count; unitAt++)
-    {
-        mut var unit = ward.units[unitAt];
-        Ward_Hit(unit, true, unit.id % 2);
-        ward.units[unitAt] = unit;
-    }
-    for (int guardAt = 0; guardAt < ward.guards.count; guardAt++)
-    {
-        mut var guard = ward.guards[guardAt];
-        Ward_Hit(guard, true, 1);
-        ward.guards[guardAt] = guard;
-    }
-    {
-        mut var taken = ward.guards[ward.ticks % 2];
-        Ward_Hit(taken, true, 1);
-        ward.guards[ward.ticks % 2] = taken;
-    }
+    Ward_Hit(ward.units[ward.ticks % ward.units.count], true, 2);
+    for (int unitAt = 0; unitAt < ward.units.count; unitAt++) Ward_Hit(ward.units[unitAt], true, ward.units[unitAt].id % 2);
+    for (int guardAt = 0; guardAt < ward.guards.count; guardAt++) Ward_Hit(ward.guards[guardAt], true, 1);
+    Ward_Hit(ward.guards[ward.ticks % 2], true, 1);
     ward.read = Ward_Sure(ward.boss) + Ward_Sure(ward.units[0]);
     mut int hurtAt = -1;
     for (int uAt = 0; uAt < ward.units.count; uAt++)
@@ -92,12 +74,7 @@ system Ward_Tick(mut Ward ward)
         Ward_Hit(found2, found2At >= 0, 1);
         ward.units[found2At] = found2;
     }
-    if (ward.byId.Has(ward.ticks % 4))
-    {
-        mut var taken = ward.byId[ward.ticks % 4];
-        Ward_Hit(taken, true, 2);
-        ward.byId[ward.ticks % 4] = taken;
-    }
+    if (ward.byId.Has(ward.ticks % 4)) Ward_Hit(ward.byId[ward.ticks % 4], true, 2);
     bool found3Is = ward.byId.Has(ward.ticks % 5);
     {
         mut var taken = ward.byId[ward.ticks % 5];

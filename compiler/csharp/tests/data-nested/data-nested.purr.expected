@@ -59,11 +59,7 @@ system Army_Run(mut Army army)
         taken.Hurt(army.ticks % 4);
         army.squads[at].men[1] = taken;
     }
-    {
-        mut var taken = army.squads[at].men[2];
-        Army_Heal(taken, 2);
-        army.squads[at].men[2] = taken;
-    }
+    Army_Heal(army.squads[at].men[2], 2);
     if (army.squads[at].men.count < 8) army.squads[at].men.Add(Unit { hp = army.ticks % 17 });
     if (army.ticks % 5 == 0) army.squads[at].men.RemoveAt(1);
     if (army.ticks % 7 == 0) army.squads[at].men.Insert(1, Unit { hp = 4, name = "in" });

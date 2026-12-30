@@ -25,3 +25,6 @@ void each_in_stmt(const stmt *s, const each_in *each);
 bool written_in_args(const expr *e, int i);
 // ...and whether the function that `f(1)` calls, where f is a value, is the first of them
 bool receiver_in_args(const expr *e);
+// ...or only what's right in it, for a walk of one's own
+void each_part_of_expr(const expr *e, const each_in *each);
+void each_part_of_stmt(const stmt *s, const each_in *each);

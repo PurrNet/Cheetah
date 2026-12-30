@@ -580,7 +580,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether working `e` out changes nothing and rolls nothing, so that it is the same worked out or not.
-        bool Calm(ExpressionSyntax e)
+        bool Calm(SyntaxNode e)
         {
             foreach (var node in e.DescendantNodesAndSelf())
             {

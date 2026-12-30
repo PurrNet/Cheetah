@@ -345,7 +345,7 @@ quaternion Places_RotationOf(float4x4 matrix)
     return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
 }
 
-float3 Places_Ahead(Transform transform, float4x4 above, float far)
+float3 Places_Ahead(purr_ref Transform transform, float4x4 above, float far)
 {
     return transform.position + Math.Forward(Places_InWorld(above, transform.localRotation)) * far;
 }

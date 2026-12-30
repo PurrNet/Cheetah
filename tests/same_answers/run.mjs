@@ -25,7 +25,7 @@
 //   async host(list)  [{name, source}] => Map name -> [line, ...], or {error} where the language doesn't take it
 //   async match(list) ...the same as the match: name -> [line, ...], {refused: [{code, message}]}, {leak: message} for
 //                     purrc's error, or {crash: message}. One that is refused must not take the others with it.
-//   also              Optional: programs only its language has, { made: (seed, count) => [{name, seed, body}, ...],
+//   also              Optional: programs only its language has, one kind or a list of them, each { made: (seed, count) => [{name, seed, body}, ...],
 //                     source: body => text, smaller: body => [body, ...] }
 //   covers(list)      Optional: a line about how much ran
 import { mkdirSync, readFileSync, readdirSync, existsSync } from "node:fs";
@@ -129,7 +129,7 @@ async function main() {
         .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f));
     const twice = written.find((c, i) => written.findIndex(o => o.name === c.name) !== i);
     if (twice) throw Error(`${twice.file}: "${twice.name}" is the name of two cases`);
-    const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...(adapter.also ? [adapter.also] : [])];
+    const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...[adapter.also ?? []].flat()];
     const made = kinds.flatMap(by => by.made(seed, count).map(c => ({ ...c, by, source: by.source(c.body), generated: true })));
     const list = [...written, ...made].filter(c => !only || only.includes(c.name));
     if (!list.length) throw Error("no program has that name");

@@ -274,29 +274,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             other = Strip(other);
             var type = model.GetTypeInfo(other).Type;
-            // (A chain of more than one loop, and one that groups: Lowerer.Linq.Many.cs)
-            if (SpreadEach(on, verb, other, depth))
+            // A chain's rows go in as its loop finds them, with no list between (Lowerer.Linq.Many.cs)
+            if (ChainEach(on, verb, other, depth))
                 return;
-            // A chain's rows go in as its loop finds them, with no list between
-            if (ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
-                && !chain.Steps.Any(step => IsOrder(StepName(step, model)) || StepName(step, model) == "Concat"))
-            {
-                var steps = new LinqChain { Source = chain.Source };
-                steps.Steps.AddRange(chain.Steps);
-                // A chain that reads the list it is added to is made first: the loop would meet what it added
-                if (RangeOf(chain.Source) != null || Expression(chain.Source) != on)
-                {
-                    var lines = new List<string>();
-                    var element = ChainOpen(steps, lines, null, other);
-                    if (element == null)
-                        return;
-                    foreach (var line in lines)
-                        Line(depth, line);
-                    Line(depth + 1, on + "." + verb + "(" + element.Value + ");");
-                    Line(depth, "}");
-                    return;
-                }
-            }
             string source;
             // A chain that reads the list it is added to, or is sorted, is made into a list first, which is then
             // gone through (`ChainLines` says what the list costs, on the line)

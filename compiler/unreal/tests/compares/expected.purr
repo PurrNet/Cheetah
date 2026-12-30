@@ -26,12 +26,12 @@ component AWalker
     List<FTrail> Trails;
 }
 
-bool FMark_Op_eqeq(FMark self, FMark Other)
+bool FMark_Op_eqeq(purr_ref FMark self, purr_ref FMark Other)
 {
     return self.At == Other.At;
 }
 
-bool FTrail_Op_eqeq(FTrail self, FTrail Other)
+bool FTrail_Op_eqeq(purr_ref FTrail self, purr_ref FTrail Other)
 {
     mut bool purrBoth2 = self.Name.ToLower() == Other.Name.ToLower();
     if (purrBoth2)

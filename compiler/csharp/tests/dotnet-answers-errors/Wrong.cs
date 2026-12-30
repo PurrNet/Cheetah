@@ -27,7 +27,6 @@ public class Wrong : SimulatedIdentity
     public Bag bag;
     public Pair pair;
     public Count count;
-    public int[] row = new int[4];
     public List<int> items = new List<int>(), other;
     public List<Point> points = new List<Point>();
     public List<List<int>> rows = new List<List<int>>();
@@ -37,19 +36,12 @@ public class Wrong : SimulatedIdentity
 
     int Next() => ++hp;
     List<int> Items() => items;
-    int Take(ref int from) { row[0] = 9; return from--; }
-    static int Twice(ref int to) { to *= 2; return to; }
-
-    static bool Find(int n, out int found) { found = n * 2; return n > 0; }
 
     [Simulate]
     void Arguments()
     {
         string part = "abcdef".Substring(length: Next(), startIndex: Next()); // expect: PCS0200
-        hp = Take(ref row[0]); // expect: PCS0158
-        hp = Twice(ref row[1]) + row[1]; // expect: PCS0158
-        if (hp > 2 && Twice(ref row[1]) > 2) hp = 0; // expect: PCS0158
-        if (Find(hp, out row[Next()])) hp += part.Length; // expect: PCS0158
+        hp += part.Length;
     }
 
     [Simulate]

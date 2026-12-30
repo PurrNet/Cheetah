@@ -127,9 +127,10 @@ system Shelf_Spread(mut Shelf shelf)
         both.Add(item);
     }
     shelf.joined = both.count * 1000 + Shelf_Total(both);
+    var handed = Shelf_Pair(shelf.ticks);
     mut List<int> middle = [];
     middle.Add(0);
-    foreach (var item in Shelf_Pair(shelf.ticks))
+    foreach (var item in handed)
     {
         middle.Add(item);
     }
@@ -140,13 +141,15 @@ system Shelf_Spread(mut Shelf shelf)
     }
     middle.Add(1);
     shelf.between = Shelf_Hash(middle);
-    mut List<int> list = [];
-    foreach (var item in shelf.primes)
-    {
-        list.Add(item);
-    }
-    list.Add(shelf.ticks);
-    shelf.primes = list;
+    shelf.primes = purr_value {
+        mut List<int> list = [];
+        foreach (var item in shelf.primes)
+        {
+            list.Add(item);
+        }
+        list.Add(shelf.ticks);
+        return list;
+    };
     if (shelf.primes.count > 6) shelf.primes = [2, 3];
     mut Set<int> once = [];
     foreach (var item in shelf.primes)
@@ -160,13 +163,15 @@ system Shelf_Spread(mut Shelf shelf)
         once.Add(item);
     }
     shelf.unique = once.count;
-    mut List<float> list2 = [];
-    foreach (var item in shelf.primes)
-    {
-        list2.Add(float(item));
-    }
     mut List<float> wide = [];
-    foreach (var item in list2)
+    foreach (var item in purr_value {
+        mut List<float> list2 = [];
+        foreach (var item in shelf.primes)
+        {
+            list2.Add(float(item));
+        }
+        return list2;
+    })
     {
         wide.Add(item);
     }
@@ -180,13 +185,15 @@ system Shelf_Spread(mut Shelf shelf)
         keys.Add(entry.key);
     }
     shelf.spreadKeys = keys.count;
-    mut List<int> list3 = [];
-    foreach (var item in shelf.primes)
-    {
-        list3.Add(item);
-    }
-    list3.Add(4);
-    List<List<int>> lists = [list3, []];
+    List<List<int>> lists = [purr_value {
+        mut List<int> list3 = [];
+        foreach (var item in shelf.primes)
+        {
+            list3.Add(item);
+        }
+        list3.Add(4);
+        return list3;
+    }, []];
     shelf.spreadNested = Shelf_Hash(lists[0]) + lists.count;
 }
 

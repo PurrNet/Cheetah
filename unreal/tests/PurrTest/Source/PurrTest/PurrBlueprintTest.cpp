@@ -2845,6 +2845,67 @@ static void CheckSums(UPurrMatch* Match, UWorld* World)
 	Sheet.Then(Before, Broken);
 	ASimulatedActor* Drawn = World->SpawnActor<ASimulatedActor>(Sheet.Compile());
 
+	// What's shorter than a Normalize's Tolerance, and two Bytes added up and used at once: Unreal's own machine runs it too
+	FFlowDrawing Short(TEXT("BP_Short"), ASimulatedActor::StaticClass());
+	FBlueprintEditorUtils::AddMemberVariable(Short.Blueprint, TEXT("Way"), FDrawing::Type(S::PC_Struct, TBaseStructure<FVector>::Get()), TEXT("0.1,0.05,0"));
+	FBlueprintEditorUtils::AddMemberVariable(Short.Blueprint, TEXT("Flat"), FDrawing::Type(S::PC_Struct, TBaseStructure<FVector2D>::Get()), TEXT("(X=0.1,Y=0.05)"));
+	FBlueprintEditorUtils::AddMemberVariable(Short.Blueprint, TEXT("Turn"), FDrawing::Type(S::PC_Struct, TBaseStructure<FQuat>::Get()), TEXT("(X=0.1,Y=0,Z=0,W=0.1)"));
+	const struct
+	{
+		const TCHAR* Node;
+		const TCHAR* Of;
+		const TCHAR* Pin;
+		const TCHAR* Size; // Of what it gives, or of what it changed
+	} Units[] = {
+		{ TEXT("Normal"), TEXT("Way"), TEXT("A"), TEXT("VSize") },
+		{ TEXT("Vector_Normal2D"), TEXT("Way"), TEXT("A"), TEXT("VSize") },
+		{ TEXT("NormalSafe2D"), TEXT("Flat"), TEXT("A"), TEXT("VSize2D") },
+		{ TEXT("Quat_Normalized"), TEXT("Turn"), TEXT("Q"), TEXT("Quat_GetAngle") },
+		{ TEXT("Vector_Normalize"), TEXT("Way"), TEXT("A"), TEXT("VSize") },
+		{ TEXT("Normalize2D"), TEXT("Flat"), TEXT("A"), TEXT("VSize2D") },
+		{ TEXT("Quat_Normalize"), TEXT("Turn"), TEXT("Q"), TEXT("Quat_GetAngle") },
+	};
+	const TCHAR* Bytes[] = { TEXT("Subtract_ByteByte"), TEXT("Add_ByteByte"), TEXT("Multiply_ByteByte") };
+	for (const auto& Is : Units)
+	{
+		FBlueprintEditorUtils::AddMemberVariable(Short.Blueprint, Is.Node, FDrawing::Type(S::PC_Real), TEXT("9"));
+	}
+	for (const TCHAR* Name : Bytes)
+	{
+		FBlueprintEditorUtils::AddMemberVariable(Short.Blueprint, Name, FDrawing::Type(S::PC_Int));
+	}
+	Short.Compile();
+	Short.From(Short.Event(TEXT("OnSpawned")));
+	for (const auto& Is : Units)
+	{
+		UEdGraphNode* Node = Short.Call(M::StaticClass(), Is.Node);
+		Short.Wire(Short.Get(Is.Of), Is.Of, Node, Is.Pin);
+		Short.Say(Node, TEXT("Tolerance"), TEXT("0.25"));
+		UEdGraphNode* Size = Short.Call(M::StaticClass(), Is.Size);
+		const bool bGives = Node->FindPin(S::PN_ReturnValue) != nullptr;
+		if (!bGives)
+		{
+			Short.Do(Node);
+		}
+		Short.Wire(bGives ? Node : Short.Get(Is.Of), bGives ? TEXT("ReturnValue") : Is.Of, Size, Is.Pin);
+		Short.Keep(Is.Node, Size);
+	}
+	for (const TCHAR* Name : Bytes)
+	{
+		UEdGraphNode* Adds = Short.Call(M::StaticClass(), Name);
+		Short.Say(Adds, TEXT("A"), Name[0] == 'S' ? TEXT("5") : TEXT("250"));
+		Short.Say(Adds, TEXT("B"), TEXT("14"));
+		Short.Keep(Name, Adds);
+	}
+	UClass* Shorts = Short.Compile();
+	AActor* Unreals = World->SpawnActor<AActor>(Shorts);
+	Unreals->ProcessEvent(Unreals->FindFunctionChecked(TEXT("OnSpawned")), nullptr);
+	TArray<double> Wants;
+	for (const auto& Is : Units) Wants.Add(Read<double>(Unreals, Is.Node));
+	for (const TCHAR* Name : Bytes) Wants.Add(Read<int32>(Unreals, Name));
+	Unreals->Destroy(); // The match would show its own on it
+	AActor* Shown = World->SpawnActor<AActor>(Shorts);
+
 	ASums* One = World->SpawnActor<ASums>();
 	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level whose code does sums builds"));
 	for (int32 Frame = 0; Frame < 60 && Match->GetTick() < 5; Frame++)
@@ -2881,6 +2942,14 @@ static void CheckSums(UPurrMatch* Match, UWorld* World)
 		const double Got = FindFProperty<FDoubleProperty>(Drawn->GetClass(), *FString::Printf(TEXT("N%d"), k))->GetPropertyValue_InContainer(Drawn);
 		if (!FMath::IsNearlyEqual(Got, Nodes[k].Want, 0.002)) Say(Nodes[k].Node, k, FString::SanitizeFloat(Got), FString::SanitizeFloat(Nodes[k].Want));
 	}
+	for (int32 k = 0; k < Wants.Num(); k++)
+	{
+		const TCHAR* Name = k < UE_ARRAY_COUNT(Units) ? Units[k].Node : Bytes[k - UE_ARRAY_COUNT(Units)];
+		const double Got = k < UE_ARRAY_COUNT(Units) ? Read<double>(Shown, Name) : Read<int32>(Shown, Name);
+		if (!FMath::IsNearlyEqual(Got, Wants[k], 0.002)) Say(Name, k, FString::SanitizeFloat(Got), FString::SanitizeFloat(Wants[k]));
+	}
+	Check(Wants[0] == 0 && Wants[4] > 0.1 && Wants[5] == 0 && Wants[7] == 247, TEXT("a Tolerance is kept to, and Bytes go round at 256"));
+	Shown->Destroy();
 	Check(Read<double>(Drawn, TEXT("Broken")) == 540, TEXT("a Blueprint's Break Rotator gives the angles it was made of"));
 	Check(One->Rate == FRotator(0, 540, 0) && One->Look.Equals(Own->Look, 0.002), TEXT("a rotator is shown on its Actor as the match has it, more than a turn too"));
 	Drawn->Destroy();
@@ -3621,7 +3690,7 @@ static void CheckMaps(UPurrMatch* Match, UWorld* World)
 	}
 	Has(TEXT("Names"), FDrawing::Type(S::PC_String, nullptr, EPinContainerType::Array));
 	Has(TEXT("Items"), FDrawing::Type(S::PC_Int, nullptr, EPinContainerType::Array));
-	for (const TCHAR* Name : { TEXT("Total"), TEXT("Sum"), TEXT("Found"), TEXT("Count") })
+	for (const TCHAR* Name : { TEXT("Total"), TEXT("Sum"), TEXT("Found"), TEXT("Count"), TEXT("Price") })
 	{
 		Has(Name, Int);
 	}
@@ -3678,6 +3747,12 @@ static void CheckMaps(UPurrMatch* Match, UWorld* World)
 	Tally.Say(Nobody, TEXT("Key"), TEXT("zed"));
 	Keep(TEXT("Zed"), Nobody, TEXT("ReturnValue"));
 	Keep(TEXT("Count"), On(Maps, TEXT("Map_Length"), TEXT("Scores"), TEXT("TargetMap")), TEXT("ReturnValue"));
+	// ...and by both of its outputs: a Branch on whether it was there, then its Value
+	UEdGraphNode* Priced = On(Maps, TEXT("Map_Find"), TEXT("Scores"), TEXT("TargetMap"));
+	Tally.Say(Priced, TEXT("Key"), TEXT("bo"));
+	UEdGraphNode* If = Next(Tally.Add<UK2Node_IfThenElse>([](UK2Node_IfThenElse*) {}));
+	Tally.Wire(Priced, TEXT("ReturnValue"), If, TEXT("Condition"));
+	Keep(TEXT("Price"), Priced, TEXT("Value"));
 	UEdGraphNode* Make = Tally.Add<UK2Node_MakeMap>([](UK2Node_MakeMap*) {});
 	Keep(TEXT("Copy"), Make, TEXT("Map"));
 	Tally.Say(Make, TEXT("Key 0"), TEXT("7"));
@@ -3718,6 +3793,7 @@ static void CheckMaps(UPurrMatch* Match, UWorld* World)
 	Check(Seen.Num() == 2 && Seen.Contains(1) && Both.Num() == 1 && Both.Contains(3), TEXT("a set has each item once, and two meet in an Intersection"));
 	Check(Read<TArray<FString>>(Actor, TEXT("Names")) == TArray<FString>({ TEXT("ann"), TEXT("bo") }) && Read<TArray<int32>>(Actor, TEXT("Items")) == TArray<int32>({ 3, 1 }), TEXT("Keys and To Array, in the order they were added"));
 	Check(Read<int32>(Actor, TEXT("Found")) == 5 && !Read<bool>(Actor, TEXT("Zed")) && Read<int32>(Actor, TEXT("Count")) == 2, TEXT("Find, with whether it was there, and Length"));
+	Check(Read<int32>(Actor, TEXT("Price")) == 2, TEXT("and Find with both of its outputs wired"));
 	Check(Read<FNumbers>(Actor, TEXT("Copy")).FindRef(7) == 70, TEXT("Make Map"));
 	Check(Read<FString>(Actor, TEXT("Words")) == TEXT("annbo") && Read<int32>(Actor, TEXT("Total")) == 7 && Read<int32>(Actor, TEXT("Sum")) == 4, TEXT("For Each Loop over a map and a set, one after the other"));
 	Match->Stop();
@@ -3728,6 +3804,74 @@ static void CheckMaps(UPurrMatch* Match, UWorld* World)
 	Keep(TEXT("Found"), At, TEXT("Value"));
 	Actor = World->SpawnActor<AActor>(Tally.Compile());
 	Check(!FPurrBuild::Build(World) && At->bHasCompilerMessage && At->ErrorMsg.Contains(TEXT("For Each Loop")), TEXT("a map node the match hasn't says what maps have"));
+	Actor->Destroy();
+}
+
+// A node of Unreal's that the match has by another name: what's said on it is which
+static void CheckAdvice(UWorld* World)
+{
+	UClass* System = UKismetSystemLibrary::StaticClass();
+	const struct
+	{
+		UClass* Of;
+		const TCHAR* Node;
+		const TCHAR* Says;
+	} All[] = {
+		{ System, TEXT("LineTraceSingle"), TEXT("Use Match Line Trace By Channel,") },
+		{ System, TEXT("SphereTraceMulti"), TEXT("Use Match Multi Sphere Trace By Channel,") },
+		{ System, TEXT("BoxOverlapActors"), TEXT("Use Match Box Overlap Actors,") },
+		{ System, TEXT("LineTraceSingleByProfile"), TEXT("The match has Match Line Trace By Channel") },
+		{ System, TEXT("PrintText"), TEXT("Use Print String.") },
+		{ System, TEXT("GetGameTimeInSeconds"), TEXT("Use Match Time,") },
+		{ UGameplayStatics::StaticClass(), TEXT("GetWorldDeltaSeconds"), TEXT("Use Match Delta Time,") },
+		{ APlayerController::StaticClass(), TEXT("GetMousePosition"), TEXT("Use Match Get Mouse Position,") },
+		{ UKismetMathLibrary::StaticClass(), TEXT("RandomFloat"), TEXT("Each machine would roll its own.") }, // (Unreal's Random Integer is under Max, and Match Random Integer up to it)
+		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Length"), TEXT("choose Hide Exec pins") },
+	};
+	FFlowDrawing Sheet(TEXT("BP_Advice"), ASimulatedActor::StaticClass());
+	Sheet.Variable(TEXT("Seconds"), FDrawing::Type(S::PC_Real));
+	Sheet.Variable(TEXT("Kinds"), FDrawing::Type(S::PC_Byte, StaticEnum<EObjectTypeQuery>(), EPinContainerType::Array));
+	Sheet.Compile();
+	Sheet.From(Sheet.Event(TEXT("SimulatedTick")));
+	TArray<UEdGraphNode*> Nodes;
+	for (const auto& Is : All)
+	{
+		const bool bArray = Is.Of == UKismetArrayLibrary::StaticClass();
+		UEdGraphNode* Node = Nodes.Add_GetRef(bArray ? Sheet.Array(Is.Node) : Sheet.Call(Is.Of, Is.Node));
+		if (Node->FindPin(TEXT("ObjectTypes")))
+		{
+			Sheet.Wire(Sheet.Get(TEXT("Kinds")), TEXT("Kinds"), Node, TEXT("ObjectTypes"));
+		}
+		if (Is.Of == APlayerController::StaticClass())
+		{
+			Sheet.Wire(Sheet.Call(UGameplayStatics::StaticClass(), TEXT("GetPlayerController")), TEXT("ReturnValue"), Node, TEXT("self"));
+		}
+		if (bArray)
+		{
+			*FindFProperty<FEnumProperty>(Node->GetClass(), TEXT("NodePurityOverride"))->ContainerPtrToValuePtr<int8>(Node) = int8(ENodePurityOverride::Impure); // Show Exec pins, in its menu
+			Node->ReconstructNode();
+			Sheet.Wire(Sheet.Get(TEXT("Kinds")), TEXT("Kinds"), Node, TEXT("TargetArray"));
+		}
+		if (Node->FindPin(S::PN_Execute))
+		{
+			Sheet.Do(Node);
+		}
+		else
+		{
+			Sheet.Wire(Node, Node->FindPin(S::PN_ReturnValue) ? TEXT("ReturnValue") : TEXT("LocationX"), Sheet.Do(Sheet.Set(TEXT("Seconds"))), TEXT("Seconds"));
+		}
+	}
+	AActor* Actor = World->SpawnActor<AActor>(Sheet.Compile());
+	Check(!FPurrBuild::Build(World), TEXT("nodes the match has by another name stop the build"));
+	for (int32 i = 0; i < Nodes.Num(); i++)
+	{
+		const bool bSaid = Nodes[i]->bHasCompilerMessage && Nodes[i]->ErrorMsg.Contains(All[i].Says);
+		if (!bSaid)
+		{
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s says '%s'"), All[i].Node, *Nodes[i]->ErrorMsg);
+		}
+		Check(bSaid, *FString::Printf(TEXT("and what's said on %s is what to do"), All[i].Node));
+	}
 	Actor->Destroy();
 }
 
@@ -4216,6 +4360,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Icons"), [&] { CheckIcons(); } },
 		{ TEXT("Math"), [&] { CheckMath(Match, World); } },
 		{ TEXT("Maps"), [&] { CheckMaps(Match, World); } },
+		{ TEXT("Advice"), [&] { CheckAdvice(World); } },
 		{ TEXT("Arrays"), [&] { CheckArrays(Match, World); } },
 		{ TEXT("Breaks"), [&] { CheckBreaks(Match, World); } },
 		{ TEXT("Talk"), [&] { CheckTalk(Match, World); } },
@@ -4261,6 +4406,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Selects"), [&] { CheckSelects(Match, World); } },
 		{ TEXT("Locals"), [&] { CheckLocals(Match, World); } },
 		{ TEXT("Outputs"), [&] { CheckOutputs(Match, World); } },
+		{ TEXT("References"), [&] { CheckReferences(Match, World); } },
 		{ TEXT("ViewCalls"), [&] { CheckViewCalls(Match, World); } },
 		{ TEXT("NativeEvents"), [&] { CheckNativeEvents(Match, World); } },
 		{ TEXT("Parts"), [&] { CheckParts(Match, World); } },

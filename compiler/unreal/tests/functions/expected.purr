@@ -42,7 +42,7 @@ component ATrader
     List<string> Said;
 }
 
-FGood purrFn_Op_add(FGood A__given, FGood B)
+FGood purrFn_Op_add(FGood A__given, purr_ref FGood B)
 {
     mut FGood A = A__given;
     FGood_Op_addeq(A, B);
@@ -68,10 +68,10 @@ float purrFn_Third(float Of)
     return Of / 3;
 }
 
-string purrFn_Listed(List<FGood> Goods)
+string purrFn_Listed(purr_ref List<FGood> Goods)
 {
     mut string All = "";
-    foreach (var Good in Goods)
+    foreach (purr_ref var Good in Goods)
     {
         All += $"{Good.Id}:{Good.Count} ";
     }
@@ -82,10 +82,7 @@ void purrFn_Drain(mut List<FGood> From, mut int Total)
 {
     for (mut int purrAt1 = 0; purrAt1 < From.count; purrAt1++)
     {
-        mut FGood purrText2 = From[purrAt1];
-        int purrSaid3 = FGood_Take(purrText2, 1);
-        From[purrAt1] = purrText2;
-        Total += purrSaid3;
+        Total += FGood_Take(From[purrAt1], 1);
     }
 }
 
@@ -97,7 +94,7 @@ int purrFn_Swap(mut int A, mut int B)
     return A - B;
 }
 
-int purrFn_Richest(List<Entity> All)
+int purrFn_Richest(purr_ref List<Entity> All)
 {
     mut int Most = 0;
     foreach (var One in All)
@@ -107,7 +104,7 @@ int purrFn_Richest(List<Entity> All)
     return Most;
 }
 
-float purrFn_Dearest(List<float> All)
+float purrFn_Dearest(purr_ref List<float> All)
 {
     mut float Most = 0;
     foreach (var One in All)
@@ -117,7 +114,7 @@ float purrFn_Dearest(List<float> All)
     return Most;
 }
 
-FGood FGood_Make__2(string InName)
+FGood FGood_Make__2(purr_ref string InName)
 {
     mut FGood self = FGood { };
     self = FGood { Id = 7, Count = 3, Price = 1.0 };
@@ -130,17 +127,17 @@ FGood FGood_Make__2(string InName)
     return self;
 }
 
-float FGood_Worth(FGood self)
+float FGood_Worth(purr_ref FGood self)
 {
     return self.Count * self.Price;
 }
 
-float FGood_Worth__2(FGood self, float Rate)
+float FGood_Worth__2(purr_ref FGood self, float Rate)
 {
     return FGood_Worth(self) * Rate;
 }
 
-bool FGood_IsFull(FGood self)
+bool FGood_IsFull(purr_ref FGood self)
 {
     return self.Count >= FGood_Most;
 }
@@ -170,29 +167,29 @@ FGood FGood_Of(int Id)
     return FGood { Id = Id, Count = purrGiven1, Price = 1.0 };
 }
 
-bool FGood_Op_eqeq(FGood self, FGood Other)
+bool FGood_Op_eqeq(purr_ref FGood self, purr_ref FGood Other)
 {
     return self.Id == Other.Id;
 }
 
-bool FGood_Op_lt(FGood self, FGood Other)
+bool FGood_Op_lt(purr_ref FGood self, purr_ref FGood Other)
 {
     return FGood_Worth(self) < FGood_Worth(Other);
 }
 
-FGood FGood_Op_mul(FGood self, int Times)
+FGood FGood_Op_mul(purr_ref FGood self, int Times)
 {
     int purrGiven1 = self.Count * Times;
     return FGood { Id = self.Id, Count = purrGiven1, Price = self.Price };
 }
 
-void FGood_Op_addeq(mut FGood self, FGood Other)
+void FGood_Op_addeq(mut FGood self, purr_ref FGood Other)
 {
     self.Count += Other.Count;
     return;
 }
 
-bool FGood_Op_bool(FGood self)
+bool FGood_Op_bool(purr_ref FGood self)
 {
     return self.Count > 0;
 }
@@ -216,24 +213,24 @@ FRare FRare_Make(int InId, int InStars)
     return self;
 }
 
-float FRare_Worth(FRare self)
+float FRare_Worth(purr_ref FRare self)
 {
     return FRare_FGood_Worth__2(self) * self.Stars;
 }
 
-bool FRare_IsFine(FRare self)
+bool FRare_IsFine(purr_ref FRare self)
 {
     return self.Stars > 2;
 }
 
-FRare FRare_Better(FRare self, int By)
+FRare FRare_Better(purr_ref FRare self, int By)
 {
     mut FRare One = self;
     One.Stars += By;
     return One;
 }
 
-void FRare_Named(mut FRare self, string InName)
+void FRare_Named(mut FRare self, purr_ref string InName)
 {
     self.Name = InName;
     return;
@@ -249,12 +246,12 @@ void FRare_Raised(mut FRare self, int By)
     return;
 }
 
-int FRare_Op_of(FRare self, int Of)
+int FRare_Op_of(purr_ref FRare self, int Of)
 {
     return self.Stars * Of;
 }
 
-FRare FRare_Op_sub(FRare self)
+FRare FRare_Op_sub(purr_ref FRare self)
 {
     return FRare_Make(-self.Id, self.Stars);
 }
@@ -265,7 +262,7 @@ void FRare_Op_addadd(mut FRare self)
     return;
 }
 
-float FRare_FGood_Worth__2(FRare self)
+float FRare_FGood_Worth__2(purr_ref FRare self)
 {
     return self.Count * self.Price;
 }
@@ -275,15 +272,15 @@ void FRare_Add(mut FRare self, int More)
     self.Count = Math.Min(self.Count + More, FGood_Most);
 }
 
-int FStall_Num(FStall self)
+int FStall_Num(purr_ref FStall self)
 {
     return self.Goods.count;
 }
 
-int FStall_Sum(FStall self)
+int FStall_Sum(purr_ref FStall self)
 {
     mut int All = 0;
-    foreach (var Good in self.Goods)
+    foreach (purr_ref var Good in self.Goods)
     {
         All += Good.Count;
     }
@@ -295,7 +292,7 @@ float Trade_Taxed(float Price)
     return Price * (1 + Tax);
 }
 
-float Trade_Fee(FGood Good, int Days)
+float Trade_Fee(purr_ref FGood Good, int Days)
 {
     return Trade_Taxed(FGood_Worth(Good)) * Days;
 }
@@ -334,7 +331,7 @@ system ATrader_Run(mut ATrader self, Time purrTime, World purrWorld)
         return;
     }
     ATrader_Work();
-    foreach (var Line in self.Said)
+    foreach (purr_ref var Line in self.Said)
     {
         Debug.Log($"{Line}");
     }
@@ -362,15 +359,15 @@ int ATrader_Give__2(int Count, int Each) given (mut ATrader self)
     return self.Coins;
 }
 
-string ATrader_Give__3(string What)
+string ATrader_Give__3(purr_ref string What)
 {
     return "gave " + What;
 }
 
-List<float> ATrader_Prices(List<FGood> Goods)
+List<float> ATrader_Prices(purr_ref List<FGood> Goods)
 {
     mut List<float> All = default;
-    foreach (var Good in Goods)
+    foreach (purr_ref var Good in Goods)
     {
         All.Add(Good.Price);
     }
@@ -407,7 +404,7 @@ void ATrader_Structs()
     ATrader_Say($"fee {double(Trade_Fee(Pear, 2)):F3} {double(Trade_Fee(Pear, 1)):F3}");
 }
 
-void ATrader_Chains() given (mut ATrader self, mut World purrWorld)
+void ATrader_Chains() given (mut ATrader self, World purrWorld)
 {
     self.Ring = FRare_Make(5, 1);
     FRare_Named(self.Ring, "ring");
@@ -421,12 +418,8 @@ void ATrader_Chains() given (mut ATrader self, mut World purrWorld)
     FRare Other5 = purrOn1;
     ATrader_Say($"{Other5.Name} {Other5.Stars}, ring {self.Ring.Name}, less {FRare_Op_sub(self.Ring).Id}, fine {(FRare_IsFine(FRare_Better(self.Ring, -5)) ? 1 : 0)}");
     Entity purrAt2 = self.Other;
-    mut FRare purrText3 = purrWorld.Get<ATrader>(purrAt2).Ring;
-    FRare_Named(purrText3, "theirs");
-    purrWorld.Edit<ATrader>(purrAt2, purrOther) { purrOther.Ring = purrText3; }
-    mut FRare purrText4 = purrWorld.Get<ATrader>(purrAt2).Ring;
-    FRare_Raised(purrText4, 2);
-    purrWorld.Edit<ATrader>(purrAt2, purrOther) { purrOther.Ring = purrText4; }
+    FRare_Named(purrWorld.Get<ATrader>(purrAt2).Ring, "theirs");
+    FRare_Raised(purrWorld.Get<ATrader>(purrAt2).Ring, 2);
     ATrader_Say($"{purrWorld.Get<ATrader>(self.Other).Ring.Name} {FRare_Op_of(purrWorld.Get<ATrader>(self.Other).Ring, 1)}");
 }
 
@@ -437,15 +430,13 @@ void ATrader_Places() given (mut ATrader self)
     self.Shelf.Goods[0].Count = 9;
     int purrAt2 = self.Shelf.Best;
     self.Shelf.Goods[purrAt2].Price++;
-    mut FGood purrText3 = self.Shelf.Goods[2];
-    FGood_Take(purrText3, 2);
-    self.Shelf.Goods[2] = purrText3;
-    { mut FGood purrItem4 = self.Shelf.Goods[2]; purrItem4.Name = "fig"; self.Shelf.Goods[2] = purrItem4; }
+    FGood_Take(self.Shelf.Goods[2], 2);
+    { mut FGood purrItem3 = self.Shelf.Goods[2]; purrItem3.Name = "fig"; self.Shelf.Goods[2] = purrItem3; }
     self.Shelf.Goods[0].Count--;
     self.Shelf.Goods.Add(FGood_Make__2("date"));
     ATrader_Say(purrFn_Listed(self.Shelf.Goods));
-    int purrAt6 = self.Shelf.Best;
-    ATrader_Say($"top {double(FGood_Worth(self.Shelf.Goods[purrAt6])):F1}, {self.Shelf.Goods[2].Name}, {FStall_Num(self.Shelf)} of {FStall_Sum(self.Shelf)}");
+    int purrAt5 = self.Shelf.Best;
+    ATrader_Say($"top {double(FGood_Worth(self.Shelf.Goods[purrAt5])):F1}, {self.Shelf.Goods[2].Name}, {FStall_Num(self.Shelf)} of {FStall_Sum(self.Shelf)}");
     mut int Total = 0;
     purrFn_Drain(self.Shelf.Goods, Total);
     mut int A = 3;
@@ -456,25 +447,25 @@ void ATrader_Places() given (mut ATrader self)
     ATrader_Say($"found {FGood_FindIn(self.Shelf.Goods, Wanted)} {FGood_FindIn(self.Shelf.Goods, FGood { Id = 8, Count = 0, Price = 1.0 })}, has {((FGood_FindIn(self.Shelf.Goods, Wanted) >= 0) ? 1 : 0)}");
     if (FGood_FindIn(self.Shelf.Goods, Wanted) < 0) self.Shelf.Goods.Add(Wanted);
     self.Shelf.Goods.Add(Wanted);
-    FGood purrWant7 = Wanted;
-    mut int purrCount8 = 0;
-    foreach (var purrOne9 in self.Shelf.Goods)
+    FGood purrWant6 = Wanted;
+    mut int purrCount7 = 0;
+    foreach (var purrOne8 in self.Shelf.Goods)
     {
-        if (FGood_Op_eqeq(purrOne9, purrWant7))
+        if (FGood_Op_eqeq(purrOne8, purrWant6))
         {
-            purrCount8++;
+            purrCount7++;
         }
     }
-    int Counted = purrCount8;
-    int purrGone10 = self.Shelf.Goods.RemoveAll(purrOne11)
+    int Counted = purrCount7;
+    int purrGone9 = self.Shelf.Goods.RemoveAll(purrOne10)
     {
-        return FGood_Op_eqeq(purrOne11, Wanted);
+        return FGood_Op_eqeq(purrOne10, Wanted);
     };
-    int Removed = purrGone10;
+    int Removed = purrGone9;
     ATrader_Say($"counted {Counted}, removed {Removed}, {purrFn_Listed(self.Shelf.Goods)}");
-    self.Shelf.Goods.Sort(purrA12, purrB12)
+    self.Shelf.Goods.Sort(purrA11, purrB11)
     {
-        return FGood_Op_lt(purrA12, purrB12);
+        return FGood_Op_lt(purrA11, purrB11);
     }
     ATrader_Say(purrFn_Listed(self.Shelf.Goods));
 }
@@ -485,22 +476,16 @@ void ATrader_Others() given (mut ATrader self, Entity purrMe, mut World purrWorl
     Entity purrAt1 = self.Other;
     purrWorld.Edit<ATrader>(purrAt1, purrOther) { purrOther.Shelf.Goods[0].Count += 5; }
     Entity purrAt2 = self.Other;
-    mut FGood purrText3 = purrWorld.Get<ATrader>(purrAt2).Shelf.Goods[0];
-    FGood_Take(purrText3, 2);
-    purrWorld.Edit<ATrader>(purrAt2, purrOther) { purrOther.Shelf.Goods[0] = purrText3; }
-    mut FGood purrText4 = purrWorld.Get<ATrader>(self.Other).Shelf.Goods[0];
-    FGood_Add(purrText4, 1);
-    purrWorld.Edit<ATrader>(self.Other, purrOther) { purrOther.Shelf.Goods[0] = purrText4; }
+    FGood_Take(purrWorld.Get<ATrader>(purrAt2).Shelf.Goods[0], 2);
+    FGood_Add(purrWorld.Get<ATrader>(self.Other).Shelf.Goods[0], 1);
     ATrader_Say(purrFn_Listed(purrWorld.Get<ATrader>(self.Other).Shelf.Goods));
     UTradeLibrary_Pay(purrMe, self.Other, 30);
     ATrader_Say($"coins {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}, richest {purrFn_Richest([purrMe, self.Other])}");
     int One = ATrader_Give(5);
     int Three = ATrader_Give__2(5, 3);
     ATrader_Say($"{One}, {Three}, {ATrader_Give__3("all")}");
-    Entity purrAt5 = self.Other;
-    mut int purrText6 = purrWorld.Get<ATrader>(purrAt5).Coins;
-    purrFn_Swap(self.Coins, purrText6);
-    purrWorld.Edit<ATrader>(purrAt5, purrOther) { purrOther.Coins = purrText6; }
+    Entity purrAt3 = self.Other;
+    purrFn_Swap(self.Coins, purrWorld.Get<ATrader>(purrAt3).Coins);
     ATrader_Say($"after {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}");
 }
 
@@ -511,9 +496,9 @@ void ATrader_Named()
     Many.Add(Two);
     Many.Add([FGood { Id = 3, Count = 3, Price = 1.0 }]);
     mut Map<int, FGood> Wants = default;
-    foreach (var All in Many)
+    foreach (purr_ref var All in Many)
     {
-        foreach (var Good in All)
+        foreach (purr_ref var Good in All)
         {
             Wants[Good.Id] = Good;
         }
@@ -524,7 +509,7 @@ void ATrader_Named()
     ATrader_Say($"wants {Wants.count}, dearest {double(purrFn_Dearest(Each)):F1} of {Each.count}, kept {Kept.Stars}");
 }
 
-void ATrader_Say(string What) given (mut ATrader self)
+void ATrader_Say(purr_ref string What) given (mut ATrader self)
 {
     self.Said.Add(What);
 }

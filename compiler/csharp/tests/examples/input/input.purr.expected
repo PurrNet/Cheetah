@@ -17,7 +17,7 @@ input Pad
     [Clamp(-1, 1)] float2 move;
     bool jump;
 
-    Sample(Devices devices, Stick stick)
+    Sample(purr_ref Devices devices, purr_ref Stick stick)
     {
         var keys = devices.keyboard;
         if (keys.d.pressed || keys.rightArrow.pressed) move.x += 1;

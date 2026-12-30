@@ -54,7 +54,7 @@ component AGantry
     FStop Last;
 }
 
-FTransform FTransform_Make__6(FMatrix M)
+FTransform FTransform_Make__6(purr_ref FMatrix M)
 {
     mut FTransform self = FTransform { };
     float Way = (Math.Dot(FMatrix_GetScaledAxis(M, EAxis.X), Math.Cross(FMatrix_GetScaledAxis(M, EAxis.Y), FMatrix_GetScaledAxis(M, EAxis.Z))) < 0) ? -1.0 : 1.0;
@@ -64,58 +64,58 @@ FTransform FTransform_Make__6(FMatrix M)
     return self;
 }
 
-float3 FTransform_GetLocation(FTransform self)
+float3 FTransform_GetLocation(purr_ref FTransform self)
 {
     return self.Translation;
 }
 
-float3 FTransform_GetTranslation(FTransform self)
+float3 FTransform_GetTranslation(purr_ref FTransform self)
 {
     return self.Translation;
 }
 
-quaternion FTransform_GetRotation(FTransform self)
+quaternion FTransform_GetRotation(purr_ref FTransform self)
 {
     return self.Rotation;
 }
 
-float3 FTransform_GetScale3D(FTransform self)
+float3 FTransform_GetScale3D(purr_ref FTransform self)
 {
     return self.Scale3D;
 }
 
-float3 FTransform_Rotator(FTransform self)
+float3 FTransform_Rotator(purr_ref FTransform self)
 {
     return UnrealDegrees(self.Rotation);
 }
 
-void FTransform_SetLocation(mut FTransform self, float3 At)
+void FTransform_SetLocation(mut FTransform self, purr_ref float3 At)
 {
     self.Translation = At;
 }
 
-void FTransform_SetTranslation(mut FTransform self, float3 At)
+void FTransform_SetTranslation(mut FTransform self, purr_ref float3 At)
 {
     self.Translation = At;
 }
 
-void FTransform_SetRotation(mut FTransform self, quaternion Turn)
+void FTransform_SetRotation(mut FTransform self, purr_ref quaternion Turn)
 {
     self.Rotation = Turn;
 }
 
-void FTransform_SetScale3D(mut FTransform self, float3 Scale)
+void FTransform_SetScale3D(mut FTransform self, purr_ref float3 Scale)
 {
     self.Scale3D = Scale;
 }
 
-void FTransform_SetTranslationAndScale3D(mut FTransform self, float3 At, float3 Scale)
+void FTransform_SetTranslationAndScale3D(mut FTransform self, purr_ref float3 At, purr_ref float3 Scale)
 {
     self.Translation = At;
     self.Scale3D = Scale;
 }
 
-void FTransform_SetComponents(mut FTransform self, quaternion Turn, float3 At, float3 Scale)
+void FTransform_SetComponents(mut FTransform self, purr_ref quaternion Turn, purr_ref float3 At, purr_ref float3 Scale)
 {
     self.Rotation = Turn;
     self.Translation = At;
@@ -129,22 +129,22 @@ void FTransform_SetIdentity(mut FTransform self)
     self.Scale3D = float3(1);
 }
 
-void FTransform_CopyTranslation(mut FTransform self, FTransform Other)
+void FTransform_CopyTranslation(mut FTransform self, purr_ref FTransform Other)
 {
     self.Translation = Other.Translation;
 }
 
-void FTransform_CopyRotation(mut FTransform self, FTransform Other)
+void FTransform_CopyRotation(mut FTransform self, purr_ref FTransform Other)
 {
     self.Rotation = Other.Rotation;
 }
 
-void FTransform_AddToTranslation(mut FTransform self, float3 By)
+void FTransform_AddToTranslation(mut FTransform self, purr_ref float3 By)
 {
     self.Translation += By;
 }
 
-void FTransform_ScaleTranslation(mut FTransform self, float3 By)
+void FTransform_ScaleTranslation(mut FTransform self, purr_ref float3 By)
 {
     self.Translation *= By;
 }
@@ -154,7 +154,7 @@ void FTransform_ScaleTranslation__2(mut FTransform self, float By)
     self.Translation *= By;
 }
 
-void FTransform_MultiplyScale3D(mut FTransform self, float3 By)
+void FTransform_MultiplyScale3D(mut FTransform self, purr_ref float3 By)
 {
     self.Scale3D *= By;
 }
@@ -162,112 +162,112 @@ void FTransform_MultiplyScale3D(mut FTransform self, float3 By)
 void FTransform_RemoveScaling(mut FTransform self)
 {
     self.Scale3D = float3(1);
-    self.Rotation = Math.Normalize(self.Rotation);
+    self.Rotation = UnrealSafeTurn(self.Rotation, 0.00000001);
 }
 
-void FTransform_ConcatenateRotation(mut FTransform self, quaternion By)
+void FTransform_ConcatenateRotation(mut FTransform self, purr_ref quaternion By)
 {
     self.Rotation = Math.Mul(self.Rotation, By);
 }
 
-FTransform FTransform_GetScaled(FTransform self, float By)
+FTransform FTransform_GetScaled(purr_ref FTransform self, float By)
 {
     float3 purrGiven1 = self.Scale3D * By;
     return FTransform { Rotation = self.Rotation, Translation = self.Translation, Scale3D = purrGiven1 };
 }
 
-FTransform FTransform_GetScaled__2(FTransform self, float3 By)
+FTransform FTransform_GetScaled__2(purr_ref FTransform self, purr_ref float3 By)
 {
     float3 purrGiven1 = self.Scale3D * By;
     return FTransform { Rotation = self.Rotation, Translation = self.Translation, Scale3D = purrGiven1 };
 }
 
-float FTransform_GetMaximumAxisScale(FTransform self)
+float FTransform_GetMaximumAxisScale(purr_ref FTransform self)
 {
     return UnrealMost(Math.Abs(self.Scale3D));
 }
 
-float FTransform_GetMinimumAxisScale(FTransform self)
+float FTransform_GetMinimumAxisScale(purr_ref FTransform self)
 {
     return UnrealLeast(Math.Abs(self.Scale3D));
 }
 
-float FTransform_GetDeterminant(FTransform self)
+float FTransform_GetDeterminant(purr_ref FTransform self)
 {
     return self.Scale3D.x * self.Scale3D.y * self.Scale3D.z;
 }
 
-float3 FTransform_GetSafeScaleReciprocal(float3 Scale, float Tolerance)
+float3 FTransform_GetSafeScaleReciprocal(purr_ref float3 Scale, float Tolerance)
 {
     return float3((Math.Abs(Scale.x) <= Tolerance) ? 0 : 1 / Scale.x, (Math.Abs(Scale.y) <= Tolerance) ? 0 : 1 / Scale.y, (Math.Abs(Scale.z) <= Tolerance) ? 0 : 1 / Scale.z);
 }
 
-float3 FTransform_TransformPosition(FTransform self, float3 At)
+float3 FTransform_TransformPosition(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(self.Rotation, self.Scale3D * At) + self.Translation;
 }
 
-float3 FTransform_TransformPositionNoScale(FTransform self, float3 At)
+float3 FTransform_TransformPositionNoScale(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(self.Rotation, At) + self.Translation;
 }
 
-float3 FTransform_TransformVector(FTransform self, float3 Way)
+float3 FTransform_TransformVector(purr_ref FTransform self, purr_ref float3 Way)
 {
     return Math.Rotate(self.Rotation, self.Scale3D * Way);
 }
 
-float3 FTransform_TransformVectorNoScale(FTransform self, float3 Way)
+float3 FTransform_TransformVectorNoScale(purr_ref FTransform self, purr_ref float3 Way)
 {
     return Math.Rotate(self.Rotation, Way);
 }
 
-quaternion FTransform_TransformRotation(FTransform self, quaternion Turn)
+quaternion FTransform_TransformRotation(purr_ref FTransform self, purr_ref quaternion Turn)
 {
     return Math.Mul(self.Rotation, Turn);
 }
 
-float3 FTransform_InverseTransformPosition(FTransform self, float3 At)
+float3 FTransform_InverseTransformPosition(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(Math.Inverse(self.Rotation), At - self.Translation) * FTransform_GetSafeScaleReciprocal(self.Scale3D, 1.0e-8);
 }
 
-float3 FTransform_InverseTransformPositionNoScale(FTransform self, float3 At)
+float3 FTransform_InverseTransformPositionNoScale(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(Math.Inverse(self.Rotation), At - self.Translation);
 }
 
-float3 FTransform_InverseTransformVector(FTransform self, float3 Way)
+float3 FTransform_InverseTransformVector(purr_ref FTransform self, purr_ref float3 Way)
 {
     return Math.Rotate(Math.Inverse(self.Rotation), Way) * FTransform_GetSafeScaleReciprocal(self.Scale3D, 1.0e-8);
 }
 
-float3 FTransform_InverseTransformVectorNoScale(FTransform self, float3 Way)
+float3 FTransform_InverseTransformVectorNoScale(purr_ref FTransform self, purr_ref float3 Way)
 {
     return Math.Rotate(Math.Inverse(self.Rotation), Way);
 }
 
-quaternion FTransform_InverseTransformRotation(FTransform self, quaternion Turn)
+quaternion FTransform_InverseTransformRotation(purr_ref FTransform self, purr_ref quaternion Turn)
 {
     return Math.Mul(Math.Inverse(self.Rotation), Turn);
 }
 
-float3 FTransform_GetScaledAxis(FTransform self, EAxis Which)
+float3 FTransform_GetScaledAxis(purr_ref FTransform self, EAxis Which)
 {
     return FTransform_TransformVector(self, float3((Which == EAxis.X) ? 1 : 0, (Which == EAxis.Y) ? 1 : 0, (Which == EAxis.Z) ? 1 : 0));
 }
 
-float3 FTransform_GetUnitAxis(FTransform self, EAxis Which)
+float3 FTransform_GetUnitAxis(purr_ref FTransform self, EAxis Which)
 {
     return FTransform_TransformVectorNoScale(self, float3((Which == EAxis.X) ? 1 : 0, (Which == EAxis.Y) ? 1 : 0, (Which == EAxis.Z) ? 1 : 0));
 }
 
-quaternion FTransform_Mirrored(float3 X, float3 Y, float3 Z, float3 Scale)
+quaternion FTransform_Mirrored(purr_ref float3 X, purr_ref float3 Y, purr_ref float3 Z, purr_ref float3 Scale)
 {
     return UnrealOfAxes(UnrealSafeNormal(X, 0.00000001) * Math.Sign(Scale.x), UnrealSafeNormal(Y, 0.00000001) * Math.Sign(Scale.y), UnrealSafeNormal(Z, 0.00000001) * Math.Sign(Scale.z));
 }
 
-FTransform FTransform_Op_mul(FTransform self, FTransform Other)
+FTransform FTransform_Op_mul(purr_ref FTransform self, purr_ref FTransform Other)
 {
     float3 Scale = self.Scale3D * Other.Scale3D;
     bool bMirrors = (UnrealLeast(self.Scale3D) < 0) || (UnrealLeast(Other.Scale3D) < 0);
@@ -276,12 +276,12 @@ FTransform FTransform_Op_mul(FTransform self, FTransform Other)
     return FTransform { Rotation = Turn, Translation = purrGiven2, Scale3D = Scale };
 }
 
-void FTransform_Op_muleq(mut FTransform self, FTransform Other)
+void FTransform_Op_muleq(mut FTransform self, purr_ref FTransform Other)
 {
     self = FTransform_Op_mul(self, Other);
 }
 
-FTransform FTransform_GetRelativeTransform(FTransform self, FTransform Other)
+FTransform FTransform_GetRelativeTransform(purr_ref FTransform self, purr_ref FTransform Other)
 {
     float3 Scale = self.Scale3D * FTransform_GetSafeScaleReciprocal(Other.Scale3D, 1.0e-8);
     bool bMirrors = (UnrealLeast(self.Scale3D) < 0) || (UnrealLeast(Other.Scale3D) < 0);
@@ -290,7 +290,7 @@ FTransform FTransform_GetRelativeTransform(FTransform self, FTransform Other)
     return FTransform { Rotation = Turn, Translation = purrGiven2, Scale3D = Scale };
 }
 
-FMatrix FTransform_ToMatrixNoScale(FTransform self)
+FMatrix FTransform_ToMatrixNoScale(purr_ref FTransform self)
 {
     float3 purrGiven1 = Math.Rotate(self.Rotation, float3(1, 0, 0));
     float3 purrGiven2 = Math.Rotate(self.Rotation, float3(0, 1, 0));
@@ -298,7 +298,7 @@ FMatrix FTransform_ToMatrixNoScale(FTransform self)
     return FMatrix { AxisX = purrGiven1, AxisY = purrGiven2, AxisZ = purrGiven3, Origin = self.Translation };
 }
 
-FMatrix FTransform_ToMatrixWithScale(FTransform self)
+FMatrix FTransform_ToMatrixWithScale(purr_ref FTransform self)
 {
     float3 purrGiven1 = Math.Rotate(self.Rotation, float3(1, 0, 0)) * self.Scale3D.x;
     float3 purrGiven2 = Math.Rotate(self.Rotation, float3(0, 1, 0)) * self.Scale3D.y;
@@ -306,7 +306,7 @@ FMatrix FTransform_ToMatrixWithScale(FTransform self)
     return FMatrix { AxisX = purrGiven1, AxisY = purrGiven2, AxisZ = purrGiven3, Origin = self.Translation };
 }
 
-FTransform FTransform_Inverse(FTransform self)
+FTransform FTransform_Inverse(purr_ref FTransform self)
 {
     float3 Scale = FTransform_GetSafeScaleReciprocal(self.Scale3D, 1.0e-8);
     quaternion purrGiven1 = Math.Inverse(self.Rotation);
@@ -314,27 +314,27 @@ FTransform FTransform_Inverse(FTransform self)
     return FTransform { Rotation = purrGiven1, Translation = purrGiven2, Scale3D = Scale };
 }
 
-bool FTransform_Equals(FTransform self, FTransform Other, float Tolerance)
+bool FTransform_Equals(purr_ref FTransform self, purr_ref FTransform Other, float Tolerance)
 {
     return UnrealSameQuat(self.Rotation, Other.Rotation, Tolerance) && UnrealEquals(self.Translation, Other.Translation, Tolerance) && UnrealEquals(self.Scale3D, Other.Scale3D, Tolerance);
 }
 
-bool FTransform_RotationEquals(FTransform self, FTransform Other, float Tolerance)
+bool FTransform_RotationEquals(purr_ref FTransform self, purr_ref FTransform Other, float Tolerance)
 {
     return UnrealSameQuat(self.Rotation, Other.Rotation, Tolerance);
 }
 
-bool FTransform_TranslationEquals(FTransform self, FTransform Other, float Tolerance)
+bool FTransform_TranslationEquals(purr_ref FTransform self, purr_ref FTransform Other, float Tolerance)
 {
     return UnrealEquals(self.Translation, Other.Translation, Tolerance);
 }
 
-bool FTransform_Scale3DEquals(FTransform self, FTransform Other, float Tolerance)
+bool FTransform_Scale3DEquals(purr_ref FTransform self, purr_ref FTransform Other, float Tolerance)
 {
     return UnrealEquals(self.Scale3D, Other.Scale3D, Tolerance);
 }
 
-void FTransform_Blend(mut FTransform self, FTransform From, FTransform To, float Alpha)
+void FTransform_Blend(mut FTransform self, purr_ref FTransform From, purr_ref FTransform To, float Alpha)
 {
     if (Math.Abs(Alpha) <= 0.00001)
     {
@@ -348,7 +348,7 @@ void FTransform_Blend(mut FTransform self, FTransform From, FTransform To, float
         }
         else
         {
-            quaternion purrGiven1 = Math.Normalize(UnrealFastLerp(From.Rotation, To.Rotation, Alpha));
+            quaternion purrGiven1 = UnrealSafeTurn(UnrealFastLerp(From.Rotation, To.Rotation, Alpha), 0.00000001);
             float3 purrGiven2 = Math.Lerp(From.Translation, To.Translation, Alpha);
             float3 purrGiven3 = Math.Lerp(From.Scale3D, To.Scale3D, Alpha);
             self = FTransform { Rotation = purrGiven1, Translation = purrGiven2, Scale3D = purrGiven3 };
@@ -356,59 +356,59 @@ void FTransform_Blend(mut FTransform self, FTransform From, FTransform To, float
     }
 }
 
-void FTransform_BlendWith(mut FTransform self, FTransform To, float Alpha)
+void FTransform_BlendWith(mut FTransform self, purr_ref FTransform To, float Alpha)
 {
     FTransform_Blend(self, self, To, Alpha);
 }
 
-string FTransform_ToString(FTransform self)
+string FTransform_ToString(purr_ref FTransform self)
 {
     float3 Turn = FTransform_Rotator(self);
     return $"{double(self.Translation.x):F6},{double(self.Translation.y):F6},{double(self.Translation.z):F6}|{double(Turn.x):F6},{double(Turn.y):F6},{double(Turn.z):F6}|{double(self.Scale3D.x):F6},{double(self.Scale3D.y):F6},{double(self.Scale3D.z):F6}";
 }
 
-string FTransform_ToHumanReadableString(FTransform self)
+string FTransform_ToHumanReadableString(purr_ref FTransform self)
 {
     float3 Turn = FTransform_Rotator(self);
     return $"Rotation: Pitch {double(Turn.x):F6} Yaw {double(Turn.y):F6} Roll {double(Turn.z):F6}\r\nTranslation: {double(self.Translation.x):F6} {double(self.Translation.y):F6} {double(self.Translation.z):F6}\r\nScale3D: {double(self.Scale3D.x):F6} {double(self.Scale3D.y):F6} {double(self.Scale3D.z):F6}\r\n";
 }
 
-float3 FMatrix_GetScaledAxis(FMatrix self, EAxis Which)
+float3 FMatrix_GetScaledAxis(purr_ref FMatrix self, EAxis Which)
 {
     return (Which == EAxis.X) ? self.AxisX : (Which == EAxis.Y) ? self.AxisY : (Which == EAxis.Z) ? self.AxisZ : float3(0);
 }
 
-float3 FMatrix_GetUnitAxis(FMatrix self, EAxis Which)
+float3 FMatrix_GetUnitAxis(purr_ref FMatrix self, EAxis Which)
 {
     return UnrealSafeNormal(FMatrix_GetScaledAxis(self, Which), 0.00000001);
 }
 
-float3 FMatrix_GetOrigin(FMatrix self)
+float3 FMatrix_GetOrigin(purr_ref FMatrix self)
 {
     return self.Origin;
 }
 
-float3 FMatrix_GetScaleVector(FMatrix self)
+float3 FMatrix_GetScaleVector(purr_ref FMatrix self)
 {
     return float3(Math.Length(self.AxisX), Math.Length(self.AxisY), Math.Length(self.AxisZ));
 }
 
-float4 FMatrix_TransformVector(FMatrix self, float3 V)
+float4 FMatrix_TransformVector(purr_ref FMatrix self, purr_ref float3 V)
 {
     return float4(self.AxisX * V.x + self.AxisY * V.y + self.AxisZ * V.z, 0);
 }
 
-float4 FMatrix_TransformPosition(FMatrix self, float3 V)
+float4 FMatrix_TransformPosition(purr_ref FMatrix self, purr_ref float3 V)
 {
     return float4(self.AxisX * V.x + self.AxisY * V.y + self.AxisZ * V.z + self.Origin, 1);
 }
 
-quaternion FMatrix_ToQuat(FMatrix self)
+quaternion FMatrix_ToQuat(purr_ref FMatrix self)
 {
     return UnrealOfAxes(self.AxisX, self.AxisY, self.AxisZ);
 }
 
-float3 FMatrix_Rotator(FMatrix self)
+float3 FMatrix_Rotator(purr_ref FMatrix self)
 {
     mut float3 Turn = float3(Math.Degrees(Math.Atan2(self.AxisX.z, Math.Sqrt(UnrealSquare(self.AxisX.x) + UnrealSquare(self.AxisX.y)))), Math.Degrees(Math.Atan2(self.AxisX.y, self.AxisX.x)), 0);
     float3 Side = Math.Rotate(UnrealRotator(Turn), float3(0, 1, 0));
@@ -416,7 +416,7 @@ float3 FMatrix_Rotator(FMatrix self)
     return Turn;
 }
 
-FMatrix FMatrix_Op_mul(FMatrix self, FMatrix Other)
+FMatrix FMatrix_Op_mul(purr_ref FMatrix self, purr_ref FMatrix Other)
 {
     float3 purrGiven1 = FMatrix_TransformVector(Other, self.AxisX).xyz;
     float3 purrGiven2 = FMatrix_TransformVector(Other, self.AxisY).xyz;
@@ -425,7 +425,7 @@ FMatrix FMatrix_Op_mul(FMatrix self, FMatrix Other)
     return FMatrix { AxisX = purrGiven1, AxisY = purrGiven2, AxisZ = purrGiven3, Origin = purrGiven4 };
 }
 
-FRotationMatrix FRotationMatrix_Make(float3 Turn)
+FRotationMatrix FRotationMatrix_Make(purr_ref float3 Turn)
 {
     mut FRotationMatrix self = FRotationMatrix { };
     quaternion Q = UnrealRotator(Turn);
@@ -435,17 +435,17 @@ FRotationMatrix FRotationMatrix_Make(float3 Turn)
     return self;
 }
 
-float3 FRotationMatrix_NotAlong(float3 A)
+float3 FRotationMatrix_NotAlong(purr_ref float3 A)
 {
     return (Math.Abs(A.z) < 1 - 0.0001) ? float3(0, 0, 1) : float3(1, 0, 0);
 }
 
-float3 FRotationMatrix_Beside(float3 A, float3 B)
+float3 FRotationMatrix_Beside(purr_ref float3 A, purr_ref float3 B)
 {
     return UnrealIsNearlyEqual(Math.Abs(Math.Dot(A, B)), 1.0, 1.0e-6) ? FRotationMatrix_NotAlong(A) : B;
 }
 
-FMatrix FRotationMatrix_MakeFromX(float3 XAxis)
+FMatrix FRotationMatrix_MakeFromX(purr_ref float3 XAxis)
 {
     float3 A = UnrealSafeNormal(XAxis, 0.00000001);
     float3 B = UnrealSafeNormal(Math.Cross(FRotationMatrix_NotAlong(A), A), 0.00000001);
@@ -454,7 +454,7 @@ FMatrix FRotationMatrix_MakeFromX(float3 XAxis)
     return FMatrix { AxisX = A, AxisY = B, AxisZ = purrGiven1, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromY(float3 YAxis)
+FMatrix FRotationMatrix_MakeFromY(purr_ref float3 YAxis)
 {
     float3 A = UnrealSafeNormal(YAxis, 0.00000001);
     float3 B = UnrealSafeNormal(Math.Cross(FRotationMatrix_NotAlong(A), A), 0.00000001);
@@ -463,7 +463,7 @@ FMatrix FRotationMatrix_MakeFromY(float3 YAxis)
     return FMatrix { AxisX = purrGiven1, AxisY = A, AxisZ = B, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromZ(float3 ZAxis)
+FMatrix FRotationMatrix_MakeFromZ(purr_ref float3 ZAxis)
 {
     float3 A = UnrealSafeNormal(ZAxis, 0.00000001);
     float3 B = UnrealSafeNormal(Math.Cross(FRotationMatrix_NotAlong(A), A), 0.00000001);
@@ -472,7 +472,7 @@ FMatrix FRotationMatrix_MakeFromZ(float3 ZAxis)
     return FMatrix { AxisX = B, AxisY = purrGiven1, AxisZ = A, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromXY(float3 XAxis, float3 YAxis)
+FMatrix FRotationMatrix_MakeFromXY(purr_ref float3 XAxis, purr_ref float3 YAxis)
 {
     float3 A = UnrealSafeNormal(XAxis, 0.00000001);
     float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(YAxis, 0.00000001));
@@ -482,7 +482,7 @@ FMatrix FRotationMatrix_MakeFromXY(float3 XAxis, float3 YAxis)
     return FMatrix { AxisX = A, AxisY = purrGiven1, AxisZ = Third, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromXZ(float3 XAxis, float3 ZAxis)
+FMatrix FRotationMatrix_MakeFromXZ(purr_ref float3 XAxis, purr_ref float3 ZAxis)
 {
     float3 A = UnrealSafeNormal(XAxis, 0.00000001);
     float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(ZAxis, 0.00000001));
@@ -492,7 +492,7 @@ FMatrix FRotationMatrix_MakeFromXZ(float3 XAxis, float3 ZAxis)
     return FMatrix { AxisX = A, AxisY = Third, AxisZ = purrGiven1, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromYX(float3 YAxis, float3 XAxis)
+FMatrix FRotationMatrix_MakeFromYX(purr_ref float3 YAxis, purr_ref float3 XAxis)
 {
     float3 A = UnrealSafeNormal(YAxis, 0.00000001);
     float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(XAxis, 0.00000001));
@@ -502,7 +502,7 @@ FMatrix FRotationMatrix_MakeFromYX(float3 YAxis, float3 XAxis)
     return FMatrix { AxisX = purrGiven1, AxisY = A, AxisZ = Third, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromYZ(float3 YAxis, float3 ZAxis)
+FMatrix FRotationMatrix_MakeFromYZ(purr_ref float3 YAxis, purr_ref float3 ZAxis)
 {
     float3 A = UnrealSafeNormal(YAxis, 0.00000001);
     float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(ZAxis, 0.00000001));
@@ -512,7 +512,7 @@ FMatrix FRotationMatrix_MakeFromYZ(float3 YAxis, float3 ZAxis)
     return FMatrix { AxisX = Third, AxisY = A, AxisZ = purrGiven1, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromZX(float3 ZAxis, float3 XAxis)
+FMatrix FRotationMatrix_MakeFromZX(purr_ref float3 ZAxis, purr_ref float3 XAxis)
 {
     float3 A = UnrealSafeNormal(ZAxis, 0.00000001);
     float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(XAxis, 0.00000001));
@@ -522,7 +522,7 @@ FMatrix FRotationMatrix_MakeFromZX(float3 ZAxis, float3 XAxis)
     return FMatrix { AxisX = purrGiven1, AxisY = Third, AxisZ = A, Origin = purrGiven2 };
 }
 
-FMatrix FRotationMatrix_MakeFromZY(float3 ZAxis, float3 YAxis)
+FMatrix FRotationMatrix_MakeFromZY(purr_ref float3 ZAxis, purr_ref float3 YAxis)
 {
     float3 A = UnrealSafeNormal(ZAxis, 0.00000001);
     float3 B = FRotationMatrix_Beside(A, UnrealSafeNormal(YAxis, 0.00000001));
@@ -532,22 +532,22 @@ FMatrix FRotationMatrix_MakeFromZY(float3 ZAxis, float3 YAxis)
     return FMatrix { AxisX = Third, AxisY = purrGiven1, AxisZ = A, Origin = purrGiven2 };
 }
 
-float3 FRotationMatrix_GetScaledAxis(FRotationMatrix self, EAxis Which)
+float3 FRotationMatrix_GetScaledAxis(purr_ref FRotationMatrix self, EAxis Which)
 {
     return (Which == EAxis.X) ? self.AxisX : (Which == EAxis.Y) ? self.AxisY : (Which == EAxis.Z) ? self.AxisZ : float3(0);
 }
 
-float3 FRotationMatrix_GetUnitAxis(FRotationMatrix self, EAxis Which)
+float3 FRotationMatrix_GetUnitAxis(purr_ref FRotationMatrix self, EAxis Which)
 {
     return UnrealSafeNormal(FRotationMatrix_GetScaledAxis(self, Which), 0.00000001);
 }
 
-quaternion FRotationMatrix_ToQuat(FRotationMatrix self)
+quaternion FRotationMatrix_ToQuat(purr_ref FRotationMatrix self)
 {
     return UnrealOfAxes(self.AxisX, self.AxisY, self.AxisZ);
 }
 
-float3 FRotationMatrix_Rotator(FRotationMatrix self)
+float3 FRotationMatrix_Rotator(purr_ref FRotationMatrix self)
 {
     mut float3 Turn = float3(Math.Degrees(Math.Atan2(self.AxisX.z, Math.Sqrt(UnrealSquare(self.AxisX.x) + UnrealSquare(self.AxisX.y)))), Math.Degrees(Math.Atan2(self.AxisX.y, self.AxisX.x)), 0);
     float3 Side = Math.Rotate(UnrealRotator(Turn), float3(0, 1, 0));
@@ -560,81 +560,81 @@ FTransform UKismetMathLibrary_MakeTransform(float3 Location, float3 Rotation, fl
     return FTransform { Rotation = UnrealRotator(Rotation), Translation = Location, Scale3D = Scale };
 }
 
-float3 UKismetMathLibrary_TransformLocation(FTransform T, float3 Location)
+float3 UKismetMathLibrary_TransformLocation(purr_ref FTransform T, float3 Location)
 {
     return FTransform_TransformPosition(T, Location);
 }
 
-float3 UKismetMathLibrary_TransformDirection(FTransform T, float3 Direction)
+float3 UKismetMathLibrary_TransformDirection(purr_ref FTransform T, float3 Direction)
 {
     return FTransform_TransformVectorNoScale(T, Direction);
 }
 
-float3 UKismetMathLibrary_TransformRotation(FTransform T, float3 Rotation)
+float3 UKismetMathLibrary_TransformRotation(purr_ref FTransform T, float3 Rotation)
 {
     return UnrealDegrees(FTransform_TransformRotation(T, UnrealRotator(Rotation)));
 }
 
-float3 UKismetMathLibrary_InverseTransformLocation(FTransform T, float3 Location)
+float3 UKismetMathLibrary_InverseTransformLocation(purr_ref FTransform T, float3 Location)
 {
     return FTransform_InverseTransformPosition(T, Location);
 }
 
-float3 UKismetMathLibrary_InverseTransformDirection(FTransform T, float3 Direction)
+float3 UKismetMathLibrary_InverseTransformDirection(purr_ref FTransform T, float3 Direction)
 {
     return FTransform_InverseTransformVectorNoScale(T, Direction);
 }
 
-float3 UKismetMathLibrary_InverseTransformRotation(FTransform T, float3 Rotation)
+float3 UKismetMathLibrary_InverseTransformRotation(purr_ref FTransform T, float3 Rotation)
 {
     return UnrealDegrees(FTransform_InverseTransformRotation(T, UnrealRotator(Rotation)));
 }
 
-FTransform UKismetMathLibrary_ComposeTransforms(FTransform A, FTransform B)
+FTransform UKismetMathLibrary_ComposeTransforms(purr_ref FTransform A, purr_ref FTransform B)
 {
     return FTransform_Op_mul(A, B);
 }
 
-FTransform UKismetMathLibrary_MakeRelativeTransform(FTransform A, FTransform RelativeTo)
+FTransform UKismetMathLibrary_MakeRelativeTransform(purr_ref FTransform A, purr_ref FTransform RelativeTo)
 {
     return FTransform_GetRelativeTransform(A, RelativeTo);
 }
 
-FTransform UKismetMathLibrary_InvertTransform(FTransform T)
+FTransform UKismetMathLibrary_InvertTransform(purr_ref FTransform T)
 {
     return FTransform_Inverse(T);
 }
 
-bool UKismetMathLibrary_NearlyEqual_TransformTransform(FTransform A, FTransform B, float LocationTolerance, float RotationTolerance, float Scale3DTolerance)
+bool UKismetMathLibrary_NearlyEqual_TransformTransform(purr_ref FTransform A, purr_ref FTransform B, float LocationTolerance, float RotationTolerance, float Scale3DTolerance)
 {
     return FTransform_RotationEquals(A, B, RotationTolerance) && FTransform_TranslationEquals(A, B, LocationTolerance) && FTransform_Scale3DEquals(A, B, Scale3DTolerance);
 }
 
-FTransform UKismetMathLibrary_TLerp(FTransform A, FTransform B, float Alpha, ELerpInterpolationMode InterpMode)
+FTransform UKismetMathLibrary_TLerp(purr_ref FTransform A, purr_ref FTransform B, float Alpha, ELerpInterpolationMode InterpMode)
 {
     if (InterpMode == ELerpInterpolationMode.EulerInterp)
     {
-        float3 purrGiven1 = UKismetMathLibrary_RLerp(UnrealDegrees(Math.Normalize(FTransform_GetRotation(A))), UnrealDegrees(Math.Normalize(FTransform_GetRotation(B))), Alpha, false);
+        float3 purrGiven1 = UKismetMathLibrary_RLerp(UnrealDegrees(UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001)), UnrealDegrees(UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001)), Alpha, false);
         float3 purrGiven2 = Math.Lerp(FTransform_GetTranslation(A), FTransform_GetTranslation(B), Alpha);
         float3 purrGiven3 = Math.Lerp(FTransform_GetScale3D(A), FTransform_GetScale3D(B), Alpha);
         return FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 };
     }
     mut FTransform Out = FTransform { };
-    quaternion purrGiven4 = Math.Normalize(FTransform_GetRotation(A));
+    quaternion purrGiven4 = UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001);
     float3 purrGiven5 = FTransform_GetTranslation(A);
     float3 purrGiven6 = FTransform_GetScale3D(A);
-    quaternion purrGiven7 = Math.Normalize(FTransform_GetRotation(B));
+    quaternion purrGiven7 = UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001);
     float3 purrGiven8 = FTransform_GetTranslation(B);
     float3 purrGiven9 = FTransform_GetScale3D(B);
     FTransform_Blend(Out, FTransform { Rotation = purrGiven4, Translation = purrGiven5, Scale3D = purrGiven6 }, FTransform { Rotation = purrGiven7, Translation = purrGiven8, Scale3D = purrGiven9 }, Alpha);
     if (InterpMode == ELerpInterpolationMode.DualQuatInterp)
     {
-        FTransform_SetTranslation(Out, UnrealHelix(FTransform_GetTranslation(A), Math.Normalize(FTransform_GetRotation(A)), FTransform_GetTranslation(B), Math.Normalize(FTransform_GetRotation(B)), Alpha));
+        FTransform_SetTranslation(Out, UnrealHelix(FTransform_GetTranslation(A), UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001), FTransform_GetTranslation(B), UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001), Alpha));
     }
     return Out;
 }
 
-FTransform UKismetMathLibrary_TInterpTo(FTransform Current, FTransform Target, float DeltaTime, float InterpSpeed)
+FTransform UKismetMathLibrary_TInterpTo(purr_ref FTransform Current, purr_ref FTransform Target, float DeltaTime, float InterpSpeed)
 {
     if (InterpSpeed <= 0)
     {
@@ -649,7 +649,7 @@ float3 UKismetMathLibrary_RLerp(float3 A, float3 B, float Alpha, bool bShortestP
     return bShortestPath ? UnrealDegrees(Math.Slerp(UnrealRotator(A), UnrealRotator(B), Alpha)) : A + (B - A) * Alpha;
 }
 
-float3 UKismetMathLibrary_FindLookAtRotation(float3 Start, float3 Target)
+float3 UKismetMathLibrary_FindLookAtRotation(purr_ref float3 Start, purr_ref float3 Target)
 {
     return UnrealToward((Target - Start));
 }
@@ -679,47 +679,47 @@ float3 UKismetMathLibrary_GetUpVector(float3 InRot)
     return Math.Rotate(UnrealRotator(InRot), float3(0, 0, 1));
 }
 
-float3 UKismetMathLibrary_MakeRotFromX(float3 X)
+float3 UKismetMathLibrary_MakeRotFromX(purr_ref float3 X)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromX(X));
 }
 
-float3 UKismetMathLibrary_MakeRotFromY(float3 Y)
+float3 UKismetMathLibrary_MakeRotFromY(purr_ref float3 Y)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromY(Y));
 }
 
-float3 UKismetMathLibrary_MakeRotFromZ(float3 Z)
+float3 UKismetMathLibrary_MakeRotFromZ(purr_ref float3 Z)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromZ(Z));
 }
 
-float3 UKismetMathLibrary_MakeRotFromXY(float3 X, float3 Y)
+float3 UKismetMathLibrary_MakeRotFromXY(purr_ref float3 X, purr_ref float3 Y)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromXY(X, Y));
 }
 
-float3 UKismetMathLibrary_MakeRotFromXZ(float3 X, float3 Z)
+float3 UKismetMathLibrary_MakeRotFromXZ(purr_ref float3 X, purr_ref float3 Z)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromXZ(X, Z));
 }
 
-float3 UKismetMathLibrary_MakeRotFromYX(float3 Y, float3 X)
+float3 UKismetMathLibrary_MakeRotFromYX(purr_ref float3 Y, purr_ref float3 X)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromYX(Y, X));
 }
 
-float3 UKismetMathLibrary_MakeRotFromYZ(float3 Y, float3 Z)
+float3 UKismetMathLibrary_MakeRotFromYZ(purr_ref float3 Y, purr_ref float3 Z)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromYZ(Y, Z));
 }
 
-float3 UKismetMathLibrary_MakeRotFromZX(float3 Z, float3 X)
+float3 UKismetMathLibrary_MakeRotFromZX(purr_ref float3 Z, purr_ref float3 X)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromZX(Z, X));
 }
 
-float3 UKismetMathLibrary_MakeRotFromZY(float3 Z, float3 Y)
+float3 UKismetMathLibrary_MakeRotFromZY(purr_ref float3 Z, purr_ref float3 Y)
 {
     return FMatrix_Rotator(FRotationMatrix_MakeFromZY(Z, Y));
 }
@@ -738,7 +738,7 @@ float3 UKismetMathLibrary_RotatorFromAxisAndAngle(float3 Axis, float Angle)
     return UnrealDegrees(quaternion.AxisAngle(UnrealSafeNormal(Axis, 0.00000001), Math.Radians(Angle)));
 }
 
-float3 UKismetMathLibrary_FindRelativeLookAtRotation(FTransform StartTransform, float3 TargetLocation)
+float3 UKismetMathLibrary_FindRelativeLookAtRotation(purr_ref FTransform StartTransform, purr_ref float3 TargetLocation)
 {
     return UKismetMathLibrary_NormalizedDeltaRotator(UKismetMathLibrary_FindLookAtRotation(FTransform_GetLocation(StartTransform), TargetLocation), UnrealDegrees(FTransform_GetRotation(StartTransform)));
 }
@@ -763,7 +763,7 @@ system AGantry_Step(AGantry self, mut Transform purrPlace, World purrWorld)
         return;
     }
     AGantry_Work();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -852,24 +852,22 @@ void AGantry_Kept() given (mut AGantry self)
         float3 purrGiven3 = float3(1);
         self.Stops.Add(FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 });
     }
-    mut FTransform purrText4 = self.Stops[1];
-    FTransform_SetScale3D(purrText4, float3(3));
-    self.Stops[1] = purrText4;
+    FTransform_SetScale3D(self.Stops[1], float3(3));
     self.Stops[2] = FTransform_Op_mul(self.Stops[2], self.Stops[1]);
-    foreach (var Stop in self.Stops)
+    foreach (purr_ref var Stop in self.Stops)
     {
         AGantry_Say__5("stop", Stop);
     }
     self.Last.Where = self.Stops[2];
     FTransform_SetLocation(self.Last.Where, float3(9, 9, 9));
     AGantry_Say__5("last", self.Last.Where);
-    float3 purrGiven5 = float3(1, 2, 3);
-    mut FTransform Here = FTransform { Translation = purrGiven5 };
-    quaternion purrGiven6 = quaternion.AxisAngle(float3(1, 0, 0), 1.5707964);
-    Here = FTransform { Rotation = purrGiven6 };
+    float3 purrGiven4 = float3(1, 2, 3);
+    mut FTransform Here = FTransform { Translation = purrGiven4 };
+    quaternion purrGiven5 = quaternion.AxisAngle(float3(1, 0, 0), 1.5707964);
+    Here = FTransform { Rotation = purrGiven5 };
     AGantry_Say__5("here", Here);
-    float3 purrGiven7 = float3(10, 20, 30);
-    AGantry_Say__3("rotator", FTransform_Rotator(FTransform { Rotation = UnrealRotator(purrGiven7) }));
+    float3 purrGiven6 = float3(10, 20, 30);
+    AGantry_Say__3("rotator", FTransform_Rotator(FTransform { Rotation = UnrealRotator(purrGiven6) }));
 }
 
 void AGantry_Asked()
@@ -948,13 +946,13 @@ void AGantry_Turned()
     AGantry_Say__4("between", UnrealBetween(float3(1, 0, 0), float3(0, 1, 1)));
     AGantry_Say__4("between opposite", UnrealBetween(float3(1, 0, 0), float3(-2, 0, 0)));
     AGantry_Say__4("between opposite ups", UnrealBetweenOf(float3(0, 0, 1), float3(0, 0, -1), 1.0));
-    AGantry_Say__4("fast", Math.Normalize(UnrealFastLerp(Tilt, Up, 0.25)));
+    AGantry_Say__4("fast", UnrealSafeTurn(UnrealFastLerp(Tilt, Up, 0.25), 0.00000001));
     AGantry_Say__6("same", UnrealSameQuat(Up, quaternion.AxisAngle(float3(0, 0, -1), 3.1415927 * 1.5), 0.0001));
     AGantry_Say__6("not same", UnrealSameQuat(Up, Tilt, 0.0001));
     AGantry_Say__6("identity", UnrealSameQuat(quaternion.identity, quaternion.identity, 0.00000001));
     AGantry_Say__6("normalized", (Math.Abs(1.0 - Math.LengthSq((quaternion(1, 1, 0, 0)).value)) < 0.01));
     mut quaternion Long = quaternion(1, 1, 0, 0);
-    Long = Math.Normalize(Long);
+    Long = UnrealSafeTurn(Long, 0.00000001);
     AGantry_Say__4("made so", Long);
     AGantry_Say__2("unturned", Math.Rotate(Math.Inverse(Tilt), float3(1, 2, 3)));
     AGantry_Say__4("summed", quaternion(quaternion(quaternion(Tilt.value + quaternion(Up.value * 2.0).value).value - quaternion.identity.value).value / 2.0));
@@ -1036,13 +1034,13 @@ void AGantry_Matrices() given (AGantry self)
     float3 B = float3(-2, 1, 0.5);
     float3 Up = float3(0, 0, 5);
     List<float3> All = [UKismetMathLibrary_MakeRotFromX(A), UKismetMathLibrary_MakeRotFromY(A), UKismetMathLibrary_MakeRotFromZ(A), UKismetMathLibrary_MakeRotFromXY(A, B), UKismetMathLibrary_MakeRotFromXZ(A, B), UKismetMathLibrary_MakeRotFromYX(A, B), UKismetMathLibrary_MakeRotFromYZ(A, B), UKismetMathLibrary_MakeRotFromZX(A, B), UKismetMathLibrary_MakeRotFromZY(A, B), UKismetMathLibrary_MakeRotFromX(Up), UKismetMathLibrary_MakeRotFromXZ(Up, Up * 2), UKismetMathLibrary_MakeRotationFromAxes(float3(0, 2, 0), float3(-1, 0, 0), float3(0, 0, 3)), UKismetMathLibrary_RotatorFromAxisAndAngle(float3(0, 1, 1), 40), UKismetMathLibrary_FindRelativeLookAtRotation(self.Home, A)];
-    foreach (var One in All)
+    foreach (purr_ref var One in All)
     {
         AGantry_Say__3("made of axes", One);
     }
 }
 
-void AGantry_Move(mut FTransform What, float3 By)
+void AGantry_Move(mut FTransform What, purr_ref float3 By)
 {
     FTransform_AddToTranslation(What, By);
 }
@@ -1052,23 +1050,23 @@ void AGantry_Say(string What, double Number) given (mut AGantry self)
     self.Said.Add($"{What} {double(AGantry_Flat(float(Number))):F2}");
 }
 
-void AGantry_Say__2(string What, float3 V) given (mut AGantry self)
+void AGantry_Say__2(string What, purr_ref float3 V) given (mut AGantry self)
 {
     self.Said.Add($"{What} {double(AGantry_Flat(V.x)):F2} {double(AGantry_Flat(V.y)):F2} {double(AGantry_Flat(V.z)):F2}");
 }
 
-void AGantry_Say__3(string What, float3 R)
+void AGantry_Say__3(string What, purr_ref float3 R)
 {
     AGantry_Say__2(What, float3(R.x, R.y, R.z));
 }
 
-void AGantry_Say__4(string What, quaternion Q) given (mut AGantry self)
+void AGantry_Say__4(string What, purr_ref quaternion Q) given (mut AGantry self)
 {
     float Way = (Q.value.w < 0) ? -1 : 1;
     self.Said.Add($"{What} {double(AGantry_Flat(Q.value.x * Way)):F3} {double(AGantry_Flat(Q.value.y * Way)):F3} {double(AGantry_Flat(Q.value.z * Way)):F3} {double(AGantry_Flat(Q.value.w * Way)):F3}");
 }
 
-void AGantry_Say__5(string What, FTransform T)
+void AGantry_Say__5(string What, purr_ref FTransform T)
 {
     AGantry_Say__2(What, FTransform_GetLocation(T));
     AGantry_Say__4("  turned", FTransform_GetRotation(T));
@@ -1087,7 +1085,8 @@ float AGantry_Flat(float Number)
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
 float UnrealSquare(float x) { return x * x; }
-float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }
 float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
 bool UnrealIsNearlyEqual(float a, float b, float by) { return Math.Abs(a - b) <= by; }
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }

@@ -324,55 +324,26 @@ static char *where_in(lowering *l, const value in, const value what, const bool 
     return found;
 }
 
-// What a method of Unreal's writes its answer in, as FindChar's index: a name to hand the match's function, which writes
-// there. One in another Actor, or in a container, is written once the function is done
-typedef struct lent {
-    value to;
-    char *name;
-    bool later;
-} lent;
-
-static bool lend(lowering *l, const expr *e, const value to, lent *out)
+// `to`, handed to a function that writes in it. False once an error is said
+static bool lend(lowering *l, const expr *e, const value to)
 {
-    *out = (lent){.to = to, .name = to.s};
     if (!can_change(l, e, to)) return false;
-    if (!to.entity && !to.in) {
-        write_to(l, to);
-        return true;
-    }
-    out->later = true;
-    out->name = text("purrText%d", ++l->made);
-    put(l, e->at, "mut %s %s = %s;", type_name(l, to.type, e->at), out->name, to.s);
+    write_to(l, to);
     return true;
 }
 
-// `made_of`, which writes in what was lent: its value, after those that are written later
-static value given_back(lowering *l, const expr *call, char *made_of, const type *t, const lent *all, const int count)
-{
-    unreal_sum_need(made_of, &l->sums);
-    bool later = false;
-    for (int i = 0; i < count; i++) later |= all[i].later;
-    if (!later) return made(made_of, t);
-    const char *name = l->line == call ? NULL : text("purrText%d", ++l->made);
-    if (name) put(l, call->at, "%s %s = %s;", type_name(l, t, call->at), name, made_of);
-    else if (made_of[strlen(made_of) - 1] == ')') put(l, call->at, "%s;", made_of); // Else nothing asks for it
-    for (int i = 0; i < count; i++)
-        if (all[i].later) put_change(l, call->at, all[i].to, "", text(" = %s", all[i].name));
-    return !name ? made("", &t_void) : (value){.s = (char *)(uintptr_t)name, .type = t, .simple = true};
-}
-
-// The argument at `at` as somewhere to write a `t`. False once an error is said
-static bool lend_arg(lowering *l, const expr *call, const int at, const type *t, lent *out)
+// The argument at `at` as somewhere to write a `t`, as FindChar's index
+static bool lend_arg(lowering *l, const expr *call, const int at, const type *t, value *out)
 {
     const expr *e = call->args.items[at];
     if (e->kind == E_UNARY && str_eq_c(e->name, "&")) e = e->a;
-    const value to = lower_place(l, e, NULL);
+    const value to = *out = lower_place(l, e, NULL);
     if (to.type->kind == K_BAD) return false;
     if (!same(to.type, t)) {
         SAY(l, e->at, "PUE0005: this is " STR_FMT ", and " STR_FMT " goes here", STR_ARG(said_name(to.type)), STR_ARG(said_name(t)));
         return false;
     }
-    return lend(l, e, to, out);
+    return lend(l, e, to);
 }
 
 // ---------------------------------------------------------------------------
@@ -487,11 +458,11 @@ static bool text_change(lowering *l, const expr *given, const value on, const st
     if (((start || str_eq_c(n, "RemoveFromEnd")) && args >= 1 && args <= 2) || (replaces && args >= 2 && args <= 3)) {
         const int exact = cased(l, call, 1 + replaces, 0);
         const char *from = text_arg(l, call, 0).s, *to = replaces ? text_arg(l, call, 1).s : NULL;
-        lent it;
-        if (exact < 0 || !lend(l, e, on, &it)) return *gives = lost(l), true;
-        char *made_of = replaces ? text("UnrealReplaceIn(%s, %s, %s, %s)", it.name, from, to, exact ? "true" : "false")
-            : text("%s(%s, %s, %s)", start ? "UnrealRemoveFromStart" : "UnrealRemoveFromEnd", it.name, from, exact ? "true" : "false");
-        *gives = given_back(l, given, made_of, replaces ? &t_int : &t_bool, &it, 1);
+        if (exact < 0 || !lend(l, e, on)) return *gives = lost(l), true;
+        char *made_of = replaces ? text("UnrealReplaceIn(%s, %s, %s, %s)", on.s, from, to, exact ? "true" : "false")
+            : text("%s(%s, %s, %s)", start ? "UnrealRemoveFromStart" : "UnrealRemoveFromEnd", on.s, from, exact ? "true" : "false");
+        unreal_sum_need(made_of, &l->sums);
+        *gives = made(made_of, replaces ? &t_int : &t_bool);
         return true;
     }
 #undef CHANGES
@@ -589,31 +560,31 @@ static value text_call(lowering *l, const expr *call, value on, const str n)
         t = &t_int;
     } else if ((str_eq_c(n, "FindChar") || str_eq_c(n, "FindLastChar")) && takes(l, call, 2, 2)) {
         const char *c = arg(l, call, 0, &t_char);
-        lent at;
+        value at;
         if (!lend_arg(l, call, 1, &t_int, &at)) return lost(l);
-        return given_back(l, call, text("Unreal" STR_FMT "(%s, %s, %s)", STR_ARG(n), on.s, c, at.name), &t_bool, &at, 1);
+        out = text("Unreal" STR_FMT "(%s, %s, %s)", STR_ARG(n), on.s, c, at.s);
     } else if (str_eq_c(n, "Split") && takes(l, call, 3, 5)) {
         const int exact = cased(l, call, 3, 0), last = from_end(l, call, 4);
         if (exact < 0 || last < 0) return lost(l);
         const value by = steady(l, text_arg(l, call, 0), call->at);
-        lent sides[2];
+        value sides[2];
         int count = 0;
         const bool left = call->args.items[1]->kind != E_NULL, right = call->args.items[2]->kind != E_NULL;
         if (left && !lend_arg(l, call, 1, &t_string, &sides[count++])) return lost(l);
         if (right && !lend_arg(l, call, 2, &t_string, &sides[count++])) return lost(l);
         const char *at = where_in(l, on, by, exact, last, NULL);
-        if (left && right) out = text("UnrealSplit(%s, %s, %s.length, %s, %s)", on.s, at, by.s, sides[0].name, sides[1].name);
-        else if (left) out = text("UnrealSplitLeft(%s, %s, %s)", on.s, at, sides[0].name);
-        else if (right) out = text("UnrealSplitRight(%s, %s, %s.length, %s)", on.s, at, by.s, sides[0].name);
+        if (left && right) out = text("UnrealSplit(%s, %s, %s.length, %s, %s)", on.s, at, by.s, sides[0].s, sides[1].s);
+        else if (left) out = text("UnrealSplitLeft(%s, %s, %s)", on.s, at, sides[0].s);
+        else if (right) out = text("UnrealSplitRight(%s, %s, %s.length, %s)", on.s, at, by.s, sides[0].s);
         else out = text("(%s >= 0)", at);
-        return given_back(l, call, out, &t_bool, sides, count);
     } else if (str_eq_c(n, "ParseIntoArray") && takes(l, call, 2, 3)) {
         const char *by = text_arg(l, call, 1).s, *cull = args == 3 ? arg(l, call, 2, &t_bool) : "true";
         type *list = NEW(type);
         *list = (type){.kind = K_LIST, .item = &t_string, .name = str_from("TArray<FString>")};
-        lent into;
+        value into;
         if (!lend_arg(l, call, 0, list, &into)) return lost(l);
-        return given_back(l, call, text("UnrealParseIntoArray(%s, %s, %s, %s)", on.s, by, cull, into.name), &t_int, &into, 1);
+        out = text("UnrealParseIntoArray(%s, %s, %s, %s)", on.s, by, cull, into.s);
+        t = &t_int;
     } else {
         const char *it = new_text(l, call, on, n);
         if (!it) return text_refused(l, call, n);

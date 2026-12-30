@@ -69,13 +69,15 @@ event(Spawned) Magnet_OnSpawned(mut Magnet magnet, query (Box3D.Body rigidbody, 
 [FixedStep]
 system Magnet_FixedUpdate(Transform transform, mut Magnet magnet, Time time, mut World world)
 {
-    mut int count = 0;
-    foreach (var b in magnet.bodies)
-    {
-        if (!world.Has<Box3D.Body>(b)) continue;
-        count += 1;
-    }
-    magnet.kept = count;
+    magnet.kept = purr_value {
+        mut int count = 0;
+        foreach (var b in magnet.bodies)
+        {
+            if (!world.Has<Box3D.Body>(b)) continue;
+            count += 1;
+        }
+        return count;
+    };
     for (int i = magnet.bodies.count - 1; i >= 0; i--)
     {
         Entity<Box3D.Body> rb = magnet.bodies[i];

@@ -183,7 +183,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether an assignment is one of a chain's, which is written as a line of its own: `b = 0` of `a = b = 0;`
-        static bool IsChainLine(AssignmentExpressionSyntax a)
+        bool IsChainLine(AssignmentExpressionSyntax a)
         {
             if (a.IsKind(SyntaxKind.CoalesceAssignmentExpression) || a.Left is TupleExpressionSyntax || a.Left is DeclarationExpressionSyntax)
                 return false;
@@ -203,7 +203,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // An assignment whose value something takes in the middle of a line: `while ((n = Next()) > 0)`, `F(x = 3)`
-        static bool IsAssignmentValue(AssignmentExpressionSyntax a)
+        bool IsAssignmentValue(AssignmentExpressionSyntax a)
         {
             if (IsChainLine(a))
                 return false;
@@ -211,7 +211,8 @@ namespace PurrNet.Cheetah.CSharp
             return at.Parent switch
             {
                 InitializerExpressionSyntax _ => false,
-                AnonymousFunctionExpressionSyntax _ => false,
+                // (A chain's lambda, in its loop: Lowerer.Linq.cs)
+                AnonymousFunctionExpressionSyntax lambda => lambda.Parent is ArgumentSyntax && ModelOf(lambda).GetSymbolInfo(lambda).Symbol is IMethodSymbol { ReturnsVoid: false },
                 ExpressionSyntax _ => true,
                 ArgumentSyntax _ => true,
                 EqualsValueClauseSyntax _ => true,

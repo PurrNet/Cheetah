@@ -1,0 +1,41 @@
+// expect: 'Grow' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
+// expect: use 'hp' before that, or hand it the index
+// expect: 'Both' adds to or removes from what this is in, and then uses it as 'one', which is no longer in there
+// expect: 'Outer' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
+// expect: 'Known' adds to or removes from what this is in, and then uses it as 'it', which is no longer in there
+// expect: 'Inner' adds to or removes from what this is in, and then uses it as 'n', which is no longer in there
+scene Main { }
+struct Item { int id; int count; List<int> tags; }
+component Hero { int slot; List<Item> items; List<Item> more; Map<int, Item> known; Entity<Hero> other; }
+
+void Grow(mut int hp) given (mut Hero self) { self.items.Add(Item { id = 1 }); hp = 5; }
+void Both(mut List<Item> all, mut Item one) { all.Clear(); one.count = 1; }
+void Made(mut List<Item> all) { all.Add(default); }
+void Outer(mut int hp) given (mut Hero self) { Made(self.items); Set(hp); }
+void Set(mut int to) { to = 4; }
+void Known(mut Item it) given (mut Hero self) { self.known[9] = default; it.count = 2; }
+void Inner(mut int n) given (mut Hero self) { self.items[0].tags.Add(1); n = 5; }
+
+// Those that have it all the while
+void First(mut int hp) given (mut Hero self) { hp = 5; self.items.Add(default); }
+void Other(mut int hp) given (mut Hero self) { self.more.Add(default); self.items[0].tags.Add(3); self.items[1] = default; self.items.Sort(a, b) { return a.count < b.count; } hp = 5; }
+void Give(mut Item it, mut World world) given (mut Hero self) { world.Edit<Hero>(self.other, hero) { hero.items.Add(it); } it.count = 0; }
+void Either(mut int hp) given (mut Hero self) { if (self.slot > 3) { self.items.Clear(); return; } hp = 5; }
+
+system Go(mut Hero self, mut World world)
+{
+    Grow(self.items[0].count);
+    Both(self.items, self.items[1]);
+    Outer(self.items[0].count);
+    Known(self.known[2]);
+    Inner(self.items[0].tags[1]);
+
+    First(self.items[0].count);
+    Other(self.items[0].count);
+    Give(self.items[0], world);
+    Either(self.items[0].count);
+    Grow(self.more[0].count);
+    Both(self.more, self.items[1]);
+    mut int own = 3;
+    Grow(own);
+}

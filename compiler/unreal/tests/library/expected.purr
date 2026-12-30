@@ -26,57 +26,57 @@ component AAbacus
     float Eased = 0;
 }
 
-float3 FTransform_GetLocation(FTransform self)
+float3 FTransform_GetLocation(purr_ref FTransform self)
 {
     return self.Translation;
 }
 
-float3 FTransform_GetTranslation(FTransform self)
+float3 FTransform_GetTranslation(purr_ref FTransform self)
 {
     return self.Translation;
 }
 
-quaternion FTransform_GetRotation(FTransform self)
+quaternion FTransform_GetRotation(purr_ref FTransform self)
 {
     return self.Rotation;
 }
 
-float3 FTransform_GetScale3D(FTransform self)
+float3 FTransform_GetScale3D(purr_ref FTransform self)
 {
     return self.Scale3D;
 }
 
-float3 FTransform_Rotator(FTransform self)
+float3 FTransform_Rotator(purr_ref FTransform self)
 {
     return UnrealDegrees(self.Rotation);
 }
 
-void FTransform_SetTranslation(mut FTransform self, float3 At)
+void FTransform_SetTranslation(mut FTransform self, purr_ref float3 At)
 {
     self.Translation = At;
 }
 
-float3 FTransform_GetSafeScaleReciprocal(float3 Scale, float Tolerance)
+float3 FTransform_GetSafeScaleReciprocal(purr_ref float3 Scale, float Tolerance)
 {
     return float3((Math.Abs(Scale.x) <= Tolerance) ? 0 : 1 / Scale.x, (Math.Abs(Scale.y) <= Tolerance) ? 0 : 1 / Scale.y, (Math.Abs(Scale.z) <= Tolerance) ? 0 : 1 / Scale.z);
 }
 
-float3 FTransform_TransformVectorNoScale(FTransform self, float3 Way)
+float3 FTransform_TransformVectorNoScale(purr_ref FTransform self, purr_ref float3 Way)
 {
     return Math.Rotate(self.Rotation, Way);
 }
 
-float3 FTransform_InverseTransformPosition(FTransform self, float3 At)
+float3 FTransform_InverseTransformPosition(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(Math.Inverse(self.Rotation), At - self.Translation) * FTransform_GetSafeScaleReciprocal(self.Scale3D, 1.0e-8);
 }
 
-float3 FTransform_GetUnitAxis(FTransform self, EAxis Which)
+float3 FTransform_GetUnitAxis(purr_ref FTransform self, EAxis Which)
 {
     return FTransform_TransformVectorNoScale(self, float3((Which == EAxis.X) ? 1 : 0, (Which == EAxis.Y) ? 1 : 0, (Which == EAxis.Z) ? 1 : 0));
 }
 
-void FTransform_Blend(mut FTransform self, FTransform From, FTransform To, float Alpha)
+void FTransform_Blend(mut FTransform self, purr_ref FTransform From, purr_ref FTransform To, float Alpha)
 {
     if (Math.Abs(Alpha) <= 0.00001)
     {
@@ -90,7 +90,7 @@ void FTransform_Blend(mut FTransform self, FTransform From, FTransform To, float
         }
         else
         {
-            quaternion purrGiven1 = Math.Normalize(UnrealFastLerp(From.Rotation, To.Rotation, Alpha));
+            quaternion purrGiven1 = UnrealSafeTurn(UnrealFastLerp(From.Rotation, To.Rotation, Alpha), 0.00000001);
             float3 purrGiven2 = Math.Lerp(From.Translation, To.Translation, Alpha);
             float3 purrGiven3 = Math.Lerp(From.Scale3D, To.Scale3D, Alpha);
             self = FTransform { Rotation = purrGiven1, Translation = purrGiven2, Scale3D = purrGiven3 };
@@ -98,26 +98,26 @@ void FTransform_Blend(mut FTransform self, FTransform From, FTransform To, float
     }
 }
 
-FTransform UKismetMathLibrary_TLerp(FTransform A, FTransform B, float Alpha, ELerpInterpolationMode InterpMode)
+FTransform UKismetMathLibrary_TLerp(purr_ref FTransform A, purr_ref FTransform B, float Alpha, ELerpInterpolationMode InterpMode)
 {
     if (InterpMode == ELerpInterpolationMode.EulerInterp)
     {
-        float3 purrGiven1 = UKismetMathLibrary_RLerp(UnrealDegrees(Math.Normalize(FTransform_GetRotation(A))), UnrealDegrees(Math.Normalize(FTransform_GetRotation(B))), Alpha, false);
+        float3 purrGiven1 = UKismetMathLibrary_RLerp(UnrealDegrees(UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001)), UnrealDegrees(UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001)), Alpha, false);
         float3 purrGiven2 = Math.Lerp(FTransform_GetTranslation(A), FTransform_GetTranslation(B), Alpha);
         float3 purrGiven3 = Math.Lerp(FTransform_GetScale3D(A), FTransform_GetScale3D(B), Alpha);
         return FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 };
     }
     mut FTransform Out = FTransform { };
-    quaternion purrGiven4 = Math.Normalize(FTransform_GetRotation(A));
+    quaternion purrGiven4 = UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001);
     float3 purrGiven5 = FTransform_GetTranslation(A);
     float3 purrGiven6 = FTransform_GetScale3D(A);
-    quaternion purrGiven7 = Math.Normalize(FTransform_GetRotation(B));
+    quaternion purrGiven7 = UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001);
     float3 purrGiven8 = FTransform_GetTranslation(B);
     float3 purrGiven9 = FTransform_GetScale3D(B);
     FTransform_Blend(Out, FTransform { Rotation = purrGiven4, Translation = purrGiven5, Scale3D = purrGiven6 }, FTransform { Rotation = purrGiven7, Translation = purrGiven8, Scale3D = purrGiven9 }, Alpha);
     if (InterpMode == ELerpInterpolationMode.DualQuatInterp)
     {
-        FTransform_SetTranslation(Out, UnrealHelix(FTransform_GetTranslation(A), Math.Normalize(FTransform_GetRotation(A)), FTransform_GetTranslation(B), Math.Normalize(FTransform_GetRotation(B)), Alpha));
+        FTransform_SetTranslation(Out, UnrealHelix(FTransform_GetTranslation(A), UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001), FTransform_GetTranslation(B), UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001), Alpha));
     }
     return Out;
 }
@@ -127,17 +127,17 @@ float3 UKismetMathLibrary_RLerp(float3 A, float3 B, float Alpha, bool bShortestP
     return bShortestPath ? UnrealDegrees(Math.Slerp(UnrealRotator(A), UnrealRotator(B), Alpha)) : A + (B - A) * Alpha;
 }
 
-FTransform UKismetMathLibrary_TEase(FTransform A, FTransform B, float Alpha, EEasingFunc EasingFunc, float BlendExp, int Steps)
+FTransform UKismetMathLibrary_TEase(purr_ref FTransform A, purr_ref FTransform B, float Alpha, EEasingFunc EasingFunc, float BlendExp, int Steps)
 {
     return UKismetMathLibrary_TLerp(A, B, UKismetMathLibrary_EaseAlpha(Alpha, EasingFunc, BlendExp, Steps), ELerpInterpolationMode.QuatInterp);
 }
 
-bool UKismetMathLibrary_IsPointInBoxWithTransform(float3 Point, FTransform BoxWorldTransform, float3 BoxExtent)
+bool UKismetMathLibrary_IsPointInBoxWithTransform(float3 Point, purr_ref FTransform BoxWorldTransform, float3 BoxExtent)
 {
     return UKismetMathLibrary_IsPointInBox(FTransform_InverseTransformPosition(BoxWorldTransform, Point), float3(0), BoxExtent);
 }
 
-void UKismetMathLibrary_GetAzimuthAndElevation(float3 InDirection, FTransform ReferenceFrame, mut float Azimuth, mut float Elevation)
+void UKismetMathLibrary_GetAzimuthAndElevation(float3 InDirection, purr_ref FTransform ReferenceFrame, mut float Azimuth, mut float Elevation)
 {
     float3 Way = UnrealSafeNormal(InDirection, 0.00000001);
     float3 Up = FTransform_GetUnitAxis(ReferenceFrame, EAxis.Z);
@@ -181,12 +181,12 @@ float3 UKismetMathLibrary_NegateRotator(float3 A)
     return UnrealDegrees(Math.Inverse(UnrealRotator(A)));
 }
 
-float3 UKismetMathLibrary_Quat_ToRotationVector(quaternion Q)
+float3 UKismetMathLibrary_Quat_ToRotationVector(purr_ref quaternion Q)
 {
     return ((UnrealLogOf(Q).value.xyz * 2.0) * 57.29578);
 }
 
-quaternion UKismetMathLibrary_Quat_MakeFromRotationVector(float3 V)
+quaternion UKismetMathLibrary_Quat_MakeFromRotationVector(purr_ref float3 V)
 {
     return UnrealExpOf(quaternion(float4((V * 0.017453292) * 0.5, 0.0)));
 }
@@ -439,7 +439,7 @@ float3 UKismetMathLibrary_DynamicWeightedMovingAverage_FRotator(float3 CurrentSa
     return float3(Math.Clamp(UnrealMovingAverage(CurrentSample.x, PreviousSample.x, MaxDistance, MinWeight, MaxWeight), -180.0, 180.0), Math.Clamp(UnrealMovingAverage(CurrentSample.y, PreviousSample.y, MaxDistance, MinWeight, MaxWeight), -180.0, 180.0), Math.Clamp(UnrealMovingAverage(CurrentSample.z, PreviousSample.z, MaxDistance, MinWeight, MaxWeight), -180.0, 180.0));
 }
 
-void UKismetMathLibrary_MaxOfIntArray(List<int> IntArray, mut int IndexOfMaxValue, mut int MaxValue)
+void UKismetMathLibrary_MaxOfIntArray(purr_ref List<int> IntArray, mut int IndexOfMaxValue, mut int MaxValue)
 {
     IndexOfMaxValue = (IntArray.count == 0) ? -1 : 0;
     MaxValue = (IntArray.count == 0) ? 0 : IntArray[0];
@@ -453,7 +453,7 @@ void UKismetMathLibrary_MaxOfIntArray(List<int> IntArray, mut int IndexOfMaxValu
     }
 }
 
-void UKismetMathLibrary_MinOfIntArray(List<int> IntArray, mut int IndexOfMinValue, mut int MinValue)
+void UKismetMathLibrary_MinOfIntArray(purr_ref List<int> IntArray, mut int IndexOfMinValue, mut int MinValue)
 {
     IndexOfMinValue = (IntArray.count == 0) ? -1 : 0;
     MinValue = (IntArray.count == 0) ? 0 : IntArray[0];
@@ -467,7 +467,7 @@ void UKismetMathLibrary_MinOfIntArray(List<int> IntArray, mut int IndexOfMinValu
     }
 }
 
-void UKismetMathLibrary_MaxOfFloatArray(List<float> FloatArray, mut int IndexOfMaxValue, mut float MaxValue)
+void UKismetMathLibrary_MaxOfFloatArray(purr_ref List<float> FloatArray, mut int IndexOfMaxValue, mut float MaxValue)
 {
     IndexOfMaxValue = (FloatArray.count == 0) ? -1 : 0;
     MaxValue = (FloatArray.count == 0) ? 0.0 : FloatArray[0];
@@ -481,7 +481,7 @@ void UKismetMathLibrary_MaxOfFloatArray(List<float> FloatArray, mut int IndexOfM
     }
 }
 
-void UKismetMathLibrary_MinOfFloatArray(List<float> FloatArray, mut int IndexOfMinValue, mut float MinValue)
+void UKismetMathLibrary_MinOfFloatArray(purr_ref List<float> FloatArray, mut int IndexOfMinValue, mut float MinValue)
 {
     IndexOfMinValue = (FloatArray.count == 0) ? -1 : 0;
     MinValue = (FloatArray.count == 0) ? 0.0 : FloatArray[0];
@@ -495,7 +495,7 @@ void UKismetMathLibrary_MinOfFloatArray(List<float> FloatArray, mut int IndexOfM
     }
 }
 
-void UKismetMathLibrary_MaxOfByteArray(List<byte> ByteArray, mut int IndexOfMaxValue, mut byte MaxValue)
+void UKismetMathLibrary_MaxOfByteArray(purr_ref List<byte> ByteArray, mut int IndexOfMaxValue, mut byte MaxValue)
 {
     IndexOfMaxValue = (ByteArray.count == 0) ? -1 : 0;
     MaxValue = (ByteArray.count == 0) ? byte(0) : ByteArray[0];
@@ -509,7 +509,7 @@ void UKismetMathLibrary_MaxOfByteArray(List<byte> ByteArray, mut int IndexOfMaxV
     }
 }
 
-void UKismetMathLibrary_MinOfByteArray(List<byte> ByteArray, mut int IndexOfMinValue, mut byte MinValue)
+void UKismetMathLibrary_MinOfByteArray(purr_ref List<byte> ByteArray, mut int IndexOfMinValue, mut byte MinValue)
 {
     IndexOfMinValue = (ByteArray.count == 0) ? -1 : 0;
     MinValue = (ByteArray.count == 0) ? byte(0) : ByteArray[0];
@@ -534,7 +534,7 @@ void UKismetMathLibrary_MedianOfIntArray(List<int> IntArray, mut float MedianVal
     MedianValue = (Sorted.count == 0) ? 0.0 : (Sorted.count % 2 == 1) ? Sorted[Half] * 1.0 : (Sorted[Half] * 1.0 + Sorted[Half - 1]) / 2;
 }
 
-void UKismetMathLibrary_AverageOfIntArray(List<int> IntArray, mut float AverageValue)
+void UKismetMathLibrary_AverageOfIntArray(purr_ref List<int> IntArray, mut float AverageValue)
 {
     AverageValue = 0;
     for (mut int i = 0; i < IntArray.count; i++)
@@ -544,7 +544,7 @@ void UKismetMathLibrary_AverageOfIntArray(List<int> IntArray, mut float AverageV
     AverageValue /= IntArray.count;
 }
 
-float3 UKismetMathLibrary_GetVectorArrayAverage(List<float3> Vectors)
+float3 UKismetMathLibrary_GetVectorArrayAverage(purr_ref List<float3> Vectors)
 {
     mut float3 Sum = float3(0);
     for (mut int i = 0; i < Vectors.count; i++)
@@ -554,7 +554,7 @@ float3 UKismetMathLibrary_GetVectorArrayAverage(List<float3> Vectors)
     return (Vectors.count == 0) ? Sum : Sum / Vectors.count;
 }
 
-bool UKismetMathLibrary_PointsAreCoplanar(List<float3> Points, float Tolerance)
+bool UKismetMathLibrary_PointsAreCoplanar(purr_ref List<float3> Points, float Tolerance)
 {
     if (Points.count < 4)
     {
@@ -591,7 +591,7 @@ void UKismetMathLibrary_GetAxes(float3 A, mut float3 X, mut float3 Y, mut float3
     Z = Math.Rotate(Turn, float3(0, 0, 1));
 }
 
-void UKismetMathLibrary_BreakRotIntoAxes(float3 InRot, mut float3 X, mut float3 Y, mut float3 Z)
+void UKismetMathLibrary_BreakRotIntoAxes(purr_ref float3 InRot, mut float3 X, mut float3 Y, mut float3 Z)
 {
     UKismetMathLibrary_GetAxes(InRot, X, Y, Z);
 }
@@ -653,14 +653,14 @@ bool UKismetMathLibrary_IsPointInBox(float3 Point, float3 BoxOrigin, float3 BoxE
     return (Off.x <= BoxExtent.x) && (Off.y <= BoxExtent.y) && (Off.z <= BoxExtent.z);
 }
 
-void UKismetMathLibrary_GetSlopeDegreeAngles(float3 MyRightYAxis, float3 FloorNormal, float3 UpVector, mut float OutSlopePitchDegreeAngle, mut float OutSlopeRollDegreeAngle)
+void UKismetMathLibrary_GetSlopeDegreeAngles(purr_ref float3 MyRightYAxis, purr_ref float3 FloorNormal, purr_ref float3 UpVector, mut float OutSlopePitchDegreeAngle, mut float OutSlopeRollDegreeAngle)
 {
     float3 Forward = Math.Cross(MyRightYAxis, FloorNormal);
     OutSlopePitchDegreeAngle = 90 - Math.Degrees(UnrealAcos(Math.Dot(Forward, UpVector)));
     OutSlopeRollDegreeAngle = 90 - Math.Degrees(UnrealAcos(Math.Dot(Math.Cross(FloorNormal, Forward), UpVector)));
 }
 
-bool UKismetMathLibrary_LinePlaneIntersection_OriginNormal(float3 LineStart, float3 LineEnd, float3 PlaneOrigin, float3 PlaneNormal, mut float T, mut float3 Intersection)
+bool UKismetMathLibrary_LinePlaneIntersection_OriginNormal(purr_ref float3 LineStart, purr_ref float3 LineEnd, float3 PlaneOrigin, float3 PlaneNormal, mut float T, mut float3 Intersection)
 {
     float3 Way = LineEnd - LineStart;
     float Toward = Math.Dot(Way, PlaneNormal);
@@ -758,12 +758,12 @@ int3 UKismetMathLibrary_Convert1DTo3D(int Index1D, int XSize, int YSize)
     return int3(Index1D % XSize, Index1D / XSize % YSize, Index1D / (XSize * YSize));
 }
 
-int UKismetMathLibrary_Convert2DTo1D(int2 Index2D, int XSize)
+int UKismetMathLibrary_Convert2DTo1D(purr_ref int2 Index2D, int XSize)
 {
     return ((Index2D.x < 0) || (Index2D.x >= XSize) || (Index2D.y < 0)) ? 0 : Index2D.x + Index2D.y * XSize;
 }
 
-int UKismetMathLibrary_Convert3DTo1D(int3 Index3D, int XSize, int YSize)
+int UKismetMathLibrary_Convert3DTo1D(purr_ref int3 Index3D, int XSize, int YSize)
 {
     if ((Index3D.x < 0) || (Index3D.x >= XSize) || (Index3D.y < 0) || (Index3D.y >= YSize) || (Index3D.z < 0))
     {
@@ -780,7 +780,7 @@ system AAbacus_Step(AAbacus self)
         return;
     }
     AAbacus_Work();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -1057,7 +1057,7 @@ void AAbacus_Edges() given (mut AAbacus self)
     float4 Back = UnrealReflected3(float4(1, 2, 3, 4), float4(0, 0, 1, 2));
     self.Said.Add($"back {double(Back.x):F1} {double(Back.y):F1} {double(Back.z):F1} {double(Back.w):F1}");
     List<float4> purrAmong1 = [float4(0, 3, 4, 5), float4(0, 0, 0, 5)];
-    foreach (var One in purrAmong1)
+    foreach (purr_ref var One in purrAmong1)
     {
         float4 Way = UnrealNormal3(One, 0.00000001);
         self.Said.Add($"its way {double(Way.x):F1} {double(Way.y):F1} {double(Way.z):F1} {double(Way.w):F1}");
@@ -1137,27 +1137,27 @@ void AAbacus_Say(string What, double Number) given (mut AAbacus self)
     self.Said.Add($"{What} {double(AAbacus_Flat(float(Number))):F2}");
 }
 
-void AAbacus_Say__2(string What, float3 V) given (mut AAbacus self)
+void AAbacus_Say__2(string What, purr_ref float3 V) given (mut AAbacus self)
 {
     self.Said.Add($"{What} {double(AAbacus_Flat(V.x)):F2} {double(AAbacus_Flat(V.y)):F2} {double(AAbacus_Flat(V.z)):F2}");
 }
 
-void AAbacus_Say__3(string What, float2 V)
+void AAbacus_Say__3(string What, purr_ref float2 V)
 {
     AAbacus_Say__2(What, float3(V.x, V.y, 0));
 }
 
-void AAbacus_Say__4(string What, float3 R)
+void AAbacus_Say__4(string What, purr_ref float3 R)
 {
     AAbacus_Say__2(What, float3(R.x, R.y, R.z));
 }
 
-void AAbacus_Say__5(string What, quaternion Q) given (mut AAbacus self)
+void AAbacus_Say__5(string What, purr_ref quaternion Q) given (mut AAbacus self)
 {
     self.Said.Add($"{What} {double(AAbacus_Flat(Q.value.x)):F3} {double(AAbacus_Flat(Q.value.y)):F3} {double(AAbacus_Flat(Q.value.z)):F3} {double(AAbacus_Flat(Q.value.w)):F3}");
 }
 
-void AAbacus_Say__6(string What, FTransform T)
+void AAbacus_Say__6(string What, purr_ref FTransform T)
 {
     AAbacus_Say__2(What, FTransform_GetLocation(T));
     AAbacus_Say__4("  turned", FTransform_Rotator(T));
@@ -1194,8 +1194,9 @@ double UnrealFmodOfDouble(double x, double y)
     }
     return x < 0.0d ? -left : left;
 }
-float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) < least ? float2(0) : Math.Normalize(way); }
-float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }
 double UnrealAcosOfDouble(double x) { return Math.Acos(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
 double UnrealAsinOfDouble(double x) { return Math.Asin(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
 float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }

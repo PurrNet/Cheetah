@@ -210,14 +210,14 @@ void AChaser_Told(EMoveRequestResult Is) given (Entity purrMe)
     {
         All += " part of the way";
     }
-    foreach (var Point in Points)
+    foreach (purr_ref var Point in Points)
     {
         All += $" ({double(Point.x):F0} {double(Point.y):F0} {double(Point.z):F0})";
     }
     AChaser_Say(All);
 }
 
-void AChaser_Say(string What) given (AChaser self, Transform purrPlace, Time purrTime)
+void AChaser_Say(purr_ref string What) given (AChaser self, Transform purrPlace, Time purrTime)
 {
     float3 At = purrPlace.localPosition;
     Debug.Log($"{self.Lane} {What} at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, tick {purrTime.tick}");
@@ -873,7 +873,7 @@ bool UnrealSizeCapsule(Box3D.Physics physics, mut World world, Entity e, Transfo
 }
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
-float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {
     float3 half = turn * 0.008726646;

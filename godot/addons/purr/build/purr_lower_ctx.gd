@@ -6362,7 +6362,7 @@ func _handed_itself(a: Dictionary, p_ctx: String, given := []) -> Array:
 		a = a.e
 	var place: bool = a.k in ["name", "attr", "index"]
 	var r := expr(a, true) if place or given.is_empty() and a.k == "data_some" else expr(a) if given.is_empty() else given
-	if r[0] == "" or place and not _in_element(a) and not r[0].contains("world.Get<"):
+	if r[0] == "" or place and not r[0].contains("world.Get<"):
 		return r
 	return _named_ahead(a, r[0], p_ctx, "handed")
 
@@ -6381,13 +6381,6 @@ func _mesh_twice(at: Dictionary, type: String, value: Dictionary) -> bool:
 		return false
 	err(at, "PGD0124", "This would be another name of the mesh `%s` in Godot, where a change to either is seen in both, and the match keeps two. Use one name for it, or build another." % _gd_text(from))
 	return true
-
-
-# Whether a place is an array's or a dictionary's element, or in one or in an object that may be null
-static func _in_element(e: Dictionary) -> bool:
-	while e.k == "attr":
-		e = e.obj
-	return e.k in ["index", "data_some", "data_get"]
 
 
 # Lines written ahead under `head`, then `last`

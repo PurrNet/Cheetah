@@ -3112,32 +3112,7 @@ static bool may_refer(const lowering *l, str n);
 static bool ask_function(lowering *l, const expr *written, const value *items, int count, value *gives);
 static bool takes_all(lowering *l, const expr *call, const method *m, const char *name);
 static bool ends_in(str whole, str part);
-static bool may_alias(lowering *l, method *m, const value *on, const expr *on_from, const value *given, const expr *const *from, int count); // aliases.inc
-static bool may_bind(lowering *l, const method *code, const value *given, const expr *call);
-static bool told_apart(lowering *l, value v, const expr *from, const stmt *s, str name);
 static bool gives_itself(lowering *l, method *m);
-
-typedef VEC(lent) lents;
-
-// What a call gives, once what it was lent is written where it came from. `line`: nothing takes it
-static value all_back(lowering *l, const loc at, const bool line, value gives, const lents *lends)
-{
-    bool later = false;
-    for (int i = 0; i < lends->count; i++) later |= lends->items[i].later;
-    if (!later) return gives;
-    const bool nothing = gives.type->kind == K_VOID || line;
-    if (nothing && gives.s[0]) put(l, at, "%s;", gives.s);
-    else if (!nothing) {
-        const char *name = text("purrSaid%d", ++l->made);
-        put(l, at, "%s %s = %s;", type_name(l, gives.type, at), name, gives.s);
-        gives.s = (char *)(uintptr_t)name;
-        gives.simple = true;
-        gives.compound = false;
-    }
-    for (int i = 0; i < lends->count; i++)
-        if (lends->items[i].later) put_change(l, at, lends->items[i].to, "", text(" = %s", lends->items[i].name));
-    return nothing ? made("", &t_void) : gives;
-}
 
 // Whether a method can wait, as a coroutine of C++'s that FMatchTask makes
 static bool waits(const method *m)
@@ -3316,7 +3291,7 @@ static bool says_instead(lowering *l, const loc at, const method *m)
     return m->instead;
 }
 
-static value call_reached(lowering *l, const expr *call, method *m, const value *on, const decl *seen, lents *lends)
+static value call_reached(lowering *l, const expr *call, method *m, const value *on, const decl *seen)
 {
     method *const shown = view_call_of(m);
     if (shown && !seen && !shown->is_static) {
@@ -3359,25 +3334,18 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
     }
     if (!takes_all(l, call, m, text(STR_FMT, STR_ARG(m->name)))) return lost(l);
     texts args = {0};
-    VEC(value) given = {0};
     for (int i = 0; i < call->args.count; i++) {
         const param *p = &m->params.items[i];
         const value v = p->changes ? lower_place(l, call->args.items[i], p->type) : lower_for(l, call->args.items[i], p->type);
-        vec_push(given, v);
-        lent it = {.name = NULL};
         if (p->changes && v.type->kind != K_BAD) {
             if (!same(v.type, p->type)) {
                 SAY(l, call->args.items[i]->at, "PUE0005: this is " STR_FMT ", and " STR_FMT "& goes here", STR_ARG(said_name(v.type)), STR_ARG(said_name(p->type)));
                 return lost(l);
             }
-            if (!lend(l, call->args.items[i], v, &it)) return lost(l);
-            vec_push(*lends, it);
+            if (!lend(l, call->args.items[i], v)) return lost(l);
         }
-        vec_push(args, it.name ? (char *)(uintptr_t)it.name : as(l, v, p->type, call->args.items[i]->at));
+        vec_push(args, p->changes ? v.s : as(l, v, p->type, call->args.items[i]->at));
     }
-    const expr *const on_from = call->a->kind == E_MEMBER ? call->a->a : NULL;
-    for (int i = -1; i < over.count; i++)
-        if (!may_alias(l, i < 0 ? m : over.items[i], on, on_from, given.items, (const expr *const *)call->args.items, given.count)) return lost(l);
     for (int i = call->args.count; i < m->params.count; i++) // Its defaults
         vec_push(args, lower_as(l, cpp_parse_value(&l->prog, m->params.items[i].value), m->params.items[i].type).s);
     sb all_args = {0};
@@ -3392,8 +3360,7 @@ static value call_method(lowering *l, const expr *call, method *m, const value *
     calls_avoids(l, call, m);
     if (m->refers && !(seen && overriders(l, m, seen).count) && read_method(l, call, m, on, &gives)) return gives;
     settle_params(m);
-    lents lends = {0};
-    gives = all_back(l, call->at, l->line == call, call_reached(l, call, m, on, seen, &lends), &lends);
+    gives = call_reached(l, call, m, on, seen);
     if (m->refers) gives.gave = m;
     return gives;
 }
@@ -3416,10 +3383,10 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     if (str_eq_c(n, "SizeSquared") || str_eq_c(n, "SquaredLength") || str_eq_c(n, "SizeSquared2D")) return made(text("Math.LengthSq(%s)", s), &t_float);
     if (str_eq_c(n, "GetSafeNormal") || flat) {
         if (!takes(l, call, 0, 1)) return lost(l);
-        const bool two = flat || v.type->kind == K_VEC2;
-        char *const its = text("UnrealSafeNormal%s(%s, %s)", two ? "2D" : "", s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
+        char *const its = text(flat ? "UnrealSafeNormal(float3(%s, 0), %s)" : v.type->kind == K_VEC2 ? "UnrealSafeNormal2D(%s, %s)" : "UnrealSafeNormal(%s, %s)", s,
+            call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
         unreal_sum_need(its, &l->sums);
-        return flat ? made(text("float3(%s, 0)", its), &t_vec3) : made(its, v.type);
+        return made(its, v.type);
     }
     if (str_eq_c(n, "IsZero")) return made(text("(%s == default)", wrap(v)), &t_bool);
     SAY(l, call->at, "PUE0002: simulated code can't call " STR_FMT "::" STR_FMT, STR_ARG(v.type->name), STR_ARG(n));
@@ -3428,12 +3395,20 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
     return lost(l);
 }
 
-// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. A vector too short to have a way stays as it is
+// An FQuat of length 1. One that's too short to be is no turn
+static char *unit_quat(lowering *l, const expr *call, const value on)
+{
+    char *const its = text("UnrealSafeTurn(%s, %s)", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
+    unreal_sum_need(its, &l->sums);
+    return its;
+}
+
+// Way.Normalize(): a vector's of length 1, a rotation's angles within half a turn. Too short to have a way, an FVector stays as it is and an FVector2D is 0
 static value normalize_call(lowering *l, const expr *call, const value on)
 {
     const bool turn = on.type->kind == K_TURN, way = !turn && on.type->kind != K_QUAT;
     if (!takes(l, call, 0, turn ? 0 : 1) || !can_change(l, call->a->a, on)) return lost(l);
-    char *const to = text(turn ? "UnrealNormalized(%s)" : "Math.Normalize(%s)", on.s);
+    char *const to = on.type->kind == K_QUAT ? unit_quat(l, call, on) : text(turn ? "UnrealNormalized(%s)" : "Math.Normalize(%s)", on.s);
     unreal_sum_need(to, &l->sums);
     const char *does = way ? text("Math.LengthSq(%s) > %s", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST) : NULL;
     if (way && l->line != call) {
@@ -3442,7 +3417,7 @@ static value normalize_call(lowering *l, const expr *call, const value on)
         does = name;
     }
     write_to(l, on);
-    put_change(l, call->at, on, "", way ? text(" = %s ? %s : %s", does, to, on.s) : text(" = %s", to));
+    put_change(l, call->at, on, "", way ? text(" = %s ? %s : %s", does, to, on.type->kind == K_VEC2 ? "float2(0)" : on.s) : text(" = %s", to));
     return !way || l->line == call ? made("", &t_void) : (value){.s = (char *)(uintptr_t)does, .type = &t_bool, .simple = true};
 }
 
@@ -3595,7 +3570,6 @@ static void lower_expr_stmt(lowering *l, const expr *e);
 typedef VEC(str) names; // Those an Actor just spawned goes by (lower_list)
 static bool one_of(const names *all, str name);
 static int gives_at(const expr *call);
-#include "aliases.inc"
 static bool names_one(const expr *e, const names *all);
 #include "finds.inc"
 #include "interfaces.inc"
@@ -3958,7 +3932,7 @@ static value lower_call(lowering *l, const expr *e)
             const unreal_sum *sum = unreal_sum_of(str_from("FQuat."), n);
             if (sum) return sum_call(l, e, sum, on.s);
             if (str_eq_c(n, "Rotator") && takes(l, e, 0, 0)) return turn_made(l, on.s);
-            if (str_eq_c(n, "GetNormalized") && takes(l, e, 0, 0)) return made(text("Math.Normalize(%s)", on.s), &t_quat);
+            if (str_eq_c(n, "GetNormalized") && takes(l, e, 0, 1)) return made(unit_quat(l, e, on), &t_quat);
             if (str_eq_c(n, "RotateVector") && takes(l, e, 1, 1)) return made(text("Math.Rotate(%s, %s)", on.s, arg(l, e, 0, &t_vec3)), &t_vec3);
             if (str_eq_c(n, "Inverse") || str_eq_c(n, "GetInverse")) return made(text("Math.Inverse(%s)", on.s), &t_quat);
             if (str_eq_c(n, "Vector") || str_eq_c(n, "GetForwardVector")) return made(text("Math.Rotate(%s, float3(1, 0, 0))", on.s), &t_vec3);
@@ -5214,11 +5188,7 @@ static void lower_local(lowering *l, const stmt *s)
         return;
     }
     value v = {0};
-    bool refers = s->refers && !s->constant;
-    if (s->refers && s->constant && s->e && !s->kept) { // A copy of it does where nobody can tell
-        const value is = looked_at(l, s->e, s->type->kind == K_AUTO ? NULL : s->type);
-        refers = (s->type->kind == K_AUTO || same(s->type, is.type)) && told_apart(l, is, s->e, s, s->name);
-    }
+    const bool refers = s->refers && !s->constant;
     const bool finds = s->e && s->e->kind == E_CALL && s->e->a->kind == E_MEMBER && str_eq_c(s->e->a->name, "Find");
     const bool had = l->captures;
     l->captures = refers || finds;
@@ -5249,12 +5219,12 @@ static void lower_local(lowering *l, const stmt *s)
         add_local(l, s->name, is->type)->is = is;
         return;
     }
-    if (refers && s->e && !v.place && v.gave && !s->constant) {
+    if (refers && s->e && !v.place && v.gave) {
         can_change(l, s->e, v);
         return;
     }
     if (s->e && (v.type->kind == K_OBJECT || v.type->kind == K_ASSET) && s->refers && t->kind == K_BAD && t->of && (t->of->simulated || t->of->face || t->of->asset)) t = pointer_to(t->of); // const AHero& Hero = *Other
-    if (s->e && ((v.type->kind == K_FOUND) || (refers && (v.place || v.asset || (s->constant && (v.of || v.local)))) || (s->refers && v.row) || (is_input(v.type) && (t->kind == K_AUTO || same(t, v.type))))) { // Another name of what is there, and written where it is
+    if (s->e && ((v.type->kind == K_FOUND) || (refers && (v.place || v.asset)) || (s->refers && v.row) || (is_input(v.type) && (t->kind == K_AUTO || same(t, v.type))))) { // Another name of what is there, and written where it is
         value *is = NEW(value);
         *is = v;
         if (s->constant) is->place = false;
@@ -5270,7 +5240,7 @@ static void lower_local(lowering *l, const stmt *s)
     if (refers && s->e && v.type->kind != K_BAD && v.type->kind != K_OBJECT && v.type->kind != K_ASSET) {
         SAY(l, s->e->at, "PUE0005: " STR_FMT " is another name of what this gives, which in the match is a copy", STR_ARG(s->name));
         if (s->e->kind == E_COND) NOTE(l, "choose by an if and an else, with the lines that use " STR_FMT " in each, or choose the index and name the item: Items[bFirst ? 0 : 1]", STR_ARG(s->name));
-        else NOTE(l, "%s", s->constant ? text("leave the & out where a copy will do: what it's a copy of changes while " STR_FMT " is read", STR_ARG(s->name)) : "name the field, the local or the item itself here");
+        else NOTE(l, "name the field, the local or the item itself here");
         add_local(l, s->name, v.type);
         return;
     }
@@ -5294,7 +5264,7 @@ static void lower_local(lowering *l, const stmt *s)
     made_local->chosen = v.chosen;
     made_local->bare = !s->e || (t->kind == K_TIMER && keeps_own(l, v, timers_of(l->m->owner)));
     const int slot = made_local->slot;
-    put(l, s->at, "%s%s %s = %s;", is_changed(l, slot) ? "mut " : "", name, made_local->out, from);
+    put(l, s->at, "%s%s %s = %s;", s->refers && s->e && same(v.type, t) ? "purr_ref " : is_changed(l, slot) ? "mut " : "", name, made_local->out, from);
     // `FHitResult Hit; return Match::LineTrace(Hit, From, To);`: a trace asks for somewhere to put it, so nobody is told that nothing reads it
     if (l->block && !s->e && (t->kind == K_STRUCT || t->kind == K_LIST) && stmt_has(l->block, s->name, false) && !stmt_has(l->block, s->name, true)) put(l, s->at, "_ = %s;", made_local->out);
 }
@@ -5593,9 +5563,8 @@ static void lower_each(lowering *l, const stmt *s)
         return;
     }
     const bool kept = l->captures;
-    bool apart = false; // The loop writes the list by another name while it reads the item by this one
-    if (s->init->refers && !(e->kind == E_MAKE && !e->type)) apart = told_apart(l, looked_at(l, e, NULL), e, s, s->init->second.len ? s->init->second : s->init->name);
-    l->captures = s->init->refers && (!s->init->constant || apart);
+    l->captures = s->init->refers && !s->init->constant;
+    const char *const one_of_it = s->init->refers ? "purr_ref " : ""; // The item itself, by another name
     const type *among = NULL; // for (AActor* One : { Left, Right }): a list of what goes through it
     if (e->kind == E_MAKE && !e->type && e->args.count) among = t->kind == K_AUTO ? looked_at(l, e->args.items[0], NULL).type : t;
     value v = among ? lower_for(l, e, list_of(among)) : lower_expr(l, e);
@@ -5620,10 +5589,9 @@ static void lower_each(lowering *l, const stmt *s)
         *pair = (type){.kind = K_PAIR, .key = v.type->key, .item = v.type->item, .name = {"TPair", 5}};
         local *it = add_local(l, parts ? s->init->second : s->init->name, parts ? v.type->item : pair);
         of->slot = it->slot;
-        if (apart) changes(l, it->slot);
         *is = parts ? entry_value(l, of) : (value){.s = of->row, .type = pair, .simple = true, .entry = of};
         it->is = is;
-        put(l, s->at, "foreach (var %s in %s)", of->row, v.s);
+        put(l, s->at, "foreach (%svar %s in %s)", one_of_it, of->row, v.s);
         lower_body(l, s->body);
         l->locals.count = had;
         return;
@@ -5643,16 +5611,15 @@ static void lower_each(lowering *l, const stmt *s)
     local *item = add_local(l, s->init->name, v.type->item);
     if (refers && v.type->kind == K_LIST) {
         value *is = NEW(value);
-        *is = (value){.s = item->out, .type = v.type->item, .simple = true, .place = !s->init->constant};
+        *is = (value){.s = item->out, .type = v.type->item, .simple = true, .place = true};
         item->is = is;
         value *const among_it = NEW(value);
         *among_it = v;
         item->among = among_it;
-        if (apart) changes(l, item->slot);
         if (is_changed(l, item->slot)) {
             const char *at = text("purrAt%d", ++l->made);
             *is = map_at(v, at);
-            is->place = !s->init->constant;
+            is->place = true;
             put(l, s->at, "for (mut int %s = 0; %s < %s.count; %s++)", at, at, v.s, at);
             lower_body(l, s->body);
             l->locals.count = had;
@@ -5672,7 +5639,7 @@ static void lower_each(lowering *l, const stmt *s)
         l->locals.count = had;
         return;
     }
-    put(l, s->at, "foreach (var %s in %s)", item->out, v.s);
+    put(l, s->at, "foreach (%svar %s in %s)", v.type->kind == K_LIST ? one_of_it : "", item->out, v.s);
     lower_body(l, s->body);
     l->locals.count = had;
 }
@@ -6140,7 +6107,7 @@ static void lower_function(lowering *l, method *m)
             v->out = "self";
             const char *of = m->owner->is_input ? str_to_cstr(m->owner->name) : type_name(l, v->type, m->at);
             if (m->makes) copies[copied++] = text("mut %s self = %s;", of, default_of(l, v->type, m->at));
-            else sb_printf(&head, "%s%s self%s", sets_self(m) ? "mut " : "", of, m->params.count ? ", " : "");
+            else sb_printf(&head, "%s%s self%s", sets_self(m) ? "mut " : "purr_ref ", of, m->params.count ? ", " : "");
         }
         for (int i = 0; i < m->params.count; i++) {
             const param *p = &m->params.items[i];
@@ -6155,10 +6122,10 @@ static void lower_function(lowering *l, method *m)
             v->constant |= given;
             const bool copy = !p->changes && is_changed(l, v->slot) && copied < 63;
             if (copy) copies[copied++] = text("mut %s %s = %s__given;", of, v->out, v->out);
-            sb_printf(&head, "%s%s%s %s%s", i ? ", " : "", p->changes ? "mut " : "", of, v->out, copy ? "__given" : "");
+            sb_printf(&head, "%s%s%s %s%s", i ? ", " : "", handed_as(p), of, v->out, copy ? "__given" : "");
         }
         say_method(l, m, name);
-        put(l, m->at, "%s)%s", head.data, given_clause(l, m));
+        put(l, m->at, "%s)%s%s", head.data, given_clause(l, m), m->refers && !gives_itself(l, m) ? " purr_ref" : "");
         method_body(l, m, false, copies);
     }
 }

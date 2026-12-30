@@ -14,6 +14,7 @@ typedef struct change {
     const decl *object; // Or an object of this type, whichever: other names can be the same one's
     const field *in;   // ...and its field that was written, or was written in: NULL for the whole of it
     const stmt *local; // Or a local
+    const struct param *param; // `anything`: what a caller handed the code to change, by this parameter
 } change;
 
 typedef void change_seen(const change *c, void *with);

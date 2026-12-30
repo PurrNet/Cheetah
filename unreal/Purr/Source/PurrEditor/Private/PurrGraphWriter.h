@@ -82,6 +82,7 @@ private:
 
 	TArray<FLine> Whole(const UEdGraphNode* From, const FString& Head, const TArray<FString>& More = {}, const FString& Tail = {}); // More: parameters after its pins'
 	FString Params(const UEdGraphNode* Node);
+	static FString Taken(const FString& Type, const FEdGraphPinType& Is, bool bWhole); // A parameter up to its name. bWhole: by const& where it isn't by reference
 	void AddLocals(const UK2Node_FunctionEntry* Entry);
 	void Put(const UEdGraphNode* Node, const FString& Text);
 	FString Fail(const UEdGraphNode* Node, const FString& Why);
@@ -140,6 +141,7 @@ private:
 	FString Remembered(const UEdGraphNode* Node, const FString& What, const FString& Type);
 	FString Temporary(const UK2Node_TemporaryVariable* Node);
 	FString Place(const UEdGraphPin* Pin);
+	FString Handed(const UEdGraphPin* Pin);
 	const UEdGraphPin* RunGate(const UK2Node_MultiGate* Node, const UEdGraphPin* By, const FStops& Stops);
 
 	// Data Tables (PurrGraphTables.cpp)

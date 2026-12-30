@@ -880,6 +880,13 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 	Running.SetNum(Had);
 }
 
+// By reference, it's the caller's own, which the graph may set
+FString FPurrGraphWriter::Taken(const FString& Type, const FEdGraphPinType& Is, const bool bWhole)
+{
+	const bool bSets = Is.bIsReference && !Is.bIsConst;
+	return (!bSets && bWhole ? TEXT("const ") : TEXT("")) + Type + (bSets || bWhole ? TEXT("& ") : TEXT(" "));
+}
+
 FString FPurrGraphWriter::Params(const UEdGraphNode* Node)
 {
 	TArray<FString> All;
@@ -896,7 +903,7 @@ FString FPurrGraphWriter::Params(const UEdGraphNode* Node)
 			continue;
 		}
 		const bool bWhole = Pin->PinType.IsContainer() || Type == TEXT("FString") || (Cast<UK2Node_MatchEvent>(Node) && Type != TEXT("FPlayerID"));
-		All.Add((bWhole ? TEXT("const ") + Type + TEXT("&") : Type) + TEXT(" ") + Purr::CodeName(Pin->PinName.ToString()));
+		All.Add(Taken(Type, Pin->PinType, bWhole) + Purr::CodeName(Pin->PinName.ToString()));
 	}
 	return FString::Join(All, TEXT(", "));
 }

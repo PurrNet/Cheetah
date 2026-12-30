@@ -65,11 +65,7 @@ system Bags_Tick(mut Bags bags)
         for (int itemAt = 0; itemAt < bags.loot.count; itemAt++)
         {
             if (bags.loot[itemAt].id == 5) continue;
-            {
-                mut var item = bags.loot[itemAt];
-                bags.other.Mark(item, 7);
-                bags.loot[itemAt] = item;
-            }
+            bags.other.Mark(bags.loot[itemAt], 7);
         }
         bags.loot.Clear();
     }
