@@ -140,7 +140,7 @@ func go() -> void:
 	f(a, a)
 	print("obj_call_twice ", a.size())
 
-### obj_call_field: wrong, purr_lower_aliases.gd handed
+### obj_call_field
 var a: Array[int] = [1]
 func f(x: Array[int]) -> int:
 	x.append(2)
@@ -212,7 +212,7 @@ func go() -> void:
 	later()
 	a = []
 
-### obj_wait_given: wrong, purr_lower_aliases.gd handed
+### obj_wait_given: refused PGD0124
 var a: Array[int] = [1]
 func later_given(x: Array[int]) -> void:
 	await get_tree().physics_frame
@@ -259,7 +259,7 @@ func go() -> void:
 	d.n += 10
 	print("obj_own_copy ", c.n, " ", d.n)
 
-### obj_slots: wrong, purr_lower_aliases.gd _apart
+### obj_slots: refused PGD0124
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new(), Row.new()]
@@ -268,7 +268,7 @@ func go() -> void:
 	rows[1].xs.append(2)
 	print("obj_slots ", rows[0].xs.size())
 
-### obj_same_field: wrong, purr_lower_aliases.gd _apart
+### obj_same_field: refused PGD0124
 class Row:
 	var xs: Array[int] = []
 var one := Row.new()
@@ -286,7 +286,7 @@ func go() -> void:
 	rows[1].xs.append(2)
 	print("obj_slots_apart ", rows[0].xs.size(), " ", rows[1].xs.size())
 
-### obj_slot_index_moves: refused PGD0124
+### obj_slot_index_moves
 class Row:
 	var xs: Array[int] = []
 var rows: Array[Row] = [Row.new(), Row.new()]
@@ -462,7 +462,7 @@ func go() -> void:
 	var c := take(1)
 	print("obj_find_else ", a, " ", b, " ", c, " ", bag.size())
 
-### obj_get_add: refused PGD0124
+### obj_get_add
 class Row:
 	var xs: Array[int] = [3]
 var map: Dictionary[int, Row] = {}
@@ -488,7 +488,7 @@ func go() -> void:
 	add(2, 1)
 	print("obj_get_or_make ", map.size(), " ", map[1].count, " ", map[2].count)
 
-### obj_filter_stale: refused PGD0124
+### obj_filter_stale: refused PGD0125
 class Foe:
 	var hp := 3
 var foes: Array[Foe] = [Foe.new(), Foe.new()]
@@ -509,7 +509,7 @@ func go() -> void:
 		f.hp += 10
 	print("obj_filter_heal ", foes[0].hp, " ", foes[1].hp)
 
-### obj_move_edit: refused PGD0125
+### obj_move_edit: refused PGD0124
 class Card:
 	var cost := 3
 var deck: Array[Card] = [Card.new(), Card.new()]
