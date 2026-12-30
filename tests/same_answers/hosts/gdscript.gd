@@ -2,7 +2,7 @@
 ## to Purr, and writes what came of it.
 ##   godot --headless --path <project with the addon> --script res://gdscript.gd -- <run|lower> <in.json> <out.json>
 ## in: [{name, source}]; out of `run`: {name: [line, ...] or {error}}; out of `lower`: {said: {name: {refused} or {crash}},
-## purr, map, order}, the Purr one game of all that were accepted.
+## purr, map, order, texts}, the Purr one game of all that were accepted, whose scripts are `texts`.
 extends SceneTree
 
 
@@ -53,7 +53,7 @@ func _run(list: Array) -> Dictionary:
 	var out := {}
 	for program: Dictionary in list:
 		var script := GDScript.new()
-		script.source_code = _script(program, 1).replace("class_name %s\n" % program.name, "\n")
+		script.source_code = _script(program, 1)
 		heard.take()
 		if script.reload() == OK:
 			var node: Object = script.new()
@@ -65,7 +65,7 @@ func _run(list: Array) -> Dictionary:
 
 
 func _lower(list: Array) -> Dictionary:
-	var out := {"said": {}, "purr": "", "map": "", "order": []}
+	var out := {"said": {}, "purr": "", "map": "", "order": [], "texts": {}}
 	var scripts := []
 	for program: Dictionary in list:
 		var one := {"path": "res://%s.gd" % program.name, "text": _script(program, scripts.size() + 1)}
@@ -76,10 +76,11 @@ func _lower(list: Array) -> Dictionary:
 		if not said[1].is_empty():
 			out.said[program.name] = {"crash": "; ".join(said[1])}
 		elif not lower.errors.is_empty():
-			out.said[program.name] = {"refused": lower.errors.map(func(e: Dictionary) -> Dictionary: return {"code": e.code, "message": "%d:%d %s" % [e.line, e.col, e.message]})}
+			out.said[program.name] = {"refused": lower.errors.map(func(e: Dictionary) -> Dictionary: return {"code": e.code, "message": "%d:%d %s" % [e.line, e.col, e.message], "at": one.text.get_slice("\n", e.line - 1)})}
 		else:
 			scripts.append(one)
 			out.order.append(program.name)
+			out.texts[program.name] = one.text
 	var game := PurrLower.new()
 	game.lower(scripts, [], {}, "Same")
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])

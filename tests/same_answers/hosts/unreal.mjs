@@ -8,6 +8,7 @@
 //   // file     what the file has before the class: its enums, structs and functions
 //   // class    more members of the class, which has the fields and the methods of generate.mjs
 //   // run      the lines that run
+// AIt is the class itself.
 // Say(x) writes one line of the answer: a number, a bool or an FString, each by its own type.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +17,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
+import effects from "./unreal/effects.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The programs of one executable, and how often a class in the match may be left out before what remains is run
@@ -75,6 +77,7 @@ function source(body) {
 
 // A program's file. What it declares is its own, so two may each have an FItem
 function file(name, text) {
+    text = text.replace(/\bAIt\b/g, "A" + name);
     const part = { file: "", class: "", run: "" };
     let at = "run";
     for (const line of text.split("\n")) {
@@ -178,7 +181,7 @@ export default function unreal(options) {
         let left = list;
         const leave = (found, as) => {
             for (const [name, said] of found) {
-                answers.set(name, { [as]: said });
+                answers.set(name, as ? { [as]: said } : said);
                 rmSync(join(source, name + ".cpp"));
             }
             left = left.filter(c => !found.has(c.name));
@@ -187,10 +190,10 @@ export default function unreal(options) {
             for (const old of ["game.purr", "game.purr.map", "rig.purr"]) rmSync(join(game, old), { force: true });
             const lowered = await run(options.purr, ["unreal", source, "-o", game]);
             const refused = new Map(), known = new Set(left.map(c => c.name));
-            for (const [, path, code, message] of lowered.said.matchAll(/^(.+?)(?:\(\d+,\d+\)|:\d+:\d+): error: (?:(PUE\d+): )?(.*)$/gm)) {
+            for (const [, path, line, other, code, message] of lowered.said.matchAll(/^(.+?)(?:\((\d+),\d+\)|:(\d+):\d+): error: (?:(PUE\d+): )?(.*)$/gm)) {
                 const name = basename(path.replaceAll("\\", "/"), ".cpp");
                 if (!known.has(name)) throw Error(`an error of no program: ${path}: ${message}`);
-                refused.set(name, [...(refused.get(name) ?? []), { code: code ?? "none", message }]);
+                refused.set(name, [...(refused.get(name) ?? []), { code: code ?? "none", message, at: texts.get(name).split("\n")[(line ?? other) - 1] }]);
             }
             if (refused.size) {
                 leave(refused, "refused");
@@ -201,13 +204,14 @@ export default function unreal(options) {
                 + "prefab Class_ASimulatedActor { ASimulatedActor; Transform; }\n" + left.map(c => `prefab Class_A${c.name} { ASimulatedActor; A${c.name}; Transform; }\n`).join(""));
             const played = await run(options.purr, ["run", game, "--frames", "4"], 300);
             const leaks = new Map();
-            for (const [, path, message] of purrcSaid(played.said).matchAll(/^(.+?)(?:\(\d+,\d+\)|:\d+:\d+): error: (.*)$/gm)) {
+            for (const [, path, line, other, message] of purrcSaid(played.said).matchAll(/^(.+?)(?:\((\d+),\d+\)|:(\d+):\d+): error: (.*)$/gm)) {
                 const name = basename(path.replaceAll("\\", "/"), ".cpp");
                 if (!known.has(name)) throw Error(`an error of no program: ${path}: ${message}`);
-                if (!leaks.has(name)) leaks.set(name, message);
+                if (!leaks.has(name)) leaks.set(name, { leak: message, leaks: [] });
+                leaks.get(name).leaks.push({ message, at: texts.get(name).split("\n")[(line ?? other) - 1] });
             }
             if (leaks.size) {
-                leave(leaks, "leak");
+                leave(leaks);
                 continue;
             }
             for (const c of left) answers.set(c.name, []);
@@ -230,5 +234,5 @@ export default function unreal(options) {
         return answers;
     }
 
-    return { traits: { wraps: true, shifts: true }, source, host, match };
+    return { traits: { wraps: true, shifts: true }, source, host, match, effects };
 }

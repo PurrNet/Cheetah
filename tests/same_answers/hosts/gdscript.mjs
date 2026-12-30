@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
 import * as objects from "../named.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
+import effects from "./gdscript/effects.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -101,7 +102,7 @@ export default function gdscript(options) {
     function ask(what, list) {
         const [given, made] = [join(options.work, what + ".in.json"), join(options.work, what + ".out.json")];
         rmSync(made, { force: true });
-        writeFileSync(given, JSON.stringify(list.map(({ name, source }) => ({ name, source }))));
+        writeFileSync(given, JSON.stringify(list.map(({ name, source }) => ({ name, source: source.replace(/\bIt\b/g, name) }))));
         const said = godot(300, "--script", "res://gdscript.gd", "--", what, given, made);
         if (!existsSync(made)) throw Error(`gdscript.gd wrote nothing:\n${said}`);
         // Godot writes a control character of a text as it is, which JSON doesn't have
@@ -131,9 +132,12 @@ export default function gdscript(options) {
                 { encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28, env: { ...process.env, PURR_HIDDEN: "1" } });
             const said = (run.stdout + run.stderr).replace(/\r/g, "");
             const leaks = new Map();
-            for (const [, name, message] of purrcSaid(said).matchAll(/(\w+)\.gd\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, message);
+            for (const [, name, line, message] of purrcSaid(said).matchAll(/(\w+)\.gd\((\d+),\d+\): error: (.*)/g)) {
+                if (!leaks.has(name)) leaks.set(name, { leak: message, leaks: [] });
+                leaks.get(name).leaks.push({ message, at: lowered.texts[name]?.split("\n")[line - 1] });
+            }
             if (leaks.size) {
-                for (const [name, leak] of leaks) answers.set(name, { leak });
+                for (const [name, leak] of leaks) answers.set(name, leak);
                 left = left.filter(c => !leaks.has(c.name));
                 continue;
             }
@@ -158,5 +162,6 @@ export default function gdscript(options) {
         host: async list => new Map(Object.entries(ask("run", list))),
         match,
         also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }],
+        effects,
     };
 }

@@ -149,7 +149,7 @@ const places = {
     found: ["(#bool ? #found : null)", "#gate.other", "#found?.other"],
     line: [
         "Bump(#int);", "_ = #int;", "_ = #gate;", "_ = #pair;", "{ #line #line }", "int x = #int, y = #int; r = x * 10 + y;", "var x = #pair; r = x.b;", "const int c = 4; r = c + #int;", "?ref int at = ref array[#int % 3]; at += #int;",
-        "r = r = #int;", "r = n + #int + n;", "r -= #int;", "r *= #int;", "r <<= #int % 3;", "b &= #bool;", "b |= #bool;", "s += #int;", "n += #int;", "r ??= #int;".replace("r ??=", "r +="),
+        "r = r = #int;", "r = n + #int + n;", "r -= #int;", "r *= #int;", "r <<= #int % 3;", "b &= #bool;", "b |= #bool;", "s += #int;", "n += #int;", "r += #int;",
         "array[#int % 3] = #int;", "array[#int % 3] += #int;", "array[#int % 3]--;", "list[#int % 3] = #int;", "list[#int % 3] += #int;", "map[#int] = #int;", "map[#int % 3 + 1] += #int;", "map[#int % 3 + 1]++;",
         "#gate.age = #int;", "#gate.age += #int;", "#gate.age++;", "--#gate.shots;", "#gate.Size = #int;", "#gate.Size += #int;", "#gate.pair.a = #int;", "#gate.pair = #pair;", "#gate.pair.Raise(#int);", "#gate.marks[#int % 3] = #int;", "#gate.marks.Add(#int);", "#gate.Raise(#int);", "#gate.other = #found;", "#gate.open = #bool;",
         "#found?.Raise(#int);", "?#found?.marks.Add(#int);", "if (#found?.Raise(#int) == null) r = 1;", "if (#found?.Raise(#int) != null) r = 1; else r = #int;", "var f = #found; f?.Raise(#int); r = f?.age ?? #int;", "int? m = #maybe; m ??= #int; r = m.Value;", "var f = #found; f ??= #gate; r = f.age;",

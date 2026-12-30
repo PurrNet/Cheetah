@@ -64,7 +64,7 @@ export function effects({ places, calls, shows, source, comment = "//" }) {
             return loose(node.place) && !alone(part, at, at + hole.length) ? `(${inner})` : inner;
         }).replace(/@/g, () => String(number++ % 9 + 1));
         const of = [...body.of];
-        const [members, lines] = parts(body.place).map(part => text(part, of).replace(/~/g, name).replace(/(?<=.)$/gm, ` ${comment} ${name}`));
+        const [members, lines] = parts(body.place).map(part => text(part, of).replace(/(?<=\w)~/g, name).replace(/(?<=.)$/gm, ` ${comment} ${name}`));
         return { name, members, lines };
     }
 

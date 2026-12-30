@@ -1,0 +1,126 @@
+// Where a call can stand in TypeScript, for effects.mjs.
+import { effects } from "../../effects.mjs";
+
+const source = places => `enum ItKind { None, One, Two, Three }
+type ItPair = { a: i32; b: i32 };
+class ItCell { a: i32 = 0; b: i32 = 0; sum(more: i32): i32 { return this.a + this.b * 2 + more; } }
+export class It extends Simulated {
+    out: string[] = [];
+    trace: i32 = 0; n: i32 = 0; r: i32 = 0;
+    s = ""; b = false; f: f32 = 0; kind: ItKind = ItKind.None;
+    pair: ItPair = { a: 0, b: 0 }; at = new Vec3(0, 0, 0); cell = new ItCell();
+    list: i32[] = []; map = new Map<i32, i32>(); set = new Set<i32>();
+    age: i32 = 0; shots: i32 = 0; open = false; marks: i32[] = []; other: It | null = null;
+    bump(k: i32): i32 { this.trace = this.trace % 10000000 * 10 + k; this.n += 1; return k; }
+    fire(k: i32): boolean { this.bump(k); return k % 2 === 1; }
+    text(k: i32): string { this.bump(k); return "n" + k; }
+    which(k: i32): ItKind { this.bump(k); return (k % 4) as ItKind; }
+    half(k: i32): f32 { this.bump(k); return k * 0.5; }
+    two(k: i32): ItPair { this.bump(k); return { a: k, b: k + 1 }; }
+    place(k: i32): Vec3 { this.bump(k); return new Vec3(k, k + 1, 0); }
+    pick(k: i32): It { this.bump(k); return this; }
+    found(k: i32): It | null { this.bump(k); return k % 2 === 1 ? this : null; }
+    mix(x: i32, y: i32, z: i32): i32 { return x * 100 + y * 10 + z; }
+    raise(by: i32): i32 { this.age += by; return this.age; }
+    is(size: i32): boolean { return this.shots === size; }
+${places.map(({ name, members, lines }) => `${members && members.replace(/^(?=.)/gm, "    ") + "\n"}    go${name}(): i32 {\n${lines.replace(/^(?=.)/gm, "        ")}\n        return this.r;\n    }`).join("\n")}
+    reset() {
+        this.trace = 0; this.n = 0; this.r = 0;
+        this.s = ""; this.b = false; this.f = 0; this.kind = ItKind.None;
+        this.pair = { a: 0, b: 0 }; this.at = new Vec3(0, 0, 0); this.cell.a = 0; this.cell.b = 0;
+        this.list = [5, 6, 7]; this.map.clear(); this.map.set(1, 10); this.map.set(2, 20); this.map.set(3, 30); this.set.clear(); this.set.add(1); this.set.add(2);
+        this.age = 2; this.shots = 3; this.open = false; this.marks = [6, 5, 4]; this.other = null;
+    }
+    tell(name: string, got: i32) {
+        this.out.push(\`\${name} \${this.trace} \${this.n} \${got} \${this.r} [\${this.s}] \${this.b} \${this.f * 8} \${this.kind as i32} \${this.pair.a} \${this.pair.b} \${this.at.x * 8} \${this.at.y * 8}\`);
+        this.out.push(\`\${name} \${this.cell.a} \${this.cell.b} \${this.age} \${this.shots} \${this.open} \${this.other === null}\`);
+        let all: i32 = this.list.length, some: i32 = this.marks.length, pairs: i32 = this.map.size * 10 + this.set.size;
+        for (const x of this.list) all = (all * 11 + x) % 99991;
+        for (const x of this.marks) some = (some * 11 + x) % 99991;
+        for (let i: i32 = 0; i < 20; i++) pairs = (pairs * 11 + (this.map.get(i) ?? 0) * 2 + (this.set.has(i) ? 1 : 0)) % 99991;
+        this.out.push(\`\${name} \${all} \${some} \${pairs}\`);
+    }
+    @on(Events.Spawned) run() {
+${places.map(({ name }) => `        this.reset(); this.tell("${name}", this.go${name}());`).join("\n")}
+    }
+}
+`;
+
+const calls = {
+    int: ["this.bump(@)", "this.n", "this.trace"],
+    bool: ["this.fire(@)", "this.n > 1"],
+    text: ["this.text(@)", "this.s"],
+    kind: ["this.which(@)"],
+    float: ["this.half(@)", "this.f"],
+    pair: ["this.two(@)"],
+    vector: ["this.place(@)", "this.at"],
+    gate: ["this.pick(@)", "this"],
+    found: ["this.found(@)"],
+    maybe: ["this.found(@)?.age"],
+    line: ["this.bump(@);", "this.n++;", "this.r = this.bump(@);"],
+};
+
+const shows = {
+    int: "this.r = #int;",
+    bool: "this.b = #bool;",
+    text: "this.s = #text;",
+    kind: "this.kind = #kind;",
+    float: "this.f = #float;",
+    pair: "this.pair = #pair;",
+    vector: "this.at = #vector;",
+    gate: "this.r = #gate.age;",
+    found: "this.r = #found === null ? 1 : 2;",
+    maybe: "this.r = #maybe ?? 77;",
+};
+
+const places = {
+    int: [
+        "#int + #int", "#int - #int * #int", "-#int", "~#int", "Math.trunc(#int / #int)", "(#int << (#int % 4))", "(#int)", "Math.trunc(#int * 0.5)", "?(#int, #int)", "+#int",
+        "(#bool ? #int : #int)", "this.mix(#int, #int, #int)", "this.list[#int % 3]!", "?(this.list[#int] ?? #int)", "?this.list.at(-#int)!", "this.map.get(#int % 3 + 1)!", "(this.map.get(#int) ?? #int)",
+        "?(this.r = #int)", "?(this.r += #int)", "?(this.list[#int % 3] = #int)", "?this.list[#int % 3]!++", "?#gate.age++", "?--#gate.age", "?(#gate.age += #int)",
+        "#gate.age", "#gate.raise(#int)", "#gate.marks[#int % 3]!", "#gate.marks.length", "#gate.cell.a", "this.cell.sum(#int)", "#gate.cell.sum(#int)", "#gate.pair.a",
+        "#pair.a", "?({ a: #int, b: #int }).b", "?({ ...#pair, a: #int }).a", "Math.trunc(#vector.x)", "Math.trunc(new Vec3(#int, #int, #int).y)", "Math.trunc(#vector.add(#vector).x)", "Math.trunc(#vector.scale(#float).x)",
+        "(#found?.age ?? #int)", "(#found?.raise(#int) ?? #int)", "?(#found ?? #gate).age", "?(#found?.marks[#int % 3] ?? 1)", "(#found?.pair.a ?? 1)", "(#found?.marks.length ?? 1)", "(#found?.cell.sum(#int) ?? #int)", "?(#found ?? this).age",
+        "#text.length", "#text.indexOf(#text)", "?Number.parseInt(\"4\" + #int)", "(#kind as i32)", "Math.max(#int, #int)", "?Math.min(#int, #int, #int)", "Math.abs(#int)", "Math.sign(#int)", "Math.round(#float)", "Math.floor(#float)", "?Math.imul(#int, #int)",
+        "[#int, #int].length", "[#int, #int][1]!", "?new Array<i32>(#int).length", "this.list.indexOf(#int)", "?this.list.indexOf(#int, #int % 2)", "this.list.filter(x => x > #int).length", "this.list.map(x => x + #int)[0]!", "this.list.reduce((x, y) => x + y, #int)", "this.list.reduce((x, y) => x + y * #int, 0)", "this.list.findIndex(x => x > #int)", "(this.list.find(x => x > #int) ?? 1)", "?this.list.slice(#int % 3).length", "?this.list.push(#int)", "?(this.list.pop() ?? #int)", "?((this.list.shift() ?? 0) + #int)", "?this.list.unshift(#int)", "?this.list.splice(#int % 3, #int).length",
+        "[...#gate.marks, #int].length", "(#int as i32)", "?(void #int, 3)", "?\"abc\".charCodeAt(#int % 3)", "(this.map.size + #int)", "?((x: i32): i32 => x + #int)(#int)",
+    ],
+    bool: [
+        "(#bool && #bool)", "(#bool || #bool)", "!#bool", "#int > #int", "#int === #int", "#int !== #int", "(#bool ? #bool : #bool)", "#bool === #bool", "#found === null", "#found !== null", "#found == null", "#gate === this", "#gate.is(#int)", "#found instanceof It",
+        "#found?.open === true", "(#found?.is(#int) ?? #bool)", "#found?.raise(#int) === undefined", "#found?.raise(#int) === 3", "#found?.raise(#int) !== undefined", "#found?.age === #int", "#found?.age == null", "!!#found", "#text === #text", "#text.includes(#text)", "#text.startsWith(\"n\")", "#text === \"\"", "#kind === ItKind.Two",
+        "this.list.includes(#int)", "this.map.has(#int)", "this.map.delete(#int)", "this.set.has(#int)", "this.set.delete(#int)", "this.list.some(x => x === #int)", "this.list.every(x => x > #int)", "#gate.marks.includes(#int)", "#vector.equals(#vector)", "?Number.isInteger(#float)", "?Boolean(#int)", "?#int === 1 && 1 in this.list",
+    ],
+    text: [
+        "(#text + #text)", "(#text + #int)", "`${#int}-${#text}`", "`${#bool ? #int : 2}`", "(#int).toString()", "String(#int)", "(#int).toFixed(1)", "#text.slice(#int % 2)", "?#text.substring(#int % 2)", "?#text.toUpperCase()", "?#text.replace(\"n\", #text)", "?[#text, #text].join(\",\")", "?[#int, #int].join(\"-\")", "(#bool ? #text : #text)", "?(this.s = #text)", "?(this.s += #text)", "#text.trim()", "#text.charAt(#int % 2)", "?#text[#int % 2]!", "?#text.padStart(#int, \"0\")", "?#text.repeat(#int)", "?#text.concat(#text)", "?ItKind[#kind]!",
+    ],
+    kind: ["((#int % 4) as ItKind)", "(#bool ? #kind : #kind)"],
+    float: ["(#float + #float)", "#float * #int", "-#float", "Math.sqrt(#float * 0)", "#vector.y", "Math.max(#float, #float)", "#int / 4", "Math.min(#float, #float)", "?Math.fround(#float)"],
+    pair: ["{ a: #int, b: #int }", "{ b: #int, a: #int }", "{ ...#pair }", "?{ ...#pair, b: #int }", "(#bool ? #pair : #pair)", "?#gate.pair", "?(this.pair = #pair)", "?(#found?.pair ?? #pair)"],
+    vector: ["new Vec3(#float, #float, #float)", "#vector.add(#vector)", "#vector.sub(#vector)", "#vector.scale(#float)", "(#bool ? #vector : #vector)", "#gate.at", "new Vec3(#int, 0, 0)", "(#found?.at ?? #vector)"],
+    gate: ["(#bool ? #gate : #gate)", "?(#found ?? #gate)", "#gate.pick(#int)"],
+    found: ["(#bool ? #found : null)", "#gate.other", "?(#found?.other ?? null)"],
+    maybe: ["#found?.age", "#found?.raise(#int)", "#found?.other?.age", "?#found?.marks[#int % 3]", "#found?.other?.raise(#int)", "this.map.get(#int)", "this.list.find(x => x === #int)", "?this.list[#int]"],
+    line: [
+        "this.bump(#int);", "?void #int;", "#gate;", "#int;", "#pair;", "{ #line #line }", "const x: i32 = #int, y: i32 = #int; this.r = x * 10 + y;", "const x = #pair; this.r = x.b;", "const c = 4; this.r = c + #int;", "this.r = this.n + #int + this.n;", "?this.r = this.r = #int;",
+        "this.r -= #int;", "this.r *= #int;", "this.r <<= #int % 3;", "this.s += #int;", "this.n += #int;", "?this.b ||= #bool;", "?this.b &&= #bool;", "this.f += #float;", "this.at = #vector;", "this.at = this.at.add(#vector);",
+        "this.list[#int % 3] = #int;", "this.list[#int % 3]! += #int;", "this.list[#int % 3]!--;", "this.map.set(#int, #int);", "this.map.set(#int, (this.map.get(1) ?? 0) + #int);", "this.map.delete(#int);", "this.set.add(#int);", "this.set.delete(#int);", "#gate.map.set(#int, #int);", "#gate.set.clear();", "?this.map.set(#int, #int).set(#int, #int);", "?this.set.add(#int).add(#int);",
+        "#gate.age = #int;", "#gate.age += #int;", "#gate.age++;", "--#gate.shots;", "#gate.pair.a = #int;", "#gate.pair = #pair;", "#gate.marks[#int % 3] = #int;", "#gate.marks.push(#int);", "#gate.raise(#int);", "#gate.other = #found;", "#gate.open = #bool;", "#gate.cell.a = #int;", "this.cell.a = #int;", "this.cell.b += #int;",
+        "#found?.raise(#int);", "?#found?.marks.push(#int);", "if (#found?.raise(#int) === undefined) this.r = 1;", "if (#found?.raise(#int) !== undefined) this.r = 1; else this.r = #int;", "if (#found?.age === undefined) this.r = #int;", "const f = #found; f?.raise(#int); this.r = f?.age ?? #int;", "?const f = #found ?? #gate; this.r = f.age;", "if (#found?.raise(#int)) this.r = 1;", "const f = #found; if (f) f.raise(#int); else #line",
+        "this.pair = #pair;", "this.pair.a = #int;", "?[this.pair.a, this.pair.b] = [#int, #int];", "?const [x, y] = [#int, #int]; this.r = x! - y!;", "?const { a, b } = #pair; this.r = a * 10 + b;", "?const { a } = #pair; this.r = a;", "?[this.list[0], this.list[1]] = [#int, #int];", "?const { age, shots = #int } = #gate; this.r = age + shots;",
+        "if (#bool) this.r = 1; else this.r = 2;", "if (#bool) { }", "if (#bool) { } else { }", "if (#bool) { } else this.r = #int;", "if (#bool) #line else #line", "if (#bool) this.r = 1; else if (#bool) this.r = 2; else #line", "?#bool && this.bump(#int);", "?#bool || this.bump(#int);", "?#bool ? this.bump(#int) : this.bump(#int);", "if (#int) this.r = 1;",
+        "while (this.n < 4 && #bool) this.r++;", "while (#bool) { this.r++; if (this.r > 1) break; }", "?do { this.r++; } while (this.r < 3 && #bool);", "?do #line while (this.n < 4);", "?while (this.n++ < 3) #line",
+        "for (let i: i32 = #int; i < #int + 4; i += #int) this.r += i;", "for (let i: i32 = 0; i < 2; i++) this.r += #int;", "?for (; this.n < 3; this.bump(#int)) this.r++;", "for (let i: i32 = 0; i < 3; i++) { if (#bool) continue; #line }", "?for (let i: i32 = 0, j: i32 = #int; i < j; i++, j--) this.r += j;",
+        "for (const x of #gate.marks) this.r += x;", "for (const x of #gate.marks) { }", "for (const x of [#int, #int]) this.r = this.r * 2 + x;", "for (const x of this.list) this.r += x * #int;", "for (const x of this.list.filter(x => x > #int)) this.r += x;", "for (const [k, v] of this.map) this.r += k * v + #int;", "?for (const i in this.list) #line", "for (const x of #gate.set) this.r += x;", "?for (const c of #text) this.r += c.length;", "?this.list.forEach(x => { this.r += x + #int; });", "?for (const [i, x] of this.list.entries()) this.r += i * x + #int;",
+        "switch (#int) { case 1: this.r = #int; break; default: this.r = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "?switch (this.r) { case #int: this.r = 5; break; case #int: this.r = 6; break; default: this.r = #int; }", "?switch (true) { case #bool: this.r = 1; break; case #bool: this.r = 2; break; }", "switch (#kind) { case ItKind.One: case ItKind.Two: #line break; }", "?switch (#text) { case \"n1\": this.r = 1; break; case \"n2\": this.r = 2; break; }", "?switch (this.n) { case 0: #line case 1: #line break; default: this.r = 9; }",
+        "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (let i: i32 = 0; i < 3; i++) if (#bool) return #int;",
+        "this.list.push(#int);", "this.list.push(#int, #int);", "?this.list.unshift(#int);", "?this.list.splice(#int % 3, #int % 2);", "?this.list.splice(#int % 3, #int % 2, #int);", "?this.list.length = #int % 3;", "?#gate.marks.length = 1;", "#gate.marks.sort((x, y) => x - y);", "?#gate.marks.reverse();", "#gate.marks.pop();", "?this.list.fill(#int);", "this.list = [#int, #int];", "this.list = [...#gate.marks, #int];", "this.list = #gate.marks.slice();", "?this.list = this.list.concat([#int]);", "this.list = this.list.filter(x => x !== #int);", "this.list.sort((x, y) => y - x);", "?this.list = Array.from({ length: #int }, () => #int);", "?this.list = new Array<i32>(#int).fill(#int);",
+        "const made: i32[] = [#int, #int]; this.r = made[1]!;", "?const made = new Map<i32, i32>([[#int, #int]]); this.r = made.size;", "const made = new Set<i32>([#int, #int]); this.r = made.size;", "const made: ItPair = { a: #int, b: #int }; this.r = made.b;", "const made = new ItCell(); made.a = #int; this.r = made.a;", "const made: ItPair[] = [{ a: #int, b: #int }]; this.r = made[0]!.b;", "const made = new Vec3(#int, #int, #int); this.r = Math.trunc(made.z);",
+        ";", "?let late: i32; late = #int; this.r = late;", "const never = #int;", "const kept = #bool; if (kept) this.r = 1;", "this.bump(#int); this.bump(#int);", "{ const x = #int; this.r = x; } { const x = #int; this.r += x; }", "(#int);", "#bool;", "#text;",
+        "?const f = (x: i32): i32 => x + #int; this.r = f(#int) + f(2);", "?const f = (): i32 => #int; this.r = f() + f();", "?const f = (): i32 => #int; this.list.length = f() % 3;", "?const f = () => { this.bump(#int); }; f(); f();", "?const f = (x: i32) => { this.r += x; #line }; f(#int);", "?const f = (x: i32): i32 => { if (#bool) return #int; return x; }; this.r = f(#int);",
+        "if (this.r > 1) #line", "?this.r = this.trace, this.bump(#int);", "?outer: for (let i: i32 = 0; i < 2; i++) { while (true) { #line break outer; } }", "?try { #line } finally { #line }",
+        ["?get half~(): i32 { return #int; }", "this.r = this.half~ + this.half~;"], ["?set half~(value: i32) { this.r = value + #int; }", "this.half~ = #int;"], ["once~(x: i32): i32 { return x * #int; }", "this.r = this.once~(#int) + this.once~(#int);"], ["do~() { if (#bool) return; #line }", "this.do~(); this.do~();"], ["ask~(): boolean { return #bool && #bool; }", "while (this.n < 5 && this.ask~()) this.r++;"],
+        ["?opt~(x: i32, y: i32 = this.bump(7)): i32 { return x - y; }", "this.r = this.opt~(#int) + this.opt~(#int, #int);"], ["deep~(x: i32): i32 { if (x === 0) return #int; return this.deep~(x - 1) + #int; }", "this.r = this.deep~(2);"], ["both~(): ItPair { return { a: #int, b: #int }; }", "this.r = this.both~().b;"], ["?none~(): void { return void this.bump(#int); }", "this.none~();"], ["static twice~(x: i32): i32 { return x + x; }", "this.r = It.twice~(#int);"], ["some~(): i32[] { return [#int, #int]; }", "this.r = this.some~()[1]!;"], ["none~(x: i32) { }", "this.none~(#int);"], ["?many~(...of: i32[]): i32 { return of.length; }", "this.r = this.many~(#int, #int);"], ["?take~({ a, b }: ItPair): i32 { return a * 10 + b; }", "this.r = this.take~({ a: #int, b: #int });"], ["say~(what: string) { this.s = what; }", "this.say~(`${#int}${#text}`);"],
+    ],
+};
+
+export default effects({ places, calls, shows, source });

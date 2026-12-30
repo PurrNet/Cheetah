@@ -41,6 +41,10 @@ typedef char TCHAR;
 #define MAX_int32 ((int32)0x7fffffff)
 #define MIN_int32 ((int32)0x80000000)
 #define INDEX_NONE (-1)
+#define check(X) Check(!!(X), "a check that doesn't hold")
+#define verify(X) Check(!!(X), "a verify that doesn't hold")
+#define ensure(X) (!!(X))
+template <class T> bool IsValid(const T* One) { return One != nullptr; }
 #define UE_PI (3.1415926535897932f)
 
 inline void Check(bool bHolds, const char* What)
@@ -71,6 +75,27 @@ struct FString
 	friend bool operator==(const FString& A, const FString& B) { return A.Compare(B) == 0; }
 	friend bool operator<(const FString& A, const FString& B) { return A.Compare(B) < 0; }
 	static FString FromInt(int32 N) { return FString(std::to_string(N).c_str()); }
+	void Append(const FString& More) { Of += More.Of; }
+	void AppendInt(int32 N) { Of += std::to_string(N); }
+	void Reserve(int32) {}
+	int32 Find(const FString& One) const { const size_t At = Low().find(One.Low()); return At == std::string::npos ? INDEX_NONE : (int32)At; }
+	bool Contains(const FString& One) const { return Find(One) != INDEX_NONE; }
+	bool StartsWith(const FString& One) const { return Low().rfind(One.Low(), 0) == 0; }
+	bool Equals(const FString& B) const { return Of == B.Of; }
+	FString Mid(int32 I) const { return I < Len() ? FString(Of.substr(I).c_str()) : FString(); }
+	FString Left(int32 N) const { return FString(Of.substr(0, std::max(0, N)).c_str()); }
+	FString Right(int32 N) const { return FString(Of.substr(Of.size() - std::min(Of.size(), (size_t)std::max(0, N))).c_str()); }
+	FString RightChop(int32 N) const { return Mid(N); }
+	FString LeftPad(int32 N) const { return FString((std::string(std::max(0, N - Len()), ' ') + Of).c_str()); }
+	FString TrimStartAndEnd() const { return *this; } // (of what has no space at an end)
+	FString ToUpper() const { FString Up = *this; for (char& C : Up.Of) C = (char)std::toupper(C); return Up; }
+	FString Replace(const TCHAR* From, const TCHAR* To) const
+	{
+		FString Out = *this;
+		for (size_t At = 0; (At = Out.Of.find(From, At)) != std::string::npos; At += std::string(To).size()) Out.Of.replace(At, std::string(From).size(), To);
+		return Out;
+	}
+	std::string Low() const { std::string Out = Of; for (char& C : Out) C = (char)std::tolower(C); return Out; }
 	static FString Printf(const TCHAR* Format, ...)
 	{
 		char Out[4096];
@@ -118,6 +143,40 @@ template <class T> struct TArray
 	}
 	template <class P> void Sort(P Before) { std::stable_sort(Of.begin(), Of.end(), Before); } // No case has two alike
 	bool Contains(const T& One) const { return std::find(Of.begin(), Of.end(), One) != Of.end(); }
+	T& Last(int32 From) { return (*this)[Num() - 1 - From]; }
+	void Empty(int32) { Of.clear(); }
+	void Reset(int32 = 0) { Of.clear(); }
+	void Reserve(int32) {}
+	void Shrink() {}
+	void Push(const T& One) { Add(One); }
+	T Pop() { T Out = Last(); Of.pop_back(); return Out; }
+	template <class... Given> int32 Emplace(Given&&... Of) { return Add(T(Of...)); }
+	T& Add_GetRef(const T& One) { return (*this)[Add(One)]; }
+	int32 AddUnique(const T& One) { const int32 At = Find(One); return At == INDEX_NONE ? Add(One) : At; }
+	int32 AddZeroed(int32 Many = 1) { Of.resize(Of.size() + Many); return Num() - Many; }
+	int32 Insert(const T& One, int32 At) { const T Kept = One; Of.insert(Of.begin() + At, Kept); return At; }
+	void RemoveAtSwap(int32 I) { (*this)[I] = Last(); Of.pop_back(); }
+	int32 Remove(const T& One) { const T Kept = One; return RemoveAll([&](const T& Item) { return Item == Kept; }); }
+	int32 RemoveSingle(const T& One) { const int32 At = Find(One); if (At == INDEX_NONE) return 0; RemoveAt(At); return 1; }
+	template <class Test> int32 RemoveAll(Test Is)
+	{
+		const int32 Had = Num();
+		std::vector<T> Left;
+		for (const T& One : Of) if (!Is(One)) Left.push_back(One);
+		Of.assign(Left.begin(), Left.end());
+		return Had - Num();
+	}
+	int32 Find(const T& One) const { for (int32 I = 0; I < Num(); I++) if ((*this)[I] == One) return I; return INDEX_NONE; }
+	int32 IndexOfByKey(const T& One) const { return Find(One); }
+	template <class Test> int32 IndexOfByPredicate(Test Is) const { for (int32 I = 0; I < Num(); I++) if (Is((*this)[I])) return I; return INDEX_NONE; }
+	template <class Test> bool ContainsByPredicate(Test Is) const { return IndexOfByPredicate(Is) != INDEX_NONE; }
+	template <class Test> TArray FilterByPredicate(Test Is) const { TArray Out; for (const T& One : *this) if (Is(One)) Out.Add(One); return Out; }
+	void SetNum(int32 N) { Of.resize(N); }
+	void SetNumZeroed(int32 N) { Of.resize(N); }
+	void Init(const T& One, int32 N) { Of.assign(N, One); }
+	void Swap(int32 A, int32 B) { std::swap((*this)[A], (*this)[B]); }
+	void Sort() { std::stable_sort(Of.begin(), Of.end()); }
+	template <class Before> void Sort(Before Is) { std::stable_sort(Of.begin(), Of.end(), Is); }
 	T* begin() { return (T*)Of.data(); }
 	T* end() { return (T*)Of.data() + Of.size(); }
 	const T* begin() const { return (const T*)Of.data(); }
@@ -143,6 +202,17 @@ template <class K, class V> struct TMap
 	}
 	bool Contains(const K& Key) { return Find(Key) != nullptr; }
 	V& operator[](const K& Key) { Check(Contains(Key), "no such key in a TMap"); return *Find(Key); }
+	V& FindChecked(const K& Key) { return (*this)[Key]; }
+	V FindRef(const K& Key) { V* Is = Find(Key); return Is ? *Is : V(); }
+	V& FindOrAdd(const K& Key) { V* Is = Find(Key); return Is ? *Is : Add(Key, V()); }
+	int32 Remove(const K& Key)
+	{
+		for (size_t I = 0; I < Of.size(); I++) if (Of[I].Key == Key) { Of.erase(Of.begin() + I); return 1; }
+		return 0;
+	}
+	void Empty(int32 = 0) { Of.clear(); }
+	void Reserve(int32) {}
+	V& Emplace(const K& Key, const V& Value) { return Add(Key, Value); }
 	V& Add(const K& Key, const V& Value)
 	{
 		if (V* Is = Find(Key)) return *Is = Value;
@@ -151,6 +221,19 @@ template <class K, class V> struct TMap
 	}
 	auto begin() { return Of.begin(); }
 	auto end() { return Of.end(); }
+};
+
+template <class T> struct TSet
+{
+	TArray<T> Of;
+	int32 Num() const { return Of.Num(); }
+	bool Contains(const T& One) const { return Of.Contains(One); }
+	void Add(const T& One) { Of.AddUnique(One); }
+	int32 Remove(const T& One) { return Of.Remove(One); }
+	void Empty(int32 = 0) { Of.Empty(); }
+	void Reserve(int32) {}
+	const T* begin() const { return Of.begin(); }
+	const T* end() const { return Of.end(); }
 };
 
 template <class T> void Swap(T& A, T& B) { std::swap(A, B); }
@@ -168,6 +251,10 @@ struct FVector
 	FVector operator*(double By) const { return FVector(X * By, Y * By, Z * By); }
 	FVector operator/(double By) const { return FVector(X / By, Y / By, Z / By); }
 	FVector& operator+=(const FVector& B) { return *this = *this + B; }
+	bool operator==(const FVector& B) const { return X == B.X && Y == B.Y && Z == B.Z; }
+	bool Equals(const FVector& B, double By = 1.e-4) const { return std::fabs(X - B.X) <= By && std::fabs(Y - B.Y) <= By && std::fabs(Z - B.Z) <= By; }
+	static double DotProduct(const FVector& A, const FVector& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
+	static FVector CrossProduct(const FVector& A, const FVector& B) { return FVector(A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X); }
 	double SizeSquared() const { return X * X + Y * Y + Z * Z; }
 	double Size() const { return std::sqrt(SizeSquared()); }
 	FVector GetSafeNormal(double Tolerance = 1.e-8) const
@@ -186,6 +273,11 @@ struct FVector
 };
 inline FVector operator*(double By, const FVector& V) { return V * By; }
 
+struct FCString
+{
+	static int32 Atoi(const TCHAR* Of) { return std::atoi(Of); }
+};
+
 struct FMath
 {
 	template <class T> static T Max(T A, T B) { return B < A ? A : B; }
@@ -195,6 +287,11 @@ struct FMath
 	template <class T> static T Clamp(T X, T Least, T Most) { return Max(Min(X, Most), Least); }
 	static double Clamp(double X, double Least, double Most) { return Max(Min(X, Most), Least); }
 	template <class T> static T Abs(T A) { return A < (T)0 ? -A : A; }
+	template <class T> static T Max3(T A, T B, T C) { return Max(Max(A, B), C); }
+	template <class T> static T Square(T A) { return A * A; }
+	template <class T> static T Sign(T A) { return A > 0 ? (T)1 : A < 0 ? (T)-1 : (T)0; }
+	static bool IsNearlyEqual(double A, double B, double By = 1.e-8) { return std::fabs(B - A) <= By; }
+	static float FInterpTo(float A, float B, float DeltaTime, float Speed) { return Speed <= 0 ? B : A + (B - A) * Clamp(DeltaTime * Speed, 0.f, 1.f); }
 	static float Sqrt(float A) { return std::sqrt(A); }
 	static double Sqrt(double A) { return std::sqrt(A); }
 	static float Fmod(float A, float B) { return std::fabs(B) <= 1.e-8f ? 0.0f : std::fmod(A, B); }

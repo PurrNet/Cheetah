@@ -18,12 +18,13 @@
 // `run` runs once, and what is in `out` two ticks later is its answer (`await Match.nextTick()` waits one). Every name of a case's own starts with It, which becomes the
 // case's name: a game has one of each name.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
 import * as objects from "../named.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
+import effects from "./typescript/effects.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
 const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
@@ -151,6 +152,7 @@ export default async function typescript(options) {
         return answers;
     }
 
+    const lineOf = (name, line) => readFileSync(join(src, name + ".ts"), "utf8").split("\n")[line - 1];
     function lower(list) {
         rmSync(src, { recursive: true, force: true });
         mkdirSync(src);
@@ -191,11 +193,11 @@ export default async function typescript(options) {
                 continue;
             }
             const refused = new Map();
-            for (const { code, file, message } of lowered.problems) {
+            for (const { code, file, line, message } of lowered.problems) {
                 const name = basename(file, ".ts");
                 if (!left.some(c => c.name === name)) throw Error(`${file}: ${code} ${message}`);
                 if (!refused.has(name)) refused.set(name, []);
-                refused.get(name).push({ code, message });
+                refused.get(name).push({ code, message, at: lineOf(name, line) });
             }
             if (refused.size) {
                 without([...refused].map(([name, refused]) => [name, { refused }]));
@@ -207,7 +209,10 @@ export default async function typescript(options) {
             writeFileSync(join(game, "game.purr.map"), lowered.map);
             const { said, ended } = await play(options.purr, game);
             const leaks = new Map();
-            for (const [, name, message] of purrcSaid(said).matchAll(/(\w+)\.ts\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, { leak: message });
+            for (const [, name, line, message] of purrcSaid(said).matchAll(/(\w+)\.ts\((\d+),\d+\): error: (.*)/g)) {
+                if (!leaks.has(name)) leaks.set(name, { leak: message, leaks: [] });
+                leaks.get(name).leaks.push({ message, at: lineOf(name, line) });
+            }
             if (leaks.size) {
                 without([...leaks]);
                 continue;
@@ -228,5 +233,5 @@ export default async function typescript(options) {
     }
 
     return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match,
-        also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 }] };
+        also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 }], effects };
 }
