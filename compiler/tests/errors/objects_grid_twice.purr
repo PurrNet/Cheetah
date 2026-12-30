@@ -1,0 +1,17 @@
+// expect: this Grid2<int> is one another place has too, and a grid can't be in two places yet
+// expect: give this place one of its own with '.Copy()', or use the grid where it is
+component Board { Grid2<int> cells; }
+component Copied { Grid2<int> cells; int sum; }
+
+event(Spawned) Begin(mut Board board)
+{
+    board.cells = Grid2(4, 4);
+    Spawn(Copied { cells = board.cells });
+    board.cells[int2(1, 1)] = 9;
+}
+
+[Tick]
+system Look(mut Copied shown) { shown.sum = shown.cells[int2(1, 1)]; }
+
+scene Main { }
+// plain values:

@@ -413,10 +413,36 @@ static void lb_usage(const loc at, const int form, const char *wrong)
     diag_note("write it like '%s'", list_forms[form].example);
 }
 
+// A list in an object of the match's: that object, by a name of its own. The block can put another where it was, and goes on
+// with the one it began with
+static expr *lb_held_object(const expr *list, stmts_of *before, const int depth)
+{
+    expr *const held = lb_copy(list), *part = held;
+    while ((part->kind == E_MEMBER || part->kind == E_INDEX) && !is_kept(part->object->type)) part = part->object;
+    if (part->kind != E_MEMBER && part->kind != E_INDEX) return NULL;
+    expr *const object = part->object;
+    if (object->kind == E_NAME && object->bind == BIND_LOCAL && !object->local->is_mut) return held;
+    sb name = {0};
+    sb_printf(&name, "purr_list%d", depth);
+    const str kept = {name.data, (int)name.len};
+    object->prechecked = true;
+    stmt *const local = lb_local(object->at, kept, object->type, object);
+    local->is_mut = false;
+    vec_push(*before, local);
+    part->object = lb_name(object->at, kept);
+    part->object->bind = BIND_LOCAL;
+    part->object->local = local;
+    part->object->type = local->type;
+    part->object->prechecked = true;
+    return held;
+}
+
 // The list as what's read again each round: each index on the way to it worked out once, and one that's no variable kept
-static expr *lb_held(expr *list, stmts_of *before, const int depth, const bool written)
+static expr *lb_held(const checker *c, expr *list, stmts_of *before, const int depth, const bool written)
 {
     if (list->bind == BIND_CONST || list->bind == BIND_ASSET) return lb_copy(list);
+    expr *const object = c->prog->objects ? lb_held_object(list, before, depth) : NULL;
+    if (object) return object;
     bool place = true;
     const expr *root = list;
     for (; root->kind == E_MEMBER || root->kind == E_INDEX; root = root->object) {
@@ -529,7 +555,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     const expr *index = e->args.count > least ? e->args.items[least] : NULL;
     const bool places = form == LIST_REDUCE || form == LIST_REMOVE_ALL || form == LIST_FIND_INDEX || form == LIST_FIND_LAST || from;
     const bool counts = places || index;
-    expr *over = places ? lb_held(e->object, &all, depth, form == LIST_REMOVE_ALL) : e->object;
+    expr *over = places ? lb_held(c, e->object, &all, depth, form == LIST_REMOVE_ALL) : e->object;
 
     // The answer, before the first element
     type said = T_BOOL_;

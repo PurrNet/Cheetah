@@ -3886,6 +3886,8 @@ static type check_literal(checker *c, expr *e)
             diag_error(init->value->at, "field '" STR_FMT "' is %s, not %s", STR_ARG(init->name),
                        type_name(init->field->type), type_name(value));
             note_conversion(init->field->type, value);
+        } else if (init->field->type.kind == TY_GRID) {
+            second_grid(c, init->value, init->field->type_ref);
         }
     }
     c->goes_out = goes_out;
@@ -5841,6 +5843,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         }
         if (arg->kind == E_LITERAL) arg->passed = true;
         const bool exact = p->type.kind == arg->type.kind && p->type.decl == arg->type.decl;
+        if (m->is_async && p->type.kind == TY_GRID && second_grid(c, arg, p->type_ref)) continue; // It's kept as the task waits
         const bool fits = check_out_param(c, m, p, arg);
         if (!fits || p->is_out) continue;
         if (p->mode == PARAM_MUT && arg->type.kind != TY_ERROR && p->type.kind != TY_ERROR && !exact) {

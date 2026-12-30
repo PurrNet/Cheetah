@@ -192,7 +192,7 @@ static shape *shape_of(flow *f, const type of, const type_ref *r, const placing 
         const int value = t.kind == TY_MAP ? 1 : 0;
         inner[count].t = t.decl->fields.items[value].type;
         inner[count++].r = written && value < r->args.count ? r->args.items[value] : NULL;
-        if (t.kind != TY_GRID && !object_plain_list(f->prog, t)) s->level = level_at(f, p, at, path);
+        if (!object_plain_list(f->prog, t)) s->level = level_at(f, p, at, path);
         break;
     }
     case TY_FAILABLE:

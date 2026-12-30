@@ -260,6 +260,19 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     return T_ERR;
 }
 
+// Whether the checked grid `e` goes into a second place, whose type is written at `to`, as the grid it is in the first:
+// said, as a grid is always in one. A copy of its own nothing changes, by the proof, is that grid too
+static bool second_grid(const checker *c, const expr *e, const type_ref *to)
+{
+    if (!c->prog->objects || e->type.kind != TY_GRID || !to || fresh_grid(e, false)) return false;
+    const object_marks *marks = c->prog->objects == OBJECTS_MARKED ? c->prog->marks : c->prog->shared_marks;
+    int kind;
+    if (!marks || !object_marked(marks, to->at, 0, &kind) || kind != OBJECT_SHARED) return false;
+    diag_error(e->at, "this %s is one another place has too, and a grid can't be in two places yet", type_name(e->type));
+    diag_note("give this place one of its own with '.Copy()', or use the grid where it is");
+    return true;
+}
+
 static type kept_part(const checker *c, const type t, const type_place place, const loc written, const int part, const loc at)
 {
     if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry)) return t;

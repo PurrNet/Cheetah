@@ -1,0 +1,41 @@
+// A list the match has in two places, whose own methods run code that puts another where it was
+
+singleton Bag
+{
+    List<int> items;
+    List<int> seen;
+    int gone;
+    int left;
+    int seen_left;
+    int found;
+    int all;
+}
+
+int Swap(mut Bag bag)
+{
+    bag.items = [7, 8];
+    return 1;
+}
+
+[Tick]
+system Play(mut Bag bag, Time time)
+{
+    if (time.tick == 0)
+    {
+        bag.items = [2, 1, 3];
+        bag.seen = bag.items;
+        bag.gone = bag.items.RemoveAll(one) { return one != 1 && Swap(bag) > 0; };
+        bag.left = bag.items.count;
+        bag.seen_left = bag.seen.count;
+    }
+    if (time.tick == 1)
+    {
+        bag.items = bag.seen;
+        bag.items.Add(5);
+        bag.found = bag.items.FindIndex(one) { return one == 5; };
+        bag.all = bag.seen.count;
+    }
+}
+
+scene Main { }
+// plain values:

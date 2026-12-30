@@ -1,0 +1,18 @@
+// expect: this Grid2<int> is one another place has too, and a grid can't be in two places yet
+component Board { Grid2<int> cells; int seen; }
+
+async void Later(Grid2<int> cells)
+{
+    await Wait.Ticks(2);
+    Debug.Log($"{cells[int2(1, 1)]}");
+}
+
+event(Spawned) Begin(mut Board board)
+{
+    board.cells = Grid2(4, 4);
+    Later(board.cells);
+    board.cells[int2(1, 1)] = 9;
+}
+
+scene Main { }
+// plain values:
