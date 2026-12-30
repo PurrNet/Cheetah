@@ -155,3 +155,17 @@ endforeach()
 foreach(host IN ITEMS godot web unreal)
     expect_local_event(${host} "keep a copy of it on this machine while there's a match, and use that" "simulated code")
 endforeach()
+
+# What a front end hands a method, used or not (the parameters it writes for what the method's code names, a change's old
+# and new value): nothing is said of it, as no line of the developer's holds it. A local of the developer's own is said.
+foreach(host IN ITEMS unity godot godot-csharp web unreal)
+    file(MAKE_DIRECTORY "${OUT}/handed_${host}")
+    configure_file("${SOURCE}/forms/handed.purr" "${OUT}/handed_${host}/handed.purr" COPYONLY)
+    file(WRITE "${OUT}/handed_${host}/handed.purr.map" "host\t${host}\n")
+    execute_process(COMMAND "${PURRC}" handed.purr -o "${OUT}/handed_${host}"
+        WORKING_DIRECTORY "${OUT}/handed_${host}" RESULT_VARIABLE code OUTPUT_QUIET ERROR_VARIABLE said)
+    string(REGEX MATCHALL "(warning|error): [^\n]*" lines "${said}")
+    if(NOT code EQUAL 0 OR NOT "${lines}" STREQUAL "warning: local 'kept' is never used")
+        message(FATAL_ERROR "handed_${host}: purrc should have warned of 'kept' alone (${code}), and said:\n${said}")
+    endif()
+endforeach()

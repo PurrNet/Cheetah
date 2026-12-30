@@ -22432,6 +22432,9 @@ static void remove_param_fix(checker *c, const param *p)
 static void warn_unused_params(checker *c, const decl *sys)
 {
     if (sys->build_owner) return; // An asset's or a constant's code: what it's given is what it makes, which it may leave
+    // A front end writes a method's parameters from what its code uses (`foreach (var pup in FindAll<Pup>())` with only
+    // pup's Transform read takes pup's entity): the developer has none of them to take away
+    if (diag_host_of(sys->at) != DIAG_HOST_PURR) return;
     // A virtual declaration's parameters are what its overrides take too, and an override's are those of
     // what it replaces: neither can drop one it doesn't use. 'mut' is each one's own.
     const bool shared = sys->is_virtual || sys->is_override;
@@ -22584,11 +22587,21 @@ static void warn_dropped_values(checker *c)
     }
 }
 
+// A field's old or new value in a local, as a front end writes what a method hearing the change is handed: the method's
+// parameter, which it may leave unread as any parameter
+static bool change_handed(const stmt *s)
+{
+    const expr *of = s->value && s->value->kind == E_MEMBER ? s->value->object : NULL;
+    return of && of->kind == E_NAME && of->type.kind == TY_EVENT && of->type.decl && of->type.decl->watches
+        && diag_host_of(s->name_at) != DIAG_HOST_PURR;
+}
+
 static void warn_unused_locals(checker *c)
 {
     if (c->unused.count > 1) qsort(c->unused.items, (size_t)c->unused.count, sizeof(stmt *), unused_order);
     for (int i = 0; i < c->unused.count; i++) {
         const stmt *s = c->unused.items[i];
+        if (change_handed(s)) continue;
         diag_warning(s->name_at, "local '" STR_FMT "' is never used", STR_ARG(s->name));
         const expr *acts = acting_call(s->value);
         fix f = {.kind = FIX_UNUSED_LOCAL, .at = s->name_at, .local = s};
