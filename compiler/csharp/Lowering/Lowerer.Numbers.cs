@@ -63,7 +63,8 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsGodotHost && literal.Ancestors().OfType<ArgumentSyntax>().FirstOrDefault()?.Parent?.Parent is ExpressionSyntax call && IsGodot(model.GetSymbolInfo(call).Symbol?.ContainingType))
                 return text;
-            TypeRefused(info.Type, literal, value <= int.MaxValue ? $"Write it as an `int`: `{text}`."
+            // (a `1UL` is a long's however small: `1 << 40` is an int's 256)
+            TypeRefused(info.Type, literal, value <= int.MaxValue && info.Type.SpecialType != SpecialType.System_UInt64 ? $"Write it as an `int`: `{text}`."
                 : value <= long.MaxValue ? $"Write it as a `long`: `{text}L`." : "Use a `long`, which goes up to 9223372036854775807.");
             return "0";
         }

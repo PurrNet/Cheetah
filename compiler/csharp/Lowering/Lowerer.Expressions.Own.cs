@@ -64,6 +64,38 @@ namespace PurrNet.Cheetah.CSharp
             return RefuseAt(b, "PCS0155", $"`{Short(b)}` asks whether both are the same {kind} object, and simulated code has no {kind} objects to compare. Compare what is in them, in a loop, or keep an `int` that says which {kind} is meant.");
         }
 
+        static bool IsFloatVector(ITypeSymbol type) =>
+            type != null && (IsGodot(type) && type.Name is "Vector2" or "Vector3" or "Vector4" || type is INamedTypeSymbol math && IsMathematics(math) && type.Name is "float2" or "float3" or "float4" or "double2" or "double3" or "double4");
+
+        // `V % 2f` of a vector of floats: what to write for one of its parts
+        string VectorRemainder(ExpressionSyntax of, ExpressionSyntax by)
+        {
+            string x = IsGodot(model.GetTypeInfo(of).Type) ? ".X" : ".x";
+            string By() => IsFloatVector(model.GetTypeInfo(by).Type) ? (Strip(by) is IdentifierNameSyntax or MemberAccessExpressionSyntax ? Short(Strip(by)) + x : "2f") : Short(Strip(by));
+            return "Floating-point `%` isn't supported in simulated code. Wrap each part on its own, like `" + (IsGodotHost ? "Mathf.PosMod(" : "Mathf.Repeat(") + (Strip(of) is IdentifierNameSyntax or MemberAccessExpressionSyntax ? Short(Strip(of)) : "v") + x + ", " + By() + ")`.";
+        }
+
+        // `a.Equals(b)` of a game's struct whose `Equals` takes an `object`, its own override or the one every struct
+        // has: simulated code has no `object`, so the struct needs one that takes it by its type. A number, an enum or
+        // an object is compared with `==`.
+        string BoxedEqualsRefused(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            if (method.Name != "Equals" || method.Parameters.Length == 0 || method.ContainingType.SpecialType == SpecialType.System_String)
+                return null;
+            var one = method.IsStatic ? call.ArgumentList.Arguments[0].Expression : call.Expression is MemberAccessExpressionSyntax on ? on.Expression : null;
+            var type = (one == null ? model.GetEnclosingSymbol(call.SpanStart)?.ContainingType : model.GetTypeInfo(one).Type) as INamedTypeSymbol;
+            if (type == null)
+                return null;
+            if (IsNumber(type) || type.SpecialType is SpecialType.System_Boolean or SpecialType.System_Char || type.TypeKind == TypeKind.Enum || IsIdentity(type))
+                return RefuseAt(call, "PCS0156", $"`Equals` can't be used here in simulated code. Use `{(one == null ? "this" : Short(Strip(one)))} == {Short(call.ArgumentList.Arguments.Last().Expression)}`.");
+            if (method.Parameters[0].Type.SpecialType != SpecialType.System_Object || type.TypeKind != TypeKind.Struct || type.DeclaringSyntaxReferences.Length == 0 || IsGenerated(type))
+                return null;
+            var fields = type.GetMembers().Where(m => !m.IsStatic && (m is IFieldSymbol { IsImplicitlyDeclared: false } || m is IPropertySymbol { IsIndexer: false } p && IsAutoProperty(p))).Select(m => m.Name).ToList();
+            string same = fields.Count == 0 ? "true" : string.Join(" && ", fields.Select(f => f + " == other." + f));
+            string how = method.IsStatic ? $", and use `{Short(Strip(one))}.Equals({Short(call.ArgumentList.Arguments.Last().Expression)})`" : "";
+            return RefuseAt(call, "PCS0156", $"`Equals(object)` can't be used in simulated code. Add one that takes a `{type.Name}` to `{type.Name}`{how}: `public bool Equals({type.Name} other) => {same};`.");
+        }
+
         // `points.Contains(p)` of a game's struct: C# compares all its fields, or as its `Equals` says.
         string FieldsComparedRefused(InvocationExpressionSyntax call, IMethodSymbol method)
         {

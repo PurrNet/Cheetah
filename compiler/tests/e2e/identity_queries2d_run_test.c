@@ -159,6 +159,11 @@ PURR_TEST(identity_queries2d_run_overlaps)
     PURR_CHECK(c.hasPoint);
     PURR_CHECK(c.nothing);
     PURR_CHECK(c.isTarget);
+    PURR_CHECK(same("Counter2D.targets", c.targets, 1));
+    PURR_CHECK(c.there);
+    PURR_CHECK(!c.elsewhere);
+    PURR_CHECK(c.hits > 0);
+    PURR_CHECK(same("Counter2D.none", c.none, -1));
     purr_world_free(&world);
 }
 

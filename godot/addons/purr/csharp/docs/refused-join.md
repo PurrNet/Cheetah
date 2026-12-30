@@ -23,8 +23,20 @@ public partial class JoinPanel : Control
 }
 ```
 
-A simulated class hears it in a static method, `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`,
-with `gone.Reason` and `gone.Message`.
+A simulated class hears it in a static method, and keeps it in a `[Local]` static field, which any script reads:
+
+```csharp
+public partial class Lobby : SimulatedIdentity
+{
+    [Local] public static string Why = "";
+
+    [On<Events.Disconnected>, Local]
+    static void Gone(Events.Disconnected gone) => Why = gone.Message;    // and `gone.Reason`
+}
+```
+
+This machine may be in no match then, so the method can't use the match: only what it is given and `[Local]` static fields.
+They keep their values until the next match ends.
 
 The host's log says once for each machine it turned away, as a warning (the joiner's build is no fault of the host's,
 and its match goes on):

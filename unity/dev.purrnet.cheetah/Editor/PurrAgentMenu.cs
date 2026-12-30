@@ -50,10 +50,12 @@ namespace PurrNet.Cheetah.Editor
             var made = agent.TryGetComponent(twin, out var had) ? had : undo ? Undo.AddComponent(agent.gameObject, twin) : agent.gameObject.AddComponent(twin);
             var from = new SerializedObject(agent);
             var to = new SerializedObject(made);
+            var fields = new System.Collections.Generic.List<(string, string)>();
             void Copy(string name, string its)
             {
                 SerializedProperty old = from.FindProperty(name), now = to.FindProperty(its);
                 if (old == null || now == null) return;
+                fields.Add((name, its));
                 if (now.propertyType == SerializedPropertyType.Float) now.floatValue = old.floatValue;
                 else if (now.propertyType == SerializedPropertyType.Boolean) now.boolValue = old.boolValue;
                 else now.longValue = old.longValue;
@@ -66,6 +68,7 @@ namespace PurrNet.Cheetah.Editor
                 if (from.FindProperty(field)?.boolValue == false) Debug.LogWarning($"Purr: {agent.name}'s {says}", made);
             }
             var blocking = RequiredBy(agent);
+            using var going = PurrOverrides.Replacing(new[] { PurrOverrides.Of(agent, made, fields, blocking != null) });
             if (blocking != null)
             {
                 if (undo) Undo.RecordObject(agent, "Make Simulated (PurrNavMeshAgent)");

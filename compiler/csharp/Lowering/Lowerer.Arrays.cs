@@ -196,7 +196,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether every use of a local is `a[i]`, `a.Length` or the list a `foreach` goes through: nothing that takes
-        // the array whole, which would ask for a list.
+        // the array whole (`a[1..3]` does), which would ask for a list.
         bool OnlyIndexed(VariableDeclaratorSyntax v, ILocalSymbol local)
         {
             var scope = v.Ancestors().OfType<MemberDeclarationSyntax>().First();
@@ -208,6 +208,7 @@ namespace PurrNet.Cheetah.CSharp
                 while (at.Parent is ParenthesizedExpressionSyntax)
                     at = at.Parent;
                 bool read = at.Parent is ElementAccessExpressionSyntax element && element.Expression == at
+                        && element.ArgumentList.Arguments.All(index => model.GetTypeInfo(index.Expression).Type?.ToDisplayString() != "System.Range")
                     || at.Parent is MemberAccessExpressionSyntax member && member.Expression == at && member.Name.Identifier.ValueText == "Length"
                     // (a loop over the fixed array reads a copy of it, which a line of the loop that writes it can tell)
                     || at.Parent is ForEachStatementSyntax each && each.Expression == at && !Writes(each.Statement).Any(target => Same(model.GetSymbolInfo(Root(target)).Symbol, local));

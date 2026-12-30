@@ -1179,6 +1179,12 @@ static void names_in(const char *text, named_packages *out)
             size_t n = 1;
             while (word_char(p[n])) n++;
             const bool member = before_len == 1 && (*before == '.' || *before == '@');
+            // Unity's Physics2D.IgnoreLayerCollision and IgnoreCollision, as lowered C# has them: the build declares
+            // UnityEngine.Physics2DStatics with the systems that tell Box2D of it (unity_physics2d.inc)
+            const bool statics = n == 16 && memcmp(p, "Physics2DStatics", n) == 0;
+            for (int i = 0; statics && i < out->count; i++) {
+                if (strcmp(out->items[i].space, "Box2D") == 0) out->items[i].named = true;
+            }
             for (int i = 0; !member && i < out->count; i++) {
                 named_package *k = &out->items[i];
                 if (k->space_len != n || memcmp(k->space, p, n) != 0) continue;

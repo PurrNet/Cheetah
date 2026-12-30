@@ -10,6 +10,7 @@ var joined := false
 var look := Look.new()
 var fired := false
 var aim_tick := -1
+var holding := false   # the left mouse button, which is this machine's "fire" whatever the host's is
 
 
 func _initialize() -> void:
@@ -23,6 +24,9 @@ func _process(_delta: float) -> bool:
 	if runner.error != "":
 		return _write(["the client's runner failed: " + runner.error], "")
 	AimHost.point(AimHost.CLIENT_AT)
+	if not holding:
+		holding = true
+		AimHost.mouse(AimHost.CLIENT_AT, true)
 	if joined and not runner.status.get("server", true):
 		# Establish the guest's aim before stalling. The first predicted pair can
 		# appear while the join is still catching up under concurrent builds.

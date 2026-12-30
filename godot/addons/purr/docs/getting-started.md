@@ -55,10 +55,10 @@ machine ends up with the same result.
 The match runs the function under `#@simulate` every tick. To Godot that line is a comment, and Cheetah reads it: it is one
 of the [attributes](scripts.md#attributes) that say what a function or a field is for.
 
-The match reads the devices bound to each Input Map action. For a scripted key press in GDScript, send an
-`InputEventKey` with `physical_keycode` set to the bound key and `pressed = true` through
-`Input.parse_input_event()`. Send the release after the match has advanced. An `InputEventAction` has no
-device state for the match to sample.
+The match reads Input Map actions as Godot's `Input` has them on the player's machine. For a scripted press in GDScript,
+call `Input.action_press("ui_right")`, and `Input.action_release("ui_right")` after the match has advanced. For a key
+that `Input.is_key_pressed` reads, send an `InputEventKey` with `physical_keycode` and `pressed = true` through
+`Input.parse_input_event()`.
 
 Something has to make a player for each person who joins.
 

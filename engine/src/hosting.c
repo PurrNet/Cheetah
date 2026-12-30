@@ -563,6 +563,7 @@ void purr_hosting_update(purr_hosting *h, const double now)
         host_match *m = &h->matches[i];
         if (!m->id) continue;
         purr_server_update(m->server, now);
+        if (h->desc.game->endless) (void)h->desc.game->endless(true); // It has ended by its own: no other match here is to
         if (purr_server_player_count(m->server)) m->empty_since = now;
         if ((!m->kept && now - m->empty_since >= h->desc.idle_seconds)
             || purr_server_over(m->server))

@@ -1,0 +1,41 @@
+component Pup
+{
+    int hp = 5;
+    int low;
+    int changes;
+}
+
+scene Main { }
+
+event(EarlySpawned) Main_Fill(with Main)
+{
+    Spawn(Pup, Transform);
+}
+
+[Tick]
+system Pup_Tick(mut Pup ownPup, query (Pup pup) everyPup, World world)
+{
+    ownPup.low = 0;
+    foreach (var pup in everyPup)
+    {
+        if (Pup_Low() at pup.entity) ownPup.low++;
+    }
+    if (ownPup.hp > 0) ownPup.hp--;
+}
+
+bool Pup_Low() given (Transform transform)
+{
+    return transform.position.y < 1.0;
+}
+
+event(Spawned) Pup_Begin(World world, mut Pup pup)
+{
+}
+
+event(Changed<Pup.hp> purrChange) Pup_Changed(mut Pup pup)
+{
+    int was = purrChange.old;
+    int now = purrChange.value;
+    int kept = pup.changes;
+    pup.changes++;
+}

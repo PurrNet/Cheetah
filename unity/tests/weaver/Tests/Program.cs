@@ -131,6 +131,7 @@ namespace WeaverTests
             Part("what was woven, run", Ran.Run);
             Part("Unity's messages under their own names", Hidden.Run);
             Part("classes under classes", Kin.Run);
+            Part("methods only the match calls", Reached.Run);
             Part("plain C#'s PurrRigidbody of a simulated object", Bodies.Run);
             Part("a simulated class's statics", Statics.Run); // After the others: it says more classes to the runtime
             Part("a simulated class's [View] and [On, Local] methods", Viewed.Run);

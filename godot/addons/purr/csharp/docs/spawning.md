@@ -120,7 +120,8 @@ What this machine's code destroys all the same is made again in the next frame, 
 is gone with what your code had put on it.
 
 `QueueFree()` is the same as the entity's `Destroy()`. `other.QueueFree()` destroys another simulated node, and
-`Destroy(entity)` or `entity.Destroy()` an `Entity` you hold.
+`Destroy(entity)` or `entity.Destroy()` an `Entity` you hold. In a `SimulatedComponent`, `QueueFree()` frees the component
+alone, and the node it's on, its `GetParent()`, stays.
 
 A destroyed node that you placed in the scene stays in Godot's tree, hidden, and its `_Process` still runs. Begin
 `_Process` with `if (!Alive) return;`.

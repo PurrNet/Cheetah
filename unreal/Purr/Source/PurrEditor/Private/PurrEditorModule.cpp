@@ -69,6 +69,7 @@ public:
 		{
 			FPurrConsensus::Register(Project, Build, Players, MoveTemp(Then));
 		};
+		FPurrModule::SayAt = &FPurrPlaces::Say;
 		UPurrMatch::BuildLevel = [this](const FString& Level) { return Builds(Level); };
 		UPurrMatch::Starting = [this](UPurrMatch& Match, bool bAlone) { Starts(Match, bAlone); };
 		UPurrMatch::LocalServer = IsRunningCommandlet() ? nullptr : &LocalServer;
@@ -101,6 +102,7 @@ public:
 		}
 		Messages.End();
 		UPurrMatch::Register = nullptr;
+		FPurrModule::SayAt = nullptr;
 		UPurrMatch::BuildLevel = nullptr;
 		UPurrMatch::Starting = nullptr;
 		FEditorDelegates::PrePIEEnded.RemoveAll(this);

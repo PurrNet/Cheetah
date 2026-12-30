@@ -18,7 +18,7 @@ component Bullet
 }
 
 [Tick]
-system Bullet__step(mut Bullet bullet, mut Transform transform, Time time, Devices devices, mut World world)
+system Bullet__step(mut Bullet bullet, mut Transform transform, Time time, Devices devices, GodotInput playerInput, mut World world)
 {
     float delta = time.delta;
     transform.localPosition += -(transform.localRotation * float3(0, 0, transform.localScale.z)) * bullet.speed * delta;
@@ -32,7 +32,7 @@ system Bullet__step(mut Bullet bullet, mut Transform transform, Time time, Devic
     {
         bullet.hits += i;
     }
-    if (devices.keyboard.space.pressed && Godot.Actions.move_left.Down(devices))
+    if (devices.keyboard.space.pressed && playerInput.action0.down)
     {
         Debug.Log($"life {bullet.life} {{not a hole}}");
     }
@@ -85,12 +85,22 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
-// The project's InputMap action "move_left", as Godot's Input reads it
-namespace Godot.Actions.move_left
+// The player's input, made for what the code reads of the Input Map's actions.
+input GodotInput
 {
-    bool Held(Devices devices) { return devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.2); }
-    bool Down(Devices devices) { return devices.keyboard.a.down || devices.keyboard.leftArrow.down; }
-    bool Up(Devices devices) { return devices.keyboard.a.up || devices.keyboard.leftArrow.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.2)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+    [Reads("Input.is_action_pressed(\"move_left\")")] bool action0;
+
+    Sample(GodotActions actions)
+    {
+        action0 = actions.action0;
+    }
+}
+
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
+{
+    // Input.is_action_pressed("move_left") (bullet.gd line 27)
+    [Gather] bool action0;
 }

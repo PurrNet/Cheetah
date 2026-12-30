@@ -127,7 +127,8 @@ func record_exit() -> void:
 	departures += 1
 ```
 
-`other.queue_free()` destroys another simulated node. A `player_joined` or `player_left` handler runs once for each node
+`other.queue_free()` destroys another simulated node. In a `SimulatedComponent`, `queue_free()` frees the component alone,
+and the node it's on stays. A `player_joined` or `player_left` handler runs once for each node
 of its script, and changes that node's own state, as `queue_free()` here ([Events](events.md#to-the-whole-match)).
 
 ## Owners

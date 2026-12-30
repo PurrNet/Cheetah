@@ -125,6 +125,15 @@ void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 /** Macros, collapsed graphs, MultiGate and function libraries in a simulated graph. */
 void CheckMacros(class UPurrMatch* Match, class UWorld* World);
 
+/** What a graph reads of a loop once it's over, and functions with a path to no Return Node (PurrSearchTest.cpp). */
+void CheckSearches(class UPurrMatch* Match, class UWorld* World);
+
+/** A loop of a graph that never ends: the match is over, and its node says why. */
+void CheckEndless(class UPurrMatch* Match, class UWorld* World);
+
+/** A save from before an update of the level: each of its Actors by its name (PurrOldSaveTest.cpp). */
+void CheckOldSave(class UPurrMatch* Match, class UWorld* World);
+
 /** Every math node a simulated graph may have, held to Unreal's own function. */
 void CheckNodes(class UPurrMatch* Match, class UWorld* World);
 

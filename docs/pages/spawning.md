@@ -508,13 +508,15 @@ func record_exit() -> void:
 	departures += 1
 ```
 
-`other.queue_free()` destroys another simulated node. A `player_joined` or `player_left` handler runs once for each node
+`other.queue_free()` destroys another simulated node. In a `SimulatedComponent`, `queue_free()` frees the component alone,
+and the node it's on stays. A `player_joined` or `player_left` handler runs once for each node
 of its script, and changes that node's own state, as `queue_free()` here ([Events](events.md#to-the-whole-match)).
 :::
 
 :::godot-csharp
 `QueueFree()` is the same as the entity's `Destroy()`. `other.QueueFree()` destroys another simulated node, and
-`Destroy(entity)` or `entity.Destroy()` an `Entity` you hold.
+`Destroy(entity)` or `entity.Destroy()` an `Entity` you hold. In a `SimulatedComponent`, `QueueFree()` frees the component
+alone, and the node it's on, its `GetParent()`, stays.
 
 A destroyed node that you placed in the scene stays in Godot's tree, hidden, and its `_Process` still runs. Begin
 `_Process` with `if (!Alive) return;`.

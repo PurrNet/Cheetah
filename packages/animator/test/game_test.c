@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,6 +8,14 @@
 #include "game.h"
 #include "purr/pack.h"
 #include "purr_test.h"
+
+// What animator_bridge.c reads of a layer and of the states under it (its layer_play and under_play), field by field
+_Static_assert(sizeof(Animator_LayerPlay) == 88 && offsetof(Animator_LayerPlay, pacer) == 16 && offsetof(Animator_LayerPlay, next) == 20
+    && offsetof(Animator_LayerPlay, nextPacer) == 36 && offsetof(Animator_LayerPlay, transition) == 40 && offsetof(Animator_LayerPlay, elapsed) == 48
+    && offsetof(Animator_LayerPlay, held) == 56 && offsetof(Animator_LayerPlay, heldFrom) == 60 && offsetof(Animator_LayerPlay, heldWeight) == 76,
+    "a layer has other fields: change animator_bridge.c's layer_play and layer_key with it");
+_Static_assert(sizeof(Animator_Under) == 40 && offsetof(Animator_Under, pacer) == 20 && offsetof(Animator_Under, transition) == 24,
+    "a state under a layer has other fields: change animator_bridge.c's under_play with it");
 
 // The pack, as C (purr_add_game's --pack-c for HOST programs)
 extern const unsigned char purr_game_pack[];
@@ -1288,6 +1297,90 @@ PURR_TEST(animator_a_blend_goes_at_the_pace_of_what_it_shows_most)
     int nods = 0;
     for (int i = before; i < purr_list_count(w.StrideProbe.fired); i++) nods += fired[i] == 33;
     PURR_CHECK(nods == 2);
+    purr_world_free(&w);
+}
+
+// The part of a loop past the last whole one
+static float past_loop(float at) { return at - floorf(at); }
+
+static bool same_part(float a, float b)
+{
+    const float off = fabsf(past_loop(a) - past_loop(b));
+    return off < 1e-4f || off > 1 - 1e-4f;
+}
+
+static void gait(purr_world *w, int parameter, float value)
+{
+    w->GaitProbe.set = parameter;
+    w->GaitProbe.value = value;
+}
+
+PURR_TEST(animator_loops_with_other_numbers_of_marks_keep_in_step)
+{
+    static purr_world w;
+    init(&w);
+    // Stride leads Nod, that shows more and has no marks, at its own pace: a sixteenth of itself a tick, from init's
+    for (int i = 1; i <= 40; i++)
+    {
+        purr_world_tick(&w);
+        PURR_CHECK(same_part(w.GaitProbe.stride, (float)(i + 1) / 16) && same_part(w.GaitProbe.nod, w.GaitProbe.stride) && w.GaitProbe.dash < 0);
+    }
+    // It still leads Dash, whose next foot is down as its own is: four of them a loop, and Dash's six
+    float own = w.GaitProbe.stride;
+    gait(&w, 0, 125);
+    for (int i = 0; i < 100; i++)
+    {
+        purr_world_tick(&w);
+        own += 1 / 16.0f;
+        PURR_CHECK(same_part(w.GaitProbe.stride, own) && same_part(w.GaitProbe.dash * 6, w.GaitProbe.stride * 4));
+    }
+    // Then Dash leads, at an eighth of itself a tick, on from there
+    own = w.GaitProbe.dash;
+    gait(&w, 0, 175);
+    for (int i = 0; i < 100; i++)
+    {
+        purr_world_tick(&w);
+        own += 1 / 8.0f;
+        PURR_CHECK(same_part(w.GaitProbe.dash, own) && same_part(w.GaitProbe.dash * 6, w.GaitProbe.stride * 4));
+    }
+    // Nod with Stride again, and then alone: on from where it was, at its own pace, and back
+    gait(&w, 0, 50);
+    purr_world_tick(&w);
+    PURR_CHECK(same_part(w.GaitProbe.nod, w.GaitProbe.stride));
+    own = w.GaitProbe.nod;
+    gait(&w, 0, 0);
+    for (int i = 0; i < 21; i++)
+    {
+        purr_world_tick(&w);
+        own += 1 / 8.0f;
+        PURR_CHECK(same_part(w.GaitProbe.nod, own) && w.GaitProbe.stride < 0);
+    }
+    gait(&w, 0, 25);
+    for (int i = 0; i < 21; i++)
+    {
+        purr_world_tick(&w);
+        own += 1 / 16.0f;
+        PURR_CHECK(same_part(w.GaitProbe.nod, own) && same_part(w.GaitProbe.stride, own));
+    }
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_a_blend_by_paces_goes_between_them)
+{
+    static purr_world w;
+    init(&w);
+    gait(&w, 1, 1);
+    ticks(&w, 3);
+    // Halfway between a loop a second and two: one and a half, where the length between them, 0.75, would be 1.33
+    gait(&w, 0, 50);
+    purr_world_tick(&w);
+    float own = w.GaitProbe.nod;
+    for (int i = 0; i < 40; i++)
+    {
+        purr_world_tick(&w);
+        own += 1.5f / 16;
+        PURR_CHECK(same_part(w.GaitProbe.nod, own) && same_part(w.GaitProbe.stride, own));
+    }
     purr_world_free(&w);
 }
 
