@@ -1,0 +1,40 @@
+// A view hands its query to a function that names the same components in another order: each binding reads its own
+component Near
+{
+    int a;
+    int b;
+    int c;
+    int d;
+}
+
+component Far
+{
+    int e;
+    int f;
+    int g;
+    int h;
+}
+
+local singleton Seen
+{
+    int sum;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Near { a = 1, b = 2, c = 3, d = 4 }, Far { e = 10, f = 20, g = 30, h = 40 });
+}
+
+int Sum(query (Far two, Near one) rows)
+{
+    mut var n = 0;
+    foreach (var row in rows) n += row.one.a * 1000 + row.two.h;
+    return n;
+}
+
+view Show(mut Seen seen, query (Near first, Far second) all)
+{
+    seen.sum = Sum(all);
+}
