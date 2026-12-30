@@ -2909,6 +2909,8 @@ if(PURR_PLATFORM)
 endif()
 purr_e2e_test(objects_input)   # An input with a class in it: values on the way in, and one object for all of a tick in the match
 target_compile_definitions(purrc_e2e_objects_input PRIVATE PURR_MAKING_CHECKS)
+purr_e2e_test(objects_commands) # A command with a class in it, of a hidden player too, and a Main that starts with an object each time it loads
+purr_e2e_test(objects_local_main) # ...and one of this machine's own
 purr_e2e_test(objects_hidden)  # Which player has which object where a match hides things, and that nothing tells of the others
 # ...with every check worked out again from all of it, in parts, each object made by something, and systems on threads
 purr_add_game(purrc_e2e_objects_hidden_checked SOURCES e2e/objects_hidden.purr NAME game

@@ -19950,7 +19950,10 @@ static void gen_apply(gen *g, const bool local)
         }
         gen_no_scene(g, local);
         sb_put(o, ") {\n        const purr_queue_place from = purr_queue_end(&w->commands);\n");
+        const bool active = g->stores_active;
+        g->stores_active = true; // Those in use, the match's or this machine's own, have the objects it starts with
         gen_default_start(g, o, "w", "        ", local);
+        g->stores_active = active;
         sb_printf(o, "        %sapply_from(w, from);\n    }\n", p);
     }
     // Holes the tick's changes left are filled from the end once they're a 32nd of a table (purr_table_settle)
