@@ -1019,6 +1019,9 @@ typedef struct decl {
     struct decl *optional; // Maps: the V? that Get gives, once something calls it
     struct decl *optional_of; // Structs: the T? this one keeps for a field, `int? target;`: its fields are the value and whether there is one
     struct decl *stored;      // A T?: the struct a field of it is kept as (optional_of), once a field is one
+    struct decl *plain;          // What holds objects of the match's store: the same with their values in it, as another program has it (plain.h)
+    const struct decl *plain_of; // ...and that one's: the one it is of
+    bool plain_made;             // Whether it holds any has been found out
     bool tries;           // Maps: some code calls TryGet, so generated C has its helper
     bool tried_previous;  // ...or world.TryGetPrevious of it
     bool tried;           // Components: some code calls world.TryGet of it, so generated C has its helper
@@ -2528,6 +2531,7 @@ typedef struct program {
     VEC(decl *) structs; // In an order where each comes after the structs it contains.
     VEC(decl *) shared_structs; // `shared struct` declarations, in declaration order.
     bool uses_shared; // True iff shared_structs.count > 0.
+    VEC(decl *) plains; // Every decl.plain, each after those it holds (plain.h)
     bool uses_cycles; // True iff at least one `shared struct` has `can_cycle == true`.
     VEC(pending_rule) pending_rules; // `where` rules a struct's operators meet or not, said once every signature is known
     int instance_step; // How far the checker has taken every struct: a generic struct's instantiation made later is taken as far (check.c, INSTANCE_)

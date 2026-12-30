@@ -124,12 +124,12 @@ static void gen_inspect(gen *g)
         }
         sb_printf(o, "        uint32_t *rows;\n"
                      "        uint8_t *values = purr_packet_section(out, PURR_PACKET_COMPONENT, %du, count, (uint32_t)sizeof(%s), &rows);\n"
-                     "        uint32_t k = 0;\n", layout_index(&types, d), name);
+                     "        uint32_t k = 0;\n", layout_index(&types, d), embed_ctype(d));
         sb body = {0};
         sb_printf(&body, "            %s value = PURR_INSPECT_ROW;\n", name);
-        if (embed_has_fix(d)) sb_printf(&body, "            purr_embed_fix_%s(&value, out);\n", name);
-        sb_put(&body, "            rows[k] = purr_packet_find_entity(out, e);\n"
-                      "            memcpy(values + (size_t)k * sizeof value, &value, sizeof value);\n            k++;\n");
+        const char *made = gen_embed_made(&body, d, "            ");
+        sb_printf(&body, "            rows[k] = purr_packet_find_entity(out, e);\n"
+                         "            memcpy(values + (size_t)k * sizeof %s, &%s, sizeof %s);\n            k++;\n", made, made, made);
         for (int a = 0; a < prog->archetypes.count; a++) {
             if (arch_local(g, a) && arch_stores(g, a, c)) gen_inspect_local_rows(g, a, c, body.data);
         }
@@ -140,9 +140,9 @@ static void gen_inspect(gen *g)
         if (!d->is_local || layout_index(&types, d) < 0) continue;
         const char *name = type_cname(d);
         sb_printf(o, "    { // %s\n        %s value = l->%s;\n", name, name, name);
-        if (embed_has_fix(d)) sb_printf(o, "        purr_embed_fix_%s(&value, out);\n", name);
-        sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n    }\n",
-                  layout_index(&types, d));
+        const char *made = gen_embed_made(o, d, "        ");
+        sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof %s, NULL), &%s, sizeof %s);\n    }\n",
+                  layout_index(&types, d), made, made, made);
     }
     sb_printf(o, "    purr_scratch_reset(mark);\n    purr_packet_end(out, 0x%016llXull, false, 0, 0, 1.0f, n);\n}\n\n",
               (unsigned long long)g->game_hash);

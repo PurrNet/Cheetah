@@ -19,6 +19,7 @@
 #include "lines_map.h"
 #include "names.h"
 #include "objects.h"
+#include "plain.h"
 #include "sharing.h"
 #include "graph.h"
 #include "script_api.h"
@@ -713,6 +714,12 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
             again_depth--;
             return ok;
         }
+    }
+
+    // What an engine or an inspector is given of the objects the match keeps in more places than one
+    if (prog->uses_shared && prog->objects != OBJECTS_VALUES && !opts->declarations_only && !opts->build_program) {
+        plain_settle(prog);
+        if (diag_error_count()) return false;
     }
 
     // The uses of a reference nothing tested, for the schedule's list of them and the C that says them

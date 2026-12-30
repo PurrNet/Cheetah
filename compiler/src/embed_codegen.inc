@@ -59,7 +59,7 @@ static void gen_shapes(gen *g, const layout_decls *extras)
     embed_shapes shapes = {0};
     VEC(int) fields = {0};
     for (int i = 0; i < types.count + (extras ? extras->count : 0); i++) {
-        const decl *d = i < types.count ? types.items[i] : extras->items[i - types.count];
+        const decl *d = plain_decl(i < types.count ? types.items[i] : extras->items[i - types.count]);
         for (int k = 0; k < d->fields.count; k++) vec_push(fields, embed_shape_of(&shapes, d->fields.items[k].type));
     }
     const embed_types worked = extras ? embed_work_field_types(prog) : (embed_types){0};
@@ -137,7 +137,7 @@ static void embed_fix_value(sb *o, const type t, const char *lvalue, const char 
 // Turns `d`'s heap fields in `v` (a pointer to its value, as C) into the packet's handles for them.
 static void gen_embed_fix(gen *g, const decl *d)
 {
-    if (d->is_shared) return;
+    if (d->is_shared || d->plain) return;
     sb *o = &g->c;
     path_list paths = {0};
     text_paths(d, "", &paths);
@@ -163,15 +163,31 @@ static void gen_embed_fix(gen *g, const decl *d)
     sb_put(o, "}\n\n");
 }
 
+// Whether a value of `d` has something the packet says in another way than its bytes do
 static bool embed_has_fix(const decl *d)
 {
     if (d->is_shared) return false;
+    if (d->plain) return true;
     path_list paths = {0};
     text_paths(d, "", &paths);
     for (int i = 0; i < paths.count; i++) {
         if (!paths.items[i].shared) return true;
     }
     return false;
+}
+
+// A value of `d` as the packet has it: its type in C...
+static const char *embed_ctype(const decl *d) { return type_cname(plain_decl(d)); }
+
+// ...and the code's `value` made one, the packet `out`: the name it's in then
+static const char *gen_embed_made(sb *o, const decl *d, const char *indent)
+{
+    if (d->plain) {
+        sb_printf(o, "%s%s plain;\n%spurr_plain_show_%s(&value, &plain, out);\n", indent, embed_ctype(d), indent, type_cname(d));
+        return "plain";
+    }
+    if (embed_has_fix(d)) sb_printf(o, "%spurr_embed_fix_%s(&value, out);\n", indent, type_cname(d));
+    return "value";
 }
 
 // The packers: each list, map, set and grid type's value into the packet's STRINGS, as purr/embed_game.h lays it out,
@@ -197,25 +213,42 @@ static void gen_embed_packers(gen *g)
     for (int i = 0; i < types.count; i++) vec_push(fixed, types.items[i]);
     for (int i = 0; i < prog->events.count; i++) vec_push(fixed, prog->events.items[i]);
     for (int i = 0; i < fixed.count; i++) {
-        if (!embed_has_fix(fixed.items[i])) continue;
+        if (!embed_has_fix(fixed.items[i]) || fixed.items[i]->plain) continue;
         bool seen = false;
         for (int k = 0; k < i; k++) seen |= fixed.items[k] == fixed.items[i];
         if (seen) continue;
         sb_printf(o, "PURR_HELPER void purr_embed_fix_%s(%s *v, purr_packet *out);\n", type_cname(fixed.items[i]),
                   type_cname(fixed.items[i]));
     }
+    gen_plain_heads(g);
     sb_put(o, "\n");
     for (int i = 0; i < fixed.count; i++) {
         bool seen = false;
         for (int k = 0; k < i; k++) seen |= fixed.items[k] == fixed.items[i];
         if (!seen) gen_embed_fix(g, fixed.items[i]);
     }
+    gen_plain_shows(g);
     // A list: its elements side by side
     for (int i = 0; i < prog->lists.count; i++) {
         const decl *list = prog->lists.items[i];
         const type element = list_elem(list);
         const char *c = elem_ctype(element);
         sb_printf(o, "PURR_HELPER uint32_t purr_embed_list%d(purr_list l, purr_packet *out)\n{\n", list->index);
+        if (plain_differs(element)) {
+            const char *pc = elem_ctype(plain_type(element));
+            sb_printf(o, "    const int32_t count = purr_list_count(l);\n"
+                         "    if (count <= 0 || (uint64_t)count * sizeof(%s) > UINT32_MAX / 4u) return 0u;\n"
+                         "    uint8_t *items = purr_scratch_memory((size_t)count * sizeof(%s));\n"
+                         "    for (int32_t i = 0; i < count; i++) {\n"
+                         "        %s e;\n        const void *at = purr_list_at(l, i, (uint32_t)sizeof e);\n"
+                         "        if (at) memcpy(&e, at, sizeof e);\n        else memset(&e, 0, sizeof e);\n"
+                         "        %s p;\n        memset(&p, 0, sizeof p);\n",
+                      pc, pc, c, pc);
+            gen_plain_value(o, element, "e", "p", "        ", 0);
+            sb_printf(o, "        memcpy(items + (size_t)i * sizeof p, &p, sizeof p);\n    }\n"
+                         "    return purr_packet_text(out, items, (uint32_t)((size_t)count * sizeof(%s)));\n}\n\n", pc);
+            continue;
+        }
         if (!type_has_text(element)) {
             sb_printf(o, "    return purr_packet_list(out, l, (uint32_t)sizeof(%s));\n}\n\n", c);
             continue;
@@ -238,7 +271,7 @@ static void gen_embed_packers(gen *g)
         const bool set = m->is_set;
         const type key = m->fields.items[0].type;
         const type value = set ? (type){TY_VOID, NULL} : m->fields.items[1].type;
-        const char *kc = elem_ctype(key), *vc = set ? "uint8_t" : elem_ctype(value);
+        const char *kc = elem_ctype(key), *vc = set ? "uint8_t" : elem_ctype(plain_type(value));
         sb values = {0}, kept = {0};
         if (set) {
             sb_put(&values, "0u");
@@ -262,8 +295,15 @@ static void gen_embed_packers(gen *g)
         embed_fix_value(o, key, "k", "        ");
         sb_put(o, "        memcpy(blob + 8u + (size_t)n * sizeof k, &k, sizeof k);\n");
         if (!set) {
-            sb_printf(o, "        %s v = entry->%s;\n", vc, field_cname(&m->fields.items[1]));
-            embed_fix_value(o, value, "v", "        ");
+            sb held = {0};
+            sb_printf(&held, "entry->%s", field_cname(&m->fields.items[1]));
+            if (plain_differs(value)) {
+                sb_printf(o, "        %s v;\n        memset(&v, 0, sizeof v);\n", vc);
+                gen_plain_value(o, value, held.data, "v", "        ", 0);
+            } else {
+                sb_printf(o, "        %s v = %s;\n", vc, held.data);
+                embed_fix_value(o, value, "v", "        ");
+            }
             sb_put(o, "        memcpy(blob + 8u + keys + (size_t)n * sizeof v, &v, sizeof v);\n");
         }
         sb_printf(o, "    }\n    const uint32_t head[2] = {(uint32_t)n, 0u};\n    memcpy(blob, head, sizeof head);\n"
@@ -481,6 +521,7 @@ static void gen_embed_worlds_begin(gen *g)
                   "        const purr_world *w = purr_v->current;\n        const purr_world *previous = purr_v->previous;\n"
                   "        const float alpha = purr_k < 0 ? home_alpha : purr_v->alpha;\n"
                   "        (void)previous;\n        (void)alpha;\n");
+    if (g->prog->plains.count) sb_put(&g->c, "        purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
     if (predicts_near(g)) {
         sb_put(&g->c, "        purr_far_verified = purr_v->verified;\n        purr_far_vprev = purr_v->verified ? purr_v->verified_previous : NULL;\n"
                       "        purr_far_valpha = purr_v->verified ? purr_v->verified_alpha : 1.0f;\n");
@@ -883,6 +924,12 @@ static void gen_embed_heard(gen *g)
         sb_printf(o, "PURR_HELPER void purr_embed_heard_%s(const %s *value, const bool verified, const purr_entity target, "
                      "const uint32_t tick)\n{\n"
                      "    if (!purr_packet_hears(&purr_embed_heard, %du)) return;\n", name, name, type);
+        if (d->plain) {
+            sb_printf(o, "    %s v;\n    const uint64_t mark = purr_scratch_mark();\n"
+                         "    purr_plain_show_%s(value, &v, &purr_embed_heard.kept);\n    purr_scratch_reset(mark);\n"
+                         "    purr_packet_hear(&purr_embed_heard, %du, verified, target, tick, &v, (uint32_t)sizeof v);\n}\n\n", embed_ctype(d), name, type);
+            continue;
+        }
         if (embed_has_fix(d)) {
             sb_printf(o, "    %s v = *value;\n    const uint64_t mark = purr_scratch_mark();\n"
                          "    purr_embed_fix_%s(&v, &purr_embed_heard.kept);\n    purr_scratch_reset(mark);\n    value = &v;\n", name, name);
@@ -914,9 +961,11 @@ static void gen_packet_local_singletons(gen *g, const char *indent)
         const char *name = type_cname(d);
         sb_printf(o, "%sif (purr_packet_wants(out, %du)) { // %s, this machine's\n%s    %s value = l->%s;\n", indent, layout_index(&types, d),
                   name, indent, name, name);
-        if (embed_has_fix(d)) sb_printf(o, "%s    purr_embed_fix_%s(&value, out);\n", indent, name);
-        sb_printf(o, "%s    memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n%s}\n",
-                  indent, layout_index(&types, d), indent);
+        sb inner = {0};
+        sb_printf(&inner, "%s    ", indent);
+        const char *made = gen_embed_made(o, d, inner.data);
+        sb_printf(o, "%s    memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof %s, NULL), &%s, sizeof %s);\n%s}\n",
+                  indent, layout_index(&types, d), made, made, made, indent);
     }
 }
 
@@ -1008,18 +1057,18 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
             if (corrects) {
                 sb_printf(&body, "            purr_correct_packet_%s(corrections, w, e, %s, &value);\n", name, sharded(g) ? "UINT32_MAX" : "PURR_EMBED_SLOT");
             }
-            if (embed_has_fix(d)) sb_printf(&body, "            purr_embed_fix_%s(&value, out);\n", name);
+            const char *made = gen_embed_made(&body, d, "            ");
             sb_printf(&body, "            rows[k] = PURR_EMBED_PLACE;\n"
-                             "            memcpy(values + (size_t)k * sizeof value, &value, sizeof value);\n            k++;\n");
+                             "            memcpy(values + (size_t)k * sizeof %s, &%s, sizeof %s);\n            k++;\n", made, made, made);
             if (comp_sparse(g, c)) gen_embed_row_runs(g, c, counted.data, attributes, "            count++;\n", false, false, EMBED_KEEPS_NONE);
             gen_embed_row_runs(g, c, filled.data, attributes, body.data, true, corrects, embed_keeps_rows(g, c, corrects));
         }
         if (kept && d->local_part) {
             const char *part_name = type_cname(d->local_part);
             sb_printf(&local_body, "            %s value = purr_get_%s_local(l, e);\n", part_name, name);
-            if (embed_has_fix(d->local_part)) sb_printf(&local_body, "            purr_embed_fix_%s(&value, out);\n", part_name);
-            sb_put(&local_body, "            rows[k] = PURR_EMBED_PLACE;\n"
-                                "            memcpy(values + (size_t)k * sizeof value, &value, sizeof value);\n            k++;\n");
+            const char *made = gen_embed_made(&local_body, d->local_part, "            ");
+            sb_printf(&local_body, "            rows[k] = PURR_EMBED_PLACE;\n"
+                                   "            memcpy(values + (size_t)k * sizeof %s, &%s, sizeof %s);\n            k++;\n", made, made, made);
             gen_embed_row_runs(g, c, part_filled.data, attributes, local_body.data, true, false, EMBED_KEEPS_NONE);
         }
         sb_printf(o, "// %s's section of the packet%s\n%s__attribute__((noinline)) static void %s_%sc%d(", name,
@@ -1069,7 +1118,7 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
         else if (kept) sb_put(o, counts.data);
         sb_printf(o, "        uint32_t *rows;\n"
                      "        uint8_t *values = purr_packet_section(out, PURR_PACKET_COMPONENT, %du, count, (uint32_t)sizeof(%s), &rows);\n"
-                     "        uint32_t k = 0;\n", schema, name);
+                     "        uint32_t k = 0;\n", schema, embed_ctype(d));
         const embed_keeps keeps = kept ? embed_keeps_rows(g, c, corrects) : EMBED_KEEPS_NONE;
         if (keeps == EMBED_KEEPS_CORRECTED) {
             sb_printf(o, "        purr_packet_eased(out, corrections ? &corrections->purr_corrections_%s : NULL, &purr_columns_correction_%s, &w->entities);\n",
@@ -1079,9 +1128,9 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
         if (placed >= 0) { // This machine's, as they are: the local world isn't blended
             sb local_rows = {0};
             sb_printf(&local_rows, "            %s value = PURR_EMBED_ROW;\n", name);
-            if (embed_has_fix(d)) sb_printf(&local_rows, "            purr_embed_fix_%s(&value, out);\n", name);
-            sb_put(&local_rows, "            rows[k] = place;\n"
-                                "            memcpy(values + (size_t)k * sizeof value, &value, sizeof value);\n            k++;\n");
+            const char *made = gen_embed_made(&local_rows, d, "            ");
+            sb_printf(&local_rows, "            rows[k] = place;\n"
+                                   "            memcpy(values + (size_t)k * sizeof %s, &%s, sizeof %s);\n            k++;\n", made, made, made);
             if (keeps != EMBED_KEEPS_NONE) sb_put(o, "        const uint32_t purr_matched = k;\n");
             gen_embed_local_rows(g, placed, local_rows.data);
             if (keeps != EMBED_KEEPS_NONE) sb_put(o, "        if (k != purr_matched) purr_packet_section_written(out); // This machine's rows are written each time\n");
@@ -1096,7 +1145,7 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
             if (resume) sb_put(o, "        if (count) out->pass_local_rows = true;\n");
             sb_printf(o, "        uint32_t *rows;\n"
                          "        uint8_t *values = purr_packet_section(out, PURR_PACKET_COMPONENT_LOCAL, %du, count, (uint32_t)sizeof(%s), &rows);\n"
-                         "        uint32_t k = 0;\n", layout_index(&types, d->local_part), type_cname(d->local_part));
+                         "        uint32_t k = 0;\n", layout_index(&types, d->local_part), embed_ctype(d->local_part));
             gen_embed_rows_here(g, c, part_filled.data, local_body.data, true, EMBED_KEEPS_NONE);
             sb_put(o, "        (void)rows;\n        (void)values;\n        (void)k;\n    }\n");
         }
@@ -1305,9 +1354,10 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
                       world_heap(prog, true) ? "l ? (purr_heaps *)(uintptr_t)&l->heap : NULL" : "NULL");
         }
         sb_printf(o, "            const uint64_t mark = purr_scratch_mark();\n            %s value = previous->%s;\n", name, name);
-        if (embed_has_fix(result)) sb_printf(o, "            purr_embed_fix_%s(&value, out);\n", name);
-        sb_printf(o, "            memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n"
-                     "            purr_scratch_reset(mark);\n        }\n", layout_index(&types, result));
+        if (result->plain) sb_put(o, "            purr_stores_use((purr_store *)(uintptr_t)previous->purr_stores);\n");
+        const char *made = gen_embed_made(o, result, "            ");
+        sb_printf(o, "            memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof %s, NULL), &%s, sizeof %s);\n"
+                     "            purr_scratch_reset(mark);\n        }\n", layout_index(&types, result), made, made, made);
     }
     sb_printf(o, "        purr_packet_end(out, 0x%016llXull, false, 0, verified_tick, 1.0f, n);\n        return;\n    }\n",
               (unsigned long long)g->game_hash);
@@ -1317,6 +1367,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
         sb_printf(o, "    purr_text_use(%s, %s);\n", world_heap(prog, false) ? "(purr_heaps *)(uintptr_t)&w->heap" : "NULL",
                   world_heap(prog, true) ? "(purr_heaps *)(uintptr_t)&l->heap" : "NULL");
     }
+    if (prog->plains.count) sb_put(o, "    purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
     if (predicts_near(g)) { // What this machine doesn't predict is written as confirmed (gen_far_drawn)
         sb_put(o, "    purr_far_verified = out->far_world;\n    purr_far_vprev = out->far_previous;\n    purr_far_valpha = out->far_alpha;\n");
         if (world_heap(prog, false)) sb_put(o, "    purr_text_use_verified(purr_far_verified ? &purr_far_verified->heap : &w->heap);\n");
@@ -1431,16 +1482,16 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
             else sb_printf(o, "        purr_blend_%s(&value, previous ? &previous->%s : NULL, alpha);\n", name, name);
         }
         if (decl_corrects(d) && !inspector) sb_printf(o, "        if (!out->verified) purr_correct_packet_%s(l, w, &value);\n", name);
-        if (embed_has_fix(d)) sb_printf(o, "        purr_embed_fix_%s(&value, out);\n", name);
-        sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n    }\n",
-                  layout_index(&types, d));
+        const char *made = gen_embed_made(o, d, "        ");
+        sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof %s, NULL), &%s, sizeof %s);\n    }\n",
+                  layout_index(&types, d), made, made, made);
         if (d->local_part && layout_index(&types, d->local_part) >= 0) {
             const char *part_name = type_cname(d->local_part);
             sb_printf(o, "    if (purr_packet_wants(out, %du)) { // %s's local fields\n        %s value = l->%s_local;\n",
                       layout_index(&types, d), name, part_name, name);
-            if (embed_has_fix(d->local_part)) sb_printf(o, "        purr_embed_fix_%s(&value, out);\n", part_name);
-            sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON_LOCAL, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n    }\n",
-                      layout_index(&types, d->local_part));
+            made = gen_embed_made(o, d->local_part, "        ");
+            sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON_LOCAL, %du, 1, (uint32_t)sizeof %s, NULL), &%s, sizeof %s);\n    }\n",
+                      layout_index(&types, d->local_part), made, made, made);
         }
     }
     // What this machine heard since the last packet the other program took
@@ -2433,6 +2484,37 @@ static void embed_command_value(sb *o, const type t, const char *lvalue, const c
     }
 }
 
+// The case of purr_embed_defaults that gives what `d`, the schema's type `index`, starts as. Its text and containers are
+// empty there
+static void gen_embed_default(gen *g, const decl *d, const int index)
+{
+    sb *o = &g->c;
+    const char *name = type_cname(d);
+    path_list paths = {0};
+    text_paths(plain_decl(d), "", &paths);
+    sb_printf(o, "    case %d: { // " STR_FMT "\n        if (size != sizeof(%s)) return false;\n", index, STR_ARG(d->qualified), embed_ctype(d));
+    if (d->plain) { // Its objects are made in a world of their own, for as long as it takes to say what's in them
+        const bool heap = world_heap(g->prog, false);
+        sb_printf(o, "        purr_world *const purr_w = calloc(1, sizeof *purr_w);\n        if (!purr_w) purr_out_of_memory();\n"
+                     "        purr_heaps *const heaps[2] = {purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL]};\n"
+                     "        purr_store *const stores = purr_active_stores;\n        purr_text_use(%s, heaps[1]);\n        purr_stores_use(purr_w->purr_stores);\n",
+                  heap ? "&purr_w->heap" : "heaps[0]");
+    }
+    if (paths.count || d->plain) sb_put(o, "        const uint64_t mark = purr_scratch_mark();\n");
+    sb_printf(o, "        %s %s = ", name, d->plain ? "made" : "v");
+    gen_value(g, o, d, NULL, 0);
+    sb_put(o, ";\n");
+    if (d->plain) {
+        sb_printf(o, "        %s v;\n        purr_packet text = {0};\n        purr_plain_show_%s(&made, &v, &text);\n        purr_packet_free(&text);\n", embed_ctype(d), name);
+    }
+    for (int k = 0; k < paths.count; k++) sb_printf(o, "        memset(&v.%s, 0, sizeof v.%s);\n", paths.items[k].path, paths.items[k].path);
+    if (paths.count || d->plain) sb_put(o, "        purr_scratch_reset(mark);\n");
+    if (d->plain) {
+        sb_put(o, "        purr_stores_use(stores);\n        purr_text_use(heaps[0], heaps[1]);\n        purr_world_free(purr_w);\n        free(purr_w);\n");
+    }
+    sb_put(o, "        memcpy(out, &v, sizeof v);\n        return true;\n    }\n");
+}
+
 static void gen_embed(gen *g)
 {
     const program *prog = g->prog;
@@ -2449,7 +2531,7 @@ static void gen_embed(gen *g)
         if (embed_tapped(prog->events.items[k])) vec_push(extras, prog->events.items[k]);
     }
     for (int k = 0; k < extras.count; k++) {
-        const decl *d = extras.items[k];
+        const decl *d = plain_decl(extras.items[k]);
         const char *name = type_cname(d);
         if (!d->fields.count) continue;
         sb_printf(o, "static const purr_layout_field purr_embed_command_fields%d[] = {\n", k);
@@ -2469,7 +2551,7 @@ static void gen_embed(gen *g)
     if (extras.count || work_types) {
         sb_put(o, "static const purr_layout_type purr_embed_extra_types[] = {\n");
         for (int k = 0; k < extras.count; k++) {
-            const decl *d = extras.items[k];
+            const decl *d = plain_decl(extras.items[k]);
             const type t = {TY_STRUCT, (decl *)d};
             if (d->fields.count) {
                 sb_printf(o, "    {\"%s\", sizeof(%s), false, %d, purr_embed_command_fields%d, NULL},\n", layout_name(t), type_cname(d),
@@ -2601,54 +2683,15 @@ static void gen_embed(gen *g)
     sb_put(o, "static bool purr_embed_defaults(int32_t type, void *out, uint32_t size)\n{\n"
               "    (void)out;\n    (void)size;\n    switch (type) {\n");
     for (int c = 0; c < prog->components.count; c++) {
-        const decl *d = prog->components.items[c];
-        if (!embed_component_listed(g, c)) continue;
-        const char *name = type_cname(d);
-        sb_printf(o, "    case %d: { // " STR_FMT "\n        if (size != sizeof(%s)) return false;\n", layout_index(&types, d),
-                  STR_ARG(d->qualified), name);
-        path_list paths = {0};
-        text_paths(d, "", &paths);
-        if (paths.count) sb_put(o, "        const uint64_t mark = purr_scratch_mark();\n");
-        sb_printf(o, "        %s v = ", name);
-        gen_value(g, o, d, NULL, 0);
-        sb_put(o, ";\n");
-        for (int k = 0; k < paths.count; k++) sb_printf(o, "        memset(&v.%s, 0, sizeof v.%s);\n", paths.items[k].path, paths.items[k].path);
-        if (paths.count) sb_put(o, "        purr_scratch_reset(mark);\n");
-        sb_put(o, "        memcpy(out, &v, sizeof v);\n        return true;\n    }\n");
+        if (embed_component_listed(g, c)) gen_embed_default(g, prog->components.items[c], layout_index(&types, prog->components.items[c]));
     }
     // ...and each local singleton's of the game's, which another program's component of it is authored from
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
-        if (layout_index(&types, d) < 0 || !d->is_local || d->builtin || d->part_of) continue;
-        const char *name = type_cname(d);
-        sb_printf(o, "    case %d: { // " STR_FMT "\n        if (size != sizeof(%s)) return false;\n", layout_index(&types, d),
-                  STR_ARG(d->qualified), name);
-        path_list paths = {0};
-        text_paths(d, "", &paths);
-        if (paths.count) sb_put(o, "        const uint64_t mark = purr_scratch_mark();\n");
-        sb_printf(o, "        %s v = ", name);
-        gen_value(g, o, d, NULL, 0);
-        sb_put(o, ";\n");
-        for (int k = 0; k < paths.count; k++) sb_printf(o, "        memset(&v.%s, 0, sizeof v.%s);\n", paths.items[k].path, paths.items[k].path);
-        if (paths.count) sb_put(o, "        purr_scratch_reset(mark);\n");
-        sb_put(o, "        memcpy(out, &v, sizeof v);\n        return true;\n    }\n");
+        if (layout_index(&types, d) >= 0 && d->is_local && !d->builtin && !d->part_of) gen_embed_default(g, d, layout_index(&types, d));
     }
     // ...and each command's, which another program's makes start at
-    for (int k = 0; k < prog->command_types.count; k++) {
-        const decl *d = prog->command_types.items[k];
-        const char *name = type_cname(d);
-        sb_printf(o, "    case %d: { // " STR_FMT "\n        if (size != sizeof(%s)) return false;\n", types.count + k,
-                  STR_ARG(d->qualified), name);
-        path_list paths = {0};
-        text_paths(d, "", &paths);
-        if (paths.count) sb_put(o, "        const uint64_t mark = purr_scratch_mark();\n");
-        sb_printf(o, "        %s v = ", name);
-        gen_value(g, o, d, NULL, 0);
-        sb_put(o, ";\n");
-        for (int i = 0; i < paths.count; i++) sb_printf(o, "        memset(&v.%s, 0, sizeof v.%s);\n", paths.items[i].path, paths.items[i].path);
-        if (paths.count) sb_put(o, "        purr_scratch_reset(mark);\n");
-        sb_put(o, "        memcpy(out, &v, sizeof v);\n        return true;\n    }\n");
-    }
+    for (int k = 0; k < prog->command_types.count; k++) gen_embed_default(g, prog->command_types.items[k], types.count + k);
     sb_put(o, "    default:\n        return false;\n    }\n}\n\n");
 
     // The local fields another program gives a value (purr_embed_local_object): one of that program's own
@@ -2854,9 +2897,9 @@ static void gen_embed(gen *g)
     sb_printf(o, "\nextern const purr_embed_game purr_game_embed;\n\n"
                  "static const uint64_t purr_game_types_hash = 0x%016llXull;\n\n"
                  "static uint32_t purr_embed_schema(char *out, uint32_t capacity)\n{\n"
-                 "    return purr_schema_json(&purr_game_layout, &purr_game_embed, purr_game_api.hash, purr_game_types_hash,\n"
+                 "    return purr_schema_json(&%s, &purr_game_embed, purr_game_api.hash, purr_game_types_hash,\n"
                  "                            purr_game_api.title ? purr_game_api.title : \"\", purr_game_api.tick_rate, %s, out, capacity);\n}\n",
-              (unsigned long long)g->types_hash, dev_commands ? "purr_dev_commands" : "NULL");
+              (unsigned long long)g->types_hash, plain_layout(prog), dev_commands ? "purr_dev_commands" : "NULL");
     // Main's place among the scenes a match starts in (Session.Start() names it there), or -1 where none names it
     int main_scene = -1;
     for (int i = 0; i < prog->start_scenes.count; i++) {

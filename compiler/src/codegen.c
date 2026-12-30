@@ -1,6 +1,7 @@
 #include "codegen.h"
 #include "host_words.h"
 #include "say.h"
+#include "plain.h"
 #include "purity.h"
 #include "made.h"
 #include "find.h"
@@ -743,6 +744,7 @@ static const char *c_type(const type t)
 // purr_array_int32_t_32, purr_array_Stats_8, purr_array_purr_array_int32_t_8_4.
 static const char *array_cname(const decl *array)
 {
+    if (array->plain_of) return array->gen_name;
     sb b = {0};
     const type e = array->fields.items[0].type;
     // Every list is a purr_list in C, and every map a purr_map: an array of one is named by which
@@ -37994,6 +37996,7 @@ static layout_decls layout_types(const program *prog)
 {
     layout_decls out = {0};
     for (int i = 0; i < prog->structs.count; i++) {
+        if (prog->structs.items[i]->is_object) continue; // What a place that shares its object keeps: its class is there
         if (!builtin_struct_unnamed(prog, prog->structs.items[i])) vec_push(out, prog->structs.items[i]);
     }
     for (int i = 0; i < prog->components.count; i++) vec_push(out, prog->components.items[i]);
@@ -38029,6 +38032,7 @@ static layout_decls layout_kinds(const layout_decls *types)
 
 static int layout_index(const layout_decls *list, const decl *d)
 {
+    if (d->plain_of) d = d->plain_of;
     for (int i = 0; i < list->count; i++) {
         if (list->items[i] == d) return i;
     }
@@ -38171,6 +38175,7 @@ static const char *layout_type_name(const decl *d)
 static const char *layout_kind(const type t)
 {
     if (layout_holds(t)) return t.kind == TY_LIST ? "PURR_LAYOUT_LIST" : t.kind == TY_ARRAY ? "PURR_LAYOUT_ARRAY" : t.kind == TY_GRID ? "PURR_LAYOUT_GRID" : "PURR_LAYOUT_MAP";
+    if (t.kind == TY_STRUCT && t.decl->is_object) return "PURR_LAYOUT_PLAIN"; // Its place in the match's store
     if (t.kind == TY_STRUCT) return "PURR_LAYOUT_STRUCT";
     if (t.kind == TY_ENUM && t.decl->is_flags) return "PURR_LAYOUT_FLAGS"; // Each member it has, by its name
     if (t.kind == TY_ENUM) return "PURR_LAYOUT_ENUM";
@@ -38388,7 +38393,8 @@ typedef struct layout_refs {
 static void gen_layout_field(sb *o, const layout_refs *r, const str name, const type t, const decl *named, const char *at,
                              const char *size, const unsigned heap, const bool hidden)
 {
-    const int ref = layout_holds(t)        ? r->types.count + layout_held_index(&r->helds, t)
+    const int held = layout_holds(t) ? layout_held_index(&r->helds, t) : -1; // (None in what another program has: plain.h)
+    const int ref = layout_holds(t)        ? held >= 0 ? r->types.count + held : -1
                   : t.kind == TY_STRUCT    ? layout_index(&r->types, t.decl)
                   : t.kind == TY_ENUM      ? layout_index(&r->enums, t.decl)
                   : named                  ? r->enums.count + layout_index(&r->kinds, named)
@@ -38437,6 +38443,54 @@ static void gen_layout_helds(sb *o, const layout_refs *r)
     sb_put(o, "};\n\n");
 }
 
+// The fields of `d`, the layout's type `i`, as `table`<i>
+static void gen_layout_fields(sb *o, const layout_refs *refs, const decl *d, const char *table, const int i)
+{
+    if (d->fields.count == 0) return;
+    const char *name = type_cname(d);
+    sb_printf(o, "static const purr_layout_field %s%d[] = {\n", table, i);
+    for (int k = 0; k < d->fields.count; k++) {
+        const field *f = &d->fields.items[k];
+        sb at = {0}, size = {0};
+        sb_printf(&at, "offsetof(%s, %s)", name, field_cname(f));
+        sb_printf(&size, "sizeof(((%s *)0)->%s)", name, field_cname(f));
+        // Its handles say which heap its blocks are in (decl.heap_id): in a
+        // build where that's another, the field starts again rather than
+        // carry handles into a heap that hasn't their blocks
+        gen_layout_field(o, refs, f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
+                         type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden);
+    }
+    sb_put(o, "};\n\n");
+}
+
+// The layout the schema and an inspector are given: the game's, or where the match has objects in its store, one of the
+// same types by the same numbers, with those objects' values in them (plain.h)
+static const char *plain_layout(const program *prog)
+{
+    return prog->plains.count ? "purr_plain_layout" : "purr_game_layout";
+}
+
+static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count)
+{
+    if (!g->prog->plains.count) return;
+    sb *o = &g->c;
+    const layout_refs refs = {of->types, of->enums, of->kinds, {0}};
+    for (int i = 0; i < refs.types.count; i++) {
+        if (refs.types.items[i]->plain) gen_layout_fields(o, &refs, refs.types.items[i]->plain, "purr_plain_fields", i);
+    }
+    sb_put(o, "static const purr_layout_type purr_plain_types[] = {\n");
+    for (int i = 0; i < refs.types.count; i++) {
+        const decl *d = refs.types.items[i], *p = plain_decl(d);
+        const int count = d->is_shared ? 0 : p->fields.count;
+        sb_printf(o, "    {\"%s\", sizeof(%s), %s, %d, ", layout_type_name(d), type_cname(p), d->kind == DECL_COMPONENT && d->is_scene ? "true" : "false", count);
+        if (count) sb_printf(o, "%s%d, NULL},\n", d->plain ? "purr_plain_fields" : "purr_layout_fields", i);
+        else sb_put(o, "NULL, NULL},\n");
+    }
+    sb_printf(o, "};\n\nstatic const purr_layout purr_plain_layout = {.type_count = %d, .types = purr_plain_types, .enum_count = %d, .enums = %s,\n"
+                 "    .match = PURR_LAYOUT_MATCH, .local = PURR_LAYOUT_LOCAL};\n\n",
+              refs.types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL");
+}
+
 static void gen_layout(gen *g)
 {
     const program *prog = g->prog;
@@ -38460,7 +38514,9 @@ static void gen_layout(gen *g)
         sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n", i);
         if (paths.count) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
         sb_printf(o, "    *(%s *)value = ", name);
+        g->no_objects = prog->plains.count > 0; // There's no world to make them in
         gen_value(g, o, d, NULL, 0);
+        g->no_objects = false;
         sb_put(o, ";\n");
         for (int k = 0; k < paths.count; k++) {
             sb_printf(o, "    memset(&((%s *)value)->%s, 0, sizeof ((%s *)value)->%s);\n", name, paths.items[k].path, name,
@@ -38468,20 +38524,7 @@ static void gen_layout(gen *g)
         }
         if (paths.count) sb_put(o, "    purr_scratch_reset(mark);\n");
         sb_put(o, "}\n\n");
-        if (d->fields.count == 0) continue;
-        sb_printf(o, "static const purr_layout_field purr_layout_fields%d[] = {\n", i);
-        for (int k = 0; k < d->fields.count; k++) {
-            const field *f = &d->fields.items[k];
-            sb at = {0}, size = {0};
-            sb_printf(&at, "offsetof(%s, %s)", name, field_cname(f));
-            sb_printf(&size, "sizeof(((%s *)0)->%s)", name, field_cname(f));
-            // Its handles say which heap its blocks are in (decl.heap_id): in a
-            // build where that's another, the field starts again rather than
-            // carry handles into a heap that hasn't their blocks
-            gen_layout_field(o, &refs, f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
-                             type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden);
-        }
-        sb_put(o, "};\n\n");
+        gen_layout_fields(o, &refs, d, "purr_layout_fields", i);
     }
     gen_layout_helds(o, &refs);
     sb_put(o, "static const purr_layout_type purr_layout_types[] = {\n");
@@ -38550,8 +38593,12 @@ static void gen_layout(gen *g)
     }
     sb_printf(o, "const purr_layout purr_game_layout = {%d, purr_layout_types, %d, %s, PURR_LAYOUT_MATCH, PURR_LAYOUT_LOCAL, %d, %s};\n",
               types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", offered, offered ? "purr_layout_offered_names" : "NULL");
+    gen_plain_layout(g, &refs, enum_count);
 }
 
+static const decl *inspect_set_command(const program *prog);
+
+#include "plain_codegen.inc"
 #include "embed_codegen.inc"
 #include "inspect_codegen.inc"
 #include "debug_views_codegen.inc"
@@ -39020,6 +39067,13 @@ bool codegen(program *prog, const codegen_options *opts)
     generating_shards = prog->shard_state != NULL;
     make_worker_tasks(prog);
     name_program(&g);
+    for (int i = 0; i < prog->plains.count; i++) { // (Named for what each is of)
+        decl *p = prog->plains.items[i];
+        sb name = {0};
+        if (p->kind == DECL_ARRAY) sb_printf(&name, "purr_plain_array%d", p->index);
+        else sb_printf(&name, "purr_plain_%s", type_cname(p->plain_of));
+        p->gen_name = name.data;
+    }
     // Every declaration's places: its own that the match can follow; then, with every declaration's counted (a
     // function may come after its caller), those of the functions written into it; then its own that only local
     // code hears (heard_only), after all of those; then such places of the functions written into it
@@ -39275,6 +39329,7 @@ bool codegen(program *prog, const codegen_options *opts)
         if (!prog->handlers.items[i]->is_async) gen_system_body(&g, prog->handlers.items[i]); // Those are tasks
     }
     diag_step("routines and bodies");
+    gen_plain_types(&g);
     gen_inspect_apply(&g); // What a dev build's PurrSetField's dispatcher calls
     for (int i = 0; i < prog->events.count; i++) {
         if (prog->events.items[i] == prog->forgotten) continue; // Its handlers run as local fields go
