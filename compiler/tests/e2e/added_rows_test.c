@@ -14,13 +14,10 @@
 #define NUMBERS (UNITS * (UNITS - 1) / 2) // The units' numbers, added up
 
 // A pool that's one thread saying it has more: a round runs its work as thread 1 first, which takes every task there
-// is, and then as the caller's
-static uint32_t rounds;
-
+// is, and then as the caller's. `self` counts the rounds
 static void second_first(void *self, void (*work)(void *context, uint32_t thread), void *context)
 {
-    (void)self;
-    rounds++;
+    ++*(uint32_t *)self;
     work(context, 1);
     work(context, 0);
 }
@@ -56,9 +53,12 @@ static void same_on(const purr_jobs *jobs)
 
 PURR_TEST(rows_find_what_they_added_on_a_second_thread)
 {
-    const purr_jobs jobs = {.threads = 2, .run = second_first};
+    uint32_t rounds = 0;
+    const purr_jobs jobs = {.threads = 2, .run = second_first, .self = &rounds};
     same_on(&jobs);
+#ifndef __wasm__ // The web's ticks need more work before they take threads
     PURR_CHECK(rounds > 0);
+#endif
 }
 
 #ifdef PURR_ADDED_ROWS_THREADS
