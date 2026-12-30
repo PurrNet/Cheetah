@@ -471,6 +471,28 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool IsEntityType(INamedTypeSymbol type) => type.Name == "Entity" && type.ContainingNamespace?.ToDisplayString() == "PurrNet.Cheetah";
 
+        // What a call of the library's changes of the match, in words: null for one that changes nothing. `local`: it's of
+        // this machine's own entities
+        static string MatchChange(IMethodSymbol original, out bool local)
+        {
+            local = false;
+            if (original.MethodKind == MethodKind.DelegateInvoke || !(IsIdentityBase(original.ContainingType) || IsPurrApi(original)))
+                return null;
+            local = original.ContainingType.Name == "Local" || original.ContainingType.Name == "EntityOperations" && original.Parameters.Length > 0 && original.Parameters[0].Type.Name == "LocalEntity";
+            return original.Name switch
+            {
+                "Finish" when IsMatchFinish(original) => "ends the match for everyone",
+                "Send" => "sends a match event",
+                "Spawn" => local ? "makes a local entity" : "makes an entity",
+                "AddComponent" or "RemoveComponent" => "changes the entity",
+                "SetGround" or "SetObstacle" or "RemoveObstacle" when IsPutOnObject(original) => "changes the entity",
+                "GiveOwnership" or "RemoveOwnership" => "changes the entity's owner",
+                "Add" or "Remove" when original.ContainingType.Name == "EntityOperations" => local ? "changes a local entity" : "changes an entity",
+                "Destroy" when original.Parameters.Length == 1 && original.Parameters[0].Type is INamedTypeSymbol t && IsEntityType(t) => "destroys an entity",
+                _ => null,
+            };
+        }
+
         // What the body asks of the simulation that plain C# can't: a send, a spawn, a change of an entity; and what
         // would leave Unity's objects other than the match has them (UnityChange). A write of the simulation's field is
         // said where every plain method's is (Plain, PlainWrites).
@@ -516,23 +538,10 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(node is InvocationExpressionSyntax call) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol called))
                     continue;
                 var original = (called.ReducedFrom ?? called).OriginalDefinition;
-                if (original.MethodKind == MethodKind.DelegateInvoke || !(IsIdentityBase(original.ContainingType) || IsPurrApi(original)))
-                    continue;
-                bool local = original.ContainingType.Name == "Local" || original.ContainingType.Name == "EntityOperations" && original.Parameters.Length > 0 && original.Parameters[0].Type.Name == "LocalEntity";
-                string change = original.Name switch
-                {
-                    "Finish" when IsMatchFinish(original) => "ends the match for everyone",
-                    "Send" => "sends a match event",
-                    "Spawn" => local ? "makes a local entity" : "makes an entity",
-                    "AddComponent" or "RemoveComponent" => "changes the entity",
-                    "SetGround" or "SetObstacle" or "RemoveObstacle" when IsPutOnObject(original) => "changes the entity",
-                    "GiveOwnership" or "RemoveOwnership" => "changes the entity's owner",
-                    "Add" or "Remove" when original.ContainingType.Name == "EntityOperations" => local ? "changes a local entity" : "changes an entity",
-                    "Destroy" when original.Parameters.Length == 1 && original.Parameters[0].Type is INamedTypeSymbol t && IsEntityType(t) => "destroys an entity",
-                    // A component struct's is this frame's rows, read in plain C#
-                    "FindAll" when !(called.TypeArguments.Length == 1 && called.TypeArguments[0].IsValueType) => "loops over simulated entities",
-                    _ => null,
-                };
+                string change = MatchChange(original, out bool local);
+                // (a component struct's is this frame's rows, read in plain C#)
+                if (original.Name == "FindAll" && (IsIdentityBase(original.ContainingType) || IsPurrApi(original)) && !(called.TypeArguments.Length == 1 && called.TypeArguments[0].IsValueType))
+                    change = "loops over simulated entities";
                 if (change == null)
                     continue;
                 // A [ViewCall] is called from the simulation's code, which does this itself (Identity.ViewCall)
