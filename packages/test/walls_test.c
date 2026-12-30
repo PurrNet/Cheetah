@@ -53,6 +53,9 @@ NAMED_TEST(walls_costs)
         world.Plan.kind = levels[k].kind;
         world.Plan.filtered = levels[k].filtered;
         world.Plan.among = levels[k].among;
+#ifdef WALLS_UNREAL
+        world.Plan.targets = true;
+#endif
         double tick = 1e9, package = 1e9;
         for (int i = 0; i < SYSTEMS; i++) least[i] = 1e9;
         for (int i = -10; i < TICKS; i++) {

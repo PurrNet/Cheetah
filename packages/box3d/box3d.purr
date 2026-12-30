@@ -2857,7 +2857,7 @@ float3 IncomingCapsulePush(World world, Entity entity, Body obstacle, Box box, f
 
 // A body other than a kinematic one put where its target says, before Enter tells Box3D what code wrote. In C
 // (targets.inc), as a game whose code moves any object's body gives every body a target, few of them set in a tick:
-// where none is sent, no copy of the bodies is made to write to. What's off is sent nowhere: its target is dropped first.
+// where none is sent, no copy of the bodies is made to write to, and a chunk where none is set is left alone. What's off is sent nowhere: its target is dropped first.
 [Stage(PhysicsStages.Step, 2)]
 system DropTargets(mut Target target, with Off)
 {
@@ -2867,6 +2867,7 @@ system DropTargets(mut Target target, with Off)
 }
 
 [Stage(PhysicsStages.Step, 2)]
+[ByChunk]
 [NativeName("b3t_place_targets")]
 extern system PlaceTargets(mut Body body, Target target);
 

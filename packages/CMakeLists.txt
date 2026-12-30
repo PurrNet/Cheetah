@@ -1678,6 +1678,33 @@ foreach(dimension 2 3)
     endforeach()
 endforeach()
 
+# ...and as an Unreal project's, whose bodies all have a Target: the systems between an Actor and its body, as its
+# front end writes them for a level that attaches Actors (compiler/unreal/lower.c), from what its own test holds it to
+set(unreal_golden "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/attached/expected.purr")
+set(unreal_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unreal.Box3D.purr")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${unreal_golden}")
+file(READ "${unreal_golden}" unreal_text)
+string(FIND "${unreal_text}" "// One that code moved is put there" unreal_from)
+string(FIND "${unreal_text}" "system UnrealFromBodyOn(" unreal_last)
+if(unreal_from EQUAL -1 OR unreal_last LESS unreal_from)
+    message(FATAL_ERROR "${unreal_golden} no longer has UnrealToBody, UnrealFromBody and UnrealFromBodyOn one after another: take them from where they are")
+endif()
+string(SUBSTRING "${unreal_text}" ${unreal_last} -1 unreal_rest)
+string(FIND "${unreal_rest}" "\n}\n" unreal_end)
+math(EXPR unreal_length "${unreal_last} - ${unreal_from} + ${unreal_end} + 3")
+string(SUBSTRING "${unreal_text}" ${unreal_from} ${unreal_length} unreal_text)
+string(PREPEND unreal_text "// From compiler/unreal/tests/attached/expected.purr: what Unreal's front end writes beside a project's bodies\n")
+string(APPEND unreal_text "\nquaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }\n")
+file(CONFIGURE OUTPUT "${unreal_glue}" CONTENT "@unreal_text@" @ONLY) # (Written when it changed alone)
+purr_add_game(purr_box3d_walls_unreal SOURCES box3d/bridge.c box3d/test/walls.purr "${unreal_glue}"
+    NAME walls PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/walls_test.c)
+target_include_directories(purr_box3d_walls_unreal PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purr_box3d_walls_unreal PRIVATE WALLS_3D=1 WALLS_UNREAL=1)
+target_link_libraries(purr_box3d_walls_unreal PRIVATE purr_box3d)
+add_test(NAME purr_box3d_walls_unreal COMMAND purr_box3d_walls_unreal)
+set_tests_properties(purr_box3d_walls_unreal PROPERTIES TIMEOUT 300)
+
 # The same of Box2D's capsules, polygons, segments and chains, which are looked at where their rows were written:
 # a match comes out as it does with every one looked at every tick, and as it did before any was left alone
 # (box2d/test/shapes_test.c, box2d/others.inc)
