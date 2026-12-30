@@ -141,6 +141,9 @@ add_test(NAME purr_godot_lower
         "-DBINDINGS_CLI=$<TARGET_FILE:purr_cli>" "-DPURRC=$<TARGET_FILE:purrc>" "-DPACKAGES=${PROJECT_SOURCE_DIR}/packages"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
 set_tests_properties(purr_godot_lower PROPERTIES TIMEOUT 900 LABELS godot)
+add_test(NAME purr_godot_effects
+    COMMAND ${purr_godot_run} -DMODE=effects "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/effects" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+set_tests_properties(purr_godot_effects PROPERTIES TIMEOUT 900 LABELS godot)
 if(PURR_NODE)
     add_test(NAME purr_godot_first_open
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/first_open.mjs" --godot "${PURR_GODOT}"
