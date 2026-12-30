@@ -811,6 +811,32 @@ PURR_TEST(early_inputs_come_to_the_same_after_the_room_changed_build)
     PURR_CHECK(rooms[0].reports == rooms[1].reports);
 }
 
+// A build with earlyInputs off can't go into a room that shows inputs early: its players couldn't come back to it. One
+// that turns it on goes into any, and out again of a room that shows none
+PURR_TEST(early_inputs_turned_off_wait_for_the_next_room)
+{
+    static const uint8_t next_build[32] = {0x52, 0x79, [31] = 0xA5};
+    static heard_room room;
+    for (uint32_t shows = 0; shows < 2; shows++) {
+        for (uint32_t another = 0; another < 2; another++) { // Of the simulation that runs, or of one that everyone has ready
+            heard_open(&room, 3, (heard_way){.forms = shows ? 3 : 1});
+            heard_run(&room, 50);
+            purr_game off = room.game;
+            off.early_inputs = false;
+            if (another) off.simulation = next_build;
+            uint8_t said[34] = {0xff, 0xfe}; // Which build each has ready
+            memcpy(said + 2, purr_game_simulation(&off), 32);
+            for (uint32_t p = 0; p < HEARD_PLAYERS && another; p++) heard_step(&room, p, said, sizeof said, false);
+            PURR_CHECK(purr_session_rebuild(room.s, &off) == !shows);
+            const char *why = purr_session_rebuild_refusal(room.s, &off);
+            PURR_CHECK(shows ? why && strstr(why, "Early Inputs") : !why);
+            PURR_CHECK(!purr_session_rebuild_refusal(room.s, &heard_game));
+            PURR_CHECK(purr_session_status_of(room.s).client.state == PURR_SESSION_CONNECTED);
+            purr_session_destroy(room.s);
+        }
+    }
+}
+
 // A room shows inputs early or it doesn't, for everyone in it
 PURR_TEST(early_inputs_are_the_rooms_for_every_player)
 {

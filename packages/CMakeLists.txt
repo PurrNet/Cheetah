@@ -386,12 +386,26 @@ target_include_directories(purr_box2d_points PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box2d_points PRIVATE purr_box2d)
 add_test(NAME purr_box2d_points COMMAND purr_box2d_points)
 
+# The centre of a box is in the box, wherever its body flies (box2d/test/box_centre_test.c)
+purr_add_game(purr_box2d_box_centre SOURCES box2d/bridge.c box2d/test/box_centre.purr NAME box_centre PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/box_centre_test.c)
+target_include_directories(purr_box2d_box_centre PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_box_centre PRIVATE purr_box2d)
+add_test(NAME purr_box2d_box_centre COMMAND purr_box2d_box_centre)
+
 # ...of round shapes about one point, which have no one shortest way out, and of a body where code put it
 purr_add_game(purr_box2d_centered SOURCES box2d/bridge.c box2d/test/centered.purr NAME centered PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/centered_test.c)
 target_include_directories(purr_box2d_centered PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_centered PRIVATE purr_box2d)
 add_test(NAME purr_box2d_centered COMMAND purr_box2d_centered)
+
+# A body and a collider skip a disabled shape (box2d/test/shape_disabled_test.c)
+purr_add_game(purr_box2d_shape_disabled SOURCES box2d/bridge.c box2d/test/shape_disabled.purr NAME shape_disabled PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/shape_disabled_test.c)
+target_include_directories(purr_box2d_shape_disabled PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_shape_disabled PRIVATE purr_box2d)
+add_test(NAME purr_box2d_shape_disabled COMMAND purr_box2d_shape_disabled)
 
 # A collider's and a body's casts and a collider's ray (Physics.CastAll and RaycastAll of an entity and a body; Unity's
 # Collider2D.Cast and Raycast, Rigidbody2D.Cast): as Unity's own answered of the same colliders
@@ -1190,6 +1204,13 @@ purr_add_game(purr_box3d_rocks SOURCES box3d/bridge.c box3d/test/rocks.purr NAME
 target_include_directories(purr_box3d_rocks PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_rocks PRIVATE purr_box3d)
 add_test(NAME purr_box3d_rocks COMMAND purr_box3d_rocks)
+
+# Characters in corridors and doors hardly wider or higher than they are: what they fit through they go through
+purr_add_game(purr_box3d_tight SOURCES box3d/bridge.c box3d/test/tight.purr NAME tight PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/tight_test.c)
+target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
+add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
 
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr

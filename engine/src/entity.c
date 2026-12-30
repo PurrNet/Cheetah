@@ -644,7 +644,7 @@ static struct purr_entity_filtered_order *filtered_ordered(purr_entities *t, con
         f->runs = NULL;
         f->runs_at = 0;
         memcpy(f->archetypes, arches, (size_t)n * sizeof *arches);
-        t->filtered_order = f;
+        __atomic_store_n(&t->filtered_order, f, __ATOMIC_RELEASE); // (Read with no lock: spans_ready)
     }
     order_update(t, &f->order, f->at, f->archetypes, n);
     f->at = order_log_end(t);
@@ -710,12 +710,33 @@ const purr_entity *purr_entities_ordered_archetypes_slots(const purr_entities *e
     return keys;
 }
 
+// The runs a subset has, where they're of the table as it is, found with no lock: a query asked for by each of a
+// system's rows, on every thread, is asked for over and over while nothing moves, and threads that take turns at a lock
+// for it wait for each other instead. A subset stays where it is once it's in the list, its runs are never written once
+// they're there, and ones that are replaced stay until the table settles; `runs_at` is written after the runs it's of.
+static const struct purr_entity_spans *spans_ready(const purr_entities *t, const uint32_t *arches, const uint32_t n)
+{
+    const uint64_t moves = __atomic_load_n(&t->moves, __ATOMIC_ACQUIRE);
+    const struct purr_entity_filtered_order *f = __atomic_load_n(&t->filtered_order, __ATOMIC_ACQUIRE);
+    while (f && (f->count != n || memcmp(f->archetypes, arches, (size_t)n * sizeof *arches)))
+        f = f->next;
+    if (!f || __atomic_load_n(&f->runs_at, __ATOMIC_ACQUIRE) != moves)
+        return NULL;
+    return __atomic_load_n(&f->runs, __ATOMIC_ACQUIRE);
+}
+
 const purr_entity_span *purr_entities_ordered_archetype_spans(const purr_entities *entities, const uint32_t *arches,
                                                             uint32_t n, uint32_t *count)
 {
     *count = 0;
     if (!n)
         return NULL;
+    const struct purr_entity_spans *ready = spans_ready(entities, arches, n);
+    if (ready)
+    {
+        *count = ready->count;
+        return ready->run;
+    }
     purr_entities *t = (purr_entities *)entities;
     order_lock(t);
     struct purr_entity_filtered_order *f = t->filtered_order;
@@ -726,7 +747,7 @@ const purr_entity_span *purr_entities_ordered_archetype_spans(const purr_entitie
     const uint64_t moves = __atomic_load_n(&t->moves, __ATOMIC_ACQUIRE);
     if (f && f->runs && f->runs_at != moves && !arches_moved_since(t, f->archetypes, n, f->runs_at))
     {
-        f->runs_at = moves;
+        __atomic_store_n(&f->runs_at, moves, __ATOMIC_RELEASE);
         if (f->order)
         {
             f->at = order_log_end(t);
@@ -771,8 +792,8 @@ const purr_entity_span *purr_entities_ordered_archetype_spans(const purr_entitie
             retired->runs = f->runs;
             t->retired_spans = retired;
         }
-        f->runs = runs;
-        f->runs_at = moves;
+        __atomic_store_n(&f->runs, runs, __ATOMIC_RELEASE);
+        __atomic_store_n(&f->runs_at, moves, __ATOMIC_RELEASE);
     }
     *count = f->runs->count;
     const purr_entity_span *run = f->runs->run;
