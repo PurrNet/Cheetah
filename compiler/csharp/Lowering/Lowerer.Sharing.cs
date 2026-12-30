@@ -35,6 +35,33 @@ namespace PurrNet.Cheetah.CSharp
         // `new List<int>(a)`, whose copy is what Purr has of `a` wherever it's put
         static string Copied(string place) => SayCopies ? place + ".Copy()" : place;
 
+        // ...of `from`, whose type can be a helper's struct with its list inside: that list is copied, as the struct's own copy
+        // has the same one
+        string Copied(ExpressionSyntax from)
+        {
+            var type = model.GetTypeInfo(from).Type;
+            string place = Expression(from);
+            string[] beside = RankOf(type) == 2 ? new[] { "length0", "length1" } : RankOf(type) == 3 ? new[] { "length0", "length1", "length2" } : IsQueue(type) ? new[] { "head" } : IsStack(type) ? new string[0] : null;
+            if (!SayCopies || beside == null)
+                return Copied(place);
+            string name = TypeName(type, from);
+            string made(string of) => name + " { items = " + of + ".items.Copy()" + string.Concat(beside.Select(each => ", " + each + " = " + of + "." + each)) + " }";
+            if (IsPlace(Strip(from)) && Calm(Strip(from)))
+                return made(place);
+            string generic = name.Substring(0, name.IndexOf('<')); // (What a call gave is asked for once)
+            name = generic + "<T>";
+            return Use(generic + "Copy", name + " " + generic + "Copy<T>(" + name + " from) { return " + made("from") + "; }\n") + "(" + place + ")";
+        }
+
+        // `curve.keys`, `collision.contacts`: Unity gives a new array each time. One only looked in needs none
+        string CopiedWhereKept(string place, ExpressionSyntax read)
+        {
+            SyntaxNode at = read;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            return at.Parent is MemberAccessExpressionSyntax || at.Parent is ElementAccessExpressionSyntax || at.Parent is ForEachStatementSyntax ? place : Copied(place);
+        }
+
         // `name` is a value in C# too: a struct, a tuple
         void PlainValue(string name) => plainValues.Add(name);
 
