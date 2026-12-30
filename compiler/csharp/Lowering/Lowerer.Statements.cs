@@ -485,6 +485,8 @@ namespace PurrNet.Cheetah.CSharp
             // `sb.Append(a).AppendLine(b);`: text that grows (Lowerer.Text.cs)
             if (BuilderLine(e) is string grown)
                 return grown;
+            if (BuilderCut(e) is string cut)
+                return cut;
             if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m)
             {
                 // A failable call as a statement: `try F();` or `F()!;`.
