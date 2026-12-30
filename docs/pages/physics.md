@@ -407,9 +407,9 @@ Collision > Add Box Simplified Collision), and a Purr Body with no collision.
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
 weighs), `SetPhysicsLinearVelocity`, `GetPhysicsLinearVelocity`, `GetMass`, `SetMassOverrideInKg`, `SetEnableGravity`,
-`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic), `WakeAllRigidBodies` and the rest;
-[a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are Unreal's:
-centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
+`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and
+the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are
+Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
 way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. `SetActorEnableCollision(false)` takes a
@@ -2718,7 +2718,8 @@ to use where plain C# (a HUD, a landing sound, a `[View]`) reads `isGrounded`, `
 is off while the match moves the object, and tells plain C# it never touches the ground.
 
 `Move` moves it at the call: the next line reads the new `transform.position` and `isGrounded`. It climbs ground up to
-Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches.
+Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches,
+closer only where it fits no other way, as in a narrow corridor or a low door.
 `SimpleMove`, `velocity`, `collisionFlags` and the settings are read and set as in Unity. Off (`enabled = false`, or
 unticked in the Inspector), a `Move` doesn't move it and everything passes through it; `detectCollisions = false` lets
 bodies through while its own moves still meet them. A body that comes at it is stopped by it, and none pushes it. It

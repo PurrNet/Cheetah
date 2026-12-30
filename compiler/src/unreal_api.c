@@ -391,8 +391,10 @@ static bool find(shared_api *a, const program *prog)
         const shared *s = &a->all.items[i];
         for (int k = 0; k < i; k++) {
             const shared *other = &a->all.items[k];
-            if (s->no.why || other->no.why || shared_is_function(s->d) || shared_is_function(other->d) || strcmp(shared_type_name(a, s->d), shared_type_name(a, other->d)) != 0) continue;
-            diag_error(s->d->at, "%s: C++'s name of it, %s, is %s's too", shared_whole_name(s->d), shared_type_name(a, s->d), shared_whole_name(other->d));
+            if (s->no.why || other->no.why || shared_is_function(s->d) || shared_is_function(other->d) || !shared_unreal_same(shared_type_name(a, s->d), shared_type_name(a, other->d))) continue;
+            const char *name = shared_type_name(a, s->d), *its = shared_type_name(a, other->d);
+            if (strcmp(name, its) == 0) diag_error(s->d->at, "%s: C++'s name of it, %s, is %s's too", shared_whole_name(s->d), name, shared_whole_name(other->d));
+            else diag_error(s->d->at, "%s: Unreal takes C++'s name of it, %s, for that of %s, %s", shared_whole_name(s->d), name, shared_whole_name(other->d), its);
             diag_note_at(other->d->at, "rename this one or the other");
             return false;
         }
@@ -401,7 +403,7 @@ static bool find(shared_api *a, const program *prog)
         for (int k = 0; k < i; k++) {
             const shared_space *s = &a->spaces.items[i], *other = &a->spaces.items[k];
             if (s->alone || other->alone || strcmp(space_name(s, ""), space_name(other, "")) != 0) continue;
-            diag_error(s->first->at, "namespace %s: C++'s name of its Blueprint nodes, U%sFunctions, is namespace %s's too", s->name, space_name(s, ""), other->name);
+            diag_error(s->first->at, "namespace %s: C++'s name of its Blueprint nodes, %s, is namespace %s's too", s->name, shared_nodes_class(s), other->name);
             diag_note("rename one of them");
             return false;
         }
@@ -489,8 +491,8 @@ void unreal_api_print(const program *prog, sb *out)
         put_no_spaces(&a, s->name, false, text);
         if (its->functions.len) sb_printf(text, "// The match runs these: call them in simulated code\nnamespace %s\n{%s}\n\n", space_name(s, "::"), its->functions.data);
         if (its->nodes.len)
-            sb_printf(text, "/** The same, as Blueprint nodes. */\nUCLASS(meta = (Purr = \"%s\"))\nclass " UNREAL_API_MACRO " U%sFunctions : public UBlueprintFunctionLibrary\n{\n\tGENERATED_BODY()\n\npublic:%s};\n\n",
-                s->name, space_name(s, ""), its->nodes.data);
+            sb_printf(text, "/** The same, as Blueprint nodes. */\nUCLASS(meta = (Purr = \"%s\"))\nclass " UNREAL_API_MACRO " %s : public UBlueprintFunctionLibrary\n{\n\tGENERATED_BODY()\n\npublic:%s};\n\n",
+                s->name, shared_nodes_class(s), its->nodes.data);
         sb_printf(out, "\x01%s\t%s\n", s->name, s->file ? s->file : "");
         sb_put(out, UNREAL_API_MARK " Edit those: this file is written again.\n#pragma once\n\n#include \"CoreMinimal.h\"\n#include \"Kismet/BlueprintFunctionLibrary.h\"\n#include \"Simulated.h\"\n");
         for (int i = 0; i < s->uses.count; i++) sb_printf(out, "#include \"%s.purr.h\"\n", a.spaces.items[s->uses.items[i]].name);

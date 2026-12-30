@@ -46,6 +46,8 @@ PURR_WEB_IMPORT(io_request_begin)
 uint32_t purr_web_io_request_begin(const char *method, const char *url, const char *headers, const void *body, uint32_t size,
                                    float timeout);
 PURR_WEB_IMPORT(io_request_status) int32_t purr_web_io_request_status(uint32_t ticket);
+// How many seconds one that's done took, however busy the page was as its answer came
+PURR_WEB_IMPORT(io_request_took) double purr_web_io_request_took(uint32_t ticket);
 
 // Starts calling the exported purr_web_frame, on animation frames or, with
 // `timer_frames`, as fast as timers allow (headless pages have no animation

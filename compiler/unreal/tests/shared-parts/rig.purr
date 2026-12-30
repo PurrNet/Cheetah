@@ -1,7 +1,7 @@
 // What a level would: two fighters, one the other's rival, and a tank
 event(EarlySpawned) Rig(with Main)
 {
-    Entity first = Spawn(ASimulatedActor, ADuelist, USimulatedComponent, Duel.Player, Spin { speed = 9 }, Transform { });
-    Spawn(ASimulatedActor, ADuelist { Rival = first }, USimulatedComponent, Duel.Player { health = 80 }, Spin, Transform { });
+    Entity first = Spawn(ASimulatedActor, ADuelist, USimulatedComponent, Duel.Player, Spin { speed = 9 }, Pawn, Transform { });
+    Spawn(ASimulatedActor, ADuelist { Rival = first }, USimulatedComponent, Duel.Player { health = 80 }, Spin, Pawn { worth = 2 }, Transform { });
     Spawn(ASimulatedActor, ATankCrew, USimulatedComponent, Duel.Player, UTank { Shells = 2 }, Transform { });
 }

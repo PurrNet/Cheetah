@@ -50,6 +50,23 @@ void AShoved::Pushed()
 		if (Ticks == 7) Body->SetPhysicsAngularVelocityInRadians(FVector(0, 0, 2));
 		if (Ticks == 9) UE_LOG(LogTemp, Display, TEXT("8's far side goes at %s"), *Body->GetPhysicsLinearVelocityAtPoint(At + FVector(50, 0, 0)).ToString());
 		break;
+	case 9: // A balloon and a stone, let go of once: each falls as before, by its Gravity Scale
+	case 10:
+		Body->SetEnableGravity(!(Ticks >= 5 && Ticks < 10));
+		if (Ticks == 10) Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		if (Ticks == 7) UE_LOG(LogTemp, Display, TEXT("%d falls %d"), Which, Body->IsGravityEnabled());
+		break;
+	case 14: // Caught as it flies and turns, it stands still, and still does once it's let go of
+		if (bNow) Body->SetPhysicsLinearVelocity(FVector(300, 0, 0));
+		if (bNow) Body->SetPhysicsAngularVelocityInDegrees(FVector(0, 0, 90));
+		if (Ticks == 20) Body->SetSimulatePhysics(false);
+		if (Ticks == 20 || Ticks == 30) UE_LOG(LogTemp, Display, TEXT("14 at %.0f"), At.X);
+		if (Ticks == 30) Body->SetSimulatePhysics(true);
+		break;
+	case 15: // One that code moves goes on: it wasn't simulating
+		if (bNow) Body->SetPhysicsLinearVelocity(FVector(0, 0, 60));
+		Body->SetSimulatePhysics(false);
+		break;
 	default:
 		break;
 	}
@@ -89,4 +106,9 @@ void ABlast::Blows(AShoved* At) const
 	// By what it weighs, where bAccelChange says so
 	if (Ticks >= 75 && Ticks < 105) At->Body->AddRadialForce(From, 4000, 1000, RIF_Constant, At->Which < 0);
 	if (Ticks == 75 || Ticks == 106) UE_LOG(LogTemp, Display, TEXT("%d is drawn out at %.0f"), At->Which, At->Goes().Size());
+	if (Ticks == 106) At->Body->SetSimulatePhysics(false);
+	if (Ticks == 107) At->Body->SetSimulatePhysics(true);
+	if (Ticks == 107) At->Body->SetEnableGravity(true);
+	if (Ticks == 108) At->Body->SetEnableGravity(At == Far);
+	if (Ticks == 120) UE_LOG(LogTemp, Display, TEXT("%d, stopped and let go of, falls at %.0f"), At->Which, At->Goes().Size());
 }
