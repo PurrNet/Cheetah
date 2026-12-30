@@ -4149,7 +4149,7 @@ static void CheckShared(UPurrMatch* Match, UWorld* World)
 static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
 {
 	const UDuelPlayer* As = GetDefault<UDuelPlayer>();
-	Check(As->health == 100 && As->stats.armor == 3 && As->glow == 0.5f && As->tint == FLinearColor(1, 0.5f, 0) && !As->target && GetDefault<UPurrSpin>()->speed == 1, TEXT("a .purr file's component starts in Unreal as in Purr"));
+	Check(As->health == 100 && As->stats.armor == 3 && As->glow == 0.5f && As->tint == FLinearColor(1, 0.5f, 0) && !As->target && GetDefault<USpin>()->speed == 1, TEXT("a .purr file's component starts in Unreal as in Purr"));
 	const FEdGraphPinType Int = FDrawing::Type(S::PC_Int);
 	// Simulated Tick: Seen = its own health
 	FDrawing Champion(TEXT("BP_Champion"), UDuelPlayer::StaticClass());
@@ -4166,7 +4166,7 @@ static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
 	USCS_Node* Player = Made->CreateNode(UDuelPlayer::StaticClass(), TEXT("Player"));
 	CastChecked<UDuelPlayer>(Player->ComponentTemplate)->health = 40;
 	Made->AddNode(Player);
-	Made->AddNode(Made->CreateNode(UPurrSpin::StaticClass(), TEXT("Spin")));
+	Made->AddNode(Made->CreateNode(USpin::StaticClass(), TEXT("Spin")));
 	FBlueprintEditorUtils::AddMemberVariable(Medic.Blueprint, TEXT("Left"), Int);
 	FBlueprintEditorUtils::AddMemberVariable(Medic.Blueprint, TEXT("Sum"), Int);
 	Medic.Compile();
@@ -4231,6 +4231,7 @@ static void CheckSharedParts(UPurrMatch* Match, UWorld* World)
 	Check(Ann->Player->target == Bob && Own->target == Bob && !Bob->Player->target && Bob->Player->stats.armor == 4, TEXT("and a pointer to an Actor and a struct in one are the match's"));
 	// A float is shown between two ticks, so the two are rounded apart
 	Check(Ann->Spin->speed > 60 && FMath::IsNearlyEqual(Bob->Spin->speed, Ann->Spin->speed - 8, 0.001f), TEXT("Purr's own system runs on one in no namespace"));
+	Check(Ann->Pawn->worth == 4 && Bob->Pawn->worth == 8, TEXT("one that Unreal has a class called as has Purr in front, and is Purr's"));
 	Check(Crew->Tank->health == 52 && Crew->Tank->stats.armor == 1 && Crew->Tank->Shells == 0, TEXT("a C++ class that derives from one has its fields and its own"));
 	Check(Tended->health == 50 && Read<int32>(Nurse, TEXT("Left")) == 50 && Read<int32>(Nurse, TEXT("Sum")) == 150 && Tended->hits.Num() > 50, TEXT("a Blueprint's Add Component gives one, and its graph calls Purr's functions of it"));
 	Check(Own->health == 510 && Own->stats.armor == 11 && Read<int32>(Own, TEXT("Seen")) == 510, TEXT("and so does the level's, of a Blueprint that derives from it"));

@@ -169,11 +169,19 @@ static const char *const cpp_component[] = {"PrimaryComponentTick", "ComponentTa
     "SetTickGroup", "AddTickPrerequisiteActor", "AddTickPrerequisiteComponent", "RemoveTickPrerequisiteActor", "RemoveTickPrerequisiteComponent",
     "ReceiveTick", "ReceiveAsyncPhysicsTick", "ExecuteUbergraph", "SendCommand", "SimulatedTick", "SimulatedTickWithOwner", "OnSpawned", "OnMatchDestroyed",
     "OnPlayerJoined", "OnPlayerLeft", "AddToDrawnCommand", "SendDrawnCommand", NULL};
-// ...the plugin's own classes, which a component in no namespace would be called as
-static const char *const cpp_plugin[] = {"UPurrActorTemplate", "UPurrAnimInstance", "UPurrAnimatorComponent", "UPurrAuthenticatorCommandlet", "UPurrBodyComponent",
-    "UPurrCarComponent", "UPurrCharacterMovement", "UPurrChunkViewerComponent", "UPurrClassTemplate", "UPurrComponentTemplate", "UPurrEditorSettings",
-    "UPurrInputNodes", "UPurrJoinMatch", "UPurrMatch", "UPurrMatchNodes", "UPurrOpenMatch", "UPurrPathFollowing", "UPurrPlainGraphs", "UPurrServerCommandlet",
-    "UPurrSessionNode", "UPurrSettings", "UPurrWheelComponent", NULL};
+// ...what Unreal's header tool knows the plugin's own types by, and what it lets none be called (tests/run.mjs holds them to the plugin)
+static const char *const cpp_plugin[] = {"Aim", "AnimatorStateInfo", "AnimatorTransitionInfo", "Audience", "CapsuleMove", "CheetahStatisticsComponent", "ChunkLoading", "ChunkUnloading",
+    "ConstraintBroken", "EBehaviorStatus", "ECheetahPlacement", "EMatchHeard", "EMatchNavShape", "EMoveRequestResult", "EMoveResult", "EMoveStatus",
+    "EPathStatus", "EPurrBodyType", "EPurrCarDrive", "EPurrDisconnectReason", "EPurrHostingMode", "EPurrLateJoiners", "EPurrPlane", "EPurrPrediction",
+    "EPurrSessionState", "EPurrStartFlags", "Hit", "JoiningPlayer", "K2Node_CopyMatchField", "K2Node_MatchCommand", "K2Node_MatchEvent",
+    "K2Node_MatchResult", "K2Node_MatchViewCall", "K2Node_StateMachine", "Landed", "MatchAuthenticator", "MatchChunk", "MatchEvent", "MatchInput",
+    "MatchMesh", "MatchNavAgent", "MatchNavMesh", "MatchNavObstacle", "MatchResult", "MatchRewind", "MatchTask", "MoveCompleted", "Parted",
+    "PlayerCamera", "PlayerID", "PurrActorTemplate", "PurrAnimatorComponent", "PurrAnimInstance", "PurrAnimInstanceProxy", "PurrAuthenticatorCommandlet",
+    "PurrBodyComponent", "PurrCarComponent", "PurrCharacterMovement", "PurrChunkViewerComponent", "PurrClassTemplate", "PurrComponentTemplate",
+    "PurrEditorSettings", "PurrEntity", "PurrInputNodes", "PurrJoinMatch", "PurrMatch", "PurrMatchNodes", "PurrOpenMatch", "PurrPathFollowing",
+    "PurrPlayerSpawner", "PurrRoute", "PurrServerCommandlet", "PurrSessionNode", "PurrSettings", "PurrTimeline", "PurrWay", "PurrWheelComponent",
+    "PurrWheelFriction", "SimulatedActor", "SimulatedComponent", "Touched", "TrackedTransform", "VisibilityGroup", "None", NULL};
+#include "unreal_names.inc"
 // ...and the namespaces Simulated.h has
 static const char *const cpp_spaces[] = {"Match", "Input", "Visibility", "Chunks", "Purr", "Stages", "Super", NULL};
 // GDScript's words. What Godot's classes are called, the plugin asks the editor it runs in (purr_shared.gd)
@@ -197,6 +205,51 @@ static const char *const typescript_types[] = {"any", "unknown", "never", "numbe
 typedef enum name_of { NAME_SPACE, NAME_TYPE, NAME_FUNCTION, NAME_INSIDE, NAME_NODE } name_of; // (NAME_NODE: a field of a component's node)
 
 static bool upper(const char c) { return c >= 'A' && c <= 'Z'; }
+
+// As strcmp, of two whose capitals don't count
+static int compare_in_any_case(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        const int is = (unsigned char)(upper(*a) ? *a + 32 : *a), other = (unsigned char)(upper(*b) ? *b + 32 : *b);
+        if (is != other || !is) return is - other;
+    }
+}
+
+// Whether Unreal or the plugin has a type that Unreal's header tool knows by this name: AActor as Actor, EAxis as EAxis
+static bool unreal_has(const char *name)
+{
+    for (int i = 0; cpp_plugin[i]; i++)
+        if (compare_in_any_case(cpp_plugin[i], name) == 0) return true;
+    size_t from = 0, to = sizeof unreal_names / sizeof *unreal_names;
+    while (from < to) {
+        const size_t middle = from + (to - from) / 2;
+        const int is = compare_in_any_case(unreal_names[middle], name);
+        if (is == 0) return true;
+        if (is < 0) from = middle + 1;
+        else to = middle;
+    }
+    return false;
+}
+
+const char *shared_unreal_name(const char *kind, const char *name)
+{
+    while (unreal_has(*kind == 'E' ? shared_format("E%s", name) : name)) name = shared_format("Purr%s", name);
+    return shared_format("%s%s", kind, name);
+}
+
+const char *shared_nodes_class(const shared_space *space)
+{
+    sb name = {0};
+    for (const char *c = space->name; *c; c++)
+        if (*c != '.') sb_putn(&name, c, 1);
+    sb_put(&name, "Functions");
+    return shared_unreal_name("U", name.data);
+}
+
+bool shared_unreal_same(const char *a, const char *b)
+{
+    return compare_in_any_case(*a == 'E' ? a : a + 1, *b == 'E' ? b : b + 1) == 0;
+}
 
 static bool in_host(const char *lines, const char *kind, const char *name)
 {
@@ -397,8 +450,6 @@ static void check_alone(const shared_api *api, shared *s)
         s->space = i;
         return;
     }
-    const char *type = shared_type_name(api, s->d);
-    if (listed(cpp_plugin, type)) shared_refuse(s, s->d->at, shared_format("the plugin has a '%s' of its own", type), "rename it, or put it in a namespace");
 }
 
 // Whether each name of its namespace is one the language leaves free, and its file one of its own
@@ -451,8 +502,10 @@ static void check_shape(const shared_api *api, shared *s)
         refuse_as(s, shared_no_generic(api->to, d));
         return;
     }
-    if (api->to == SHARED_CPP && d->kind == DECL_COMPONENT && str_eq_c(d->name, "Functions") && !api->spaces.items[s->space].alone) {
-        shared_refuse(s, d->at, shared_format("C++ calls the namespace's Blueprint nodes %s, as it would this", shared_type_name(api, d)), "rename it");
+    for (int i = 0; i < api->spaces.count && api->to == SHARED_CPP && !shared_is_function(d); i++) {
+        const shared_space *space = &api->spaces.items[i];
+        if (space->alone || !shared_unreal_same(shared_type_name(api, d), shared_nodes_class(space))) continue;
+        shared_refuse(s, d->at, shared_format("C++ calls the Blueprint nodes of the namespace %s %s, as it would this", space->name, shared_nodes_class(space)), "rename it");
         return;
     }
     if (d->is_async || (d->kind == DECL_FUNCTION && d->fails.kind != TY_VOID && d->fails.kind != TY_ERROR)) {
@@ -557,11 +610,10 @@ const char *shared_type_name(const shared_api *api, const decl *d)
     if (api->to != SHARED_CPP) return shared_whole_name(d);
     sb name = {0};
     // Combat.Stats is FCombatStats, Combat.Rules.Kind ECombatRulesKind and the component Combat.Player UCombatPlayer
-    sb_put(&name, d->kind == DECL_ENUM ? "E" : d->kind != DECL_COMPONENT ? "F" : d->unit->ns.len ? "U" : "UPurr");
     for (int i = 0; i < d->unit->ns.len; i++)
         if (d->unit->ns.ptr[i] != '.') sb_putn(&name, &d->unit->ns.ptr[i], 1);
     sb_putn(&name, d->name.ptr, (size_t)d->name.len);
-    return name.data;
+    return shared_unreal_name(d->kind == DECL_ENUM ? "E" : d->kind == DECL_COMPONENT ? "U" : "F", name.data);
 }
 
 static void uses(shared_api *api, const int from, const int space)
