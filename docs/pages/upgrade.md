@@ -229,6 +229,26 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
+## From 0.58 and older
+
+Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
+answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
+decided by what two players do in the same tick.
+
+:::unity
+**Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
+make up for that, lower them again.
+:::
+
+A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
+type, a number you choose:
+
+| Before | Now |
+|---|---|
+| `purr_session_listen_data(s, receive, user)` | `purr_session_hear_packets(s, &type, 1, receive, user)`. `receive` is given the packet's type in place of the sender's connection |
+| `purr_session_send_data(s, data, size)` | `purr_session_send_packet(s, type, NULL, 0, data, size)`, which returns `PURR_PACKET_SENT` or why it wasn't sent |
+| `purr_session_data_generation(s)` | `purr_session_generation(s)` |
+
 :::godot godot-csharp
 ## From 0.56 and older
 :::
