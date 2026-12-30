@@ -744,6 +744,111 @@ PURR_TEST(shards_a_player_joins_a_dedicated_sharded_world)
     purr_loopback_destroy(net);
 }
 
+// Packets (purr_session_send_packet) reach every player, whichever server each is at home on: one walks away across
+// the border while they talk, and nothing of it comes twice.
+typedef struct talker {
+    purr_session *session;
+    purr_hosting_client *admission;
+    bool joined;
+    uint32_t sent;
+    uint32_t heard[1024]; // How many times each number of the other's came
+    uint32_t last;
+    uint32_t strangers; // Packets that weren't the other's, or not as they were sent
+} talker;
+
+static void talk_sample(void *user, const uint32_t tick, void *input)
+{
+    if (user) sample(NULL, tick, input);
+    else *(Controls *)input = (Controls){0};
+}
+
+static void talk_heard(void *user, const purr_player_id sender, const uint32_t type, const uint8_t *data, const uint32_t size)
+{
+    talker *t = user;
+    uint32_t number = 0;
+    if (size == sizeof number) memcpy(&number, data, sizeof number);
+    const purr_player_id mine = purr_session_status_of(t->session).client.player;
+    if (type != 7u || size != sizeof number || number >= 1024u || !sender.id || sender.id == mine.id) {
+        t->strangers++;
+        return;
+    }
+    t->heard[number]++;
+    t->last = number;
+}
+
+PURR_TEST(shards_packets_reach_players_at_home_on_other_servers)
+{
+    now = 0;
+    walk_until = 0;
+    net = purr_loopback_create(5);
+    purr_hosting *host = purr_hosting_create(&(purr_hosting_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 1u),
+                                                                  .entropy = entropy, .allow_anonymous_join = true}, now);
+    PURR_REQUIRE(host != NULL);
+    shards = purr_shards_create(&(purr_shards_desc){.game = &purr_game_api, .tick_rate = 60, .world = {{-40, -10, 0}, {40, 10, 0}},
+                                                    .split = {2, 1, 1}, .host_start = purr_shards_hosting_start,
+                                                    .host_stop = purr_shards_hosting_stop, .user = host}, now);
+    PURR_REQUIRE(shards != NULL);
+    static talker both[2];
+    memset(both, 0, sizeof both);
+    for (uint32_t i = 0; i < 2u; i++) {
+        purr_hosting_client_desc front = {.transport = purr_loopback_endpoint(net, 2u + i), .server = purr_loopback_address(1u),
+                                          .match = 0, .nonce = 77u + i};
+        memcpy(front.simulation, purr_game_api.simulation, 32);
+        both[i].admission = purr_hosting_client_create(&front, now);
+        both[i].session = purr_session_create(&(purr_session_desc){.game = &purr_game_api, .tick_rate = 60, .sample = talk_sample,
+                                                                   .user = i ? (void *)both : NULL});
+        PURR_REQUIRE(both[i].admission != NULL && both[i].session != NULL);
+        const uint32_t type = 7u;
+        PURR_CHECK(purr_session_hear_packets(both[i].session, &type, 1u, talk_heard, &both[i]));
+    }
+    uint32_t quiet = 0; // The first number sent once both were in, then the first after the walk
+    uint32_t walked = 0;
+    for (int step = 0; step < 1800; step++) {
+        now += 1.0 / 120.0;
+        if (step == 480) walk_until = now + 4.0;
+        purr_loopback_set_time(net, now);
+        purr_hosting_update(host, now);
+        purr_shards_update(shards, now);
+        for (uint32_t i = 0; i < 2u; i++) {
+            talker *t = &both[i];
+            purr_hosting_client_update(t->admission, now);
+            if (!t->joined && purr_hosting_client_result(t->admission) == PURR_HOSTING_ACCEPTED) {
+                purr_session_join(t->session, purr_hosting_client_transport(t->admission), purr_hosting_client_address(t->admission), now);
+                t->joined = true;
+            }
+            purr_session_update(t->session, now);
+        }
+        if (step == 360) quiet = both[0].sent + 1u;
+        if (step == 1200) walked = both[0].sent + 1u;
+        if (step < 300 || step % 4 || step > 1780) continue;
+        // The one who stays to the other by name, the one who walks to everyone
+        const purr_player_id other = purr_session_status_of(both[1].session).client.player;
+        for (uint32_t i = 0; i < 2u; i++) {
+            const uint32_t number = ++both[i].sent;
+            PURR_CHECK(purr_session_send_packet(both[i].session, 7u, i ? NULL : &other, i ? 0u : 1u, (const uint8_t *)&number,
+                                                sizeof number) == PURR_PACKET_SENT);
+        }
+    }
+    PURR_CHECK(purr_server_player_count(purr_shards_server(shards, 1)) == 1); // Each on a server the other isn't on
+    PURR_CHECK(purr_server_player_count(purr_shards_server(shards, 2)) == 1);
+    PURR_REQUIRE(quiet > 1u && walked > quiet && both[0].sent > walked);
+    for (uint32_t i = 0; i < 2u; i++) {
+        uint32_t lost = 0;
+        for (uint32_t number = 1; number <= both[1u - i].sent; number++) {
+            PURR_CHECK(both[i].heard[number] <= 1u);
+            if (number >= quiet && !both[i].heard[number]) lost++;
+            if (number >= walked) PURR_CHECK(both[i].heard[number] == 1u); // Apart, and all of it comes
+        }
+        PURR_CHECK(lost <= 8u); // A few, as a home moves
+        PURR_CHECK(both[i].strangers == 0u);
+        purr_session_destroy(both[i].session);
+        purr_hosting_client_destroy(both[i].admission);
+    }
+    purr_shards_destroy(shards);
+    purr_hosting_destroy(host);
+    purr_loopback_destroy(net);
+}
+
 // The standard host's way: a session that starts a sharded game's match runs
 // every shard on this machine, its player at home wherever its avatar is
 PURR_TEST(shards_a_session_plays_a_sharded_match_on_this_machine)

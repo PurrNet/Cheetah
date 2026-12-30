@@ -57,6 +57,12 @@ static bool from_library; // The game is the libraries purr builds in a folder, 
 #endif
 static purr_packet packet;
 static purr_packet local_read;
+static void packets_heard(void); // What this machine hears of packets (embed_packets.inc), to the session a frame runs
+static void packets_end(void);
+#if !defined(__wasm__)
+static void packets_begin_beside(void); // Those sent while a frame runs beside the program
+#endif
+static void packets_kept_send(void);
 static void work_frame(purr_embed *e); // Work the other program started (purr_embed_work): what a frame's end does of it
 static void work_free(purr_embed *e);
 #if !defined(__wasm__)
@@ -925,7 +931,8 @@ bool purr_embed_consensus_room(purr_embed *e, const uint32_t serial, const char 
         return true;
     }
     purr_consensus_room want = {.route = &to, .players = purr_game_players(game), .tick_rate = purr_run_rate(),
-                                .registers = purr_run_registers, .late_join = purr_run_late_join()};
+                                .early = purr_game_hears_early(game), .registers = purr_run_registers,
+                                .late_join = purr_run_late_join()};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     if (!purr_platform_consensus_begin(&want, &network.room, &network.relay)) return false;
     network.carried = true;
@@ -1568,6 +1575,7 @@ void purr_embed_destroy(purr_embed *e)
     // What time travel kept, with the code of the build that made it
     drop_travel_local();
     session_tells_end();
+    packets_end();
     forget_givens();
     forget_input();
     memset(&camera_sent, 0, sizeof camera_sent);
@@ -2254,7 +2262,7 @@ static void measure_rates(const float dt)
     rates.since += dt;
     if (rates.since < PURR_EMBED_RATE_SECONDS || !purr_run_session) return;
     const purr_session_status s = purr_session_status_of(purr_run_session);
-    const uint32_t match = purr_session_data_generation(purr_run_session);
+    const uint32_t match = purr_session_generation(purr_run_session);
     const bool same = rates.looked && rates.match == match; // The first look at a match has none before it to compare with
     const double a_second = 1.0 / rates.since;
 #define RATE(now, then) ((uint32_t)(same && (now) > (then) ? (double)((now) - (then)) * a_second + 0.5 : 0.0))
@@ -2298,6 +2306,7 @@ double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_inp
     }
 #endif
     if (!purr_run_game) return 0.0; // A build that didn't load after a restart: it said why
+    packets_heard();
     input_again(-1);
     write_camera(purr_run_local);
     travel_follow();
@@ -2400,6 +2409,7 @@ bool purr_embed_frame_begin(purr_embed *e, const float seconds, const purr_embed
     beside.height = height;
     beside.has_input = input != NULL;
     if (input) beside.input = *input;
+    packets_begin_beside();
     beside.jobs = jobs;
     atomic_store_explicit(&beside.done, false, memory_order_relaxed);
     beside.on = beside.going = purr_run_beside = true;
@@ -2431,6 +2441,7 @@ static void beside_land(void)
         }
         free(c->value);
     }
+    packets_kept_send();
 }
 
 static void beside_keep(const uint32_t type, const uint64_t birth, const uint64_t lineage, const void *value, const uint32_t size)
@@ -3392,7 +3403,7 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
     if (!here(e) || !purr_run_session) return;
     const purr_session_status s = purr_session_status_of(purr_run_session);
     const purr_client_status *c = &s.client;
-    const uint32_t match = purr_session_data_generation(purr_run_session);
+    const uint32_t match = purr_session_generation(purr_run_session);
     const bool measured = rates.looked && rates.match == match;
     *out = (purr_embed_status){
         .state = (uint32_t)c->state,
@@ -3464,6 +3475,7 @@ static purr_refusal request_refusal(const purr_session_request *request)
 }
 
 #include "embed_session.inc"
+#include "embed_packets.inc"
 
 uint32_t purr_embed_request(purr_embed *e, const purr_session_request_kind kind, const char *text, const uint32_t number)
 {

@@ -27,6 +27,7 @@
 #define test_fileno _fileno
 #define test_close _close
 #else
+#include <poll.h>
 #include <unistd.h>
 #define test_dup dup
 #define test_dup2 dup2
@@ -399,6 +400,33 @@ static DWORD WINAPI reader_goes(void *of)
     if (r->mapping) CloseHandle(r->mapping);
     CloseHandle(r->file);
     return 0;
+}
+#endif
+
+#ifndef _WIN32
+// A pipe another thread is making as a compiler starts, which popen's are on macOS: its reader hears its end when its
+// own writer goes, not when the compiler does
+PURR_TEST(a_program_started_keeps_no_file_of_ours_open)
+{
+    const char *const waits[] = {"cat", NULL}; // Until it's told to go
+    for (int kept = 0; kept < 2; kept++) {
+        int ends[2], held[2];
+        PURR_REQUIRE(pipe(held) == 0); // What the program reads, open while this test is
+        const int input = dup(0);
+        dup2(held[0], 0);
+        PURR_REQUIRE(pipe(ends) == 0);
+        sys_process *p = kept ? sys_start_kept(waits) : sys_start(waits, NULL);
+        PURR_REQUIRE(p != NULL);
+        close(ends[1]);
+        struct pollfd end = {.fd = ends[0], .events = POLLIN};
+        char byte;
+        PURR_CHECK(poll(&end, 1, 20000) == 1 && read(ends[0], &byte, 1) == 0);
+        sys_kill(p);
+        close(ends[0]);
+        close(held[0]);
+        close(held[1]);
+        if (input >= 0) dup2(input, 0), close(input);
+    }
 }
 #endif
 

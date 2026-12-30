@@ -11,6 +11,22 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### Joints torn apart by code (2026-12-30)
+
+A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together
+with a speed that grows with the distance, so 12 m threw a car a few hundred meters off, and a wheel joint's speeds
+grew until they weren't numbers, which ended the program.
+
+- **`b3GetJointTear`** (`joint.c`) says how far a joint's sides are from where it holds them. Past half a meter
+  `b3PrepareJoint` lowers the joint's `biasRate` (and a wheel joint's spring's) so that it pulls no faster than at half
+  a meter.
+- **`b3SolveWheelJoint`** (`wheel_joint.c`) counts `suspensionMass` again in each substep while the wheel is over
+  a meter off, as the prismatic joint always does. The ones from the step's start are too large by then.
+- **`b3IntegratePositionsTask`** (`solver.c`) stops a body whose speed isn't a number, where it asserted.
+
+What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
+`purr_box3d_stretched` tests it.
+
 ### Bullets against bullets
 
 Upstream sweeps a bullet against every body but the other bullets, as they are swept on many threads and each writes
@@ -28,6 +44,24 @@ its own place. So two fast bodies that both asked for it went through each other
 
 What it must keep: all of it is in the step's stack, so no image changes. An update from upstream carries the skip
 (`Skip bullets`) back in.
+
+### Damping once a step (2026-12-30)
+
+Box3D damps in each substep, `v = dv + v / (1 + h * c)`. PhysX does it once a
+step, `v = (v + dt * a) * (1 - dt * c)`, and a Unity game's Linear Damping is a
+number for that: with a damping of 20, a body that's pushed is a third faster in
+Box3D, and one that's thrown goes half as far again.
+
+- **`b3SetDampOnce( flag )`** (`constants.h`, `core.c`, off by default) is the
+  whole program's, as `b3SetLengthUnitsPerMeter` is: none of a world's state,
+  and no image has it.
+- **`b3IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for
+  the whole step in the first substep, and by the same what forces and gravity
+  add in each. Kinematic bodies aren't damped, as PhysX's aren't.
+- `b3StepContext.dampOnce` and `subStep` carry it to the solver's tasks.
+
+What it must keep: with the flag off no result changes (every pinned test passed
+untouched). `purr_box3d_damping` holds it to what Unity did.
 
 ### Joints measured over a step (2026-12-06)
 

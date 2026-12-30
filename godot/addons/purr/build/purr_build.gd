@@ -34,6 +34,8 @@ const LATE_JOIN_LIMIT := "cheetah/late_join_limit"
 const MAX_REWIND := "cheetah/max_rewind"
 ## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
 const PREDICTION := "cheetah/prediction"
+## Project Settings > Cheetah > Early Inputs: players hear each other's inputs a little before their ticks
+const EARLY_INPUTS := "cheetah/early_inputs"
 ## The autoload that runs the game (PurrRunner), and its script
 const AUTOLOAD := "Purr"
 const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
@@ -678,6 +680,7 @@ static func _project_settings(lower: PurrLower) -> void:
 	lower.late_join_limit = int(ProjectSettings.get_setting(PurrBuild.LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
 	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
+	lower.early_inputs = ProjectSettings.get_setting(PurrBuild.EARLY_INPUTS, true)
 
 
 ## The project's scripts lowered as `texts` (path: text) has them, for Make Simulated (purr_port.gd): what is wrong with
@@ -1144,6 +1147,8 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
 func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	if node is PurrRunner:
+		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
 	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():

@@ -27,7 +27,10 @@ using PurrNet.Cheetah.Unity;
 using PurrNet.Transports;
 using UnityEngine;
 using UnityEngine.TestTools;
+using IPacket = PurrNet.Cheetah.IPacket;
 using Object = UnityEngine.Object;
+using PlayerID = PurrNet.PlayerID;
+using Session = PurrNet.Cheetah.Session;
 
 namespace MatchTransportTests
 {
@@ -127,6 +130,59 @@ namespace MatchTransportTests
         }
     }
 
+    // Packets between the two editors' code, beside the match (Session.SendPacket): one to everyone else, one to the
+    // other by its player, and one to an empty list, which is nobody
+    public struct Spoken : IPacket
+    {
+        public int number;
+        public byte[] sound;
+        public Launcher about;
+    }
+
+    public static class Talk
+    {
+        public static IEnumerator Both(Role role, PurrRunner runner, Launcher about)
+        {
+            var heard = new Dictionary<int, Spoken>();
+            PlayerID other = default;
+            void Hears(PlayerID sender, Spoken spoken)
+            {
+                other = sender;
+                heard[spoken.number] = spoken;
+            }
+            var sound = new byte[300];
+            for (var i = 0; i < sound.Length; i++) sound[i] = (byte)i;
+            Session.Subscribe<Spoken>(Hears);
+            var said = false;
+            float started = Time.realtimeSinceStartup, next = 0;
+            // Some are lost where the network loses some, so each says its own again until the other has heard it
+            while (!said || role.Peer("talked") == null)
+            {
+                var now = Time.realtimeSinceStartup;
+                Assert.Less(now - started, Role.Patience, $"the other editor's packets came: {string.Join(", ", heard.Keys)}");
+                if (now >= next)
+                {
+                    next = now + 0.1f;
+                    Assert.IsTrue(Session.SendPacket(new Spoken { number = 1, sound = sound, about = about }));
+                    if (other != default) Assert.IsTrue(Session.SendPacket(new Spoken { number = 2 }, other));
+                    Assert.IsTrue(Session.SendPacket(new Spoken { number = 3 }, new List<PlayerID>()));
+                }
+                if (!said && heard.ContainsKey(1) && heard.ContainsKey(2))
+                {
+                    said = true;
+                    role.Write("talked");
+                }
+                yield return null;
+            }
+            Session.Unsubscribe<Spoken>(Hears);
+            Assert.IsFalse(heard.ContainsKey(3), "what goes to an empty list reaches nobody");
+            CollectionAssert.AreEqual(sound, heard[1].sound);
+            Assert.AreSame(about, heard[1].about, "a field that names an object is this machine's own of that entity");
+            Assert.AreEqual(2, Session.players.Count);
+            CollectionAssert.Contains(Session.players, other);
+        }
+    }
+
     [Category("MatchHost")]
     public class HostTests : MatchFixture
     {
@@ -168,6 +224,7 @@ namespace MatchTransportTests
             var gun = launcher.GetComponent<Launcher>();
             yield return Until(() => gun.fired >= 1, 120, "the client's Fire command to reach the server's world");
             role.Write($"fired {gun.fired}");
+            yield return Talk.Both(role, runner, gun);
 
             // It leaves, which the match sees as a player leaving and the transport as a connection that ended.
             // Meanwhile its file says what it had received when it counted, and when it began to leave: what this
@@ -294,6 +351,7 @@ namespace MatchTransportTests
             yield return Until(() => gun.fired > before, 60, "the shot to count in the match's world as this machine sees it");
             yield return Until(() => role.Peer("fired") != null, 60, "the host to see the shot in its world");
             Assert.AreEqual(gun.fired.ToString(CultureInfo.InvariantCulture), role.Peer("fired"));
+            yield return Talk.Both(role, runner, gun);
 
             // The match goes on: ticks the server confirmed, each checked against its hash as it came
             var from = runner.status.verifiedTick;

@@ -210,6 +210,45 @@ void purr_table_scatter_raw(purr_table *t, const purr_columns *c, const uint32_t
     }
 }
 
+typedef uint32_t four_lanes __attribute__((vector_size(16)));
+
+static inline four_lanes four_of(const uint8_t *at)
+{
+    four_lanes v;
+    memcpy(&v, at, sizeof v);
+    return v;
+}
+
+void purr_lanes_scatter_rows(uint8_t *const *restrict lanes, const uint32_t row, const void *restrict rows, const uint32_t n, const uint32_t size,
+                             uint64_t some)
+{
+    const size_t at = (size_t)row * 4u;
+    while (some) {
+        const uint32_t k = (uint32_t)__builtin_ctzll(some);
+        const uint8_t *from = (const uint8_t *)rows + k * 4u;
+        if ((some >> k & 15u) != 15u) { // A lane alone
+            some &= some - 1u;
+            uint8_t *const to = lanes[k] + at;
+            for (uint32_t i = 0; i < n; i++, from += size) memcpy(to + (size_t)i * 4u, from, 4);
+            continue;
+        }
+        some &= ~(UINT64_C(15) << k);
+        uint8_t *const to[4] = {lanes[k] + at, lanes[k + 1u] + at, lanes[k + 2u] + at, lanes[k + 3u] + at};
+        uint32_t i = 0;
+        for (; i + 4u <= n; i += 4u, from += (size_t)size * 4u) { // Four rows of four lanes, turned
+            const four_lanes a = four_of(from), b = four_of(from + size), c = four_of(from + (size_t)size * 2u), d = four_of(from + (size_t)size * 3u);
+            const four_lanes ab = __builtin_shufflevector(a, b, 0, 4, 1, 5), cd = __builtin_shufflevector(c, d, 0, 4, 1, 5);
+            const four_lanes ab_on = __builtin_shufflevector(a, b, 2, 6, 3, 7), cd_on = __builtin_shufflevector(c, d, 2, 6, 3, 7);
+            const four_lanes turned[4] = {__builtin_shufflevector(ab, cd, 0, 1, 4, 5), __builtin_shufflevector(ab, cd, 2, 3, 6, 7),
+                                          __builtin_shufflevector(ab_on, cd_on, 0, 1, 4, 5), __builtin_shufflevector(ab_on, cd_on, 2, 3, 6, 7)};
+            for (uint32_t j = 0; j < 4u; j++) memcpy(to[j] + (size_t)i * 4u, &turned[j], 16);
+        }
+        for (; i < n; i++, from += size) {
+            for (uint32_t j = 0; j < 4u; j++) memcpy(to[j] + (size_t)i * 4u, from + j * 4u, 4);
+        }
+    }
+}
+
 // In pieces: the page a lane is written into is in the table from the start,
 // where every piece finds it, and says which page it's read from (purr_page.was).
 

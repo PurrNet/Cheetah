@@ -1219,7 +1219,17 @@ struct NavMesh
             if (next < 0 || !Walkable(next, mask))
             {
                 hit = OnTriangle(t, there);
-                return true;
+                // Through a corner, the ground ahead may be joined to this by the triangles on its other side
+                int past = Round(t, exit, hit, b, close, mask, out var before, out var toll);
+                if (past < 0) return true;
+                if (kept) over.Add(OnTriangle(past, there));
+                entered = OnTriangle(past, there);
+                spent += toll;
+                walked = before;
+                came = before;
+                facing = -1;
+                t = past;
+                continue;
             }
             if (priced)
             {
@@ -1233,6 +1243,44 @@ struct NavMesh
             t = next;
         }
         return true;
+    }
+
+    // The triangle a walk to `to` goes on in past the corner it's at, `at`, where the edge `exit` of `t` ends and nothing is walked
+    // across it: round that corner over the ground on either side of it. `before` is the last it goes round by, `cost` what going
+    // into each costs. -1 where it isn't at a corner, or nothing joins the two
+    int Round(int t, int exit, float3 at, float2 to, float close, int mask, out int before, out float cost)
+    {
+        before = t;
+        cost = 0;
+        float2 way = to - at.xz;
+        float left = Math.Length(way);
+        if (left == 0) return -1;
+        for (var end = 0; end < 2; end++)
+        {
+            int corner = (exit + end) % 3;
+            float3 c = Corner(t, corner);
+            if (Math.DistanceSq(c.xz, at.xz) > close * close) continue;
+            // (a millimetre ahead, as where a walk begins)
+            float2 ahead = c.xz + way * (Math.Min(left, 0.001) / left);
+            for (var turn = 1; turn < 3; turn++)
+            {
+                mut int here = t;
+                mut int edge = turn == 1 ? corner : (corner + 2) % 3;
+                before = t;
+                cost = 0;
+                for (var steps = 0; steps < TriangleCount(); steps++)
+                {
+                    int next = neighbors[here * 3 + edge];
+                    if (next < 0 || next == t || !Walkable(next, mask)) break;
+                    cost += Entering(here, next);
+                    before = here;
+                    if (Beside(next, ahead, close * 0.01) && Level(next, at)) return next;
+                    edge = (EdgeTo(next, here) + turn) % 3;
+                    here = next;
+                }
+            }
+        }
+        return -1;
     }
 
     // Which triangle a walk that goes by `ahead` begins in: `t`, or a piece of it, if it holds both that and the start, which may be

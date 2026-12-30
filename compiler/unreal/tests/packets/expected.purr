@@ -1,0 +1,19 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "packets"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ASpeaker
+{
+    int Said = 0;
+}
+
+[Tick]
+system ASpeaker_Count(mut ASpeaker self)
+{
+    self.Said++;
+}
+

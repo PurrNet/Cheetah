@@ -1523,6 +1523,10 @@ static const setting settings[] = {
      "With `Prediction.Rollback`, how far from this player's entities a client predicts, in world units. Entities "
      "farther away show their last confirmed state. Needs a `[Position]` field or a `Transform`. Without it, "
      "everything is predicted."},
+    {"earlyInputs", TY_BOOL, "true",
+     "With `Prediction.Rollback`, players hear each other's inputs as they reach the host or the relay, a little before "
+     "the tick they're for. Clients then guess less and other players look more up to date. Set it to false in a game "
+     "where a changed client that sees an input a moment early would be unfair."},
     {"stats", TY_BOOL, "false",
      "Asks the host program to show stats, like the frame rate and ping. The standard host shows none."},
     {"shards", TY_BOOL, "false",

@@ -65,12 +65,142 @@ system Feet2D_Look(Transform transform, mut Feet2D feet2D, Box2D.Physics physics
     if (hit.part != default) feet2D.below = true;
 }
 
+component Kept
+{
+    int count;
+    Entity ground;
+    Entity ground2D;
+    Entity hinge;
+    Entity rope;
+    Entity plank;
+    Prefab hingePrefab;
+    Entity seat;
+    Entity prize;
+}
+
+[Tick]
+system Kept_Look(Transform transform, mut Kept kept, Box3D.Physics physics, Box2D.Physics physics2D)
+{
+    if (UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 2.0, -5, true, out var hit)) kept.ground = hit.part;
+    kept.ground2D = UnityOverlapCircle2D(physics2D, transform.position.xy, 0.2, -5);
+}
+
+[Tick]
+system Kept_Ground(mut Kept kept, World world)
+{
+    if (!world.Exists(kept.ground)) kept.count += 1;
+}
+
+[Tick]
+system Kept_Ground2D(mut Kept kept, World world)
+{
+    if (world.Exists(kept.ground2D)) kept.count += 1;
+}
+
+[Tick]
+system Kept_Hinge(mut Kept kept, World world)
+{
+    if (world.Has<Box3D.Joint>(kept.hinge)) kept.count += 1;
+}
+
+[Tick]
+system Kept_NoHinge(mut Kept kept, World world)
+{
+    if (!world.Has<Box3D.Joint>(kept.hinge)) kept.count += 1;
+}
+
+[Tick]
+system Kept_Rope(mut Kept kept, World world)
+{
+    if (world.Has<Box2D.Joint>(kept.rope)) kept.count += 1;
+}
+
+[Tick]
+system Kept_NoRope(mut Kept kept, World world)
+{
+    bool cut = !world.Has<Box2D.Joint>(kept.rope);
+    kept.count += cut ? 1 : 0;
+}
+
+[Tick]
+system Kept_Both(mut Kept kept, World world)
+{
+    kept.count += world.Has<Box3D.Joint>(kept.hinge) && world.Has<Box2D.Joint>(kept.rope) ? 1 : 0;
+}
+
+[Tick]
+system Kept_Any(mut Kept kept, World world)
+{
+    if (world.Exists(kept.ground)) kept.count += 1;
+}
+
+[Tick]
+system Kept_None(mut Kept kept, World world)
+{
+    if (!world.Exists(kept.ground2D)) kept.count += 1;
+}
+
+[Tick]
+system Kept_AnyHinge(mut Kept kept, World world)
+{
+    if (world.Has<Box3D.Joint>(kept.hinge)) kept.count += 1;
+}
+
+[Tick]
+system Kept_NoneGiven(mut Kept kept, World world)
+{
+    if (!world.Has<Box3D.Joint>(kept.hinge) || !world.Has<Box2D.Joint>(kept.rope)) kept.count += 1;
+}
+
+[Tick]
+system Kept_NoneOf(mut Kept kept, World world)
+{
+    if (!world.Exists(kept.ground) || world.Has<Box3D.Joint>(kept.hinge)) kept.count += 1;
+}
+
+[Tick]
+system Kept_Plank(mut Kept kept, World world)
+{
+    if ((world.Exists(kept.plank))) kept.count += 1;
+}
+
+[Tick]
+system Kept_NoPlank(mut Kept kept, World world)
+{
+    if (!world.Exists(kept.plank)) kept.count += 1;
+}
+
+[Tick]
+system Kept_Prefab(mut Kept kept)
+{
+    if (kept.hingePrefab != default) kept.count += 1;
+}
+
+[Tick]
+system Kept_Make(Kept kept)
+{
+    if (kept.count == -1) Spawn(kept.hingePrefab);
+}
+
+[Tick]
+system Kept_Asks(mut Kept kept, World world)
+{
+    if (Kept_Grounded() && !Kept_Held()) kept.count += 1;
+}
+
+[Tick]
+system Kept_Sits(mut Kept kept, World world)
+{
+    if (Kept_Seated() && !Kept_Won()) kept.count += 1;
+}
+
 scene Main { }
 
 event(EarlySpawned) Rules_Setup(with Main)
 {
     Spawn(Feet, Transform);
     Spawn(Feet2D, Transform);
+    Spawn(Kept, Transform);
 }
 
 bool Feet_Stands(Entity c) given (World world)
@@ -81,6 +211,26 @@ bool Feet_Stands(Entity c) given (World world)
 bool Feet_Solid(bool there)
 {
     return there;
+}
+
+bool Kept_Grounded() given (Kept kept, World world)
+{
+    return world.Exists(kept.ground);
+}
+
+bool Kept_Held() given (Kept kept, World world)
+{
+    return world.Has<Box3D.Joint>(kept.hinge);
+}
+
+bool Kept_Seated() given (Kept kept, World world)
+{
+    return world.Exists(kept.seat);
+}
+
+bool Kept_Won() given (Kept kept, World world)
+{
+    return world.Exists(kept.prize);
 }
 
 // The first of what an overlap found, or none.

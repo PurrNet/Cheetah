@@ -86,6 +86,10 @@ purr_e2e_test(wide_lanes) # Lanes a system can't write past 64; text passed whol
 add_test(NAME purrc_wide_lanes_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_wide_lanes/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/wide_lanes_codegen.cmake")
+purr_e2e_test(row_blocks) # Loops that put a wide component's rows back sixteen at a time, against ones that go a row at a time
+add_test(NAME purrc_row_blocks_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_codegen.cmake")
 purr_e2e_test(tag_search) # Loops over queries that bind nothing, over many archetypes
 add_test(NAME purrc_tag_search_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_search/game.c"
@@ -97,7 +101,7 @@ add_test(NAME purrc_row_lanes_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_lanes_codegen.cmake")
 # ...and as a debugger's build has them (purr's debug builds, SPLIT_PLUMBING): rows copied whole, a wide component's
 # columns from a loop, and its lanes handed to the rows functions as arrays
-foreach(wide kept_lanes wide_lanes row_lanes)
+foreach(wide kept_lanes wide_lanes row_lanes row_blocks)
     purr_add_game(purrc_e2e_${wide}_debug SPLIT_PLUMBING SOURCES e2e/${wide}.purr NAME game
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${wide}_test.c)
     target_include_directories(purrc_e2e_${wide}_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -4000,7 +4004,8 @@ endforeach()
 # through an interface and in code an event or a field holds (identity-given), and properties that hand on a collection
 # of their class, each the field it hands on wherever it is used (identity-collection-properties), and properties with code first named in what an override
 # calls, and ones that read a field of the class above, each handed what it reaches as a method is
-# (identity-reach-properties), and functions handed another object's component, each handed its entity beside it
+# (identity-reach-properties), and ones that classes under theirs override, each read of an entity its own class's
+# (identity-overridden-properties), and functions handed another object's component, each handed its entity beside it
 # for the component's methods: a shown line, a Send and a Destroy on the Bag's object (identity-handed-entity), and
 # changes through a reference in a loop, each turn's on the unit that turn names: by the `for`'s own variable, a local
 # of its block or a `switch`'s section, a counter its incrementors or its body move on (identity-loop-edits), and
@@ -4019,7 +4024,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
-        identity_collection_properties identity_reach_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
+        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"
