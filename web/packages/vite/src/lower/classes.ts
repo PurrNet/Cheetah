@@ -333,6 +333,23 @@ export class Classes {
         return known;
     }
 
+    /** Says of a union of texts or numbers (type Mode = "idle" | "run") what the match has in its place: true where it is one. */
+    private pickedOf(type: ts.UnionTypeNode, at: ts.Node, name = "Mode"): boolean {
+        const values = type.types.filter(t => !isNull(t)).map(t => ts.isLiteralTypeNode(t) ? t.literal : undefined);
+        if (values.every(v => v && ts.isStringLiteralLike(v))) {
+            const names = values.map(v => (v as ts.StringLiteralLike).text).map(v => v.charAt(0).toUpperCase() + v.slice(1).replace(/[^\w$]+(\w?)/g, (_, c: string) => c.toUpperCase()));
+            const members = names.every(n => /^[A-Za-z_$][\w$]*$/.test(n)) ? names : ["Idle", "Run"];
+            this.problems.push(problemAt("PTS0001", at, `A union of texts isn't supported in simulated code. Use an enum: ` +
+                `enum ${name} { ${members.join(", ")} }, and ${name}.${members[0]} for a value.`));
+            return true;
+        }
+        if (values.every(v => v && (ts.isNumericLiteral(v) || ts.isPrefixUnaryExpression(v)))) {
+            this.problems.push(problemAt("PTS0001", at, "A union of numbers isn't supported in simulated code. Use i32, or an enum."));
+            return true;
+        }
+        return false;
+    }
+
     /**
      * The struct a type's name declares: `type Cell = { x: i32; y: i32 }`, or an interface of
      * that shape. undefined for a name that is no such type; null after saying, at `at`, why a type of the game's
@@ -351,6 +368,7 @@ export class Classes {
             if (ts.isUnionTypeNode(type)) {
                 const one = this.oneFamily(type.types.filter(t => !isNull(t)), at, name); // type WolfState = Idle | Hunt
                 if (one !== undefined) return one;
+                if (this.pickedOf(type, at, name)) return null;
                 this.problems.push(problemAt("PTS0001", at, `${name} is a union, and a struct is one set of fields. Declare one type with every ` +
                     `field, and an enum field that says which it is: type ${name} = { kind: ${name}Kind; ... }`));
                 return null;
@@ -2171,6 +2189,7 @@ export class Classes {
             // A reference or RayHit that may be null: Runner | null, Physics3D.RayHit | null
             const rest = node.types.filter(t => !isNull(t) && t.kind !== ts.SyntaxKind.UndefinedKeyword);
             const family = rest.length > 1 ? this.oneFamily(rest, node) : undefined;
+            if (family === undefined && rest.length > 1 && this.pickedOf(node, node)) return null;
             if (rest.length === 1 || family !== undefined) {
                 const one = family !== undefined ? family : this.typeOfNode(rest[0]!, at);
                 if (one && (one.k === "entity" || one.k === "rayHit" || one.k === "defined" || one.k === "wheel" || isNav(one))) return one;

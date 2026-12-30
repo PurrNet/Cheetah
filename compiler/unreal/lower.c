@@ -156,6 +156,7 @@ typedef struct lowering {
     const decl *view; // ...and for the Actors of which class: its own, or one under that (version_of)
     VEC(struct any_method *) any_methods; // The functions that call what an Actor's own class has (put_any_methods)
     const decl *in;   // Whose fields' defaults are, outside a method
+    const decl *constant; // The D_CONST whose value is written, NULL for none
     VEC(local) locals;
     methods none_of;  // Those a call may be of, where none takes what it's handed
     VEC(struct fresh_name {
@@ -193,7 +194,7 @@ typedef struct lowering {
     int uses_square; // A bit a kind of number
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
-    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale; // places.inc
+    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks; // places.inc
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -223,6 +224,7 @@ typedef struct lowering {
     const char *level;
     bool levels_open;             // Its code opens one
     bool names_level;             // ...and asks which the match is in
+    bool keeps;                   // It keeps an Actor when one opens (Match::Keep)
     level_names streams; // What LoadStreamLevel, UnloadStreamLevel and GetStreamingLevel name, the 1st is 1
     VEC(state_machine *) machines;
     VEC(behavior_tree *) trees; // trees.inc
@@ -1129,15 +1131,17 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
 // sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
-// `#` of one with bodies, and `*` of one where something cuts the NavMeshes
+// `#` of one with bodies, `*` of one where something cuts the NavMeshes, and `$` of one whose code changes what an Actor is
+// attached to and keeps its place on it
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%@!#*", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#*$", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
+            case '$': has &= l->relinks; break;
             case '|': has &= !l->attaches; break;
             case '+': has &= l->uses_shoves; break;
             case '-': has &= !l->uses_shoves; break;
@@ -1434,7 +1438,8 @@ static decl *lone_constant(const lowering *l, const expr *e)
         const int more = d->within.len - e->scope.len; // Swords::Reach is Combat::Swords::Reach
         if (e->kind == E_SCOPE && (more < 0 || !str_eq((str){d->within.ptr + more, e->scope.len}, e->scope) || (more && d->within.ptr[more - 1] != ':'))) continue;
         const bool here = d->at.file == e->at.file, header = cpp_in_header(d->at);
-        const str in = l->within ? l->within->within : (str){0};
+        const decl *const from = !l->constant ? l->within : l->constant->kept ? l->constant->of : l->constant;
+        const str in = from ? from->within : (str){0};
         const int near = str_eq(d->within, in) ? 3 : !d->within.len ? 2 : in.len > d->within.len && strncmp(in.ptr, d->within.ptr, (size_t)d->within.len) == 0 ? 2 : 1;
         const int score = (here || header ? 10 : 0) + near * 2 + here;
         if (score <= most) continue;
@@ -1580,6 +1585,11 @@ static value lower_name(lowering *l, const expr *e)
         return lost(l);
     }
     if (l->m && !l->within && tree_named(l, l->m->owner, e->name)) return tree_held(l, e->at, e->name);
+    for (const decl *k = l->constant ? l->constant->before : NULL; k; k = k->before)
+        if (str_eq(k->name, e->name)) {
+            cpp_parse_decl(&l->prog, (decl *)(uintptr_t)k);
+            return lone_value(l, e, (decl *)(uintptr_t)k);
+        }
     for (const decl *c = l->m ? NULL : l->in; c; c = c->parent)
         for (int i = 0; i < c->fields.count; i++)
             if (c->fields.items[i].constant && str_eq(c->fields.items[i].name, e->name))
@@ -2928,6 +2938,8 @@ static value keep_call(lowering *l, const expr *call)
     }
     if (l->attaches) put(l, call->at, "Scene.Keep(%s, \"Match::Keep was given an Actor that's attached to another, and goes with it: keep the one it's attached to, or DetachFromActor first\");", who);
     else put(l, call->at, "Scene.Keep(%s);", who);
+    put(l, call->at, "UnrealKeepShapes();");
+    l->keeps = true;
     return made("", &t_void);
 }
 
@@ -5361,6 +5373,7 @@ static void lower_local(lowering *l, const stmt *s)
     const type *t = s->type;
     if (s->kept) {
         value *is = NEW(value);
+        s->kept->of = l->within ? l->within : l->m->owner;
         cpp_parse_decl(&l->prog, s->kept);
         *is = lone_value(l, &(expr){.kind = E_NAME, .at = s->at, .name = s->name}, s->kept);
         local *named = add_local(l, s->name, s->kept->fields.items[0].type);
@@ -6606,6 +6619,7 @@ static void put_fields(lowering *l, const decl *d)
     put_defaults(l); // An input's
     put(l, (loc){0}, "{");
     l->depth++;
+    if (l->relinks && str_eq_c(d->name, "ASimulatedActor")) put(l, (loc){0}, "int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)");
     put_members(l, d);
     l->depth--;
     put(l, (loc){0}, "}");
@@ -6715,10 +6729,12 @@ static bool enum_value(lowering *l, const decl *d, const str name, long long *is
 
 static void put_types(lowering *l)
 {
+    l->locals.count = 0; // The last method's
     for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
         if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, and put_obstacles a Nav Modifier
         if (d->space) continue;
+        l->in = d->kind == D_CONST ? d->of : d;
         if (d->asset && !d->parent) put_rows(l, d);
         if (d->purr) { // The package's: what the plugin finds it by, and its members
             if (l->said) sb_printf(&l->held, "own\t" STR_FMT "\t%s\n", STR_ARG(d->name), d->purr);
@@ -6726,8 +6742,11 @@ static void put_types(lowering *l)
                 sb_printf(&l->held, STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->fields.items[k].name), purr_of(&d->fields.items[k]));
             continue;
         }
-        if (d->kind == D_CONST) put_constant(l, &d->fields.items[0], lone_name(l, d));
-        else if (d->kind == D_ENUM) {
+        if (d->kind == D_CONST) {
+            l->constant = d;
+            put_constant(l, &d->fields.items[0], lone_name(l, d));
+            l->constant = NULL;
+        } else if (d->kind == D_ENUM) {
             sb out = {0};
             for (int k = 0; k < d->fields.count; k++) {
                 const field *v = &d->fields.items[k];
@@ -6855,9 +6874,10 @@ static void put_physics(lowering *l)
         "// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one",
         "~[After(Animator.AnimatorStages.Step)] // Root motion moved it too",
         "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
-        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W)",
+        "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
         "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));",
+        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "    if (at.$P != body.position)",
         "    {",
         "        target.position = at.$P;",
@@ -6874,8 +6894,10 @@ static void put_physics(lowering *l)
         "",
         "// The step's last system: every method after the step finds its Actor there",
         "[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
-        "system UnrealFromBody(Box3D.Body body, mut Transform at$W)",
+        "system UnrealFromBody(Box3D.Body body, mut Transform at$W$T)",
         "{",
+        "$    // Its place is on what it's attached to from the tick's end on already",
+        "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "&    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick",
         "&    {",
         "&        if (body.type != Box3D.BodyType.Dynamic) return;",
@@ -6919,7 +6941,17 @@ static void put_physics(lowering *l)
         "^    if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;",
         "    mut var ignore = Box3D.Body { };",
         "    if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;",
-        "    if (!physics.Cast(capsule, $A, quaternion.identity, $A - float3(0, 0, 4), out var met, ignore, filter)) return float3(0, 0, 0);",
+        "    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet",
+        "    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in",
+        "    float3 low = $A + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));",
+        "    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));",
+        "    mut bool found = physics.Cast(capsule, $A, quaternion.identity, $A - far, out mut var met, ignore, filter);",
+        "    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)",
+        "    {",
+        "        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };",
+        "        found = physics.Cast(wide, $A + far, quaternion.identity, $A - far, out met, ignore, filter);",
+        "        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);",
+        "    }",
         "    if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);",
         "+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });",
         "    float3 arm = met.point - floor.position;",
@@ -7239,6 +7271,16 @@ static const char *short_level(const char *name)
 // anything of the match, from who started it, and later than that only where the room's first tick had no room for them
 static void put_levels(lowering *l)
 {
+    if (l->keeps) {
+        put(l, (loc){0}, "");
+        put(l, (loc){0}, "// ...and what its body has beside its first shape, its wheels too: entities of their own in the level it was placed in");
+        put(l, (loc){0}, "void UnrealKeepShapes()");
+        put(l, (loc){0}, "{");
+        put(l, (loc){0}, "#if PACKAGE_BOX3D");
+        put(l, (loc){0}, "    Box3D.KeepShapes();");
+        put(l, (loc){0}, "#endif");
+        put(l, (loc){0}, "}");
+    }
     if (!l->levels_open) return;
     put(l, (loc){0}, "");
     put(l, (loc){0}, "component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads");
@@ -7660,7 +7702,7 @@ static void pass(lowering *l, const unreal_game *game)
     l->out = l->map = (sb){.line = 1};
     l->names = (sb){0};
     l->mapped = false;
-    l->grew = l->taps_joined = l->taps_left = l->names_level = l->taps_shown = l->taps_hidden = false;
+    l->grew = l->taps_joined = l->taps_left = l->names_level = l->keeps = l->taps_shown = l->taps_hidden = false;
     l->host_migration = game->host_migration;
     l->level = game->level;
     l->levels.count = 0;

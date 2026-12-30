@@ -29,6 +29,7 @@
 #include "PurrResult.h"
 #include "PurrSettings.h"
 #include "PurrStarts.h"
+#include "PurrTelemetry.h"
 #include "PurrWheel.h"
 #include "Serialization/MemoryReader.h"
 #include "Simulated.h"
@@ -621,6 +622,7 @@ void UPurrMatch::Stop()
 	}
 	Match = nullptr;
 	bStepping = false;
+	bCounted = false;
 	Owed = 0;
 	Opening.Reset();
 	Authenticator = nullptr;
@@ -1198,10 +1200,22 @@ void UPurrMatch::HearSession(const purr_unreal_api& Api)
 		const FString Text = UTF8_TO_TCHAR(Told.text);
 		switch (Told.kind)
 		{
-		case PURR_UNREAL_CONNECTED: OnConnected.Broadcast(); break;
-		case PURR_UNREAL_DISCONNECTED: OnDisconnected.Broadcast(Reason, Text); break;
-		case PURR_UNREAL_ROOM: OnRoomChanged.Broadcast(Text); break;
-		case PURR_UNREAL_JOINED: OnPlayerJoined.Broadcast(FPlayerID{ int32(Told.number) }); break;
+		case PURR_UNREAL_CONNECTED:
+			CountMatch();
+			OnConnected.Broadcast();
+			break;
+		case PURR_UNREAL_DISCONNECTED:
+			bCounted &= Told.ok != 0; // An open was refused, and the match goes on with who is in it
+			OnDisconnected.Broadcast(Reason, Text);
+			break;
+		case PURR_UNREAL_ROOM:
+			CountMatch();
+			OnRoomChanged.Broadcast(Text);
+			break;
+		case PURR_UNREAL_JOINED:
+			CountMatch();
+			OnPlayerJoined.Broadcast(FPlayerID{ int32(Told.number) });
+			break;
 		case PURR_UNREAL_LEFT: OnPlayerLeft.Broadcast(FPlayerID{ int32(Told.number) }); break;
 		case PURR_UNREAL_HOST: OnHostChanged.Broadcast(Told.number != 0); break;
 		case PURR_UNREAL_ASKED:
@@ -1218,6 +1232,23 @@ void UPurrMatch::HearSession(const purr_unreal_api& Api)
 			Done.ExecuteIfBound(FPurrSessionResult{ Told.ok != 0, Reason, Text, UTF8_TO_TCHAR(Told.room) });
 			break;
 		}
+	}
+}
+
+// Tells the telemetry of a match once, from when it has a room or others in it
+void UPurrMatch::CountMatch()
+{
+	if (bCounted)
+	{
+		return;
+	}
+	const purr_unreal_status Now = StatusNow();
+	const int32 Players = GetPlayers().Num();
+	const FString Transport = FPurrTelemetry::TransportOf(int32(Now.consensus), Now.server != 0, Players, UTF8_TO_TCHAR(Now.room));
+	if (!Transport.IsEmpty())
+	{
+		bCounted = true;
+		FPurrTelemetry::Connection(Transport, Players);
 	}
 }
 

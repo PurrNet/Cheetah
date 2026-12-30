@@ -14,6 +14,7 @@ static const TCHAR* Words[] = { TEXT("one"), TEXT("two") };
 static const TArray<FWare> Wares = { FWare(1), FWare(2, 2.5f), 7 };
 static const TArray<FVector> Places = { FVector(1, 0, 0), Up, { 0, 2, 0 } };
 static constexpr FSpot Spots[] = { { 1, 2.5f }, { 3, 4 } };
+static constexpr int32 Low = 2, Top = FMath::Max(Low, 5), Odds[] = { 1, 3 }, Even = 4;
 
 const int32 Tuning::Most = 9;
 const TArray<int32> AShop::Costs = { 10, 20 };
@@ -32,6 +33,8 @@ void AShop::Work()
 	Texts();
 	Changes();
 	Numbers();
+	Several();
+	Chained();
 }
 
 void AShop::Constants()
@@ -113,4 +116,22 @@ void AShop::Numbers()
 	Say(FString::Printf(TEXT("pi %.4f, half %.4f, two %.4f, double %.6f, near %d"), UE_PI, UE_HALF_PI, UE_TWO_PI, UE_DOUBLE_PI, FMath::Abs(0.00001f) < UE_KINDA_SMALL_NUMBER ? 1 : 0));
 	Say(FString::Printf(TEXT("ints %d %d, bytes %d, lowest %d"), MAX_int32, MIN_int32, MAX_uint8, TNumericLimits<float>::Lowest() < -UE_BIG_NUMBER ? 1 : 0));
 	Say(FString::Printf(TEXT("slanted %.3f %.0f %.0f, ahead %.0f"), Slanted.X, Slanted.Y, Slanted.Z, Ahead.X));
+}
+
+// Several names after one type
+void AShop::Several()
+{
+	static constexpr int32 Left = 1, Right = 2;
+	const FSpan Span;
+	Say(FString::Printf(TEXT("wide %d, high %d, near %.0f, far %.0f, slow %.1f, fast %.1f"), Wide, High, Near.Y, Far.Z, Tuning::Slow, Tuning::Fast));
+	Say(FString::Printf(TEXT("low %d, top %d, odds %d %d, even %d, left %d, right %d"), Low, Top, Odds[0], Odds[1], Even, Left, Right));
+	Say(FString::Printf(TEXT("from %d, to %d, step %d, first %s, last %d"), Span.From, Span.To, Span.Step, *Span.First, Span.Last.Len()));
+}
+
+// One made of another: of its class's, its namespace's and its function's own, whatever else has the name
+void AShop::Chained()
+{
+	static constexpr int32 Next = 5;
+	static constexpr int32 After = Next + Slots;
+	Say(FString::Printf(TEXT("twice %d, half %d, up %d, down %d, after %d"), Twice, Half, Uphill::Next, Downhill::Next, After));
 }

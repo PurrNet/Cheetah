@@ -59,13 +59,18 @@ they share.
 |---|---|
 | [Making your scripts simulated](porting.md) | **Make Simulated** (or `purr port`): a `MonoBehaviour` changed into a simulated class |
 | [What the simulation takes of an object](hints.md) | The **S** on a simulated component's header and the dot in the Hierarchy |
-| [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
 :::
 
 :::godot godot-csharp
 | Page | What it answers |
 |---|---|
 | [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
+:::
+
+:::unity godot godot-csharp unreal web
+| Page | What it answers |
+|---|---|
+| [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
 :::
 
 ## Simulated code

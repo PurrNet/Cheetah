@@ -34,10 +34,10 @@ public:
 
 	ACrate()
 	{
-		UBoxComponent* Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
+		UBoxComponent* Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));   // #include "Components/BoxComponent.h"
 		Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		RootComponent = Box;
-		Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
+		Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));   // #include "PurrBody.h"
 	}
 
 	SIMULATE() void Jump()
@@ -190,6 +190,9 @@ public:
 	COMMAND(WithOwnership) void Drop() { Rope->BreakConstraint(); }
 };
 ```
+
+A `nullptr` in place of either is the one it had, as in Unreal, or the world once that's destroyed. An Actor is there until
+the tick that destroys it ends, so the code that destroys a hook ties its load to the world in the next one.
 
 Limits (`SetAngularSwing1Limit(ACM_Limited, 45)`), motors (`SetAngularVelocityTarget`, `SetAngularDriveParams`) and what
 it breaks at change the same way, and `GetCurrentSwing1`, `GetConstraintForce` and `IsBroken` read it, with Unreal's
@@ -558,7 +561,8 @@ Add > Purr Character Movement, and its nodes.
 
 For a movement of your own, derive from it and override `NextVelocity` or `Move`, or call what it walks by:
 `Match::MoveCapsule(Motion, 45, 45)` takes the Actor's capsule as far along `Motion` as it can go, up steps of 45 cm and
-slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`).
+slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`). Steeper ground is a side and no floor: it
+slides down it, as `ACharacter` does.
 
 It pushes the bodies it walks into and presses down on the one it stands on, as `ACharacter` does and by its settings
 (**Physics Interaction** in its Details: Push Force Factor, Initial Push Force Factor, Push Force Scaled To Mass, Mass,

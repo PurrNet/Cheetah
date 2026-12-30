@@ -1,0 +1,39 @@
+A StringBuilder cut short by its length, what is picked in the call that adds it, and a list made in a Join.
+
+### BuilderLength
+public class It
+{
+    void Run()
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var n in new[] { 1, 2, 3 }) sb.Append(n).Append(", ");
+        sb.Length -= 2; Say($"[{sb}] {sb.Length}");
+        var t = new System.Text.StringBuilder("abc,"); t.Length--; Say($"[{t.ToString()}] {t.Length}");
+        t.Length = 1; Say($"{t.ToString()}"); t.Length = 0; t.Append("z"); Say($"{t} {t.Length}");
+    }
+}
+
+### AppendPicked
+public class It
+{
+    int kind = 1;
+    void Run()
+    {
+        var sb = new System.Text.StringBuilder(); sb.Append(kind == 1 ? '#' : '.'); sb.Append(kind == 2 ? 1 : 2); sb.Append(kind switch { 1 => "}", _ => "{" });
+        sb.Append(kind > 0 ? 1.5f : 2.5f).Append(kind switch { 1 => 'a', _ => 'b' }); Say($"{sb.ToString()}");
+        var c = string.Concat("x", kind == 1 ? 3 : 4); Say($"{c}"); var y = "y" + (kind == 1 ? 3 : 4); Say($"{y}");
+    }
+}
+
+### JoinMadeThere
+public class It
+{
+    void Run() { var a = string.Join("-", new[] { 1, 2 }); var b = string.Join("-", new List<int> { 3, 4 }); var c = string.Join(", ", new[] { "a", "b" }); var d = string.Join("-", new[] { 1.5f, 2 }); Say($"{a} {b} {c} {d}"); }
+}
+
+### BuilderHanded: refused PCS0015
+public class It
+{
+    static void Header(System.Text.StringBuilder sb, int n) { sb.Append("Round "); sb.Append(n); }
+    void Run() { var sb = new System.Text.StringBuilder(); Header(sb, 3); sb.Append("!"); Header(sb, 4); Say($"{sb.ToString()}"); }
+}

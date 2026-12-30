@@ -203,8 +203,8 @@ static func method(ctx: PurrLowerCtx, e: Dictionary, list: String, type: String,
 	match name:
 		"append_array":
 			return ["%s(%s, %s)" % [_need(ctx, "AppendAll", purr), list, texts[0]], "void"]
-		"assign":
-			return ["%s = %s" % [list, texts[0]], "void"]
+		"assign":   # (in brackets, a `filter`'s block doesn't end the line)
+			return ["%s = %s" % [list, "(%s)" % texts[0] if texts[0].ends_with("}") else texts[0]], "void"]
 		"pop_front":
 			return ["%s(%s)" % [_need(ctx, "PopFront", own), list], elem]
 		"pop_at":

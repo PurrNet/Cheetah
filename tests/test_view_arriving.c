@@ -35,6 +35,7 @@ typedef struct arriving_world {
 // What a test asks of the match it starts
 static uint32_t arriving_shows_from; // The tick the chunks start at, or 0 for never
 static uint32_t arriving_loads;      // How many loads the tick ARRIVING_ASKS_AT asks of the store
+static uint32_t arriving_datagram;   // The most the player's network carries in a datagram, or 0 for what any does
 
 // What the player's machine was handed
 typedef struct arriving_probe {
@@ -43,6 +44,7 @@ typedef struct arriving_probe {
     uint32_t first_chunks; // ...and how many chunks it brought
     uint32_t refused;      // Bytes that weren't a repair's
     uint32_t alike;        // Repairs that said its own run was right
+    uint32_t groups;       // The most groups it said its own run in
 } arriving_probe;
 
 static arriving_probe arriving;
@@ -146,10 +148,11 @@ static void arriving_project(purr_writer *w, const void *world)
 // What changed for the player between two worlds: here its whole projection
 // of each, which the session sends as what differs between them.
 static bool arriving_changes(const void *world, const void *base, const void *lineage, purr_player_id recipient,
-                             const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
-                             purr_writer *was, uint32_t *changed_size, purr_writer *ends)
+                             uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan,
+                             purr_writer *now, purr_writer *was, uint32_t *changed_size, purr_writer *ends)
 {
     (void)lineage;
+    (void)rows;
     (void)recipient;
     (void)ends;
     if (own) { // One group, whose sum is always what the server's is (arriving_sums): never found otherwise
@@ -224,6 +227,36 @@ static bool arriving_back(void *world, const void *base, purr_player_id recipien
     (void)base;
     (void)recipient;
     return groups == 1u && !apart[0];
+}
+
+// The same, in as many groups as it's told there is room for, none of which came out as the server's
+static bool arriving_sums_full(const void *world, const void *base, purr_player_id recipient, purr_client_sums *sums)
+{
+    (void)world;
+    (void)base;
+    (void)recipient;
+    uint32_t count = 1u;
+    while (count < PURR_CLIENT_GROUPS_MOST && count * 2u <= sums->count) count *= 2u;
+    sums->count = count;
+    for (uint32_t i = 0; i < count; i++) sums->of[i] = 7u;
+    return true;
+}
+
+static bool arriving_changes_full(const void *world, const void *base, const void *lineage, purr_player_id recipient,
+                                  uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan,
+                                  purr_writer *now, purr_writer *was, uint32_t *changed_size, purr_writer *ends)
+{
+    if (own && own->count > arriving.groups) arriving.groups = own->count;
+    for (uint32_t i = 0; own && i < own->count; i++) apart[i / 8u] |= (uint8_t)(1u << i % 8u);
+    return arriving_changes(world, base, lineage, recipient, rows, NULL, NULL, plan, now, was, changed_size, ends);
+}
+
+static bool arriving_back_full(void *world, const void *base, purr_player_id recipient, const uint8_t *apart, uint32_t groups)
+{
+    (void)recipient;
+    (void)apart;
+    memcpy(world, base, sizeof(arriving_world));
+    return groups != 0u;
 }
 
 // A chunk came into the player's sight in the tick just checked.
@@ -325,8 +358,10 @@ static arriving_end *arriving_run(const purr_game *game, const uint32_t seed, co
     if (net) purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.03});
     purr_server *server = net ? purr_server_create(&(purr_server_desc){.game = game, .tick_rate = 60,
         .transports = {purr_loopback_endpoint(net, 1)}}, 0) : NULL;
+    purr_transport network = net ? purr_loopback_endpoint(net, 2) : (purr_transport){0};
+    if (arriving_datagram) network.datagram = arriving_datagram;
     purr_client *client = server ? purr_client_create(&(purr_client_desc){.game = game,
-        .transport = purr_loopback_endpoint(net, 2), .server = purr_loopback_address(1), .lead = 2}, 0) : NULL;
+        .transport = network, .server = purr_loopback_address(1), .lead = 2}, 0) : NULL;
     if (client) {
         for (uint32_t step = 1; step <= ticks * 2u; step++) {
             const double now = step / 120.0;
@@ -410,6 +445,35 @@ PURR_TEST(view_arriving_repaired_against_a_run_that_was_not_right_is_asked_for_w
     PURR_CHECK(end->player.secret == 0 && end->server.secret == 1);
     PURR_CHECK(end->status.state == PURR_SESSION_CONNECTED && end->status.resyncs == 0 && end->status.world_resends == 0);
     free(end);
+}
+
+// What a player's machine says of its own run takes all the room its datagram has left and no more: with a byte too many
+// it's never said, and the repair it's for never comes. The room is what the most groups there are need, a few bytes
+// less and a few more
+PURR_TEST(view_arriving_a_run_that_fills_its_datagram_is_said)
+{
+    arriving_shows_from = 100;
+    arriving_loads = 0;
+    purr_game full = arriving_game;
+    full.max_input_bytes = 38;
+    full.client_changes = arriving_changes_full;
+    full.client_changes_sums = arriving_sums_full;
+    full.client_changes_back = arriving_back_full;
+    const uint32_t before = PURR_CLIENT_BEFORE_INPUTS + 3u * (full.max_input_bytes + 2u); // (session.c's `kept`)
+    for (uint32_t room = 511u; room <= 516u; room++) {
+        arriving_datagram = before + room;
+        PURR_CHECK(arriving_datagram >= PURR_NET_MTU_LEAST);
+        arriving_end *end = arriving_run(&full, 4101, 240);
+        arriving_datagram = 0;
+        PURR_REQUIRE(end && end->ran && end->verified);
+        printf("    %u bytes of room: said in %u groups, %u repairs, at tick %u of %u\n", room, arriving.groups,
+               end->status.repairs, end->status.verified_tick, end->server.tick);
+        PURR_CHECK(arriving.refused == 0 && arriving.groups >= PURR_CLIENT_GROUPS_MOST / 2u);
+        PURR_CHECK(end->server.shown == ARRIVING_CHUNKS && end->player.shown == ARRIVING_CHUNKS);
+        PURR_CHECK(end->server.tick - end->status.verified_tick <= 8u);
+        PURR_CHECK(end->status.state == PURR_SESSION_CONNECTED && end->status.resyncs == 0 && end->status.world_resends == 0);
+        free(end);
+    }
 }
 
 // A tick takes 256 of the store's answers in a game whose players are sent

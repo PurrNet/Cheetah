@@ -57,7 +57,7 @@ typedef struct repair {
 static bool made(repair *r, const purr_world *server, const purr_world *before, const purr_player_id player, const purr_client_sums *own)
 {
     *r = (repair){.plan = {.grows = true}, .now = {.grows = true}, .was = {.grows = true}};
-    return purr_game_api.client_changes(server, before, server, player, own, own ? r->apart : NULL, &r->plan, &r->now, &r->was, &r->changed, NULL);
+    return purr_game_api.client_changes(server, before, server, player, purr_game_api.client_rows(before), own, own ? r->apart : NULL, &r->plan, &r->now, &r->was, &r->changed, NULL);
 }
 
 // What it is on the wire: the plan, and what of `now` isn't in `was`

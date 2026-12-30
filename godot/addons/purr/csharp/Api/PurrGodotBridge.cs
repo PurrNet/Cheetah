@@ -1686,7 +1686,10 @@ namespace PurrNet.Cheetah
 
         static object HydrateStruct(Type structType, Godot.Collections.Dictionary fields, Presentation presentation = null)
         {
-            var inst = Activator.CreateInstance(structType);
+            // (a class whose constructor takes something is made without it: every field is set from the match)
+            var inst = structType.IsValueType || structType.GetConstructor(Type.EmptyTypes) != null
+                ? Activator.CreateInstance(structType)
+                : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(structType);
             if (fields == null) return inst;
             var sinfo = StructInfoFor(structType);
             for (int i = 0; i < sinfo.Fields.Length; i++)
@@ -1938,6 +1941,10 @@ namespace PurrNet.Cheetah
                     return HydrateStruct(target, srcStruct, presentation);
                 return Activator.CreateInstance(target);
             }
+            // A plain class of the game's, which comes field by field as a struct does
+            if (target.IsClass && !target.IsAbstract && !target.IsInstanceOfType(v.Obj) && v.Obj is Godot.Collections.Dictionary srcObject
+                && !typeof(System.Collections.IEnumerable).IsAssignableFrom(target))
+                return HydrateStruct(target, srcObject, presentation);
             return v.Obj;
         }
 

@@ -1381,7 +1381,7 @@ namespace PurrNet.Cheetah.CSharp
                 case UnaryPatternSyntax not when not.Pattern is ConstantPatternSyntax c && c.Expression.IsKind(SyntaxKind.NullLiteralExpression):
                     return value + " != null";
                 case ConstantPatternSyntax constant:
-                    return value + " == " + Expression(constant.Expression);
+                    return value + " == " + ConstantText(constant.Expression);
                 case DeclarationPatternSyntax declaration when declaration.Designation is SingleVariableDesignationSyntax single:
                     return value + " is " + TypeName(model.GetTypeInfo(declaration.Type).Type, declaration) + " " + single.Identifier.ValueText;
                 case TypePatternSyntax type:
