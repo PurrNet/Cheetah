@@ -26,6 +26,7 @@ func _step(_delta: float) -> void:
 	order()
 	ranges()
 	lasts()
+	matched()
 
 
 func add(yes: bool) -> void:
@@ -40,6 +41,16 @@ func hurt() -> int:
 func grown() -> Array[int]:
 	hp += 1
 	return tags
+
+
+func longer() -> int:
+	tags.append(9)
+	return 0
+
+
+func replaced() -> int:
+	tags = [7, 8]
+	return 0
 
 
 func beside(a: int, b: int) -> int:
@@ -168,3 +179,24 @@ func lasts() -> void:
 	said.append(hp)
 	said.append([tags, [7, 8]][hurt() % 2].back())
 	said.append(hp)
+
+
+# A `when` may change the list that's matched. `match` has the list itself: what's put in it counts for the patterns below,
+# and another list the field is given instead doesn't
+func matched() -> void:
+	tags = [1, 2, 3]
+	match tags:
+		[1, ..] when longer() > 0:
+			said.append(1)
+		[_, _, _, _]:
+			said.append(2)
+		_:
+			said.append(3)
+	tags = [1, 2, 3]
+	match tags:
+		[1, ..] when replaced() > 0:
+			said.append(4)
+		[_, _, _]:
+			said.append(5)
+		_:
+			said.append(6)

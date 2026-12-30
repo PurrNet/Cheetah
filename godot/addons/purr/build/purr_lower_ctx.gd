@@ -1705,7 +1705,9 @@ func _match(s: Dictionary, pad: String, depth: int, out: Array) -> void:
 		return
 	var value: String = subject[0]
 	# (a field too, where what a `when` calls may change it)
-	if s.subject.k != "name" or _late(s.subject) != "" and s.branches.any(func(b: Dictionary) -> bool: return b.guard != null and _runs_code(b.guard)):
+	var late := _late(s.subject)
+	var changes: int = 0 if late == "" else lower.order.changed_by(s.branches.map(func(b: Dictionary): return b.guard), fname).get(late, 0)
+	if s.subject.k != "name" or changes != 0 and not (PurrLower.by_reference(subject[1]) and changes & PurrLowerOrder.EDITED != 0):
 		var t: String = subject[1]
 		if t == "" or (t != "PlayerID" and not TYPES.has(t) and not t.begins_with("Entity") and not t.begins_with("Enum:") and not t.begins_with("Array[")):
 			err(s.subject, "PGD0041", "`match` can't use this %s. Use an int, float, bool, vector, enum or node." % (t if t != "" else "value of unknown type"))
@@ -3450,6 +3452,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		holder = holder.e
 	var id := "node"
 	var o := []
+	var found := ""
 	if holder.k == "binary" and holder.op == "as" or holder.k in ["attr", "index", "call"]:   # `(body as Player).score += 1`
 		if holder.k != "binary":
 			if not _sets_of(_quietly(holder)[1], t.name):
@@ -3458,6 +3461,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		o = expr(holder)
 		if o[0] == "":
 			return true
+		found = o[0]
 		if _has_call(holder):   # once, however often the edit names it
 			o = [_once(holder, o[0], o[1], "node"), o[1]]
 	elif holder.k != "name" or holder.id == "self":
@@ -3483,7 +3487,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var place: String = places.get(t.name, "")
 	var degrees: bool = flat_node and PLACES_2D.has(t.name) and PLACES_2D[t.name][1]
 	if (place != "" or t.name in ["rotation", "scale"]) and o[1].begins_with("Entity") and not lower.declaring(o[1].substr(7), "fields", t.name) and o[0] != me():
-		if t.name in ["position", "quaternion", "rotation", "rotation_degrees", "scale"] and _reparented_keep.has(o[0]):
+		if t.name in ["position", "quaternion", "rotation", "rotation_degrees", "scale"] and (_reparented_keep.has(o[0]) or _reparented_keep.has(found)):
 			err(t, "PGD0105", "Reparenting overwrites `%s.%s`. Use `%s.reparent(parent, false)` to keep local coordinates." % [id, t.name, id])
 			return true
 		if place == "":
