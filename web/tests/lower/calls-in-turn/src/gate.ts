@@ -40,6 +40,7 @@ export class Gate extends Simulated {
         const mesh = new Geometry.Mesh();
         mesh.addGrid(this.bump(1), this.bump(2), new Vec2(this.bump(3), 4));
         this.shots = mesh.triangleCount();
+        animator.play("Idle", Math.random() > 0.5 ? 1 : 0);
     }
 }
 

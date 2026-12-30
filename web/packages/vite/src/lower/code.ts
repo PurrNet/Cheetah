@@ -5,6 +5,7 @@ import ts from "@typescript/typescript6";
 import { NAV_PARTS, navHeld, navNamed, navReferenced, navText, type NavMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { copyOf, ownName, type Classes } from "./classes.js";
+import { isHarmless } from "./harmless.js";
 import { Effects, holdsChain, isAssignment, isEffect, readsState, skipOuter } from "./effects.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
@@ -668,7 +669,7 @@ export class Code {
             const { missing } = value;
             const [code, found] = missing ? mark(value.code, missing.value.code) : mark(value.code);
             return code === value.code ? value : { ...value, code: code!, ...(missing ? { missing: { ...missing, value: { ...missing.value, code: found! } } } : {}) };
-        }, () => ts.isCallExpression(node) && this.givenCall(node));
+        });
     }
 
     /** Whether something in `node` that is still to be worked out does something. */
@@ -682,19 +683,14 @@ export class Code {
         return !of || of.getSourceFile().isDeclarationFile;
     }
 
-    /** Whether nothing is lost with `node`: a call that only works out a value or looks something up, a `new` that runs none of the game's code. */
+    /** Whether nothing is lost with `node`: a call that only works out a value or looks something up, a `new` that only makes one (harmless.ts). */
     private onlyAsks(node: ts.Node): boolean {
-        if (ts.isNewExpression(node)) return this.givenCall(node);
-        return ts.isCallExpression(node) && this.givenCall(node) && (this.onlyGives(node) || node.expression.getText().endsWith(".findAll"));
+        return (ts.isCallExpression(node) || ts.isNewExpression(node)) && isHarmless(this.checker, node);
     }
 
     /** Marks each call or change in `body` that was dropped from the line it's in. */
     private effectsLost(body: ts.Node): void {
-        const within = (f: ts.Node) => {
-            const its = (f as ts.FunctionLikeDeclaration).body;
-            return !!its && (!ts.isBlock(its) || !its.statements.length || its.statements.some(s => this.reached.has(s)));
-        };
-        for (const node of this.effects?.lost(body, within, n => this.onlyAsks(n)) ?? []) this.out.lost(node);
+        for (const node of this.effects?.lost(body, n => this.onlyAsks(n)) ?? []) this.out.lost(node);
     }
 
     /** Marks each statement in `node` that the lowering never came to. A function's are the match's where one of them is. */
@@ -1063,6 +1059,7 @@ export class Code {
             this.notHalved(element, () => this.ctx.sharing.halvedIn(name as ts.Identifier, init));
             this.out.line(indent, `mut ${purrType(element)} ${purr} = ${zeroOf(element)};`, d);
             this.listChange(init, init.expression.expression, op, d, indent, purr);
+            this.effects?.wrote(init);
             return;
         }
         let value: Value;
@@ -1900,18 +1897,6 @@ export class Code {
         throw this.refuse("PTS0002", e, "This line has no effect. Do something with what it gives, or remove it.");
     }
 
-    /** Whether a call only works something out, and a line that is one does nothing: Math's, and those of a value's methods that don't change it. */
-    private onlyGives(e: ts.CallExpression): boolean {
-        const callee = e.expression;
-        if (!ts.isPropertyAccessExpression(callee)) return ts.isIdentifier(callee) && callee.text === "String" && !this.find("String");
-        const object = skipOuter(callee.expression);
-        if (ts.isIdentifier(object) && object.text === "Math" && !this.find("Math")) return true;
-        const type = this.checker.getTypeAtLocation(object);
-        return this.isList(object) || this.isMap(object) || this.isSet(object)
-            || (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike)) !== 0
-            || ["Vec2", "Vec3", "Quat"].includes(ownName(this.checker, type.getSymbol()) ?? "");
-    }
-
     /** A line that is a call. */
     private callStatement(e: ts.CallExpression, node: ts.Node, indent: number): void {
         {
@@ -1925,14 +1910,15 @@ export class Code {
                 this.statementCall = null;
             }
             if (!value.code) return; // Done before it (changePlain)
-            if (value.type.k !== "void" && this.onlyGives(e)) {
+            if (value.type.k !== "void" && isHarmless(this.checker, e)) {
                 const name = (e.expression as ts.PropertyAccessExpression).name?.text ?? "String";
                 throw this.refuse("PTS0002", e, name in LIST_BLOCKS ? `${name}(...) gives a value, and this line leaves it. To do something for each item, write for (const x of ${(e.expression as ts.PropertyAccessExpression).expression.getText()}) { ... }.`
                     : `${name}(...) only gives a value, and this line leaves it. Store what it gives, or remove the line.`);
             }
             if (!this.edits.length) {
                 // `animator.getBool(this.next());`: what it's given does something, and nothing takes what it gives
-                this.out.line(indent, `${acts && !["void", "entity", "defined"].includes(value.type.k) ? "_ = " : ""}${value.code};`, node);
+                // ...and a number that's rolled is the match's next one
+                this.out.line(indent, `${(acts || value.code.startsWith("Random.")) && !["void", "entity", "defined"].includes(value.type.k) ? "_ = " : ""}${value.code};`, node);
                 return;
             }
             // Another entity's method that changes it: run where it's edited
@@ -2047,9 +2033,10 @@ export class Code {
         if (this.navAssignment(cleanLeft, operator, right, node, indent)) return;
         this.placeFirst(left, right, node, indent);
         const target = this.target(left);
-        // `this.gold += await ...`: added to what it was before the wait, as in TypeScript
+        // `this.gold += await ...`: added to what it was before the wait, as in TypeScript. So is another's `other.hp += this.hit()`,
+        // whose Edit comes after the value
         let was: Value | null = null;
-        if (operator !== "=" && awaitIn(right) && !(ts.isIdentifier(cleanLeft) || this.steady(left))) {
+        if (operator !== "=" && !ts.isIdentifier(cleanLeft) && (awaitIn(right) && !this.steady(left) || target.kind === "edit" && this.changesMatch(right))) {
             const value = this.expression(left);
             was = { ...value, code: `purrWas${++this.temps}`, strength: undefined };
             this.out.line(indent, `var ${was.code} = ${value.code};`, node);
@@ -5370,9 +5357,9 @@ export class Code {
      * { from })`), so where a call in it changes something, all up to that is worked out on lines before.
      */
     private inTurn(node: ts.CallExpression | ts.NewExpression, want?: PType, work = (): Value => ts.isNewExpression(node) ? this.construct(node, want) : this.call(node, want)): Value {
-        const { temps, edits } = this, wrote = this.out.lines.length, had = edits.length;
+        const { temps, edits, out } = this, wrote = out.at, had = edits.length;
         const value = work();
-        if (!this.givenCall(node) || this.out.lines.length > wrote) return value;
+        if (!this.givenCall(node)) return value;
         const parts = this.partsOf(node).filter(p => this.made.has(p) && (this.acts(p) || readsState(p)));
         const last = parts.map(p => this.changesMatch(p)).lastIndexOf(true);
         if (last < 0) return value;
@@ -5385,15 +5372,19 @@ export class Code {
             edits.length = had;
             return work();
         };
-        const shape = again((_, i) => `purrPart${i}_`).code, places = parts.map((_, i) => shape.split(`purrPart${i}_`).length - 1);
+        // What it wrote before itself: lines of its parts, which are made once, and with those made, lines of its own
+        const used = this.temps, given = edits.slice(had), before = out.cut(wrote);
+        const its = again((_, i) => `purrPart${i}_`).code, own = out.cut(wrote).lines, shape = [...own, its].join("\n"), places = parts.map((_, i) => shape.split(`purrPart${i}_`).length - 1);
         for (const part of parts) this.done.delete(part);
-        this.temps = temps;
+        edits.splice(had, edits.length, ...given);
+        this.temps = before.lines.length ? used : temps;
+        out.put(before);
         const twice = parts.findIndex((p, i) => places[i]! > 1 && this.changesMatch(p));
         const late = parts.findIndex((p, i) => parts.slice(i + 1).some((next, j) => places[i] && places[i + 1 + j] && (this.changesMatch(p) || this.changesMatch(next))
             && shape.indexOf(`purrPart${i + 1 + j}_`) < shape.lastIndexOf(`purrPart${i}_`)));
         if (twice < 0 && late < 0) return value;
         const wrong = parts[twice < 0 ? late : twice]!;
-        if (this.statementCall !== node && !this.first(node)) {
+        if (own.length || this.statementCall !== node && !this.first(node)) {
             throw this.refuse("PTS0002", wrong, `TypeScript works out ${wrong.getText()} once here, before what is written after it, and the match wouldn't. ` +
                 `Keep it in a variable on a line before, like const kept = ${wrong.getText()};`);
         }

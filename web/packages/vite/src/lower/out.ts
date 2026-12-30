@@ -18,6 +18,12 @@ export interface Origin {
 /** The mark of a statement that ended as no Purr, no error and no reason: purrc makes it an error at its line. */
 const LOST = "//purr:lost";
 
+interface Cut {
+    readonly lines: string[];
+    readonly origins: (Origin | null)[];
+    readonly own: string[];
+}
+
 export class Out {
     readonly lines: string[] = [];
     /** What holds a body to account while it's lowered here (effects.ts): each line's marks are taken out of it. */
@@ -46,6 +52,22 @@ export class Out {
     raw(indent: number, text: string): void {
         this.lines.push("    ".repeat(indent) + text);
         this.origins.push(null);
+    }
+
+    /** How far it is, for `cut`. */
+    get at(): readonly [lines: number, own: number] {
+        return [this.lines.length, this.own?.length ?? 0];
+    }
+
+    /** The lines written since it was there, taken out of it: `put` has them back. */
+    cut([lines, own]: readonly [lines: number, own: number]): Cut {
+        return { lines: this.lines.splice(lines), origins: this.origins.splice(lines), own: this.own?.splice(own) ?? [] };
+    }
+
+    put(cut: Cut): void {
+        this.lines.push(...cut.lines);
+        this.origins.push(...cut.origins);
+        this.own?.push(...cut.own);
     }
 
     /** `node` wrote no Purr, and should have: it is in the match no more. */

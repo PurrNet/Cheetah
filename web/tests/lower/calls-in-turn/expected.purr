@@ -92,7 +92,7 @@ system Gate_plays(mut Gate purrSelf, mut Animator.Animated animator)
 }
 
 [Tick]
-system Gate_leaves(mut Gate purrSelf, Animator.Animated animator)
+system Gate_leaves(mut Gate purrSelf, mut Animator.Animated animator)
 {
     _ = (Animator.Value(animator, Animator.ParameterIndex(animator.controller, Gate_say(1))) != 0.0);
     mut Geometry.Mesh mesh = Geometry.Mesh { };
@@ -101,6 +101,8 @@ system Gate_leaves(mut Gate purrSelf, Animator.Animated animator)
     var purrOnce3 = float2(Gate_bump(3), 4.0);
     mesh.AddGrid(float3(0.0, 0.0, 0.0), purrOnce3, int2(purrOnce1, purrOnce2), default);
     purrSelf.shots = mesh.TriangleCount();
+    var purrOnce4 = Random.NextFloat() > 0.5 ? 1 : 0;
+    Animator.Play(animator, Animator.StateOfHash(animator.controller, 2081823275, purrOnce4), purrOnce4, (0.0 / 0.0));
 }
 
 Body purrBodyAt3D(Body body, float3 position)

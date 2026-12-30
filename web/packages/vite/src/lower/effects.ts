@@ -6,8 +6,8 @@
 
 import ts from "@typescript/typescript6";
 
-/** A mark is this and one more: a character no text has, as Unicode has none there. */
-const WITNESS = "\uFDD0", FIRST = 0xe000, MARKS = 0x1900;
+/** A mark is an effect's number between these two: control characters, which Purr's text can't hold, so none of the game's has one here (purrText). */
+const WITNESS = "\u0002", MARK_END = "\u0003", MARK = /\u0002(\d+)\u0003/g;
 
 export function isAssignment(kind: ts.SyntaxKind): boolean {
     return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
@@ -67,9 +67,9 @@ export class Effects {
 
     /**
      * Makes an effect's Purr by `make`, marked by `marked`. One with no place for a mark came where it wrote lines of its
-     * own (`lines`: how many there are), or is the engine's or TypeScript's own (`given`), which may be no call in Purr.
+     * own (`lines`: how many there are).
      */
-    made<T>(node: ts.Expression, lines: () => number, make: () => T, marked: (made: T, mark: (...texts: string[]) => string[]) => T, given: () => boolean): T {
+    made<T>(node: ts.Expression, lines: () => number, make: () => T, marked: (made: T, mark: (...texts: string[]) => string[]) => T): T {
         if (!isEffect(node)) return make();
         const before = lines(), around = this.nested;
         this.nested = 0;
@@ -78,13 +78,13 @@ export class Effects {
         const own = wrote > this.nested;
         this.nested = around + wrote;
         const out = marked(made, (...texts) => this.mark(node, texts));
-        if (!this.marks.has(node) && (own || given())) this.wrote(node);
+        if (!this.marks.has(node) && own) this.wrote(node);
         return out;
     }
 
     /** `texts`, which are `node`'s Purr, with its mark: inside its parentheses, where it is at no end of the text. */
     private mark(node: ts.Node, texts: string[]): string[] {
-        const known = this.marks.get(node), mark = known ?? WITNESS + String.fromCharCode(FIRST + this.marked.length % MARKS);
+        const known = this.marks.get(node), mark = known ?? WITNESS + this.marked.length + MARK_END;
         let any = false;
         const out = texts.map(text => {
             const at = text.lastIndexOf(")");
@@ -102,16 +102,14 @@ export class Effects {
     /** `text` without the marks in it, whose effects came out. */
     out(text: string): string {
         if (!text.includes(WITNESS)) return text;
-        return text.replace(/\uFDD0([\uE000-\uF8FF])/g, (_, which: string) => {
-            // Of those with this mark, the last one made
-            const n = which.charCodeAt(0) - FIRST;
-            this.wrote(this.marked[n + Math.floor((this.marked.length - 1 - n) / MARKS) * MARKS]!);
+        return text.replace(MARK, (_, which: string) => {
+            this.wrote(this.marked[Number(which)]!);
             return "";
         });
     }
 
     /** `node`, which the code that read it wrote by itself, with no text of its own to carry a mark. */
-    private wrote(node: ts.Node): void {
+    wrote(node: ts.Node): void {
         this.came.add(node);
         if (ts.isAwaitExpression(node)) this.came.add(skipOuter(node.expression)); // One with its call
     }
@@ -149,11 +147,11 @@ export class Effects {
         }
     }
 
-    /** Each effect in `body` that came to nothing. `within`: whether a function in it is part of it. */
-    lost(body: ts.Node, within: (f: ts.Node) => boolean, asks: (node: ts.Node) => boolean): ts.Node[] {
+    /** Each effect in `body` that came to nothing, those in its functions too. `asks`: whether one does nothing. */
+    lost(body: ts.Node, asks: (node: ts.Node) => boolean): ts.Node[] {
         const found: ts.Node[] = [];
         const visit = (node: ts.Node): void => {
-            if (this.excused.has(node) || ts.isFunctionLike(node) && !within(node)) return;
+            if (this.excused.has(node)) return;
             if (isEffect(node) && !this.came.has(node) && !asks(node)) found.push(node);
             ts.forEachChild(node, visit);
         };

@@ -6,6 +6,7 @@ type Pair = { a: i32; b: i32 };
 export class Gate extends Simulated {
     shots: i32 = 0;
     age: i32 = 0;
+    says = "";
     pair: Pair = { a: 0, b: 0 };
     pairs: Pair[] = [{ a: 1, b: 2 }];
     marks: i32[] = [1, 2, 3];
@@ -15,6 +16,8 @@ export class Gate extends Simulated {
     found(by: i32): Gate | null { this.bump(by); return this.other; }
     pick(by: i32): Gate { this.bump(by); return this; }
     raise(by: i32): i32 { this.age += by; return this.age; }
+    say(by: i32): string { this.says += by; return "said"; }
+    ages(): i32 { return this.age; }
 
     @on(Events.Started) static begin() { Gate.spawn({}); }
 
@@ -40,6 +43,19 @@ export class Gate extends Simulated {
         this.other!.marks[this.age % 3] = this.shots;
         this.other!.marks[this.bump(1) % 3] = this.bump(2);
         this.pick(1).pair.a = (this.shots);
+    }
+
+    // What an operator adds to is read before what's added, which may change it: another object may be this one
+    @tick adds() {
+        this.other!.age += this.raise(2);
+        this.other!.marks[this.bump(1) % 3]! *= this.raise(2);
+        this.other!.says += this.say(1);
+        this.other!.age += this.ages();
+    }
+
+    // No text is taken for what the lowering marks a call by
+    @tick texts() {
+        this.says = "\uFDD0\uE000\uFDD1" + this.say(1) + "\uFDD0\uE001";
     }
 
     // A name for one that a list keeps has no line of its own, and a call that finds it has one

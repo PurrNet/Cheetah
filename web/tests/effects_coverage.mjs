@@ -21,6 +21,7 @@ if (!['--purr', '--purrc'].includes(by) || !program) throw new Error('effects_co
 const web = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const { Frontend } = await import(pathToFileURL(join(web, 'packages', 'vite', 'dist', 'lower', 'index.js')));
 const { originAt } = await import(pathToFileURL(join(web, 'packages', 'vite', 'dist', 'lower', 'out.js')));
+const { harmlessNames, isHarmless } = await import(pathToFileURL(join(web, 'packages', 'vite', 'dist', 'lower', 'harmless.js')));
 const { default: ts } = await import(pathToFileURL(join(web, 'node_modules', '@typescript', 'typescript6', 'lib', 'typescript.js')));
 const game = join(web, 'tests', '.out', 'effects_coverage'), file = join(game, 'src', 'uses.ts');
 const cheetah = join(web, 'packages', 'cheetah', 'dist', 'index.d.ts').replaceAll('\\', '/');
@@ -216,6 +217,37 @@ use('Navigation.setObstacle', null, () => `Navigation.setObstacle(${callOf('Uses
 use('text', 'string', () => `\`\${${callOf('i32')}} \${${callOf('f32')}} \${${callOf('Vec3')}}\``, false);
 
 // ---------------------------------------------------------------------------
+// The one list of what does nothing (lower/harmless.ts): each name is a member there is, and what isn't on it does something
+
+function onlyListedIsHarmless() {
+    const there = new Set();
+    const under = (node, names) => ts.forEachChild(node, at => {
+        const name = at.name && !ts.isParameter(at) ? at.name.text : ts.isCallSignatureDeclaration(at) ? '()' : null;
+        if (name) there.add([...names, name].join('.'));
+        if (!ts.isFunctionLike(at)) under(at, name && !ts.isVariableDeclaration(at) ? [...names, name] : names);
+    });
+    for (const source of ts.createProgram([cheetah], ts.parseJsonConfigFileContent({ compilerOptions: { ...options, lib: ['ESNext'] } }, ts.sys, game).options).getSourceFiles()) under(source, []);
+    for (const name of harmlessNames) if (!there.has(name.replace('new ', ''))) wrong.push(`FAIL harmless.ts lists \`${name}\`, which is nowhere`);
+
+    // The game's own with a listed name, and members that no list has
+    const at = join(game, 'src', 'unlisted.ts');
+    writeFileSync(at, `import { Vec3 as Its, Physics3D, Navigation, PurrAnimator, Simulated, type i32 } from "@purrnet/cheetah";
+class Vec3 { n = trunc(1); add(by: number) { return this.n += by; } }
+class Plain { n = 0; }
+const Set = class { constructor() { console.log("made"); } };
+declare const own: Vec3, list: i32[], map: Map<i32, i32>, set: globalThis.Set<i32>, animator: PurrAnimator, its: Its;
+declare function trunc(x: number): number;
+class Listed extends Simulated { includes(x: i32) { return x; } go() {
+    [Math.abs(1), list.includes(1), map.get(1), set.has(1), its.add(its), "a".trim(), new Its(1, 2, 3), new Map(), new Physics3D.Body(), new Plain()];
+    [Math.random(), trunc(1), own.add(1), this.includes(1), list.push(1), list.pop(), list.sort(), list.forEach(x => x), map.set(1, 1), map.delete(1), map.clear(), map.forEach(x => x), set.add(1), set.delete(1),
+        animator.play("a"), animator.setBool("a", true), Navigation.nextPosition(this), Physics3D.addForce(this, its), new Vec3(), new Set(), new Date(), Date.now(), its["set"](1, 2, 3)];
+} }`);
+    const asked = ts.createProgram([at], ts.parseJsonConfigFileContent({ compilerOptions: options }, ts.sys, game).options), of = asked.getTypeChecker();
+    const [listed, others] = asked.getSourceFile(at).statements.at(-1).members.at(-1).body.statements.map(s => s.expression.elements);
+    for (const [some, is] of [[listed, true], [others, false]]) for (const node of some) if (isHarmless(of, node) !== is) wrong.push(`FAIL \`${node.getText()}\` ${is ? 'is listed, and' : "isn't listed, but"} counts as ${is ? 'doing something' : 'harmless'}`);
+}
+
+// ---------------------------------------------------------------------------
 // Lowered, and looked at
 
 const firsts = { i32: '0', f32: '0', boolean: 'false', string: '""' };
@@ -286,6 +318,7 @@ for (const some of games) {
         }
     }
 }
+onlyListedIsHarmless();
 for (const one of wrong) console.error(one);
 if (process.argv.includes('--why')) {
     for (const u of uses.filter(u => u.refused)) {
