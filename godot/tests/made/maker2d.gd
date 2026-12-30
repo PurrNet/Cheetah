@@ -100,6 +100,17 @@ func make_more() -> void:
 	k.launch(Vector2(10, 0))
 	add_sibling.call_deferred(k)
 	launched = k.launch(Vector2(10, 0))
+	# Beside the scene's root, and under this one's parent by a Callable
+	var q := crate.instantiate() as RigCrate2D
+	q.position = Vector2(0, 570)
+	owner.add_sibling(q)
+	q.kind = 12
+	q.linear_velocity = Vector2(10, 0)
+	var r := crate.instantiate() as RigCrate2D
+	r.position = Vector2(0, 600)
+	r.linear_velocity = Vector2(10, 0)
+	Callable(self, "add_sibling").call_deferred(r)
+	r.kind = 13
 	# A few, put once they're added
 	for i in 3:
 		var each := crate.instantiate() as RigCrate2D

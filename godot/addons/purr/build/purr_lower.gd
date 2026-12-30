@@ -88,7 +88,8 @@ var levels_packed := false  # ...to a PackedScene worked out as the game runs
 var levels_change := false  # ...with a line that does
 var levels_joined := false  # It adds a node to the scene the match has, whichever scene its own node is in (Godot.Levels.Join)
 var keeps_any := false      # Some code reaches the tree's root, where a node stays when the scene changes: it may be in no scene
-var asks_owner := false     # Some code adds a node to an `owner` (Godot.SceneOwner)
+var asks_owner := false     # Some code adds a node to an `owner`, or beside one (Godot.SceneOwner)
+var keeps_beside_owner := false   # ...beside one, in a game that changes the scene (Godot.KeepBesideOwner)
 var _level_index := {}      # res:// path: its number in levels
 var _level_file := ""       # the scene whose nodes are being filled, where it isn't the main scene
 var _has_built := false     # the main scene's fill keeps GodotBuilt
@@ -3893,9 +3894,11 @@ func _scene_changes_in(node, out: Array) -> void:
 	elif node is Dictionary:
 		if node.get("k", "") == "call" and _ctx_script.scene_change_of(node) != "":
 			out.append(node)
-		elif node.get("k", "") == "call" and node.callee.k == "attr" and node.callee.name in PurrLowerMade.ADDS and PurrLowerMade.tree_of(node.callee.obj) == "current_scene":
-			_scene_changes_in(node.args, out)   # (it reads nothing of the scene)
-			return
+		elif node.get("k", "") == "call" and node.callee.k == "attr" and node.callee.name in PurrLowerMade.ADDS and PurrLowerMade.tree_of(node.callee.obj) in ["current_scene", "owner"]:
+			keeps_any = keeps_any or node.callee.name == "add_sibling"   # (beside the scene's root is under the tree's)
+			if PurrLowerMade.tree_of(node.callee.obj) == "current_scene":
+				_scene_changes_in(node.args, out)   # (it reads nothing of the scene)
+				return
 		# `get_tree().current_scene`, read: the match's scene, which SceneLoads keeps (PurrLowerCtx._scene_read)
 		elif node.get("k", "") == "attr" and node.name == "current_scene" and _ctx_script.is_get_tree(node.obj):
 			levels_used = true

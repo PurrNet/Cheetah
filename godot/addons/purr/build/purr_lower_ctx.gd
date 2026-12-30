@@ -2347,26 +2347,31 @@ func _added_under(e: Dictionary, how: String, cls: String) -> Array:
 # ...where it's added to one of the tree's own nodes: `get_tree().root`, which no scene change frees, the scene the match has,
 # or the `owner` of a node, the root of the scene that was placed in
 func _added_in_tree(e: Dictionary, how: String, cls: String, to: String) -> Array:
-	var node := PurrLowerMade.text(e.args[0])
-	if how == "add_sibling" and to != "current_scene":
-		err(e, "PGD0061", "Nothing can be beside `%s`. Use `%s.add_child(%s)`." % [PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), node] if to == "root" else
-			"`%s` is the root of a scene, and what's beside that isn't part of it. Use `%s.add_child(%s)`, or `get_tree().root.add_child(%s)` to keep `%s` when the scene changes." % [
-				PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), node, node, node])
+	var beside := how == "add_sibling"
+	if beside and to == "root":
+		err(e, "PGD0061", "Nothing can be beside `%s`. Use `%s.add_child(%s)`." % [PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.args[0])])
 		return ["", "", ""]
 	if to == "owner":
 		var of: Dictionary = PurrLowerMade.owned_by(e.callee.obj)
 		var its: Array = [me(), "Entity:" + info.get("name", "")] if of.is_empty() else expr(of)
-		if its[0] == "" or PurrLower.BASES.get(lower._classes[cls].base, "") != "":
+		var body: bool = PurrLower.BASES.get(lower._classes[cls].base, "") != ""
+		if its[0] == "" or body and not (beside and lower.levels_change):
 			return ["", its[0], ""]
 		if not its[1].begins_with("Entity"):
 			err(of, "PGD0061", "`%s` isn't a node of the match, so it has no `owner` here." % PurrLowerMade.text(of))
 			return ["", "", ""]
 		lower.asks_owner = true
 		needs.world = maxi(needs.world, 1)
-		return ["Godot.OwnerOf(world, %s%s)" % [its[0], ", true" if lower._classes.get(its[1].trim_prefix("Entity:"), {}).get("base", "") == "SimulatedComponent" else ""], its[0], ""]
+		var asked: String = its[0] + (", true" if lower._classes.get(its[1].trim_prefix("Entity:"), {}).get("base", "") == "SimulatedComponent" else "")
+		var above := "" if body else "Godot.%s(world, %s)" % ["AboveOwner" if beside else "OwnerOf", asked]
+		if not beside:
+			return [above, its[0], ""]
+		if lower.levels_change:   # (the owner may be the scene's own root)
+			lower.keeps_beside_owner = true
+		return [above, its[0], "Godot.KeepBesideOwner(world, %%s, %s);" % asked.replace("%", "%%") if lower.levels_change else ""]
 	if not lower.levels_change:   # (one scene all through)
 		return ["", "", ""]
-	if to == "root" or how == "add_sibling":
+	if to == "root" or beside:
 		return ["", "", "Godot.KeepMade(%s);"]
 	if not lower.keeps_any:
 		return ["", "", ""]

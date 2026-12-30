@@ -20,8 +20,9 @@ const PLACES := ["position", "global_position", "rotation", "global_rotation", "
 
 
 ## Before the game is lowered: a line that waits for the frame to add a node (`add_child.call_deferred(b)`,
-## `call_deferred("add_child", b)`) adds it, as the match does so when the tick ends, and a local that names one of the tree's
-## own nodes (`var world := get_tree().current_scene`) is that where the lines after it use it
+## `call_deferred("add_child", b)`, `Callable(self, "add_child").call_deferred(b)`) adds it, as the match does so when the tick
+## ends, and a local that names one of the tree's own nodes (`var world := get_tree().current_scene`) is that where the lines
+## after it use it
 static func prepare(scripts: Array) -> void:
 	for c: Dictionary in scripts:
 		for holder: Dictionary in [c] + c.classes:
@@ -74,6 +75,8 @@ static func _at_once(e: Dictionary) -> Dictionary:
 	elif to.get("k", "") == "call" and to.callee.k == "attr" and to.callee.name == "bind":   # `add_child.bind(b).call_deferred()`
 		given = given + to.args
 		to = to.callee.obj
+	if to.get("k", "") == "call" and to.callee.k == "name" and to.callee.id == "Callable" and to.args.size() == 2 and to.args[1].k == "str":
+		to = {"k": "attr", "obj": to.args[0], "name": to.args[1].text, "line": to.line, "col": to.col}   # `Callable(self, "add_child")`
 	if given.is_empty() or not (to.get("k", "") == "name" and to.id in ADDS or to.get("k", "") == "attr" and to.name in ADDS):
 		return e
 	return e.merged({"callee": to, "args": given, "wrote": text(e)}, true)
@@ -496,9 +499,12 @@ static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad
 	var above: String = to[0]
 	sp.goes = to[2]
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": e.line})
-	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or not sp.made or ctx._runs_code(e.args.slice(1))):
-		says.call("%s = %s;" % ["_" if above == "" else "var %s__above" % name, to[1]])
+	var said: String = to[1].replace("%", "%%")   # (as `goes` has it, a format)
+	var keeps: bool = said != "" and to[2].contains(said)
+	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or keeps or not sp.made or ctx._runs_code(e.args.slice(1))):
+		says.call("%s = %s;" % ["_" if above == "" and not keeps else "var %s__above" % name, to[1]])
 		above = above.replace(to[1], name + "__above")
+		sp.goes = to[2].replace(said, name + "__above")
 	for arg: Dictionary in e.args.slice(1).filter(ctx._runs_code):
 		says.call("_ = %s;" % ctx.expr(arg)[0])
 	if sp.maybe.any(func(one: Dictionary) -> bool: return is_same(one, e)):
@@ -526,6 +532,8 @@ static func _goes(ctx: RefCounted, sp: Dictionary, above: String, says: Callable
 		ctx.needs.world = 2
 	if above.begins_with("world.Parent("):   # (`add_sibling`)
 		says.call("Godot.PutBeside(world, %s, %s);" % [sp.ent, above.trim_prefix("world.Parent(").trim_suffix(")")])
+	elif above.begins_with("Godot.AboveOwner("):   # (`owner.add_sibling`)
+		says.call("Godot.PutBesideOwner(world, %s, %s);" % [sp.ent, above.trim_prefix("Godot.AboveOwner(world, ").trim_suffix(")")])
 	elif above.begins_with("Godot.OwnerOf("):
 		says.call("Godot.PutOwned(world, %s, %s);" % [sp.ent, above.trim_prefix("Godot.OwnerOf(world, ").trim_suffix(")")])
 	elif above != "":

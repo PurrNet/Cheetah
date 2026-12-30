@@ -252,20 +252,21 @@ static func pack_seen(tree: SceneTree) -> String:
 	return ""
 
 
-## "" where the body the keeper added to the tree's root is there still, and one it added to the scene the match has, made after
+## "" where the bodies the keeper added to the tree's root and beside the first level's are there still, and one it added to the scene the match has, made after
 ## tick `after`: the last scene's went with it; else what differs
 static func marks_seen(tree: SceneTree, after: int) -> String:
 	var marks := Simulated.find_all(SceneMark)
 	var kept := marks.filter(func(one: SceneMark) -> bool: return one.stays)
 	var here := marks.filter(func(one: SceneMark) -> bool: return not one.stays)
-	if kept.size() != 1 or here.size() != 1:
-		return "%d marks at the root and %d in the scene, and there is one of each" % [kept.size(), here.size()]
-	if kept[0].born != 0 or kept[0].steps < 10:
-		return "the root's mark was born at tick %d and is at step %d: the first level's wasn't kept" % [kept[0].born, kept[0].steps]
+	if kept.size() != 2 or here.size() != 1:
+		return "%d marks at the root and %d in the scene, and there are 2 there and 1 here" % [kept.size(), here.size()]
+	for one: SceneMark in kept:
+		if one.born != 0 or one.steps < 10:
+			return "a mark at the root was born at tick %d and is at step %d: the first level's wasn't kept" % [one.born, one.steps]
+		if one.get_parent() != tree.root and one.get_parent() != tree.current_scene:   # (moved as its first scene goes)
+			return "a mark at the root is under %s" % one.get_parent()
 	if here[0].born <= after:
 		return "the scene's mark was born at tick %d, before the change at %d: it didn't go with its scene" % [here[0].born, after]
-	if kept[0].get_parent() != tree.root and kept[0].get_parent() != tree.current_scene:   # (moved as its first scene goes)
-		return "the root's mark is under %s" % kept[0].get_parent()
 	if here[0].get_parent() != tree.current_scene or not here[0].global_position.is_equal_approx(Vector3(0, 40, 9)):
 		return "the scene's mark is under %s, at %s" % [here[0].get_parent(), here[0].global_position]
 	return ""
