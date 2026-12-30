@@ -348,6 +348,7 @@ static void given_value_after(given_walk *w, const int count, expr *e)
     said->read = true;
     stmt *all = given_after(w, count, said);
     all->given_several = false;
+    given_take_outs(value, all);
     *e = *given_new(E_BLOCK, value->at);
     given_of(e)->gives = w->code->code;
     e->block = all;

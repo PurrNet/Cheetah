@@ -6190,6 +6190,16 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         gen_text_literal(o, e->text, false);
         break;
     case E_DEFAULT:
+        if (e->type.kind == TY_FAILABLE && e->given && e->given->fine) { // A call at an entity, which wasn't run
+            const type value = e->type.decl->fields.items[0].type;
+            sb_printf(o, "((%s){.ok = true", c_type(e->type));
+            if (value.kind != TY_VOID) {
+                sb_put(o, ", .value = ");
+                gen_default(g, o, value);
+            }
+            sb_put(o, "})");
+            break;
+        }
         gen_default(g, o, e->type);
         break;
     case E_INTERP:
@@ -9437,7 +9447,8 @@ static void declare_bindings(gen *g, const expr *cond)
 static bool has_outs(const expr *e)
 {
     if (!e) return false;
-    if (e->out_local) return true;
+    if (e->out_local) return !e->out_local->given_outside;
+    if (e->kind == E_BLOCK && e->block->given_outs.count) return true;
     if (has_outs(e->object) || has_outs(e->lhs) || has_outs(e->rhs) || has_outs(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) {
         if (has_outs(e->args.items[i])) return true;
@@ -9451,20 +9462,31 @@ static bool has_outs(const expr *e)
 // The locals `out` arguments declare in an expression, and the places `out _`
 // makes, declared before its statement with their type's default: the call
 // that makes each gets its address, as it gets a `mut` argument's.
+static void declare_out(gen *g, const stmt *l)
+{
+    const char *name = local_cname(g, l->name);
+    indent(g, &g->c);
+    sb_printf(&g->c, "%s %s = ", c_type(l->type), name);
+    gen_default(g, &g->c, l->type);
+    sb_put(&g->c, ";\n");
+    line(g, &g->c, "(void)%s;", name);
+    task_declare_local(g, name, l->type, l);
+}
+
+// ...and those of the block a call at an entity became, before it: they're of the code around it
+static void declare_given_outs(gen *g, const stmt *block)
+{
+    for (int i = 0; i < block->given_outs.count; i++) declare_out(g, block->given_outs.items[i]);
+}
+
 static void declare_outs(gen *g, const expr *e)
 {
     if (!e) return;
     if (e->out_local) {
-        const stmt *l = e->out_local;
-        const char *name = local_cname(g, l->name);
-        indent(g, &g->c);
-        sb_printf(&g->c, "%s %s = ", c_type(l->type), name);
-        gen_default(g, &g->c, l->type);
-        sb_put(&g->c, ";\n");
-        line(g, &g->c, "(void)%s;", name);
-        task_declare_local(g, name, l->type, l);
+        if (!e->out_local->given_outside) declare_out(g, e->out_local);
         return;
     }
+    if (e->kind == E_BLOCK) declare_given_outs(g, e->block);
     declare_outs(g, e->object);
     if (e->kind == E_SWITCH) return; // Each arm owns the locals its out arguments declare.
     declare_outs(g, e->cond);
@@ -10559,6 +10581,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
 
     switch (s->kind) {
     case S_BLOCK: {
+        declare_given_outs(g, s);
         line(g, o, "{");
         g->indent++;
         const int mark = task_mark(g);

@@ -25,11 +25,11 @@ PURR_TEST(what_a_call_needs_is_what_the_overloads_between_mean)
     const int32_t all[] = {
         4, 5, // Born
         10, 5, 5, 8, 4, 5, // Both
-        8, 3, 8, 12, 10, 10, 10, // Others
+        8, 3, 8, 12, 10, 0, 10, // Others
         -2, 8, 0, // Hurting
         16, 10, // Nobody, Heard
         10, 8, // Later
-        5, 5, 5, 13, 13, 100, 0, 0, 7, // Before
+        5, 5, 5, 13, 13, 100, 0, 0, 6, // Before
         200, 200, 300, 300, // Pushing
         4, // Gone
         1, 13, 2, 17, 20, 9, 4, 1205, 10131, 13, // Kinds

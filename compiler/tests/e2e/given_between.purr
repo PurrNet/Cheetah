@@ -70,7 +70,7 @@ event(Rang rang) Heard() { Note(Greet(rang.n)); } // 10 (Nobody)
     Cheer(2) at Maybe(named.none);
     Cheer(3) at Maybe(named.bare); // 12
     Note(Twice(2) at Previous(named.unit)); // 10
-    Note(Twice(2) at Maybe(named.none)); // 10
+    Note(Twice(2) at Maybe(named.none)); // 0: it isn't run
     Note(world.Get<Unit>(named.unit).hp); // 10
 }
 
@@ -104,7 +104,7 @@ event(Rang rang) Heard() { Note(Greet(rang.n)); } // 10 (Nobody)
     Note(Peek/*_int_given_Aura*/(Grow()) at named.unit); // 100
     Note(Peek/*_int_given_Aura*/(Grow()) at Maybe(named.none)); // 0, and nothing is said
     Note(Peek/*_int_given_Aura*/(Grow()) at Expected(named.none, "it has no Aura")); // 0, and that is
-    Note(link.n); // 7
+    Note(link.n); // 6: nothing grew for the Maybe
 }
 
 // The entity's own, that code called here changes through the World

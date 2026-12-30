@@ -5196,6 +5196,26 @@ static str up_to_name(const stmt *local, const loc from)
     return (str){local->name.ptr - before, local->name.len + before};
 }
 
+// Puts a local that an `out` argument declares in scope
+static void declare_out(checker *c, stmt *local)
+{
+    check_reserved(local->name, local->name_at);
+    if (find_local(c, local->name) || find_param(c, local->name)) {
+        diag_error(local->name_at, "'" STR_FMT "' is already declared", STR_ARG(local->name));
+        diag_note("write 'out " STR_FMT "' to assign the existing variable, or pick a new name",
+                  STR_ARG(local->name));
+        const str declares = up_to_name(local, local->at); // What editors offer: the name alone
+        if (declares.len > 0) suggest_replacement(declares, str_to_cstr(local->name));
+    }
+    vec_push(c->locals, local);
+}
+
+// ...and those of the block a call at an entity became, which are of the code around it
+static void declare_given_outs(checker *c, const stmt *block)
+{
+    for (int i = 0; i < block->given_outs.count; i++) declare_out(c, block->given_outs.items[i]);
+}
+
 // An argument written `out ...`, before the parameter it's for is known. A
 // declaration puts its local in scope, with its type if it writes one. `out
 // _`, where the code has nothing named `_`, and a declaration of that name
@@ -5230,17 +5250,7 @@ static void begin_out_arg(checker *c, expr *arg)
     if (local) {
         local->errors_before = diag_error_count();
         local->type = local->type_name.len ? method_type(c, type_ref_or_text(local->type_ref, local->type_name), local->type_qual_at, false) : T_ERR;
-        if (!local->discard) {
-            check_reserved(local->name, local->name_at);
-            if (find_local(c, local->name) || find_param(c, local->name)) {
-                diag_error(local->name_at, "'" STR_FMT "' is already declared", STR_ARG(local->name));
-                diag_note("write 'out " STR_FMT "' to assign the existing variable, or pick a new name",
-                          STR_ARG(local->name));
-                const str declares = up_to_name(local, local->at); // What editors offer: the name alone
-                if (declares.len > 0) suggest_replacement(declares, str_to_cstr(local->name));
-            }
-            vec_push(c->locals, local);
-        }
+        if (!local->discard && !local->given_outside) declare_out(c, local);
         arg->bind = BIND_LOCAL;
         arg->local = local;
         arg->type = local->type;
@@ -14009,6 +14019,7 @@ static type check_expr_any_raw(checker *c, expr *e)
     case E_SWITCH: t = check_switch_value(c, e, T_ERR, false); break;
     case E_BLOCK: // What a list's method became, checked as it was written, or a call at an entity (given.inc)
         if (e->given && e->given->gives) {
+            declare_given_outs(c, e->block);
             push_scope(c);
             e->given->gives = NULL;
             for (int i = 0; i < e->block->stmts.count; i++) check_stmt(c, e->block->stmts.items[i]);
@@ -17591,6 +17602,7 @@ static void check_stmt(checker *c, stmt *s)
 {
     switch (s->kind) {
     case S_BLOCK:
+        declare_given_outs(c, s);
         push_scope(c);
         for (int i = 0; i < s->stmts.count; i++) check_stmt(c, s->stmts.items[i]);
         pop_scope(c);

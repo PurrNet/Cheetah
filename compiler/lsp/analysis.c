@@ -7364,6 +7364,8 @@ static void out_locals(const expr *e, local_list *found)
 {
     if (!e) return;
     if (e->is_out && e->out_local && !e->out_local->discard) vec_push(*found, e->out_local);
+    if (e->kind == E_BLOCK) // A call at an entity
+        for (int i = 0; i < e->block->given_outs.count; i++) vec_push(*found, e->block->given_outs.items[i]);
     out_locals(e->object, found);
     out_locals(e->cond, found);
     out_locals(e->lhs, found);
@@ -7397,6 +7399,8 @@ static void collect_stmt_outs(const stmt *s, const loc at, scope *sc)
         collect_stmt_outs(s->step, at, sc);
         return;
     }
+    for (int i = 0; i < s->given_outs.count; i++) // ...and a call's at an entity
+        if (loc_cmp(s->given_outs.items[i]->name_at, at) < 0) vec_push(sc->locals, s->given_outs.items[i]);
     collect_outs(s->cond, at, sc);
     collect_outs(s->target, at, sc);
     collect_outs(s->value, at, sc);

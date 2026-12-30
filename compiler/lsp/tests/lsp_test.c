@@ -8046,6 +8046,50 @@ PURR_TEST(lsp_out_arguments)
     PURR_CHECK(has(rename_at(22, 28, "out"), "\"changes\""));
 }
 
+// ...and of a call at an entity, which is a block once purrc has written what the call is given
+#define OUT_AT                                                                             \
+    "component Unit { int hp; }\n"                                                         \
+    "component Link { Entity<Unit> unit; }\n"                                              \
+    "singleton Tally { int total; }\n"                                                     \
+    "scene Main { }\n"                                                                     \
+    "bool Take(int by, out int left) given (mut Unit unit) { left = unit.hp - by; return left > 0; }\n" \
+    "bool See(int by, out int left) given (Unit unit) { left = unit.hp - by; return left > 0; }\n"      \
+    "bool Use(int value) { return value > 0; }\n"                                          \
+    "system Run(mut Tally tally, Link link)\n{\n"
+
+PURR_TEST(lsp_outs_at_an_entity)
+{
+    start();
+    static const char *const calls[] = {"Take(8, out var half) at link.unit", "Take(8, out var half) at Maybe(link.unit)", "See(8, out var half) at link.unit",
+                                        "See(8, out var half) at Maybe(link.unit)"};
+    for (int i = 0; i < 4; i++) {
+        static const char *const around[] = {"    %s;\n    tally.total = $\n}\n", "    var even = %s;\n    tally.total = $\n}\n",
+                                             "    if (%s)\n    {\n        tally.total = $\n    }\n}\n", "    if (%s) { }\n    tally.total = $\n}\n",
+                                             "    while (%s)\n    {\n        tally.total = $\n    }\n}\n"};
+        char text[4096], code[1024];
+        for (int k = 0; k < 5; k++) {
+            snprintf(code, sizeof code, around[k], calls[i]);
+            snprintf(text, sizeof text, "%s%s", OUT_AT, code);
+            const char *offered = complete(text);
+            PURR_CHECK(offers(offered, "half") && has(offered, "{\"label\":\"half\",\"kind\":6,\"detail\":\"int\"}"));
+        }
+        snprintf(code, sizeof code, "    { %s; }\n    tally.total = $\n}\n", calls[i]);
+        snprintf(text, sizeof text, "%s%s", OUT_AT, code);
+        PURR_CHECK(!offers(complete(text), "half"));
+        // Its name is changed everywhere, and once in each place
+        snprintf(code, sizeof code, "    if (%s) tally.total = half;\n    tally.total += ha$lf;\n}\n", calls[i]);
+        snprintf(text, sizeof text, "%s%s", OUT_AT, code);
+        open_document(text);
+        PURR_CHECK(!has(last_sent(), "\"severity\":1")); // (Nothing spawns a Link, which is a warning)
+        PURR_CHECK(count(request("textDocument/documentHighlight"), "\"kind\":") == 3);
+    }
+    // One the code has already, which a call that isn't run makes too
+    open_document(OUT_AT "    mut var ha$lf = 1;\n    Take(8, out half) at link.unit;\n    var took = Take(8, out half) at link.unit;\n"
+                         "    if (took) tally.total = half;\n}\n");
+    PURR_CHECK(!has(last_sent(), "\"severity\":1")); // (Nothing spawns a Link, which is a warning)
+    PURR_CHECK(count(request("textDocument/documentHighlight"), "\"kind\":") == 4);
+}
+
 // A local an argument declares is in scope after it: the enclosing block's, or the loop's own when its header declares it.
 PURR_TEST(lsp_out_local_scopes)
 {

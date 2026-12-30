@@ -416,7 +416,7 @@ static bool given_pull(checker *c, given_code *code, const expr *call, given_cod
         more |= given_add(code, &need, call->at);
     }
     for (int i = 0; i < to->changes.count; i++) more |= given_changes(code, to->changes.items[i]);
-    if (any || (given_in(call)->stands && given_is_maybe(given_in(call)->entity))) {
+    if (any || (given_in(call)->entity && given_is_maybe(given_in(call)->entity))) { // (A Maybe's is asked for)
         const given_need world = {.kind = GIVEN_WORLD, .asks = to->code, .as = {.mode = holds ? PARAM_MUT : PARAM_READ,
                                   .type_name = str_from("World"), .name = str_from("purrWorld")}};
         more |= given_add(code, &world, call->at);
@@ -1022,22 +1022,20 @@ static decl *given_type_of(checker *c, const given_code *to)
 // The function made for the calls of `to` at an entity whose value is used, or whose entity is worked out: it takes the
 // entity and what `to` takes, and returns what `to` does, or the type's default where the entity lacks what `to` changes.
 // `mark`: the call's Maybe, Previous or Expected of the entity, or NULL. What an Expected says is its own call's alone
-// `asks`: the call is a statement at a Maybe, which runs nothing where the entity isn't there
-static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark, const bool asks)
+static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark)
 {
     decl *fn = to->code;
     const bool says = mark && !given_is_maybe(mark) && !given_is_previous(mark);
     for (int i = 0; i < fn->given_wrappers.count; i++) {
         const expr *had = fn->given_wrappers.items[i]->given_mark;
         const bool same = mark && had ? str_eq(mark->name, had->name) && (!says || !given_before(mark->at, had->at)) : mark == had;
-        if (same && asks == fn->given_wrappers.items[i]->given_asks) return fn->given_wrappers.items[i];
+        if (same) return fn->given_wrappers.items[i];
     }
     decl *made = NEW(decl);
     made->kind = DECL_FUNCTION;
     made->given_mark = mark;
-    made->given_asks = asks;
     sb name = {0};
-    sb_printf(&name, asks ? "purrWhere" STR_FMT : "purrAt" STR_FMT, STR_ARG(mark ? mark->name : (str){0}));
+    sb_printf(&name, "purrAt" STR_FMT, STR_ARG(mark ? mark->name : (str){0}));
     if (says) sb_printf(&name, "%d", fn->given_wrappers.count);
     sb_printf(&name, "_" STR_FMT, STR_ARG(fn->name));
     made->name = (str){name.data, (int)name.len};
@@ -1080,7 +1078,6 @@ static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark, cons
         target = marked;
     }
     given_of(call)->entity = target;
-    given_of(call)->stands = asks || (nothing && !fn->is_async);
     for (int i = fn->given_count; i < fn->params.count; i++) {
         param p = fn->params.items[i];
         if (p.default_value) p.default_value = given_copy(p.default_value);
@@ -1145,15 +1142,6 @@ static bool given_once(const expr *entity, const given_code *to)
     return uses == 1 && given_size(entity) <= GIVEN_COPIED;
 }
 
-// Whether a call makes something with an `out`, which what follows the call reads whether or not the entity was there: a
-// function made for it does, where an Edit's block would keep it to itself
-static bool given_makes(const given_walk *w, const expr *call)
-{
-    for (int i = 0; i < call->args.count && !w->code->code->given_made; i++)
-        if (call->args.items[i]->is_out || call->args.items[i]->out_local) return true;
-    return false;
-}
-
 // Whether what a call is passed may give the place its entity is read from another: whose it is, is worked out first
 static bool given_moves(const expr *call, const expr *entity)
 {
@@ -1161,46 +1149,149 @@ static bool given_moves(const expr *call, const expr *entity)
     return entity->kind == E_MEMBER && given_passed_acts(call);
 }
 
+// The locals the `out`s of `e` declare: they are of the code around `all`, which `e` is now in
+static void given_take_outs(expr *e, stmt *all)
+{
+    if (!e) return;
+    if (e->out_local && !str_eq_c(e->out_local->name, "_")) {
+        e->out_local->given_outside = true;
+        vec_push(all->given_outs, e->out_local);
+    }
+    if (e->kind == E_BLOCK) {
+        for (int i = 0; i < e->block->given_outs.count; i++) vec_push(all->given_outs, e->block->given_outs.items[i]);
+        e->block->given_outs.count = 0;
+    }
+    given_take_outs(e->object, all);
+    given_take_outs(e->cond, all);
+    if (e->kind == E_SWITCH) return; // Each arm has its own
+    given_take_outs(e->lhs, all);
+    given_take_outs(e->rhs, all);
+    for (int i = 0; i < e->args.count; i++) given_take_outs(e->args.items[i], all);
+    for (int i = 0; i < e->inits.count; i++) given_take_outs(e->inits.items[i].value, all);
+}
+
+// `left = default;`, for each variable of the code's own that a call makes: NULL where there is none
+static stmt *given_unmade(const expr *call)
+{
+    stmt *all = NULL;
+    for (int i = 0; i < call->args.count; i++) {
+        const expr *made = call->args.items[i];
+        if (!made->is_out || made->out_local || (made->kind == E_NAME && str_eq_c(made->name, "_"))) continue;
+        stmt *set = given_new_stmt(S_ASSIGN, call->at);
+        set->op = T_ASSIGN;
+        set->target = given_copy(made);
+        set->target->is_out = false;
+        set->value = given_new(E_DEFAULT, call->at);
+        if (!all) all = given_new_stmt(S_BLOCK, call->at);
+        vec_push(all->stmts, set);
+    }
+    return all;
+}
+
+static expr *given_there(given_walk *w, const expr *entity, const given_code *to);
+
+// Into `all`, `s`, whose value is a call `at` an entity: run where the entity has what the call changes, and at a Maybe
+// where it's there. Where it isn't run nothing the call is passed is worked out, and what it would have made with an `out`
+// is the type's default, or at a Maybe what it was. True where it may not be run
+static bool given_run_at(given_walk *w, stmt *all, stmt *s, expr *call, given_code *to)
+{
+    const expr *mark = given_marked(given_in(call)->entity), *entity = mark ? mark->args.items[0] : given_in(call)->entity;
+    const bool maybe = mark && given_is_maybe(mark);
+    given_exprs held = {0};
+    given_call_at(w, call, to, given_in(call)->entity, &held);
+    stmt *none = held.count && !maybe ? given_unmade(call) : NULL;
+    if (none && s->kind != S_RETURN) {
+        stmt *ran = given_new_stmt(S_VAR, s->at), *does = given_new_stmt(S_ASSIGN, s->at), *both = given_new_stmt(S_BLOCK, s->at);
+        ran->name = given_name(w->code, "purrRan");
+        ran->name_at = s->at;
+        ran->is_mut = ran->read = true;
+        ran->value = given_new(E_BOOL, s->at);
+        does->op = T_ASSIGN;
+        does->target = given_new_name(ran->name, s->at);
+        does->value = given_new(E_BOOL, s->at);
+        does->value->bool_value = true;
+        vec_push(both->stmts, s);
+        vec_push(both->stmts, does);
+        s = both;
+        stmt *unless = given_new_stmt(S_IF, s->at);
+        unless->cond = given_new(E_UNARY, s->at);
+        unless->cond->op = T_NOT;
+        unless->cond->lhs = given_new_name(ran->name, s->at);
+        unless->then_stmt = none;
+        unless->given_unmade = true;
+        none = unless;
+        vec_push(all->stmts, ran);
+    }
+    s = given_in_edits(&held, s);
+    if (maybe && !held.count) { // What it changes is the test, where it changes something
+        stmt *asked = given_new_stmt(S_IF, s->at);
+        asked->cond = given_there(w, entity, to);
+        asked->then_stmt = given_new_stmt(S_BLOCK, s->at);
+        vec_push(asked->then_stmt->stmts, s);
+        s = asked;
+    }
+    vec_push(all->stmts, s);
+    if (none) vec_push(all->stmts, none);
+    return maybe || held.count;
+}
+
+// Whether what a function gives can be one side of a `?:`: no T?, no error and no task
+static bool given_gives_plain(checker *c, const decl *fn)
+{
+    if (fn->is_async || fn->fails_name.len || (fn->return_type_ref && fn->return_type_ref->optional)) return false;
+    decl *other, *d = lookup(c->prog, fn->unit, fn->return_type_name, NAME_TYPE, &other);
+    return !d || d->kind != DECL_ALIAS || resolve_alias_type(c, d).kind != TY_OPTIONAL;
+}
+
+static bool given_outs(const expr *call)
+{
+    for (int i = 0; i < call->args.count; i++)
+        if (call->args.items[i]->is_out) return true;
+    return false;
+}
+
 // F(...) at entity where its value is used
 static void given_call_value(given_walk *w, expr *e, given_code *to)
 {
     const expr *mark = given_marked(given_in(e)->entity);
     const expr *of = mark ? mark->args.items[0] : given_in(e)->entity;
-    const bool plain = given_plain(of) && !given_moves(e, of);
-    const bool generic = given_named_decl(to->code)->kind == DECL_GENERIC; // No function could be made of it that says its types
-    const bool asks = given_in(e)->stands && mark && given_is_maybe(mark) && !generic;
-    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to) && !asks) {
+    const bool plain = given_plain(of) && !given_moves(e, of), maybe = mark && given_is_maybe(mark);
+    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to) && !maybe) {
         given_exprs none = {0};
         given_call_at(w, e, to, given_in(e)->entity, &none);
         return;
     }
-    const bool makes = given_makes(w, e);
-    const bool alone = to->code->is_async || to->code->fails_name.len || makes;
-    if (generic && alone) {
-        diag_error(given_in(e)->at, "'" STR_FMT "' has type parameters and %s, so it can't be called for another entity",
-                   STR_ARG(to->code->name), makes ? "an 'out' parameter" : "can fail");
-        diag_note("call it from a function of that entity's own, and call that one");
-        given_of(e)->entity = NULL;
-        given_call_here(w, e, to);
-        return;
-    }
-    if ((plain || generic || mark) && !alone && !str_eq_c(to->code->return_type_name, "void")) {
-        // The Edits where the call is, which leave its value in a local: the default where the entity lacks what it changes
+    const bool generic = given_named_decl(to->code)->kind == DECL_GENERIC; // No function could be made of it that says its types
+    const bool wraps = to->code->is_async || to->code->fails_name.len; // What it gives is more than its value
+    const bool nothing = !wraps && str_eq_c(to->code->return_type_name, "void");
+    if ((maybe || generic || ((plain || mark) && !wraps)) && !nothing) {
         expr *call = NEW(expr);
         *call = *e;
+        if (plain && maybe && !given_holds(w, e, of, to) && given_gives_plain(w->c, to->code) && !given_outs(e)) {
+            given_exprs none = {0}; // Has<C>(entity) ? F(...) : default
+            given_call_at(w, call, to, given_in(call)->entity, &none);
+            *e = *given_new(E_CONDITIONAL, call->at);
+            e->cond = given_there(w, of, to);
+            e->lhs = call;
+            e->rhs = given_new(E_DEFAULT, call->at);
+            return;
+        }
+        // The call in a block of its own, which leaves its value in a local: the default where the call isn't run
         const str said = given_name(w->code, "purrSaid");
         stmt *value = given_new_stmt(S_VAR, e->at), *set = given_new_stmt(S_ASSIGN, e->at), *all = given_new_stmt(S_BLOCK, e->at);
+        given_take_outs(call, all);
         value->name = said;
         value->name_at = e->at;
         value->is_mut = value->typed = value->read = true;
         value->value = given_new(E_DEFAULT, e->at);
+        given_of(value->value)->fine = true;
         value->given_said = true;
         if (!plain) { // What's worked out is, once, before the rest
             stmt *whose = given_new_stmt(S_VAR, e->at);
             whose->name = given_name(w->code, "purrWhose");
             whose->name_at = e->at;
             whose->value = (expr *)of;
-            whose->value->maybe = mark && given_is_maybe(mark);
+            whose->value->maybe = maybe;
             whose->read = true;
             vec_push(all->stmts, whose);
             expr *name = given_new_name(whose->name, e->at);
@@ -1210,17 +1301,17 @@ static void given_call_value(given_walk *w, expr *e, given_code *to)
         set->op = T_ASSIGN;
         set->target = given_new_name(said, e->at);
         set->value = call;
-        given_exprs held = {0};
-        given_call_at(w, call, to, given_in(call)->entity, &held);
         vec_push(all->stmts, value);
-        vec_push(all->stmts, given_in_edits(&held, set));
+        for (int i = 0; maybe && i < call->args.count; i++)
+            if (call->args.items[i]->is_out && !call->args.items[i]->out_local) vec_push(all->given_sets, call->args.items[i]);
+        (void)given_run_at(w, all, set, call, to);
         *e = *given_new(E_BLOCK, call->at);
         given_of(e)->gives = to->code;
         e->block = all;
         e->lhs = given_new_name(said, call->at);
         return;
     }
-    const decl *made = given_wrapper(w, to, mark, asks);
+    const decl *made = given_wrapper(w, to, mark);
     const decl *whose = given_type_of(w->c, to);
     expr *entity = whose ? given_as(w, of, whose) : (expr *)of;
     e->kind = E_CALL;
@@ -1922,61 +2013,35 @@ static expr *given_there(given_walk *w, const expr *entity, const given_code *to
 // A statement whose whole value is a call at another entity
 static stmt *given_statement_at(given_walk *w, stmt *s, expr *call, given_code *to)
 {
-    stmt *before = NULL;
     const expr *mark = given_marked(given_in(call)->entity);
+    const bool maybe = mark && given_is_maybe(mark);
     expr **entity = mark ? &((expr *)mark)->args.items[0] : &given_of(call)->entity;
-    // Worked out once. (A Maybe's may be asked for before the call, below, so it is read twice)
-    bool asks = mark && given_is_maybe(mark) && given_in(call)->stands;
-    const bool twice = asks || !given_once(*entity, to);
+    stmt *all = given_new_stmt(S_BLOCK, s->at), *outs = given_new_stmt(S_BLOCK, s->at);
+    given_take_outs(call, outs);
+    // Worked out once. (A Maybe's may be asked for before the call, so it is read twice)
+    const bool twice = maybe || !given_once(*entity, to);
     if ((!given_plain(*entity) && twice) || given_moves(call, *entity)) {
-        before = given_new_stmt(S_VAR, (*entity)->at);
+        stmt *before = given_new_stmt(S_VAR, (*entity)->at);
         before->name = given_name(w->code, "purrAt");
         before->name_at = (*entity)->at;
         before->value = *entity;
-        before->value->maybe = mark && given_is_maybe(mark);
+        before->value->maybe = maybe;
         before->read = true;
         *entity = given_new_name(before->name, before->at);
+        vec_push(all->stmts, before);
     }
-    given_exprs held = {0};
-    given_call_at(w, call, to, given_in(call)->entity, &held);
-    asks &= !held.count; // What it changes is the test
-    bool makes = false; // An `out` of the function made for the call, which is assigned where that doesn't run too
-    for (int i = 0; i < call->args.count && (held.count || asks); i++) makes |= call->args.items[i]->is_out;
-    stmt *inner = s;
-    if (makes && s->kind == S_EXPR) {
-        inner = given_new_stmt(S_BLOCK, s->at);
-        vec_push(inner->stmts, s);
-        vec_push(inner->stmts, given_new_stmt(S_RETURN, s->at));
-    }
-    stmt *run = given_in_edits(&held, inner);
-    if (asks) {
-        stmt *asked = given_new_stmt(S_IF, s->at);
-        asked->cond = given_there(w, *entity, to);
-        asked->then_stmt = given_new_stmt(S_BLOCK, s->at);
-        vec_push(asked->then_stmt->stmts, run);
-        run = asked;
-    }
-    const bool ends = makes || (s->kind == S_RETURN && (held.count || asks));
-    if (!before && !ends) return run;
-    stmt *block = given_new_stmt(S_BLOCK, s->at);
-    block->given_several = true;
-    if (before) vec_push(block->stmts, before);
-    vec_push(block->stmts, run);
-    if (ends) { // The entity has no such component: nothing ran
-        for (int i = 0; i < call->args.count; i++) {
-            const expr *made = call->args.items[i];
-            if (!made->is_out || made->kind != E_NAME) continue;
-            stmt *set = given_new_stmt(S_ASSIGN, s->at);
-            set->op = T_ASSIGN;
-            set->target = given_new_name(made->name, s->at);
-            set->value = given_new(E_DEFAULT, s->at);
-            vec_push(block->stmts, set);
-        }
+    if (given_run_at(w, all, s, call, to) && s->kind == S_RETURN) {
         stmt *none = given_new_stmt(S_RETURN, s->at);
         none->value = given_new(E_DEFAULT, s->at);
-        if (s->kind == S_RETURN) vec_push(block->stmts, none);
+        vec_push(all->stmts, none);
     }
-    return block;
+    if (outs->given_outs.count) {
+        outs->stmts.items = all->stmts.items;
+        outs->stmts.count = outs->stmts.cap = all->stmts.count;
+        return outs;
+    }
+    all->given_several = true;
+    return all->stmts.count == 1 ? all->stmts.items[0] : all;
 }
 
 static stmt *given_stmt(given_walk *w, stmt *s)
@@ -2060,7 +2125,8 @@ static stmt *given_stmt(given_walk *w, stmt *s)
     case S_EXPR:
     case S_RETURN: {
         expr *call = s->value;
-        if (call && call->kind == E_TRY && given_in(call->lhs)->entity) call = call->lhs; // Its error is the code's own
+        // `try F(...) at entity;`, whose error is the code's own, and `(F(...) at entity)!;`
+        if (call && (call->kind == E_TRY || call->kind == E_DEFAULTED) && given_in(call->lhs)->entity) call = call->lhs;
         const bool calls = call && (call->kind == E_CALL || call->kind == E_METHOD);
         const given_opened cases = calls && s->kind == S_EXPR && call == s->value ? given_cases_at(w, call) : (given_opened){0};
         if (cases.count) { // if (Has<C>(row.entity)) F(...) at row.entity; else ...
@@ -2082,12 +2148,8 @@ static stmt *given_stmt(given_walk *w, stmt *s)
         }
         given_code *to = calls && w->mode == GIVEN_WRITE && given_in(call)->entity ? given_in(call)->callee : NULL;
         const int before = w->before.count;
-        if (calls && w->mode == GIVEN_COLLECT && s->kind == S_EXPR && given_in(call)->entity) given_of(call)->stands = true;
         given_value(w, call, to != NULL, true);
-        if (!to) return given_after(w, before, s);
-        if (!given_makes(w, call)) return given_after(w, before, given_statement_at(w, s, call, to));
-        given_call_value(w, call, to);
-        return given_after(w, before, s);
+        return given_after(w, before, to ? given_statement_at(w, s, call, to) : s);
     }
     case S_FAIL:
         given_expr(w, s->value);

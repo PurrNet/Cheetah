@@ -1,6 +1,6 @@
 // A call at an entity with an `out`: what follows it reads that whether or not the entity was there, and where it wasn't,
-// or hasn't what the function changes, it's the type's default. A statement at a Maybe runs nothing where there's no entity,
-// with an `out` as without one
+// or hasn't what the function changes, it's the type's default. At a Maybe nothing is run where there's no entity, with an
+// `out` as without one, and what the code had stays as it was
 
 settings { title = "given outs"; }
 scene Main { }
@@ -76,15 +76,15 @@ event(EarlySpawned) Start(with Main)
     if (time.tick != 3) return;
     mut int seen = 9;
     See(1, out seen) at Maybe(links.none);
-    Say(seen + said.runs * 100); // 100: once, two ticks ago
+    Say(seen + said.runs * 100); // 109: once, two ticks ago
     See(1, out seen) at Maybe(links.unit);
     Say(seen); // 8
     Reads(1, out seen) at Maybe(links.none);
-    Say(seen + said.runs * 100); // 200
+    Say(seen + said.runs * 100); // 208
     Reads(1, out seen) at Maybe(links.unit);
     Say(seen); // 8
     Hit(1, out seen) at Maybe(links.none);
-    Say(seen); // 0
+    Say(seen); // 8
     Hit(Next(), out seen) at Maybe(links.unit);
     Say(seen); // 6
     if (Take(100, out seen) at Maybe(links.unit)) Say(1);

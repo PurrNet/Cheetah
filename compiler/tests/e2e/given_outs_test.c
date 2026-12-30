@@ -12,7 +12,7 @@ PURR_TEST(an_out_of_a_call_at_an_entity_is_made_whether_or_not_it_is_there)
     const int32_t all[] = {
         18, 17, 0, 0, 17, 2, 10, // Hits
         116, 11, 0, // Tells
-        100, 8, 200, 8, 0, 6, -94, 1, 4, // Asks
+        109, 8, 208, 8, 8, 6, -94, 1, 4, // Asks
         6, 53, // Was
     };
     const int count = (int)(sizeof all / sizeof all[0]), had = (int)purr_list_count(world.Said.all);

@@ -1064,7 +1064,6 @@ typedef struct decl {
     bool dispatch_hands;         // A dispatch's own, named for it: what looks up for one body what that takes (IHurt_Hurt_any_Body)
     VEC(struct decl *) given_wrappers; // The functions made for its calls at another entity whose value is used, one for each
     const struct expr *given_mark;     // way the entity is marked: of one of those, the first call's mark, or NULL
-    bool given_asks;                   // ...which runs the call only where the entity is there: of calls that are statements
     bool body_checked; // Prevents repeated checks of lazily instantiated placement methods
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
     property *accessor;       // A property's ordinary, inlineable getter or setter.
@@ -1701,8 +1700,8 @@ typedef struct given_call {
     struct given_code **may;    // The functions it may be of, where their name and how many arguments it has don't say which
     int may_count;
     bool sure;                  // `callee` is the very function it means, among those of its name
+    bool fine;                  // E_DEFAULT, what a call that can fail gives where it isn't run: it didn't fail
     bool loose;                 // Which one it means wasn't found: it's passed nothing, so it can't be one that is given something
-    bool stands;                // It's a statement of its own, which an `at Maybe(entity)` runs only where the entity is there
 } given_call;
 
 // Which of the functions of one name a call means, found by checking the program, for what each function is given to be
@@ -2080,6 +2079,12 @@ struct stmt {
     loc end; // The closing brace, or where a block cut short by a syntax error ends
     bool given_said;    // A local that is what a call at an entity gives: its type is what is assigned to it (given.inc)
     bool given_several; // The block is the statements one became, for the block around it to take in (given.inc)
+    bool given_unmade;  // An `if` that makes what a call's `out`s would have, where the call wasn't run (given.inc)
+    bool given_outside; // A local an `out` argument declares, which is in the `given_outs` of a block around it
+    // Of the block a call at an entity became: the locals its `out`s declare, which are of the code around the block. Each
+    // has a value after it, what the call made or its type's default (given.inc)
+    VEC(stmt *) given_outs;
+    VEC(expr *) given_sets; // ...and of one at a Maybe, the variables the code has already which its `out`s make, where it's run
     loc form_end; // The block stands for a `machine` or a `tree` statement (state_forms.inc): just past its '}'. Else no line
 
     // S_VAR
