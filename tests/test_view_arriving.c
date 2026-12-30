@@ -146,10 +146,11 @@ static void arriving_project(purr_writer *w, const void *world)
 // What changed for the player between two worlds: here its whole projection
 // of each, which the session sends as what differs between them.
 static bool arriving_changes(const void *world, const void *base, const void *lineage, purr_player_id recipient,
-                             const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,
-                             purr_writer *was, uint32_t *changed_size, purr_writer *ends)
+                             uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan,
+                             purr_writer *now, purr_writer *was, uint32_t *changed_size, purr_writer *ends)
 {
     (void)lineage;
+    (void)rows;
     (void)recipient;
     (void)ends;
     if (own) { // One group, whose sum is always what the server's is (arriving_sums): never found otherwise
