@@ -528,7 +528,7 @@ static void gen_held_row_own(gen *g, const stmt *s, const char *name, unsigned w
 static void gen_held_row_direct_copy(gen *g, const stmt *s, const char *name, int i, const field *value,
                                      const struct held_copy *hc, const uint64_t *reads);
 static void gen_held_rows_changed(gen *g, const stmt *s);
-static const char *held_put_name(const decl *code, const param *p);
+static const char *held_put_bound(const gen *g, const decl *code, const param *p);
 static bool any_held_rows(const program *prog);
 
 struct gather_plan;
@@ -10166,7 +10166,7 @@ static void gen_world_edit(gen *g, const expr *e)
     line(g, o, "if (%s) {", value);
     g->indent++;
     const param held = {.type = {TY_COMPONENT, (decl *)(uintptr_t)d}};
-    const char *put = d->rows_held && !d->is_local && comp_lanes(d) > 0 ? held_put_name(NULL, &held) : any_held_rows(g->prog) ? "NULL" : NULL;
+    const char *put = d->rows_held && !d->is_local && comp_lanes(d) > 0 ? held_put_bound(g, NULL, &held) : any_held_rows(g->prog) ? "NULL" : NULL;
     line(g, o, "const purr_component_binding %s = {purr_bindings, %s, %s, %s, %du%s%s%s};", link, world, entity, value, d->index,
          put ? ", " : "", put ? put : "", put ? ", NULL, 0u" : "");
     line(g, o, "const purr_component_binding *const purr_bindings = &%s;", link);
@@ -20239,7 +20239,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
             if (p->owner_world) capture(&out, p->type.decl->is_local ? "purr_local *" : p->mode == PARAM_MUT ? "purr_world *" : "const purr_world *", owner_name(g, p, "world"));
             if (p->mode == PARAM_MUT && p->type.kind == TY_STRING) capture(&out, "purr_textref", local_cname(g, p->name));
             else if (p->mode == PARAM_MUT) capture(&out, ptr_type("", c_type(p->type)), local_cname(g, p->name));
-            else if (p->type.kind == TY_RECORD || p->type.kind == TY_INPUT || p->view_time_param) capture(&out, ptr_type("const ", c_type(p->type)), local_cname(g, p->name));
+            else if (p->c_indirect || p->type.kind == TY_RECORD || p->type.kind == TY_INPUT || p->view_time_param) capture(&out, ptr_type("const ", c_type(p->type)), local_cname(g, p->name));
             else capture(&out, typed_list_param(g, fn, p) ? typed_list_cname(p->type) : c_type(p->type), local_cname(g, p->name));
             if (p->type.kind == TY_INPUT) capture(&out, ptr_type("const ", c_type(p->type)), prev_input_name(g, p->name));
             if (takes_where(p)) capture(&out, "uint32_t", where_name(g, p->name));
@@ -21847,7 +21847,7 @@ static void gen_world_bindings(gen *g, const decl *code, const char *from)
         sb previous = {0};
         if (last < 0) sb_put(&previous, from);
         else sb_printf(&previous, "&purr_binding%d", last);
-        const char *put = p->rows_put && !(g->task && g->task->local) ? held_put_name(code, p) : any_held_rows(g->prog) ? "NULL" : NULL;
+        const char *put = p->rows_put && !(g->task && g->task->local) ? held_put_bound(g, code, p) : any_held_rows(g->prog) ? "NULL" : NULL;
         sb tail = {0};
         if (put) {
             if (!g->task && held_put_direct(code, p)) sb_printf(&tail, ", %s, purr_put_lanes_%d, purr_put_row", put, i);
