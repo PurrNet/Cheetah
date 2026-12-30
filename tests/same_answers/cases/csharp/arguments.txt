@@ -27,12 +27,71 @@ public class It
     }
 }
 
-### NamedOutOfOrder: refused PCS0200
+### NamedOutOfOrder
 public class It
 {
     int calls;
     int Next() => ++calls;
-    void Run() { var part = "abcdef".Substring(length: Next(), startIndex: Next()); Say($"{part}"); }
+    void Run()
+    {
+        var part = "abcdef".Substring(length: Next(), startIndex: Next());
+        Say($"{part} {System.Math.Pow(y: Next(), x: calls)} {calls}");
+        int length = 2;
+        Say($"{"abcdef".Substring(length: length++, startIndex: length)} {length}");
+        part = "abcdef".Substring(length: Next() - 2, startIndex: calls);
+        if (calls > 0) part += "abcdef".Substring(length: Next() - 4, startIndex: calls - 5);
+        Say($"{part} {calls}");
+    }
+}
+
+### NamedOutOfOrderInTests
+public class It
+{
+    int calls;
+    float from = 1;
+    int Next() { from += 1; return ++calls; }
+    float Moved() => System.Math.Max(val2: Next(), val1: calls * 3);
+    void Run()
+    {
+        int rounds = 0;
+        while (System.Math.Clamp(max: Next() * 2, min: calls, value: from) < 6) rounds++;
+        Say($"{rounds} {calls} {from}");
+        if (rounds > 100 && System.Math.Max(val2: Next(), val1: calls) > 0) rounds = -1;
+        if (rounds > 0 && System.Math.Max(val2: Next(), val1: calls + 1) == calls + 1) rounds++;
+        Say($"{rounds} {calls} {(rounds > 100 ? System.Math.Max(val2: Next(), val1: calls) : System.Math.Min(val2: Next(), val1: calls - 3))} {calls}");
+        for (int i = 0; System.Math.Max(val2: Next(), val1: calls + i) < 20; i++) rounds++;
+        do rounds++; while (System.Math.Max(val2: Next(), val1: calls + 2) < 24);
+        Say($"{rounds} {calls} {Moved()} {calls}");
+        var each = new List<int> { 1, 2 };
+        foreach (int n in each) rounds += n > 1 ? System.Math.Max(val2: Next() + n, val1: calls - n) : 0;
+        Say($"{rounds} {calls}");
+        if (calls < 0) Say($"never");
+        else if (System.Math.Max(val2: Next(), val1: calls * 2) > 5) Say($"{calls}");
+    }
+}
+
+### NamedOutOfOrderBeside
+public class It
+{
+    int calls;
+    int hp = 5;
+    int[] row = { 0, 0, 0, 0 };
+    int at;
+    int Next() { hp += 10; at++; return ++calls; }
+    void Run()
+    {
+        int sum = hp + System.Math.Max(val2: Next(), val1: hp);
+        hp += System.Math.Max(val2: Next(), val1: hp);
+        row[at] = System.Math.Max(val2: Next(), val1: at);
+        row[at - 3] = System.Math.Min(val2: Next(), val1: Next()) * 10 + System.Math.Max(val2: Next(), val1: calls + 1);
+        Say($"{sum} {hp} {row[0]} {row[1]} {row[2]} {row[3]} {at}");
+        this.hp = System.Math.Max(val2: System.Math.Min(val2: Next(), val1: calls), val1: System.Math.Max(val2: calls, val1: Next()));
+        Say($"{hp} {calls}");
+        var kept = new List<int> { 4, 5 };
+        kept.Insert(item: Next(), index: calls - 9);
+        foreach (int n in kept.GetRange(count: Next() - 8, index: calls - 10)) Say($"{n}");
+        Say($"{kept.Count} {calls}");
+    }
 }
 
 ### NamedAsFields
