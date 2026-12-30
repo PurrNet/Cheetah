@@ -366,7 +366,10 @@ namespace PurrNet.Cheetah.CSharp
             if (api == Api.GetComponent || api == Api.HasComponent || api == Api.TryGetComponent)
                 Asks(f, Access.Read);
             else if (api == Api.AddComponent)
+            {
                 Asks(f, Access.Read);
+                f.Alters = true;
+            }
             else
                 return false;
             return true;

@@ -348,7 +348,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsGodotNodeBase(owner))
             {
                 if (symbol.Name == "Entity")
-                    f.Entity = true;
+                    f.Entity |= self;
                 else if (symbol.Name == "OwnerId")
                 {
                     if (self) Asks(f, Access.Read);

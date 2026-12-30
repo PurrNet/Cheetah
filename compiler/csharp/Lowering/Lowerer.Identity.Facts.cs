@@ -182,6 +182,8 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
+            // It sets a tag or adds a joint, which no component it has says
+            public bool Alters;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
             public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
             // Core packages: Chunks.Streaming
@@ -1345,12 +1347,16 @@ namespace PurrNet.Cheetah.CSharp
 
         static Access Max(Access a, Access b) => a > b ? a : b;
 
-        // The code asks the World about its own entity: it is handed the World, and (a helper) the entity.
+        // The code asks the World about an entity: it is handed the World, and (a helper that runs for one) its own.
         static void Asks(Facts f, Access use)
         {
             f.World = Max(f.World, use);
-            f.Entity = true;
+            f.Entity |= HasOwn(f);
         }
+
+        // Whether the code runs for an entity, as what Purr runs and an identity's methods do. A static helper and a struct's
+        // method have the ones they are handed
+        static bool HasOwn(Facts f) => f.Entry || f.Identity != null;
 
         bool InConsumed(Facts f, SyntaxNode node) => node.Ancestors().Any(f.Consumed.Contains);
 

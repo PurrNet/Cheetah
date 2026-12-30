@@ -1034,7 +1034,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool ChangesState(Facts f) =>
             f.Self != null && f.Self.Use == Access.Write || f.Components.Any(b => b.Use == Access.Write) || f.Aliases.Values.Any(b => b.Use == Access.Write)
-            || f.Transform == Access.Write || f.World == Access.Write
+            || f.Transform == Access.Write || f.World == Access.Write || f.Alters
             || GodotWrites(f);
 
         // ...of what Godot's own nodes have in the match: its body, its character, its layers, its car
