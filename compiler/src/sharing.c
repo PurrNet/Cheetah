@@ -157,9 +157,12 @@ typedef struct val {
 
 static const val nothing = {.at = -1, .object = -1}, none = {.at = -1, .object = -1, .is = NONE};
 
+enum { BY_ITSELF = -1, BY_TWO = -2 };
+
 typedef struct slot {
     unsigned is;
     uint64_t by;
+    int line; // Which binding made it the name it is, and one more; or BY_ITSELF, with what it has itself; or BY_TWO of those
 } slot;
 
 typedef struct state {
@@ -197,6 +200,7 @@ typedef struct code {
     table effect_of;
     bool anything; // It runs code nobody here knows
     bool *follows; // The local has to be the name it is (sharing.h)
+    loc *two;      // ...and where it's used first with two lines behind it, each of which can have said what it is
     VEC(tie) ties; // ...as another has that was read through it
     VEC(binding) bindings;
     table binding_of; // The first of each line's
@@ -515,9 +519,9 @@ static bool state_join(const ctx *c, state *into, const state from)
     for (int i = 0; i < c->code->slots; i++) {
         slot *const a = &into->slots[i];
         const slot *b = &from.slots[i];
-        changed |= (a->is | b->is) != a->is || (a->by | b->by) != a->by;
-        a->is |= b->is;
-        a->by |= b->by;
+        const int line = a->line == b->line || !b->line ? a->line : a->line ? BY_TWO : b->line;
+        changed |= (a->is | b->is) != a->is || (a->by | b->by) != a->by || a->line != line;
+        *a = (slot){a->is | b->is, a->by | b->by, line};
     }
     return changed;
 }
@@ -777,7 +781,7 @@ static void bound(ctx *c, const int to, val v, const void *line, const loc at)
         let_go(c);
         if (v.at >= 0) use(c, &v, at);
     }
-    *x = (slot){0};
+    *x = (slot){.line = BY_ITSELF};
     if (v.at < 0) return;
     unsigned is = v.is & (OWN | NAME | COPY | READ | ONE_OF);
     if (v.of) { // Another local's or a parameter's, which has it still
@@ -793,7 +797,9 @@ static void bound(ctx *c, const int to, val v, const void *line, const loc at)
         for (int i = 0; i < f->ties.count && !had; i++) had = f->ties.items[i].slot == one.slot && f->ties.items[i].with == one.with;
         if (!had) vec_push(f->ties, one);
     }
-    binding_at(f, line, to, at)->is |= is;
+    binding *const b = binding_at(f, line, to, at);
+    b->is |= is;
+    if (is & NAME && !(is & (COPY | ONE_OF))) x->line = (int)(b - f->bindings.items) + 1;
     if (is & OWN) s->places.items[own]->has_own = true;
 }
 
@@ -815,6 +821,7 @@ static val slot_value(ctx *c, const int at, const loc where)
 {
     if (at < 0 || c->code->at.items[at] < 0) return nothing;
     const slot *x = &c->now.slots[at];
+    if (x->line == BY_TWO && !c->code->two[at].line) c->code->two[at] = where;
     const slots *of = slots_with(NULL, at);
     val v = {c->code->at.items[at], -1, x->is, x->by, of, of};
     const place *p = place_at(c->s, v.at);
@@ -1798,6 +1805,7 @@ static void add_code(sharing *s, const decl *d, const stmt *body, const bool par
     counting n = {s, f, id};
     each_in_stmt(body, &(each_in){count_expr, count_local, &n});
     f->follows = arena_alloc((size_t)(f->slots + 1) * sizeof *f->follows);
+    f->two = arena_alloc((size_t)(f->slots + 1) * sizeof *f->two);
 }
 
 static void walk_code(sharing *s, const int id)
@@ -1815,6 +1823,7 @@ static void walk_code(sharing *s, const int id)
         const bool whole = s->places.items[f->at.items[i]]->kind == P_WHOLE, read = p ? p->mode == PARAM_READ && !p->is_out : !f->d->is_mut_method;
         slot *const x = &c.now.slots[i];
         x->by = p ? param_bit(i) : BY_THIS;
+        x->line = BY_ITSELF;
         if (whole) x->is = read && called ? COPY : NAME;
         else x->is = f->d->is_async ? OWN : read ? HANDED | READ : HANDED;
         if (f->d->is_async && !whole) set_flag(&c, &f->keeps[i]); // Its task has it
@@ -1843,7 +1852,7 @@ static void walk_values(sharing *s, const decl *d)
 }
 
 // Which locals have to be the names they are: with one, what it was read through, as a name through a copy is of the copy.
-// Each of its lines has to say one place then
+// Where one is used there's one line that said what it is, then, and that says one place
 static void settle_names(sharing *s, const code *f)
 {
     for (bool more = f->ties.count > 0; more;) {
@@ -1856,6 +1865,9 @@ static void settle_names(sharing *s, const code *f)
     for (int i = 0; i < f->bindings.count; i++) {
         const binding *b = &f->bindings.items[i];
         if (b->is & ONE_OF && f->follows[b->slot]) twice(s, f->at.items[b->slot], (reason){F_ONE_OF, b->at, f->d});
+    }
+    for (int i = 0; i < f->slots; i++) {
+        if (f->follows[i] && f->two[i].line) twice(s, f->at.items[i], (reason){F_ONE_OF, f->two[i], f->d});
     }
 }
 

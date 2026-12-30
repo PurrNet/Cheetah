@@ -2,7 +2,8 @@
 // (compiler/src/sharing.h). Each runs twice, here: as C#, GDScript and TypeScript mean it, where every name is the object's,
 // and as the proof says it can be kept, where a place it proved holds its object inline and only the others hold handles,
 // and each local is, line by line, what the proof says it is: a place's own name, a copy, or the one that has the object.
-// What is stored is moved there, and a name says what is where it was then. Another answer is a wrong proof.
+// What is stored is moved there, a name says what is where it was then, and where one is used it's always the same line that
+// said what it is. Another answer is a wrong proof.
 //
 //   node compiler/tests/sharing_fuzz.mjs --purrc <purrc> --work <folder> [--from <seed>] [--count <n>] [--small] [--teeth]
 //
@@ -264,10 +265,16 @@ function text({ fns, main }) {
         + `event(Spawned) Go(mut C c)\n{\n${lines(main, "    ")}}\n`;
 }
 
-// Runs it. `twice(place)`: whether a place holds handles; without it everything does
-function play({ fns, main }, flag, twice, does) {
+// Runs it. `twice(place)`: whether a place holds handles; without it everything does. `sites`: which line said what a local
+// is, at each use of one, in all of a program's runs
+function play({ fns, main }, flag, twice, does, sites = new Map()) {
     const out = [], ref = !twice, is = p => ref || twice(p);
-    let steps = 0;
+    let steps = 0, line = 0;
+    function aimed(id, env) {
+        const at = line + id, by = env.get("by " + id) ?? "itself";
+        if ((sites.get(at) ?? by) !== by) out.push(`!${id} is what two lines say`);
+        sites.set(at, by);
+    }
     class Stop extends Error {}
     const get = r => {
         if (!r.base) return r.obj;
@@ -299,7 +306,7 @@ function play({ fns, main }, flag, twice, does) {
     function ev(e, env) {
         if (++steps > 20000) throw new Stop();
         switch (e.k) {
-        case "var": return env.get(e.id);
+        case "var": if (!ref) aimed(e.id, env); return env.get(e.id);
         case "field": { const at = env.get("given") ?? cr; return e.t !== "V" && is("C." + e.f) ? { obj: at.obj[e.f], held: true } : { base: at, f: e.f }; }
         case "at": {
             const l = ev(e.of, env), o = get(l);
@@ -329,7 +336,8 @@ function play({ fns, main }, flag, twice, does) {
                 own.set(p.id, box ? { base: { obj: box }, f: "obj", box: true } : a);
             });
             if (e.f.c === "given" && !ref) own.set("given", { obj: Object.defineProperties({}, Object.fromEntries(Object.keys(FIELDS).map(f => [f, asGiven(f)]))) });
-            const r = run(e.f.body, own);
+            const at = line, r = run(e.f.body, own);
+            line = at;
             if (!r) return null;
             if (ref || r.v.held || get(r.v).t === "V") return r.v;
             if (r.v.base && !r.v.box) out.push(`!${e.f.name} gives a place's own`);
@@ -360,12 +368,13 @@ function play({ fns, main }, flag, twice, does) {
         if (said[0] === "copy" && !r.held) out.push(`!${id} has to be one of two`);
         const kind = r.held ? "a handle" : r.base ? "a place" : null; // One name is always one or the other
         if (kind) { if ((env.get("kind " + id) ?? kind) !== kind) out.push(`!${id} is both`); env.set("kind " + id, kind); }
-        if (r.base) { if (said[0] === "own") out.push(`!${id} has another's`); env.set(id, r); return; }
+        if (r.base) { if (said[0] === "own") out.push(`!${id} has another's`); env.set(id, r); env.set("by " + id, s.id_); return; }
         if (!r.held && said[0] === "name") out.push(`!${id} names nothing`);
         has(id, r, env);
     }
     // Its own object, or a handle: in its slot unless that is one of the store's
     function has(id, r, env) {
+        env.set("by " + id, "itself");
         const o = r.obj, handles = twice(id) || env.get("kind " + id) === "a handle"; // (On one of its lines, so on all)
         if (inner[o.t] && !inline(o.t)) { const by = twice(id + "[]"); if (by !== undefined && o.by !== undefined && o.by !== by && o.v.length && env.main) out.push(`!insides of ${id}`); if (by !== undefined && o.by === undefined) o.by = by; }
         if (handles || r.held) { env.set(id, handles ? { obj: o, held: true } : r); return; }
@@ -378,6 +387,7 @@ function play({ fns, main }, flag, twice, does) {
     function run(body, env) {
         for (const [n, s] of body.entries()) {
             if (++steps > 20000) throw new Stop();
+            line = s.id_;
             switch (s.k) {
             case "var": bind(s, s.id, ev(s.v, env), env); break;
             case "push": get(ev(s.of, env)).v.push(s.n); break;
@@ -462,7 +472,7 @@ function play({ fns, main }, flag, twice, does) {
         game.split("\n").forEach((l, i) => { const id = /\/\/@(\S+)$/.exec(l)?.[1]; if (id) at.set(id, i + 1); });
         for (const l of r.said.lines) lines.set(l.line + l.name, [...(lines.get(l.line + l.name) ?? []), l.does, ...(l.follows ? ["follows"] : [])]);
         for (const seed of list) {
-            const p = make(seed), does = (s, id) => lines.get(at.get(seed + "_" + s.id_) + `${id}_${seed}`) ?? [];
+            const p = make(seed), sites = new Map(), does = (s, id) => lines.get(at.get(seed + "_" + s.id_) + `${id}_${seed}`) ?? [];
             text(p);
             const of = n => kept.get(n.replace(/^(Item|Pack|C|[vpi]\d+)\b/, `$1_${seed}`));
             if (TEETH) for (const name of ["Item.mods", "Pack.mods", ...Object.entries(FIELDS).flatMap(([f, t]) => (inner[t] && !inline(t) ? ["C." + f, "C." + f + "[]"] : ["C." + f]))]) {
@@ -471,7 +481,7 @@ function play({ fns, main }, flag, twice, does) {
                 if ([0, 2, 4].some(flag => { const a = play(p, flag), b = play(p, flag, n => (n === name ? false : of(n)), does); return a.out.some((l, i) => l !== b.out[i]) || b.out.some(l => l[0] === "!"); })) seen++;
             }
             for (const flag of [0, 2, 4]) {
-                const a = play(p, flag), b = play(p, flag, of, does);
+                const a = play(p, flag), b = play(p, flag, of, does, sites);
                 if (a.ended) whole++;
                 const same = a.ended ? a.out.join() === b.out.join() : a.out.every((l, i) => l === b.out[i]) && !b.out.some(l => l[0] === "!");
                 if (!same) { wrong++; bad.push({ seed, flag, a: a.out, b: b.out }); break; }

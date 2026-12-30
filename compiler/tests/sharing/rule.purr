@@ -1,10 +1,10 @@
 // Which places keep objects nobody else keeps (compiler/src/sharing.h): what may go into a place that does, each beside the
-// nearest that may not. What is said of each field: names.purr. (`apart` and `other` are only kept once, and are said to be
-// kept twice: that costs them their inline storage, and nothing else)
+// nearest that may not. What is said of each field: names.purr. (`apart`, `best` and `other` are only kept once, and are said
+// to be kept twice: that costs them their inline storage, and nothing else)
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(Stored, Read, Args, Loops, Filled, OneOf, Then, Told, Turns);
+    Spawn(Stored, Read, Args, Loops, Filled, OneOf, Aimed, Then, Told, Turns);
 }
 
 struct Slot
@@ -54,7 +54,7 @@ event(Spawned) Stored_Run(mut Stored c)
 component Read
 {
     List<Slot> bag; // nobody's | nobody's
-    List<Slot> best; // nobody's | nobody's
+    List<Slot> best; // nobody's | one of
     List<Slot> moved; // nobody's | late
     List<Slot> other; // nobody's | late
     List<Slot> stored; // nobody's | kept
@@ -162,6 +162,52 @@ event(Spawned) OneOf_Run(mut OneOf c)
     Debug.Log($"{read.count}");
     mut var changed = c.a.item > 1 ? c.x : c.y;
     changed.count += 1;
+}
+
+// The same of a local that a second line makes a name for another place, on one way to where it's used and not on another
+component Aimed
+{
+    int early;
+    Slot then; // nobody's
+    Slot after; // nobody's
+    Slot read; // nobody's
+    Slot orRead; // nobody's
+    Slot x; // one of
+    Slot y; // one of
+    Slot own; // late, one of
+    Slot late; // one of
+    Slot later; // one of
+    List<Slot> bag; // one of | nobody's
+    List<Slot> other; // one of | nobody's
+}
+event(Spawned) Aimed_Run(mut Aimed c)
+{
+    mut var a = c.then;
+    a.count += 1;
+    a = c.after; // From here on this one, on every way
+    a.count += 1;
+    mut var read = c.read;
+    if (c.early > 1) read = c.orRead;
+    Debug.Log($"{read.count}");
+    mut var x = c.x;
+    if (c.early > 1) x = c.y;
+    c.x.count += 1;
+    Debug.Log($"{x.count}");
+    mut var own = Slot { };
+    if (c.early > 1) own = c.own;
+    own.count += 1;
+    mut var to = c.late;
+    mut var from = c.late;
+    for (int i = 0; i < 3; i++)
+    {
+        to = from; // What `from` is in the second round isn't what it is in the first
+        to.count += 1;
+        from = c.later;
+    }
+    mut var bag = c.bag;
+    if (c.early > 1) bag = c.other;
+    mut var slot = bag[0]; // One line says it, of what was one of two lists
+    slot.count += 1;
 }
 
 // A component that is only read is as it was at the call: read after a list of it changed by another way, and one or the

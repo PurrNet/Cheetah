@@ -25,8 +25,9 @@
 //  - the object it is in was stored, or is no more.
 //
 // What is only read, a plain value with objects in it or what a call hands to be read, is as it was then: read after what
-// is in it changed, it makes the place kept twice too, as does a change through it. And a name for one of two places
-// (`early ? a : b`) can only be read, and that before either changes, as no line says which it is.
+// is in it changed, it makes the place kept twice too, as does a change through it. And a name for one of two places can
+// only be read, and that before either changes, as nothing says which it is: `early ? a : b`, and as well a local that is
+// aimed again on some way to where it's used: `x = a; if (early) x = b;`, `x = y; y = b;` in a loop, `x = null;` before.
 //
 // After an `if`, a `switch`, a loop, what holds is all that holds after any way through it. An object that goes from one
 // place to another makes them one place, for all of the game: what is found of the one is found of the other. A function's
@@ -134,8 +135,12 @@ const sharing_why *sharing_data(const sharing_found *found, const field *f, int 
 sharing_is sharing_binds(const sharing_found *found, const decl *code, const stmt *local, loc at);
 
 // Whether a local has to be the name for a place it is at some line (SHARING_NAME): something is changed through it, or it's
-// read after what it names was changed another way. Each of its lines says one place then. Where not, a plain copy made on
-// the line it's bound on says the same. A local that has an object itself puts it where a line stores it, and isn't used after
+// read after what it names was changed another way. Where not, a plain copy made on the line it's bound on says the same.
+// Where it's used just one of its lines can have said what it is, on every way there, and that line says one place; or none
+// has, and it has an object itself. So whoever compiles the game needs no more than which line comes before which. What is
+// left to find out there is whether that place can be written, and whether it can be so at that line: one that can't be is
+// for the store too, and of that this says nothing.
+// A local that has an object itself puts it where a line stores it, and isn't used after
 bool sharing_follows(const sharing_found *found, const decl *code, const stmt *local);
 
 // Whether the function changes nothing by what it's handed there, `index` being the number of parameters for a method's own
