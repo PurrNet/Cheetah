@@ -359,6 +359,12 @@ static const char *body(lowering *l, const bool writes)
     return "purrBody";
 }
 
+// A simulated class as the match's component: one of the project's .purr files has its own name there, Duel.Player
+static const char *part_name(const decl *d)
+{
+    return d->purr ? d->purr : str_to_cstr(d->name);
+}
+
 // The name this entity's component of `d` has in the code being written
 static char *self_of(const lowering *l, const decl *d)
 {
@@ -575,12 +581,14 @@ static bool is_shared_header(const source *s)
     return s->len >= sizeof mark - 1 && memcmp(s->text, mark, sizeof mark - 1) == 0;
 }
 
-// Why C++ can't have a type of theirs, which its header says in a comment: NULL for any other name
+// Why C++ can't have a type of theirs, or a component's field (UDuelPlayer::rows), which its header says in a comment: NULL for
+// any other name
 static const char *not_shared(const lowering *l, const str name)
 {
-    const char *const line = text("\n// " STR_FMT ": ", STR_ARG(name));
+    const char *const line = text("// " STR_FMT ": ", STR_ARG(name));
     for (int i = 0; i < l->source_count; i++) {
         const char *at = is_shared_header(&l->sources[i]) ? strstr(l->sources[i].text, line) : NULL;
+        if (at && at[-1] != '\n' && at[-1] != '\t') at = NULL;
         if (at) return str_to_cstr((str){at + strlen(line), (int)strcspn(at + strlen(line), "\r\n")});
     }
     return NULL;
@@ -589,6 +597,7 @@ static const char *not_shared(const lowering *l, const str name)
 // A struct's or an enum's name in the Purr: a package's own, or as the project has it
 static char *decl_name(lowering *l, const decl *d)
 {
+    if (d->plain_purr) return (char *)(uintptr_t)d->plain_purr;
     if (!d->purr) return str_to_cstr(d->name);
     if (!d->shared) own_need(l, d->purr);
     return (char *)(uintptr_t)d->purr;
@@ -774,7 +783,7 @@ static char *exists(lowering *l, const value v)
     if (holds_constraint(v.type)) use_constraints(l);
     if (is_scene(v.type)) use_scenes(l);
     l->physics |= is_wheel(v.type);
-    return v.type->of ? text("%s.Has<" STR_FMT ">(%s)", world(l, false), STR_ARG(v.type->of->name), v.s) : text("%s != default", wrap(v));
+    return v.type->of ? text("%s.Has<%s>(%s)", world(l, false), part_name(v.type->of), v.s) : text("%s != default", wrap(v));
 }
 
 // float3(10, 90, 0), the angles of a default's or a constant's rotator, as a quaternion that calls no function of the
@@ -1206,7 +1215,7 @@ static char *other(lowering *l, const decl *d, const char *e)
 {
     const local *at = loop_at(l, e);
     if (at && (!d || is_a(at->every, d))) return d ? text("%s.purr" STR_FMT, at->row, STR_ARG(d->name)) : text("%s.purrWhere", at->row);
-    return d ? text("%s.Get<" STR_FMT ">(%s)", world(l, false), STR_ARG(d->name), e) : text("%s.Get<Transform>(%s)", world(l, false), e);
+    return d ? text("%s.Get<%s>(%s)", world(l, false), part_name(d), e) : text("%s.Get<Transform>(%s)", world(l, false), e);
 }
 
 // The query a loop through every `d` goes through, with what's read at its rows
@@ -1219,13 +1228,13 @@ static char *query_of(const needs *n, const decl *d)
         if (r.every != d) continue;
         if (r.only_has && r.of == d) continue;
         sb_put(&out, out.len ? ", " : "");
-        if (r.only_has) sb_printf(&out, "with %s", r.of ? str_to_cstr(r.of->name) : "Transform");
-        else if (r.of) sb_printf(&out, STR_FMT " purr" STR_FMT, STR_ARG(r.of->name), STR_ARG(r.of->name));
+        if (r.only_has) sb_printf(&out, "with %s", r.of ? part_name(r.of) : "Transform");
+        else if (r.of) sb_printf(&out, "%s purr" STR_FMT, part_name(r.of), STR_ARG(r.of->name));
         else sb_put(&out, "Transform purrWhere");
         own = own || (r.of == d && !r.only_has);
     }
     if (own) return text("query (%s) every" STR_FMT, out.data, STR_ARG(d->name));
-    return text("query (with " STR_FMT "%s%s) every" STR_FMT, STR_ARG(d->name), out.len ? ", " : "", out.len ? out.data : "", STR_ARG(d->name));
+    return text("query (with %s%s%s) every" STR_FMT, part_name(d), out.len ? ", " : "", out.len ? out.data : "", STR_ARG(d->name));
 }
 
 // A name of the project's where Purr declares it, or a member's in { }: one of Purr's words is '@system'.
@@ -1268,6 +1277,8 @@ static local *add_local(lowering *l, const str name, const type *t)
 static bool shows(lowering *l, loc at, str name, bool bare);
 static bool says_shows(lowering *l, loc at, method *m);
 static const field *plain_of(const decl *d, str name);
+
+static bool says_unshared(lowering *l, const decl *d, str n, loc at);
 
 // What one of the plugin's own components has to call, where a line names what it hasn't
 static void note_calls(const decl *d)
@@ -1539,6 +1550,7 @@ static value lower_name(lowering *l, const expr *e)
             for (int i = 0; i < d->plain.count; i++)
                 if (str_eq(d->plain.items[i].name, e->name)) {
                     if (plain_of(d, e->name) && shows(l, e->at, e->name, true)) return lost(l);
+                    if (says_unshared(l, d, e->name, e->at)) return lost(l);
                     SAY(l, e->at, "PUE0006: simulated code can't reach " STR_FMT ", which has no UPROPERTY: it's this machine's alone", STR_ARG(e->name));
                     NOTE(l, "for a field of the match's, the same on every machine, put UPROPERTY() before it");
                     return lost(l);
@@ -1558,6 +1570,7 @@ static value lower_name(lowering *l, const expr *e)
     }
     decl *d = lone_constant(l, e);
     if (d) return lone_value(l, e, d);
+    if (l->m && !l->within && says_unshared(l, l->m->owner, e->name, e->at)) return lost(l);
     SAY(l, e->at, "PUE0007: there's no '" STR_FMT "' simulated code can read here", STR_ARG(e->name));
     const char *instead = unreal_only(e->name);
     if (instead) NOTE(l, "%s", instead);
@@ -1720,6 +1733,24 @@ static bool screen_call(lowering *l, const expr *call, str n, value *v);
 static void put_screen_fields(lowering *l, bool sent);
 static void put_screen_sample(lowering *l);
 
+// Whether `n` is what simulated C++ has none of a component's of the project's .purr files, said
+static bool says_unshared(lowering *l, const decl *d, const str n, const loc at)
+{
+    for (; d; d = d->parent) {
+        if (!d->shared || !d->component) continue;
+        const char *const why = not_shared(l, str_from(text(STR_FMT "::" STR_FMT, STR_ARG(d->name), STR_ARG(n))));
+        if (why) SAY(l, at, "PUE0004: %s", why);
+        for (int i = 0; i < d->plain.count && !why; i++) {
+            if (!str_eq(d->plain.items[i].name, n)) continue;
+            SAY(l, at, "PUE0006: " STR_FMT " is this machine's alone, a local field of %s: simulated code can't use it", STR_ARG(n), d->purr);
+            NOTE(l, "read it where this machine shows it, in Tick or an ON(..., Local) method, or take `local` off it in the .purr file, for every machine to have it");
+            return true;
+        }
+        if (why) return true;
+    }
+    return false;
+}
+
 // Whether `n` is what the match has none of a `loose` struct, said
 static bool says_left(lowering *l, const decl *d, const str n, const loc at)
 {
@@ -1860,6 +1891,7 @@ static value lower_member(lowering *l, const expr *e)
         for (int i = 0; d->simulated && i < d->plain.count; i++)
             if (str_eq(d->plain.items[i].name, n) && plain_of(d, n) && shows(l, e->at, n, true)) return lost(l);
     if (t->plain) return say_plain(l, e->at, t, n), lost(l);
+    if (t->kind == K_OBJECT && says_unshared(l, t->of, n, e->at)) return lost(l);
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
     if (matrix_in(t)) {
         matrix_note(l);
@@ -2702,7 +2734,7 @@ static void put_parts_of(sb *out, const decl *d, const spawn *s)
         for (int k = i + 1; k < s->sets.count; k++) again |= s->sets.items[k].of == d && str_eq(s->sets.items[k].name, one->name);
         if (again) continue;
         if (any) sb_put(out, ", ");
-        else sb_printf(out, ", " STR_FMT " { ", STR_ARG(d->name));
+        else sb_printf(out, ", %s { ", part_name(d));
         sb_printf(out, "%s = %s", safe(one->name), one->value);
         any = true;
     }
@@ -3277,6 +3309,13 @@ static void find_helpers(const lowering *l)
     }
 }
 
+// Whether `m` is one of the project's .purr files that C++ can't have, whose header says why
+static bool says_instead(lowering *l, const loc at, const method *m)
+{
+    if (m->instead) SAY(l, at, "PUE0007: %s", m->instead);
+    return m->instead;
+}
+
 static value call_reached(lowering *l, const expr *call, method *m, const value *on, const decl *seen, lents *lends)
 {
     method *const shown = view_call_of(m);
@@ -3300,6 +3339,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
         if (!takes_all(l, call, m, text(STR_FMT, STR_ARG(m->name)))) return lost(l);
         return made(m->returns->kind == K_VOID ? "" : default_of(l, m->returns, call->at), m->returns);
     }
+    if (says_instead(l, call->at, m)) return lost(l);
     if (!m->from && !(m->pure && over.count)) {
         SAY(l, call->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(m->owner->name), STR_ARG(m->name));
         return lost(l);
@@ -3508,7 +3548,7 @@ static void put_change(lowering *l, const loc at, const value to, const char *be
         put(l, at, "%s", change(l, at, it, before, after));
         return;
     }
-    it.s = text("purrOther.%s", to.path);
+    it.s = *to.path ? text("purrOther.%s", to.path) : "purrOther"; // (A whole component, handed to a shared function)
     it.path = NULL;
     it.in = NULL;
     VEC(const part *) way = {0};
@@ -3521,13 +3561,14 @@ static void put_change(lowering *l, const loc at, const value to, const char *be
         one->outer = it.in;
         it.in = one;
     }
-    put_edit(l, at, str_to_cstr(to.of->name), to.entity, change(l, at, it, before, after));
+    put_edit(l, at, part_name(to.of), to.entity, change(l, at, it, before, after));
 }
 
 
 // What C++ makes a `t` of nothing
 static char *default_of(lowering *l, const type *t, const loc at)
 {
+    if (t->kind == K_STRUCT && t->of->plain_purr) return text("%s(0, 0, 0, 0)", t->of->plain_purr);
     return is_mask(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
 }
 
@@ -3673,7 +3714,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
 static value seen_as(lowering *l, const char *e, decl *d)
 {
     use(l, d);
-    value v = made(text("(%s.Has<" STR_FMT ">(%s) ? %s : default)", world(l, false), STR_ARG(d->name), e, e), pointer_to(d));
+    value v = made(text("(%s.Has<%s>(%s) ? %s : default)", world(l, false), part_name(d), e, e), pointer_to(d));
     v.asked = true;
     return v;
 }
@@ -4270,6 +4311,7 @@ static value lower_make(lowering *l, const expr *e)
             return lost(l);
         }
         sb out = {0};
+        const char *channels[4] = {"0", "0", "0", "0"}; // A Color's, which Purr writes in order
         sb_printf(&out, "%s {", decl_name(l, t->of));
         for (int i = 0; i < args; i++) {
             const field *f = e->names.count ? NULL : &t->of->fields.items[i];
@@ -4280,9 +4322,12 @@ static value lower_make(lowering *l, const expr *e)
                 SAY(l, e->args.items[i]->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(t->of->name), STR_ARG(e->names.items[i]));
                 return lost(l);
             }
-            sb_printf(&out, "%s %s = %s", i ? "," : "", purr_of(f), arg(l, e, i, f->type));
+            char *const is = arg(l, e, i, f->type);
+            if (t->of->plain_purr) channels[strcspn("rgba", purr_of(f))] = is;
+            sb_printf(&out, "%s %s = %s", i ? "," : "", purr_of(f), is);
         }
         sb_put(&out, " }");
+        if (t->of->plain_purr) return made(text("%s(%s, %s, %s, %s)", t->of->plain_purr, channels[0], channels[1], channels[2], channels[3]), t);
         return made(out.data, t);
     }
     case K_LIST: {
@@ -5898,9 +5943,9 @@ static char *needs_of(const lowering *l, const method *m, const decl *of)
     for (int i = 0; i < all.count; i++) {
         const decl *d = all.items[i];
         const bool sets = has(n->sets.items, n->sets.count, d);
-        if (sets || has(n->reads.items, n->reads.count, d)) ADD("%s" STR_FMT " %s", sets ? "mut " : "", STR_ARG(d->name), self_of(l, d));
+        if (sets || has(n->reads.items, n->reads.count, d)) ADD("%s%s %s", sets ? "mut " : "", part_name(d), self_of(l, d));
     }
-    if (of && !(of == m->owner && out.len && (has(n->sets.items, n->sets.count, of) || has(n->reads.items, n->reads.count, of)))) ADD("with " STR_FMT, STR_ARG(of->name));
+    if (of && !(of == m->owner && out.len && (has(n->sets.items, n->sets.count, of) || has(n->reads.items, n->reads.count, of)))) ADD("with %s", part_name(of));
     if (!of && (n->bits & N_ENTITY)) ADD("Entity purrMe");
     if (n->bits & N_PLACE) ADD("%sTransform purrPlace", n->bits & N_PLACE_SET ? "mut " : "");
     if (n->bits & N_BODY) ADD("%sBox3D.Body purrBody", n->bits & N_BODY_SET ? "mut " : "");
@@ -5934,7 +5979,7 @@ static char *given_clause(const lowering *l, const method *m)
 static void put_takes(const lowering *l, sb *out, const method *m, const run_for *one, const bool comma)
 {
     sb all = {0};
-    sb_put(&all, m->called ? text("with " STR_FMT, STR_ARG(one->of->name)) : needs_of(l, m, one->of));
+    sb_put(&all, m->called ? text("with %s", part_name(one->of)) : needs_of(l, m, one->of));
     for (int i = 0; m->called && i < m->params.count; i++) {
         const type *t = m->params.items[i].type;
         bool had = !is_input(t);
@@ -5943,7 +5988,7 @@ static void put_takes(const lowering *l, sb *out, const method *m, const run_for
     }
     if (m->with_owner) sb_put(&all, ", with Owner");
     if (m->with_ownership) sb_put(&all, ", with ownership");
-    for (int i = 0; i < one->without.count; i++) sb_printf(&all, ", without " STR_FMT, STR_ARG(one->without.items[i]->name));
+    for (int i = 0; i < one->without.count; i++) sb_printf(&all, ", without %s", part_name(one->without.items[i]));
     sb_printf(out, "%s%s", comma ? ", " : "", all.data);
 }
 
@@ -6540,7 +6585,7 @@ static void put_types(lowering *l)
         if (d->asset && !d->parent) put_rows(l, d);
         if (d->purr) { // The package's: what the plugin finds it by, and its members
             if (l->said) sb_printf(&l->held, "own\t" STR_FMT "\t%s\n", STR_ARG(d->name), d->purr);
-            for (int k = 0; l->said && d->kind == D_STRUCT && k < d->fields.count; k++)
+            for (int k = 0; l->said && (d->kind == D_STRUCT || d->component) && k < d->fields.count; k++)
                 sb_printf(&l->held, STR_FMT "\t" STR_FMT "\t%s\n", STR_ARG(d->name), STR_ARG(d->fields.items[k].name), purr_of(&d->fields.items[k]));
             continue;
         }
@@ -6560,7 +6605,7 @@ static void put_types(lowering *l)
             check_made(l, d);
             for (int k = 0; k < d->fields.count; k++)
                 if (d->fields.items[k].named && (d->fields.items[k].constant || !d->asset)) put_constant(l, &d->fields.items[k], text(STR_FMT "_" STR_FMT, STR_ARG(d->name), STR_ARG(d->fields.items[k].name)));
-            if (d->kind != D_STRUCT) continue;
+            if (d->kind != D_STRUCT || d->plain_purr) continue;
             for (int k = 0; l->said && k < d->left.count; k++) sb_printf(&l->held, "left\t" STR_FMT "\t" STR_FMT "\n", STR_ARG(d->name), STR_ARG(d->left.items[k].name));
             put(l, d->at, "%s " STR_FMT, d->is_event ? "event" : "struct", STR_ARG(d->name));
             put_fields(l, d);
@@ -7324,6 +7369,10 @@ static bool state_method(const state_machine *sm, const expr *e, method **out)
     if (m->mark) {
         diag_error(e->at, "PUE0012: " STR_FMT " is marked already, and a state's method is one only its states run", STR_ARG(n));
         diag_note("move what both need to a method of its own, and call it from both");
+        return false;
+    }
+    if (m->instead) {
+        diag_error(e->at, "PUE0007: %s", m->instead);
         return false;
     }
     if (!m->from) {
@@ -8340,6 +8389,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     }
     cpp_scanned(&l.prog);
     l.prog.names_purr = l.prog.shares = false;
+    color_is_purrs(&l);
     for (int i = 0; i < l.prog.decls.count; i++) {
         decl *d = l.prog.decls.items[i];
         d->component = d == part || (d->kind == D_CLASS && derives(&l.prog, d, "USimulatedComponent"));

@@ -290,7 +290,8 @@ namespace
 			return NamedOf.Add(Class, MoveTemp(Its));
 		}
 
-		// What the match calls a type of Unreal's: a package's own name for one of ours, FMatchMesh as Geometry.Mesh
+		// What the match calls a type of Unreal's: a package's own name for one of ours, FMatchMesh as Geometry.Mesh, and a
+		// .purr file's for one of its header's, UDuelPlayer as Duel.Player
 		FString TypeNamed(const FString& Name) const
 		{
 			const TMap<FString, FString>* Own = Held.Find(TEXT("own"));
@@ -499,7 +500,7 @@ namespace
 		// else isn't in Out: bare, it would be its defaults over what the prefab has
 		void Component(const UClass* Class, const void* In, const void* Made, TArray<FString>& Out, TArray<FString>* Own)
 		{
-			const FString Name = Purr::CodeName(*Class);
+			const FString Name = Purr::CodeName(*Class), Called = TypeNamed(Name);
 			if (Ground)
 			{
 				Ground->Has(Name);
@@ -512,11 +513,11 @@ namespace
 			const FString Has = Class == ASimulatedActor::StaticClass() ? Tagged(*static_cast<const AActor*>(In)) : Fields(Class, Name, In, Made, Own ? &Childs : nullptr);
 			if (Childs.IsEmpty() || !Has.IsEmpty())
 			{
-				Out.Add(Name + Has);
+				Out.Add(Called + Has);
 			}
 			if (!Childs.IsEmpty())
 			{
-				Own->Add(Name + TEXT(" { ") + Childs + TEXT(" }"));
+				Own->Add(Called + TEXT(" { ") + Childs + TEXT(" }"));
 			}
 		}
 
@@ -721,6 +722,11 @@ namespace
 				{
 					const FVector4& Four = *static_cast<const FVector4*>(At);
 					return FString::Printf(TEXT("float4(%s, %s, %s, %s)"), *Number(Four.X, false), *Number(Four.Y, false), *Number(Four.Z, false), *Number(Four.W, false));
+				}
+				if (Name == NAME_LinearColor)
+				{
+					const FLinearColor& Color = *static_cast<const FLinearColor*>(At);
+					return FString::Printf(TEXT("Color(%s, %s, %s, %s)"), *Number(Color.R, false), *Number(Color.G, false), *Number(Color.B, false), *Number(Color.A, false));
 				}
 				if (Name == NAME_IntPoint)
 				{

@@ -1087,14 +1087,14 @@ static void parse_params(parser *p, method *m)
             const tok *const close = cpp_past(p->t + 1);
             for (; p->t < close; p->t++) one.reads |= tok_is(p->t, "ref");
         }
-        const bool fixed = tok_is(p->t, "const");
+        one.fixed = tok_is(p->t, "const");
         one.type = try_type(p);
         if (!one.type) {
             fail(p, p->t, "expected a type");
             return;
         }
         one.refers = take(p, "&") || take(p, "&&");
-        one.changes = one.refers && !fixed;
+        one.changes = one.refers && !one.fixed;
         if (p->t->kind == T_NAME) one.name = p->t++->s;
         else { // `void Hear(const FTold&)`, which its body never names
             sb unused = {0};
@@ -1568,6 +1568,7 @@ static void parse_decl(program *prog, decl *d)
     }
     bool property = false;
     const char *purr = NULL;
+    bool machines = false; // UPROPERTY(meta = (Local)): a shared component's field that this machine alone has
     const char *guess = NULL; // What a late player's guessed input does with the next field
     loc guess_at = {0};
     const char *smooth = NULL;
@@ -1581,6 +1582,7 @@ static void parse_decl(program *prog, decl *d)
         d->parent = base;
         for (int i = 0; i < base->fields.count; i++)
             if (!base->fields.items[i].constant) vec_push(d->fields, base->fields.items[i]);
+        for (int i = 0; base->plain_purr && i < d->fields.count; i++) d->fields.items[i].purr = NULL; // Its own there, by the names C++ has
     }
     while (!p.failed && p.t->kind != T_EOF && !tok_is(p.t, "}")) {
         const tok *t = p.t;
@@ -1625,6 +1627,7 @@ static void parse_decl(program *prog, decl *d)
                             smooth_at = m->at;
                         }
                         if (tok_is(m, "Precision") && !tok_is(m - 1, "=")) precision = m;
+                        machines |= d->shared && tok_is(m, "Local");
                         if (tok_is(m, "DontPredict") && !tok_is(m - 1, "=")) {
                             diag_error(m->at, "PUE0011: DontPredict is now DontExtrapolate");
                             continue;
@@ -1791,11 +1794,11 @@ static void parse_decl(program *prog, decl *d)
                 }
             // A struct's members are all its value's, but an input's with no UPROPERTY, which Unreal wouldn't send
             if (f.type->kind == K_NAME) f.type = simple(K_STRING, f.type->name); // A purr's own method takes a hash, and a field holds the text
-            if (property || f.constant || (d->kind == D_STRUCT && !str_eq_c(d->base, "FMatchInput"))) vec_push(d->fields, f);
+            if ((property && !machines) || f.constant || (d->kind == D_STRUCT && !str_eq_c(d->base, "FMatchInput"))) vec_push(d->fields, f);
             else vec_push(d->plain, f);
         }
         p.t = end;
-        property = false;
+        property = machines = false;
         guess = purr = smooth = NULL;
         replicated = precision = NULL;
         next = (method){0};
@@ -1830,7 +1833,6 @@ static void scan_decl(program *prog, const tok **at, const decl_kind kind, const
     d->purr = purr;
     d->declared = prog->names_purr;
     d->shared = prog->shares;
-    d->space = prog->shares && kind == D_CLASS;
     t++;
     if (tok_is(t, "final")) t++;
     if (tok_is(t, ":")) {
@@ -1843,6 +1845,7 @@ static void scan_decl(program *prog, const tok **at, const decl_kind kind, const
             names = tok_is(t, ",") || (names && says);
         }
     }
+    d->space = prog->shares && kind == D_CLASS && str_eq_c(d->base, "UBlueprintFunctionLibrary"); // Another is a component
     if (!tok_is(t, "{")) { // Declared ahead
         *at = t;
         return;

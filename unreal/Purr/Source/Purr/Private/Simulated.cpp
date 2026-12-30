@@ -257,6 +257,11 @@ bool Purr::IsSent(const FProperty& Type)
 
 bool Purr::PackStruct(FArgument& To, const UScriptStruct& Struct, const void* Value, bool bSay)
 {
+	if (Struct.GetFName() == NAME_LinearColor) // Purr's own Color there, no struct
+	{
+		To.Add(*static_cast<const FLinearColor*>(Value));
+		return true;
+	}
 	To.Kind = FArgument::Struct;
 	To.Bytes.Reset();
 	To.Parts.Reset(); // Keeping its memory: an input is set each frame
@@ -282,6 +287,12 @@ bool Purr::PackStructs(FArgument& To, const UScriptStruct& Struct, const void* I
 {
 	To = FArgument();
 	To.Kind = FArgument::List;
+	if (Struct.GetFName() == NAME_LinearColor)
+	{
+		for (int32 i = 0; i < Count; i++) To.Add(static_cast<const FLinearColor*>(Items)[i]);
+		To.Count = uint32(Count);
+		return true;
+	}
 	To.Parts.Reserve(Count);
 	for (int32 i = 0; i < Count; i++)
 	{

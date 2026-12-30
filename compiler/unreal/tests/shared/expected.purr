@@ -6,6 +6,10 @@ component ASimulatedActor
 {
 }
 
+component USimulatedComponent
+{
+}
+
 component AFighter
 {
     Combat.Stats Stats;

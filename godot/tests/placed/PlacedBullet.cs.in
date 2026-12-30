@@ -1,0 +1,26 @@
+using Godot;
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Authoring;
+using PurrNet.Cheetah.Game.Duel;
+
+// Test-only: bullet.gd in C#
+public partial class PlacedBullet : SimulatedIdentity
+{
+    [Export] public DuelShield Shield;
+    public int Ticks;
+
+    [Simulate]
+    void Tick()
+    {
+        Ticks++;
+        if (Shield != null) Shield.left -= 0.5f;
+    }
+
+    // Each node that has both, as fights.gd's system
+    [Simulate]
+    static void Rest(DuelPlayer p, Spin s)
+    {
+        p.seen.Clear();
+        if (s.speed > 0f) p.seen.Add(p.target);
+    }
+}

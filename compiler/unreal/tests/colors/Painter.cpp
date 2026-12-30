@@ -38,6 +38,14 @@ void APainter::Kept()
 	Coat.Trim.G = 99;
 	Say(TEXT("coat now"), Coat.Base);
 	Say(TEXT("trim now"), Coat.Trim);
+	FLacquer Shiny;
+	Shiny.R = Shiny.Gloss;
+	Shiny.G = 0.25f;
+	Shiny.B = Shiny.A = 1;
+	const FLinearColor Dull = Shiny;
+	Say(TEXT("lacquer"), Dull * 0.5f);
+	Say(TEXT("and its own way"), Shiny.GetMax());
+	Say(TEXT("no color's red"), FLinearColor(0, 0, 0, 0).R + FLinearColor::Red.R);
 	Say(TEXT("same"), Coat.Base == Wall);
 	Say(TEXT("other"), Coat.Base != Wall);
 	for (int32 i = 0; i < 4; i++) Pots.Add(FLinearColor(i * 0.25f, 1 - i * 0.25f, 0.5f));

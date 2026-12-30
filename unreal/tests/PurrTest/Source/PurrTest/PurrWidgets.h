@@ -15,7 +15,7 @@ inline void LayOut(const TSharedRef<SWidget>& Of, bool bTop = true)
 	const FString Kind = Of->GetTypeAsString();
 	if (Kind.StartsWith(TEXT("SListView")) || Kind.Contains(TEXT("TreeView")) || Kind == TEXT("SDetailTree") || Kind == TEXT("SDetailsView") || Kind == TEXT("SSceneOutliner"))
 	{
-		Of->Tick(FGeometry::MakeRoot(FVector2f(4000, 20000), FSlateLayoutTransform()), FPlatformTime::Seconds(), 0.1f);
+		Of->Tick(FGeometry::MakeRoot(FVector2f(4000, 200000), FSlateLayoutTransform()), FPlatformTime::Seconds(), 0.1f);
 	}
 	FChildren* Its = Of->GetAllChildren();
 	for (int32 i = 0; i < Its->Num(); i++)
