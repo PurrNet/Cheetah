@@ -78,6 +78,9 @@ namespace PurrNet.Cheetah.CSharp
             return Identifier(f.ReadAt[captured]);
         }
 
+        // The `by` of `Raise(by: 3)`: a parameter of what is called, and nothing this code reads
+        static bool NamesArgument(SimpleNameSyntax id) => id.Parent is NameColonSyntax;
+
         static string Listed(IEnumerable<ISymbol> symbols) => string.Join(", ", symbols.Select(s => "`" + s.Name + "`"));
 
         // A local function's record: its name, what it reads around it, whether it can be one of the simulation's
@@ -183,7 +186,7 @@ namespace PurrNet.Cheetah.CSharp
                             family.Add((IMethodSymbol)callee.OriginalDefinition);
                         continue;
                     }
-                    if (!(symbol is ILocalSymbol || symbol is IParameterSymbol) || Inside(symbol, oneSyntax))
+                    if (!(symbol is ILocalSymbol || symbol is IParameterSymbol) || NamesArgument(id) || Inside(symbol, oneSyntax))
                         continue;
                     if (!f.ReadAt.ContainsKey(symbol))
                         f.ReadAt[symbol] = id;

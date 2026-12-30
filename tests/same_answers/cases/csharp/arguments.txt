@@ -112,3 +112,19 @@ public class It
     int Add(ref int to) { row[0] = 9; to += row[0]; return to; }
     void Run() { int n = Add(ref row[0]); Say($"{n}"); }
 }
+
+### NamedInLambda
+public class It
+{
+    int hp = 3;
+    int Hit(int by, int more) { hp += by * 10 + more; return hp; }
+    static int Times(int by, int times) => by * times;
+    void Run()
+    {
+        int have = 4;
+        Func<int> f = () => Hit(more: have, by: Times(times: 2, by: 3));
+        int F(int x) => Times(times: x, by: have);
+        Func<int, int> g = by => Times(times: by, by: 5) + have;
+        Say($"{f()} {F(3)} {g(2)} {hp}");
+    }
+}
