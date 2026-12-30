@@ -172,7 +172,7 @@ static bool talks(const purr_unreal_api *purr, purr_unreal_match *m)
         wait_frame(purr, m, NULL);
         uint32_t sender, type, size;
         for (const uint8_t *came; (came = purr->packet_next(m, &sender, &type, &size)) != NULL;) {
-            wrong += type != note || size < 6u || came[4] != size - 5u;
+            wrong += type != note || size < 5u || came[4] != size - 5u; // (a graph of the editor's sends no words)
             heard |= came[0];
             other = sender;
         }
