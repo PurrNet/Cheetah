@@ -3,6 +3,7 @@
 ## another takes the place of; and a match of its own again.
 extends SceneTree
 
+const Telemetry := preload("res://addons/purr/runtime/purr_telemetry.gd")
 const PORT := 45876
 const NOBODY := "127.0.0.1:45877"
 
@@ -17,6 +18,8 @@ func _initialize() -> void:
 	Session.player_joined.connect(func(player: int) -> void: told.append("joined %d" % player))
 	Session.player_left.connect(func(player: int) -> void: told.append("left %d" % player))
 	Session.host_changed.connect(func(here: bool) -> void: told.append("host %s" % here))
+	Telemetry.tested = true
+	Telemetry.keeps = true
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	_play()
 
@@ -43,6 +46,7 @@ func _play() -> void:
 		await process_frame
 	_is("a match of its own", told, ["connected [1]"])
 	_is("who is in it", Session.players, [1])
+	_is("one played alone isn't counted", Telemetry.kept, [])
 
 	var empty := await Session.join_async("  ")
 	_is("a join with no code", [empty.ok, empty.reason, empty.message, empty.room], [false, Session.Reason.FAILED, "Enter the match's code.", ""])
@@ -54,6 +58,7 @@ func _play() -> void:
 	_is("a match opened", [opened.ok, opened.message, opened.room], [true, "", room])
 	_is("...whose room is told", told, ["room " + room])
 	_is("...and read", Session.room, room)
+	_is("...and is counted once", Telemetry.kept.map(func(e: Dictionary) -> Array: return [e.event_type, e.metadata.transport, e.metadata.player_count]), [["cheetah_connection", "Godot", 1]])
 
 	told.clear()
 	var failed := await Session.join_async("127.0.0.1:0")
@@ -81,6 +86,7 @@ func _play() -> void:
 	while told.is_empty():
 		await process_frame
 	_is("a match of its own again", told, ["connected [1]"])
+	_is("nothing else was counted", Telemetry.kept.size(), 1)
 	if problem == "":
 		problem = "ok"
 
