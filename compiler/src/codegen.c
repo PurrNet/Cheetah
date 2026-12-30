@@ -38586,6 +38586,7 @@ static void gen_game_api(gen *g)
         sb_put(o, "    .client_hashes = purr_game_client_hashes,\n"
                   "    .client_came = purr_game_client_came,\n"
                   "    .client_changes = purr_game_client_changes,\n"
+                  "    .client_rows = purr_game_client_rows,\n"
                   "    .client_changes_base = purr_game_client_changes_base,\n"
                   "    .apply_client_changes = purr_game_apply_client_changes,\n"
                   "    .client_changes_sums = purr_game_client_changes_sums,\n"

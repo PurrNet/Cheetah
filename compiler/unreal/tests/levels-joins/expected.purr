@@ -51,6 +51,7 @@ event(Spawned) AGuide_Came(with AGuide)
 {
     Entity purrMe = this;
     Scene.Keep(purrMe);
+    UnrealKeepShapes();
 }
 
 [Each]
@@ -68,6 +69,14 @@ system AGuide_Lead(with AGuide, Time purrTime)
     }
 }
 
+
+// ...and what its body has beside its first shape, its wheels too: entities of their own in the level it was placed in
+void UnrealKeepShapes()
+{
+#if PACKAGE_BOX3D
+    Box3D.KeepShapes();
+#endif
+}
 
 component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads
 singleton UnrealOpening
