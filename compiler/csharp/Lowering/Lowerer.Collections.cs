@@ -244,7 +244,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "AddRange" when args.Count == 1:
                 case "UnionWith" when args.Count == 1:
                 case "ExceptWith" when args.Count == 1:
-                    Each(call, on, method.Name == "ExceptWith" ? "Remove" : "Add", args[0].Expression, depth);
+                    Each(call, receiver, on, method.Name == "ExceptWith" ? "Remove" : "Add", args[0].Expression, depth);
                     return true;
                 case "TryAdd" when args.Count == 2:
                 {
@@ -272,15 +272,30 @@ namespace PurrNet.Cheetah.CSharp
                 || type.SpecialType == SpecialType.System_Char);
 
         // Every element of `other` added to (or removed from) `on`.
-        void Each(InvocationExpressionSyntax call, string on, string verb, ExpressionSyntax other, int depth)
+        void Each(InvocationExpressionSyntax call, ExpressionSyntax receiver, string on, string verb, ExpressionSyntax other, int depth)
         {
             other = Strip(other);
             var type = model.GetTypeInfo(other).Type;
+            var grown = model.GetTypeInfo(receiver).Type;
+            bool Reads(SyntaxNode e) => MayRead(e, (read, m) => Same(m.GetTypeInfo(read).Type, grown), model);
+            bool Asks(SyntaxNode step) => EachTime(step).Any(Reads);
+            // What reads the list a chain is added to reads it as C# does: with what is in it by then, and as it was where
+            // the chain is worked out first, by its `.ToList()`, or by its sort for the steps up to that
+            bool first = false;
+            if (ChainOf(other, model) is LinqChain read && ChainLooped(read) && read.Steps.Append(read.End).Any(Asks))
+            {
+                int held = read.Steps.FindLastIndex(step => StepName(step, model) is var name && (IsOrder(name) || IsThen(name) || name is "Reverse" or "GroupBy"));
+                bool late = read.Steps.Skip(held + 1).Any(Asks), early = read.Steps.Take(held + 1).Any(Asks);
+                first = read.End != null || early && !late;
+                // ...so one that is read on both sides of its sort is a list up to there, and a loop over that
+                if (!first && AddRest(read, held, early, on, verb, other, depth))
+                    return;
+            }
             // (A chain of more than one loop, and one that groups: Lowerer.Linq.Many.cs)
-            if (SpreadEach(on, verb, other, depth))
+            if (!first && SpreadEach(on, verb, other, depth))
                 return;
             // A chain's rows go in as its loop finds them, with no list between
-            if (ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
+            if (!first && ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
                 && !chain.Steps.Any(step => IsOrder(StepName(step, model)) || StepName(step, model) == "Concat"))
             {
                 var steps = new LinqChain { Source = chain.Source };
@@ -288,24 +303,17 @@ namespace PurrNet.Cheetah.CSharp
                 // A chain that reads the list it is added to is made first: the loop would meet what it added
                 if (RangeOf(chain.Source) != null || Expression(chain.Source) != on)
                 {
-                    var lines = new List<string>();
-                    var element = ChainOpen(steps, lines, null, other);
-                    if (element == null)
-                        return;
-                    foreach (var line in lines)
-                        Line(depth, line);
-                    Line(depth + 1, on + "." + verb + "(" + element.Value + ");");
-                    Line(depth, "}");
+                    AddEach(steps, on, verb, other, depth);
                     return;
                 }
             }
             string source;
             // A chain that reads the list it is added to, or is sorted, is made into a list first, which is then
             // gone through (`ChainLines` says what the list costs, on the line)
-            if (ChainOf(other, model) is LinqChain first && ChainLooped(first) && (first.Steps.Count > 0 || RangeOf(first.Source) != null))
+            if (ChainOf(other, model) is LinqChain whole && ChainLooped(whole) && (whole.Steps.Count > 0 || RangeOf(whole.Source) != null))
             {
                 string list = ChainName(verb == "Add" ? "added" : "removed", call), each = ChainName("item", call);
-                var lines = ChainLinesFirst(first, list, other, list: first.End == null);
+                var lines = ChainLinesFirst(whole, list, other, list: whole.End == null);
                 if (lines == null)
                     return;
                 foreach (var line in lines)
@@ -313,10 +321,10 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, "foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
                 return;
             }
-            if (other is ImplicitArrayCreationExpressionSyntax || other is ArrayCreationExpressionSyntax made && made.Initializer != null)
+            // What is listed is added, one by one, where none after the first reads what those before it are added to
+            if (((other as ImplicitArrayCreationExpressionSyntax)?.Initializer ?? (other as ArrayCreationExpressionSyntax)?.Initializer) is InitializerExpressionSyntax elements
+                && !elements.Expressions.Skip(1).Any(Reads))
             {
-                // What is listed is added, one by one
-                var elements = (other as ImplicitArrayCreationExpressionSyntax)?.Initializer ?? ((ArrayCreationExpressionSyntax)other).Initializer;
                 foreach (var element in elements.Expressions)
                     Line(depth, on + "." + verb + "(" + Expression(element) + ");");
                 return;
@@ -357,6 +365,31 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             Line(depth, "foreach (var " + item + " in " + source + ") " + on + "." + verb + "(" + item + ");");
+        }
+
+        // What a chain's step works out for each item: its lambdas (the rest it's given is worked out once), or a query's clause.
+        IEnumerable<SyntaxNode> EachTime(SyntaxNode step) => step is InvocationExpressionSyntax call
+            ? call.ArgumentList.Arguments.Select(a => a.Expression).Where(e => model.GetTypeInfo(e).ConvertedType?.TypeKind == TypeKind.Delegate)
+            : step == null ? Enumerable.Empty<SyntaxNode>() : new[] { step };
+
+        // Whether working `e` out may read what `list` knows, in the game's own code it calls too.
+        bool MayRead(SyntaxNode e, Func<ExpressionSyntax, CachedModel, bool> list, CachedModel m, HashSet<ISymbol> seen = null)
+        {
+            seen ??= new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            foreach (var node in e.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
+            {
+                if (list(node, m))
+                    return true;
+                var called = m.GetSymbolInfo(node).Symbol;
+                if (called is IMethodSymbol { MethodKind: MethodKind.DelegateInvoke })
+                    return true;
+                if (!(called is IMethodSymbol || called is IPropertySymbol) || !seen.Add(called = ((called as IMethodSymbol)?.ReducedFrom ?? called).OriginalDefinition))
+                    continue;
+                if (called.DeclaringSyntaxReferences.Length > 0 && (called.IsAbstract || called.IsVirtual || called.IsOverride)
+                    || called.DeclaringSyntaxReferences.Any(part => MayRead(part.GetSyntax(), list, ModelOf(part.SyntaxTree), seen)))
+                    return true;
+            }
+            return false;
         }
 
         // ---- A loop whose body gives the place another list ----

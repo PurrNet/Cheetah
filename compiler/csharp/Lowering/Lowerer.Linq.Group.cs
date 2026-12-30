@@ -437,7 +437,9 @@ namespace PurrNet.Cheetah.CSharp
                         sorted.Add("foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
                         return sorted;
                     }
+                    grows = on;
                     var element = ChainOpen(tail, written, null, other);
+                    grows = null;
                     if (element == null)
                         return null;
                     var loop = opened;

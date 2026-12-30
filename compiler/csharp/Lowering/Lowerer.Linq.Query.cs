@@ -224,12 +224,18 @@ namespace PurrNet.Cheetah.CSharp
                 return default;
             if (!listed && !placed && !rest.Any(step => InTurn(StepName(step, model))))
                 return default;
+            return Parted(chain, split);
+        }
+
+        // A chain's first `split` steps, and the rest over the list those are made into
+        (LinqChain Head, LinqChain Tail) Parted(LinqChain chain, int split)
+        {
             var head = new LinqChain { Source = chain.Source, Query = chain.Query };
             head.GroupFrom(chain);
             head.Steps.AddRange(chain.Steps.Take(split));
             var tail = new LinqChain { Query = chain.Query, End = chain.End, MadeElement = ElementAfter(head) };
             tail.Steps.AddRange(head.Steps.OfType<LetClauseSyntax>());
-            tail.Steps.AddRange(rest);
+            tail.Steps.AddRange(chain.Steps.Skip(split));
             return (head, tail);
         }
 
