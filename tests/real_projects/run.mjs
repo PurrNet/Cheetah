@@ -12,7 +12,7 @@
 // has none (its file says which), then built. Then each script it made simulated is taken alone, in a fresh copy. The scripts
 // that build alone are the number to raise. What is refused is said by its code, grouped by groups.mjs, and compared with
 // baseline.json: a project or a script that built and doesn't, and a line refused that wasn't, fail the run. --write takes the
-// run as the new baseline.
+// run as the new baseline, whose `measured` has the commit each front end's part is of.
 //
 // Nothing of a project is kept in this repository: the baseline names a refused line by a hash of its text. The lines
 // themselves are in <work>/<front end>.json and <work>/<front end>.md.
@@ -29,6 +29,7 @@ import { parseArgs } from "node:util";
 import { Away, fetchProject } from "./fetch.mjs";
 import { groupOf, GROUPS, nameOf, placeOf, shapeOf } from "./groups.mjs";
 import { compare, packed, summary, unpacked } from "./baseline.mjs";
+import { run } from "../../tools/test_program.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FRONTENDS = { unity: "Unity C#", godot: "Godot GDScript", "godot-csharp": "Godot C#", unreal: "Unreal C++", web: "web TypeScript" };
@@ -151,10 +152,15 @@ if (options.mine) process.exit(unmeasured.length ? 2 : 0);
 const file = join(here, "baseline.json"), baseline = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 const each = (projects, does) => Object.fromEntries(Object.entries(projects ?? {}).map(([id, project]) => [id, does(project)]));
 const found = compare(each(baseline[options.frontend], unpacked), results);
+const measured = baseline.measured ?? {}, inOrder = (parts) => Object.fromEntries(Object.keys(FRONTENDS).filter((name) => parts[name]).map((name) => [name, parts[name]]));
+if (measured[options.frontend]) console.log(`Held to the baseline measured at ${measured[options.frontend]}`);
 for (const line of [...found.better, ...found.shown]) console.log(line);
 if (options.write) {
-    baseline[options.frontend] = { ...(options.only || unmeasured.length || away.length ? baseline[options.frontend] : {}), ...each(found.now, packed) };
-    writeFileSync(file, `${JSON.stringify(Object.fromEntries(Object.keys(FRONTENDS).filter((name) => baseline[name]).map((name) => [name, baseline[name]])), null, 1)}\n`);
+    const part = options.only || unmeasured.length || away.length;
+    baseline[options.frontend] = { ...(part ? baseline[options.frontend] : {}), ...each(found.now, packed) };
+    // (Of a part measured again in part, the commit stays the one all of it was measured at)
+    if (!part) measured[options.frontend] = (await run("git", ["rev-parse", "--short=9", "HEAD"], { cwd: here, seconds: 30 })).out.match(/^[0-9a-f]{9,}$/m)?.[0];
+    writeFileSync(file, `${JSON.stringify({ measured: inOrder(measured), ...inOrder(baseline) }, null, 1)}\n`);
     console.log(`Written: ${file}`);
 } else if (found.worse.length) {
     console.error(`\nWorse than the baseline:\n${found.worse.join("\n")}\n(If that is meant, run it again with --write)`);
