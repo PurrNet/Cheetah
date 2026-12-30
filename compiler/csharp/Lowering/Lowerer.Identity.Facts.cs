@@ -135,6 +135,7 @@ namespace PurrNet.Cheetah.CSharp
             public readonly List<(InvocationExpressionSyntax Call, ITypeSymbol Type)> Adds = new List<(InvocationExpressionSyntax, ITypeSymbol)>();
             public bool Snaps, ShowsBody;       // It snaps an entity; its body's place is its Transform's too (Unity.Physics.Snap)
             public bool Match, Local;           // Reached by the simulation's code, and by this machine's (views, local handlers)
+            public bool ForMember;              // A struct's method calls it, itself or through others: what it reaches, that one is passed (Passes)
             public string TransformName, TimeName, WorldName, EntityName;
             public IParameterSymbol TimeParameter, WorldParameter;
             public Access Physics; public string PhysicsName; public IParameterSymbol PhysicsParameter; // Box3D's world, Unity's Physics (Unity.Physics.Queries)
@@ -1820,8 +1821,7 @@ namespace PurrNet.Cheetah.CSharp
                         }
                         // What a call reaches is purrc's to hand on (`given`), but what one of a struct's method is
                         // passed, its caller has (Identity.Given, `MemberArguments`)
-                        if (IsMember(callee.Method))
-                            changed |= Passes(f, callee);
+                        changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
                         if (callee.WorldParameter == null)
                             changed |= Raise(ref f.World, callee.World);
                         if (callee.Switches2D && !f.Switches2D)
@@ -1953,6 +1953,17 @@ namespace PurrNet.Cheetah.CSharp
                 changed = true;
             }
             return changed;
+        }
+
+        // ...and that method can't be given anything, so what the functions it calls reach, however far down, is its own
+        // need too
+        bool PassesForMember(Facts f, Facts callee)
+        {
+            if (!IsMember(f.Method) && !f.ForMember)
+                return false;
+            bool changed = !callee.ForMember;
+            callee.ForMember = true;
+            return Passes(f, callee) || changed;
         }
 
         static bool Raise(ref Access mine, Access theirs)
