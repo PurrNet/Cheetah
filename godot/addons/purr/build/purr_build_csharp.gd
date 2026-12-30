@@ -230,6 +230,7 @@ func bake(out_dir: String, src_dir: String) -> bool:
 	# What the runner works out of the player's camera and pointer each frame (Lowerer.Identity.Screen.Godot)
 	if manifest.has("screen"):
 		godot_json["screen"] = manifest["screen"]
+	godot_json["removed"] = PurrBuild.removed_in(game_text, godot_json)
 
 	return _write_out(out_dir.path_join("godot.json"), JSON.stringify(godot_json, "  "))
 

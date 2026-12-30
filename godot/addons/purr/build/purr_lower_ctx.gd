@@ -1873,7 +1873,7 @@ func _pattern_test(p: Dictionary, value: String, type: String, binds: Dictionary
 	if type == "int" and r[1] == "PlayerID":
 		return ["%s == %s" % [_as_player_id([value, "int"]), r[0]]]
 	if type.begins_with("Entity") and r[1] == "Null":
-		return ["!" + _exists(value)]
+		return ["!" + _exists(value, type)]
 	if type.begins_with("Enum:") and r[1] == "int":
 		return ["%s == %s(%s)" % [value, lower.purr_of_ctx(type), r[0]]]
 	if type == "int" and r[1].begins_with("Enum:"):
@@ -3268,7 +3268,7 @@ func _binary(e: Dictionary) -> Array:
 	if op in ["==", "!="] and l[0].ends_with(".there") and r[1] == "Null":
 		return [("!" if op == "==" else "") + l[0], "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null") and (l[1].begins_with("Entity") or r[1].begins_with("Entity")):
-		return [("!" if op == "==" else "") + _exists(l[0] if r[1] == "Null" else r[0]), "bool"]
+		return [("!" if op == "==" else "") + (_exists(l[0], l[1]) if r[1] == "Null" else _exists(r[0], r[1])), "bool"]
 	# Two of one enum are compared as they are, and one with an int as the enum's (below)
 	if not op in ["==", "!=", "<", ">", "<=", ">=", "in"] or (l[1] != r[1] and op != "in" and not (op in ["==", "!="] and "int" in [l[1], r[1]])):
 		l = _number(l)
@@ -5263,7 +5263,7 @@ func _called(e: Dictionary) -> Array:
 				if not args[0][1].begins_with("Entity"):
 					err(e, "PGD0021", "`is_instance_valid` asks about a node of the match. This is a %s." % args[0][1])
 					return ["", ""]
-				return [_exists(args[0][0]), "bool"]
+				return [_exists(args[0][0], args[0][1]), "bool"]
 		var cast_ek := lower.resolve_enum(name, _ctx_cls())
 		if cast_ek != "" and args.size() == 1:
 			return ["%s(%s)" % [lower._enums[cast_ek].purr, joined], "Enum:" + cast_ek]
@@ -5439,15 +5439,15 @@ func _called(e: Dictionary) -> Array:
 			return ["", ""] if PurrLowerMade.placed_late(self, e, o[0], o[1].substr(7), name) else _move_other(asked, o[0], name)
 		match name:
 			"queue_free":
-				return ["%s.Destroy()" % o[0], "void"]
+				return _freed(o[0], o[1])
 			"reparent":
 				return _reparent_call(e, o[0], o[1], false, callee.obj, args)
 			"get_parent":
-				return _hierarchy_call(e, o[0], "get_parent", args)
+				return _hierarchy_call(e, o[0], o[1], "get_parent", args)
 			"get_child_count":
-				return _hierarchy_call(e, o[0], "get_child_count", args)
+				return _hierarchy_call(e, o[0], o[1], "get_child_count", args)
 			"get_child":
-				return _hierarchy_call(e, o[0], "get_child", args)
+				return _hierarchy_call(e, o[0], o[1], "get_child", args)
 			"apply_central_impulse":
 				needs.world = 2
 				lower._helpers_used["Impulse"] = true
@@ -5915,10 +5915,34 @@ static func _there(r: Array) -> Array:
 
 
 # Whether a node is still in the match. A freed one is null in Godot (`target == null`, `if target:`,
-# `is_instance_valid(target)`), so the World is asked and not whether the reference was ever set.
-func _exists(entity: String) -> String:
+# `is_instance_valid(target)`), so the World is asked and not whether the reference was ever set. A SimulatedComponent
+# (`type`) may be freed while the node it was on stays.
+func _exists(entity: String, type := "") -> String:
 	needs.world = maxi(needs.world, 1)
-	return "world.Exists(%s)" % entity
+	var cls := _component_class(type)
+	return "world.Exists(%s)" % entity if cls == "" else "world.Has<%s>(%s)" % [cls, entity]
+
+
+# The class of the SimulatedComponent a value of `type` is, "" for any other. In Godot it's a node of its own under the
+# one it adds to, and in the match a part of that one's entity: what asks for its parent has that entity, and what frees
+# it takes that part off
+func _component_class(type: String) -> String:
+	var cls := type.substr(7) if type.begins_with("Entity:") else ""
+	return cls if lower._classes.has(cls) and lower._classes[cls].base == "SimulatedComponent" else ""
+
+
+# `queue_free()` of the node `entity` is: with a SimulatedComponent go the parts of the classes it extends, and of those
+# that extend it, as it may be one of them
+func _freed(entity: String, type: String) -> Array:
+	var cls := _component_class(type)
+	if cls == "":
+		return ["%s.Destroy()" % entity, "void"]
+	var parts: Array = lower._classes[cls].chain.duplicate()
+	parts.reverse()
+	for other: String in lower._classes:
+		if other != cls and cls in lower._classes[other].chain:
+			parts.append(other)
+	return ["%s.Remove(%s)" % [entity, ", ".join(parts)], "void"]
 
 
 # What GDScript takes as a condition: a number or a vector is true where it isn't zero, a node where it's there, a
@@ -5926,7 +5950,7 @@ func _exists(entity: String) -> String:
 func _truth(r: Array, inside := false) -> Array:
 	r = _number(r)
 	if r[0] != "" and r[1].begins_with("Entity"):
-		return [_exists(r[0]), "bool"]
+		return [_exists(r[0], r[1]), "bool"]
 	if r[0] != "" and (r[1] in ["int", "float", "String"] or r[1].begins_with("Vector")):
 		var text := "%s != %s" % [_under(r[0], _HOLDS["=="]), {"int": "0", "float": "0.0", "String": "\"\""}.get(r[1], "default")]
 		return ["(%s)" % text if inside else text, "bool"]
@@ -6001,15 +6025,11 @@ func _own_call(e: Dictionary, name: String) -> Array:
 			return ["Godot.MoveAndSlide(physics, body, character, time.dt)", "bool"]
 	match name:
 		"queue_free":
-			return ["%s.Destroy()" % me(), "void"]
+			return _freed(me(), "Entity:" + info.get("name", ""))
 		"reparent":
 			return _reparent_call(e, me(), "Entity:" + info.get("name", ""), true)
-		"get_parent":
-			return _hierarchy_call(e, me(), "get_parent")
-		"get_child_count":
-			return _hierarchy_call(e, me(), "get_child_count")
-		"get_child":
-			return _hierarchy_call(e, me(), "get_child")
+		"get_parent", "get_child_count", "get_child":
+			return _hierarchy_call(e, me(), "Entity:" + info.get("name", ""), name)
 		"apply_central_impulse", "apply_impulse", "apply_central_force", "apply_force", "apply_torque_impulse", "apply_torque":
 			if not body_class:
 				return []
@@ -6118,6 +6138,10 @@ func _reparent_call(e: Dictionary, target_expr: String, target_type: String, is_
 	if e.args.size() < 1 or e.args.size() > 2:
 		err(e, "PGD0104", "`reparent` takes a parent and an optional bool: `reparent(parent)`, `reparent(parent, false)`, or `reparent(null)` to detach.")
 		return ["", ""]
+	var part := _component_class(target_type)
+	if part != "":
+		err(e, "PGD0104", "%s is a SimulatedComponent, which stays on its node in the match. To move that node, write `%s.reparent(...)`." % [part, _its_node(e)])
+		return ["", ""]
 	var self_body := _physics_body_of(target_node, target_type, is_self)
 	if self_body != "":
 		err(e, "PGD0104", "Cannot reparent physics body %s. Reparent a visual child in a view." % self_body)
@@ -6202,7 +6226,7 @@ func _keep_call(e: Dictionary, target_expr: String, target_type: String, is_self
 			err(e.args[1], "PGD0104", "`keep_global_transform`, the second argument of `reparent`, must be a bool. This is a %s." % k[1])
 			return ["", ""]
 	var cls := target_type.substr(7) if target_type.begins_with("Entity:") and PurrLower.moving_body(target_type.substr(7)) == "" else ""
-	if lower._classes.has(cls) and lower._classes[cls].base == "SimulatedComponent":
+	if _component_class(target_type) != "":
 		err(e, "PGD0114", "A SimulatedComponent can't be kept when the scene changes: it is part of its node. Keep the node, `get_parent().reparent(get_tree().root)` in its script.")
 		return ["", ""]
 	if cls != "" and _emitting() and not lower.keeps.has(cls):
@@ -6213,12 +6237,25 @@ func _keep_call(e: Dictionary, target_expr: String, target_type: String, is_self
 	return ["Scene.Keep(%s, \"%s\")" % [target_expr, PurrLower._escape_str(words)], "void"]
 
 
-func _hierarchy_call(e: Dictionary, target_expr: String, name: String, pre_args = null) -> Array:
+# How a call on a SimulatedComponent says the node it's on
+func _its_node(e: Dictionary) -> String:
+	var on: Dictionary = e.callee.get("obj", {})
+	return ("%s." % on.id if on.get("k", "") == "name" else "") + "get_parent()"
+
+
+func _hierarchy_call(e: Dictionary, target_expr: String, type: String, name: String, pre_args = null) -> Array:
+	var part := _component_class(type)
+	if part != "" and name != "get_parent":
+		err(e, "PGD0104", "`%s` asks for what is under %s, a SimulatedComponent, and the match has no nodes there. For what is under the node it's on, write `%s.%s`." % [name, part,
+			_its_node(e), "get_child_count()" if name == "get_child_count" else "get_child(0)"])
+		return ["", ""]
 	match name:
 		"get_parent":
 			if not e.args.is_empty():
 				err(e, "PGD0104", "`get_parent()` takes no arguments.")
 				return ["", ""]
+			if part != "":
+				return [target_expr, "Entity"]   # The node it's on
 			needs.world = maxi(needs.world, 1)
 			return ["world.Parent(%s)" % target_expr, "Entity"]
 		"get_child_count":
@@ -7888,15 +7925,11 @@ func _sys_param_call(e: Dictionary, pid: String, name: String) -> Array:
 	var sp: Dictionary = sys_params[pid]
 	match name:
 		"queue_free":
-			return [me() + ".Destroy()", "void"]
+			return _freed(me(), "Entity:" + sp.cls)
 		"reparent":
 			return _reparent_call(e, me(), "Entity:" + sp.cls if sp.cls != "" else "Entity", true, {"k": "name", "id": pid})
-		"get_parent":
-			return _hierarchy_call(e, me(), "get_parent")
-		"get_child_count":
-			return _hierarchy_call(e, me(), "get_child_count")
-		"get_child":
-			return _hierarchy_call(e, me(), "get_child")
+		"get_parent", "get_child_count", "get_child":
+			return _hierarchy_call(e, me(), "Entity:" + sp.cls, name)
 		"give_ownership":
 			if e.args.size() != 1:
 				err(e, "PGD0100", "`give_ownership` takes one player: `give_ownership(player)`.")

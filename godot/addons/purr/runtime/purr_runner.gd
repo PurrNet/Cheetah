@@ -705,6 +705,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 			_system_signals[sig] = {}
 	_of_csharp = data.get("host", "") == "godot-csharp"
 	_turns = data.get("turns", false)
+	_removed = PackedStringArray(data.get("removed", []))
 	_pixels = float(data.get("pixels", 0))
 	_load_screen(data.get("screen", {}))
 	_collect_watched_classes()
@@ -1378,6 +1379,7 @@ func _sync_view_want() -> void:
 	var watched := PackedStringArray()
 	for c: String in _watched_set:
 		watched.append(c)
+	simulation._watch_removed(_removed)
 	simulation.configure_view(wanted, watched, want_all)
 	_packed_fields = false
 	_sync_own_fields()
@@ -1481,16 +1483,7 @@ func _bind_slot_components(s: int, comp_entries: Array, birth: int, lineage: int
 		if not seen_nodes.has(nid):
 			seen_nodes[nid] = true
 			comp_nodes.append(cnode)
-			if cnode.has_method(&"_PurrSetEntity"):   # a C# SimulatedComponent (csharp/Api/SimulatedComponent.cs)
-				cnode.call(&"_PurrSetEntity", birth, lineage, true, owner_player, owner_player > 0 and owner_player == me)
-			elif "entity" in cnode:
-				cnode.entity = {"birth": birth, "lineage": lineage}
-			if "alive" in cnode:
-				cnode.alive = true
-			if "owner_id" in cnode:
-				cnode.owner_id = owner_player
-			if "is_owner" in cnode:
-				cnode.is_owner = owner_player > 0 and owner_player == me
+			_tell_component(cnode, birth, lineage, owner_player, me)
 		for c: String in _chain_of(cnode, ccls):
 			if c == "" or c == "SimulatedComponent":
 				continue
@@ -1501,6 +1494,111 @@ func _bind_slot_components(s: int, comp_entries: Array, birth: int, lineage: int
 	_slot_components[s] = comp_map if not comp_map.is_empty() else null
 	_slot_comp_nodes[s] = comp_nodes if not comp_nodes.is_empty() else null
 	return need_sync
+
+
+func _tell_component(cnode: Node, birth: int, lineage: int, owner_player: int, me: int) -> void:
+	if cnode.has_method(&"_PurrSetEntity"):   # a C# SimulatedComponent (csharp/Api/SimulatedComponent.cs)
+		cnode.call(&"_PurrSetEntity", birth, lineage, true, owner_player, owner_player > 0 and owner_player == me)
+	elif "entity" in cnode:
+		cnode.entity = {"birth": birth, "lineage": lineage}
+	if "alive" in cnode:
+		cnode.alive = true
+	if "owner_id" in cnode:
+		cnode.owner_id = owner_player
+	if "is_owner" in cnode:
+		cnode.is_owner = owner_player > 0 and owner_player == me
+
+
+# Its entity has none any more, or is gone
+func _tell_component_gone(comp: Node) -> void:
+	if comp.has_method(&"_PurrSetEntity"):
+		comp.call(&"_PurrSetEntity", 0, 0, false, 0, false)
+	if "alive" in comp:
+		comp.alive = false
+	if "owner_id" in comp:
+		comp.owner_id = 0
+	if "is_owner" in comp:
+		comp.is_owner = false
+
+
+# A SimulatedComponent simulated code removed (`queue_free()`) leaves the tree, as a freed one does, and is kept: a
+# rollback, or the match's code, can give its entity one again, whose node goes back where it was
+var _removed := PackedStringArray()   # the classes of those the match's code removes (godot.json's)
+var _off := {}   # by slot: a removed one's class and [its node, what it was under, its place there, its owner]
+
+
+func _take_off(s: int, cls: StringName) -> void:
+	var comp = _slot_components[s].get(cls) if s < _slot_node.size() and _slot_components[s] != null else null
+	if comp == null or not is_instance_valid(comp) or _chain_of(comp, "").front() != String(cls):
+		return   # (a class its own extends, which goes with it)
+	var node: Node = comp
+	var up := node.get_parent()
+	if not _off.has(s):
+		_off[s] = {}
+	_off[s][cls] = [node, up, node.get_index(), node.owner]
+	_slot_comp_nodes[s] = _slot_comp_nodes[s].filter(func(other: Variant) -> bool: return other != comp)
+	for c: String in _chain_of(node, ""):
+		_slot_components[s].erase(StringName(c))
+	_hush_here(node)
+	_tell_component_gone(node)
+	if up != null:
+		up.remove_child(node)
+	_rebind_components(s)
+
+
+func _put_on(s: int, cls: StringName) -> void:
+	if not _off.has(s) or not _off[s].has(cls):
+		return
+	var node: Node = _off[s][cls][0]
+	if not _put_back(s, cls):
+		return
+	var ids := _slot_key[s].split(":")
+	_tell_component(node, int(ids[0]), int(ids[1]), int(_owner_of.get(s, 0)), _last_me)
+	if _slot_comp_nodes[s] == null:
+		_slot_comp_nodes[s] = []
+	_slot_comp_nodes[s].append(node)
+	if _slot_components[s] == null:
+		_slot_components[s] = {}
+	for c: String in _chain_of(node, ""):
+		if c != "SimulatedComponent":
+			_slot_components[s][StringName(c)] = node
+	_hear_here(s)
+	_rebind_components(s)
+
+
+# In the tree again, unless what it was under is gone, which it goes with
+func _put_back(s: int, cls: StringName) -> bool:
+	var kept: Array = _off[s][cls]
+	_off[s].erase(cls)
+	if _off[s].is_empty():
+		_off.erase(s)
+	if not is_instance_valid(kept[0]):
+		return false
+	var node: Node = kept[0]
+	if not is_instance_valid(kept[1]) or kept[1].is_queued_for_deletion():
+		node.queue_free()
+		return false
+	if node.get_parent() == null:
+		kept[1].add_child(node)
+		kept[1].move_child(node, mini(kept[2], kept[1].get_child_count() - 1))
+		if is_instance_valid(kept[3]) and kept[3].is_ancestor_of(node):
+			node.owner = kept[3]
+	return true
+
+
+# The slot's node goes, or is bound anew: with all it had
+func _put_all_back(s: int) -> void:
+	var classes: Array = _off.get(s, {}).keys()
+	classes.reverse()   # each has the place it had without those that went before it
+	for cls: StringName in classes:
+		_put_back(s, cls)
+
+
+func _rebind_components(s: int) -> void:
+	var ids := _slot_key[s].split(":")
+	_bind_script(s, _slot_node[s])
+	_register_views(s, _slot_node[s], int(ids[0]), int(ids[1]))
+	_sync_field_format()
 
 
 # Whether a slot's node is where the bone it's on is, which the pose puts it at (_apply_animator_poses): not one the match has
@@ -1643,6 +1741,7 @@ func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 # `outlived` (_outliving): the one kept for each entity in it goes there
 func _unbind_slot(s: int, outlived := {}) -> void:
 	var was = _slot_node[s]   # untyped: a freed node can't be assigned to a Node
+	_put_all_back(s)
 	_slot_node[s] = null
 	if was != null and is_instance_valid(was):
 		_slot_of.erase(was.get_instance_id())
@@ -1669,14 +1768,7 @@ func _unbind_slot(s: int, outlived := {}) -> void:
 		_leaving_comps[s] = gone_comps
 		for comp in gone_comps:
 			if comp != null and is_instance_valid(comp):
-				if comp.has_method(&"_PurrSetEntity"):
-					comp.call(&"_PurrSetEntity", 0, 0, false, 0, false)
-				if "alive" in comp:
-					comp.alive = false
-				if "owner_id" in comp:
-					comp.owner_id = 0
-				if "is_owner" in comp:
-					comp.is_owner = false
+				_tell_component_gone(comp)
 	var key := _slot_key[s]
 	if key != "":
 		_by_entity.erase(key)
@@ -2045,6 +2137,7 @@ func _apply_step(step: Array) -> void:
 				continue
 			any_moved = true
 			_ensure_slot(s)
+			_put_all_back(s)
 			var key := "%d:%d" % [birth, lineage]
 			var node: Node = null
 			var cls := ""
@@ -2290,6 +2383,10 @@ func _apply_step(step: Array) -> void:
 							elif "is_owner" in comp:
 								comp.is_owner = is_mine
 
+	var removed: Array = step[29] if step.size() > 29 and step[29] != null else []
+	for i in range(removed.size() - 3 if not _off.is_empty() else -1, -1, -3):
+		for s: int in removed[i + 2]:
+			_put_on(s, removed[i])
 	if step[17] != null:
 		_write_changes(step[17])
 	if _shown_here:
@@ -2337,6 +2434,9 @@ func _apply_step(step: Array) -> void:
 		for slot in _leaving:
 			for sig in _system_signals:
 				_system_signals[sig].erase(_leaving[slot])
+	for i in range(0, removed.size(), 3):   # (after what they said as they went is heard)
+		for s: int in removed[i + 1]:
+			_take_off(s, removed[i])
 	# Dispatch C# [View] methods on active simulated C# nodes once per frame after state sync
 	if _view_slots.is_empty():
 		return
@@ -2819,6 +2919,8 @@ func _simulated_under(node: Node, names: PackedStringArray) -> void:
 
 
 func _restore_authored_nodes() -> void:
+	for s: int in _off.keys():
+		_put_all_back(s)
 	for s in _slot_node.size():
 		if _slot_is_scene_node[s] == 0 or _slot_strayed[s] == 0:
 			continue
