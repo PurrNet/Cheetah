@@ -27,7 +27,6 @@ uint64_t sys_time(void);
 int64_t sys_file_size(const char *path); // -1 if it doesn't exist; current even while another program writes it
 bool sys_mkdirs(const char *path);   // Creates every missing folder on the way
 void sys_hide(const char *path);     // Hides a file or folder on Windows; elsewhere a leading dot does
-bool sys_enter(const char *folder); // Makes it the working folder, of this whole process
 bool sys_rename(const char *from, const char *to); // A folder, or a file to a name of its own
 // A file in the place of one that other programs read, and that's written again and again under one name: where one
 // has `to` open and Windows refuses, waits until it's let go (purr/internal/held_file.h). sys_write_file and

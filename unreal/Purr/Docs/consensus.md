@@ -42,19 +42,12 @@ With **Always Checked**, a join can fail, and the player [is told why](who-joins
 
 ## Watch a match again
 
-purrnet.dev can play a room's match again, on your project's **Matches** page. It needs a build of the same simulation, made
-with your project linked. One build for any platform is enough. If the match's code was changed while it ran, it plays up to
-the change.
+purrnet.dev can play a room's match again, on your project's **Matches** page. It needs the simulation of the build that was
+played, which is sent for you when you make a build with your project linked: the match's code and the data it reads,
+never your art, view code or source files. One build for any platform is enough. A match you play while developing can't
+be watched until you make a build of the same simulation. If its code was changed while it ran, it plays up to the change.
 
-That build sends us what the match is made of, so we can validate matches and hotfix broken ones:
-
-- its code, compiled and as Purr, with the simulated code of packages you added
-- its scenes and prefabs, and the files of the assets it names
-- C and C++ files of your own or an added package's that are built into the match, and the headers beside them, used or not
-- values you give `purr` with `--define`, so keep secrets out of those
-
-The rest of your project isn't sent, and a build with no project linked sends nothing. If it can't be sent, a warning says
-why, and your build is still made. Build again to send it.
+If the file can't be sent, a warning says why, and your build is still made. Build again to send it.
 
 ## When a player's Wi-Fi stalls
 
