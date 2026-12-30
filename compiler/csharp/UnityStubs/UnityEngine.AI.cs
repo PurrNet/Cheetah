@@ -1,6 +1,6 @@
 // Unity's navigation, as far as the lowering's tests and the package's PurrNavMeshAgent name it, written by hand from Unity's
 // documented names: what the simulation's code is told of it (PCS0510, PCS0108, PCS0300; Lowering/Lowerer.cs,
-// NavigationWords). Nothing here finds a path.
+// NavigationWords), and the NavMeshObstacle it turns (Lowering/Lowerer.Unity.Agents.cs). Nothing here finds a path.
 
 namespace UnityEngine.AI
 {
@@ -59,6 +59,8 @@ namespace UnityEngine.AI
         public int avoidancePriority { get; set; }
         public ObstacleAvoidanceType obstacleAvoidanceType { get; set; }
         public bool autoTraverseOffMeshLink { get; set; }
+        public bool autoRepath { get; set; }
+        public bool isPathStale => false;
         public NavMeshPathStatus pathStatus => NavMeshPathStatus.PathInvalid;
         public Vector3 velocity { get; set; }
         public NavMeshPath path { get; set; }
@@ -68,9 +70,19 @@ namespace UnityEngine.AI
         public bool Warp(Vector3 newPosition) => false;
     }
 
-    public class NavMeshObstacle : Behaviour
+    public enum NavMeshObstacleShape { Capsule = 0, Box = 1 }
+
+    public sealed class NavMeshObstacle : Behaviour
     {
-        public bool carving { get; set; }
+        public NavMeshObstacleShape shape { get; set; }
+        public Vector3 center { get; set; }
         public Vector3 size { get; set; }
+        public float radius { get; set; }
+        public float height { get; set; }
+        public Vector3 velocity { get; set; }
+        public bool carving { get; set; }
+        public bool carveOnlyStationary { get; set; }
+        public float carvingMoveThreshold { get; set; }
+        public float carvingTimeToStationary { get; set; }
     }
 }

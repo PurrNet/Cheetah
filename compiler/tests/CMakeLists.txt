@@ -1232,6 +1232,20 @@ if(NOT PURR_TOOLS_ONLY)
         PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
+        Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and Unity's NavMeshObstacle: a door that's shut and opened, one who goes through it and around a crate, one whose
+    # Auto Repath is off, and the obstacles code gives objects and turns on (compiler/csharp/tests/identity-obstacle)
+    foreach(file identity-obstacle.purr.expected objects.tprefab)
+        string(REPLACE "identity-obstacle.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-obstacle/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_obstacle_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/objects.tprefab" e2e/identity_obstacle_run_scene.purr
+        PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
