@@ -25,6 +25,9 @@ namespace PurrNet.Cheetah.Editor
         [Tooltip("Send anonymous usage data from the editor and from builds of the game: versions, the kind of connection and how many players a match has.")]
         public bool telemetry = true;
 
+        [Tooltip("The key that opens the dev console in Play and in development builds, by its place on a US keyboard. None for no key.")]
+        public KeyCode consoleKey = KeyCode.BackQuote;
+
         /// <summary>Who runs the matches of runners that set no Hosting Mode of their own: Consensus unless another was picked.</summary>
         public PurrHostingMode Hosting
         {
@@ -42,6 +45,7 @@ namespace PurrNet.Cheetah.Editor
         {
             PurrNet.Cheetah.Unity.PurrRunner.FindProjectKey = () => instance.projectKey;
             PurrNet.Cheetah.Unity.PurrRunner.FindHosting = () => (instance.Hosting, instance.region);
+            PurrNet.Cheetah.Unity.PurrRunner.FindConsoleKey = () => instance.consoleKey;
         }
     }
 }

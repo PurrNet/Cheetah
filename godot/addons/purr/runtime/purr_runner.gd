@@ -183,6 +183,9 @@ const REGION_SETTING := "cheetah/region"
 ## Project Settings > Cheetah > Debug > Desync Check: each tick run again in a debug run, a tick that comes out otherwise
 ## said as an error with the fields where it differs; off in exported release builds
 const DESYNC_CHECK_SETTING := "cheetah/debug/desync_check"
+## Project Settings > Cheetah > Debug > Console Key: Godot's number of the key that opens the dev console, KEY_NONE for none
+const CONSOLE_KEY_SETTING := "cheetah/debug/console_key"
+const CONSOLE_KEY_DEFAULT := KEY_QUOTELEFT
 ## Project Settings > Cheetah > Correction Smoothing, which an exported game carries
 const CORRECTION_SMOOTHING_SETTING := "cheetah/correction_smoothing"
 ## Project Settings > Cheetah > Separate Thread, which an exported game carries
@@ -193,6 +196,17 @@ const TIME_TRAVEL_SETTING := "cheetah/debug/time_travel_seconds"
 ## The linked project's public key, or "" when none is linked.
 static func project_key() -> String:
 	return str(ProjectSettings.get_setting(PROJECT_KEY_SETTING, "")).strip_edges()
+
+
+## The key that opens the dev console, KEY_NONE for none and in a release export, which has no console
+static func console_key() -> int:
+	if not OS.is_debug_build():
+		return KEY_NONE
+	var key: Variant = ProjectSettings.get_setting(CONSOLE_KEY_SETTING, CONSOLE_KEY_DEFAULT)
+	if key is int:
+		return key
+	push_error("Purr: %s in project.godot is %s, which isn't a key's number, so the console opens with backquote. Pick a key in Project Settings > Cheetah > Debug > Console Key, or write its number in Godot's Key enum (%d is F10, 0 is no key)." % [CONSOLE_KEY_SETTING, var_to_str(key), KEY_F10])
+	return CONSOLE_KEY_DEFAULT
 
 
 ## The Hosting Mode of a game with this runner's: its own, or the project's
@@ -4180,6 +4194,13 @@ func held_keys() -> Array:
 
 
 var _console: Variant
+var _console_key := console_key()
+var _console_opening := false   # The press that opened the console isn't let go yet: its repeats aren't typed
+
+
+# A key the console types or edits with only opens it, and Esc closes it then
+static func _closes_console(key: int) -> bool:
+	return key in [KEY_QUOTELEFT, KEY_INSERT, KEY_PAGEUP, KEY_PAGEDOWN] or (key >= KEY_F1 and key <= KEY_F35)
 
 
 func _input(event: InputEvent) -> void:
@@ -4187,17 +4208,24 @@ func _input(event: InputEvent) -> void:
 		return
 	if OS.is_debug_build() and event is InputEventKey:
 		var stroke := event as InputEventKey
-		var toggle := stroke.physical_keycode == KEY_QUOTELEFT and stroke.pressed and not stroke.echo
+		var opener := _console_key != KEY_NONE and stroke.physical_keycode == _console_key
+		if opener and _console_opening:
+			_console_opening = stroke.echo
+			if stroke.echo:
+				get_viewport().set_input_as_handled()
+				return
+		var toggle: bool = opener and stroke.pressed and not stroke.echo and (not _console or not _console.opened or _closes_console(_console_key))
 		var shortcut := stroke.physical_keycode >= KEY_F1 and stroke.physical_keycode <= KEY_F12 and stroke.pressed
 		if not _console and (toggle or (shortcut and FileAccess.file_exists("user://cheetah-console-v1.txt"))):
 			_console = load("res://addons/purr/runtime/dev_console.gd").new()
 			add_child(_console)
-			_console.setup(simulation)
-		if shortcut and _console and not _console.opened and _console.shortcut(stroke):
+			_console.setup(simulation, _console_key)
+		if shortcut and not opener and _console and not _console.opened and _console.shortcut(stroke):
 			get_viewport().set_input_as_handled()
 			return
 		if toggle:
 			_console.toggle()
+			_console_opening = _console.opened
 			for held: Array in _keys_down:
 				simulation.input_key(held[0], held[1], false)
 			_keys_down.clear()

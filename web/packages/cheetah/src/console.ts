@@ -1,20 +1,28 @@
-// Modes shared with purr_console_mode in purr/embed.h. The page owns focus, rendering and local storage.
-export function attachConsole(game: string, run: (line: string, mode: number) => string, capture: (open: boolean) => void): () => void {
+// These close the console as well. Any other key may be one it types or edits with, so it only opens it, and Esc closes it.
+const CLOSES = /^(Backquote|F\d+|Insert|PageUp|PageDown)$/;
+
+// Modes shared with purr_console_mode in purr/embed.h. The page owns focus, rendering and local storage. `opener` is the
+// KeyboardEvent.code of the key that opens it, "" for none. A program that takes the last one's place is told with `begin`.
+export function attachConsole(game: string, opener: string, run: (line: string, mode: number) => string,
+                              capture: (open: boolean) => void): { begin(): void; detach(): void } {
     let box: HTMLDivElement | undefined, field: HTMLInputElement, output: HTMLDivElement, hints: HTMLPreElement;
     let previous: HTMLElement | null = null, notice: HTMLDivElement | undefined, timer = 0;
     const storage = "cheetah.console.v1:" + location.pathname + ":" + game;
     const bound = new Set<string>();
+    let shortcuts = "", opening = false;
     function index(lines: string) {
         bound.clear();
         for (const line of lines.split("\n")) if (line) bound.add(line.split(" ", 1)[0]!);
     }
     try {
-        const saved = localStorage.getItem(storage);
-        if (saved) {
-            run(saved, 10);
-            index(run("", 9));
-        }
+        shortcuts = localStorage.getItem(storage) ?? "";
     } catch { /* Storage can be disabled. Report it when the player tries to save. */ }
+    function begin() {
+        run(opener, 14);
+        if (shortcuts) run(shortcuts, 10);
+        index(shortcuts ? run("", 9) : "");
+    }
+    begin();
 
     function log(command: string, response: string, error = false) {
         const row = document.createElement("div");
@@ -35,10 +43,10 @@ export function attachConsole(game: string, run: (line: string, mode: number) =>
         const error = !reply || reply[0] === "!";
         let body = reply.slice(1) || "The game is not ready.";
         if (reply[0] === "=") {
-            const lines = run("", 9);
-            index(lines);
+            shortcuts = run("", 9);
+            index(shortcuts);
             try {
-                if (lines) localStorage.setItem(storage, lines);
+                if (shortcuts) localStorage.setItem(storage, shortcuts);
                 else localStorage.removeItem(storage);
             } catch { body += "\nStorage unavailable. This change only lasts until you leave the page."; }
         }
@@ -120,7 +128,9 @@ export function attachConsole(game: string, run: (line: string, mode: number) =>
         const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
         if (!on && event.composedPath().some(node => node instanceof HTMLElement &&
             (node.isContentEditable || node.matches("input,textarea,select")))) return;
-        if (event.code === "Backquote" && plain) {
+        const opens = event.code === opener && plain;
+        if (opens && !event.repeat) opening = !on; // Till it's let go, its repeats aren't typed
+        if (opens && (!on || CLOSES.test(opener) || (event.repeat && opening))) {
             if (!event.repeat) { if (on) close(); else open(); }
         } else if (!on) {
             if (!plain || event.shiftKey || !bound.has(event.code)) return;
@@ -151,11 +161,14 @@ export function attachConsole(game: string, run: (line: string, mode: number) =>
         if (box && !box.hidden) suggest();
     }
     window.addEventListener("keydown", key, true);
-    return () => {
-        window.removeEventListener("keydown", key, true);
-        window.clearTimeout(timer);
-        notice?.remove();
-        close();
-        box?.remove();
+    return {
+        begin,
+        detach() {
+            window.removeEventListener("keydown", key, true);
+            window.clearTimeout(timer);
+            notice?.remove();
+            close();
+            box?.remove();
+        },
     };
 }
