@@ -70,7 +70,7 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
     for (const one of parted(all)) {
         if (whose === 'code' || whose === 'does') {
             const [, code, gives] = whose === 'does' ? [0, one, 'void'] : /^(.*) (\S+)$/.exec(one);
-            use(code.replace(/[{}]/g, ''), gives, () => code.replace(/\{(\w+\*?)\}/g, (_, type) => callOf(type)), whose === 'does', false);
+            use(code.replace(/[{}]/g, ''), gives, () => code.replace(/\{([\w<>]+\*?)\}/g, (_, type) => callOf(type)), whose === 'does', false);
             continue;
         }
         const [, gives, name, given] = /^(\S+) ([\w<>]+)\((.*)\)$/.exec(one), takes = parted(given);
@@ -80,7 +80,7 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
                 const from = isStatic ? on : callOf(type) + (part ? `->${part}` : '');
                 let args = '';
                 for (const t of takes) args += (args && !args.endsWith('*') ? ', ' : '') + (t.startsWith('=') ? t.slice(1) : callOf(t));
-                return `${from}${isStatic ? '' : (part ?? type).endsWith('*') || ['Box', 'Ball', 'Pill', 'Body', 'Hinge', 'Rig'].includes(part) ? '->' : '.'}${name}(${args})`;
+                return `${from}${isStatic ? '' : (part ?? type).endsWith('*') || ['Box', 'Ball', 'Pill', 'Body', 'Hinge', 'Rig', 'Tar'].includes(part) ? '->' : '.'}${name}(${args})`;
             }, true, !isStatic);
         }
     }
@@ -108,6 +108,7 @@ async function lowered(some, folder) {
     line(`#pragma once
 #include "Simulated.h"
 #include "PurrBody.h"
+#include "NavModifierComponent.h"
 #include "Uses.generated.h"
 USTRUCT(BlueprintType)
 struct FUsed : public FMatchEvent
@@ -134,6 +135,7 @@ public:
         Hinge->SetupAttachment(Box);
         Rig = CreateDefaultSubobject<UPurrAnimatorComponent>(TEXT("Rig"));
         Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
+        Tar = CreateDefaultSubobject<UNavModifierComponent>(TEXT("Tar"));
     }
     UPROPERTY() TObjectPtr<UBoxComponent> Box;
     UPROPERTY() TObjectPtr<USphereComponent> Ball;
@@ -141,6 +143,8 @@ public:
     UPROPERTY() TObjectPtr<UPhysicsConstraintComponent> Hinge;
     UPROPERTY() TObjectPtr<UPurrAnimatorComponent> Rig;
     UPROPERTY() TObjectPtr<UPurrBodyComponent> Body;
+    UPROPERTY() TObjectPtr<UNavModifierComponent> Tar;
+    UPROPERTY() FMatchNavObstacle Cut;
     UPROPERTY() int32 Number = 0;
     UPROPERTY() double Real = 0;
     UPROPERTY() bool bOn = false;
@@ -172,7 +176,8 @@ public:
     for (const one of ['in', 'out']) mkdirSync(join(folder, one), { recursive: true });
     writeFileSync(join(folder, 'in', 'Uses.h'), text.join('\n') + '\n');
     writeFileSync(join(folder, 'in', 'Uses.cpp'), '#include "Uses.h"\n');
-    writeFileSync(join(folder, 'classes.purr'), 'prefab Class_AUses { ASimulatedActor; AUses; Transform; }\n'); // What the editor writes of a class
+    writeFileSync(join(folder, 'classes.purr'), 'prefab Class_AUses { ASimulatedActor; AUses; Transform; }\n' + // What the editor writes of a class, and of Project Settings
+        'List<float> UnrealNavCosts() { return [1, 1000000]; }\nList<float> UnrealNavEntering() { return [0, 0]; }\nconst int UnrealNavClass_UNavArea_Obstacle = 2;\n');
     let problems = (await said(purr, ['unreal', join(folder, 'in'), '-o', join(folder, 'out'), '--title', 'Uses'])).map(e => ({ line: e.line, why: e.text }));
     if (!problems.length) {
         // (what nothing asks for but a call that does something, as here, does nothing else)
