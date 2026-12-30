@@ -8,7 +8,9 @@
 
 import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { createConsensus } from './consensus_local.mjs';
 import { openPlayers } from './consensus_page.mjs';
@@ -504,6 +506,22 @@ if (!web) test('a port said is Player Hosted', {}, async (lay, player) => {
 const nowhere = { PURR_RELAY: 'http://127.0.0.1:9' };
 const unreachable = /PurrLay's balancer at http:\/\/127\.0\.0\.1:9 didn't answer .*Check the connection/;
 if (!web) refusal('a Player Hosted room that cannot be reached', {}, hosts, nowhere, ['join:ABCDEF'], unreachable, 0);
+
+// A Linux with no OpenSSL that loads (platform/tests/get_purr.mjs): the network isn't what is said to be wrong
+if (!web && process.platform === 'linux') for (const [who, args] of [['Consensus', mode], ['Player Hosted', hosts]]) {
+    test(`a ${who} room with no OpenSSL`, {}, async (lay, player) => {
+        const folder = mkdtempSync(join(tmpdir(), 'consensus-rooms-'));
+        try {
+            for (const name of ['libssl.so.4', 'libssl.so.3', 'libssl.so.1.1']) writeFileSync(join(folder, name), 'no library');
+            const p = player('player', args, ['join:FRXDAY', 'gone'], { PURR_RELAY: lay.url.replace('http:', 'https:'), LD_LIBRARY_PATH: folder });
+            const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
+            check(/^Online rooms need a secure connection\. This system has no OpenSSL .* Install its openssl package/.test(why), `it said "${why}"`);
+            await p.done();
+        } finally {
+            rmSync(folder, { recursive: true });
+        }
+    });
+}
 if (!web) test('a Player Hosted match with no port to be on either', {}, async (lay, player) => {
     const taken = createSocket('udp4').on('error', () => {}); // By another program already: as good
     await new Promise(resolve => taken.on('error', resolve).bind(7777, '127.0.0.1', resolve)); // Where a hidden host listens
@@ -521,6 +539,16 @@ if (!web) test('a Player Hosted match on its port alone says why it has no room'
     const [, why] = await p.line(/^no room: (.*)/);
     check(unreachable.test(why), `it said "${why}"`);
     await p.done();
+});
+
+// A LAN game with no internet: the relay's address can't even be looked up, which Purr's own relay tries again for as long as
+// the match goes on
+if (!web) test('a match on a port opens at once where the relay cannot be reached', {}, async (lay, player) => {
+    const p = player('host', hosts, [`openport:${ports + 2}`, 'stay'], { PURR_RELAY: 'ws://256.256.256.256' });
+    await p.line(/^did openport/);
+    const from = Date.now();
+    const [, how] = await p.line(/^told: asked \d+: (.*)/, 30), took = (Date.now() - from) / 1000;
+    check(/^ok : .*can't reach the relay at ws:\/\/256/.test(how) && took < 3, `after ${took} s it said "${how}"`);
 });
 
 test('a room that is opening is let go by what comes next', { slow: ['local'] }, async (lay, player) => {

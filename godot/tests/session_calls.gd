@@ -38,6 +38,16 @@ func _play() -> void:
 	for i in 30:
 		await process_frame
 	_is("no match, as nothing started one", [told, Session.players, Match.tick], [[], [], 0])
+
+	var second_runner := PurrRunner.new()
+	second_runner.name = "Runner"
+	var refused_runner := []
+	second_runner.failed.connect(func(why: String) -> void: refused_runner.append(why))
+	current_scene.add_child(second_runner)
+	_is("a PurrRunner in the scene says what to do", refused_runner,
+		["Purr: the `Purr` autoload already runs the match. Delete the PurrRunner node from your scene (%s)." % second_runner.get_path()])
+	second_runner.free()
+
 	Session.start()
 	while told.is_empty():
 		await process_frame

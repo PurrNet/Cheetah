@@ -367,8 +367,10 @@ static void begin(lay_room *r)
 static void unreachable(lay_room *r, const char *doing)
 {
     char why[PURR_MESSAGE_BYTES];
-    snprintf(why, sizeof why, "PurrLay at %.100s didn't answer while %s. Check the network connection and try again.",
-             r->balancer, doing);
+    const char *insecure = loopback(r->balancer) ? NULL : lay_insecure();
+    if (insecure) snprintf(why, sizeof why, "Online rooms need a secure connection. %s.", insecure);
+    else snprintf(why, sizeof why, "PurrLay at %.100s didn't answer while %s. Check the network connection and try again.",
+                  r->balancer, doing);
     fail(r, why);
 }
 
@@ -1455,6 +1457,11 @@ bool lay_unlinked(void)
     return purr_web_socket_unlinked();
 }
 
+const char *lay_insecure(void)
+{
+    return NULL; // The browser's
+}
+
 #else
 
 #include "fetch.h"
@@ -1565,6 +1572,11 @@ void lay_project(char *out, const size_t size)
 bool lay_unlinked(void)
 {
     return false;
+}
+
+const char *lay_insecure(void)
+{
+    return rtc_tls_missing();
 }
 
 // What the relay still says to a player who left: its last ticks, which nobody plays, and before them the seat of one who

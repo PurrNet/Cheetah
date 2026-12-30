@@ -11,6 +11,22 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### Joints torn apart by code (2026-12-30)
+
+A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together
+with a speed that grows with the distance, so 12 m threw a car a few hundred meters off, and a wheel joint's speeds
+grew until they weren't numbers, which ended the program.
+
+- **`b3GetJointTear`** (`joint.c`) says how far a joint's sides are from where it holds them. Past half a meter
+  `b3PrepareJoint` lowers the joint's `biasRate` (and a wheel joint's spring's) so that it pulls no faster than at half
+  a meter.
+- **`b3SolveWheelJoint`** (`wheel_joint.c`) counts `suspensionMass` again in each substep while the wheel is over
+  a meter off, as the prismatic joint always does. The ones from the step's start are too large by then.
+- **`b3IntegratePositionsTask`** (`solver.c`) stops a body whose speed isn't a number, where it asserted.
+
+What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
+`purr_box3d_stretched` tests it.
+
 ### Bullets against bullets
 
 Upstream sweeps a bullet against every body but the other bullets, as they are swept on many threads and each writes
@@ -28,6 +44,15 @@ its own place. So two fast bodies that both asked for it went through each other
 
 What it must keep: all of it is in the step's stack, so no image changes. An update from upstream carries the skip
 (`Skip bullets`) back in.
+
+### Where a mover touches a round shape (2026-12-30)
+
+`b3CollideMoverAndSphere` and `b3CollideMoverAndCapsule` gave the middle of the
+sphere, and the nearest point on the capsule's axis, as the point the mover
+touches. `b3PlaneResult::point` is the closest point on the shape, as the
+hull's and the mesh's are, so they now give it on the surface. `mover.inc`
+looks at the ground there: from inside a rock it found none, and characters
+walked up rocks of any size. `test/rocks_test.c` has it.
 
 ### Damping once a step (2026-12-30)
 

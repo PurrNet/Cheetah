@@ -771,8 +771,11 @@ static void gen_client_changes(gen *g)
                   "// `w` is this machine's own run of the ticks after `b`, the first of which came out otherwise than the server's.\n"
                   "// A wait that went on since, or started, may be one the server doesn't have. One that did in three such ticks,\n"
                   "// and in none that came out the same between them, ends here: a wait of nothing that goes on and on would have\n"
-                  "// every tick it does put right again. (One the server does have is made good by a repair where it goes on)\n"
-                  "static void purr_client_doubt_waits(purr_world *w, const purr_world *b)\n{\n"
+                  "// every tick it does put right again. (One the server does have is made good by a repair where it goes on, and\n"
+                  "// one in a part of the world that came out the same is no doubt: what was repaired was something else)\n"
+                  "static void purr_client_doubt_waits(purr_world *w, const purr_world *b, const purr_player_id recipient, const uint8_t *apart,\n"
+                  "                                    const uint32_t groups)\n{\n"
+                  "    (void)recipient; (void)apart; (void)groups;\n"
                   "    purr_text_use(&w->heap, NULL);\n    uint32_t count = 0, room = 0;\n    purr_client_doubt *had = NULL;\n");
         for (int i = 0; i < g->tasks.count; i++) {
             if (!task_waits(g->tasks.items[i].fn)) continue;
@@ -795,6 +798,7 @@ static void gen_client_changes(gen *g)
             if (prog->task_slots[0]) // One that waits for another task looks at every tick, and hasn't gone on
                 sb_printf(&looks, "        int64_t other;\n        int32_t slot;\n        if (purr_task_waiting_%s(&at->frame, &other, &slot)) continue;\n",
                           type_cname(g->tasks.items[i].frame));
+            if (waits) sb_printf(&looks, "        if (purr_client_waits_agreed(&purr_client_wait_game_of, w, %du, row, recipient, apart, groups)) continue;\n", i);
             sb_printf(o, "    for (uint32_t row = 0; row < w->purr_tasks_%s.count; row++) {\n"
                          "        const purr_task_%s *at = purr_table_get(&w->purr_tasks_%s, &purr_columns_tasks_%s, row, 0);\n"
                          "        const purr_task *t = &at->task;\n"
@@ -832,7 +836,7 @@ static void gen_client_changes(gen *g)
               "    if (!purr_client_compare(b, w, memo_of, recipient, false, &found, &c)) return false;\n"
               "    purr_client_compared_keep(&c, apart, groups);\n");
     if (waits) sb_put(o, "    purr_client_waits_keep_told(&c.waits);\n");
-    if (match_waits(g)) sb_put(o, "    purr_client_doubt_waits(w, b);\n");
+    if (match_waits(g)) sb_put(o, "    purr_client_doubt_waits(w, b, recipient, apart, groups);\n");
     if (handles) sb_put(o, "    purr_client_handles noted = {0};\n    purr_client_noting = &noted;\n");
     sb_put(o, "    purr_writer plan = {.grows = true}, now = {.grows = true}, was = {.grows = true};\n"
               "    purr_client_put_plan(&plan, &c, UINT32_MAX); // (Read here, so its names can be long)\n"
