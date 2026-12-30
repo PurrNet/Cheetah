@@ -124,6 +124,7 @@ system TugSystems_pull(mut Box3D.Body rb, Time time)
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
 }
 
 // View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)

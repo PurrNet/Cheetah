@@ -63,14 +63,7 @@ void b2t_drop_fixture(const fixture *f)
     const int count = b2Chain_GetSegmentCount(id);
     b2ShapeId *segments = purr_alloc((size_t)count * sizeof *segments);
     const int got = b2Chain_GetSegments(id, segments, count);
-    for (int i = 0; i < got; i++) {
-        if (shed_count == shed_room) {
-            const int32_t room = shed_room ? shed_room * 2 : 16;
-            sheds = purr_realloc(sheds, (size_t)shed_room * sizeof *sheds, (size_t)room * sizeof *sheds);
-            shed_room = room;
-        }
-        sheds[shed_count++] = (shed_shape){shape_handle(segments[i]), f->body};
-    }
+    for (int i = 0; i < got; i++) shed_add(shape_handle(segments[i]), f->body, f->id);
     free(segments);
     b2DestroyChain(id);
     note('H', &f->id, sizeof f->id);

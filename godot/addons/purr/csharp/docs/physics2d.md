@@ -170,10 +170,11 @@ public partial class Pickup : SimulatedArea2D
 ```
 
 A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t.Other` is the node it touched (a
-`Node2D`), `t.Trigger` whether an area's. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a
-second, as in 3D: `h.Other`, `h.Point`, `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other.
-An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's **Monitoring**
-and **Monitorable** are off in Godot, which the match does the work of.
+`Node2D`), `t.Trigger` whether an area's. Each comes once for each other node, however many shapes the two have, as in
+3D. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a second, as in 3D: `h.Other`, `h.Point`,
+`h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other. An `Area2D` with no script is in the
+match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
+which the match does the work of.
 
 ## A character
 

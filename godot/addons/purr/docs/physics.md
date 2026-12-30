@@ -464,8 +464,9 @@ func _entered(body: Node3D) -> void:
 ```
 
 A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a function with `#@on(body_entered)` above it runs as
-another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Add `@local` for
-what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
+another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Each runs once for
+each other body, however many collision shapes the two have, as in Godot: as the first two of them meet, and as the last
+two let go. Add `@local` for what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
 where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
 match only where a simulated field is set to it (nothing else would hear it).
 

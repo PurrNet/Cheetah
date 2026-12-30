@@ -58,6 +58,7 @@ component PurrCar
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
 }
 
 // Each PurrCar's pedals and settings, as what its car's wheels are told

@@ -177,7 +177,10 @@ component Off { }
 
 
 // Two bodies started touching, or stopped: sent to each body's entity, with
-// the other's, once for each pair of their shapes. A shape that's a sensor
+// the other's, once for each pair of their colliders: a shape, or all of a
+// Chain's or of one that's several (PieceOf), which starts touching as the
+// first of its shapes does and stops as the last. With Physics.touchesPerBody,
+// once for the two bodies and, apart, for their sensors. A shape that's a sensor
 // stops nothing, and sends them for what comes into it and leaves it, to its
 // own body's entity and to the other's; two sensors say nothing of each other.
 //
@@ -300,6 +303,9 @@ singleton Physics
     float bounceSpeed = 1; // Shapes with `bounce` only bounce when they meet faster than this
     float hitSpeed = 1; // Bodies that meet faster than this send Hit
     bool sleeping = true; // Bodies at rest fall asleep, and cost nothing until something wakes them
+    // Touched, Parted and Hit are sent once for each pair of bodies, whatever colliders they have, not of colliders (for
+    // a host whose engine says it so: Godot, whose `body_entered` names a node, and Unreal, whose overlap names an Actor)
+    bool touchesPerBody;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `image` is, by all that was ever done to the world: what C's world is told apart by
@@ -1043,7 +1049,8 @@ singleton Physics
         return points.count > 0;
     }
 
-    // What touches a collider, as the last step left it: each other shape that
+    // What touches a collider, as the last step left it: each other collider (a
+    // shape, or all of a Chain's or of one that's several, PieceOf) that
     // one of the entity's own shapes (its Box, its Circle and the rest, not its
     // parts') touches, has in it where it's a sensor, or is in where the other
     // is one, once each, in the order of the other shape's handle. Unlike
@@ -1061,8 +1068,9 @@ singleton Physics
         {
             TouchedShape each = touched[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = collider, otherPart = PartOf(parts, each.otherShape, other), layers = each.layers,
-                                sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
+            touches.Add(Touch { other = other, part = collider, otherPart = otherPart, layers = each.layers, sensor = each.sensor });
         }
         return touches.count > 0;
     }
@@ -1082,13 +1090,15 @@ singleton Physics
         {
             TouchedShape each = touched[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = PartOf(parts, each.otherShape, other),
-                                layers = each.layers, sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue;
+            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = otherPart, layers = each.layers,
+                                sensor = each.sensor });
         }
         return touches.count > 0;
     }
 
-    // What overlaps a collider, as the last step left it: each other shape one
+    // What overlaps a collider, as the last step left it: each other collider one
     // of the entity's own shapes (its Box, its Circle and the rest, not its
     // parts') is in, has in it or touches, once each, in the order of the other
     // shape's handle, sensors too (`sensor` says the other is one), but none of
@@ -1106,8 +1116,9 @@ singleton Physics
         {
             TouchedShape each = found[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = collider, otherPart = PartOf(parts, each.otherShape, other), layers = each.layers,
-                                sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
+            touches.Add(Touch { other = other, part = collider, otherPart = otherPart, layers = each.layers, sensor = each.sensor });
         }
         return touches.count > 0;
     }
@@ -1126,8 +1137,10 @@ singleton Physics
         {
             TouchedShape each = found[i];
             Entity other = OwnerOf(each.other);
-            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = PartOf(parts, each.otherShape, other),
-                                layers = each.layers, sensor = each.sensor });
+            Entity otherPart = PartOf(parts, each.otherShape, other);
+            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue;
+            touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = otherPart, layers = each.layers,
+                                sensor = each.sensor });
         }
         return touches.count > 0;
     }
@@ -1415,6 +1428,8 @@ struct Contact
     long b;
     long shapeA;
     long shapeB;
+    Entity wholeA; // The collider of several shapes (PieceOf) the shape is a piece of, or none
+    Entity wholeB;
     bool began;
     bool sensor;
 }
@@ -1474,7 +1489,7 @@ extern void HoldStep();
 extern void RestoreWorld(List<byte> image, int size, long stamp);
 
 [NativeName("b2t_gone")]
-extern void RemoveBodies(List<long> bodies, int count);
+extern void RemoveBodies(List<long> bodies, int count, bool whole);
 
 [NativeName("b2t_shed")]
 extern void RemoveShapes(List<long> shapes, int count);
@@ -1497,7 +1512,13 @@ extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiff
 extern int WriteImage(out List<byte> image);
 
 [NativeName("b2t_touches")]
-extern int CountTouches(long stamp);
+extern int CountTouches();
+
+[NativeName("b2t_piece_gone")]
+extern void PieceGone(long shape, Entity collider);
+
+[NativeName("b2t_pieces_gone")]
+extern int PiecesGone();
 
 [NativeName("b2t_touch")]
 extern Contact ReadTouch(int index);
@@ -1660,14 +1681,21 @@ system Begin(Time time, mut Physics physics, World world, query (with Part) part
     KeepStarts();
 #endif
     physics.dropped = physics.gone.count;
-    RemoveBodies(physics.gone, physics.gone.count);
+    bool whole = physics.touchesPerBody || physics.pieces.count > 0;
+    if (physics.pieces.count > 0) foreach (long shape in physics.shed)
+    {
+        if (!physics.parts.TryGet(shape, out var collider)) continue;
+        PieceGone(shape, collider);
+        physics.parts.Remove(shape);
+    }
+    RemoveBodies(physics.gone, physics.gone.count, whole);
     physics.gone.Clear();
     // Component removal and replacement follow the same path as despawning.
     if (physics.topologyChanged && !OwnersWhole(physics.owners.count)) foreach (var owner in physics.owners)
     {
         if (!world.TryGet<Body>(owner.value, out var body) || body.id != owner.key || !Shards.Owns(owner.value))
         {
-            RemoveBodies([owner.key], 1);
+            RemoveBodies([owner.key], 1, whole);
             physics.owners.Remove(owner.key);
             physics.dropped += 1;
         }
@@ -1777,12 +1805,20 @@ extern void CopySegment(long body, in Segment shape);
 [NativeName("b2t_copy_chain")]
 extern void CopyChain(long body, List<float2> points, int count, float friction, float bounce, bool loop);
 
+// How many shapes a copy has, and those it got since it had `had`
+[NativeName("b2t_copy_shapes")]
+extern int CountCopied(long body);
+
+[NativeName("b2t_copied")]
+extern void CopiedShapes(long body, int had, out List<long> shapes);
+
 // ...and a part whose shapes are on a copy, and when it was last seen
 struct CopyPart
 {
     Entity of;
     long body;
     int tick;
+    List<long> shapes;
 }
 
 // The shapes an entity has, on a copy
@@ -1843,9 +1879,28 @@ system CopyParts(World world, Time time, mut Physics physics, query (Part part) 
     foreach (var row in parts)
     {
         if (Shards.Owns(row.entity) || !physics.copies.TryGet(row.part.of, out var copy) || copy.body == 0) continue;
-        if (!physics.copiedParts.TryGet(row.entity, out var on) || on.body != copy.body) CopyShapes(world, row.entity, copy.body);
-        physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick };
+        if (physics.copiedParts.TryGet(row.entity, out var on))
+        {
+            if (on.body == copy.body)
+            {
+                if (on.of == row.part.of) physics.copiedParts[row.entity].tick = time.tick;
+                else physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = on.body, tick = time.tick, shapes = on.shapes };
+                continue;
+            }
+            LoseCopied(row.entity, on, physics);
+        }
+        int had = CountCopied(copy.body);
+        CopyShapes(world, row.entity, copy.body);
+        CopiedShapes(copy.body, had, out var shapes);
+        AddParts(shapes, row.entity, world, physics);
+        physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick, shapes = shapes };
     }
+}
+
+// A copied part whose copy goes: its shapes are its no longer
+void LoseCopied(Entity part, CopyPart copied, mut Physics physics)
+{
+    foreach (long shape in copied.shapes) RemovePart(shape, part, physics);
 }
 
 // A copy whose ghost went last tick, or that this shard owns now, goes, once
@@ -1865,6 +1920,7 @@ system DropCopies(Time time, mut Physics physics)
             physics.copyOf.Remove(copy.body);
             physics.copies.Remove(entry.value.of);
         }
+        LoseCopied(entry.key, entry.value, physics);
         physics.copiedParts.Remove(entry.key);
     }
     foreach (var entry in physics.copies)
@@ -2444,15 +2500,52 @@ Entity AddParts(List<long> shapes, Entity part, World world, mut Physics physics
     return collider;
 }
 
-// A shape that goes from an entity: whose it was
-Entity RemovePart(long shape, Entity entity, mut Physics physics)
+// A shape that goes from an entity: whose it was. The step still says what a collider that is several touched, by the
+// shape alone: C is told whose it was, or where that is before the tick's world is open (`later`) Begin does, from
+// `parts`. So one that has no piece left goes from `pieces` after the step (DropPieces)
+Entity RemovePart(long shape, Entity entity, mut Physics physics, bool later = false)
 {
     Entity collider = PartOf(physics.parts, shape, entity);
-    physics.parts.Remove(shape);
-    if (collider == entity || !physics.pieces.Has(collider)) return collider;
-    physics.pieces[collider].shapes.Remove(shape);
-    if (physics.pieces[collider].shapes.count == 0) physics.pieces.Remove(collider);
+    if (physics.pieces.count == 0 || !physics.pieces.Has(collider))
+    {
+        physics.parts.Remove(shape);
+        return collider;
+    }
+    if (later) physics.parts[shape] = collider;
+    else
+    {
+        physics.parts.Remove(shape);
+        PieceGone(shape, collider);
+    }
+    if (collider != entity) physics.pieces[collider].shapes.Remove(shape);
     return collider;
+}
+
+// The colliders whose pieces all went this tick are several no longer, but for one a handler of the step's touches
+// destroyed since: the next step tells what that one touched
+void DropPieces(mut Physics physics)
+{
+    foreach (var entry in physics.pieces)
+    {
+        if (entry.value.shapes.count > 0) continue;
+        mut bool waits = false;
+        foreach (long shape in physics.shed) waits = waits || PartOf(physics.parts, shape, default) == entry.key;
+        if (!waits) physics.pieces.Remove(entry.key);
+    }
+}
+
+// Whose a touch was, as it's told: a piece that went names its collider, while that has a shape
+Entity TouchPart(Physics physics, long shape, Entity whole, Entity body)
+{
+    if (shape == 0 && whole != default && body != default && physics.fixtures.Has(whole)) return whole;
+    return PartOf(physics.parts, shape, body);
+}
+
+// Whether a collider is among what touches already
+bool HasTouch(List<Touch> touches, Entity otherPart)
+{
+    foreach (var touch in touches) if (touch.otherPart == otherPart) return true;
+    return false;
 }
 
 // Whether a query has met a collider already
@@ -2470,18 +2563,24 @@ bool Pushing(World world, Entity a, Entity b)
     return world.Get<Body>(a).type == BodyType.Dynamic && world.Get<Body>(b).type == BodyType.Dynamic;
 }
 
+// What the step says started touching, stopped and met fast, for Report: once for each pair of colliders, or of bodies
+// (pairs.inc). In C, which reads whose each shape is in the match's maps
+[Stage(PhysicsStages.Step, 21)]
+[NativeName("b2t_tell")]
+extern system Tell(mut Physics physics);
+
 [Stage(PhysicsStages.Step, 21)]
 system Report(Physics physics, World world)
 {
     if (!physics.moved) return;
-    int count = CountTouches(physics.stamp);
+    int count = CountTouches();
     for (int i = 0; i < count; i++)
     {
         Contact contact = ReadTouch(i);
         Entity a = BodyOwner(physics, contact.a);
         Entity b = BodyOwner(physics, contact.b);
-        Entity partA = PartOf(physics.parts, contact.shapeA, a);
-        Entity partB = PartOf(physics.parts, contact.shapeB, b);
+        Entity partA = TouchPart(physics, contact.shapeA, contact.wholeA, a);
+        Entity partB = TouchPart(physics, contact.shapeB, contact.wholeB, b);
         // In a sharded world each side of a border tells its own entities, of a copy too: the copy's own shard tells it
         if (contact.began)
         {
@@ -2519,6 +2618,8 @@ event(Destroyed) Remove(Body body, mut Physics physics)
         if (physics.owners.TryGet(body.id, out var owner) && owner != this) Orphan(body.id);
         physics.gone.Add(body.id);
         physics.owners.Remove(body.id);
+        // The first shape of a collider that is several, on the body's own entity: whose it was, as a part's
+        if (physics.pieces.count > 0 && physics.pieces.Has(this)) ShedShapes(this, physics);
     }
     if (physics.sensors.count > 0) physics.sensors.Remove(this);
 }
@@ -2542,17 +2643,22 @@ event(ShapesKept) KeepsShapes(query (Part part) parts, World world)
 // Stored shape handles also hide despawned parts from queries before the step.
 event(Destroyed) Shed(with Part, mut Physics physics)
 {
-    if (!physics.fixtures.TryGet(this, out var held)) return;
+    ShedShapes(this, physics);
+    physics.sensors.Remove(this);
+}
+
+void ShedShapes(Entity entity, mut Physics physics)
+{
+    if (!physics.fixtures.TryGet(entity, out var held)) return;
     for (int kind = 0; kind < 6; kind++)
     {
         foreach (long shape in held.shapes[kind].shapes)
         {
             physics.shed.Add(shape);
-            Entity collider = RemovePart(shape, this, physics);
-            if (collider != this) RemoveSensor(shape, collider, physics);
+            Entity collider = RemovePart(shape, entity, physics, true);
+            if (collider != entity) RemoveSensor(shape, collider, physics);
         }
     }
-    physics.sensors.Remove(this);
 }
 
 // ---------------------------------------------------------------------------
@@ -3229,6 +3335,7 @@ extern bool SceneOverlapPoint(in Collider collider, float2 at);
 [Stage(PhysicsStages.Step, 22)]
 system BeginHistory(Time time, mut Physics physics)
 {
+    if (PiecesGone() > 0) DropPieces(physics);
     if (!(time.maxRewind > 0))
     {
         if (physics.historyLimit > 0)

@@ -140,7 +140,8 @@ export class Collector extends Simulated {
 ```
 
 `@on(Physics2D.Touched)` and `@on(Physics2D.Parted)` give `other`, `part`, `otherPart` and `trigger`, and
-`@on(Physics2D.Hit)` gives `other`, `part`, `otherPart`, `point`, `normal` and `speed`, as in 3D.
+`@on(Physics2D.Hit)` gives `other`, `part`, `otherPart`, `point`, `normal` and `speed`, as in 3D. They come once for
+each pair of colliders, and a `ChainCollider` is one collider, whichever of its segments is touched.
 
 ## Hitting what a player saw
 

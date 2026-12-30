@@ -176,9 +176,10 @@ func _entered(body: Node2D) -> void:
 		queue_free()
 ```
 
-A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)` and
-`#@on(body_exited)`, as in 3D. An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's
-**Monitoring** and **Monitorable** are off in Godot, which the match does the work of.
+A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
+and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
+script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
+are off in Godot, which the match does the work of.
 
 ## A character
 

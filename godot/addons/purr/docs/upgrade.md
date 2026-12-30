@@ -53,6 +53,9 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
+where it was told for each pair of their shapes before. Code that counted them can go.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

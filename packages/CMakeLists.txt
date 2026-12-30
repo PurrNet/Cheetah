@@ -527,6 +527,15 @@ target_include_directories(purr_box2d_pieces PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box2d_pieces PRIVATE purr_box2d)
 add_test(NAME purr_box2d_pieces COMMAND purr_box2d_pieces)
 
+# ...and what one touches: once for each other collider, from the first of its pieces that touches it to the last. A
+# ball that crosses it, a piece or the whole of it destroyed, turned off, ignored or made a sensor while two are touched,
+# a sensor and a chain of several, how fast one is met, a match set back to a snapshot; and of two bodies where a host asks so
+purr_add_game(purr_box2d_whole_touches SOURCES box2d/bridge.c box2d/test/whole_touches.purr NAME whole_touches PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/whole_touches_test.c)
+target_include_directories(purr_box2d_whole_touches PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_whole_touches PRIVATE purr_box2d)
+add_test(NAME purr_box2d_whole_touches COMMAND purr_box2d_whole_touches)
+
 # The game's own layer matrix (UseLayerMatrix, Unity's Physics2D.IgnoreLayerCollision as a game runs): a box on the
 # floor whose layer and the floor's are set apart falls through, one set back while it's in the floor is pushed out, one
 # asleep is woken, one whose pair of layers never changes keeps its touch, a shape made anew stays apart, a sensor never
@@ -764,6 +773,14 @@ target_include_directories(purr_box3d_touching PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box3d_touching PRIVATE purr_box3d)
 add_test(NAME purr_box3d_touching COMMAND purr_box3d_touching)
 set_tests_properties(purr_box3d_touching PROPERTIES TIMEOUT 300)
+
+# ...told once for each pair of bodies, whatever colliders they have, where a host asks so (Physics.touchesPerBody): a
+# ball that crosses three, one destroyed, all of them destroyed or turned off, two sensors, a landing on two
+purr_add_game(purr_box3d_body_touches SOURCES box3d/bridge.c box3d/test/body_touches.purr NAME body_touches PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/body_touches_test.c)
+target_include_directories(purr_box3d_body_touches PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_body_touches PRIVATE purr_box3d)
+add_test(NAME purr_box3d_body_touches COMMAND purr_box3d_body_touches)
 
 # A match in centimeters (Unreal's): Box3D told how many make a meter
 purr_add_game(purr_box3d_units SOURCES box3d/bridge.c box3d/test/units.purr NAME units PACKAGES Box3D box3d/box3d.purr

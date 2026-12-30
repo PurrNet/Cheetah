@@ -96,11 +96,14 @@ typedef struct circle {
 // Two shapes that started touching or stopped: each one's body, and the shape
 // itself. A shape that's gone is 0, and so is its body when that's gone too.
 // `sensor`: one of them is a sensor, and the other came into it or left it.
+// `whole_a` and `whole_b` are the colliders of several shapes the two are pieces of, or no entity (pairs.inc).
 typedef struct touch {
     int64_t a;
     int64_t b;
     int64_t shape_a;
     int64_t shape_b;
+    purr_entity whole_a;
+    purr_entity whole_b;
     bool began;
     bool sensor;
 } touch;
@@ -138,7 +141,8 @@ typedef struct physics {
     float bounce_speed;
     float hit_speed;
     bool sleeping;
-    uint8_t unused0[3];
+    bool per_body; // Physics.touchesPerBody
+    uint8_t unused0[2];
     int32_t bodies;
     int32_t shapes;
     uint8_t unused1[4];
@@ -174,7 +178,7 @@ typedef struct physics {
 } physics;
 
 _Static_assert(sizeof(body) == 104 && offsetof(body, sleep_speed) == 60 && offsetof(body, fixed_rotation) == 88 && offsetof(body, step_sleep_time) == 96 && sizeof(box) == 32
-                   && sizeof(circle) == 28 && sizeof(touch) == 40 && sizeof(blow) == 56 && sizeof(met) == 40
+                   && sizeof(circle) == 28 && sizeof(touch) == 72 && sizeof(blow) == 56 && sizeof(met) == 40
                    && sizeof(physics) == 472 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
                "box2d.purr's types changed: these are theirs");
 
@@ -337,6 +341,7 @@ static bool handles_have(const handles *h, const int64_t item)
 typedef struct shed_shape {
     int64_t shape;
     int64_t body;
+    int64_t chain; // The chain it's a segment of, or 0
 } shed_shape;
 
 static shed_shape *sheds;
@@ -359,8 +364,13 @@ static remade_shape *remades;
 static int32_t remade_count;
 static int32_t remade_room;
 
-// The step's touches as they're said where a shape was made again this tick:
-// Box2D's, but those that go on through it. A count of -1 says they're Box2D's
+// The shapes of colliders that are several that went in the running tick, each with its collider (pairs.inc), and
+// whether these and `sheds` are in the order of their handles
+static int32_t piece_count;
+static bool sheds_sorted;
+
+// The step's touches as they're said where that isn't each as Box2D has it (pairs.inc): a shape was made again this
+// tick, or a collider is several shapes. A count of -1 says they're Box2D's
 static touch *said;
 static int32_t said_count = -1;
 static int32_t said_room;
@@ -802,6 +812,8 @@ bool b2t_open(const int64_t stamp)
     shed_count = 0;
     remade_count = 0;
     said_count = -1;
+    piece_count = 0;
+    sheds_sorted = false;
     const int workers = workers_now();
     for (int i = 0; i < WORLDS; i++) {
         world *w = &worlds[i];
@@ -864,15 +876,40 @@ void b2t_restore(const uint8_t *image, const int32_t size, const int64_t stamp)
     active = restore(image, size, stamp);
 }
 
-void b2t_gone(const int64_t *bodies, const int32_t count)
+static void shed_add(int64_t shape, int64_t body, int64_t chain);
+static int64_t chain_handle(b2ShapeId shape);
+
+// The shapes of a body that goes, for what the step says of them (pairs.inc): all where `whole`, or a chain's alone
+static void shed_body(const b2BodyId id, const bool whole)
+{
+    const b2World *in = b2GetWorld(id.world0);
+    for (int k = in->bodies.data[id.index1 - 1].headShapeId; k != B2_NULL_INDEX; k = in->shapes.data[k].nextShapeId) {
+        const b2ShapeId shape = {k + 1, id.world0, in->shapes.data[k].generation};
+        const int64_t chain = chain_handle(shape);
+        if (whole || chain) shed_add(shape_handle(shape), body_handle(id), chain);
+    }
+}
+
+void b2t_gone(const int64_t *bodies, const int32_t count, const bool whole)
 {
     for (int32_t i = 0; i < count; i++) {
         const b2BodyId id = body_of(active, bodies[i]);
         if (!b2Body_IsValid(id)) continue;
+        shed_body(id, whole);
         b2DestroyBody(id);
         know(active, id.index1, 0);
         note('g', &bodies[i], sizeof bodies[i]);
     }
+}
+
+static void shed_add(const int64_t shape, const int64_t body, const int64_t chain)
+{
+    if (shed_count == shed_room) {
+        const int32_t room = shed_room ? shed_room * 2 : 16;
+        sheds = purr_realloc(sheds, (size_t)shed_room * sizeof *sheds, (size_t)room * sizeof *sheds);
+        shed_room = room;
+    }
+    sheds[shed_count++] = (shed_shape){shape, body, chain};
 }
 
 // The shapes of parts whose entities were destroyed come off their bodies,
@@ -882,12 +919,7 @@ void b2t_shed(const int64_t *shapes, const int32_t count)
     for (int32_t i = 0; i < count; i++) {
         const b2ShapeId id = shape_of(active, shapes[i]);
         if (!b2Shape_IsValid(id)) continue;
-        if (shed_count == shed_room) {
-            const int32_t room = shed_room ? shed_room * 2 : 16;
-            sheds = purr_realloc(sheds, (size_t)shed_room * sizeof *sheds, (size_t)room * sizeof *sheds);
-            shed_room = room;
-        }
-        sheds[shed_count++] = (shed_shape){shapes[i], body_handle(b2Shape_GetBody(id))};
+        shed_add(shapes[i], body_handle(b2Shape_GetBody(id)), chain_handle(id));
         b2DestroyShape(id, true);
         note('h', &shapes[i], sizeof shapes[i]);
     }
@@ -917,6 +949,8 @@ void b2t_forget(void)
     shed_count = 0;
     remade_count = 0;
     said_count = -1;
+    piece_count = 0;
+    sheds_sorted = false;
     memset(kept_runs, 0, sizeof kept_runs); // And what was kept of runs with nothing to do (kept.inc)
     memset(kept_places, 0, sizeof kept_places);
     memset(kept_spans, 0, sizeof kept_spans);
@@ -2066,168 +2100,6 @@ void b2t_leave(purr_rows *rows, const physics *p)
     if (all_rest && !rest) kept_add(key);
 }
 
-// What the tick's step says started touching and stopped, as Box2D has it:
-// the contacts between solid shapes that began and ended, and then the same
-// of its sensors, each with a shape that came into it or left it. They're the
-// step's own, read in the tick that stepped, and a world that's made from its
-// image has the same ones to say after its next step: what each sensor has in
-// it is in the image.
-static touch box2d_touch(int32_t at);
-
-// A shape made again this tick: the one made in its place; else itself
-static int64_t made_of(const int64_t shape)
-{
-    for (int32_t i = 0; i < remade_count; i++) {
-        if (remades[i].old == shape) return remades[i].made;
-    }
-    return shape;
-}
-
-// The step's touch `index` as Box2D's events name it: its two shapes, gone or not, and whether it began
-typedef struct event_pair {
-    int64_t a;
-    int64_t b;
-    bool began;
-} event_pair;
-
-static event_pair event_shapes(int32_t at)
-{
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    const b2SensorEvents sensors = b2World_GetSensorEvents(active->id);
-    if (at < contacts.beginCount)
-        return (event_pair){shape_handle(contacts.beginEvents[at].shapeIdA), shape_handle(contacts.beginEvents[at].shapeIdB), true};
-    at -= contacts.beginCount;
-    if (at < contacts.endCount)
-        return (event_pair){shape_handle(contacts.endEvents[at].shapeIdA), shape_handle(contacts.endEvents[at].shapeIdB), false};
-    at -= contacts.endCount;
-    if (at < sensors.beginCount)
-        return (event_pair){shape_handle(sensors.beginEvents[at].sensorShapeId), shape_handle(sensors.beginEvents[at].visitorShapeId), true};
-    at -= sensors.beginCount;
-    return (event_pair){shape_handle(sensors.endEvents[at].sensorShapeId), shape_handle(sensors.endEvents[at].visitorShapeId), false};
-}
-
-// Where a shape was made again this tick, the step's touches but those that go on through it: a parting of the old
-// shape and a coming of the new one with the same other shape (made again or not), the first such coming for each
-// parting. The rest in Box2D's order
-static void touches_said(const int32_t all)
-{
-    said_count = 0;
-    if (all > said_room) {
-        said = purr_realloc(said, (size_t)said_room * sizeof *said, (size_t)all * sizeof *said);
-        said_room = all;
-    }
-    bool *gone = purr_alloc((size_t)all * sizeof *gone);
-    memset(gone, 0, (size_t)all * sizeof *gone);
-    event_pair *each = purr_alloc((size_t)all * sizeof *each);
-    for (int32_t i = 0; i < all; i++) each[i] = event_shapes(i);
-    for (int32_t i = 0; i < all; i++) {
-        if (each[i].began) continue;
-        const int64_t a = made_of(each[i].a), b = made_of(each[i].b);
-        if (a == each[i].a && b == each[i].b) continue; // Neither was made again
-        for (int32_t j = 0; j < all; j++) {
-            if (!each[j].began || gone[j]) continue;
-            if ((each[j].a == a && each[j].b == b) || (each[j].a == b && each[j].b == a)) {
-                gone[i] = gone[j] = true;
-                break;
-            }
-        }
-    }
-    for (int32_t i = 0; i < all; i++) {
-        if (!gone[i]) said[said_count++] = box2d_touch(i);
-    }
-    free(each);
-    free(gone);
-}
-
-int32_t b2t_touches(const int64_t stamp)
-{
-    (void)stamp;
-    said_count = -1;
-    if (step_held) return 0; // None: the step was held (held.inc)
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    const b2SensorEvents sensors = b2World_GetSensorEvents(active->id);
-    const int32_t all = contacts.beginCount + contacts.endCount + sensors.beginCount + sensors.endCount;
-    if (remade_count == 0 || all == 0) return all;
-    touches_said(all);
-    return said_count;
-}
-
-// A shape, and whose body it's on. One that's gone is 0, and its body with
-// it, when its entity was destroyed: what it touched parts from no entity. A
-// part's shape that was taken off its body this tick (b2t_shed) is gone too,
-// but its body is the one it was on, which is there to hear of the parting.
-static void whose(const b2ShapeId shape, int64_t *body, int64_t *id)
-{
-    *body = 0;
-    *id = 0;
-    if (b2Shape_IsValid(shape)) {
-        *id = shape_handle(shape);
-        *body = body_handle(b2Shape_GetBody(shape));
-        return;
-    }
-    const int64_t was = shape_handle(shape);
-    for (int32_t i = 0; i < shed_count; i++) {
-        if (sheds[i].shape != was) continue;
-        if (b2Body_IsValid(body_of(active, sheds[i].body))) *body = sheds[i].body;
-        return;
-    }
-}
-
-static touch touching(const b2ShapeId a, const b2ShapeId b, const bool began, const bool sensor)
-{
-    touch out = {0};
-    whose(a, &out.a, &out.shape_a);
-    whose(b, &out.b, &out.shape_b);
-    out.began = began;
-    out.sensor = sensor;
-    return out;
-}
-
-touch b2t_touch(const int32_t index)
-{
-    if (said_count >= 0) return index >= 0 && index < said_count ? said[index] : (touch){0};
-    return box2d_touch(index);
-}
-
-// The step's touch `index` as Box2D says it
-static touch box2d_touch(const int32_t index)
-{
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    const b2SensorEvents sensors = b2World_GetSensorEvents(active->id);
-    int32_t at = index;
-    if (at < contacts.beginCount) return touching(contacts.beginEvents[at].shapeIdA, contacts.beginEvents[at].shapeIdB, true, false);
-    at -= contacts.beginCount;
-    if (at < contacts.endCount) return touching(contacts.endEvents[at].shapeIdA, contacts.endEvents[at].shapeIdB, false, false);
-    at -= contacts.endCount;
-    if (at < sensors.beginCount) return touching(sensors.beginEvents[at].sensorShapeId, sensors.beginEvents[at].visitorShapeId, true, true);
-    at -= sensors.beginCount;
-    if (at < sensors.endCount) return touching(sensors.endEvents[at].sensorShapeId, sensors.endEvents[at].visitorShapeId, false, true);
-    return (touch){0};
-}
-
-// The shapes the tick's step says met faster than the world's hit speed, the
-// step's own as the touches are: how many, and each. Box2D finds them from
-// the contacts of the shapes that ask for it, which every shape does.
-int32_t b2t_hits(void)
-{
-    if (step_held) return 0;
-    return b2World_GetContactEvents(active->id).hitCount;
-}
-
-blow b2t_hit(const int32_t index)
-{
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    blow out = {0};
-    if (index < 0 || index >= contacts.hitCount) return out;
-    const b2ContactHitEvent *event = &contacts.hitEvents[index];
-    whose(event->shapeIdA, &out.a, &out.shape_a);
-    whose(event->shapeIdB, &out.b, &out.shape_b);
-    out.point = (purr_float2){(float)event->point.x, (float)event->point.y};
-    out.normal = (purr_float2){event->normal.x, event->normal.y};
-    out.speed = event->approachSpeed;
-    return out;
-}
-
 // ---------------------------------------------------------------------------
 // Queries: what's asked of a match's world, which changes nothing of it
 //
@@ -2499,10 +2371,29 @@ static int by_touch(const void *a, const void *b)
     return x->shape < y->shape ? -1 : x->shape > y->shape;
 }
 
+// What was found, by the other shape's handle: each other shape once, and each chain by the first of its segments
+static void touches_give(purr_list_out *out)
+{
+    if (touches.count == 0) return;
+    qsort(touches.items, (size_t)touches.count, sizeof *touches.items, by_touch);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < touches.count; i++) {
+        const touched *one = &touches.items[i];
+        const int64_t chain = chain_handle(shape_of(asked, one->other_shape));
+        bool told = kept > 0 && touches.items[kept - 1].other_shape == one->other_shape;
+        for (int32_t k = 0; chain && k < kept && !told; k++) told = chain_handle(shape_of(asked, touches.items[k].other_shape)) == chain;
+        if (!told) touches.items[kept++] = *one;
+    }
+    touched *room = purr_list_out_room(out, (uint32_t)kept);
+    if (!room) purr_out_of_memory();
+    memcpy(room, touches.items, (size_t)kept * sizeof *room);
+    purr_list_out_count(out, (uint32_t)kept);
+}
+
 // What touches the shapes given (a collider's), or a body's every shape where `body` names one, in the world asked
 // (b2t_seek), as the last step left it: each other shape one of them has a contact with points with, has in it (a
 // sensor), or is in (another's sensor), once, by the other shape's handle (with the first of the asked shapes that
-// touches it). Box2D keeps a body's own shapes apart, and the package's sensors never have another sensor in them. A
+// touches it), and a chain once. Box2D keeps a body's own shapes apart, and the package's sensors never have another sensor in them. A
 // body or a shape whose entity was destroyed since the step (b2t_hide) touches nothing and is touched by nothing.
 // Asking changes nothing of the world.
 void b2t_touches_of(purr_list_out *out, const int64_t body, const int64_t *given, const int32_t count)
@@ -2528,15 +2419,7 @@ void b2t_touches_of(purr_list_out *out, const int64_t body, const int64_t *given
             if (b2Shape_IsValid(shape)) touches_of(shape);
         }
     }
-    if (touches.count == 0) return;
-    qsort(touches.items, (size_t)touches.count, sizeof *touches.items, by_touch);
-    int32_t kept = 1;
-    for (int32_t i = 1; i < touches.count; i++)
-        if (touches.items[i].other_shape != touches.items[kept - 1].other_shape) touches.items[kept++] = touches.items[i];
-    touched *room = purr_list_out_room(out, (uint32_t)kept);
-    if (!room) purr_out_of_memory();
-    memcpy(room, touches.items, (size_t)kept * sizeof *room);
-    purr_list_out_count(out, (uint32_t)kept);
+    touches_give(out);
 }
 
 // ---------------------------------------------------------------------------
@@ -2768,15 +2651,7 @@ void b2t_overlaps_of(purr_list_out *out, const int64_t body, const int64_t *give
         reach.radius += skin;
         b2World_OverlapShape(asked->id, b2ToPos(b2Vec2_zero), &reach, every, overlap_add, &asking);
     }
-    if (touches.count == 0) return;
-    qsort(touches.items, (size_t)touches.count, sizeof *touches.items, by_touch);
-    int32_t kept = 1;
-    for (int32_t i = 1; i < touches.count; i++)
-        if (touches.items[i].other_shape != touches.items[kept - 1].other_shape) touches.items[kept++] = touches.items[i];
-    touched *room = purr_list_out_room(out, (uint32_t)kept);
-    if (!room) purr_out_of_memory();
-    memcpy(room, touches.items, (size_t)kept * sizeof *room);
-    purr_list_out_count(out, (uint32_t)kept);
+    touches_give(out);
 }
 
 // How far two colliders are, as Unity's ColliderDistance2D has it
@@ -4151,10 +4026,30 @@ span b2t_span(const int64_t id)
     return out;
 }
 
+int32_t b2t_copy_shapes(const int64_t id)
+{
+    const b2BodyId at = body_of(active, id);
+    return b2Body_IsValid(at) ? b2Body_GetShapeCount(at) : 0;
+}
+
+void b2t_copied(const int64_t id, const int32_t had, purr_list_out *out)
+{
+    purr_list_out_count(out, 0);
+    const int32_t count = b2t_copy_shapes(id), made = count - had;
+    if (made <= 0) return;
+    b2ShapeId *shapes = purr_alloc((size_t)count * sizeof *shapes);
+    b2Body_GetShapes(body_of(active, id), shapes, count); // The newest first
+    int64_t *ids = purr_list_out_room(out, (uint32_t)made);
+    for (int32_t i = 0; i < made; i++) ids[i] = shape_handle(shapes[made - 1 - i]);
+    purr_list_out_count(out, (uint32_t)made);
+    free(shapes);
+}
+
 void b2t_drop_copy(const int64_t id)
 {
     const b2BodyId at = body_of(active, id);
     if (!b2Body_IsValid(at)) return;
+    shed_body(at, true);
     b2DestroyBody(at);
     know(active, at.index1, 0);
     note('d', &id, sizeof id);
@@ -4184,6 +4079,7 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
         }
     }
 }
+#include "pairs.inc"
 #include "changed.inc"
 #include "others.inc"
 #include "off.inc"

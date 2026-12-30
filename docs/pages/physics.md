@@ -2496,8 +2496,9 @@ public class Bell : SimulatedIdentity
 
 :::godot
 A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a function with `#@on(body_entered)` above it runs as
-another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Add `@local` for
-what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
+another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Each runs once for
+each other body, however many collision shapes the two have, as in Godot: as the first two of them meet, and as the last
+two let go. Add `@local` for what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
 where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
 match only where a simulated field is set to it (nothing else would hear it).
 
@@ -2525,7 +2526,8 @@ velocities for relative speed. This measures speed, not the collision impulse.
 
 :::godot-csharp
 Use `[On<Events.Touched>]` and `[On<Events.Parted>]` for the start and end of a physics contact or
-area overlap. A solid contact requires at least one dynamic body. The other node, `t.Other`,
+area overlap. Each comes once for each other node, however many collision shapes the two have, as Godot's `body_entered`
+does. A solid contact requires at least one dynamic body. The other node, `t.Other`,
 can be a floor baked from a `StaticBody3D` with no script. In simulation, test for a simulated script
 such as `t.Other is Crate`. Use `t.Trigger` to distinguish an area contact from a solid one. A solid
 contact alone doesn't tell you whether the other body is static.
@@ -2552,7 +2554,7 @@ public partial class Skiff : SimulatedRigidBody3D
 }
 ```
 
-Both bodies hear a hit, on every tick they go on meeting that fast.
+Both bodies hear a hit, on every tick they go on meeting that fast: one for the two bodies, where their shapes met fastest.
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, `MoveAndSlide()`
 can stop it just short of the wall. Even if their shapes touch, this pair sends no solid contact
@@ -2585,10 +2587,12 @@ entity that has it.
 :::
 
 :::unreal
-`ON(Touched)` and `ON(Parted)` give the `Other` (null for scenery, or for an Actor that is gone) and `bSensor`, true where
-one of the two is a trigger. `ON(Hit)` gives `Other`, `ImpactPoint`, `ImpactNormal` (the way this Actor was pushed) and
-`Speed` in centimeters a second, for two that meet faster than 1 m a second. `ON(Touched, Local) UFUNCTION()` hears it on
-this machine alone, for a sound or a spark.
+`ON(Touched)` and `ON(Parted)` give the `Other` (null for scenery, or for an Actor that is gone) and `bSensor`, true
+where one of the two is a trigger. Each comes once for each other Actor, however many components of the two touch: as
+the first two do, and as the last two let go. What one component blocks and another overlaps is told as two. `ON(Hit)`
+gives `Other`, `ImpactPoint`, `ImpactNormal` (the way this Actor was pushed) and `Speed` in centimeters a second, for
+two that meet faster than 1 m a second, where they met fastest. `ON(Touched, Local) UFUNCTION()` hears it on this
+machine alone, for a sound or a spark.
 
 A component that blocks some kinds of object and overlaps others does both. Two triggers don't sense each other: one of
 the two has to block something. **Generate Overlap Events** must be on for a component that also blocks to hear what it

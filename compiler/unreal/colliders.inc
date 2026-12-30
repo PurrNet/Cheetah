@@ -423,7 +423,6 @@ static void put_colliders(lowering *l, const bool touches)
         "    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);",
         "    UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);",
         "    world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }",
-        "T    if (world.Has<UnrealSees>(shape)) world.Edit<UnrealSees>(shape, now) { now.kinds = sees & $O; }",
         "}",
         "",
         "void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)",

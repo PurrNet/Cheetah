@@ -199,7 +199,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
 | A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
-| A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, and `hit.collider` is the same whichever of them it met |
+| A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, `hit.collider` is the same whichever of them it met, and what slides along it or falls through it hears one Enter and one Exit |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
 | A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
@@ -1335,7 +1335,9 @@ runs on this machine as its simulation sees the touch, changes nothing of the ma
 
 As in Unity, a collision message goes to both bodies' objects and a trigger message to the trigger's and to the
 object of what came in; each is sent once for each pair of colliders, so a body of two colliders on the floor hears
-`OnCollisionEnter2D` twice.
+`OnCollisionEnter2D` twice. A collider of several shapes (a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of
+several segments, a tilemap's, a composite) is one collider: Enter comes as the first of its shapes is touched and Exit
+as the last lets go, one Stay a step between them, and a `Collision2D` has the contacts of them all.
 
 A script on a child of a `PurrRigidbody2D`'s object that has a collider of the body's (feet, a hitbox) hears that
 collider's messages too, collisions and triggers, as in Unity: its `collision.otherCollider` is that collider, and
@@ -1390,22 +1392,25 @@ are null where this machine shows none or can't say which collider.
 :::
 
 :::godot
-A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)` and
-`#@on(body_exited)`, as in 3D. An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's
-**Monitoring** and **Monitorable** are off in Godot, which the match does the work of.
+A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
+and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
+script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
+are off in Godot, which the match does the work of.
 :::
 
 :::godot-csharp
 A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t.Other` is the node it touched (a
-`Node2D`), `t.Trigger` whether an area's. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a
-second, as in 3D: `h.Other`, `h.Point`, `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other.
-An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's **Monitoring**
-and **Monitorable** are off in Godot, which the match does the work of.
+`Node2D`), `t.Trigger` whether an area's. Each comes once for each other node, however many shapes the two have, as in
+3D. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a second, as in 3D: `h.Other`, `h.Point`,
+`h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other. An `Area2D` with no script is in the
+match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
+which the match does the work of.
 :::
 
 :::web
 `@on(Physics2D.Touched)` and `@on(Physics2D.Parted)` give `other`, `part`, `otherPart` and `trigger`, and
-`@on(Physics2D.Hit)` gives `other`, `part`, `otherPart`, `point`, `normal` and `speed`, as in 3D.
+`@on(Physics2D.Hit)` gives `other`, `part`, `otherPart`, `point`, `normal` and `speed`, as in 3D. They come once for
+each pair of colliders, and a `ChainCollider` is one collider, whichever of its segments is touched.
 :::
 
 :::godot godot-csharp
