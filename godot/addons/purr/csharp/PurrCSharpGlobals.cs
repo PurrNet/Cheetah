@@ -41,6 +41,9 @@ namespace PurrNet.Cheetah
         public void _PurrDispatchGlobalEvent(string eventName, Godot.Collections.Dictionary fields, bool predicted, bool verified)
             => PurrGlobals.DispatchGlobalEvent(eventName, fields, predicted, verified);
 
+        public void _PurrDispatchMatchEvent(string eventName, Godot.Collections.Dictionary fields, bool predicted, bool verified)
+            => PurrGlobals.DispatchMatchEvent(eventName, fields, predicted, verified);
+
         public void _PurrSyncStatics(Godot.Collections.Dictionary singletons)
             => PurrGlobals.SyncStatics(singletons);
 

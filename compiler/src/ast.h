@@ -902,6 +902,17 @@ typedef struct decl {
     // called for each run of rows the system's filters admit, with their components as arrays (purr/rows.h) and
     // the singletons it takes; to the schedule it's the system its signature says
     bool extern_system;
+    bool by_chunk; // ...with [ByChunk]: its C is asked what each chunk has for it first (purr/rows.h, By chunk)
+    // [Rests], which a package's or a front end's own system says of itself: a chunk whose rows it left as they were is
+    // left alone until something they go by is written (rest_codegen.inc)
+    bool rests;
+    loc rests_at;
+    // ...and whether its rows go by nothing but their own components (purity.c, infer_rests), and what is above them,
+    // as ABOVE_ bits. What else they go by, where they do
+    bool rests_still;
+    unsigned rests_above;
+    const char *rests_why;
+    loc rests_why_at;
     const char *c_name; // Records: the C struct name. Extern functions and systems: the C function, from [NativeName] or the name.
     const char *gen_name; // Its name in generated C (Combat_Health for Combat.Health), which codegen gives every declaration once, before it writes any
     // Overloads, as in C#: functions that share a name, a type's methods that
@@ -2856,6 +2867,9 @@ struct shared_api;
 struct shared_text;
 // `api`: the declarations as a language of the host's has them, whose names of them are said too (shared_api.h), or
 // NULL. `texts`: the `text_count` files the host's languages are told them by.
+// What a Unity project's C# calls of the .purr files, as members of the outline's JSON (print_outline's `helpers`): the
+// C# of their functions, and the commands with what each is a method of
+void print_unity_helpers(const program *prog, sb *out);
 void print_outline(const program *prog, sb *out, bool bindings, const char *helpers, struct shared_api *api, const struct shared_text *texts,
                    int text_count);
 // What the game's code does with the local fields of the match's components and singletons, as JSON (outline.c):
@@ -2865,6 +2879,8 @@ void print_local_uses(const program *prog, sb *out);
 // A declaration's doc, as the outline has it: the `//` lines above `at` (or, `trailing`, a comment after it on its line).
 // NULL for none.
 const char *outline_doc(const source *src, loc at, bool trailing);
+// A field's or an enum member's own, which isn't `d`'s where all of it is on one line
+const char *outline_member_doc(const decl *d, loc at);
 
 // Parses one file into `prog`. Without `recover`, stops at the first syntax
 // error and returns false. With it, reports every syntax error it finds and

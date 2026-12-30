@@ -147,7 +147,7 @@ static void say_lost(const purr_rows *rows)
     const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
     const int32_t *ids_high = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
     for (uint32_t i = 0; i < count; i++) {
-        if ((int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32) != lost) continue;
+        if ((int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32) != lost || !purr_rows_has(rows, i)) continue;
         body b;
         purr_rows_get(rows, 0, i, &b);
         const float at[3] = {b.position.x, b.position.y, b.position.z};

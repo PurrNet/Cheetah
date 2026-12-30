@@ -10,8 +10,9 @@
 //   --project the project to copy: unity/Identities when it's not given, unity/Physics (Unity's own Rigidbody and
 //             colliders as the simulation's physics), unity/Physics2D (its Rigidbody2D and 2D colliders),
 //             unity/Porter (a MonoBehaviour made simulated by the package's Make Simulated, in a launch before the
-//             game's build), unity/InputActions (the Input System's actions) or unity/Navigation (the NavMeshes baked in
-//             the editor, asked by simulated code), each in a work folder of its own
+//             game's build), unity/InputActions (the Input System's actions), unity/Navigation (the NavMeshes baked in
+//             the editor, asked by simulated code) or unity/Duel (a match written in .purr alone, whose components are on
+//             the scene's objects and whose events and commands plain C# uses), each in a work folder of its own
 //   --purrnet the folder with PurrNet's package.json (dev.purrnet.purrnet; in its repository, Assets/PurrNet): read,
 //             never written, and copied into the project's copy (batch.mjs, withPurrNet)
 //   --clean   starts from no Library (a first import) rather than the work folder's last
@@ -41,7 +42,9 @@ if (!options.purrnet) fail(`--purrnet is missing: ${usage}`);
 const { version, work, copy } = copyProject(editor, options.work, options.clean, options.project, purr);
 withPurrNet(editor, copy, options.purrnet);
 // Each project's Setup.Make, in its editor assembly's namespace
-const setups = { Identities: "Identities.Editor.Setup.Make", Physics: "Yard.Editor.Setup.Make", Physics2D: "Yard2D.Editor.Setup.Make", Porter: "Porter.Editor.Steps.Make", InputActions: "Setup.Make", Navigation: "Setup.Make" };
+const setups = { Identities: "Identities.Editor.Setup.Make", Physics: "Yard.Editor.Setup.Make", Physics2D: "Yard2D.Editor.Setup.Make", Porter: "Porter.Editor.Steps.Make", InputActions: "Setup.Make", Navigation: "Setup.Make", Duel: "Setup.Make" };
+// The projects whose setup names the types purr writes of their .purr files, so their game is built before it
+const named = new Set(["Duel"]);
 // What a project's copy goes through before its game is built, in a launch of its own: the porter's project has its
 // MonoBehaviour made simulated by the package's "Make Simulated" function (Steps.Port), as each run starts from the
 // project as committed
@@ -87,11 +90,21 @@ async function tests(platform, name) {
     return said;
 }
 
+// The game is built first, by an editor of its own: it compiles the project's C# (whose simulated classes the
+// analyzer lowers), has purr build the game from that, and ends. The C# purr writes of the game
+// (Packages/dev.purrnet.cheetah.generated) is new to the project then, which the next editor compiles as it opens.
+async function build() {
+    const built = await launch("build", ["-quit", "-executeMethod", "PurrNet.Cheetah.Editor.PurrBuild.Batch"]);
+    if (built.code !== 0) fail(`building the game ${built.code === "time" ? `was ended after ${limit} seconds` : `ended with ${built.code}`}.\n${explain(built)}`);
+    say(`the game is built on Unity ${version} (${Math.round(built.seconds)} s)`);
+}
+
 if (options.setup || options.chains) {
     const setup = setups[basename(copy)];
     if (!setup) fail(`there's no setup for the project at ${copy}: run.mjs knows those of ${Object.keys(setups).join(" and ")}`);
     // The hints' two prefabs alone are the identities project's (its Setup.MakeChains)
     if (options.chains && basename(copy) !== "Identities") fail(`--chains makes two prefabs of the identities project's, and the project at ${copy} is another: leave --project out`);
+    if (named.has(basename(copy))) await build();
     const made = await launch("setup", ["-quit", "-executeMethod", options.chains ? "Identities.Editor.Setup.MakeChains" : setup]);
     if (made.code !== 0) fail(`the setup ended with ${made.code}.\n${explain(made)}`);
     say(options.chains
@@ -112,13 +125,8 @@ if (first) {
     say(`${first.what} on Unity ${version} (${Math.round(done.seconds)} s)`);
 }
 
-// The game is built first, by an editor of its own: it compiles the project's C# (whose simulated classes the
-// analyzer lowers), has purr build the game from that, and ends. The C# purr writes of the game
-// (Packages/dev.purrnet.cheetah.generated) is new to the project then, which the next editor compiles as it opens.
 if (!only || only.includes("build")) {
-    const built = await launch("build", ["-quit", "-executeMethod", "PurrNet.Cheetah.Editor.PurrBuild.Batch"]);
-    if (built.code !== 0) fail(`building the game ${built.code === "time" ? `was ended after ${limit} seconds` : `ended with ${built.code}`}.\n${explain(built)}`);
-    say(`the game is built on Unity ${version} (${Math.round(built.seconds)} s)`);
+    await build();
     // The package compiled as in a project without each of Unity's modules it does without, by the commands that build kept
     if (basename(copy) === "Identities" && !options.filter && part !== "1/2") {
         const { compiled, failed } = await withoutModules(editor, copy, packageFolder, work);

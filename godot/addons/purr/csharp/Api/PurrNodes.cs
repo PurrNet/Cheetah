@@ -14,6 +14,14 @@ namespace PurrNet.Cheetah
         public PurrNodeAttribute(string component) => Component = component;
     }
 
+    /// <summary>A command that a .purr file declares, by its name there, as a method of the component it is for. Cheetah writes these.</summary>
+    [AttributeUsage(AttributeTargets.Method), EditorBrowsable(EditorBrowsableState.Never)]
+    public sealed class PurrCommandAttribute : Attribute
+    {
+        public string Command { get; }
+        public PurrCommandAttribute(string command) => Command = command;
+    }
+
     /// <summary>What the Inspector set, as a .purr component has it.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static class PurrInspector

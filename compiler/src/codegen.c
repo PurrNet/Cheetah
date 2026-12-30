@@ -348,6 +348,7 @@ typedef struct gen {
     bool row_runs;         // ...and each row is on its entity's own run (system_heap_runs_scattered): purr_entity_run
     bool entity_run_made;  // purr_entity_run is defined
     bool live_keys_made;   // ...and purr_live_keys (shares_live_rows)
+    bool rest_made, rest_above_made; // ...and what a [Rests] system's tasks go by (rest_codegen.inc)
     bool view_frame_made;  // purr_view_frame is declared: what a view makes its queries' rows from, when it first reaches them
     bool lanes_in;         // In a loop over a chunk's rows: the lanes it changes are read as purr_in_<Component> (gen_chunk)
     bool row_single;       // In a handler's dispatch (gen_dispatch_handlers): its one row, purr_loc.row of archetype row_single_arch
@@ -29958,6 +29959,7 @@ static void sat_pres_expr(char *buf, const size_t size, const gen *g, const sys_
 }
 
 #include "rows_cache_codegen.inc"
+#include "rest_codegen.inc"
 
 typedef enum rows_selection { ROWS_FILTERED, ROWS_SELECTED, ROWS_MASKED, ROWS_CACHED } rows_selection;
 
@@ -30070,6 +30072,8 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     gen_rows_columns(g, sys, a, apart, ROWS_PLACES, selection == ROWS_CACHED);
     // What these rows keep of what is above them from one to the next (purr_above_run; check.c, settle_position_walks)
     if (g->row_run) sb_printf(o, "    purr_above_run purr_run_here;\n    purr_above_run_start(&purr_run_here, %s);\n", sys->row_keeps ? "true" : "false");
+    const bool ran = !live && (system_rests(g, sys) & REST_QUIET); // It says whether any row got past the tests
+    if (ran) sb_put(o, "    bool purr_ran = false;\n");
     const int ix_n = !live && sys->per_entity ? system_ix_caches(g, sys) : 0;
     g->row_ix = ix_n > 0;
     if (ix_n > 0) sb_put(o, "    (void)purr_xq_c;\n");
@@ -30160,6 +30164,7 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
             sb_printf(o, "%spurr_live[(purr_live_base + purr_i) >> 6] |= UINT64_C(1) << ((purr_live_base + purr_i) & 63u);\n"
                          "%spurr_any = true;\n", inner.data, inner.data);
         } else {
+        if (ran) sb_printf(o, "%spurr_ran = true;\n", inner.data);
         gen_row_copies_rest(g, sys, inner.data);
         // Its entity's run, whose heap what the row makes goes in (system_heap_runs_scattered)
         if (g->row_runs) sb_printf(o, "%s(void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n", inner.data);
@@ -30186,7 +30191,7 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
                   "        }\n        purr_base = purr_end;\n",
                   rows_queue_sorted(g, sys) ? "            purr_row_ran(purr_xo, purr_ent[purr_i]);\n" : "");
     }
-    sb_put(o, live ? "    }\n    return purr_any;\n}\n\n" : "    }\n}\n\n");
+    sb_put(o, live ? "    }\n    return purr_any;\n}\n\n" : ran ? "    }\n    return purr_ran;\n}\n\n" : "    }\n}\n\n");
     g->lanes_in = false;
     g->row_run = false;
     g->row_ix = false;
@@ -30550,7 +30555,10 @@ static bool rows_live(const gen *g, const decl *sys, const int a)
     }
     for (int i = 0; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
-        if (p->type.kind == TY_COMPONENT && (world_sets_component(sys, p->type.decl) || joined(sys, p))) return false;
+        // (Its tests read none of one it takes only `with`, and a Set gives no entity one, nor takes it: whether a row is
+        // the system's stays as it is)
+        const bool copied = p->mode == PARAM_READ || p->mode == PARAM_MUT;
+        if (p->type.kind == TY_COMPONENT && ((copied && world_sets_component(sys, p->type.decl)) || joined(sys, p))) return false;
         if (p->type.kind != TY_QUERY) continue;
         for (int k = 0; k < p->query.count; k++) {
             if (p->query.items[k].mode == PARAM_MUT) return false;
@@ -30651,7 +30659,7 @@ static int gen_rows(gen *g, const decl *sys, const int a, const char *call, cons
               !changes ? "which it changes no component of"
               : apart ? "each lane it changes read in one place and written in another" : "each lane it changes read and written in one place",
               rows_alone(sys) ? "" : ": its code reaches components beside the loop, so nothing says the lanes are apart");
-    sb_printf(o, "PURR_ROWS void purr_rows_%s_%d", decl_cname(sys), made->count - 1);
+    sb_printf(o, "PURR_ROWS %s purr_rows_%s_%d", system_rests(g, sys) & REST_QUIET ? "bool" : "void", decl_cname(sys), made->count - 1);
     sb_put(o, text.data);
     return made->count - 1;
 }
@@ -30761,7 +30769,8 @@ static void gen_unwritten_lanes(gen *g, const decl *sys, const int a, const int 
 // A call to a system's rows function number `rows` for archetype `a`.
 static void gen_rows_call(gen *g, const decl *sys, const int a, const int rows, const bool apart)
 {
-    sb_printf(&g->c, "purr_rows_%s_%d(purr_w%s, purr_from, purr_to", decl_cname(sys), rows, g->prog->uses_text ? ", purr_mark" : "");
+    sb_printf(&g->c, "%spurr_rows_%s_%d(purr_w%s, purr_from, purr_to", system_rests(g, sys) & REST_QUIET ? "purr_ran |= " : "",
+              decl_cname(sys), rows, g->prog->uses_text ? ", purr_mark" : "");
     gen_rows_columns(g, sys, a, apart, ROWS_ARGS, false);
     sb_put(&g->c, ");\n");
 }
@@ -30783,8 +30792,8 @@ typedef struct rows_set {
 static void gen_rows_in_place(gen *g, const decl *sys, const int a, const rows_set rows, const char *pad)
 {
     if (rows.place_cached >= 0) {
-        sb_printf(&g->c, "if (purr_cache_rare) purr_rows_%s_%d(purr_w%s, purr_selected_from, purr_selected_to",
-                  decl_cname(sys), rows.place_cached, g->prog->uses_text ? ", purr_mark" : "");
+        sb_printf(&g->c, "if (purr_cache_rare) %spurr_rows_%s_%d(purr_w%s, purr_selected_from, purr_selected_to",
+                  system_rests(g, sys) & REST_QUIET ? "purr_ran |= " : "", decl_cname(sys), rows.place_cached, g->prog->uses_text ? ", purr_mark" : "");
         gen_rows_columns(g, sys, a, false, ROWS_ARGS, true);
         sb_printf(&g->c, ");\n%selse ", pad);
     }
@@ -30812,13 +30821,15 @@ static void gen_runs_begin(gen *g, const decl *sys, const int a, const char *pad
     sb *o = &g->c;
     sb_printf(in, "%s    ", pad);
     sb_printf(o, "%sfor (uint32_t purr_at = purr_from, purr_stop; purr_at < purr_to; purr_at = purr_stop) {\n", pad);
-    sb_printf(o, "%spurr_stop = purr_whole ? purr_to : purr_table_run(purr_ent, &purr_at, purr_to);\n", in->data);
+    const bool some = system_rests(g, sys) & REST_STILL; // Of a chunk where only some rows are at rest, the others (gen_rest_before)
+    sb_printf(o, "%spurr_stop = %spurr_whole ? purr_to : purr_table_run(purr_ent, &purr_at, purr_to);\n", in->data,
+              some ? "purr_some ? purr_rest_rows_run(purr_some, &purr_at, purr_to) : " : "");
     sb_printf(o, "%sif (purr_at == purr_stop) break;\n", in->data);
     sb_printf(o, "%sconst uint32_t purr_run_from = purr_at, purr_run_to = purr_stop;\n", in->data);
     sb_printf(o, "%sconst uint32_t purr_from = purr_run_from, purr_to = purr_run_to;\n", in->data);
     if (rows_filtered(g, sys, a)) {
-        sb_printf(o, "%sif (!purr_whole) {\n%s    purr_pass = 0u;\n%s    for (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ",
-                  in->data, in->data, in->data);
+        sb_printf(o, "%sif (!purr_whole%s) {\n%s    purr_pass = 0u;\n%s    for (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ",
+                  in->data, some ? " || purr_some" : "", in->data, in->data);
         gen_rows_pass(g, sys, a, "purr_i", "purr_scenes");
         sb_printf(o, ";\n%s}\n", in->data);
     }
@@ -30944,6 +30955,8 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         gen_rows_count(g, sys, a, pad, sat);
         sb_printf(o, "%sif (!purr_pass%s) %s;\n", pad, pieced && part ? " && purr_pieces <= 1u" : "", skip);
     }
+    const unsigned rests = system_rests(g, sys);
+    gen_rest_before(g, sys, a, pad, pieced, skip, sat);
     // The lanes it reads, and those it changes in place
     for (int c = 0; c < prog->components.count; c++) {
         if (!rows_take(g, sys, a, c)) continue;
@@ -31015,6 +31028,7 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
             else sb_printf(o, "%spurr_kept_%d = purr_c;\n", pad, a);
         }
         gen_chunk_runs(g, sys, a, rows, pad, false, sat);
+        gen_rest_after(g, sys, a, pad, sat);
         return;
     }
     // The lanes it changes: where the table says each is read and written. A
@@ -31069,11 +31083,14 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         if (pieced) sb_printf(o, "%sbool purr_apart = false;\n%s(void)purr_apart;\n%sif (__builtin_expect(purr_pieces <= 1u, 1)) {\n", pad, pad, pad);
         else sb_printf(o, "%sconst bool purr_apart = false;\n%s(void)purr_apart;\n", pad, pad);
     } else {
-        if (pieced) sb_printf(o, "%sbool purr_apart = false;\n%sif (__builtin_expect(purr_pieces <= 1u, 1)) {\n%s    purr_apart = purr_whole && (", pad, pad, pad);
-        else sb_printf(o, generating_canonical_range ? "%sconst bool purr_apart = purr_whole && purr_from == 0u && purr_to == purr_n && (" : "%sconst bool purr_apart = purr_whole && (", pad);
+        // (Rows left out of the run aren't written, so the others aren't apart: gen_rest_copies)
+        const char *all = rests & REST_STILL ? "!purr_some && " : "";
+        if (pieced) sb_printf(o, "%sbool purr_apart = false;\n%sif (__builtin_expect(purr_pieces <= 1u, 1)) {\n%s    purr_apart = %spurr_whole && (", pad, pad, pad, all);
+        else sb_printf(o, generating_canonical_range ? "%sconst bool purr_apart = purr_whole && purr_from == 0u && purr_to == purr_n && (" : "%sconst bool purr_apart = %spurr_whole && (", pad, all);
         gen_rows_shared(g, sys, a, sat);
         sb_put(o, ");\n");
     }
+    if (rests) gen_rest_copies(g, sys, in.data);
     for (int c = 0; c < prog->components.count; c++) {
         if (!arch_stores(g, a, c) || !changes_component(sys, c, false)) continue;
         const decl *d = prog->components.items[c];
@@ -31083,6 +31100,10 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         for (int r = 0; r < n; r++) {
             char ce[64];
             sat_col_expr(ce, sizeof ce, g, sat, a, c, runs[r].first);
+            if (rests) {
+                sb_printf(o, "%sif (purr_copies) purr_rest_lanes_begin(purr_t, %s, purr_c, %s, %d, &purr_was_%s[%d], &purr_own_%s[%d]);\n%selse\n",
+                          in.data, columns, ce, runs[r].count, type_cname(d), runs[r].first, type_cname(d), runs[r].first, in.data);
+            }
             sb_printf(o, "%spurr_table_lanes_begin(purr_t, %s, purr_c, %s, %d, purr_apart, &purr_was_%s[%d], &purr_own_%s[%d]);\n", in.data,
                       columns, ce, runs[r].count, type_cname(d), runs[r].first, type_cname(d),
                       runs[r].first);
@@ -31125,6 +31146,7 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
         }
     }
     if (pieced) sb_printf(o, "%s}\n", pad);
+    gen_rest_after(g, sys, a, pad, sat);
 }
 
 // Whether a system that splits its entities changes any of their components:
@@ -31745,6 +31767,14 @@ static void gen_query_fill(gen *g, const decl *sys, const int qi)
 // the table purr_t (archetype `a`), or with `a` < 0, its one call a tick, with
 // no rows: a run (purr/rows.h), then the singletons it takes, each by address.
 // What C asks to write of a page a snapshot shares is settled when the run ends.
+static void gen_extern_singletons(gen *g, const decl *sys)
+{
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->type.kind == TY_SINGLETON) sb_printf(&g->c, ", &purr_w->%s", type_cname(p->type.decl));
+    }
+}
+
 static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const char *pad, const int components, const int held,
                                  const bool shared)
 {
@@ -31770,11 +31800,24 @@ static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const cha
         sb_printf(o, "%spurr_r.completion = &purr_w->purr_completions[%d];\n", pad, slot);
     }
     sb_printf(o, "%s%s(&purr_r", pad, sys->c_name);
-    for (int i = 0; i < sys->params.count; i++) {
-        const param *p = &sys->params.items[i];
-        if (p->type.kind == TY_SINGLETON) sb_printf(o, ", &purr_w->%s", type_cname(p->type.decl));
-    }
+    gen_extern_singletons(g, sys);
     sb_printf(o, ");\n%spurr_rows_end(&purr_r);\n", pad);
+}
+
+// Whether row purr_scan of a chunk is the system's, as C, after gen_rows_presence
+static void gen_extern_match(gen *g, const decl *sys, const int a, sb *match)
+{
+    for (int c = 0; c < g->prog->components.count; c++) {
+        if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
+        if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
+        sb_printf(match, "%s(purr_pres_%s[purr_scan] %s 0)", match->len ? " && " : "",
+                  type_cname(g->prog->components.items[c]), mask_has(sys->need_mask, c) ? "!=" : "==");
+    }
+    if (scene_filtered(g, sys, a)) { // ...and in the scenes it takes
+        sb_printf(match, "%s(", match->len ? " && " : "");
+        scene_pass(g, sys, a, "purr_scenes[purr_scan]", match);
+        sb_put(match, ")");
+    }
 }
 
 // Visibility-addressable components have ordinary presence columns. C still
@@ -31789,17 +31832,7 @@ static void gen_extern_filtered_call(gen *g, const decl *sys, const int a, const
     sb *o = &g->c;
     gen_rows_presence(g, sys, a, pad, NULL);
     sb match = {0};
-    for (int c = 0; c < g->prog->components.count; c++) {
-        if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
-        if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
-        sb_printf(&match, "%s(purr_pres_%s[purr_scan] %s 0)", match.len ? " && " : "",
-                  type_cname(g->prog->components.items[c]), mask_has(sys->need_mask, c) ? "!=" : "==");
-    }
-    if (scene_filtered(g, sys, a)) { // ...and in the scenes it takes
-        sb_printf(&match, "%s(", match.len ? " && " : "");
-        scene_pass(g, sys, a, "purr_scenes[purr_scan]", &match);
-        sb_put(&match, ")");
-    }
+    gen_extern_match(g, sys, a, &match);
     sb_printf(o, "%suint32_t purr_scan = purr_from;\n%swhile (purr_scan < purr_to) {\n", pad, pad);
     sb_printf(o, "%s    while (purr_scan < purr_to && !(%s)) purr_scan++;\n", pad, match.data);
     sb_printf(o, "%s    const uint32_t purr_run = purr_scan;\n", pad);
@@ -32265,6 +32298,62 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
     sb_put(o, "        default: break;\n        }\n    }\n");
 }
 
+// Whether each row of a chunk is the system's, where a sparse component or a scene filter leaves some out, for the
+// walk that asks a system by chunk (purr_rows_place.admits)
+static void gen_extern_admits(gen *g, const decl *sys, const int a)
+{
+    sb *o = &g->c;
+    sb_printf(o, "static void purr_admits_%s_%d(const void *purr_world_v, const uint32_t purr_c, const uint32_t purr_n, uint64_t *purr_bits)\n{\n"
+                 "    const purr_world *purr_w = purr_world_v;\n    const purr_table *purr_t = &purr_w->%s;\n",
+              decl_cname(sys), a, arch_name(g, a));
+    gen_rows_presence(g, sys, a, "    ", NULL);
+    sb match = {0};
+    gen_extern_match(g, sys, a, &match);
+    sb_printf(o, "    for (uint32_t purr_scan = 0; purr_scan < purr_n; purr_scan++) {\n"
+                 "        if (%s) purr_bits[purr_scan >> 6] |= UINT64_C(1) << (purr_scan & 63u);\n    }\n}\n", match.data);
+}
+
+// One that's asked by chunk ([ByChunk]; purr/rows.h, By chunk): the archetypes it runs on, and the walk that asks C
+// what it has to do for each of their chunks and hands it those rows in the entities' order.
+static void gen_extern_system_places(gen *g, const decl *sys, const int components)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (runs_on(g, sys, a) && rows_filtered(g, sys, a)) gen_extern_admits(g, sys, a);
+    }
+    bool any = false;
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!runs_on(g, sys, a)) continue;
+        if (!any) sb_printf(o, "static const purr_rows_place purr_places_%s[] = {\n", name);
+        any = true;
+        sb_printf(o, "    {%du, (uint32_t)offsetof(purr_world, %s), %s, ", a, arch_name(g, a), arch_columns(g, a));
+        if (components) sb_printf(o, "purr_rows_%s_%d, ", name, a);
+        else sb_put(o, "NULL, ");
+        if (rows_filtered(g, sys, a)) sb_printf(o, "purr_admits_%s_%d},\n", name, a);
+        else sb_put(o, "NULL},\n");
+    }
+    if (any) sb_put(o, "};\n");
+}
+
+static void gen_extern_system_walk(gen *g, const decl *sys, const int components, const int held)
+{
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    int places = 0;
+    for (int a = 0; a < g->prog->archetypes.count; a++) places += runs_on(g, sys, a);
+    if (!places) return; // Nothing it runs on
+    if (held) sb_printf(o, "    purr_page *purr_held[%d];\n", held);
+    sb_printf(o, "    purr_rows purr_r;\n    purr_rows_walk purr_walk;\n"
+                 "    purr_rows_walk_begin(&purr_walk, purr_w, &purr_w->entities, purr_places_%s, %du, %du, %s, ",
+              name, places, components, held ? "purr_held" : "NULL");
+    gen_c_literal(o, diagnostic_name(g, tool_name(sys), "system", sys->index), false);
+    sb_printf(o, ");\n    while (purr_rows_walk_next(&purr_walk, &purr_r)) %s(&purr_r", sys->c_name);
+    gen_extern_singletons(g, sys);
+    sb_put(o, ");\n");
+}
+
 static void gen_extern_system_run(gen *g, const decl *sys)
 {
     const program *prog = g->prog;
@@ -32298,6 +32387,8 @@ static void gen_extern_system_run(gen *g, const decl *sys)
         sb_printf(o, "}; // %s\n", arch_label(g, a));
     }
 
+    if (sys->by_chunk) gen_extern_system_places(g, sys, components);
+
     sb_printf(o, "static uint32_t purr_tasks_%s(const void *purr_world_v, uint64_t *purr_work)\n{\n", name);
     sb_put(o, "    const purr_world *purr_w = purr_world_v;\n    (void)purr_w;\n    *purr_work = (uint64_t)(");
     int rows = 0;
@@ -32324,6 +32415,8 @@ static void gen_extern_system_run(gen *g, const decl *sys)
     }
     if (!sys->per_entity) {
         gen_extern_rows_call(g, sys, -1, "    ", 0, 0, false);
+    } else if (sys->by_chunk) {
+        gen_extern_system_walk(g, sys, components, held);
     } else {
         gen_extern_system_spans(g, sys, components, held);
     }
@@ -32337,7 +32430,7 @@ static void gen_extern_system_run(gen *g, const decl *sys)
 static bool rows_task_fastable(const gen *g, const decl *sys, const int a)
 {
     return system_splits(sys) && rows_cacheable(g, sys, a) && rows_part(g, sys, a)
-        && gen_rows_cache_prefetchable(g, sys, a);
+        && gen_rows_cache_prefetchable(g, sys, a) && !system_rests(g, sys);
 }
 
 static bool system_has_fast_task(const gen *g, const decl *sys)
@@ -32852,6 +32945,7 @@ static void gen_system_run(gen *g, const decl *sys)
     sys_arch_table sat_data;
     const bool has_sat = build_sys_arch_table(g, sys, rows, canonical, &sat_data);
     const sys_arch_table *const sat = has_sat ? &sat_data : NULL;
+    if (sys->rests) gen_rest_functions(g, sys, sat);
     int task_arch_count = 0;
     if (!view && sys->per_entity && !has_sat) {
         for (int a = 0; a < prog->archetypes.count; a++) if (runs_on(g, sys, a)) task_arch_count++;
@@ -33020,6 +33114,7 @@ static void gen_system_run(gen *g, const decl *sys)
         if (on_step_side(g, sys)) sb_put(o, "    if (!purr_w->Time.stepping) return;\n");
         gen_log_local(g, sys, "    ");
         gen_ix_caches_local(g, sys);
+        if (sys->rests && rests_ask_above(g, sys)) sb_put(o, "    uint64_t purr_links = 0u; // Which writing the world's links are, once a chunk asks (rest_codegen.inc)\n");
     }
 
     if (prog->uses_text) {
@@ -35053,7 +35148,7 @@ static void gen_projected_box3d(gen *g)
         name += 6;
         if (!strcmp(name, "CheckTopology") || !strcmp(name, "CheckBodies") || !strcmp(name, "Begin")
             || !strcmp(name, "BeginShapes") || !strcmp(name, "Enter") || !strcmp(name, "Own")
-            || !strcmp(name, "PrepareParts") || !strcmp(name, "RegisterShapes")
+            || !strcmp(name, "PrepareParts") || !strcmp(name, "DropParts") || !strcmp(name, "RegisterShapes")
             || (sys->extern_system && !strncmp(sys->c_name, "b3t_live_", 9))
             || !strcmp(name, "RecordParts") || !strcmp(name, "ApplyFilters") || !strcmp(name, "TurnOff"))
             sb_printf(o, "            purr_systems[%d],\n", j);
@@ -35294,7 +35389,7 @@ static void gen_api(gen *g)
             else sb_put(o, "NULL, ");
             int own_waits = 0;
             for (int k = 0; k < sys->waits.count; k++) own_waits += !sys->waits.items[k].through;
-            sb_printf(o, "%s, %d, ", system_splits(sys) || ordered ? "true" : "false", own_waits);
+            sb_printf(o, "%s, %d, ", system_rests(g, sys) ? "PURR_SPLITS_WHOLE" : system_splits(sys) || ordered ? "true" : "false", own_waits);
             if (sys->waits.count) sb_printf(o, "purr_waits_%s", name);
             else sb_put(o, "NULL");
             // Every system that spawns registers its entities once its tasks have joined and the spawner before

@@ -16,6 +16,7 @@ public partial class PlacedKnight : SimulatedIdentity
 {
     [Export] public DuelPlayer Foe;
     [Export] public DuelPlayer Mate;
+    [Export] public PlacedTank Tank;
     [Export] public PackedScene Bullet;
     public int Ticks;
     public float Armor;
@@ -24,7 +25,9 @@ public partial class PlacedKnight : SimulatedIdentity
     public List<DuelPlayer> All = new();
     public Dictionary<int, DuelPlayer> ByTeam = new();
     public DuelPlayer Facing;
+    public int Rounds;
 
+    [Local] public List<RoundOver> Over = new();
     [Local] public DuelPlayer HeardBy;
     [Local] public float HeardArmor;
     [Local] public int HeardOf;
@@ -53,7 +56,18 @@ public partial class PlacedKnight : SimulatedIdentity
             AddSibling(bullet);
         }
         this.Send(new Struck { By = Foe, Now = Foe.stats, Them = new List<DuelPlayer>(All) });
+        if (Ticks == 4)
+        {
+            Tank.Send(new Hit { damage = -5, by = Foe.Entity, worn = Foe.stats });
+            Match.Send(new RoundOver { number = 8, scores = new List<int> { 1, 2 } });
+        }
     }
+
+    [On<RoundOver>]
+    void OnOver(RoundOver round) => Rounds += round.number * round.scores.Count;
+
+    [On<RoundOver>, Local, Verified]
+    void OnShownOver(RoundOver round) => Over.Add(round);
 
     [On<Struck>, Local]
     void OnStruck(Struck s)

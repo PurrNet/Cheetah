@@ -125,6 +125,9 @@ run('simulated TypeScript, lowered and built (tests/lower.mjs)', process.execPat
 run('shared Purr library (tests/shared.mjs)', process.execPath, [
     join(web, 'tests', 'shared.mjs'), '--purr', resolve(purr),
 ]);
+if (browser) run("a page of a game's .purr files (tests/purr_page.mjs)", process.execPath, [
+    join(web, 'tests', 'purr_page.mjs'), '--purr', resolve(purr), '--browser', browser,
+]);
 run("npm create purr's project, built with @purrnet/vite (tests/app.mjs)", process.execPath, [
     join(web, 'tests', 'app.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);

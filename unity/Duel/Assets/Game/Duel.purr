@@ -1,0 +1,65 @@
+// A match written in .purr alone, which the project's C# only shows and commands (Hud.cs)
+namespace Duel;
+
+// A fighter of the match
+component Player
+{
+    int health = 100;
+    int marks;
+    float reach;
+    PlayerID healer;
+}
+
+enum Side { Red, Blue }
+struct Badge { int stars = 2; float3 at; Entity of; }
+
+// What the match says to a fighter
+event Hit
+{
+    int damage;
+    PlayerID by;
+    Entity from;
+}
+
+// ...and to everyone
+event RoundOver { int number; }
+
+singleton Round { int number; }
+
+// Restores a fighter's health
+command(int amount) Heal(mut Player player, PlayerID sender)
+{
+    if (amount <= 0 || amount > 20) return;
+    player.health += amount;
+    player.healer = sender;
+}
+
+command(int damage, Entity from) Strike(mut Player player, PlayerID sender)
+{
+    player.health -= damage;
+    this.Send(Hit { damage = damage, by = sender, from = from });
+    if (player.health <= 0) this.Destroy();
+}
+
+// Each kind of value a command can hold, some of which a call leaves out
+command(List<int> more, Badge badge, int? spare, float3? at, PlayerID who, int by = 3, Side side = Side.Blue, string name = "none", float3 off = float3(1, 2, 3)) Mark(mut Player player, PlayerID sender)
+{
+    mut int sum = by * 1000 + (side == Side.Blue ? 100 : 0) + (name == "none" ? 10 : 0) + badge.stars;
+    foreach (var one in more) sum += one * 100000;
+    if (spare is int extra) sum += extra * 10000;
+    if (who == sender) sum += 1;
+    player.marks = sum;
+    player.reach = off.x + off.y + off.z + badge.at.x;
+    if (at is float3 there) player.reach += there.y * 100;
+    if (badge.of == this) player.reach += 0.5;
+}
+
+// Named as a message that Unity sends every script, which it is not to take for one
+command(int health = 100) Reset(mut Player player, PlayerID sender) { player.health = health; }
+
+// The whole match's
+command() Restart(mut Round round, PlayerID sender)
+{
+    round.number += 1;
+    Send(RoundOver { number = round.number });
+}

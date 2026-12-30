@@ -6,12 +6,44 @@ using PurrNet.Cheetah;
 using PurrNet.Cheetah.Authoring;
 using PurrNet.Cheetah.Game.Duel;
 
-// Test-only: hud.gd in C#, which has the C# game's checks too (play.gd's `_wrong`): what each node shows of the match
+// Test-only: hud.gd in C#, which has the C# game's checks too (play.gd's `_wrong`): what each node shows of the match, and
+// what a plain script hears of its events and sends it
 public partial class PlacedHud : Label
 {
     [Export] public DuelPlayer Target;
 
-    public override void _Process(double delta) => Text = $"{Target.health}";
+    readonly List<Hit> blows = new(), others = new();   // the target's, and everyone's
+    readonly List<RoundOver> over = new();              // each round, once the server confirmed it
+    int gone;                                           // handlers called after they were taken off
+    bool sent;
+
+    public override void _Ready()
+    {
+        Target.Subscribe<Hit>(Flash);
+        Target.Subscribe<Hit>(Leaves);
+        PurrEvents.Subscribe<Hit>(Count);
+        PurrEvents.Subscribe<RoundOver>(Banner, verified: true);
+    }
+
+    void Flash(Hit hit) => blows.Add(hit);
+    void Count(Hit hit) => others.Add(hit);
+    void Banner(RoundOver round) => over.Add(round);
+
+    void Leaves(Hit hit)
+    {
+        gone++;
+        Target.Unsubscribe<Hit>(Leaves);
+    }
+
+    public override void _Process(double delta)
+    {
+        Text = $"{Target.health}";
+        if (sent || Target.health >= 1000) return;
+        sent = true;
+        Target.Mend(3);
+        Target.Mend(1, 0);
+        Duel.Ring(7, new Stats { armor = 5f });
+    }
 
     // What is wrong in the shown tick, "" for nothing
     public string Wrong()
@@ -26,6 +58,10 @@ public partial class PlacedHud : Label
         // A field's numbers glide from one tick to the next, as every float's do
         bool Near(float now, float first, float aTick) => Mathf.Abs(now - (first + aTick * (t - 0.5f))) <= Mathf.Abs(aTick) * 0.5f + 0.001f;
         bool Fresh(DuelPlayer p) => p.rounds.Count == 1 && p.rounds[0].armor > 0f && p.rounds[0].inner.small == 6;
+        bool Worn(Stats s) => s.armor >= 2f && s.inner.small is 6 or 8;
+        bool Rounds(List<RoundOver> all) => all.Count == 2 && all.Any(r => r.number == 8 && r.scores.SequenceEqual(new[] { 1, 2 }))
+            && all.Any(r => r.number == 7 && r.scores.SequenceEqual(new[] { 7, 5 }));
+        Hit blow = blows.LastOrDefault(), knights = tank.Blows.FirstOrDefault();
         var checks = new List<(string What, bool Right)>
         {
             ("a component's own values", foe.health == 1000 - t && Near(foe.stats.armor, 2f, 0.5f) && foe.stats.inner.small == 6 && foe.team == Team.Blue),
@@ -45,10 +81,19 @@ public partial class PlacedHud : Label
                 && Mathf.Abs(b.Shield.left - 900f + 0.5f * b.Ticks) <= 0.501f)),
             ("plain C# asks for one", knight.TryGetComponent(out DuelPlayer own) && own == mate && !knight.HasComponent<DuelShield>() && mate.GetComponent<DuelPlayer>() == mate),
             ("a label that reads one", int.Parse(Text) - foe.health is 0 or 1),
+            ("an event sent to one, which a label hears", blow.damage - foe.health is 0 or 1 && blow.by == knight.Entity && Worn(blow.worn) && gone == 1),
+            ("...and everyone's", others.Any(h => h.damage == blow.damage) && others.Count > 2 * blows.Count),
+            ("...and the whole match's, once it's confirmed", t < 30 || Rounds(over)),
+            ("commands that it sends", (t < 30 || foe.patches == 42) && mate.patches == 0),
+            ("an event of its own component that a simulated script hears", tank.Taken - tank.health is 0 or 1 or 2 && (t < 30 || knight.Rounds == 30)),
+            ("...and sends", t < 5 || tank.Blows.Count == 1 && knights.damage == -5 && knights.by == foe.Entity && Worn(knights.worn)),
+            ("...and hears here", t < 30 || Rounds(knight.Over)),
         };
         string wrong = string.Join(", ", checks.Where(c => !c.Right).Select(c => c.What));
         return wrong == "" ? "" : $"{wrong}: foe {foe.health} {foe.stats.armor} {foe.target} {foe.seen.Count}, mate {mate.health} {mate.team} {mate.target}, knight {knight.Facing} "
             + $"{knight.All.Count} {knight.ByTeam.Count} {knight.Armor} {knight.Count}, heard {knight.HeardBy} {knight.HeardArmor} {knight.HeardOf}, turned {knight.Turned} {knight.TurnedTo}, "
-            + $"tank {tank.Fuel} {tank.health} {tank.stats.armor} {tank.Before} {tank.Now}, hud {Text}, bullets {bullets.Count}";
+            + $"tank {tank.Fuel} {tank.health} {tank.stats.armor} {tank.Before} {tank.Now}, hud {Text}, bullets {bullets.Count}, "
+            + $"blows {blows.Count} {blow.damage} {blow.by} {blow.worn.armor} {gone} of {others.Count}, over {string.Join(' ', over.Select(r => r.number))}, patches {foe.patches} {mate.patches}, "
+            + $"tank's {tank.Taken} {tank.Blows.Count} {knights.damage} {knights.by}, knight's {knight.Rounds} {string.Join(' ', knight.Over.Select(r => r.number))}";
     }
 }
