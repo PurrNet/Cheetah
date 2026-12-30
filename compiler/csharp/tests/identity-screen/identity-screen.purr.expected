@@ -44,7 +44,7 @@ component Turret
 system Turret_OnTick(mut Transform transform, mut Turret turret, UnityInput playerInput, World world, with Owner)
 {
     turret.facing = UnityAnglesForward(playerInput.screen1);
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.LookRotation(UnityAnglesForward(playerInput.screen1), float3(0, 1, 0)));
+    transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.LookRotation(UnityAnglesForward(playerInput.screen1), float3(0, 1, 0)));
     turret.target = playerInput.screen2;
     if (playerInput.screen3) turret.above++;
     turret.across = playerInput.screen0;
@@ -94,6 +94,12 @@ float3 UnityAnglesForward(float2 angles)
     return float3(Math.Sin(turn.y) * level, -Math.Sin(turn.x), Math.Cos(turn.y) * level);
 }
 
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
 // The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
 input UnityInput
 {
@@ -115,14 +121,6 @@ input UnityInput
     }
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
-}
-
 // What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
 // (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
 // object a player owns, the host's for one nobody owns.
@@ -140,6 +138,12 @@ local singleton UnityScreen
     float3 screen4;
     // Camera.main.ScreenPointToRay(Pointer.current.position.ReadValue()).origin.y (Turret.cs line 41)
     float screen5;
+}
+
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
+{
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
 }
 
 [Shown]

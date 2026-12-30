@@ -287,15 +287,7 @@ void GodotPushOther3D(mut World world, Entity other, float3 push)
 // A turn in the world as a node put under another has it
 quaternion GodotTurnUnder(World world, Entity above, quaternion turn)
 {
-    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(UnityRotationOf(world.LocalToWorld(above))), turn) : turn;
-}
-
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), turn) : turn;
 }
 
 [Shown]

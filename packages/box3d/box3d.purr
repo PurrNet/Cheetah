@@ -3559,6 +3559,16 @@ float TurnAbout(quaternion from, quaternion to, float3 axis)
     return Math.Degrees(2 * Math.Atan2(Math.Dot(r.xyz, axis), r.w));
 }
 
+// `turn` under what is scaled by `scale`, as Unity has it (Transform.rotation): an axis that's flipped mirrors it
+quaternion Mirrored(quaternion turn, float3 scale)
+{
+    if (scale.x >= 0 && scale.y >= 0 && scale.z >= 0) return turn;
+    var x = scale.y * scale.z < 0 ? -turn.value.x : turn.value.x;
+    var y = scale.x * scale.z < 0 ? -turn.value.y : turn.value.y;
+    var z = scale.x * scale.y < 0 ? -turn.value.z : turn.value.z;
+    return quaternion(x, y, z, turn.value.w);
+}
+
 #if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale // Only in a game that has one, which only an engine's bake writes
 // ---------------------------------------------------------------------------
 // Shapes sized by their entity's scale. A shape has no scale of its own: an engine's editor sizes it by its object's, and
@@ -3588,9 +3598,8 @@ float3 ScaleOf(World world, Entity of, Transform transform, bool unreal = false)
             if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
         return Scalable(scale);
     }
-    float4x4 above = world.ParentToWorld(of);
-    float4x4 matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), transform.localRotation, transform.localScale));
-    float3x3 turned = float3x3(Math.Mul(quaternion.LookRotation(above.c2.xyz, above.c1.xyz), transform.localRotation));
+    float4x4 matrix = Math.Mul(world.ParentToWorld(of), float4x4.TRS(float3(0, 0, 0), transform.localRotation, transform.localScale));
+    float3x3 turned = float3x3(Math.Mul(world.ParentTurn(of), Mirrored(transform.localRotation, world.ParentFlips(of))));
     return Scalable(float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz)));
 }
 

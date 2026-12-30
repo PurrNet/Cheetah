@@ -691,21 +691,21 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A node's rotation in the world: a body's is its own; a Transform's is what is above it (world.ParentToWorld),
-        // then its own localRotation, as Unity's transform.rotation is lowered (Identity.Places).
+        // then its own, as Godot tells a turn from the whole (packages/godot/math.purr).
         string GodotWorldRotationExpr(ExpressionSyntax receiver, SyntaxNode at)
         {
             if (SelfEntity(receiver, code))
             {
                 if (code.GodotBody3D != Access.None) return "body.rotation";
                 if (code.Transform == Access.None) return "quaternion.identity";
-                return "Math.Mul(" + UnityRotationOf() + "(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + ")), " + code.TransformName + ".localRotation)";
+                return "Godot.GlobalTurn(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + "), " + code.TransformName + ")";
             }
             if (receiver != null)
             {
                 var rtype = model.GetTypeInfo(receiver).Type;
                 string ent = EntityText(receiver);
                 if (HasBody3D(rtype)) return GodotRead("Box3D.Body", receiver, at, ent) + ".rotation";
-                return "Math.Mul(" + UnityRotationOf() + "(" + TheWorld(at) + ".ParentToWorld(" + ent + ")), " + GodotTransformRead(receiver, at, ent) + ".localRotation)";
+                return "Godot.GlobalTurn(" + TheWorld(at) + ".ParentToWorld(" + ent + "), " + GodotTransformRead(receiver, at, ent) + ")";
             }
             return null;
         }
@@ -754,7 +754,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             string turned = (flat ? "Godot.Turn" : "quaternion.Euler") + "(" + value + ")";
             if (p.Name == "GlobalRotation" && !body)
-                turned = flat ? "Godot.TurnUnder(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "), " + value + ")" : "Math.Mul(Math.Inverse(" + UnityRotationOf() + "(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "))), " + turned + ")";
+                turned = "Godot.TurnUnder(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "), " + (flat ? value : turned) + ")";
             return target + " = " + turned;
         }
 
@@ -1771,7 +1771,7 @@ namespace PurrNet.Cheetah.CSharp
             "// A turn in the world as a node put under another has it\n" +
             "quaternion GodotTurnUnder(World world, Entity above, quaternion turn)\n" +
             "{\n" +
-            "    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(" + UnityRotationOf() + "(world.LocalToWorld(above))), turn) : turn;\n" +
+            "    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), turn) : turn;\n" +
             "}\n");
 
         string GodotTurnUnder2D() => Use("GodotTurnUnder2D",
@@ -2096,7 +2096,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (under)
                         {
                             string above = TheWorld(assign) + ".ParentToWorld(" + ent + ")";
-                            rhs = IsGodotFlat(rtype) ? "Godot.TurnUnder(" + above + ", " + rhs + ")" : "Math.Mul(Math.Inverse(" + UnityRotationOf() + "(" + above + ")), quaternion.Euler(" + rhs + "))";
+                            rhs = "Godot.TurnUnder(" + above + ", " + (IsGodotFlat(rtype) ? rhs : "quaternion.Euler(" + rhs + ")") + ")";
                         }
                         else if (angles)
                             rhs = (IsGodotFlat(rtype) ? "Godot.Turn" : "quaternion.Euler") + "(" + rhs + ")";

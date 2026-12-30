@@ -6838,7 +6838,7 @@ static void put_physics(lowering *l)
         "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
         "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
-        "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));",
+        "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));",
         "$    if ((at.$P != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "    if (at.$P != body.position)",
         "    {",
@@ -6864,7 +6864,7 @@ static void put_physics(lowering *l)
         "&    {",
         "&        if (body.type != Box3D.BodyType.Dynamic) return;",
         "&        at.position = body.position;",
-        "&        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);",
+        "&        at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);",
         "&        return;",
         "&    }",
         "    if (body.position != at.localPosition) at.localPosition = body.position;",
@@ -7135,7 +7135,22 @@ static void put_code(lowering *l, const char *all)
 
 static void put_helpers(lowering *l)
 {
-    if (l->uses_rotation) put(l, (loc){0}, "quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }");
+    static const char *const turns[] = {
+        "// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)",
+        "float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }",
+        "",
+        "quaternion UnrealMirrored(float3 signs, quaternion turn)",
+        "{",
+        "    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);",
+        "}",
+        "",
+        "// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around",
+        "quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }",
+        "",
+        "quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }",
+        "",
+    };
+    if (l->uses_rotation) PUT_LINES(l, turns);
     static const char *const squares[][2] = {{"float", ""}, {"int", "OfInt"}, {"long", "OfLong"}, {"double", "OfDouble"}};
     for (int i = 0; i < 4; i++)
         if (l->uses_square & 1 << i) put(l, (loc){0}, "%s UnrealSquare%s(%s x) { return x * x; }", squares[i][0], squares[i][1], squares[i][0]);

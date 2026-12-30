@@ -7337,8 +7337,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         } else if (e->call == CALL_TRANSFORM && (str_eq_c(e->name, "RowPoint") || str_eq_c(e->name, "RowAbove") || str_eq_c(e->name, "RowUnder")
                                                  || str_eq_c(e->name, "RowFlat") || str_eq_c(e->name, "RowInverse") || (e->row_walk && g->row_above))) {
             // What is above the entity a system's row runs for, by the row's one walk up: in Transform's
-            // rowPosition accessors, and world.ParentToWorld(this) in the row's own code (purr_row_chain)
+            // rowPosition accessors, and world.ParentToWorld(this), ParentTurn and ParentFlips in the row's own code
+            // (purr_row_chain)
             sb_printf(o, "purr_row_%s(purr_above, purr_w, ", str_eq_c(e->name, "RowPoint") ? "point" : str_eq_c(e->name, "RowUnder") ? "chain"
+                      : str_eq_c(e->name, "ParentTurn") ? "turn" : str_eq_c(e->name, "ParentFlips") ? g->code->row_scales ? "scales" : "flips"
                       : str_eq_c(e->name, "RowFlat") ? "flat" : str_eq_c(e->name, "RowInverse") ? "inverse" : "above");
             gen_entity_through(g, o, e->args.items[0], e->through);
             for (int i = 1; i < e->args.count; i++) {
@@ -7377,6 +7379,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             sb_printf(o, "%s%s%s(%s, ", e->local_world ? world_prefix(true) : view_reads(g) ? "purr_view_" : world_prefix(false),
                       str_eq_c(e->name, "Parent") ? "parent_of"
                       : str_eq_c(e->name, "ParentPoint") ? "parent_point" // Transform.position's (hierarchy_codegen.inc)
+                      : str_eq_c(e->name, "ParentTurn") ? "parent_turn" : str_eq_c(e->name, "ParentFlips") ? "parent_flips"
                       : str_eq_c(e->name, "ParentToWorld") ? "parent_to_world" : "local_to_world",
                       held ? "_held" : "", e->local_world ? "purr_l" : "purr_w"); // (hierarchy_codegen.inc, transform_chain_held)
             if (held) sb_put(o, "purr_bindings, ");
@@ -16517,20 +16520,27 @@ static void gen_prelude(gen *g)
                   "#define PURR_INLINE_HELPER PURR_HELPER __attribute__((always_inline))\n"
                   "#define PURR_INLINE_CODE static inline __attribute__((unused))\n\n");
     }
+    if (g->prog->hierarchy[0] || g->prog->hierarchy[1]) {
+        sb_put(o, "// The rotation in the world of what a walk up goes through, as an engine keeps it, apart from the scales: each one's\n"
+                  "// localRotation as the scales above it, multiplied, have it (`flips`, 1 or -1 for each axis), so what's under a\n"
+                  "// mirrored one is turned the other way\n"
+                  "typedef struct purr_turn {\n    purr_quaternion rotation;\n    purr_float3 flips;\n} purr_turn;\n\n");
+    }
     if (row_walks(g->prog)) {
         sb_put(o, "// What a run of a system's rows keeps from one row to the next (a call of its rows function): the links,\n"
                   "// found once and held as a function holds a map it looks keys up in (purr_map_view), and, where no row of\n"
                   "// the system writes a Transform another row's walk reads (`keeps`), what is above the parent the last row\n"
                   "// walked up from: its matrix, and that matrix's inverse once a row has asked for it (`flat`: it has none)\n"
                   "typedef struct purr_above_run {\n    purr_map_view nodes;\n    purr_entity parent;\n"
-                  "    bool keeps, any, inverted, flat;\n    purr_float4x4 matrix, inverse;\n} purr_above_run;\n\n"
+                  "    bool keeps, any, inverted, flat;\n    purr_float4x4 matrix, inverse;\n    purr_turn turn;\n} purr_above_run;\n\n"
                   "PURR_HELPER void purr_above_run_start(purr_above_run *run, const bool keeps)\n{\n"
                   "    purr_map_view_none(&run->nodes);\n    run->parent = (purr_entity){0};\n"
                   "    run->keeps = keeps;\n    run->any = run->inverted = run->flat = false;\n}\n\n"
                   "// What is above the entity a system's row runs for, walked up once for the row (purr_row_chain): whether\n"
-                  "// anything above it holds a Transform, and the matrix of that, the identity where nothing does. `run`: what\n"
-                  "// the rows' run keeps, or NULL; `shared`: the matrix and its inverse are the ones the run keeps, read there\n"
-                  "typedef struct purr_above_row {\n    bool known, any, shared, inverted, flat;\n    purr_float4x4 matrix, inverse;\n"
+                  "// anything above it holds a Transform, the matrix of that, the identity where nothing does, and its turn, where\n"
+                  "// the row's code asks for one (`turns`). `run`: what the rows' run keeps, or NULL; `shared`: the matrix, its inverse\n"
+                  "// and the turn are the ones the run keeps, read there\n"
+                  "typedef struct purr_above_row {\n    bool known, any, shared, inverted, flat, turns;\n    purr_float4x4 matrix, inverse;\n    purr_turn turn;\n"
                   "    purr_above_run *run;\n} purr_above_row;\n\n");
     }
     if (g->opts->visualizers && g->prog->lists.count) {
@@ -17644,6 +17654,7 @@ static void gen_query_scene(gen *g, const param *selection, const char *w, const
     line(g, &g->c, "if (!(%s)) continue; // Not of the scenes the query takes", pass.data);
 }
 
+static int scale_lane(const program *prog); // schedule_bytes_codegen.inc
 #include "hierarchy_codegen.inc"
 #include "made_codegen.inc"
 static int shard_singleton(const program *prog, const decl *d); // shard_codegen.inc
@@ -24651,6 +24662,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line(g, o, "purr_above_row purr_above_here;");
         line(g, o, "purr_above_here.known = false;");
         line(g, o, "purr_above_here.run = purr_run;");
+        line(g, o, "purr_above_here.turns = %s;", sys->row_turns ? "true" : "false");
         line(g, o, "purr_above_row *const purr_above = &purr_above_here;");
         line(g, o, "(void)purr_above;");
     } else if (system_row_run(sys)) line(g, o, "(void)purr_run;");
@@ -38034,11 +38046,11 @@ static void gen_replay_pose(gen *g)
     sb_printf(o, "    %s t;\n    if (!purr_load_%s(w, e, &t)) return false;\n", t, t);
     if (p->hierarchy[0]) {
         sb_put(o, "    if (!purr_entity_is_null(purr_parent_of(w, e))) {\n"
-                  "        const purr_float4x4 m = purr_world_transform(w, e, rotation);\n"
-                  "        *position = purr_column_xyz(m.c3);\n"
-                  "        const purr_float3 x = purr_column_xyz(m.c0), y = purr_column_xyz(m.c1), z = purr_column_xyz(m.c2);\n"
-                  "        const float sx = purr_length_f3(x);\n"
-                  "        *scale = purr_f3(purr_dot_f3(x, purr_cross_f3(y, z)) < 0 ? -sx : sx, purr_length_f3(y), purr_length_f3(z));\n"
+                  "        purr_float4x4 m;\n        purr_turn turn;\n"
+                  "        (void)purr_transform_chain(w, e, &m, &turn);\n"
+                  "        *position = purr_column_xyz(m.c3);\n        *rotation = turn.rotation;\n"
+                  "        *scale = purr_f3(turn.flips.x * purr_length_f3(purr_column_xyz(m.c0)), turn.flips.y * purr_length_f3(purr_column_xyz(m.c1)),\n"
+                  "                         turn.flips.z * purr_length_f3(purr_column_xyz(m.c2)));\n"
                   "        return true;\n    }\n");
     }
     sb_put(o, "    *position = t.localPosition;\n    *rotation = purr_normalize_q(t.localRotation);\n"

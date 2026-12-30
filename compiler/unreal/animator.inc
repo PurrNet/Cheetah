@@ -49,17 +49,17 @@ static const char animator_poses[] =
     "UFUNCTION(meta = (Purr = \"$s.applyRootMotion\")) bool GetApplyRootMotion() const;\n"
     "UFUNCTION(meta = (Purr = \"$s.applyRootMotion = $0\")) void SetApplyRootMotion(bool bApply);\n"
     "UFUNCTION(meta = (Purr = \"Math.Mul($m, float4($s.rootPosition, 0)).xyz\")) FVector GetDeltaPosition() const;\n"
-    "UFUNCTION(meta = (Purr = \"UnrealRootTurn($m, $s)\")) FRotator GetDeltaRotation() const;\n"
-    "UFUNCTION(meta = (Purr = \"UnrealRootTurn($m, $s)\")) FQuat GetDeltaQuat() const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealRootTurn($r, $s)\")) FRotator GetDeltaRotation() const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealRootTurn($r, $s)\")) FQuat GetDeltaQuat() const;\n"
     "UFUNCTION(meta = (Purr = \"UnrealSocketPlace($m, $s, $0)\")) FVector GetSocketLocation(FName Socket) const;\n"
-    "UFUNCTION(meta = (Purr = \"UnrealSocketTurn($m, $s, $0)\")) FRotator GetSocketRotation(FName Socket) const;\n"
-    "UFUNCTION(meta = (Purr = \"UnrealSocketTurn($m, $s, $0)\")) FQuat GetSocketQuaternion(FName Socket) const;\n"
-    "UFUNCTION(meta = (Purr = \"UnrealSocketAt($m, $s, $0)\")) FTransform GetSocketTransform(FName Socket) const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealSocketTurn($r, $f, $s, $0)\")) FRotator GetSocketRotation(FName Socket) const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealSocketTurn($r, $f, $s, $0)\")) FQuat GetSocketQuaternion(FName Socket) const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealSocketAt($m, $r, $f, $s, $0)\")) FTransform GetSocketTransform(FName Socket) const;\n"
     "UFUNCTION(meta = (Purr = \"UnrealSocketPlace($m, $s, $0)\")) FVector GetBoneLocation(FName Bone) const;\n"
     "UFUNCTION(meta = (Purr = \"($0 >= 0)\")) bool DoesSocketExist(FName Socket) const;\n"
     "UFUNCTION(meta = (Purr = \"Animator.SetIKPosition($s, $t, $0, Math.Transform(Math.Inverse($m), $1))\")) void SetIKPosition(FName Bone, FVector Location);\n"
     "UFUNCTION(meta = (Purr = \"Animator.SetIKPositionWeight($s, $t, $0, $1)\")) void SetIKPositionWeight(FName Bone, float Weight);\n"
-    "UFUNCTION(meta = (Purr = \"Animator.SetIKRotation($s, $t, $0, Math.Mul(Math.Inverse(UnrealRotationOf($m)), $1))\")) void SetIKRotation(FName Bone, FQuat Rotation);\n"
+    "UFUNCTION(meta = (Purr = \"Animator.SetIKRotation($s, $t, $0, UnrealTurnedUnder($r, $f, $1))\")) void SetIKRotation(FName Bone, FQuat Rotation);\n"
     "UFUNCTION(meta = (Purr = \"Animator.SetIKRotationWeight($s, $t, $0, $1)\")) void SetIKRotationWeight(FName Bone, float Weight);\n"
     "UFUNCTION(meta = (Purr = \"Animator.SetIKHintPosition($s, $t, $0, Math.Transform(Math.Inverse($m), $1))\")) void SetIKHintPosition(FName Bone, FVector Location);\n"
     "UFUNCTION(meta = (Purr = \"Animator.SetIKHintPositionWeight($s, $t, $0, $1)\")) void SetIKHintPositionWeight(FName Bone, float Weight);\n"
@@ -190,7 +190,7 @@ static char *name_value(lowering *l, const expr *e, const wanted *w)
 // Calls
 
 // `form`, a method's, with $s `on`, $0 and on `given`, $m `matrix` and $t the tick's Time
-static char *animator_form(const str form, const char *on, const words *given, const char *matrix)
+static char *animator_form(const str form, const char *on, const words *given, const char *matrix, const char *turn, const char *signs)
 {
     sb out = {0};
     for (int i = 0; i < form.len; i++) {
@@ -200,7 +200,7 @@ static char *animator_form(const str form, const char *on, const words *given, c
             continue;
         }
         i++;
-        sb_put(&out, next == 's' ? on : next == 'm' ? matrix : next == 't' ? "purrTime" : given->items[next - '0']);
+        sb_put(&out, next == 's' ? on : next == 'm' ? matrix : next == 'r' ? turn : next == 'f' ? signs : next == 't' ? "purrTime" : given->items[next - '0']);
     }
     return out.data;
 }
@@ -279,9 +279,13 @@ static value animator_call(lowering *l, const expr *call, const str n, const cha
         const char *p = place(l, false);
         matrix = text("Math.Mul(%s.ParentToWorld(%s), float4x4.TRS(%s.localPosition, %s.localRotation, %s.localScale))", world(l, false), me(l), p, p, p);
     }
+    // Its turn in the level, and the signs of its scale there, which its bones are seen through
+    const char *const turn = strstr(whole, "$r") ? turn_of(l, e) : "";
+    const char *const signs = !strstr(whole, "$f") ? "" : text("%s.ParentFlips(%s) * UnrealFlips(%s.localScale)", world(l, false), e ? e : me(l),
+                                                               e ? text("%s.Get<Transform>(%s)", world(l, false), e) : place(l, false));
     if (strstr(whole, "$t")) reach(l, N_TIME);
     own_need(l, whole);
-    char *s = animator_form(form, on, &given, matrix);
+    char *s = animator_form(form, on, &given, matrix, turn, signs);
     if (!sets) {
         value got = m->returns->kind == K_TURN ? turn_made(l, s) : made(s, m->returns);
         if (m->returns->kind == K_STRUCT && str_eq_c(m->returns->of->name, "FAnimatorStateInfo") && (!e || of)) {

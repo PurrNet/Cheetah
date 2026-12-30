@@ -495,19 +495,20 @@ namespace PurrNet.Cheetah.CSharp
 
         string UnityRotation2D()
         {
-            UnityRotationOf();
+            UnityTurn();
             return Use("UnityRotation2D",
                 "// The rotation of an entity a 2D query met: its Transform's in the world, or for static scenery the build gave\n" +
                 "// none, its body's turn.\n" +
                 "quaternion UnityRotation2D(World world, Entity entity)\n" +
                 "{\n" +
-                "    if (world.Has<Transform>(entity)) return Math.Mul(UnityRotationOf(world.ParentToWorld(entity)), world.Get<Transform>(entity).localRotation);\n" +
+                "    if (world.Has<Transform>(entity)) return UnityTurn(world.ParentTurn(entity), world.ParentFlips(entity), world.Get<Transform>(entity).localRotation);\n" +
                 "    return quaternion.AxisAngle(float3(0, 0, 1), world.Get<Box2D.Body>(entity).angle);\n" +
                 "}\n");
         }
 
         string UnityScale2D()
         {
+            UnityTurn();
             UnityLossyScale();
             return Use("UnityScale2D",
                 "// The lossyScale of an entity a 2D query met: its Transform's, or 1 for static scenery the build gave none.\n" +
@@ -515,7 +516,7 @@ namespace PurrNet.Cheetah.CSharp
                 "{\n" +
                 "    if (!world.Has<Transform>(entity)) return float3(1, 1, 1);\n" +
                 "    var own = world.Get<Transform>(entity);\n" +
-                "    return UnityLossyScale(world.ParentToWorld(entity), own.localRotation, own.localScale);\n" +
+                "    return UnityLossyScale(world.ParentToWorld(entity), UnityTurn(world.ParentTurn(entity), world.ParentFlips(entity), own.localRotation), own.localRotation, own.localScale);\n" +
                 "}\n");
         }
 

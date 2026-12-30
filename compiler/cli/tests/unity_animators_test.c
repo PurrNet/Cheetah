@@ -575,6 +575,36 @@ static const char *const yard[] = {
     NULL,
 };
 
+static const char *const mirror[] = {
+    // An animator under an object that's flipped, and one beside it that isn't
+    SCALED(35, "Mirror", ZERO, "{x: -1, y: 1, z: 1}", 0, "\n  - {fileID: 3601}", ""),
+    NODE(36, "Double", ZERO, 3501, " []", HAS(36, 2)) ANIMATOR(36, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1"),
+    NODE(37, "Actor", ZERO, 0, " []", HAS(37, 2)) ANIMATOR(37, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1"),
+    NULL,
+};
+
+// Root motion under what is scaled goes as Unity's does by a component of the package's (packages/animator/test/
+// root_apart.purr), which only an animator has that something scaled is above, or may be
+PURR_TEST(unity_animators_root_motion_under_a_scale)
+{
+    static const char facts[] = FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE);
+    static char parents[sizeof facts + 100], said[32768];
+    snprintf(parents, sizeof parents, "{\"setsParents\": true, %s", facts + 1);
+    for (int given = 0; given < 2; given++) { // ...and, given parents by code, each
+        make_project(given ? parents : facts);
+        sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+        sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+        write_scene("Mirror.unity", "a41e0000000000000000000000000108", mirror);
+        unity_sources s;
+        unity_assets_set_meshes(false);
+        PURR_CHECK(bake_saying(&s, said, sizeof said, 0));
+        const char *text = text_of(&s, "Assets/Mirror.unity");
+        PURR_CHECK(times(text, "Animator.Animated { controller = Animator.Controller.K_" PAIR ", applyRootMotion = true };\n") == 2);
+        PURR_CHECK(times(text, "applyRootMotion = true };\n        Animator.RootMovesApart;\n") == (given ? 2 : 1));
+        unity_sources_free(&s);
+    }
+}
+
 // Each type of 2D body has its animator beside it, which root motion moves it by (packages/animator/test/bodies.purr)
 PURR_TEST(unity_animators_root_motion_on_2d_bodies)
 {
@@ -589,6 +619,7 @@ PURR_TEST(unity_animators_root_motion_on_2d_bodies)
     PURR_CHECK(lacks(said, "error"));
     const char *text = text_of(&s, "Assets/Yard.unity");
     PURR_CHECK(times(text, "Animator.Animated { controller = Animator.Controller.K_" PAIR ", applyRootMotion = true };") == 4);
+    PURR_CHECK(lacks(text, "RootMovesApart")); // (nothing above any is scaled, and its game is as before)
     PURR_CHECK(times(text, "Box2D.Body {") == 3 && has(text, "Box2D.Body { type = Box2D.BodyType.Kinematic")
                && has(text, "Box2D.Body { type = Box2D.BodyType.Static"));
     unity_sources_free(&s);
