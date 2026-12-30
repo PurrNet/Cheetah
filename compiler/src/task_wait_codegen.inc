@@ -20,6 +20,15 @@ static bool match_waits(const gen *g)
     return false;
 }
 
+// Whether any of the match's waiting tasks changes nothing but its own entity
+static bool match_waits_own_only(const gen *g)
+{
+    for (int i = 0; i < g->tasks.count; i++) {
+        if (task_waits(g->tasks.items[i].fn) && g->tasks.items[i].fn->changes_own_only) return true;
+    }
+    return false;
+}
+
 // Whether any of the match's waiting tasks can be cancelled through a handle
 static bool match_waits_cancel(const gen *g)
 {

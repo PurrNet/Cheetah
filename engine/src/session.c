@@ -1194,6 +1194,7 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
                 && (has_hash ? g->client_hash(world, player) == hash : same_half(g->client_hash(world, player), hash));
         }
         if (ok && apart) take_own_journals(&journal, own, alike);
+        if (ok && apart && g->client_doubt_waits) g->client_doubt_waits(world, own->world, base, player);
         free(now);
         free(was);
         changes = true;

@@ -239,6 +239,9 @@ typedef struct purr_game {
     // over. False where they can't be made, the world in no state to keep.
     bool (*client_changes_sums)(const void *world, const void *base, purr_player_id recipient, purr_client_sums *sums);
     bool (*client_changes_back)(void *world, const void *base, purr_player_id recipient, const uint8_t *apart, uint32_t groups);
+    // Optional, after them: in the world that came of it, ends the waits of the
+    // recipient's own run (`own`) that client_changes_back can't tell are wrong.
+    void (*client_doubt_waits)(void *world, const void *own, const void *base, purr_player_id recipient);
     // A game whose match code uses the server's store (Storage.Load, List): what
     // a load or a listing found, a PURR_STORED_MESSAGE (purr/storage.h), for the
     // coming tick, which sends its Loaded or Listed event (or, for an answer a

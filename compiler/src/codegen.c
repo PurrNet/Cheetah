@@ -37345,6 +37345,7 @@ static void gen_game_api(gen *g)
                   "    .apply_client_changes = purr_game_apply_client_changes,\n"
                   "    .client_changes_sums = purr_game_client_changes_sums,\n"
                   "    .client_changes_back = purr_game_client_changes_back,\n");
+        if (match_waits_own_only(g)) sb_put(o, "    .client_doubt_waits = purr_game_client_doubt_waits,\n");
         if (prog->input) sb_put(o, "    .filter_client_input = purr_game_filter_client_input,\n"
                                   "    .filter_client_inputs = purr_game_filter_client_inputs,\n"
                                   "    .client_input_masks = purr_game_client_input_masks,\n");

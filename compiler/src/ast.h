@@ -1421,6 +1421,8 @@ typedef struct decl {
     // ...and for the others, of the components some player's world may lack, those its code uses: a player runs it who
     // has each of them that what it's about has. `client_beyond`: those it uses of more than its own entity
     comp_mask client_uses, client_beyond;
+    // ...and of an async function or handler: all its code changes of the match is of the entity it runs for
+    bool changes_own_only;
     // What this code's own text uses, for that: the components it names, those of an entity that isn't the one it
     // runs for (or may not be), whether it changes who sees what, and what each entity it makes is made of
     comp_mask touches, touches_beyond;
