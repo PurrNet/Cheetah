@@ -2,6 +2,7 @@
 
 #include "Play.h"
 
+#include "AssetCompilingManager.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
@@ -24,6 +25,8 @@ TMap<Against::FScenario*, Against::FPlayed> Against::Play(const TArray<FScenario
 	TGuardValue<bool> AsAGame(GIsEditor, false); // In the editor a walker doesn't fall before the first second is over, and more of the like
 	// A worker that blends a body reads an animation variable before or after the Actor's Tick writes it, as it comes
 	for (const TCHAR* One : { TEXT("a.ParallelAnimUpdate"), TEXT("a.ParallelAnimEvaluation") }) IConsoleManager::Get().FindConsoleVariable(One)->Set(0);
+	// A mesh the editor loads for the first time has no body until it's compiled, and what is made on it would fall. No game has that
+	FAssetCompilingManager::Get().FinishAllCompilation();
 	World->InitializeActorsForPlay(FURL());
 	World->BeginPlay();
 	World->GetWorldSettings()->NotifyBeginPlay();
