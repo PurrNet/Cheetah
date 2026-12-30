@@ -613,6 +613,7 @@ static void written(ctx *c, const int what, const uint64_t by)
     sharing *const s = c->s;
     code *const f = c->code;
     const int at = first(s, what);
+    if (s->places.items[at]->kind == P_WHOLE) return; // (Its fields are what's put elsewhere: it stays what it was)
     for (int param = -1; by && param <= f->params; param++) { // For its calls
         if (!(by & (param < 0 ? BY_WORLD : param == f->params ? BY_THIS : param_bit(param)))) continue;
         const void *key = (const void *)((((size_t)at + 1) << 10 | (size_t)(param + 2)) << 4);
@@ -645,16 +646,20 @@ static void gone(ctx *c, const int of, const int from)
     }
 }
 
-// Code nobody here knows ran, or ticks went by
+// Code nobody here knows ran, or ticks went by. (What only this code has is after a wait what it was before)
 static void all_late(ctx *c, const unsigned why)
 {
+    const bool waits = why & WAITED;
     for (int i = 0; i < c->code->slots; i++) {
         slot *const x = &c->now.slots[i];
         const int at = c->code->at.items[i];
-        if (at < 0 || !(x->is & (NAME | COPY | HANDED)) || (c->s->places.items[at]->kind == P_WHOLE && !(x->is & COPY))) continue;
+        if (at < 0 || !(x->is & (NAME | COPY | HANDED)) || (c->s->places.items[at]->kind == P_WHOLE && !(x->is & COPY)) || (waits && !x->by)) continue;
         x->is |= why;
     }
-    for (pending *p = c->waiting; p; p = p->next) if (p->v->at >= 0 && (p->v->is & (NAME | COPY | HANDED) || p->v->of)) p->v->is |= why;
+    for (pending *p = c->waiting; p; p = p->next) {
+        val *const v = p->v;
+        if (v->at >= 0 && (v->is & (NAME | COPY | HANDED) || v->of) && !(waits && !v->by)) v->is |= why;
+    }
 }
 
 // The caller's object that what `v` names is in may be elsewhere by now. (Of a parameter that is a part of one: only it knows)
@@ -819,7 +824,7 @@ static int slot_of_local(const ctx *c, const stmt *local)
 
 static val slot_value(ctx *c, const int at, const loc where)
 {
-    if (at < 0 || c->code->at.items[at] < 0) return nothing;
+    if (at < 0 || c->code->at.items[at] < 0) return (val){.at = -1, .object = -1, .is = OWN}; // No object is in it: nor is a part of it in one
     const slot *x = &c->now.slots[at];
     if (x->line == BY_TWO && !c->code->two[at].line) c->code->two[at] = where;
     const slots *of = slots_with(NULL, at);
@@ -851,6 +856,7 @@ static val fixed_value(ctx *c, const void *at, const decl *constant, const type 
 static val part_of(ctx *c, const val *o, const int id)
 {
     if (id < 0) return nothing;
+    if (o->at < 0 && o->is & OWN) return *o;
     const place *p = place_at(c->s, id), *in = o->at < 0 ? NULL : place_at(c->s, o->at);
     val v = {.at = id, .object = in && in->object ? o->at : o->object, .by = o->by, .via = o->via};
     if (p->object) v.object = -1;
