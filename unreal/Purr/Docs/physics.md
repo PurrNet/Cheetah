@@ -651,6 +651,8 @@ public:
 - **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
+- **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far.
 - **An Actor with a Purr Body doesn't have a mesh's triangles.** It needs simple collision, as Unreal's simulated bodies do.
   A simulated Actor with no Purr Body has them, and code may move it, but it doesn't carry what stands on it: a lift needs
   simple collision.

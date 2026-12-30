@@ -391,7 +391,7 @@ singleton Physics
     float bounceSpeed = 1; // Slower than this, in meters a second, nothing bounces
     float hitSpeed = 1; // Faster than this, two bodies that meet are sent Hit
     bool sleeping = true; // Bodies at rest fall asleep
-    // Bodies are damped once a step, as Unity's are: the velocity a body has, with what the step's forces and gravity
+    // Bodies are damped once a step, as Unity's and Unreal's are: the velocity a body has, with what the step's forces and gravity
     // add, times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it.
     // Kinematic bodies, which Box3D damps too, then go as fast as they're told
     bool dampOnce;

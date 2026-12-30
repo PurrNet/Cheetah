@@ -752,6 +752,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // What a character stands on, from its own move to the end of the tick's methods

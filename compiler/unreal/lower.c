@@ -7110,6 +7110,7 @@ static void put_physics(lowering *l)
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
+    put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
     put_rides(l);
