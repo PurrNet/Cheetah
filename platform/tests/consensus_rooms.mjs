@@ -523,6 +523,16 @@ if (!web) test('a Player Hosted match on its port alone says why it has no room'
     await p.done();
 });
 
+// A LAN game with no internet: the relay's address can't even be looked up, which Purr's own relay tries again for as long as
+// the match goes on
+if (!web) test('a match on a port opens at once where the relay cannot be reached', {}, async (lay, player) => {
+    const p = player('host', hosts, [`openport:${ports + 2}`, 'stay'], { PURR_RELAY: 'ws://256.256.256.256' });
+    await p.line(/^did openport/);
+    const from = Date.now();
+    const [, how] = await p.line(/^told: asked \d+: (.*)/, 30), took = (Date.now() - from) / 1000;
+    check(/^ok : .*can't reach the relay at ws:\/\/256/.test(how) && took < 3, `after ${took} s it said "${how}"`);
+});
+
 test('a room that is opening is let go by what comes next', { slow: ['local'] }, async (lay, player) => {
     const a = player('opener', mode, ['open', 'opening', 'start', 'wait:3000', 'ticks:60', 'open', 'in', 'start', 'open', 'in', 'leave']);
     await a.done();
