@@ -290,12 +290,12 @@ func _process(_delta: float) -> bool:
 		if freed > 0:
 			failures.append("the pendulum freed at tick 40 is still shown")
 		# What was made under the pendulums' roots: the kept one's 2 bobs, its tag, its pin's anchor and its 2 joints
-		var parted := runner.packet.entities.filter(func(e): return e.components.has("GodotPart"))
+		var parted := runner.packet.entities.filter(func(e): return e.components.has("Godot.ScenePart"))
 		var roots := {}
 		for e in parted:
-			roots[str(e.components.GodotPart.root)] = true
+			roots[str(e.components["Godot.ScenePart"].root)] = true
 		if parted.size() != 6 or roots.size() != 1:
-			failures.append("the match should hold the 6 entities made under the kept pendulum's root (the freed one's going with it), and holds %d under %d roots: %s" % [parted.size(), roots.size(), parted.map(func(e): return "%s at %s" % [e.components.keys(), e.components.get("GodotPart")])])
+			failures.append("the match should hold the 6 entities made under the kept pendulum's root (the freed one's going with it), and holds %d under %d roots: %s" % [parted.size(), roots.size(), parted.map(func(e): return "%s at %s" % [e.components.keys(), e.components.get("Godot.ScenePart")])])
 		if drift > 0.05:
 			failures.append("the bobs should stay 1.5 from their joints, and one strayed %.3f from that" % drift)
 		for own in doors.get_children():

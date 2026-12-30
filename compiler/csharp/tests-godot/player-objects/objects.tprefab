@@ -1,0 +1,8 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_player   // res://player.tscn
+    {
+        Player; Box3D.Body; Godot.Character3D; GodotScene { scene = 0 };
+    }
+}

@@ -1,0 +1,152 @@
+settings
+{
+    title = "SceneEmpty";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Game.Maker);
+}
+
+namespace Game
+{
+    component Maker
+    {
+        Prefab<Unit> Needed;
+        Prefab<Unit> Handed;
+        Prefab<Unit> Picked;
+        Prefab<Unit> Kept;
+        Prefab<Unit> Listed;
+        Prefab<Unit> Returned;
+        Prefab<Unit> Second;
+        Prefab<Unit> Asked;
+        Prefab<Unit> Maybe;
+        Prefab<Unit> Usual;
+        Prefab<Unit> AskedLater;
+        Prefab<Unit> Compared;
+        Prefab<Unit> AskedReturned;
+        List<Prefab<Unit>> ByIndex = [];
+        List<Prefab<Unit>> Looped = [];
+        List<Prefab<Unit>> Counted = [];
+        List<Prefab<Unit>> AnyOf = [];
+        List<Prefab<Unit>> CountOf = [];
+        List<Prefab<Unit>> Measured = [];
+        Map<string, Prefab<Unit>> Pairs = [];
+        Map<string, Prefab<Unit>> Tried = [];
+        int Seen;
+    }
+
+    [Tick]
+    system Maker_Tick(mut Maker maker, mut World world)
+    {
+        Entity<Unit> made = Spawn(maker.Needed);
+        Godot.PutUnder(world, made, this);
+        Maker_Make(maker.Handed);
+        Maker_Make(maker.Seen > 3 ? maker.Picked : maker.Needed);
+        var kept = maker.Kept;
+        Entity<Unit> made2 = Spawn(kept);
+        Godot.PutUnder(world, made2, this);
+        mut List<Prefab<Unit>> all = [];
+        all.Add(maker.Listed);
+        Entity<Unit> made3 = Spawn(all[0]);
+        Godot.PutUnder(world, made3, this);
+        Entity<Unit> made4 = Spawn(Maker_Give());
+        Godot.PutUnder(world, made4, this);
+        if (maker.Asked != default) Maker_Make(maker.Asked);
+        Maker_Make(GodotSceneOr_Game_Unit(maker.Maybe, maker.Usual));
+        Maker_MakeIfAny(maker.AskedLater);
+        if (maker.Compared == maker.Needed) maker.Seen++;
+        if (GodotSceneThere_Game_Unit(Maker_GiveAny(), out var any))
+        {
+            Entity<Unit> made5 = Spawn(any);
+            Godot.PutUnder(world, made5, this);
+        }
+        Entity<Unit> made6 = Spawn(maker.ByIndex[maker.Seen % 2]);
+        Godot.PutUnder(world, made6, this);
+        foreach (var one in maker.Looped)
+        {
+            Entity<Unit> made7 = Spawn(one);
+            Godot.PutUnder(world, made7, this);
+        }
+        if (maker.Counted.count > 0)
+        {
+            Entity<Unit> made8 = Spawn(maker.Counted[0]);
+            Godot.PutUnder(world, made8, this);
+        }
+        foreach (var pair in maker.Pairs)
+        {
+            Entity<Unit> made9 = Spawn(pair.value);
+            Godot.PutUnder(world, made9, this);
+        }
+        if (maker.Tried.TryGet("boss", out var boss))
+        {
+            Entity<Unit> made10 = Spawn(boss);
+            Godot.PutUnder(world, made10, this);
+        }
+    }
+
+    [Tick]
+    system Maker_More(Maker maker, mut World world)
+    {
+        mut var unit = Spawn(maker.Needed);
+        Godot.PutUnder(world, unit, this);
+        unit = Spawn(maker.Second);
+        Godot.PutUnder(world, unit, this);
+        if ((maker.AnyOf.count > 0))
+        {
+            Entity<Unit> made = Spawn(maker.AnyOf[0]);
+            Godot.PutUnder(world, made, this);
+        }
+        if (maker.CountOf.count > 0)
+        {
+            Entity<Unit> made2 = Spawn(maker.CountOf[0]);
+            Godot.PutUnder(world, made2, this);
+        }
+        int length = maker.Measured.count;
+        if (length > 0)
+        {
+            Entity<Unit> made3 = Spawn(maker.Measured[length - 1]);
+            Godot.PutUnder(world, made3, this);
+        }
+    }
+
+    component Unit
+    {
+        int Hp = 3;
+    }
+
+    void Maker_Make(Prefab<Unit> scene) given (mut World world, Entity self)
+    {
+        Entity<Unit> made = Spawn(scene);
+        Godot.PutUnder(world, made, self);
+    }
+
+    Prefab<Unit> Maker_Give() given (Maker maker)
+    {
+        return maker.Returned;
+    }
+
+    void Maker_MakeIfAny(Prefab<Unit> scene) given (mut World world, Entity self)
+    {
+        if (scene == default) return;
+        Entity<Unit> made = Spawn(scene);
+        Godot.PutUnder(world, made, self);
+    }
+
+    Prefab<Unit> Maker_GiveAny() given (Maker maker)
+    {
+        return maker.AskedReturned;
+    }
+}
+
+// C#'s `??` of two PackedScenes
+Prefab<Game.Unit> GodotSceneOr_Game_Unit(Prefab<Game.Unit> scene, Prefab<Game.Unit> otherwise) { return scene != default ? scene : otherwise; }
+
+// Whether a PackedScene is there, and which: the left side of C#'s `??`, `is PackedScene scene`
+bool GodotSceneThere_Game_Unit(Prefab<Game.Unit> scene, out Prefab<Game.Unit> kept) { kept = scene; return scene != default; }
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

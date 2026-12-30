@@ -376,6 +376,9 @@ is open, the match goes on, and a new match tries for a room again.
 `Session.Open()` also listens on port 7777 (except on the web): a machine on the same network, or a player on this one,
 joins it directly with `Session.Connect("192.168.1.20")` (`"127.0.0.1"`), with no relay between them.
 
+- **If another program has the port you give**, players can still join by the room's code. The answer to the call and a
+  warning say so.
+
 ### Choose the code
 
 A room gets a random code. Give one of your own to open the room players already know about, for example a tournament's:
