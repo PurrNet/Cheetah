@@ -221,19 +221,7 @@ namespace PurrNet.Cheetah.CodeGen
                 if (type.IsClass && !type.HasGenericParameters && Simulated(type) && !(release && Developed(type))) Found(type);
             }
             FoundStatics(); // The classes' statics the simulation keeps (IdentityWeaver.Statics.cs)
-            foreach (var type in module.GetTypes().ToList())
-            {
-                foreach (var method in type.Methods)
-                {
-                    if (!method.HasBody) continue;
-                    // A property's accessors the class's author wrote are code as any, which plain code may call: what
-                    // they read is shown, and a [Local] field a setter writes is said written there. So is an
-                    // auto-property's setter, the compiler's, which writes a `[field: Local]`
-                    if (Plain(method) || ((method.IsGetter || method.IsSetter) && !method.IsStatic && identities.ContainsKey(type)
-                                          && (method.IsSetter || !Marked(method, "CompilerGeneratedAttribute", "System.Runtime.CompilerServices"))))
-                        Scan(method);
-                }
-            }
+            ScanPlain();
             if (ordered.Count > 0 && facts == null)
                 Say(Codes.NoFacts, false, null, null, $"{module.Assembly.Name.Name} compiled without Library/Purr/csharp/{module.Assembly.Name.Name}.identities.json, so its simulated classes get no [RequireComponent]. Reimport one of its scripts to compile it again");
             foreach (var identity in ordered)
@@ -260,6 +248,30 @@ namespace PurrNet.Cheetah.CodeGen
             // (A [View] or [On<T>, Local] that is plain C# keeps its name: plain C# may call it)
             if (IdentityMessages.Hide(module, moved)) changed = true;
             return changed;
+        }
+
+        // Every method that is plain C#, looked through. What only the match calls comes last, so that what is said once is
+        // said where plain C# has it (IdentityWeaver.MatchOnly.cs)
+        void ScanPlain()
+        {
+            foreach (var only in matchOnly.Count > 0 ? new[] { false, true } : new[] { false })
+            {
+                scansMatchOnly = only;
+                foreach (var type in module.GetTypes().ToList())
+                {
+                    foreach (var method in type.Methods)
+                    {
+                        if (!method.HasBody || matchOnly.Contains(method) != only) continue;
+                        // A property's accessors the class's author wrote are code as any, which plain code may call: what
+                        // they read is shown, and a [Local] field a setter writes is said written there. So is an
+                        // auto-property's setter, the compiler's, which writes a `[field: Local]`
+                        if (Plain(method) || ((method.IsGetter || method.IsSetter) && !method.IsStatic && identities.ContainsKey(type)
+                                              && (method.IsSetter || !Marked(method, "CompilerGeneratedAttribute", "System.Runtime.CompilerServices"))))
+                            Scan(method);
+                    }
+                }
+            }
+            scansMatchOnly = false;
         }
 
         // ---- What the assembly has ----
@@ -924,6 +936,7 @@ namespace PurrNet.Cheetah.CodeGen
             foreach (var m in simCalled)
                 if (!plainCalled.Contains(m) && !IsPlainRoot(m) && m.DeclaringType != null && Simulated(m.DeclaringType))
                     lowered.Add(m);
+            FindMatchOnly(allMethods, steps, IsPlainRoot);
         }
 
         // The class the compiler made of a coroutine or an async method (`<Run>d__3`), from the attribute it marks the
@@ -2503,6 +2516,7 @@ namespace PurrNet.Cheetah.CodeGen
 
         void Say(string code, bool error, MethodDefinition method, Instruction at, string text)
         {
+            if (scansMatchOnly && !error) return;
             var message = new WeaveMessage { Error = error, Code = code, Text = text };
             if (method != null && method.DebugInformation.HasSequencePoints)
             {
