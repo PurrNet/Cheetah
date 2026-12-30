@@ -350,6 +350,7 @@ typedef struct gen {
     const char *view_rows;   // In a sharded game, the world a view's loop takes rows of (purr_view_hides)
     VEC(const param *) heard_rows; // The rows ticks record for local handlers' queries, one for each shape (collect_heard_rows)
     VEC(heard_read) heard_reads;
+    VEC(const expr *) previous_calls; // The code's world.GetPrevious calls, in a game with a store (refuse_other_times)
     VEC(int) heard_next;   // The read after each that has the same source, or -1
     heard_sources heard_by;
     client_codec value_codec;
@@ -38934,6 +38935,7 @@ static void codegen_side(void *context, const uint32_t i)
     gen *g = s->g;
     if (i == 0) {
         collect_heard_reads(g);
+        refuse_other_times(g);
         collect_heard_codecs(g);
         collect_shard_codecs(g);
         return;

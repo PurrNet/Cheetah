@@ -136,6 +136,10 @@ static bool heard_access(heard_walk *w, const expr *e, const char *path)
         w->changed |= heard_add_read(w->g, e->param, path);
         return true;
     }
+    if (e->world_previous) { // A component as the tick started: the call is what's read of (refuse_other_times)
+        w->changed |= heard_add_read(w->g, e, path);
+        return true;
+    }
     if (e->kind == E_THIS || (e->kind == E_NAME && e->bind == BIND_FIELD)) {
         if (w->routine->owner) {
             if (e->kind == E_NAME) path = heard_member_path(e->field, NULL, path);
@@ -226,6 +230,10 @@ static void heard_read_expr(heard_walk *w, const expr *e, const bool select)
     if (!e) return;
     if (select) heard_access(w, e, "");
     if (heard_seen(w, e)) return;
+    if (e->world_previous && w->g->prog->uses_shared) {
+        vec_push(w->g->previous_calls, e);
+        if (str_eq_c(e->name, "TryGet")) w->changed |= heard_add_read(w->g, e, ""); // All of it, into its variable
+    }
     const decl *to = e->method;
     const bool user = to && !to->builtin && !to->is_extern;
     if (user && (e->kind == E_CALL || e->kind == E_METHOD)) {
@@ -300,7 +308,7 @@ static void heard_read_routine(gen *g, heard_set *seen, const decl *d, bool *cha
 
 static void collect_heard_reads(gen *g)
 {
-    if (!program_hears(g->prog)) return;
+    if (!program_hears(g->prog) && !g->prog->uses_shared) return;
     // purrc --embed's taps give another program the whole event
     for (int i = 0; i < g->prog->decls.count; i++) {
         const decl *d = g->prog->decls.items[i];

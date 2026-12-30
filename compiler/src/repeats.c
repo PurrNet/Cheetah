@@ -125,6 +125,16 @@ static bool holds_grid(const type t, const int depth)
     return false;
 }
 
+// Whether a value of `t` has an object of the match's store in it, which code can be told off for reading at another time
+// (refuse_other_times): kept whole in a local, all of it would be read
+static bool holds_object(const type t, const int depth)
+{
+    if (!t.decl || depth > 32) return false;
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return true;
+    for (int i = 0; i < t.decl->fields.count; i++) if (holds_object(t.decl->fields.items[i].type, depth + 1)) return true;
+    return false;
+}
+
 static bool mergeable_type(const mctx *m, const type t)
 {
     switch (t.kind) {
@@ -154,6 +164,7 @@ static bool candidate(const mctx *m, const expr *e, bool *stays)
 {
     *stays = false;
     if (e->hoisted || !mergeable_type(m, e->type)) return false;
+    if (e->world_previous && holds_object(e->type, 0)) return false;
     if (m->editing && looked_field(e)) return pure_followed_expr(e);
     if (pure_call(e) || pure_turn(e)) *stays = pure_stable_expr(m->code, e);
     else if (!pure_look(e) || asks_there(e)) return false;

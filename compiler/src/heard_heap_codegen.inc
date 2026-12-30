@@ -30,6 +30,56 @@ static bool heard_refused(const gen *g, const decl *event, const decl *value, co
     return true;
 }
 
+// A component from another world than the one whose store the code reads objects in, whose objects nothing reads right
+// yet: as the tick started, as the server confirmed it, or of an entity that's drawn as confirmed. Said of what's read
+static void refuse_other_time(const gen *g, const void *source, const decl *component, const loc at, const char *name, const char *who)
+{
+    if (component->kind != DECL_COMPONENT && component->kind != DECL_SINGLETON) return;
+    path_list paths = {0};
+    text_paths(component, "", &paths);
+    for (int i = 0; i < paths.count; i++) {
+        if (!path_keeps(&paths.items[i]) || !heard_reads(g, source, paths.items[i].path)) continue;
+        sb what = {0};
+        sb_printf(&what, "%s.%s", name, paths.items[i].path);
+        refuse_kept(at, what.data, who);
+    }
+}
+
+static void refuse_other_times_of(const gen *g, const decl *code, const param *p)
+{
+    sb name = {0};
+    sb_printf(&name, STR_FMT, STR_ARG(p->name));
+    if (p->verified) refuse_other_time(g, p, p->type.decl, p->at, name.data, "code that asks for what the server confirmed");
+    else if (p->previous) refuse_other_time(g, p, p->type.decl, p->at, name.data, "code that asks for the start of the tick");
+    else if (code->is_view && p->type.kind == TY_COMPONENT && far_drawn(g, p->type.decl)) {
+        refuse_other_time(g, p, p->type.decl, p->at, name.data, "a view of a game that predicts only some of its entities");
+    }
+}
+
+static void refuse_other_times(const gen *g)
+{
+    if (!g->prog->uses_shared) return;
+    for (int i = 0; i < g->prog->decls.count; i++) {
+        const decl *d = g->prog->decls.items[i];
+        for (int k = 0; k < d->params.count; k++) {
+            const param *p = &d->params.items[k];
+            if (p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) refuse_other_times_of(g, d, p);
+            for (int n = 0; p->type.kind == TY_QUERY && n < p->query.count; n++) {
+                if (param_binding(&p->query.items[n]) && p->query.items[n].type.kind == TY_COMPONENT) refuse_other_times_of(g, d, &p->query.items[n]);
+            }
+        }
+    }
+    for (int i = 0; i < g->previous_calls.count; i++) {
+        const expr *e = g->previous_calls.items[i];
+        bool said = false;
+        for (int k = 0; k < i; k++) said |= g->previous_calls.items[k] == e;
+        if (said || !e->type_decl) continue;
+        sb name = {0};
+        sb_printf(&name, STR_FMT, STR_ARG(e->type_decl->name));
+        refuse_other_time(g, e, e->type_decl, e->at, name.data, "code that asks for the start of the tick");
+    }
+}
+
 static uint64_t heard_field_readers(const gen *g, const decl *event, const decl *value, const char *path)
 {
     uint64_t readers = 0;
