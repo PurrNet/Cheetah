@@ -500,6 +500,12 @@ typedef struct param {
     bool task_fields;    // A view's or handler's that starts a task with it, which uses its local fields: both write the entity's row
     bool match_write;    // A helper's: it changes the match's fields of it, itself or through another helper
     loc match_write_at;  // ...where it first does
+    // A match singleton a local event's handler takes: the event comes in a match and out of one, so there's no value of
+    // the match's to read, and its local fields are all the handler has of it (check_param_side)
+    bool fields_alone;
+    VEC(struct expr *) named; // A match singleton's: each place the code names it (expr.fields_only)
+    bool match_use;      // ...and whether one uses more of it than its local fields, itself or through a function (spread_match_use)
+    loc match_use_at;    // ...where it first does
     VEC(struct param) query; // PARAM_QUERY's read-only bindings and component filters
     comp_mask query_need_mask;
     comp_mask query_without_mask;
@@ -1797,6 +1803,7 @@ struct expr {
     bool enum_shorthand;   // .Title: object is an implicit enum type, supplied by the expected type
     bool typed_text;       // keyboard.text: what was typed, which C keeps as code points
     bool local_field;      // box.verts: a local field of a match component or singleton, in its local part (`field` is that one's)
+    bool fields_only;      // The `stats` of stats.shown, a local field of a singleton, and of a call that hands it to a function
     bool sent_whole;       // The `aim` of aim.viewTime, one of several inputs: all its player sent (program.input), which has the field
 
     // A call of a command, `PickCard(0)` or `fighter.PickCard(0)`: a CALL_SEND whose one argument is the payload

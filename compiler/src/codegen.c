@@ -24421,7 +24421,11 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
             break;
         case TY_SINGLETON:
             if (g->blending == sys && view_copies(p)) sb_printf(o, ", &purr_v%d", i);
-            else sb_printf(o, ", &%s->%s", p->type.decl->is_local ? "purr_l" : p->verified ? "purr_verified" : "purr_w",
+            else if (p->fields_alone) { // A local event's handler reads nothing of the match's (check_param_side)
+                sb_printf(o, ", &(%s){0}", type_cname(p->type.decl));
+                if (has_fields_ptr(p)) sb_printf(o, ", &purr_l->%s", type_cname(local_part_of(p->type)));
+                break;
+            } else sb_printf(o, ", &%s->%s", p->type.decl->is_local ? "purr_l" : p->verified ? "purr_verified" : "purr_w",
                            singleton_place(g, sys, p));
             // Its local fields: a local singleton of their own
             if (g->blending == sys && has_fields_ptr(p)) sb_printf(o, ", &purr_l->%s", type_cname(local_part_of(p->type)));

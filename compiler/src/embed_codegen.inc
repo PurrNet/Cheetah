@@ -885,14 +885,30 @@ static bool embed_any_local_singleton(const program *prog)
 {
     const layout_decls types = layout_types(prog);
     for (int i = 0; i < prog->singletons.count; i++) {
-        if (layout_index(&types, prog->singletons.items[i]) >= 0 && prog->singletons.items[i]->is_local) return true;
+        const decl *d = prog->singletons.items[i];
+        if (layout_index(&types, d) >= 0 && (d->is_local || (d->local_part && layout_index(&types, d->local_part) >= 0))) return true;
     }
     return false;
 }
 
+// The local fields of the match's singleton `d` into the view packet, at `indent`
+static void gen_packet_fields(gen *g, const layout_decls *types, const decl *d, const char *indent)
+{
+    sb *o = &g->c;
+    const char *name = type_cname(d);
+    if (layout_index(types, d->local_part) < 0) return;
+    const char *part = type_cname(d->local_part);
+    sb_printf(o, "%sif (purr_packet_wants(out, %du)) { // %s's local fields\n%s    %s value = l->%s_local;\n", indent, layout_index(types, d),
+              name, indent, part, name);
+    if (embed_has_fix(d->local_part)) sb_printf(o, "%s    purr_embed_fix_%s(&value, out);\n", indent, part);
+    sb_printf(o, "%s    memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON_LOCAL, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n%s}\n",
+              indent, layout_index(types, d->local_part), indent);
+}
+
 // This machine's local singletons into the view packet, as they are, for the other program to read as any singleton (a
-// SINGLETON section of the local singleton's type), at `indent`.
-static void gen_packet_local_singletons(gen *g, const char *indent)
+// SINGLETON section of the local singleton's type), at `indent`. `outside` a match, the local fields of the match's
+// singletons too, which are there with no match as with one: what a handler of Disconnected kept of why it ended.
+static void gen_packet_local_singletons(gen *g, const bool outside, const char *indent)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
@@ -906,6 +922,10 @@ static void gen_packet_local_singletons(gen *g, const char *indent)
         if (embed_has_fix(d)) sb_printf(o, "%s    purr_embed_fix_%s(&value, out);\n", indent, name);
         sb_printf(o, "%s    memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n%s}\n",
                   indent, layout_index(&types, d), indent);
+    }
+    for (int i = 0; outside && i < prog->singletons.count; i++) {
+        const decl *d = prog->singletons.items[i];
+        if (layout_index(&types, d) >= 0 && !d->is_local && d->local_part) gen_packet_fields(g, &types, d, indent);
     }
 }
 
@@ -1280,7 +1300,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
             gen_embed_local_entities(g, "            ");
             gen_embed_component_sections(g, fn, false, true, "            ");
         }
-        gen_packet_local_singletons(g, "            ");
+        gen_packet_local_singletons(g, true, "            ");
         sb_put(o, "            purr_scratch_reset(mark);\n        }\n");
     }
     // What the last match came to stays there to be read once it's over, for a winner screen: the singleton that has it,
@@ -1409,7 +1429,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     // The match's singletons, blended, and their local fields; and this machine's local singletons, as they are, for
     // the other program to read as any singleton (a SINGLETON section of the local singleton's type). A dev build's
     // inspector has them in its local packet instead (purr_inspect_local).
-    if (!inspector) gen_packet_local_singletons(g, "    ");
+    if (!inspector) gen_packet_local_singletons(g, false, "    ");
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (layout_index(&types, d) < 0 || d->is_local) continue;
@@ -1423,14 +1443,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
         if (embed_has_fix(d)) sb_printf(o, "        purr_embed_fix_%s(&value, out);\n", name);
         sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n    }\n",
                   layout_index(&types, d));
-        if (d->local_part && layout_index(&types, d->local_part) >= 0) {
-            const char *part_name = type_cname(d->local_part);
-            sb_printf(o, "    if (purr_packet_wants(out, %du)) { // %s's local fields\n        %s value = l->%s_local;\n",
-                      layout_index(&types, d), name, part_name, name);
-            if (embed_has_fix(d->local_part)) sb_printf(o, "        purr_embed_fix_%s(&value, out);\n", part_name);
-            sb_printf(o, "        memcpy(purr_packet_section(out, PURR_PACKET_SINGLETON_LOCAL, %du, 1, (uint32_t)sizeof value, NULL), &value, sizeof value);\n    }\n",
-                      layout_index(&types, d->local_part));
-        }
+        if (d->local_part) gen_packet_fields(g, &types, d, "    ");
     }
     // What this machine heard since the last packet the other program took
     if (heard) sb_printf(o, "    purr_packet_heard_write(&purr_embed_heard, out, %s);\n", sharded(g) ? "NULL" : "&w->entities");

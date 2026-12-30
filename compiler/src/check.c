@@ -4661,7 +4661,7 @@ static bool check_component_side(const checker *c, const expr *arg, const decl *
     } else {
         diag_error(arg->at, "%s can't change the match, and '" STR_FMT "' belongs to it", local_code_what(c->system),
                    STR_ARG(d->name));
-        diag_note("put the request in the input, and change the match in a system");
+        diag_note_host(arg->at, HW_CHANGES_MATCH_NOTE);
     }
     return false;
 }
@@ -4983,7 +4983,7 @@ static bool check_entity_side(const checker *c, const expr *e)
     if (inherits(c)) return true; // The entity's world is the change's, and each call says whether its caller may
     if (local_code(c) && kind == TY_ENTITY) {
         diag_error(e->at, "%s can't change the match, and this entity belongs to it", local_code_what(c->system));
-        diag_note("put the request in the input, and change the match in a system");
+        diag_note_host(e->at, HW_CHANGES_MATCH_NOTE);
         return false;
     }
     if (!local_code(c) && kind == TY_LOCAL_ENTITY) {
@@ -5476,6 +5476,9 @@ static bool task_query_arg(const decl *m, const param *want, const expr *arg); /
 // argument. Extra bindings/filters stay with the caller's selection.
 static bool query_fits(const param *want, const param *source)
 {
+    for (int i = 0; source && i < source->query.count; i++) {
+        if (source->query.items[i].type.kind == TY_ERROR) return true; // (Said where the query is written)
+    }
     if (!want || !source || want->query_local != source->query_local) return false;
     for (int i = 0; i < want->query_scenes.in.count; i++) {
         if (!asks_scene(&source->query_scenes, want->query_scenes.in.items[i], true)) return false;
@@ -11757,6 +11760,7 @@ static type check_local_field(const checker *c, expr *e, field *f, const type ob
         }
     }
     if (task) note_side(task, TASK_LOCAL, e->at);
+    if (e->object->kind == E_NAME) e->object->fields_only = true;
     if (!p->local_use) p->local_use_at = e->at;
     p->local_use = true;
     // What the game's code does with the field (field.local_readers): `box.verts = made;` writes it and reads
@@ -12184,6 +12188,12 @@ static type check_member(checker *c, expr *e)
                     diag_note("copy what the handler needs into a local field while the entity exists");
                     return T_ERR;
                 }
+                if (e->object->kind == E_NAME && e->object->bind == BIND_PARAM && e->object->param->fields_alone) {
+                    e->object->fields_only = true; // (said here)
+                    diag_error_host(e->at, HW_LOCAL_EVENT_FIELD, STR_ARG(f->name), STR_ARG(obj.decl->name));
+                    diag_note_host(e->at, HW_LOCAL_EVENT_NOTE);
+                    return T_ERR;
+                }
                 if (f->type.kind == TY_RESIDENT && e != c->resident_arg) {
                     diag_error(e->at, "'" STR_FMT "' is resident state, which only its package's C code can read",
                                STR_ARG(f->name));
@@ -12306,6 +12316,7 @@ static type check_name(checker *c, expr *e)
         e->bind = BIND_PARAM;
         e->param = p;
         p->read = true;
+        if (p->type.kind == TY_SINGLETON && !p->type.decl->is_local) vec_push(p->named, e);
         task_query_use(c, e, p); // A task's own query, named: where, for a call that leaves it out (task_world.inc)
         if (p->type.kind == TY_INPUT && c->member_object != e && c->input_value != e) {
             diag_error(e->at, "an input can't be stored or returned");
@@ -14434,7 +14445,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
             diag_note("'" STR_FMT "' is managed by the engine", STR_ARG(root->param->type_name));
         } else if (in_view(c) && root->param->type.decl && !root->param->type.decl->is_local
                    && !through_local_field(target) && !(arg_of && target == root && root->param->type.decl->local_part)) {
-            diag_note("put the request in the input, and change the match in a system");
+            diag_note_host(root->at, HW_CHANGES_MATCH_NOTE);
         } else {
             diag_note("declare the parameter as 'mut %s" STR_FMT " " STR_FMT "' to write to it",
                       root->param->verified ? "verified " : "", STR_ARG(root->param->type_name), STR_ARG(root->name));
@@ -21384,13 +21395,20 @@ static void check_changed(checker *c)
     }
 }
 
+// Whether `sys` is a handler of a local event: what it hears comes in a match and out of one, so the match isn't there
+// to read. (Forgotten's has rules of its own: check_forgotten)
+static bool hears_alone(const program *prog, const decl *sys)
+{
+    return sys->is_handler && sys->is_local && !sys->is_command && sys->event && sys->event->is_local && sys->event != prog->forgotten;
+}
+
 // A component or singleton `d` in the parameters of `sys`, from the other side:
 // match code can't use local state, and local code can't change the match.
-// A handler of a local event only takes local state. Returns false after an
-// error.
+// A handler of a local event only takes local state, and of a singleton of the
+// match its local fields (param.fields_alone). Returns false after an error.
 static const char *system_what(const decl *sys);
 
-static bool check_param_side(const decl *sys, const param *p, const decl *d)
+static bool check_param_side(const program *prog, const decl *sys, param *p, const decl *d)
 {
     const loc at = p->type_at.line ? p->type_at : p->at;
     if (d->is_local && !is_local_code(sys)) {
@@ -21417,9 +21435,17 @@ static bool check_param_side(const decl *sys, const param *p, const decl *d)
         return true;
     }
     if (!d->is_local && sys->is_handler && sys->is_local) {
-        diag_error(at, "a local event's handler can't take '" STR_FMT "', which is match state", STR_ARG(d->name));
+        // One with no local fields is said here in Purr, where the parameter is written, and at each field it reads
+        // where a front end wrote the parameter for them
+        if (d->kind == DECL_SINGLETON && !d->builtin && hears_alone(prog, sys) && !sys->is_async && !p->verified
+            && (p->mode == PARAM_READ || p->mode == PARAM_MUT) && (d->local_part || diag_host_of(at) != DIAG_HOST_PURR)) {
+            p->fields_alone = true;
+            return true;
+        }
+        diag_error_host(at, HW_LOCAL_EVENT_TAKES, STR_ARG(d->name));
         if (forgets) diag_note("a Forgotten handler takes the component whose local fields are going away, as a "
                                "parameter");
+        else if (diag_host_of(at) != DIAG_HOST_PURR) diag_note_host(at, HW_LOCAL_EVENT_NOTE);
         else diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(" STR_FMT
                        " %s) { ... }'", STR_ARG(d->name), example_name(d));
         return false;
@@ -21753,7 +21779,7 @@ static bool check_query_scene(const checker *c, const decl *sys, param *query, p
         p->scene_of = NULL; // (Said, so check_scene_sides doesn't)
         return false;
     }
-    if (!query->function_param && !check_param_side(sys, p, d)) {
+    if (!query->function_param && !check_param_side(c->prog, sys, p, d)) {
         p->scene_of = NULL;
         return false;
     }
@@ -21859,9 +21885,9 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             continue;
         }
         if (!d->is_local && sys->is_handler && sys->is_local && !hears && !refused) {
-            diag_error(p->type_at, "a local event's handler can't query '" STR_FMT "', which is match state",
-                       STR_ARG(d->name));
-            diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(query (" STR_FMT
+            diag_error_host(p->type_at, HW_LOCAL_EVENT_QUERIES, STR_ARG(d->name));
+            if (diag_host_of(p->type_at) != DIAG_HOST_PURR) diag_note_host(p->type_at, HW_LOCAL_EVENT_NOTE);
+            else diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(query (" STR_FMT
                       " %s) others) { ... }'", STR_ARG(d->name), example_name(d));
             p->type = T_ERR;
             refused_binding(row, p);
@@ -21872,7 +21898,7 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
                        STR_ARG(d->name));
             p->mode = PARAM_READ;
         }
-        if (!query->function_param && !check_param_side(sys, p, d)) {
+        if (!query->function_param && !check_param_side(c->prog, sys, p, d)) {
             p->type = T_ERR;
             refused_binding(row, p);
             continue;
@@ -22227,7 +22253,7 @@ static void check_params(const checker *c, decl *sys)
             continue;
         }
 
-        if (!check_param_side(sys, p, d)) {
+        if (!check_param_side(c->prog, sys, p, d)) {
             p->type = T_ERR;
             continue;
         }
@@ -26679,9 +26705,73 @@ static void settle_task_local_fields(const checker *c)
     }
 }
 
+// Which functions use more of a match singleton than its local fields, themselves or through one they hand it to, as
+// a local event's handler has nothing else of it to hand them (param.fields_alone): each place that names it is for one
+// of its local fields (expr.fields_only), an argument of a function that uses no more of it than that, or such a use.
+static void spread_match_use(const checker *c)
+{
+    for (int i = 0; i < c->calls.count; i++) {
+        const call_site *site = &c->calls.items[i];
+        for (int k = 0; k < site->call->args.count && k < site->to->params.count; k++) {
+            expr *arg = site->call->args.items[k];
+            const param *q = &site->to->params.items[k];
+            if (site->to->kind == DECL_FUNCTION && site->to->body && arg->kind == E_NAME && arg->bind == BIND_PARAM
+                && q->type.kind == TY_SINGLETON && arg->type.kind == TY_SINGLETON && q->type.decl == arg->type.decl) arg->fields_only = true;
+        }
+    }
+    for (int i = 0; i < c->prog->decls.count; i++) {
+        decl *code = c->prog->decls.items[i];
+        for (int k = 0; k < code->params.count; k++) {
+            param *p = &code->params.items[k];
+            for (int n = 0; n < p->named.count && !p->match_use; n++) {
+                if (p->named.items[n]->fields_only) continue;
+                p->match_use = true;
+                p->match_use_at = p->named.items[n]->at;
+            }
+        }
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (int i = 0; i < c->calls.count; i++) {
+            const call_site *site = &c->calls.items[i];
+            for (int k = 0; k < site->call->args.count && k < site->to->params.count; k++) {
+                const expr *arg = site->call->args.items[k];
+                if (!site->to->params.items[k].match_use || !arg->fields_only || arg->kind != E_NAME || arg->bind != BIND_PARAM) continue;
+                if (arg->param->match_use) continue;
+                arg->param->match_use = changed = true;
+                arg->param->match_use_at = arg->at;
+            }
+        }
+    }
+    for (int i = 0; i < c->calls.count; i++) {
+        const call_site *site = &c->calls.items[i];
+        for (int k = 0; k < site->call->args.count && k < site->to->params.count; k++) {
+            const expr *arg = site->call->args.items[k];
+            const param *q = &site->to->params.items[k];
+            if (!q->match_use || arg->kind != E_NAME || arg->bind != BIND_PARAM || !arg->param->fields_alone) continue;
+            diag_error_host(arg->at, HW_LOCAL_EVENT_CALL, STR_ARG(site->to->name), STR_ARG(arg->param->type.decl->name));
+            diag_note_at(q->match_use_at, "it does on line %d", q->match_use_at.line);
+            diag_note_host(arg->at, HW_LOCAL_EVENT_NOTE);
+        }
+    }
+    for (int i = 0; i < c->prog->decls.count; i++) {
+        const decl *code = c->prog->decls.items[i];
+        for (int k = 0; k < code->params.count; k++) {
+            const param *p = &code->params.items[k];
+            for (int n = 0; p->fields_alone && n < p->named.count; n++) {
+                const expr *e = p->named.items[n];
+                if (e->fields_only) continue;
+                diag_error_host(e->at, HW_LOCAL_EVENT_TAKES, STR_ARG(p->type.decl->name));
+                diag_note_host(e->at, HW_LOCAL_EVENT_NOTE);
+            }
+        }
+    }
+}
+
 static void check_local_field_calls(const checker *c)
 {
     spread_local_field_use(c);
+    spread_match_use(c);
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *fn = c->prog->decls.items[i];
         if (fn->kind != DECL_FUNCTION) continue;

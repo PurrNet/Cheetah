@@ -51,7 +51,7 @@ namespace PurrNet.Cheetah.CSharp
             // This machine joining or leaving a match is no event of the match's: its handler is handed none of the
             // match's entities (purrc: "a handler of a local event only queries local entities")
             if (sent.Name == "Connected" || sent.Name == "Disconnected")
-                return $"`Events.{sent.Name}` happens on this machine only, so it can't run for each `{type}`. Make the method static and keep the result in a `[Local]` singleton: `[On<Events.{sent.Name}>, Local] static void {method.Name}(Events.{sent.Name} e, ref Hud hud)`.";
+                return $"`Events.{sent.Name}` happens on this machine only, so it can't run for each `{type}`. Make the method static and keep the result in a `[Local]` static field: `[On<Events.{sent.Name}>, Local] static void {method.Name}(Events.{sent.Name} e)`.";
             if (method.IsAsync)
                 return $"`{method.Name}` can't `await`, because `Events.{sent.Name}` isn't sent to one entity. Send the entity an event (`{EntityWord}.Send(new Seated());`) and wait in the method that hears it: `[On<Seated>] async PurrTask Seat(Seated seated)`.";
             return null;

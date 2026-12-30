@@ -1,0 +1,7 @@
+// expect: 'value' is a match field of 'Score', and a local event's handler only has its local ones
+// expect: read it in a view, or keep a copy in a local field while there's a match
+singleton Score { int value; local int seen; }
+local event Blink { }
+scene Main { }
+view Show() { Send(Blink); }
+local event(Blink) Count(mut Score score) { score.seen = score.value; }

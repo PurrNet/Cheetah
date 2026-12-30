@@ -3282,6 +3282,14 @@ purr_add_game(purrc_e2e_view_corrections_embed EMBED SOURCES e2e/view_correction
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/view_corrections_embed_test.c")
 target_include_directories(purrc_e2e_view_corrections_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_view_corrections_embed COMMAND purrc_e2e_view_corrections_embed)
+# Why this machine left a match, kept by a class of C#'s in [Local] static fields, and in the packet with no match for
+# plain C# to read (compiler/csharp/tests/identity-disconnected)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-disconnected/identity-disconnected.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_disconnected/game.purr" COPYONLY)
+purr_add_game(purrc_e2e_identity_disconnected EMBED SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_disconnected/game.purr" NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/identity_disconnected_test.c")
+target_include_directories(purrc_e2e_identity_disconnected PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_identity_disconnected COMMAND purrc_e2e_identity_disconnected)
 # The player's camera in every input of a game for another program, read back with PlayerCamera.Of
 purr_add_game(purrc_e2e_player_camera_embed EMBED SOURCES e2e/player_camera.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_embed_test.c")

@@ -128,3 +128,30 @@ expect_forms(web "one .state(...), with all of its methods" ".state(<value>, { e
     "call 'Idle.run(this)' each tick, from a @simulate method" selector cooldown)
 expect_forms(unreal "once, with all of its methods" ".State(...)" "call 'Idle.Run(this)' each tick, from a SIMULATE method" Selector Cooldown)
 unset(purrc_extra)
+
+# A handler of an event that comes to one machine, in a match or out of one, using the match: one error for each use, in
+# the words of the language (a query the handler has no part of is said once, not again at the call that needs it)
+function(expect_local_event host note changes)
+    file(MAKE_DIRECTORY "${OUT}/local_${host}")
+    configure_file("${SOURCE}/forms/local_event.purr" "${OUT}/local_${host}/local_event.purr" COPYONLY)
+    file(WRITE "${OUT}/local_${host}/local_event.purr.map" "host\t${host}\n")
+    set(SOURCE "${OUT}")
+    expect("local_${host}" local_event.purr
+        "error: 'score' is the match's, and this event comes to one machine, in a match or not, so its handler can't use it"
+        "= note: ${note}"
+        "error: this event comes to one machine, in a match or not, so its handler can't go through each 'Lobby' of the match"
+        "error: a local handler can't change the match, and 'Lobby' belongs to it"
+        "= note: ask for it in the input or with a command, and change the match in ${changes}")
+    execute_process(COMMAND "${PURRC}" local_event.purr -o "${OUT}/local_${host}"
+        WORKING_DIRECTORY "${OUT}/local_${host}" OUTPUT_QUIET ERROR_VARIABLE said)
+    if(said MATCHES "needs a matching query")
+        message(FATAL_ERROR "local_${host}: said twice of one query:\n${said}")
+    endif()
+endfunction()
+foreach(host IN ITEMS unity godot-csharp)
+    expect_local_event(${host} "read it in a [View] method, or keep a copy in a [Local] static field while there's a match"
+        "a [Simulate] or [Command] method")
+endforeach()
+foreach(host IN ITEMS godot web unreal)
+    expect_local_event(${host} "keep a copy of it on this machine while there's a match, and use that" "simulated code")
+endforeach()
