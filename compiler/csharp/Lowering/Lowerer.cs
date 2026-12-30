@@ -44,17 +44,17 @@ namespace PurrNet.Cheetah.CSharp
         public string Asks { get; internal set; }
         public bool AsksSchedule => Asks != null;
 
-        // A hint (PCS0900 to PCS0998) says what the code costs and what to write instead; the code lowers as it is.
+        // A hint (PCS0900 to PCS0998, and the warnings below) says what the code costs and what to write instead; the code lowers as it is.
         public bool IsHint => IsHintId(Id);
 
-        public static bool IsHintId(string id) =>
+        public static bool IsHintId(string id) => IsWarningId(id) ||
             id != null && id.Length == 7 && id.StartsWith("PCS09", StringComparison.Ordinal) && id != "PCS0999";
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
-        // off on this machine only: Identity.Active.Plain)
+        // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id == "PCS0944";
+        public static bool IsWarningId(string id) => id == "PCS0944" || id == Lowerer.UnshownId;
 
         public override string ToString()
         {
