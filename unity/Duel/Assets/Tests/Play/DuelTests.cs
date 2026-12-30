@@ -107,7 +107,9 @@ public class DuelTests
         Assert.AreEqual((9, 4), (all[0].damage, all[1].damage));
         Assert.AreEqual((red.gameObject, blue.gameObject), (all[0].Target, all[0].from));
         Assert.AreEqual((blue.gameObject, null as GameObject), (all[1].Target, all[1].from));
-        Assert.IsTrue(all[0].by != default && !all[0].Verified && all[0].Tick > 0);
+        Assert.AreNotEqual(default(PlayerID), all[0].by);
+        Assert.IsFalse(all[0].Verified);
+        Assert.Greater(all[1].Tick, all[0].Tick, "Blue was struck once Red's was heard"); // (The match's first tick is 0)
         Assert.AreEqual((2, 9, 4), (structs.Count, structs[0].damage, structs[1].damage), "its struct, beside its class");
         Assert.AreEqual(all[0].by, structs[0].by);
         Assert.AreEqual(1, hud.flashes, "Blue's is not Red's");
