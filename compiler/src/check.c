@@ -24892,7 +24892,6 @@ static void warn_unmatched_csharp(const program *prog, const decl *sys)
     if (diag_csharp_method(sys->at, sys->name, method, sizeof method)) snprintf(what, sizeof what, "`%s`", method);
     else snprintf(what, sizeof what, "this %s", sys->is_view ? "[View] method" : "method");
     const int transform = prog->transform ? prog->transform->index : -1;
-    if (diag_from_cpp(sys->at)) return; // The editor builds one level at a time: another may have the class
     if (diag_host_of(sys->at) == DIAG_HOST_WEB) { // A page places nothing: what a match has is what its code spawns
         const decl *last = NULL;
         for (int i = 0; i < prog->components.count; i++) {
@@ -25005,9 +25004,20 @@ static bool runs_as_copy(const checker *c, const decl *sys, const decl *const *l
     return false;
 }
 
+// Whether the match is of an Unreal project's level
+static bool of_unreal_level(const program *prog)
+{
+    for (int i = 0; i < prog->components.count; i++) {
+        if (diag_host_of(prog->components.items[i]->at) == DIAG_HOST_UNREAL) return true;
+    }
+    return false;
+}
+
 static void warn_unmatched(const checker *c, const decl *const *list, const int count)
 {
     const program *prog = c->prog;
+    // Unreal's editor builds one level at a time: another may have the class, or a .purr file's component
+    const bool one_level = of_unreal_level(prog);
     for (int i = 0; i < count; i++) {
         const decl *sys = list[i];
         // A package's systems run on what the game makes, or don't: it may use only part of it. So do a front end's
@@ -25022,6 +25032,8 @@ static void warn_unmatched(const checker *c, const decl *const *list, const int 
             diag_warning(sys->at, "%s '" STR_FMT "' never runs: 'Far' needs 'predictionRange' to be set",
                          system_what(sys), STR_ARG(sys->name));
             diag_note("set it, like 'settings { predictionRange = 40; }', or remove the system");
+        } else if (!matched && one_level) {
+            continue;
         } else if (!matched && diag_from_csharp(sys->at)) {
             warn_unmatched_csharp(prog, sys);
         } else if (!matched) {
