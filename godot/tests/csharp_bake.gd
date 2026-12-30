@@ -58,6 +58,7 @@ func _initialize() -> void:
 	_baked_ground()
 	_agents()
 	_obstacles()
+	_said_once()
 	quit(1 if _failed > 0 else 0)
 
 
@@ -283,6 +284,29 @@ func _obstacles() -> void:
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	made_root.free()
+
+
+# A scene that several classes make is read for each, and what's wrong with a ray in it is said once
+func _said_once() -> void:
+	var eye := RayCast3D.new()
+	eye.name = "Eye"
+	eye.top_level = true
+	var gun := Node3D.new()
+	gun.name = "Gun"
+	gun.set_meta(PurrBuild.MADE_BY_CODE, true)
+	gun.set_script(_script("res://Gun.cs", "extends Node3D\n# GetNode<RayCast3D>(\"Eye\")\n"))
+	gun.add_child(eye)
+	var by_path := {"res://gun.cs": {"name": "Gun", "file": "Gun.cs", "requires": [], "fields": [], "rays": [{"name": "godot_ray_0", "path": "Eye", "file": "Gun.cs", "line": 2}]}}
+	var bake := PurrBuildCSharp.new()
+	bake._navigation = PurrBuildNavigation.new()
+	for k in 2:
+		var its := {"path": "res://gun.tscn", "class": "Gun", "flat": false, "typed_body": false, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
+		bake._read_scene(gun, by_path, {"Gun": by_path["res://gun.cs"]}, [], its.nodes, [], [], {})
+		bake._from_root(gun, its)
+		bake._link_rays(its.nodes, its.path, its.root.merged({"path": "."}, true))
+	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
+	_check("a ray's Top Level is said once, though two classes make its scene", said.size() == 1 and "Eye has Top Level on" in said[0], "\n".join(said))
+	gun.free()
 
 
 # A game with no Settings attribute ticks at the project's Physics Ticks per Second, as GDScript's does

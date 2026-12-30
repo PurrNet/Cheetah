@@ -49,7 +49,8 @@ func _lower(root: Node, scripts: Array) -> PurrLower:
 	lower.scene_reader = func(path: String) -> Dictionary: return build._scene_root(path, simulated)
 	lower.lower(scripts, scene, {}, "Test")
 	root.free()
-	said = build.diagnostics + lower.warnings
+	build._say_warnings(lower)
+	said = build.diagnostics
 	return lower
 
 
@@ -369,6 +370,18 @@ func _bones() -> void:
 	skeleton.top_level = true
 	_lower(_set_spot(_root([_node(Node3D.new(), "Hero", s, [PurrAnimator.new(), skeleton])]), "Hero", "Hero/Skeleton/Hand/Spot"), [s])
 	_says("Top Level over a bone is said, once for all that's on it", ["PGD0092 Hero/Skeleton has Top Level on, which the match doesn't do for what's on a bone: that still goes along with Hero. Turn Top Level off."])
+
+	# ...rays too, which have theirs said once it's known that code asks them
+	var asks := _script("extends SimulatedIdentity\n\nvar met := false" + TICKS + "\tmet = $Skeleton/Hand/Eye.is_colliding() or $Skeleton/Hand/Ear.is_colliding()\n")
+	skeleton = Skeleton3D.new()
+	skeleton.add_bone("hand")
+	hand = BoneAttachment3D.new()
+	_node(skeleton, "Skeleton", {}, [_node(hand, "Hand", {}, [_node(RayCast3D.new(), "Eye", {}, []), _node(RayCast3D.new(), "Ear", {}, []),
+		_node(AnimatableBody3D.new(), "Fist", {}, [_shape("Shape", BoxShape3D.new())])])])
+	hand.bone_name = "hand"
+	skeleton.top_level = true
+	_lower(_root([_node(Node3D.new(), "Hero", asks, [PurrAnimator.new(), skeleton])]), [asks])
+	_says("...once for two rays and a body", ["PGD0092 Hero/Skeleton has Top Level on, which the match doesn't do for what's on a bone: that still goes along with Hero. Turn Top Level off."])
 
 	# ...and on the BoneAttachment3D itself, but not on one that Godot puts on its bone all the same
 	for external: bool in [false, true]:

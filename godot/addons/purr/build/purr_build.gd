@@ -599,9 +599,7 @@ func lower_project() -> PurrLower:
 				message = "The match has no scene with this class at its root. " + outside
 		diagnostics.append({"file": e.file, "line": e.line, "col": e.col, "severity": "error", "code": e.code,
 			"message": message, "notes": []})
-	for w in lower.warnings:
-		diagnostics.append({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code,
-			"message": w.message, "notes": []})
+	_say_warnings(lower)
 	if lower.errors.is_empty():
 		var its_scenes := []
 		_scene_files("res://", its_scenes)
@@ -1044,8 +1042,8 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
 			if not moved.is_empty() and maybe:
 				d[kind]["moved"] = moved
-			elif not moved.is_empty() and not diagnostics.has(moved):
-				diagnostics.append(moved)
+			elif not moved.is_empty():
+				_say(moved)
 		if maybe:
 			d[kind]["said"] = diagnostics.slice(before)
 			diagnostics.resize(before)
@@ -1221,7 +1219,7 @@ func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
 	var it := "it" if own else "%s, which is under it," % root.get_path_to(node)
 	if body != "":
 		if made and d.get("carried", "") == "":
-			# (that's right too once Top Level is off above it, which a bone there may need)
+			# (the body's own, as what's on a bone under `top` may need that one off)
 			_warn(root, said + "but in a scene that code makes, the match places %s from where %s is put, and turned as %s is. %s Top Level%s, and set its `%s` and `%s` in code." % [
 				it, root.name, root.name, "Keep" if own else "Turn on %s's own" % node.name, " on" if own else "", _in_code("global_position"), _in_code("global_rotation")])
 		return
@@ -1261,8 +1259,17 @@ static func _unplayed_of_character(node: Node) -> Array[String]:
 
 
 func _warn(root: Node, message: String) -> void:
-	var one := {"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0,
-		"severity": "warning", "code": "PGD0092", "message": message, "notes": []}
+	_say({"file": root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path(), "line": 0, "col": 0,
+		"severity": "warning", "code": "PGD0092", "message": message, "notes": []})
+
+
+func _say_warnings(lower: RefCounted) -> void:
+	for w in lower.warnings:
+		_say({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code, "message": w.message, "notes": []})
+
+
+# Each thing once: several nodes can share what's wrong, such as the skeleton they're on
+func _say(one: Dictionary) -> void:
 	if not diagnostics.has(one):
 		diagnostics.append(one)
 

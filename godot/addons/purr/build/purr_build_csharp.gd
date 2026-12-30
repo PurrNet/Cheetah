@@ -238,6 +238,12 @@ func _errors() -> int:
 	return diagnostics.filter(func(d: Dictionary) -> bool: return d.severity == "error").size()
 
 
+# Each thing once: a scene that several classes make is read for each
+func _say(one: Dictionary) -> void:
+	if not diagnostics.has(one):
+		diagnostics.append(one)
+
+
 # Writes one of the build's files; where it can't, says which and why (the build then stops, rather than going on with
 # the last one). One whose bytes are `text`'s is left alone: purr knows an unchanged game by its files' times
 func _write_out(path: String, text: String) -> bool:
@@ -761,8 +767,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		for fault: Array in ad.get("faults", []):
 			var said := {"file": "res://" + str(ad.at) if ad.at != "" else "", "line": 0, "col": 0, "severity": "error", "code": fault[0][1],
 				"message": fault[1], "notes": []}
-			if not diagnostics.has(said):
-				diagnostics.append(said)
+			_say(said)
 		if ad.get("purr_name", "") != "":
 			animated.append(ad)
 			var classes := [n["class"]]
@@ -1067,7 +1072,7 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
 					diagnostics.append({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
 						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
-	PurrLowerRay.settle(nodes, named, func(problem: Dictionary) -> void: diagnostics.append(problem), _navigation, file)
+	PurrLowerRay.settle(nodes, named, _say, _navigation, file)
 
 
 # The shapes code can reach, after the nodes the runner is given: each shows the `disabled` of its Godot.CollisionShape.
@@ -1357,7 +1362,8 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 	var walk := _walker(by_path, by_name)
 	var found := []
 	walk._walk(root, root, _simulated(root, by_path, by_name), found)
-	diagnostics.append_array(walk.diagnostics.filter(func(d: Dictionary) -> bool: return not diagnostics.has(d)))
+	for one: Dictionary in walk.diagnostics:
+		_say(one)
 	var file := root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path()
 	for at in found.size():
 		var n: Dictionary = found[at]
