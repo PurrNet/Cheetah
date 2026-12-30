@@ -77,7 +77,11 @@ func _process(_delta: float) -> bool:
 		9: ["made by a task", at.call(2 * AT / 60.0, 36), at.call(1, 0)],
 		10: ["walking", at.call(2 * gone, 42), at.call(2, 0)],
 		11: ["launched by its own script", at.call(2 * gone, 45, gone), at.call(2, 0, 1)],
+		12: ["added beside the scene's root", at.call(gone, 57), at.call(1, 0)],
+		13: ["added by a Callable", at.call(gone, 60), at.call(1, 0)],
 	}
+	if not flat:
+		should[14] = ["added beside a made scene's root", at.call(gone, 54), at.call(1, 0)]
 	for kind: int in should:
 		if crates.get(kind, []).size() != 1:
 			failures.append("there are %d nodes %s, and code made one" % [crates.get(kind, []).size(), should[kind][0]])
