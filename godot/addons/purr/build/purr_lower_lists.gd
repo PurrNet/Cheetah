@@ -343,7 +343,7 @@ static func _applied(ctx: PurrLowerCtx, fn: Dictionary, name: String, given: Arr
 
 ## An expression without the brackets around it
 static func written(e: Dictionary) -> Dictionary:
-	return written(e.e) if e.k == "paren" else e
+	return written(e.e) if e.k in ["paren", "number"] else e
 
 
 static func is_range(e: Dictionary) -> bool:

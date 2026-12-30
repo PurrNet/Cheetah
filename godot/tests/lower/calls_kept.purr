@@ -93,6 +93,56 @@ system Gate_unused(mut Gate gate, World world)
     gate.age = (Gate_bump(7) > 6 ? Gate_bump(6) : Gate_bump(8));
 }
 
+[Tick]
+system Gate_either(mut Gate gate, mut World world)
+{
+    world.Edit<Gate>((gate.age > 1 ? this : gate.other), edited) { edited.age = 4; }
+    world.Edit<Gate>((gate.age > 1 ? this : gate.other), edited) { edited.age += Gate_bump(2); }
+    mut Entity node__79_2 = Gate_pick(1);
+    mut int at__79_20 = gate.age % 3;
+    world.Edit<Gate>(node__79_2, edited)
+    {
+        edited.marks[Godot.At(at__79_20, edited.marks.count)] = gate.age;
+    }
+    gate.marks = [gate.age, Gate_bump(1)];
+    mut Map<string, int> entries__81_14 = [];
+    entries__81_14["a"] = gate.age;
+    entries__81_14["b"] = Gate_bump(1) - Godot.FindFrom_int(gate.marks, gate.age, Gate_bump(2) % 2);
+    Map<string, int> made = entries__81_14;
+    int before__82_16 = gate.age * 2;
+    mut Map<int, int> entries__82_21 = [];
+    entries__82_21[Gate_bump(1)] = Gate_bump(2);
+    gate.age = Math.Max(before__82_16, entries__82_21.count) + made.count;
+    mut bool takes__84_18 = gate.age == 1;
+    if (takes__84_18)
+    {
+        int left__84_18 = Gate_bump(1);
+        takes__84_18 = [Gate_bump(2), gate.age].Contains(left__84_18);
+    }
+    if (takes__84_18)
+    {
+        gate.age = 2;
+    }
+    else if ((gate.age == 2 || gate.age == 3) && (gate.age > 1 || (gate.marks.count == 0)))
+    {
+        gate.age = 3;
+    }
+}
+
+[Tick]
+system Gate_texts(mut Gate gate)
+{
+    string said = $"{gate.age}";
+    if (Godot.Contains("123", said) || said.Contains("2") || Godot.Contains("123", said))
+    {
+        gate.age = Godot.IndexOf("123", said);
+    }
+    foreach (var letter in Godot.Split("abc", said))
+    {
+        gate.age += letter.length;
+    }
+}
+
 int Gate_bump(int n) given (mut Gate gate)
 {
     gate.shots = gate.shots * 10 + n;
@@ -157,5 +207,26 @@ namespace Godot
     int At(int index, int count) // An index below 0 counts from the end
     {
         return index < 0 ? index + count : index;
+    }
+    int FindFrom_int(List<int> list, int what, int from)
+    {
+        if (from < 0) return -1;
+        for (mut int i = from; i < list.count; i++) if (list[i] == what) return i;
+        return -1;
+    }
+    bool Contains(string text, string what)
+    {
+        return what.length > 0 && text.Contains(what);
+    }
+    int IndexOf(string text, string what)
+    {
+        return what.length > 0 ? text.IndexOf(what) : -1;
+    }
+    List<string> Split(string text, string by)
+    {
+        if (by.length > 0 || text.length == 0) return text.Split(by);
+        mut List<string> letters = [];
+        for (mut int i = 0; i < text.length; i++) letters.Add(text.Substring(i, 1));
+        return letters;
     }
 }

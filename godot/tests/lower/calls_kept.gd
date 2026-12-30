@@ -68,3 +68,30 @@ func unused(_delta: float) -> void:
 	if other != null and other.bump(bump(3)) > 2 or bump(4) > 3 and bump(5) > 4:
 		age = 0
 	age = bump(6) if bump(7) > 6 else bump(8)
+
+
+# Whose field it is may be one of two, the rest of a line is read as Godot reads it, and a branch's `when` is only asked
+# where its value is
+#@simulate
+func either(_delta: float) -> void:
+	(self if age > 1 else other).age = 4
+	(self if age > 1 else other).age += bump(2)
+	pick(1).marks[age % 3] = age
+	marks = [age, bump(1)]
+	var made := {"a": age, "b": bump(1) - marks.find(age, bump(2) % 2)}
+	age = max(age * 2, {bump(1): bump(2)}.size()) + made.size()
+	match age:
+		1 when bump(1) in [bump(2), age]:
+			age = 2
+		2, 3 when age > 1 or marks.is_empty():
+			age = 3
+
+
+# An empty text is in none, and splits one into its letters
+#@simulate
+func texts(_delta: float) -> void:
+	var said := str(age)
+	if said in "123" or "2" in said or "123".contains(said):
+		age = "123".find(said)
+	for letter in "abc".split(said):
+		age += letter.length()

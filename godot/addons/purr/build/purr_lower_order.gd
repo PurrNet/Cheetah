@@ -183,7 +183,7 @@ static func _merge(out: Dictionary, more: Dictionary) -> void:
 
 
 static func _plain(e: Dictionary) -> Dictionary:
-	while e.k == "paren":
+	while e.k in ["paren", "number"]:   # (a value kept as a number: PurrLowerCtx._numbers_in)
 		e = e.e
 	return e
 

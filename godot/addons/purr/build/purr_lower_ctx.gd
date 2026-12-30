@@ -139,9 +139,10 @@ func _end_stmt(s: Dictionary, out: Array, began: int, pad: String) -> void:
 	if _reason != "":
 		lower.nothing.append({"file": lower._file, "line": s.get("line", 0), "col": s.get("col", 1), "why": _reason})
 		effects.came_with(s, true)
-	elif _valueless or out.size() - began <= _nested:
+	elif _valueless or out.size() - began <= _nested or not _put_backs[0].is_empty():   # (taken out to be changed, and never put back)
 		out.append({"text": pad + LOST, "line": s.get("line", 0)})
 		effects.let_be(s)
+		_put_backs[0] = []
 	else:
 		effects.came_with(s)
 
@@ -375,6 +376,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					var kt := "?"
 					var vt := "?"
 					var pair_ok := true
+					var from := _ahead.size()
 					for pair in _pairs_in_turn(s.value.pairs):
 						var kr: Array = pair[0]
 						var vr: Array = pair[1]
@@ -401,6 +403,7 @@ func _block(stmts: Array, depth: int) -> Array:
 							var vcode: String = _as_player_id(pv[1]) if vt == "PlayerID" and pv[1][1] == "int" else pv[1][0]
 							out.append({"text": "%s%s[%s] = %s;" % [pad, s.name, kcode, vcode], "line": s.line})
 						continue
+					_ahead.resize(from)   # (what its values need is written once, with the value they're in)
 				_kept_in_var = s.value if s.value != null else {}
 				while _kept_in_var.get("k", "") == "paren" or _kept_in_var.get("k", "") == "binary" and _kept_in_var.op == "as":
 					_kept_in_var = _kept_in_var.e if _kept_in_var.k == "paren" else _kept_in_var.l
@@ -962,8 +965,10 @@ func _taken_out(e: Dictionary, type: String) -> Array:
 
 # A place whose index is worked out once, and the node a call gives that it is of
 func _settled_place(e: Dictionary) -> Dictionary:
+	while e.k == "paren":
+		e = e.e
 	match e.k:
-		"call", "paren", "ternary":
+		"call", "ternary", "binary":   # (`nearest() as Enemy`)
 			var type: String = _quietly(e)[1]
 			if type.begins_with("Entity") and _runs_code(e):
 				return _raw(e, _kept_ahead(e, expr(e)[0], type, "node"), type)
@@ -973,11 +978,12 @@ func _settled_place(e: Dictionary) -> Dictionary:
 			return e.merged({"e": _settled_place(e.e)}, true)
 		"index", "data_get":
 			var index: Dictionary = e.index
+			var obj := _settled_place(e.obj)   # (whose place it is comes before the index, as Godot finds it)
 			if not index.k in ["num", "str", "data_raw"] and not (index.k == "name" and locals.has(index.id) and not assigned.has(index.id)):
 				var r := expr(index)
 				if r[0] != "":
 					index = {"k": "data_raw", "text": _kept_ahead(index, r[0], r[1], "at"), "type": r[1], "line": index.line, "col": index.col, "above": _above_zero(index)}
-			return e.merged({"obj": _settled_place(e.obj), "index": index}, true)
+			return e.merged({"obj": obj, "index": index}, true)
 	return e
 
 
@@ -1005,7 +1011,7 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 			late[own] = true
 			late_at[i] = true
 	for i in range(parts.size() - 2, -1, -1):
-		if puts.back() > puts[i] and not late_at.has(i) and not places.has(i) and not _stays(parts[i]):
+		if _done_since(puts[i], ends[i]) and not late_at.has(i) and not places.has(i) and not _stays(parts[i]):
 			said[i] = _kept_before(said[i], parts[i], ends[i], "before")
 	return said
 
@@ -1017,6 +1023,11 @@ func _pairs_in_turn(pairs: Array) -> Array:
 		flat.append_array(pair)
 	flat = _in_turn(flat)
 	return range(pairs.size()).map(func(i: int) -> Array: return [flat[i * 2], flat[i * 2 + 1]])
+
+
+# Whether something was done ahead since `_put` was `put` and _ahead had `from` lines: what was read before it is kept
+func _done_since(put: int, from: int) -> bool:
+	return _put > put or _ahead.slice(from).any(func(l: Dictionary) -> bool: return PurrLowerEffects.OPEN in l.text)
 
 
 # The node's own field that `e` is alone, `hp` or `self.hp`: "" for anything else
@@ -1032,7 +1043,7 @@ func _stays(e: Dictionary) -> bool:
 	match e.k:
 		"num", "str", "bool", "null":
 			return true
-		"paren", "unary":
+		"paren", "unary", "number":
 			return _stays(e.e)
 		"call":
 			return e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i"] and e.args.all(_stays)
@@ -1115,6 +1126,16 @@ func _put_ahead(out: Array, at: int, pad: String) -> void:
 	for i in _ahead.size():
 		out.insert(at + i, {"text": pad + _ahead[i].text, "line": _ahead[i].line})
 	_ahead = []
+
+
+# `l && r`, or `l || r`, where `r` needs the lines of _ahead from `from` on: they run only where `l` lets `r` be asked
+func _only_where(l: String, op: String, r: String, from: int, e: Dictionary, name := "both") -> String:
+	var both := _named_once("%s__%d_%d" % [name, e.line, e.col])
+	var lines := _ahead.slice(from)
+	_ahead.resize(from)
+	_ahead.append({"text": "mut bool %s = %s;" % [both, l], "line": e.line})
+	_ahead_block("if (%s%s)" % ["" if op == "&&" else "!", both], lines, "%s = %s;" % [both, r], e.line)
+	return both
 
 
 # A test of a chain: an `if`'s, or a `match` branch's. One after the first that needs lines of its own ahead goes in an
@@ -2046,18 +2067,14 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 			if tests.size() > 1 and b.guard != null:
 				cond = "(" + cond + ")"
 		if b.guard != null:
-			var g := expr(b.guard)
+			var guards := _ahead.size()
+			var g := _truth(expr(b.guard), true)
 			if cond == "":
 				cond = g[0]
-			elif _ahead.size() > from:   # what the guard needs ahead runs only where the pattern takes it
-				var takes := _named_once("takes__%d_%d" % [b.guard.line, b.guard.col])
-				var lines := _ahead.slice(from)
-				_ahead.resize(from)
-				_ahead.append({"text": "mut bool %s = %s;" % [takes, cond], "line": b.line})
-				_ahead_block("if (%s)" % takes, lines, "%s = %s;" % [takes, g[0]], b.line)
-				cond = takes
+			elif _ahead.size() > guards and g[0] != "":
+				cond = _only_where(cond, "&&", g[0], guards, b.guard, "takes")
 			else:
-				cond = "%s && %s" % [cond, g[0]]
+				cond = "%s && %s" % [cond, _under(g[0], _HOLDS["&&"])]
 		# What a pattern names is a local of its branch: its value as the branch began
 		var names := []
 		for n in binds:
@@ -3544,7 +3561,7 @@ func _binary(e: Dictionary) -> Array:
 		from = _ahead.size()
 		var put := _put
 		r = expr(e.r)
-		if l[0] != "" and _late(e.l) == "" and (_put > put or _in_order(e)):
+		if l[0] != "" and _late(e.l) == "" and (_done_since(put, from) or _in_order(e)):
 			l = _kept_before(l, e, from, "left")
 	else:
 		var both := _in_turn([e.l, e.r], func(i: int) -> Array: return _there(expr(e.r if i == 1 else e.l)))
@@ -3555,15 +3572,10 @@ func _binary(e: Dictionary) -> Array:
 	if "void" in [l[1], r[1]]:
 		err(e, "PGD0014", "One side of this `%s` is a function that returns nothing. Write what it returns after its name: `-> int:`." % e.op)
 		return ["", ""]
-	if truth and _ahead.size() > from:   # what the right side needs ahead runs only where the left lets it
-		var both := _named_once("both__%d_%d" % [e.line, e.col])
-		var lines := _ahead.slice(from)
-		_ahead.resize(from)
+	if truth and _ahead.size() > from:
 		if _runs_code(e.l):
 			_put += 1
-		_ahead.append({"text": "mut bool %s = %s;" % [both, l[0]], "line": e.line})
-		_ahead_block("if (%s%s)" % ["" if op == "&&" else "!", both], lines, "%s = %s;" % [both, r[0]], e.line)
-		return [both, "bool"]
+		return [_only_where(l[0], op, r[0], from, e), "bool"]
 	if op == "+" and l[1].begins_with("Array[") and r[1].begins_with("Array["):
 		var joined := _kept_ahead(e, l[0], l[1], "joined")
 		_join_ahead(e, joined, l[1], r)
@@ -3641,7 +3653,7 @@ func _binary(e: Dictionary) -> Array:
 				return ["%s.Has(%s)" % [r[0], _as_player_id(l)], "bool"]
 			return ["%s.Has(%s)" % [r[0], _kept_as(l, k_ctx)], "bool"]
 		if r[1] == "String":
-			return ["%s.Contains(%s)" % [r[0], l[0]], "bool"]
+			return [_looked_for("Contains", r[0], l[0]), "bool"]
 		if r[1] in ["EmptyArray", "EmptyDictionary"]:
 			err(e.r, "PGD0014", "This is empty, so nothing is ever in it.")
 			return ["", ""]
@@ -3785,7 +3797,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var id := "node"
 	var o := []
 	var found := ""
-	if holder.k == "binary" and holder.op == "as" or holder.k in ["attr", "index", "call", "data_raw"]:   # `(body as Player).score += 1`
+	if holder.k != "name":   # `(body as Player).score += 1`
 		if holder.k != "binary":
 			if not _sets_of(_quietly(holder)[1], t.name):
 				return false
@@ -3796,7 +3808,7 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		found = o[0]
 		if _has_call(holder):   # once, however often the edit names it
 			o = [_once(holder, o[0], o[1], "node"), o[1]]
-	elif holder.k != "name" or holder.id == "self":
+	elif holder.id == "self":
 		return false
 	else:
 		id = holder.id
@@ -7811,6 +7823,20 @@ static func _interpolated(value: String) -> String:
 const PAD := "    string Pad(string text, int width, bool zeros, bool left, bool plus)\n    {\n        bool minus = text.StartsWith(\"-\");\n        string sign = minus ? \"-\" : plus ? \"+\" : \"\";\n        string body = minus ? text.Substring(1) : text;\n        if (left) return (sign + body).PadRight(width);\n        return zeros ? sign + body.PadLeft(width - sign.length, '0') : (sign + body).PadLeft(width);\n    }"
 
 
+# What Godot makes of a text that holds nothing, where it's looked for: it's in no text, and splits one into its letters
+const OF_NONE := {
+	"Contains": "    bool Contains(string text, string what)\n    {\n        return what.length > 0 && text.Contains(what);\n    }",
+	"IndexOf": "    int IndexOf(string text, string what)\n    {\n        return what.length > 0 ? text.IndexOf(what) : -1;\n    }",
+	"Split": "    List<string> Split(string text, string by)\n    {\n        if (by.length > 0 || text.length == 0) return text.Split(by);\n        mut List<string> letters = [];\n        for (mut int i = 0; i < text.length; i++) letters.Add(text.Substring(i, 1));\n        return letters;\n    }"}
+
+
+func _looked_for(how: String, text: String, what: String) -> String:
+	if RegEx.create_from_string("^\"([^\"\\\\]|\\\\.)+\"$").search(what) != null:   # written there, and it holds something
+		return "%s.%s(%s)" % [text, how, what]
+	lower._extra_helpers[how] = OF_NONE[how]
+	return "Godot.%s(%s, %s)" % [how, text, what]
+
+
 func _string_method(e: Dictionary, recv: String, name: String, args: Array, texts: PackedStringArray) -> Array:
 	match name:
 		"length":
@@ -7818,13 +7844,13 @@ func _string_method(e: Dictionary, recv: String, name: String, args: Array, text
 		"is_empty":
 			return ["(%s.length == 0)" % recv, "bool"]
 		"contains":
-			return ["%s.Contains(%s)" % [recv, texts[0]], "bool"] if args.size() == 1 else _bad_arity(e, "String.contains", 1)
+			return [_looked_for("Contains", recv, texts[0]), "bool"] if args.size() == 1 else _bad_arity(e, "String.contains", 1)
 		"begins_with":
 			return ["%s.StartsWith(%s)" % [recv, texts[0]], "bool"] if args.size() == 1 else _bad_arity(e, "String.begins_with", 1)
 		"ends_with":
 			return ["%s.EndsWith(%s)" % [recv, texts[0]], "bool"] if args.size() == 1 else _bad_arity(e, "String.ends_with", 1)
 		"find":
-			return ["%s.IndexOf(%s)" % [recv, texts[0]], "int"] if args.size() == 1 else _bad_arity(e, "String.find", 1)
+			return [_looked_for("IndexOf", recv, texts[0]), "int"] if args.size() == 1 else _bad_arity(e, "String.find", 1)
 		"substr":
 			if args.size() == 1 and _above_zero(e.args[0]):
 				return ["%s.Substring(%s)" % [recv, texts[0]], "String"]
@@ -7851,7 +7877,7 @@ func _string_method(e: Dictionary, recv: String, name: String, args: Array, text
 		"replace":
 			return ["%s.Replace(%s, %s)" % [recv, texts[0], texts[1]], "String"] if args.size() == 2 else _bad_arity(e, "String.replace", 2)
 		"split":
-			return ["%s.Split(%s)" % [recv, texts[0]], "Array[String]"] if args.size() == 1 else _bad_arity(e, "String.split", 1)
+			return [_looked_for("Split", recv, texts[0]), "Array[String]"] if args.size() == 1 else _bad_arity(e, "String.split", 1)
 		"casecmp_to":
 			return ["%s.CompareTo(%s)" % [recv, texts[0]], "int"] if args.size() == 1 else _bad_arity(e, "String.casecmp_to", 1)
 		"nocasecmp_to":
