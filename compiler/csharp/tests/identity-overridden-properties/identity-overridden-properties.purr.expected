@@ -5,6 +5,20 @@ settings
     maxPlayers = 1;
 }
 
+component Ant
+{
+    int level = 2;
+    int carried;
+
+    int Rank
+    {
+        get
+        {
+            return level;
+        }
+    }
+}
+
 component Beast
 {
     int size = 2;
@@ -199,6 +213,11 @@ system Collar_Feed(mut Collar collar, mut World world)
 
 component Crate { }
 
+component Crumb
+{
+    int weight = 5;
+}
+
 component Eel { }
 
 component Egg
@@ -259,6 +278,21 @@ event(EarlySpawned) Pup_Begin(mut Transform transform, with Pup)
     transform.position = float3(0, 4, 0);
 }
 
+component QueenAnt { }
+
+component RedAnt { }
+
+command() RedAnt_Fetch(with RedAnt, with Ant, with ownership)
+{
+    RedAnt_Carry_any();
+}
+
+[Tick]
+system RedAnt_Tick(with RedAnt)
+{
+    RedAnt_Fetch();
+}
+
 scene Main { }
 
 event(EarlySpawned) Rules_Setup(with Main)
@@ -277,6 +311,12 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Eel, Worm, Transform);
     Spawn(Leaf, Transform);
     Spawn(Feather, Leaf, Transform);
+    Spawn(Snail, Shell);
+    Spawn(Snail);
+    Spawn(Shell);
+    Spawn(Ant);
+    Spawn(RedAnt, Ant, Crumb);
+    Spawn(QueenAnt, RedAnt, Ant, Crumb);
 }
 
 component Scale
@@ -393,6 +433,24 @@ system Scale_Passing(mut Scale scale, World world)
     if (scale.there == 8 && scale.gone == 0) scale.passing.Destroy();
 }
 
+component Shell
+{
+    int thick = 2;
+}
+
+component Snail
+{
+    int age = 5;
+    int guard;
+}
+
+[Tick]
+system Snail_Hide(mut Snail snail, World world)
+{
+    snail.guard = 1;
+    if (world.Has<Shell>(this)) snail.guard = (Shell_Guard() at this);
+}
+
 component Worm
 {
     int speed = 2;
@@ -505,6 +563,11 @@ int Crate_Worth()
     return Crate_Weight() + 1;
 }
 
+int Shell_Guard() given (Shell shell, Snail snail)
+{
+    return shell.thick + snail.age;
+}
+
 void Worm_Crawl() given (mut Transform transform, mut Worm worm)
 {
     transform.position += float3(worm.Speed, 0, 0);
@@ -523,6 +586,9 @@ int Crate_Boards()
 
 // `Pup.Reach` called for an entity: the body that runs for its class
 int Pup_Reach_any() given (Entity<Pup> self) = BigPup: BigPup_Reach, Pup_Reach;
+
+// `RedAnt.Carry` called for an entity: the body that runs for its class
+void RedAnt_Carry_any() given (Entity<RedAnt> self) = QueenAnt: QueenAnt_Carry, RedAnt_Carry;
 
 // `Beast.Weight` called for an entity: the body that runs for its class
 int Beast_Weight_any() given (Entity<Beast> self) = BigPup: BigPup_Weight, Cat: Beast_Weight_any_Cat, Pup: Pup_Weight, Zoo.Cat: Beast_Weight_any_Zoo_Cat, Beast_Weight_any_Beast;
@@ -652,6 +718,26 @@ int Zoo_Cat_Rank() given (Beast beast)
 int BigPup_Worth() given (Beast beast)
 {
     return BigPup_Weight() * 10 + Pup_Walk();
+}
+
+void QueenAnt_Carry() given (mut Ant ant, Crumb crumb)
+{
+    ant.carried = crumb.weight * QueenAnt_Rank();
+}
+
+int QueenAnt_Rank() given (Ant ant)
+{
+    return ant.level * 10;
+}
+
+void RedAnt_Carry() given (mut Ant ant, Crumb crumb)
+{
+    ant.carried = crumb.weight * RedAnt_Rank();
+}
+
+int RedAnt_Rank() given (Ant ant)
+{
+    return ant.level * 3;
 }
 
 int BigPup_Twice() given (Beast beast)

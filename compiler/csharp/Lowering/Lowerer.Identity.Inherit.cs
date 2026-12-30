@@ -682,14 +682,14 @@ namespace PurrNet.Cheetah.CSharp
         // A command is one, whichever class its entity is (a system has a copy for each region: EntryRegions). What it calls
         // of its own entity that a class under its own overrides, itself or through what it calls, is picked as it is for
         // another entity's, and so is a property it reads.
-        bool PicksItsOwn => viewed == null && code != null && OneForEach(code);
+        bool PicksItsOwn => viewed == null && code != null && OneForAll(code);
 
         // ...and as the facts have it: what that body reads of the entity, the function that picks it asks the World for
         bool PicksItsOwnAt(Facts f, CallSite site) =>
-            OneForEach(f) && f.Identity != null && !site.Base && site.Through == null && site.Looked == null && site.Receiver != null && !site.Callee.IsStatic
+            OneForAll(f) && f.Identity != null && !site.Base && site.Through == null && site.Looked == null && site.Receiver != null && !site.Callee.IsStatic
             && (Same(site.Receiver.Type, f.Identity) || IsAbove(site.Receiver.Type, f.Identity)) && TurnsOnClass(site.Callee, f.Identity);
 
-        bool OneForEach(Facts f) => Inherits && f.Entry && Has(f.Method, "Command");
+        bool OneForAll(Facts f) => Inherits && f.Entry && Has(f.Method, "Command");
 
         // ---- Added and removed ----
 
@@ -1144,12 +1144,18 @@ namespace PurrNet.Cheetah.CSharp
         string OwnBody(IMethodSymbol target, bool entry = false)
         {
             var v = ViewOf(target, view ?? code.Identity);
-            if (entry || !Same(v, target.ContainingType))
-                Want(target, v, entry);
-            else
-                Reach(target);
+            LowerFor(target, v, entry);
             string name = entry ? BodyName(target, v) : ViewNameFor(target, v), of = SpaceOf(target);
             return of.Length == 0 || of == space ? name : of + "." + name;
+        }
+
+        // A body is lowered as its class has it, and once more for a class under that where it isn't the same there
+        void LowerFor(IMethodSymbol body, INamedTypeSymbol at, bool entry = false)
+        {
+            if (entry || !Same(at, body.ContainingType))
+                Want(body, at, entry);
+            else
+                Reach(body);
         }
 
         // ---- Through a reference: a function that tests the entity ----
@@ -1270,10 +1276,7 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 if (RunsAny(callee, c.View, f => f.Transform == Access.Write, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default), handed: false))
                     d.MovesBy ??= c.Target.ContainingType.Name;
-                if (Same(c.View, c.Target.ContainingType))
-                    Reach(c.Target);
-                else
-                    Want(c.Target, c.View, false);
+                LowerFor(c.Target, c.View);
             }
             foreach (var p in d.Method.Parameters)
                 if (HandedWhole(p, d.Cases.Select(c => c.Target)))
@@ -1315,11 +1318,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var each in Subtree(over).Where(c => !c.IsAbstract))
             {
                 var body = Resolve(each, method);
-                var at = ViewOf(body, each);
-                if (Same(at, body.ContainingType))
-                    Reach(body);
-                else
-                    Want(body, at, false);
+                LowerFor(body, ViewOf(body, each));
             }
         }
 

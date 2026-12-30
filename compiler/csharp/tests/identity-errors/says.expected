@@ -265,6 +265,7 @@ PCS0517 `Either` is a property that builds an `IReadOnlyList<int>`, which would 
 PCS0517 Return one of the class's fields (`=> items;`), or use the field directly
 PCS0505 which `Properties.Kept` needs
 PCS0505 This Spawn makes a `Properties` with no `Shield`, which `Properties.Kept` needs (Properties.cs line 50). Add `new Shield()` to this Spawn, or test for it there with `TryGetComponent(out Shield shield)`.
+PCS0505 This Spawn makes a `Digger` with no `Shield`, which `Spade.Edge` needs (Spade.cs line 5). Add `new Shield()` to this Spawn
 
 # Cancelling and stopping by a name: what the name must be, and whose
 PCS0508 `CancelInvoke("Quiet")` has nothing to cancel, because `Stops` never calls `Invoke(nameof(Quiet), seconds)` >> It invokes `Bang`
