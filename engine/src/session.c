@@ -8157,6 +8157,7 @@ struct purr_client {
     uint32_t first_tick; // The tick of the world that arrived last: nothing before it
     void **worlds;
     uint32_t ring;
+    uint32_t kept_from; // Worlds of ticks before it may be gone from the ring, wherever `ahead` is now
     uint32_t verified;
     uint32_t ahead;
     double verified_view; // Confirmed presentation time, held when no newer confirmed state exists.
@@ -10105,6 +10106,7 @@ static bool room_ahead(purr_client *c)
     free(c->worlds);
     c->worlds = worlds;
     c->ring = ring;
+    if (oldest > c->kept_from) c->kept_from = oldest; // The ones before it didn't come along
     return true;
 }
 
@@ -11378,6 +11380,7 @@ static void adopt_world(purr_client *c, void *world, const uint32_t tick)
     purr_hearing_skip_to(&c->hearing, tick);
     c->loaded = true;
     c->first_tick = tick;
+    c->kept_from = 0; // Nothing before first_tick is asked for
     c->need_snapshot = false;
     c->repair_tick = 0;
     c->repair_stream = false;
@@ -11515,6 +11518,8 @@ static void predict(purr_client *c)
 {
     run_predicted(c, c->ahead);
     c->ahead++;
+    // It can go back later (a clock set again), and what this took the place of doesn't come back
+    if (c->ahead + 2u > c->ring && c->ahead + 2u - c->ring > c->kept_from) c->kept_from = c->ahead + 2u - c->ring;
 }
 
 // How the inputs it heard of would have waited with its clock `later` by so much, in WAITS: how many less than `spare`, and
@@ -13257,7 +13262,8 @@ static void record_client(purr_session *s)
         return;
     }
     const uint32_t kept = c->ahead + 2u > c->ring ? c->ahead + 2u - c->ring : 0u;
-    const uint32_t lowest = kept > c->first_tick ? kept : c->first_tick;
+    const uint32_t held = kept > c->kept_from ? kept : c->kept_from;
+    const uint32_t lowest = held > c->first_tick ? held : c->first_tick;
     // In a sharded match the home moves from shard to shard, whose ticks are numbered alike: it goes on through that,
     // while the shard it's at has the next tick confirmed
     const void *whose = s->shard_client ? (const void *)s->shard_client : (const void *)c;
