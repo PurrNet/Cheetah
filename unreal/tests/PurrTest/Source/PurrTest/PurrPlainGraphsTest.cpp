@@ -5,6 +5,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "K2Node_FunctionEntry.h"
 #include "K2Node_InputKey.h"
 #include "K2Node_MatchCommand.h"
 #include "Misc/PackageName.h"
@@ -20,6 +21,20 @@ namespace
 	{
 		return FPackageName::LongPackageNameToFilename(Asset->GetOutermost()->GetName(), FPackageName::GetAssetPackageExtension());
 	}
+
+	// A function that takes an array called Bag, drawn from its entry, which it gives
+	UEdGraphNode* TakesBag(FFlowDrawing& In, const TCHAR* Name, bool bTicked)
+	{
+		In.Graph = FBlueprintEditorUtils::CreateNewGraph(In.Blueprint, Name, UEdGraph::StaticClass(), S::StaticClass());
+		FBlueprintEditorUtils::AddFunctionGraph<UFunction>(In.Blueprint, In.Graph, true, nullptr);
+		TArray<UK2Node_FunctionEntry*> Entry;
+		In.Graph->GetNodesOfClass(Entry);
+		FEdGraphPinType Bag = FDrawing::Type(S::PC_Int, nullptr, EPinContainerType::Array);
+		Bag.bIsReference = bTicked;
+		Entry[0]->CreateUserDefinedPin(TEXT("Bag"), Bag, EGPD_Output);
+		In.From(Entry[0]);
+		return Entry[0];
+	}
 }
 
 void CheckPlainGraphs(UWorld* World)
@@ -28,6 +43,18 @@ void CheckPlainGraphs(UWorld* World)
 	FFlowDrawing Till(TEXT("BP_Till"), ABase::StaticClass(), TEXT("/Game/PurrPlain/"));
 	for (const TCHAR* Name : { TEXT("Coins"), TEXT("Uses"), TEXT("Drawn") }) Till.Variable(Name, Int);
 	Till.Blueprint->NewVariables[FBlueprintEditorUtils::FindNewVariableIndex(Till.Blueprint, TEXT("Drawn"))].PropertyFlags |= CPF_Transient;
+	const FEdGraphPinType Ints = FDrawing::Type(S::PC_Int, nullptr, EPinContainerType::Array);
+	Till.Variable(TEXT("Bag"), Ints);
+	Till.Compile();
+	UEdGraph* const Events = Till.Graph;
+	UEdGraphNode* Takes = TakesBag(Till, TEXT("Fill"), false); // Unreal gives it every array by reference
+	UEdGraphNode* Adds = Till.Do(Till.Array(TEXT("Array_Add")));
+	Till.Wire(Takes, TEXT("Bag"), Adds, TEXT("TargetArray"));
+	Takes = TakesBag(Till, TEXT("Weigh"), true); // Ticked, and only read
+	UEdGraphNode* Length = Till.Array(TEXT("Array_Length"));
+	Till.Wire(Takes, TEXT("Bag"), Length, TEXT("TargetArray"));
+	Till.Keep(TEXT("Drawn"), Length);
+	Till.Graph = Events;
 	Till.Compile();
 	Till.Custom(TEXT("Refill")); // Changes two of the match's, and nothing calls it but the graph below
 	UEdGraphNode* Inside = Till.Do(Till.Set(TEXT("Coins")));
@@ -50,6 +77,7 @@ void CheckPlainGraphs(UWorld* World)
 	FFlowDrawing Clerk(TEXT("BP_Clerk"), APlayerController::StaticClass(), TEXT("/Game/PurrPlain/"));
 	Clerk.Variable(TEXT("Till"), FDrawing::Type(S::PC_Object, Is));
 	Clerk.Variable(TEXT("Seen"), Int);
+	Clerk.Variable(TEXT("Mine"), Ints);
 	Clerk.Compile();
 	TArray<TPair<UEdGraphNode*, const TCHAR*>> Wrong;
 	TArray<UEdGraphNode*> Fine = { Inside };
@@ -68,6 +96,17 @@ void CheckPlainGraphs(UWorld* World)
 	Wrong.Emplace(Calls(TEXT("Refill")), TEXT("BP_Clerk's Event Tick is this machine's, and what Refill changes is the match's: the next frame undoes this. Call it in its own class, after a Match Command node"));
 	Wrong.Emplace(Calls(TEXT("Ring")), TEXT("what Ring changes is the match's"));
 	Wrong.Emplace(Of(Clerk.Set(TEXT("Coins"), Is)), TEXT("Coins is the match's"));
+	auto Gives = [&](const TCHAR* Name, bool bMine) // Its own array, or the match's
+	{
+		UEdGraphNode* Node = Calls(Name);
+		UEdGraphNode* Bag = bMine ? Clerk.Get(TEXT("Mine")) : Clerk.Add<UK2Node_VariableGet>([Is](UK2Node_VariableGet* Get) { Get->VariableReference.SetExternalMember(TEXT("Bag"), Is); });
+		if (!bMine) Clerk.Wire(Clerk.Get(TEXT("Till")), TEXT("Till"), Bag, TEXT("self"));
+		Clerk.Wire(Bag, bMine ? TEXT("Mine") : TEXT("Bag"), Node, TEXT("Bag"));
+		return Node;
+	};
+	Wrong.Emplace(Gives(TEXT("Fill"), false), TEXT("Bag is the match's"));
+	Fine.Add(Gives(TEXT("Fill"), true));
+	Fine.Add(Gives(TEXT("Weigh"), false));
 	Clerk.From(Clerk.Add<UK2Node_InputKey>([](UK2Node_InputKey* Node) { Node->InputKey = EKeys::E; }), TEXT("Pressed")); // A key, which is no event's node
 	Wrong.Emplace(Calls(TEXT("Close")), TEXT("what Close changes is the match's"));
 	Wrong.Emplace(Of(Clerk.Call(ABase::StaticClass(), TEXT("Skip"))), TEXT("what Skip changes is the match's"));

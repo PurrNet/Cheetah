@@ -83,7 +83,7 @@ FMatchTask AFuse::Twice()
 		if (Asked++ > 100) return false;
 		return Again.IsRunning();
 	});
-	co_await Match::WaitUntil([this] { return Asked > 0; }); // Which doesn't wait where it's so
+	co_await Match::WaitUntil([this] { return Asked > 0; }); // Which is so already, and takes a tick all the same
 	UE_LOG(LogTemp, Display, TEXT("twice at %d"), Match::Tick());
 }
 

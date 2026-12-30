@@ -1,0 +1,7 @@
+// What the build of a Unity project declares where its code asks what is above an object (compiler/cli/unity_names.inc,
+// names_declarations); what it declares where an object can be off is identity-active-moved's
+namespace UnityEngine
+{
+    component SceneTop { }
+    [Sparse] component Grouped { }
+}

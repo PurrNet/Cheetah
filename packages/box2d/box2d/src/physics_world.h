@@ -61,6 +61,11 @@ typedef struct b2TaskContext
 	// Number of contacts recycled this step (collide pass).
 	int recycledContactCount;
 
+	// Purr: how many bodies this step left without a number for their motion, by worker, and after the step in the
+	// first worker's the count of them all, with the first of them (b2World_GetUnstableBody)
+	int unstableCount;
+	int unstableBodyId;
+
 } b2TaskContext;
 
 // Purr: which of a world's bodies, shapes and contacts may differ from what its last image has of them (see

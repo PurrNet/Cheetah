@@ -40,8 +40,8 @@ static struct {
 } groups;
 
 // The parts found on no body in this tick
-static purr_entity *lost;
-static int32_t lost_count, lost_room;
+static purr_entity *dropped;
+static int32_t dropped_count, dropped_room;
 
 static uint32_t group_of(const uint32_t archetype, const uint32_t chunk)
 {
@@ -110,7 +110,7 @@ static void parts_start(void)
 {
     body_table_count = 0;
     groups_for = PARTS_NONE;
-    lost_count = 0;
+    dropped_count = 0;
 }
 
 // The number a chunk of parts is kept by: 0 where nothing can be said of its rows, or nothing is kept. `bytes` is how
@@ -230,8 +230,8 @@ void b3t_prepare_parts(purr_rows *rows, physics *p)
         if (!purr_rows_has(rows, i)) continue;
         int64_t id = 0;
         if (!body_id_at(rows->entities, part_of(of, i), &id, &on)) {
-            lost = grown(lost, lost_count, &lost_room, sizeof *lost);
-            lost[lost_count++] = entities[i];
+            dropped = grown(dropped, dropped_count, &dropped_room, sizeof *dropped);
+            dropped[dropped_count++] = entities[i];
             right = false;
         }
         const int32_t half[2] = {(int32_t)(uint32_t)(uint64_t)id, (int32_t)(uint32_t)((uint64_t)id >> 32)};
@@ -253,12 +253,12 @@ static int lost_order(const void *a, const void *b)
 }
 int32_t b3t_lost_parts(void)
 {
-    if (lost_count > 1) qsort(lost, (size_t)lost_count, sizeof *lost, lost_order);
-    return lost_count;
+    if (dropped_count > 1) qsort(dropped, (size_t)dropped_count, sizeof *dropped, lost_order);
+    return dropped_count;
 }
 purr_entity b3t_lost_part(const int32_t index)
 {
-    return index >= 0 && index < lost_count ? lost[index] : (purr_entity){0};
+    return index >= 0 && index < dropped_count ? dropped[index] : (purr_entity){0};
 }
 
 // Each part's handles to its shapes, as the records have them. A chunk none of whose parts had one to write is kept by
