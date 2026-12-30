@@ -102,6 +102,7 @@ typedef struct stmt {
     struct stmt *init, *body, *other;
     VEC(struct stmt *) list;
     int settled; // Which body being written had what came of it settled last (settle)
+    int left, excused; // ...which left it out for a reason with all that's in it, and which it was lost in (mark_lost)
 } stmt;
 
 #define CPP_UNUSED "purrUnused" // What the parser names a parameter that has no name, before a number

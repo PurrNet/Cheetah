@@ -463,7 +463,12 @@ static value list_call(lowering *l, const expr *call, const value from, const st
         return item_at(v, text("%s.count - %s", v.s, back), v.path ? text("purrOther.%s.count - %s", v.path, back) : NULL);
     }
     if (IS("IsValidIndex") && takes(l, call, 1, 1)) {
-        const char *i = wrap((value){.s = arg(l, call, 0, &t_int), .compound = call->args.items[0]->kind != E_NAME});
+        value at = {.s = arg(l, call, 0, &t_int), .compound = call->args.items[0]->kind != E_NAME};
+        const bool captures = l->captures;
+        l->captures |= moves_on(l, call->args.items[0]);
+        at = (value){.s = once(l, at, &t_int, call->at), .compound = !l->captures && at.compound};
+        l->captures = captures;
+        const char *i = wrap(at);
         return made(text("(%s >= 0 && %s < %s.count)", i, i, v.s), &t_bool);
     }
     const bool last = IS("FindLast");

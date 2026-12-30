@@ -30,6 +30,8 @@ public:
 		auto Later;
 	}
 
+	int32 Next() { return ++Count; }
+
 	SIMULATE() void Cases()
 	{
 		switch (Text)
@@ -40,6 +42,8 @@ public:
 		{
 		case 1: break;
 		case 1: break;
+		case 2 - 1: break;
+		case Next(): break;
 		default: break;
 		default: break;
 		}

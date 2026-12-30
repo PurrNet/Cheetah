@@ -370,6 +370,7 @@ static bool lower_walk(lowering *l, const stmt *s)
         SAY(l, s->at, "PUE0002: an iterator goes through its container one by one: for (auto " STR_FMT " = Items.CreateIterator(); " STR_FMT "; ++" STR_FMT ")", STR_ARG(name), STR_ARG(name), STR_ARG(name));
         return true;
     }
+    came(l, s->step);
     const bool captures = l->captures;
     l->captures = true;
     const value v = lower_expr(l, made_by->a->a);

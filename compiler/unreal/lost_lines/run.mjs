@@ -27,6 +27,8 @@ const breaks = {
     refused: ['static void lower_expr_stmt(lowering *l, const expr *e)\n{', 'static void lower_expr_stmt(lowering *l, const expr *e)\n{\n    if (e->kind == E_CALL && broken("refused")) return;'],
     // ...inside a line, as static_cast<uint16> once was
     gives_up: ['    const value v = lower_expr(l, e->a);\n    if (!e->type) return lost(l);', '    const value v = lower_expr(l, e->a);\n    if (!e->type || broken("gives_up")) return lost(l);'],
+    // A side of an && that is worked out and then left out of the line, with a call in it that does something
+    one_side: ['    const value b = lower_expr(l, e->b);\n    if (!put_any(l, had)) {\n        l->depth--;\n', '    const value b = lower_expr(l, e->b);\n    if (!put_any(l, had)) {\n        l->depth--;\n        if (and && broken("one_side")) return a;\n'],
     // Purr that doesn't compile
     misnames: ['{"Clamp", "Clamp"}, {"Abs", "Abs"}};\n    const int args', '{"Clamp", "Clamp"}, {"Abs", broken("misnames") ? "Abz" : "Abs"}};\n    const int args'],
 };

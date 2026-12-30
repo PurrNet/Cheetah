@@ -1,0 +1,103 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "calls-kept"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AGate
+{
+    int Age = 0;
+    int Shots = 0;
+    List<int> Items;
+    Map<int, int> Scores;
+    Entity Other;
+}
+
+[Tick]
+system AGate_Tick(AGate self)
+{
+    if (self.Age > 3)
+    {
+        AGate_Fire(AGate_Bump(2));
+        return;
+    }
+    AGate_FireAgain(1);
+}
+
+[Tick]
+system AGate_Empty(mut AGate self)
+{
+    _ = AGate_Bump(1);
+    _ = AGate_Bump(2);
+    self.Items.Clear();
+    _ = AGate_Bump(3) + AGate_Bump(1);
+}
+
+[Tick]
+system AGate_Lists(mut AGate self, mut World purrWorld)
+{
+    int purrAt1 = AGate_Bump(1);
+    self.Age = (purrAt1 >= 0 && purrAt1 < self.Items.count) ? 1 : 0;
+    int purrRight2 = AGate_Bump(2);
+    int purrAt3 = AGate_Bump(1) % 3;
+    self.Items[purrAt3] = purrRight2;
+    Entity purrAt4 = AGate_Pick(3);
+    purrWorld.Edit<AGate>(purrAt4, purrOther) { purrOther.Items.Add(AGate_Bump(4)); }
+    int purrRight5 = AGate_Bump(6);
+    Entity purrAt6 = AGate_Pick(5);
+    purrWorld.Edit<AGate>(purrAt6, purrOther) { purrOther.Age += purrRight5; }
+    int purrRight7 = AGate_Bump(8);
+    int purrAt8 = AGate_Bump(7);
+    self.Scores[purrAt8] += purrRight7;
+}
+
+[Tick]
+system AGate_Asks(mut AGate self, World purrWorld)
+{
+    if (((self.Age > 2) && (AGate_Bump(1) > 0)) || ((purrWorld.Has<AGate>(self.Other)) && ((AGate_Bump(2) at self.Other) > 1)))
+    {
+        self.Age = 0;
+    }
+    int Got = (AGate_Bump(3) > 2) ? AGate_Bump(4) : AGate_Bump(5);
+    switch (AGate_Bump(6))
+    {
+        case 1:
+            AGate_Fire(Got);
+            break;
+        case 1 + 1:
+            AGate_Fire(AGate_Bump(7));
+            break;
+        default:
+            break;
+    }
+    for (mut int I = AGate_Bump(1); I < AGate_Bump(9); I += AGate_Bump(2))
+    {
+        AGate_Fire(I);
+    }
+}
+
+int AGate_Bump(int By) given (mut AGate self)
+{
+    self.Shots = self.Shots * 10 + By;
+    return By;
+}
+
+void AGate_Fire(int By) given (mut AGate self)
+{
+    self.Shots += By;
+}
+
+void AGate_FireAgain(int By)
+{
+    AGate_Fire(By + 1);
+    return;
+}
+
+Entity AGate_Pick(int By) given (Entity purrMe)
+{
+    AGate_Bump(By);
+    return purrMe;
+}
+

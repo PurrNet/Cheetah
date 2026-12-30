@@ -21,4 +21,6 @@ public:
 	SIMULATE() void Tick();
 
 	void Fire(int32 By);
+
+	bool Bump(int32 By);
 };

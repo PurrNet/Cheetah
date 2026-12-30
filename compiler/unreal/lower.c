@@ -183,6 +183,14 @@ typedef struct lowering {
     bool because;     // It gives no line of its own, and why was said (because)
     const stmt *statement; // ...it, NULL outside a body
     sb reasons;       // Those of the map: "nothing", its place and why
+    int puts;         // Lines put so far, those that were taken back too
+    int effects;      // ...how many of them those in the expression being read put (effects.inc)
+    VEC(loc) came;    // The effects of which something is written
+    VEC(char *) game_names; // The names of the game's methods and functions, in order (of_the_game)
+    VEC(struct owed {
+        loc at;
+        loc from; // Where its line has it start
+    }) owed;          // ...and those that are to be
     loc reading;      // The expression being read
     bool captures;    // What is written is a place that will be used later: what it's reached by is worked out now, once
     struct asked *asked; // The lambda whose lines are written, NULL for none (lambdas.inc)
@@ -999,7 +1007,7 @@ static void binds(lowering *l, const char *s)
             if (strncmp(at, ".purr", 5) != 0) continue;
             at += 5;
             decl *of = v->every;
-            while (of && !str_eq(of->name, (str){at, (int)strcspn(at, " .,;)}")})) of = of->parent;
+            while (of && !str_eq(of->name, (str){at, (int)strcspn(at, " .,;)}\x01")})) of = of->parent;
             reads_row(l, n, (row_read){.every = v->every, .of = of}); // No class of its: "Where", its place
         }
     }
@@ -1015,6 +1023,7 @@ static void put(lowering *l, const loc at, const char *fmt, ...)
     vsnprintf(s, (size_t)n + 1, fmt, again);
     va_end(again);
     va_end(args);
+    l->puts++;
     if (l->m) binds(l, s);
     // What purr adds between the C++'s own says so, or it would go with the C++ before it
     const bool adds = !at.line && l->mapped && !l->depth && *s && !strchr("{}", *s);
@@ -1109,10 +1118,14 @@ static void put_back(lowering *l, const taken its)
 // No line is lost: each statement of a body that is written ends as Purr, as an error, or as nothing for a reason said
 // here. One that ends as none of them is marked DIAG_LOST, which purrc makes an error of at its line, for every front end
 
+static bool op(const expr *e, const char *what);
+#include "effects.inc"
+
 // Why the statement being written gives no line of its own
 static void because(lowering *l, const char *why)
 {
     l->because = true;
+    if (l->statement && l->statement->kind == S_EXPR) came(l, l->statement->e);
     if (l->said && !l->again && l->statement) {
         const loc at = l->statement->at;
         sb_printf(&l->reasons, "nothing\t%s\t%d\t%d\t%s\n", diag_source(at.file)->path, at.line, at.col, why);
@@ -1124,8 +1137,8 @@ static void settle(const lowering *l, const stmt *s)
     ((stmt *)(uintptr_t)s)->settled = l->bodies;
 }
 
-// ...why `s` isn't written at all, which is said where it's left out
-static void left_out(lowering *l, const stmt *s, const char *why)
+// ...why `s` isn't written at all, which is said where it's left out. `whole`: nor is anything in it
+static void left_out(lowering *l, const stmt *s, const char *why, const bool whole)
 {
     const stmt *const was = l->statement;
     const bool had = l->because;
@@ -1134,6 +1147,7 @@ static void left_out(lowering *l, const stmt *s, const char *why)
     l->statement = was;
     l->because = had;
     settle(l, s);
+    if (whole) ((stmt *)(uintptr_t)s)->left = l->bodies;
 }
 
 typedef struct outcome {
@@ -1155,7 +1169,10 @@ static outcome begin_stmt(lowering *l, const stmt *s)
 static void end_stmt(lowering *l, const stmt *s, const outcome had)
 {
     const bool wrote = l->out.len > had.out + l->nested;
-    if (l->said && (l->lost || !(wrote || l->because))) put(l, s->at, DIAG_LOST);
+    if (l->said && (l->lost || !(wrote || l->because))) {
+        put(l, s->at, DIAG_LOST);
+        ((stmt *)(uintptr_t)s)->excused = l->bodies;
+    }
     l->nested = had.nested + (l->out.len - had.out);
     l->statement = had.around;
     l->because = had.because;
@@ -1164,19 +1181,26 @@ static void end_stmt(lowering *l, const stmt *s, const outcome had)
 
 static void mark_lost_in(lowering *l, const expr *e);
 
-// Marks the statements of `s`, one of a body just written, that nothing wrote or left out
+// Marks the statements of `s`, one of a body just written, that nothing wrote or left out, and holds what is in the others to
+// account
 static void mark_lost(lowering *l, const stmt *s)
 {
-    if (!s) return;
+    if (!s || s->left == l->bodies) return;
     const bool part = s->kind == S_BLOCK || s->kind == S_CASE || s->kind == S_DEFAULT || s->kind == S_EMPTY;
     if (!part && s->settled != l->bodies) {
         put(l, s->at, DIAG_LOST);
         return;
     }
     for (int i = 0; i < s->list.count; i++) mark_lost(l, s->list.items[i]);
-    if (s->kind != S_LOCAL || !s->e || s->e->kind != E_LAMBDA) mark_lost_in(l, s->e); // A lambda a local keeps runs where it's called
-    mark_lost_in(l, s->step);
-    if (s->init) mark_lost_in(l, s->init->e);
+    if (s->excused != l->bodies) { // What is in a line that is lost isn't said again
+        const expr *const lines[] = {s->e, s->step, s->init ? s->init->e : NULL};
+        for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) {
+            owe_in(l, lines[i]);
+            // A lambda a local keeps runs where it's called
+            const stmt *const kept = s->kind == S_LOCAL && lines[i] && lines[i]->kind == E_LAMBDA && lines[i]->code ? lines[i]->code->body : NULL;
+            if (!kept || (kept->list.count && kept->list.items[0]->settled == l->bodies)) mark_lost_in(l, lines[i]);
+        }
+    }
     mark_lost(l, s->body);
     mark_lost(l, s->other);
 }
@@ -4767,6 +4791,9 @@ static bool moves_on(const lowering *l, const expr *e)
             for (int k = 0; k < d->methods.count; k++)
                 if (!d->methods.items[k]->purr && str_eq(d->methods.items[k]->name, e->a->name)) return true;
         }
+        int there;
+        const expr *const lambda = lambda_of(l, e->a, &there);
+        if (lambda && lambda->code && lambda->code->body->list.count == 1 && moves_on(l, lambda->code->body->list.items[0]->e)) return true;
     }
     for (int i = 0; i < e->args.count; i++)
         if (moves_on(l, e->args.items[i])) return true;
@@ -5140,7 +5167,8 @@ static value lower_expr(lowering *l, const expr *e)
 {
     const loc was = l->reading;
     l->reading = e->at;
-    const value v = read_expr(l, e);
+    const effect had = begin_effect(l);
+    const value v = end_effect(l, e, read_expr(l, e), had);
     if (v.type->kind == K_BAD) lose(l, e->at); // An error said why, or the statement it's in is marked (end_stmt)
     l->reading = was;
     return v;
@@ -5232,14 +5260,7 @@ static void lower_change(lowering *l, const expr *e)
 {
     e = in_order(l, e);
     if (op(e, "+=")) { // Books += More: a TArray's Append
-        const bool said = l->said;
-        const int made_before = l->made;
-        const since had = put_so_far(l);
-        l->said = false;
-        const bool list = lower_expr(l, e->a).type->kind == K_LIST;
-        l->said = said;
-        l->made = made_before;
-        take_back(l, had);
+        const bool list = looked_at(l, e->a, NULL).type->kind == K_LIST;
         if (list) {
             expr *member = NEW(expr), *call = NEW(expr);
             *member = (expr){.kind = E_MEMBER, .at = e->at, .name = str_from("Append"), .a = e->a};
@@ -5359,6 +5380,7 @@ static void lower_wait(lowering *l, const expr *e)
     while (on->kind == E_PAREN) on = on->a;
     if (on->kind == E_CALL && on->a->kind == E_SCOPE && str_eq_c(on->a->scope, "Match")) {
         const str n = on->a->name;
+        came(l, on);
         if (str_eq_c(n, "NextTick") && takes(l, on, 0, 0)) {
             put(l, e->at, "await Wait.Ticks(1);");
             l->waited++;
@@ -5389,7 +5411,9 @@ static void lower_wait(lowering *l, const expr *e)
 static void lower_expr_stmt(lowering *l, const expr *e)
 {
     if (e->kind == E_UNARY && op(e, "co_await")) {
+        const effect had = begin_effect(l);
         lower_wait(l, e);
+        end_effect(l, e, made("", &t_void), had);
         return;
     }
     if (e->kind == E_NAME && str_eq_c(e->name, LEFT_OUT)) {
@@ -5397,7 +5421,9 @@ static void lower_expr_stmt(lowering *l, const expr *e)
         return;
     }
     if (e->kind == E_ASSIGN || e->kind == E_POSTFIX || (e->kind == E_UNARY && (op(e, "++") || op(e, "--")))) {
+        const effect had = begin_effect(l);
         lower_change(l, e);
+        end_effect(l, e, made("", &t_void), had);
         return;
     }
     l->line = e;
@@ -5570,6 +5596,9 @@ static bool expr_changes(const lowering *l, const expr *e)
             }
         }
         if (e->a->kind == E_MEMBER && changes_container(n)) return true;
+        int there;
+        const expr *const lambda = lambda_of(l, e->a, &there);
+        if (lambda && expr_changes(l, lambda)) return true;
     }
     for (int i = 0; i < e->args.count; i++)
         if (expr_changes(l, e->args.items[i])) return true;
@@ -5699,7 +5728,7 @@ static bool keep_named(lowering *l, stmts *named, const stmt *block, const int f
             return used;
         }
         if (used) vec_push(kept, named->items[i]);
-        else left_out(l, named->items[i], "it's a name nothing reads");
+        else left_out(l, named->items[i], "it's a name nothing reads", true);
     }
     return false;
 }
@@ -5732,13 +5761,14 @@ static int lower_spawned(lowering *l, const stmt *block, int i)
         } else if (!spawn_set(l, after, &all, d, &with)) {
             spawn_snapped(l, after, &all, &with);
             break;
-        } else left_out(l, after, in_the_spawn);
+        } else left_out(l, after, in_the_spawn, false);
     }
     const type *t = pointer_to(d);
     if (sets) {
         const value to = lower_expr(l, s->e->a);
         if (!can_change(l, s->e->a, to)) return i;
-        put_change(l, s->at, to, "", text(" = %s", as(l, made(spawn_text(l, &with), t), to.type, e->at)));
+        put_change(l, s->at, to, "", text(" = %s", as(l, made(marked(l, e, spawn_text(l, &with)), t), to.type, e->at)));
+        came(l, s->e);
         name_fresh(l, name, with.chosen != NULL);
         keep_named(l, &named, block, i + 1, name);
         for (int k = 0; k < named.count; k++) lower_stmt(l, named.items[k]);
@@ -5746,7 +5776,7 @@ static int lower_spawned(lowering *l, const stmt *block, int i)
     }
     const bool used = keep_named(l, &named, block, i + 1, name);
     if (s->type->kind != K_AUTO) as(l, made("", t), s->type, e->at);
-    char *made_text = spawn_text(l, &with);
+    char *made_text = marked(l, e, spawn_text(l, &with));
     local *v = add_local(l, s->name, t);
     v->constant = v->fresh = true;
     v->made_at = l->waited;
@@ -5937,6 +5967,16 @@ static void lower_round(lowering *l, const stmt *s, const taken its, const char 
     l->linked.count = had_linked;
 }
 
+static bool enum_sum(lowering *l, const decl *d, const expr *e, long long *is, int deep);
+
+static bool has_call(const expr *e)
+{
+    if (!e) return false;
+    for (int i = 0; i < e->args.count; i++)
+        if (has_call(e->args.items[i])) return true;
+    return is_effect(e) || has_call(e->a) || has_call(e->b) || has_call(e->c);
+}
+
 static bool is_label(const stmt *s) { return s->kind == S_CASE || s->kind == S_DEFAULT; }
 
 // Whether what comes after `s` never runs, as purrc sees it too
@@ -6005,7 +6045,10 @@ static void lower_one(lowering *l, const stmt *s)
             return;
         }
         const value v = lower_for(l, s->e, t);
-        if (v.type->kind == K_VOID) put(l, s->at, "return;");
+        if (v.type->kind == K_VOID) {
+            if (v.s[0]) put(l, s->at, "%s;", v.s); // return Fire();, of one that gives nothing
+            put(l, s->at, "return;");
+        }
         else put(l, s->at, "return %s;", as(l, v, t, s->e->at));
         return;
     }
@@ -6083,6 +6126,7 @@ static void lower_one(lowering *l, const stmt *s)
             one.init = &of;
             one.e = (expr *)(uintptr_t)through;
             one.step = NULL;
+            came(l, s->step);
             lower_each(l, &one);
             return;
         }
@@ -6114,11 +6158,11 @@ static void lower_one(lowering *l, const stmt *s)
             if ((p->kind == E_POSTFIX || (p->kind == E_UNARY && (op(p, "++") || op(p, "--")))) && p->a->kind == E_NAME) {
                 const value counter = lower_expr(l, p->a);
                 write_to(l, counter); // A counter declared before the for is changed by it
-                step = text("%s" STR_FMT, counter.s, STR_ARG(p->name));
+                step = text("%s" STR_FMT "%s", counter.s, STR_ARG(p->name), mark_of(l, p));
             } else if (p->kind == E_ASSIGN && p->a->kind == E_NAME) {
                 const value counter = lower_expr(l, p->a);
                 write_to(l, counter);
-                step = text("%s " STR_FMT " %s", counter.s, STR_ARG(p->name), as(l, lower_expr(l, p->b), t ? t : counter.type, p->at));
+                step = text("%s " STR_FMT " %s%s", counter.s, STR_ARG(p->name), as(l, lower_expr(l, p->b), t ? t : counter.type, p->at), mark_of(l, p));
             } else SAY(l, p->at, "PUE0002: a for's step changes its counter: I++, I += 2");
             if (put_any(l, had_put)) {
                 SAY(l, p->at, "PUE0002: this step of a for needs lines of its own");
@@ -6140,7 +6184,7 @@ static void lower_one(lowering *l, const stmt *s)
         }
         put(l, s->at, "switch (%s)", v.s);
         put(l, (loc){0}, "{");
-        VEC(const char *) cases = {0};
+        VEC(const char *) cases = {0}; // Each as the number it comes to, where that's known, and else as it's written
         const int had = l->locals.count;
         const int all = s->body->list.count;
         for (int i = 0; i < all; i++) {
@@ -6149,11 +6193,13 @@ static void lower_one(lowering *l, const stmt *s)
             if (is_label(one)) {
                 const value is = one->kind == S_CASE ? lower_expr(l, one->e) : (value){.s = "", .type = v.type};
                 const char *const label = one->kind == S_CASE ? as(l, is, v.type, one->at) : is.s;
-                if (is.place || is.local || is.of)
+                if (is.place || is.local || is.of || (is.type->kind != K_BAD && has_call(one->e)))
                     SAY(l, one->e->at, "PUE0002: a case in simulated code is a number, an enum's value or a constant of a class or a file. Compare this one in an if");
+                long long number;
+                const char *const comes_to = one->kind == S_CASE && enum_sum(l, NULL, one->e, &number, 0) ? text("%lld", number) : label;
                 for (int k = 0; k < cases.count; k++)
-                    if (strcmp(cases.items[k], label) == 0) SAY(l, one->at, one->kind == S_CASE ? "PUE0005: this case is already above" : "PUE0005: this switch already has a default above");
-                vec_push(cases, label);
+                    if (strcmp(cases.items[k], comes_to) == 0) SAY(l, one->at, one->kind == S_CASE ? "PUE0005: this case is already above" : "PUE0005: this switch already has a default above");
+                vec_push(cases, comes_to);
                 put(l, one->at, one->kind == S_CASE ? "case %s:" : "default:", label);
             }
             l->depth++;
@@ -6167,7 +6213,7 @@ static void lower_one(lowering *l, const stmt *s)
                     continue;
                 }
                 if (ends) { // After its break or return
-                    if (line->settled != l->bodies) left_out(l, line, "it never runs");
+                    if (line->settled != l->bodies) left_out(l, line, "it never runs", true);
                     continue;
                 }
                 lower_stmt(l, line);
@@ -6802,7 +6848,7 @@ static bool enum_sum(lowering *l, const decl *d, const expr *e, long long *is, c
 {
     long long a = 0, b = 0;
     if (!e) return false;
-    if (e->kind == E_NAME) return enum_value(l, d, e->name, is, deep);
+    if (e->kind == E_NAME) return d && enum_value(l, d, e->name, is, deep);
     if (e->kind == E_SCOPE) {
         decl *const of = cpp_find(&l->prog, e->scope);
         if (!of || of->kind != D_ENUM) return false;
@@ -8831,6 +8877,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         check_machines(&l);
         check_outsides(&l, game->own < count ? sources[game->own].file : INT_MAX);
     }
+    effects_lost(&l);
     if (l.lost) put(&l, l.lost_at.line ? l.lost_at : (loc){1, 1, sources[0].file}, DIAG_LOST); // Outside a body: a field's default
     sb map = {0};
     sb_printf(&map, "host\tunreal\n%s%s%s", l.map.data ? l.map.data : "", l.names.data ? l.names.data : "", l.reasons.data ? l.reasons.data : "");
