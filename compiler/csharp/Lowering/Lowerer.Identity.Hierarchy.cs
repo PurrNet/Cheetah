@@ -276,7 +276,7 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (e.Parent is MemberAccessExpressionSyntax member && member.Name == e) // `hit.collider` is asked as a whole
                 return false;
-            return TestedThere(e, f.Model) && !IsPrefabValue(e, f.Model) && (joint || !GivenNow(e, f, 0));
+            return TestedThere(e, f.Model) && !IsPrefabValue(e, f.Model) && GodotTreeOf(e, f.Model, out _) == GodotTree.None && (joint || !GivenNow(e, f, 0));
         }
 
         // ...by where it stands alone: beside a `==` with null, before a `?.`, where a bool goes

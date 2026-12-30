@@ -418,8 +418,8 @@ namespace PurrNet.Cheetah.CSharp
             if ((type == "PhysicsDirectSpaceState2D" || type == "PhysicsDirectSpaceState3D") && (name == "IntersectRay" || name == "IntersectShape"))
                 return Refused(call, $"Store the result first: `var hits = space.{name}(query);`. Then read `.Count`, `[\"position\"]` or `[\"collider\"]` on the next line.");
 
-            if (name == "AddSibling" || name == "AddChild")
-                return GodotUnfinishedSpawn(call, name);
+            if (GodotAddsBy(call, method) is string adds)
+                return GodotUnfinishedSpawn(call, adds);
 
             if (name is "GetNode" or "GetNodeOrNull" && type == "Node" && method.TypeArguments.Length == 1 && method.TypeArguments[0] is INamedTypeSymbol asked && (IsIdentity(asked) || IsGodotEntityNode(asked) || IsAgent(asked) || IsPurrAnimator(asked)))
             {

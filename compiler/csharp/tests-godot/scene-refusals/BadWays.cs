@@ -141,16 +141,16 @@ public partial class BadWays : SimulatedIdentity
         if (asked.GetParent() == null) asked.QueueFree(); // expect: PGC0003
     }
 
-    // Nodes of this machine's tree, and its frames
+    // Nothing is beside a scene, or beside them all; and a node the match has is moved
     [Simulate]
     void Elsewhere()
     {
         var root = A.Instantiate<BadWays>();
-        GetTree().Root.AddChild(root); // expect: PCS0548
-        var current = A.Instantiate<BadWays>();
-        GetTree().CurrentScene.AddChild(current); // expect: PGC0009
-        Owner.AddChild(A.Instantiate<BadWays>()); // expect: PGC0009
-        var late = A.Instantiate<BadWays>();
-        Home.CallDeferred("add_child", late); // expect: PGC0009
+        GetTree().Root.AddSibling(root); // expect: PGC0009
+        Owner.AddSibling(A.Instantiate<BadWays>()); // expect: PGC0009
+        Near().GetTree().Root.AddChild(A.Instantiate<BadWays>()); // expect: PGC0009
+        GetTree().CurrentScene.AddChild(Home); // expect: PCS0200
     }
+
+    BadWays Near() => Home;
 }

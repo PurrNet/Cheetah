@@ -297,6 +297,10 @@ namespace PurrNet.Cheetah.CSharp
             var from = Sources(e, m);
             foreach (var symbol in from)
                 Holds(symbol, at, work);
+            if (godotLoads)
+                foreach (var one in GodotSides(e))
+                    if (GodotLoaded(one, m) is string path)
+                        godotNamedTo.Add((path, to));
             bool untold = IsGodotHost && GodotPicks(e, one => IsGodotTupleScene(one, m));
             if (untold)
                 godotUntold.Add(Definition(to));
