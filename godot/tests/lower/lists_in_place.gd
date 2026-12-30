@@ -281,6 +281,10 @@ func firsts(a: Array[int], b: Array[int]) -> int:
 
 var pile := Pile.new()
 var rows: Dictionary[int, PackedInt32Array] = {1: PackedInt32Array([1, 2, 3])}
+var left: Array[int] = [1, 2]
+var right: Array[int] = [3]
+var turn := 0
+var last: Array[int] = []
 
 
 # An object's own field alone, in a function of its class, is read once what's beside it has run
@@ -296,6 +300,11 @@ class Pile:
 
 	func left() -> int:
 		return pair(cards.size(), tidy(fresh())) * 1000 + both(cards, tidy(fresh()))
+
+	# ...but in its turn by another name
+	func named() -> int:
+		var me := self
+		return pair(me.count, tidy(more()))
 
 	func more() -> Array[int]:
 		count += 1
@@ -325,6 +334,10 @@ func piled() -> void:
 	said.append(packed(rows.get(1), sorted(cut())))
 	hand.cards = [1, 2, 3]
 	said.append(floats([1, hp * 2], sorted(dropped())))
+	said.append(pile.named())
+	said.append(sizes(hand_of(0), sorted(draw())))
+	last = [turn, sorted(draw())[0]]
+	said.append(beside(last[0], last[1]))
 
 
 func cut() -> Array[int]:
@@ -338,3 +351,14 @@ func packed(a: PackedInt32Array, b: Array[int]) -> int:
 
 func floats(a: Array[float], b: Array[int]) -> int:
 	return int((a[0] + a[1]) * 10.0) * 10 + b.size()
+
+
+# One of the fields' own, not a list made here
+func hand_of(side: int) -> Array[int]:
+	return [left, right][side]
+
+
+func draw() -> Array[int]:
+	left.append(8)
+	turn += 1
+	return [2, 1]

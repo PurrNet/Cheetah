@@ -868,7 +868,8 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 		var own := _late(parts[i])
 		if own != "":
 			late[own] = true
-		if own != "" or _of_its_class(parts[i]):
+		var e: Dictionary = parts[i].e if parts[i].k == "number" else parts[i]   # (_numbers_in)
+		if _late(e) != "" or _of_its_class(e):
 			late_at[i] = true
 	for i in range(parts.size() - 2, -1, -1):
 		if late_at.has(i) or places.has(i) or _stays(parts[i]) or puts.back() == puts[i] and ran.back() == ran[i]:

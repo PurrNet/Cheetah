@@ -448,7 +448,7 @@ func makes(e, seen := {}) -> bool:
 			var fn: String = e.callee.id if e.callee.k == "name" else (e.callee.name if e.callee.k == "attr" else "")
 			if not lower.has_function(fn):
 				return fn in MAKERS or e.callee.k == "name" and PurrLower.PACKED_ARRAYS.has(fn)
-			if seen.has(fn):
+			if seen.has(fn) or e.callee.k == "attr" and own_name(e.callee) == "":   # (`rows.back()` may be Godot's own)
 				return false
 			seen[fn] = true
 			of(fn)   # (_bodies)
