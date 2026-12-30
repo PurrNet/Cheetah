@@ -1924,8 +1924,8 @@ namespace PurrNet.Cheetah.CSharp
                         else if (HandedComponent(f, site.Receiver))
                         {
                             // ...and one called on a component the code is handed runs for that component's entity
-                            // (Identity.Entities, Handed)
-                            changed |= HandedReach(site.Receiver, callee);
+                            // (Identity.Entities, Handed), which needs what it runs beside that (NeedsOf)
+                            changed |= HandedReach(site.Receiver, callee) | calledForAnother.Add(callee.Method);
                         }
                         else if (PicksItsOwnAt(f, site) || LooksItUp(site, callee))
                         {
@@ -2194,11 +2194,11 @@ namespace PurrNet.Cheetah.CSharp
             return !(f.Model.GetTypeInfo(receiver).Type is INamedTypeSymbol of && IsIdentity(of) && NeedsTransform(of));
         }
 
-        // `with`: the classes an entity is made with, where that's known.
+        // `with`: the classes an entity is made with. Null where that isn't known, as of a prefab: any may be beside it
         List<Need> NeedsOf(INamedTypeSymbol identity, out bool transform, IReadOnlyList<INamedTypeSymbol> with = null)
         {
             // The components of the classes above it first (Identity.Inherit)
-            var needs = LineageNeeds(identity).ToList();
+            var needs = LineageNeeds(identity, with).ToList();
             transform = godotReferencedTransforms?.Contains(identity) == true;
             // ...and the methods an `Invoke` names, which the handler written for each is handed the same
             foreach (var f in facts.Values.Where(f => (f.Entry || invokedLater.Contains(f.Method)) && Same(f.Identity, identity)).OrderBy(f => f.Syntax.SpanStart))
@@ -2215,15 +2215,17 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var bound in f.Components.Where(b => b.Needed && b.Parameter == null && !needs.Any(n => Same(n.Type, b.Type))))
                     needs.Add(new Need { Type = bound.Type, By = bound.By ?? f.Method, At = bound.At });
             }
-            // ...and what those run without being handed what it reaches, where the entity has the component it's of: a lone
-            // `Weapon` needs nothing of what `if (TryGetComponent(out Weapon weapon)) hit = weapon.Damage;` asks of a Player's
+            // ...and what those run without being handed what it reaches, where the entity has the component it's of, or code may
+            // add one: a lone `Weapon` needs nothing of what `if (TryGetComponent(out Weapon weapon)) hit = weapon.Damage;` asks
+            // of a Player's
             var running = facts.Values.Where(f => IsUnder(identity, f.Identity) && (f.Entry || invokedLater.Contains(f.Method) || calledForAnother.Contains(f.Method))).OrderBy(f => f.Code.SpanStart).ToList();
-            bool Has(INamedTypeSymbol type) => IsUnder(identity, type) || needs.Any(n => IsUnder(n.Type, type)) || with != null && with.Any(w => IsUnder(w, type));
+            bool MayHave(INamedTypeSymbol type) => with == null || IsUnder(identity, type) || needs.Any(n => IsUnder(n.Type, type)) || with.Any(w => IsUnder(w, type))
+                || GameAdds().Any(add => IsUnder(add.Type, type));
             for (int before = -1; before != needs.Count;)
             {
                 before = needs.Count;
-                foreach (var body in BesideOf(running, Has))
-                    foreach (var bound in body.Components.Where(b => b.Needed && b.Parameter == null && !IsAbove(b.Type, body.Identity) && !needs.Any(n => Same(n.Type, b.Type))))
+                foreach (var body in RunBeside(running, MayHave))
+                    foreach (var bound in body.Components.Where(b => b.Needed && b.Parameter == null && !IsAbove(b.Type, body.Identity) && !IsUnder(identity, b.Type) && !needs.Any(n => Same(n.Type, b.Type))))
                         needs.Add(new Need { Type = bound.Type, By = bound.By ?? body.Method, At = bound.At });
             }
             // (each entity with a body's class is given a Transform the body reaches: one it doesn't use is no error, as a component
@@ -2233,15 +2235,15 @@ namespace PurrNet.Cheetah.CSharp
             return needs;
         }
 
-        // The bodies these methods run beside what they're handed (Facts.Beside), and those run in turn, on an entity that `has`
-        // each one's class
-        IEnumerable<Facts> BesideOf(IEnumerable<Facts> running, Func<INamedTypeSymbol, bool> has)
+        // The bodies these methods run beside what they're handed (Facts.Beside), and those run in turn, on an entity that may
+        // have each one's class
+        IEnumerable<Facts> RunBeside(IEnumerable<Facts> running, Func<INamedTypeSymbol, bool> mayHave)
         {
             var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
             var next = new Queue<Facts>(running);
             while (next.Count > 0)
                 foreach (var method in next.Dequeue().Beside)
-                    if (facts.TryGetValue(method, out var body) && has(body.Identity) && seen.Add(method))
+                    if (facts.TryGetValue(method, out var body) && mayHave(body.Identity) && seen.Add(method))
                     {
                         next.Enqueue(body);
                         yield return body;

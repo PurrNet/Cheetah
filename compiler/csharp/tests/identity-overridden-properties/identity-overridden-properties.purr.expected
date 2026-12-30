@@ -19,6 +19,11 @@ component Ant
     }
 }
 
+component Arm
+{
+    int force = 6;
+}
+
 component Beast
 {
     int size = 2;
@@ -164,6 +169,11 @@ component Cat
     }
 }
 
+component Claw
+{
+    int sharp = 4;
+}
+
 component Collar
 {
     int ticks;
@@ -209,6 +219,18 @@ system Collar_Feed(mut Collar collar, mut World world)
         big.fed++;
         collar.hp = big.MaxHp + big.fed;
     }
+}
+
+component Crab
+{
+    int held;
+}
+
+[Tick]
+system Crab_Pinch(mut Crab crab, World world)
+{
+    crab.held = 1;
+    if (world.Has<Claw>(this)) crab.held = (Claw_Grip() at this);
 }
 
 component Crate { }
@@ -317,6 +339,9 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Ant);
     Spawn(RedAnt, Ant, Crumb);
     Spawn(QueenAnt, RedAnt, Ant, Crumb);
+    Spawn(Crab, Claw, Arm);
+    Spawn(Crab);
+    Spawn(Claw);
 }
 
 component Scale
@@ -514,6 +539,11 @@ int BigPup_Reach() given (Beast beast, World world, Entity self)
 float Beast_Edge() given (Transform transform, Beast beast)
 {
     return transform.localPosition.y + beast.size;
+}
+
+int Claw_Grip() given (Claw claw, Arm arm)
+{
+    return claw.sharp + arm.force;
 }
 
 float Nest_Room() given (Transform transform)

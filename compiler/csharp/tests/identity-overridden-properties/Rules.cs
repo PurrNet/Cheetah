@@ -34,5 +34,8 @@ public static class Rules
         Spawn(new Ant());
         Spawn(new RedAnt(), new Crumb());
         Spawn(new QueenAnt(), new Crumb());
+        Spawn(new Crab(), new Claw(), new Arm());
+        Spawn(new Crab());
+        Spawn(new Claw());
     }
 }

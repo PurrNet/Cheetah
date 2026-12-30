@@ -8,6 +8,7 @@ Cat_Rate (per entity): across threads
 Collar_Ask (per entity): across threads
 Collar_Feed (per entity): on one thread: it edits BigPup through its World, on any entity, and its block changes more than what it edits
 Collar_Look (per entity): across threads
+Crab_Pinch (per entity): across threads
 Egg_Look (per entity): across threads
 Feather_Tick (per entity): across threads
 Leaf_Tick (per entity): across threads
