@@ -881,6 +881,9 @@ void purr_server_store_release(purr_server *s);
 bool purr_server_store_settle(purr_server *s);
 uint32_t purr_server_tick(const purr_server *s); // Ticks run so far
 uint32_t purr_server_player_count(const purr_server *s);
+// Whether its match ended (purr_game.ended) and every player has the last tick, or was given the time for it. Its host
+// lets go of it then: let go of as soon as its world says it ended, it leaves players without what the match came to.
+bool purr_server_over(const purr_server *s);
 // Joins it refused because the joiner's build of the game is another, one a joiner however many times it asked
 // (a host says so where its messages go: purr/embed.h's log, purr run's)
 uint32_t purr_server_refused_builds(const purr_server *s);

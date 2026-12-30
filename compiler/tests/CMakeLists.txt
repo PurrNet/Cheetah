@@ -3179,6 +3179,15 @@ purr_e2e_test(match_result_fields)
 purr_e2e_test(match_result_maybe)
 purr_e2e_test(match_result_over)
 purr_e2e_test(match_result_hidden)
+purr_e2e_test(match_last_tick) # Every player gets it, whatever ends the match, on every kind of server and network
+purr_add_game(purrc_e2e_match_last_tick_big SOURCES e2e/match_last_tick.purr NAME game DEFINES CROWD
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/match_last_tick_test.c)
+target_include_directories(purrc_e2e_match_last_tick_big PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_match_last_tick_big PRIVATE CROWD)
+add_test(NAME purrc_e2e_match_last_tick_big COMMAND purrc_e2e_match_last_tick_big)
+foreach(size "" _big) # (A managed server's header alone, as managed_store has it)
+    target_include_directories(purrc_e2e_match_last_tick${size} PRIVATE "${PROJECT_SOURCE_DIR}/platform/include")
+endforeach()
 purr_e2e_test(net_alone_seen) # Played alone, seeing part of the world: the server's ticks, taken rather than run again
 purr_e2e_test(net_join_big) # A world that takes longer to send than the ticks kept
 purr_e2e_test(guess) # Other players' inputs, guessed: their last ones for a while, then let go, but for [Absolute] fields
