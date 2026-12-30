@@ -383,7 +383,7 @@ static func _plain(type: String) -> String:
 
 
 static func _a(type: String) -> String:
-	return "an int" if _plain(type) == "int" else "a " + type
+	return "an int" if _plain(type) == "int" else ("an " if type.begins_with("A") else "a ") + type
 
 
 # `speed`, `-2.5`, or "This" for what's longer than a name or a number

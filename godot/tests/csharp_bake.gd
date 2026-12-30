@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_settings_in_code()
 	_baked_ground()
 	_agents()
+	_obstacles()
 	quit(1 if _failed > 0 else 0)
 
 
@@ -210,6 +211,80 @@ func _agents() -> void:
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	pup.free()
+
+
+# NavigationObstacle3Ds in a C# game: one its class finds by its path beside a region, those of a list, one no code names, and
+# one of a scene code makes. A path that finds another node is said at its line
+func _obstacles() -> void:
+	var obstacle := func(name: String, settings: Dictionary) -> NavigationObstacle3D:
+		var one := NavigationObstacle3D.new()
+		one.name = name
+		for setting: String in settings:
+			one.set(setting, settings[setting])
+		return one
+	var root := Node3D.new()
+	var way := NavigationRegion3D.new()
+	way.name = "Way"
+	way.enabled = false
+	way.navigation_mesh = NavigationMesh.new()
+	way.navigation_mesh.vertices = PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 2), Vector3(0, 0, 2)])
+	way.navigation_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+	root.add_child(way)
+	var door := Node3D.new()
+	door.name = "Door"
+	door.set_script(_script("res://Door.cs", "extends Node3D\n@export var Walls: Array[Node]\n# GetNode<NavigationRegion3D>(\"../Way\").Enabled = true;\n"))
+	root.add_child(door)
+	door.add_child(obstacle.call("Wall", {"radius": 1.0, "affect_navigation_mesh": true}))
+	var post: NavigationObstacle3D = obstacle.call("Post", {"radius": 0.5, "velocity": Vector3.RIGHT})
+	root.add_child(post)
+	door.Walls = [post, null] as Array[Node]
+	var crate: NavigationObstacle3D = obstacle.call("Crate", {"vertices": PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 1)]), "affect_navigation_mesh": true, "carve_navigation_mesh": true})
+	crate.position = Vector3(3, 0, 0)
+	root.add_child(crate)
+	var made_root := Node3D.new()
+	made_root.set_script(_script("res://Crate.cs", "extends Node3D\n"))
+	made_root.add_child(obstacle.call("Load", {"radius": 0.75, "affect_navigation_mesh": true}))
+	var by_path := {"res://door.cs": {"name": "Door", "file": "Door.cs", "requires": [], "fields": [{"name": "Walls", "kind": "state", "serialized": true, "shape": 0}],
+		"rays": [{"name": "godot_obstacle_0", "path": "Wall", "file": "Door.cs", "line": 9, "type": "NavigationObstacle3D"}, {"name": "godot_region_0", "path": "../Way", "file": "Door.cs", "line": 10, "type": "NavigationRegion3D"},
+			{"name": "godot_obstacle_1", "path": "../Way", "file": "Door.cs", "line": 11, "type": "NavigationObstacle3D"}]},
+		"res://crate.cs": {"name": "Crate", "file": "Crate.cs", "fields": [], "requires": []}}
+	var by_name := {"Door": by_path["res://door.cs"], "Crate": by_path["res://crate.cs"]}
+	var main := PurrLower.main_scene_path()
+	var bake := PurrBuildCSharp.new()
+	bake._navigation = PurrBuildNavigation.new()
+	bake._navigation.asked = true
+	bake._navigation.walks = true
+	bake._navigation.named = {"NavigationObstacle3D": true, "NavigationRegion3D": true}
+	bake._navigation.changes = {"Door.godot_obstacle_0": true, "Door.godot_region_0": true}
+	bake._navigation.classes_on = PurrBuildCSharp._classes_on
+	bake._navigation.links_on = PurrBuildCSharp._links_on
+	var before := bake.diagnostics.size()
+	var nodes := []
+	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, [], [], {})
+	bake._link_rays(nodes, main)
+	bake._navigation.read(root, main, PurrBuild._world_of)
+	bake._navigation.settle(main, nodes)
+	var its := {"path": "res://crate.tscn", "class": "Crate", "flat": false, "typed_body": false, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
+	bake._read_scene(made_root, by_path, by_name, [], its.nodes, [], [], {})
+	bake._from_root(made_root, its)
+	bake._link_rays(its.nodes, "res://crate.tscn", its.root.merged({"path": "."}, true))
+	bake._navigation.read(made_root, "res://crate.tscn", PurrBuild._world_of)
+	bake._navigation.settle("res://crate.tscn", its.nodes, its.root)
+	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Door\n{\n    List<Entity> Walls;\n    Entity godot_obstacle_0;\n    Entity godot_region_0;\n    Entity godot_obstacle_1;\n}\n", nodes, [], [], [its], [], "none")
+	for one: Array in [["one code finds by its path, a node of its own under the class'", "Godot.Obstacle { radius = 1.0, affect_navigation_mesh = true }"],
+			["one of a list", "Godot.Obstacle { radius = 0.5, velocity = float3(1.0, 0.0, 0.0) }"],
+			["one no code names", "vertices = [float3(0.0, 0.0, 0.0), float3(2.0, 0.0, 0.0), float3(2.0, 0.0, 1.0)], affect_navigation_mesh = true, carve_navigation_mesh = true }"],
+			["a region that's off, by its path", "Godot.NavigationRegion {"]]:
+		_check("obstacles: " + one[0], purr.count(one[1]) == 1, purr)
+	var at := purr.find("GodotCSharp_SpawnScene0(")
+	_check("obstacles: one of a scene code makes", at > 0 and purr.find("Godot.Obstacle { radius = 0.75, affect_navigation_mesh = true }", at) > at, purr)
+	_check("obstacles: the class' fields are theirs", purr.contains("godot_obstacle_0 = ") and purr.contains("godot_region_0 = ") and purr.contains("Walls = ["), purr)
+	var said := bake.diagnostics.slice(before).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	_check("obstacles: a path that finds a region where an obstacle is asked for", said.size() == 1
+		and said[0].begins_with("res://Door.cs:11 PGC0097 `GetNode(\"../Way\")` names no NavigationObstacle3D"), "\n".join(said))
+	bake._navigation = PurrBuildNavigation.new()
+	root.free()
+	made_root.free()
 
 
 # A game with no Settings attribute ticks at the project's Physics Ticks per Second, as GDScript's does

@@ -238,8 +238,9 @@ static const struct {
     {"UnrealFmodOfDouble", "double UnrealFmodOfDouble(double x, double y)\n{\n    double by = Math.Abs(y);\n    if (!(by > 0.00000001d) || !(Math.Abs(x) <= 1.7e308d)) return 0.0d;\n"
                            "    mut double left = Math.Abs(x);\n    mut double part = by;\n    while (part <= left * 0.5d) part *= 2.0d;\n"
                            "    for (; part >= by; part *= 0.5d)\n    {\n        if (left >= part) left -= part;\n    }\n    return x < 0.0d ? -left : left;\n}"}, // Each step of it is exact
-    {"UnrealSafeNormal2D", "float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) < least ? float2(0) : Math.Normalize(way); }"},
-    {"UnrealSafeNormal", "float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }"},
+    {"UnrealSafeNormal2D", "float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }"},
+    {"UnrealSafeNormal", "float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }"}, // Unreal gives one of length 1 back, whatever the least
+    {"UnrealSafeTurn", "quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }"},
     {"UnrealAcosOfDouble", "double UnrealAcosOfDouble(double x) { return Math.Acos(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }"},
     {"UnrealAsinOfDouble", "double UnrealAsinOfDouble(double x) { return Math.Asin(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }"},
     {"UnrealFractionalOfDouble", "double UnrealFractionalOfDouble(double x) { return x - Math.Trunc(x); }"},

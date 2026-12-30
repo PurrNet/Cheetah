@@ -124,15 +124,25 @@ private:
 		TWeakObjectPtr<ASimulatedActor> Car;
 		uint64 Which = 0;
 	};
-	struct FTrackedSwitch // A component simulated code moves, or a collision component it turns off and on or sizes, an entity of its own too
+	struct FCutNow // What a component does to the NavMesh, as the match has it
+	{
+		bool bOn = false, bAffects = true;
+		TWeakObjectPtr<UClass> Area;
+		bool operator==(const FCutNow& Other) const { return bOn == Other.bOn && bAffects == Other.bAffects && Area == Other.Area; }
+	};
+	struct FTrackedSwitch // A component simulated code moves, a collision component it turns off and on or sizes, or one that cuts the NavMesh, an entity of its own too
 	{
 		TWeakObjectPtr<ASimulatedActor> Car;
-		TWeakObjectPtr<USceneComponent> Component; // None until its Actor's Blueprint has made it
+		TWeakObjectPtr<UActorComponent> Component; // None until its Actor's Blueprint has made it
 		uint64 Which = 0;
 		int32 Enabled = -1; // ECollisionEnabled, as the match has it. -1 where Unreal's own collision is off here
 		TOptional<FVector3f> Size; // How big it is, as UPrimitiveComponent of the match has it, where its code sizes one
 		TOptional<FTransform3f> At; // Where it is on what it's attached to, where its code moves one: never its Actor's root
 		bool bMoves = true; // To where the match has it, once each time that's another: what this machine does with it between is its own
+		TOptional<FCutNow> Cut;
+		TOptional<FVector3f> Failsafe; // A Nav Modifier's, with
+		bool bTall = true;             // ...its bIncludeAgentHeight
+		bool bCuts = true;             // Any of these is another, as bMoves
 		bool Show();        // False where its Actor hasn't it yet
 	};
 	struct FWheelStep // A value of a row, and where Purr::FWheelState has it
@@ -273,6 +283,13 @@ private:
 	purr_unreal_field PlaceWhich = {}, PlaceAt = {}, PlaceTurn = {}, PlaceScale = {}, PlaceKept = {};
 	void ReadSwitch(FTrackedSwitch& To, const uint8* From) const;
 	void ReadPlace(FTrackedSwitch& To, const uint8* From) const;
+	uint32 ModifierClass = 0;                    // Which of those followed the Nav Modifiers are
+	uint32 ModifierType = PURR_UNREAL_NONE, CutType = PURR_UNREAL_NONE; // None where nothing the code names cuts the NavMesh
+	purr_unreal_field ModifierWhich = {}, ModifierExtent = {}, ModifierTall = {}, CutOn = {}, CutAffects = {}, CutArea = {};
+	bool bObstacles = false;                     // Something in the match may cut the NavMesh, whether code names it or not
+	TMap<int32, TStrongObjectPtr<UClass>> Areas; // The match's number of an area's class (PurrNavBake.cpp)
+	void ReadModifier(FTrackedSwitch& To, const uint8* From) const;
+	void ReadCut(FTrackedSwitch& To, const uint8* From) const;
 	TArray<FWheelStep> WheelSteps, MarkSteps;
 	TArray<FLate>* Late = nullptr;               // Where Copy says them, of what stays where it is
 	bool bHides = false;         // Simulated code hides something, so a level's Actor with no entity may have one yet

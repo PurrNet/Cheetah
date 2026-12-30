@@ -10,6 +10,7 @@
 #include "InputAction.h"
 #include "PurrAssets.h"
 #include "PurrCurves.h"
+#include "PurrCuts.h"
 #include "PurrMatch.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
@@ -405,6 +406,13 @@ static FGuid InstanceGuid(const AActor& Actor)
 	const FActorInstanceGuid Its = FActorInstanceGuid::GetActorGuids(Actor);
 	return Its.ActorGuid.IsValid() && Its.ActorInstanceGuid != Its.ActorGuid ? Its.ActorInstanceGuid : FGuid();
 }
+
+#if WITH_EDITOR
+bool ASimulatedActor::IsComponentRelevantForNavigation(UActorComponent* Component) const
+{
+	return Super::IsComponentRelevantForNavigation(Component) && !(Component && Purr::IsLeftOut(*this, *Component));
+}
+#endif
 
 // A packaged game has it no longer than until the Actor is registered (AActor::PostRegisterAllComponents)
 void ASimulatedActor::PostRegisterAllComponents()

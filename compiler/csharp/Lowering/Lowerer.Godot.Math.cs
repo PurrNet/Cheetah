@@ -478,6 +478,7 @@ namespace PurrNet.Cheetah.CSharp
         string GodotCreation(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type)
         {
             if (!IsGodot(type)) return null;
+            if (IsGodotGround(type)) return GodotGroundCreated(creation, type); // (Godot.Obstacles)
             var args = creation.ArgumentList?.Arguments ?? default;
             var given = args.Select(a => Expression(a.Expression)).ToList();
             switch (type.Name)

@@ -100,7 +100,7 @@ static bool sets_constraint(lowering *l, const loc at, const value v)
 {
     if (v.of && holds_placed(v.type)) {
         SAY(l, at, "PUE0006: a UPROPERTY of a %s is the one its class or Details gives it, and simulated code can't make it another", placed_kind(v.type));
-        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
+        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_modifier(v.type) ? "UNavModifierComponent" : holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
         return true;
     }
     if (!v.of || !holds_constraint(v.type)) return false;
@@ -254,6 +254,7 @@ static value constraint_call(lowering *l, const expr *call, const str n, const v
 static void needs_apart(lowering *l, const decl *d)
 {
     if (d->wheel) l->physics = l->uses_wheel = true;
+    else if (d->modifier) use_modifiers(l);
     else use_constraints(l); // apart_own says no to the rest
 }
 

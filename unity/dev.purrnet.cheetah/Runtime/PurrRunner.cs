@@ -1357,6 +1357,7 @@ namespace PurrNet.Cheetah.Unity
             }
             ActiveBound(); // Whether its objects can be off (PurrRunner.Active.cs)
             LayerBound(); // Whether its entities have layers (PurrRunner.Layers.cs)
+            ObstacleBound(); // ...and obstacles (PurrRunner.Obstacles.cs)
             LoadMap();
             // A page's program is still loading as its runner starts (the web): it has no schema until its first
             // packet, which comes here again. Nothing is found in a game that isn't there yet, and nothing said of
@@ -2401,6 +2402,7 @@ namespace PurrNet.Cheetah.Unity
             showUnitys.Begin();
             // Each GameObject on its entity's layer, before Awake and Unity's queries see it
             LayerPlaced(count, same && !found);
+            ObstaclesPlaced(count, same && !found); // Unity's obstacles as the match has its own (PurrRunner.Obstacles.cs)
             PhysicsPlaced(); // Unity's colliders where the simulation put them (PurrRunner.Physics.cs)
             Physics2DPlaced(); // ...and its 2D colliders (PurrRunner.Physics2D.cs)
             if (!same || found || count != shownWas)
@@ -3687,7 +3689,8 @@ namespace PurrNet.Cheetah.Unity
         static void Home(PurrEntity view)
         {
             MirrorHome(view); // Its colliders the game's code switched (PurrRunner.Colliders.cs)
-            LayerHome(view); // ...and its layer (PurrRunner.Layers.cs)
+            LayerHome(view); // ...its layer (PurrRunner.Layers.cs)
+            ObstacleHome(view); // ...and its obstacle (PurrRunner.Obstacles.cs)
             if (!view.Moved) return;
             view.Moved = false;
             view.transform.SetLocalPositionAndRotation(view.HomeAt, view.HomeTurn);

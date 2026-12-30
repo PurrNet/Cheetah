@@ -8,7 +8,7 @@ var seen := 0.0
 
 #@simulate
 func _walk(_delta: float) -> void:
-	agent.time_horizon_obstacles = 1.0
+	agent.set_time_horizon_obstacles(1.0)
 	agent.velocity = 3
 	agent.velocity.w = 3.0
 	agent.set_velocity(1.0)

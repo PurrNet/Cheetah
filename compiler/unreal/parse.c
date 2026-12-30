@@ -34,6 +34,17 @@ decl *cpp_find(const program *prog, const str name)
     return NULL;
 }
 
+bool cpp_names_area(const program *prog, str name)
+{
+    for (int depth = 0; depth < 64; depth++) {
+        if (str_eq_c(name, "UNavArea") || str_eq_c(name, "UNavAreaBase") || str_starts_with_c(name, "UNavArea_") || str_starts_with_c(name, "UNavAreaMeta")) return true;
+        const decl *const d = cpp_find(prog, name);
+        if (!d || !d->base.len) return false;
+        name = d->base;
+    }
+    return false;
+}
+
 method *cpp_method(const decl *d, const str name)
 {
     for (int i = 0; i < d->methods.count; i++)
@@ -116,7 +127,7 @@ static type *pointer(const parser *p, const type *at)
     type *t = NEW(type);
     *t = *at;
     t->of = d;
-    if (d && d->apart) t->of = cpp_find(p->prog, str_from(d->wheel ? "UPurrWheelComponent" : d->constraint ? "UPhysicsConstraintComponent" : d->scene ? "USceneComponent" : "UPrimitiveComponent"));
+    if (d && d->apart) t->of = cpp_find(p->prog, str_from(d->wheel ? "UPurrWheelComponent" : d->constraint ? "UPhysicsConstraintComponent" : d->modifier ? "UNavModifierComponent" : d->scene ? "USceneComponent" : "UPrimitiveComponent"));
     if (d && d->rows) t->of = d->rows; // A row of a Data Table's
     t->plain = names_actors(at->name) && !(d && !str_eq_c(at->name, "AActor") && (d->simulated || d->apart || d->face));
     if (t->plain && !p->code) { // One of the match's where its code reads the UPROPERTY (plain.inc)
@@ -199,7 +210,9 @@ static const type *try_type(parser *p)
         if (!item || !tok_is(p->t, ">")) goto none;
         decl *d = item->of ? item->of : cpp_find(p->prog, item->name);
         type *t = NEW(type);
-        *t = (type){.kind = d && d->simulated && !d->component && !d->apart ? K_CLASS : K_BAD, .of = d, .name = spelled(name, p->t + 1)};
+        const decl *const areas = cpp_names_area(p->prog, item->name) ? cpp_find(p->prog, str_from("TSubclassOf<UNavArea>")) : NULL;
+        if (areas) *t = (type){.kind = K_ENUM, .of = (decl *)(uintptr_t)areas, .name = spelled(name, p->t + 1)};
+        else *t = (type){.kind = d && d->simulated && !d->component && !d->apart ? K_CLASS : K_BAD, .of = d, .name = spelled(name, p->t + 1)};
         p->t++;
         return t;
     } else if (tok_is(p->t, "<")) { // Some other template: its whole text names it
@@ -1241,7 +1254,7 @@ static bool only_unreals(program *prog, const type *t, const int inside)
 {
     if (t->kind == K_LIST || t->kind == K_SET) return only_unreals(prog, t->item, inside);
     if (t->kind == K_MAP) return only_unreals(prog, t->key, inside) || only_unreals(prog, t->item, inside);
-    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || t->plain || (t->kind == K_OBJECT && t->of && (t->of->collider || t->of->scene)) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
+    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || t->plain || (t->kind == K_OBJECT && t->of && (t->of->collider || t->of->scene || t->of->modifier)) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
     if (inside == 16) return false;
     cpp_parse_decl(prog, t->of);
     for (int i = 0; i < t->of->fields.count; i++)

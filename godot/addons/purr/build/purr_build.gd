@@ -607,7 +607,7 @@ func lower_project() -> PurrLower:
 		_scene_files("res://", its_scenes)
 		diagnostics.append_array(Wired.problems(its_scenes, lower.sides.wireable(lower), "PGD0099",
 			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
-	diagnostics.append_array(_navigation.problems(false))
+	diagnostics.append_array(_navigation.problems(false, lower.met.get("scenes")))
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
@@ -1039,8 +1039,9 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	if not d.is_empty():
 		if d.get("pointed", false):
 			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
-			if not moved.is_empty() and d.get("ray", {}).has("asked"):   # Said if code does name it (PurrLowerRay.settle)
-				d.ray["moved"] = moved
+			var kind := PurrLowerRay.kind_of(d)
+			if not moved.is_empty() and kind != "" and d[kind].has("asked"):   # Said if code does name it (PurrLowerRay.settle)
+				d[kind]["moved"] = moved
 			elif not moved.is_empty() and not diagnostics.has(moved):
 				diagnostics.append(moved)
 		out.append(d)
@@ -1060,8 +1061,8 @@ var fields_held := Callable()
 # The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
 # has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
 # or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
-# (PGD0106). A RayCast that no such field is set to, but whose name a simulated script has, is there with "": the
-# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle)
+# (PGD0106). A RayCast or a region that no such field is set to, but whose name a simulated script has, is there with "": the
+# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every obstacle
 func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 	var pointed := {}
 	var scripts := []
@@ -1087,6 +1088,10 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 		for ray: Node in root.find_children("*", kind, true, false):
 			if not pointed.has(ray) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ray)):
 				pointed[ray] = ""
+	for kind: String in PurrLowerObstacle.TYPES:
+		for ground: Node in root.find_children("*", kind, true, false):
+			if not pointed.has(ground) and (kind == PurrLowerObstacle.OBSTACLE or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
+				pointed[ground] = ""
 	return pointed
 
 
@@ -1349,6 +1354,11 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		d["ray"] = PurrLowerRay.describe(root, node)
 		if pointed[node] == "":
 			d.ray["asked"] = true
+	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and pointed.has(node) else []
+	if not of_ground.is_empty():
+		d[of_ground[0]] = of_ground[1]
+		if pointed[node] == "":
+			of_ground[1]["asked"] = true
 	for one: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
 		if not one.is_empty() and not no_script(node):
 			one["off"] = PurrLowerOff.describe(root, node)

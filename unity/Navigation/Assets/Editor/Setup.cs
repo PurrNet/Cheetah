@@ -39,6 +39,7 @@ public static class Setup
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         MakeOlder();
         MakeAgents();
+        MakeObstacles();
         AssetDatabase.SaveAssets();
     }
 
@@ -168,6 +169,73 @@ public static class Setup
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Agents.unity");
     }
 
+    // Three rooms of a house, each with a doorway in the wall across it and someone sent through that, past a crate that's
+    // scenery: the first two doorways have a door, whose obstacle carves, and the third an obstacle its code makes
+    public static void MakeObstacles()
+    {
+        var crate = Crate("Crate", null, Vector3.zero);
+        crate.GetComponent<NavMeshObstacle>().carving = false; // (its code turns it on)
+        var prefab = PrefabUtility.SaveAsPrefabAsset(crate, "Assets/Prefabs/Crate.prefab");
+        Object.DestroyImmediate(crate);
+
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Runner();
+        var house = new GameObject("House");
+        house.transform.SetPositionAndRotation(new Vector3(3, 0.5f, 2), Quaternion.Euler(0, 30, 0));
+        for (var i = 0; i < 3; i++)
+        {
+            Box(house.transform, "Floor", new Vector3(0, -0.5f, i * 12), new Vector3(24, 1, 8), Quaternion.identity);
+            foreach (var side in new[] { -2.75f, 2.75f }) Box(house.transform, "Wall", new Vector3(0, 1, i * 12 + side), new Vector3(0.4f, 3, 2.5f), Quaternion.identity);
+        }
+        Bake(house, 0, "House");
+        for (var i = 0; i < 3; i++)
+        {
+            var name = new[] { "Guard", "Asking", "Waiting" }[i];
+            Crate(name + "'s crate", house.transform, new Vector3(5, 1, i * 12));
+            if (i < 2) Door(name + "'s door", house.transform, new Vector3(0, 0, i * 12));
+            else
+            {
+                var barrier = new GameObject(name + "'s barrier").AddComponent<Barrier>();
+                barrier.transform.SetParent(house.transform, false);
+                barrier.transform.localPosition = new Vector3(0, 1, i * 12);
+                barrier.cratePrefab = prefab;
+            }
+            Vector3 On(float x) => house.transform.TransformPoint(new Vector3(x, 0, i * 12));
+            var agent = Capsule(name, On(-8));
+            agent.autoRepath = i == 0;
+            var guard = agent.gameObject.AddComponent<Guard>();
+            guard.goal = On(9);
+            guard.looks = i == 1;
+            if (i > 0) continue;
+            var shield = new GameObject("Shield").AddComponent<NavMeshObstacle>(); // (what one carries isn't in one's own way)
+            shield.transform.SetParent(agent.transform, false);
+            shield.transform.localPosition = new Vector3(0, 0, 1.5f);
+        }
+        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Obstacles.unity");
+    }
+
+    static GameObject Block(string name, Transform under, Vector3 at, Vector3 size)
+    {
+        var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Object.DestroyImmediate(block.GetComponent<Collider>());
+        block.name = name;
+        block.transform.SetParent(under, false);
+        block.transform.localPosition = at;
+        block.transform.localScale = size;
+        block.AddComponent<NavMeshObstacle>().carving = true; // (as large as the cube, as Unity fits one)
+        return block;
+    }
+
+    static GameObject Crate(string name, Transform under, Vector3 at) => Block(name, under, at, new Vector3(2, 2, 2));
+
+    static void Door(string name, Transform under, Vector3 at)
+    {
+        var door = new GameObject(name).AddComponent<Door>();
+        door.transform.SetParent(under, false);
+        door.transform.localPosition = at;
+        door.blocks = Block("Blocks", door.transform, Vector3.up, new Vector3(0.4f, 2, 3.2f)).GetComponent<NavMeshObstacle>();
+    }
+
     static Raft Float(string name, float x)
     {
         var raft = new GameObject(name).AddComponent<Raft>();
@@ -185,6 +253,13 @@ public static class Setup
 
     static PurrNavMeshAgent Walk(string name, Vector3 at, params Vector3[] goals)
     {
+        var agent = Capsule(name, at);
+        agent.gameObject.AddComponent<Walker>().goals.AddRange(goals);
+        return agent;
+    }
+
+    static PurrNavMeshAgent Capsule(string name, Vector3 at)
+    {
         var walker = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         Object.DestroyImmediate(walker.GetComponent<Collider>());
         walker.name = name;
@@ -192,7 +267,6 @@ public static class Setup
         var agent = walker.AddComponent<PurrNavMeshAgent>();
         agent.baseOffset = 1;
         agent.angularSpeed = 360;
-        walker.AddComponent<Walker>().goals.AddRange(goals);
         return agent;
     }
 

@@ -316,8 +316,13 @@ async function everyFlag() {
 
     await runsServer('', false);
     step('Dedicated Server: the first runs it on this computer, and both join it');
-    await runsServer('authenticator="res://door.gd"', true);
-    step("Dedicated Server: it asks the project's authenticator who joins");
+    // The game changes, so that server would refuse it: the next Play has to build one again
+    const lobby = join(root, 'lobby.gd');
+    writeFileSync(lobby, readFileSync(lobby, 'utf8').replace('beats += 1', 'beats += 2'));
+    await run('built again', ['--script', 'res://tests/build_game.gd']);
+    const said = await runsServer('authenticator="res://door.gd"', true);
+    assert.match(said, /^The last server is of this game: false\r?$/m);
+    step("Dedicated Server: of a game that changed it's built again, and it asks the project's authenticator who joins");
 }
 
 try {

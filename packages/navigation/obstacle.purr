@@ -1,0 +1,2440 @@
+// What's in the way on the ground: `Obstacle`, as Unity's NavMeshObstacle, Godot's NavigationObstacle3D and Unreal's Dynamic
+// Obstacle are. One that carves cuts a hole in every ground it's over, just as it is from above, and every path goes round that.
+// Any other is gone around by those who come near it (avoidance.purr). A game has it where its own code names it.
+//
+//     SetObstacle(door, Obstacle { size = float3(2, 3, 0.2), carves = true });
+//     ...
+//     obstacle.enabled = !open; // who has another way takes it, and who had none finds it as it opens
+//
+// A region that was baked is closed and opened as a whole by its area (SetLayers).
+//
+// What's cut in a ground is kept with the ground, in its own space: its holes go where it goes, and whoever joins has them. The
+// mesh that's walked in its stead is worked out from those (cut.purr), and kept where nobody is sent it (CutMeshes).
+
+#if PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#define OBSTACLES
+#endif
+#if PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#define LAYERS_SET
+#endif
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Avoider || PACKAGE_NAMED_Avoided || PACKAGE_DECLARED
+#define AVOIDANCE
+#endif
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Walker || PACKAGE_DECLARED
+#define WALKERS
+#endif
+#if PACKAGE_NAMED_Agent || (PACKAGE_NAMED_Walker && PACKAGE_NAMED_Avoider) || PACKAGE_DECLARED
+#define EDGES
+#endif
+namespace Navigation;
+
+#if OBSTACLES
+
+enum ObstacleShape { Box, Round, Outline, Ball }
+
+// Where obstacles cut the ground in a tick: after what moves them, and before anyone walks
+enum ObstacleStages { Cut }
+
+[Before(ObstacleStages.Cut), After(ObstacleStages.Cut)]
+component Obstacle
+{
+    bool enabled = true;
+    // What it's like, in its object's space: it moves, turns and is sized with that
+    ObstacleShape shape;
+    float3 center;
+    float3 size = float3(1); // a Box's
+    float radius = 0.5; // a Round one's, which is upright, and a Ball's,
+    float height = 1; // ...and how high it is, about `center`: an Outline goes from there up
+    List<float2> outline; // an Outline's corners, (x, z) from `center`: those that turn from x to z keep others out, and those that go round the other way keep them in, as Godot's
+    bool upright; // Godot's: of how its object is turned only the turn about y counts, and not how it leans, and a Round one or a Ball is as wide as the most its object is sized by
+    Entity of; // whose place it has, where that isn't its own object's: one more on the same object is so an entity of its own, which is destroyed with that. While there's no such object it stays where it was
+    bool zUp; // its object's place is Unreal's, in centimetres with z up: all of the above is in metres with y up all the same
+    // Gone around, where it has no hole
+    bool avoided = true;
+    int layers = 1; // what it is to those who do, by bits (Sight.mask)
+    bool volume; // it's gone around by those who fly, and by nobody else
+    float3? pushes; // how it goes, where code says so: it's measured where that's none
+    // ...and a hole
+    bool carves;
+    bool onlyStationary = true; // it's cut once it stands still, and not while it moves
+    float moveThreshold = 0.1; // it has moved once it's so far from where it stood, or was cut
+    float timeToStationary = 0.5; // it stands still once it hasn't for so many seconds
+    bool grows = true; // the hole is wider all round by the radius of those who walk the ground, so that they pass it by
+    int area = -1; // 0 to 31: no hole, but ground of this area
+    // Which grounds it cuts, by bits: those with one of them in their `cutBy`, and code's own ground where it has the first.
+    // For Unreal, whose NavMeshes each say what changes them; the other engines leave it alone
+    int kinds = 1;
+    // Whether the ground below it is cut too, where those who walk are too tall for it: none is so for a hole and not for an
+    // area. For Unreal, whose Nav Modifiers each say it; the other engines leave it alone
+    bool? under;
+    // Ground that's no further below its top than those who walk there step up isn't cut: they walk over it. For Unreal, whose
+    // NavMeshes are so where something solid is as low as that; the other engines leave it alone
+    bool steps;
+
+    // The package's own from here
+    int looked = -2; // the tick it was last there in: one that wasn't there in the last is cut at once
+    bool carved; // ...and whether it carved then
+    int like; // a hash of what it's like
+    int refused; // ...of what it was said that it's nothing like
+    Stand stood; // where it was
+    Stand rests; // ...when it last moved
+    float still; // how long it hasn't since
+    float3 velocity;
+    float spin; // how fast it turns from x to z, in radians
+    List<ObstacleOver> over; // the grounds it carves
+#if AVOIDANCE
+    // How those see it who go around it
+    bool seen; // there are any
+    List<Entity> above; // what its object is under, the nearest first: kept here, as who goes around it would have to ask the World
+    float2 middle; // of all of it from above, in the world,
+    float4 around; // ...and where that goes, from its lower corner to the other
+    float low;
+    float high;
+    float thick;
+    List<float2> sides; // its parts from above, one after another (SidesOf)
+    List<int> ends; // where each of those ends
+    List<float2> parts; // ...and an Outline's as they are in its object's space
+    List<int> partEnds;
+#endif
+}
+
+// Where one is: its middle, and from there to the middle of three of its sides. An Outline's is its `center` at the ground, its object's
+// x and z, and how high it is
+struct Stand
+{
+    float3 at;
+    float3 x;
+    float3 y;
+    float3 z;
+}
+
+// One over a ground, in that ground's space
+struct ObstacleOver
+{
+    int id; // the ground's
+    Stand now;
+    Stand rests; // where it was when it last moved over it
+    float still;
+    bool cut; // its hole is in it,
+    Stand of; // ...as it was here
+}
+
+// What obstacles cut in a ground, in its own space
+struct Cuts
+{
+    int id; // the ground's, for as long as it's this one
+    List<Hole> holes;
+    List<Entity> whose; // ...the obstacle each is of
+    long number; // another for any others, and 0 for none
+    int changes; // how many of them have come or gone
+    List<HoleChange> lately; // the last few of those
+}
+
+struct HoleChange
+{
+    Hole hole;
+    bool opens; // it's gone
+}
+
+// The grounds there are, as those who cut them see them
+struct GroundSeen
+{
+    int id;
+    Entity entity;
+    int index; // -1 for its Ground
+    float3 position;
+    quaternion rotation;
+    float radius;
+    float height;
+    int cutBy;
+    float step;
+    float4 bounds; // of all of it from above, in its own space: its lower corner first
+    int came; // the tick it was first there in
+    int moved; // ...and it last was somewhere else in
+}
+
+singleton GroundsSeen
+{
+    List<GroundSeen> all;
+    int ids; // how many there were
+    int changed = -1; // the tick one last came, went or moved in
+}
+
+// What's to be cut in this tick, and what's not any more
+struct HoleOrder
+{
+    int id; // the ground's
+    Entity whose;
+    bool cuts;
+    Hole hole;
+}
+
+singleton HoleOrders { List<HoleOrder> all; }
+
+// The tick what's cut anywhere last changed in
+singleton CutNews { int tick = -1; }
+
+// ---------------------------------------------------------------- what one is like from above
+
+// Of its place: its body's, or its Transform's
+Stand StandOf(Obstacle obstacle, float4x4 its)
+{
+    mut float4x4 place = obstacle.zUp ? float4x4(float4(its.c0.xzy, 0), float4(its.c2.xzy, 0), float4(its.c1.xzy, 0), float4(its.c3.xzy / 100, 1)) : its;
+    if (obstacle.upright) place = Upright(place, obstacle.shape);
+    float3 x = place.c0.xyz;
+    float3 y = place.c1.xyz;
+    float3 z = place.c2.xyz;
+    float3 at = place.c3.xyz + x * obstacle.center.x + y * obstacle.center.y + z * obstacle.center.z;
+    switch (obstacle.shape)
+    {
+        case ObstacleShape.Round:
+        {
+            // (Turned about itself it's the same, so its sides are the world's)
+            float wide = obstacle.radius * Math.Max(Math.Length(x), Math.Length(z));
+            return Stand { at = at, x = float3(wide, 0, 0), y = y * (obstacle.height * 0.5), z = float3(0, 0, wide) };
+        }
+        case ObstacleShape.Outline: return Stand { at = at, x = x, y = y * obstacle.height, z = z };
+        case ObstacleShape.Ball:
+        {
+            float wide = obstacle.radius * Math.Max(Math.Length(x), Math.Max(Math.Length(y), Math.Length(z)));
+            return Stand { at = at, x = float3(wide, 0, 0), y = float3(0, wide, 0), z = float3(0, 0, wide) };
+        }
+        default: return Stand { at = at, x = x * (obstacle.size.x * 0.5), y = y * (obstacle.size.y * 0.5), z = z * (obstacle.size.z * 0.5) };
+    }
+}
+
+// A place as it is with no lean
+float4x4 Upright(float4x4 place, ObstacleShape shape)
+{
+    float3 size = float3(Math.Length(place.c0.xyz), Math.Length(place.c1.xyz), Math.Length(place.c2.xyz));
+    mut float2 z = place.c2.xz;
+    if (Math.LengthSq(z) <= 1e-8 * size.z * size.z) z = float2(-place.c0.z, place.c0.x); // (it lies on its back)
+    z = Math.LengthSq(z) > 0 ? Math.Normalize(z) : float2(0, 1);
+    float most = Math.Max(size.x, Math.Max(size.y, size.z));
+    float2 wide = shape == ObstacleShape.Round ? float2(most) : size.xz;
+    return float4x4(float4(z.y * wide.x, 0, -z.x * wide.x, 0), float4(0, size.y, 0, 0), float4(z.x * wide.y, 0, z.y * wide.y, 0), place.c3);
+}
+
+bool Finite(Stand stand) { return Finite(stand.at) && Finite(stand.x) && Finite(stand.y) && Finite(stand.z); }
+bool Same(Stand a, Stand b) { return a.at == b.at && a.x == b.x && a.y == b.y && a.z == b.z; }
+
+// ...as it is from `from`, turned by `back`
+Stand Into(quaternion back, float3 from, Stand stand, ObstacleShape shape)
+{
+    if (shape == ObstacleShape.Ball) return Stand { at = Math.Rotate(back, stand.at - from), x = stand.x, y = stand.y, z = stand.z };
+    bool round = shape == ObstacleShape.Round;
+    return Stand { at = Math.Rotate(back, stand.at - from), x = round ? stand.x : Math.Rotate(back, stand.x), y = Math.Rotate(back, stand.y), z = round ? stand.z : Math.Rotate(back, stand.z) };
+}
+
+// How far any of it is from where it was, or a little more
+float Moved(Obstacle obstacle, Stand from, Stand to)
+{
+    mut float2 reach = float2(1);
+    if (obstacle.shape == ObstacleShape.Outline)
+    {
+        reach = float2(0);
+        foreach (var p in obstacle.outline) reach = Math.Max(reach, Math.Abs(p));
+    }
+    return Math.Distance(from.at, to.at) + Math.Distance(from.x, to.x) * reach.x + Math.Distance(from.y, to.y) + Math.Distance(from.z, to.z) * reach.y;
+}
+
+// What it is from above, `by` wider all round, and from where to where it's high
+void FromAbove(Obstacle obstacle, Stand stand, float by, mut List<float2> outline, out float low, out float high)
+{
+    outline.Clear();
+    float2 at = stand.at.xz;
+    float2 up = stand.y.xz;
+    float lean = Math.Length(up);
+    switch (obstacle.shape)
+    {
+        case ObstacleShape.Ball:
+        case ObstacleShape.Round:
+        {
+            // As many corners as keep it within 2 cm of round, each where two of its sides meet
+            float wide = stand.x.x;
+            float tall = Math.Length(stand.y);
+            float2 leans = tall > 0 ? up / tall : float2(0);
+            int count = (int(Math.Clamp(3.1415927 / Math.Acos((wide + by) / (wide + by + 0.02)), 7, 63)) / 4 + 1) * 4;
+            float turn = 6.2831855 / float(count);
+            float across = 1 / Math.Sin(turn);
+            for (var i = 0; i < count; i++)
+            {
+                float2 a = float2(Math.Cos(turn * float(i)), Math.Sin(turn * float(i)));
+                float2 b = float2(Math.Cos(turn * float(i + 1)), Math.Sin(turn * float(i + 1)));
+                float farA = RoundTo(wide, up, leans, a) + by;
+                float farB = RoundTo(wide, up, leans, b) + by;
+                outline.Add(at + float2(farA * b.y - farB * a.y, farB * a.x - farA * b.x) * across);
+            }
+            float half = Math.Abs(stand.y.y) + (tall > 0 ? wide * lean / tall : 0);
+            low = stand.at.y - half;
+            high = stand.at.y + half;
+            return;
+        }
+        case ObstacleShape.Outline:
+        {
+            low = 3.4e38;
+            high = -3.4e38;
+            foreach (var p in obstacle.outline)
+            {
+                float3 corner = stand.at + stand.x * p.x + stand.z * p.y;
+                outline.Add(corner.xz);
+                low = Math.Min(low, Math.Min(corner.y, corner.y + stand.y.y));
+                high = Math.Max(high, Math.Max(corner.y, corner.y + stand.y.y));
+            }
+            if (lean > 0.001) Sweep(outline, up);
+            break;
+        }
+        default:
+        {
+            if (lean <= 0.001 && Math.Abs(stand.x.y) + Math.Abs(stand.z.y) <= 0.001) outline = [at - stand.x.xz - stand.z.xz, at + stand.x.xz - stand.z.xz, at + stand.x.xz + stand.z.xz, at - stand.x.xz + stand.z.xz];
+            else
+            {
+                for (var i = 0; i < 8; i++)
+                    outline.Add(at + stand.x.xz * ((i & 1) != 0 ? 1.0 : -1.0) + stand.y.xz * ((i & 2) != 0 ? 1.0 : -1.0) + stand.z.xz * ((i & 4) != 0 ? 1.0 : -1.0));
+                outline = HullOf(outline);
+            }
+            float half = Math.Abs(stand.x.y) + Math.Abs(stand.y.y) + Math.Abs(stand.z.y);
+            low = stand.at.y - half;
+            high = stand.at.y + half;
+            break;
+        }
+    }
+    if (by > 0) outline = Grown(outline, by);
+}
+
+// How far a leaning cylinder reaches from its middle along `way`
+float RoundTo(float wide, float2 up, float2 leans, float2 way)
+{
+    float along = Math.Dot(leans, way);
+    return Math.Abs(Math.Dot(up, way)) + wide * Math.Sqrt(Math.Max(1 - along * along, 0));
+}
+
+// Twice what's in an outline, above 0 where it turns from x to z
+float Within(List<float2> outline)
+{
+    mut float all = 0;
+    for (var i = 2; i < outline.count; i++) all += Det(outline[i - 1] - outline[0], outline[i] - outline[0]);
+    return all;
+}
+
+// Whether a point is inside an outline
+bool IsIn(List<float2> outline, float2 p)
+{
+    mut int times = 0;
+    for (var i = 0; i < outline.count; i++)
+    {
+        float2 a = outline[i] - p;
+        float2 b = outline[(i + 1) % outline.count] - p;
+        if ((a.y > 0) == (b.y > 0)) continue;
+        float side = Det(a, b);
+        if (b.y > a.y ? side > 0 : side < 0) times += b.y > a.y ? 1 : -1;
+    }
+    return times != 0;
+}
+
+// All that an outline goes over as it's moved by `by`: the sides that look that way go along, and it may cross itself where it has a dent
+void Sweep(mut List<float2> outline, float2 by)
+{
+    float area = Within(outline);
+    mut float around = 0;
+    foreach (var p in outline) around = Math.Max(around, Math.LengthSq(p - outline[0]));
+    if (area * area <= around * around * 1e-6)
+    {
+        // It's on edge: a line that's moved
+        int count = outline.count;
+        for (var i = 0; i < count; i++) outline.Add(outline[i] + by);
+        outline = HullOf(outline);
+        return;
+    }
+    mut List<float2> made = [];
+    for (var i = 0; i < outline.count; i++)
+    {
+        float2 a = outline[i];
+        float2 b = outline[(i + 1) % outline.count];
+        float2 goes = Det(by, b - a) * area > 0 ? by : float2(0);
+        made.Add(a + goes);
+        made.Add(b + goes);
+    }
+    outline = made;
+}
+
+// The hole it cuts in a ground. Nobody walks under what's lower than they're tall, or inside of it, but on a floor at its top they do
+Hole HoleOf(Obstacle obstacle, Stand over, GroundSeen ground)
+{
+    mut Hole hole = Hole { area = obstacle.area };
+    FromAbove(obstacle, over, obstacle.grows ? ground.radius : 0, hole.outline, out var low, out var high);
+    hole.high = high - (obstacle.steps ? Math.Max(ground.step, 0.1) : Math.Min(0.1, (high - low) * 0.5));
+    hole.low = low - ((obstacle.under ?? obstacle.area < 0) ? Math.Max(ground.height - 0.1, 0.1) : 0.1);
+    return hole;
+}
+
+// A little more than it's over, from above
+float4 BoundsOf(Obstacle obstacle, Stand over, float by)
+{
+    mut float2 reach = Math.Abs(over.x.xz) + Math.Abs(over.z.xz);
+    if (obstacle.shape == ObstacleShape.Outline)
+    {
+        mut float2 most = float2(0);
+        foreach (var p in obstacle.outline) most = Math.Max(most, Math.Abs(p));
+        reach = Math.Abs(over.x.xz) * most.x + Math.Abs(over.z.xz) * most.y;
+    }
+    reach += Math.Abs(over.y.xz) + (obstacle.grows ? by * 1.1 : 0) + 0.05;
+    return float4(over.at.xz - reach, over.at.xz + reach);
+}
+
+// ---------------------------------------------------------------- what it's told
+
+// Puts an obstacle on an object, or changes the one it has. `on.Remove(Obstacle)` takes it away, and its hole with it
+void SetObstacle(Entity on, Obstacle obstacle) given (mut World purrWorld)
+{
+    if (!Shaped(obstacle, on, false)) return;
+    if (!purrWorld.Has<Obstacle>(on))
+    {
+        on.Add(obstacle);
+        return;
+    }
+    Obstacle its = obstacle;
+    purrWorld.Edit<Obstacle>(on, had)
+    {
+        had.enabled = its.enabled;
+        had.shape = its.shape;
+        had.center = its.center;
+        had.size = its.size;
+        had.radius = its.radius;
+        had.height = its.height;
+        had.outline = its.outline;
+        had.upright = its.upright;
+        had.of = its.of;
+        had.zUp = its.zUp;
+        had.avoided = its.avoided;
+        had.layers = its.layers;
+        had.volume = its.volume;
+        had.pushes = its.pushes;
+        had.carves = its.carves;
+        had.onlyStationary = its.onlyStationary;
+        had.moveThreshold = its.moveThreshold;
+        had.timeToStationary = its.timeToStationary;
+        had.grows = its.grows;
+        had.area = its.area;
+        had.kinds = its.kinds;
+        had.under = its.under;
+        had.steps = its.steps;
+    }
+}
+
+// Unity's has one size, whatever its shape: a Box's height is how high it is, and one that's made round is as big as it was. So
+// where that's changed, all three say the same
+void SetObstacleSize(mut Obstacle obstacle, float3 size)
+{
+    obstacle.size = size;
+    obstacle.radius = size.x * 0.5;
+    obstacle.height = size.y;
+}
+
+void SetObstacleRadius(mut Obstacle obstacle, float radius)
+{
+    obstacle.size = float3(radius * 2, obstacle.size.y, radius * 2);
+    obstacle.radius = radius;
+}
+
+void SetObstacleHeight(mut Obstacle obstacle, float height)
+{
+    obstacle.size.y = height;
+    obstacle.height = height;
+}
+
+int LikeOf(Obstacle obstacle)
+{
+    mut int like = Math.Hash(int3(int(obstacle.shape), obstacle.area, (obstacle.grows ? 1 : 0) + (obstacle.zUp ? 2 : 0) + (obstacle.upright ? 4 : 0) + (obstacle.steps ? 8 : 0)));
+    like = Math.Hash(int3(like, obstacle.kinds, (obstacle.under is bool ? 1 : 0) + ((obstacle.under ?? false) ? 2 : 0)));
+    switch (obstacle.shape)
+    {
+        case ObstacleShape.Box: like = Math.Hash(int2(like, Math.Hash(obstacle.size))); break;
+        case ObstacleShape.Outline:
+            foreach (var p in obstacle.outline) like = Math.Hash(int2(like, Math.Hash(p)));
+            like = Math.Hash(int2(like, Math.Hash(obstacle.height)));
+            break;
+        case ObstacleShape.Ball: like = Math.Hash(int2(like, Math.Hash(obstacle.radius))); break;
+        default: like = Math.Hash(int2(like, Math.Hash(float2(obstacle.radius, obstacle.height)))); break;
+    }
+    return Math.Hash(int2(like, Math.Hash(obstacle.center)));
+}
+
+// Whether there's anything of it, which it says where there isn't, unless that `isKnown`
+bool Shaped(Obstacle obstacle, Entity self, bool isKnown)
+{
+    mut string wrong = "";
+    switch (obstacle.shape)
+    {
+        case ObstacleShape.Box:
+            if (!(Math.Abs(obstacle.size.x) > 0 && Math.Abs(obstacle.size.y) > 0 && Math.Abs(obstacle.size.z) > 0) || !Finite(obstacle.size))
+                wrong = $"its size is {obstacle.size}. Give it one above 0 each way";
+            break;
+        case ObstacleShape.Outline:
+            if (obstacle.outline.count < 3) wrong = $"its outline has {obstacle.outline.count} corners. Give it three or more";
+            else if (!(Math.Abs(Within(obstacle.outline)) > 0)) wrong = "there's nothing inside its outline. Give it corners that go round something";
+            else if (!(obstacle.height > 0) || !Finite(obstacle.height)) wrong = $"its height is {obstacle.height}. Give it one above 0";
+            break;
+        case ObstacleShape.Ball:
+            if (!(obstacle.radius > 0) || !Finite(obstacle.radius)) wrong = $"its radius is {obstacle.radius}. Give it one above 0";
+            break;
+        default:
+            if (!(obstacle.radius > 0 && obstacle.height > 0) || !Finite(obstacle.radius) || !Finite(obstacle.height))
+                wrong = $"its radius is {obstacle.radius} and its height {obstacle.height}. Give it both above 0";
+            break;
+    }
+    if (wrong.length == 0 && !Finite(obstacle.center)) wrong = $"its center is {obstacle.center}, which is no place";
+    if (wrong.length == 0 && (obstacle.area < -1 || obstacle.area > 31)) wrong = $"its area is {obstacle.area}. Give it one from 0 to 31, or -1 for a hole";
+    if (wrong.length == 0) return true;
+    if (!isKnown) Debug.Log($"Error: the obstacle of entity {self} is in nobody's way: {wrong}");
+    return false;
+}
+
+// ---------------------------------------------------------------- where they are, and what they cut
+
+[Stage(ObstacleStages.Cut, 0)]
+system NameGrounds(mut Ground ground, mut GroundsSeen grounds) { if (ground.cuts.id == 0) ground.cuts.id = ++grounds.ids; }
+
+[Stage(ObstacleStages.Cut, 0)]
+system NameSurfaces(mut Surfaces surfaces, mut GroundsSeen grounds)
+{
+    for (var i = 0; i < surfaces.all.count; i++)
+        if (surfaces.all[i].cuts.id == 0) surfaces.all[i].cuts.id = ++grounds.ids;
+}
+
+[Stage(ObstacleStages.Cut, 1)]
+system SeeGrounds(mut GroundsSeen grounds, query (Ground ground) made, query (Surfaces surfaces) baked, Time time)
+{
+    mut List<GroundSeen> now = [];
+    foreach (var row in made)
+    {
+        SurfaceNear on = Placed(row.entity, -1, float3(0), quaternion.identity, row.ground.zUp);
+        now.Add(GroundSeen { id = row.ground.cuts.id, entity = row.entity, index = -1, position = on.position, rotation = on.rotation, radius = row.ground.radius, height = row.ground.height, cutBy = 1, bounds = BoundsOf(row.ground.mesh) });
+    }
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++)
+        {
+            SurfaceNear on = Placed(row.entity, i, row.surfaces.all[i].position, row.surfaces.all[i].rotation);
+            Baked its = row.surfaces.all[i].baked;
+            now.Add(GroundSeen { id = row.surfaces.all[i].cuts.id, entity = row.entity, index = i, position = on.position, rotation = on.rotation, radius = its.radius, height = its.height, cutBy = row.surfaces.all[i].cutBy, step = row.surfaces.all[i].step, bounds = BoundsOf(its.mesh) });
+        }
+    mut bool changed = now.count != grounds.all.count;
+    for (var i = 0; i < now.count; i++)
+    {
+        int was = i < grounds.all.count && grounds.all[i].id == now[i].id ? i : PlaceOf(grounds, now[i].id);
+        bool stays = was >= 0 && grounds.all[was].position == now[i].position && grounds.all[was].rotation.value == now[i].rotation.value;
+        now[i].came = was >= 0 ? grounds.all[was].came : time.tick;
+        now[i].moved = stays ? grounds.all[was].moved : time.tick;
+        changed = changed || !stays || was != i;
+    }
+    if (!changed) return;
+    grounds.all = now;
+    grounds.changed = time.tick;
+}
+
+int PlaceOf(GroundsSeen grounds, int id)
+{
+    for (var i = 0; i < grounds.all.count; i++)
+        if (grounds.all[i].id == id) return i;
+    return -1;
+}
+
+float4 BoundsOf(NavMesh mesh)
+{
+    float2 low = float2(mesh.gridX, mesh.gridZ);
+    return float4(low, low + float2(float(mesh.gridCols), float(mesh.gridRows)) * mesh.gridCell);
+}
+
+[Stage(ObstacleStages.Cut, 2)]
+system SeeObstacles(mut Obstacle obstacle, mut HoleOrders orders, GroundsSeen grounds, Time time, World world, without Off)
+{
+    int tick = time.tick;
+    float dt = time.delta;
+    if (!obstacle.enabled)
+    {
+        Leave(obstacle, this, orders);
+        return;
+    }
+    if (obstacle.of != default && !world.Exists(obstacle.of)) return; // (One who's sent it may not be sent that)
+    int like = LikeOf(obstacle);
+    if (!Shaped(obstacle, this, like == obstacle.refused))
+    {
+        obstacle.refused = like;
+        Leave(obstacle, this, orders);
+        return;
+    }
+    Stand now = StandOf(obstacle, ObjectAt(obstacle.of != default ? obstacle.of : this));
+    if (!Finite(now))
+    {
+        Leave(obstacle, this, orders);
+        return;
+    }
+    bool fresh = obstacle.looked != tick - 1;
+    bool begins = fresh || (obstacle.carves && !obstacle.carved); // it's cut where it is, and needn't stand still first
+    bool other = like != obstacle.like;
+    bool stays = !begins && !other && Same(now, obstacle.stood);
+    if (fresh) obstacle.over.Clear(); // (its holes went when it did)
+    obstacle.looked = tick;
+    obstacle.carved = obstacle.carves;
+    obstacle.like = like;
+
+    // How it goes. (One that's further off than it could have gone was put there)
+    mut float3 velocity = float3(0);
+    mut float spin = 0;
+    if (!fresh && dt > 0 && Math.DistanceSq(now.at, obstacle.stood.at) <= 10000 * dt * dt)
+    {
+        velocity = (now.at - obstacle.stood.at) / dt;
+        float2 from = obstacle.stood.x.xz;
+        float2 to = now.x.xz;
+        if (obstacle.shape != ObstacleShape.Round && from != to) spin = Math.Atan2(Det(from, to), Math.Dot(from, to)) / dt;
+    }
+    if (obstacle.pushes is float3 says && Finite(says)) velocity = says;
+    if (velocity != obstacle.velocity) obstacle.velocity = velocity;
+    if (spin != obstacle.spin) obstacle.spin = spin;
+    if (!Same(now, obstacle.stood)) obstacle.stood = now;
+#if AVOIDANCE
+    mut int above = 0;
+    for (var up = world.Parent(obstacle.of != default ? obstacle.of : this); up != default; up = world.Parent(up))
+    {
+        if (above >= obstacle.above.count || obstacle.above[above] != up)
+        {
+            obstacle.above.Resize(above);
+            obstacle.above.Add(up);
+        }
+        above++;
+    }
+    if (above != obstacle.above.count) obstacle.above.Resize(above);
+    if (other && obstacle.shape == ObstacleShape.Outline)
+    {
+        mut List<float2> parts = [];
+        mut List<int> ends = [];
+        if (!KeepsIn(obstacle)) PartsOf(obstacle.outline, parts, ends);
+        obstacle.parts = parts;
+        obstacle.partEnds = ends;
+    }
+#endif
+
+    float step = Finite(obstacle.moveThreshold) ? Math.Max(obstacle.moveThreshold, 0.001) : 0.1;
+    float wait = Finite(obstacle.timeToStationary) ? Math.Max(obstacle.timeToStationary, 0) : 0.5;
+    if (fresh)
+    {
+        obstacle.rests = now;
+        obstacle.still = wait + 1;
+    }
+    else
+    {
+        if (other) obstacle.rests = now; // (That's no move)
+        Rests(obstacle, now, obstacle.rests, obstacle.still, step, wait, dt);
+    }
+    if (!obstacle.carves)
+    {
+        Drop(obstacle, this, orders);
+#if AVOIDANCE
+        Shows(obstacle, now, !stays);
+#endif
+        return;
+    }
+
+    // The grounds it's over
+    if (!stays || grounds.changed == tick)
+    {
+        for (var g = 0; g < grounds.all.count; g++)
+        {
+            bool moved = grounds.all[g].moved == tick;
+            if (stays && !moved) continue;
+            GroundSeen ground = grounds.all[g];
+            Stand on = Into(Math.Inverse(ground.rotation), ground.position, now, obstacle.shape);
+            int p = PlaceOf(obstacle, ground.id);
+            if ((ground.cutBy & obstacle.kinds) == 0 || !Overlap(BoundsOf(obstacle, on, ground.radius), ground.bounds))
+            {
+                if (p < 0) continue;
+                if (obstacle.over[p].cut) orders.all.Add(HoleOrder { id = ground.id, whose = this });
+                obstacle.over.RemoveAt(p);
+            }
+            else if (p >= 0) obstacle.over[p].now = on;
+            // (One that comes onto a ground that moves does so too. A ground that comes in under one is cut as one that was there would be)
+            else obstacle.over.Add(ObstacleOver { id = ground.id, now = on, rests = on, still = begins ? wait + 1 : moved && ground.came != tick ? 0 : obstacle.still });
+        }
+        for (var p = obstacle.over.count - 1; p >= 0; p--)
+            if (PlaceOf(grounds, obstacle.over[p].id) < 0) obstacle.over.RemoveAt(p);
+    }
+
+    for (var p = 0; p < obstacle.over.count; p++)
+    {
+        if (stays && grounds.changed != tick && obstacle.over[p].cut && obstacle.over[p].still > wait) continue; // nothing about it changes
+        mut ObstacleOver over = obstacle.over[p];
+        if (other) over.rests = over.now;
+        bool rested = Rests(obstacle, over.now, over.rests, over.still, step, wait, dt);
+        float off = over.cut && !other ? Moved(obstacle, over.of, over.now) : 0;
+        bool cuts = !obstacle.onlyStationary || over.still > wait || (over.cut && off <= step);
+        if (cuts && (!over.cut || other || off > step || (rested && off > 0.001)))
+        {
+            GroundSeen ground = grounds.all[PlaceOf(grounds, over.id)];
+            orders.all.Add(HoleOrder { id = over.id, whose = this, cuts = true, hole = HoleOf(obstacle, over.now, ground) });
+            over.of = over.now;
+        }
+        else if (!cuts && over.cut) orders.all.Add(HoleOrder { id = over.id, whose = this });
+        over.cut = cuts;
+        obstacle.over[p] = over;
+    }
+#if AVOIDANCE
+    Shows(obstacle, now, !stays);
+#endif
+}
+
+int PlaceOf(Obstacle obstacle, int id)
+{
+    for (var i = 0; i < obstacle.over.count; i++)
+        if (obstacle.over[i].id == id) return i;
+    return -1;
+}
+
+// How long it has stood still, past `wait` once it has for that long: true in the tick it comes to that
+bool Rests(Obstacle obstacle, Stand now, mut Stand rests, mut float still, float step, float wait, float dt)
+{
+    if (Moved(obstacle, rests, now) > step)
+    {
+        rests = now;
+        still = 0;
+        return false;
+    }
+    if (still > wait) return false;
+    still += dt;
+    if (still < wait - dt * 0.01) return false;
+    still = wait + 1;
+    return true;
+}
+
+// It's not there any more
+void Leave(mut Obstacle obstacle, Entity self, mut HoleOrders orders)
+{
+    if (obstacle.looked == -2) return;
+    obstacle.looked = -2;
+    obstacle.velocity = float3(0);
+#if AVOIDANCE
+    obstacle.seen = false;
+#endif
+    Drop(obstacle, self, orders);
+}
+
+// ...or cuts nothing
+void Drop(mut Obstacle obstacle, Entity self, mut HoleOrders orders)
+{
+    if (obstacle.over.count == 0) return;
+    foreach (var over in obstacle.over)
+        if (over.cut) orders.all.Add(HoleOrder { id = over.id, whose = self });
+    obstacle.over.Clear();
+}
+
+event(Destroyed) LoseObstacle(mut Obstacle obstacle, mut HoleOrders orders) { Drop(obstacle, this, orders); }
+
+#if LAYERS_SET
+// ---------------------------------------------------------------- ground that's closed, and opened again
+
+// Which bits of a query's mask walk an area of one of an object's surfaces: with 0 nobody does, as if it weren't there. It's so
+// from the next ObstacleStages.Cut on, as a hole's is
+void SetLayers(Entity on, int index, int area, int layers) given (mut World purrWorld)
+{
+    if (!purrWorld.Has<Surfaces>(on) || index < 0 || index >= purrWorld.Get<Surfaces>(on).all.count || area < 0 || area >= AreasIn(purrWorld.Get<Surfaces>(on).all[index].baked))
+    {
+        Debug.Log($"Error: Navigation.SetLayers was told of area {area} of surface {index} of entity {on}, which has none such. Nothing changes");
+        return;
+    }
+    if (LayersOf(purrWorld.Get<Surfaces>(on).all[index], area, true) == layers) return;
+    purrWorld.Edit<Surfaces>(on, its)
+    {
+        mut List<int> sets = [];
+        int count = AreasIn(its.all[index].baked);
+        for (var i = 0; i < count; i++) sets.Add(i == area ? layers : LayersOf(its.all[index], i, true));
+        its.all[index].sets = sets;
+        its.all[index].switched = true;
+    }
+}
+
+int AreasIn(Baked baked) { return baked.layers.count > 0 ? baked.layers.count : 32; }
+int LayersOf(Baked baked, int area) { return baked.layers.count > 0 ? baked.layers[area] : 1 << area; }
+
+// ...now, or once what's `set` is so
+int LayersOf(Surface surface, int area, bool set)
+{
+    if (set && surface.switched) return surface.sets[area];
+    return surface.layers.count > 0 ? surface.layers[area] : LayersOf(surface.baked, area);
+}
+
+[Stage(ObstacleStages.Cut, 2)]
+system SwitchSurfaces(mut Surfaces surfaces, mut CutNews news, Time time)
+{
+    for (var i = 0; i < surfaces.all.count; i++)
+    {
+        if (!surfaces.all[i].switched) continue;
+        mut bool other = false;
+        mut bool baked = true;
+        for (var area = 0; area < surfaces.all[i].sets.count; area++)
+        {
+            other = other || surfaces.all[i].sets[area] != LayersOf(surfaces.all[i], area, false);
+            baked = baked && surfaces.all[i].sets[area] == LayersOf(surfaces.all[i].baked, area);
+        }
+        List<int> sets = surfaces.all[i].sets;
+        surfaces.all[i].sets.Clear();
+        surfaces.all[i].switched = false;
+        if (!other) continue;
+        if (baked) surfaces.all[i].layers.Clear();
+        else surfaces.all[i].layers = sets;
+        // (Those who walk it look at all of their way again, as where they've missed some of what was cut)
+        surfaces.all[i].cuts.changes++;
+        surfaces.all[i].cuts.lately.Clear();
+        news.tick = time.tick;
+    }
+}
+#endif
+
+[Stage(ObstacleStages.Cut, 3)]
+system CutOwn(mut Ground ground, HoleOrders orders, mut CutNews news, Time time, World world)
+{
+    if (!Changes(ground.cuts, orders)) return;
+    Change(ground.cuts, ground.mesh, orders);
+    news.tick = time.tick;
+}
+
+[Stage(ObstacleStages.Cut, 3)]
+system CutBaked(mut Surfaces surfaces, HoleOrders orders, mut CutNews news, Time time, World world)
+{
+    for (var i = 0; i < surfaces.all.count; i++)
+    {
+        if (!Changes(surfaces.all[i].cuts, orders)) continue;
+        mut Cuts cuts = surfaces.all[i].cuts;
+        Change(cuts, surfaces.all[i].baked.mesh, orders);
+        surfaces.all[i].cuts = cuts;
+        news.tick = time.tick;
+    }
+}
+
+// Whether whose a hole is has no obstacle any more, or is off. (One that's not told of here cuts what it did)
+bool Lost(Entity whose) given (World purrWorld) { return purrWorld.Exists(whose) && (!purrWorld.Has<Obstacle>(whose) || purrWorld.Has<Off>(whose)); }
+
+bool Changes(Cuts cuts, HoleOrders orders) given (World purrWorld)
+{
+    foreach (var order in orders.all)
+        if (order.id == cuts.id) return true;
+    foreach (var whose in cuts.whose)
+        if (Lost(whose)) return true;
+    return false;
+}
+
+// (A hole that changes keeps its place, so that what's cut for the others can stay as it is)
+void Change(mut Cuts cuts, NavMesh mesh, HoleOrders orders) given (World purrWorld)
+{
+    for (var i = cuts.holes.count - 1; i >= 0; i--)
+        if (Lost(cuts.whose[i])) Fill(cuts, i);
+    foreach (var order in orders.all)
+    {
+        if (order.id != cuts.id) continue;
+        mut int at = -1;
+        for (var i = 0; i < cuts.whose.count; i++)
+            if (cuts.whose[i] == order.whose) at = i;
+        if (!order.cuts || !Meets(mesh, order.hole))
+        {
+            if (at >= 0) Fill(cuts, at);
+        }
+        else if (at < 0)
+        {
+            cuts.holes.Add(order.hole);
+            cuts.whose.Add(order.whose);
+            Tell(cuts, order.hole, false);
+        }
+        else if (!Same(cuts.holes[at], order.hole))
+        {
+            Tell(cuts, cuts.holes[at], true);
+            cuts.holes[at] = order.hole;
+            Tell(cuts, order.hole, false);
+        }
+    }
+    cuts.number = 0;
+    foreach (var hole in cuts.holes)
+    {
+        cuts.number = cuts.number * 1099511628211L + long(Math.Hash(float3(hole.low, hole.high, float(hole.area))));
+        foreach (var p in hole.outline) cuts.number = cuts.number * 1099511628211L + long(Math.Hash(p));
+        if (cuts.number == 0) cuts.number = 1;
+    }
+}
+
+void Fill(mut Cuts cuts, int at)
+{
+    Tell(cuts, cuts.holes[at], true);
+    cuts.holes.RemoveAt(at);
+    cuts.whose.RemoveAt(at);
+}
+
+void Tell(mut Cuts cuts, Hole hole, bool opens)
+{
+    cuts.changes++;
+    if (cuts.lately.count >= 32) cuts.lately.RemoveAt(0);
+    cuts.lately.Add(HoleChange { hole = hole, opens = opens });
+}
+
+// Whether there's any ground where a hole is: one in the air above it, or beside it, cuts nothing
+bool Meets(NavMesh mesh, Hole hole)
+{
+    mut float2 low = hole.outline[0];
+    mut float2 high = low;
+    foreach (var p in hole.outline)
+    {
+        low = Math.Min(low, p);
+        high = Math.Max(high, p);
+    }
+    int x1 = mesh.BucketX(high.x);
+    int z1 = mesh.BucketZ(high.y);
+    for (var z = mesh.BucketZ(low.y); z <= z1; z++)
+        for (var x = mesh.BucketX(low.x); x <= x1; x++)
+        {
+            int k = z * mesh.gridCols + x;
+            for (var i = mesh.bucketStart[k]; i < mesh.bucketStart[k + 1]; i++)
+            {
+                int t = mesh.bucketItems[i];
+                float3 a = mesh.Corner(t, 0);
+                float3 b = mesh.Corner(t, 1);
+                float3 c = mesh.Corner(t, 2);
+                float3 from = Math.Min(a, Math.Min(b, c));
+                float3 to = Math.Max(a, Math.Max(b, c));
+                if (from.x <= high.x && to.x >= low.x && from.z <= high.y && to.z >= low.y && from.y <= hole.high && to.y >= hole.low) return true;
+            }
+        }
+    return false;
+}
+
+// ---------------------------------------------------------------- the meshes that are walked where something is cut
+//
+// Worked out from the grounds and their holes alone, so they're as good made again where they're not: [Native] has them in
+// every snapshot, and in nothing that's sent to one who isn't told everything
+
+// Whose each of them is: `first`, `second`, `third`, and then `more`
+singleton CutPlaces { [Native] List<CutPlace> all; }
+
+// (One in a list can only be changed by a copy of it, there and back. The three that were cut last have a place where they aren't)
+singleton CutMeshes
+{
+    [Native] CutGround first;
+    [Native] CutGround second;
+    [Native] CutGround third;
+    [Native] List<CutGround> more;
+}
+
+struct CutPlace
+{
+    int id; // the ground's, 0 for a place with none
+    long number; // ...and that of its holes when it was cut
+    int cut; // the tick it was cut in
+}
+
+// Which of them is a ground's
+void Holed(mut SurfaceNear on, Cuts cuts) given (CutPlaces purrPlaces)
+{
+    on.id = cuts.id;
+    on.changes = cuts.changes;
+    on.cut = cuts.number == 0 ? 0 : PlaceOf(purrPlaces.all, cuts.id) + 1;
+}
+
+// (With nothing cut in the match yet, not even its ground is asked)
+void HoledOwn(mut SurfaceNear on) given (World purrWorld, CutNews purrNews) { if (purrNews.tick >= 0) Holed(on, purrWorld.Get<Ground>(on.entity).cuts); }
+
+int PlaceOf(List<CutPlace> places, int id)
+{
+    for (var i = 0; i < places.count; i++)
+        if (places[i].id == id) return i;
+    return -1;
+}
+
+// Those that aren't there, as for one who has just joined, are made before anyone asks for a way
+[Tick(First)]
+system FindCuts(mut CutMeshes meshes, mut CutPlaces places, query (Ground ground) made, query (Surfaces surfaces) baked, Time time) { CutAll(meshes, places, made, baked, time.tick); }
+
+[Stage(ObstacleStages.Cut, 4)
+#if AVOIDANCE
+, Before(AvoidanceStages.See)
+#endif
+#if PACKAGE_BOX3D
+, Before(Box3D.PhysicsStages.Step)
+#endif
+]
+system CutGrounds(mut CutMeshes meshes, mut CutPlaces places, query (Ground ground) made, query (Surfaces surfaces) baked, mut HoleOrders orders, Time time)
+{
+    if (orders.all.count > 0) orders.all.Clear();
+    CutAll(meshes, places, made, baked, time.tick);
+}
+
+void CutAll(mut CutMeshes meshes, mut CutPlaces places, query (Ground ground) made, query (Surfaces surfaces) baked, int tick)
+{
+    // Those of a ground that's gone, or whole again
+    mut List<int> kept = [];
+    foreach (var row in made)
+        if (row.ground.cuts.number != 0) kept.Add(row.ground.cuts.id);
+    foreach (var row in baked)
+        foreach (var surface in row.surfaces.all)
+            if (surface.cuts.number != 0) kept.Add(surface.cuts.id);
+    for (var i = 0; i < places.all.count; i++)
+        if (places.all[i].id != 0 && !kept.Contains(places.all[i].id)) Clear(meshes, places, i);
+    foreach (var row in made)
+        if (row.ground.cuts.number != 0) CutOne(meshes, places, row.ground.mesh, row.ground.cuts, tick);
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++)
+            if (row.surfaces.all[i].cuts.number != 0) CutOne(meshes, places, row.surfaces.all[i].baked.mesh, row.surfaces.all[i].cuts, tick);
+}
+
+void Clear(mut CutMeshes meshes, mut CutPlaces places, int at)
+{
+    places.all[at] = default;
+    switch (at)
+    {
+        case 0: meshes.first = default; break;
+        case 1: meshes.second = default; break;
+        case 2: meshes.third = default; break;
+        default: meshes.more[at - 3] = default; break;
+    }
+}
+
+void CutOne(mut CutMeshes meshes, mut CutPlaces places, NavMesh whole, Cuts cuts, int tick)
+{
+    mut int at = PlaceOf(places.all, cuts.id);
+    if (at >= 0 && places.all[at].number == cuts.number) return;
+    while (places.all.count < 3) places.all.Add(default);
+    if (at < 0 || at > 2)
+    {
+        // The place of the first three that's free, or whose was cut the longest ago, which goes among the others
+        mut int free = 0;
+        for (var i = 1; i < 3; i++)
+            if (places.all[free].id != 0 && (places.all[i].id == 0 || places.all[i].cut < places.all[free].cut)) free = i;
+        if (places.all[free].id != 0 || at > 2)
+        {
+            mut int to = at;
+            for (var i = 3; i < places.all.count && to < 0; i++)
+                if (places.all[i].id == 0) to = i;
+            if (to < 0)
+            {
+                to = places.all.count;
+                places.all.Add(default);
+                meshes.more.Add(default);
+            }
+            CutPlace its = places.all[to];
+            places.all[to] = places.all[free];
+            places.all[free] = its;
+            switch (free)
+            {
+                case 0: Swap(meshes.first, meshes.more, to - 3); break;
+                case 1: Swap(meshes.second, meshes.more, to - 3); break;
+                default: Swap(meshes.third, meshes.more, to - 3); break;
+            }
+        }
+        at = free;
+    }
+    switch (at)
+    {
+        case 0: Cut(whole, cuts.holes, meshes.first); break;
+        case 1: Cut(whole, cuts.holes, meshes.second); break;
+        default: Cut(whole, cuts.holes, meshes.third); break;
+    }
+    places.all[at] = CutPlace { id = cuts.id, number = cuts.number, cut = tick };
+}
+
+void Swap(mut CutGround one, mut List<CutGround> others, int at)
+{
+    CutGround its = one;
+    one = others[at];
+    others[at] = its;
+}
+
+// What's asked of one, where it's kept
+
+int NearestCut(SurfaceNear on, float3 p, out float3 point) given (CutMeshes purrCuts)
+{
+    switch (on.cut)
+    {
+        case 1: return purrCuts.first.mesh.Nearest(p, on.mask, out point);
+        case 2: return purrCuts.second.mesh.Nearest(p, on.mask, out point);
+        case 3: return purrCuts.third.mesh.Nearest(p, on.mask, out point);
+        default: return purrCuts.more[on.cut - 4].mesh.Nearest(p, on.mask, out point);
+    }
+}
+
+void FindCut(SurfaceNear on, float3 from, float3 to, mut PathFound found) given (CutMeshes purrCuts)
+{
+    switch (on.cut)
+    {
+        case 1: FindOver(purrCuts.first.mesh, from, to, on.mask, found); break;
+        case 2: FindOver(purrCuts.second.mesh, from, to, on.mask, found); break;
+        case 3: FindOver(purrCuts.third.mesh, from, to, on.mask, found); break;
+        default: FindOver(purrCuts.more[on.cut - 4].mesh, from, to, on.mask, found); break;
+    }
+}
+
+bool RaycastCut(SurfaceNear on, float3 from, float3 to, out float3 hit, int last = -1) given (CutMeshes purrCuts)
+{
+    switch (on.cut)
+    {
+        case 1: return purrCuts.first.mesh.Raycast(from, to, on.mask, out hit, last);
+        case 2: return purrCuts.second.mesh.Raycast(from, to, on.mask, out hit, last);
+        case 3: return purrCuts.third.mesh.Raycast(from, to, on.mask, out hit, last);
+        default: return purrCuts.more[on.cut - 4].mesh.Raycast(from, to, on.mask, out hit, last);
+    }
+}
+
+#if WALKERS
+bool LeadCut(mut Walker way, SurfaceNear ground, bool bends) given (CutMeshes purrCuts, World purrWorld)
+{
+    switch (ground.cut)
+    {
+        case 1: return Lead(way, ground, purrCuts.first.mesh, bends);
+        case 2: return Lead(way, ground, purrCuts.second.mesh, bends);
+        case 3: return Lead(way, ground, purrCuts.third.mesh, bends);
+        default: return Lead(way, ground, purrCuts.more[ground.cut - 4].mesh, bends);
+    }
+}
+#endif
+
+#if PACKAGE_NAMED_Walker || PACKAGE_DECLARED
+void HeadCut(mut Walker way, SurfaceNear ground, float3 was, float near) given (CutMeshes purrCuts, World purrWorld)
+{
+    switch (ground.cut)
+    {
+        case 1: HeadOn(way, ground, purrCuts.first.mesh, was, near); break;
+        case 2: HeadOn(way, ground, purrCuts.second.mesh, was, near); break;
+        case 3: HeadOn(way, ground, purrCuts.third.mesh, was, near); break;
+        default: HeadOn(way, ground, purrCuts.more[ground.cut - 4].mesh, was, near); break;
+    }
+}
+#endif
+
+#if PACKAGE_NAMED_Agent || PACKAGE_DECLARED
+void StrideCut(mut Agent agent, Entity self, SurfaceNear ground, float dt) given (CutMeshes purrCuts)
+{
+    switch (ground.cut)
+    {
+        case 1: Stride(agent, self, ground, purrCuts.first.mesh, dt); break;
+        case 2: Stride(agent, self, ground, purrCuts.second.mesh, dt); break;
+        case 3: Stride(agent, self, ground, purrCuts.third.mesh, dt); break;
+        default: Stride(agent, self, ground, purrCuts.more[ground.cut - 4].mesh, dt); break;
+    }
+}
+
+void ShiftCut(mut Agent agent, SurfaceNear ground, float3 offset) given (CutMeshes purrCuts)
+{
+    switch (ground.cut)
+    {
+        case 1: Shift(agent, ground, purrCuts.first.mesh, offset); break;
+        case 2: Shift(agent, ground, purrCuts.second.mesh, offset); break;
+        case 3: Shift(agent, ground, purrCuts.third.mesh, offset); break;
+        default: Shift(agent, ground, purrCuts.more[ground.cut - 4].mesh, offset); break;
+    }
+}
+#endif
+
+#if AVOIDANCE
+bool ClearCut(SurfaceNear ground, float3 from, float3 to) given (CutMeshes purrCuts)
+{
+    switch (ground.cut)
+    {
+        case 1: return purrCuts.first.mesh.Clear(from, to, ground.mask);
+        case 2: return purrCuts.second.mesh.Clear(from, to, ground.mask);
+        case 3: return purrCuts.third.mesh.Clear(from, to, ground.mask);
+        default: return purrCuts.more[ground.cut - 4].mesh.Clear(from, to, ground.mask);
+    }
+}
+#endif
+
+#if EDGES
+float2 AroundCut(Avoider avoider, Entity self, SurfaceNear ground, Walker way, float2 wish, float dt) given (CutMeshes purrCuts)
+{
+    switch (ground.cut)
+    {
+        case 1: return AroundOver(avoider, self, ground, purrCuts.first.mesh, way, wish, dt);
+        case 2: return AroundOver(avoider, self, ground, purrCuts.second.mesh, way, wish, dt);
+        case 3: return AroundOver(avoider, self, ground, purrCuts.third.mesh, way, wish, dt);
+        default: return AroundOver(avoider, self, ground, purrCuts.more[ground.cut - 4].mesh, way, wish, dt);
+    }
+}
+#endif
+
+#if AVOIDANCE
+// ---------------------------------------------------------------- those who go around one that's cut no hole
+//
+// One keeps clear of an obstacle for so many seconds ahead: it doesn't go any way that has it touch the obstacle within those. From
+// above, those ways are a cone with its tip cut off, and one keeps beside a line along that, or in front of its cut (Keeps):
+// it's as exact as the obstacle's outline is. As it never steps aside, all of that is one's own to do. And for a wide one
+// that's straight in its way, one makes for an end of it first (Past).
+
+// How many there are to go around, how far the widest reaches from its middle, and how fast the fastest goes: with none, nobody
+// looks for any
+singleton ObstaclesSeen { int count; float widest; float fastest; }
+
+[Stage(ObstacleStages.Cut, 3)]
+system CountObstacles(mut ObstaclesSeen seen, query (Obstacle obstacle, without Off) obstacles)
+{
+    mut int count = 0;
+    mut float widest = 0;
+    mut float fastest = 0;
+    foreach (var row in obstacles)
+    {
+        if (!row.obstacle.seen) continue;
+        count++;
+        widest = Math.Max(widest, Math.Distance(row.obstacle.around.zw, row.obstacle.middle));
+        fastest = Math.Max(fastest, Math.Length(row.obstacle.velocity));
+    }
+    if (count == seen.count && widest == seen.widest && fastest == seen.fastest) return;
+    seen.count = count;
+    seen.widest = widest;
+    seen.fastest = fastest;
+}
+
+// Whether anyone goes around it: nobody does where it has a hole in all it's over, or what's under it is only other ground
+void Shows(mut Obstacle obstacle, Stand now, bool moved)
+{
+    mut bool seen = obstacle.avoided;
+    if (seen && obstacle.carves)
+    {
+        mut bool open = !obstacle.grows || obstacle.over.count == 0;
+        foreach (var over in obstacle.over) open = open || !over.cut;
+        seen = open && obstacle.area < 0;
+    }
+    if (seen && (moved || !obstacle.seen)) See(obstacle, now);
+    if (seen != obstacle.seen) obstacle.seen = seen;
+}
+
+// What it is from above, as those see it who go around it
+void See(mut Obstacle obstacle, Stand now)
+{
+    mut List<float2> sides = [];
+    mut List<int> ends = [];
+    SidesOf(obstacle, now, sides, ends, out var thick, out var low, out var high);
+    mut float4 around = float4(3e38, 3e38, -3e38, -3e38);
+    foreach (var p in sides) around = Both(around, float4(p - thick, p + thick));
+    obstacle.sides = sides;
+    obstacle.ends = ends;
+    obstacle.thick = thick;
+    obstacle.low = low;
+    obstacle.high = high;
+    obstacle.around = around;
+    obstacle.middle = (around.xy + around.zw) * 0.5;
+}
+
+bool KeepsIn(Obstacle obstacle) { return KeepsIn(obstacle.shape, obstacle.outline); }
+bool KeepsIn(ObstacleShape shape, List<float2> outline) { return shape == ObstacleShape.Outline && Within(outline) < 0; }
+
+// Its outline as parts without a dent, each turned from x to z: a line goes by one of those, and into a dent. What's round is one
+// corner, and `thick` about that; and what keeps others in is its outline as it is
+void SidesOf(Obstacle obstacle, Stand stand, mut List<float2> sides, mut List<int> ends, out float thick, out float low, out float high)
+{
+    thick = 0;
+    float lean = Math.Length(stand.y.xz);
+    if ((obstacle.shape == ObstacleShape.Round || obstacle.shape == ObstacleShape.Ball) && lean <= 0.001)
+    {
+        sides.Add(stand.at.xz);
+        ends.Add(1);
+        thick = stand.x.x;
+        low = stand.at.y - Math.Abs(stand.y.y);
+        high = stand.at.y + Math.Abs(stand.y.y);
+        return;
+    }
+    mut List<float2> outline = [];
+    FromAbove(obstacle, stand, 0, outline, out low, out high);
+    if (obstacle.shape != ObstacleShape.Outline)
+    {
+        sides = HullOf(outline);
+        ends.Add(sides.count);
+        return;
+    }
+    if (KeepsIn(obstacle))
+    {
+        foreach (var p in obstacle.outline) sides.Add((stand.at + stand.x * p.x + stand.z * p.y).xz);
+        ends.Add(sides.count);
+        return;
+    }
+    mut int from = 0;
+    foreach (var to in obstacle.partEnds)
+    {
+        mut List<float2> part = [];
+        for (; from < to; from++)
+        {
+            float2 p = (stand.at + stand.x * obstacle.parts[from].x + stand.z * obstacle.parts[from].y).xz;
+            part.Add(p);
+            if (lean > 0.001) part.Add(p + stand.y.xz);
+        }
+        foreach (var p in HullOf(part)) sides.Add(p);
+        ends.Add(sides.count);
+    }
+}
+
+// Takes an outline apart into parts without a dent: as many corners in a row at a time as make one
+void PartsOf(List<float2> outline, mut List<float2> parts, mut List<int> ends)
+{
+    parts.Clear();
+    ends.Clear();
+    mut List<float2> rest = Grown(outline, 0);
+    if (!GoesOnce(rest)) rest = HullOf(rest);
+    if (Within(rest) < 0)
+    {
+        List<float2> back = rest;
+        for (var i = 0; i < rest.count; i++) rest[i] = back[rest.count - 1 - i];
+    }
+    while (rest.count > 2)
+    {
+        mut int best = 0;
+        mut int most = 0;
+        for (var i = 0; i < rest.count && most < rest.count; i++)
+        {
+            mut int count = 2;
+            while (count < rest.count && Bulges(rest, i, count + 1)) count++;
+            if (count <= most) continue;
+            most = count;
+            best = i;
+        }
+        // (Always three at least, but for what rounding does to a thin one)
+        if (most < 3)
+        {
+            rest = HullOf(rest);
+            best = 0;
+            most = rest.count;
+        }
+        mut List<float2> part = [];
+        for (var i = 0; i < most; i++) part.Add(rest[(best + i) % rest.count]);
+        if (Within(part) > 1e-9)
+        {
+            foreach (var p in part) parts.Add(p);
+            ends.Add(parts.count);
+        }
+        mut List<float2> left = [];
+        for (var i = most - 1; i <= rest.count; i++) left.Add(rest[(best + i) % rest.count]);
+        rest = left;
+    }
+}
+
+// Whether so many corners in a row have no dent, with none of the others among them
+bool Bulges(List<float2> outline, int first, int count)
+{
+    int all = outline.count;
+    for (var i = 0; i < count; i++)
+    {
+        float2 a = outline[(first + i) % all];
+        float2 along = outline[(first + (i + 1) % count) % all] - a;
+        for (var k = 0; k < count; k++)
+            if (Det(along, outline[(first + k) % all] - a) < 0) return false;
+    }
+    for (var k = count; k < all; k++)
+    {
+        float2 p = outline[(first + k) % all];
+        mut bool among = true;
+        for (var i = 0; i < count && among; i++)
+        {
+            float2 a = outline[(first + i) % all];
+            among = Det(outline[(first + (i + 1) % count) % all] - a, p - a) >= 0;
+        }
+        if (among) return false;
+    }
+    return true;
+}
+
+// A part of one, from where one is and in its ground's space
+struct AvoidBlock
+{
+    int from; // its corners among those of all: two for a wall, and one for what's round
+    int to;
+    float wide; // how far one keeps from those
+    float2 side; // away from the nearest of it...
+    float far; // ...which is so far off from being touched: below 0 one is as deep in it
+    float2 velocity; // over the ground one is on
+    float ahead; // how many seconds ahead one keeps clear of it
+    bool wall; // it's a side of what one is kept in
+}
+
+struct AvoidBlocks
+{
+    List<AvoidBlock> all;
+    List<float2> corners;
+}
+
+// Whether it has a hole where one walks, which is what they go round then
+bool HasHole(bool grows, List<ObstacleOver> grounds, int ground)
+{
+    if (!grows) return false; // (...but not as wide as they are)
+    foreach (var over in grounds)
+        if (over.cut && (ground == 0 || over.id == ground)) return true;
+    return false;
+}
+
+// Whether an obstacle is an object's own: it's on that, or on one under it. Nobody goes around theirs, or one of who they go to
+bool IsOf(Entity on, List<Entity> above, Entity whose)
+{
+    if (on == whose) return true;
+    foreach (var up in above)
+        if (up == whose) return true;
+    return false;
+}
+
+// How far ahead one looks, in seconds: no further than to where it stops, which is `left` off, or with 0 nobody knows how far
+float AheadOf(float horizon, float left, float fastest, float dt)
+{
+    return Math.Max(left > 0 && fastest > 0 ? Math.Min(horizon, Math.Max(left / fastest, 0.25)) : horizon, dt);
+}
+
+// Those that one could come to touch in the time it looks ahead
+void LookAround(Presence me, Sight sight, Entity self, SurfaceNear ground, int over, float fastest, float left, float dt, mut AvoidBlocks blocks)
+    given (ObstaclesSeen purrSeen, query (Obstacle obstacle, without Off) purrObstacles, World purrWorld)
+{
+    if (purrSeen.count == 0 || !Finite(me.at) || !(dt > 0)) return;
+    float ahead = AheadOf(sight.obstacles >= 0 ? sight.obstacles : sight.horizon, left, fastest, dt);
+    float aheadOfRound = AheadOf(sight.horizon, left, fastest, dt);
+    float longest = Math.Max(ahead, aheadOfRound);
+    float2 at = me.at.xz;
+    quaternion back = ground.turned ? Math.Inverse(ground.rotation) : quaternion.identity;
+    bool tilted = ground.turned && Math.LengthSq(ground.rotation.value.xz) > 1e-10;
+    float farthest = me.radius + (fastest + purrSeen.fastest + Math.Length(me.carried)) * longest + purrSeen.widest + 0.1;
+    // (What's called here is given what it needs of one, and not all of it: that's 80 columns to read for each)
+    indexed foreach (var o in purrObstacles)
+    {
+        if (!(Math.DistanceSq(o.obstacle.middle, at) <= farthest * farthest)) continue;
+        if (!o.obstacle.seen || o.obstacle.volume != me.volume || (o.obstacle.layers & sight.mask) == 0 || (o.obstacle.layers & sight.ignored) != 0) continue;
+        float3 moves = o.obstacle.velocity - me.carried;
+        float reach = me.radius + (fastest + Math.Length(moves.xz)) * longest + 0.1;
+        if (!Overlap(o.obstacle.around, float4(at - reach, at + reach)) || HasHole(o.obstacle.grows, o.obstacle.over, over)) continue;
+        Entity on = o.obstacle.of != default ? o.obstacle.of : o.entity;
+        if (IsOf(on, o.obstacle.above, self) || IsOf(on, o.obstacle.above, sight.goal)) continue;
+        // (As high as a hole of its own would be: one that's told to go on a floor at its top does)
+        if (!tilted && IsPast(o.obstacle.low - me.at.y, o.obstacle.high - me.at.y, me.height)) continue;
+        float3 goes = ground.turned ? Math.Rotate(back, moves) : moves;
+        float3 off = o.obstacle.stood.at - me.at;
+        float2 middle = (ground.turned ? Math.Rotate(back, off) : off).xz;
+        mut AvoidBlock block = AvoidBlock { wide = me.radius + o.obstacle.thick, ahead = ahead, wall = KeepsIn(o.obstacle.shape, o.obstacle.outline) };
+        if (!tilted)
+        {
+            // (What's round is one of those who are gone around, as far as they're looked at)
+            if (o.obstacle.shape != ObstacleShape.Box && o.obstacle.sides.count == 1) block.ahead = Math.Distance(o.obstacle.sides[0], at) - block.wide <= sight.range ? aheadOfRound : dt;
+            AddsSides(blocks, block, o.obstacle.sides, o.obstacle.ends, at, back, ground.turned, goes.xz, o.obstacle.spin, middle, fastest);
+            continue;
+        }
+        mut List<float2> sides = [];
+        mut List<int> ends = [];
+        SidesOf(purrWorld.Get<Obstacle>(o.entity), Into(back, me.at, o.obstacle.stood, o.obstacle.shape), sides, ends, out var thick, out var low, out var high);
+        if (IsPast(low, high, me.height)) continue;
+        block.wide = me.radius + thick;
+        if (sides.count == 1) block.ahead = Math.Length(sides[0]) - block.wide <= sight.range ? aheadOfRound : dt;
+        AddsSides(blocks, block, sides, ends, float2(0), back, false, goes.xz, o.obstacle.spin, middle, fastest);
+    }
+}
+
+// Whether one this tall walks over it or under it
+bool IsPast(float low, float high, float height) { return 0 > high - Math.Min(0.1, (high - low) * 0.5) || 0 < low - Math.Max(height - 0.1, 0.1); }
+
+// The parts of one, whose `sides` are seen from `at`, and as those who are turned by `back` see them where they're `turned`
+void AddsSides(mut AvoidBlocks blocks, AvoidBlock all, List<float2> sides, List<int> ends, float2 at, quaternion back, bool turned, float2 goes, float spin, float2 middle, float fastest)
+{
+    int first = blocks.all.count;
+    int corners = blocks.corners.count;
+    mut AvoidBlock block = all;
+    mut int from = 0;
+    mut bool inside = false;
+    foreach (var to in ends)
+    {
+        int its = corners + from;
+        blocks.corners.Resize(corners + to);
+        for (var i = from; i < to; i++)
+        {
+            float2 off = sides[i] - at;
+            blocks.corners[its + i - from] = turned ? Math.Rotate(back, float3(off.x, 0, off.y)).xz : off;
+        }
+        from = to;
+        if (all.wall) continue;
+        block.from = its;
+        block.to = corners + to;
+        Adds(blocks, block, goes, spin, middle, fastest);
+        inside = inside || (ends.count > 1 && blocks.all.count > first && blocks.all[blocks.all.count - 1].far < -block.wide);
+    }
+    if (!all.wall && !inside) return;
+    mut List<float2> here = [];
+    foreach (var p in sides) here.Add(turned ? Math.Rotate(back, float3(p.x - at.x, 0, p.y - at.y)).xz : p - at);
+    if (!all.wall)
+    {
+        Leaves(blocks, first, here, ends);
+        return;
+    }
+    // Each side of what keeps others in is a wall to one inside it
+    blocks.corners.Resize(corners);
+    if (!IsIn(here, float2(0))) return;
+    for (var i = 0; i < here.count; i++)
+    {
+        block.from = blocks.corners.count;
+        blocks.corners.Add(here[i]);
+        blocks.corners.Add(here[(i + 1) % here.count]);
+        block.to = blocks.corners.count;
+        Adds(blocks, block, goes, spin, middle, fastest);
+    }
+}
+
+void Adds(mut AvoidBlocks blocks, AvoidBlock part, float2 goes, float spin, float2 middle, float fastest)
+{
+    mut AvoidBlock block = part;
+    block.far = OffOf(blocks.corners, block.from, block.to, out block.side) - block.wide;
+    // (One that turns goes as fast as the nearest of it does)
+    float2 arm = block.side * -(block.far + block.wide) - middle;
+    block.velocity = goes + float2(-arm.y, arm.x) * spin;
+    if (block.far <= (fastest + Math.Length(block.velocity)) * block.ahead + 0.01) blocks.all.Add(block);
+    else blocks.corners.Resize(block.from);
+}
+
+// From inside of one that's made of several parts, the nearest side that isn't between two of those
+void Leaves(mut AvoidBlocks blocks, int first, List<float2> sides, List<int> ends)
+{
+    mut AvoidBlock block = blocks.all[first];
+    mut float best = 3.4e38;
+    mut int from = 0;
+    foreach (var to in ends)
+    {
+        for (var i = from; i < to; i++)
+        {
+            float2 a = sides[i];
+            float2 along = sides[i + 1 < to ? i + 1 : from] - a;
+            float whole = Math.LengthSq(along);
+            if (!(whole > 0)) continue;
+            float2 p = a + along * Math.Clamp(-Math.Dot(a, along) / whole, 0, 1);
+            float2 away = float2(along.y, -along.x) / Math.Sqrt(whole);
+            float far = Math.Length(p);
+            if (far >= best || IsInside(sides, ends, p + away * 0.002)) continue;
+            best = far;
+            block.side = far > 0.001 ? p / far : away;
+        }
+        from = to;
+    }
+    if (best > 3e38) return;
+    block.far = -best - block.wide;
+    blocks.all.Resize(first);
+    blocks.all.Add(block);
+}
+
+bool IsInside(List<float2> sides, List<int> ends, float2 p)
+{
+    mut int from = 0;
+    foreach (var to in ends)
+    {
+        mut bool among = true;
+        for (var i = from; i < to && among; i++) among = Det(sides[i + 1 < to ? i + 1 : from] - sides[i], p - sides[i]) >= 0;
+        if (among) return true;
+        from = to;
+    }
+    return false;
+}
+
+// How far off some corners' part is from `at`, and which way away from it: inside of it that's below 0, and by its nearest side
+float OffOf(List<float2> corners, int from, int to, out float2 side, float2 at = float2(0))
+{
+    int count = to - from;
+    mut float2 on = corners[from] - at;
+    mut float nearest = 3.4e38;
+    mut float deep = -3.4e38;
+    mut float2 out = float2(1, 0);
+    for (var i = 0; i < count; i++)
+    {
+        float2 a = corners[from + i] - at;
+        float2 along = corners[from + (i + 1) % count] - at - a;
+        float whole = Math.LengthSq(along);
+        float2 p = whole > 0 ? a + along * Math.Clamp(-Math.Dot(a, along) / whole, 0, 1) : a;
+        if (Math.LengthSq(p) < nearest)
+        {
+            nearest = Math.LengthSq(p);
+            on = p;
+        }
+        if (!(whole > 0)) continue;
+        float2 away = float2(along.y, -along.x) / Math.Sqrt(whole);
+        float off = -Math.Dot(away, a);
+        if (off <= deep) continue;
+        deep = off;
+        out = away;
+    }
+    side = out;
+    if (count > 2 && deep <= 0) return deep;
+    float far = Math.Sqrt(nearest);
+    if (far > 0.0001) side = on / -far;
+    return far;
+}
+
+// The line that keeps one clear of a part for `ahead` seconds, or has it out of that after this tick: of all that do, the one that
+// leaves the most of `wish`
+AvoidLine Keeps(AvoidBlocks blocks, AvoidBlock block, float2 wish, float ahead, float dt)
+{
+    mut float2 best = block.side;
+    mut float by = -block.far / dt; // how fast it's to go that way
+    if (block.far >= 0)
+    {
+        by = -block.far / ahead;
+        float2 goes = wish - block.velocity;
+        mut float most = Math.Dot(best, goes) - by;
+        mut float2 on = blocks.corners[block.from];
+        mut float2 last = blocks.corners[block.to - 1] - on;
+        for (var i = block.from; i < block.to; i++)
+        {
+            float2 p = on;
+            on = blocks.corners[i + 1 < block.to ? i + 1 : block.from];
+            float2 next = on - p;
+            // In front of the side from here to the next
+            float long = Math.Length(next);
+            if (long > 0) Takes(float2(next.y, -next.x) / long, p, block.wide, ahead, goes, best, by, most);
+            // ...or of this corner, where that's the nearest of it
+            float2 off = goes - p / ahead;
+            if (Math.Dot(off, next) <= 0 && Math.Dot(off, last) <= 0)
+            {
+                float wide = Math.Length(off);
+                if (wide > 0.00001) Takes(off / wide, p, block.wide, ahead, goes, best, by, most);
+            }
+            // ...or past it on either side: on the right where both are as good
+            float dd = Math.LengthSq(p);
+            float leg = Math.Sqrt(Math.Max(dd - block.wide * block.wide, 0));
+            for (var side = 0; side < 2 && leg > 0; side++)
+            {
+                float2 away = (p * -block.wide + float2(p.y, -p.x) * (side == 0 ? leg : -leg)) / dd;
+                if (Math.Dot(away, next) > 0.0001 || Math.Dot(away, last) > 0.0001) continue;
+                float leaves = Math.Dot(away, goes) + (side == 0 ? 0.0001 : 0);
+                if (leaves <= most) continue;
+                most = leaves;
+                best = away;
+                by = 0;
+            }
+            last = -next;
+        }
+    }
+    return AvoidLine { point = block.velocity + best * by, along = float2(best.y, -best.x) };
+}
+
+void Takes(float2 away, float2 p, float wide, float ahead, float2 goes, mut float2 best, mut float by, mut float most)
+{
+    float off = (Math.Dot(away, p) + wide) / ahead;
+    if (off > 0) return; // (That side isn't seen from here)
+    float leaves = Math.Dot(away, goes) - off;
+    if (leaves <= most) return;
+    most = leaves;
+    best = away;
+    by = off;
+}
+
+// The lines that keep one clear of all of them: whether any of those is in the way of what it would do. `now` is for this tick alone,
+// in which one gets no further than its speed has it
+bool Keeps(AvoidBlocks blocks, float2 velocity, float fastest, bool now, float dt, mut List<AvoidLine> lines)
+{
+    mut bool met = false;
+    float speed = Math.Max(fastest, Math.Length(velocity));
+    foreach (var block in blocks.all)
+    {
+        if (now && block.far > (speed + Math.Length(block.velocity)) * dt + 0.001) continue;
+        AvoidLine line = Keeps(blocks, block, velocity, now ? dt : block.ahead, dt);
+        met = met || Det(line.along, line.point - velocity) > 0;
+        lines.Add(line);
+    }
+    return met;
+}
+
+// Which way to go to `to` as fast as `wish`, past those that are straight in the way: round the end of them that it's the shorter
+// way by. Where `to` itself is in one, that's past it on the outside of the corner there with `after` to go on to, and as near
+// to it as one can come with none
+float2 Past(AvoidBlocks blocks, SurfaceNear ground, int triangle, float3 at, float2 wish, float2 to, float2 after, float dt) given (World purrWorld)
+{
+    float speed = Math.Length(wish);
+    if (!(speed > 0.0001) || !Finite(to)) return wish;
+    // Where each will be as one comes to it
+    mut List<float2> corners = blocks.corners;
+    foreach (var block in blocks.all)
+    {
+        float moves = Math.Length(block.velocity);
+        if (moves < 0.0001) continue;
+        float2 by = block.velocity * Math.Min(Math.Max(block.far, 0) / (speed + moves), block.ahead);
+        for (var i = block.from; i < block.to; i++) corners[i] += by;
+    }
+    mut float2 goal = to;
+    mut bool nearer = false;
+    for (var b = 0; b < blocks.all.count; b++)
+    {
+        AvoidBlock block = blocks.all[b];
+        if (block.ahead <= dt || block.wall || IsClear(block, goal)) continue;
+        float off = OffOf(corners, block.from, block.to, out var side, goal);
+        if (off >= block.wide - 0.001) continue;
+        if (after != to)
+        {
+            float2 past = RoundOn(blocks, corners, b, after, Det(to, after - to) > 0 ? -1 : 1, dt, out var leg, out _);
+            return Opens(ground, triangle, at, past, leg) ? past * speed : wish;
+        }
+        goal += side * (block.wide - off);
+        nearer = true;
+    }
+    for (var b = 0; b < blocks.all.count; b++)
+    {
+        if (!InWay(blocks.all[b], corners, goal, dt)) continue;
+        float2 right = RoundOn(blocks, corners, b, goal, -1, dt, out var legRight, out var byRight);
+        float2 left = RoundOn(blocks, corners, b, goal, 1, dt, out var legLeft, out var byLeft);
+        // (The ground of the other one is looked at only where this one's is shut)
+        if (legRight < 0 || (legLeft >= 0 && byLeft < byRight - 0.001))
+            return Opens(ground, triangle, at, left, legLeft) ? left * speed : Opens(ground, triangle, at, right, legRight) ? right * speed : wish;
+        return Opens(ground, triangle, at, right, legRight) ? right * speed : Opens(ground, triangle, at, left, legLeft) ? left * speed : wish;
+    }
+    if (!nearer) return wish;
+    float far = Math.Length(goal);
+    return far > speed * dt ? goal / far * speed : goal / dt;
+}
+
+// ...for one that goes on so for `far`, or with 0 for as long as it's told to
+float2 PastOn(AvoidBlocks blocks, SurfaceNear ground, int triangle, float3 at, float2 wish, float far, float dt) given (World purrWorld)
+{
+    float speed = Math.Length(wish);
+    if (!(speed > 0.0001)) return wish;
+    float2 to = wish / speed * (far > 0 ? far : 1000);
+    return Past(blocks, ground, triangle, at, wish, to, to, dt);
+}
+
+// Whether one surely comes to `to` with no touch of a part, by the nearest of that alone: its corners needn't be looked at then
+bool IsClear(AvoidBlock block, float2 to) { return block.far > 0 && Math.LengthSq(block.velocity) < 1e-8 && block.far + Math.Dot(to, block.side) >= 0; }
+
+// Whether a part is in the straight way from here to `to`
+bool InWay(AvoidBlock block, List<float2> corners, float2 to, float dt)
+{
+    if (block.ahead <= dt || block.wall || IsClear(block, to)) return false;
+    int count = block.to - block.from;
+    mut float here = 3.4e38;
+    mut float on = 3.4e38;
+    mut bool inside = count > 2;
+    for (var i = 0; i < count; i++)
+    {
+        float2 a = corners[block.from + i];
+        float2 b = corners[block.from + (i + 1) % count];
+        inside = inside && Det(b - a, a) <= 0;
+        here = Math.Min(here, OffSq(a, b, float2(0)));
+        on = Crosses(float2(0), to, a, b, out _) ? 0 : Math.Min(on, Math.Min(OffSq(a, b, to), OffSq(float2(0), to, a)));
+    }
+    if (inside) return false;
+    // (One that stands as near to it as it may goes along it)
+    float near = Math.Min(Math.Sqrt(here), block.wide) - 0.001;
+    return near > 0 && on < near * near;
+}
+
+float OffSq(float2 a, float2 b, float2 p)
+{
+    float2 along = b - a;
+    float whole = Math.LengthSq(along);
+    return Math.LengthSq(a + along * (whole > 0 ? Math.Clamp(Math.Dot(p - a, along) / whole, 0, 1) : 0) - p);
+}
+
+// The way round a part on one side of it, 1 for the left and -1 for the right, and how long it is to `to`. What stands so near to it
+// that it's in that way too is gone round with it. `leg`: how far it goes straight first, and below 0 where there's no way round
+float2 RoundOn(AvoidBlocks blocks, List<float2> corners, int first, float2 to, float side, float dt, out float leg, out float whole)
+{
+    mut float2 way = float2(0);
+    mut float wide = blocks.all[first].wide;
+    mut List<float2> around = [];
+    for (var i = blocks.all[first].from; i < blocks.all[first].to; i++) around.Add(corners[i]);
+    mut List<int> its = [first];
+    while (true)
+    {
+        if (!Round(around, wide, to, side, out way, out leg, out whole))
+        {
+            leg = -1;
+            return way;
+        }
+        mut int next = -1;
+        for (var b = 0; b < blocks.all.count && next < 0; b++)
+            if (!its.Contains(b) && InWay(blocks.all[b], corners, way * leg, dt)) next = b;
+        if (next < 0) return way;
+        its.Add(next);
+        wide = Math.Max(wide, blocks.all[next].wide);
+        for (var i = blocks.all[next].from; i < blocks.all[next].to; i++) around.Add(corners[i]);
+        around = HullOf(around);
+    }
+}
+
+// ...and whether that's over the ground
+bool Opens(SurfaceNear ground, int triangle, float3 at, float2 way, float leg) given (World purrWorld)
+{
+    return leg >= 0 && (!ground.found || !RayOver(ground, at, at + float3(way.x, 0, way.y) * leg, out _, triangle));
+}
+
+// ...round corners without a dent, `wide` off them: which way that begins, and how far to where it turns
+bool Round(List<float2> corners, float wide, float2 to, float side, out float2 way, out float leg, out float whole)
+{
+    leg = 0;
+    whole = 0;
+    way = float2(0);
+    int count = corners.count;
+    float off = OffOf(corners, 0, count, out var away);
+    if (off <= 0) return false;
+    mut int at = 0;
+    mut float most = -3.4e38;
+    for (var i = 0; i < count; i++)
+    {
+        float turns = Math.Atan2(Det(corners[i], away) , -Math.Dot(corners[i], away)) * side + Math.Asin(Math.Min(wide / Math.Length(corners[i]), 1));
+        if (turns <= most) continue;
+        most = turns;
+        at = i;
+    }
+    float2 turn = float2(Math.Cos(most), Math.Sin(most) * side);
+    way = float2(-away.x * turn.x + away.y * turn.y, -away.y * turn.x - away.x * turn.y);
+    leg = Math.Sqrt(Math.Max(Math.LengthSq(corners[at]) - wide * wide, 0));
+    // On along its corners as far as they're between there and `to`
+    mut float2 on = way * leg;
+    whole = leg;
+    for (var i = 1; i < count; i++)
+    {
+        float2 next = corners[(at + (side > 0 ? count - i : i)) % count];
+        if (Det(next - on, to - on) * side >= 0) break;
+        whole += Math.Distance(on, next);
+        on = next;
+    }
+    whole += Math.Distance(on, to);
+    return true;
+}
+
+// ---------------------------------------------------------------- ...in all three directions, for those who fly
+
+// A part of one, from where one is
+struct AvoidSolid
+{
+    ObstacleShape shape;
+    Stand stand; // (an Outline's `y` is straight up from its corners, and as long as it's high)
+    List<float2> corners; // an Outline's own, by its `x` and `z`
+    float wide;
+    float3 side; // away from the nearest of it...
+    float far; // ...which is so far off from being touched: below 0 one is as deep in it
+    float3 velocity;
+    float ahead;
+}
+
+void LookAroundAll(Presence me, Sight sight, Entity self, int over, float fastest, float left, float dt, mut List<AvoidSolid> solids)
+    given (ObstaclesSeen purrSeen, query (Obstacle obstacle, without Off) purrObstacles)
+{
+    if (purrSeen.count == 0 || !Finite(me.at)) return;
+    float ahead = AheadOf(sight.obstacles >= 0 ? sight.obstacles : sight.horizon, left, fastest, dt);
+    float aheadOfRound = AheadOf(sight.horizon, left, fastest, dt);
+    float longest = Math.Max(ahead, aheadOfRound);
+    float2 at = me.at.xz;
+    float farthest = me.radius + (fastest + purrSeen.fastest + Math.Length(me.carried)) * longest + purrSeen.widest + 0.1;
+    indexed foreach (var o in purrObstacles)
+    {
+        if (!(Math.DistanceSq(o.obstacle.middle, at) <= farthest * farthest)) continue;
+        if (!o.obstacle.seen || !o.obstacle.volume || (o.obstacle.layers & sight.mask) == 0 || (o.obstacle.layers & sight.ignored) != 0) continue;
+        float3 goes = o.obstacle.velocity - me.carried;
+        float reach = me.radius + (fastest + Math.Length(goes)) * longest + 0.1;
+        if (!Overlap(o.obstacle.around, float4(me.at.xz - reach, me.at.xz + reach)) || o.obstacle.low > me.at.y + reach || o.obstacle.high < me.at.y - reach) continue;
+        if (HasHole(o.obstacle.grows, o.obstacle.over, over)) continue;
+        Entity on = o.obstacle.of != default ? o.obstacle.of : o.entity;
+        if (IsOf(on, o.obstacle.above, self) || IsOf(on, o.obstacle.above, sight.goal)) continue;
+        mut AvoidSolid solid = AvoidSolid { shape = o.obstacle.shape, stand = o.obstacle.stood, wide = me.radius, velocity = goes, ahead = ahead };
+        solid.stand.at -= me.at;
+        float spin = o.obstacle.spin;
+        if (solid.shape != ObstacleShape.Outline)
+        {
+            if (solid.shape != ObstacleShape.Box) solid.ahead = OffOf(solid, float3(0), out _) - solid.wide <= sight.range ? aheadOfRound : dt;
+            AddsAll(solids, solid, spin, fastest);
+            continue;
+        }
+        float3 up = Math.Cross(solid.stand.z, solid.stand.x);
+        if (!(Math.LengthSq(up) > 0)) continue;
+        solid.stand.y = up * (Math.Dot(up, solid.stand.y) / Math.LengthSq(up));
+        if (KeepsIn(o.obstacle))
+        {
+            // Each of its sides is a wall to one inside it, which is as high as that goes
+            float2 inIt = Along(solid.stand, -solid.stand.at);
+            float high = Math.Dot(-solid.stand.at, solid.stand.y);
+            if (high < 0 || high > Math.LengthSq(solid.stand.y) || !IsIn(o.obstacle.outline, inIt)) continue;
+            for (var i = 0; i < o.obstacle.outline.count; i++)
+            {
+                solid.corners = [o.obstacle.outline[i], o.obstacle.outline[(i + 1) % o.obstacle.outline.count]];
+                AddsAll(solids, solid, spin, fastest);
+            }
+            continue;
+        }
+        mut int from = 0;
+        foreach (var to in o.obstacle.partEnds)
+        {
+            solid.corners.Clear();
+            for (; from < to; from++) solid.corners.Add(o.obstacle.parts[from]);
+            AddsAll(solids, solid, spin, fastest);
+        }
+    }
+}
+
+// Where a place is by an outline's own x and z
+float2 Along(Stand stand, float3 p)
+{
+    float xx = Math.LengthSq(stand.x);
+    float zz = Math.LengthSq(stand.z);
+    float xz = Math.Dot(stand.x, stand.z);
+    float x = Math.Dot(stand.x, p);
+    float z = Math.Dot(stand.z, p);
+    float whole = xx * zz - xz * xz;
+    return whole > 0 ? float2(x * zz - z * xz, z * xx - x * xz) / whole : float2(0);
+}
+
+void AddsAll(mut List<AvoidSolid> solids, AvoidSolid part, float spin, float fastest)
+{
+    mut AvoidSolid solid = part;
+    solid.far = OffOf(solid, float3(0), out solid.side) - solid.wide;
+    float3 arm = solid.side * -(solid.far + solid.wide) - solid.stand.at;
+    solid.velocity += float3(-arm.z, 0, arm.x) * spin;
+    if (solid.far <= (fastest + Math.Length(solid.velocity)) * solid.ahead + 0.01) solids.Add(solid);
+}
+
+// How far off one is from `p`, and which way away from it: inside of it that's below 0, and by its nearest side
+float OffOf(AvoidSolid solid, float3 p, out float3 side)
+{
+    float3 from = p - solid.stand.at;
+    mut float3 on = float3(0); // the nearest of it, from its middle
+    mut float deep = -3.4e38;
+    mut float3 out = float3(0, 1, 0);
+    switch (solid.shape)
+    {
+        case ObstacleShape.Ball:
+        {
+            float far = Math.Length(from);
+            deep = far - solid.stand.x.x;
+            if (far > 0.0001) out = from / far;
+            on = out * solid.stand.x.x;
+            break;
+        }
+        case ObstacleShape.Round:
+        {
+            float tall = Math.Length(solid.stand.y);
+            float3 up = tall > 0 ? solid.stand.y / tall : float3(0, 1, 0);
+            float high = Math.Dot(from, up);
+            float3 off = from - up * high;
+            float far = Math.Length(off);
+            float wide = solid.stand.x.x;
+            on = up * Math.Clamp(high, -tall, tall) + (far > wide ? off * (wide / far) : off);
+            deep = Math.Abs(high) - tall;
+            out = high < 0 ? -up : up;
+            if (far - wide > deep)
+            {
+                deep = far - wide;
+                out = far > 0.0001 ? off / far : float3(1, 0, 0);
+            }
+            break;
+        }
+        case ObstacleShape.Outline:
+        {
+            float tall = Math.Length(solid.stand.y);
+            float3 up = tall > 0 ? solid.stand.y / tall : Math.Normalize(Math.Cross(solid.stand.z, solid.stand.x));
+            float3 right = Math.Normalize(solid.stand.x);
+            float3 on2 = Math.Cross(right, up);
+            float high = Math.Dot(from, up);
+            float2 at = float2(Math.Dot(from, right), Math.Dot(from, on2));
+            mut List<float2> flat = [];
+            foreach (var c in solid.corners)
+            {
+                float3 corner = solid.stand.x * c.x + solid.stand.z * c.y;
+                flat.Add(float2(Math.Dot(corner, right), Math.Dot(corner, on2)) - at);
+            }
+            if (flat.count > 2 && Within(flat) < 0)
+            {
+                List<float2> back = flat;
+                for (var i = 0; i < flat.count; i++) flat[i] = back[flat.count - 1 - i];
+            }
+            float far = OffOf(flat, 0, flat.count, out var away);
+            float3 wayOut = right * away.x + on2 * away.y;
+            on = from - (far > 0 ? wayOut * far : float3(0)) - up * (high - Math.Clamp(high, 0, tall));
+            deep = Math.Max(-high, high - tall);
+            out = high < tall * 0.5 ? -up : up;
+            if (far > deep)
+            {
+                deep = far;
+                out = wayOut;
+            }
+            break;
+        }
+        default:
+        {
+            // (Once round its three ways finds it, but where they lean on each other)
+            mut float3 by = float3(0);
+            for (var i = 0; i < 6; i++)
+            {
+                by.x = Nearest(solid.stand.x, from - solid.stand.y * by.y - solid.stand.z * by.z);
+                by.y = Nearest(solid.stand.y, from - solid.stand.x * by.x - solid.stand.z * by.z);
+                by.z = Nearest(solid.stand.z, from - solid.stand.x * by.x - solid.stand.y * by.y);
+            }
+            on = solid.stand.x * by.x + solid.stand.y * by.y + solid.stand.z * by.z;
+            Deepest(solid.stand.y, solid.stand.z, solid.stand.x, from, deep, out);
+            Deepest(solid.stand.z, solid.stand.x, solid.stand.y, from, deep, out);
+            Deepest(solid.stand.x, solid.stand.y, solid.stand.z, from, deep, out);
+            break;
+        }
+    }
+    side = out;
+    if (deep <= 0) return deep;
+    float off = Math.Distance(from, on);
+    if (off > 0.0001) side = (from - on) / off;
+    return off;
+}
+
+float Nearest(float3 way, float3 p)
+{
+    float whole = Math.LengthSq(way);
+    return whole > 0 ? Math.Clamp(Math.Dot(way, p) / whole, -1, 1) : 0;
+}
+
+// Of a box, how far past the two sides along `a` and `b` one is, `c` being how far those are from its middle
+void Deepest(float3 a, float3 b, float3 c, float3 from, mut float deep, mut float3 out)
+{
+    float3 across = Math.Cross(a, b);
+    float whole = Math.Length(across);
+    if (!(whole > 0)) return;
+    float3 way = across / whole;
+    float at = Math.Dot(way, from);
+    float off = Math.Abs(at) - Math.Abs(Math.Dot(way, c));
+    if (off <= deep) return;
+    deep = off;
+    out = at < 0 ? -way : way;
+}
+
+// How far one reaches along `way`, from where one is
+float Reaches(AvoidSolid solid, float3 way)
+{
+    float at = Math.Dot(way, solid.stand.at);
+    switch (solid.shape)
+    {
+        case ObstacleShape.Ball: return at + solid.stand.x.x;
+        case ObstacleShape.Round:
+        {
+            float tall = Math.Length(solid.stand.y);
+            float along = tall > 0 ? Math.Dot(way, solid.stand.y) / tall : way.y;
+            return at + Math.Abs(along) * tall + solid.stand.x.x * Math.Sqrt(Math.Max(1 - along * along, 0));
+        }
+        case ObstacleShape.Outline:
+        {
+            mut float most = -3.4e38;
+            float x = Math.Dot(way, solid.stand.x);
+            float z = Math.Dot(way, solid.stand.z);
+            foreach (var c in solid.corners) most = Math.Max(most, x * c.x + z * c.y);
+            return at + most + Math.Max(Math.Dot(way, solid.stand.y), 0);
+        }
+        default: return at + Math.Abs(Math.Dot(way, solid.stand.x)) + Math.Abs(Math.Dot(way, solid.stand.y)) + Math.Abs(Math.Dot(way, solid.stand.z));
+    }
+}
+
+// The plane that keeps one clear of it for `ahead` seconds, as Keeps does from above: in front of what's nearest of it to where one
+// would be by then, or past it on whichever of so many sides leaves the most of `wish`
+AvoidPlane KeepsAll(AvoidSolid solid, float3 wish, float ahead, float dt)
+{
+    if (solid.far < 0) return AvoidPlane { normal = solid.side, point = solid.velocity + solid.side * (-solid.far / dt) };
+    float3 goes = wish - solid.velocity;
+    mut float3 best = solid.side;
+    mut float by = -solid.far / ahead;
+    mut float most = Math.Dot(best, goes) - by;
+    OffOf(solid, goes * ahead, out var before);
+    TakesAll(solid, before, ahead, goes, best, by, most);
+    float3 first = Math.Normalize(Right(solid.side));
+    float3 second = Math.Cross(solid.side, first);
+    for (var i = 0; i < 16; i++)
+    {
+        float turn = float(i) * 0.3926991;
+        TakesAll(solid, first * Math.Cos(turn) + second * Math.Sin(turn), ahead, goes, best, by, most);
+    }
+    return AvoidPlane { normal = best, point = solid.velocity + best * by };
+}
+
+// (Where one is on the wrong side of a plane that way, it's turned as far back as has it go by where one is)
+void TakesAll(AvoidSolid solid, float3 away, float ahead, float3 goes, mut float3 best, mut float by, mut float most)
+{
+    mut float3 way = away;
+    mut float off = Reaches(solid, way) + solid.wide;
+    if (off > 0)
+    {
+        mut float3 near = solid.side;
+        for (var i = 0; i < 14; i++)
+        {
+            float3 between = near + way;
+            float long = Math.Length(between);
+            if (long < 0.0001) return;
+            float3 middle = between / long;
+            if (Reaches(solid, middle) + solid.wide > 0) way = middle;
+            else near = middle;
+        }
+        way = near;
+        off = Math.Min(Reaches(solid, way) + solid.wide, 0);
+    }
+    float leaves = Math.Dot(way, goes) - off / ahead;
+    if (leaves <= most) return;
+    most = leaves;
+    best = way;
+    by = off / ahead;
+}
+
+// Which way to go past those that are in the way of `wish`, as fast as that. `far` is how far it is to where one goes, with 0 for
+// as long as one's told to
+float3 PastAll(List<AvoidSolid> solids, float3 wish, float far, float dt)
+{
+    float speed = Math.Length(wish);
+    if (!(speed > 0.0001)) return wish;
+    mut float3 way = wish;
+    for (var times = 0; times < 4; times++)
+    {
+        mut bool clear = true;
+        foreach (var solid in solids)
+        {
+            float ahead = far > 0 ? Math.Min(solid.ahead, far / speed) : solid.ahead;
+            if (solid.ahead <= dt || solid.far < 0 || ahead < dt) continue;
+            AvoidPlane plane = KeepsAll(solid, way, ahead, dt);
+            float off = Math.Dot(plane.normal, plane.point - way);
+            if (off <= 0.001 * speed) continue;
+            float3 past = way + plane.normal * off;
+            float long = Math.Length(past);
+            if (long < 0.0001) continue;
+            way = past / long * speed;
+            clear = false;
+        }
+        if (clear) return way;
+    }
+    return way;
+}
+
+bool KeepsAll(List<AvoidSolid> solids, float3 velocity, bool now, float dt, mut List<AvoidPlane> planes)
+{
+    mut bool met = false;
+    foreach (var solid in solids)
+    {
+        AvoidPlane plane = KeepsAll(solid, velocity, now ? dt : solid.ahead, dt);
+        met = met || Math.Dot(plane.normal, plane.point - velocity) > 0;
+        planes.Add(plane);
+    }
+    return met;
+}
+#endif
+
+#if WALKERS
+// ---------------------------------------------------------------- those who walk where something was cut, or isn't any more
+
+// Those whose path is searched for again because of it. They take turns in the order they come, as many in a tick as `SEARCHES`
+// triangles of ground, so that a door that shuts on a crowd holds nobody up
+singleton PathTurns
+{
+    long asked;
+    long served;
+}
+
+const long SEARCHES = 20000L;
+
+[Stage(ObstacleStages.Cut, 6)
+#if AVOIDANCE
+, Before(AvoidanceStages.See)
+#endif
+]
+system GiveTurns(mut PathTurns turns) { if (turns.served < turns.asked) turns.served = Math.Min(turns.asked, turns.served + SEARCHES); }
+
+bool Due(Walker way) given (PathTurns purrTurns) { return way.route.stale && way.repaths && way.route.turn <= purrTurns.served; }
+
+// Whether one that's told where to go looks for the way again even where it goes there already: it wouldn't by itself
+bool Anew(Walker way) { return way.route.stale && !way.repaths; }
+
+#if PACKAGE_NAMED_Agent || PACKAGE_DECLARED
+[Stage(ObstacleStages.Cut, 5), Before(AgentStages.Walk)]
+system TellAgents(mut Agent agent, mut PathTurns turns, CutNews news, Time time, World world, without Off)
+{
+    if (news.tick != time.tick || !agent.way.placed) return;
+    SurfaceNear ground = GroundWalked(agent.way);
+    if (ground.found && agent.way.told != ground.changes) Hears(agent.way, ground, agent.way.at, turns);
+}
+#endif
+
+#if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
+[Stage(ObstacleStages.Cut, 5)]
+system TellFollowers(mut Follower follower, mut PathTurns turns, CutNews news, Time time, World world, without Off)
+{
+    if (news.tick != time.tick || !follower.way.placed || !follower.way.wants) return;
+    SurfaceNear ground = GroundOf(follower.way);
+    if (!ground.found || follower.way.told == ground.changes) return;
+    float3 at = Into(ground, StandsAt(this));
+    if (!Finite(at)) return;
+    Hears(follower.way, ground, at, turns);
+    if (!follower.way.out) return;
+    // Out of the hole it's in first: a corner of its path as any
+    follower.way.out = false;
+    if (follower.way.route.any) follower.way.route.corners.Insert(follower.way.route.next, follower.way.exit);
+}
+#endif
+
+// What was cut in its ground since it last looked, and what's whole again, as far as that's in its way. `at` is where it is
+void Hears(mut Walker way, SurfaceNear ground, float3 at, mut PathTurns turns) given (World purrWorld)
+{
+    if (ground.index < 0) HearsOf(way, ground, purrWorld.Get<Ground>(ground.entity).cuts, at, SizeOf(ground), turns);
+    else HearsOf(way, ground, purrWorld.Get<Surfaces>(ground.entity).all[ground.index].cuts, at, ground.baked.mesh.TriangleCount(), turns);
+}
+
+int SizeOf(SurfaceNear ground) given (World purrWorld) { return purrWorld.Get<Ground>(ground.entity).mesh.TriangleCount(); }
+
+void HearsOf(mut Walker way, SurfaceNear ground, Cuts cuts, float3 at, int size, mut PathTurns turns) given (World purrWorld)
+{
+    // Those it hasn't heard of. Where it has missed some, any may be new to it, and any may be gone
+    int news = cuts.changes - way.told;
+    bool missed = news > cuts.lately.count || news < 0;
+    way.told = cuts.changes;
+    mut bool here = missed;
+    for (var i = missed ? cuts.lately.count : cuts.lately.count - news; i < cuts.lately.count && !here; i++) here = IsBy(cuts.lately[i].hole, at);
+    mut float3 from = at;
+    if (here)
+    {
+        way.out = InHole(cuts, at) && NearestAt(ground, at, out var on) >= 0 && Math.DistanceSq(on, at) > 1e-4;
+#if LAYERS_SET
+        way.out = way.out || IsClosed(ground, at);
+#endif
+        if (way.out)
+        {
+            way.exit = ExitOf(ground, cuts, at);
+            from = way.exit;
+        }
+    }
+    if (!way.route.any)
+    {
+        mut bool opens = missed;
+        for (var i = cuts.lately.count - news; i < cuts.lately.count && !opens; i++) opens = cuts.lately[i].opens;
+        if (way.missed && opens) Stales(way, size, turns);
+        return;
+    }
+    mut bool stale = way.out;
+    mut float2 low = Math.Min(at.xz, from.xz);
+    mut float2 high = Math.Max(at.xz, from.xz);
+    for (var i = way.route.next; i < way.route.corners.count; i++)
+    {
+        low = Math.Min(low, way.route.corners[i].xz);
+        high = Math.Max(high, way.route.corners[i].xz);
+    }
+    float4 around = float4(low, high);
+    if (missed)
+    {
+        stale = stale || way.route.status != PathStatus.Complete || Nearer(way.route, ground);
+        for (var i = 0; i < cuts.holes.count; i++) stale = Stops(way.route, ground, cuts.holes[i], from, around) || stale;
+#if LAYERS_SET
+        stale = StopsAtClosed(way.route, ground, from) || stale;
+#endif
+    }
+    else
+        for (var i = cuts.lately.count - news; i < cuts.lately.count; i++)
+        {
+            if (!cuts.lately[i].opens) stale = Stops(way.route, ground, cuts.lately[i].hole, from, around) || stale;
+            else stale = stale || way.route.status != PathStatus.Complete || Frees(way.route, cuts.lately[i].hole);
+        }
+    if (stale) Stales(way, size, turns);
+}
+
+// Its path is searched for again, once it's its turn
+void Stales(mut Walker way, int size, mut PathTurns turns)
+{
+    if (way.route.stale) return;
+    way.route.stale = true;
+    turns.asked += long(size + 200);
+    way.route.turn = turns.asked;
+}
+
+float4 BoundsOf(Hole hole)
+{
+    mut float2 low = hole.outline[0];
+    mut float2 high = low;
+    foreach (var p in hole.outline)
+    {
+        low = Math.Min(low, p);
+        high = Math.Max(high, p);
+    }
+    return float4(low, high);
+}
+
+bool IsBy(Hole hole, float3 at)
+{
+    float4 bounds = BoundsOf(hole);
+    return at.x >= bounds.x - 0.05 && at.z >= bounds.y - 0.05 && at.x <= bounds.z + 0.05 && at.z <= bounds.w + 0.05;
+}
+
+bool InHole(Cuts cuts, float3 at)
+{
+    for (var i = 0; i < cuts.holes.count; i++)
+        if (cuts.holes[i].area < 0 && IsIn(cuts.holes[i].outline, at.xz)) return true;
+    return false;
+}
+
+bool InHole(SurfaceNear ground, float3 at) given (World purrWorld)
+{
+    if (ground.index < 0) return InHole(purrWorld.Get<Ground>(ground.entity).cuts, at);
+    return InHole(purrWorld.Get<Surfaces>(ground.entity).all[ground.index].cuts, at);
+}
+
+// Whether one that goes to its way out of a hole is out of it: others may have shoved it out by another side, or further in, and it
+// takes the nearest way from there then
+bool Leaves(mut Walker way, SurfaceNear ground, float3 was) given (World purrWorld)
+{
+    if (Passes(was.xz, way.at.xz, way.exit.xz, 0.002, out _))
+    {
+        way.at = way.exit;
+#if LAYERS_SET
+        if (IsClosed(ground, way.at))
+        {
+            way.exit = ExitOf(ground, purrWorld.Get<Surfaces>(ground.entity).all[ground.index].cuts, way.at);
+            return false;
+        }
+#endif
+        return true;
+    }
+    if (!InHole(ground, way.at) && NearestAt(ground, way.at, out var on) >= 0 && Math.DistanceSq(on, way.at) < 4e-6)
+    {
+        way.at = on;
+        return true;
+    }
+    if (Near(was, way.exit, way.at.xz, 0.001)) return false;
+    if (ground.index < 0) way.exit = ExitOf(ground, purrWorld.Get<Ground>(ground.entity).cuts, way.at);
+    else way.exit = ExitOf(ground, purrWorld.Get<Surfaces>(ground.entity).all[ground.index].cuts, way.at);
+    return false;
+}
+
+int NearestAt(SurfaceNear ground, float3 p, out float3 on) given (World purrWorld)
+{
+    if (ground.index < 0) return NearestOn(ground, purrWorld.Get<Ground>(ground.entity).mesh, p, out on);
+    return NearestOn(ground, ground.baked.mesh, p, out on);
+}
+
+// Whether one walks straight from a place to another where nothing is cut
+bool WasClear(SurfaceNear ground, float3 from, float3 to) given (World purrWorld)
+{
+    if (ground.index < 0) return purrWorld.Get<Ground>(ground.entity).mesh.Clear(from, to, -1);
+    return ground.baked.mesh.Clear(from, to, -1);
+}
+
+// Where one that a hole is around gets out of it: the ground nearest to it, but not what's behind a wall from there, where there's
+// any other
+float3 ExitOf(SurfaceNear ground, Cuts cuts, float3 at) given (World purrWorld)
+{
+    if (NearestAt(ground, at, out var nearest) < 0) return at;
+    if (WasClear(ground, at, nearest)) return nearest;
+    mut float3 best = nearest;
+    mut float bestSq = 3.4e38;
+    for (var h = 0; h < cuts.holes.count; h++)
+    {
+        if (cuts.holes[h].area >= 0 || !IsBy(cuts.holes[h], at)) continue;
+        int count = cuts.holes[h].outline.count;
+        for (var i = 0; i < count; i++)
+        {
+            float2 a = cuts.holes[h].outline[i];
+            float2 along = cuts.holes[h].outline[(i + 1) % count] - a;
+            float whole = Math.LengthSq(along);
+            float2 edge = a + along * (whole > 0 ? Math.Clamp(Math.Dot(at.xz - a, along) / whole, 0, 1) : 0);
+            if (NearestAt(ground, float3(edge.x, at.y, edge.y), out var on) < 0) continue;
+            float sq = Math.DistanceSq(on, at);
+            if (sq >= bestSq || Math.DistanceSq(on.xz, edge) > 0.0025 || !WasClear(ground, at, on)) continue;
+            best = on;
+            bestSq = sq;
+        }
+    }
+#if LAYERS_SET
+    if (bestSq > 3e38 && IsClosed(ground, at)) return WayOut(ground, ground.baked.mesh, at, nearest);
+#endif
+    return best;
+}
+
+#if LAYERS_SET
+// Whether one stands on ground that's closed to it since: there's some nearer to it than any it walks
+bool IsClosed(SurfaceNear ground, float3 at) given (World purrWorld)
+{
+    if (ground.index < 0 || purrWorld.Get<Surfaces>(ground.entity).all[ground.index].layers.count == 0) return false;
+    if (NearestAt(ground, at, out var open) < 0 || ground.baked.mesh.Nearest(at, -1, out var any) < 0) return false;
+    return Math.Distance(open, at) > Math.Distance(any, at) + 0.01;
+}
+
+// Out of closed ground whose nearest open one is behind a wall: the first corner of the shortest way there is over what's closed
+float3 WayOut(SurfaceNear ground, NavMesh whole, float3 at, float3 nearest)
+{
+    mut List<int> next = [whole.Nearest(at, -1, out _)];
+    mut List<float> far = [0.0];
+    mut List<float3> into = [at]; // where the way comes into each
+    mut List<bool> done = [];
+    done.Resize(whole.TriangleCount());
+    while (next.count > 0)
+    {
+        mut int i = 0;
+        for (var k = 1; k < next.count; k++)
+            if (far[k] < far[i]) i = k;
+        int t = next[i];
+        float3 from = into[i];
+        float went = far[i];
+        next.RemoveAt(i);
+        far.RemoveAt(i);
+        into.RemoveAt(i);
+        if (done[t]) continue;
+        done[t] = true;
+        if (whole.Walkable(t, ground.mask))
+        {
+            mut PathFound way = default;
+            FindOver(whole, at, from, -1, way);
+            return way.corners.count > 1 ? way.corners[1] : from;
+        }
+        for (var e = 0; e < 3; e++)
+        {
+            int other = whole.neighbors[t * 3 + e];
+            if (other < 0 || done[other]) continue;
+            float3 a = whole.Corner(t, e);
+            float3 along = whole.Corner(t, (e + 1) % 3) - a;
+            float long = Math.LengthSq(along);
+            float3 p = a + along * (long > 0 ? Math.Clamp(Math.Dot(from - a, along) / long, 0, 1) : 0);
+            next.Add(other);
+            far.Add(went + Math.Distance(from, p));
+            into.Add(p);
+        }
+    }
+    return nearest;
+}
+
+// Whether any of what's left of a path, from `at` on, goes over ground that's closed: it ends there then
+bool StopsAtClosed(mut Route route, SurfaceNear ground, float3 at) given (World purrWorld)
+{
+    mut float3 b = at;
+    for (var i = route.next; i < route.corners.count; i++)
+    {
+        float3 a = b;
+        b = route.corners[i];
+        if (!RayOver(ground, a, b, out var hit)) continue;
+        EndsAt(route, i, hit);
+        return true;
+    }
+    return false;
+}
+#endif
+
+// A path ends at `hit`, on its way to a corner
+void EndsAt(mut Route route, int corner, float3 hit)
+{
+    route.beyond += Math.Distance(hit, route.corners[corner]);
+    for (var k = corner + 1; k < route.corners.count; k++) route.beyond += Math.Distance(route.corners[k - 1], route.corners[k]);
+    route.corners[corner] = hit;
+    route.corners.Resize(corner + 1);
+}
+
+// Whether there's ground now that's nearer to where a path was asked to than its goal is
+bool Nearer(Route route, SurfaceNear ground) given (World purrWorld)
+{
+    float far = Math.DistanceSq(route.asked, route.goal);
+    return far > 0.0001 && NearestAt(ground, route.asked, out var on) >= 0 && Math.DistanceSq(on, route.asked) + 0.0001 < far;
+}
+
+// Whether a hole that's gone may let one come nearer to where it wanted to go
+bool Frees(Route route, Hole hole)
+{
+    float4 bounds = BoundsOf(hole);
+    float2 off = Math.Max(Math.Max(bounds.xy - route.asked.xz, route.asked.xz - bounds.zw), float2(0));
+    return Math.LengthSq(off) + 0.0001 < Math.DistanceSq(route.asked, route.goal);
+}
+
+// Whether a new hole is on what's left of a path, from `at` on: it ends there then. Ground of another area only has it searched for again
+bool Stops(mut Route route, SurfaceNear ground, Hole hole, float3 at, float4 around) given (World purrWorld)
+{
+    float4 bounds = BoundsOf(hole);
+    if (!Overlap(bounds, around)) return false;
+    mut float3 b = at;
+    for (var i = route.next; i < route.corners.count; i++)
+    {
+        float3 a = b;
+        b = route.corners[i];
+        if (!Overlap(bounds, float4(Math.Min(a.xz, b.xz), Math.Max(a.xz, b.xz)))) continue;
+        mut bool crosses = false;
+        for (var e = 0; e < hole.outline.count && !crosses; e++) crosses = Crosses(a.xz, b.xz, hole.outline[e], hole.outline[(e + 1) % hole.outline.count], out _);
+        if (!crosses) continue;
+        if (hole.area >= 0 && ((ground.mask >> hole.area) & 1) != 0) return true;
+        if (!RayOver(ground, a, b, out var hit)) continue;
+        EndsAt(route, i, hit);
+        return true;
+    }
+    return false;
+}
+#endif
+#endif
