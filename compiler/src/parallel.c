@@ -851,6 +851,27 @@ static void analyze(program *prog, decl *const *items, const int n)
     }
 }
 
+// The owners a system changes in runs (decl.heap_runs): what code makes in their memory goes in the heap of the run
+// it is on. Asked only here, once everything a system's rows are independent by is settled: where position of its
+// own entities reaches (settle_position_roots in check.c), whose its references are (settle_reaches), and what it
+// gathers. An owner left out would have one heap that every thread of such a system changes at once.
+static void settle_heap_runs(program *prog)
+{
+    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items};
+    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count};
+    for (int l = 0; l < 3; l++) {
+        for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
+    }
+    for (int i = 0; i < prog->systems.count; i++) {
+        const decl *sys = prog->systems.items[i];
+        if (!system_heap_runs(sys)) continue;
+        // (NULL, the match's own heap: the visibility groups its rows log, system_logs_groups; it has no runs)
+        for (int k = 0; k < sys->heap_owners.count; k++) {
+            if (sys->heap_owners.items[k]) sys->heap_owners.items[k]->heap_runs = true;
+        }
+    }
+}
+
 static void settle_task_reaches(program *prog); // task_schedule.inc
 
 void analyze_parallelism(program *prog)
@@ -873,6 +894,7 @@ void analyze_parallelism(program *prog)
         decl *sys = prog->systems.items[i];
         system_gather_check(prog, sys);
     }
+    settle_heap_runs(prog);
     analyze(prog, prog->systems.items, prog->systems.count);
     // A frame's views the same way, among themselves: what each waits for of
     // those before it, were they run at once (the measured schedule's chain)

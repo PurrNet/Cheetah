@@ -26970,6 +26970,8 @@ static void settle_c_lends(const checker *c)
 //   wherever its handle says (client_state_codegen.inc).
 // Two owners whose names make the same id share that heap, and so do those
 // with id 0: systems that change either's wait for each other.
+// Which owners have a heap for each run is worked out later, once it's settled
+// which systems' rows are independent (settle_heap_runs in parallel.c).
 static void assign_heaps(checker *c)
 {
     program *prog = c->prog;
@@ -26997,18 +26999,6 @@ static void assign_heaps(checker *c)
             for (int k = 0; k < d->qualified.len; k++) h = (h ^ (uint8_t)d->qualified.ptr[k]) * 16777619u;
             d->heap_id = (uint16_t)(1u + (h ^ h >> 16) % (PURR_HEAP_IDS - 1u));
             taken[d->heap_id] = true;
-        }
-    }
-    // The owners a system changes in runs: what code makes in their memory goes in the heap of the run it is on
-    for (int l = 0; l < 3; l++) {
-        for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
-    }
-    for (int i = 0; i < prog->systems.count; i++) {
-        const decl *sys = prog->systems.items[i];
-        if (!system_heap_runs(sys)) continue;
-        // (NULL, the match's own heap: the visibility groups its rows log, system_logs_groups; it has no runs)
-        for (int k = 0; k < sys->heap_owners.count; k++) {
-            if (sys->heap_owners.items[k]) sys->heap_owners.items[k]->heap_runs = true;
         }
     }
     prog->heap_ids.count = 0;

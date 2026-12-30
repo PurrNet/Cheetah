@@ -1224,6 +1224,19 @@ endif()
 add_test(NAME purr_box3d_off_threads COMMAND purr_box3d_off_threads)
 set_tests_properties(purr_box3d_off_threads PROPERTIES TIMEOUT 120)
 
+# Three hundred of each kind that look (every hit of a ray), feel (of a swept shape) and touch (an overlap), and write
+# what they meet into text and lists of their own as they move, on one thread and on the tick's threads
+purr_add_game(purr_box3d_seers SOURCES box3d/bridge.c box3d/test/seers.purr NAME seers PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/seers_test.c)
+target_include_directories(purr_box3d_seers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_seers PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_seers PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_seers PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_seers COMMAND purr_box3d_seers)
+set_tests_properties(purr_box3d_seers PROPERTIES TIMEOUT 120)
+
 purr_add_game(purr_box3d_off_join SOURCES box3d/bridge.c box3d/test/off.purr NAME offs PACKAGES Box3D box3d/box3d.purr
     HOST box3d/test/join_test.c)
 target_compile_definitions(purr_box3d_off_join PRIVATE BOX3D_JOIN_HEADER="offs.h")

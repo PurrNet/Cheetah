@@ -31249,6 +31249,10 @@ static void gen_system_run(gen *g, const decl *sys)
             const uint32_t id = owner ? owner->heap_id : 0u;
             if (done[id]) continue;
             done[id] = true;
+            if (owner && !owner->heap_runs && system_heap_runs(sys)) { // Threads would take blocks from its one heap at once
+                diag_error(sys->at, "internal error in purrc: system '" STR_FMT "' goes to threads but the text and lists of '"
+                           STR_FMT "' have one heap; report it with this code", STR_ARG(sys->name), STR_ARG(owner->name));
+            }
             // One changed in runs: the run's own heap, which has what its rows let go of
             if (owner && owner->heap_runs) {
                 sb_printf(&flush, " purr_heap_flush(purr_heaps_of(&purr_w->heap, %uu | purr_heap_run_where >> PURR_WHERE_HEAP_SHIFT));", id);

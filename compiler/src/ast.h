@@ -1214,7 +1214,8 @@ typedef struct decl {
     uint16_t heap_id;
     bool c_written;
     bool code_makes;     // A component code gives a value of its own (`Den { ... }`, `default`): one that reads it may read no entity's
-    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs)
+    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs;
+                         // set by analyze_parallelism)
     // A per-entity system that changes singletons only in statements nothing of its rows reads back: its rows
     // go to threads, and those statements run from a log in the rows' order (codegen.c, gather_codegen.inc;
     // set by analyze_parallelism)

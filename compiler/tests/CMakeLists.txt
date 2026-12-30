@@ -2968,6 +2968,21 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_heaps PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_row_heaps PRIVATE PURR_ROW_HEAPS_THREADS=1)
 endif()
+# ...and of the systems whose rows purrc finds out last can go to threads (position of their own entities, a component
+# read of entities that aren't theirs): each changes an owner no other system does. Built as a debugger's build too,
+# whose systems are worked out a second time
+purr_e2e_test(moving_heaps)
+purr_add_game(purrc_e2e_moving_heaps_debug SPLIT_PLUMBING SOURCES e2e/moving_heaps.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/moving_heaps_test.c)
+target_include_directories(purrc_e2e_moving_heaps_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_moving_heaps_debug COMMAND purrc_e2e_moving_heaps_debug)
+foreach(target purrc_e2e_moving_heaps purrc_e2e_moving_heaps_debug)
+    purr_test_parallel_work(${target} 1)
+    if(PURR_PLATFORM)
+        target_link_libraries(${target} PRIVATE purr_platform)
+        target_compile_definitions(${target} PRIVATE PURR_MOVING_HEAPS_THREADS=1)
+    endif()
+endforeach()
 purr_e2e_test(row_grids) # ...and its rows' grids: new chunks, cells set and zeroed, grids replaced and copied, a parallel loop, one thread's world
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_grids PRIVATE purr_platform)
