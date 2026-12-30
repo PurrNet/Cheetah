@@ -12,6 +12,7 @@ public static class Rules
     {
         var guard = Spawn(new Guard { seesPlayer = true }).GetComponent<Guard>();
         Spawn(new Bell { guard = guard });
+        Spawn(new Miner());
     }
 
     // Plays for the guard it is handed, not for the bell that calls it

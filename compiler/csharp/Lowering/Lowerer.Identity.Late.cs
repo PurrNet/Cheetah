@@ -25,8 +25,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             method = method.OriginalDefinition;
             var runs = new List<IMethodSymbol> { method };
-            if (Inherits && Overridable(method) && IsIdentity(method.ContainingType))
-                runs.AddRange(Overriders(method, method.ContainingType).Select(c => Declared(c, Slot(method))));
+            runs.AddRange(OverridesOf(method));
             var names = new List<string>();
             foreach (var m in runs)
             {

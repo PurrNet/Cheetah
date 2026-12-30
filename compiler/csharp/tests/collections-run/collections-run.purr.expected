@@ -107,6 +107,24 @@ component Stock
     List<int> tallyByHand = [0, 0, 0, 0, 0];
     int tallied;
     int talliedByHand;
+    List<int> path = [1];
+    List<int> pathByHand = [1];
+    int both;
+    int bothByHand;
+    int answered;
+    int answeredByHand;
+    int bothSeen;
+    int bothSeenByHand;
+    int bothItems;
+    int bothItemsByHand;
+    int bothPrices;
+    int bothPricesByHand;
+    int pathHash;
+    int pathHashByHand;
+    int stayed;
+    int stayedByHand;
+    int placed;
+    int placedByHand;
 }
 
 [Tick]
@@ -409,7 +427,7 @@ system Stock_Seen(mut Stock stock)
         return a < b;
     }
     stock.seenHash = Stock_Hash(listed);
-    stock.fromList = ListSet(stock.items).count;
+    stock.fromList = ListSet<int>(stock.items).count;
     if (Stock_IndexByHand(stock.seenByHand, stock.ticks % 10) < 0) stock.seenByHand.Add(stock.ticks % 10);
     if (Stock_IndexByHand(stock.seenByHand, stock.ticks * 3 % 10) < 0) stock.seenByHand.Add(stock.ticks * 3 % 10);
     stock.droppedByHand = 0;
@@ -506,6 +524,67 @@ system Stock_Group(mut Stock stock)
     stock.talliedByHand = stock.tallyByHand[key];
 }
 
+[Tick]
+system Stock_Both(mut Stock stock)
+{
+    stock.both = Stock_Hash(ListAnd<int>(stock.items, [stock.ticks, 7]));
+    List<int> answer = ListAnd<int>(Stock_ItemsAnd(stock.ticks), [-1]);
+    stock.answered = Stock_Hash(answer);
+    Set<int> set = SetAnd<int>(stock.seen, [stock.ticks % 10, 77]);
+    mut List<int> listed = ListAnd<int>(SetItems(set), [78]);
+    listed.Sort(a, b)
+    {
+        return a < b;
+    }
+    stock.bothSeen = Stock_Hash(listed);
+    stock.bothItems = SetAnd<int>(ListSet<int>(stock.items), [77, 3]).count;
+    Map<int, int> dearer = MapAnd<int, int>(stock.prices, [2: stock.ticks, 99: 5]);
+    Map<int, int> more = MapAnd<int, int>(dearer, [97: 1, 98: 2]);
+    stock.bothPrices = more.count * 100 + more[2] + more[99] + more[98];
+    stock.path = ListAnd<int>(stock.path, [stock.ticks % 5]);
+    if (stock.path.count > 6) stock.path = [1];
+    stock.pathHash = Stock_Hash(stock.path);
+    stock.stayed = stock.items.count * 10000 + stock.seen.count * 100 + stock.prices.count;
+    stock.placed = Stock_Hash(ListAnd<int>([1, stock.ticks], [7])) % 1000 * 100 + ListSet<int>([1, stock.ticks % 5]).count * 10 + SetAnd<int>(ListSet<int>([1, stock.ticks % 5]), [2]).count + MapAnd<int, int>([1: stock.ticks], [2: 3]).count * 1000000;
+    mut List<int> bothList = [];
+    foreach (var x in stock.itemsByHand) bothList.Add(x);
+    bothList.Add(stock.ticks);
+    mut List<int> answerList = [];
+    foreach (var x in bothList) answerList.Add(x);
+    answerList.Add(-1);
+    bothList.Add(7);
+    stock.bothByHand = Stock_Hash(bothList);
+    stock.answeredByHand = Stock_Hash(answerList);
+    mut List<int> seenList = [];
+    foreach (var x in stock.seenByHand) seenList.Add(x);
+    if (Stock_IndexByHand(seenList, stock.ticks % 10) < 0) seenList.Add(stock.ticks % 10);
+    Stock_SortByHand(seenList);
+    seenList.Add(77);
+    seenList.Add(78);
+    stock.bothSeenByHand = Stock_Hash(seenList);
+    mut List<int> distinct = [];
+    foreach (var x in stock.itemsByHand)
+    {
+        if (Stock_IndexByHand(distinct, x) < 0) distinct.Add(x);
+    }
+    stock.bothItemsByHand = distinct.count + (Stock_IndexByHand(distinct, 77) < 0 ? 1 : 0) + (Stock_IndexByHand(distinct, 3) < 0 ? 1 : 0);
+    stock.bothPricesByHand = (stock.keysByHand.count + (Stock_IndexByHand(stock.keysByHand, 2) < 0 ? 1 : 0) + 3) * 100 + stock.ticks + 5 + 2;
+    stock.pathByHand.Add(stock.ticks % 5);
+    if (stock.pathByHand.count > 6)
+    {
+        stock.pathByHand.Clear();
+        stock.pathByHand.Add(1);
+    }
+    stock.pathHashByHand = Stock_Hash(stock.pathByHand);
+    stock.stayedByHand = stock.itemsByHand.count * 10000 + stock.seenByHand.count * 100 + stock.keysByHand.count;
+    mut List<int> placedList = [];
+    placedList.Add(1);
+    placedList.Add(stock.ticks);
+    placedList.Add(7);
+    int least = stock.ticks % 5 == 1 ? 1 : 2;
+    stock.placedByHand = Stock_Hash(placedList) % 1000 * 100 + least * 10 + (stock.ticks % 5 == 2 ? 2 : least + 1) + 2 * 1000000;
+}
+
 int Stock_HashArray(List<int> values)
 {
     mut int h = 17;
@@ -556,6 +635,19 @@ int Stock_IndexByHand(List<int> values, int wanted)
         if (values[i] == wanted) return i;
     }
     return -1;
+}
+
+List<int> Stock_ItemsAnd(int last) given (Stock stock)
+{
+    return ListAnd<int>(stock.items, [last]);
+}
+
+// A List made from another and from what its braces list (`new List<T>(other) { a, b }`): the other's, then those.
+List<T> ListAnd<T>(List<T> from, List<T> more)
+{
+    mut List<T> all = from;
+    foreach (var item in more) all.Add(item);
+    return all;
 }
 
 // .NET's List<T>.BinarySearch(item), of numbers and enums: the place of one equal to `item` in a list sorted from
@@ -663,6 +755,14 @@ Set<T> ListSet<T>(List<T> list)
     mut Set<T> keys = [];
     foreach (var item in list) keys.Add(item);
     return keys;
+}
+
+// A Dictionary made from another and from what its braces list (`new Dictionary<K, V>(other) { [key] = value }`).
+Map<K, V> MapAnd<K, V>(Map<K, V> from, Map<K, V> more)
+{
+    mut Map<K, V> all = from;
+    foreach (var entry in more) all[entry.key] = entry.value;
+    return all;
 }
 
 // .NET's Dictionary.ContainsValue: every entry looked at.
@@ -777,6 +877,14 @@ bool QueueTryPeek<T>(Queue<T> queue, out T item)
     }
     item = queue.items[queue.head];
     return true;
+}
+
+// A HashSet made from another and from what its braces list (`new HashSet<T>(other) { a, b }`).
+Set<T> SetAnd<T>(Set<T> from, List<T> more)
+{
+    mut Set<T> all = from;
+    foreach (var item in more) all.Add(item);
+    return all;
 }
 
 // .NET's HashSet.SetEquals: whether the set and `other` have the same keys.

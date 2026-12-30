@@ -42,6 +42,7 @@ system Bare_Give(mut Bare bare, mut World world, mut UnityEngine.PhysicsMaterial
     var made = UnityPhysicsMaterial2D { friction = 0, bounciness = 1, which = UnityMaterial2DMade(physicsMaterial2DStatics) };
     var copy = made;
     if ((made.which == bare.ice.which) || (made.which == Bare_Made().which) || (Bare_Made().which == Bare_Made().which) || (made.which != copy.which)) bare.same += 10000;
+    if ((bare.none.which != 0) || (bare.none.which != 0) || (bare.ice.which == 0) || (bare.ice.which == 0)) bare.same += 1000000;
     bare.friction = UnityCollider2DFriction(world, own);
     bare.bounciness = UnityCollider2DBounciness(world, own);
 }
