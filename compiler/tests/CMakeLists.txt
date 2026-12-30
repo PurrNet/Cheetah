@@ -3804,6 +3804,11 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS AND CMAKE_GENERATOR MATCHE
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_quick_forms" -P "${CMAKE_CURRENT_SOURCE_DIR}/quick_forms_codegen.cmake")
     set_tests_properties(purrc_quick_forms_codegen PROPERTIES TIMEOUT 120)
+    # A system whose sparse filter few entities pass has its short task, which can search (sparse_search_codegen.cmake)
+    add_test(NAME purrc_sparse_search_codegen
+        COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_sparse_search" -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_search_codegen.cmake")
+    set_tests_properties(purrc_sparse_search_codegen PROPERTIES TIMEOUT 120)
     # A system that queues changes goes through its tables, its queue sorted after (rows_queue_codegen.cmake)
     add_test(NAME purrc_rows_queue_codegen
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_rows_queue"
