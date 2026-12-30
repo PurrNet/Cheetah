@@ -202,6 +202,8 @@ void purr_memory_spend_reserve(void);
 // `text` of `size` bytes: its length. It allocates nothing and formats its own
 // text, so a crash's handler can call it (on Linux, inside a signal).
 size_t purr_memory_figures(char *text, size_t size);
+// This program's own, in bytes, as those figures have it; 0 where it can't be told
+uint64_t purr_memory_program(void);
 
 // ---------------------------------------------------------------------------
 // What a world another machine sent may take

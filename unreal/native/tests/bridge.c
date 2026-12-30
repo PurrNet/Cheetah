@@ -16,9 +16,11 @@
 static int logged, problems;
 static char typed[64]; // The last of the game's "typed ..." lines
 
-static void said(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size)
+static void said(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size, const char *file, const uint32_t line)
 {
     (void)user;
+    (void)file;
+    (void)line;
     if (weight == PURR_UNREAL_LINE && size == 15 && memcmp(text, "the cart is off", 15) == 0) logged++;
     if (weight == PURR_UNREAL_LINE && size > 6 && size < sizeof typed && memcmp(text, "typed ", 6) == 0) {
         memcpy(typed, text, size);
@@ -408,9 +410,9 @@ static int cart_ticks(const purr_unreal_api *purr, purr_unreal_match *m)
 
 static char first[2048]; // The first problem said
 
-static void keep_first(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size)
+static void keep_first(void *user, const purr_unreal_weight weight, const char *text, const uint32_t size, const char *file, const uint32_t line)
 {
-    said(user, weight, text, size);
+    said(user, weight, text, size, file, line);
     if (weight == PURR_UNREAL_ERROR && !first[0]) snprintf(first, sizeof first, "%.*s", (int)size, text);
 }
 

@@ -47,11 +47,15 @@ private:
 		FPurrAnimGraph::ELeads Leads = FPurrAnimGraph::ELeads::ByWeight;
 		bool bJoinsLate = false;
 	};
-	struct FRound // The sync markers sequences are matched by, in a loop's order, and where they are in the one that keeps time
+	// The sync markers sequences are matched by, in a loop's order, and how far through the round each is. A round is as many
+	// Turns of the loop with the most markers as it takes until all of them are at their first again together
+	struct FRound
 	{
 		TArray<FName> Names;
 		TArray<double> At;
+		int32 Turns = 1;
 		bool bLoop = true;
+		bool operator==(const FRound& Other) const { return Names == Other.Names && At == Other.At && bLoop == Other.bLoop; }
 	};
 	struct FGroup
 	{
@@ -157,6 +161,7 @@ private:
 	const UAnimStateNodeBase* Asking = nullptr; // Whose way out is read
 	const UAnimStateTransitionNode* Way = nullptr;
 	TArray<FGroup> Groups;
+	TArray<FRound> Rounds; // Those the match has sequences of
 	TArray<const UAnimGraphNode_Base*> Passed; // What the match plays the pose past
 	TSet<const UObject*> Said;
 	TArray<const UObject*> Reading; // Against a pose that's cached in itself

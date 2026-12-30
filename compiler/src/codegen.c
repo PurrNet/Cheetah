@@ -3,6 +3,7 @@
 #include "say.h"
 #include "purity.h"
 #include "made.h"
+#include "endless.h"
 #include "find.h"
 #include "build_code.h"
 #include "builtins.h"
@@ -8724,6 +8725,7 @@ static const expr *task_start(const expr *e)
 static void hoist_spawns(gen *g, expr *e);
 static void hoist_arguments(gen *g, const expr *call);
 static void gen_worker_checkpoint(gen *g);
+static void gen_default_return(gen *g);
 static int arg_in_turn(const expr *e, int n);
 static void gen_worker_snapshot(gen *g, type t, const char *place, int depth);
 
@@ -10557,6 +10559,13 @@ static void gen_worker_checkpoint(gen *g)
     if (!worker) return;
     sb *o = &g->c;
     line(g, o, "if (purr_worker_cancelled()) {");
+    gen_default_return(g);
+}
+
+// The rest of an `if (...) {` that leaves the code here and now, with its result's default
+static void gen_default_return(gen *g)
+{
+    sb *o = &g->c;
     g->indent++;
     const char *cleanup = closing(g, g->task || !g->frame ? 0 : g->frame->containers);
     if (cleanup) line(g, o, "%s", cleanup);
@@ -10580,6 +10589,63 @@ static void gen_worker_checkpoint(gen *g)
     }
     g->indent--;
     line(g, o, "}");
+}
+
+// A development build's watch over a loop that may never end (purr/endless.h): what counts its rounds, NULL for one that needs none
+typedef struct round_watch {
+    const char *left, *since;
+} round_watch;
+
+static bool still_as_long(const expr *list, const void *g)
+{
+    return loop_view_index(g, list) >= 0;
+}
+
+static round_watch watch_rounds(gen *g, const stmt *s)
+{
+    if (!g->opts->dev || (g->routine && g->routine->is_worker) || loop_ends(s, still_as_long, g)) return (round_watch){0};
+    // A task's code goes on from inside its loops, so its count is made as it does (gen_task_resume)
+    if (g->task && !g->comparing && !g->par_loop) return (round_watch){"purr_left", "purr_since"};
+    const round_watch w = {made_up(g, "left"), made_up(g, "since")};
+    line(g, &g->c, "uint32_t %s = purr_endless_rounds();", w.left);
+    line(g, &g->c, "uint64_t %s = 0;", w.since);
+    return w;
+}
+
+// `file` and `line` of the game's code as an endless one's error has them
+static void gen_endless_at(gen *g, sb *o, const loc at)
+{
+    if (g->opts->strip_names || !diag_source(at.file) || at.line <= 0) sb_put(o, "NULL, 0");
+    else gen_said_at(g, o, at);
+}
+
+// As each round begins. `forever`: nothing but its own code leaves the loop, so there may be none after it to give a result
+static void gen_round(gen *g, const round_watch w, const loc at, const bool forever)
+{
+    if (!w.left) return;
+    sb *o = &g->c;
+    indent(g, o);
+    sb_printf(o, "if (__builtin_expect(!--%s, 0) && !(%s = purr_endless_round(&%s, ", w.left, w.left, w.since);
+    gen_endless_at(g, o, at);
+    const bool gives = g->comparing || (!g->task && !g->par_loop && !g->rows_task && g->routine && g->routine->result.kind != TY_VOID);
+    if (forever && !g->frame && gives) {
+        sb_put(o, "))) {\n");
+        gen_default_return(g);
+    } else {
+        sb_put(o, "))) break;\n");
+    }
+}
+
+// As a function that can come back to itself begins
+static void gen_coming_back(gen *g, const decl *m)
+{
+    if (!g->opts->dev || !m->comes_back) return;
+    sb *o = &g->c;
+    indent(g, o);
+    sb_put(o, "if (purr_endless_call(");
+    gen_endless_at(g, o, m->at);
+    sb_put(o, ")) {\n");
+    gen_default_return(g);
 }
 
 // Strip-mine simple counted worker loops so the inner chunk has no per-iteration
@@ -11374,6 +11440,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const bool native_buffers = saved_flat >= 2 && g->lv_native_equal;
         const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL, &other_mask);
         const bool new_views = g->lv_keys.count > views_before && saved_flat == 0 && other_mask != UINT64_MAX;
+        const round_watch watch = watch_rounds(g, s);
         const bool multiple = equal_mask && (equal_mask & (equal_mask - 1));
         int vbudget = 64;
         const bool can_version = (new_views || multiple)
@@ -11462,6 +11529,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 // What runs in order goes before the condition, each round.
                 line(g, o, "while (true) {");
                 g->indent++;
+                gen_round(g, watch, s->at, false);
                 if (g->prog->out_args) default_given_outs(g, s->cond);
                 declare_bindings(g, s->cond);
                 hoist_spawns(g, s->cond);
@@ -11472,6 +11540,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 if (wrapped_in_parens(cond)) sb_printf(o, "while %s {\n", cond);
                 else sb_printf(o, "while (%s) {\n", cond);
                 g->indent++;
+                gen_round(g, watch, s->at, !s->cond || constant_condition);
                 if (constant_condition) declare_bindings(g, s->cond); // A skipped `is` still declares its name
             }
             const gen_target loop = {g->frame, g->containers.count, true, s->kind == S_WHILE, made_up(g, "loop_end"), false,
@@ -18097,7 +18166,8 @@ static void gen_command_recorders(gen *g)
     sb_put(o, "static _Noreturn __attribute__((unused)) void purr_unreachable_change(const char *component)\n{\n");
     sb_put(o, "    fprintf(stderr, \"purr: an entity got or lost %s where purrc expected none to, so it has no storage; "
               "report this as a purrc bug\\n\", component);\n    abort();\n}\n\n");
-    sb_put(o, "static _Noreturn __attribute__((unused)) void purr_endless_chain(const purr_command *c, const char *when)\n{\n");
+    sb_printf(o, "static %s__attribute__((unused)) void purr_endless_chain(const purr_command *c, const char *when)\n{\n",
+              g->opts->dev ? "" : "_Noreturn ");
     sb_put(o, "    const char *what = \"a structural change\";\n");
     sb_put(o, "    if (c->kind == PURR_CMD_SPAWN) what = \"a spawn\";\n");
     if (prog->events.count) {
@@ -18109,10 +18179,10 @@ static void gen_command_recorders(gen *g)
         }
         sb_put(o, "        default: break;\n        }\n    }\n");
     }
-    sb_put(o, "    fprintf(stderr, \"purr: an endless chain of events: %s is %u deep in one %s. \"\n"
+    if (g->opts->dev) sb_put(o, "    purr_endless_chain_left(what, c->depth, when);\n}\n\n"); // The match ends, not the program (purr/endless.h)
+    else sb_put(o, "    fprintf(stderr, \"purr: an endless chain of events: %s is %u deep in one %s. \"\n"
               "                    \"Look for handlers that keep triggering each other, or raise PURR_MAX_CHAIN if the chain is \"\n"
-              "                    \"meant to go deeper.\\n\", what, (unsigned)c->depth, when);\n");
-    sb_put(o, "    abort();\n}\n\n");
+              "                    \"meant to go deeper.\\n\", what, (unsigned)c->depth, when);\n    abort();\n}\n\n");
     for (int side = 0; side < 2; side++) {
         const bool local = side == 1;
         const char *p = world_prefix(local);
@@ -19320,6 +19390,8 @@ static void gen_apply(gen *g, const bool local)
         "static void %sapply_from(%s *w, purr_queue_place at)\n"
         "{\n", p, world);
     if (spawn_scenes) sb_put(o, "    purr_entity purr_live_scene; // The scene the spawn before this one found alive\n");
+    // A development build's match ends with an error where a chain is endless, and its program goes on (purr/endless.h)
+    if (g->opts->dev) sb_put(o, "    uint32_t purr_left = purr_endless_rounds();\n    uint64_t purr_since = 0;\n");
     if (sends) {
         sb_printf(o, "    // What this run makes is sent Spawned once nothing else is left in it (%sspawned_send): noted in a list of\n"
                      "    // its own, or, in a run inside one that's noting (a prepared scene's), that one's\n"
@@ -19327,10 +19399,21 @@ static void gen_apply(gen *g, const bool local)
                      "    %sspawned_births = purr_was ? purr_was : &purr_made;\n    do {\n", p, p, p);
     }
     if (spawn_scenes) sb_put(o, "    purr_live_scene = (purr_entity){0, 0};\n");
+    const char *const when = local ? "frame" : "tick";
+    sb chain = {0};
+    if (g->opts->dev) {
+        sb_printf(&chain, "        if (c->depth >= PURR_MAX_CHAIN || (!--purr_left && !(purr_left = purr_endless_commands(&purr_since)))) {\n"
+                          "            purr_endless_chain(c, \"%s\");\n"
+                          "            purr_left = 1u; // Nor what's left of them\n"
+                          "            continue;\n"
+                          "        }\n", when);
+    } else {
+        sb_printf(&chain, "        if (c->depth >= PURR_MAX_CHAIN) purr_endless_chain(c, \"%s\");\n", when);
+    }
     sb_printf(o,
         "    for (purr_command *c; (c = purr_queue_next(&w->commands, &at));) {\n"
         "%s"
-        "        if (c->depth >= PURR_MAX_CHAIN) purr_endless_chain(c, \"%s\");\n"
+        "%s"
         "        w->purr_chain = c->depth + 1u; // What its handlers record is one further down\n"
         "%s"
         "        switch (c->kind) {\n"
@@ -19347,7 +19430,7 @@ static void gen_apply(gen *g, const bool local)
         "    }\n",
         // Anything but a spawn may unload or destroy a scene, itself or through what it runs
         spawn_scenes ? "        if (c->kind != PURR_CMD_SPAWN) purr_live_scene = (purr_entity){0, 0};\n" : "",
-        local ? "frame" : "tick", !local && journals_commands(prog) ? "        purr_of_command = purr_commanded && c->depth;\n" : "",
+        chain.data, !local && journals_commands(prog) ? "        purr_of_command = purr_commanded && c->depth;\n" : "",
         p, spawn_scenes ? ", &purr_live_scene" : "", p, p, p, p, item_runs ? ", &at" : "", p,
         snap_asks.data ? snap_asks.data : "",
         parent_case.data ? parent_case.data : "");
@@ -26805,6 +26888,7 @@ static void gen_routine(gen *g, const decl *m)
     g->indent = 1;
     g->routine = m;
     if (m->preparation_cpu) gen_worker_checkpoint(g);
+    gen_coming_back(g, m);
     // Its list parameters, each in a struct of its own for debuggers (typed_list_param)
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
@@ -27009,6 +27093,12 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
         line(g, o, "(void)purr_dice;");
     }
     gen_grid_caches(g); // Before the jump, so a task that goes on has them too
+    if (g->opts->dev) {
+        line(g, o, "uint32_t purr_left = purr_endless_rounds();"); // Its loops' rounds until it waits (watch_rounds)
+        line(g, o, "uint64_t purr_since = 0;");
+        line(g, o, "(void)purr_left; (void)purr_since;");
+        gen_coming_back(g, fn);
+    }
     line(g, o, "goto purr_dispatch;");
     line(g, o, "purr_start:;");
     gen_run(g, fn->body->stmts.items, fn->body->stmts.count);
@@ -38617,6 +38707,7 @@ static void gen_game_api(gen *g)
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");
+    if (g->opts->dev) sb_put(o, "    .endless = purr_endless_why,\n");
     if (prog->result_marks.count) sb_put(o, "    .match_result = purr_game_match_result,\n");
     if (prog->uses_finish) sb_put(o, "    .uses_finish = true,\n");
     if (start_is_pure(prog)) sb_put(o, "    .pure_start = true,\n");
@@ -39579,6 +39670,7 @@ bool codegen(program *prog, const codegen_options *opts)
     // arrays. A watcher resets that arena before compiling the next program.
     schedule_bytes_reset(); // (...and the gathering systems' plans, which borrow it too)
     asset_bytes_hash_forget(); // ...and the models' hashes are by bytes this compilation holds
+    if (opts->dev) find_coming_back(prog); // (Once what the passes before made of the code is all there)
     // A build for a debugger copies each row whole (system_rows_plain), so its schedule goes by whole components
     if (opts->split_plumbing && !prog->rows_whole) {
         // (Its world is the other build's member for member all the same, world_has_live_keys: which systems
@@ -39773,6 +39865,7 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_header(&g);
     diag_step("program and header");
     if (prog->uses_prepared) sb_put(&g.c, "#include \"purr/preparation.h\"\n\n");
+    if (opts->dev) sb_put(&g.c, "#include \"purr/endless.h\"\n\n"); // (The header is one for both builds: gen.types_hash)
     // The game's hash: its header, but for the first line, which names files.
     const char *types = strchr(g.h.data, '\n');
     g.game_hash = 0xCBF29CE484222325ull;

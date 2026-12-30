@@ -592,6 +592,7 @@ namespace
 		Is.Index(TEXT("parameterY"), One.Y);
 		Is.Flag(TEXT("normalized"), One.bNormalized);
 		Is.Flag(TEXT("led"), One.bLed);
+		Is.Flag(TEXT("paces"), One.bPaces);
 		if (One.bPlane)
 		{
 			FFields Goes;
@@ -738,6 +739,7 @@ FString FPurrAnimBake::Controller(const FPlayed& Its)
 			Marks.Add(Mark.Object());
 		}
 		Is.List(TEXT("marks"), Marks);
+		Is.Index(TEXT("round"), One.Round, 0);
 		Motions.Add(Is.Object());
 	}
 	Out.List(TEXT("motions"), Motions);

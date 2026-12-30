@@ -3518,6 +3518,10 @@ endif()
 purr_add_game(purrc_e2e_chain_endless SOURCES e2e/chain_endless.purr NAME game
     HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/chain_endless_main.c")
 target_compile_definitions(purrc_e2e_chain_endless PRIVATE PURR_MAX_CHAIN=1000u)
+# A development build watches loops and calls that may never end, and only those; a release build watches none
+add_test(NAME purrc_endless_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/endless_codegen.purr"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/endless_codegen" -P "${CMAKE_CURRENT_SOURCE_DIR}/endless_codegen.cmake")
 add_test(NAME purrc_e2e_chain_endless COMMAND purrc_e2e_chain_endless)
 set_tests_properties(purrc_e2e_chain_endless PROPERTIES TIMEOUT 30
     PASS_REGULAR_EXPRESSION "an endless chain of events: P[io]ng is 1000 deep in one tick")

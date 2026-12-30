@@ -7525,6 +7525,12 @@ static void keep_owed(purr_server *s, const uint32_t behind)
     s->owes += behind < keep ? behind : keep;
 }
 
+// Why the game's match can't go on, or NULL: code of its never came to an end and was left (purr/endless.h)
+static const char *never_ends(const purr_game *game, const bool forget)
+{
+    return game->endless ? game->endless(forget) : NULL;
+}
+
 void purr_server_update(purr_server *s, const double now)
 {
     land(s);
@@ -7582,6 +7588,7 @@ void purr_server_update(purr_server *s, const double now)
             server_tick(s);
             if (s->game->prepare_pending && s->game->prepare_pending(s->world)) break;
         }
+        if (never_ends(s->game, false)) s->ended = true;
         const uint64_t at = (uint64_t)s->tick + (fly ? 1u : 0u);
         keep_owed(s, at < due && !s->ended ? (uint32_t)(due - at < UINT32_MAX ? due - at : UINT32_MAX) : 0u);
     }
@@ -13397,6 +13404,7 @@ purr_session *purr_session_create(const purr_session_desc *desc)
     purr_session *s = calloc(1, sizeof *s);
     if (!s) return NULL;
     s->desc = *desc; // A tick rate of 0 is the game's when a match starts, as builds can change
+    (void)never_ends(s->desc.game, true); // What the program's last match was stopped for isn't this one's
     return s;
 }
 
@@ -14288,6 +14296,12 @@ void purr_session_update(purr_session *s, const double now)
             server->twin = NULL;
         }
         if (!s->client->consensus) update_client(s->client, t); // What the server just said
+    }
+
+    const char *why = never_ends(s->desc.game, true);
+    if (why && (s->client || s->server || s->migrating)) { // Else it was this machine's own code, in no match
+        purr_session_fail_message(s, PURR_DISCONNECT_FAILED, why);
+        return;
     }
 
     if (s->sharing) send_shares(s);

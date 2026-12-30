@@ -41,9 +41,19 @@ namespace
 		return *FPurrModule::Native(Why); // A match runs, so it was loaded
 	}
 
-	void Hear(void*, purr_unreal_weight Weight, const char* Text, uint32_t Size)
+	void Hear(void*, purr_unreal_weight Weight, const char* Text, uint32_t Size, const char* File, uint32_t Number)
 	{
-		const FString Line = FString::ConstructFromPtrSize(reinterpret_cast<const UTF8CHAR*>(Text), int32(Size));
+		FString Line = FString::ConstructFromPtrSize(reinterpret_cast<const UTF8CHAR*>(Text), int32(Size));
+		if (Weight == PURR_UNREAL_ERROR && Number)
+		{
+			const FString Place = UTF8_TO_TCHAR(File);
+			if (FPurrModule::SayAt)
+			{
+				FPurrModule::SayAt(Line, Place, int32(Number));
+				return;
+			}
+			Line = FString::Printf(TEXT("%s:%u: %s"), *FPaths::GetCleanFilename(Place), Number, *Line);
+		}
 		switch (Weight)
 		{
 		case PURR_UNREAL_ERROR: UE_LOG(LogPurr, Error, TEXT("%s"), *Line); break;

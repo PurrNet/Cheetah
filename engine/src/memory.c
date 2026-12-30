@@ -192,6 +192,11 @@ static bool system_out(const figures *f)
 #endif
 }
 
+uint64_t purr_memory_program(void)
+{
+    return get_figures().program;
+}
+
 size_t purr_memory_figures(char *text, const size_t size)
 {
     out o = {text, size, 0};
