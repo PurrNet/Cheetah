@@ -890,6 +890,12 @@ ASimulatedActor* FPurrMirror::PointsAt(const FPurrEntity& Entity) const
 	return Slot && !Slots[*Slot].bGoes ? Slots[*Slot].Actor.Get() : nullptr;
 }
 
+void FPurrMirror::PointAt(const FProperty& Property, void* To, const FPurrEntity& Entity)
+{
+	const uint64 Key[2] = { Entity.Birth, Entity.Lineage };
+	Copy(&Property, To, reinterpret_cast<const uint8*>(Key), sizeof Key, 0);
+}
+
 const FPurrMirror::FTrackedWheel* FPurrMirror::WheelOf(const FPurrEntity& Entity) const
 {
 	const uint32* Slot = SlotOf.Find(Entity);

@@ -1,0 +1,2 @@
+PCS0548 `View(() => Tiles.EraseCell(new Vector2I(Dug, 0)));`. If the tiles have collision, this changes only what players see: the match keeps their collision as it was built. Make each tile that can change a scene with a simulated class and a collision shape, and spawn or free it instead.
+PCS0548 `View(() => Tiles.Visible = false);`.

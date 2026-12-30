@@ -371,6 +371,21 @@ void b2SolveWheelJoint( b2JointSim* base, b2StepContext* context, bool useBias )
 	float a1 = b2Cross( b2Add( d, rA ), axisA );
 	float a2 = b2Cross( rB, axisA );
 
+	// Purr: with the wheel this far off, the masses the step began with are soon others, and what they give is ever more too
+	// much. Fresh ones, as the prismatic joint always has
+	float axialMass = joint->axialMass;
+	float perpMass = joint->perpMass;
+	if ( b2LengthSquared( d ) > b2_lengthUnitsPerMeter * b2_lengthUnitsPerMeter )
+	{
+		b2Vec2 perp = b2LeftPerp( axisA );
+		float p1 = b2Cross( b2Add( d, rA ), perp );
+		float p2 = b2Cross( rB, perp );
+		float ka = mA + mB + iA * a1 * a1 + iB * a2 * a2;
+		float kp = mA + mB + iA * p1 * p1 + iB * p2 * p2;
+		axialMass = ka > 0.0f ? 1.0f / ka : 0.0f;
+		perpMass = kp > 0.0f ? 1.0f / kp : 0.0f;
+	}
+
 	// motor constraint
 	if ( joint->enableMotor && fixedRotation == false )
 	{
@@ -395,7 +410,7 @@ void b2SolveWheelJoint( b2JointSim* base, b2StepContext* context, bool useBias )
 		float impulseScale = joint->springSoftness.impulseScale;
 
 		float Cdot = b2Dot( axisA, b2Sub( vB, vA ) ) + a2 * wB - a1 * wA;
-		float impulse = -massScale * joint->axialMass * ( Cdot + bias ) - impulseScale * joint->springImpulse;
+		float impulse = -massScale * axialMass * ( Cdot + bias ) - impulseScale * joint->springImpulse;
 		joint->springImpulse += impulse;
 
 		b2Vec2 P = b2MulSV( impulse, axisA );
@@ -430,7 +445,7 @@ void b2SolveWheelJoint( b2JointSim* base, b2StepContext* context, bool useBias )
 			}
 
 			float Cdot = b2Dot( axisA, b2Sub( vB, vA ) ) + a2 * wB - a1 * wA;
-			float impulse = -massScale * joint->axialMass * ( Cdot + bias ) - impulseScale * joint->lowerImpulse;
+			float impulse = -massScale * axialMass * ( Cdot + bias ) - impulseScale * joint->lowerImpulse;
 			float oldImpulse = joint->lowerImpulse;
 			joint->lowerImpulse = b2MaxFloat( oldImpulse + impulse, 0.0f );
 			impulse = joint->lowerImpulse - oldImpulse;
@@ -469,7 +484,7 @@ void b2SolveWheelJoint( b2JointSim* base, b2StepContext* context, bool useBias )
 
 			// sign flipped on Cdot
 			float Cdot = b2Dot( axisA, b2Sub( vA, vB ) ) + a1 * wA - a2 * wB;
-			float impulse = -massScale * joint->axialMass * ( Cdot + bias ) - impulseScale * joint->upperImpulse;
+			float impulse = -massScale * axialMass * ( Cdot + bias ) - impulseScale * joint->upperImpulse;
 			float oldImpulse = joint->upperImpulse;
 			joint->upperImpulse = b2MaxFloat( oldImpulse + impulse, 0.0f );
 			impulse = joint->upperImpulse - oldImpulse;
@@ -505,7 +520,7 @@ void b2SolveWheelJoint( b2JointSim* base, b2StepContext* context, bool useBias )
 		float s2 = b2Cross( rB, perpA );
 		float Cdot = b2Dot( perpA, b2Sub( vB, vA ) ) + s2 * wB - s1 * wA;
 
-		float impulse = -massScale * joint->perpMass * ( Cdot + bias ) - impulseScale * joint->perpImpulse;
+		float impulse = -massScale * perpMass * ( Cdot + bias ) - impulseScale * joint->perpImpulse;
 		joint->perpImpulse += impulse;
 
 		b2Vec2 P = b2MulSV( impulse, perpA );

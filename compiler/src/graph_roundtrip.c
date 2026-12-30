@@ -343,7 +343,7 @@ static bool same_prefab(rt *r, const prefab_node *a, const prefab_node *b, const
         SAME(a == b, at, "a prefab's entity");
         return true;
     }
-    SAME(same_str(a->name, b->name) && same_str(a->base, b->base), a->at, "a prefab's entity");
+    SAME(same_str(a->name, b->name) && same_str(a->base, b->base) && a->loose == b->loose, a->at, "a prefab's entity");
     if (!same_exprs(r, a->components.items, a->components.count, b->components.items, b->components.count, a->at)) return false;
     for (int i = 0; i < a->components.count; i++) {
         SAME(a->components.items[i]->offered == b->components.items[i]->offered, a->components.items[i]->at, "a prefab's offered Transform");

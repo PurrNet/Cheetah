@@ -14,6 +14,26 @@ public partial class Forms : SimulatedIdentity
     public Rect2[] Areas = new Rect2[3];
     public bool Done;
 
+    // What Godot prints of several values has nothing between them, and a number is no sum
+    [Simulate]
+    void Printed()
+    {
+        int hits = 2;
+        int? best = hits > 1 ? hits : null;
+        GD.Print(hits);
+        GD.Print(hits, hits + 1);
+        GD.Print("hits: ", hits, hits > 1 ? " several" : " one");
+        GD.Print(Position, best);
+        GD.Print($"{hits} hits");
+        GD.Print();
+        GD.PrintS("at", Position, hits);
+        GD.PrintT(hits, "hits");
+        GD.PrintRich("[b]", hits);
+        GD.PrintErr(hits);
+        GD.PushError("lost ", hits);
+        GD.PushWarning($"{hits} left");
+    }
+
     [Simulate]
     void Read()
     {

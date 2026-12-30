@@ -95,7 +95,28 @@ template <class T> struct TArray
 	int32 Add(const T& One) { T Kept = One; Of.push_back(Kept); return Num() - 1; }
 	void Append(const TArray& More) { const TArray Kept = More; Of.insert(Of.end(), Kept.Of.begin(), Kept.Of.end()); }
 	void RemoveAt(int32 I) { (*this)[I]; Of.erase(Of.begin() + I); }
+	T Pop() { T One = Last(); Of.pop_back(); return One; }
 	void Empty() { Of.clear(); }
+	template <class P> T* FindByPredicate(P Is)
+	{
+		for (T& One : *this)
+			if (Is(One)) return &One;
+		return nullptr;
+	}
+	template <class P> TArray FilterByPredicate(P Is) const
+	{
+		TArray Kept;
+		for (const T& One : *this)
+			if (Is(One)) Kept.Of.push_back(One);
+		return Kept;
+	}
+	template <class P> int32 RemoveAll(P Is)
+	{
+		const int32 Had = Num();
+		Of.erase(std::remove_if(Of.begin(), Of.end(), Is), Of.end());
+		return Had - Num();
+	}
+	template <class P> void Sort(P Before) { std::stable_sort(Of.begin(), Of.end(), Before); } // No case has two alike
 	bool Contains(const T& One) const { return std::find(Of.begin(), Of.end(), One) != Of.end(); }
 	T* begin() { return (T*)Of.data(); }
 	T* end() { return (T*)Of.data() + Of.size(); }

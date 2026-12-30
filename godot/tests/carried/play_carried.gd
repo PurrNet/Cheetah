@@ -1,7 +1,8 @@
 ## Plays the rig of bodies under nodes that move (rig.tscn or rig2d.tscn, the main scene of purr_godot_carried's copy of the
 ## demo, its scripts GDScript's or C#'s) and looks at chosen ticks: a ball falls from where a body was and lands where the
 ## node above it took it, each node is shown there and at its size, a deck under a cart that code makes takes its rider
-## along, and an area under a character meets what the character passes.
+## along, an area under a character meets what the character passes, and what hangs from a pin falls as the node the pin is
+## under is freed.
 extends SceneTree
 
 var failures := PackedStringArray()
@@ -92,6 +93,8 @@ func _deep() -> void:
 	_past(200, "Prize", "y", 2.0, 1000.0, "the walker's reach threw it")
 	_near(28, "OnShelf", Vector3(1, 1, -20), 0.1, "it stands on the shelf")
 	_past(100, "OnShelf", "y", -1000.0, -1.0, "the shelf went with the node it was under")
+	_near(28, "Hung", Vector3(5, 2, -20), 0.1, "it hangs from a pin")
+	_past(100, "Hung", "y", -1000.0, 0.0, "the pin went with the node it was under")
 	_near(200, "Rail/Riser", Vector3(6.65, 3.33, -40), 0.1, "it rises by itself as it's taken along")
 	_near(200, "OnRiser", Vector3(6.65, 4.33, -40), 0.6, "a crate on it goes along")
 	_turned(200, "Rail/Riser", 1.667)
@@ -99,6 +102,8 @@ func _deep() -> void:
 	_near(50, "Crib1/Peg", Vector3(50, 11, -61), 0.01, "a node under it")
 	_near(50, "Crib1/Shelf", Vector3(53, 10, -61), 0.01, "a platform under it")
 	_near(50, "Crib1/Loose", Vector3(47, 12, -61), 0.01, "a body under it")
+	_near(45, "Crib1/Weight", Vector3(50, 14, -53), 0.1, "a pin of a scene code makes holds it")
+	_past(130, "Crib1/Weight", "y", -1000.0, 8.0, "the pin went with the node it was under there")
 	_near(50, "Crib2", Vector3(50, 10, -62), 0.01, "added beside a node, so under what that is under")
 	_near(50, "Crib2/Peg", Vector3(50, 11, -62), 0.01, "a node under it")
 	_near(50, "Crib2/Shelf", Vector3(50, 10, -65), 0.01, "a platform under it")
@@ -141,12 +146,16 @@ func _flat() -> void:
 	_past(200, "Prize", "y", 5300.0, 100000.0, "the walker's reach threw it")
 	_near(28, "OnShelf", Vector2(-1950, -50), 3.0, "it stands on the shelf")
 	_past(100, "OnShelf", "y", 50.0, 100000.0, "the shelf went with the node it was under")
+	_near(28, "Hung", Vector2(-1700, -100), 3.0, "it hangs from a pin")
+	_past(100, "Hung", "y", 100.0, 100000.0, "the pin went with the node it was under")
 	_near(200, "Rail/Riser", Vector2(-5667, -166.7), 4.0, "it rises by itself as it's taken along")
 	_turned(200, "Rail/Riser", 1.667)
 	_near(50, "Crib1", Vector2(9000, 100), 0.1, "added under a node that is aside and turned")
 	_near(50, "Crib1/Peg", Vector2(8900, 100), 0.1, "a node under it")
 	_near(50, "Crib1/Shelf", Vector2(8700, 100), 0.1, "a platform under it")
 	_near(50, "Crib1/Loose", Vector2(9300, 100), 0.1, "a body under it")
+	_near(45, "Crib1/Weight", Vector2(9800, 100), 3.0, "a pin of a scene code makes holds it")
+	_past(130, "Crib1/Weight", "y", 300.0, 100000.0, "the pin went with the node it was under there")
 	_near(50, "Crib2", Vector2(9000, 200), 0.1, "added beside a node, so under what that is under")
 	_near(50, "Crib2/Peg", Vector2(9000, 100), 0.1, "a node under it")
 	_near(50, "Crib2/Shelf", Vector2(9000, -100), 0.1, "a platform under it")

@@ -319,9 +319,16 @@ namespace
 			return Is ? *Is : Name;
 		}
 
+		// A double's has the `d` of its literal: without one it's read as a float
 		FString Number(double Value, bool bDouble) const
 		{
-			return !FMath::IsFinite(Value) ? FString(TEXT("0")) : bDouble ? FString::Printf(TEXT("%.17g"), Value) : FString::Printf(TEXT("%.9g"), Value);
+			return !FMath::IsFinite(Value) ? FString(TEXT("0")) : bDouble ? FString::Printf(TEXT("%.17gd"), Value) : FString::Printf(TEXT("%.9g"), Value);
+		}
+
+		// The lowest int32 and int64 are their bits: `-2147483648` is the long 2147483648 made negative, which no int takes
+		FString Whole(int64 Value) const
+		{
+			return Value == MIN_int32 ? FString(TEXT("0x80000000")) : Value == MIN_int64 ? FString(TEXT("0x8000000000000000")) : FString::Printf(TEXT("%lld"), Value);
 		}
 
 		FString Vector(const FVector& V) const
@@ -733,7 +740,7 @@ namespace
 			if (const FStructProperty* Struct = CastField<FStructProperty>(Property))
 			{
 				if (FPurrCurve::IsOne(Struct->Struct)) return Curves.NameOf(FPurrCurve(*Struct->Struct, At));
-				if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return FString::FromInt(static_cast<const FNavAvoidanceMask*>(At)->Packed);
+				if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return Whole(static_cast<const FNavAvoidanceMask*>(At)->Packed);
 				const FName Name = Struct->Struct->GetFName();
 				if (Name == NAME_Vector) return Vector(*static_cast<const FVector*>(At));
 				if (Name == NAME_Quat) return Turn(*static_cast<const FQuat*>(At));
@@ -760,12 +767,12 @@ namespace
 				if (Name == NAME_IntPoint)
 				{
 					const FIntPoint& Pair = *static_cast<const FIntPoint*>(At);
-					return FString::Printf(TEXT("int2(%d, %d)"), Pair.X, Pair.Y);
+					return FString::Printf(TEXT("int2(%s, %s)"), *Whole(Pair.X), *Whole(Pair.Y));
 				}
 				if (Name == NAME_IntVector)
 				{
 					const FIntVector& Three = *static_cast<const FIntVector*>(At);
-					return FString::Printf(TEXT("int3(%d, %d, %d)"), Three.X, Three.Y, Three.Z);
+					return FString::Printf(TEXT("int3(%s, %s, %s)"), *Whole(Three.X), *Whole(Three.Y), *Whole(Three.Z));
 				}
 				const FString Type = Purr::CodeName(*Struct->Struct);
 				const FString Its = Fields(Struct->Struct, Type, At);
@@ -788,7 +795,7 @@ namespace
 				return Type->IsValidEnumValue(Is) ? TypeNamed(Named) + TEXT(".") + Type->GetNameStringByValue(Is) : FString();
 			}
 			return Numeric->IsFloatingPoint() ? Number(Numeric->GetFloatingPointPropertyValue(At), Numeric->IsA<FDoubleProperty>())
-				: FString::Printf(TEXT("%lld"), Numeric->GetSignedIntPropertyValue(At));
+				: Whole(Numeric->GetSignedIntPropertyValue(At));
 		}
 
 		// Empty where the match has no such wheel or constraint, which was said
@@ -1204,7 +1211,8 @@ bool FPurrProgram::Runs()
 
 void FPurrProgram::Close()
 {
-	FPlatformProcess::GetProcReturnCode(Process, &Code);
+	Code = 1;
+	bKilled = !FPlatformProcess::GetProcReturnCode(Process, &Code); // On Linux one that was killed or crashed has no code, and Code is left alone
 	FPlatformProcess::CloseProc(Process);
 	FPlatformProcess::ClosePipe(Read, Write);
 	Heard = FPurrHeard(Said);
@@ -1233,8 +1241,10 @@ bool FPurrProgram::End(const FPurrBlueprints& Blueprints)
 	{
 		TArray<FString> Lines;
 		Heard.Text.ParseIntoArrayLines(Lines);
-		UE_LOG(LogPurr, Error, TEXT("The match didn't build: purr ended with %d. %s"), Code,
-			Lines.Num() ? *FString::Join(TArrayView<FString>(Lines).Right(5), TEXT(" ")) : TEXT("It gave no reason."));
+		const FString Last = Lines.Num() ? FString::Join(TArrayView<FString>(Lines).Right(5), TEXT(" ")) : TEXT("It gave no reason.");
+		UE_LOG(LogPurr, Error, TEXT("The match didn't build: %s %s"), bKilled
+			? TEXT("the system ended purr before it was done, or purr crashed. Mostly the computer ran out of memory, which `sudo dmesg` says. Close what you don't need and build again.")
+			: *FString::Printf(TEXT("purr ended with %d."), Code), *Last);
 	}
 	return Code == 0;
 }
@@ -1332,6 +1342,10 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		if (Count == 2 && Words[0] == TEXT("centers"))
 		{
 			Bodies.Centers.Add(Words[1]);
+		}
+		if (Count == 2 && Words[0] == TEXT("floats"))
+		{
+			Bodies.Floats.Add(Words[1]);
 		}
 		if (Count == 2 && Words[0] == TEXT("life"))
 		{
@@ -1919,6 +1933,10 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 	{
 		Flags += FString::Printf(TEXT(" --prediction-range %f"), Game.PredictionRange);
 	}
+	if (!Game.bEarlyInputs)
+	{
+		Flags += TEXT(" --no-early-inputs");
+	}
 	FString Channels; // Which are kinds of object, as Project Settings > Collision has them
 	for (int32 Channel = 0; FPurrBodies::Objects() >> Channel; Channel++)
 	{
@@ -1927,7 +1945,7 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 	Flags += Channels;
 	FString Project = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
 	FPaths::NormalizeDirectoryName(Project); // A \ or a / before the quote would be its own on Windows
-	Lowers = FString::Printf(TEXT(" -o \"%s\" --title \"%s\" --level \"%s\" --library \"%s\" --project \"%s\" --gravity %g%s"), *From,FApp::GetProjectName(), *FPackageName::GetShortName(InLevel->GetOutermost()), *FPaths::ConvertRelativePathToFull(Library), *Project,
+	Lowers = FString::Printf(TEXT(" -o \"%s\" --title \"%s\" --level \"%s\" --library \"%s\" --project \"%s\" --gravity %.9g%s"), *From,FApp::GetProjectName(), *FPackageName::GetShortName(InLevel->GetOutermost()), *FPaths::ConvertRelativePathToFull(Library), *Project,
 		InLevel->GetGravityZ(), *Flags);
 	if (FPurrShared::HasPackages())
 	{

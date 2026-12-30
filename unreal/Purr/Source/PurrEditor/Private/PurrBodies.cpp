@@ -613,6 +613,10 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 		Out.Add(FString::Printf(TEXT("UnrealCentered { by = %s }"), *Vector(Is->CenterOfMassOffset)));
 	}
 	bCentered |= bCenters;
+	if (Is && Is->GravityScale != 0 && Is->GravityScale != 1 && IsOf(Actor, Floats)) // Pulled again, it's as hard as before
+	{
+		Out.Add(FString::Printf(TEXT("UnrealGravity { scale = %s }"), *Number(Is->GravityScale)));
+	}
 	const int32 Across = bDynamic ? AcrossPlane(Is->Plane) : INDEX_NONE;
 	if (Is && (Across != INDEX_NONE || Is->bLockXTranslation || Is->bLockYTranslation || Is->bLockZTranslation || Is->bLockXRotation || Is->bLockYRotation || Is->bLockZRotation))
 	{

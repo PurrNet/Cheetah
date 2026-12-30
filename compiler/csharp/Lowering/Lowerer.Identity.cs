@@ -452,7 +452,8 @@ namespace PurrNet.Cheetah.CSharp
             if (prefabs.Contains(member))
             {
                 if (report && IsLocalMember(member))
-                    Report(member.Locations[0], "PCS0529", $"`{member.Name}` holds a prefab used by the simulation. Remove [Local]. To make a local object from it, use `Local.Spawn({member.Name})`.");
+                    Report(member.Locations[0], "PCS0529", IsGodotHost ? $"Simulated code instantiates `{member.Name}`{SpawnedAt(member)}, so it can't be [Local]. Remove [Local]."
+                        : $"`{member.Name}` holds a prefab used by the simulation. Remove [Local]. To make a local object from it, use `Local.Spawn({member.Name})`.");
                 return "prefab";
             }
             // A GameObject or a Transform the simulation's code names is the entity it is of (Identity.Objects)
@@ -477,7 +478,7 @@ namespace PurrNet.Cheetah.CSharp
                 return IsLocalMember(member) && type is INamedTypeSymbol unity && IsUnity(unity) && UnityTypes.ContainsKey(unity.Name) ? "local" : "unity";
             // A plain object of the game's (an instance of a class that is no part of the simulation) is plain C#'s
             // own as a Unity object is Unity's: a line that reaches it is a shown line (Identity.Shown)
-            if (IsPlainOwn(type) || (IsLocalList(member, type) && !dataFields.Contains(member)))
+            if (IsPlainOwn(type) || (IsLocalList(member, type) && !dataFields.Contains(member)) || IsLocalNumber(member, type))
                 return "unity";
             // The game's own data is the simulation's where a line of the simulation's names the field, and plain
             // C#'s own where only plain C# does (Lowerer.Data.cs)
@@ -826,12 +827,13 @@ namespace PurrNet.Cheetah.CSharp
                     return IsPrefabValue(arguments[i].Expression, model)
                         ? RefuseAt(call, "PCS0523", $"A prefab goes first in a Spawn: `Spawn({arguments[i].Expression}, new Body {{ ... }})`.")
                         : NoPrefab(call, arguments[i].Expression, null);
-                foreach (var need in NeedsOf(identity, out var uses))
+                foreach (var need in NeedsOf(identity, out _, types.OfType<INamedTypeSymbol>().ToList()))
                 {
                     if (types.Any(t => Same(t, need.Type) || StandsFor(t, need.Type) || Gives(t, need.Type)))
                         continue;
                     var where = need.At.GetLocation().GetLineSpan();
-                    Report(arguments[i], "PCS0505", $"This Spawn makes a `{identity.Name}` with no `{need.Type.Name}`, which `{identity.Name}.{NameSaid(need.By)}` needs ({System.IO.Path.GetFileName(where.Path)} line {where.StartLinePosition.Line + 1}). Add `new {SpawnedAs(need.Type)}()` to this Spawn, or test for it there with `TryGetComponent(out {WrittenAs(need.Type)} {char.ToLowerInvariant(need.Type.Name[0]) + need.Type.Name.Substring(1)})`.");
+                    var by = IsUnder(identity, need.By.ContainingType) ? identity : need.By.ContainingType;
+                    Report(arguments[i], "PCS0505", $"This Spawn makes a `{identity.Name}` with no `{need.Type.Name}`, which `{by.Name}.{NameSaid(need.By)}` needs ({System.IO.Path.GetFileName(where.Path)} line {where.StartLinePosition.Line + 1}). Add `new {SpawnedAs(need.Type)}()` to this Spawn, or test for it there with `TryGetComponent(out {WrittenAs(need.Type)} {char.ToLowerInvariant(need.Type.Name[0]) + need.Type.Name.Substring(1)})`.");
                 }
                 transform |= NeedsTransform(identity);
             }
@@ -1034,7 +1036,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool ChangesState(Facts f) =>
             f.Self != null && f.Self.Use == Access.Write || f.Components.Any(b => b.Use == Access.Write) || f.Aliases.Values.Any(b => b.Use == Access.Write)
-            || f.Transform == Access.Write || f.World == Access.Write
+            || f.Transform == Access.Write || f.World == Access.Write || f.Alters
             || GodotWrites(f);
 
         // ...of what Godot's own nodes have in the match: its body, its character, its layers, its car
@@ -1312,6 +1314,7 @@ namespace PurrNet.Cheetah.CSharp
                 first = false;
                 json.Append("    { \"name\": ").Append(Json(Qualified(symbol))).Append(", \"class\": ").Append(Json(MetadataName(symbol))).Append(BaseKey(symbol))
                     .Append(DevKey(symbol)).Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append(span.StartLinePosition.Line + 1)
+                    .Append(IsGodotHost && IsGodotBodyNode(symbol) ? ", \"body\": true" : "") // (a scene with one at its root has a body there: the bake)
                     .Append(", \"transform\": ").Append(transform ? "true" : "false").Append(",\n      \"fields\": [");
                 for (int i = 0; i < record.Fields.Count; i++)
                 {
@@ -1695,7 +1698,7 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Type = IsPrefabComponent(type) ? "Prefab<" + ComponentName(type) + ">" : "Prefab";
                 shape.Of = type.Name;
             }
-            else if (IsUnityJoint(type) || IsJoint2D(type))
+            else if (IsAnyJoint(type))
             {
                 // A joint the code keeps: the entity of the joint, which the code gives it (Unity.Physics.Joints.Code)
                 shape.Form = "entity";
@@ -1717,10 +1720,11 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Type = "Entity";
                 shape.Of = type.Name;
             }
-            else if (IsEntityObject(type))
+            else if (IsEntityObject(type) || prefab != null && IsGodotPackedScene(type))
             {
                 // A GameObject or a Transform: the entity of the object, whatever it has; or a prefab, any of the
-                // game's, or one whose root has the class every object made from the field is asked for
+                // game's, or one whose root has the class every object made from the field is asked for. A PackedScene
+                // the simulation instantiates is one (Godot.Prefabs)
                 shape.Form = prefab != null ? "prefab" : "entity";
                 shape.Type = prefab == null ? "Entity" : prefabClass.TryGetValue(prefab, out var asked) ? "Prefab<" + Qualified(asked) + ">" : "Prefab";
                 shape.Of = prefab != null && prefabClass.TryGetValue(prefab, out var root) ? Qualified(root) : null;
@@ -1756,7 +1760,7 @@ namespace PurrNet.Cheetah.CSharp
                     // ...and its own data classes, which Unity saves as it does a struct
                     bool data = IsDataClass(named);
                     bool own = (named.TypeKind == TypeKind.Enum || named.TypeKind == TypeKind.Struct || data) && named.DeclaringSyntaxReferences.Length > 0;
-                    shape.Type = own ? SavedName(named) : SilentTypeName(type, IsCollection(named, "Dictionary") ? prefab : null);
+                    shape.Type = own ? SavedName(named) : SilentTypeName(type, IsCollection(named, "Dictionary") || IsQueue(named) || IsStack(named) ? prefab : null);
                     string cs = own ? MetadataName(named) : named.ToDisplayString();
                     shape.Cs = cs == shape.Type || IsPurrApi(named) ? null : cs;
                     switch (named.SpecialType)

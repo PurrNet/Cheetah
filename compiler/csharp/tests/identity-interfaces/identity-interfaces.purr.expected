@@ -66,7 +66,7 @@ system Gunner_Tick(mut Gunner gunner, mut World world, with Unit)
     if (world.Has<Crate>(gunner.target)) gunner.kinds += 100;
     Entity a = gunner.box;
     if (world.Has<Crate>(a)) gunner.armors += (IDamageable_Armor_any() at a);
-    if (IDamageable_has(gunner.none, world)) gunner.found += 100000;
+    if (IDamageable_has(gunner.none, world) || IDamageable_has(gunner.none, world) || IDamageable_has(gunner.none, world) || !IDamageable_has(gunner.target, world) || !IDamageable_has(gunner.target, world)) gunner.found += 100000;
     Entity asked = gunner.box;
     if (IUsable_has(asked, world)) gunner.used += (IUsable_Use_any(2) at asked);
     Entity boxed = gunner.box;

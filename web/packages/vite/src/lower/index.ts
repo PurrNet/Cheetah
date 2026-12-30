@@ -21,6 +21,7 @@ import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
 import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
+import { packetsOf, type PacketBinding } from "./packets.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
 import { Sharing } from "./sharing.js";
@@ -49,6 +50,7 @@ const PAGE_CAMERA = [
 export { originAt, type Origin } from "./out.js";
 export type { Problem } from "./model.js";
 export { holdsSimulated, SIMULATED_TEXT } from "./classes.js";
+export { bindPacket, holdsPacket, packagedPackets, PACKET_TEXT, type PacketBinding, type PacketShape } from "./packets.js";
 
 /** The game's settings (Purr's `settings`): the title always, the rest where the project says them. */
 export interface Settings {
@@ -69,6 +71,8 @@ export interface Settings {
     readonly prediction?: "rollback" | "delay" | "owned";
     /** How far from their player's entities clients predict, in world units (everything when left out). */
     readonly predictionRange?: number;
+    /** Whether players hear each other's inputs before their ticks (true when left out). */
+    readonly earlyInputs?: boolean;
     /** Hand the match over to another peer when the host leaves. */
     readonly hostMigration?: boolean;
     /** Whether an entity's owner is given to its children too (true when left out). */
@@ -81,8 +85,8 @@ export type Asked = string | { readonly part: string; readonly of: string };
 /** What the page's bundle keeps of a simulated class or defined entity, and what it's bound to in the game's module. */
 export interface Binding {
     readonly name: string;
-    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. */
-    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain";
+    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. `packet`: one the page sends others' pages. */
+    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain" | "packet";
     readonly locals?: { start: number; end: number; body: number; name: string; isStatic: boolean;
         args: { name: string; type: string; values?: Record<string, number | string> }[] }[];
     /** Where the class or entity declaration ends in its file: the binding's call goes after the file. */
@@ -138,6 +142,8 @@ export interface Binding {
     readonly plain?: readonly string[];
     /** For `kind === "plain"`, a class of a family: the struct the match keeps one as. */
     readonly family?: string;
+    /** For `kind === "packet"`: its name to other machines and its fields. None for one that others extend. */
+    readonly packet?: PacketBinding;
 }
 
 export interface Lowered {
@@ -332,6 +338,13 @@ export class Frontend {
                 bindings.set(file.fileName, list);
             }
         }
+        for (const { file, name, end, packet } of packetsOf(program, this.root, problems)) {
+            texts.set(file.fileName, file.text);
+            const list = bindings.get(file.fileName) ?? [];
+            list.push({ name, kind: "packet", end, blank: [], fields: {}, staticFields: {}, commands: [], views: [], staticViews: [],
+                waits: [], workers: [], heard: [], shown: [], called: [], ...(packet ? { packet } : {}) });
+            bindings.set(file.fileName, list);
+        }
         // The declarations have no JavaScript implementation. Only allow runtime references in source
         // ranges the Vite transform removes, including the simulated part around an inline View.
         if (shared.file) {
@@ -515,7 +528,7 @@ class Writer {
         private readonly problems: Problem[],
         private readonly settings: Settings,
     ) {
-        this.sharing = new Sharing(checker, classes, helpers);
+        this.sharing = new Sharing(checker, classes, helpers, helpers.sources);
     }
 
     write(): Out {
@@ -538,6 +551,7 @@ class Writer {
         if (this.settings.prediction === "delay") out.raw(1, "prediction = Prediction.Delay;");
         if (this.settings.prediction === "owned") out.raw(1, "prediction = Prediction.Owned;");
         if (this.settings.predictionRange !== undefined) out.raw(1, `predictionRange = ${this.settings.predictionRange};`);
+        if (this.settings.earlyInputs === false) out.raw(1, "earlyInputs = false;");
         if (this.settings.hostMigration) out.raw(1, "hostMigration = true;");
         if (this.settings.propagateOwnership === false) out.raw(1, "propagateOwnership = false;");
         out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by

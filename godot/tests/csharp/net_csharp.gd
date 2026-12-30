@@ -2,7 +2,8 @@
 ## - Loopback UDP with LAN discovery (`godot_network = true`, `127.0.0.1`)
 ## - Local PurrLay relay (`-- relay <node> <relay_local.mjs> <relay.mjs> <port>` + optional `migrate`)
 ## Verifies both C# Player bodies spawn, client D movement replicates to host, host Arena.Restart() [Command]
-## replicates to client ([On<Restarted>, Local] + View(() => ...)), and ticks stay verified with 0 resyncs.
+## replicates to client ([On<Restarted>, Local] + View(() => ...)), and ticks stay verified with 0 resyncs. The packets
+## the client sends beside the match, C#'s and GDScript's, come back to it (PacketsTalk.cs).
 extends SceneTree
 
 const PORT := 45881
@@ -42,6 +43,10 @@ func _initialize() -> void:
 		helper = Node.new()
 		helper.set_script(hscript)
 		root.add_child(helper)
+	var talk: Node = load("res://tests/csharp/PacketsTalk.cs").new()
+	root.add_child(talk)
+	talk.call("HearAsHost")
+	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: Session.send_packet(packet, sender))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))

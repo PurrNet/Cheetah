@@ -2832,7 +2832,9 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     }
     decl *held = of.decl->placement_of ? of.decl->placement_of : of.decl;
     const type made = {TY_ENUM, prefab_values(c->prog), held};
-    bool any = !builds(c->prog); // (A package looked at alone has no game's prefabs)
+    // (A package looked at alone has no game's prefabs. In Godot's C# an empty field is the bake's to say, of the nodes that
+    // have one; where none does, its code never runs)
+    bool any = !builds(c->prog) || diag_host_of(arg->at) == DIAG_HOST_GODOT_CSHARP;
     for (int i = 0; !any && i < c->prog->prefab_valued.count; i++) any = prefab_value_names(c->prog, made, c->prog->prefab_valued.items[i]);
     if (!any && diag_from_csharp(arg->at)) {
         // A field typed by a simulated class (`public Mover playerPrefab;`) or by a component of a package's
@@ -11497,7 +11499,8 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (is_scalar_number(l) && is_scalar_number(r)) return T_BOOL_;
         // Two values of one enum, by their numbers: Phase.Warmup < Phase.Playing as 0 < 5
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
-        // Two entities, by age: the older is the lesser
+        // Two entities, by the tick they were made in: the older is the lesser. Those of one tick have an order that is
+        // the same on every machine and never changes, but is their age only among those one line made for one cause
         if (l.kind == TY_ENTITY && r.kind == TY_ENTITY) return T_BOOL_;
         break;
     case T_EQ:
@@ -18564,6 +18567,13 @@ static void check_settings(checker *c)
                     prog->delay_prediction = member == 1;
                     prog->owned_prediction = member == 2;
                 }
+            } else if (str_eq_c(f->name, "earlyInputs")) {
+                const expr *known = bool_literal(value);
+                if (!known) diag_error(value->at, "earlyInputs must be true or false");
+                else {
+                    prog->late_inputs = !known->bool_value;
+                    if (known->bool_value) prog->early_inputs_at = f->at;
+                }
             } else if (str_eq_c(f->name, "title")) {
                 prog->title = text_literal(value);
                 if (!prog->title) {
@@ -18624,6 +18634,12 @@ static void check_settings(checker *c)
         diag_error(prog->shard_range_at, "reach needs 'shards = true;'");
     }
     if (prog->shards && prog->shard_range > 0.0) ensure_shards(prog);
+    if (prog->early_inputs_at.line && (prog->delay_prediction || prog->owned_prediction)) {
+        diag_error(prog->early_inputs_at, "earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.%s doesn't "
+                   "predict what other players do", prog->delay_prediction ? "Delay" : "Owned");
+        diag_note("remove 'earlyInputs = true', or set 'prediction' to 'Prediction.Rollback'");
+    }
+    if (prog->delay_prediction || prog->owned_prediction) prog->late_inputs = true; // They have no use for the others' early
     if (late_joiners && late_limit_at.line) {
         diag_error(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
                    late_joiners == 1 ? "LateJoiners.AlwaysChecked has no time limit" : "LateJoiners.NeverChecked checks nothing");
@@ -24008,6 +24024,7 @@ static void link_prefabs(program *prog)
         const expr *made = prog->prefab_sites.items[s];
         const prefab_instance *p = made->prefab;
         for (int k = 1; k < p->entities.count; k++) {
+            if (p->entities.items[k].parent < 0) continue; // A loose one
             const expr *child = p->entities.items[k].spawn, *parent = p->entities.items[p->entities.items[k].parent].spawn;
             const int ca = find_archetype(prog, solid(prog, child->spawn_mask), made->local_world);
             const int pa = find_archetype(prog, solid(prog, parent->spawn_mask), made->local_world);
@@ -24601,7 +24618,7 @@ static void settle_position_walks(checker *c)
         sys->row_walk = sys->row_keeps = false;
         if (sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
             || sys->extern_system || sys->preparation_reads || !sys->body || sys->is_async || sys->starts_tasks
-            || sys->position_settled) continue;
+            || sys->position_settled || sys->made_over_own) continue;
         const world_use *u = NULL;
         for (int k = 0; k < sys->world_uses.count && !u; k++) {
             if (sys->world_uses.items[k].component == prog->transform) u = &sys->world_uses.items[k];
@@ -25661,7 +25678,7 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
 // [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
 // is (`[Made] void Place(mut Body body, Transform at, World world, Entity entity)`). A handler of EarlySpawned calls it, and
 // code that has just spawned the entity finds the component as it leaves it (made.h)
-static void check_made_attribute(decl *d, const attribute *attr)
+static void check_made_attribute(const program *prog, decl *d, const attribute *attr)
 {
     static const char *form = "[Made] void Place(mut Body body, Transform at, World world, Entity entity)";
     decl *made = NULL;
@@ -25684,7 +25701,7 @@ static void check_made_attribute(decl *d, const attribute *attr)
                              "and the entity");
         if (odd) diag_note("'" STR_FMT "' is none of those: this function takes it, or one it calls asks for it", STR_ARG(odd->name));
         diag_note("write it like '%s'", form);
-    } else if (made->builtin) {
+    } else if (made->builtin && made != prog->transform) {
         diag_error(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
         diag_note("change a component of the game's or a package's");
     } else if (made->made_by && made->made_by != d) {
@@ -28654,7 +28671,7 @@ bool check(program *prog)
     // the schedule
     for (int i = 0; i < prog->decls.count; i++) {
         const attribute *says = attribute_named(prog->decls.items[i], "Made");
-        if (says) check_made_attribute(prog->decls.items[i], says);
+        if (says) check_made_attribute(prog, prog->decls.items[i], says);
         prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);

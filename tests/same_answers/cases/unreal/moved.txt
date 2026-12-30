@@ -1,0 +1,251 @@
+Loops whose lines change the array they go over a copy of, or the place they found it by.
+
+### NumbersCopyLoopTakes
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (int32 N : TArray<int32>(Nums)) { Nums.RemoveAt(0); Total = Total * 10 + N; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### NumbersCopyKept
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+TArray<int32> Copy = Nums; for (int32 N : Copy) { Nums.RemoveAt(0); Total = Total * 10 + N; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### CopyLoopTakes
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (FSlot S : TArray<FSlot>(Slots)) { Slots.RemoveAt(0); Total = Total * 10 + S.Count; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### CopyKeptThenChanged
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+const TArray<FSlot> Copy = Slots; for (const FSlot& S : Copy) { Slots[1].Count = 9; Total = Total * 10 + S.Count; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### LoopedPlaceNumberChanges
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (const FSlot& S : Rows[At].Items) { Total = Total * 10 + S.Count; At = 1; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### LoopChangesItsOwn
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (FSlot& S : Slots) { S.Count += 1; Total = Total * 10 + S.Count; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### LoopedPlaceNumberChangesItsOwn
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (FSlot& S : Rows[At].Items) { S.Count += 1; At = 1; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### CopyOfAPlaceChanged
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (const FSlot& S : TArray<FSlot>(Rows[At].Items)) { Rows[0].Items[1].Count = 9; Total = Total * 10 + S.Count; }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### IndexLoopTakes
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (int32 I = 0; I < Slots.Num(); I++) { FSlot& S = Slots[I]; S.Count += 1; FSlot T = S; Slots.RemoveAt(I); I--; Low.Add(T); }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);
+
+### BackwardsLoopTakes
+// file
+USTRUCT()
+struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() TArray<FSlot> Items; };
+// class
+UPROPERTY() TArray<int32> Nums;
+UPROPERTY() TArray<FSlot> Slots;
+UPROPERTY() TArray<FSlot> Low;
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() int32 At = 0;
+UPROPERTY() int32 Total = 0;
+// run
+Nums.Add(4); Nums.Add(3); Nums.Add(5); By.Add(4, 1); By.Add(7, 2);
+for (int32 I = 1; I < 4; I++) { FSlot New; New.Count = I; Slots.Add(New); }
+for (int32 I = 0; I < 2; I++) { FRow New; FSlot One; One.Count = 3 + I * 3; New.Items.Add(One); One.Count += 1; New.Items.Add(One); Rows.Add(New); }
+for (int32 I = Slots.Num() - 1; I >= 0; I--) { FSlot S = Slots[I]; Slots.RemoveAt(I); Low.Add(S); }
+Say(Total);
+for (int32 I = 0; I < Nums.Num(); I++) Say(Nums[I]);
+for (int32 I = 0; I < Slots.Num(); I++) Say(Slots[I].Count);
+for (int32 I = 0; I < Low.Num(); I++) Say(Low[I].Count + 100);
+for (int32 I = 0; I < 2; I++) Say(Rows[I].Items[0].Count * 10 + Rows[I].Items[1].Count);

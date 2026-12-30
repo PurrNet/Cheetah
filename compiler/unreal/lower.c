@@ -195,7 +195,7 @@ typedef struct lowering {
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
     bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale; // places.inc
     bool uses_answer, uses_become; // filters.inc
-    bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves; // forces.inc
+    bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
     const expr *snapped; // The line after a Spawn that snaps what it spawned to another, which spawned it so
     unsigned traces[2], overlaps[2]; // Of traces.inc, the forms and shapes asked for, of the match as it is and of the past
@@ -1345,6 +1345,7 @@ static const char *unreal_only(const str name)
         {"EndMatch", "write Match::Finish(), which ends the match for everyone"},
         {"KickPlayer", "the machine that runs the match sends players out, in its own code: send an event, and call UPurrMatch's KickPlayer in the ON(AVote, Local) method that hears it, where IsServer() says so"},
         {"BanPlayer", "the machine that runs the match sends players out, in its own code: send an event, and call UPurrMatch's BanPlayer in the ON(AVote, Local) method that hears it, where IsServer() says so"},
+        {"SendPacket", "every machine runs this code, so each would send one. Match::Send says an event on every machine, and none gets lost. A packet is this machine's own: send it from Tick, BeginPlay or an ON(AShot, Local) method"},
         {"HasAuthority", "every machine runs this code, and the server's is what counts: write what happens, with no branch for the server"},
         {"GetLocalRole", "every machine runs this code, and the server's is what counts: write what happens, with no branch for the server"},
         {"GetNetMode", "every machine runs this code, and the server's is what counts: write what happens, with no branch for the server"},
@@ -1958,7 +1959,7 @@ static value mesh_call(lowering *l, const expr *call, str n, const char *e, decl
 static bool filter_call(lowering *l, const expr *call, str n, const char *e, decl *of, value *v); // filters.inc
 static bool says_filter(lowering *l, str n);
 #include "forces.inc"
-static value body_call(lowering *l, const expr *call, const str n, const char *e, const decl *of)
+static value body_call(lowering *l, const expr *call, const str n, const char *e, const bool simple, const decl *of)
 {
     static const struct {
         const char *name, *field, *after;
@@ -1979,13 +1980,16 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         {"AddForce", "impulse", "(%s) * purrTime.delta", &t_vec3, true}, {"AddAngularImpulseInRadians", "angularImpulse", "(%s)", &t_vec3, true},
         {"AddTorqueInRadians", "angularImpulse", "(%s) * purrTime.delta", &t_vec3, true},
         {"AddAngularImpulseInDegrees", "angularImpulse", "(%s) * Math.Radians(1.0)", &t_vec3, true},
-        {"AddTorqueInDegrees", "angularImpulse", "(%s) * (Math.Radians(1.0) * purrTime.delta)", &t_vec3, true}, {"SetUseCCD", "bullet", "%s", &t_bool, false}, {"SetEnableGravity", "gravityScale", "(%s) ? 1.0 : 0.0", &t_bool, false},
+        {"AddTorqueInDegrees", "angularImpulse", "(%s) * (Math.Radians(1.0) * purrTime.delta)", &t_vec3, true}, {"SetUseCCD", "bullet", "%s", &t_bool, false}, {"SetEnableGravity", "gravityScale", "%s", &t_bool, false},
         {"SetLinearDamping", "linearDamping", "%s", &t_float, false}, {"SetAngularDamping", "angularDamping", "%s", &t_float, false},
-        {"SetSimulatePhysics", "type", "(%s) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic", &t_bool, false},
+        {"SetSimulatePhysics", "type", "%s", &t_bool, false},
         {"SetEnableRewind", "rewind", "%s", &t_bool, false}, {"WakeAllRigidBodies", "asleep", "false", NULL, false}, {"PutAllRigidBodiesToSleep", "asleep", "true", NULL, false},
     };
     l->physics = true;
     decl *const whose = (decl *)(uintptr_t)(e ? of : l->m->owner);
+    // Whose body it is, asked once where what follows needs it again: Next()->Body->SetEnableGravity(true)
+    if (e && (str_eq_c(n, "SetMesh") || str_eq_c(n, "SetEnableGravity") || (l->attaches && str_eq_c(n, "SetSimulatePhysics"))))
+        e = named_once(l, (value){.s = (char *)(uintptr_t)e, .simple = simple}, call->at);
     if (str_eq_c(n, "SetMesh") || str_eq_c(n, "ClearMesh")) return mesh_call(l, call, n, e, whose);
     value filtered;
     if (filter_call(l, call, n, e, whose, &filtered) || force_call(l, call, n, e, whose, &filtered)) return filtered;
@@ -2007,10 +2011,13 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         l->sets_rewind |= str_eq_c(n, "SetEnableRewind");
         // What Unreal calls bVelChange or bAccelChange of a push, and bAddToCurrent of a speed
         const char *const also = vector ? flag_of(l, call, 1) : "false", *const field = writes[i].field;
-        const char *const v = writes[i].takes ? text(writes[i].value, arg(l, call, 0, writes[i].takes)) : text("%s", writes[i].value);
+        const char *v = writes[i].takes ? text(writes[i].value, arg(l, call, 0, writes[i].takes)) : text("%s", writes[i].value);
         if (strstr(v, "purrTime")) reach(l, N_TIME);
         const char *const b = e ? "purrOther" : body(l, true);
-        const char *const plain = writes[i].adds ? text("%s.%s = %s.%s + %s;", b, field, b, field, v) : text("%s.%s = %s;", b, field, v);
+        const bool simulates = str_eq_c(n, "SetSimulatePhysics");
+        l->uses_simulate |= simulates;
+        if (str_eq_c(n, "SetEnableGravity")) v = pulls_again(l, v, e, whose);
+        const char *const plain = simulates ? text("UnrealSimulate(%s, %s);", b, v) : writes[i].adds ? text("%s.%s = %s.%s + %s;", b, field, b, field, v) : text("%s.%s = %s;", b, field, v);
         // Whatever it weighs. As Unreal's: a body that isn't simulating is pushed by nothing
         const char *const speed = field[0] == 'i' ? "velocity" : "angularVelocity";
         const char *const other = writes[i].adds ? text("if (%s.type == Box3D.BodyType.Dynamic) %s.%s = %s.%s + %s;", b, b, speed, b, speed, v)
@@ -2018,7 +2025,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         const char *const does = strcmp(also, "false") == 0 ? plain : strcmp(also, "true") == 0 ? other : text("if (%s) { %s } else %s", also, other, plain);
         if (e) put_edit(l, call->at, "Box3D.Body", e, does);
         else put(l, call->at, "%s", does);
-        if (l->attaches && str_eq_c(n, "SetSimulatePhysics")) { // It goes by itself from now on, as Unreal lets go of it
+        if (l->attaches && simulates) { // It goes by itself from now on, as Unreal lets go of it
             const char *type = e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false), *who = e ? e : me(l);
             put(l, call->at, "if (%s.type == Box3D.BodyType.Dynamic && %s.Parent(%s) != default) %s.SetParent(default);", type, world(l, false), who, who);
         }
@@ -2992,6 +2999,14 @@ static value walker_call(lowering *l, const expr *call, const bool says)
     return made("", &t_void);
 }
 
+// Sent as an event is, and it's a packet
+static void packet_note(lowering *l, const type *t)
+{
+    if (t->kind == K_STRUCT && derives(&l->prog, t->of, "FMatchPacket"))
+        NOTE(l, STR_FMT " is a packet, which one machine sends others beside the match: SendPacket(Packet) of UPurrMatch, from Tick, BeginPlay or an ON(AShot, Local) method. "
+            "For what the match does on every machine, derive it from FMatchEvent", STR_ARG(t->of->name));
+}
+
 static value level_time(lowering *l, const expr *call);
 static value match_call(lowering *l, const expr *call, const str n)
 {
@@ -3027,6 +3042,7 @@ static value match_call(lowering *l, const expr *call, const str n)
         const value v = lower_expr(l, call->args.items[0]);
         if (v.type->kind != K_STRUCT || !v.type->of->is_event) {
             if (v.type->kind != K_BAD) SAY(l, call->at, "PUE0005: Match::Send sends an event, a USTRUCT that derives from FMatchEvent");
+            packet_note(l, v.type);
             return lost(l);
         }
         if (!v.type->of->sent_to_match) l->grew = true;
@@ -3792,7 +3808,7 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
     }
     if (d->component || !(str_eq_c(n, "FindComponentByClass") || str_eq_c(n, "TryGetComponent")) || !call->type) return false;
     if (str_eq_c(call->type->name, "UPurrBodyComponent")) {
-        *v = (value){.s = e ? str_to_cstr(str_from(e)) : "", .entity = e ? str_to_cstr(str_from(e)) : NULL, .type = &t_body, .simple = simple};
+        *v = (value){.s = e ? str_to_cstr(str_from(e)) : "", .entity = e ? str_to_cstr(str_from(e)) : NULL, .type = &t_body, .of = d, .simple = simple};
         return true;
     }
     if (str_eq_c(call->type->name, "UPurrAnimatorComponent")) {
@@ -3919,6 +3935,19 @@ static bool asks_field(lowering *l, const expr *e, const decl *d, value *gives)
     return true;
 }
 
+// What only UPurrMatch has, however it's reached: GetGameInstance()->GetSubsystem<UPurrMatch>()->SendPacket(Ping), or by a
+// pointer kept to it. A class of the project's may have one by that name, which is called as any other
+static bool of_the_machines_match(lowering *l, const expr *e, const str n)
+{
+    if (!str_eq_c(n, "SendPacket") && !str_eq_c(n, "KickPlayer") && !str_eq_c(n, "BanPlayer")) return false;
+    for (int i = 0; i < l->prog.decls.count; i++)
+        for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++)
+            if (str_eq(l->prog.decls.items[i]->methods.items[k]->name, n)) return false;
+    SAY(l, e->at, "PUE0002: simulated code can't call UPurrMatch's " STR_FMT, STR_ARG(n));
+    NOTE(l, "%s", unreal_only(n));
+    return true;
+}
+
 static value lower_call(lowering *l, const expr *e)
 {
     const expr *f = e->a;
@@ -3966,7 +3995,7 @@ static value lower_call(lowering *l, const expr *e)
         value rooted;
         if (tags_call(l, e, &rooted)) return rooted;
         if (root_call(l, e, f, &rooted)) return rooted;
-        if (only_shown(l, f->a, e->at, n)) return lost(l);
+        if (only_shown(l, f->a, e->at, n) || of_the_machines_match(l, e, n)) return lost(l);
         const bool had = l->captures;
         l->captures |= writes_twice(n) || (l->line != e && str_eq_c(n, "Add")) || may_refer(l, n) || (found_by_more(f->a) && moves_on(l, e)); // It writes where its map is more than once
         value on = is_find_all(f->a) ? every_one(l, f->a) : lower_expr(l, f->a);
@@ -4015,7 +4044,7 @@ static value lower_call(lowering *l, const expr *e)
                 "and the static Slerp, FastLerp, FindBetween, FindBetweenVectors, FindBetweenNormals, MakeFromEuler and MakeFromRotationVector");
             return lost(l);
         }
-        if (t->kind == K_BODY) return body_call(l, e, n, on.entity, on.of);
+        if (t->kind == K_BODY) return body_call(l, e, n, on.entity, on.simple, on.of);
         if (t->kind == K_ANIMATOR) return animator_call(l, e, n, on.entity, on.of);
         if (t->kind == K_STRUCT && str_eq_c(t->of->name, "FPurrTimeline") && str_eq_c(n, "Snap")) { // It's shown where it is, and not on its way there
             put(l, e->at, "%s.Snap();", on.s);
@@ -4083,6 +4112,7 @@ static value lower_call(lowering *l, const expr *e)
                 const value sent = lower_expr(l, e->args.items[0]);
                 if (sent.type->kind != K_STRUCT || !sent.type->of->is_event) {
                     if (sent.type->kind != K_BAD) SAY(l, e->at, "PUE0005: Send sends an event, a USTRUCT that derives from FMatchEvent");
+                    packet_note(l, sent.type);
                     return lost(l);
                 }
                 if (!sent.type->of->sent_to_entity) l->grew = true;
@@ -5657,7 +5687,9 @@ static void lower_each(lowering *l, const stmt *s)
     const type *among = NULL; // for (AActor* One : { Left, Right }): a list of what goes through it
     if (e->kind == E_MAKE && !e->type && e->args.count) among = t->kind == K_AUTO ? looked_at(l, e->args.items[0], NULL).type : t;
     value v = among ? lower_for(l, e, list_of(among)) : lower_expr(l, e);
-    if (among && v.type->kind == K_LIST) {
+    // `TArray<FItem>(Items)` is written as `Items`, which it's a copy of only where it's kept: the loop may change those
+    const bool copied = e->kind == E_MAKE && e->type && e->args.count == 1 && (v.type->kind == K_LIST || v.type->kind == K_SET || v.type->kind == K_MAP);
+    if ((among && v.type->kind == K_LIST) || copied) {
         const char *all = text("purrAmong%d", ++l->made);
         put(l, s->at, "%s %s = %s;", type_name(l, v.type, e->at), all, v.s);
         v = (value){.s = (char *)all, .type = v.type, .simple = true};
@@ -7002,7 +7034,7 @@ static void put_physics(lowering *l)
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %g);", (double)l->gravity);
+    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %.9g);", (double)l->gravity);
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
@@ -7587,10 +7619,11 @@ static void pass(lowering *l, const unreal_game *game)
     l->any_methods.count = 0;
     settle_all_versions(l, false);
     put(l, (loc){0}, "// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.");
-    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
+    put(l, (loc){0}, "settings { title = \"%s\"; tickRate = %d; maxPlayers = %d; zUp = true; meter = 100;%s%s%s%s%s%s%s%s }", game->title, game->tick_rate, game->max_players,
         game->host_migration ? " hostMigration = true;" : "", game->owners_alone ? " propagateOwnership = false;" : "", game->timeout != 5 ? text(" timeout = %d;", game->timeout) : "",
         game->late_joiners ? text(" lateJoiners = LateJoiners.%s;", game->late_joiners) : game->late_join_limit != 20 ? text(" lateJoinLimit = %d;", game->late_join_limit) : "", game->max_rewind > 0 ? text(" maxRewind = %.6f;", (double)game->max_rewind) : "",
-        game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "");
+        game->prediction ? text(" prediction = Prediction.%s;", game->prediction) : "", game->prediction_range > 0 ? text(" predictionRange = %.6f;", (double)game->prediction_range) : "",
+        game->late_inputs ? " earlyInputs = false;" : "");
     put(l, (loc){0}, "scene Main { }");
     put(l, (loc){0}, "");
     put_types(l);
@@ -7639,6 +7672,7 @@ static void pass(lowering *l, const unreal_game *game)
         if (d->meshes) sb_printf(&l->held, "mesh\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->answers) sb_printf(&l->held, "answers\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->centers) sb_printf(&l->held, "centers\t" STR_FMT "\n", STR_ARG(d->name));
+        if (d->floats) sb_printf(&l->held, "floats\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->lives) sb_printf(&l->held, "life\t" STR_FMT "\n", STR_ARG(d->name));
         if (!d->made) continue;
         str chain = d->name;

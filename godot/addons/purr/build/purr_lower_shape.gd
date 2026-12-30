@@ -327,10 +327,11 @@ static func any(n: Dictionary) -> bool:
 	return n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.has("linked"))
 
 
-## The lines that spawn the shapes of `n` that code can reach, once its body is there as `body`: each a Part of it (a
-## height field the static body it is anyway) whose variable goes in `names` by its node's path. `node_of`: the
-## component that names a path's node to the runner, or "" for a piece that has none
-static func spawns(lower: RefCounted, n: Dictionary, body: String, names: Dictionary, node_of: Callable) -> Array:
+## The entities of the shapes of `n` that code can reach, [{name, parts (its components), note}, ...]: each a Part of its body,
+## which the text here names `body` (a height field the static body it is anyway). The name of each goes in `names` by its
+## node's path. `stem` begins their names, and `within` is what a name is said with from elsewhere. `node_of`: the component that
+## names a path's node to the runner, or "" for a piece that has none
+static func made(lower: RefCounted, n: Dictionary, body: String, names: Dictionary, node_of: Callable, stem: String, within := "") -> Array:
 	if not any(n):
 		return []
 	var out := []
@@ -338,15 +339,15 @@ static func spawns(lower: RefCounted, n: Dictionary, body: String, names: Dictio
 	var box := "Box2D" if n.get("flat", false) else "Box3D"
 	var pieces := {}   # node: [[shape, what it's spawned with]]
 	for one: Array in n.get("linked_shapes", []):
-		pieces.get_or_add(one[0].node, []).append([one[0], ", ".join(["%s.Part { of = %s }" % [box, body]] + one[1] + [PurrLowerLayers.part(n.body)] + PurrLowerCarried.sized(lower, n, body))])
+		pieces.get_or_add(one[0].node, []).append([one[0], ["%s.Part { of = %s }" % [box, body]] + one[1] + [PurrLowerLayers.part(n.body)] + PurrLowerCarried.sized(lower, n, body)])
 	for one: Array in n.get("linked_fields", []):
-		pieces.get_or_add(one[0].node, []).append(one)
+		pieces.get_or_add(one[0].node, []).append([one[0], [one[1]]])
 	for s: Dictionary in n.body.shapes:   # In the scene's order
 		if not s.has("linked") or names.has(path_of(n, s)) or not pieces.has(s.node):
 			continue
 		var its: Array = pieces[s.node]
-		var called := "%s_shape_%d" % [body, out.size()]
-		names[path_of(n, s)] = called
+		var called := "%s%d" % [stem, out.size()]
+		names[path_of(n, s)] = within + called
 		for i in range(its.size() - 1, -1, -1):   # The last piece first, which the one before it names
 			var own := []
 			if i == 0:
@@ -354,15 +355,20 @@ static func spawns(lower: RefCounted, n: Dictionary, body: String, names: Dictio
 			elif node_of.call("") != "":
 				own = [node_of.call("")]
 			if i < its.size() - 1:
-				own.append("Godot.ShapePiece { next = %s_%d }" % [called, i + 1])
-			out.append("var %s = Spawn(%s); // %s" % [called if i == 0 else "%s_%d" % [called, i], ", ".join([its[i][1]] + own), path_of(n, s)])
-	if n.body.type == "Character" and (n.get("class", "") != "" or not n.get("flat", false)):   # as it has a Character
-		var by := []
-		for s: Dictionary in n.body.shapes:
-			if names.has(path_of(n, s)) and not by.has(names[path_of(n, s)]):
-				by.append(names[path_of(n, s)])
-		out.append("%s.Add(Godot.MovesBy { shapes = [%s] });" % [body, ", ".join(by)])
+				own.append("Godot.ShapePiece { next = %s%s_%d }" % [within, called, i + 1])
+			out.append({"name": called if i == 0 else "%s_%d" % [called, i], "parts": its[i][1] + own, "note": path_of(n, s)})
 	return out
+
+
+## The component that says which of its shapes a character moves by, where code can reach them: "" for any other
+static func moves_by(n: Dictionary, names: Dictionary) -> String:
+	if not any(n) or n.body.type != "Character" or n.get("class", "") == "" and n.get("flat", false):   # (one with no Character)
+		return ""
+	var by := []
+	for s: Dictionary in n.body.shapes:
+		if names.has(path_of(n, s)) and not by.has(names[path_of(n, s)]):
+			by.append(names[path_of(n, s)])
+	return "Godot.MovesBy { shapes = [%s] }" % ", ".join(by)
 
 
 # What the match has of a shape's node: its `disabled`, and in a game whose code moves or resizes one its place and its

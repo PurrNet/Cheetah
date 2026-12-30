@@ -92,6 +92,14 @@ export interface PageHost {
     refused(): Uint8Array;
     /** The next thing that became of this page's session (purr_embed_session_event): null for no more. */
     sessionNext(): Uint8Array | null;
+    /** A type of packet's number, by its name and what its fields hold: 0 for one refused (purr_embed_packet_type). */
+    packetType(name: string, shape: string): number;
+    /** The types this machine hears from now on, a uint32_t each: 0 for refused (purr_embed_hear_packets). */
+    hearPackets(types: Uint8Array): number;
+    /** Sends to `players`, a uint32_t each, or to everyone else with null: 0 for one that can't go (purr_embed_send_packet). */
+    sendPacket(type: number, players: Uint8Array | null, value: Uint8Array): number;
+    /** The next that came: its sender and its type, a uint32_t each, then its value. null for no more. */
+    packetNext(): Uint8Array | null;
     /** Runs a frame of `input` (purr_embed_input): false once the program stopped for a fault. */
     frame(seconds: number, width: number, height: number, input: Uint8Array): boolean;
     status(): Uint8Array | null;

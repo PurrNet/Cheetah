@@ -94,7 +94,7 @@ with that said.
 
 **A list of your own class** works as you'd write it: an element you loop over, index, sort out or look for is the one
 in the list, and changing it changes the list's. An object is in one place at a time: to move it to another list, take it
-out of the first, then add it.
+out of the first and add it, in either order: `chest.Add(bag[0]); bag.RemoveAt(0);`, or `bag.Remove(item);` by its variable.
 
 ```csharp
 using System;
@@ -137,19 +137,21 @@ public class Threats : SimulatedIdentity
 ```
 
 A dictionary's values work the same way: `foreach (var pair in stocks) pair.Value.count--;`, a loop over `stocks.Values`,
-and `if (stocks.TryGetValue(id, out var stock)) stock.count--;` change the one in the dictionary.
+and `if (stocks.TryGetValue(id, out var stock)) stock.count--;` change the one in the dictionary. To make one that is missing,
+put it there before anything else looks: `if (!stocks.TryGetValue(id, out var stock)) { stock = new Stock(); stocks[id] = stock; }`.
 
 So do `All.Find(...)?.Anger ?? 0`, `if (All.Find(...) is { } threat)`, and a method of yours that returns one of a list's
 objects or `null`.
 
 A list you pick from another like `top` holds the same objects, as in C#. Finish with it before you remove from or sort
-the one it came from.
+the one it came from. `buffs = buffs.Where(b => b.left > 0).ToList();` keeps those that are left, and
+`foreach (var buff in new List<Buff>(buffs))` can take out the one it is at: `buffs.Remove(buff);`.
 
 A method of yours may keep what it's handed (`void Take(Item item) { items.Add(item); }`, `bag.Take(new Item())`), where the
 caller made it or takes it out of the list it was in.
 
-The object is kept in the list, not shared: one stored in two places, or a field that is `null` until it's given one,
-is refused, with what to write.
+The object is kept in the list, not shared: one stored in two places, of a class the match changes, is refused, and so is a
+field that is `null` until it's given one, each with what to write.
 
 ## Where it differs
 
@@ -198,8 +200,12 @@ the same element .NET's does among equal ones.
 | You write | Why | Write instead |
 |---|---|---|
 | `var pick = c ? xs : ys; pick.Add(2);` | in C# `pick` is one of the two lists; in the simulation a local is a copy | `if (c) xs.Add(2); else ys.Add(2);` |
-| `team.items = items; items.Add(3);` (PCS0402) | in C# both names hold one list; in the simulation each field keeps its own | `team.items = new List<int>(items);` for a copy, or change the one you read |
+| `team.items = items; items.Add(3);` (PCS0402) | in C# both fields hold one list; in the simulation each keeps its own | `team.items = new List<int>(items);` for a copy, or give the first a new one on the next line: `items = new List<int>();` |
+| `equipped = bag[0];`, `openShop = shops[1];` while it stays in the list (PCS0534, PCS0536) | in C# one object is in both; in the simulation each place has its own | its index or its id: `equippedAt = 0;`, then `bag[equippedAt]` |
+| `item.count++` after `bag.RemoveAt(0)` or `bag.Sort(...)`, where `var item = bag[1]` (PCS0536) | another item may be there by then | change it before that line, or read `bag[i]` again after it |
 | `kept = new List<Bag>(bags); bags[0].items.Add(3);` of a struct with a list in it, or `bags.Where(...).ToList()`, `kept.AddRange(bags)` (PCS0401) | in C# the bags of both lists hold the same `items`; in the simulation each bag keeps its own | a copy of each with its list, `foreach (var bag in bags) kept.Add(new Bag { n = bag.n, items = new List<int>(bag.items) });`, or their indexes |
+| `static void Polish(Bag bag) { bag.items[0] = 9; }` of a struct with a list in it (PCS0401) | in C# the copy it gets holds the caller's own list; in the simulation it holds a list of its own | `static void Polish(ref Bag bag)`, or hand over the list: `Polish(bag.items)` |
+| `StartCoroutine(Volley(targets));`, or a call of an `async PurrTask` method, where the list changes while it runs (PCS0402) | in C# the coroutine has your list; in the simulation it has a copy from when it starts | use the field in `Volley`, or `Volley(new List<int>(targets))` for a copy that stays as it is |
 | `items == other` of two lists or arrays (PCS0155) | in C# it asks whether both are the same object, and a list in the simulation is a value | compare what they hold: `items.SequenceEqual(other)` |
 | `points.Contains(p)`, `IndexOf`, `Remove` of a struct of yours (PCS0156) | the simulation has no comparison of its own for your struct | `points.Any(one => one.id == p.id)`, `FindIndex`, `RemoveAll` |
 | `Take(ref row[0])` where `Take`, or the rest of the line, uses `row` too (PCS0158) | the element is lent as a value and put back after the call | `var one = row[0]; Take(ref one); row[0] = one;` |

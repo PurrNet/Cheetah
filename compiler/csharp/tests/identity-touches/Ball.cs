@@ -1,6 +1,7 @@
 // A ball that falls through the coin onto the floor. Unity sends a trigger's messages to what comes into it too:
 // its OnTriggerEnter runs as it comes into the coin. Its OnCollisionEnter, as it lands, hands the Collision on to a
-// method of its own, as any value is, and goes through it as Unity 6000.0's Collision is gone through (its contacts).
+// method of its own and to a struct's, as any value is, and goes through it as Unity 6000.0's Collision is gone through
+// (its contacts).
 
 using PurrNet.Cheetah;
 using UnityEngine;
@@ -9,6 +10,7 @@ public class Ball : SimulatedIdentity
 {
     public int coins, landings, points;
     public float rise;
+    public Blow blow;
 
     [On<Events.EarlySpawned>]
     void OnEarlySpawned(Events.EarlySpawned e)
@@ -28,6 +30,7 @@ public class Ball : SimulatedIdentity
     {
         landings += 1;
         Keep(collision);
+        blow.Take(collision);
         foreach (ContactPoint contact in collision)
             points += 1;
     }

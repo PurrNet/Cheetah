@@ -67,7 +67,10 @@ PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
 
 **Left out, each with a warning** (PGD0092): a `StaticBody2D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
 and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea2D` in a list, and push
-each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
+each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
+A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
+Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene has it: move it from
+its own script's tick.
 
 To drive a platform that has no script, declare `[Export] public AnimatableBody2D Deck;` on the
 simulated controller and assign the platform in the Inspector. In a simulated method, use
@@ -90,8 +93,11 @@ read: the match's physics holds a touch off in its own way.
 
 Add Godot's 2D joints to your scene. Set Node A and Node B to bodies in that scene, or leave one empty to
 anchor the other body to the world. The build reads the joints and their settings from the scene. To bring
-in a joint during play, instantiate a packed scene with a simulated root containing the joint and its bodies. Simulated code
-can't add, remove or retarget an individual joint on existing bodies.
+in a joint during play, instantiate a packed scene with a simulated root containing the joint and its bodies. A joint goes with
+the simulated node it's under: free that node, and what hung from it falls. One under a body it joins goes with that body
+alone, and a `RigidBody2D` isn't freed with what it's under, except with the root of a scene your code made: free the body
+itself. In a C# match with [`shards`](settings.md), a joint goes with no node. Other than that, simulated code can't add,
+remove or retarget an individual joint on existing bodies.
 
 | Joint | In the match |
 |---|---|

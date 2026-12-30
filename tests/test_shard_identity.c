@@ -117,6 +117,7 @@ static bool report_identity_at(purr_shard_coordinator *c, const uint32_t shard, 
     }
     purr_write_u8(&w, 0); // Ghost ownership
     purr_write_u8(&w, 0); // Checkpoint
+    purr_write_u32(&w, 0); // Packets
     const bool ok = !w.overflow && purr_shard_coordinator_report(c, w.data, w.size);
     free(w.data);
     return ok;

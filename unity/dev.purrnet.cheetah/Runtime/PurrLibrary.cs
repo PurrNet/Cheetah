@@ -231,6 +231,18 @@ namespace PurrNet.Cheetah.Unity
                 library.Dispose();
                 return null;
             }
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Java gives a library the app's VM as it loads one (System.loadLibrary), and dlopen gives none: without it
+            // the game has no TLS, and can open or join no room and fetch no https:// page (platform/src/android.c)
+            var loaded = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int>)NativeLoader.Find(handle, "JNI_OnLoad");
+            if (loaded == null)
+            {
+                Debug.LogError($"Purr: {name} has no JNI_OnLoad, so the game can't use Android's TLS for online rooms. Build the player again.");
+                library.Dispose();
+                return null;
+            }
+            loaded(AndroidJNI.GetJavaVM(), IntPtr.Zero);
+#endif
             var entry = (delegate* unmanaged[Cdecl]<IntPtr>)NativeLoader.Find(handle, "purr_host_library");
             var packed = (delegate* unmanaged[Cdecl]<ulong*, IntPtr>)NativeLoader.Find(handle, "purr_host_library_pack");
             library.Game = entry != null ? entry() : IntPtr.Zero;
@@ -412,6 +424,11 @@ namespace PurrNet.Cheetah.Unity
         internal byte* Refused(IntPtr embed) => PurrWebRefused();
         internal byte* Words(IntPtr embed, uint kind) => PurrWebWords(kind);
         internal byte SessionNext(IntPtr embed, PurrEmbedSessionEvent* next) => (byte)PurrWebSessionNext(next, sizeof(PurrEmbedSessionEvent));
+        internal uint PacketType(IntPtr embed, byte* name, byte* shape) => PurrWebPacketType(name, shape);
+        internal byte HearPackets(IntPtr embed, uint* types, uint count) => (byte)PurrWebHearPackets(types, count);
+        internal byte SendPacket(IntPtr embed, uint type, uint* players, uint count, byte* data, uint size) =>
+            (byte)PurrWebSendPacket(type, players == null ? 1 : 0, players, count, data, size);
+        internal int PacketNext(IntPtr embed, byte* packet) => PurrWebPacketNext(packet, 8 + (int)PurrPacketNumbers.Bytes);
         public byte LocalObject(IntPtr embed, uint type, uint offset, ulong birth, ulong lineage, uint item) =>
             (byte)PurrWebLocalObject(type, offset, (uint)birth, (uint)(birth >> 32), (uint)lineage, (uint)(lineage >> 32), item);
         public byte LocalValue(IntPtr embed, uint type, ulong birth, ulong lineage, void* value, uint size) =>
@@ -488,6 +505,10 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern byte* PurrWebRefused();
         [DllImport("__Internal")] static extern byte* PurrWebWords(uint kind);
         [DllImport("__Internal")] static extern int PurrWebSessionNext(PurrEmbedSessionEvent* next, int size);
+        [DllImport("__Internal")] static extern uint PurrWebPacketType(byte* name, byte* shape);
+        [DllImport("__Internal")] static extern int PurrWebHearPackets(uint* types, uint count);
+        [DllImport("__Internal")] static extern int PurrWebSendPacket(uint type, int everyone, uint* players, uint count, byte* data, uint size);
+        [DllImport("__Internal")] static extern int PurrWebPacketNext(byte* packet, int size);
         [DllImport("__Internal")] static extern int PurrWebLocalObject(uint type, uint offset, uint birthLow, uint birthHigh, uint lineageLow, uint lineageHigh, uint item);
         [DllImport("__Internal")] static extern int PurrWebLocalValue(uint type, uint birthLow, uint birthHigh, uint lineageLow, uint lineageHigh, void* value, uint size);
         [DllImport("__Internal")] static extern int PurrWebLocalField(uint type, uint offset, uint birthLow, uint birthHigh, uint lineageLow, uint lineageHigh, void* value, uint size);
@@ -588,6 +609,20 @@ namespace PurrNet.Cheetah.Unity
         internal byte* Words(IntPtr embed, uint kind) => purr_embed_words(embed, kind);
         // purr_embed_session_next: the next thing that became of the session. 0 for no more
         internal byte SessionNext(IntPtr embed, PurrEmbedSessionEvent* next) => purr_embed_session_next(embed, next);
+        // Packets between players' machines (purr_embed_packet_type and the calls after it), to everyone else with no
+        // `players`. The next that came is its sender and its type, a uint each, then its bytes: how many in all, 0 for none
+        internal uint PacketType(IntPtr embed, byte* name, byte* shape) => purr_embed_packet_type(embed, name, shape);
+        internal byte HearPackets(IntPtr embed, uint* types, uint count) => purr_embed_hear_packets(embed, types, count);
+        internal byte SendPacket(IntPtr embed, uint type, uint* players, uint count, byte* data, uint size) =>
+            purr_embed_send_packet(embed, type, players, count, data, size);
+        internal int PacketNext(IntPtr embed, byte* packet)
+        {
+            uint size = 0;
+            var data = purr_embed_packet_next(embed, (uint*)packet, (uint*)packet + 1, &size);
+            if (data == null) return 0;
+            Buffer.MemoryCopy(data, packet + 8, PurrPacketNumbers.Bytes, size);
+            return 8 + (int)size;
+        }
         // purr_embed_local_object: one of Unity's own objects into a local field that holds one
         public byte LocalObject(IntPtr embed, uint type, uint offset, ulong birth, ulong lineage, uint item) =>
             purr_embed_local_object(embed, type, offset, birth, lineage, item);

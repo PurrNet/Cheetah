@@ -79,7 +79,6 @@ var code: Array = []
 var awaits := false
 var _at_call := ""       # the last call for another node, `Enemy_hit(2) at self.target`: an expression has it in parentheses
 var _spawns := {}        # local: {cls, scene, position, rotation, owner, line, col, done (added), made (its Spawn is written), spawns} (PurrLowerMade)
-var just_made := {}      # what this tick has just made, by the entity's text here: its local's name (PurrLowerMade.placed_late)
 var _queries := {}       # a PhysicsRayQueryParameters3D local: {exclude (itself), areas}
 var _rays := {}          # a hit's local: {line (its cast's), read (whether a field of it is)}
 var _ahead: Array = []   # lines the statement being lowered needs written before it: {text, line} (block, _put_ahead)
@@ -92,6 +91,7 @@ var _put := 0            # how many were put back so far: a value read before on
 var _kept := {}          # the locals _kept_ahead wrote, which hold what they were given
 var screen_locals := {}  # a local given the camera, the viewport or what they work out: its value, read where it's used
 var _blocks_done := 0    # how many blocks were lowered to their end
+var _kept_in_var := {}   # the value of the `var` being lowered, without its cast: the one place a scene is instantiated
 var _frames := []        # the blocks being lowered, each {stmts, at}: what comes after a statement (PurrLowerAliases)
 var _untyped := {}       # locals written `var x = 3`: Godot lets one hold any type later
 var _own_place := ""     # the node's own Transform place the target being lowered is in (_transform), "" for none
@@ -216,6 +216,7 @@ func block(stmts: Array, depth: int) -> Array:
 
 
 func _block(stmts: Array, depth: int) -> Array:
+	stmts = PurrLowerMade.named(self, stmts)
 	var out := []
 	var pad := "    ".repeat(depth)
 	var had := []
@@ -225,7 +226,6 @@ func _block(stmts: Array, depth: int) -> Array:
 		PurrLowerMade.begin(self, _frames[-1].made)
 	var began := 0   # where the statement being lowered starts in `out`: what it needs written ahead goes there
 	var frame := {"stmts": stmts, "at": 0}
-	var made_before := just_made.duplicate()
 	_frames.append(frame)
 	for i in stmts.size():
 		frame.at = i
@@ -236,10 +236,8 @@ func _block(stmts: Array, depth: int) -> Array:
 		if not _spawns.is_empty():
 			PurrLowerMade.before(self, s, pad, out)
 			s = PurrLowerMade.out_of_tree(self, s)
-		if s.k in ["if", "match"] and not _spawns.is_empty():
-			frame.merge({"made": PurrLowerMade.state(self), "ends": []}, true)
-		elif s.k in ["while", "for", "for_place"] and _stmts_have_await(s.body):
-			just_made.clear()   # (round again, what was made has joined the match)
+		if s.k in ["if", "match", "while", "for", "for_place"] and not _spawns.is_empty():
+			frame.made = PurrLowerMade.state(self)
 		began = out.size()
 		if i > 0:
 			_note_firsts(stmts[i - 1], had)
@@ -278,6 +276,8 @@ func _block(stmts: Array, depth: int) -> Array:
 				else:
 					_untyped.erase(s.name)
 				if PurrLowerAliases.named(self, s):
+					if locals[s.name] == "Alias" and not s.get("keeps", []).is_empty():
+						out.append_array(_block(s.keeps, depth))   # what finds its place, worked out here once
 					continue
 				if _ray_var(s, pad, out) or _shape_var(s, pad, out, stmts.slice(i + 1)) or _screen_local(s):
 					continue
@@ -316,6 +316,9 @@ func _block(stmts: Array, depth: int) -> Array:
 							var vcode: String = _as_player_id(pv[1]) if vt == "PlayerID" and pv[1][1] == "int" else pv[1][0]
 							out.append({"text": "%s%s[%s] = %s;" % [pad, s.name, kcode, vcode], "line": s.line})
 						continue
+				_kept_in_var = s.value if s.value != null else {}
+				while _kept_in_var.get("k", "") == "paren" or _kept_in_var.get("k", "") == "binary" and _kept_in_var.op == "as":
+					_kept_in_var = _kept_in_var.e if _kept_in_var.k == "paren" else _kept_in_var.l
 				var r := expr(s.value) if s.value != null else ["", ""]
 				if type == "" and r[0] == "" and s.value != null and _is_worker_start(s.value.e if s.value.k == "await" else s.value):
 					continue   # `var task := Simulated.start_worker(...)`: said by _worker_start, and nothing else of the line is
@@ -397,7 +400,6 @@ func _block(stmts: Array, depth: int) -> Array:
 					else:
 						rhs = " = " + _kept_as(r, t)
 				out.append({"text": "%s%s%s %s%s;" % [pad, "mut " if assigned.has(s.name) else "", purr, s.name, rhs], "line": s.line})
-				PurrLowerMade.given(self, s.name, r[0])
 			"assign":
 				if s.target.k == "name" and command_params.has(s.target.id):
 					err(s.target, "PGD0055", "Command parameter `%s` is read-only. Make a local copy with `var next_%s = %s` and change the copy." % [s.target.id, s.target.id, s.target.id])
@@ -456,8 +458,6 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				if s.op == "=" and PurrLower.has_player_type(t[1]):
 					note_nobody(nobody_key(s.target), _place_text(s.target), s.value)
-				if s.op == "=":
-					PurrLowerMade.given(self, t[0], v[0])
 				if t[1] == "PlayerID" and v[1] == "int" and s.op == "=":
 					out.append({"text": "%s%s = %s;" % [pad, t[0], _as_player_id(v)], "line": s.line})
 					continue
@@ -657,10 +657,8 @@ func _block(stmts: Array, depth: int) -> Array:
 	_put_ahead(out, began, pad)
 	if not stmts.is_empty():
 		_said_of_made(stmts.back(), frame, pad, out)
-		PurrLowerMade.over(self, stmts, made_before)
+		PurrLowerMade.over(self, stmts)
 	_frames.pop_back()
-	if not _frames.is_empty() and _frames[-1].has("made"):
-		_frames[-1].ends.append(PurrLowerMade.state(self))
 	_ahead = outer_ahead
 	if not stmts.is_empty():
 		_note_firsts(stmts.back(), had)
@@ -668,16 +666,14 @@ func _block(stmts: Array, depth: int) -> Array:
 	return out
 
 
-# What a line that was just lowered says of the scenes being made: a branch's are what any of its blocks left them, the Spawn
+# What a line that was just lowered says of the scenes being made: a branch's are what its blocks left them, the Spawn
 # that waits for the line is written, and after a wait what was made is in the match
 func _said_of_made(s: Dictionary, frame: Dictionary, pad: String, out: Array) -> void:
 	if frame.has("made"):
-		PurrLowerMade.end(self, frame.made, frame.ends)
+		PurrLowerMade.end(self, frame.made, s)
 		frame.erase("made")
 	if not _spawns.is_empty():
 		PurrLowerMade.after(self, s, pad, out)
-	if not just_made.is_empty() and _stmts_have_await([s]):
-		just_made.clear()
 
 
 # An assignment in Godot's order: its value first, then what finds the place, then the place read and set. So a value
@@ -1038,15 +1034,26 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 # What `for tag in tags:` goes through. Godot goes on through the array it began with where the body, or a function it
 # calls, sets `tags` to another, so that is kept
 func _looped_over(it: Dictionary, r: Array, s: Dictionary, pad: String, out: Array) -> Array:
-	if not PurrLower.by_reference(r[1]) or not it.k in ["name", "attr"]:
+	if it.k == "call" and it.callee.k == "attr" and it.callee.name == "duplicate" and PurrLower.by_reference(r[1]):
+		# (written as the array itself, which it is a copy of only where it is kept. A local may be another name for any)
+		var changed: Dictionary = lower.order.changed_in(s.body, fname)
+		var moves := func(name: String) -> bool: return changed.has(name) or locals.has(name) and not changed.is_empty()
+		return _kept_for(s, r, pad, out) if PurrLowerOrder.names_in(it.callee.obj).keys().any(moves) else r
+	var keeps: String = s.get("keeps", "")   # `rows[0].items`, where the lines take that row out
+	if not PurrLower.by_reference(r[1]) or keeps == "" and not it.k in ["name", "attr"]:
 		return r
 	var name := PurrLowerAliases._last(it)
 	var changes: int = lower.order.changed_in(s.body, fname).get(name, 0)
-	if changes & PurrLowerOrder.SET == 0:
+	if changes & PurrLowerOrder.SET == 0 and keeps == "":
 		return r
 	if changes & PurrLowerOrder.EDITED != 0:
-		err(s, "PGD0125", "The loop goes through `%s`, and what it does both sets `%s` to another and changes it. Loop over a copy: `for %s in %s.duplicate():`." % [_gd_text(it), name, s.name, _gd_text(it)])
+		err(s, "PGD0125", "The loop goes through `%s`, and what it does both %s and changes it. Loop over a copy: `for %s in %s.duplicate():`." % ([_gd_text(it), "sets `%s` to another" % name, s.name, _gd_text(it)] \
+				if keeps == "" else [keeps, "puts another there", s.name, keeps]))
 		return ["", ""]
+	return _kept_for(s, r, pad, out)
+
+
+func _kept_for(s: Dictionary, r: Array, pad: String, out: Array) -> Array:
 	var kept := _named_once("%s__in_%d" % [s.name, s.line])
 	out.append({"text": "%s%s %s = %s;" % [pad, lower.purr_of_ctx(r[1]), kept, r[0]], "line": s.line})
 	return [kept, r[1]]
@@ -2170,7 +2177,8 @@ func _worker_reach(next: Dictionary) -> void:
 
 func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: String, out: Array) -> void:
 	if not lower._classes.has(cls):
-		err(s, "PGD0064", "Type the scene root, e.g. `var %s := scene.instantiate() as Enemy`." % s.name)
+		err(s, "PGD0064", "Type the scene root, e.g. `%s`." % ("add_child(scene.instantiate() as Enemy)" if s.has("unnamed") else "var %s := scene.instantiate() as Enemy" % s.name))
+		locals[s.name] = "Failed"
 		return
 	if _emitting() and not lower._spawned.has(cls):
 		lower._spawned[cls] = {"file": lower._file, "line": s.line, "col": s.col}
@@ -2179,7 +2187,8 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	var sp := {"cls": cls, "scene": scene, "position": "%s__position" % s.name, "rotation": "%s__rotation" % s.name,
 		"owner": "", "fields": false,
 		"viewer": "", "needs_ent": false, "ent": "%s__ent" % s.name, "parent": "",
-		"line": s.line, "col": s.col, "done": false, "made": false, "flat": flat, "spawns": [], "outer": false}
+		"line": s.line, "col": s.col, "done": false, "made": false, "flat": flat, "spawns": [], "outer": false, "asked": [], "gives": false}
+	PurrLowerMade.once(self, sp, rest, s.name)
 	PurrLowerMade.plan(self, sp, rest, s.name)
 	# What the lines after it set, before the node is added, in a branch or a loop too
 	# Both APIs write the same group. Capture the last executed value before add_child,
@@ -2212,7 +2221,9 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 				"process_mode":
 					sp.mode = "%s__mode" % s.name
 					sp.needs_ent = true
-				_: sp.fields = true
+				_:
+					sp.fields = true
+					sp.gives = sp.gives or PurrLowerMade.scenes_own(self, sp, place.name) and PurrLowerMade.with_spawn(sp, stmts, i)
 		elif r.k == "expr" and r.e.k == "call" and r.e.callee.k == "attr" and r.e.callee.obj.k == "name" \
 				and r.e.callee.obj.id == s.name and r.e.callee.name == "give_ownership":
 			if PurrLowerMade.with_spawn(sp, stmts, i):
@@ -2226,11 +2237,17 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	_spawns[s.name] = sp
 	locals[s.name] = "Spawn:" + cls
 	renamed.erase(s.name)
+	# Which scene it is, is asked twice, here and as it's spawned
+	if not scene.is_valid_int() and (_runs_code(s.value) or PurrLowerMade.changes(self, rest, s.value)):
+		sp.scene = "%s__scene" % s.name
+		out.append({"text": "%svar %s = %s;" % [pad, sp.scene, scene], "line": s.line})
 	# Read both defaults alongside the fields in the same scene lookup. A branch may leave either untouched.
 	var pos_out := "out mut var " if sets_position else "out var "
 	var rot_out := "out mut var " if sets_rotation else "out var "
-	out.append({"text": "%s%s%s %s = Godot.Scenes.%s(%s, %s, %s);" % [pad, "mut " if sp.fields else "", cls,
-		s.name, cls, scene, pos_out + sp.position, rot_out + sp.rotation], "line": s.line})
+	out.append({"text": "%s%s%s %s = GodotScenes.%s(%s, %s, %s);" % [pad, "mut " if sp.fields else "", cls,
+		s.name, cls, sp.scene, pos_out + sp.position, rot_out + sp.rotation], "line": s.line})
+	if sp.gives:   # which of the fields the scene has a node of its own in were set, to nothing too
+		out.append({"text": "%smut int %s__given = 0;" % [pad, s.name], "line": s.line})
 	if sp.outer:   # one of the blocks after it spawns it, and a line past that uses it
 		out.append({"text": "%smut Entity<%s> %s = default;" % [pad, cls, sp.ent], "line": s.line})
 	if sp.owner != "":   # set where the lines give it, in a branch or a loop too: owned as they run
@@ -2243,28 +2260,27 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 		out.append({"text": "%smut bool %sed = false;" % [pad, sp.group_var], "line": s.line})
 
 
-# The node a spawned node of class `cls` is added under, `add_child(x)`, `other.add_child(x)` or `add_sibling(x)`: an
-# entity with a Transform, as the match names it, or "" for the world (a physics body is in the world, under nothing).
-# The
-# Godot node is where the script added it, as spawning.md says.
-func _added_under(e: Dictionary, how: String, cls: String) -> String:
-	if PurrLower.BASES.get(lower._classes[cls].base, "") != "":
-		return ""
-	var transform_node: bool = not info.is_empty() and lower._classes.has(info.get("name", "")) \
-		and info.get("base", "") in ["SimulatedIdentity", "SimulatedIdentity2D"]
+# The node a spawned node of class `cls` is added under, `add_child(x)`, `other.add_child(x)` or `add_sibling(x)`: [an
+# entity with a Transform, as the match names it, or "" for the world (a physics body is in the world, under nothing), what
+# the script calls it on]. The Godot node is where the script added it, as spawning.md says.
+func _added_under(e: Dictionary, how: String, cls: String) -> Array:
+	var body: bool = PurrLower.BASES.get(lower._classes[cls].base, "") != ""
 	if e.callee.k == "name" or (e.callee.k == "attr" and e.callee.obj.k == "name" and e.callee.obj.id == "self"):
-		if not transform_node:
-			return ""
+		if body or info.is_empty() or not lower._classes.has(info.get("name", "")) or not info.get("base", "") in ["SimulatedIdentity", "SimulatedIdentity2D"]:
+			return ["", ""]
 		if how == "add_child":
-			return me()
+			return [me(), me()]
 		needs.world = maxi(needs.world, 1)
-		return "world.Parent(%s)" % me()
-	if how != "add_child" or e.callee.k != "attr":
-		return ""
+		return ["world.Parent(%s)" % me(), me()]
+	if e.callee.k != "attr" or body and not _runs_code(e.callee.obj):
+		return ["", ""]
 	var o := expr(e.callee.obj)
-	if o[0] == "" or not o[1].begins_with("Entity") or _physics_body_of(e.callee.obj, o[1], false) != "":
-		return ""
-	return o[0]
+	if body or o[0] == "" or not o[1].begins_with("Entity") or _physics_body_of(e.callee.obj, o[1], false) != "":
+		return ["", o[0]]
+	if how == "add_child":
+		return [o[0], o[0]]
+	needs.world = maxi(needs.world, 1)
+	return ["world.Parent(%s)" % o[0], o[0]]
 
 
 # The statements of `stmts` and of every block in them, each with whether it's in one: [[statement, nested], ...]
@@ -2329,6 +2345,8 @@ func _spawn_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			note_nobody("field:%s.%s" % [sp.cls, name], name, s.value)
 		if s.op == "=" and f_ctx == "PlayerID" and v[1] == "int":
 			v = [_as_player_id(v), "PlayerID"]
+		if sp.gives and PurrLowerMade.scenes_own(self, sp, name):
+			out.append({"text": "%s%s__given |= %d;" % [pad, t.obj.id, lower.given_bit(sp.cls, name)], "line": s.line})
 	else:
 		_name(t.obj, false)   # (said)
 		return true
@@ -2341,6 +2359,9 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 	if e.k != "call" or (e.callee.k != "attr" and e.callee.k != "name"):
 		return false
 	var name: String = e.callee.name if e.callee.k == "attr" else e.callee.id
+	for made: String in _spawns:
+		if PurrLowerMade.elsewhere(self, e, made):
+			return true
 	if e.callee.k == "attr" and e.callee.obj.k == "name" and _spawns.has(e.callee.obj.id) and not _spawns[e.callee.obj.id].made:
 		var sp: Dictionary = _spawns[e.callee.obj.id]
 		if name == "set_multiplayer_authority":
@@ -2391,12 +2412,7 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 			spc.needs_ent = true
 		return true
 	if name in ["add_child", "add_sibling"] and e.args.size() >= 1 and e.args[0].k == "name" and _spawns.has(e.args[0].id):
-		var sp: Dictionary = _spawns[e.args[0].id]
-		if not sp.made:   # its Spawn comes after the lines right below that say what it's made with (PurrLowerMade.after)
-			sp.parent = _added_under(e, name, sp.cls)
-		else:
-			PurrLowerMade.added_late(self, sp, e, name, pad, out)
-		sp.done = true
+		PurrLowerMade.add(self, _spawns[e.args[0].id], e, name, pad, out)
 		return true
 	return false
 
@@ -3485,8 +3501,6 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		o = _name(holder, false)
 		if _own_pedals(holder):
 			return false
-	if o[1].begins_with("Entity:") and PurrLowerMade.placed_late(self, t, o[0], o[1].substr(7), t.name):
-		return true
 	# Its place, `other.global_position = v`: its body's or its Transform's, set through the World
 	var places := {"global_position": "PositionOf", "position": "LocalPositionOf", "quaternion": "RotationOf"}
 	var flat_node: bool = o[1].begins_with("Entity") and _flat_node(o[1])
@@ -4395,6 +4409,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	if obj.k == "name" and _spawns.has(obj.id) and not _spawns[obj.id].made and not target:
 		# What it was given so far, before it's added
 		var sp: Dictionary = _spawns[obj.id]
+		if sp.asked.any(func(asked: Dictionary) -> bool: return is_same(asked, e)):
+			return _name(obj, false)   # (said)
 		if name in ["position", "global_position"]:
 			return [sp.position, "Vector2" if sp.flat else "Vector3"]
 		if (name in ["rotation", "global_rotation"]) if sp.flat else name == "quaternion":
@@ -4842,7 +4858,7 @@ func _call(e: Dictionary) -> Array:
 				break
 	if r[1] == "void" or unread:
 		if r[0] != "":
-			_ahead.append({"text": (_at_call if r[0] == "(%s)" % _at_call else r[0]) + ";", "line": e.line})
+			_ahead.append({"text": (_at_call if r[0] == "(%s)" % _at_call else r[0]) + ("" if r[0].ends_with("}") else ";"), "line": e.line})
 		r = ["", "void"]
 	elif r[0] != "":
 		r = [_kept_ahead(e, r[0], r[1], "gave"), r[1]]
@@ -4870,7 +4886,7 @@ func _called(e: Dictionary) -> Array:
 	if callee.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(callee.name) and not e.args.is_empty() and e.args[0].k in ["lambda", "name", "attr"]:
 		var began := _ahead.size()
 		var said := lower.errors.size()
-		var list := expr(callee.obj, callee.name in PurrLower.MUTATING_METHODS)
+		var list := _receiver(callee.obj, callee.name)
 		if list[1].begins_with("Array["):
 			if callee.name in PurrLower.MUTATING_METHODS and PurrLowerAliases.changes_given(self, e, callee.obj, callee.name):
 				return ["", ""]
@@ -5359,12 +5375,14 @@ func _called(e: Dictionary) -> Array:
 					name, name, "" if e.args.is_empty() else "..."], name)
 				return ["", ""]
 			extra_hint = " A function under `#@simulate` or `#@on(...)` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls."
+		if PurrLowerMade.other(self, e, name):
+			return ["", ""]
 		if _without(e, name):
 			return ["", ""]
 		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
-	var o := expr(callee.obj, mutating_recv)
+	var o := _receiver(callee.obj, name)
 	if o[1] == "":
 		return ["", ""]
 	if mutating_recv and PurrLower.by_reference(o[1]) and PurrLowerAliases.changes_given(self, e, callee.obj, name):
@@ -5398,6 +5416,9 @@ func _called(e: Dictionary) -> Array:
 	if o[1].begins_with("WorldSignal:") and name == "emit":
 		return _emit_signal(e, "", o[1].substr(12), args)
 	if o[1] == "PackedScene" and name == "instantiate":
+		if not is_same(e, _kept_in_var):
+			err(e, "PGD0064", "Keep the node that `instantiate()` makes in a `var` of its own: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. From there on it is a node as any other (`target = made`).")
+			return ["", ""]
 		return [o[0], "Instance"]
 	if o[1].begins_with("Row:"):
 		var row := _other_call(e, o[0] + ".entity", o[1].substr(4), name, texts, args)
@@ -5423,7 +5444,7 @@ func _called(e: Dictionary) -> Array:
 			var of := _once(callee.obj, o[0], o[1], "node")
 			return _frame_call(asked, name, callee.obj if of == o[0] else _raw(callee.obj, of, o[1]), of)
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):
-			return ["", ""] if PurrLowerMade.placed_late(self, e, o[0], o[1].substr(7), name) else _move_other(asked, o[0], name)
+			return _move_other(asked, o[0], name)
 		match name:
 			"queue_free":
 				return ["%s.Destroy()" % o[0], "void"]
@@ -5466,6 +5487,8 @@ func _called(e: Dictionary) -> Array:
 			var has := func(c: String) -> bool: return lower._classes.has(c) and lower._classes[c].funcs.any(func(f): return f.name == name)
 			if name.begins_with("_") and lower._classes.get(target, {}).get("chain", [target]).any(has):
 				err(e, "PGD0071", "`%s()` starts with `_`, so it is `%s`'s own, not called from another node. Remove the leading `_` to call it: `%s()`." % [name, target, name.substr(1)])
+				return ["", ""]
+			if PurrLowerMade.other(self, e, name):
 				return ["", ""]
 			err(e, "PGD0071", "`%s` has no function `%s()` simulated code can call on another node. Write the function in `%s`'s script, or change the node's fields." % [target, name, target])
 			return ["", ""]
@@ -6476,7 +6499,7 @@ func is_given(name: String) -> bool:
 func _quietly(e: Dictionary) -> Array:
 	var ahead := _ahead
 	var said := lower.errors.size()
-	var backs := _put_backs.duplicate(true)
+	var backs := _put_backs.map(func(of: Array) -> Array: return of.duplicate())   # (the lines in it are the same ones as in `_ahead`)
 	_ahead = []
 	var r := expr(e)
 	_ahead = ahead
@@ -6489,9 +6512,14 @@ func _quietly(e: Dictionary) -> Array:
 func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 	var texts := []
 	PurrLowerAliases.handed(self, e, f.name)
+	PurrLowerAliases.seen_twice(self, e, f)
 	var written: Dictionary = {} if lower.is_worker(f, cls) else lower.written_params(cls, f.name)
 	var given := _in_turn(e.args, func(ai: int) -> Array:
 		return _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f) if written.has(ai) else expr(e.args[ai]), written)
+	if not _put_backs.back().is_empty():   # (what calls the game's functions may change what is taken out: it runs before that)
+		for ai in e.args.size():
+			if not written.has(ai) and given[ai][0] != "" and not given[ai][0].is_valid_identifier() and _has_script_call(e.args[ai]):
+				given[ai] = [_kept_ahead(e.args[ai], given[ai][0], given[ai][1], "given"), given[ai][1]]
 	for ai in e.args.size():
 		var p_ctx := lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)
 		var ar: Array = given[ai]
@@ -6529,8 +6557,7 @@ func _defaults(e: Dictionary, f: Dictionary, cls: String) -> Array:
 # An array, a dictionary or a mesh handed to a function that changes it: the place itself, or a local of what was
 # written there, which only the function has. `given`: what that came to, where it's worked out already
 func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) -> Array:
-	while a.k == "paren":
-		a = a.e
+	a = _named_place(a)
 	# An element, or an object that may be null, isn't a place Purr hands over
 	if a.k in ["data_some", "data_get"] or (a.k in ["attr", "index"] and _in_element(a)) \
 			or (a.k in ["name", "attr"] and p_ctx.ends_with("?") and lower.data.types.has(p_ctx.trim_suffix("?"))):
@@ -6545,6 +6572,33 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) ->
 	if r[0] == "":
 		return r
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
+
+
+# What `e` names, where it is another name for a place
+func _named_place(e: Dictionary) -> Dictionary:
+	while e.k == "paren" or e.k == "name" and locals.get(e.id, "") == "Alias" and aliases.has(e.id) and not aliases[e.id].get("own", false):
+		e = e.e if e.k == "paren" else aliases[e.id]
+	return e
+
+
+# What a method is called on. The array of an array's object is taken out to be given others whose own arrays come along
+# (`shelves[i].boxes.append_array(more)`), which Purr does only to one that isn't in another
+func _receiver(e: Dictionary, method: String) -> Array:
+	var place := _named_place(e)
+	if method in ["append_array", "fill", "merge", "get_or_add"] and place.k == "attr" and _in_element(place) and _has_arrays(PurrLower.parse_generic(_quietly(place)[1])[-1]):
+		var of: Dictionary = place.obj
+		while of.k == "attr":
+			of = of.obj
+		if of.k == "index" and lower.data.types.has(_quietly(of)[1].trim_suffix("?")):
+			return _taken_out(place, _quietly(place)[1])
+	return expr(e, method in PurrLower.MUTATING_METHODS)
+
+
+# Whether a value of this type has an array or a dictionary in it
+func _has_arrays(t: String) -> bool:
+	if t.begins_with("Array[") or t.begins_with("Dictionary[") or t.begins_with("Packed"):
+		return true
+	return lower.data.types.has(t) and lower.data.types[t].fields.values().any(func(f: Dictionary) -> bool: return _has_arrays(f.type))
 
 
 # Whether a place is an array's or a dictionary's element, or in one or in an object that may be null
@@ -8324,7 +8378,7 @@ func _form_run(form: Dictionary) -> String:
 # PurrAnimator (packages/animator)
 
 static func _anim_hash_text(h: int) -> String:
-	return "(-2147483647 - 1)" if h == -2147483648 else str(h)
+	return PurrLower._whole(h)
 
 
 func _mark_animator(sys_pid: String, write: bool) -> void:

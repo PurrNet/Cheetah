@@ -109,6 +109,13 @@ namespace PurrNet.Cheetah
         public float predictionRange;
 
         /// <summary>
+        /// With <c>Prediction.Rollback</c>, players hear each other's inputs as they reach the host or the relay, a
+        /// little before the tick they're for. Clients then guess less and other players look more up to date. Set it
+        /// to false in a game where a changed client that sees an input a moment early would be unfair. Default: true.
+        /// </summary>
+        public bool earlyInputs;
+
+        /// <summary>
         /// Asks the host program to show stats, like the frame rate and ping. The standard host shows none. Default:
         /// false.
         /// </summary>
@@ -826,6 +833,35 @@ namespace PurrNet.Cheetah
         /// message to show ("" if there is none). Add a handler in <c>OnEnable</c> and remove it in <c>OnDisable</c>.
         /// </summary>
         public static event global::System.Action<DisconnectReason, string> Disconnected { add => PlainCSharp.Disconnected += value; remove => PlainCSharp.Disconnected -= value; }
+
+        /// <summary>
+        /// Sends a packet to every other player's machine that subscribes to <c>T</c>. Packets aren't part of the match
+        /// and can get lost: use a command for anything the match must know. A packet holds up to 512 bytes, and a
+        /// machine sends each type up to 60 times a second. Returns false if it can't be sent, with a warning that says
+        /// why.
+        /// </summary>
+        public static bool SendPacket<T>(T packet) where T : struct, IPacket => Packets.SendAll(packet);
+
+        /// <summary>
+        /// Sends a packet to one player, if their machine subscribes to <c>T</c>.
+        /// </summary>
+        public static bool SendPacket<T>(T packet, PlayerID player) where T : struct, IPacket => Packets.SendTo(packet, player);
+
+        /// <summary>
+        /// Sends a packet to these players, like a team. An empty list sends it to nobody.
+        /// </summary>
+        public static bool SendPacket<T>(T packet, global::System.Collections.Generic.IReadOnlyList<PlayerID> players) where T : struct, IPacket => Packets.SendTo(packet, players);
+
+        /// <summary>
+        /// Calls <c>handler</c> with each <c>T</c> another player sends to this machine, and who sent it. Subscribe in
+        /// <c>OnEnable</c> and unsubscribe in <c>OnDisable</c>. It keeps working in the next match.
+        /// </summary>
+        public static void Subscribe<T>(global::System.Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Subscribe(handler);
+
+        /// <summary>
+        /// Stops calling <c>handler</c> for <c>T</c>.
+        /// </summary>
+        public static void Unsubscribe<T>(global::System.Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Unsubscribe(handler);
 
         /// <summary>
         /// Makes an area of a sharded world visible to this machine, wherever its player is, until

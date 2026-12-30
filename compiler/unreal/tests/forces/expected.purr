@@ -21,6 +21,13 @@ component ABlast
     int Ticks = 0;
 }
 
+component ATaker
+{
+    List<Entity> All;
+    int Ticks = 0;
+    int Asked = 0;
+}
+
 [Tick]
 system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purrBody, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
 {
@@ -114,6 +121,47 @@ system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purr
                 Debug.Log($"8's far side goes at {UnrealText(UnrealSpeedAt(purrBody, purrPhysics, At + float3(50, 0, 0)))}");
             }
             break;
+        case 9:
+        case 10:
+            purrBody.gravityScale = (!((self.Ticks >= 5) && (self.Ticks < 10))) ? UnrealGravityOf(purrWorld, purrMe) : 0;
+            if (self.Ticks == 10)
+            {
+                purrBody.velocity = float3(0);
+            }
+            if (self.Ticks == 7)
+            {
+                Debug.Log($"{self.Which} falls {((purrBody.gravityScale != 0) ? 1 : 0)}");
+            }
+            break;
+        case 14:
+            if (bNow)
+            {
+                purrBody.velocity = float3(300, 0, 0);
+            }
+            if (bNow)
+            {
+                purrBody.angularVelocity = (float3(0, 0, 90)) * Math.Radians(1.0);
+            }
+            if (self.Ticks == 20)
+            {
+                UnrealSimulate(purrBody, false);
+            }
+            if ((self.Ticks == 20) || (self.Ticks == 30))
+            {
+                Debug.Log($"14 at {double(At.x):F0}");
+            }
+            if (self.Ticks == 30)
+            {
+                UnrealSimulate(purrBody, true);
+            }
+            break;
+        case 15:
+            if (bNow)
+            {
+                purrBody.velocity = float3(0, 0, 60);
+            }
+            UnrealSimulate(purrBody, false);
+            break;
         default:
             break;
     }
@@ -180,6 +228,59 @@ void ABlast_Blows(Entity At) given (ABlast self, Transform purrPlace, Time purrT
     {
         Debug.Log($"{purrWorld.Get<AShoved>(At).Which} is drawn out at {double(Math.Length((AShoved_Goes() at At))):F0}");
     }
+    if (self.Ticks == 106)
+    {
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealSimulate(purrOther, false); }
+    }
+    if (self.Ticks == 107)
+    {
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealSimulate(purrOther, true); }
+    }
+    if (self.Ticks == 107)
+    {
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { purrOther.gravityScale = UnrealGravityOf(purrWorld, At); }
+    }
+    if (self.Ticks == 108)
+    {
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { purrOther.gravityScale = (At == self.Far) ? UnrealGravityOf(purrWorld, At) : 0; }
+    }
+    if (self.Ticks == 120)
+    {
+        Debug.Log($"{purrWorld.Get<AShoved>(At).Which}, stopped and let go of, falls at {double(Math.Length((AShoved_Goes() at At))):F0}");
+    }
+}
+
+Entity ATaker_Next() given (mut ATaker self)
+{
+    int purrWas1 = self.Asked;
+    self.Asked++;
+    return self.All[purrWas1 % self.All.count];
+}
+
+[Tick]
+system ATaker_Take(mut ATaker self, Box3D.Physics purrPhysics, mut World purrWorld, query (with AShoved) everyAShoved)
+{
+    self.Ticks++;
+    if (self.Ticks == 5)
+    {
+        Entity purrAt1 = ATaker_Next();
+        purrWorld.Edit<Box3D.Body>(purrAt1, purrOther) { purrOther.gravityScale = (self.Ticks > 0) ? UnrealGravityOf(purrWorld, purrAt1) : 0; }
+        Entity purrAt2 = Spawn(Class_AShoved, Transform { localPosition = float3(0, 20000, 0) });
+        purrWorld.Edit<Box3D.Body>(purrAt2, purrOther) { purrOther.gravityScale = (self.Ticks > 0) ? UnrealGravityOf(purrWorld, purrAt2) : 0; }
+        Entity purrAt3 = self.All[1];
+        purrWorld.Edit<Box3D.Body>(purrAt3, purrOther) { purrOther.gravityScale = UnrealGravityOf(purrWorld, purrAt3); }
+        purrWorld.Edit<UnrealCentered>(self.All[1], purrOther) { purrOther.by = float3(0, 0, -20); purrOther.set = false; }
+    }
+    if (self.Ticks != 7)
+    {
+        return;
+    }
+    mut int There = 0;
+    foreach (var purrRow4 in everyAShoved)
+    {
+        There++;
+    }
+    Debug.Log($"asked for {self.Asked}, and {There} are there. 17 weighs {double(purrWorld.LocalToWorld(self.All[1]).c3.xyz.z - purrPhysics.CenterOf(purrWorld.Get<Box3D.Body>(self.All[1])).z):F0} under its middle");
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -235,6 +336,23 @@ component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identit
 
 // How far it goes up from where it rests
 float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// Simulate Physics, on and off. One that stops simulating stands where it is, as Unreal's does: Box3D's would go on at the
+// speed it had. One that didn't simulate goes on at the speed code gave it
+void UnrealSimulate(mut Box3D.Body body, bool on)
+{
+    if (!on && body.type == Box3D.BodyType.Dynamic)
+    {
+        body.velocity = float3(0);
+        body.angularVelocity = float3(0);
+    }
+    body.type = on ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
+}
+
+// The Gravity Scale in the Details of a Purr Body whose gravity code turns off and on, where it's neither 0 nor 1
+component UnrealGravity { float scale = 1; }
+
+float UnrealGravityOf(World world, Entity e) { return world.TryGet<UnrealGravity>(e, out var its) ? its.scale : 1; }
 
 // A push at a point of a body, which turns it about where its weight is centered
 void UnrealPushAt(mut Box3D.Body body, Box3D.Physics physics, float3 push, float3 at)

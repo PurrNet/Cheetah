@@ -3,6 +3,24 @@
 #include "CoreMinimal.h"
 #include "InputActionValue.h"
 
+/** How long a test waits for a match in Play. The seconds count again from when it plays: the frame before builds it, which can take over a minute. */
+struct FPurrPatience
+{
+	double Seconds = 60;
+	double Until = 0;
+	bool bPlayed = false;
+
+	bool IsOver(bool bPlays)
+	{
+		if (!Until || (bPlays && !bPlayed))
+		{
+			Until = FPlatformTime::Seconds() + Seconds;
+		}
+		bPlayed |= bPlays;
+		return FPlatformTime::Seconds() >= Until;
+	}
+};
+
 /** One check of the test's, said on a line run.mjs reads. */
 void Check(bool bOk, const TCHAR* What);
 
@@ -116,6 +134,10 @@ void CheckNextLevels(class UPurrMatch* Match, class UWorld* World);
 void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
 void CheckShortcuts(class UPurrMatch* Match, class UWorld* World);
 void CheckLeftOut();
+void CheckKilled(class UWorld* World);
+
+/** Packets beside the match: what one holds, who hears it, and Blueprint's nodes (PurrPacketsTest.cpp). */
+void CheckPackets(class UPurrMatch* Match, class UWorld* World);
 
 /** The PurrNet Packages window's work, against the site $PURRNET_API names. */
 void CheckPackages();

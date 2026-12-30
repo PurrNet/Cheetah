@@ -10,17 +10,14 @@ namespace PurrNet.Cheetah
         internal static bool TryGetPlayer<T>(PlayerID id, out T player) where T : class, ISimulatedNode
         {
             player = null;
-            if (id == default) return false;
-            foreach (var one in FindAll<T>())
-                if (one.Alive && one.OwnerId == id && (player == null || Older(one, player))) player = one;
-            return player != null;
+            return id != default && Find<T>().TryGetValue(id, out player);
         }
 
         internal static bool TryGetLocalPlayer<T>(out T player) where T : class, ISimulatedNode
         {
             player = null;
-            foreach (var one in FindAll<T>())
-                if (one.Alive && one.IsOwner && (player == null || Older(one, player))) player = one;
+            foreach (var one in Find<T>().Values)
+                if (one.IsOwner) player = one;
             return player != null;
         }
 
@@ -28,33 +25,51 @@ namespace PurrNet.Cheetah
         static bool Older(ISimulatedNode a, ISimulatedNode b) =>
             a.Entity.birth != b.Entity.birth ? a.Entity.birth < b.Entity.birth : a.Entity.lineage < b.Entity.lineage;
 
-        // The array last given for each class: given again while it holds the same
+        // Counted as a node is told its entity or its owner (_PurrSetEntity)
+        internal static int OwnersAt;
+
+        // Each player's node of a class, found once and good while FindAll gives the same nodes and none was told of an
+        // owner since, so that every node of a scene can ask in one frame. The array is given again while it holds the same
         static class Players<T>
         {
+            internal static T[] From; // FindAll's, which is another where the match's nodes are
+            internal static int At;
+            internal static readonly Dictionary<PlayerID, T> Of = new Dictionary<PlayerID, T>();
+            internal static bool Listed; // `Kept` is made of them
             internal static T[] Kept = Array.Empty<T>();
             internal static readonly List<T> Found = new List<T>();
+            internal static readonly Comparison<T> OldestFirst = (a, b) => ReferenceEquals(a, b) ? 0 : Older((ISimulatedNode)a, (ISimulatedNode)b) ? -1 : 1;
+        }
+
+        static Dictionary<PlayerID, T> Find<T>() where T : class, ISimulatedNode
+        {
+            var from = FindAll<T>().Items;
+            var of = Players<T>.Of;
+            if (from != null && ReferenceEquals(Players<T>.From, from) && Players<T>.At == OwnersAt) return of;
+            of.Clear();
+            Players<T>.Listed = false;
+            if (from != null)
+                foreach (var one in from)
+                    if (one.Alive && one.OwnerId != default && (!of.TryGetValue(one.OwnerId, out var had) || Older(one, had))) of[one.OwnerId] = one;
+            Players<T>.From = from;
+            Players<T>.At = OwnersAt;
+            return of;
         }
 
         internal static T[] AllPlayers<T>() where T : class, ISimulatedNode
         {
+            var of = Find<T>();
+            var kept = Players<T>.Kept;
+            if (Players<T>.Listed) return kept;
             var found = Players<T>.Found;
             found.Clear();
-            foreach (var one in FindAll<T>())
-            {
-                if (!one.Alive || one.OwnerId == default) continue;
-                int beside = found.Count - 1;
-                while (beside >= 0 && found[beside].OwnerId != one.OwnerId) beside--;
-                if (beside >= 0 && !Older(one, found[beside])) continue;
-                if (beside >= 0) found.RemoveAt(beside);
-                int at = found.Count;
-                while (at > 0 && Older(one, found[at - 1])) at--;
-                found.Insert(at, one);
-            }
-            var kept = Players<T>.Kept;
+            foreach (var one in of.Values) found.Add(one);
+            found.Sort(Players<T>.OldestFirst);
             bool same = kept.Length == found.Count;
             for (int i = 0; same && i < kept.Length; i++) same = ReferenceEquals(kept[i], found[i]);
             if (!same) Players<T>.Kept = kept = found.ToArray();
             found.Clear();
+            Players<T>.Listed = true;
             return kept;
         }
     }

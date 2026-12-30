@@ -19,10 +19,13 @@
         { "name": "groups", "key": "groups", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "pairTeam", "key": "pairTeam", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "groupOrder", "key": "groupOrder", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "mostOwned", "key": "mostOwned", "kind": "state", "serialized": true, "shape": 0 }
+        { "name": "mostOwned", "key": "mostOwned", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "copied", "key": "copied", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "keyed", "key": "keyed", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "lastCopied", "key": "lastCopied", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Roster_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Roster_Count", "method": "Count", "kind": "simulate", "line": 36 }],
+      "methods": [{ "purr": "Roster_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 33 }, { "purr": "Roster_Count", "method": "Count", "kind": "simulate", "line": 40 }],
       "commands": [] },
     { "name": "Unit", "class": "Unit", "file": "Unit.cs", "line": 3, "transform": false,
       "fields": [
