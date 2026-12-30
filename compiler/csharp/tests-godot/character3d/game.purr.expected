@@ -123,7 +123,7 @@ system Slides3D_Step(mut Box3D.Body body, mut Godot.Character3D character, mut S
     }
     slides3D.Met = character.slid.count;
     Godot.Collision3D last = Godot.LastSlid(character.slid);
-    if (last.there && last.normal.x < -0.9)
+    if (last.there && last.normal.y > 0.9)
     {
         slides3D.Real = character.realVelocity.x;
         slides3D.Last = character.lastMotion.x;
