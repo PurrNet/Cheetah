@@ -1,4 +1,4 @@
-// Every program of objects_played.mjs says what the language it's from does: played on, played again from a copy, and by
+// Every program of objects_random.mjs says what the language it's from does: played on, played again from a copy, and by
 // another machine that takes the match over
 #include <stdio.h>
 
@@ -7,15 +7,15 @@
 
 static purr_world world, before, joined;
 
-PURR_TEST(objects_played)
+PURR_TEST(random_programs_say_what_their_language_does)
 {
     purr_world_init(&world, 1.0f / 60.0f);
     purr_world_init(&before, 1.0f / 60.0f);
-    for (int i = 0; i < 3; i++) purr_world_tick(&world);
+    for (int i = 0; i < 2; i++) purr_world_tick(&world); // They have run, and say what they end with after this
     purr_world_copy(&before, &world);
     for (int i = 0; i < 9; i++) purr_world_tick(&world);
     PURR_CHECK(world.AllSaid.wrong == 0);
-    PURR_CHECK(world.AllSaid.right == PROGRAMS);
+    PURR_CHECK(world.AllSaid.right > 20 && world.AllSaid.right == world.AllSaid.programs);
     const uint64_t hash = purr_world_hash(&world);
     purr_world_copy(&world, &before);
     for (int i = 0; i < 9; i++) purr_world_tick(&world);
