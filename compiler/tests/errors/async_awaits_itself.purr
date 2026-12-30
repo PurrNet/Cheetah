@@ -1,4 +1,4 @@
-// expect: 'Again' awaits itself, so it would never end
+// expect: 'Again' can't await itself
 scene Main { }
 
 async void Again(int n)

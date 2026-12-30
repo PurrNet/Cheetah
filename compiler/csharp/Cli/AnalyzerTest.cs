@@ -82,9 +82,9 @@ static partial class Program
         }
         var analyzer = (DiagnosticAnalyzer)Activator.CreateInstance(type);
 
-        // The one hint that is a warning, which Unity's Console shows: the code won't do what it reads as
+        // The hints that are warnings, which Unity's Console shows: the code won't do what it reads as
         foreach (var d in analyzer.SupportedDiagnostics.Where(d => LoweringDiagnostic.IsHintId(d.Id)))
-            if (d.DefaultSeverity != (d.Id == "PCS0944" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info))
+            if (d.DefaultSeverity != (d.Id == "PCS0944" || d.Id == "PCS0601" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info))
                 problems.Add($"{d.Id} is {d.DefaultSeverity}");
 
         // What the analyzer says of `of` with `files` handed to it: each hint as `ID file:line`, in the files' order
@@ -348,6 +348,7 @@ public class Called : SimulatedIdentity
     // 1. A C# error inside a simulated file stops lowering (no PCS error reported).
     // 2. A C# error inside a reached plain helper method stops lowering (no PCS error reported).
     // 3. A C# error inside an unreached plain method body does not stop the analyzer from checking simulated code.
+    // 4. A reached helper being typed, whose locals are read before they have a value, is a C# error too, and no endless walk.
     static List<string> AnalyzerCSharpErrors(string dll, string folder)
     {
         var problems = new List<string>();
@@ -402,6 +403,36 @@ public class SimCaller : SimulatedIdentity
         var helperIds = pcs(withHelperError);
         if (helperIds.Count != 0)
             problems.Add($"C# error in reached plain helper should stop PCS diagnostics, got: {string.Join(", ", helperIds)}");
+
+        // A local that is its own value, and two that are each other's, as a line half typed has them
+        const string halfHelper = @"using System.Collections.Generic; using UnityEngine; public static class HalfHelper
+{
+    public static void Mark(HalfCaller its) { its.v = 1; }
+    public static void Do(HalfCaller by)
+    {
+        HalfCaller one = one; Mark(one);
+        void Take(HalfCaller its) { HalfCaller two = three; HalfCaller three = two; Mark(two); }
+        Take(by);
+        Transform at = at; at.position = Vector3.zero;
+        GameObject thing = thing; thing.SetActive(false);
+        List<HalfCaller> all = all; foreach (var each in all) Mark(each);
+        Collider hit = hit; if (hit != null && hit.gameObject == thing) Mark(by);
+    }
+}
+";
+        const string halfCaller = @"using PurrNet.Cheetah;
+public class HalfCaller : SimulatedIdentity
+{
+    public int v;
+    public HalfCaller other;
+    [Simulate] void Step() { var t = System.DateTime.Now; HalfHelper.Do(other); }
+}
+";
+        var halfIds = pcs(lowered.AddSyntaxTrees(
+            CSharpSyntaxTree.ParseText(halfHelper, parse, Path.Combine(folder, "HalfHelper.cs")),
+            CSharpSyntaxTree.ParseText(halfCaller, parse, Path.Combine(folder, "HalfCaller.cs"))));
+        if (halfIds.Count != 0)
+            problems.Add($"a reached helper with locals read before they have a value should stop PCS diagnostics, got: {string.Join(", ", halfIds)}");
 
         // An unrelated plain class with a C# error inside its method body: the analyzer does not bind unrelated plain
         // bodies, so valid simulated code in the same compilation is still analyzed.

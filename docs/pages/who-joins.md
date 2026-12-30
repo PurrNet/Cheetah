@@ -674,11 +674,13 @@ class UMenuWidget : public UUserWidget
 :::unity
 A simulated class may hear it as an event of the match's kind too, in a static method:
 `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`, with `gone.reason` and `gone.message`.
+It can [keep them in a `[Local]` static field](refused-join.md) for a menu's script.
 :::
 
 :::godot-csharp
 A simulated class may hear it as an event of the match's kind too, in a static method:
 `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`, with `gone.Reason` and `gone.Message`.
+It can [keep them in a `[Local]` static field](refused-join.md) for a menu's script.
 :::
 
 :::unreal

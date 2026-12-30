@@ -624,8 +624,7 @@ namespace PurrNet.Cheetah.CSharp
             string name = named ?? FoundName(s, "found");
             // What runs before it in the statement
             var before = s.DescendantNodes(n => !(n is StatementSyntax) || n == s).Where(n => n.Span.End <= e.SpanStart).ToList();
-            bool sure = !whole.Ancestors().TakeWhile(a => a != s).Any(a => a is ConditionalExpressionSyntax c && !c.Condition.Span.Contains(whole.Span) || a is ConditionalAccessExpressionSyntax o && !o.Expression.Span.Contains(whole.Span) || a is SwitchExpressionSyntax w && !w.GoverningExpression.Span.Contains(whole.Span)
-                || a is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.LogicalAndExpression) || b.IsKind(SyntaxKind.LogicalOrExpression) || b.IsKind(SyntaxKind.CoalesceExpression)) && b.Right.Span.Contains(whole.Span));
+            bool sure = Always(whole, s);
             bool moved = before.Any(n => n is AssignmentExpressionSyntax || n is PostfixUnaryExpressionSyntax || n is PrefixUnaryExpressionSyntax u && (u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression)) || n is InvocationExpressionSyntax run && !ChangesNothing(run));
             var replaced = asked == null ? new Rewrite(e.Span).Write(name, e.Span) : Tested(asked.Span, name, not, test);
             string keeps = type + " " + name + " = ";

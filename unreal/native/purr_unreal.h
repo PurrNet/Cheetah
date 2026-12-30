@@ -13,7 +13,7 @@ extern "C" {
 
 // The table below as it's written by hand: one more whenever that changes. What tools/embed_api.mjs writes of it changes
 // with the embed's own number, so the whole's version has both
-#define PURR_UNREAL_TABLE 31u
+#define PURR_UNREAL_TABLE 32u
 // <embed_api version>
 #define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 71u)
 // </embed_api>
@@ -58,7 +58,9 @@ typedef struct purr_unreal_entity {
 
 // How the Output Log shows a line: purr/embed.h's purr_embed_weight. A quiet one isn't shown there
 typedef enum purr_unreal_weight { PURR_UNREAL_LINE, PURR_UNREAL_WARNING, PURR_UNREAL_ERROR, PURR_UNREAL_QUIET } purr_unreal_weight;
-typedef void (*purr_unreal_said)(void *user, purr_unreal_weight weight, const char *text, uint32_t size);
+// `file` and `line`: where in the game's code an error of its was met, the C++ or what a Blueprint's was written as. "" and 0 for
+// any other line, and in a game with its names stripped
+typedef void (*purr_unreal_said)(void *user, purr_unreal_weight weight, const char *text, uint32_t size, const char *file, uint32_t line);
 
 // What the player's devices said this frame, in the engine's terms. Positions are pixels of the screen `frame` is told
 // of, from its top left, y down

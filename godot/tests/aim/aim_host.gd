@@ -7,6 +7,8 @@
 ## host's pointer and the client's from the client's, the same on both. Each also keeps its owner's camera, as every
 ## input carries it, and counts its owner's presses: the host's, each let go of again before the next frame. (A client's
 ## may be in an input that comes late, whose tick the server ran with the last: aim_client.gd stalls.)
+## Half way the host's "fire" is bound to J alone, as a game's settings menu does: the mouse's button stops firing there,
+## and goes on where the client holds it.
 extends SceneTree
 
 const PORT := 45879
@@ -16,7 +18,9 @@ const HOST_YAW := 1.25
 const CLIENT_YAW := -2.5
 const RESULT := "user://aim_client.json"
 const LIMIT_MS := 60000
-const TAPS := 6   # T, the left mouse button and a pad's A, twice
+const TAPS := 9   # T, the left mouse button and a pad's A, twice; then J, the mouse's button and Input.action_press
+const REBOUND := 6   # "fire" is J alone from here on
+const FIRED := 6
 
 static var taps := 0
 static var tapped := 0   # The tick of the last
@@ -84,28 +88,48 @@ static func point(at: Vector2) -> void:
 static func tap(runner: PurrRunner, at: Vector2) -> void:
 	if taps == TAPS or runner.packet == null or runner.packet.tick < tapped + 4 or Simulated.find_all(Aimer).size() != 2:
 		return
+	if taps == REBOUND:
+		InputMap.action_erase_events("fire")
+		InputMap.action_add_event("fire", _key(KEY_J, false))
 	for pressed: bool in [true, false]:
-		match taps % 3:
-			0:
-				var key := InputEventKey.new()
-				key.physical_keycode = KEY_T
-				key.pressed = pressed
-				Input.parse_input_event(key)
-			1:
-				var button := InputEventMouseButton.new()
-				button.button_index = MOUSE_BUTTON_LEFT
-				button.position = at
-				button.global_position = at
-				button.pressed = pressed
-				Input.parse_input_event(button)
-			2:
+		match taps:
+			0, 3:
+				Input.parse_input_event(_key(KEY_T, pressed))
+			1, 4, 7:
+				mouse(at, pressed)
+			2, 5:
 				var pad := InputEventJoypadButton.new()
 				pad.button_index = JOY_BUTTON_A
 				pad.pressed = pressed
 				Input.parse_input_event(pad)
+			6:
+				Input.parse_input_event(_key(KEY_J, pressed))
+			8:
+				if pressed:
+					Input.action_press("fire")
+				else:
+					Input.action_release("fire")
 	Input.flush_buffered_events()
 	taps += 1
 	tapped = runner.packet.tick
+	if taps == TAPS:
+		mouse(at, true)   # (held from here on, and nothing to this machine's "fire")
+
+
+static func _key(code: Key, pressed: bool) -> InputEventKey:
+	var key := InputEventKey.new()
+	key.physical_keycode = code
+	key.pressed = pressed
+	return key
+
+
+static func mouse(at: Vector2, pressed: bool) -> void:
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.position = at
+	button.global_position = at
+	button.pressed = pressed
+	Input.parse_input_event(button)
 
 
 ## This machine's own input (Look): its yaw, the Aimer it owns, and once both Aimers are here one frame's press, shorter
@@ -155,9 +179,12 @@ static func aimed(runner: PurrRunner, host_at: Vector2, other_at: Vector2) -> St
 		if a.yaw != want_yaw or a.doubled != want_yaw * 2.0 or a.zoom != 1.5 or a.shots != 1 or a.marked != a:
 			return "player %d's Aimer has the input yaw %s, doubled %s, zoom %s, %d shots and %s; its owner set yaw %s, zoom 1.5, one shot and its own Aimer" % [
 				a.owner_id, a.yaw, a.doubled, a.zoom, a.shots, a.marked, want_yaw]
-		if a.owner_id == host_player and (a.keyed != 2 or a.fired != 4):
-			return "player %d's Aimer heard %d presses of T and %d of \"fire\"; its owner tapped T twice, and the mouse's button and the pad's twice each" % [
+		if a.owner_id == host_player and (a.keyed != 2 or a.fired != FIRED):
+			return "player %d's Aimer heard %d presses of T and %d of \"fire\"; its owner tapped T twice, the mouse's button and the pad's twice each, then J and Input.action_press once each, with \"fire\" bound to J" % [
 				a.owner_id, a.keyed, a.fired]
+		if a.held != (a.owner_id != host_player):
+			return "player %d's Aimer has \"fire\" %s; both players hold the mouse's button, which is the client's \"fire\" and no longer the host's" % [
+				a.owner_id, "held" if a.held else "let go of"]
 		var turn := cam.global_basis
 		var lens := Vector4(a.lens.x, a.lens.y, a.planes.x, a.planes.y)
 		var want_lens := Vector4(cam.fov, size.x / size.y, cam.near, cam.far)

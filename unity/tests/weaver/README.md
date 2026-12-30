@@ -62,6 +62,8 @@ Nothing is written beside the sources.
   one that waits for each entity, and async methods that return before they wait. Its facts are beside it, by hand
   (`facts-workers`). `Tests/Worked.cs` reads the IL and runs them against the test's host, which takes work as a
   game would and gives its results back when the test says.
+- `Reach`: `Weaver.Reach`, methods the match calls without naming their class (through an interface, an abstract
+  method, a type parameter, a state class), and some that plain C# calls the same way (`Tests/Reached.cs`).
 - `Kin`: `Weaver.Kin`, classes under classes and an interface of simulated classes, woven apart from the game (its
   facts in their own folder, `facts-kin`): a `Harvester` under a `Unit`, an `Aura` under an abstract `Weapon`, a
   `Crate` and the `Unit` implementing `IDamageable`, `[Local]` fields on both levels and one of the interface's type,

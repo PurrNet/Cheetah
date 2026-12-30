@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Guard", "class": "Guard", "file": "Guard.cs", "line": 29, "transform": false,
+      "fields": [
+        { "name": "mood", "key": "mood", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "kind", "key": "kind", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "bag", "key": "bag", "kind": "state", "serialized": true, "shape": 3, "default": "Bag { }" },
+        { "name": "purse", "key": "purse", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "orders", "key": "orders", "kind": "state", "serialized": true, "shape": 6, "default": "Queue<int> { }" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Guard_Tick", "method": "Tick", "kind": "simulate", "line": 38 }, { "purr": "Guard_Rose", "method": "Rose", "kind": "on", "line": 79 }],
+      "commands": [],
+      "views": [{ "method": "Turned", "kind": "changed", "event": "Changed<Guard.mood>", "takes": ["changed_old", "changed_new"], "line": 50 }, { "method": "Counted", "kind": "changed", "event": "Changed<Guard.bag>", "verified": true, "takes": ["changed_new"], "line": 53 }, { "method": "Felt", "kind": "changed", "event": "Changed<Guard.mood>", "takes": [], "line": 57 }, { "method": "Kind", "kind": "changed", "event": "Changed<Guard.kind>", "takes": ["changed_old", "changed_new"], "line": 60 }, { "method": "Filled", "kind": "changed", "event": "Changed<Guard.purse>", "takes": ["changed_old", "changed_new"], "line": 64 }, { "method": "Hear", "kind": "heard", "event": "Paid", "takes": ["event"], "line": 71 }] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Mood", "fields": [{ "name": "since", "key": "since", "shape": 1 }] },
+    { "form": "number", "type": "float" },
+    { "form": "enum", "type": "MoodKind", "enum": "MoodKind" },
+    { "form": "struct", "type": "Bag", "fields": [{ "name": "gold", "key": "gold", "shape": 4 }] },
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "Purse", "fields": [{ "name": "count", "key": "count", "shape": 4 }, { "name": "bag", "key": "bag", "shape": 3 }] },
+    { "form": "literal", "type": "Queue<int>", "cs": "System.Collections.Generic.Queue<int>" }
+  ],
+  "enums": [
+    { "name": "MoodKind", "members": ["Calm", "Angry"], "values": [0, 1] }
+  ],
+  "clipEvents": [
+    { "function": "Paid", "type": "Paid", "refused": "`Paid.bag` is a `Bag`, but a clip event carries only a float, an int and a string. Use one of those, or send `Paid` from code." }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Guard.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 12 }], "commands": [] }
+  ] }

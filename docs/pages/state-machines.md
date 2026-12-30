@@ -502,3 +502,9 @@ The state is a field, so what only this machine shows reads it as any other ([vi
 as the state changes, hear the field change on this machine: the handler is told the state it was in and the one it's
 in now, once for each change, though the tick is replayed
 ([reacting when a field changes](views.md#reacting-when-a-field-changes)).
+
+:::unity godot-csharp
+With [a class for each state](#a-class-for-each-state), keep an enum beside the state, set it where the state changes,
+and read and hear the enum. A HUD, a `[View]` method and an `[OnChanged(...), Local]` handler are plain C#, which can't
+see the match's state objects yet: they get null, and the build warns (`PCS0601`).
+:::

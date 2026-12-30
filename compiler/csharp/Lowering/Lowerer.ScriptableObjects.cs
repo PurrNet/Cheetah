@@ -71,6 +71,14 @@ namespace PurrNet.Cheetah.CSharp
                         entry.Why = $"`{field.Name}` is a {Describe(field.Type)}, a Unity object that simulated code can't use";
                         continue;
                     }
+                    // (a row is of one size but for its lists, so a list in it can't be of things that have lists)
+                    if ((field.Type is IArrayTypeSymbol many ? many.ElementType : IsCollection(field.Type, "List") ? ((INamedTypeSymbol)field.Type).TypeArguments[0] : null) is INamedTypeSymbol each && !prefabs.Contains(field) && ListIn(each) is string within)
+                    {
+                        entry.Why = within.Length > 0
+                            ? $"`{field.Name}` can't be read in simulated code, because each `{each.Name}` in it has {within}. Make `{each.Name}` a ScriptableObject of its own, and list those"
+                            : $"`{field.Name}` can't be read in simulated code, because it is a list of {Describe(each)}. Put each in a ScriptableObject of its own, and list those";
+                        continue;
+                    }
                     // Its type, said where it is read rather than where it is declared: a field the simulation never
                     // reads can be anything Unity saves
                     int said = diagnostics.Count;
@@ -88,6 +96,20 @@ namespace PurrNet.Cheetah.CSharp
                     entry.Type = text;
                 }
             return layout;
+        }
+
+        // The list a struct has, or a curve, which is a list of keys: "a list, `drops`". Empty where the type is one
+        // itself, null where it has none.
+        string ListIn(ITypeSymbol type)
+        {
+            if (type is IArrayTypeSymbol || type is INamedTypeSymbol own && (IsShared(own) || IsCurveValue(own)))
+                return "";
+            if (!(type is INamedTypeSymbol { TypeKind: TypeKind.Struct } holder) || holder.DeclaringSyntaxReferences.Length == 0)
+                return null;
+            foreach (var field in holder.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic))
+                if (ListIn(field.Type) is string found)
+                    return found.Length > 0 ? found : (field.Type is INamedTypeSymbol curve && IsCurveValue(curve) ? "an " + curve.Name : "a list").Replace("an Gradient", "a Gradient") + $", `{(field.AssociatedSymbol ?? field).Name}`";
+            return null;
         }
 
         AssetField AssetFieldOf(IFieldSymbol field) =>

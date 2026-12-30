@@ -307,7 +307,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsGodotNodeBase(owner))
             {
                 if (symbol.Name == "Entity")
-                    f.Entity |= self;
+                    Asks(f, Access.None);
                 else if (symbol.Name == "OwnerId")
                 {
                     if (self) Asks(f, Access.Read);
@@ -437,6 +437,9 @@ namespace PurrNet.Cheetah.CSharp
 
             if (IsGodotInput(owner))
             {
+                // (an action is the player's input's, which LearnScreen has: Godot.InputMap)
+                if (ActionReadOf(call, f.Model) is ActionRead read && ActionRefused(read, f.Model) == null)
+                    return;
                 f.ReadsDevices = true;
                 f.DevicesAt ??= call;
                 return;
@@ -487,7 +490,6 @@ namespace PurrNet.Cheetah.CSharp
             if (method.Name == "QueueFree")
             {
                 if (self) f.Entity = true;
-                f.Alters = true;
                 return;
             }
             if (method.Name is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "ApplyTorqueImpulse")
@@ -985,8 +987,8 @@ namespace PurrNet.Cheetah.CSharp
 
             if (IsGodot(owner) && method.Name == "QueueFree")
             {
-                if (self) return OwnEntity(call) + ".Destroy()";
-                return EntityText(receiver) + ".Destroy()";
+                string freed = self ? OwnEntity(call) : EntityText(receiver);
+                return GodotPartOf(receiver) is INamedTypeSymbol component ? GodotPartFreed(call, receiver, freed, component) : freed + ".Destroy()";
             }
 
             if (IsGodot(owner) && method.Name is ("ApplyCentralImpulse" or "ApplyImpulse" or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "ApplyTorqueImpulse"))
@@ -1125,7 +1127,9 @@ namespace PurrNet.Cheetah.CSharp
             public Func<string, string> As;   // (from what the line gives it to what the Spawn takes)
             public bool Steady;               // It's the same wherever it is written
             public bool Does;                 // It does something besides, or may: it runs once, in its place among the others
-            public string By = "PutUnder";    // (of what a node goes under: the function that puts it there)
+            public string By = "PutUnder";    // (of what a node goes under: the function that puts it there, null for a body beside an owner, which Keeps alone)
+            public bool Keeps;                // (...beside an owner, which may be the scene's own root: Godot.KeepBesideOwner)
+            public bool Twice => By != null && Keeps;
             public bool Parts;                // (...of the owner of a component's node, which is that itself where it's a scene's root)
 
             public string Value => As?.Invoke(Text) ?? Text;
@@ -1481,9 +1485,16 @@ namespace PurrNet.Cheetah.CSharp
             return to == null ? null : new GodotMadeWith { At = at, Name = beside ? "sibling" : "parent", Text = to, Type = () => "Entity", Steady = SelfEntity(receiver, code) || IsGodotSteadyName(receiver), Does = receiver != null && GodotDoes(receiver), By = beside ? "PutBeside" : "PutUnder" };
         }
 
-        // The line that puts a made node there (packages/godot/scenes.purr). A node at the top of the scene is under nothing, and
+        // The lines that put a made node there (packages/godot/scenes.purr). A node at the top of the scene is under nothing, and
         // so is what is beside it
-        string GodotPut(GodotMadeWith above, string node, SyntaxNode at) => $"Godot.{above.By}({TheWorld(at)}, {node}, {above.Text}{(above.Parts ? ", true" : "")});";
+        void GodotPut(GodotMadeWith above, string node, SyntaxNode at, int depth)
+        {
+            string of = $"({TheWorld(at)}, {node}, {above.Text}{(above.Parts ? ", true" : "")});";
+            if (above.By != null)
+                Line(depth, "Godot." + above.By + of);
+            if (above.Keeps)
+                Line(depth, "Godot.KeepBesideOwner" + of);
+        }
 
         // A local or a parameter that is one thing all through: no line gives it another
         bool IsGodotSteadyName(ExpressionSyntax e) => e != null && (NamedByTest(Strip(e)) != null || model.GetSymbolInfo(Strip(e)).Symbol is ISymbol name && name is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None } && !GodotGivenAgain(name, model));
@@ -1510,12 +1521,12 @@ namespace PurrNet.Cheetah.CSharp
                     if (one.Does || one == made && GodotOnlyHere(node))
                         Line(depth, one == made && Uncast(node) is InvocationExpressionSyntax asked && model.GetSymbolInfo(asked).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } } ? one.Text + ";" : GodotDone(one));
                 }
-                else if (!one.Steady && last != null && (one == made ? said.IndexOf(one) < said.IndexOf(last) : one != last || !made.Steady))
+                else if (!one.Steady && last != null && (one == made ? said.IndexOf(one) < said.IndexOf(last) : one != last || !made.Steady || one.Twice))
                 {
                     GodotKeep(making, one, depth);
                 }
             if (above != null)
-                Line(depth, GodotPut(above, made.Text, call));
+                GodotPut(above, made.Text, call, depth);
             if (goes != null)
                 Line(depth, goes.As(made.Text));
         }
@@ -1637,14 +1648,14 @@ namespace PurrNet.Cheetah.CSharp
             // A plain class's place is its Transform's, or its body's where the scene has it on one
             bool onBody = !body && (place != null || turn != null) && (is2D ? godotHas2D || !godotHas3D : godotHas3D || !godotHas2D), sure = is2D ? godotHas2D : godotHas3D;
             // Set in the world once it's under another: as that has it
-            bool placed = !body && above != null && place?.Name == "place", turned = !body && above != null && turn?.Name == "turn";
+            bool placed = !body && above?.By != null && place?.Name == "place", turned = !body && above?.By != null && turn?.Name == "turn";
 
             // Each value is worked out once, in the order the C# has them, wherever in the Spawn it goes
             var order = new List<GodotMadeWith> { scene };
             order.AddRange(fields.SelectMany(of => of.Set));
             order.AddRange(new[] { placed || turned ? above : null, place, turn, walks == null ? speed : null, spin, walks == null ? null : speed, mode, owner, chunk, placed || turned ? null : above }.Where(one => one != null));
             bool twicePlaced = onBody && place != null && (placed || !GodotShort(place.Text)), twiceTurned = onBody && turn != null && (turned || !GodotShort(turn.Text)),
-                twiceAbove = (placed || turned) && !GodotShort(above.Text);
+                twiceAbove = above != null && (placed || turned || above.Twice) && !GodotShort(above.Text);
             if (said.Any(one => one.Does) && (twicePlaced || twiceTurned || twiceAbove || !said.Where(one => !one.Steady).SequenceEqual(order.Where(one => !one.Steady))))
                 foreach (var one in said.Where(one => !one.Steady).ToList())
                 {
@@ -1665,7 +1676,7 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             string over = !(placed || turned) ? null : above.By == "PutBeside" ? TheWorld(at) + ".Parent(" + above.Text + ")"
-                : above.By == "PutOwned" ? $"Godot.OwnerOf({TheWorld(at)}, {above.Text}{(above.Parts ? ", true" : "")})" : above.Text;
+                : above.By is "PutOwned" or "PutBesideOwner" ? $"Godot.{(above.By == "PutOwned" ? "OwnerOf" : "AboveOwner")}({TheWorld(at)}, {above.Text}{(above.Parts ? ", true" : "")})" : above.Text;
             if (placed && turned)
                 over = keep("Parent", "Entity", over);
             var with = new List<string> { scene.Text };
@@ -1754,7 +1765,7 @@ namespace PurrNet.Cheetah.CSharp
             if (making.Local != null)
                 made.Add(making.Local);
             if (above != null)
-                Line(depth, GodotPut(above, name, at));
+                GodotPut(above, name, at, depth);
             if (goes != null)
                 Line(depth, goes.As(name));
         }
@@ -1795,8 +1806,19 @@ namespace PurrNet.Cheetah.CSharp
             if (negated && inner is DeclarationPatternSyntax) return null;
             // In `is not Orb` Roslyn can parse Orb as a constant pattern and bind it to a type.
             var named = (inner as DeclarationPatternSyntax)?.Designation is SingleVariableDesignationSyntax single ? model.GetDeclaredSymbol(single) as ILocalSymbol : null;
-            string test = GodotNodeTypeTest(pattern, pattern.Expression, ClassOf(inner, model), named);
-            return negated && test != null ? "!" + test : test;
+            var asked = ClassOf(inner, model);
+            string test = GodotNodeTypeTest(pattern, pattern.Expression, asked, named);
+            return test == null ? GodotTypeUntested(pattern, pattern.Expression, asked) : negated ? "!" + test : test;
+        }
+
+        // `Touched is AnimatableBody3D lift`: the match has no word of which of Godot's nodes this was
+        string GodotTypeUntested(SyntaxNode at, ExpressionSyntax value, ITypeSymbol asked)
+        {
+            if (asked == null || asked.TypeKind != TypeKind.Class || !(IsGodot(asked) || asked.Name.StartsWith("Simulated", StringComparison.Ordinal) && asked.DeclaringSyntaxReferences.Length == 0))
+                return null;
+            string based = asked.Name.StartsWith("Simulated", StringComparison.Ordinal) ? asked.Name
+                : asked.Name is "AnimatableBody3D" or "AnimatableBody2D" or "StaticBody3D" or "Area3D" or "Area2D" ? "Simulated" + asked.Name : "SimulatedIdentity";
+            return RefuseAt(at, "PCS0130", $"Simulated code can't ask whether a node is {(asked.Name[0] is 'A' or 'O' ? "an" : "a")} `{asked.Name}`. Give those nodes a script, like `class Lift : {based}`, and test for that: `{Short(Strip(value))} is Lift lift`.");
         }
 
         string GodotIsType(BinaryExpressionSyntax b)
@@ -1805,7 +1827,8 @@ namespace PurrNet.Cheetah.CSharp
             var exprType = model.GetTypeInfo(b.Left).Type;
             if (exprType == null || (!IsGodotEntityNode(exprType) && !IsIdentity(exprType)))
                 return null;
-            return GodotNodeTypeTest(b, b.Left, model.GetTypeInfo(b.Right).Type);
+            var asked = model.GetTypeInfo(b.Right).Type;
+            return GodotNodeTypeTest(b, b.Left, asked) ?? GodotTypeUntested(b, b.Left, asked);
         }
 
         string GodotNodeTypeTest(ExpressionSyntax at, ExpressionSyntax value, ITypeSymbol targetType, ILocalSymbol named = null)

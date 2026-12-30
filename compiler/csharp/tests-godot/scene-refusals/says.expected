@@ -26,6 +26,5 @@ PGC0003 The node `All.Add(A.Instantiate<BadWays>())` keeps is in the match alrea
 PGC0003 `made` is in the scene already, so `Home.AddChild(made)` can't add it >> `made.Reparent(parent, false);`
 PGC0003 `asked.GetParent() == null` can't tell whether the node was added >> keep that in a `bool`
 PGC0009 Nothing can be beside `GetTree().Root` >> `GetTree().Root.AddChild(root)`
-PGC0009 `Owner` is the root of a scene, and what's beside that isn't part of it >> `GetTree().Root.AddChild(node)` to keep `node` when the scene changes
 PGC0009 Every node has the same tree >> `GetTree().Root`
 PCS0200 `Home` may be in the scene already, so `GetTree().CurrentScene.AddChild(Home)` can't add it >> `Home.Reparent(parent, false);`

@@ -22,7 +22,7 @@ static void resizes(lowering *l)
 }
 
 // `line`, where `$P` is a Transform's place in the level, `$A` the entity `e`'s, whose Transform `at` is as its method has left it
-// so far, and `$W` a World for what asks what's above it (`$V` for a function it's handed to, which takes it as `$X`). In a match with nothing attached that's its own place, with nothing to ask
+// so far, and `$W` a World for what asks what's above it (`$V` for a function it's handed to, which takes it as `$X`), and `$T` the Time for what asks when that last changed (UnrealRelink). In a match with nothing attached that's its own place, with nothing to ask
 static const char *placed(const lowering *l, const char *line)
 {
     static const char *const words[][3] = {{"$P", "localPosition", "position"}, {"$A", "at.localPosition", "Math.Transform(world.ParentToWorld(e), at.localPosition)"},
@@ -33,6 +33,7 @@ static const char *placed(const lowering *l, const char *line)
         const char *word = NULL;
         for (size_t i = 0; !word && i < sizeof words / sizeof *words; i++)
             if (!strncmp(line, words[i][0], 2)) word = words[i][1 + l->attaches];
+        if (!word && !strncmp(line, "$T", 2)) word = l->relinks ? ", Time time" : "";
         if (word) sb_put(&out, word);
         else sb_putn(&out, line, 1);
         line += word ? 2 : 1;
@@ -106,18 +107,28 @@ static void put_place(lowering *l, const loc at, const char *e, const char *type
 }
 
 // It's seen where it is and not on the way there, and its body is there without pushing what's between: Unreal's
-// TeleportPhysics. It keeps its speed. `to`: what it's attached to from the tick's end on, or NULL
-static void put_jump(lowering *l, const loc at, const char *e, const char *to)
+// TeleportPhysics. It keeps its speed. `links`: what it's attached to changes at the tick's end, to `to`, or to nothing
+// where that's NULL
+static void put_jump(lowering *l, const loc at, const char *e, const bool links, const char *to)
 {
     const char *who = e ? e : me(l);
     put(l, at, "%s.Snap();", who);
     if (!l->physics) return;
     const char *there = location_of(l, e), *turn = turn_of(l, e);
-    if (to) {
-        const char *its = e ? text("%s.Get<Transform>(%s)", world(l, false), e) : place(l, false), *on = text("%s.LocalToWorld(%s)", world(l, false), to);
-        l->uses_on = true;
-        there = text("UnrealOn(%s, %s.localPosition)", on, its);
-        turn = text("Math.Normalize(Math.Mul(UnrealRotationOf(%s), %s.localRotation))", on, its);
+    if (links) {
+        const char *its = e ? text("%s.Get<Transform>(%s)", world(l, false), e) : place(l, false);
+        there = text("%s.localPosition", its);
+        turn = text("%s.localRotation", its);
+        if (to) {
+            const char *on = text("%s.LocalToWorld(%s)", world(l, false), to);
+            l->uses_on = true;
+            there = text("UnrealOn(%s, %s)", on, there);
+            turn = text("Math.Normalize(Math.Mul(UnrealRotationOf(%s), %s))", on, turn);
+        }
+        l->grew |= !l->relinks;
+        l->relinks = true;
+        reach(l, N_TIME);
+        put(l, at, "UnrealRelink(%s, %s, purrTime);", world(l, true), who);
     }
     if (!e && has_body(l->m)) { // Its own row's, which this method has
         put(l, at, "%s.position = %s;", body(l, true), there);
@@ -306,7 +317,7 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
     }
     if (moves) put_rules(l, call->at, on.own ? NULL : who, in, rules);
     put(l, call->at, "%s.SetParent(%s%s);", typed(of, who), typed(to.type->of, in), all_of(rules, RULE_WORLD) ? "" : ", false");
-    if (!on.fresh && !all_of(rules, RULE_WORLD)) put_jump(l, call->at, on.own ? NULL : who, in);
+    if (!on.fresh && !all_of(rules, RULE_WORLD)) put_jump(l, call->at, on.own ? NULL : who, true, in);
     link_changes(l, who, all_of(rules, RULE_WORLD));
     if (!sure) {
         l->depth--;
@@ -325,6 +336,7 @@ static value detach_call(lowering *l, const expr *call, const char *e, const dec
         put_rules(l, call->at, e, NULL, rules);
     }
     put(l, call->at, "%s.SetParent(default%s);", typed(of, e ? e : me(l)), all_of(rules, RULE_WORLD) ? "" : ", false");
+    if (!all_of(rules, RULE_WORLD)) put_jump(l, call->at, e, true, NULL);
     link_changes(l, e ? e : me(l), all_of(rules, RULE_WORLD));
     return made("", &t_void);
 }
@@ -455,7 +467,7 @@ static bool move_call(lowering *l, const expr *call, const str n, const char *e,
     case WORLD_TURN: put_place(l, at, e, "quaternion", "localRotation", text("Math.Normalize(%s)", turn_to(l, e, text("Math.Mul(%s, %s)", to, turn_of(l, e))))); break;
     default: put_place(l, at, e, "quaternion", "localRotation", text("Math.Normalize(Math.Mul(%s.localRotation, %s))", was, ahead(l, at, e, "quaternion", to))); break;
     }
-    if (jump) put_jump(l, at, e, NULL);
+    if (jump) put_jump(l, at, e, false, NULL);
     return true;
 }
 
@@ -472,7 +484,7 @@ static value both_call(lowering *l, const expr *call, const str n, const char *e
     }
     put_place(l, call->at, e, "float3", "position", arg(l, call, 0, &t_vec3));
     put_place(l, call->at, e, "quaternion", "localRotation", turn_to(l, e, arg(l, call, 1, &t_quat)));
-    if (jump) put_jump(l, call->at, e, NULL);
+    if (jump) put_jump(l, call->at, e, false, NULL);
     return made("", &t_void);
 }
 
@@ -627,6 +639,15 @@ static void put_attached(lowering *l)
         "}",
         "",
     };
+    static const char *const relink[] = {
+        "// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the",
+        "// two make a place it's never at, so its body, which is where it's to be, isn't sent there in this tick (UnrealToBody)",
+        "void UnrealRelink(mut World world, Entity e, Time time)",
+        "{",
+        "    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }",
+        "}",
+        "",
+    };
     static const char *const off[] = {
         "// Its body is out of the match while it's off: nothing meets it and no trace finds it",
         "void UnrealEnableCollision(World world, Entity e, bool on)",
@@ -648,4 +669,5 @@ static void put_attached(lowering *l)
     if (l->uses_on) PUT_LINES(l, on);
     if (l->uses_attached) PUT_LINES(l, attached);
     if (l->uses_jump && l->physics) PUT_LINES(l, jump);
+    if (l->relinks) PUT_LINES(l, relink);
 }

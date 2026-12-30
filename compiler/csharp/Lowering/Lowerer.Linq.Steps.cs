@@ -223,7 +223,8 @@ namespace PurrNet.Cheetah.CSharp
             if (e is LiteralExpressionSyntax || Strip(e) is PrefixUnaryExpressionSyntax minus && minus.Operand is LiteralExpressionSyntax || !bodied && Simple(text))
                 return text;
             string name = ChainName(wanted, at);
-            before("var " + name + " = " + text + ";");
+            // (a new array written there has no type of its own in Purr)
+            before((text.StartsWith("[", StringComparison.Ordinal) ? TypeName(HandedType(Strip(e)) ?? model.GetTypeInfo(e).Type, at) : "var") + " " + name + " = " + text + ";");
             return name;
         }
 

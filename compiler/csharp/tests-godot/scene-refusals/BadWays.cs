@@ -141,13 +141,12 @@ public partial class BadWays : SimulatedIdentity
         if (asked.GetParent() == null) asked.QueueFree(); // expect: PGC0003
     }
 
-    // Nothing is beside a scene, or beside them all; and a node the match has is moved
+    // Nothing is beside the tree's root; and a node the match has is moved
     [Simulate]
     void Elsewhere()
     {
         var root = A.Instantiate<BadWays>();
         GetTree().Root.AddSibling(root); // expect: PGC0009
-        Owner.AddSibling(A.Instantiate<BadWays>()); // expect: PGC0009
         Near().GetTree().Root.AddChild(A.Instantiate<BadWays>()); // expect: PGC0009
         GetTree().CurrentScene.AddChild(Home); // expect: PCS0200
     }

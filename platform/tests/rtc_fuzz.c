@@ -479,6 +479,7 @@ static rtc_lite *lite_open(lite_wire *w)
 {
     rtc_lite *l = rtc_lite_new((rtc_addr){0}, "PurrNet", lite_record, ignore, w);
     if (!l) return NULL;
+    rtc_lite_hear_loose(l, ignore);
     rtc_lite_update(l, 0.0);
     uint8_t accept[15] = {7};
     memcpy(accept + 1, w->sent[0].data + 5, 8);
@@ -506,6 +507,7 @@ static void fuzz_lite(const int rounds)
             if (!ends[i]) continue;
             const uint32_t from = wires[i].count;
             (void)rtc_lite_send(ends[i], some, 1 + below(sizeof some - 1));
+            if (below(2)) (void)rtc_lite_send_loose(ends[i], some, below(sizeof some));
             rtc_lite_update(ends[i], now);
             for (uint32_t k = from; k < wires[i].count && wires[i].count - k <= 64u; k++) {
                 message m = wires[i].sent[k % 64u];

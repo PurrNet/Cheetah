@@ -1,13 +1,14 @@
 // PurrLay's relay over UDP, as consensus_local.mjs has it for tests of platform/src/relay_udp.c: as little of PurrNet's
 // LiteNetLib as one client needs (a connection, one reliable, ordered channel with a window of 64 and no repairs, pings),
 // the two bytes that say Consensus (c3 03), TLS by Node's OpenSSL with a certificate made here, and each message after its
-// size. What real relays do besides is checked against PurrNet's own code (unity/tests/consensus/udp).
+// size. Loose messages go beside that, each in an unreliable packet, sealed by a key said on the stream. What real relays
+// do besides is checked against PurrNet's own code (unity/tests/consensus/udp).
 //
-//   const udp = await createRelayUdp(link => ({ message(bytes) {}, ended() {} }), { loss: 0.05 });
-//   udp.port, udp.pin, udp.close(); link.send(bytes), link.close()
+//   const udp = await createRelayUdp(link => ({ message(bytes) {}, loose(bytes) {}, ended() {} }), { loss: 0.05 });
+//   udp.port, udp.pin, udp.close(); link.send(bytes), link.close(); link.openLoose() is their key, link.sendLoose(bytes)
 
 import { createSocket } from 'node:dgram';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { Duplex } from 'node:stream';
 import { TLSSocket, createSecureContext } from 'node:tls';
 
@@ -46,6 +47,32 @@ class Peer {
             pending: new Map(), queue: Buffer.alloc(0), expects: 0, held: new Map(), acksFrom: 0, acks: Buffer.alloc(13), mustAck: false, ping: 0 });
         this.acks.set([3, 0, 0, 2]);
         this.stream = null;
+        this.key = null; // Of its loose messages, and the last number of one each way
+        this.said = this.newest = 0;
+        this.numbers = new Set();
+    }
+
+    // Which way a loose message goes, its number and the number as it's sent
+    nonce(way, number) {
+        const nonce = Buffer.alloc(12);
+        nonce[0] = way;
+        nonce.writeUInt32LE(number, 8);
+        return nonce;
+    }
+
+    sendLoose(bytes) {
+        const nonce = this.nonce(1, ++this.said), cipher = createCipheriv('chacha20-poly1305', this.key, nonce, { authTagLength: 16 });
+        this.server.post(this.to, Buffer.concat([Buffer.from([0]), nonce.subarray(8), cipher.update(bytes), cipher.final(), cipher.getAuthTag()]));
+    }
+
+    hearLoose(m) {
+        if (!this.key || m.length <= 20) return;
+        const number = m.readUInt32LE(0);
+        if (!number || this.numbers.has(number)) throw Error(`the client's loose message ${number} comes twice`);
+        this.numbers.add(number);
+        const open = createDecipheriv('chacha20-poly1305', this.key, this.nonce(0, number), { authTagLength: 16 });
+        open.setAuthTag(m.subarray(-16));
+        this.user.loose(Buffer.concat([open.update(m.subarray(4, -16)), open.final()])); // Throws for one it didn't seal
     }
 
     accept() {
@@ -65,7 +92,8 @@ class Peer {
                 this.hear(m.subarray(at + 2, at + 2 + size));
                 at += 2 + size;
             }
-        } else if (kind === 1) this.data(m.readUInt16LE(1) & 0x7fff, Buffer.from(m.subarray(4)));
+        } else if (kind === 0) this.hearLoose(Buffer.from(m.subarray(1)));
+        else if (kind === 1) this.data(m.readUInt16LE(1) & 0x7fff, Buffer.from(m.subarray(4)));
         else if (kind === 3) {
             for (const s of [...this.pending.keys()]) {
                 const away = after(s, m.readUInt16LE(1));
@@ -117,7 +145,8 @@ class Peer {
         const tls = new TLSSocket(this.stream, { isServer: true, secureContext: this.server.context });
         tls.on('error', () => this.end());
         const say = bytes => tls.write(Buffer.concat([Buffer.from([bytes.length & 255, bytes.length >> 8]), bytes]));
-        const link = { send: bytes => this.open && say(bytes), close: () => {
+        const link = { send: bytes => this.open && say(bytes), openLoose: () => this.key = randomBytes(32),
+            sendLoose: bytes => this.open && this.sendLoose(bytes), close: () => {
             if (!this.open || this.closing) return;
             this.closing = true;
             say(Buffer.alloc(0));

@@ -2021,6 +2021,15 @@ func _lambda(t: Dictionary) -> Dictionary:
 			made["value"] = value
 		errors.clear()
 		_i = end
+	if params.is_empty() and not body_toks.is_empty() and errors.is_empty() and _is(_peek(), ")") and _is(_peek(1), ".") and _peek(2).get("text", "") == "call_deferred":
+		# `(func(): add_child(b)).call_deferred()`: the call it makes, for PurrLowerMade
+		var end := _i
+		_i = end - body_toks.size()
+		var does := _expr()
+		if _i == end and errors.is_empty():
+			made["does"] = does
+		errors.clear()
+		_i = end
 	if _peek().k == "newline" and not body_toks.is_empty() and errors.is_empty():   # The rest of a line a local is given
 		var end := _i
 		_i = end - body_toks.size()

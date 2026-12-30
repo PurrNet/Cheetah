@@ -37,5 +37,9 @@ public partial class Avatar : SimulatedIdentity
             Kept = new TrackedTransform { Position = rig.LeftHand.Position, Rotation = rig.LeftHand.Rotation };
     }
 
+    // Where a menu, or a script of this machine's, says the object was let go
+    [Command, WithOwnership]
+    public void PutDown(TrackedTransform at) => Kept = at;
+
     Vector3 InWorld(TrackedTransform hand) => Position + Quaternion * hand.Position;
 }

@@ -1,0 +1,15 @@
+prefab Brute
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Ogre { rage = 1 };
+    Monster { wave = 1, hits = 4 };
+}
+prefab Hill
+{
+    offered Transform { localPosition = float3(4, 0, 0) };
+    Cave { ogrePrefab = Brute, monsterPrefab = Brute };
+}
+prefab Start
+{
+    Level { hill = Hill };
+}

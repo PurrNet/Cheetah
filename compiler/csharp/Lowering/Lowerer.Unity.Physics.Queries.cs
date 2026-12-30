@@ -214,7 +214,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaycastHit(type))
                 return Operand(e) + ".entity";
             if (IsCollider(type) && !(model.GetSymbolInfo(e).Symbol is ITypeSymbol))
-                return ColliderObject(Expression(e));
+                return ColliderObject(NamedByTest(e) ?? Expression(e));
             return CollisionEntityText(e);
         }
 
@@ -277,7 +277,7 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         case ForEachStatementSyntax loop when loop.SyntaxTree == e.SyntaxTree:
                             return IsPhysicsAnswer(loop.Expression, m);
-                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree:
+                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree && made.Span.End <= e.SpanStart:
                             return IsPhysicsAnswer(made.Initializer.Value, m);
                     }
                     return !AskedOfUnity(local);

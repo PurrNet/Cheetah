@@ -1,0 +1,266 @@
+settings
+{
+    title = "What a state reaches of its object";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Animal
+{
+    int fear;
+}
+
+component Cat
+{
+    Mode mode = Mode { kind = 1 };
+    Entity<Sheep> target;
+    float since;
+    int entered;
+    int left;
+}
+
+[Tick]
+system Cat_Tick(mut Cat cat, query (Sheep sheep) everySheep, Time time, Box3D.Physics physics, mut World world)
+{
+    cat.mode.Tick(time, physics, world, everySheep, this);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) }, Box3D.CollisionFilter { category = 1 });
+    var cat = Spawn(Cat, Animal, Stomach, Transform { localPosition = float3(0, 1, 0) });
+    Spawn(Sheep, Transform { localPosition = float3(8, 1, 0) });
+    Spawn(Sheep, Transform { localPosition = float3(3, 1, 0) });
+    Spawn(Shepherd { cat = cat }, Animal, Transform { localPosition = float3(0, 1, 5) });
+}
+
+component Sheep
+{
+    int hp = 2;
+}
+
+component Shepherd
+{
+    Entity<Cat> cat;
+    int heard;
+}
+
+[Tick]
+system Shepherd_Tick(mut Shepherd shepherd, mut World world)
+{
+    if (!world.Has<Cat>(shepherd.cat)) return;
+    Sheepdog_Bark(shepherd.cat);
+    shepherd.heard = Shepherd_FearOf(shepherd.cat);
+}
+
+component Stomach
+{
+    int food;
+}
+
+struct Mode
+{
+    [Kind("Rest", "Look", "Chase")] int kind;
+    int ticks;
+    int bites;
+
+    void Mode_Enter(mut Cat cat)
+    {
+        cat.entered++;
+    }
+
+    void Mode_Exit(mut Cat cat)
+    {
+    }
+
+    mut void Rest_Tick(Time time, Box3D.Physics physics, mut World world, Entity<Cat> cat)
+    {
+        ticks++;
+        if ((Cat_Rested() at cat) && (Cat_Grounded() at cat))
+        {
+            Cat_Go(Mode { kind = 2 }) at cat;
+        }
+    }
+
+    void Rest_Exit(mut Cat cat)
+    {
+        cat.left++;
+    }
+
+    mut void Look_Tick(Time time, mut World world, query (Sheep sheep) everySheep, Entity<Cat> cat)
+    {
+        ticks++;
+        world.Edit<Cat>(cat, otherCat)
+        {
+            otherCat.target = (Cat_Closest() at cat with otherCat);
+        }
+        if (world.Has<Sheep>(world.Get<Cat>(cat).target))
+        {
+            Cat_Go(Mode { kind = 3 }) at cat;
+        }
+    }
+
+    mut void Chase_Tick(Time time, mut World world, Entity<Cat> cat)
+    {
+        ticks++;
+        if ((Cat_Away() at cat) > 1.5)
+        {
+            Cat_Step() at cat;
+            return;
+        }
+        Cat_Bite() at cat;
+        bites++;
+        if (bites == 2)
+        {
+            Cat_Scare_any(1) at cat;
+            Cat_Go(Mode { kind = 1 }) at cat;
+        }
+    }
+
+    void Enter(mut Cat cat)
+    {
+        if (kind == 1 || kind == 2 || kind == 3) Mode_Enter(cat);
+    }
+
+    mut void Tick(Time time, Box3D.Physics physics, mut World world, query (Sheep sheep) everySheep, Entity<Cat> cat)
+    {
+        if (kind == 1) Rest_Tick(time, physics, world, cat);
+        else if (kind == 2) Look_Tick(time, world, everySheep, cat);
+        else if (kind == 3) Chase_Tick(time, world, cat);
+    }
+
+    void Exit(mut Cat cat)
+    {
+        if (kind == 1) Rest_Exit(cat);
+        else if (kind == 2 || kind == 3) Mode_Exit(cat);
+    }
+}
+
+void Sheepdog_Bark(Entity<Cat> at) given (mut World world)
+{
+    world.Edit<Animal>(at, animal)
+    {
+        animal.fear += 100;
+    }
+}
+
+int Shepherd_FearOf(Entity<Cat> of) given (World world)
+{
+    return world.Get<Animal>(of).fear;
+}
+
+bool Cat_Rested() given (Cat cat, Time time)
+{
+    return time.now - cat.since > 0.09;
+}
+
+bool Cat_Grounded() given (Transform transform, Box3D.Physics physics)
+{
+    return UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 2.0, -5, true, out _);
+}
+
+void Cat_Go(Mode next) given (mut Cat cat, Time time)
+{
+    cat.mode.Exit(cat);
+    cat.mode = next;
+    cat.since = time.now;
+    cat.mode.Enter(cat);
+}
+
+Entity<Sheep> Cat_Closest() given (Transform transform, World world, query (Sheep sheep) everySheep)
+{
+    mut Entity<Sheep> best = default;
+    mut float least = 100.0;
+    foreach (var sheep in everySheep)
+    {
+        float away = Math.Distance(world.LocalToWorld(sheep.entity).c3.xyz, transform.position);
+        if (sheep.sheep.hp > 0 && away < least)
+        {
+            best = sheep.entity;
+            least = away;
+        }
+    }
+    return best;
+}
+
+float Cat_Away() given (Transform transform, Cat cat, World world)
+{
+    return world.LocalToWorld(cat.target).c3.xyz.x - transform.position.x;
+}
+
+void Cat_Step() given (mut Transform transform)
+{
+    transform.position += float3(1, 0, 0);
+}
+
+void Cat_Bite() given (Cat cat, mut Stomach stomach, mut World world)
+{
+    world.Edit<Sheep>(cat.target, target)
+    {
+        target.hp--;
+    }
+    stomach.food++;
+}
+
+void Cat_Scare(int by) given (mut Animal animal)
+{
+    animal.fear += 2 * by;
+}
+
+// `Cat.Scare` called for an entity: the body that runs for its class
+void Cat_Scare_any(int by) given (Entity<Cat> self) = Cat_Scare;
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}

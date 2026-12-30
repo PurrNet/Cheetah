@@ -810,6 +810,7 @@ typedef struct rtc_lite rtc_lite;
 typedef void (*rtc_lite_bytes)(void *user, const void *data, size_t size);
 enum { RTC_LITE_CONNECTING, RTC_LITE_OPEN, RTC_LITE_CLOSED };
 #define RTC_LITE_WAITING (1u << 20) // The most that may wait to go in its first packet
+#define RTC_LITE_LOOSE 1000u // The longest message beside the stream
 
 // A connection to `to`, whose key is what the server asks for (PurrLay's: "PurrNet"). The first update sends for it.
 rtc_lite *rtc_lite_new(rtc_addr to, const char *key, rtc_lite_bytes send, rtc_lite_bytes hear, void *user);
@@ -819,6 +820,11 @@ void rtc_lite_receive(rtc_lite *l, const void *datagram, size_t size, double now
 void rtc_lite_update(rtc_lite *l, double now);
 // False where it isn't open, or too much waits already
 bool rtc_lite_send(rtc_lite *l, const void *data, size_t size);
+size_t rtc_lite_waiting(const rtc_lite *l); // How much of that hasn't gone in its first packet yet
+// Messages beside the stream, in no order: each comes once, twice or never. `loose` hears the server's, as `hear` does
+// the stream's; one of ours goes with the next update. False where it isn't open or the message is too long.
+void rtc_lite_hear_loose(rtc_lite *l, rtc_lite_bytes loose);
+bool rtc_lite_send_loose(rtc_lite *l, const void *data, size_t size);
 bool rtc_lite_busy(const rtc_lite *l); // Something waits to be sent, or to be acked
 void rtc_lite_leave(rtc_lite *l);      // Tells the server, once
 void rtc_lite_free(rtc_lite *l);
