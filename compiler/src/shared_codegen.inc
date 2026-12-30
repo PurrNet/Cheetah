@@ -31,9 +31,9 @@ static void gen_store_ptr(const gen *g, sb *o, const int sidx)
     else sb_printf(o, "&purr_w->purr_stores[%du]", sidx);
 }
 
-// The columns of `d`'s store: one for each field, so a field's place has an address code can work through. One of its own
-// where there's none
-static int shared_columns(const decl *d) { return d->fields.count ? d->fields.count : 1; }
+// The columns of `d`'s store: one for each field, so a field's place has an address code can work through. An object with no
+// fields is only there or not, as a new build that reads the store takes it (read_store, platform/src/migrate.c)
+static int shared_columns(const decl *d) { return d->fields.count; }
 
 // What the column of a field of type `t` has in each row
 static const char *shared_column_type(const type t) { return t.kind == TY_STRING ? "purr_text" : c_type(t); }
@@ -140,8 +140,9 @@ static void gen_shared_store_helpers(gen *g)
         const decl *d = prog->shared_structs.items[s];
         const char *name = type_cname(d);
         const int cols = shared_columns(d);
-        sb_printf(o, "static const uint32_t purr_store_sizes_%s[%d] = {", name, cols);
-        for (int k = 0; k < cols; k++) sb_printf(o, "%s%du", k ? ", " : "", d->fields.count ? type_layout(d->fields.items[k].type).size : 4);
+        sb_printf(o, "static const uint32_t purr_store_sizes_%s[%d] = {", name, cols ? cols : 1);
+        for (int k = 0; k < cols; k++) sb_printf(o, "%s%du", k ? ", " : "", type_layout(d->fields.items[k].type).size);
+        if (!cols) sb_put(o, "0u"); // (C has no array of none)
         sb_printf(o, "};\nstatic const purr_store_desc purr_store_desc_%s = {%du, purr_store_sizes_%s, %du, %s, %du, ",
                   name, cols, name, cols + (d->leads_to_gliding ? 4 : 2), d->leads_to_gliding ? "true" : "false", d->made_field);
         if (prog->local_objects && !g->opts->strip_names) gen_c_raw_literal(o, str_from(type_name((type){TY_STRUCT, (decl *)(uintptr_t)d})));

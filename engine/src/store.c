@@ -594,6 +594,13 @@ uint32_t purr_store_packed_size(const purr_store *st, const purr_store_desc *des
     return bytes_of(total);
 }
 
+// What a chunk of `cap` rows takes beside what's read of it: its references, and its marks. An object with no fields is
+// a bit in what's read
+static uint64_t made_bytes(const purr_store_desc *desc, const uint32_t cap)
+{
+    return (uint64_t)(desc->total_cols - desc->data_cols - 1u) * (sizeof(purr_page) + col_page_bytes(desc, desc->data_cols + 1u, cap));
+}
+
 void purr_store_pack(const purr_store *st, const purr_store_desc *desc, purr_writer *w)
 {
     purr_write_u32(w, st->count);
@@ -626,8 +633,9 @@ bool purr_store_unpack(purr_store *st, const purr_store_desc *desc, purr_reader 
     }
     if (need > r->size - r->at) return false;
     const uint32_t tc = desc->total_cols;
-    make_room(st, desc, chunks);
     const uint32_t room = chunks ? room_for(count) : 0u;
+    if (chunks && !purr_budget_take((uint64_t)(chunks - 1u) * made_bytes(desc, PURR_STORE_CHUNK) + made_bytes(desc, room))) return false;
+    make_room(st, desc, chunks);
     for (uint32_t c = 0; c < chunks; c++) {
         const uint32_t cap = c + 1u == chunks ? room : PURR_STORE_CHUNK;
         for (uint32_t k = 0; k < tc; k++) {
@@ -704,6 +712,7 @@ bool purr_store_unpack_delta(purr_store *st, const purr_store *base, const purr_
         const uint32_t cap = c + 1u == chunks ? room : PURR_STORE_CHUNK;
         const uint32_t rows = purr_store_chunk_rows(st, c);
         const uint32_t brows = based ? purr_store_chunk_rows(base, c) : 0u;
+        if (!purr_budget_take(made_bytes(desc, cap))) return false;
         for (uint32_t k = 0; k < hashed_cols; k++) {
             purr_page *b = based ? base->pages[(size_t)c * tc + k] : NULL;
             const uint32_t page_size = col_page_bytes(desc, k, cap);

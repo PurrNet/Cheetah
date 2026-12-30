@@ -2793,6 +2793,10 @@ purr_e2e_test(objects_helpers) # The match's functions, called by this machine's
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
+if(PURR_PLATFORM)
+    purr_e2e_test(objects_carried LAYOUT) # ...and that a new build takes over, as a hot reload does (purr_migrate_world)
+    target_link_libraries(purrc_e2e_objects_carried PRIVATE purr_platform)
+endif()
 purr_e2e_test(objects_input)   # An input with a class in it: values on the way in, and one object for all of a tick in the match
 target_compile_definitions(purrc_e2e_objects_input PRIVATE PURR_MAKING_CHECKS)
 purr_e2e_test(objects_hidden)  # Which player has which object where a match hides things, and that nothing tells of the others
