@@ -1,7 +1,7 @@
 [
  {"id":"unity/unity-playground","frontend":"unity","kind":"official, 2D toolkit","licence":"MIT","from":"https://github.com/Unity-Technologies/UnityPlayground","commit":"1784663d1790de7015b3adaa29e57c3276a8f19d","folder":"."},
  {"id":"unity/open-project-1","frontend":"unity","kind":"official, adventure with an inventory","licence":"Apache-2.0","from":"https://github.com/UnityTechnologies/open-project-1","commit":"608eac98df29cd97821a6115cd52dfb9027345b1","folder":"UOP1_Project","code":["Assets/Scripts"]},
- {"id":"unity/programming-patterns","frontend":"unity","kind":"official, examples","licence":"none given","from":"https://github.com/Unity-Technologies/game-programming-patterns-demo","commit":"edbd64fd5635e567d99cf0cfd4f2f7f37ef9dc97","folder":".","code":["Assets/UnityTechnologies"]},
+ {"id":"unity/patterns","frontend":"unity","kind":"examples of game programming patterns","licence":"MIT","from":"https://github.com/Habrador/Unity-Programming-Patterns","commit":"b7b1b0d0715fa354be9ab4d049ca39824665a5d5","folder":"."},
  {"id":"unity/red-runner","frontend":"unity","kind":"platformer","licence":"MIT","from":"https://github.com/BayatGames/RedRunner","commit":"0d96182b50cfcb8d16e01e34ffd4f532b96fd2ef","folder":".","code":["Assets/Scripts"]},
  {"id":"unity/2d-platformer-tutorial","frontend":"unity","kind":"platformer","licence":"MIT","from":"https://github.com/SebLague/2DPlatformer-Tutorial","commit":"625ad074399d0a026f5c3f618daa39d5d1555d25","folder":"Platformer E13"},
  {"id":"unity/top-down-shooter","frontend":"unity","kind":"top-down shooter","licence":"MIT","from":"https://github.com/SebLague/Create-a-Game-Source","commit":"4dbb5ae74b525489becc520c5532b9740eac098c","folder":"Post tutorial series fixes"},
@@ -35,7 +35,7 @@
  {"id":"unreal/building-escape","frontend":"unreal","kind":"course, puzzle","licence":"MIT","from":"https://github.com/UnrealCourse/03_BuildingEscape","commit":"c346e42ed2ef62cb46d9f6c5dc374ae93c13a50b","folder":"BuildingEscape/Source"},
  {"id":"unreal/battle-tank","frontend":"unreal","kind":"course, shooter","licence":"MIT","from":"https://github.com/UnrealCourse/04_BattleTank","commit":"19ffc19646ad05f6adeed1816897fa529cdefcea","folder":"BattleTank/Source"},
  {"id":"unreal/testing-grounds","frontend":"unreal","kind":"course, shooter","licence":"MIT","from":"https://github.com/UnrealCourse/05_TestingGrounds","commit":"38cd957e42acfc996578fac17a73b91128475def","folder":"Source"},
- {"id":"unreal/action-roguelike","frontend":"unreal","kind":"course, action","licence":"none given for the code","from":"https://github.com/tomlooman/ActionRoguelike","commit":"42a9f05f678373fddc86346b1470e3147d14ace9","folder":"Source"},
+ {"id":"unreal/density","frontend":"unreal","kind":"first-person shooter with abilities, Unreal 5","licence":"MIT","from":"https://github.com/danimtz/DensityUE5","commit":"215e1cfeaa7fe182523857f8fca9d813c24a6121","folder":"Source"},
  {"id":"unreal/epic-survival","frontend":"unreal","kind":"survival shooter","licence":"MIT","from":"https://github.com/tomlooman/EpicSurvivalGame","commit":"23159c1c856054278119c6694093930abf9ebdfc","folder":"SurvivalGame/Source"},
  {"id":"unreal/gas-shooter","frontend":"unreal","kind":"shooter","licence":"MIT","from":"https://github.com/tranek/GASShooter","commit":"26295c548a19f221917e4a7232c12e763db64cb1","folder":"Source"},
  {"id":"unreal/unrealcpp","frontend":"unreal","kind":"examples","licence":"MIT","from":"https://github.com/Harrison1/unrealcpp","commit":"cfcb8611ab5c67dc3dc85ece3a4c13720d6c17b9","folder":"."},
