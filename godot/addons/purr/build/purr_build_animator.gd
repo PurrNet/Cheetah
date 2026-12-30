@@ -129,6 +129,14 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 			anys.append(t)
 		else:
 			states[state_index[from_name]].transitions.append(t)
+	# Code may set whatever the tree's transitions name, as in Godot: those the match never takes too, and it doesn't matter
+	# then whether it can read their expressions
+	var named := {"node": name_, "parameters": d.parameters, "faults": []}
+	for i: int in order:
+		var tr := sm.get_transition(i)
+		if str(tr.advance_condition).strip_edges() != "":
+			_parameter(named, str(tr.advance_condition).strip_edges(), "Flag")
+		_read_advance_expression(named, str(tr.advance_expression).strip_edges(), "", [])
 
 	if d.apply_root_motion and not d.root.is_empty() and not d.clips.any(func(c: Dictionary) -> bool: return c.get("rooted", false)):
 		d.faults.append([UNPLAYED, ("`%s` has Apply Root Motion on, and none of the animations its states play has its AnimationTree's Root Motion Track, `%s`, " + \
