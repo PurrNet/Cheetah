@@ -3930,7 +3930,7 @@ static void note_unloads(const checker *c)
 static void record_change(const checker *c, const expr *e, const comp_mask comps, change_sites *sites)
 {
     note_touches(c, comps, e->object);
-    change_site s = {comps, NULL, NULL, e->local_world, NULL};
+    change_site s = {.comps = comps, .local = e->local_world, .entity = e->object, .code = reading_code(c)};
     entity_reach(c, e->object, &s.from, &s.spawn, &s.of);
     // (What an Add gives is mostly new to the entity: it's told by the entity, not by who has such components)
     const bool adds = sites == &c->prog->adds;
@@ -3998,7 +3998,7 @@ static void note_through_type(const checker *c, decl *of, const loc at)
 static void record_parent(const checker *c, const expr *e)
 {
     note_give(c, NULL, (str){0}, e->object, e->args.items[0]);
-    parent_site s = {.local = e->local_world, .at = e->at};
+    parent_site s = {.local = e->local_world, .at = e->at, .child = e->object, .parent = e->args.items[0], .code = reading_code(c)};
     entity_reach(c, e->object, &s.child_from, &s.child_spawn, &s.child_of);
     entity_reach(c, e->args.items[0], &s.parent_from, &s.parent_spawn, &s.parent_of);
     vec_push(c->prog->parent_sites, s);
@@ -8244,7 +8244,7 @@ static type check_scene_call(checker *c, expr *e)
         // It is a SetParent under the scene's container, or the scene's own entity
         ensure_hierarchy(c->prog, false);
         component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
-        parent_site moved = {.at = e->at};
+        parent_site moved = {.at = e->at, .child = e->args.items[0], .code = reading_code(c)};
         entity_reach(c, e->args.items[0], &moved.child_from, &moved.child_spawn, &moved.child_of);
         vec_push(c->prog->move_sites, moved);
         note_give(c, NULL, (str){0}, e->args.items[0], e->args.items[1]);
@@ -23953,8 +23953,8 @@ static void derive_archetypes(const checker *c)
         next->sparse_fallback = true;
     }
     diag_error((loc){1, 1, 0}, "the game can create more than %d different component combinations", MAX_ARCHETYPES);
-    diag_note("adding or removing components on an Entity from a field or parameter multiplies them: use 'this', or an "
-              "entity spawned in the same code");
+    diag_note("adding or removing components on an Entity from a field, a list or a query multiplies them: use 'this', or an "
+              "entity the code has just spawned, there or in a function it's passed to");
     diag_note("or mark components that are often added and removed '[Sparse]'");
 }
 
@@ -28135,6 +28135,7 @@ static void check_replaced(checker *c, decl *v)
 #include "transform_kept.inc"
 #include "tick_places.inc"
 #include "prefab_reached.inc"
+#include "changes_reached.inc"
 #include "given.inc"
 
 // A generic function as declared: what its type parameters are named, and
@@ -28861,6 +28862,7 @@ bool check(program *prog)
         d->without_mask = mask_or(d->without_mask, bit(prog->predict_far));
     }
     settle_prefab_choices(&c);   // Before what they make is asked of
+    settle_changes(&c);          // ...and whose the code's changes are, before what those can make of it
     keep_offered_transforms(&c); // Before the archetypes: an entity whose offered Transform nothing reaches has none
     derive_archetypes(&c);
     settle_inputs(&c);

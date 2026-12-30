@@ -1,4 +1,4 @@
-/** How well a `PurrNavMeshAgent` goes around the others, by the names of Unity's. */
+/** How well a `PurrNavMeshAgent` goes around the others and what's in the way, by the names of Unity's. */
 export enum ObstacleAvoidanceType {
     /** It goes around nobody, and is only kept from standing in the others. */
     NoObstacleAvoidance = 0,

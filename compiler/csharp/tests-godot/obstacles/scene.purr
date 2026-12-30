@@ -1,0 +1,16 @@
+// What the bake writes of the scene: each node with its class's parts, and the obstacles and the regions code names
+namespace Godot.Scene
+{
+    event(EarlySpawned) Made(with Main)
+    {
+        Entity wall = Spawn(Transform, Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 1.0, affect_navigation_mesh = true } });
+        Entity way = Spawn(Transform, Godot.NavigationRegion);
+        Entity door = Spawn(Door { godot_obstacle_0 = wall, godot_region_0 = way }, Transform);
+        Entity around = Spawn(Transform, Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 1.0 } });
+        Spawn(Keeper { Door = door, KeepOut = around, Walls = [wall], Ways = [way, way] }, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Navigation.Follower);
+        Spawn(Crate { Around = around }, Box3D.Body);
+        Entity eye = Spawn(Transform, Godot.RayCast);
+        Entity panel = Spawn(Transform, Godot.CollisionShape);
+        Spawn(Gate { wall = wall, way = way, eye = eye, panel = panel, godot_obstacle_0 = wall }, Box3D.Body);
+    }
+}

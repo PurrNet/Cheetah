@@ -167,6 +167,11 @@ static const struct {
         "    return name.length > 0 ? name : Navigation.AgentThatFits(radius / 100, height / 100);\n"
         "}"},
     {"UnrealSends(", "void UnrealSends(mut Navigation.Walker way, float3 to) { Navigation.Sends(way, to.xzy / 100); }"},
+    {"UnrealSetsOff(", // By a new way: there may be a better one than it had, now that something else is in it
+        "void UnrealSetsOff(mut Navigation.Walker way, bool anew)\n"
+        "{\n"
+        "    if (anew) way.route = default;\n"
+        "}"},
     {"UnrealHeads(",
         "bool UnrealHeads(mut Navigation.Walker way, float3 feet, float height, float near) { return Navigation.Heads(way, feet.xzy / 100, height / 100, near / 100); }"},
     {"UnrealWayPoints(",

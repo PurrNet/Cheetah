@@ -282,7 +282,9 @@ typedef struct decl {
     bool constraint; // UPhysicsConstraintComponent, one too (constraints.inc)
     bool collider;   // A collision component of Unreal's, or one that derives from one, and one too (colliders.inc)
     bool scene;      // A component of Unreal's that only has a place, or one that derives from one, and one too (scenes.inc)
-    bool apart;      // Any of the four
+    bool modifier;   // UNavModifierComponent, or one that derives from it, and one too (obstacles.inc)
+    bool apart;      // Any of the five
+    bool area;       // What a TSubclassOf<UNavArea> is of, a number in the match (obstacles.inc)
     unsigned hides; // What Visibility sets of it (visibility.inc)
     unsigned shown; // ...and of an Actor of it, whole
     bool hidden;    // ...or of a class it shares its fields with
@@ -351,6 +353,7 @@ void cpp_parse_body(program *prog, method *m);    // Its statements, once
 expr *cpp_parse_value(program *prog, const tok *at); // A default
 expr *cpp_parse_default(program *prog, const field *f); // ...of a field or a constant
 decl *cpp_find(const program *prog, str name);
+bool cpp_names_area(const program *prog, str name); // Whether it's a class of a NavMesh's areas: UNavArea_Null, or one of the project's
 method *cpp_method(const decl *d, str name);      // The class's own
 const tok *cpp_past(const tok *t);                // Past the ')', ']' or '}' that closes the one at `t`
 bool tok_is(const tok *t, const char *text);
