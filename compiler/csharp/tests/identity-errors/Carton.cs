@@ -1,8 +1,8 @@
 using PurrNet.Cheetah;
 using UnityEngine;
 
-// What a function handed a Carton can't call on it: a method that reaches more of its object than its fields and its
-// entity, which the function isn't handed
+// What a function handed a Carton by `ref` can't call on it: a method that reaches more of its object than its fields and
+// its entity, which the function isn't handed
 public class Carton : SimulatedIdentity
 {
     public int weight = 4;
@@ -21,7 +21,7 @@ public class Carton : SimulatedIdentity
 
 public static class Porter
 {
-    public static void Raise(Carton carton)
+    public static void Raise(ref Carton carton)
     {
         carton.Lift(1f); // expect: PCS0522
         carton.Guard(); // expect: PCS0522

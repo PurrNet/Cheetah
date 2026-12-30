@@ -359,7 +359,14 @@ namespace PurrNet.Cheetah.CSharp
 
         // The entity of such a component where the code names it (EntityOf): the one it is handed beside it.
         string HandedEntityOf(Bound handed, SyntaxNode at) =>
-            handed.EntityName ?? RefuseAt(at, "PCS0527", $"`{NameSaid(code.Method)}` uses the object of `{handed.Parameter.Name}`, but only gets its `{handed.Type.Name}` component. Add `if ({handed.Parameter.Name} == null) return;` first to get the whole object.");
+            handed.EntityName ?? RefuseAt(at, "PCS0527", $"`{NameSaid(code.Method)}` uses the object of `{handed.Parameter.Name}`, but only gets its `{handed.Type.Name}` component. {ForWhole(handed, null)}");
+
+        // What to write to have the object itself. A function is handed it as soon as it needs it (Identity.Whole), but
+        // for a `ref` parameter, which is the component's place, and one the study didn't reach
+        static string ForWhole(Bound handed, string function) =>
+            handed.Parameter.RefKind != RefKind.None
+                ? $"Take it without `{(handed.Parameter.RefKind == RefKind.In ? "in" : "ref")}` (`{handed.Type.Name} {handed.Parameter.Name}`) to get the whole object."
+                : $"Add `if ({handed.Parameter.Name} == null) return;` {(function == null ? "first" : $"to `{function}`")} to get the whole object.";
 
         // A method called on such a component that reaches more of its object than its fields and its entity: its
         // Transform, its other components, its place in the world, its owner's devices. None is handed beside the
@@ -376,7 +383,7 @@ namespace PurrNet.Cheetah.CSharp
                 : callee.Placed ? "place in the world"
                 : null;
             if (what != null)
-                return RefuseAt(call, "PCS0522", $"`{name}` needs the object's {what}, and `{function}` only gets the `{type}` component. Add `if ({receiver} == null) return;` to `{function}` to get the whole object.");
+                return RefuseAt(call, "PCS0522", $"`{name}` needs the object's {what}, and `{function}` only gets the `{type}` component. {ForWhole(handed, function)}");
             if (callee.Devices && callee.DevicesParameter == null || callee.Screen && callee.InputParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{type}`, or pass `{name}` the values.");
             if (callee.ViewTime && callee.ViewTimeParameter == null)
@@ -395,7 +402,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             ReachEach(original, handed.Type);
             string function = NameSaid(code.Method);
-            return RefuseAt(call, "PCS0522", $"`{NameSaid(original)}` depends on the object's class, and `{function}` only gets the `{handed.Type.Name}` component. Add `if ({receiver} == null) return;` to `{function}` to get the whole object.");
+            return RefuseAt(call, "PCS0522", $"`{NameSaid(original)}` depends on the object's class, and `{function}` only gets the `{handed.Type.Name}` component. {ForWhole(handed, function)}");
         }
 
         // ---- What a method reaches of another entity beside its own fields ----

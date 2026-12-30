@@ -913,6 +913,15 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_reach_bodies_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_reach_bodies_run PRIVATE purr_box3d)
+    # ...and what a state of a class a state asks of its object: the clock, a ray, a search, its place, another of its
+    # components, and what a function handed another object reads and changes of the class above that object's
+    # (compiler/csharp/tests/data-states-reach)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/data-states-reach/data-states-reach.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/data_states_reach_run/game.purr" COPYONLY)
+    purr_e2e_test(data_states_reach_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/data_states_reach_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_data_states_reach_run PRIVATE purr_box3d)
     # ...and `gameObject.layer` set from code: the object and its collider on the layer, which a query's mask finds it
     # by (compiler/csharp/tests/identity-layers-set)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-layers-set/identity-layers-set.purr.expected"

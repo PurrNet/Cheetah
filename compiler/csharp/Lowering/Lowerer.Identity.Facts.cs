@@ -35,6 +35,7 @@ namespace PurrNet.Cheetah.CSharp
             // component's entity, which the helper is handed beside it, under this name (Identity.Entities, Handed)
             public bool EntityHanded;
             public string EntityName;
+            public bool OfAbove; // ...and the helper names a member of a class above the component's, which is another component of that entity (Identity.Whole)
         }
 
         // A component the entity may lack, tested for where the code is past its top: read through the World.
@@ -1817,8 +1818,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     foreach (var site in f.Calls)
                     {
-                        // (a function says its own, and purrc hands them on)
-                        if (!facts.TryGetValue(site.Callee, out var callee) || callee.Entry || !IsMember(callee.Method))
+                        // (a function says its own, and purrc hands them on, but to one a struct's method calls: PassesForMember)
+                        if (!facts.TryGetValue(site.Callee, out var callee) || callee.Entry || !IsMember(callee.Method) && !IsMember(f.Method) && !f.ForMember)
                             continue;
                         foreach (var query in callee.Queries.Where(q => q.Read))
                         {

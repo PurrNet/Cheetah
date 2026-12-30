@@ -167,14 +167,15 @@ namespace PurrNet.Cheetah.CSharp
                 return (Array.Empty<ShownPart>(), new ScreenStudy());
             var reading = new Reading(compilation, null, false, cancel);
             var sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel, sentMessages = sent };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            if (needShown)
-                lowerer.Events();
-            lowerer.Study();
-            return lowerer.Studied(needShown, needScreen);
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel, sentMessages = sent }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                if (needShown)
+                    lowerer.Events();
+                lowerer.Study();
+            }).Studied(needShown, needScreen);
         }
 
         // ...and of the lowering that does both (BegunLowering)
@@ -185,15 +186,16 @@ namespace PurrNet.Cheetah.CSharp
         static IReadOnlyList<ShownPart> ShownParts(Reading reading, out SentMessages sent)
         {
             sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = reading.Cancel };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            // What the simulation's code subscribes to (Identity.Events): the lowering's study has it, and a test of a
-            // list it keeps (`onDeath != null`) is no line of Unity's, so the runs are the same
-            lowerer.Events();
-            lowerer.Study();
-            return lowerer.shownParts;
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = reading.Cancel }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                // What the simulation's code subscribes to (Identity.Events): the lowering's study has it, and a test of a
+                // list it keeps (`onDeath != null`) is no line of Unity's, so the runs are the same
+                lowerer.Events();
+                lowerer.Study();
+            }).shownParts;
         }
 
         /// <summary>
