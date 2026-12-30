@@ -1,0 +1,85 @@
+// Loops in loops, over a world's list that's long enough to be kept in pieces and over short ones made where they run, which
+// are in one: each list is read and written as what it is, wherever in the loops it's first come to.
+
+component Part { int first; }
+
+singleton Log { List<int> all; List<int> more; int written; int read; int deep; int asked; int count; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Part { first = 100 });
+    Spawn(Part { first = 20000 });
+}
+
+// The long one written from inside, where the short one is new each round
+void Fill(mut List<int> all, int from, int end)
+{
+    mut List<int> ends = [];
+    for (var p = from; p < end; p++)
+    {
+        ends.Add(p);
+        all[p] = 1;
+        for (var i = 0; i < ends.count; i++) all[p] = ends[i];
+    }
+}
+
+// ...only read there
+int Sum(List<int> all, int from, int end)
+{
+    mut List<int> taken = [];
+    mut int sum = 0;
+    for (var p = from; p < end; p++)
+    {
+        taken.Add(all[p]);
+        mut int i = 0;
+        while (i < taken.count)
+        {
+            sum += taken[i] + all[p + i];
+            i++;
+        }
+    }
+    return sum;
+}
+
+// ...with a loop between them that has no use for it, and two long ones
+int Deep(mut List<int> all, List<int> more, int from, int end)
+{
+    mut List<int> counts = [];
+    for (var p = from; p < end; p++)
+    {
+        counts.Add(more[p]);
+        all[p] = 0;
+        for (var i = 0; i < counts.count; i++)
+        {
+            counts[i] += 1;
+            for (var k = 0; k < counts.count; k++) all[p] += counts[k] + more[p + k];
+        }
+    }
+    return all[end - 1];
+}
+
+system Act(mut Log log, query (Part part) parts)
+{
+    if (log.all.count == 0)
+    {
+        log.all.Resize(60000);
+        log.more.Resize(60000);
+        for (var i = 0; i < log.more.count; i++) log.more[i] = i % 7;
+    }
+    Fill(log.all, 30000, 30004);
+    log.written = log.all[30003];
+    log.read = Sum(log.all, 30000, 30004);
+    log.deep = Deep(log.all, log.more, 41000, 41003);
+    log.asked = 0;
+    mut List<int> found = [];
+    for (var round = 0; round < 2; round++)
+    {
+        found.Add(round);
+        log.all[round] = round + 1;
+        foreach (var it in parts)
+            for (var i = 0; i < found.count; i++) log.asked += found[i] + log.more[it.part.first + i] + log.all[i];
+    }
+    log.count = log.all.count;
+}

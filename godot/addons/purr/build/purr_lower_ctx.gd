@@ -419,7 +419,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				s = _in_place(s)
 				if s.is_empty():
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -475,7 +475,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				out.append({"text": pad + _changed(t[0], t[1], s.op, v), "line": s.line})
 			"expr":
-				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
+				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
 				var r := expr(s.e)
@@ -2974,6 +2974,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 				return _ray_field(e, e.obj.id, e.index.text)
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "ShapeHit" and e.index.k == "str":   # `r["collider"]`
 				return _shape_hit_field(e, e.obj.id, e.index.text, target)
+			if e.obj.k == "name" and locals.get(e.obj.id, "") == PurrLowerAgent.WAYPOINT:
+				return PurrLowerAgent.detail(self, e, target)
 			# cast_motion's [safe, unsafe] fractions, one in the match
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "Motion" and e.index.k == "num" and not e.index.is_float and not target:
 				return ["%s_fraction" % e.obj.id, "float"]
@@ -3754,7 +3756,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
+			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES or cls in PurrLowerObstacle.TYPES else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -3774,6 +3776,9 @@ func _is_one(e: Dictionary, node: String, cls: String) -> String:
 	if cls in PurrLowerRay.TYPES and cls.ends_with("2D") == lower.flat:
 		lower.physics = true
 		return "world.Has<Godot.RayCast>(%s)" % node
+	if cls in PurrLowerObstacle.TYPES:
+		lower.navigation.named[cls] = true
+		return "world.Has<Godot.%s>(%s)" % [cls.trim_suffix("3D"), node]
 	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat_places:
 		return "false"
 	if cls == "VehicleWheel3D":
@@ -3849,6 +3854,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return _input_value(e, renamed.get(id, id), locals[id], target)
 	if locals.get(id, "") == "Alias":
 		return expr(aliases[id], target)
+	if locals.get(id, "") == PurrLowerAgent.WAYPOINT:
+		err(e, PurrLowerAgent.CODE, "`%s` is a Dictionary of what happened, which the match has the `position` of. Write `%s.position`." % [id, id])
+		return ["", ""]
 	if renamed.has(id):
 		return [renamed[id], locals.get(id, "")]
 	if input_self != "" and not locals.has(id):
@@ -3990,14 +3998,15 @@ func _name(e: Dictionary, target: bool) -> Array:
 	return ["", ""]
 
 
-# A field that holds a wheel, a collision shape or a RayCast is used here first
+# A field that holds a wheel, a collision shape, a RayCast, an obstacle or a region is used here first
 func _made_after(field: Dictionary, e: Dictionary) -> void:
 	var shape := PurrLowerShape.holds(field.type)
 	var ray := PurrLowerRay.holds(field.type)
-	if not shape and not ray and not field.type in PurrLowerVehicle.WHEEL_TYPES:
+	var ground := PurrLowerObstacle.holds(field.type)
+	if not shape and not ray and not ground and not field.type in PurrLowerVehicle.WHEEL_TYPES:
 		return
 	if not firsts.has("wheels"):
-		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape, "ray": ray}
+		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape, "ray": ray, "ground": field.type if ground else ""}
 
 
 # The node's own place: its Transform, or its body's for a physics body
@@ -4611,6 +4620,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	# What a shape overlapped, `for r in hits: r.collider`: the entity itself
 	if obj.k == "name" and locals.get(obj.id, "") == "ShapeHit":
 		return _shape_hit_field(e, obj.id, name, target)
+	if obj.k == "name" and locals.get(obj.id, "") == PurrLowerAgent.WAYPOINT:
+		return PurrLowerAgent.detail(self, e, target)
 	# A node found by Simulated.find_all: its fields read, its signals emitted
 	if obj.k == "name" and str(locals.get(obj.id, "")).begins_with("Row:"):
 		var cls: String = locals[obj.id].substr(4)
@@ -4673,6 +4684,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var nm := {"vertices": "Array[Vector3]", "indices": "Array[int]", "areas": "Array[int]", "costs": "Array[float]", "built": "bool"}
 		if nm.has(name):
 			return ["%s.%s" % [o[0], name], nm[name]]
+	if o[1] == PurrLowerObstacle.VALUE and PurrLowerObstacle.SETTINGS.has(name):
+		return ["%s.%s" % [o[0], name], PurrLowerObstacle.SETTINGS[name]]
 	if o[1] == "Navigation.Hit":
 		if name == "hit":
 			return ["%s.hit" % o[0], "bool"]
@@ -4731,6 +4744,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var of_ray := PurrLowerRay.read(self, e, o, name)
 		if not of_ray.is_empty():
 			return of_ray
+		var of_ground := PurrLowerObstacle.read(self, e, o, name)
+		if not of_ground.is_empty():
+			return of_ground
 		if name == "process_mode":
 			return PurrLowerOff.read(self, e, o, target)
 		if lower._signals.get(name, {}).has("world"):
@@ -4969,6 +4985,11 @@ func _called(e: Dictionary) -> Array:
 			return ["%s.count" % callee.obj.id, "int"]
 		err(e, "PGD0089", "Shape query results support `size()`, `is_empty()` and `for r in %s:`." % callee.obj.id)
 		return ["", ""]
+	if callee.k == "attr" and callee.obj.k == "name" and locals.get(callee.obj.id, "") == PurrLowerAgent.WAYPOINT:
+		return PurrLowerAgent.detail(self, e)
+	if callee.k == "attr" and callee.obj.k == "name" and callee.name == "new" and PurrLowerObstacle.MAKES.has(callee.obj.id):
+		err(e, PurrLowerAgent.CODE, "`%s.new()` makes a node that the match hasn't got. %s" % [callee.obj.id, PurrLowerObstacle.MAKES[callee.obj.id]])
+		return ["", ""]
 	if callee.k == "attr" and callee.obj.k == "name" and PurrLowerAgent.godots(callee.obj.id) != "":
 		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(callee.obj.id))
 		return ["", ""]
@@ -5107,6 +5128,9 @@ func _called(e: Dictionary) -> Array:
 			if m[0] == "":
 				return ["", ""]
 			return ["Navigation.FromMesh(%s)" % m[0], "Navigation.NavMesh"]
+	if callee.k == "attr" and callee.name == "new" and callee.obj.k == "attr" and _dotted(callee.obj) == PurrLowerObstacle.VALUE:
+		lower.navigation.named[PurrLowerObstacle.OBSTACLE] = true
+		return [PurrLowerObstacle.STRUCT + " { }", PurrLowerObstacle.VALUE] if e.args.is_empty() else _bad_arity(e, PurrLowerObstacle.VALUE + ".new", 0)
 	# Navigation.find_path / raycast / nearest, over the NavigationRegion3Ds of the match's scenes
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Navigation" and not locals.has("Navigation"):
 		return _navigation_call(e, callee.name)
@@ -5208,6 +5232,9 @@ func _called(e: Dictionary) -> Array:
 			if lower.purr_of_ctx(held[1]) != "":
 				e = e.merged({"callee": callee.merged({"obj": _raw(on, _kept_ahead(on, held[0], held[1], "on"), held[1])}, true)}, true)
 				callee = e.callee
+	var lacks := PurrLowerObstacle.lacks(self, e)
+	if not lacks.is_empty():
+		return lacks
 	var from := _ahead.size()
 	var args := _in_turn(e.args)
 	if callee.k == "attr" and _runs_code(e.args) and _late(callee.obj) != "":
@@ -5448,6 +5475,9 @@ func _called(e: Dictionary) -> Array:
 		var of_ray := PurrLowerRay.call_on(self, e, o, name)
 		if not of_ray.is_empty():
 			return of_ray
+		var of_ground := PurrLowerObstacle.call_on(self, e, o, name, args)
+		if not of_ground.is_empty():
+			return of_ground
 		var turned := PurrLowerOff.call_on(self, e, o, name)
 		if not turned.is_empty():
 			return turned
@@ -8094,9 +8124,12 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 			return ["", ""]
 	if name == "set_ground":
 		return _set_ground(e, args)
+	var gives := PurrLowerObstacle.gives(self, e, name, args)
+	if not gives.is_empty():
+		return gives
 	var takes: Array = {"find_path": [3, "from, to, corners"], "raycast": [2, "from, to"], "nearest": [1, "point"]}.get(name, [])
 	if takes.is_empty():
-		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest` or `set_ground`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
+		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest`, `set_ground`, `set_obstacle` or `remove_obstacle`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
 		return ["", ""]
 	if args.size() < takes[0] or args.size() > takes[0] + 1:
 		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
@@ -8125,14 +8158,15 @@ func _whose() -> String:
 
 # `Navigation.set_ground(self, mesh)`: what the code's agents and `Navigation.find_path` walk is then not only what's baked
 func _set_ground(e: Dictionary, args: Array) -> Array:
-	if args.size() != 2 or not (args[0][1] == "Entity" or args[0][1].begins_with("Entity:")) or args[1][1] != "Navigation.NavMesh":
-		err(e, "PGD0022", "`Navigation.set_ground(node, mesh)` takes a simulated node and a `Navigation.NavMesh`: `Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor))`.")
+	if not args.size() in [2, 3] or not (args[0][1] == "Entity" or args[0][1].begins_with("Entity:")) or args[1][1] != "Navigation.NavMesh" \
+			or args.size() > 2 and not args[2][1] in ["int", "float"]:
+		err(e, "PGD0022", "`Navigation.set_ground(node, mesh[, radius])` takes a simulated node, a `Navigation.NavMesh` and how wide those are who walk it: `Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor), 0.5)`.")
 		return ["", ""]
 	if _flat_node(args[0][1]):
 		err(e, "PGD0022", "`Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up. For a 2D game keep the mesh in a field, and ask that one: `ground.find_path(from, to, corners)`.")
 		return ["", ""]
 	lower.navigation.grounds[_whose()] = true
-	return ["Navigation.SetGround(%s, %s)" % [args[0][0], args[1][0]], "void"]
+	return ["Navigation.SetGround(%s, %s%s)" % [args[0][0], args[1][0], ", radius: " + args[2][0] if args.size() > 2 else ""], "void"]
 
 
 func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) -> Array:

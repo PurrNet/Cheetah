@@ -3199,12 +3199,15 @@ static bool lv_can_version_stmt(const stmt *s, int *budget, const bool allow_edi
     return false;
 }
 
-static void lv_flat_condition(const gen *g, sb *cond, const int from, const int to)
+// Whether all the lists a loop indexes are flat: its own views, from `from` on, and those of the loops around it that it
+// uses (`outer`), which in their loop's other version may not be
+static void lv_flat_condition(const gen *g, sb *cond, const int from, const int to, const uint64_t outer)
 {
-    for (int i = from; i < to; i++) {
+    for (int i = 0; i < to; i++) {
+        if (i < from && (i >= 64 || !(outer & (UINT64_C(1) << i)))) continue;
         const char *name = g->lv_names.items[i];
         const char *ptr = g->lv_writes.items[i] ? "_m" : "_f";
-        sb_printf(cond, "%s(%s%s != NULL || %s_c == 0u)", i > from ? " && " : "", name, ptr, name);
+        sb_printf(cond, "%s(%s%s != NULL || %s_c == 0u)", cond->len ? " && " : "", name, ptr, name);
     }
 }
 
@@ -3250,9 +3253,12 @@ static const decl *listed_constant(const expr *e);
 
 // Views of the lists loop `loop` indexes and keeps the shape of, found before
 // it, in a block of their own where `block` says the loop has none. Whether
-// there are any.
-static bool open_loop_views(gen *g, const stmt *loop, const bool block, uint64_t *flat_uses)
+// there are any. `flat_uses` and `other_uses`: which of the loops' around it
+// it indexes, of those that are flat and of the others, a bit each. (Past the
+// 64th there are no bits: `other_uses` is all of them then.)
+static bool open_loop_views(gen *g, const stmt *loop, const bool block, uint64_t *flat_uses, uint64_t *other_uses)
 {
+    const int outer = g->lv_keys.count;
     if (!g->list_caches || g->frame || g->task || g->par_loop || g->comparing) return false;
     lv_scan scan = {0};
     if (loop->kind == S_FOREACH) {
@@ -3275,6 +3281,7 @@ static bool open_loop_views(gen *g, const stmt *loop, const bool block, uint64_t
         for (int k = 0; k < g->lv_keys.count; k++) {
             if (strcmp(g->lv_keys.items[k], u->key) != 0) continue;
             if (flat_uses && k < g->lv_flat_count && k < 64) *flat_uses |= UINT64_C(1) << k;
+            if (other_uses && k >= g->lv_flat_count && k < outer) *other_uses |= k < 64 ? UINT64_C(1) << k : UINT64_MAX;
             known = true;
             break;
         }
@@ -10604,9 +10611,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
         // A direct native body already has flat views. Reuse the loop scan to find which it indexes.
         // Version only the outer eligible loop, including on the unequal-length fallback.
         uint64_t equal_mask = 0;
+        uint64_t other_mask = 0; // ...and which of those of the loops around it aren't known to be flat here
         const bool native_buffers = saved_flat >= 2 && g->lv_equal_rep < 0;
-        const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL);
-        const bool new_views = g->lv_keys.count > views_before && saved_flat == 0;
+        const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL, &other_mask);
+        const bool new_views = g->lv_keys.count > views_before && saved_flat == 0 && other_mask != UINT64_MAX;
         const bool multiple = equal_mask && (equal_mask & (equal_mask - 1));
         int vbudget = 64;
         const bool can_version = (new_views || multiple)
@@ -10619,7 +10627,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const bool version_loop = version_flat || version_equal;
         sb flat_cond = {0};
         int equal_rep = -1;
-        if (version_flat) lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count);
+        if (version_flat) lv_flat_condition(g, &flat_cond, views_before, g->lv_keys.count, other_mask);
         else if (version_equal) equal_rep = lv_equal_condition(g, &flat_cond, equal_mask);
         for (int vpass = 0; vpass < (version_loop ? 2 : 1); vpass++) {
             if (version_loop) {
@@ -22437,14 +22445,15 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
     const loop_layouts layouts = once ? (loop_layouts){0} : loop_layouts_of(g, selection, qmuts, qmut_count, row_lanes);
     const int lv_before = g->lv_keys.count;
     const int lv_saved_flat = g->lv_flat_count;
-    if (!gather && !rows_task && !twice && rows_call < 0) (void)open_loop_views(g, s, false, NULL);
+    uint64_t lv_others = 0;
+    if (!gather && !rows_task && !twice && rows_call < 0) (void)open_loop_views(g, s, false, NULL, &lv_others);
     int qvbudget = 64;
-    const bool qversion_flat = g->lv_keys.count > lv_before && g->lv_flat_count == 0
+    const bool qversion_flat = g->lv_keys.count > lv_before && g->lv_flat_count == 0 && lv_others != UINT64_MAX
         && !gather && !rows_task && !twice && rows_call < 0 && !g->frame && !g->task && !g->par_loop
         && !g->comparing && !g->gather && !g->rows_few
         && lv_can_version_stmt(s->then_stmt, &qvbudget, true);
     sb qflat_cond = {0};
-    if (qversion_flat) lv_flat_condition(g, &qflat_cond, lv_before, g->lv_keys.count);
+    if (qversion_flat) lv_flat_condition(g, &qflat_cond, lv_before, g->lv_keys.count, lv_others);
     if (canonical) {
         if (use_spans) {
             indent(g, o); sb_put(o, "static const uint32_t purr_query_arches[] = {");

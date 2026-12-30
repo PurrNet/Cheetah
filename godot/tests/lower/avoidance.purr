@@ -36,6 +36,7 @@ event(Spawned) Patrol__start(with Patrol, mut Navigation.Follower pathAgent)
     pathAgent.sight.range = 12.0;
     pathAgent.sight.most = 4;
     pathAgent.sight.horizon = 1.5;
+    pathAgent.sight.obstacles = 0.25;
     pathAgent.layers = (1 | 1 << 2);
     pathAgent.sight.mask |= 4;
     pathAgent.priority = 0.5;

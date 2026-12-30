@@ -81,7 +81,7 @@ func _bite() -> void:
 
 - **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
 - **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed`,
-  `waypoint_reached`, whose handler takes the `position`, and `velocity_computed`, by which agents
+  `waypoint_reached`, whose handler takes `details`, with its `details.position`, and `velocity_computed`, by which agents
   [go around each other](#going-around-each-other).
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
@@ -90,8 +90,7 @@ func _bite() -> void:
 What agents don't do yet:
 
 - **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
-- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
-- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
 
 ### Going around each other
 
@@ -128,6 +127,48 @@ func _on_velocity_computed(safe_velocity: Vector3) -> void:
 - **Where other code moves a node** (a knockback, a dash), `agent.set_velocity_forced(velocity)` tells the other agents how it
   goes.
 
+### Doors and crates
+
+Agents go around Godot's own **NavigationObstacle3D**. Put one under a crate, a door or a truck, and give it a **Radius** or
+**Vertices**. It goes where that node goes, also under one your code spawns.
+
+- **What stands** cuts a hole in the ground, and every path goes round that: tick **Affect Navigation Mesh**.
+- **What moves about** is gone around as agents come near: leave **Avoidance Enabled** on, and set the obstacle's velocity as
+  you move it. The agents need Avoidance Enabled too.
+
+A door:
+
+```gdscript
+class_name Door
+extends SimulatedIdentity
+
+var open := false
+
+@onready var block: NavigationObstacle3D = $NavigationObstacle3D
+
+
+#@command @sender
+func toggle(_sender: int) -> void:
+	open = not open
+
+
+#@simulate
+func _shut(_delta: float) -> void:
+	block.affect_navigation_mesh = not open
+```
+
+- **While it's shut**, an agent takes another way, or waits at the door if there is none. It goes on by itself as it opens.
+- **Bake the region with Affect Navigation Mesh off.** A hole that was baked stays there when the door opens.
+- **Holes keep agents off** by the radius the region was baked for. **Carve Navigation Mesh** cuts just the obstacle's outline.
+- **`time_horizon_obstacles`** is how many seconds before an agent would touch an obstacle it starts to go around it: 0, as
+  Godot has it, is only as it touches. Try 1.
+- **Your code can give anything one**, with the same settings:
+  `var shape := Navigation.Obstacle.new()`, `shape.radius = 1.0`, then `Navigation.set_obstacle(self, shape)`.
+  `Navigation.remove_obstacle(self)` takes it away.
+- **A bridge or a gate can be a region of its own**: `gate.enabled = false` on its NavigationRegion3D shuts it.
+- **An obstacle on an agent's own node** is only for the others, while Godot's own agents are pushed by theirs. Leave its Affect
+  Navigation Mesh off, as the hole would be under the agent too.
+
 ## Ground your code gives
 
 A level made in code, a raft or a lift gives its own ground to walk. Agents walk it, and `Navigation.find_path` finds paths
@@ -147,6 +188,9 @@ func _build() -> void:
 
 Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
 an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
+
+Holes that [obstacles](#doors-and-crates) cut keep agents half a metre off. For wider ones say their radius as you give the
+ground: `Navigation.set_ground(self, nav, 1.0)`.
 
 ## A navigation mesh of your own
 
