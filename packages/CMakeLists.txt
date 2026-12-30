@@ -386,6 +386,13 @@ target_include_directories(purr_box2d_points PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box2d_points PRIVATE purr_box2d)
 add_test(NAME purr_box2d_points COMMAND purr_box2d_points)
 
+# The centre of a box is in the box, wherever its body flies (box2d/test/box_centre_test.c)
+purr_add_game(purr_box2d_box_centre SOURCES box2d/bridge.c box2d/test/box_centre.purr NAME box_centre PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/box_centre_test.c)
+target_include_directories(purr_box2d_box_centre PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_box_centre PRIVATE purr_box2d)
+add_test(NAME purr_box2d_box_centre COMMAND purr_box2d_box_centre)
+
 # ...of round shapes about one point, which have no one shortest way out, and of a body where code put it
 purr_add_game(purr_box2d_centered SOURCES box2d/bridge.c box2d/test/centered.purr NAME centered PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/centered_test.c)
