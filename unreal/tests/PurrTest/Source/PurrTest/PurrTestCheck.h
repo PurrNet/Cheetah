@@ -148,7 +148,8 @@ struct FPurrSent
 	TArray<FString> Events;
 	FPurrSent();
 	~FPurrSent();
-	bool IsOnly(const TCHAR* Transport, int32 Players) const;
+	bool IsOnly(const TCHAR* Transport, int32 Players) const { return AreAll(Transport, Players, 1); }
+	bool AreAll(const TCHAR* Transport, int32 Players, int32 Matches) const;
 
 private:
 	TFunction<bool()> Allowed;

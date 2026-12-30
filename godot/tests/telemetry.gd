@@ -75,7 +75,7 @@ func _run() -> void:
 			"metadata": {"cheetah_version": version, "godot_version": engine, "transport": "Consensus", "player_count": 3.0}})
 
 	# Godot's network, consensus, server, players, room
-	for each: Array in [[false, 2, false, 1, "", "Consensus"], [false, 0, true, 1, "", ""], [true, 0, true, 1, "", ""],
+	for each: Array in [[false, 2, false, 1, "", "Consensus"], [false, 0, false, 0, "", ""], [false, 0, true, 1, "", ""], [true, 0, true, 1, "", ""],
 			[true, 0, true, 1, "127.0.0.1:7000", "Godot"], [false, 0, true, 1, "ABC234", "PurrLay"], [false, 0, false, 2, "", "Direct"],
 			[false, 0, false, 2, "play.example.com:5001/1", "Direct"]]:
 		var said: String = Telemetry.transport_of(each[0], each[1], each[2], each[3], each[4])

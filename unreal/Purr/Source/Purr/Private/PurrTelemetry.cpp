@@ -90,6 +90,10 @@ void FPurrTelemetry::Connection(const FString& Transport, int32 Players)
 
 FString FPurrTelemetry::TransportOf(int32 Consensus, bool bServer, int32 Players, const FString& Room)
 {
+	if (Players < 1)
+	{
+		return FString(); // One just left, whose room is told as gone
+	}
 	if (Consensus == 2)
 	{
 		return TEXT("Consensus");

@@ -37,6 +37,8 @@ static func connection(under: Node, transport: String, players: int) -> void:
 
 ## What carries a match, or "" for one with no room and nobody else in it, which isn't counted
 static func transport_of(godot_network: bool, consensus: int, server: bool, players: int, room: String) -> String:
+	if players < 1:
+		return ""   # One just left, whose room is told as gone
 	if consensus == 2:
 		return "Consensus"
 	if server and players < 2 and room == "":

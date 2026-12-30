@@ -21,9 +21,10 @@ FPurrSent::~FPurrSent()
 	FPurrTelemetry::Send = MoveTemp(Send);
 }
 
-bool FPurrSent::IsOnly(const TCHAR* Transport, int32 Players) const
+bool FPurrSent::AreAll(const TCHAR* Transport, int32 Players, int32 Matches) const
 {
-	return Events.Num() == 1 && Events[0].Contains(TEXT("\"cheetah_connection\"")) && Events[0].Contains(FString::Printf(TEXT("\"transport\":\"%s\",\"player_count\":%d}"), Transport, Players));
+	const FString Its = FString::Printf(TEXT("\"transport\":\"%s\",\"player_count\":%d}"), Transport, Players);
+	return Events.Num() == Matches && !Events.ContainsByPredicate([&](const FString& One) { return !One.Contains(TEXT("\"cheetah_connection\"")) || !One.Contains(Its); });
 }
 
 void CheckTelemetry()
@@ -70,7 +71,7 @@ void CheckTelemetry()
 	Check(FGuid::ParseExact(Text(Start, TEXT("installation_id")), EGuidFormats::DigitsWithHyphensLower, Installation) && Text(Start, TEXT("installation_id")) == Text(Meet, TEXT("installation_id")),
 		TEXT("both of one installation, a random id"));
 
-	Check(FPurrTelemetry::TransportOf(2, false, 1, FString()) == TEXT("Consensus") && FPurrTelemetry::TransportOf(0, true, 1, FString()).IsEmpty()
+	Check(FPurrTelemetry::TransportOf(2, false, 1, FString()) == TEXT("Consensus") && FPurrTelemetry::TransportOf(0, true, 1, FString()).IsEmpty() && FPurrTelemetry::TransportOf(0, false, 0, FString()).IsEmpty()
 		&& FPurrTelemetry::TransportOf(0, true, 1, TEXT("ABC234")) == TEXT("PurrLay") && FPurrTelemetry::TransportOf(0, false, 2, FString()) == TEXT("Direct")
 		&& FPurrTelemetry::TransportOf(0, false, 2, TEXT("play.example.com:5001/1")) == TEXT("Direct"), TEXT("each kind of match by its name, and none for one played alone"));
 }

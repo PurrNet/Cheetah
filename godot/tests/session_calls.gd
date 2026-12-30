@@ -97,6 +97,14 @@ func _play() -> void:
 		await process_frame
 	_is("a match of its own again", told, ["connected [1]"])
 	_is("nothing else was counted", Telemetry.kept.size(), 1)
+
+	await Session.open_async(PORT)
+	_is("the next match opened is counted too", Telemetry.kept.size(), 2)
+	told.clear()
+	Session.leave()
+	while not "room " in told:
+		await process_frame
+	_is("...and leaving it isn't one", Telemetry.kept.map(func(e: Dictionary) -> int: return e.metadata.player_count), [1, 1])
 	if problem == "":
 		problem = "ok"
 

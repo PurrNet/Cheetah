@@ -262,6 +262,8 @@ void CheckJoin(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 	}
 	Check(bBack, TEXT("let in again, it's back"));
 	Check(Until(Match, 30, [&] { return Listener->Heard.Num() && Listener->Heard.Last().Key == EPurrDisconnectReason::Ended; }), TEXT("and hears the match end"));
+	Until(Match, 0.5, [] { return false; });
+	Check(Sent.AreAll(TEXT("PurrLay"), 2, 3), TEXT("each of the three matches it was in is counted, and leaving one isn't"));
 	Match->Stop();
 }
 
