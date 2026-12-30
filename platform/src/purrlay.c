@@ -408,6 +408,7 @@ static void advance(lay_room *r)
     const double now = rtc_now();
     int32_t status = 0;
     char *text = NULL;
+    double quickest = 0.0; // The seconds the region picked took to answer
     switch (r->stage) {
     case SERVERS:
         if (!answer(r->ask, &status, &text)) return;
@@ -456,11 +457,15 @@ static void advance(lay_room *r)
         r->stage = REGIONS;
         break;
     case REGIONS:
-        for (int i = 0; i < r->region_count && r->region < 0; i++) {
+        for (int i = 0; i < r->region_count; i++) { // The quickest of what a long frame let answer
             region *g = &r->regions[i];
+            const double took = g->ping ? purr_request_took(g->ping) : 0.0;
             if (!g->ping || !answer(g->ping, &status, &text)) continue;
             g->ping = 0;
-            if (status == 200) r->region = i;
+            if (status == 200 && (r->region < 0 || took < quickest)) {
+                r->region = i;
+                quickest = took;
+            }
             free(text);
             text = NULL;
         }
