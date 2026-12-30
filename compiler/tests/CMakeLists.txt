@@ -1938,6 +1938,10 @@ purr_e2e_test(copied_causes)
 purr_e2e_test(copied_sites)
 
 purr_e2e_test(visibility_predicted) # A client's tick of its projection: its hidden spawns, groups and [Native] fields as the server's projection has them
+purr_add_game(purrc_e2e_visibility_embed EMBED SOURCES e2e/visibility_embed.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_embed_test.c")
+target_include_directories(purrc_e2e_visibility_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_visibility_embed COMMAND purrc_e2e_visibility_embed)
 purr_e2e_test(visibility_hash_memo) # Projection hashes kept for what didn't change: every change shows
 # The same game and test with nothing kept from one projection hash to the next: the same hashes
 purr_add_game(purrc_e2e_visibility_hash_memo_off SOURCES e2e/visibility_hash_memo.purr NAME game
