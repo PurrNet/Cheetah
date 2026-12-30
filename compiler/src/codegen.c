@@ -3919,7 +3919,7 @@ static bool has_defaults(const decl *d)
     if (d->optional_of) return false; // A T? field with no value is zeros, whatever its value's defaults are
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (declared_default(f) || (f->type.kind == TY_STRUCT && f->type.decl->is_object) || (f->type.kind == TY_STRUCT && !f->type.decl->is_shared && has_defaults(f->type.decl))) return true;
+        if (declared_default(f) || (f->type.kind == TY_STRUCT && (f->type.decl->is_object || (!f->type.decl->is_shared && has_defaults(f->type.decl))))) return true;
         if (f->type.kind == TY_ARRAY && default_makes(f->type)) return true;
     }
     return false;
@@ -4002,9 +4002,10 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         if (d->is_shared) {
             sb_printf(o, "purr_of.%s", name);
         } else {
-            sb_printf(o, "purr_sget_%s_%s(", type_cname(whole->type.decl), name);
+            const bool text = d->fields.items[i].type.kind == TY_STRING; // Borrowed
+            sb_printf(o, "%spurr_sget_%s_%s(", text ? "purr_text_temp(" : "", type_cname(whole->type.decl), name);
             gen_store_ptr(g, o, whole->type.decl->shared_index);
-            sb_put(o, ", purr_of)");
+            sb_put(o, text ? ", purr_of))" : ", purr_of)");
         }
     }
     for (int i = 0; !whole && i < d->fields.count; i++) {
@@ -7581,7 +7582,7 @@ static bool event_batch_value(const expr *e)
     if (e->kind == E_DEFAULT) {
         switch (e->type.kind) {
         case TY_COMPONENT: case TY_SINGLETON: case TY_INPUT: case TY_STRUCT: case TY_EVENT:
-            if (has_defaults(e->type.decl)) return false;
+            if (has_defaults(e->type.decl) || default_makes(e->type)) return false;
             break;
         default: break;
         }
@@ -7600,7 +7601,7 @@ static bool event_batch_value(const expr *e)
         // functions: leave those on the ordinary path unless written out.
         for (int i = 0; i < e->type_decl->fields.count; i++) {
             const field *f = &e->type_decl->fields.items[i];
-            if (!event_batch_value(declared_default(f)) || (f->type.kind == TY_STRUCT && has_defaults(f->type.decl))) return false;
+            if (!event_batch_value(declared_default(f)) || (f->type.kind == TY_STRUCT && has_defaults(f->type.decl)) || default_makes(f->type)) return false;
         }
         break;
     default: return false;

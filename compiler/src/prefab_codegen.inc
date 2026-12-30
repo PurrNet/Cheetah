@@ -62,7 +62,7 @@ static expr *prefab_field_value(const expr *component, const field *f)
 // Whether that is no more than zero bytes, as a row that says nothing of the field has them
 static bool prefab_field_zero(const field *f, const expr *value)
 {
-    if (!value) return f->type.kind != TY_STRUCT || !has_defaults(f->type.decl);
+    if (!value) return !default_makes(f->type) && (f->type.kind != TY_STRUCT || !has_defaults(f->type.decl));
     if (value->kind != E_DEFAULT) return false;
     switch (f->type.kind) {
     case TY_STRING: case TY_LIST: case TY_MAP: case TY_SET: case TY_RESIDENT: return true;
@@ -276,7 +276,7 @@ static void gen_prefab_given(gen *g, sb *o, const expr *spawn, const char *at)
             expr *value = prefab_field_value(v, f);
             if (prefab_field_constant(f, value)) continue;
             sb_printf(o, "    %s.%s.%s = ", at, type_cname(d), field_cname(f));
-            if (!value) gen_value(g, o, f->type.decl, NULL, 0);
+            if (!value) gen_default(g, o, f->type);
             else if (f->type.kind == TY_STRING) { // Borrowed: the world takes its own copy below
                 sb_put(o, "purr_text_temp(");
                 gen_expr(g, o, value);

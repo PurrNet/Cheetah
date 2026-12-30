@@ -69,7 +69,7 @@ static bool data_empty(const expr *e)
 
 static bool data_static_struct_ok(const decl *d, const field_init *inits, const int init_count)
 {
-    if (!d || d->optional_of) return false;
+    if (!d || d->optional_of || d->is_object) return false;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         expr *value = declared_default(f);
@@ -80,6 +80,7 @@ static bool data_static_struct_ok(const decl *d, const field_init *inits, const 
         if (!value) {
             if (f->type.kind == TY_STRUCT && has_defaults(f->type.decl) && !data_static_struct_ok(f->type.decl, NULL, 0))
                 return false;
+            if (f->type.kind == TY_ARRAY && default_makes(f->type)) return false;
             continue;
         }
         // (Empty text or an empty list given to a T? field is a value, not zeros)
@@ -112,6 +113,7 @@ static bool data_static_const_ok(const expr *e, const type want)
     case E_HAS:
         return want.kind != TY_STRUCT && want.kind != TY_ARRAY && want.kind != TY_LIST && want.kind != TY_STRING;
     case E_DEFAULT:
+        if (default_makes(want)) return false;
         if (want.kind == TY_STRUCT && has_defaults(want.decl)) return data_static_struct_ok(want.decl, NULL, 0);
         return loop_viewed(want);
     case E_UNARY:
