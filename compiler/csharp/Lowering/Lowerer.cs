@@ -52,10 +52,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
         // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown;
-        // text of a value whose own `ToString` the match can't run: Text.Own)
+        // text of a value whose own `ToString` the match can't run: Text.Own; a callback Godot never calls here: Godot)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or Lowerer.UnshownId;
+        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or "PCS0947" or Lowerer.UnshownId;
 
         public override string ToString()
         {

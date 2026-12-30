@@ -284,7 +284,8 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // Scans simulated classes in Godot host mode for 2D/3D physics mix (PGC0002) and [Rpc] misuse (PGC0005).
+        // Scans simulated classes in Godot host mode for 2D/3D physics mix (PGC0002), [Rpc] misuse (PGC0005) and a callback
+        // that Godot never calls here (PCS0947).
         void GodotPrescan()
         {
             if (!IsGodotHost) return;
@@ -313,6 +314,13 @@ namespace PurrNet.Cheetah.CSharp
                         {
                             Report(method.Identifier, "PGC0005",
                                 $"`[Rpc]` isn't supported on `{sym.Name}.{ms.Name}`. Use `[Command] public void {ms.Name}([Sender] PlayerID sender = default)`, or `[Command, WithOwnership]`.");
+                        }
+                        // (One that the game's own code calls runs there)
+                        if (ms.IsOverride && ms.Name == "_IntegrateForces" && GodotBodyKind(sym) is "Dynamic3D" or "Dynamic2D" && !Entries.Any(k => Has(ms, k))
+                            && UsesOf(ms).All(use => use.Key.Parent is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax }))
+                        {
+                            Report(method.Identifier, "PCS0947",
+                                "`_IntegrateForces` is never called: the match moves this body, not Godot. Put its forces in a method that runs every tick, `[Simulate] void Push()`, and call `ApplyCentralForce()` there.");
                         }
                     }
                 }
