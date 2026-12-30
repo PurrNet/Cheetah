@@ -311,6 +311,68 @@ static double physics2d_polygon_area(double points[][2], const int count, const 
     return fabs(area) / 2;
 }
 
+#define TILING "m_SpriteTilingProperty."
+
+// A BoxCollider2D's Size and Offset. With Auto Tiling on they're over the sprite drawn once, and Unity's box is where its
+// renderer draws that, Sliced or Tiled at its Size: the sprite's borders stay as they are and what's between them is
+// stretched, or tiled, the last tile cut where the sprite ends. The collider's own document has all of it. Whether Unity's
+// is this one box: where it covers only part of a Tiled sprite, Unity has a box for each tile and gaps between them
+static bool physics2d_box(const owned *o, double size[2], double offset[2])
+{
+    static const char *const names[2][7] = {
+        {"m_Size.x", "m_Offset.x", TILING "pivot.x", TILING "oldSize.x", TILING "newSize.x", TILING "border.x", TILING "border.z"},
+        {"m_Size.y", "m_Offset.y", TILING "pivot.y", TILING "oldSize.y", TILING "newSize.y", TILING "border.y", TILING "border.w"},
+    };
+    const double mode = physics_number(o, "m_AutoTiling", 0) != 0 ? physics_number(o, TILING "drawMode", 0) : 0; // Simple, Sliced, Tiled
+    const bool adaptive = physics_number(o, TILING "adaptiveTiling", 0) != 0; // Its tiles are stretched a little, so that the last one fits
+    bool one = true;
+    for (int i = 0; i < 2; i++) {
+        size[i] = fabs(physics_number(o, names[i][0], 1));
+        offset[i] = physics_number(o, names[i][1], 0);
+        const double pivot = physics_number(o, names[i][2], 0), whole = physics_number(o, names[i][3], 0), drawn = physics_number(o, names[i][4], 0);
+        const double low = physics_number(o, names[i][5], 0), high = physics_number(o, names[i][6], 0);
+        if (mode == 0 || !(whole > 0) || !(drawn > 0)) continue;
+        double from = offset[i] - size[i] / 2 + pivot * whole, to = from + size[i]; // From the sprite's low end
+        if (low == 0 && high == 0) from = fmax(from, 0), to = fmin(to, whole);      // Unity cuts off what's past one with no borders
+        const double tile = whole - low - high, room = drawn - low - high; // What's between the borders, once and as it's drawn
+        if (room < 0) { // Nothing of it, and the borders squeezed
+            one = one && fmax(from, 0) + fmax(whole - to, 0) <= 0.1 * whole;
+            from = fmin(from, low) * drawn / (low + high), to = drawn - fmin(whole - to, high) * drawn / (low + high);
+        } else {
+            const bool stretched = mode == 1 || (adaptive && room < tile);
+            const double gap = fmax(from - low, 0) + fmax(whole - high - to, 0); // (nothing falls into a narrow one)
+            one = one && !(mode == 2 && gap > 0.1 * fmin(tile, 1) && room > tile * (1 + 1e-5));
+            // The last tile, or the one before it where that is cut before its box begins
+            double last = (ceil(room / tile - 1e-5) - 1) * tile;
+            if (last > 0 && last + fmax(from - low, 0) > room - 1e-5) last -= tile;
+            double *const ends[2] = {&from, &to};
+            for (int j = 0; j < 2; j++) {
+                double *const x = ends[j];
+                if (*x >= whole - high) *x += drawn - whole;
+                else if (*x > low && stretched) *x = low + (*x - low) * room / tile;
+                else if (*x > low && j == 1) *x = adaptive ? *x + drawn - whole : fmin(*x + last, low + room);
+            }
+        }
+        if (!(from < to)) { // Beside the sprite, where Unity's has no shape
+            one = false;
+            continue;
+        }
+        size[i] = to - from;
+        offset[i] = (from + to) / 2 - pivot * drawn;
+    }
+    return one;
+}
+
+// Whether a collider's Auto Tiling makes another shape of it: its sprite is drawn at another size than its own
+static bool physics2d_tiled(const owned *o)
+{
+    if (physics_number(o, "m_AutoTiling", 0) == 0 || physics_number(o, TILING "drawMode", 0) == 0) return false;
+    return fabs(physics_number(o, TILING "newSize.x", 0) - physics_number(o, TILING "oldSize.x", 0)) > 1e-5
+        || fabs(physics_number(o, TILING "newSize.y", 0) - physics_number(o, TILING "oldSize.y", 0)) > 1e-5;
+}
+
+#undef TILING
+
 // A 2D collider `o` of `n`'s (of `kind`) as a Box2D shape on the body whose frame is `b`
 static bool physics2d_goes(const node *n);
 static bool physics2d_sizes(const node *n);
@@ -321,8 +383,9 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
     memset(&sh, 0, sizeof sh);
     const double pi = 3.14159265358979323846;
     const physics2d_place at = physics2d_place_on(n, b);
-    double offset[3], center[2];
-    read_vector(o, "m_Offset", 2, offset);
+    double offset[3], center[2], size[2];
+    if (kind == PHYSICS_BOX_2D) physics2d_box(o, size, offset);
+    else read_vector(o, "m_Offset", 2, offset);
     physics2d_point(&at, offset[0], offset[1], center);
     sh.sensor = physics_number(o, "m_IsTrigger", 0) != 0;
     sh.density = physics_number(o, "m_Density", 1);
@@ -336,7 +399,7 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
         physics2d_tidy(sh.offset, 2);
         sh.unity_area = sh.area = pi * sh.radius * sh.radius;
     } else if (kind == PHYSICS_BOX_2D) {
-        const double w = fabs(physics_number(o, "m_Size.x", 1)), h = fabs(physics_number(o, "m_Size.y", 1));
+        const double w = size[0], h = size[1];
         const double edge = fabs(physics_number(o, "m_EdgeRadius", 0));
         double largest = 0;
         for (int i = 0; i < 2; i++) {
@@ -1469,8 +1532,9 @@ static void physics2d_shape_need_put(emitter *e, const node *n, const physics2d_
                                      const int depth)
 {
     if (physics2d_codes(n, s->kind)) {
-        // ...where it sets or reads the collider's own size, Unity's own members, as the Inspector has them
-        // (Lowerer.Unity.Physics.Sizes.cs), of which the package makes its PolygonAt, CircleAt or CapsuleAt
+        // ...where it sets or reads the collider's own size, Unity's own members, as the Inspector has them, or for a box
+        // its sprite tiles as large as that makes it (Lowerer.Unity.Physics.Sizes.cs), of which the package makes its
+        // PolygonAt, CircleAt or CapsuleAt
         text kept = {0};
         puts_(&kept, "");
         if (s->kind == PHYSICS_CIRCLE_2D) {
@@ -1478,7 +1542,8 @@ static void physics2d_shape_need_put(emitter *e, const node *n, const physics2d_
             if (radius != 0.5) physics_put(&kept, "radius", radius);
         } else {
             const double width = s->kind == PHYSICS_BOX_2D ? 1 : 0.5;
-            const double size[2] = {physics_number(s->o, "m_Size.x", width), physics_number(s->o, "m_Size.y", 1)};
+            double size[2] = {physics_number(s->o, "m_Size.x", width), physics_number(s->o, "m_Size.y", 1)}, middle[2];
+            if (s->kind == PHYSICS_BOX_2D) physics2d_box(s->o, size, middle);
             if (size[0] != width || size[1] != 1) physics2d_put_vector(&kept, "size", size);
             const double edge = physics_number(s->o, "m_EdgeRadius", 0);
             if (s->kind == PHYSICS_BOX_2D && edge != 0) physics_put(&kept, "edgeRadius", edge);
@@ -1719,7 +1784,9 @@ static void physics2d_points_own(const owned *o, const physics_kind kind, double
         *radius = fmax(fabs(physics_number(o, "m_Radius", 0.5)), PART_LEAST);
         return;
     }
-    const double half[2] = {fabs(physics_number(o, "m_Size.x", kind == PHYSICS_BOX_2D ? 1 : 0.5)) / 2, fabs(physics_number(o, "m_Size.y", 1)) / 2};
+    double size[2] = {fabs(physics_number(o, "m_Size.x", 0.5)), fabs(physics_number(o, "m_Size.y", 1))};
+    if (kind == PHYSICS_BOX_2D) physics2d_box(o, size, offset);
+    const double half[2] = {size[0] / 2, size[1] / 2};
     if (kind == PHYSICS_BOX_2D) {
         static const double corners[4][2] = {{1, -1}, {1, 1}, {-1, 1}, {-1, -1}}; // (physics2d_shape_of's)
         *count = 4;
@@ -2182,6 +2249,22 @@ static void physics2d_unsaid(const emitter *e, const node *n)
             snprintf(what, sizeof what, "a %s", physics_keys[k]);
             physics2d_material_unsaid(e, n, o, what, "so it uses its PurrRigidbody2D's material, or Unity's default (0.4 "
                                                      "friction, no bounce). Set it to a material in the project");
+            double size[2], offset[2];
+            if (k == PHYSICS_BOX_2D && !physics2d_box(o, size, offset)) {
+                physics_warn(e, n, "a BoxCollider2D with Auto Tiling that covers only part of its sprite", "so its shape isn't "
+                                   "quite Unity's: it's one box, with no gaps between the tiles. Set its Size to the whole "
+                                   "sprite's, or turn Auto Tiling off and set its Size and Offset yourself");
+            }
+            if (k == PHYSICS_BOX_2D && physics2d_tiled(o) && physics2d_codes(n, PHYSICS_BOX_2D)) {
+                physics_warn(e, n, "a BoxCollider2D with Auto Tiling whose size your code uses", "so in the match its size is "
+                                   "the whole box's, where Unity's is one sprite's. Turn Auto Tiling off and set its Size and "
+                                   "Offset yourself");
+            }
+            if (k == PHYSICS_POLYGON_2D && physics2d_tiled(o)) {
+                physics_warn(e, n, "a PolygonCollider2D with Auto Tiling", "which isn't supported, so its shape isn't tiled "
+                                   "or stretched with its sprite. Turn Auto Tiling off and draw its path around the whole "
+                                   "sprite");
+            }
             if (k == PHYSICS_POLYGON_2D) {
                 const physics2d_frame b = physics2d_frame_for(n);
                 physics2d_pieces pieces;

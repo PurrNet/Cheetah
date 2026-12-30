@@ -1607,6 +1607,9 @@ bool purr_session_comes_late(const purr_session *s);
 // in at once. Elsewhere it is purr_session_can_reload. For a developer's
 // machine: a game that ships never calls it.
 bool purr_session_rebuild(purr_session *s, const purr_game *next);
+// Why that is never true for `next` in the match this session is in, for a setting that a match with no host keeps as it
+// was opened: a clause without a full stop. NULL for a build that can go in.
+const char *purr_session_rebuild_refusal(const purr_session *s, const purr_game *next);
 // Before a host lets go of a build it asked that of: true once nobody can go
 // by it any more. False while they still may, or as they agreed on it, and
 // then it has to be put in.

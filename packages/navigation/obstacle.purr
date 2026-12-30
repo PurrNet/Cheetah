@@ -728,6 +728,17 @@ void Drop(mut Obstacle obstacle, Entity self, mut HoleOrders orders)
 
 event(Destroyed) LoseObstacle(mut Obstacle obstacle, mut HoleOrders orders) { Drop(obstacle, this, orders); }
 
+// ...nor what it cut, where its obstacle was taken away in the same tick. (Lost can't tell it from one that's not told of here)
+event(Destroyed) LoseHoles(without Obstacle, mut HoleOrders orders, CutNews news, query (Ground ground) made, query (Surfaces surfaces) baked)
+{
+    if (news.tick < 0) return; // Nothing was ever cut
+    foreach (var row in made)
+        if (row.ground.cuts.whose.Contains(this)) orders.all.Add(HoleOrder { id = row.ground.cuts.id, whose = this });
+    foreach (var row in baked)
+        foreach (var surface in row.surfaces.all)
+            if (surface.cuts.whose.Contains(this)) orders.all.Add(HoleOrder { id = surface.cuts.id, whose = this });
+}
+
 #if LAYERS_SET
 // ---------------------------------------------------------------- ground that's closed, and opened again
 
