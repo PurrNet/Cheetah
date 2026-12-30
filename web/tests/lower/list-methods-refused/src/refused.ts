@@ -21,11 +21,11 @@ export class Squad extends Simulated {
         const e = this.scores.map(s => [s]); // expect: PTS0001
         const f = this.slots.map(s => s); // expect: PTS0002 includes: Say the copy with { ...s }
 
-        // The list's own struct: read, or a copy written as one
+        // The list's own struct: read or changed where it is, or a copy written as one
         const first = this.slots.find(s => s.id === 1);
-        if (first) first.weight = 2; // expect: PTS0002 includes: is a copy the match made of a Slot
-        this.slots.find(s => s.id === 1)!.weight = 2; // expect: PTS0002 includes: this.slots.findIndex(...)
-        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: the list's own. Say the copy with { ...this.slots.find(s => s.id === 1)! }
+        if (first) first.weight = 2;
+        this.slots.find(s => s.id === 1)!.weight = 2;
+        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: this.best gets a copy of this.slots.find(s=>s.id===1) here, where TypeScript has one Slot in both, and refused.ts:26 changes it
         this.best = this.slots.reduce((x, y) => x.weight > y.weight ? x : y); // expect: PTS0002 includes: the list's own
         const light = this.slots.filter(s => s.weight < 1);
         light[0]!.weight = 1; // expect: PTS0002 includes: this.slots's own Slot in TypeScript and a copy in the match

@@ -245,6 +245,30 @@ static func own_name(e: Dictionary) -> String:
 	return e.name if e.k == "attr" and _plain(e.obj).k == "name" and _plain(e.obj).id == "self" else ""
 
 
+## An expression as a script writes it, for a message: `slots[i].tags`
+static func text(e: Dictionary) -> String:
+	match e.k:
+		"name":
+			return e.id
+		"attr":
+			return "%s.%s" % [text(e.obj), e.name]
+		"index", "data_get":
+			return "%s[%s]" % [text(e.obj), text(e.index)]
+		"num":
+			return e.text
+		"str":
+			return "\"%s\"" % e.text
+		"paren", "data_some":
+			return "(%s)" % text(e.e) if e.k == "paren" else text(e.e)
+		"unary":
+			return e.op + text(e.e)
+		"binary":
+			return "%s %s %s" % [text(e.l), e.op, text(e.r)]
+		"call":
+			return "%s(%s)" % [text(e.callee), ", ".join(e.args.map(func(a: Dictionary) -> String: return text(a)))]
+	return "..."
+
+
 ## The names a place is found by: `tags` and `at` of `tags[at].count`
 static func names_in(node, out := {}) -> Dictionary:
 	if node is Array:
@@ -283,6 +307,132 @@ func changed_in(nodes: Array, inside: String) -> Dictionary:
 	for fn in ask:
 		_merge(out, of(fn))
 	return out
+
+
+## The fields that the statements `nodes`, and the functions they call, give the array one of `names` holds (`last = hand`).
+## `locals`: the names around them that are no fields
+func handed_in(nodes: Array, names: Array, inside: String, locals: Dictionary) -> Dictionary:
+	var out := {}
+	if names.is_empty():
+		return out
+	var held := {}
+	for name in locals:
+		held[name] = {}
+	var bodies := [[nodes, inside, held]]
+	for fn in _reached(nodes, inside):
+		for f in _bodies.get(fn, []):
+			var own := {}
+			for p in f.params:
+				own[p.name] = {}
+			bodies.append([f.body, fn, own])
+	var known := -1
+	while known != out.size():
+		known = out.size()
+		for b in bodies:
+			_handed(b[0], b[1], b[2], names, out)
+	return out
+
+
+func _handed(node, inside: String, held: Dictionary, names: Array, out: Dictionary) -> void:
+	if node is Array:
+		for part in node:
+			_handed(part, inside, held, names, out)
+		return
+	if not node is Dictionary or node.get("k", "") == "lambda":
+		return
+	var has := func(value) -> bool: return sources(value, held, inside).keys().any(func(n) -> bool: return names.has(n) or out.has(n))
+	match node.get("k", ""):
+		"var":
+			held[node.name] = sources(node.value, held, inside)
+		"for":
+			held[node.name] = {}
+		"assign":
+			var into := own_name(node.target)
+			if node.op == "=" and _plain(node.target).k == "name" and held.has(into):
+				held[into] = held[into].merged(sources(node.value, held, inside))
+			elif node.op == "=" and has.call(node.value):
+				var root := _plain(node.target)
+				while root.k in ["index", "paren"]:
+					root = root.e if root.k == "paren" else root.obj
+				if root.k in ["name", "attr"]:
+					out[root.id if root.k == "name" else root.name] = true
+		"call":
+			var fn: String = node.callee.id if node.callee.k == "name" else (node.callee.name if node.callee.k == "attr" else "")
+			var kept := stores(fn)
+			for i in kept:
+				if i < node.args.size() and has.call(node.args[i]):
+					out.merge(kept[i])
+	for key in node:
+		if node[key] is Array or node[key] is Dictionary:
+			_handed(node[key], inside, held, names, out)
+
+
+# The names of the functions a call of which may run in `nodes`, and in those
+func _reached(nodes, inside: String) -> Dictionary:
+	of("")   # (_bodies)
+	var ask := []
+	_in_body(nodes, inside, {}, {}, ask)
+	var out := {}
+	while not ask.is_empty():
+		var fn: String = ask.pop_back()
+		if not out.has(fn) and _bodies.has(fn):
+			out[fn] = true
+			for f in _bodies[fn]:
+				_in_body(f.body, fn, {}, {}, ask)
+	return out
+
+
+## Whether the statements `nodes` read what one of `readers` holds after they change it by one of `changers`, which holds
+## the same array. `how`: changed where it is, or set to another
+func seen_after(nodes: Array, changers: Array, readers: Array, inside: String, how := EDITED) -> bool:
+	if changers.is_empty() or readers.is_empty():
+		return false
+	return _seen(nodes, changers, readers, inside, how, false) == 2
+
+
+# 0 for unchanged after these, 1 for changed, 2 for changed and then read
+func _seen(nodes: Array, changers: Array, readers: Array, inside: String, how: int, changed: bool) -> int:
+	for s in nodes:
+		var blocks := []     # the statements in this one, and what it works out before them
+		var ahead: Variant = s
+		match s.k:
+			"if":
+				blocks = s.branches.map(func(b: Array) -> Array: return b[1]) + ([s.else_body] if s.else_body != null else [])
+				ahead = s.branches.map(func(b: Array) -> Dictionary: return b[0])
+			"match":
+				blocks = s.branches.map(func(b: Dictionary) -> Array: return b.body)
+				ahead = [s.subject] + s.branches.map(func(b: Dictionary) -> Array: return [b.patterns, b.guard])
+			"for", "while":
+				blocks = [s.body]
+				ahead = s.iter if s.k == "for" else s.cond
+			"assign":
+				var into := own_name(s.target)
+				var from := own_name(s.value)
+				# (`tags = given`, where `given` is what `tags` held: they're one again. `tags = []`: nothing has its old one)
+				if s.op == "=" and (changers.has(into) and readers.has(from) or readers.has(into) and (changers.has(from) or not _names_one(s.value, readers) and _reached(s.value, inside).is_empty())):
+					changed = false
+					continue
+		var fns := _reached(ahead, inside)
+		var reads := _names_one(ahead, readers) or fns.keys().any(func(fn: String) -> bool: return _bodies[fn].any(func(f: Dictionary) -> bool: return _names_one(f.body, readers)))
+		var now := changed_in([ahead], inside)
+		var changes := changers.any(func(n: String) -> bool: return now.get(n, 0) & how != 0)
+		if reads and (changed or changes and not fns.is_empty()):
+			return 2
+		changed = changed or changes
+		var out := changed
+		for turn in 2 if s.k in ["for", "while"] else 1:
+			for block in blocks:
+				var after := _seen(block, changers, readers, inside, how, out if s.k in ["for", "while"] else changed)
+				if after == 2:
+					return 2
+				out = out or after == 1
+		changed = out
+	return 1 if changed else 0
+
+
+static func _names_one(node, names: Array) -> bool:
+	var found := names_in(node)
+	return names.any(func(name: String) -> bool: return found.has(name))
 
 
 ## Whether any function changes the array of a field named so where it is

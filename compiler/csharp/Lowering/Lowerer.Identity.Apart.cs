@@ -60,6 +60,9 @@ namespace PurrNet.Cheetah.CSharp
             if (EngineAsked(node, m) is (Helper engines, var called))
                 return CallsEngine(engines, node, called, false);
             string asked = Brief(FirstAsked(node, m));
+            // A class of the game's that the simulation could keep but for what is in it: that is what is wrong
+            if (FirstAsked(node, m).DescendantNodesAndSelf().OfType<ExpressionSyntax>().Select(e => PlainClass(m.GetTypeInfo(e).Type)).FirstOrDefault(c => c != null && IsPlainClass(c) && !UnderEngines(c) && WhyNotData(c) != null) is INamedTypeSymbol kept)
+                return ClassRefused(kept) + $" Where `{asked}` only shows something, write it in a `View(() => ...)`.";
             if (IsGodotHost && GodotNavigationWords(node, m, asked) is string navigation)
                 return navigation;
             string who = EngineWho(node, m);
@@ -83,6 +86,15 @@ namespace PurrNet.Cheetah.CSharp
             if (!f.Entry && Callers(f) is string callers)
                 said += $" `{f.Method.Name}` is simulated code because {callers}." + HelperWords(f.Method, set);
             return said + TurnedFieldWords(node, m); // (Identity.Active.Helpers)
+        }
+
+        // A class with one of the engine's or .NET's above it: Godot's `SignalName` in each node, a MonoBehaviour
+        static bool UnderEngines(INamedTypeSymbol type)
+        {
+            for (var at = type.BaseType; at != null && at.SpecialType != SpecialType.System_Object; at = at.BaseType)
+                if (at.DeclaringSyntaxReferences.Length == 0)
+                    return true;
+            return false;
         }
 
         // What PCS0548 says of the helper a line is in, where the whole method may be this machine's: the mark makes each call

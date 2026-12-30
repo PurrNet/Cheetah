@@ -539,6 +539,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 			_escape_locals(holder, texts[c.name])
 	data = PurrLowerData.new()
 	var stateless := parsed.filter(func(c): return c.extends in ["SimulatedInput", "SimulatedSystem"])
+	_find_written(parsed)
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
 		return false
 	var ordered := []
