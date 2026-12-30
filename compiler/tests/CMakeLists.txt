@@ -1995,6 +1995,7 @@ purr_add_game(purrc_e2e_visibility_own_run SOURCES e2e/visibility_repairs.purr e
 target_include_directories(purrc_e2e_visibility_own_run PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/engine/src")
 add_test(NAME purrc_e2e_visibility_own_run COMMAND purrc_e2e_visibility_own_run)
 purr_e2e_test(visibility_behind) # A player corrected every tick keeps up with the server on a slow network
+purr_e2e_test(visibility_clock) # Coroutines on players' machines, each tick of which something hidden changes
 # What players are told of the waits of what they see there, and that nobody is told what they may not have
 purr_e2e_test(visibility_waits)
 purr_add_game(purrc_e2e_visibility_waits_split SPLIT_PLUMBING SPLIT_CODE
@@ -2051,6 +2052,7 @@ add_test(NAME purrc_e2e_shards_split COMMAND purrc_e2e_shards_split)
 purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_walk.purr) # A player's machine following their avatar from shard to shard
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
+purr_e2e_test(prefab_loose SOURCES e2e/prefab_loose.purr e2e/prefab_loose.tprefab) # Made with the tree, under nothing
 # A Unity scene is passed as prefab text under the original asset name. Interleave
 # more than a batch of forward references with constant rows of different types.
 set(level "prefab Track { Settings { laps = 1 };\n")
@@ -3235,6 +3237,15 @@ purr_e2e_test(match_result_fields)
 purr_e2e_test(match_result_maybe)
 purr_e2e_test(match_result_over)
 purr_e2e_test(match_result_hidden)
+purr_e2e_test(match_last_tick) # Every player gets it, whatever ends the match, on every kind of server and network
+purr_add_game(purrc_e2e_match_last_tick_big SOURCES e2e/match_last_tick.purr NAME game DEFINES CROWD
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/match_last_tick_test.c)
+target_include_directories(purrc_e2e_match_last_tick_big PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_match_last_tick_big PRIVATE CROWD)
+add_test(NAME purrc_e2e_match_last_tick_big COMMAND purrc_e2e_match_last_tick_big)
+foreach(size "" _big) # (A managed server's header alone, as managed_store has it)
+    target_include_directories(purrc_e2e_match_last_tick${size} PRIVATE "${PROJECT_SOURCE_DIR}/platform/include")
+endforeach()
 purr_e2e_test(net_alone_seen) # Played alone, seeing part of the world: the server's ticks, taken rather than run again
 purr_e2e_test(net_join_big) # A world that takes longer to send than the ticks kept
 purr_e2e_test(guess) # Other players' inputs, guessed: their last ones for a while, then let go, but for [Absolute] fields

@@ -1,0 +1,14 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_box   // res://box.tscn
+    {
+        Transform; Box { Hp = 3 }; GodotScene { scene = 0 };
+        entity Lid { Transform { localPosition = float3(0, 1, 0) }; Box { Hp = 1 }; Godot.ScenePart { root = this.root, node = 0 }; }
+    }
+    prefab Scene_crate   // res://crate.tscn
+    {
+        Crate { Hp = 2, BoxScene = GodotScenes.Scene_box }; Box3D.Body { position = float3(0, 2, 0) }; GodotScene { scene = 1 };
+        loose entity part_1 { Box3D.Body { position = float3(0, 1, 0) }; Godot.ScenePart { root = this.root, node = 0, holder = this.root }; }
+    }
+}

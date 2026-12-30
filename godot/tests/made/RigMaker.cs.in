@@ -8,6 +8,7 @@ public partial class RigMaker : SimulatedIdentity
 {
     [Export] public PackedScene Crate;
     [Export] public PackedScene Hero;
+    [Export] public RigGauge Wide;
     public int Ticks;
     public RigCrate Kept;
     public List<RigCrate> Many = new();
@@ -18,6 +19,8 @@ public partial class RigMaker : SimulatedIdentity
     public Vector3 Walked;
     public Vector3 Launched;
     public int Layer;
+    public int Gauged;
+    public Vector3 Spread;
 
     [Simulate]
     void Step()
@@ -107,10 +110,21 @@ public partial class RigMaker : SimulatedIdentity
         k.Launch(new Vector3(1, 0, 0));
         AddSibling(k);
         Launched = k.Launch(new Vector3(1, 0, 0));
-        // A few, put once they're added
+        // By a node under it, in a field its scene sets
+        var p = GD.Load<PackedScene>("res://tests/made/post.tscn").Instantiate<RigPost>();
+        AddSibling(p);
+        p.Gauge.Count = 3;
+        p.Gauge.Marks.Add(p.Gauge.Count);
+        Gauged = p.Gauge.Raise(2) * 10 + p.Gauge.Count + p.Gauge.Marks.Count * 100;
+        // Under one twice as large, and moved on once a line has looked at what's under it
+        var t = GD.Load<PackedScene>("res://tests/made/post.tscn").Instantiate<RigPost>();
+        Wide.AddChild(t);
+        Spread = t.Gauge.GlobalPosition;
+        t.Position = new Vector3(10, 0, 0);
+        // A few, put once they're added, each of a scene a method picks
         for (int i = 0; i < 3; i++)
         {
-            var each = Crate.Instantiate<RigCrate>();
+            var each = Pick(i).Instantiate<RigCrate>();
             AddSibling(each);
             each.Kind = 8;
             each.LinearVelocity = Vector3.Zero;
@@ -120,6 +134,8 @@ public partial class RigMaker : SimulatedIdentity
             Many.Add(each);
         }
     }
+
+    PackedScene Pick(int i) => i == 1 ? GD.Load<PackedScene>("res://tests/made/crate.tscn") : Crate;
 
     // From a task, before it waits and after
     [On<Events.Spawned>]

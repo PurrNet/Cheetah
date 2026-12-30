@@ -2893,7 +2893,9 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     }
     decl *held = of.decl->placement_of ? of.decl->placement_of : of.decl;
     const type made = {TY_ENUM, prefab_values(c->prog), held};
-    bool any = !builds(c->prog); // (A package looked at alone has no game's prefabs)
+    // (A package looked at alone has no game's prefabs. In Godot's C# an empty field is the bake's to say, of the nodes that
+    // have one; where none does, its code never runs)
+    bool any = !builds(c->prog) || diag_host_of(arg->at) == DIAG_HOST_GODOT_CSHARP;
     for (int i = 0; !any && i < c->prog->prefab_valued.count; i++) any = prefab_value_names(c->prog, made, c->prog->prefab_valued.items[i]);
     if (!any && diag_from_csharp(arg->at)) {
         // A field typed by a simulated class (`public Mover playerPrefab;`) or by a component of a package's
@@ -24243,6 +24245,7 @@ static void link_prefabs(program *prog)
         const expr *made = prog->prefab_sites.items[s];
         const prefab_instance *p = made->prefab;
         for (int k = 1; k < p->entities.count; k++) {
+            if (p->entities.items[k].parent < 0) continue; // A loose one
             const expr *child = p->entities.items[k].spawn, *parent = p->entities.items[p->entities.items[k].parent].spawn;
             const int ca = find_archetype(prog, solid(prog, child->spawn_mask), made->local_world);
             const int pa = find_archetype(prog, solid(prog, parent->spawn_mask), made->local_world);
@@ -25896,7 +25899,7 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
 // [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
 // is (`[Made] void Place(mut Body body, Transform at, World world, Entity entity)`). A handler of EarlySpawned calls it, and
 // code that has just spawned the entity finds the component as it leaves it (made.h)
-static void check_made_attribute(decl *d, const attribute *attr)
+static void check_made_attribute(const program *prog, decl *d, const attribute *attr)
 {
     static const char *form = "[Made] void Place(mut Body body, Transform at, World world, Entity entity)";
     decl *made = NULL;
@@ -25919,7 +25922,7 @@ static void check_made_attribute(decl *d, const attribute *attr)
                              "and the entity");
         if (odd) diag_note("'" STR_FMT "' is none of those: this function takes it, or one it calls asks for it", STR_ARG(odd->name));
         diag_note("write it like '%s'", form);
-    } else if (made->builtin) {
+    } else if (made->builtin && made != prog->transform) {
         diag_error(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
         diag_note("change a component of the game's or a package's");
     } else if (made->made_by && made->made_by != d) {
@@ -28904,7 +28907,7 @@ bool check(program *prog)
     // the schedule
     for (int i = 0; i < prog->decls.count; i++) {
         const attribute *says = attribute_named(prog->decls.items[i], "Made");
-        if (says) check_made_attribute(prog->decls.items[i], says);
+        if (says) check_made_attribute(prog, prog->decls.items[i], says);
         prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);

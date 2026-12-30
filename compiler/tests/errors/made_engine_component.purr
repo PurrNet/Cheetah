@@ -1,6 +1,6 @@
-// expect: [Made] can't be on a function that changes 'Transform', which is the engine's own
-[Made] void Place(mut Transform at)
+// expect: [Made] can't be on a function that changes 'Owner', which is the engine's own
+[Made] void Give(mut Owner owner)
 {
-    at.position.y = 1.0;
+    owner.player = PlayerID(1);
 }
 scene Main { }

@@ -107,7 +107,8 @@ namespace PurrNet.Cheetah.CSharp
                 return overridden;
             var type = property.Type;
             // One that gives an object, with a `get` alone, is a function as a method that gives one is
-            bool gives = (IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type)) && property.SetMethod == null && property.GetMethod != null;
+            // ...as a scene the match instantiates is (Godot.Prefabs)
+            bool gives = (IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type) || IsGodotPackedScene(type) && prefabs.Contains(property)) && property.SetMethod == null && property.GetMethod != null;
             if ((IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type)) && !gives)
             {
                 // (with a `get` beside its `set`, the `set` is what is in the way)

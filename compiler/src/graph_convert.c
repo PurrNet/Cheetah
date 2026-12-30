@@ -1557,6 +1557,7 @@ static jv *prefab_json(cv *c, const prefab_node *p, const bool root)
     if (!root) {
         set_s(o, "name", p->name);
         set_s(o, "base", p->base);
+        if (p->loose) set(o, "loose", jv_b(true)); // `loose entity Gun { ... }`
     }
     jv *components = jv_arr();
     for (int i = 0; i < p->components.count; i++) {

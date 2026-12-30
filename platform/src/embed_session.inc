@@ -179,21 +179,22 @@ static void look_at_session(void)
             if (match != ask->match || (!ask->played && s.client.player.id)) ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
             else i++;
         } else if (tells.room[0]) {
-            ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
-        } else if (s.server && s.open && ask->port && purr_platform_room_why()[0]) {
-            ask_over(i, true, PURR_DISCONNECT_LEFT, purr_platform_room_why()); // On its port, which is what was asked for
+            char text[PURR_MESSAGE_BYTES] = "";
+            if (ask->port && purr_run_port_missed) port_missed(text, tells.room, "");
+            ask_over(i, true, PURR_DISCONNECT_LEFT, text);
         } else if (s.server && s.open) {
             if (ask->since == 0.0) ask->since = purr_run_heard_now > 0.0 ? purr_run_heard_now : 1e-9;
-            if (purr_platform_room_why()[0]) ask_over(i, false, PURR_DISCONNECT_FAILED, purr_platform_room_why());
-            else if (ask->port && purr_platform_room_unreached()[0]) {
-                ask_over(i, true, PURR_DISCONNECT_LEFT, purr_platform_room_unreached());
-            } else if (ask->port && purr_run_heard_now - ask->since > PORT_WAIT_SECONDS) {
-                ask_over(i, true, PURR_DISCONNECT_LEFT,
-                         "No room code yet. Check the internet connection. Players can join by this computer's address.");
-            } else if (purr_run_heard_now - ask->since > OPEN_WAIT_SECONDS) {
-                ask_over(i, false, PURR_DISCONNECT_FAILED,
-                         "No room code came in 20 seconds. Check the internet connection.");
-            } else i++;
+            const double waited = purr_run_heard_now - ask->since;
+            const bool there = ask->port && purr_run_on_port(); // On its port, which is what was asked for
+            const char *none = purr_platform_room_why();
+            if (!none[0] && there) none = purr_platform_room_unreached();
+            if (!none[0] && there && waited > PORT_WAIT_SECONDS)
+                none = "No room code yet. Check the internet connection. Players can join by this computer's address.";
+            if (!none[0] && waited > OPEN_WAIT_SECONDS) none = "No room code came in 20 seconds. Check the internet connection.";
+            char text[PURR_MESSAGE_BYTES] = "";
+            if (ask->port && purr_run_port_missed) port_missed(text, "", none);
+            if (none[0]) ask_over(i, there, there ? PURR_DISCONNECT_LEFT : PURR_DISCONNECT_FAILED, text[0] ? text : none);
+            else i++;
         } else i++;
     }
 }

@@ -1,0 +1,76 @@
+// Scenes as the addon writes them (purr_lower_scene.gd): a tank whose turret and shield are bodies in the world, with a
+// light under the turret and a plate that goes with it, and a camp whose root is no body, with a sail on its mast
+prefab Tank
+{
+    Unit { turret = Turret, plate = Turret.Plate, light = Turret.Light, flag = Flag };
+    Transform;
+    Godot.BodyStands;
+    Godot.BodyRoot;
+    Box3D.Body { type = Box3D.BodyType.Kinematic };
+    entity Flag { Transform { localPosition = float3(0, 9, 0) }; Godot.ScenePart { root = this.root, node = 4 }; }
+    loose entity Turret
+    {
+        Transform;
+        Godot.BodyStands;
+        Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 2, 0) };
+        Godot.ScenePart { root = this.root, node = 1, holder = this.root };
+        entity Light { Transform { localPosition = float3(0, 0, 3) }; Godot.ScenePart { root = this.root, node = 2 }; Lit; }
+        entity Plate
+        {
+            Transform { localPosition = float3(1, 0, 0) };
+            Box3D.Body { type = Box3D.BodyType.Static };
+            Godot.ScenePart { root = this.root, node = 3 };
+        }
+    }
+}
+prefab Camp
+{
+    Unit { turret = Turret, plate = Mast.Sail, light = Light };
+    Transform;
+    Godot.HoldsBodies { first = Turret };
+    loose entity Turret { Box3D.Body { position = float3(4, 0, 0) }; Godot.ScenePart { root = this.root, node = 1, holder = this.root }; Godot.HeldBody { next = Mast }; }
+    loose entity Mast
+    {
+        Transform;
+        Godot.BodyStands;
+        Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 0, 6) };
+        Godot.ScenePart { root = this.root, node = 3, holder = this.root };
+        Godot.HeldBody { next = Mast.Sail };
+        entity Sail { Transform { localPosition = float3(0, 1, 0) }; Box3D.Body { type = Box3D.BodyType.Static }; Godot.ScenePart { root = this.root, node = 4 }; Godot.HeldBody { next = Rope }; }
+    }
+    entity Light { Transform { localPosition = float3(0, 1, 0) }; Godot.ScenePart { root = this.root, node = 2 }; Lit; }
+    loose entity Rope
+    {
+        Box3D.Joint { a = Turret, b = Mast, anchorA = float3(0, 0, 0), anchorB = float3(4, 0, -6), enabled = false };
+        Box3D.SphericalJoint;
+        Godot.PartJoint;
+        Godot.ScenePart { root = this.root, node = -1, holder = this.root };
+    }
+}
+prefab FlatCamp
+{
+    FlatUnit { turret = Turret, light = Turret.Light };
+    Transform;
+    Godot.HoldsBodies { first = Turret };
+    loose entity Turret
+    {
+        Transform;
+        Godot.BodyStands;
+        Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(3, 1), angle = 0.5 };
+        Godot.ScenePart { root = this.root, node = 1, holder = this.root };
+        entity Light { Transform { localPosition = float3(1, 0, 0) }; Godot.ScenePart { root = this.root, node = 2 }; Lit; }
+    }
+}
+prefab Flat
+{
+    FlatUnit { turret = Turret, light = Turret.Light };
+    Box2D.Body { type = Box2D.BodyType.Kinematic };
+    loose entity Turret
+    {
+        Transform;
+        Godot.BodyStands;
+        Box2D.Body { position = float2(3, 0) };
+        Godot.ScenePart { root = this.root, node = 1, holder = this.root };
+        entity Light { Transform { localPosition = float3(1, 0, 0) }; Godot.ScenePart { root = this.root, node = 2 }; Lit; }
+    }
+}

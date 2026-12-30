@@ -2618,10 +2618,17 @@ static prefab_node *parse_prefab_node(parser *p, const str name, const loc where
     }
     expect(p, T_LBRACE, "'{' after prefab or entity name");
     while (!at(p, T_RBRACE)) {
+        // `loose entity Gun { ... }`: one the tree is made with that stands under nothing, as a body of Godot's does in
+        // the world. What's under it is under it
+        const bool loose = at(p, T_IDENT) && word_is(peek(p), "loose") && peek_at(p, 1)->kind == T_IDENT
+                           && word_is(peek_at(p, 1), "entity") && peek_at(p, 2)->kind == T_IDENT;
+        if (loose) advance(p);
         if (at(p, T_IDENT) && word_is(peek(p), "entity") && peek_at(p, 1)->kind == T_IDENT) {
             advance(p);
             const token *child = expect_ident(p, "child entity name");
-            vec_push(node->children, parse_prefab_node(p, child->text, child->at, depth + 1));
+            prefab_node *made = parse_prefab_node(p, child->text, child->at, depth + 1);
+            made->loose = loose;
+            vec_push(node->children, made);
         } else {
             // `offered Transform { ... };`: a Unity GameObject's own Transform, kept where code can reach it
             // (transform_kept.inc). A word of its own only before a name, as `entity` is

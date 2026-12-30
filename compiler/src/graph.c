@@ -1901,6 +1901,7 @@ static void prefab_node(lw *w, const graph_json *p, const bool root)
     const graph_json *children = jarr(p, "children");
     for (int i = 0; children && i < children->count; i++) {
         line(w);
+        if (jbool(children->items[i], "loose")) put(w, "loose ");
         prefab_node(w, children->items[i], false);
     }
     w->indent--;
