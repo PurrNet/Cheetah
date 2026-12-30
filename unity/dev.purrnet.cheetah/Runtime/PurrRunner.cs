@@ -3247,7 +3247,7 @@ namespace PurrNet.Cheetah.Unity
         }
 
         // What a handler is told of an event beside its value: `view` shows the entity it was sent to, null for none
-        static PurrEventInfo Told(in PurrHeard record, PurrEntity view)
+        internal static PurrEventInfo Told(in PurrHeard record, PurrEntity view)
         {
             return new PurrEventInfo(record.Tick, record.Verified, view != null ? view.gameObject : null,
                                      new PurrEntityId { birth = record.TargetBirth, lineage = record.TargetLineage });
@@ -3292,18 +3292,37 @@ namespace PurrNet.Cheetah.Unity
                 var values = HeardPacket.HeardValue(record, binding.size);
                 if (values == null) continue;
                 var told = Told(record, view);
-                var e = (PurrEvent)(binding.make != null ? binding.make() : Activator.CreateInstance(binding.kind));
-                e.Tick = told.tick;
-                e.Verified = verified;
-                e.TargetEntity = told.targetEntity;
-                e.Target = told.target;
-                Reading++; // A reader: the packet isn't written again under it
-                try { e.ReadLive(values, HeardPacket, this); }
-                finally { Reading--; }
+                var e = EventOf(binding, values, told);
                 if (runners) PurrHearing.Tell(verified ? hearingVerified : hearing, binding.kind, e, told, this);
                 if (views && view != null) view.Hear(binding.kind, e, told);
             }
         }
+
+        // An event as an object of its class, from its bytes in the frame's packet
+        PurrEvent EventOf(in LiveEvent binding, byte* values, in PurrEventInfo told)
+        {
+            var e = (PurrEvent)(binding.make != null ? binding.make() : Activator.CreateInstance(binding.kind));
+            e.Tick = told.tick;
+            e.Verified = told.verified;
+            e.TargetEntity = told.targetEntity;
+            e.Target = told.target;
+            Reading++; // A reader: the packet isn't written again under it
+            try { e.ReadLive(values, HeardPacket, this); }
+            finally { Reading--; }
+            return e;
+        }
+
+        // The schema's event type that `kind`, a PurrEvent, is the class of, and its bytes: -1 for one that isn't the
+        // running build's
+        internal int EventOf(Type kind, out uint size)
+        {
+            var name = schema != null && PurrTypes.Hash == schema.TypesHash ? PurrTypes.NameOf(kind) : null;
+            var index = name != null ? schema.TypeIndex(name) : -1;
+            size = index >= 0 ? schema.types[index].size : 0;
+            return index;
+        }
+
+        internal PurrEvent EventOf(int type, IntPtr values, in PurrEventInfo told) => EventOf(liveEvents[type], (byte*)values, told);
 
         // The match entity a GameObject shows this frame, for an entity field of a command: none for null, one that shows
         // none, or one that shows a local entity, which is this machine's and no command's.
@@ -6191,6 +6210,34 @@ namespace PurrNet.Cheetah.Unity
             }
             var packed = localWriter.Bytes(out var size);
             return Taken(library.Command(embed, (uint)type, target.birth, target.lineage, packed, localWriter.Alone ? laid.size : size), command);
+        }
+
+        // A command that plain C# sends by its name (PurrCommands.Toss(...), a component's `target.Heal(20)`), which goes to
+        // the running match: null, once it's said that there is none
+        internal static PurrRunner Sends(string command)
+        {
+            if (!ReferenceEquals(current, null) && current != null && current.running) return current;
+            Debug.LogWarning($"Purr: `{command}` was called with no match running, so it wasn't sent.");
+            return null;
+        }
+
+        // ...to the entity that a component's GameObject shows (PurrComponent.PurrSend)
+        internal static void SendFrom(PurrComponent from, string command, object[] values)
+        {
+            var on = from.gameObject; // (Unity's own exception, for one destroyed)
+            var runner = Sends(command);
+            if (runner == null) return;
+            var target = runner.EntityOf(on);
+            if (!target.IsNull)
+            {
+                runner.SendCommand(command, target, values);
+                return;
+            }
+            if (!FirstRefusal(from.GetType(), "no entity " + command)) return;
+            var local = on.TryGetComponent<PurrEntity>(out var view) && view.runner == runner && view.showing && view.local;
+            Debug.LogError(local
+                ? $"Purr: `{command}` wasn't sent, because {on.name} shows a local entity. Send it to a match entity. Change a local entity with Set on its PurrEntity."
+                : $"Purr: `{command}` wasn't sent, because {on.name} isn't in the running match. Call it on an object that is: one of the open scene's, or one the match spawned, not its prefab.", on);
         }
 
         // ...to one of this machine's local entities, which no command goes to (a command is the match's): refused, said once

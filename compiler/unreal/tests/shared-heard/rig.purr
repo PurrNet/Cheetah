@@ -1,0 +1,6 @@
+// What a level would: a boxer that goes through it all, and one beside it
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ABoxer { bMine = true }, USimulatedComponent, Ring.Player, Cymbal, Transform { });
+    Spawn(ASimulatedActor, ABoxer, USimulatedComponent, Ring.Player { health = 80 }, Cymbal, Transform { });
+}

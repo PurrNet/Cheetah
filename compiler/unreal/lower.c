@@ -507,12 +507,24 @@ static void run_marked(const decl *d)
     }
 }
 
+static void use(lowering *l, decl *d);
+
+// ...the structs in a value of a type, which the plugin finds by the name each has in its .purr file
+static void use_held(lowering *l, const type *t)
+{
+    if (!t) return; // (An enum's member has none)
+    if (t->kind == K_STRUCT && t->of) use(l, t->of);
+    use_held(l, t->item);
+    use_held(l, t->key);
+}
+
 static void use(lowering *l, decl *d)
 {
     cpp_parse_decl(&l->prog, d);
     if (d->used) return;
     d->used = true;
     l->grew = true;
+    for (int i = 0; d->shared && i < d->fields.count; i++) use_held(l, d->fields.items[i].type);
     l->physics |= str_eq_c(d->name, "UPurrCarComponent"); // Which is over the package's Car (cars.inc)
     if (!d->library) return;
     if (d->parent) use(l, d->parent);
@@ -615,6 +627,15 @@ static const char *not_shared(const lowering *l, const str name)
         if (at) return str_to_cstr((str){at + strlen(line), (int)strcspn(at + strlen(line), "\r\n")});
     }
     return NULL;
+}
+
+// Whether a mark names an event of a .purr file's that C++ can't have, said
+static bool says_no_event(lowering *l, const method *m)
+{
+    const char *why = not_shared(l, m->event);
+    if (!why) why = not_shared(l, str_from(text("F" STR_FMT, STR_ARG(m->event))));
+    if (why) SAY(l, m->mark_at, "PUE0004: %s", why);
+    return why;
 }
 
 // A struct's or an enum's name in the Purr: a package's own, or as the project has it
@@ -1790,6 +1811,17 @@ static bool says_unshared(lowering *l, const decl *d, const str n, const loc at)
         if (why) return true;
     }
     return false;
+}
+
+// Whether it's Hero->SendCommand<&AHero::Restart>(5), which is how this machine's own code calls a command, said
+static bool says_sent(lowering *l, const expr *e)
+{
+    const expr *to = e;
+    while (to->kind == E_BINARY && to->a) to = to->a;
+    if ((to->kind != E_MEMBER && to->kind != E_NAME) || !str_eq_c(to->name, "SendCommand")) return false;
+    SAY(l, to->at, "PUE0002: simulated code can't call SendCommand, which every machine would send");
+    NOTE(l, "call the command's method itself, like Hero->Restart(5). To send it from this machine alone, do it in Tick or an ON(..., Local) method");
+    return true;
 }
 
 // Whether `n` is what the match has none of a `loose` struct, said
@@ -3403,6 +3435,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
         return made(m->returns->kind == K_VOID ? "" : default_of(l, m->returns, call->at), m->returns);
     }
     if (says_instead(l, call->at, m)) return lost(l);
+    if (m->owner->shared && m->purr) return own_call(l, call, m, &(value){.s = (char *)(uintptr_t)(on && !on->own ? wrap(*on) : me(l)), .type = &t_void, .simple = true}); // A .purr file's command
     if (!m->from && !(m->pure && over.count)) {
         SAY(l, call->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(m->owner->name), STR_ARG(m->name));
         return lost(l);
@@ -4150,6 +4183,7 @@ static value lower_call(lowering *l, const expr *e)
         }
         value asked;
         if (t->kind == K_OBJECT && t->of && asks_field(l, e, t->of, &asked)) return asked;
+        if (t->kind == K_OBJECT && t->of && says_unshared(l, t->of, n, e->at)) return lost(l);
         const char *instead = unreal_only(n);
         if (!instead && shows(l, e->at, n, false)) return lost(l);
         SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
@@ -4991,6 +5025,7 @@ static value read_expr(lowering *l, const expr *e)
     case E_CAST: return lower_cast(l, e);
     case E_UNARY: return lower_unary(l, e);
     case E_BINARY: {
+        if (says_sent(l, e)) return lost(l);
         if (op(e, "&&") || op(e, "||")) return lower_both(l, e);
         value a = lower_expr(l, e->a);
         const since had = put_so_far(l);
@@ -6382,6 +6417,7 @@ static void lower_run(lowering *l, method *m, const run_for *one)
             d = cpp_find(&l->prog, m->event);
             if (!d) d = cpp_find(&l->prog, str_from(text("F" STR_FMT, STR_ARG(m->event))));
             if (!d || !d->is_event) {
+                if (says_no_event(l, m)) return;
                 SAY(l, m->mark_at, "PUE0003: there's no event '" STR_FMT "' to hear", STR_ARG(m->event));
                 NOTE(l, "%s", str_eq_c(m->event, "Shown") || str_eq_c(m->event, "Hidden") ? text("what each machine is shown is its own: write ON(" STR_FMT ", Local) UFUNCTION()", STR_ARG(m->event))
                     : "hear Spawned, EarlySpawned, Destroyed, PlayerJoined, PlayerLeft, ChunkLoading, ChunkUnloading, or a USTRUCT of your own that derives from FMatchEvent");
@@ -6415,7 +6451,9 @@ static void lower_run(lowering *l, method *m, const run_for *one)
                 else v->out = "purrHeard.rejoined";
             }
         }
-        if (d && d->sent_to_match && d->sent_to_entity) {
+        // A .purr file's own code may send it either way: [Each] hears both, an Actor's by that Actor alone
+        const bool either = d && d->shared && takes.count == m->params.count;
+        if (d && !d->shared && d->sent_to_match && d->sent_to_entity) {
             SAY(l, d->sent_at, "PUE0003: %s is sent to the match here and to one Actor elsewhere. Make two events of it", event);
         }
         if (takes.count < m->params.count && (players_own || (d && d->sent_to_match))) {
@@ -6426,8 +6464,8 @@ static void lower_run(lowering *l, method *m, const run_for *one)
             NOTE(l, "read it in a SIMULATE(WithOwner) method%s", players_own ? "" : ", or send the event to one Actor: Other->Send(...)");
             return;
         }
-        each = players_own || (d && d->sent_to_match);
-        sb_printf(&head, "%sevent(%s%s) %s(", waits(m) && !m->called ? "async " : "", event, heard, name);
+        each = players_own || either || (d && d->sent_to_match);
+        sb_printf(&head, "%sevent(%s%s) %s(", waits(m) && !m->called ? "async " : "", d ? decl_name(l, d) : event, heard, name);
         put_takes(l, &head, m, one, false);
     }
     put_order(l, m);
@@ -7324,6 +7362,7 @@ static void put_heard(lowering *l, const decl *d, const method *m)
         e = cpp_find(&l->prog, m->event);
         if (!e || !e->is_event) e = cpp_find(&l->prog, str_from(text("F" STR_FMT, STR_ARG(m->event))));
         if (!e || !e->is_event) {
+            if (says_no_event(l, m)) return;
             SAY(l, m->mark_at, "PUE0003: there's no event '" STR_FMT "' to hear", STR_ARG(m->event));
             NOTE(l, "this machine hears PlayerJoined, PlayerLeft, Shown, Hidden, or a USTRUCT of your own that derives from FMatchEvent");
             return;
@@ -7356,7 +7395,7 @@ static void put_heard(lowering *l, const decl *d, const method *m)
         if (joined) l->taps_joined = true;
         else l->taps_left = true;
     }
-    if (l->said) sb_printf(&l->held, "on\t" STR_FMT "\t" STR_FMT "\t%s\t%s\t%s\n", STR_ARG(d->name), STR_ARG(m->name), e ? str_to_cstr(e->name) : str_to_cstr(m->event),
+    if (l->said) sb_printf(&l->held, "on\t" STR_FMT "\t" STR_FMT "\t%s\t%s\t%s\n", STR_ARG(d->name), STR_ARG(m->name), e ? decl_name(l, e) : str_to_cstr(m->event),
         m->verified ? "Verified" : "Predicted", m->with_owner ? "Owned" : "Every");
 }
 

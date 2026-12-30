@@ -912,7 +912,7 @@ namespace PurrNet.Cheetah.Authoring
     public unsafe partial struct Session
     {
         public global::PurrNet.Cheetah.Game.SessionState state;
-        public uint player;
+        [global::System.NonSerialized] public global::PurrNet.PlayerID player;
         public int ping;
         public bool server;
         public bool open;
@@ -921,7 +921,7 @@ namespace PurrNet.Cheetah.Authoring
         {
             var s = had;
             s.state = v.state;
-            s.player = v.player;
+            s.player = global::PurrNet.Cheetah.Unity.PurrConvert.Player(v.player, runner);
             s.ping = v.ping;
             s.server = v.server;
             s.open = v.open;
@@ -932,7 +932,7 @@ namespace PurrNet.Cheetah.Authoring
         {
             var v = new Value();
             v.state = state;
-            v.player = player;
+            v.player = global::PurrNet.Cheetah.Unity.PurrConvert.Place(player);
             v.ping = ping;
             v.server = server;
             v.open = open;
@@ -942,7 +942,7 @@ namespace PurrNet.Cheetah.Authoring
         public unsafe void PutLocal(byte* into, global::PurrNet.Cheetah.Unity.PurrLocalWriter writer)
         {
             *(global::PurrNet.Cheetah.Game.SessionState*)(into + 0) = this.state;
-            *(uint*)(into + 4) = this.player;
+            *(uint*)(into + 4) = global::PurrNet.Cheetah.Unity.PurrConvert.Place(this.player);
             *(int*)(into + 8) = this.ping;
             *(bool*)(into + 12) = this.server;
             *(bool*)(into + 13) = this.open;
@@ -982,7 +982,7 @@ namespace PurrNet.Cheetah.Authoring
         public global::UnityEngine.GameObject tossed;
         public string said;
         /// <summary>Who's said something</summary>
-        public global::PurrNet.Cheetah.Unity.PurrSet<uint> speakers;
+        public global::PurrNet.Cheetah.Unity.PurrSet<global::PurrNet.PlayerID> speakers;
         /// <summary>A cell for each line said</summary>
         public global::PurrNet.Cheetah.Unity.PurrGrid2<byte> board;
         /// <summary>Crowd's balls</summary>
@@ -999,7 +999,7 @@ namespace PurrNet.Cheetah.Authoring
             this.again = runner.GameObjectOf(v.again);
             this.tossed = runner.GameObjectOf(v.tossed);
             this.said = v.said.Read(packet, this.said);
-            this.speakers = global::PurrNet.Cheetah.Unity.PurrRead.Set<uint, uint>(packet, runner, v.speakers.handle, (e0, p0, r0) => e0, this.speakers);
+            this.speakers = global::PurrNet.Cheetah.Unity.PurrRead.Set<uint, global::PurrNet.PlayerID>(packet, runner, v.speakers.handle, (e0, p0, r0) => global::PurrNet.Cheetah.Unity.PurrConvert.Player(e0, r0), this.speakers);
             this.board = global::PurrNet.Cheetah.Unity.PurrRead.Grid2<byte, byte>(packet, runner, v.board.handle, (e0, p0, r0) => e0, this.board);
             this.crowd = global::PurrNet.Cheetah.Unity.PurrRead.List<global::PurrNet.Cheetah.Unity.PurrEntityId, global::UnityEngine.GameObject>(packet, runner, v.crowd.handle, (e0, p0, r0) => r0.GameObjectOf(e0), this.crowd);
             this.lines = global::PurrNet.Cheetah.Unity.PurrRead.Texts(packet, v.lines.handle, this.lines);
@@ -1030,7 +1030,7 @@ namespace PurrNet.Cheetah.Authoring
     public sealed partial class Room : global::PurrNet.Cheetah.Unity.PurrSingleton
     {
         public int arrivals;
-        public global::System.Collections.Generic.Dictionary<uint, global::UnityEngine.GameObject> balls;
+        public global::System.Collections.Generic.Dictionary<global::PurrNet.PlayerID, global::UnityEngine.GameObject> balls;
 
         public override string PurrName => "Room";
 
@@ -1038,7 +1038,7 @@ namespace PurrNet.Cheetah.Authoring
         {
             var v = *(Value*)values;
             this.arrivals = v.arrivals;
-            this.balls = global::PurrNet.Cheetah.Unity.PurrRead.Map<uint, global::PurrNet.Cheetah.Unity.PurrEntityId, uint, global::UnityEngine.GameObject>(packet, runner, v.balls.handle, (k0, p0, r0) => k0, (e0, p0, r0) => r0.GameObjectOf(e0), this.balls);
+            this.balls = global::PurrNet.Cheetah.Unity.PurrRead.Map<uint, global::PurrNet.Cheetah.Unity.PurrEntityId, global::PurrNet.PlayerID, global::UnityEngine.GameObject>(packet, runner, v.balls.handle, (k0, p0, r0) => global::PurrNet.Cheetah.Unity.PurrConvert.Player(k0, r0), (e0, p0, r0) => r0.GameObjectOf(e0), this.balls);
         }
 
         // Purr's singleton Room, as the game's C lays it out
@@ -1057,7 +1057,7 @@ namespace PurrNet.Cheetah.Authoring.UnityEngine
     public sealed partial class LoadedScenes : global::PurrNet.Cheetah.Unity.PurrSingleton
     {
         public global::System.Collections.Generic.Dictionary<int, global::UnityEngine.GameObject> loaded;
-        public uint opener;
+        public global::PurrNet.PlayerID opener;
         public bool heard;
         public bool opened;
 
@@ -1067,7 +1067,7 @@ namespace PurrNet.Cheetah.Authoring.UnityEngine
         {
             var v = *(Value*)values;
             this.loaded = global::PurrNet.Cheetah.Unity.PurrRead.Map<int, global::PurrNet.Cheetah.Unity.PurrEntityId, int, global::UnityEngine.GameObject>(packet, runner, v.loaded.handle, (k0, p0, r0) => k0, (e0, p0, r0) => r0.GameObjectOf(e0), this.loaded);
-            this.opener = v.opener;
+            this.opener = global::PurrNet.Cheetah.Unity.PurrConvert.Player(v.opener, runner);
             this.heard = v.heard;
             this.opened = v.opened;
         }
@@ -1364,12 +1364,12 @@ namespace PurrNet.Cheetah.Authoring.UnityEngine
 }
 namespace PurrNet.Cheetah.Authoring
 {
-    // Purr's event Bounced, as this machine's local handlers hear it: PurrRunner.On, OnVerified (PurrEvent)
+    // Purr's event Bounced, as this machine's local handlers hear it: PurrEvents.Subscribe, a component's Subscribe (PurrEvent)
     /// <summary>
     /// A ball hitting the floor: C# hears it as local handlers do (PurrRunner.On, OnVerified, the ball's PurrEntity.On)
     /// <para>Purr's event Bounced, declared in Assets/Purr/Bounce.purr.</para>
     /// </summary>
-    public sealed partial class Bounced : global::PurrNet.Cheetah.Unity.PurrEvent
+    public sealed partial class Bounced : global::PurrNet.Cheetah.Unity.PurrEvent, global::PurrNet.Cheetah.IEvent
     {
         public float speed;
 

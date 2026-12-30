@@ -1730,6 +1730,16 @@ target_include_directories(purr_animator_bones_sized PRIVATE "${PROJECT_SOURCE_D
 target_link_libraries(purr_animator_bones_sized PRIVATE purr_box3d)
 add_test(NAME purr_animator_bones_sized COMMAND purr_animator_bones_sized)
 
+# The games here whose C takes the sanitize preset's compiler half a minute or more (cmake/Purr.cmake)
+purr_long_test_games(
+    UNOPTIMIZED
+        purr_animator_bodies purr_animator_bones_2d purr_animator_bones_moved purr_animator_bones_set
+        purr_box2d_unity_shards purr_box3d_unity_moved purr_box3d_unity_shards purr_godot_obstacles
+        purr_navigation_agent_bodies purr_navigation_layers purr_unity_added_uses purr_unity_part_prefabs
+    NO_POINTER_OVERFLOW
+        purr_box2d_shapes purr_godot_package purr_navigation_agent purr_navigation_avoid
+        purr_navigation_obstacle)
+
 # Every test here whose program links the platform layer ticks a game on its pool: the label `threads`, which the
 # tsan preset runs (cmake/ThreadTests.cmake)
 purr_threads_tests_linking_platform()

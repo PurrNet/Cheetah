@@ -62,6 +62,33 @@ namespace PurrNet.Cheetah.Game.Duel
         [global::PurrNet.Cheetah.Default(3f)] public float left;
     }
 }
+namespace PurrNet.Cheetah.Game.Duel
+{
+    /// <summary>
+    /// What the match says to a fighter, and to everyone
+    /// <para>Purr's event Duel.Hit, declared in res://Duel.purr.</para>
+    /// </summary>
+    public partial struct Hit : global::PurrNet.Cheetah.IEvent
+    {
+        /// <summary>What the match says to a fighter, and to everyone</summary>
+        public int damage;
+        /// <summary>What the match says to a fighter, and to everyone</summary>
+        public global::PurrNet.Cheetah.Entity by;
+        /// <summary>What the match says to a fighter, and to everyone</summary>
+        public global::PurrNet.Cheetah.Game.Duel.Stats worn;
+    }
+}
+namespace PurrNet.Cheetah.Game.Duel
+{
+    /// <summary>
+    /// <para>Purr's event Duel.RoundOver, declared in res://Duel.purr.</para>
+    /// </summary>
+    public partial struct RoundOver : global::PurrNet.Cheetah.IEvent
+    {
+        public int number;
+        public global::System.Collections.Generic.List<int> scores;
+    }
+}
 namespace PurrNet.Cheetah.Game
 {
     /// <summary>
@@ -85,5 +112,6 @@ namespace PurrNet.Cheetah.Game.Duel
         public static int Heal(global::PurrNet.Cheetah.Game.Duel.DuelPlayer p, int by, global::PurrNet.Cheetah.Game.Duel.Team side) => throw global::PurrNet.Cheetah.PlainCSharp.Simulated("Duel.Heal");
         public static float Between(global::PurrNet.Cheetah.Game.Duel.Player a, global::PurrNet.Cheetah.Game.Duel.Player b, global::PurrNet.Cheetah.Game.Duel.Stats extra) => throw global::PurrNet.Cheetah.PlainCSharp.Simulated("Duel.Between");
         public static float Between(global::PurrNet.Cheetah.Game.Duel.DuelPlayer a, global::PurrNet.Cheetah.Game.Duel.DuelPlayer b, global::PurrNet.Cheetah.Game.Duel.Stats extra) => throw global::PurrNet.Cheetah.PlainCSharp.Simulated("Duel.Between");
+        public static void Ring(int number, global::PurrNet.Cheetah.Game.Duel.Stats said) => global::PurrNet.Cheetah.Commands.Submit("Duel.Ring", null, new object[] { number, said });
     }
 }

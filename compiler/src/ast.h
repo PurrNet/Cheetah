@@ -1078,6 +1078,7 @@ typedef struct decl {
     bool is_interpolate;      // `Angle Interpolate(Angle from, Angle to, float t)`: how views blend its type, no value of its own
     bool uses_this;           // A component's method that reads `this`, itself or through its other methods: it's given the entity
     struct param *owner_world; // Contextual `world` inside an attached component method.
+    bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
     bool uses_owner_world; // Reads the receiver's world, directly or through implicit method calls.
     bool borrows_owner_world; // A caller needs world access through component bindings.
     loc this_at;              // ...where it first does
@@ -2855,6 +2856,9 @@ struct shared_api;
 struct shared_text;
 // `api`: the declarations as a language of the host's has them, whose names of them are said too (shared_api.h), or
 // NULL. `texts`: the `text_count` files the host's languages are told them by.
+// What a Unity project's C# calls of the .purr files, as members of the outline's JSON (print_outline's `helpers`): the
+// C# of their functions, and the commands with what each is a method of
+void print_unity_helpers(const program *prog, sb *out);
 void print_outline(const program *prog, sb *out, bool bindings, const char *helpers, struct shared_api *api, const struct shared_text *texts,
                    int text_count);
 // What the game's code does with the local fields of the match's components and singletons, as JSON (outline.c):
@@ -2864,6 +2868,8 @@ void print_local_uses(const program *prog, sb *out);
 // A declaration's doc, as the outline has it: the `//` lines above `at` (or, `trailing`, a comment after it on its line).
 // NULL for none.
 const char *outline_doc(const source *src, loc at, bool trailing);
+// A field's or an enum member's own, which isn't `d`'s where all of it is on one line
+const char *outline_member_doc(const decl *d, loc at);
 
 // Parses one file into `prog`. Without `recover`, stops at the first syntax
 // error and returns false. With it, reports every syntax error it finds and

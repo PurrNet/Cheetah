@@ -128,8 +128,25 @@ struct Thing { int hp; bool Alive() { return hp > 0; } }
             return true;
         });
     }
-    writeFileSync(fighter, fighterText);
     unlinkSync(join(root, "rules/Bare.purr"));
+    // A component is the .purr files' own to work on: a static method that asks for one is told what to write there
+    writeFileSync(file, original + "component Player { int health = 5; }\nevent Hit { int damage; }\n");
+    for (const [method, expected] of [
+        ["@simulate static regen(player: Combat.Player) { player.health += 1; }", "Write this in the .purr file: system Regen(mut Combat.Player player) { ... }"],
+        ["@on(Combat.Hit) static hurt(hit: Combat.Hit, player: Combat.Player) { }", "Write this in the .purr file: event(Combat.Hit e) Hurt(mut Combat.Player player) { ... }"],
+        ["@view static show(player: Combat.Player) { }", "which the page reads with sim.entities(Combat.Player)."],
+    ]) {
+        writeFileSync(fighter, fighterText.replace("Simulated, simulate", "Simulated, simulate, view").replace("@simulate tick() {", method + "\n@simulate tick() {"));
+        await assert.rejects(server, error => {
+            assert.ok(error.message.includes(expected), method + "\n" + error.message);
+            assert.equal(error.message.match(/PT[SC]\d+/g)?.join(), "PTS0004", method + "\n" + error.message);
+            return true;
+        });
+    }
+    // The server of a game that's all .purr
+    writeFileSync(fighter, "export {};");
+    await server();
+    writeFileSync(fighter, fighterText);
     // All that a library may hold: a namespace in its own, a parameter left out, lists, Maps and Sets, a player, and the
     // values a page has as plain objects
     writeFileSync(file, original + `

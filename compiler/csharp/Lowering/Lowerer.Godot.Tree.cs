@@ -6,6 +6,8 @@
 //   GetTree().CurrentScene.AddChild(node)  at the top of the scene the match has: `Godot.Levels.Join(node, loadedScenes)`, for
 //                                          what makes it may be kept, and so in no scene
 //   Owner.AddChild(node)                   under the root of the scene that this node was placed in: `Godot.PutOwned(world, node, this)`
+//   Owner.AddSibling(node)                 beside that root, `Godot.PutBesideOwner(world, node, this)`, and kept when the scene changes
+//                                          where it's the scene's own: `Godot.KeepBesideOwner(world, node, this)`
 //
 // A game that never changes the scene needs neither of the first two: the top of the scene is where a Spawn puts a node.
 
@@ -31,14 +33,17 @@ namespace PurrNet.Cheetah.CSharp
             var given = call.ArgumentList.Arguments;
             if (method.Name != "CallDeferred")
                 return method.Parameters.Length > 0 ? method.Name : null;
-            return given.Count < 2 ? null : Strip(given[0].Expression) switch
-            {
-                LiteralExpressionSyntax { Token: { ValueText: "add_child" } } => "AddChild",
-                LiteralExpressionSyntax { Token: { ValueText: "add_sibling" } } => "AddSibling",
-                MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "AddChild" or "AddSibling" } } name } of when LastName(of.Expression) == "MethodName" => name.Identifier.ValueText,
-                _ => null,
-            };
+            return given.Count < 2 ? null : GodotAddsNamed(given[0].Expression);
         }
+
+        // Which of the two a method's name is, null for another's
+        static string GodotAddsNamed(ExpressionSyntax name) => Strip(name) switch
+        {
+            LiteralExpressionSyntax { Token: { ValueText: "add_child" } } => "AddChild",
+            LiteralExpressionSyntax { Token: { ValueText: "add_sibling" } } => "AddSibling",
+            MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "AddChild" or "AddSibling" } } its } of when LastName(of.Expression) == "MethodName" => its.Identifier.ValueText,
+            _ => null,
+        };
 
         // The call that `Callable.From(() => AddChild(node)).CallDeferred()` makes then. null for any other expression
         static InvocationExpressionSyntax GodotLater(SyntaxNode line) =>
@@ -141,9 +146,10 @@ namespace PurrNet.Cheetah.CSharp
         // Whether the game changes the match's scene
         bool GodotChangesScene => godotChangesScene ??= GodotNames("ChangeSceneToFile", "ChangeSceneToPacked", "ReloadCurrentScene").Any(at => IsGodotSceneChange(at.Symbol as IMethodSymbol));
 
-        // ...and may have a node that is in no scene then: one kept by the root, or beside the current scene
-        bool GodotKeepsAny => godotKeepsAny ??= GodotChangesScene && GodotNames("Root", "CurrentScene").Any(at => at.Symbol is IPropertySymbol { ContainingType: { Name: "SceneTree" } tree } of && IsGodot(tree)
-            && (of.Name == "Root" || WithReceiver(at.Name).Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "AddSibling" } } }));
+        // ...and may have a node that is in no scene then: one kept by the root, or beside the current scene or an owner
+        bool GodotKeepsAny => godotKeepsAny ??= GodotChangesScene && (GodotNames("Root").Any(at => at.Symbol is IPropertySymbol { ContainingType: { Name: "SceneTree" } tree } && IsGodot(tree))
+            || GodotNames("AddSibling", "CallDeferred").Any(at => at.Symbol is IMethodSymbol method && WithReceiver(at.Name).Parent is InvocationExpressionSyntax call && GodotAddsBy(call, method) == "AddSibling"
+                && GodotTreeOf(ReceiverOf(call), ModelOf(call.SyntaxTree), out _) is GodotTree.Scene or GodotTree.Owner));
 
         IEnumerable<(SimpleNameSyntax Name, ISymbol Symbol)> GodotNames(params string[] names)
         {
@@ -153,29 +159,28 @@ namespace PurrNet.Cheetah.CSharp
                         yield return (name, ModelOf(tree).GetSymbolInfo(name).Symbol);
         }
 
-        // What a node that is added to one of the tree's nodes goes under ("parent"), or the line that puts it there ("goes"). null for
-        // the top of the scene and nothing more. A physics body is under nothing in the match, so its owner is only the scene
+        // What a node that is added to one of the tree's nodes goes under or beside ("parent", "sibling"), or the line that puts it there
+        // ("goes"). null for the top of the scene and nothing more. A physics body is under nothing in the match, so its owner is only the scene
         GodotMadeWith GodotAboveTree(InvocationExpressionSyntax call, GodotTree tree, ExpressionSyntax of, INamedTypeSymbol made, SyntaxNode at)
         {
             var receiver = ReceiverOf(call);
             string to = receiver.ToString(), node = Uncast(GodotAddedNode(call)) is InvocationExpressionSyntax ? "node" : Short(GodotAddedNode(call));
             bool beside = GodotAddsBy(call, (IMethodSymbol)model.GetSymbolInfo(call).Symbol) == "AddSibling";
-            if (beside && tree != GodotTree.Scene)
+            if (beside && tree == GodotTree.Root)
             {
-                RefuseAt(call, "PGC0009", tree == GodotTree.Root ? $"Nothing can be beside `{to}`. Use `{to}.AddChild({node})`."
-                    : $"`{to}` is the root of a scene, and what's beside that isn't part of it. Use `{to}.AddChild({node})`, or `GetTree().Root.AddChild({node})` to keep `{node}` when the scene changes.");
+                RefuseAt(call, "PGC0009", $"Nothing can be beside `{to}`. Use `{to}.AddChild({node})`.");
                 return null;
             }
             if (tree == GodotTree.Owner)
             {
-                bool self = SelfEntity(of, code);
+                bool self = SelfEntity(of, code), body = IsGodotBodyNode(made), keeps = beside && GodotChangesScene;
                 if (!self && !IsGodotEntityValue(of))
                     RefuseAt(of, "PGC0009", $"`{of}` isn't a node of the match, so it has no `Owner` here.");
-                else if (!IsGodotBodyNode(made))
+                else if (!body || keeps)
                     return new GodotMadeWith
                     {
-                        At = at, Name = "parent", Text = GodotHierarchyEntity(call, of, false), Type = () => "Entity", Steady = self || IsGodotSteadyName(of), Does = !self && GodotDoes(of), By = "PutOwned",
-                        Parts = IsGodotComponent(self ? code.Identity : model.GetTypeInfo(of).Type),
+                        At = at, Name = beside ? "sibling" : "parent", Text = GodotHierarchyEntity(call, of, false), Type = () => "Entity", Steady = self || IsGodotSteadyName(of), Does = !self && GodotDoes(of),
+                        By = body ? null : beside ? "PutBesideOwner" : "PutOwned", Keeps = keeps, Parts = IsGodotComponent(self ? code.Identity : model.GetTypeInfo(of).Type),
                     };
                 return null;
             }
