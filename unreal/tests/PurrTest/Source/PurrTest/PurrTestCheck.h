@@ -3,6 +3,24 @@
 #include "CoreMinimal.h"
 #include "InputActionValue.h"
 
+/** How long a test waits for a match in Play. The seconds count again from when it plays: the frame before builds it, which can take over a minute. */
+struct FPurrPatience
+{
+	double Seconds = 60;
+	double Until = 0;
+	bool bPlayed = false;
+
+	bool IsOver(bool bPlays)
+	{
+		if (!Until || (bPlays && !bPlayed))
+		{
+			Until = FPlatformTime::Seconds() + Seconds;
+		}
+		bPlayed |= bPlays;
+		return FPlatformTime::Seconds() >= Until;
+	}
+};
+
 /** One check of the test's, said on a line run.mjs reads. */
 void Check(bool bOk, const TCHAR* What);
 
