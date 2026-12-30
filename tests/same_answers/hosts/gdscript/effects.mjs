@@ -146,7 +146,7 @@ const places = {
     ],
     kind: ["(#int % 4) as Kind", "#kind if #bool else #kind"],
     float: ["#float + #float", "#float * #int", "-#float", "lerpf(#float, #float, #float)", "clampf(#float, #float, 9.0)", "sqrt(#float * 0.0)", "#vector.y", "#vector.length() * 0.0", "minf(#float, #float)", "move_toward(#float, #float, #float)", "float(#int)", "snappedf(#float, 0.5)", "remap(#float, 0.0, 1.0, 0.0, #float)"],
-    vector: ["Vector3(#float, #float, #float)", "#vector + #vector", "-#vector", "#vector * #float", "#vector * #vector", "#vector if #bool else #vector", "#vector.move_toward(#vector, #float)", "#gate.at", "#vector.cross(#vector)", "Vector3(#int, 0, 0)", "#vector.clamp(#vector, #vector)", "(#vector + Vector3.UP * #float)", "Vector3.ONE * #float", "#vector.abs()"],
+    vector: ["Vector3(#float, #float, #float)", "#vector + #vector", "-#vector", "#vector * #float", "#vector * #vector", "#vector if #bool else #vector", "#vector.move_toward(#vector, #float)", "#gate.at", "#vector.cross(#vector)", "Vector3(#int, 0, 0)", "#vector.clamp(#vector, #vector + Vector3.ONE * 1e9)", "#vector.clamp(Vector3.ONE * -1e9, #vector)", "(#vector + Vector3.UP * #float)", "Vector3.ONE * #float", "#vector.abs()"],
     gate: ["(#gate if #bool else #gate)"],
     found: ["(#found if #bool else null)", "#gate.other"],
     line: [
