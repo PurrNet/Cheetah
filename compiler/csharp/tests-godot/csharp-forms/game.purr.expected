@@ -18,20 +18,22 @@ component Forms
 [Tick]
 system Forms_Read(mut Forms forms)
 {
-    mut bool firstTaken = false;
-    mut string firstKey = default;
-    mut string first = default;
-    foreach (var n in forms.Names)
-    {
-        var key = n;
-        if (!firstTaken || key.CompareTo(firstKey) < 0)
+    forms.First = purr_value {
+        mut bool firstTaken = false;
+        mut string firstKey = default;
+        mut string first = default;
+        foreach (var n in forms.Names)
         {
-            firstTaken = true;
-            firstKey = key;
-            first = n;
+            var key = n;
+            if (!firstTaken || key.CompareTo(firstKey) < 0)
+            {
+                firstTaken = true;
+                firstKey = key;
+                first = n;
+            }
         }
-    }
-    forms.First = first;
+        return first;
+    };
     if (forms.Text.length > 0) forms.Last = forms.Text[forms.Text.length - 1];
     forms.Text = forms.Names[0];
     mut var built = "";

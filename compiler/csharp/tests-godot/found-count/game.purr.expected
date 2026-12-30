@@ -17,18 +17,22 @@ component Field
 [Tick]
 system Field_Count(mut Field field, query (with Rock) everyRock)
 {
-    mut int count = 0;
-    foreach (var rock in everyRock)
-    {
-        count += 1;
-    }
-    field.Rocks = count;
-    mut int count2 = 0;
-    foreach (var rock in everyRock)
-    {
-        count2 += 1;
-    }
-    if (count2 > 3) field.Crowded = true;
+    field.Rocks = purr_value {
+        mut int count = 0;
+        foreach (var rock in everyRock)
+        {
+            count += 1;
+        }
+        return count;
+    };
+    if (purr_value {
+        mut int count2 = 0;
+        foreach (var rock in everyRock)
+        {
+            count2 += 1;
+        }
+        return count2;
+    } > 3) field.Crowded = true;
 }
 
 [Tick]
