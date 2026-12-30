@@ -2793,6 +2793,7 @@ purr_e2e_test(objects_helpers) # The match's functions, called by this machine's
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
+purr_e2e_test(objects_made)    # ...and an entity whose objects change before it is made
 if(PURR_PLATFORM)
     purr_e2e_test(objects_carried LAYOUT) # ...and that a new build takes over, as a hot reload does (purr_migrate_world)
     target_link_libraries(purrc_e2e_objects_carried PRIVATE purr_platform)
