@@ -252,8 +252,8 @@ static func pack_seen(tree: SceneTree) -> String:
 	return ""
 
 
-## "" where the bodies the keeper added to the tree's root and beside the first level's are there still, and one it added to the scene the match has, made after
-## tick `after`: the last scene's went with it; else what differs
+## "" where the bodies the keeper added to the tree's root and beside the first level's are there still, and one it added to the
+## scene the match has, made after tick `after`: the last scene's went with it; else what differs
 static func marks_seen(tree: SceneTree, after: int) -> String:
 	var marks := Simulated.find_all(SceneMark)
 	var kept := marks.filter(func(one: SceneMark) -> bool: return one.stays)

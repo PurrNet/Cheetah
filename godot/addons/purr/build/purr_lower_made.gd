@@ -21,8 +21,8 @@ const PLACES := ["position", "global_position", "rotation", "global_rotation", "
 
 ## Before the game is lowered: a line that waits for the frame to add a node (`add_child.call_deferred(b)`,
 ## `call_deferred("add_child", b)`, `Callable(self, "add_child").call_deferred(b)`, `(func(): add_child(b)).call_deferred()`)
-## adds it, as the match does so when the tick ends, and a local that names one of the tree's own nodes (`var world := get_tree().current_scene`) is that where the lines
-## after it use it
+## adds it, as the match does so when the tick ends, and a local that names one of the tree's own nodes
+## (`var world := get_tree().current_scene`) is that where the lines after it use it
 static func prepare(scripts: Array) -> void:
 	for c: Dictionary in scripts:
 		for holder: Dictionary in [c] + c.classes:
