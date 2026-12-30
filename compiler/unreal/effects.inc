@@ -49,7 +49,7 @@ static bool of_the_game(lowering *l, const str name)
 // of a type of Unreal's, which makes a value of it, and an operator's as a macro
 static bool only_asks(lowering *l, const expr *e)
 {
-    static const char *const starts[] = {"Get", "Is", "Has", "Find", "Create", "Static", "MinElement", "MaxElement", "ECC_TO_BITFIELD"};
+    static const char *const starts[] = {"Get", "Is", "Has", "Find", "Cast", "Create", "Static", "MinElement", "MaxElement", "ECC_TO_BITFIELD"};
     static const char *const scopes[] = {"FMath", "UKismetMathLibrary"};
     if (e->kind != E_CALL || (e->a->kind != E_NAME && e->a->kind != E_SCOPE && e->a->kind != E_MEMBER)) return false;
     const str n = e->a->name;

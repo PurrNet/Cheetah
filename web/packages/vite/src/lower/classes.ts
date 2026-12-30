@@ -1759,6 +1759,7 @@ export class Classes {
             node.forEachChild(child => this.findNested(child));
             return;
         }
+        node.members.forEach(member => member.forEachChild(child => this.findNested(child)));
         const extended = this.baseOf(node);
         if (!extended) this.unread(node);
         if (!extended && !node.members.some(m => ts.isMethodDeclaration(m) && ts.getDecorators(m)?.some(d =>
