@@ -14,7 +14,6 @@ enum {
     CONSENSUS_TRIP = PURR_CONSENSUS_TRIP, CONSENSUS_ENTERED = PURR_CONSENSUS_ENTERED,
     CONSENSUS_OPENING_HEAD = 8, // Before an opening's commands in a purr_start: its size and whose it is
     CONSENSUS_MORE = 0, CONSENSUS_LIVE = 1, CONSENSUS_READY = 2,
-    CONSENSUS_REPORT_INTERVAL = 60, // Input and hash when sending changes only
     CONSENSUS_CHECKPOINT_INTERVAL = 300,
     CONSENSUS_PAST = 64, // How many ticks back an input's difference can be from
     // Pages of CONSENSUS_REPLAY_BATCH ticks a joining player asks for before it has run the ones it asked for: to begin
@@ -1308,7 +1307,7 @@ static uint32_t consensus_input_of(purr_client *c, uint32_t tick, uint32_t playe
 static bool consensus_reports(consensus_client *room, uint32_t tick)
 {
     if (!room->changes_only) return true;
-    if ((tick + 1u) % CONSENSUS_REPORT_INTERVAL) return false;
+    if ((tick + 1u) % INPUT_REFRESH_INTERVAL) return false;
     room->refresh = true;
     return true;
 }
@@ -1318,23 +1317,13 @@ static bool consensus_omitted(const consensus_client *room, uint32_t tick)
     return room->omitted[tick % CONSENSUS_MOST_RATE] == tick + 1u;
 }
 
-// Reliable delivery can still miss a tick. Even a quick return to the old input needs a closed tick of its
-// own: the intervening change may be on its way. Compare the whole sample before packing any delta.
+// In Consensus the closed tick also gives us the exact sample the room is holding.
 static bool consensus_can_hold(purr_client *c, uint32_t tick, const uint8_t *input, uint32_t n)
 {
     consensus_client *room = c->consensus;
-    const purr_game *g = c->game;
     const uint32_t player = (uint32_t)c->player;
-    uint32_t size;
-    const uint8_t *previous = tick ? own_input(c, tick - 1u, &size) : NULL;
-    if (!previous || size != n || memcmp(previous, input, n)) room->since = tick;
-    if (room->refresh || room->taken <= room->since || !g->world_input || !(room->stands & consensus_bit(player)) ||
-        room->sizes[player] != n || memcmp(room->held[player], input, n)) return false;
-
-    // A tick with no input spends movement. Sanitize can also add movement or change other fields by it.
-    uint8_t left[CONSENSUS_INLINE];
-    return !g->spend_input || (g->read_input(input, n, c->input) && spent_input(g, c->input, left) == n &&
-                              !memcmp(left, input, n));
+    return input_confirmed(c, tick, input, n, &room->since, room->taken) && !room->refresh && c->game->world_input &&
+           (room->stands & consensus_bit(player)) && room->sizes[player] == n && !memcmp(room->held[player], input, n);
 }
 
 // This machine's input of a tick, as short as it can be said: what differs from its last one everybody has, or whole

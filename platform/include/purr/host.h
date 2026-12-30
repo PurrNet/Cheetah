@@ -52,7 +52,7 @@ typedef struct purr_run_desc {
     // purr_host_run_library: which purr built this host, as a game's library says it (PURR_HOST_LIBRARY_MADE_BY).
     // A library that says another isn't loaded. NULL to take any
     const char *made_by;
-    bool changes_only; // This machine's inputs to Consensus rooms (purr_session_desc.changes_only)
+    bool changes_only; // This machine's outgoing multiplayer inputs (purr_session_desc.changes_only)
 } purr_run_desc;
 
 // A game as a host runs it: what sessions run (purr_game), and this machine's

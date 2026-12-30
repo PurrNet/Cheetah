@@ -728,7 +728,8 @@ static void check_served(const script does, const purr_net_conditions conditions
     server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60, .transports = {purr_loopback_endpoint(net, 1)}}, now);
     for (int i = 0; i < 2; i++) {
         clients[i] = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 2u + (uint32_t)i),
-            .server = purr_loopback_address(1), .sample = sample_for_server, .user = (void *)(uintptr_t)i, .lead = 3}, now);
+            .server = purr_loopback_address(1), .sample = sample_for_server, .user = (void *)(uintptr_t)i, .lead = 3,
+            .changes_only = i == 1}, now);
         run(1.0);
     }
     plays = does;

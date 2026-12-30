@@ -144,7 +144,7 @@ export interface LoadOptions {
     readonly hosting?: HostingMode;
     /** Where a Consensus room opens, like "france". Default: the region that answers first. */
     readonly region?: string;
-    /** In Consensus, send changes until confirmed. Send the current input and hash every 60 ticks. Default: false. */
+    /** Send multiplayer input changes until confirmed and refresh every 60 ticks. Default: false. */
     readonly changesOnly?: boolean;
     /**
      * How this page joins a Consensus match that's under way, over the game's own setting (`purr({ lateJoiners })` in the

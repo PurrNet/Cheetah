@@ -156,6 +156,19 @@ Set it in **Project Settings > Cheetah > Hosting Mode**.
 :::web
 Set it as the page loads the game: `Simulation.load(game, { hosting: "player-hosted" })`, or `"consensus"`,
 `"dedicated-server"` and `"single-player"`.
+
+### Sending fewer inputs
+
+With `Simulation.load(game, { changesOnly: true })`, this page sends changes until confirmed and refreshes
+the input every 60 ticks. Each player can opt in independently. By default the page sends every tick.
+
+- In [Consensus](consensus.md#sending-fewer-inputs), the refresh goes with the match hash.
+- In Player Hosted (including direct connections) and Dedicated Server, the joining player still acknowledges
+  frames while idle. One packet can acknowledge two ticks. A packet can also carry repeated inputs between
+  changes because the server takes a consecutive run of ticks. The host still sends the match to every player.
+
+Movement consumed each tick and inputs with rewind timestamps still go every tick. A moving camera can also
+change the input every tick.
 :::
 
 :::unreal
