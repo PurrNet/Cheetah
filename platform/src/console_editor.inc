@@ -23,6 +23,7 @@ static void reset(bool closing)
         for (int i = 0; i < entries; ++i) free(history[i]);
         entries = 0;
         memset(bindings, 0, sizeof bindings);
+        openers = 0;
         purr_console_reset = NULL;
     }
     navigation_reset();
@@ -137,7 +138,7 @@ static void suggest(purr_embed *e, console_line *line, choices *c)
         if (pos == 1) {
             if (c->hint) say("Shortcut");
             for (int i = 0; i < KEYS; ++i) {
-                if (op == BIND || *bindings[i]) suggest_value(c, keys[i]);
+                if (op == BIND ? !(openers >> i & 1) : *bindings[i] != 0) suggest_value(c, keys[i]);
             }
             if (c->hint && !c->count) say("  No matching shortcut.");
             return;
@@ -231,12 +232,13 @@ const char *purr_embed_console(purr_embed *e, const char *text, uint32_t mode)
     if (mode == PURR_CONSOLE_CLEAR_LOCALS) { cycle.count = 0; clear_locals(); return ""; }
     if (mode == PURR_CONSOLE_LOCAL_OK) { remember(text); return ""; }
     if (mode == PURR_CONSOLE_RESTORE) { restore(strcpy(reply, text)); return ""; }
-    if (mode == PURR_CONSOLE_DUMP) { dump(); return reply; }
+    if (mode == PURR_CONSOLE_DUMP) { dump(false); return reply; }
+    if (mode == PURR_CONSOLE_KEYS) { cycle.count = 0; opens(text); return ""; }
     if (mode == PURR_CONSOLE_OPEN) { navigation_reset(); return ""; }
     if (mode == PURR_CONSOLE_UP || mode == PURR_CONSOLE_DOWN) return recall(text, mode == PURR_CONSOLE_UP);
     if (mode == PURR_CONSOLE_SHORTCUT) {
         const int key = key_index(text);
-        if (key < 0 || !*bindings[key]) return "";
+        if (key < 0 || openers >> key & 1 || !*bindings[key]) return "";
         text = bindings[key];
     }
     if (!catalog) catalog = purr_view_schema_parse(json, size, NULL, 0);

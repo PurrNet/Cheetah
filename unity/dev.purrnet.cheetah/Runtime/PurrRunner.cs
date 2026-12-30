@@ -237,6 +237,8 @@ namespace PurrNet.Cheetah.Unity
         internal static Func<string> FindProjectKey;
         // ...and its hosting mode and region (Editor/PurrSettings.cs), for a runner that sets none
         internal static Func<(PurrHostingMode mode, string region)> FindHosting;
+        // ...and the key that opens the dev console (Editor/PurrProjectSettings.cs)
+        internal static Func<KeyCode> FindConsoleKey;
         // Editor desync-check toggle from Project Settings (Editor/PurrSettings.cs): re-runs every tick to catch nondeterminism
         internal static Func<bool> FindDesyncCheck;
         // In the editor (Editor/PurrBuild.cs): where a game's Debug.Log line was said, from the Purr file and line it
