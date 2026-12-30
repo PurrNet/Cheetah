@@ -2,7 +2,7 @@
 // (compiler/src/sharing.h). Each runs twice, here: as C#, GDScript and TypeScript mean it, where every name is the object's,
 // and as the proof says it can be kept, where a place it proved holds its object inline and only the others hold handles,
 // and each local is, line by line, what the proof says it is: a place's own name, a copy, or the one that has the object.
-// Another answer is a wrong proof.
+// What is stored is moved there, and a name says what is where it was then. Another answer is a wrong proof.
 //
 //   node compiler/tests/sharing_fuzz.mjs --purrc <purrc> --work <folder> [--from <seed>] [--count <n>] [--small] [--teeth]
 //
@@ -53,7 +53,8 @@ function make(seed) {
         }
         return out;
     }
-    const place = (env, t, mut) => { const inList = p => p.k === "at" || (p.k === "mods" && inList(p.of)); const all = places(env, t).filter(p => (!mut || p.mut) && (mut !== "handed" || !inList(p))); if (!all.length) return null; const locals = all.filter(p => p.k === "var"); return locals.length && rnd(2) ? pick(locals) : pick(all); };
+    const inList = p => p.k === "at" || (p.k === "mods" && inList(p.of));
+    const place = (env, t, mut) => { const all = places(env, t).filter(p => (!mut || p.mut) && (mut !== "handed" || !inList(p))); if (!all.length) return null; const locals = all.filter(p => p.k === "var"); return locals.length && rnd(2) ? pick(locals) : pick(all); };
     // Whether it may be a parameter that is only read, or what's in one: what changes those is handed them by `mut`
     const read = e => !!e?.read || (e?.k === "either" && (read(e.a) || read(e.b))) || (e?.k === "mine" && read(e.of));
     const cond = env => (env.loop && rnd(2) ? { k: "turn", id: env.loop, n: rnd(2) } : { k: "flag", n: rnd(4), c: env.c });
@@ -62,12 +63,12 @@ function make(seed) {
         if (t === "I" || t === "V") return { k: "item", t, n: rnd(9), mods: rnd(3) || depth > 1 ? fresh(env, "L", 9) : expr(env, "L", depth + 1) };
         return { k: "objs", t, items: Array.from({ length: rnd(3) }, () => fresh(env, inner[t], 9)) }; // (A map's keys are 0 on)
     }
-    function call(env, t) {
-        const able = fns.filter(f => (t === undefined || f.ret === t) && (!f.c || env.c === true));
+    function call(env, t, one) {
+        const able = one ? [one] : fns.filter(f => (t === undefined || f.ret === t) && (!f.c || env.c === true));
         if (!able.length) return null;
         const f = pick(able), args = [];
         for (const p of f.params) {
-            const twin = rnd(3) === 0 && args.find((a, i) => f.params[i].t === p.t && (!p.mut || f.params[i].mut)); // The same one twice
+            const twin = rnd(2) && args.find((a, i) => f.params[i].t === p.t && (!p.mut || f.params[i].mut)); // The same one twice
             const a = twin || (p.mut ? place(env, p.t, "handed") : expr(env, p.t, 1));
             if (!a) return null;
             args.push(a);
@@ -86,7 +87,7 @@ function make(seed) {
     const type = () => pick(["L", "L", "L", "I", "I", "I", "I", "LI", "LL", "MI", "V", "V", "LV"]);
     const ofItem = p => (p.k === "mods" && p.of.t === "I") || p.t === "I";
     function edit(env) {
-        const t = pick(["L", "L", "I", "I", "I", "V"]), p = place(env, t, t === "V" ? "handed" : true);
+        const t = pick(["L", "L", "I", "I", "I", "V"]), p = place(env, t, true);
         if (!p || (calm && ofItem(p) && rnd(40))) return null;
         return t === "L" ? { k: "push", of: p, n: rnd(9) } : { k: "bump", of: p, n: rnd(9) + 1 };
     }
@@ -170,14 +171,36 @@ function make(seed) {
         fns.push({ name: "F" + i, params: [p], c: false, ret: env.ret, body });
     }
     if (calm && rnd(2)) taker(count);
+    // Handed one object by two ways, or it and what's in it: changes it by one of them and uses it by the other
+    const pairs = [];
+    function pair(i) {
+        const t = pick(["LV", "LV", "LI", "LL", "MI", "I", "L", "V"]), one = pick(places({ vars: [], c: true }, t).filter(p => !inList(p))), whole = rnd(3) === 0;
+        const under = places({ vars: [{ id: "x", t, mut: true }] }, inner[t] ?? t).filter(p => p.k !== "var");
+        const put = p => (p.k === "var" ? one : { ...p, of: put(p.of), mut: true, read: false }), two = under.length && rnd(3) === 0 ? put(pick(under)) : one;
+        const param = (t, mut) => ({ id: "p" + names++, t, mut, read: !mut, param: true });
+        const a = param(t, true), b = param(two.t, !inList(two) && rnd(3) === 0), ways = [{ vars: whole ? [] : [a], c: whole }, { vars: [b], c: false }], body = [];
+        for (let k = 3 + rnd(4); k > 0; k--) {
+            const env = ways[rnd(2)], s = rnd(3) ? (env.vars.some(v => v.read) ? { k: "say", of: place(env, pick(["L", "I", "V", b.t])) } : rnd(4) ? stmt(env, 1) : lines(env))
+                : { k: "say", of: place(ways[1], pick(["L", "I", "V", b.t])) };
+            for (const l of [s].flat()) if (l && (l.k !== "say" || (l.of && l.of.t !== "MI"))) body.push(l);
+        }
+        const f = { name: "F" + i, params: whole ? [b] : [a, b], c: whole, ret: null, body };
+        fns.push(f);
+        pairs.push({ k: "do", c: { k: "call", f, args: whole ? [two] : [one, two], t: null } });
+    }
     for (let i = 0; i < count; i++) {
-        const ret = rnd(3) ? type() : null, params = Array.from({ length: small ? 1 + rnd(2) : rnd(3) }, () => ({ id: "p" + names++, t: type(), mut: rnd(3) > 0, param: true })).map(p => ({ ...p, read: !p.mut }));
+        const ret = rnd(3) ? type() : null, params = [];
+        for (let k = small ? 1 + rnd(2) : rnd(4); k > 0; k--) { // (Two of one type may be handed the same one)
+            const mut = rnd(3) > 0;
+            params.push({ id: "p" + names++, t: params.length && rnd(2) ? pick(params).t : type(), mut, read: !mut, param: true });
+        }
         const c = [false, true, true, "given"][rnd(4)], env = { vars: [...params], c, ret };
         const body = [];
         for (let k = small ? rnd(3) : 1 + rnd(4); k > 0; k--) { const s = rnd(5) ? stmt(env, 0) : lines(env); if (s) body.push(...[s].flat()); }
         if (ret) body.push({ k: "return", v: expr(env, ret) });
         fns.push({ name: "F" + i, params, c, ret, body });
     }
+    for (let k = rnd(3); k > 0; k--) pair(fns.length);
     const env = { vars: [], c: true };
     const main = [];
     for (const [f, t] of Object.entries(FIELDS)) if (rnd(8)) {
@@ -188,6 +211,8 @@ function make(seed) {
     const bag = { k: "field", f: "bag", t: "LI", mut: true };
     if (calm && main.some(s => s.into.f === "bag")) for (const f of ["bag", "chest"]) if (rnd(2)) main.push({ k: "add", of: { ...bag, f }, v: { k: "at", of: bag, i: 0, t: "I", mut: true } });
     for (let k = small ? 1 + rnd(3) : 4 + rnd(8); k > 0; k--) { const s = rnd(small ? 2 : 5) ? stmt(env, 0) : lines(env); if (s) main.push(...[s].flat()); }
+    main.splice(main.length - rnd(2) || 0, 0, ...pairs);
+    for (const f of fns) if (rnd(3) === 0) { const c = call({ vars: [], c: true }, f.ret, f); if (c) main.splice(-rnd(3) || main.length, 0, { k: "do", c }); }
     return { fns, main };
 }
 
@@ -229,7 +254,8 @@ function text({ fns, main }) {
         case "for": return `${pad}for (int ${s.id} = 0; ${s.id} < 2; ${s.id}++)\n${pad}{\n${lines(s.body, pad + "    ")}${pad}}\n`;
         case "each": return `${pad}foreach (var ${s.id} in ${x(s.of)})\n${pad}{\n${lines(s.body, pad + "    ")}${pad}}\n`;
         case "do": return `${pad}${x(s.c)};\n`;
-        case "say": return s.of.t === "LI" ? `${pad}foreach (var q in ${x(s.of)}) Debug.Log($"{q.n} {q.mods.count}");\n` : `${pad}Debug.Log($"{${x(s.of)}.${s.of.t === "I" || s.of.t === "V" ? "n" : "count"}}");\n${s.of.t === "I" || s.of.t === "V" ? `${pad}Debug.Log($"{${x(s.of)}.mods.count}");\n` : ""}`;
+        case "say": return s.of.t === "LI" || s.of.t === "LV" ? `${pad}foreach (var q in ${x(s.of)}) Debug.Log($"{q.n} {q.mods.count}");\n`
+            : s.of.t === "LL" ? `${pad}foreach (var q in ${x(s.of)}) Debug.Log($"{q.count}");\n` : `${pad}Debug.Log($"{${x(s.of)}.${s.of.t === "I" || s.of.t === "V" ? "n" : "count"}}");\n${s.of.t === "I" || s.of.t === "V" ? `${pad}Debug.Log($"{${x(s.of)}.mods.count}");\n` : ""}`;
         case "return": return `${pad}return ${x(s.v)};\n`;
         }
     };
@@ -240,12 +266,11 @@ function text({ fns, main }) {
 
 // Runs it. `twice(place)`: whether a place holds handles; without it everything does
 function play({ fns, main }, flag, twice, does) {
-    const out = [], ref = !twice, is = p => ref || twice(p), plain = twice?.("Item is plain");
+    const out = [], ref = !twice, is = p => ref || twice(p);
     let steps = 0;
     class Stop extends Error {}
     const get = r => {
         if (!r.base) return r.obj;
-        if (r.box && r.base.obj.away) out.push("!a name for what has moved");
         const b = get(r.base), v = r.i === undefined ? b[r.f] : b.v[r.i];
         if (v === undefined) throw new Stop();
         return v;
@@ -293,7 +318,7 @@ function play({ fns, main }, flag, twice, does) {
             e.f.params.forEach((p, i) => {
                 const r = ev(e.args[i], env), a = p.mut && (p.t === "V" || e.args[i].k === "var") ? r : copied(r);
                 // Made for the call, or handed as a value: the parameter's own, as it was then
-                const box = !ref && !a.held && p.t !== "V" && (!a.base || !p.mut) && { obj: a.base ? value(get(a)) : a.obj, id: p.id, from: a.base && a };
+                const box = !ref && !a.held && p.t !== "V" && (!a.base || !p.mut) && { obj: a.base ? value(get(a)) : a.obj };
                 if (box && !a.base && inner[p.t] && !inline(p.t) && box.obj.by === undefined) box.obj.by = twice(p.id + "[]");
                 if (box && twice(p.id)) { // One name before the call, two after: in the store from here
                     if (a.base) out.push(`!${p.id} is handed a place's own`);
@@ -306,14 +331,9 @@ function play({ fns, main }, flag, twice, does) {
             if (e.f.c === "given" && !ref) own.set("given", { obj: Object.defineProperties({}, Object.fromEntries(Object.keys(FIELDS).map(f => [f, asGiven(f)]))) });
             const r = run(e.f.body, own);
             if (!r) return null;
-            while (r.v.box && r.v.base.obj.from) {
-                const box = r.v.base.obj;
-                r.v = say(box.obj) === say(get(box.from)) ? box.from : { obj: box.obj, held: true };
-            }
-            if (!r.v.box || ![...own.values()].includes(r.v.base.obj)) return r.v; // (What it was handed is the caller's still)
-            const given = get(r.v); // A function is compiled for each way its lists are kept, as a generic one is
-            if (given.by === false) given.by = undefined;
-            return { obj: given };
+            if (ref || r.v.held || get(r.v).t === "V") return r.v;
+            if (r.v.base && !r.v.box) out.push(`!${e.f.name} gives a place's own`);
+            return { obj: get(r.v) }; // Nobody else's
         }
         }
     }
@@ -329,16 +349,16 @@ function play({ fns, main }, flag, twice, does) {
         return { value: of };
     };
     const plainly = r => ({ base: { obj: { obj: clone(get(r)) } }, f: "obj" });
-    const copied = r => (get(r).t === "V" ? plainly(r) : plain && get(r).t === "I" ? { obj: clone(get(r)), held: true, copy: true } : r);
+    const copied = r => (get(r).t === "V" ? plainly(r) : r);
     // A local is given what a line says: what the proof says it is from there on, for as long as that isn't in the store
     function bind(s, id, r, env) {
         if (get(r).t === "V") { const is = env.get(id); if (is) is.base.obj.obj = clone(get(r)); else env.set(id, plainly(r)); return; }
         if (ref) { env.set(id, r); return; }
-        const said = does(s, id).filter(d => ["own", "name", "copy", "either"].includes(d));
+        const said = does(s, id).filter(d => ["own", "name", "copy"].includes(d));
         if (said.length !== 1) out.push(`!${id} is ${said}`);
         if (r.base && said[0] !== "own" && !does(s, id).includes("follows")) { has(id, { obj: clone(get(r)) }, env); return; } // (A copy as of here says the same)
-        if (said[0] === "copy" && (!r.held || r.made || (plain && get(r).t === "I"))) { env.set(id, { obj: clone(get(r)), held: true, copy: true }); return; }
-        const kind = r.copy ? null : r.held ? "a handle" : r.base ? "a place" : null; // One name is always one or the other
+        if (said[0] === "copy" && !r.held) out.push(`!${id} has to be one of two`);
+        const kind = r.held ? "a handle" : r.base ? "a place" : null; // One name is always one or the other
         if (kind) { if ((env.get("kind " + id) ?? kind) !== kind) out.push(`!${id} is both`); env.set("kind " + id, kind); }
         if (r.base) { if (said[0] === "own") out.push(`!${id} has another's`); env.set(id, r); return; }
         if (!r.held && said[0] === "name") out.push(`!${id} names nothing`);
@@ -350,34 +370,10 @@ function play({ fns, main }, flag, twice, does) {
         if (inner[o.t] && !inline(o.t)) { const by = twice(id + "[]"); if (by !== undefined && o.by !== undefined && o.by !== by && o.v.length && env.main) out.push(`!insides of ${id}`); if (by !== undefined && o.by === undefined) o.by = by; }
         if (handles || r.held) { env.set(id, handles ? { obj: o, held: true } : r); return; }
         let box = env.get("box " + id);
-        if (!box || box.away) env.set("box " + id, box = { obj: null, id });
+        if (!box) env.set("box " + id, box = { obj: null });
         box.obj = o;
         env.set(id, { base: { obj: box }, f: "obj", box: true });
     }
-    const turned = (s, env, kind) => (ref ? [] : [...env.keys()].filter(id => !id.includes(" ") && does(s, id).includes(kind)));
-    // Something else is about to be where the line says, or nothing: a local that names it has the object alone
-    const taken = (s, there, env) => {
-        for (const id of turned(s, env, "takes")) {
-            const r = env.get(id);
-            if (r.held) continue;
-            let o;
-            try { o = get(r); } catch { continue; } // (Nothing there)
-            if (o !== get(there)) out.push(`!${id} takes another's`);
-            has(id, { obj: o }, env);
-        }
-    };
-    // The object it puts somewhere is there from here on, and what the locals name with it
-    const moved = (s, v, there, env) => {
-        const goes = turned(s, env, "goes"), puts = turned(s, env, "puts"), box = v.box && v.base.obj;
-        const at = x => { try { return get(x); } catch { return null; } }, gone = v.base && !v.box ? at(v) : null; // (Still where it was too, until the next line)
-        const from = x => { if (!x.base) return x; if (box ? x.base.obj === box : gone && !x.box && at(x) === gone) return there; const base = from(x.base); return base === x.base ? x : { ...x, base }; };
-        const own = [...env.keys()].filter(id => !id.includes(" ") && env.get(id)?.box && env.get(id).base.obj === box);
-        for (const id of puts) if (own.includes(id)) { env.set(id, there); if (!there.held) env.set("kind " + id, "a place"); }
-        for (const id of goes) if (env.get(id).base) env.set(id, from(env.get(id)));
-        if (box && (puts.length || goes.length)) for (const one of env.get("over") ?? []) one.r = from(one.r);
-        if (box && own.length && own.every(id => env.get(id) === there)) box.away = true;
-        else if (box && own.length) box.obj = clone(box.obj); // One that doesn't follow has what it had
-    };
     const say = o => (o.t === "L" ? `[${o.v}]` : o.t === "I" || o.t === "V" ? `{${o.n} ${say(o.mods)}}` : `[${Array.from(o.v, e => (e ? say(e) : "-")).join().replace(/(,-)+$/, "").replace(/^-$/, "")}]`);
     function run(body, env) {
         for (const [n, s] of body.entries()) {
@@ -392,20 +388,16 @@ function play({ fns, main }, flag, twice, does) {
                 const of = s.into.k === "field" ? cr : ev(s.into.of, env);
                 if (s.into.k === "at" && get(of).t !== "MI" && get(of).v[s.into.i] === undefined) throw new Stop();
                 const v = ev(s.v, env), o = get(of), handles = ref || (s.into.k === "at" ? o.by !== false : s.into.k === "field" ? is("C." + s.into.f) : mods(o));
-                const there = s.into.k === "at" ? { base: of, i: s.into.i } : { base: of, f: s.into.k === "field" ? s.into.f : "mods" };
-                if (handles) { if (v.base && !v.box) get(v); } // (It may be there no more)
+                if (handles && v.base && !v.box) get(v); // (It may be there no more)
                 const k = keep(v, handles, s.into.k === "field" ? "C." + s.into.f : undefined);
-                taken(s, there, env);
                 if (s.into.k === "field") c[s.into.f] = k;
                 else if (s.into.k === "mods") o.mods = k;
                 else { if (o.t !== "MI" && o.v[s.into.i] === undefined) throw new Stop(); o.v[s.into.i] = k; }
-                moved(s, v, handles ? { obj: k, held: true } : there, env);
                 break;
             }
             case "add": case "insert": {
                 const l = ev(s.of, env), v = ev(s.v, env), o = get(l), k = keep(v, ref || o.by !== false);
                 if (s.k === "add") o.v.push(k); else o.v.unshift(k);
-                moved(s, v, ref || o.by !== false ? { obj: k, held: true } : { base: l, i: s.k === "add" ? o.v.length - 1 : 0 }, env);
                 break;
             }
             case "take": { const l = ev(s.of, env), v = ev(s.v, env); get(l).mods = keep(v, is("Item.mods")); break; }
@@ -417,23 +409,21 @@ function play({ fns, main }, flag, twice, does) {
                 if (r) return r;
                 break;
             }
-            case "remove": { const l = ev(s.of, env), o = get(l); if (o.v[0] !== undefined) taken(s, { base: l, i: 0 }, env); if (o.t === "MI") { delete o.v[0]; break; } if (!o.v.length) throw new Stop(); o.v.shift(); break; }
+            case "remove": { const l = ev(s.of, env), o = get(l); if (o.t === "MI") { delete o.v[0]; break; } if (!o.v.length) throw new Stop(); o.v.shift(); break; }
             case "clear": get(ev(s.of, env)).v.length = 0; break;
             case "if": { const r = test(s.test, env) ? run(s.a, env) : s.b ? run(s.b, env) : null; if (r) return r; break; }
             case "for": for (let i = 0; i < 2; i++) { env.set(s.id, i); const r = run(s.body, env); if (r) return r; } break;
             case "each": {
-                const over = { r: ev(s.of, env) }, o = get(over.r), n = o.v.length, was = [...o.v], outer = env.get("over") ?? [];
-                env.set("over", [...outer, over]);
+                const over = ev(s.of, env), o = get(over), n = o.v.length, was = [...o.v];
                 for (let i = 0; i < n; i++) {
                     if (ref && (o.v.length !== n || o.v.some((e, k) => e !== was[k]))) throw new Stop(); // C# throws
-                    const at = get(over.r);
+                    const at = get(over);
                     if (at.v[i] === undefined) throw new Stop();
-                    bind(s, s.id, ref || at.by !== false ? { obj: at.v[i], held: true } : { base: over.r, i }, env);
+                    bind(s, s.id, ref || at.by !== false ? { obj: at.v[i], held: true } : { base: over, i }, env);
                     const r = run(s.body, env);
                     if (r) return r;
                 }
                 if (ref && (o.v.length !== n || o.v.some((e, k) => e !== was[k]))) throw new Stop();
-                env.set("over", outer);
                 break;
             }
             case "do": ev(s.c, env); break;
@@ -454,7 +444,7 @@ function play({ fns, main }, flag, twice, does) {
     if (!option("purrc") || !work) throw Error("--purrc and --work are needed: see the top of this file");
     mkdirSync(work, { recursive: true });
     const seeds = Array.from({ length: count }, (_, i) => from + i);
-    let flips = 0, seen = 0, refused = 0, whole = 0, wrong = 0, provedPlaces = 0, allPlaces = 0, copied = 0, told = 0; const why = new Map(), bad = [];
+    let flips = 0, seen = 0, refused = 0, whole = 0, wrong = 0, provedPlaces = 0, allPlaces = 0; const why = new Map(), bad = [];
     // Many in one game, each with names of its own
     const PER = 50, games = [];
     for (let i = 0; i < seeds.length; i += PER) games.push(seeds.slice(i, i + PER));
@@ -467,10 +457,7 @@ function play({ fns, main }, flag, twice, does) {
         const kept = new Map();
         for (const q of r.said.places) kept.set(q.of + "." + q.name + q.path, q.twice);
         for (const q of [...r.said.locals, ...r.said.params]) kept.set(q.name + q.path, q.twice);
-        for (const q of [...r.said.places, ...r.said.locals]) if (q.copied) kept.set(q.type + " is plain", true), copied++;
         for (const q of r.said.places) { allPlaces++; if (!q.twice) provedPlaces++; }
-        // A plain value that has two names for a line is told, and is another matter: no store keeps those
-        const apart = new Set(r.said.plain.flatMap(q => q.why.map(w => +w.code.split("_").pop())));
         const at = new Map(), lines = new Map(); // What it says of each line's locals
         game.split("\n").forEach((l, i) => { const id = /\/\/@(\S+)$/.exec(l)?.[1]; if (id) at.set(id, i + 1); });
         for (const l of r.said.lines) lines.set(l.line + l.name, [...(lines.get(l.line + l.name) ?? []), l.does, ...(l.follows ? ["follows"] : [])]);
@@ -487,13 +474,12 @@ function play({ fns, main }, flag, twice, does) {
                 const a = play(p, flag), b = play(p, flag, of, does);
                 if (a.ended) whole++;
                 const same = a.ended ? a.out.join() === b.out.join() : a.out.every((l, i) => l === b.out[i]) && !b.out.some(l => l[0] === "!");
-                if (!same && apart.has(seed)) { told++; break; }
                 if (!same) { wrong++; bad.push({ seed, flag, a: a.out, b: b.out }); break; }
             }
         }
     };
     await Promise.all(Array.from({ length: 4 }, async () => { while (games.length) await one(games.shift()); }));
-    console.log(`${count} programs, ${refused} refused by purrc, ${whole} runs to the end, ${provedPlaces} of ${allPlaces} places proved, ${copied} by a class nothing changes, ${told} with a plain value of two names, ${wrong} wrong: ${bad.slice(0, 12).map(b => b.seed + "/" + b.flag).join(" ")}`);
+    console.log(`${count} programs, ${refused} refused by purrc, ${whole} runs to the end, ${provedPlaces} of ${allPlaces} places proved, ${wrong} wrong: ${bad.slice(0, 12).map(b => b.seed + "/" + b.flag).join(" ")}`);
     if (flips) console.log(`${flips} places taken for proved: ${seen} give another answer`);
     for (const [m, [n, seed]] of [...why].sort((a, b) => b[1][0] - a[1][0]).slice(0, 8)) console.log(`  ${n} ${m} (${seed})`);
     if (bad[0]) { bad.sort((x, y) => text(make(x.seed)).length - text(make(y.seed)).length); const b = bad[0]; console.log(b.seed, b.flag, "\n as it means:", b.a.join(" | "), "\n as proved:  ", b.b.join(" | ")); }

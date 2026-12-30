@@ -8,6 +8,7 @@ event(EarlySpawned) Setup(with Main)
     List<int> shared = [1];
     Spawn(Made { a = shared });
     Spawn(Twin { a = [1] }, Holder);
+    Spawn(Dices, Hands);
 }
 
 struct Slot
@@ -20,25 +21,25 @@ struct Slot
 struct Pair
 {
     int n;
-    List<int> xs; // place, through
+    List<int> xs; // copy, kept
 }
 
 component Made
 {
     List<int> a; // nobody's
-    List<int> b; // fixed
+    List<int> b; // kept
 }
 event(Spawned) Made_Run(mut Made c) { c.b = START; }
 
 component Twin
 {
-    List<int> a; // back
+    List<int> a; // kept
     List<int> b; // nobody's
 }
 
 component Holder
 {
-    List<Slot> bag; // nobody's | sent, through
+    List<Slot> bag; // nobody's | kept
     List<int> own; // nobody's
 }
 
@@ -50,7 +51,7 @@ event(Spawned) Give(Twin from, mut World world, query (Twin twin) all)
 
 event Dealt
 {
-    Slot slot; // sent
+    Slot slot; // kept
     List<int> cards; // nobody's
 }
 event(Dealt dealt) Taken() { Debug.Log($"{dealt.slot.count + dealt.cards.count}"); }
@@ -84,10 +85,52 @@ event(Spawned) Pairs_Run(mut Pairs c)
     p.xs.Add(2);
 }
 
+// A list of plain values is one object with all that's in them: read by one name after another changed a number there
+struct Dice
+{
+    int n;
+    List<int> xs; // nobody's
+}
+component Dices
+{
+    List<Dice> all; // late
+    List<Dice> before; // nobody's
+}
+void Dices_Turn(mut Dices c, List<Dice> all)
+{
+    c.all[0].n = 3;
+    Debug.Log($"{all[0].n}");
+}
+void Dices_Read(mut Dices c, List<Dice> all)
+{
+    Debug.Log($"{all[0].n}");
+    c.before[0].n = 3;
+}
+event(Spawned) Dices_Run(mut Dices c)
+{
+    Dices_Turn(c, c.all);
+    Dices_Read(c, c.before);
+}
+
+// ...and a copy of one, read by a call after what's in it changed
+struct Hand
+{
+    int n;
+    List<int> xs; // late
+}
+component Hands { Hand a; }
+void Hands_Tell(Hand hand) { Debug.Log($"{hand.xs.count}"); }
+event(Spawned) Hands_Run(mut Hands c)
+{
+    var hand = c.a;
+    c.a.xs.Add(5);
+    Hands_Tell(hand);
+}
+
 // A copy of a component reads what it holds as it was
 component Seen
 {
-    List<int> a; // copied
+    List<int> a; // late
     List<int> b; // nobody's
 }
 int Seen_Look(Entity who) given (mut World world)
@@ -102,8 +145,8 @@ event(Spawned) Seen_Run(with Seen, mut World world) { Debug.Log($"{Seen_Look(thi
 // A task keeps what it was handed
 component Later
 {
-    List<int> a; // task
-    List<int> b; // nobody's
+    List<int> a; // kept
+    List<int> b; // kept
 }
 async void Later_Tell(List<int> x)
 {
@@ -139,9 +182,9 @@ event(Spawned) Sorted_Run(mut Sorted c)
 // Made by a function, by an optional's other side, by a choice
 component Given
 {
-    List<int> a; // nobody's
-    List<int> b; // place
-    List<int> c; // place
+    List<int> a; // kept
+    List<int> b; // kept
+    List<int> c; // kept
 }
 List<int> Given_Make(int n)
 {
@@ -161,4 +204,4 @@ event(Spawned) Given_Run(mut Given x)
     x.b = Given_Maybe(3) ?? x.c;
 }
 
-// plain values: Pair
+// plain values: Pair,Dice,Hand

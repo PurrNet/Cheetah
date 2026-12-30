@@ -6,8 +6,8 @@ scene Main { }
 
 component Replaced
 {
-    List<int> kept; // place
-    List<int> also; // place
+    List<int> kept; // kept, late
+    List<int> also; // kept, late
     List<int> alone; // nobody's
 }
 
