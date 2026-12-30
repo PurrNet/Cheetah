@@ -32,7 +32,7 @@ foreach(which IN ITEMS shared unique)
     endif()
     string(REGEX REPLACE "\n// [A-Za-z_0-9]+\n" "\n" code "${code}") # Each function's name as it's written
     string(REPLACE "/${which}/game.purr" "/game.purr" code "${code}")
-    string(REGEX REPLACE "AnyT_([a-z]+)" "Any_\\1_Unit_\\1_bool" code_${which} "${code}")
+    string(REGEX REPLACE "AnyT_([a-z]+)" "Any_\\1_takes_\\1_bool_given_Unit" code_${which} "${code}")
     execute_process(COMMAND "${PURRC}" "${game}" --schedule
         RESULT_VARIABLE result OUTPUT_VARIABLE schedule_${which} ERROR_VARIABLE err)
     if(NOT result EQUAL 0)

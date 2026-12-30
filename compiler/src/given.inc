@@ -2298,6 +2298,7 @@ static void given_write_params(checker *c, given_code *code)
                 else vec_push(code->names, p->name);
                 own->name = p->name;
                 own->name_at = need->at;
+                own->given_bound = true;
             }
             if (own->mode == PARAM_READ && p->mode == PARAM_MUT) own->mode_word = str_from("mut");
             own->mode = p->mode;

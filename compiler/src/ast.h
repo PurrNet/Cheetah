@@ -522,7 +522,7 @@ typedef struct param {
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
     bool given_reread; // A query's: some read of it is through the World, as its loop changes it (given.inc)
-    bool given_bound;  // A query's `with`, made a binding for a call `at` its rows (given.inc)
+    bool given_bound;  // A `with`, made a binding for what a call reads of it: a system's own, or a query's (given.inc)
     bool given_kept;   // A query's binding: something reads it as the row has it (given.inc)
     bool given_named; // Its code names it only as the entity of a call that is given nothing of it (given.inc)
     // A function's query: the queries of systems that run once a tick it's handed, through whatever functions hand

@@ -1093,9 +1093,12 @@ static int signature_form(const int mode)
     return mode == PARAM_WITH ? 1 : mode == PARAM_WITHOUT ? 2 : mode == PARAM_QUERY ? 3 : 0;
 }
 
+// ...as its developer wrote it: a `with` stays one where a call reads what it only asked for (given.inc)
+static int written_mode(const param *p) { return p->given_bound ? PARAM_WITH : p->mode; }
+
 // Whether two parameter lists tell nothing apart: the same types in the same
-// order, and the same filters.
-static bool same_param_lists(const param *a, const int a_count, const param *b, const int b_count)
+// order, and the same filters, as they're written or as calls made them.
+static bool same_param_lists(const param *a, const int a_count, const param *b, const int b_count, const bool written)
 {
     int i = 0;
     int j = 0;
@@ -1105,16 +1108,39 @@ static bool same_param_lists(const param *a, const int a_count, const param *b, 
         if (i == a_count || j == b_count) return i == a_count && j == b_count;
         const param *p = &a[i++];
         const param *q = &b[j++];
-        if (signature_form(p->mode) != signature_form(q->mode) || p->ownership != q->ownership || p->scene != q->scene
+        if (signature_form(written ? written_mode(p) : p->mode) != signature_form(written ? written_mode(q) : q->mode) || p->ownership != q->ownership || p->scene != q->scene
             || p->verified != q->verified || p->placement_local != q->placement_local) return false;
         if (p->mode == PARAM_QUERY) {
-            if (!same_param_lists(p->query.items, p->query.count, q->query.items, q->query.count)) return false;
+            if (!same_param_lists(p->query.items, p->query.count, q->query.items, q->query.count, written)) return false;
         } else if (p->scene) {
             if (p->scene_of != q->scene_of) return false;
         } else if (!p->ownership && !same_type(p->type, q->type)) {
             return false;
         }
     }
+}
+
+// A declaration goes by the parameters it's written with: what purrc gives it for the calls it makes, and what its `given`
+// clause asks for, are none of those (given.inc). A function's stand in front of them, and a system's after.
+static const param *own_params(const decl *d) { return d->params.items + d->given_count; }
+
+static int own_param_count(const decl *d)
+{
+    int count = d->params.count;
+    while (d->kind == DECL_SYSTEM && count && d->params.items[count - 1].given) count--;
+    return count - d->given_count;
+}
+
+static bool same_own_params(const decl *a, const decl *b)
+{
+    return same_param_lists(own_params(a), own_param_count(a), own_params(b), own_param_count(b), true);
+}
+
+// ...but two that differ in what they're given are two: a call can say which function by its arguments' names, and
+// nothing calls a system
+static bool same_all_params(const decl *a, const decl *b)
+{
+    return same_own_params(a, b) && same_param_lists(a->params.items, a->params.count, b->params.items, b->params.count, false);
 }
 
 static bool params_have_errors(const param *params, const int count)
@@ -1143,7 +1169,7 @@ static void put_param_types(sb *out, const param *params, const int count)
             sb_put(out, ")");
             continue;
         }
-        if (p->mode == PARAM_WITH) sb_put(out, "with ");
+        if (written_mode(p) == PARAM_WITH) sb_put(out, "with ");
         if (p->mode == PARAM_WITHOUT) sb_put(out, "without ");
         if (p->verified) sb_put(out, "verified ");
         if (p->scene) sb_put(out, "scene ");
@@ -1161,7 +1187,7 @@ static void put_c_suffix(sb *out, const param *params, const int count)
         const param *p = &params[i];
         if (!in_signature(p)) continue;
         any = true;
-        sb_put(out, p->mode == PARAM_WITH ? "_with_" : p->mode == PARAM_WITHOUT ? "_without_" : "_");
+        sb_put(out, written_mode(p) == PARAM_WITH ? "_with_" : p->mode == PARAM_WITHOUT ? "_without_" : "_");
         if (p->verified) sb_put(out, "verified_");
         if (p->mode == PARAM_QUERY) {
             sb_put(out, "query");
@@ -1178,6 +1204,27 @@ static void put_c_suffix(sb *out, const param *params, const int count)
         }
     }
     if (!any) sb_put(out, "_void");
+}
+
+static void put_given_c_suffix(sb *out, const param *params, const int count, const int in_front, bool *any)
+{
+    for (int i = 0; i < count; i++) {
+        const param *p = &params[i];
+        if (p->mode == PARAM_QUERY) put_given_c_suffix(out, p->query.items, p->query.count, 0, any);
+        else if (in_signature(p) && (i < in_front || p->given || p->given_bound)) {
+            if (!*any) sb_put(out, "_given");
+            *any = true;
+            put_c_suffix(out, p, 1);
+        }
+    }
+}
+
+// Those it's written with, and then what it's given
+static void put_own_c_suffix(sb *out, const decl *d)
+{
+    bool any = false;
+    put_c_suffix(out, own_params(d), own_param_count(d));
+    put_given_c_suffix(out, d->params.items, d->params.count, d->given_count, &any);
 }
 
 // What tells two that share a name apart beside their parameters: the event each handles. Nothing calls a
@@ -1197,7 +1244,7 @@ static void settle_shared_name(const program *prog, decl *d)
     for (int k = 0; k < same.count && same.items[k] != d; k++) {
         const decl *other = same.items[k];
         if (params_have_errors(d->params.items, d->params.count) || params_have_errors(other->params.items, other->params.count)) continue;
-        if (!same_trigger(d, other) || !same_param_lists(d->params.items, d->params.count, other->params.items, other->params.count)) continue;
+        if (!same_trigger(d, other) || !same_all_params(d, other)) continue;
         char method[256];
         if (diag_from_csharp(d->at) && diag_csharp_method(d->at, d->name, method, sizeof method)) {
             diag_error(d->at, "another `%s` runs at the same moment with the same components. Rename one of them", method);
@@ -1225,8 +1272,7 @@ static void settle_shared_name(const program *prog, decl *d)
     // handles of what it spawns: causal_code)
     bool alone = !d->meets_function;
     for (int k = 0; k < same.count && alone; k++) {
-        alone = same.items[k] == d || same_trigger(d, same.items[k])
-             || !same_param_lists(d->params.items, d->params.count, same.items[k]->params.items, same.items[k]->params.count);
+        alone = same.items[k] == d || same_trigger(d, same.items[k]) || !same_all_params(d, same.items[k]);
     }
     if (!alone && d->is_handler && d->event) {
         sb_put(&suffix, "_on_");
@@ -1237,12 +1283,12 @@ static void settle_shared_name(const program *prog, decl *d)
     } else if (!alone && d->kind == DECL_SYSTEM) {
         sb_put(&suffix, d->is_view ? "_view" : "_system");
     }
-    put_c_suffix(&suffix, d->params.items, d->params.count);
+    put_own_c_suffix(&suffix, d);
     d->c_suffix = suffix.data;
     if (same.count < 2) return; // Alone of its kind: messages and tools have nothing to tell it from
     sb signature = {0};
     sb_printf(&signature, STR_FMT "(", STR_ARG(d->name));
-    put_param_types(&signature, d->params.items, d->params.count);
+    put_param_types(&signature, own_params(d), own_param_count(d));
     sb_put(&signature, ")");
     d->signature = signature.data;
 }
@@ -1253,7 +1299,7 @@ static const char *signature_of(const decl *d)
     if (d->signature) return d->signature;
     sb signature = {0};
     sb_printf(&signature, STR_FMT "(", STR_ARG(d->name));
-    put_param_types(&signature, d->params.items, d->params.count);
+    put_param_types(&signature, own_params(d), own_param_count(d));
     sb_put(&signature, ")");
     return signature.data;
 }
@@ -1290,7 +1336,7 @@ static bool signature_names(const program *prog, const unit *from, sig_item *ite
         sig_item *item = &items[i];
         const checker scoped = {.prog = (program *)prog, .unit = from};
         bind_alias_ref(&scoped, item->type_ref);
-        if (signature_form(item->mode) != signature_form(p->mode) || item->verified != p->verified) return false;
+        if (signature_form(item->mode) != signature_form(written_mode(p)) || item->verified != p->verified) return false;
         if (p->mode == PARAM_QUERY) {
             if (!signature_names(prog, from, item->query.items, item->query.count, p->query.items, p->query.count)) return false;
         } else if (!names_param_type(prog, from, item->type_name, p)) {
@@ -1351,10 +1397,18 @@ static decl *named_decl(const program *prog, const unit *from, decl *first, cons
         for (int k = 0; k < same.count; k++) diag_note("'%s'", signature_of(same.items[k]));
         return NULL;
     }
+    decl *meant = NULL;
     for (int k = 0; k < same.count; k++) {
         decl *d = same.items[k];
-        if (signature_names(prog, from, signature->items, signature->count, d->params.items, d->params.count)) return d;
+        if (!signature_names(prog, from, signature->items, signature->count, own_params(d), own_param_count(d))) continue;
+        if (meant) { // Two that only what their calls need tells apart, which nothing written says
+            diag_error(at, "'%s' is two systems, so this doesn't say which", signature_of(d));
+            diag_note("rename one of them");
+            return NULL;
+        }
+        meant = d;
     }
+    if (meant) return meant;
     sb written = {0};
     put_sig_items(&written, signature->items, signature->count);
     diag_error(at, "no '" STR_FMT "' takes (%s)", STR_ARG(first->name), written.data ? written.data : "");
@@ -1396,8 +1450,7 @@ static void check_shared_names(const checker *c, const decl_kind kind)
             if (strcmp(mine.data, theirs.data) == 0) met = other;
         }
         for (int j = 0; j < i && !met; j++) {
-            if (strcmp(names[j], names[i]) == 0 && (!same_trigger(d, shared.items[j]) || !same_param_lists(d->params.items, d->params.count,
-                    shared.items[j]->params.items, shared.items[j]->params.count))) met = shared.items[j];
+            if (strcmp(names[j], names[i]) == 0 && (!same_trigger(d, shared.items[j]) || !same_all_params(d, shared.items[j]))) met = shared.items[j];
         }
         if (!met) continue;
         diag_error(d->at, "'%s' and '%s' would have the same name in generated C, %s", signature_of(d),
@@ -6060,10 +6113,13 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
         check_function_decl(&nested, d);
     }
     // Its name in generated C: the generic's, then its type arguments', Max_float (and its parameters', where
-    // generics share the name)
+    // another shares the name: Max<int>(int, int) is Max_int_takes_int_int, and Max(int, int, int) Max_int_int_int)
     sb suffix = {0};
     put_type_args_suffix(&suffix, d);
-    if (g->shares_name) put_c_suffix(&suffix, d->params.items, d->params.count);
+    if (g->shares_name) {
+        sb_put(&suffix, "_takes");
+        put_own_c_suffix(&suffix, d);
+    }
     d->c_suffix = suffix.data;
     d->signature = d->generic_name;
     return d;
@@ -27930,11 +27986,11 @@ static void match_override(const checker *c, decl *o)
         decl *candidate = same.items[k];
         if (v && (same_trigger(o, v) || !same_trigger(o, candidate))) continue;
         if (candidate == o || params_have_errors(candidate->params.items, candidate->params.count)) continue;
-        if (same_param_lists(o->params.items, o->params.count, candidate->params.items, candidate->params.count)) v = candidate;
+        if (same_own_params(o, candidate)) v = candidate;
     }
     if (!v) {
         sb written = {0};
-        put_param_types(&written, o->params.items, o->params.count);
+        put_param_types(&written, own_params(o), own_param_count(o));
         diag_error(o->at, "no '" STR_FMT "' takes (%s) to override", STR_ARG(o->override_name), written.data ?
                    written.data : "");
         for (int k = 0; k < same.count; k++) {

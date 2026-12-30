@@ -192,3 +192,16 @@ Entity Asks(Entity of) given (mut Asked asked) { asked.times++; return of; }
 {
     if (Ticks() == 3) Say(asked.times * 10 + asked.told); // 31
 }
+
+// Two systems of one name and the same parameters, which only what one's call is given tells apart
+void Spends() given (mut Hand hand) { hand.total -= 5; }
+[Tick, After(Asks_said)] system Both(with Hand)
+{
+    if (Ticks() == 3) Say(1000);
+}
+[Tick, After(Asks_said)] system Both(with Hand)
+{
+    if (Ticks() != 3) return;
+    Spends();
+    Say(Weigh(0)); // -200
+}
