@@ -198,7 +198,7 @@ static bool marked_kept(const checker *c, const loc at, const int part, const ty
 // Whether a type written at `place` can keep objects
 static bool keeps_objects(const checker *c, const type_place place)
 {
-    if (!c->prog->object_box || (c->prog->objects == OBJECTS_STORED && !objects_unit(c->unit))) return false;
+    if (!c->prog->object_box || (c->prog->objects == OBJECTS_STORED && !objects_unit(c->prog, c->unit))) return false;
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     const decl *d = c->declaring;
     if (d && (d->kind == DECL_INPUT || d->data_shape || (d->kind == DECL_EVENT && d->is_command) || d->is_local)) return false;

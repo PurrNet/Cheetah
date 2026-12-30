@@ -2490,7 +2490,8 @@ typedef struct program {
     int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
     const struct object_marks *marks; // ...and which places keep them (objects.h)
     bool objects_proved;       // Which are kept twice is to be found (sharing.h), and which places have to keep objects for that:
-    bool of_objects;           // Its languages have objects: what's written changes one where it is, in a list's element too
+    bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
+    bool objects_said;         // ...which those files say themselves (objects_said)
     bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (names_check.inc)
     const struct names *names; // Which locals are names for places, compiled as those (names.h): what the first compile found
     const struct names *names_found; // ...and what this one did

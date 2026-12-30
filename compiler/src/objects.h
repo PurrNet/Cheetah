@@ -38,7 +38,11 @@ enum { OBJECTS_VALUES, OBJECTS_STORED, OBJECTS_MARKED, OBJECTS_PROVED };
 bool object_class(const program *prog, const decl *d);
 
 // Whether the code of `u` is of a language with objects: the game's own, and not a package's or Purr's
-bool objects_unit(const unit *u);
+bool objects_unit(const program *prog, const unit *u);
+
+// The structs that are plain values in the language a file was written in, which its front end says on the file's last
+// line, `// plain values: Row,Cell`; NULL where it says nothing, and the file is Purr
+const char *objects_said(const char *text, size_t len);
 
 // Puts them in the order object_marked looks them up in. Each place is there once
 void object_marks_sort(object_marks *marks);

@@ -504,23 +504,6 @@ void compile_symbols(const compile_input *inputs, const int count, const codegen
     lex_define_named(game_names, &game);
 }
 
-// The structs that are values in the language they were written in, which its front end says in a line of the Purr it
-// writes: `// plain values: Row,Cell`. All the files' together
-static const char *plain_values_said(const char *const *texts, const int count)
-{
-    static const char mark[] = "// plain values: ";
-    sb all = {0};
-    for (int i = 0; i < count; i++) {
-        for (const char *at = texts[i]; (at = strstr(at, mark)) != NULL;) {
-            at += sizeof mark - 1;
-            const size_t len = strcspn(at, "\r\n");
-            if (len && all.len) sb_put(&all, ",");
-            sb_putn(&all, at, len);
-        }
-    }
-    return all.data;
-}
-
 static bool compile_inputs_impl(const compile_input *inputs, const int count, const codegen_options *opts, sb *schedule)
 {
     // A rename can break the previous C# lowering. Unity's recovery pass omits executable
@@ -562,6 +545,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     unsigned scenes = 0; // ...or opens the match's scenes by their numbers
     unsigned timed = 0; // A file names the match's time scale, which is Purr's own code too
     const char **texts = arena_alloc(sizeof(char *) * (size_t)(count ? count : 1)); // ...or a fill's, which are too
+    sb plain = {0}; // The structs the files say are plain values in their languages, with commas between them
     size_t *lens = arena_alloc(sizeof(size_t) * (size_t)(count ? count : 1));
     for (int i = 0; i < count; i++) {
         compile_progress("Parsing Purr", inputs[i].path, i, count);
@@ -594,6 +578,10 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         timed |= time_prelude_wanted(src->text, src->len);
         texts[i] = src->text;
         lens[i] = src->len;
+        const char *said = objects_said(src->text, src->len);
+        src->objects = said != NULL;
+        prog->objects_said |= said != NULL;
+        if (said && *said) sb_printf(&plain, "%s%s", plain.len ? "," : "", said);
 
         if (!parse_batch_file(prog, src)) return false;
         compile_progress("Parsing Purr", inputs[i].path, i + 1, count);
@@ -630,7 +618,10 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         token *toks = lex(src);
         if (!toks || !parse_file(prog, src, toks, false)) return false;
     }
-    if (opts->objects) prog->plain_values = plain_values_said(texts, count);
+    prog->plain_values = plain.data;
+    const bool writes = !opts->declarations_only && !opts->csharp_data && !opts->bindings; // C, whose lists and classes are places or numbers
+    if (prog->objects_said && writes && !opts->objects && !opts->sharing && !opts->again) prog->objects_proved = true;
+    prog->of_objects |= prog->objects_said;
     if (prog->objects) {
         source *src = NEW(source);
         src->path = OBJECTS_PRELUDE_PATH;

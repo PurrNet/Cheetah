@@ -3245,12 +3245,15 @@ static bool element_in_place(const checker *c, const expr *receiver)
 
 static const attribute *attribute_named(const decl *d, const char *name);
 
+// Whether the code being checked is of a language with objects
+static bool in_objects(const checker *c) { return c->prog->of_objects && objects_unit(c->prog, c->unit); }
+
 // Whether a list's element, a map's value or an array's element that a call of `m` changes is handed to it as a copy
 // that's put back once it returns (call_around). Only in a language with objects, where the line changes the element
 // itself: nothing else has it then, or the proof keeps it in the store. In Purr's own it's an error that says so.
 static bool goes_around(const checker *c, const expr *place, const decl *m)
 {
-    if (!c->prog->of_objects || c->parallel || m->is_async || m->fails_name.len || m->accessor) return false;
+    if (!in_objects(c) || c->parallel || m->is_async || m->fails_name.len || m->accessor) return false;
     for (; place->kind == E_MEMBER || place->kind == E_INDEX; place = place->object) {
         const type_kind of = place->object->type.kind;
         if (place->kind == E_INDEX ? of != TY_LIST && of != TY_MAP && of != TY_ARRAY : !place->field || place->property || place->swizzle_len) return false;
@@ -3266,7 +3269,7 @@ static bool goes_around(const checker *c, const expr *place, const decl *m)
 static bool method_in_place(const checker *c, const expr *receiver, const decl *m)
 {
     if (!m->owner || m->is_extern || m->is_async) return false;
-    if (!c->prog->of_objects && !attribute_named(m->owner, "InPlace")) return false;
+    if (!in_objects(c) && !attribute_named(m->owner, "InPlace")) return false;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_MUT || p->type.kind == TY_WORLD || p->type.kind == TY_ACTION || p->type.kind == TY_QUERY) return false;
@@ -3282,7 +3285,7 @@ static bool method_in_place(const checker *c, const expr *receiver, const decl *
 static bool arg_in_place(const checker *c, const expr *arg, const decl *m)
 {
     const type_kind kind = arg->type.kind;
-    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET && (kind != TY_STRUCT || !c->prog->of_objects)) return false;
+    if (kind != TY_LIST && kind != TY_MAP && kind != TY_SET && (kind != TY_STRUCT || !in_objects(c))) return false;
     if (c->parallel || m->kind != DECL_FUNCTION || !m->body || m->owner || m->is_extern || m->is_async || m->is_virtual || m->is_override) return false;
     int changed = 0;
     for (int i = 0; i < m->params.count; i++) {
@@ -10722,7 +10725,7 @@ static type check_method(checker *c, expr *e)
         return T_ERR;
     }
     if (names_snapped_field(c, e, obj)) return check_field_snap(c, e);
-    if (c->prog->of_objects && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
+    if (in_objects(c) && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
         && (obj.kind == TY_LIST || obj.kind == TY_MAP || obj.kind == TY_SET || obj.kind == TY_ARRAY
             || (obj.kind == TY_STRUCT && !find_method(obj.decl, e->name)))) { // The value itself, which the front end says is a copy
         const loc at = e->at;

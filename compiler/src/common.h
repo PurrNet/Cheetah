@@ -120,6 +120,7 @@ typedef struct source {
     const char **line_names; // ...the same, as the map names it (a Unity project's own path): what a message says
     const int *line_numbers;
     int line_count;
+    bool objects;  // Of a language whose lists, maps and classes are objects, as its last line says (objects.h)
     bool authored; // Game and third-party package sources, excluding generated text and built-in packages.
 } source;
 

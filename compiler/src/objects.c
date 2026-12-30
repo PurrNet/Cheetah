@@ -16,8 +16,24 @@ static int mark_order(const void *a, const void *b)
     return path ? path : x->part < y->part ? -1 : x->part > y->part;
 }
 
-bool objects_unit(const unit *u)
+const char *objects_said(const char *text, size_t len)
 {
+    static const char says[] = "// plain values:";
+    while (len && (text[len - 1] == '\n' || text[len - 1] == '\r' || text[len - 1] == ' ')) len--;
+    size_t at = len;
+    while (at && text[at - 1] != '\n') at--;
+    if (len - at < sizeof says - 1 || memcmp(text + at, says, sizeof says - 1) != 0) return NULL;
+    at += sizeof says - 1;
+    while (at < len && text[at] == ' ') at++;
+    char *names = arena_alloc(len - at + 1);
+    memcpy(names, text + at, len - at);
+    names[len - at] = '\0';
+    return names;
+}
+
+bool objects_unit(const program *prog, const unit *u)
+{
+    if (prog->objects_said) return u && u->src && u->src->objects;
     return u && u->src && !u->src->package && strncmp(u->src->path, "<purr", 5) != 0;
 }
 
@@ -38,7 +54,7 @@ bool object_class(const program *prog, const decl *d)
 {
     if (d->generic_of) d = d->generic_of;
     return (d->kind == DECL_STRUCT || d->kind == DECL_GENERIC_STRUCT) && !d->builtin && !d->is_local && !d->is_shared
-        && objects_unit(d->unit) && !plain_value(prog, d->name);
+        && objects_unit(prog, d->unit) && !plain_value(prog, d->name);
 }
 
 void object_marks_sort(object_marks *marks)
