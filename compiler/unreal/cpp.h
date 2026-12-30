@@ -305,6 +305,7 @@ typedef struct decl {
     bool meshes; // Its code gives an Actor's body a mesh (Body->SetMesh)
     bool answers; // Code changes what a body of its meets (filters.inc)
     bool centers; // ...and where its weight is centered (forces.inc)
+    bool floats;  // ...and turns its gravity off and on
     loc sent_at;
     VEC(struct decl *) under; // The classes that derive from it themselves
     struct decl *parent;

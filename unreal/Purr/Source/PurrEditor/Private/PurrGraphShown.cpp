@@ -41,6 +41,7 @@
 #include "Kismet/BlueprintMapLibrary.h"
 #include "Kismet/BlueprintSetLibrary.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetArrayLibrary.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "NavRelevantComponent.h"
@@ -479,11 +480,13 @@ void FPurrShownGraphs::Look(const UEdGraphNode* Node)
 	const UClass* Of = Function ? Function->GetOwnerClass()->GetAuthoritativeClass() : nullptr;
 	if (!Of || !Of->ClassGeneratedBy) // A Blueprint's own function is looked into
 	{
-		const bool bCollection = Of == UBlueprintMapLibrary::StaticClass() || Of == UBlueprintSetLibrary::StaticClass(); // Whose pins don't say that they change it
+		// Whose pins don't say that they change it: a map's and a set's, and before Unreal 5.7 an array's
+		const bool bCollection = Of == UBlueprintMapLibrary::StaticClass() || Of == UBlueprintSetLibrary::StaticClass() || Of == UKismetArrayLibrary::StaticClass();
 		const bool bReads = Function && (Function->HasAnyFunctionFlags(FUNC_BlueprintPure) || Function->GetName().EndsWith(TEXT("_Keys")) || Function->GetName().EndsWith(TEXT("_Values")));
 		for (const UEdGraphPin* Pin : Node->Pins)
 		{
-			const bool bChanges = bCollection ? !bReads && (Pin->PinName == TEXT("TargetMap") || Pin->PinName == TEXT("TargetSet")) : Pin->PinType.bIsReference && !Pin->PinType.bIsConst;
+			const bool bTarget = Pin->PinName == TEXT("TargetMap") || Pin->PinName == TEXT("TargetSet") || Pin->PinName == TEXT("TargetArray");
+			const bool bChanges = (bCollection && bTarget) ? !bReads : Pin->PinType.bIsReference && !Pin->PinType.bIsConst;
 			const UK2Node_VariableGet* Get = bChanges && Pin->Direction == EGPD_Input ? Given(Pin) : nullptr;
 			if (Get)
 			{

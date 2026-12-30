@@ -3178,6 +3178,7 @@ purr_e2e_test(match_result)
 purr_e2e_test(match_result_fields)
 purr_e2e_test(match_result_maybe)
 purr_e2e_test(match_result_over)
+purr_e2e_test(match_result_hidden)
 purr_e2e_test(net_alone_seen) # Played alone, seeing part of the world: the server's ticks, taken rather than run again
 purr_e2e_test(net_join_big) # A world that takes longer to send than the ticks kept
 purr_e2e_test(guess) # Other players' inputs, guessed: their last ones for a while, then let go, but for [Absolute] fields
