@@ -442,6 +442,8 @@ typedef struct gen {
     uint64_t *previous_lanes; // For each component, the lanes code reads of the tick's start (previous_wants): what a tick keeps
     VEC(const char *) ix_shared; // ...and, for a site of the tick's start, all its index is made from: loops with the same share it (ix_site_shared)
     VEC(held_loop) held_loops; // The loops around the statement being written that read their own row again (held_rows.inc)
+    const struct stmt *held_stmt; // ...the statement being written, and the call held_rows_call is writing
+    const expr *held_call;
     VEC(held_edit) held_edits; // Enclosing world.Edit<T> blocks (held_rows.inc)
     VEC(const struct stmt *) ix_used;   // Loops written through their index (ix_check)
     VEC(const struct stmt *) ix_locals; // Locals whose list a loop keeps its index of (loop_index.list_local)
@@ -539,6 +541,7 @@ static void gen_held_row_own(gen *g, const stmt *s, const char *name, unsigned w
 static void gen_held_row_direct_copy(gen *g, const stmt *s, const char *name, int i, const field *value,
                                      const struct held_copy *hc, const uint64_t *reads);
 static void gen_held_rows_changed(gen *g, const stmt *s);
+static bool gen_held_rows_call(gen *g, sb *o, const expr *e);
 static const char *held_put_bound(const gen *g, const decl *code, const param *p);
 static bool any_held_rows(const program *prog);
 
@@ -6434,6 +6437,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e);
 // A call that can take a match task's handle out of where it's kept runs purr_task_touch first (task_touch_call)
 static void gen_expr(gen *g, sb *o, const expr *e)
 {
+    if (g->held_loops.count && gen_held_rows_call(g, o, e)) return;
     if (!e->hoisted && task_touch_call(g, e)) {
         sb_put(o, "(purr_task_touch(), ");
         gen_expr_plain(g, o, e);
@@ -10915,7 +10919,10 @@ static void gen_stmt(gen *g, const stmt *s)
     const stmt *within = g->task ? g->task->within : NULL;
     if (g->task && !g->frame) g->task->within = s;
     if (s->kind == S_FOREACH || s->kind == S_PARALLEL) gen_held_rows_put(g, s);
+    const stmt *held_stmt = g->held_stmt;
+    g->held_stmt = s;
     gen_stmt_now(g, s);
+    g->held_stmt = held_stmt;
     if (g->held_loops.count) gen_held_rows_changed(g, s);
     if (g->task) g->task->within = within;
     // In a task of a row loop's rows: an assignment whose partial counts only once it's set (stmt.fold_set)
