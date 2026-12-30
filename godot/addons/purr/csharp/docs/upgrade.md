@@ -89,6 +89,9 @@ what is in its way, as in Godot and as in 3D.
 **Linear and Angular Damp** now slow a body as much as in Godot. With a Linear Damp of 6, a body that's kicked goes 10% less
 far than before, and one a steady force pushes goes 4% faster. With Godot's default damp there's next to no difference.
 
+**`PurrEvents.Subscribe`** now hears every one of the event sent in the match, as in Unity, where it heard only those sent to
+no node. For one node's, use `node.Subscribe<T>`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

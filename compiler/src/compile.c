@@ -704,8 +704,8 @@ static bool compile_program(const compile_input *inputs, const int count, const 
     codegen_options named = *opts;
     if (!named.name) named.name = path_stem(inputs[0].path);
     if (schedule && opts->csharp_data) {
-        csharp_data_print(prog, schedule, opts->unity_helpers ? CSHARP_UNITY_HELPERS :
-                          opts->bindings ? CSHARP_GODOT : CSHARP_STANDALONE, NULL);
+        if (opts->unity_helpers) print_unity_helpers(prog, schedule);
+        else csharp_data_print(prog, schedule, opts->bindings ? CSHARP_GODOT : CSHARP_STANDALONE, NULL);
         return diag_error_count() == 0;
     }
     if (schedule && opts->unreal_api) {
@@ -736,7 +736,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         // Even a first component-only recovery needs C#-valid types. Keep no signatures
         // from the reduced program, which lacks the game's own functions.
         sb ignored = {0};
-        csharp_data_print(prog, components_only ? &ignored : &helpers, CSHARP_UNITY_HELPERS, NULL);
+        print_unity_helpers(prog, components_only ? &ignored : &helpers);
         if (diag_error_count()) return false;
     }
     if (opts->baked_hulls && !opts->declarations_only && !opts->build_program) baked_shapes_check(prog, opts->baked_hulls);

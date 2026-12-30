@@ -798,19 +798,45 @@ namespace Purr
 	PURR_API void SendNamed(const ASimulatedActor& To, const FString& Name, TConstArrayView<FArgument> Arguments);
 	/** Method: what Named says. */
 	PURR_API void SendCommand(const ASimulatedActor& To, const ANSICHAR* Method, TConstArrayView<FArgument> Arguments);
+	/** Name: a .purr file's command as it has it, `Duel.Heal`. To the Actor this component is of, or with none to the match as a whole. */
+	PURR_API void SendNamed(const USimulatedComponent* Of, const TCHAR* Name, TConstArrayView<FArgument> Arguments);
+
+	/** What each command in the header of a .purr file calls: Player->Heal(20), and Duel::Restart(). */
+	template <typename... TGiven>
+	void SendShared(const USimulatedComponent* Of, const TCHAR* Name, const TGiven&... Given)
+	{
+		FArgument Arguments[sizeof...(TGiven) + 1];
+		[[maybe_unused]] int32 At = 0;
+		(Pack(Arguments[At++], Given), ...);
+		SendNamed(Of, Name, MakeArrayView(Arguments, sizeof...(TGiven)));
+	}
+
+	/** Whether a class's own methods are a .purr file's commands, which send themselves. One that derives from it has methods of its own. */
+	template <typename C>
+	constexpr bool bShared = requires { requires std::is_same_v<typename C::FPurrShared, C>; };
 
 	template <auto Method, typename... TGiven>
 	void SendMethod(const UObject* Of, const ASimulatedActor* To, const TGiven&... Given)
 	{
 		using FMethod = TMethod<decltype(Method)>;
+		using FClass = typename FMethod::FClass;
 		using FParams = typename FMethod::FParams;
 		constexpr SIZE_T Takes = std::tuple_size_v<FParams>;
-		constexpr SIZE_T Skip = Takes == sizeof...(TGiven) + 1 ? 1 : 0;
-		static_assert(Takes == sizeof...(TGiven) + Skip, "SendCommand takes what the method takes, without the FPlayerID of a COMMAND(WithSender)");
-		check(To && Of->IsA(FMethod::FClass::StaticClass()));
-		FArgument Arguments[sizeof...(TGiven) + 1];
-		PackAll<FParams, Skip>(Arguments, std::index_sequence_for<TGiven...>(), Given...);
-		SendCommand(*To, Named<Method>(), MakeArrayView(Arguments, sizeof...(TGiven)));
+		check(Of->IsA(FClass::StaticClass()));
+		if constexpr (bShared<FClass>)
+		{
+			static_assert(Takes == sizeof...(TGiven), "SendCommand takes each value the command does. Call the method itself to leave out what has a default: Player->Heal()");
+			(const_cast<FClass*>(static_cast<const FClass*>(Of))->*Method)(Given...);
+		}
+		else
+		{
+			constexpr SIZE_T Skip = Takes == sizeof...(TGiven) + 1 ? 1 : 0;
+			static_assert(Takes == sizeof...(TGiven) + Skip, "SendCommand takes what the method takes, without the FPlayerID of a COMMAND(WithSender)");
+			check(To);
+			FArgument Arguments[sizeof...(TGiven) + 1];
+			PackAll<FParams, Skip>(Arguments, std::index_sequence_for<TGiven...>(), Given...);
+			SendCommand(*To, Named<Method>(), MakeArrayView(Arguments, sizeof...(TGiven)));
+		}
 	}
 
 	/** Whether an Actor is one of those a Level Instance holds, whose names each instance of that level has. */

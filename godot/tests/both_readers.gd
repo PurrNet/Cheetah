@@ -135,13 +135,17 @@ func _initialize() -> void:
 	_take_over.call_deferred()
 
 
-# The game is loaded, and no frame of it has run: from here its frames are this script's, and so is the match's start
+# The game is loaded, and no frame of it has run: from here its frames are this script's, and so is the match's start,
+# once the scene is there. A script of it that hears an event as it's ready has the runner ask for what the game wants
+# alone, which is to come before _want
 func _take_over() -> void:
 	runner = root.get_node_or_null("Purr") as PurrRunner
 	if runner == null or runner.simulation == null or runner.schema == null or not runner._slot_node.is_empty():
 		fail("the match isn't open, or has shown a frame already: %s" % (runner.error if runner != null else "no runner"))
 		return
 	runner.set_process(false)
+	while current_scene == null:
+		await process_frame
 	schema = runner.schema
 	web = Web.new(runner.simulation, schema)
 	runner.simulation._show_here(false)

@@ -1906,6 +1906,45 @@ static void put_refusal(const csharp_out *o, const char *indent, const decl *d, 
 
 // ...of a function or a method: whatever it's given, and what it gives where C# has that, so the reason is all that's said.
 // `self` is what it takes first, NULL for one of an object's own
+static void put_refused_call(const csharp_out *o, const program *prog, const decl *d, const char *self, const csharp_target target);
+static const char *field_start(const program *prog, const field *f, csharp_target target, bool *unsaid);
+
+// What code outside the match calls to send a command, which is `head` ("public void ") and all after: `Heal(int amount) =>
+// ...`, with the entity `to`, "null" for none. A value that is no constant of C#'s where it's left out, a vector's for one,
+// is null there and told from that. NULL where C# has no type for a value, which `no` says
+static const char *command_line(const program *prog, const shared_api *api, const decl *d, const char *head, const char *to, const csharp_target target, shared_no *no)
+{
+    sb takes = {0}, values = {0}, line = {0};
+    const csharp_out to_takes = {sb_out, &takes}, to_values = {sb_out, &values}, to_line = {sb_out, &line};
+    const int needed = shared_values_needed(api, d);
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (f->hidden) continue;
+        int length = 0;
+        char *cs = data_type_of(prog, f->type, &length, target);
+        if (!cs) {
+            *no = shared_no_type(SHARED_CSHARP, f->at, shared_format("the value '" STR_FMT "'", STR_ARG(f->name)), f->type);
+            return NULL;
+        }
+        bool unsaid = false;
+        const char *start = i < needed ? NULL : field_start(prog, f, target, &unsaid);
+        const bool constant = !start || f->type.kind == TY_BOOL || f->type.kind == TY_BYTE || f->type.kind == TY_INT || f->type.kind == TY_LONG
+            || f->type.kind == TY_FLOAT || f->type.kind == TY_DOUBLE || f->type.kind == TY_STRING || f->type.kind == TY_ENUM;
+        const bool held = f->type.kind == TY_LIST || f->type.kind == TY_SET || f->type.kind == TY_MAP || f->type.kind == TY_ARRAY;
+        sb_printf(&takes, "%s%s%s ", takes.len ? ", " : "", cs, constant || held ? "" : "?");
+        csharp_data_word(&to_takes, f->name.ptr, (size_t)f->name.len);
+        if (i >= needed) sb_printf(&takes, " = %s", !constant ? "null" : start ? start : "default");
+        sb_put(&values, values.len ? ", " : "");
+        csharp_data_word(&to_values, f->name.ptr, (size_t)f->name.len);
+        if (!constant) sb_printf(&values, " ?? %s", start);
+        free(cs);
+    }
+    sb_put(&line, head);
+    csharp_data_word(&to_line, d->name.ptr, (size_t)d->name.len);
+    sb_printf(&line, "(%s) => global::PurrNet.Cheetah.Commands.Submit(\"%s\", %s, new object[] { %s });\n", takes.data ? takes.data : "", shared_whole_name(d), to, values.data ? values.data : "");
+    return line.data;
+}
+
 static void put_refused_call(const csharp_out *o, const program *prog, const decl *d, const char *self, const csharp_target target)
 {
     int length = 0;
@@ -1966,7 +2005,7 @@ static void put_data_struct(const csharp_out *o, const program *prog, const decl
                 .name = text_of(f->name),
                 .cs = cs,
                 .length = length,
-                .doc = local ? NULL : outline_doc(d->unit->src, f->at, true),
+                .doc = local ? NULL : outline_member_doc(d, f->at),
                 .initial = data_initial(f),
                 .local = local == 1,
             };
@@ -2020,7 +2059,7 @@ static void put_data_enum(const csharp_out *o, const decl *d)
         csharp_data_word(&to_id, m->name.ptr, (size_t)m->name.len);
         ids[k] = id.data;
         values[k] = (int)m->number;
-        docs[k] = outline_doc(d->unit->src, m->at, true);
+        docs[k] = outline_member_doc(d, m->at);
         any = any || docs[k];
     }
     const csharp_data_enum e = {
@@ -2175,13 +2214,14 @@ static bool takes_node(const decl *d, const shared_api *nodes)
 static bool exported_function(const decl *d, const csharp_target target)
 {
     if (!given(d) || d->is_operator) return false;
+    if (shared_is_command(d)) return target != CSHARP_STANDALONE && d->unit->src->authored && !d->generic_of; // (Of a component's, no more than which it is: put_data_functions)
     if (target == CSHARP_STANDALONE) return d->kind == DECL_FUNCTION;
     return (d->kind == DECL_FUNCTION || d->kind == DECL_GENERIC) && d->unit->src->authored && !d->generic_of;
 }
 
 // A namespace's functions, in its class: the statics of `PurrNet.Cheetah.Game.Box3D.Box3D` (or of the namespace's struct of its
 // last name), `PurrNet.Cheetah.Game.Functions` for the global namespace's
-static void put_data_functions(const csharp_out *o, const program *prog, const str ns, const csharp_target target, const shared_api *nodes)
+static void put_data_functions(const csharp_out *o, const program *prog, const str ns, const csharp_target target, const shared_api *nodes, const shared_api *commands)
 {
     const char *space = ns.len ? text_of(ns) : "";
     const char *dot = strrchr(space, '.');
@@ -2212,6 +2252,8 @@ static void put_data_functions(const csharp_out *o, const program *prog, const s
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
         if (!exported_function(d, target) || !str_eq(d->unit->ns, ns)) continue;
+        const bool command = shared_is_command(d);
+        if (command && shared_of(commands, d)->on.count) continue; // Its components have it
         shared_no no = {0};
         if (target != CSHARP_STANDALONE && str_eq_c(d->name, last)) no = shared_no_beside(SHARED_CSHARP, d, *space ? space : last);
         for (int k = 0; target != CSHARP_STANDALONE && structure && k < structure->fields.count; k++) {
@@ -2228,7 +2270,10 @@ static void put_data_functions(const csharp_out *o, const program *prog, const s
         sb signature = {0};
         const char *line = NULL;
         if (d->kind == DECL_GENERIC) no = shared_no_generic(SHARED_CSHARP, d);
-        else line = data_function(prog, d, &delegates, target, NULL, d->shares_name && target != CSHARP_STANDALONE ? &signature : NULL, &no);
+        else if (command) {
+            no = shared_no_entity(SHARED_CSHARP, d);
+            if (!no.why) line = command_line(prog, commands, d, "        public static void ", "null", target, &no);
+        } else line = data_function(prog, d, &delegates, target, NULL, d->shares_name && target != CSHARP_STANDALONE ? &signature : NULL, &no);
         // Array lengths and typed entity constraints disappear from a C# signature.
         if (line && signature.data) {
             for (int k = 0; k < signatures.count; k++) {
@@ -2357,11 +2402,11 @@ static void put_refused_parts(const csharp_out *o, const program *prog, const de
 
 // What a field starts as in Purr and wouldn't in C#: `2f`, `new global::Godot.Vector3(0f, 1f, 0f)`, a struct with each of its
 // fields that does. NULL for none; `*unsaid` where it's worked out in a way no other language is told
-static const char *node_start(const program *prog, const field *f, bool *unsaid)
+static const char *field_start(const program *prog, const field *f, const csharp_target target, bool *unsaid)
 {
     int length = 0;
     const type t = f->type;
-    char *made = data_type_of(prog, t, &length, CSHARP_GODOT);
+    char *made = data_type_of(prog, t, &length, target);
     if (!made) return NULL;
     const char *cs = str_to_cstr(str_from(made));
     free(made);
@@ -2401,7 +2446,7 @@ static const char *node_start(const program *prog, const field *f, bool *unsaid)
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *inner = &t.decl->fields.items[i];
         bool no = false;
-        const char *start = inner->hidden || inner->is_local || str_eq(inner->name, t.decl->name) ? NULL : node_start(prog, inner, &no);
+        const char *start = inner->hidden || inner->is_local || str_eq(inner->name, t.decl->name) ? NULL : field_start(prog, inner, target, &no);
         if (!start) continue;
         sb_put(&out, out.len ? ", " : "");
         csharp_data_word(&to, inner->name.ptr, (size_t)inner->name.len);
@@ -2454,7 +2499,7 @@ static void put_inspected_struct(const csharp_out *o, const program *prog, const
         const field *f = &d->fields.items[i];
         bool unsaid = false;
         if (f->hidden || f->is_local || str_eq(d->name, f->name)) continue;
-        const char *start = node_start(prog, f, &unsaid);
+        const char *start = field_start(prog, f, CSHARP_GODOT, &unsaid);
         if (unsaid) continue;
         sb field_at = {0}, parts = {0};
         const csharp_out to_at = {sb_out, &field_at}, to_parts = {sb_out, &parts};
@@ -2488,7 +2533,7 @@ static void put_node_field(const csharp_out *o, const program *prog, const share
         return;
     }
     bool unsaid = false;
-    const char *start = node_start(prog, f, &unsaid);
+    const char *start = field_start(prog, f, CSHARP_GODOT, &unsaid);
     const bool held = f->type.kind == TY_ENTITY || f->type.kind == TY_PLAYER || f->type.kind == TY_LIST || f->type.kind == TY_MAP; // (Godot has no field of these)
     const bool own = !local && !unsaid && !held && shared_can_export(f->type, true);
     sb word = {0}, set = {0};
@@ -2503,8 +2548,7 @@ static void put_node_field(const csharp_out *o, const program *prog, const share
         if (parts.len) sb_printf(&set, "        [global::Godot.ExportGroup(\"%s\", \"%s__\")]\n%s", shared_title(f->name), name, parts.data);
     } else if (!local && held && shared_can_export(f->type, true) && shared_inspected(s->d, called) && shared_inspected(s->d, shared_format("_%s", called)))
         put_inspected(&to_set, prog, f->type, word.data, called, start);
-    const char *whole = outline_doc(s->d->unit->src, s->d->at, false), *doc = outline_doc(s->d->unit->src, f->at, true); // One line's is the component's own
-    csharp_data_summary(o, "        ", doc && whole && strcmp(doc, whole) == 0 ? NULL : doc,
+    csharp_data_summary(o, "        ", outline_member_doc(s->d, f->at),
         local ? "This machine's alone: the match and the other players don't have it." : own || set.len ? NULL : "The Inspector has none of it: simulated code sets it.");
     csharp_put(o, "        ");
     if (local) csharp_put(o, "[global::PurrNet.Cheetah.Local] ");
@@ -2515,6 +2559,27 @@ static void put_node_field(const csharp_out *o, const program *prog, const share
     if (start) csharp_put(o, shared_format(" = %s", start));
     csharp_put(o, ";\n");
     if (set.len) csharp_put(o, set.data);
+}
+
+// The commands a component's entity is sent, as its node's methods
+static void put_node_commands(const csharp_out *o, const program *prog, const shared_api *nodes, const shared *s)
+{
+    shared of = {.d = s->d, .space = s->space, .called = s->called, .node = s->node};
+    shared_find_members(nodes, &of);
+    for (int i = 0; i < of.members.count; i++) {
+        const decl *d = of.members.items[i].of->d;
+        shared_no no = {0};
+        const char *line = command_line(prog, nodes, d, "        public void ", "((global::PurrNet.Cheetah.ISimulatedNode)this).Entity", CSHARP_GODOT, &no);
+        if (line) {
+            csharp_data_summary(o, "        ", outline_doc(d->unit->src, d->at, false), NULL);
+            csharp_put(o, shared_format("        [global::PurrNet.Cheetah.PurrCommand(\"%s\")]\n", shared_whole_name(d))); // (What simulated C# calls: Lowerer.Godot.Components.cs)
+            csharp_put(o, line);
+        } else {
+            put_refusal(o, "        ", d, &no);
+            put_refused_call(o, prog, d, NULL, CSHARP_GODOT);
+        }
+    }
+    for (int i = 0; i < of.without.count; i++) put_refusal_note(o, "        ", of.without.items[i].of, &of.without.items[i].no);
 }
 
 static const char *put_node(const program *prog, const shared_api *nodes, const shared *s)
@@ -2530,6 +2595,7 @@ static const char *put_node(const program *prog, const shared_api *nodes, const 
     }
     put_refused_fields(&to_fields, prog, s->d, s->node, CSHARP_GODOT);
     put_refused_methods(&to_fields, prog, s->d, NULL, CSHARP_GODOT);
+    put_node_commands(&to_fields, prog, nodes, s);
     char *space = node_space(s->d);
     csharp_put(&o, "#pragma warning disable\nnamespace ");
     csharp_put(&o, space);
@@ -2576,20 +2642,23 @@ void csharp_data_print(const program *prog, sb *out, const csharp_target target,
             const decl *d = prog->decls.items[i];
             if (!given(d) || (target == CSHARP_GODOT && !d->unit->src->authored)) continue;
             if (d->kind == DECL_ENUM) put_data_enum(&o, d);
+            else if (shared_is_command(d) && target != CSHARP_STANDALONE) continue; // Called as a method, never sent as an event's struct is
             else if (data_kind(d)) put_data_struct(&o, prog, d, target);
         }
     }
     for (int i = 0; target != CSHARP_STANDALONE && i < prog->decls.count; i++) put_refused_parts(&o, prog, prog->decls.items[i], target);
-    // Each namespace's functions, in the order they're first declared
+    // Each namespace's functions, in the order they're first declared, with the commands that no entity is sent
+    shared_api commands = {0};
+    shared_find(&commands, prog, SHARED_CSHARP, NULL);
     VEC(str) spaces = {0};
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
-        if (!exported_function(d, target)) continue;
+        if (!exported_function(d, target) || (shared_is_command(d) && shared_of(&commands, d)->on.count)) continue;
         bool seen = false;
         for (int k = 0; k < spaces.count && !seen; k++) seen = str_eq(spaces.items[k], d->unit->ns);
         if (seen) continue;
         vec_push(spaces, d->unit->ns);
-        put_data_functions(&o, prog, d->unit->ns, target, nodes);
+        put_data_functions(&o, prog, d->unit->ns, target, nodes, &commands);
     }
     put_refused_nodes(&o, nodes);
 }

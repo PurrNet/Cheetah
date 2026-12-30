@@ -297,6 +297,8 @@ namespace PurrNet.Cheetah.Unity
         internal IPurrPart Part;
         static readonly List<PurrComponent> found = new List<PurrComponent>();
 
+        internal PurrComponent LiveAt(int i) => live[i];
+
         // Finds the Purr components the GameObject has now: those authored on it, or left by the entity it showed last.
         internal void CollectLive()
         {

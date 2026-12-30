@@ -36,7 +36,8 @@ stats: Combat.Stats = new Combat.Stats();
 ```
 
 Call these helpers from simulation code. Views can read the results. For a library that travels between
-engines, use named namespaces, structs with plain fields, enums and free functions taking values.
+engines, use named namespaces, structs with plain fields, enums, components, events, commands and free functions
+taking values.
 Fields and parameters can be numbers, booleans, text, vectors, quaternions, players, your own structs and enums, and
 lists and maps of those. A parameter can have a default, which a call may leave out. A namespace can be in another,
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
@@ -45,6 +46,31 @@ game so its declarations can be generated before the game compiles.
 Only what's in a namespace is shared.
 If your language can't use something in a library, the rest still works.
 The line that uses it gets an error that says why and what to change.
+
+## Use a component on the page
+
+A library's component is a class on the page. `sim.entities` has every one in the match:
+
+```ts
+const player = sim.entities(Duel.Player).find(p => p.isOwner);
+healthLabel.textContent = `${player?.health}`;
+```
+
+Each has `entity`, `alive`, `owner`, `isOwner`, `position` and `rotation` too.
+
+## Hear events and send commands
+
+A library's events and commands work like your own. Suppose `Duel` has the component `Player`, a `Hit` event that's sent to
+a player, a `RoundOver` event for the whole match, and a `Heal` command for the player's owner:
+
+```ts
+sim.on(Duel.Hit, (hit, target) => flash(target, hit.damage));                   // each one, with what it was sent to
+sim.on(Duel.RoundOver, round => showBanner(round.number), { verified: true });
+healButton.onclick = () => player?.heal(20);                                    // asks the match
+```
+
+A command that runs on a component is a method of it, and any other is a function of its namespace. Simulated code can send
+the events too. See [Commands and ownership](commands.md) and [Events](events.md).
 
 ## Get completions and errors
 

@@ -87,6 +87,8 @@ hit can go.
 object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
 out first with `SetParent(null)`.
 
+**A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

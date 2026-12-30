@@ -997,9 +997,21 @@ namespace PurrNet.Cheetah.Unity
         // Null once `value` is at `at`, `field`'s place; else what's wrong, said after the field's name
         internal static string Pack(byte* at, PurrSchema schema, PurrSchemaField field, object value, PurrLocalWriter writer)
         {
-            var shape = schema.Shape(field.shape);
-            if (shape == null) return $"is a {field.type}, which can't be sent from here";
-            if (value is IConvertible number && !(value is string)) return Number(at, schema, shape, number);
+            return Pack(at, schema, field.type, field.shape, value, writer);
+        }
+
+        // ...of the Purr type `named`, whose shape is the schema's `index`
+        static string Pack(byte* at, PurrSchema schema, string named, int index, object value, PurrLocalWriter writer)
+        {
+            var shape = schema.Shape(index);
+            if (shape == null) return $"is a {named}, which can't be sent from here";
+            if (value != null && shape.kind == "optional" && schema.Type(shape.@ref) is PurrSchemaType stored)
+            {
+                var no = Pack(at + stored.Field("value").offset, schema, named, shape.item, value, writer);
+                if (no == null) at[stored.Field("ok").offset] = 1;
+                return no;
+            }
+            if (value is IConvertible number && !(value is string)) return Number(at, shape, number);
             if (value == null)
             {
                 switch (shape.kind)
@@ -1012,24 +1024,15 @@ namespace PurrNet.Cheetah.Unity
                 }
             }
             var type = value.GetType();
-            var codec = schema.Given(type, field.shape, out var why);
-            if (codec == null) return why ?? $"is a {field.type}, but got {Named(type)}";
+            var codec = schema.Given(type, index, out var why);
+            if (codec == null) return why ?? $"is a {named}, but got {Named(type)}";
             codec.WriteAny(value, at, writer);
             return null;
         }
 
         // A number, a bool, a character or an enum's member
-        static string Number(byte* at, PurrSchema schema, PurrSchemaShape shape, IConvertible value)
+        static string Number(byte* at, PurrSchemaShape shape, IConvertible value)
         {
-            if (shape.kind == "optional")
-            {
-                var stored = schema.Type(shape.@ref);
-                var inside = schema.Shape(shape.item);
-                if (stored == null || inside == null) return $"is a {shape.type}, but got {value}";
-                var no = Number(at + stored.Field("value").offset, schema, inside, value);
-                if (no == null) at[stored.Field("ok").offset] = 1;
-                return no;
-            }
             var few = shape.size < 4;
             try
             {

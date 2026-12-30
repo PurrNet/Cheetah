@@ -297,6 +297,15 @@ what is in its way, as in Godot and as in 3D.
 far than before, and one a steady force pushes goes 4% faster. With Godot's default damp there's next to no difference.
 :::
 
+:::unity
+**A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
+:::
+
+:::godot-csharp
+**`PurrEvents.Subscribe`** now hears every one of the event sent in the match, as in Unity, where it heard only those sent to
+no node. For one node's, use `node.Subscribe<T>`.
+:::
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

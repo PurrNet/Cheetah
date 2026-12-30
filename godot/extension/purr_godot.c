@@ -478,7 +478,7 @@ typedef struct held_event {
 // Who hears an event of a type, by the schema's type (_next_events)
 enum { EVENT_UNREAD, EVENT_RUNNER, EVENT_SIGNAL, EVENT_CSHARP, EVENT_CHANGED };
 typedef struct event_kind {
-    gd_ref signal;     // EVENT_SIGNAL: its name. EVENT_CHANGED: the event's own
+    gd_ref signal;     // EVENT_SIGNAL: its name. EVENT_CHANGED and EVENT_CSHARP: the event's own
     const char *field; // EVENT_CHANGED: the name in the schema's text, up to its `>`, of the field that changed...
     uint32_t field_length, owner; // ...and whose it is, by class_number
     uint32_t was, now; // EVENT_CHANGED: which of its fields the two values are
@@ -3363,7 +3363,37 @@ static event_kind *event_kind_of(purr_simulation *self, const purr_view_type *t)
     static const char *const names[] = {"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden"};
     for (size_t i = 0; i < sizeof starts / sizeof *starts; i++) if (starts_with(t->name, starts[i])) kind->how = EVENT_RUNNER;
     for (size_t i = 0; i < sizeof names / sizeof *names; i++) if (strcmp(t->name, names[i]) == 0) kind->how = EVENT_RUNNER;
+    if (kind->how == EVENT_CSHARP) kind->signal = string_name(t->name);
     return kind;
+}
+
+// Whether a game's GDScript hears any event through the runner: most C# games' doesn't
+static bool runner_listens(const void *systems)
+{
+    gd_variant none;
+    GDExtensionCallError error;
+    gd_ref is_empty = string_name("is_empty");
+    gd.variant_call((GDExtensionVariantPtr)systems, &is_empty, NULL, 0, &none, &error);
+    const bool listens = !variant_bool(&none);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&is_empty);
+    gd.variant_destroy(&none);
+    return listens;
+}
+
+// ...and whether it raises those of a kind itself, as `systems` has its name
+static bool runner_hears(const void *systems, const event_kind *kind)
+{
+    gd_variant name, listened;
+    GDExtensionCallError error;
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&name, (GDExtensionTypePtr)&kind->signal);
+    const GDExtensionConstVariantPtr asked[] = {&name};
+    gd_ref has = string_name("has");
+    gd.variant_call((GDExtensionVariantPtr)systems, &has, asked, 1, &listened, &error);
+    const bool hears = variant_bool(&listened);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&has);
+    gd.variant_destroy(&listened);
+    gd.variant_destroy(&name);
+    return hears;
 }
 
 // C# reads a new table of the events' fields (_PurrHear): the runner made a new helper of its
@@ -3661,7 +3691,7 @@ static void m_next_events(purr_simulation *self, const void *const *args, void *
         drop_events(self);
         return;
     }
-    const bool csharp = variant_bool(args[1]);
+    const bool csharp = variant_bool(args[1]), listens = runner_listens(args[0]);
     variant_vec given = {0};
     uint8_t whose = EVENT_UNREAD;
     self->event_words.count = 0;
@@ -3677,22 +3707,13 @@ static void m_next_events(purr_simulation *self, const void *const *args, void *
         if (how == EVENT_CHANGED && !emits_here(node)) how = node && node->id && !node->script ? EVENT_CSHARP : EVENT_RUNNER;
         const bool everyone = !h.event.target_birth && !h.event.target_lineage; // Sent to the match: C# finds who hears it
         if (how == EVENT_CSHARP && !everyone && (!node || !node->id)) how = EVENT_RUNNER;
-        if (how == EVENT_CSHARP && !everyone && !any_csharp(node)) {
-            self->held_next++; // Its node is GDScript's, whose signals have their own events
-            continue;
-        }
-        if (how == EVENT_CSHARP && !csharp) how = EVENT_RUNNER;
-        if (how == EVENT_SIGNAL || (kind && kind->how == EVENT_CHANGED)) {
-            gd_variant name, listened;
-            GDExtensionCallError error;
-            gd.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&name, &kind->signal);
-            const GDExtensionConstVariantPtr asked[] = {&name};
-            gd_ref has = string_name("has");
-            gd.variant_call((GDExtensionVariantPtr)args[0], &has, asked, 1, &listened, &error);
-            if (variant_bool(&listened)) how = EVENT_RUNNER;
-            gd.destroy[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&has);
-            gd.variant_destroy(&listened);
-            gd.variant_destroy(&name);
+        if (listens && (how == EVENT_CSHARP || how == EVENT_SIGNAL || (kind && kind->how == EVENT_CHANGED)) && runner_hears(args[0], kind)) how = EVENT_RUNNER;
+        if (how == EVENT_CSHARP && !csharp) {
+            if (!everyone && !any_csharp(node)) {
+                self->held_next++; // Its node is GDScript's, and none of that hears it
+                continue;
+            }
+            how = EVENT_RUNNER;
         }
         if (how == EVENT_SIGNAL || how == EVENT_CHANGED) {
             if (whose != EVENT_UNREAD) break; // What came before it goes first
