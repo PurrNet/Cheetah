@@ -18,6 +18,7 @@ Box3D.BeginShapes (once, in C)
 Box3D.BreakJoints (per entity): across threads
 Box3D.CaptureHistory (per entity, in C)
 Box3D.CheckBodies (per entity, in C)
+Box3D.CheckParts (per entity, in C)
 Box3D.CheckTopology (once, in C)
 Box3D.ClearFilters (once, in C)
 Box3D.ConfigureBodies (per entity, in C)
@@ -28,6 +29,7 @@ Box3D.CopyParts (once)
 Box3D.DefaultBodySettings (per entity, in C)
 Box3D.DriveCars (once)
 Box3D.DropCopies (once)
+Box3D.DropParts (once)
 Box3D.DropPruned (once, in C)
 Box3D.DropPushes (per entity): across threads
 Box3D.DropTargets (per entity): across threads
@@ -48,13 +50,13 @@ Box3D.MeasureJoints (per entity): on one thread: it changes the singleton Box3D.
 Box3D.MoveTargets (per entity): on one thread: it changes the singleton Box3D.Physics
 Box3D.Own (once)
 Box3D.PlaceTargets (per entity, in C)
-Box3D.PrepareParts (per entity): across threads
+Box3D.PrepareParts (per entity, in C)
 Box3D.PruneShapes (once)
 Box3D.PushBodies (once)
 Box3D.PutPartsBack (per entity): on one thread: it changes the text, lists or grids of Box3D.MeshCollider, which share one heap, so its entities run in order
 Box3D.PutWheelsBack (per entity): across threads
 Box3D.ReadJoints (per entity): across threads
-Box3D.RecordParts (per entity): across threads
+Box3D.RecordParts (per entity, in C)
 Box3D.RegisterShapes (once)
 Box3D.RemoveJoints (once)
 Box3D.Report (once)
