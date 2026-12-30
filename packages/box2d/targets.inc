@@ -28,6 +28,7 @@ typedef struct aim {
     purr_float2 position;
     float angle;
     bool moves, turns;
+    bool goes;       // It's sent to another place, or turned another way, than it has
     b2Vec2 velocity; // What it had before it was sent, which it gets back
     float spin;
 } aim;
@@ -95,6 +96,7 @@ static void send_targets(const world *w, const int32_t count, const float dt, co
         a->spin = b2Body_GetAngularVelocity(id);
         a->target = (b2WorldTransform){a->moves ? b2ToPos((b2Vec2){a->position.x, a->position.y}) : at.p,
                                        a->turns ? rot_of(a->angle) : at.q};
+        a->goes = a->target.p.x != at.p.x || a->target.p.y != at.p.y || a->target.q.c != at.q.c || a->target.q.s != at.q.s;
         if (a->moves) b2Body_SetLinearVelocity(id, b2MulSV(1.0f / dt, b2SubPos(a->target.p, at.p)));
         if (a->turns) {
             const b2Rot q = at.q, t = a->target.q;
@@ -110,13 +112,16 @@ static void send_targets(const world *w, const int32_t count, const float dt, co
 // After the step: each body sent in it with the speeds it had back, where its target took them, a kinematic one put
 // where it was sent and turned as it was turned (the half not sent is where its own speed took it, as any kinematic
 // body's is), in the order they were sent, and noted for Leave as it was left. It follows from what MoveTargets noted.
-// One the step left asleep, which it can't have been sent and woken in, is left as it is, as the step's own are.
+// One that's sent so slowly that Box2D put it to sleep (under 5 cm a second for half a second) is on its way still, and
+// awake. One that was sent where it was and is asleep is left as it is, as the step's own are.
 static void land_targets(const world *w, const int32_t count)
 {
     for (int32_t i = 0; i < count; i++) {
         const aim *a = &aims[i];
         const b2BodyId id = body_of(w, a->body);
-        if (!b2Body_IsValid(id) || b2Body_GetType(id) == b2_staticBody || !b2Body_IsAwake(id)) continue;
+        if (!b2Body_IsValid(id) || b2Body_GetType(id) == b2_staticBody) continue;
+        if (a->goes) b2Body_SetAwake(id, true);
+        if (!b2Body_IsAwake(id)) continue;
         if (b2Body_GetType(id) == b2_kinematicBody) {
             const b2WorldTransform at = b2Body_GetTransform(id);
             const b2Pos p = a->moves ? a->target.p : at.p;
