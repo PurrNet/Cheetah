@@ -145,6 +145,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(Resume.SETTING, false)
 	ProjectSettings.set_as_basic(Resume.SETTING, true)
 	ProjectSettings.add_property_info({"name": Resume.SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(PurrRunner.Telemetry.SETTING):
+		ProjectSettings.set_setting(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.set_initial_value(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.set_as_basic(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.Telemetry.SETTING, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
 		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)   # which saves the settings
 		PurrBuild.allow_signals()
@@ -283,11 +288,26 @@ func _settle() -> bool:
 	_settled = true
 	_run_queued()   # what was saved meanwhile
 	_dock.add_project_link()
+	_say_started()
 	if PurrBuild.named_purr()[0] == "":
 		var own: PurrToolchain = PurrToolchain.the()
 		own.begin()
 		_watching = own.phase == PurrToolchain.Phase.FAILED # At once: the extension isn't there to fetch it
 	return true
+
+
+# Once for each time the editor is opened, the plugin turned off and on again or not
+func _say_started() -> void:
+	const TOLD := "cheetah/telemetry_notice"
+	if Engine.has_meta(&"purr_telemetry_started") or not PurrRunner.Telemetry.on():
+		return
+	Engine.set_meta(&"purr_telemetry_started", true)
+	var settings := EditorInterface.get_editor_settings()
+	if not settings.has_setting(TOLD):
+		settings.set_setting(TOLD, true)
+		print("PurrNet Cheetah sends anonymous usage data, such as its version and how many players a match has. "
+			+ "Turn it off in Project Settings > Cheetah > Privacy. What is sent: https://purrnet.dev/docs/cheetah/telemetry")
+	PurrRunner.Telemetry.started(self)
 
 
 func _exit_tree() -> void:

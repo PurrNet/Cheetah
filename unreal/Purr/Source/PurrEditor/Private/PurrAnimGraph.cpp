@@ -1327,7 +1327,8 @@ int32 FPurrAnimReader::ClipMotion(const UAnimSequenceBase* Of, bool bLoop, const
 	Clip.Frame = Frame;
 	const int32 Its = Into.Clips.AddUnique(Clip);
 	const TArray<FVector2D> Marks = Of && Round && Frame == INDEX_NONE ? MarksOf(Of, *Round) : TArray<FVector2D>();
-	const int32 Known = Into.Motions.IndexOfByPredicate([Its, &Marks](const FPurrAnimGraph::FMotion& One) { return One.Kind == EMotion::Clip && One.Clip == Its && One.Marks == Marks; });
+	const int32 By = Marks.Num() ? Rounds.AddUnique(*Round) : 0;
+	const int32 Known = Into.Motions.IndexOfByPredicate([Its, By, &Marks](const FPurrAnimGraph::FMotion& One) { return One.Kind == EMotion::Clip && One.Clip == Its && One.Round == By && One.Marks == Marks; });
 	if (Known != INDEX_NONE)
 	{
 		return Known;
@@ -1335,6 +1336,7 @@ int32 FPurrAnimReader::ClipMotion(const UAnimSequenceBase* Of, bool bLoop, const
 	FPurrAnimGraph::FMotion& New = Into.Motions.AddDefaulted_GetRef();
 	New.Clip = Its;
 	New.Marks = Marks;
+	New.Round = By;
 	return Into.Motions.Num() - 1;
 }
 
@@ -1356,7 +1358,10 @@ int32 FPurrAnimReader::Rated(int32 Motion, double Rate)
 // Whether one of a blend's has markers, whose pace it goes at
 bool FPurrAnimReader::LedBy(const TArray<FPurrAnimGraph::FChild>& Children) const
 {
-	return Children.ContainsByPredicate([this](const FPurrAnimGraph::FChild& One) { return One.Motion != INDEX_NONE && Into.Motions[One.Motion].Marks.Num(); });
+	return Children.ContainsByPredicate([this](const FPurrAnimGraph::FChild& One)
+	{
+		return One.Motion != INDEX_NONE && (Into.Motions[One.Motion].Marks.Num() || LedBy(Into.Motions[One.Motion].Children));
+	});
 }
 
 // A pose inside a blend of poses
@@ -1450,6 +1455,9 @@ int32 FPurrAnimReader::BlendMotion(const UAnimGraphNode_Base* Node, FTiming& How
 	New.bPlane = !bFlat || New.bWrapX;
 	New.Low = FVector2D(Space->GetBlendParameter(0).Min, Space->GetBlendParameter(1).Min);
 	New.High = FVector2D(Space->GetBlendParameter(0).Max, Space->GetBlendParameter(1).Max);
+	// An Unreal without the setting blends the lengths, as the setting has it
+	const FBoolProperty* Lengths = FindFProperty<FBoolProperty>(UBlendSpace::StaticClass(), TEXT("bUseLegacySamplePointAnimationLengthCalculations"));
+	New.bPaces = Lengths && !Lengths->GetPropertyValue_InContainer(Space);
 	FRound Own;
 	const FRound* Round = nullptr;
 	const bool bForward = !Samples.ContainsByPredicate([](const FBlendSample& One) { return One.Animation && One.RateScale * One.Animation->RateScale <= 0; });
@@ -1463,6 +1471,10 @@ int32 FPurrAnimReader::BlendMotion(const UAnimGraphNode_Base* Node, FTiming& How
 		{
 			Own = RoundOf(All, bLoop, true);
 			Round = &Own;
+			if (!bLoop && Own.Names.IsEmpty() && RoundOf(All, true, true).Names.Num())
+			{
+				Warn(Node, FString::Printf(TEXT("%s plays once here, and its animations have different numbers of sync markers, so the match keeps them in step by how far through each is. Give them as many."), *Space->GetName()));
+			}
 		}
 	}
 	else if (Node->IsA<UAnimGraphNode_BlendSpacePlayer>())

@@ -72,7 +72,7 @@ if(NOT generated MATCHES "    if \\(!run\\.id \\|\\| run\\.cancels == purr_task_
     message(FATAL_ERROR "task_owner's tasks ask the handles' store at every statement")
 endif()
 string(REGEX MATCHALL "purr_task_running_now = \\(purr_task_running\\){\\.match = purr_w, \\.id = " steps "${generated}")
-string(REGEX MATCHALL "\\.cancels = purr_task_cancels}" noted "${generated}")
+string(REGEX MATCHALL "\\.cancels = purr_task_cancels, \\.frame = " noted "${generated}")
 list(LENGTH steps steps_count)
 list(LENGTH noted noted_count)
 if(steps_count LESS 10 OR NOT steps_count EQUAL noted_count)

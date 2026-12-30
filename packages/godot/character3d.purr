@@ -70,6 +70,7 @@ component Character3D
 #endif
 #if PACKAGE_NAMED_MoveAndCollide
     float3 shifted; // How far MoveAndCollide has taken it since the last step, where MoveAndSlide goes on from
+    float3 against; // The normal of what MoveAndCollide met last
 #endif
 #if PACKAGE_NAMED_realVelocity
     float3 realVelocity; // get_real_velocity
@@ -242,9 +243,13 @@ bool StartsIn(Box3D.RayHit hit)
 }
 
 // The shortest way out of all it starts in, to the gap it keeps: its shape is made smaller, and cast to each side from
-// where it is, which meets what is there with a normal. Zero where it's in too deep for that
-float3 WayOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at)
+// where it is, which meets what is there with a normal. Zero where it's in too deep for that. `into` is what of it `motion`
+// goes into most, if anything, and `lacks` how far out of that is
+float3 WayOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at, float3 motion, out Box3D.RayHit into, out float lacks)
 {
+    into = default;
+    lacks = 0.0;
+    mut float most = 0.000001;
     mut var inner = character;
     float least = character.shape == 0 ? Math.Min(character.size.x, Math.Min(character.size.y, character.size.z)) * 0.5 : character.radius;
     float shrink = Math.Min(least * 0.5, 0.25);
@@ -264,42 +269,99 @@ float3 WayOut(Box3D.Physics physics, Box3D.Body body, Character3D character, flo
         if (!Cast(physics, body, inner, at, way, out var hit) || StartsIn(hit)) continue;
         float missing = keeps - (stops - shrink - Math.Dot(way, hit.normal) * hit.fraction);
         if (missing <= 0.0) continue;
+        float goes = -Math.Dot(hit.normal, motion);
+        if (goes > most)
+        {
+            most = goes;
+            into = hit;
+            lacks = missing;
+        }
         low = Math.Min(low, hit.normal * missing);
         high = Math.Max(high, hit.normal * missing);
     }
     return low + high;
 }
 
-// As Cast, but on past what it starts in where `motion` takes it no further in. Where it does, the normal is the way out
-bool CastOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, out Box3D.RayHit hit)
+const float Beyond3D = 0.05; // How far past its move it looks
+
+// The first of what it meets on `way` that `motion` would leave it nearer to than `gap`, past what it starts in, and how far
+// `off` that it is now
+bool FirstNear(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, float3 way, float gap, out Box3D.RayHit hit, out float off)
 {
-    if (!Cast(physics, body, character, from, motion, out hit)) return false;
-    if (!StartsIn(hit)) return true;
-    float3 way = WayOut(physics, body, character, from);
-    if (Math.LengthSq(way) < 0.0000000001) return true;
-    float3 n = Math.Normalize(way);
-    if (Math.Dot(n, motion) < -0.000001)
-    {
-        hit.normal = n;
-        return true;
-    }
-    CastAll(physics, body, character, from, motion, out var hits);
+    CastAll(physics, body, character, from, way, out var hits);
     foreach (var each in hits)
     {
-        if (StartsIn(each)) continue;
+        off = each.fraction * -Math.Dot(each.normal, way);
+        if (StartsIn(each) || !TooNear(each.normal, off, motion, gap)) continue;
         hit = each;
         return true;
     }
     hit = default;
+    off = 0.0;
     return false;
 }
 
-// Out of what it starts in by a share of the way, as far as nothing else is in it
-float3 GoOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at)
+// Whether `motion` leaves it nearer than `gap` to what it's `off` from
+bool TooNear(float3 n, float off, float3 motion, float gap)
 {
-    float3 way = WayOut(physics, body, character, at) * OutShare3D;
+    float into = -Math.Dot(n, motion);
+    return into > 0.0 && off - into < gap - 0.00001;
+}
+
+// What `motion` from `from` would leave it nearer to than `gap`, and how far `off` that it is now. One that only looked for
+// what it goes into would end nearer than that in one tick, and be put back out in the next. So it looks on past the motion,
+// `way`, which `hit.fraction` is of. Along a wall no way is long enough to see it: what it was `against` it looks toward
+bool Near(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, float gap, float3 against,
+    out Box3D.RayHit hit, out float3 way, out float off)
+{
+    off = 0.0;
+    way = motion * (1.0 + Beyond3D / Math.Length(motion));
+    if (Math.Dot(against, motion) < 0.0) way -= against * (gap * 1.25);
+    if (!Cast(physics, body, character, from, way, out hit)) return false;
+    if (StartsIn(hit)) return true;
+    off = hit.fraction * -Math.Dot(hit.normal, way);
+    if (TooNear(hit.normal, off, motion, gap)) return true;
+    return FirstNear(physics, body, character, from, motion, way, gap, out hit, out off);
+}
+
+// As Near, but on past what it starts in where `motion` takes it no further in. Where it does, the normal is the way out
+bool NearOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, float gap, float3 against,
+    out Box3D.RayHit hit, out float3 way, out float off)
+{
+    if (!Near(physics, body, character, from, motion, gap, against, out hit, out way, out off)) return false;
+    if (!StartsIn(hit)) return true;
+    float3 back = WayOut(physics, body, character, from, motion, out var into, out float lacks);
+    if (lacks > 0.0)
+    {
+        hit = into;
+        hit.fraction = 0.0;
+        off = gap - lacks;
+        return true;
+    }
+    if (Math.LengthSq(back) < 0.0000000001) return true;
+    return FirstNear(physics, body, character, from, motion, way, gap, out hit, out off);
+}
+
+// How much of `motion` leaves it `gap` from what it's `off` from now
+float Until(float off, float3 n, float3 motion, float gap)
+{
+    return Math.Saturate((off - gap) / Math.Max(-Math.Dot(n, motion), 0.00001));
+}
+
+// Out to `gap` from what it met, by a share of what's missing, as far as nothing else is in the way
+float3 Back(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at, float3 back, Entity from)
+{
+    if (Math.LengthSq(back) < 0.0000000001) return default;
+    return back * Travel(physics, body, character, at, back, from);
+}
+
+// Out of what it starts in by a share of the way, as far as nothing else is in it, and which way that is
+float3 GoOut(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at, mut float3 against)
+{
+    float3 way = WayOut(physics, body, character, at, default, out _, out _) * OutShare3D;
     float length = Math.Length(way);
     if (length < 0.00001) return default;
+    against = way / length;
     CastAll(physics, body, character, at, way, out var hits);
     foreach (var each in hits)
     {
@@ -314,15 +376,25 @@ Collision3D Meeting(Box3D.Physics physics, Box3D.Body body, Character3D characte
 {
     mut Collision3D met = default;
     if (Math.LengthSq(motion) < 0.0000000001) return met;
-    if (CastOut(physics, body, character, from, motion, out var hit))
+    float gap = Skin(character);
+#if PACKAGE_NAMED_MoveAndCollide
+    float3 against = character.against;
+#else
+    float3 against = default;
+#endif
+#if PACKAGE_NAMED_contacts
+    if (NearOut(physics, body, character, from, motion, gap, against, out var hit, out var way, out var off))
+#else
+    if (NearOut(physics, body, character, from, motion, gap, against, out var hit, out _, out var off))
+#endif
     {
-        float3 n = Math.LengthSq(hit.normal) < 0.5 ? -Math.Normalize(motion) : hit.normal;
+        float3 n = StartsIn(hit) ? -Math.Normalize(motion) : hit.normal;
         if (Math.Dot(n, motion) < 0.0)
         {
-            float3 travel = motion * hit.fraction + n * Math.Max(character.margin, 0.002);
+            float3 travel = motion * Until(off, n, motion, gap) + Back(physics, body, character, from, n * (Math.Max(gap - off, 0.0) * OutShare3D), hit.entity);
             met = Collision3D { there = true, entity = hit.entity, point = hit.point, normal = n, travel = travel, remainder = motion - travel };
 #if PACKAGE_NAMED_contacts
-            met.contacts = Contacts(physics, body, character, from, motion, Skin(character), hit, n, most);
+            met.contacts = Contacts(physics, body, character, from, way, gap, hit, n, most);
 #endif
         }
     }
@@ -356,6 +428,7 @@ Collision3D MoveAndCollide(Box3D.Physics physics, mut Box3D.Body body, mut Chara
     if (Math.LengthSq(motion) < 0.0000000001) return default;
     var met = Meeting(physics, body, character, body.position + body.velocity * dt, motion, most);
     float3 travel = met.there ? met.travel : motion;
+    if (met.there) character.against = met.normal;
     character.shifted += travel;
     body.velocity += travel / dt;
     return met;
@@ -366,6 +439,8 @@ Collision3D MoveAndCollide(Box3D.Physics physics, mut Box3D.Body body, mut Chara
 // MoveAndSlide in Floating motion mode: along what it meets with the length its move had left
 bool MoveFloating(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float dt)
 {
+    float gap = Skin(character);
+    mut float3 against = character.onWall ? character.wallNormal : default;
     character.onFloor = false;
     character.onWall = false;
     character.onCeiling = false;
@@ -379,8 +454,13 @@ bool MoveFloating(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
     {
         float length = Math.Length(motion);
         if (length < 0.00001) break;
-        if (i == 0 && Cast(physics, body, character, at, motion, out var first) && StartsIn(first)) at += GoOut(physics, body, character, at);
-        if (!CastOut(physics, body, character, at, motion, out var hit))
+        mut bool met = Near(physics, body, character, at, motion, gap, against, out mut var hit, out mut var way, out mut var off);
+        if (met && StartsIn(hit))
+        {
+            if (i == 0) at += GoOut(physics, body, character, at, against);
+            met = NearOut(physics, body, character, at, motion, gap, against, out hit, out way, out off);
+        }
+        if (!met)
         {
             Moved(character, motion);
             at += motion;
@@ -388,16 +468,12 @@ bool MoveFloating(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
         }
         collided = true;
         // It starts deep in something: back the way it came, as nothing says which way out is
-        bool touching = Math.LengthSq(hit.normal) < 0.5;
-        float3 n = touching ? motion / -length : hit.normal;
+        float3 n = StartsIn(hit) ? motion / -length : hit.normal;
         // As far as leaves the gap it keeps, or out to it: what's left of the move is slid, so the gap costs no speed
-        float gap = Math.Max(character.margin, 0.002);
-        float facing = Math.Max(-Math.Dot(n, motion), 0.00001); // How much nearer the whole move takes it
-        float near = touching ? 0.0 : hit.fraction * facing;
-        float went = Math.Max(near - gap, 0.0) / facing;
-        float3 travel = motion * went + n * Math.Max(gap - near, 0.0);
+        float went = Until(off, n, motion, gap);
+        float3 travel = motion * went + Back(physics, body, character, at, n * (Math.Max(gap - off, 0.0) * OutShare3D), hit.entity);
         float3 rest = motion * (1.0 - went);
-        Slid(physics, body, character, at, motion, Skin(character), hit, n, travel, rest);
+        Slid(physics, body, character, at, way, gap, hit, n, travel, rest);
         at += travel;
         character.onWall = true;
         character.wallNormal = n;
@@ -471,7 +547,8 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
 #endif
     float floorCos = Math.Cos(character.floorMaxAngle) - 0.0001;
     bool wasOnFloor = character.onFloor;
-    bool sliding = character.onWall && Math.Dot(character.wallNormal, character.up) > 0.0;
+    mut float3 against = character.onWall ? character.wallNormal : default;
+    bool sliding = Math.Dot(against, character.up) > 0.0;
     bool jumping = Math.Dot(character.velocity, character.up) > 0.0;
     character.onFloor = false;
     character.onWall = false;
@@ -490,7 +567,7 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
     for (mut int i = 0; i < character.slides; i++)
     {
         if (Math.LengthSq(motion) < 0.000001) break;
-        if (!Cast(physics, body, character, at, motion, out mut var hit))
+        if (!Near(physics, body, character, at, motion, skin, against, out mut var hit, out mut var way, out mut var off))
         {
             Moved(character, motion);
             at += motion;
@@ -518,9 +595,9 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
                     continue;
                 }
             }
-            if (!freed) at += GoOut(physics, body, character, at);
+            if (!freed) at += GoOut(physics, body, character, at, against);
             freed = true;
-            if (!CastOut(physics, body, character, at, motion, out hit))
+            if (!NearOut(physics, body, character, at, motion, skin, against, out hit, out way, out off))
             {
                 Moved(character, motion);
                 at += motion;
@@ -535,7 +612,7 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             if (Math.LengthSq(hMotion) > 0.000001)
             {
                 float3 back = -Math.Normalize(hMotion);
-                Slid(physics, body, character, at, motion, skin, hit, back, back * (gap * 2.0), motion);
+                Slid(physics, body, character, at, way, skin, hit, back, back * (gap * 2.0), motion);
                 at += back * (gap * 2.0);
                 character.onWall = true;
                 character.wallNormal = back;
@@ -564,24 +641,32 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = hit.entity;
-            float downDist = -Math.Dot(motion, character.up) * hit.fraction - skin;
-            Slid(physics, body, character, at, motion, skin, hit, n, character.up * -Math.Max(downDist, 0.0), motion * (1.0 - hit.fraction));
-            if (downDist > 0.0) at -= character.up * downDist;
+            float whole = -Math.Dot(motion, character.up);
+            float down = Math.Min(off / upDot - skin, whole);
+            float3 travel = down > 0.0 ? character.up * -down : Back(physics, body, character, at, character.up * -down, hit.entity);
+            Slid(physics, body, character, at, way, skin, hit, n, travel, character.up * -(whole - Math.Max(down, 0.0)));
+            at += travel;
             float intoF = Math.Dot(character.velocity, character.up);
             if (intoF < 0.0) character.velocity -= character.up * intoF;
             break;
         }
-        mut float3 rest = motion * (1.0 - hit.fraction);
+        float went = Until(off, n, motion, skin);
+        mut float3 rest = motion * (1.0 - went);
         bool walked = wasOnFloor && !jumping && Math.Abs(upDot) < floorCos && Math.Dot(motion - character.up * Math.Dot(motion, character.up), n) < 0.0;
-        float3 travel = motion * hit.fraction + (walked ? Beside(character, n, skin) : n * skin);
-        Slid(physics, body, character, at, motion, skin, hit, n, travel, rest);
+        // Off a wall by half of what's missing: the other goes too where that's a character
+        float missing = Math.Max(skin - off, 0.0) * (upDot >= floorCos ? 1.0 : OutShare3D);
+        float3 travel = motion * went + Back(physics, body, character, at, walked ? Beside(character, n, missing) : n * missing, hit.entity);
+        Slid(physics, body, character, at, way, skin, hit, n, travel, rest);
         at += travel;
         if (upDot >= floorCos)
         {
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = hit.entity;
-            if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0) rest -= character.up * Math.Dot(rest, character.up);
+            // What pulls it straight down doesn't slide it down a floor. Where it goes across too, that's part of its way, as in Godot
+            float3 walks = character.velocity - character.up * Math.Dot(character.velocity, character.up);
+            if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0 && Math.LengthSq(walks) <= Math.LengthSq(character.velocity) * 0.0001)
+                rest -= character.up * Math.Dot(rest, character.up);
         }
         else if (-upDot >= floorCos)
         {
@@ -595,6 +680,9 @@ bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D ch
             continue;
         }
         motion = rest - n * Math.Dot(rest, n);
+        // Up a floor it keeps its heading, as fast as it would slide
+        float3 ahead = Math.Cross(Math.Cross(character.up, rest), n);
+        if (upDot >= floorCos && Math.LengthSq(ahead) > 0.0000000001) motion = Math.Normalize(ahead) * Math.Length(motion);
         float into = Math.Dot(character.velocity, n);
         if (into >= 0.0) continue;
         // On a floor it keeps its speed across, whatever the slope
@@ -716,7 +804,9 @@ void Ride(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character,
     }
     float3 at = body.position + body.velocity * time.dt;
     float3 arm = at - under.stepPosition;
-    mut float3 ride = (under.velocity + Math.Cross(under.angularVelocity, arm)) * time.dt;
+    // One its game moves is sent there over the step, after this: what it's to go is said by its place, and its velocity
+    // is how fast it went in the last
+    mut float3 ride = (Box3D.OwnVelocity(under) + Math.Cross(Box3D.OwnAngularVelocity(under), arm)) * time.dt;
     if (under.position != under.stepPosition || under.rotation.value != under.stepRotation.value)
         ride = under.position + Math.Rotate(under.rotation, Math.Rotate(Math.Inverse(under.stepRotation), arm)) - at;
     character.floorVelocity = ride / time.dt;

@@ -375,12 +375,12 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- A `foreach` over the groups, and `AddRange` of what they give ----
 
-        List<string> GroupForeach(ForEachStatementSyntax fe, LinqChain chain)
+        List<string> GroupForeach(CommonForEachStatementSyntax fe, LinqChain chain, string each, Action<int> begins)
         {
             var (saved, made) = (groupLines, groupMade);
             try
             {
-                return GroupWrite(chain, fe.Expression, false, tail => ChainForeachLines(fe, tail), fe);
+                return GroupWrite(chain, fe.Expression, false, tail => ChainForeachLines(fe, tail, each, begins), fe as ForEachStatementSyntax);
             }
             finally
             {

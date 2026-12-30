@@ -1,0 +1,91 @@
+settings
+{
+    title = "StateReach";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Wolf, Box3D.Body, Godot.Character3D);
+}
+
+component Wolf
+{
+    WolfState state = WolfState { kind = 1 };
+    int seen;
+}
+
+[Tick]
+system Wolf_Tick(mut Wolf wolf, query (with Wolf) everyWolf, Time time, Box3D.Physics physics, mut World world)
+{
+    wolf.state.Tick(time, physics, world, everyWolf, this);
+}
+
+struct WolfState
+{
+    [Kind("WanderState", "HuntState")] int kind;
+    int looks;
+
+    void WanderState_Tick(Time time, Box3D.Physics physics, mut World world, Entity<Wolf> wolf)
+    {
+        Wolf_Walk(float3(0, 0, -1)) at wolf;
+        if ((Wolf_Late() at wolf) && (Wolf_Grounded() at wolf))
+        {
+            Wolf_Go(WolfState { kind = 2 }) at wolf;
+        }
+    }
+
+    mut void HuntState_Tick(Time time, Box3D.Physics physics, mut World world, query (with Wolf) everyWolf, Entity<Wolf> wolf)
+    {
+        looks++;
+        world.Edit<Wolf>(wolf, otherWolf)
+        {
+            otherWolf.seen = (Wolf_Pack() at wolf with otherWolf);
+        }
+        Wolf_Walk(float3(0, 0, 1) * looks) at wolf;
+    }
+
+    mut void Tick(Time time, Box3D.Physics physics, mut World world, query (with Wolf) everyWolf, Entity<Wolf> wolf)
+    {
+        if (kind == 1) WanderState_Tick(time, physics, world, wolf);
+        else if (kind == 2) HuntState_Tick(time, physics, world, everyWolf, wolf);
+    }
+}
+
+void Wolf_Walk(float3 speed) given (mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    character.velocity = speed;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+bool Wolf_Late() given (Time time)
+{
+    return time.now > 1.0;
+}
+
+bool Wolf_Grounded() given (Box3D.Body body, Box3D.Physics physics)
+{
+    mut float3 hitQuery_from = body.position;
+    mut float3 hitQuery_to = body.position + float3(0, -1, 0);
+    mut long hitQuery_mask = 0xFFFFFFFFL;
+    mut bool hitQuery_areas = false;
+    bool hit_found = physics.Raycast(hitQuery_from, hitQuery_to, out _, default, hitQuery_areas, Box3D.QueryFilter { category = -1, mask = hitQuery_mask });
+    return (hit_found ? 1 : 0) > 0;
+}
+
+void Wolf_Go(WolfState next) given (mut Wolf wolf)
+{
+    wolf.state = next;
+}
+
+int Wolf_Pack() given (Entity self, query (with Wolf) everyWolf)
+{
+    mut int others = 0;
+    foreach (var wolf in everyWolf)
+    {
+        if (wolf.entity != Entity<Wolf>(self)) others++;
+    }
+    return others;
+}

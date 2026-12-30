@@ -1,7 +1,7 @@
 # What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
 # or `<ID> <text> >> <text>`, the parts of one message in their order. Joins2D.cs raises each.
 
-PCS0533 `shown` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it in `Awake`: `shown = GetComponent<PurrHingeJoint2D>();`.
+PCS0533 `shown` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it as the object spawns: `[On<Events.EarlySpawned>] void OnEarlySpawned() { shown = GetComponent<PurrHingeJoint2D>(); }`.
 PCS0504 Check a joint against null instead: `var joint = GetComponent<PurrHingeJoint2D>(); if (joint != null) ...`
 PCS0504 `GetComponents<PurrHingeJoint2D>()` isn't supported for joints. `GetComponent<PurrHingeJoint2D>()` finds the first one. Once you destroy that, it finds the next one a tick later.
 PCS0533 A 2D joint can't be added in simulated code yet. Add the PurrHingeJoint2D in the Inspector or on a prefab, then change it with `GetComponent<PurrHingeJoint2D>()`.

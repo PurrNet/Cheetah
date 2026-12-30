@@ -60,6 +60,7 @@
 static int client_deniable(const gen *g, int a, int *out); // client_state_codegen.inc
 static void gen_input_walk(gen *g, int a, const char *prefix, bool kept);
 static bool client_codec_heapy(const program *prog, type t);
+static bool client_codec_raw_comp(const program *prog, const decl *d);
 static int client_part_of(const gen *g, int a, int component);
 
 // Whether a change written down for the repairs says which players it could be another for: where an Audience is
@@ -133,7 +134,6 @@ static void gen_client_span_helpers(gen *g)
               "    // Each column's run of its rows as they were last read: a copy, column after column, each its size times\n"
               "    // PURR_CLIENT_PIECE (purr_client_runs_bytes). What says which rows of a piece changed, and in which component\n"
               "    uint8_t *lanes;\n"
-              "    uint64_t *runs;        // ...and each run's hash: a written column's run that hashes as it did isn't compared\n"
               "    // The heap pages its rows' values were read from, by place (its heap and its first place there:\n"
               "    // purr_client_place), then its slots' pages\n"
               "    uint64_t *pages;\n"
@@ -270,7 +270,10 @@ static void gen_client_span_helpers(gen *g)
               "        j->node_count -= drop;\n    }\n"
               "#ifdef PURR_CLIENT_COUNTS\n    __atomic_add_fetch(&purr_client_counts[27], j->count - j->from, __ATOMIC_RELAXED);\n#endif\n"
               "    j->nodes[j->node_count++] = (purr_client_node){.world = world, .from = j->from, .count = j->count - j->from, .all = all};\n}\n\n");
-    sb_put(o, "// One heap's pages, or the slots' pages, by place: each one's hash as the last walk found it (0: none there), and\n"
+    sb_put(o, "// What's gathered for a piece: the heap pages its rows reached (their places, as keys), its slots' pages, or its\n"
+              "// rows' own blocks and pages (purr_client_item)\n"
+              "typedef struct purr_client_gathered { purr_client_item *items; uint32_t count, room; } purr_client_gathered;\n\n"
+              "// One heap's pages, or the slots' pages, by place: each one's hash as the last walk found it (0: none there), and\n"
               "// the walk that last found it changed (purr_client_walk)\n"
               "typedef struct purr_client_walked { uint64_t *hash, *at; uint32_t room; } purr_client_walked;\n\n");
     sb_printf(o, "struct purr_client_kept {\n    purr_client_rows rows[%d];\n    purr_client_journal journal;\n"
@@ -284,6 +287,10 @@ static void gen_client_span_helpers(gen *g)
                  "    uint32_t changed_count, changed_room;\n"
                  "    uint64_t *route_sums;   // Scratch for a piece's routing: a sum and a count for each player, zero between pieces\n"
                  "    uint32_t *route_touched;\n"
+                 "    // Reusable scratch across single-threaded checks (freed with the kept state)\n"
+                 "    purr_client_gathered scratch_reached, scratch_slots, scratch_store;\n"
+                 "    uint8_t *scratch_out_data;\n    uint32_t scratch_out_cap;\n"
+                 "    purr_client_item *scratch_reach;\n    uint32_t scratch_reach_room;\n"
                  "    // The world's heap pages (by its heaps' numbers: a slot's runs in a row) and its slots' pages as the walks\n"
                  "    // found them (purr_client_walk), and the walks\n"
                  "    purr_client_walked *walked;\n    uint32_t walked_count;\n    purr_client_walked slots_walked;\n    uint64_t walks;\n"
@@ -294,7 +301,7 @@ static void gen_client_span_helpers(gen *g)
                  "        for (uint32_t i = 0; i < r->span_room; i++) {\n"
                  "            purr_client_span *s = &r->spans[i];\n"
                  "            for (uint32_t p = 0; p < s->piece_room; p++) {\n"
-                 "                free(s->pieces[p].lanes);\n                free(s->pieces[p].runs);\n                free(s->pieces[p].pages);\n                free(s->pieces[p].page_hashes);\n                free(s->pieces[p].page_lines);\n"
+                 "                free(s->pieces[p].lanes);\n                free(s->pieces[p].pages);\n                free(s->pieces[p].page_hashes);\n                free(s->pieces[p].page_lines);\n"
                  "                free(s->pieces[p].row_pages);\n                free(s->pieces[p].route_players);\n                free(s->pieces[p].route_sums);\n            }\n"
                  "            free(s->pieces);\n            free(s->lanes);\n        }\n"
                  "        free(r->spans);\n        free(r->audience);\n        free(r->has);\n        free(r->denied);\n        free(r->terms);\n"
@@ -302,6 +309,8 @@ static void gen_client_span_helpers(gen *g)
                  "        free(r->fresh);\n        free(r->snaps);\n        free(r->slot);\n        free(r->flags);\n    }\n"
                  "    free(k->journal.items);\n    free(k->journal.pending);\n"
                  "    free(k->group_entries);\n    free(k->chunk_hashes);\n    free(k->changed);\n    free(k->route_sums);\n    free(k->route_touched);\n"
+                 "    free(k->scratch_reached.items);\n    free(k->scratch_slots.items);\n    free(k->scratch_store.items);\n"
+                 "    free(k->scratch_out_data);\n    free(k->scratch_reach);\n"
                  "    for (uint32_t n = 0; n < k->walked_count; n++) {\n        free(k->walked[n].hash);\n        free(k->walked[n].at);\n    }\n"
                  "    free(k->walked);\n    free(k->slots_walked.hash);\n    free(k->slots_walked.at);\n"
                  "    memset(k, 0, sizeof *k);\n}\n\n", archetypes > 0 ? archetypes : 1);
@@ -354,21 +363,20 @@ static void gen_client_span_helpers(gen *g)
               "        k->walked = purr_client_grow(k->walked, k->walked_count, numbers, sizeof *k->walked);\n"
               "        k->walked_count = numbers;\n    }\n"
               "    purr_heap *all = __atomic_load_n(&heaps->all, __ATOMIC_ACQUIRE);\n"
-              "    for (uint32_t n = 0; n < numbers; n++) {\n"
-              "        purr_client_walked *s = &k->walked[n];\n"
-              "        purr_heap *h = NULL;\n"
-              "        if (all) {\n"
-              "            purr_heap *base = all + n / PURR_HEAP_RUNS;\n"
-              "            purr_heap *runs = n % PURR_HEAP_RUNS ? __atomic_load_n(&base->runs, __ATOMIC_ACQUIRE) : NULL;\n"
-              "            h = n % PURR_HEAP_RUNS ? (runs ? runs + (n % PURR_HEAP_RUNS - 1u) : NULL) : base;\n        }\n"
-              "        const uint32_t pages = h ? h->pages : 0u;\n"
-              "        if (!pages && !s->room) continue; // (Most runs' heaps are never made)\n"
-              "        purr_client_walked_room(s, pages);\n"
-              "        for (uint32_t i = 1; i < pages; i++) {\n"
-              "            const purr_page *p = h->page[i];\n"
-              "            purr_client_walked_set(s, i, p && p->first == i ? purr_client_page_hash(h, p) : 0u, walk);\n        }\n"
-              "        for (uint32_t i = pages; i < s->room; i++) purr_client_walked_set(s, i, 0u, walk); // (Past its end now)\n"
-              "    }\n"
+              "    for (uint32_t slot = 0; slot < purr_heap_count; slot++) {\n"
+              "        purr_heap *const base = all ? all + slot : NULL;\n"
+              "        purr_heap *const runs = base ? __atomic_load_n(&base->runs, __ATOMIC_ACQUIRE) : NULL;\n"
+              "        for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) {\n"
+              "            purr_client_walked *s = &k->walked[slot * PURR_HEAP_RUNS + r];\n"
+              "            purr_heap *const h = r ? (runs ? runs + (r - 1u) : NULL) : base;\n"
+              "            const uint32_t pages = h ? h->pages : 0u;\n"
+              "            if (!pages && !s->room) continue; // (Most runs' heaps are never made)\n"
+              "            purr_client_walked_room(s, pages);\n"
+              "            for (uint32_t i = 1; i < pages; i++) {\n"
+              "                const purr_page *p = h->page[i];\n"
+              "                purr_client_walked_set(s, i, p && p->first == i ? purr_client_page_hash(h, p) : 0u, walk);\n            }\n"
+              "            for (uint32_t i = pages; i < s->room; i++) purr_client_walked_set(s, i, 0u, walk); // (Past its end now)\n"
+              "        }\n    }\n"
               "    purr_client_walked *s = &k->slots_walked;\n"
               "    purr_client_walked_room(s, entities->pages);\n"
               "    for (uint32_t i = 0; i < s->room; i++) {\n"
@@ -414,22 +422,35 @@ static void gen_client_span_helpers(gen *g)
               "PURR_HELPER const uint8_t *purr_client_run(const purr_table *t, const purr_columns *c, const uint32_t chunk, const uint32_t k,\n"
               "                                           const uint32_t at)\n{\n"
               "    return (const uint8_t *)purr_page_data(t->pages[chunk * c->count + k]) + (size_t)at * c->sizes[k];\n}\n\n"
-              "// Which of `rows` values of `size` bytes side by side differ between two runs: a bit a row\n"
-              "PURR_HELPER uint64_t purr_client_rows_differ(const uint8_t *now, const uint8_t *was, const uint32_t rows, const uint32_t size)\n{\n"
+              "// Single-pass compare-and-copy of a column run: returns a bit for each row in [0, had) that differed,\n"
+              "// updating only changed words in `was` and copying any newly grown tail [had, rows).\n");
+    sb_put(o, "PURR_HELPER uint64_t purr_client_rows_diff_copy(const uint8_t *now, uint8_t *was, const uint32_t had, const uint32_t rows,\n"
+              "                                                const uint32_t size)\n{\n"
+              "    if (size == 4u) return purr_diff_copy_u32(now, was, had, rows);\n"
+              "    if (!had || memcmp(now, was, (size_t)had * size) == 0) {\n"
+              "        if (rows > had) memcpy(was + (size_t)had * size, now + (size_t)had * size, (size_t)(rows - had) * size);\n"
+              "        return 0;\n    }\n"
               "    uint64_t differ = 0;\n"
-              "    if (size == 4u) {\n"
-              "        for (uint32_t i = 0; i < rows; i++) {\n            uint32_t a, b;\n"
-              "            memcpy(&a, now + (size_t)i * 4u, 4u);\n            memcpy(&b, was + (size_t)i * 4u, 4u);\n"
+              "    if (size == 8u) {\n"
+              "        for (uint32_t i = 0; i < had; i++) {\n"
+              "            uint64_t a, b;\n"
+              "            memcpy(&a, now + (size_t)i * 8u, 8u);\n"
+              "            memcpy(&b, was + (size_t)i * 8u, 8u);\n"
               "            differ |= (uint64_t)(a != b) << i;\n        }\n"
-              "    } else if (size == 8u) {\n"
-              "        for (uint32_t i = 0; i < rows; i++) {\n            uint64_t a, b;\n"
-              "            memcpy(&a, now + (size_t)i * 8u, 8u);\n            memcpy(&b, was + (size_t)i * 8u, 8u);\n"
-              "            differ |= (uint64_t)(a != b) << i;\n        }\n"
+              "    } else if (size == 16u) {\n"
+              "        for (uint32_t i = 0; i < had; i++) {\n"
+              "            uint64_t a0, a1, b0, b1;\n"
+              "            memcpy(&a0, now + (size_t)i * 16u, 8u);\n"
+              "            memcpy(&a1, now + (size_t)i * 16u + 8u, 8u);\n"
+              "            memcpy(&b0, was + (size_t)i * 16u, 8u);\n"
+              "            memcpy(&b1, was + (size_t)i * 16u + 8u, 8u);\n"
+              "            differ |= (uint64_t)(((a0 ^ b0) | (a1 ^ b1)) != 0u) << i;\n        }\n"
               "    } else if (size == 1u) {\n"
-              "        for (uint32_t i = 0; i < rows; i++) differ |= (uint64_t)(now[i] != was[i]) << i;\n"
+              "        for (uint32_t i = 0; i < had; i++) differ |= (uint64_t)(now[i] != was[i]) << i;\n"
               "    } else {\n"
-              "        for (uint32_t i = 0; i < rows; i++) differ |= (uint64_t)(memcmp(now + (size_t)i * size, was + (size_t)i * size, size) != 0) << i;\n"
+              "        for (uint32_t i = 0; i < had; i++) differ |= (uint64_t)(memcmp(now + (size_t)i * size, was + (size_t)i * size, size) != 0) << i;\n"
               "    }\n"
+              "    memcpy(was, now, (size_t)rows * size);\n"
               "    return differ;\n}\n\n"
               "// The bytes a piece's copy of its columns' runs takes: each column's size, PURR_CLIENT_PIECE rows of it\n"
               "PURR_HELPER size_t purr_client_runs_bytes(const purr_columns *c)\n{\n"
@@ -520,12 +541,7 @@ static void gen_client_span_helpers(gen *g)
               "        const uint8_t *now = purr_client_run(t, c, chunk, k, at);\n"
               "        uint8_t *was = s->lanes + from;\n"
               "        PURR_CLIENT_COUNT(17);\n        PURR_CLIENT_COUNT_BY(18, rows * size);\n"
-              "        // (Its hash first: the copy of a run that didn't change isn't read)\n"
-              "        const uint64_t run = purr_hash_wide(now, (size_t)rows * size);\n"
-              "        if (whole && run == s->runs[k]) continue;\n"
-              "        const uint64_t rows_of = purr_client_rows_differ(now, was, had, size);\n"
-              "        memcpy(was, now, (size_t)rows * size);\n"
-              "        s->runs[k] = run;\n"
+              "        const uint64_t rows_of = purr_client_rows_diff_copy(now, was, had, rows, size);\n"
               "        if (!rows_of) continue;\n"
               "        same = false;\n        by_run = true;\n"
               "        if (part_of[k] >= 0) changed[part_of[k]] |= rows_of;\n"
@@ -600,10 +616,7 @@ static void gen_client_span_helpers(gen *g)
               "        if (!purr_client_item_same_as(heaps, it, purr_client_piece_page_hash(s, purr_client_key_place(it->key), it->page))) return false;\n"
               "    }\n"
               "    return true;\n#endif\n}\n\n");
-    sb_put(o, "// What's gathered for a piece: the heap pages its rows reached (their places, as keys), its slots' pages, or its\n"
-              "// rows' own blocks and pages (purr_client_item)\n"
-              "typedef struct purr_client_gathered { purr_client_item *items; uint32_t count, room; } purr_client_gathered;\n\n"
-              "PURR_HELPER void purr_client_gathered_room(purr_client_gathered *g, const uint32_t count)\n{\n"
+    sb_put(o, "PURR_HELPER void purr_client_gathered_room(purr_client_gathered *g, const uint32_t count)\n{\n"
               "    if (g->count + count <= g->room) return;\n"
               "    uint32_t room = g->room ? g->room : 256u;\n    while (room < g->count + count) room *= 2u;\n"
               "    g->items = realloc(g->items, (size_t)room * sizeof *g->items);\n"
@@ -700,15 +713,12 @@ static void gen_client_span_helpers(gen *g)
               "#ifndef PURR_CLIENT_MEMO_OFF // (With nothing kept, nothing is compared with the copy: none is made)\n"
               "    if (!s->kept || s->rows != rows || !s->lanes) {\n"
               "        if (!s->lanes) {\n            s->lanes = malloc(purr_client_runs_bytes(c));\n"
-              "            s->runs = malloc((size_t)(c->count ? c->count : 1u) * sizeof *s->runs);\n"
-              "            if (!s->lanes || !s->runs) purr_out_of_memory();\n        }\n"
+              "            if (!s->lanes) purr_out_of_memory();\n        }\n"
               "        size_t from = 0;\n"
               "        for (uint32_t k = 0; k < c->count; from += (size_t)c->sizes[k] << PURR_CLIENT_PIECE_SHIFT, k++) {\n"
-              "            s->runs[k] = 0;\n"
               "            if (!c->sizes[k]) continue;\n"
               "            const uint8_t *now = purr_client_run(t, c, chunk, k, at);\n"
-              "            memcpy(s->lanes + from, now, (size_t)rows * c->sizes[k]);\n"
-              "            s->runs[k] = purr_hash_wide(now, (size_t)rows * c->sizes[k]);\n        }\n    }\n"
+              "            memcpy(s->lanes + from, now, (size_t)rows * c->sizes[k]);\n        }\n    }\n"
               "#else\n    (void)t; (void)c; (void)chunk; (void)at;\n#endif\n"
               "    const uint32_t heap_pages = purr_client_gathered_once(reached), slot_pages = purr_client_gathered_once(slots);\n"
               "    // (By heap, then place: a few dozen, for the most part in order already)\n"
@@ -1013,8 +1023,32 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
                      "    uint64_t changed[%d]; // For each component of a piece's archetype, the rows of the piece it changed in\n",
                   a, a, a, a, a, a, a, a, most_parts);
         (void)most_columns;
+        const bool has_scene = arch_scene_column(g, a);
         sb_printf(o, "    {\n"
                      "        const uint32_t first = chunk << (%s)->shift, here = purr_table_rows(&w->%s, (%s)->shift, chunk);\n"
+                     "        const purr_entity *const entities = purr_table_column(&w->%s, %s, chunk, 0u);\n"
+                     "        const bool whole_chunk = purr_table_whole(&w->%s, chunk);\n",
+                  columns, table, columns, table, columns, table);
+        if (has_scene) sb_printf(o, "        const purr_entity *const scenes = purr_table_column(&w->%s, %s, chunk, 1u);\n", table, columns);
+        for (int t = 0; t < m; t++) {
+            const int c = parts[t];
+            const decl *d = prog->components.items[c];
+            if (comp_sparse(g, c)) {
+                sb_printf(o, "        const uint8_t *const pres_%d = purr_table_column(&w->%s, %s, chunk, %du);\n",
+                          c, table, columns, (unsigned)arch_presence(g, a, c));
+            }
+            if (!client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d}) && client_codec_raw_comp(prog, d)
+                && comp_lanes(d) > 0 && comp_lanes(d) < LANES_LOOPED
+                && (comp_width(d) == 4 || comp_width(d) == 8) && comp_lanes(d) * comp_width(d) == decl_layout(d).size) {
+                const int col = arch_column(g, a, c), lanes = comp_lanes(d);
+                sb_printf(o, "        const uint8_t *const lanes_%d[%d] = {", c, lanes);
+                for (int k = 0; k < lanes; k++) {
+                    sb_printf(o, "%spurr_table_column(&w->%s, %s, chunk, %du)", k ? ", " : "", table, columns, (unsigned)(col + k));
+                }
+                sb_put(o, "};\n");
+            }
+        }
+        sb_printf(o, "        uint32_t slot_hint = 0;\n"
                      "        purr_client_span *span = &kept%d->spans[chunk];\n"
                      "        for (uint32_t p = from; p < to; p++) {\n"
                      "            purr_client_piece *piece = &span->pieces[p];\n"
@@ -1032,19 +1066,20 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
                      "            for (uint32_t i = 0; i < %du; i++) look |= changed[i];\n"
                      "            for (uint32_t row = first + at; row < first + at + count; row++) {\n"
                      "                const uint32_t bit = row - (first + at);\n"
-                     "                if (inplace && !(look >> bit & 1u)) continue;\n",
-                  columns, table, columns, a, (unsigned)(m ? m : 1), a, table, columns, a, (unsigned)(m ? m : 1), (unsigned)(m ? m : 1));
-        sb_printf(o, "                if (purr_row_gone(%s)) { // A hole (purr_table_remove): nothing kept of it\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+                     "                if (inplace && !(look >> bit & 1u)) continue;\n"
+                     "                const uint32_t r = row - first;\n                (void)r;\n",
+                  a, (unsigned)(m ? m : 1), a, table, columns, a, (unsigned)(m ? m : 1), (unsigned)(m ? m : 1));
+        sb_put(o, "                if (!whole_chunk && purr_row_gone(&entities[r])) { // A hole (purr_table_remove): nothing kept of it\n");
         if (root) sb_printf(o, "                    if (kept%d->flags[row]) roots_fresh = true;\n", a);
         // (The entity that was there went: whoever had it)
         if (masked) sb_printf(o, "                    if (kept%d->flags[row]) purr_client_noted_row(noted, %du, row, 0u, true, PURR_CLIENT_WAS(kept%d, row));\n", a, a, a);
         else sb_printf(o, "                    if (kept%d->flags[row]) purr_client_noted_row(noted, %du, row, 0u, true);\n", a, a);
         sb_printf(o, "                    kept%d->flags[row] = 0;\n                    kept%d->page_count[row] = UINT32_MAX;\n                    continue;\n                }\n",
                   a, a);
-        sb_printf(o, "                const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        sb_printf(o, "                const purr_location loc = {%du, row};\n                uint64_t mask = 0;\n                PURR_CLIENT_COUNT(6);\n", a);
+        sb_put(o, "                const purr_entity e = entities[r];\n");
+        sb_printf(o, "                const purr_location loc = {%du, row};\n                (void)loc;\n                uint64_t mask = 0;\n                PURR_CLIENT_COUNT(6);\n", a);
         for (int k = 0; k < n; k++) {
-            if (comp_sparse(g, deniable[k])) sb_printf(o, "                if (%s) mask |= 1ull << %d;\n", presence_cell(g, "w", a, deniable[k], "row", false), k);
+            if (comp_sparse(g, deniable[k])) sb_printf(o, "                if (pres_%d[r]) mask |= 1ull << %d;\n", deniable[k], k);
             else sb_printf(o, "                mask |= 1ull << %d;\n", k);
         }
         // What says which entity a row is is hashed again where its entity's or its scene's column changed in the row, or
@@ -1100,8 +1135,11 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
             for (int t = 0; t < m; t++) {
                 const int c = parts[t];
                 if (!client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]})) continue;
+                char pres_expr[64];
+                if (comp_sparse(g, c)) snprintf(pres_expr, sizeof pres_expr, "pres_%d[r] != 0", c);
+                else snprintf(pres_expr, sizeof pres_expr, "true");
                 sb_printf(o, "                    {\n                        const uint64_t now = purr_client_term%d_%d(w, e, loc, %s, hs);\n",
-                          a, c, comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true");
+                          a, c, pres_expr);
                 if (t == root_visibility) sb_printf(o, "                        if (now != term[%d] || lanes%d) roots_fresh = true;\n", t, t);
                 gen_client_term_moved(o, t, client_deniable_at(deniable, n, c), "                        ");
                 sb_printf(o, "                        moved_by += now - term[%d];\n                        term[%d] = now;\n                    }\n",
@@ -1137,10 +1175,24 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
         // ...and what doesn't, each on its own
         for (int t = 0; t < m; t++) {
             const int c = parts[t];
-            if (client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]})) continue;
-            sb_printf(o, "                if (lanes%d) {\n"
-                         "                    const uint64_t now = purr_client_term%d_%d(w, e, loc, %s, &hs->out);\n",
-                      t, a, c, comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true");
+            const decl *d = prog->components.items[c];
+            const type ct = (type){TY_COMPONENT, (decl *)d};
+            if (client_codec_heapy(prog, ct)) continue;
+            char pres_expr[64];
+            if (comp_sparse(g, c)) snprintf(pres_expr, sizeof pres_expr, "pres_%d[r] != 0", c);
+            else snprintf(pres_expr, sizeof pres_expr, "true");
+            sb_printf(o, "                if (lanes%d) {\n", t);
+            if (client_codec_minbytes(prog, ct) == 0) {
+                sb_printf(o, "                    const uint64_t now = (%s) ? purr_client_mix(purr_hash_inline(NULL, 0u) + 0x9e3779b97f4a7c15ull * %du) : 0u;\n",
+                          pres_expr, (unsigned)c + 1u);
+            } else if (client_codec_raw_comp(prog, d) && comp_lanes(d) > 0 && comp_lanes(d) < LANES_LOOPED
+                       && (comp_width(d) == 4 || comp_width(d) == 8) && comp_lanes(d) * comp_width(d) == decl_layout(d).size) {
+                sb_printf(o, "                    const uint64_t now = (%s) ? purr_client_mix(purr_hash_lanes%d(PURR_HASH_START, lanes_%d, r, %du, true) + 0x9e3779b97f4a7c15ull * %du) : 0u;\n",
+                          pres_expr, comp_width(d), c, (unsigned)comp_lanes(d), (unsigned)c + 1u);
+            } else {
+                sb_printf(o, "                    const uint64_t now = purr_client_term%d_%d(w, e, loc, %s, &hs->out);\n",
+                          a, c, pres_expr);
+            }
             gen_client_term_moved(o, t, client_deniable_at(deniable, n, c), "                    ");
             sb_printf(o, "                    moved_by += now - term[%d];\n                    term[%d] = now;\n"
                          "                    fresh = true;\n",
@@ -1152,9 +1204,13 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
         // terms worked out again moved by (a kept row's sum is always its own: wrapping sums are exact)
         sb_printf(o, "                uint64_t sum = has%d[row * 2u + 1u] + moved_by;\n"
                      "                if (ids_again) {\n"
-                     "                    sum = purr_client_entity_id%d(w, e, loc, &hs->out);\n"
-                     "                    kept%d->slot[row] = purr_entity_slot_index(&w->entities, e);\n"
-                     "                    kept%d->snaps[row] = purr_entity_slot_of(&w->entities, kept%d->slot[row])->snaps;\n", a, a, a, a, a);
+                     "                    const uint32_t slot = purr_entity_slot_hinted(&w->entities, e, slot_hint);\n"
+                     "                    kept%d->slot[row] = slot;\n"
+                     "                    const uint32_t snaps = slot != UINT32_MAX ? purr_entity_slot_of(&w->entities, slot)->snaps : 0u;\n"
+                     "                    if (slot != UINT32_MAX) slot_hint = slot + 1u;\n"
+                     "                    kept%d->snaps[row] = snaps;\n"
+                     "                    sum = purr_client_entity_id_of%d(e, snaps%s);\n",
+                  a, a, a, a, has_scene ? ", scenes[r]" : "");
         for (int t = 0; t < m; t++) sb_printf(o, "                    sum += term[%d];\n", t);
         // (A row whose entity has no slot here has no slot page to keep it by: its piece isn't kept, as one that read
         // outside the heaps isn't, so the slot it gets later is seen)
@@ -1199,13 +1255,16 @@ static void gen_client_seen_chunk(gen *g, const int a, int *deniable)
     const int n = client_deniable(g, a, deniable);
     const char *table = arch_name(g, a);
     sb_printf(o, "static void purr_client_seen_chunk%d(const purr_world *w, struct purr_client_kept *kept, purr_client_added *added, const bool client,\n"
-                 "                                    const bool everyone, const bool groups_changed, const uint32_t call, const uint32_t chunk,\n"
-                 "                                    const uint32_t pieces_from, const uint32_t pieces_to, purr_visibility_walk *walk)\n{\n"
+                 "                                    const bool any_hidden, const bool everyone, const bool groups_changed, const uint32_t call,\n"
+                 "                                    const uint32_t chunk, const uint32_t pieces_from, const uint32_t pieces_to, purr_visibility_walk *walk)\n{\n"
+                 "    (void)any_hidden;\n"
                  "    purr_client_rows *const kept%d = &kept->rows[%d];\n"
                  "    Audience *const audience%d = kept%d->audience;\n    uint64_t *const has%d = kept%d->has;\n    (void)has%d;\n",
               a, a, a, a, a, a, a, a);
     if (n) sb_printf(o, "    Audience *const denied%d = kept%d->denied;\n", a, a);
     sb_printf(o, "    const uint32_t first = chunk << (%s)->shift, here = purr_table_rows(&w->%s, (%s)->shift, chunk);\n"
+                 "    const purr_entity *const entities = purr_table_column(&w->%s, %s, chunk, 0u);\n"
+                 "    const bool whole_chunk = purr_table_whole(&w->%s, chunk);\n"
                  "    for (uint32_t number = pieces_from; number < pieces_to; number++) {\n"
                  "        const uint32_t at = number << PURR_CLIENT_PIECE_SHIFT;\n"
                  "        purr_client_piece *piece = &kept%d->spans[chunk].pieces[number];\n"
@@ -1213,8 +1272,8 @@ static void gen_client_seen_chunk(gen *g, const int a, int *deniable)
                  "        const uint32_t end = first + (here - at < PURR_CLIENT_PIECE ? here : at + PURR_CLIENT_PIECE);\n"
                  "        purr_client_piece_groups_none(piece);\n        piece->routed = false;\n"
                  "        for (uint32_t row = first + at; row < end; row++) {\n",
-              arch_columns(g, a), table, arch_columns(g, a), a);
-    sb_printf(o, "            if (purr_row_gone(%s)) continue;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+              arch_columns(g, a), table, arch_columns(g, a), table, arch_columns(g, a), table, a);
+    sb_put(o, "            if (!whole_chunk && purr_row_gone(&entities[row - first])) continue;\n");
     sb_printf(o, "            const uint8_t flags = kept%d->flags[row];\n"
                  "            int64_t *const groups = &kept%d->groups[row * 2u];\n"
                  "            if (!everyone && (flags & PURR_CLIENT_SEEN) && kept%d->fresh[row] != call\n"
@@ -1222,11 +1281,11 @@ static void gen_client_seen_chunk(gen *g, const int a, int *deniable)
                  "                                        || purr_client_changed_has(kept, groups[1])))) {\n"
                  "                purr_client_piece_groups_add(piece, flags, groups);\n                continue;\n            }\n",
               a, a, a);
-    sb_printf(o, "            const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+    sb_put(o, "            const purr_entity e = entities[row - first];\n");
     sb_printf(o, "            const purr_location loc = {%du, row};\n            Visibility policy = {0};\n            bool has_policy = false;\n"
                  "            const Audience seen_was = audience%d[row];\n"
                  "            audience%d[row] = !client ? purr_visibility_base_at(w, e, loc, &policy, &has_policy, walk, groups)\n"
-                 "                : purr_visibility_client_hidden_at(w, e, loc, walk) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
+                 "                : (any_hidden && purr_visibility_client_hidden_at(w, e, loc, walk)) ? (Audience){0} : PURR_AUDIENCE_ALL;\n"
                  "            kept%d->flags[row] = (uint8_t)((flags & PURR_CLIENT_HASHED) | PURR_CLIENT_SEEN\n"
                  "                | (!client && has_policy && purr_visibility_by_groups(&policy) ? PURR_CLIENT_BY_GROUP : 0u));\n"
                  "            purr_client_piece_groups_add(piece, kept%d->flags[row], groups);\n",
@@ -1257,25 +1316,43 @@ static void gen_client_route_chunk(gen *g, const int a, int *deniable)
     sb *o = &g->c;
     const int n = client_deniable(g, a, deniable);
     const char *table = arch_name(g, a);
-    sb_printf(o, "static void purr_client_route_chunk%d(const purr_world *w, struct purr_client_kept *kept, const bool client, const uint32_t chunk,\n"
-                 "                                     const uint32_t pieces_from, const uint32_t pieces_to, uint64_t *route_sums,\n"
-                 "                                     uint32_t *route_touched)\n{\n"
-                 "    (void)client;\n"
+    sb_printf(o, "static void purr_client_route_chunk%d(const purr_world *w, struct purr_client_kept *kept, const bool client, const bool any_hidden,\n"
+                 "                                     const uint32_t chunk, const uint32_t pieces_from, const uint32_t pieces_to,\n"
+                 "                                     uint64_t *route_sums, uint32_t *route_touched)\n{\n"
                  "    const purr_client_rows *const kept%d = &kept->rows[%d];\n"
                  "    const Audience *const audience%d = kept%d->audience;\n    const uint64_t *const has%d = kept%d->has;\n",
               a, a, a, a, a, a, a);
     if (n) sb_printf(o, "    const Audience *const denied%d = kept%d->denied;\n    const uint64_t *const terms%d = kept%d->terms;\n", a, a, a, a);
     sb_printf(o, "    const uint32_t first = chunk << (%s)->shift, here = purr_table_rows(&w->%s, (%s)->shift, chunk);\n"
+                 "    const purr_entity *const entities = purr_table_column(&w->%s, %s, chunk, 0u);\n"
+                 "    const bool whole_chunk = purr_table_whole(&w->%s, chunk);\n"
                  "    for (uint32_t number = pieces_from; number < pieces_to; number++) {\n"
                  "        const uint32_t at = number << PURR_CLIENT_PIECE_SHIFT;\n"
                  "        purr_client_piece *piece = &kept%d->spans[chunk].pieces[number];\n"
                  "        if (piece->routed) continue;\n"
                  "        const uint32_t end = first + (here - at < PURR_CLIENT_PIECE ? here : at + PURR_CLIENT_PIECE);\n"
-                 "        uint32_t touched = 0;\n"
                  "        uint64_t all_sum = 0, all_seen = 0;\n"
+                 "        if (client) {\n"
+                 "            if (!any_hidden) {\n"
+                 "                for (uint32_t row = first + at; row < end; row++) {\n"
+                 "                    if (!whole_chunk && purr_row_gone(&entities[row - first])) continue;\n"
+                 "                    all_sum += purr_client_mix(has%d[row * 2u + 1u]);\n"
+                 "                    all_seen++;\n                }\n"
+                 "            } else {\n"
+                 "                for (uint32_t row = first + at; row < end; row++) {\n"
+                 "                    if (!whole_chunk && purr_row_gone(&entities[row - first])) continue;\n"
+                 "                    if (purr_audience_any(audience%d[row])) {\n"
+                 "                        all_sum += purr_client_mix(has%d[row * 2u + 1u]);\n"
+                 "                        all_seen++;\n                    }\n                }\n"
+                 "            }\n"
+                 "            piece->route_all_sum = all_sum;\n            piece->route_all_seen = all_seen;\n"
+                 "            piece->route_count = 0;\n"
+                 "#ifndef PURR_CLIENT_MEMO_OFF\n            piece->routed = true;\n#endif\n"
+                 "            continue;\n        }\n"
+                 "        uint32_t touched = 0;\n"
                  "        for (uint32_t row = first + at; row < end; row++) {\n",
-              arch_columns(g, a), table, arch_columns(g, a), a);
-    sb_printf(o, "            if (purr_row_gone(%s)) continue;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+              arch_columns(g, a), table, arch_columns(g, a), table, arch_columns(g, a), table, a, a, a, a);
+    sb_put(o, "            if (!whole_chunk && purr_row_gone(&entities[row - first])) continue;\n");
     sb_printf(o, "            const Audience aud = audience%d[row];\n"
                  "            bool all = purr_audience_equal(aud, PURR_AUDIENCE_ALL);\n", a);
     if (n) {
@@ -1353,9 +1430,8 @@ static void gen_client_check_digest(gen *g, int *deniable, const bool masked)
               "    const bool lanes = s->lanes != NULL;\n    PURR_CLIENT_DIGEST(h, lanes);\n"
               "    size_t from = 0;\n"
               "    for (uint32_t k = 0; lanes && k < c->count; from += (size_t)c->sizes[k] << PURR_CLIENT_PIECE_SHIFT, k++) {\n"
-              "        // (A column's copy, as far as the piece's rows go, and its run's hash)\n"
-              "        h = purr_hash_more(h, s->lanes + from, (size_t)(s->rows < PURR_CLIENT_PIECE ? s->rows : PURR_CLIENT_PIECE) * c->sizes[k]);\n"
-              "        PURR_CLIENT_DIGEST(h, s->runs[k]);\n    }\n"
+              "        // (A column's copy, as far as the piece's rows go)\n"
+              "        h = purr_hash_more(h, s->lanes + from, (size_t)(s->rows < PURR_CLIENT_PIECE ? s->rows : PURR_CLIENT_PIECE) * c->sizes[k]);\n    }\n"
               "    if (s->kept) { // (Its pages are what it keeps only where it's kept)\n"
               "        PURR_CLIENT_DIGEST(h, s->heap_pages);\n        PURR_CLIENT_DIGEST(h, s->slot_pages);\n"
               "        for (uint32_t i = 0; i < s->heap_pages + s->slot_pages; i++) {\n"
@@ -1525,7 +1601,7 @@ static void gen_client_rows_parts(gen *g, int *deniable, int *parts)
                  "typedef struct purr_client_parts {\n"
                  "    const purr_world *w;\n    struct purr_client_kept *kept;\n    purr_heaps *heaps;\n"
                  "    uint32_t call;\n    bool on, counting;\n"
-                 "    bool client, everyone, groups_changed; // Who may have what (purr_client_parts_seen)\n"
+                 "    bool client, any_hidden, everyone, groups_changed; // Who may have what (purr_client_parts_seen)\n"
                  "    purr_client_part *parts;\n    uint32_t count, room, taken;\n"
                  "    purr_client_route_scratch *spares; // Not in a part's hands now\n"
                  "    uint32_t spare_count, spare_lock;\n} purr_client_parts;\n\n",
@@ -1625,16 +1701,16 @@ static void gen_client_rows_parts(gen *g, int *deniable, int *parts)
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         sb_printf(o, "    case %du:\n"
-                     "        purr_client_seen_chunk%d(w, s->kept, &part->added, s->client, s->everyone, s->groups_changed, s->call, part->chunk,\n"
+                     "        purr_client_seen_chunk%d(w, s->kept, &part->added, s->client, s->any_hidden, s->everyone, s->groups_changed, s->call, part->chunk,\n"
                      "                                 part->from, part->to, &walk);\n"
-                     "        purr_client_route_chunk%d(w, s->kept, s->client, part->chunk, part->from, part->to, scratch.sums, scratch.touched);\n"
+                     "        purr_client_route_chunk%d(w, s->kept, s->client, s->any_hidden, part->chunk, part->from, part->to, scratch.sums, scratch.touched);\n"
                      "        break;\n",
                   (unsigned)a, a, a);
     }
     sb_put(o, "    default: break;\n    }\n"
               "    purr_client_spare_give(s, scratch);\n}\n\n"
-              "PURR_HELPER void purr_client_parts_seen(purr_client_parts *s, const bool client, const bool everyone, const bool groups_changed)\n{\n"
-              "    s->client = client;\n    s->everyone = everyone;\n    s->groups_changed = groups_changed;\n"
+              "PURR_HELPER void purr_client_parts_seen(purr_client_parts *s, const bool client, const bool any_hidden, const bool everyone, const bool groups_changed)\n{\n"
+              "    s->client = client;\n    s->any_hidden = any_hidden;\n    s->everyone = everyone;\n    s->groups_changed = groups_changed;\n"
               "    s->spares = calloc(s->count ? s->count : 1u, sizeof *s->spares);\n    if (!s->spares) purr_out_of_memory();\n"
               "    s->taken = 0;\n"
               "    purr_parallel_for(s->count, purr_client_part_seen, s, (uint64_t)1u << 40);\n}\n\n"
@@ -1671,7 +1747,8 @@ static void gen_client_hash_rows(gen *g, int *deniable, int *parts)
                  "    const uint32_t call = ++kept->call;\n    (void)call;\n"
                  "    // Which pages changed since the check before (the pieces go by it)\n"
                  "#ifndef PURR_CLIENT_MEMO_OFF\n    PURR_CLIENT_TIMED(15, purr_client_walk(kept, hs->heaps, &w->entities));\n#endif\n"
-                 "    purr_client_gathered reached = {0}, slots = {0}, store = {0};\n"
+                 "    purr_client_gathered reached = kept->scratch_reached, slots = kept->scratch_slots, store = kept->scratch_store;\n"
+                 "    reached.count = slots.count = store.count = 0;\n"
                  "    // A scene's root came, went, or has another Visibility: every entity of its scene goes by its group\n"
                  "    bool roots_fresh = false;\n"
                  "    bool written[%d]; // For each column of a table chunk: written since its pieces were read\n"
@@ -1745,9 +1822,10 @@ static void gen_client_hash_rows(gen *g, int *deniable, int *parts)
         sb_printf(o, "        kept%d->flags[row] = 0;\n    }\n"
                      "    kept%d->was = rows%d;\n", a, a, a);
     }
-    sb_put(o, "    free(reached.items);\n    free(slots.items);\n    free(store.items);\n    PURR_CLIENT_MARK(1);\n"
+    sb_put(o, "    kept->scratch_reached = reached;\n    kept->scratch_slots = slots;\n    kept->scratch_store = store;\n    PURR_CLIENT_MARK(1);\n"
               "    // Who may have what: again for the rows that changed, for the rows whose groups' audiences changed, and for every\n"
               "    // row when a scene's root came, went or has another Visibility\n"
+              "    const bool any_hidden = client && purr_visibility_client_any_hidden(w);\n"
               "    hs->reached = 0;\n    hs->floor = 0;\n    hs->poisoned = false;\n"
               "    purr_client_reach_list(hs, w->purr_visibility_state.groups.entries);\n"
               "    purr_client_reach_list(hs, w->purr_visibility_state.groups.index);\n"
@@ -1764,14 +1842,14 @@ static void gen_client_hash_rows(gen *g, int *deniable, int *parts)
               "    PURR_CLIENT_MARK(2);\n"
               "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n"
               "    // (In parts, each piece's routing too: what its rows add to each player's sum, which goes by their audiences)\n"
-              "    if (parted) purr_client_parts_seen(&split, client, everyone, groups_changed);\n");
+              "    if (parted) purr_client_parts_seen(&split, client, any_hidden, everyone, groups_changed);\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         const char *table = arch_name(g, a);
         sb_printf(o, "    {\n        purr_client_added added = purr_client_added_of(journal);\n"
                      "        for (uint32_t chunk = 0; chunk < w->%s.chunks; chunk++) {\n"
                      "            if (parted) purr_client_parts_take_seen(&split, %du, chunk, &added);\n"
-                     "            else purr_client_seen_chunk%d(w, kept, &added, client, everyone, groups_changed, call, chunk, 0u,\n"
+                     "            else purr_client_seen_chunk%d(w, kept, &added, client, any_hidden, everyone, groups_changed, call, chunk, 0u,\n"
                      "                                         purr_client_span_pieces(&kept%d->spans[chunk], purr_table_rows(&w->%s, (%s)->shift, chunk)), &walk);\n"
                      "        }\n"
                      "        purr_client_added_back(journal, &added);\n    }\n",

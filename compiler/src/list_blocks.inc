@@ -842,6 +842,7 @@ static type check_value_block(checker *c, expr *e)
         return T_ERR;
     }
     e->lhs = last->value;
+    e->own_lines = true;
     e->block->stmts.count--;
     const int unused = c->unused.count;
     push_scope(c);

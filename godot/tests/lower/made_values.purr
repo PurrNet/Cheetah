@@ -1,0 +1,70 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Mixer
+{
+    List<int> said;
+    Color tint = Color(1.0, 0.0, 0.0, 1.0);
+    float3 slope = float3(3, -1, 2.5);
+    int2 cell = int2(1, 5);
+}
+
+[Tick]
+system Mixer__step(mut Mixer mixer)
+{
+    if (!(mixer.said.count == 0))
+    {
+        return;
+    }
+    Mixer_add_color(Color(1.0, 0.53333336, 0.0, 1.0));
+    Mixer_add_color(Color(1.0, 0.53333336, 0.0, 0.53333336));
+    Mixer_add_color(Color(0.6784314, 0.84705883, 0.9019608, 1.0));
+    Mixer_add_color(Color(1.0, 0.64705884, 0.0, 1.0).WithAlpha(0.25));
+    Mixer_add_color(mixer.tint.WithAlpha(0.5));
+    Mixer_add_color((mixer.tint.r < 0.5 ? mixer.tint : Color(0.74509805, 0.74509805, 0.74509805, 1.0)).WithAlpha(0.75));
+    Mixer_add_color(mixer.tint);
+    Mixer_add_turn(Godot.Arc(float3(2, 3, 6), mixer.slope));
+    Mixer_add_turn(Godot.Arc(float3(0, 1, 0), float3(0, -1, 0)));
+    Mixer_add_turn(Godot.Arc(float3(1, 0, 0), float3(-1, 0, 0)));
+    Mixer_add_turn(Godot.Arc(float3(0, 1, 0) * 2.0, float3(0, 1, 0) * 5.0));
+    mixer.said.Add((Godot.Order(mixer.cell, int2(2, 0)) < 0 ? 1 : 0));
+    mixer.said.Add((Godot.Order(mixer.cell, int2(1, 5)) < 0 ? 1 : 0));
+    mixer.said.Add((Godot.Order(mixer.cell, int2(1, 5)) <= 0 ? 1 : 0));
+    mixer.said.Add((Godot.Order(mixer.slope, float3(3, -2, 9)) > 0 ? 1 : 0));
+    mixer.said.Add((Godot.Order(mixer.slope, mixer.slope + float3(0, 0, 1)) >= 0 ? 1 : 0));
+}
+
+void Mixer_add_color(Color c) given (mut Mixer mixer)
+{
+    mixer.said.Add(int(Godot.Round(c.r * 1000.0)));
+    mixer.said.Add(int(Godot.Round(c.g * 1000.0)));
+    mixer.said.Add(int(Godot.Round(c.b * 1000.0)));
+    mixer.said.Add(int(Godot.Round(c.a * 1000.0)));
+}
+
+void Mixer_add_turn(quaternion q) given (mut Mixer mixer)
+{
+    mixer.said.Add(int(Godot.Round(q.value.x * 1000.0)));
+    mixer.said.Add(int(Godot.Round(q.value.y * 1000.0)));
+    mixer.said.Add(int(Godot.Round(q.value.z * 1000.0)));
+    mixer.said.Add(int(Godot.Round(q.value.w * 1000.0)));
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

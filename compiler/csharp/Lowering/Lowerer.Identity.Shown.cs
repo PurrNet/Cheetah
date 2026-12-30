@@ -167,14 +167,15 @@ namespace PurrNet.Cheetah.CSharp
                 return (Array.Empty<ShownPart>(), new ScreenStudy());
             var reading = new Reading(compilation, null, false, cancel);
             var sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel, sentMessages = sent };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            if (needShown)
-                lowerer.Events();
-            lowerer.Study();
-            return lowerer.Studied(needShown, needScreen);
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel, sentMessages = sent }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                if (needShown)
+                    lowerer.Events();
+                lowerer.Study();
+            }).Studied(needShown, needScreen);
         }
 
         // ...and of the lowering that does both (BegunLowering)
@@ -185,15 +186,16 @@ namespace PurrNet.Cheetah.CSharp
         static IReadOnlyList<ShownPart> ShownParts(Reading reading, out SentMessages sent)
         {
             sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = reading.Cancel };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            // What the simulation's code subscribes to (Identity.Events): the lowering's study has it, and a test of a
-            // list it keeps (`onDeath != null`) is no line of Unity's, so the runs are the same
-            lowerer.Events();
-            lowerer.Study();
-            return lowerer.shownParts;
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = reading.Cancel }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                // What the simulation's code subscribes to (Identity.Events): the lowering's study has it, and a test of a
+                // list it keeps (`onDeath != null`) is no line of Unity's, so the runs are the same
+                lowerer.Events();
+                lowerer.Study();
+            }).shownParts;
         }
 
         /// <summary>
@@ -231,8 +233,11 @@ namespace PurrNet.Cheetah.CSharp
         static readonly HashSet<string> SimulatedStatics = new HashSet<string>(StringComparer.Ordinal)
         {
             "Object", "Component", "Behaviour", "MonoBehaviour", "GameObject", "Transform", "Time", "Random", "Debug", "Mathf", "Input",
-            "Physics", "Physics2D", "SceneManager", "Application",
+            "Physics", "Physics2D", "SceneManager",
         };
+
+        // Debug's own lines on this machine's screen (`Debug.DrawLine`): its log is the match's too
+        static bool DrawsOnly(ISymbol of) => of.ContainingType.Name == "Debug" && !of.Name.StartsWith("Log", StringComparison.Ordinal) && !of.Name.StartsWith("Assert", StringComparison.Ordinal);
 
         // Unity's classes an identity is, whose members named on the entity itself are the lowering's (Identity.Code)
         static readonly HashSet<string> OwnBases = new HashSet<string>(StringComparer.Ordinal) { "Object", "Component", "Behaviour", "MonoBehaviour", "Transform", "GameObject" };
@@ -273,7 +278,7 @@ namespace PurrNet.Cheetah.CSharp
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is ILocalSymbol local)
                 return local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax v && v.Initializer != null && v.SyntaxTree == e.SyntaxTree
-                    && IsSimulated(v.Initializer.Value, m);
+                    && v.Span.End <= e.SpanStart && IsSimulated(v.Initializer.Value, m); // (`Transform t = t;` is a line half typed)
             if (symbol is IPropertySymbol p && (p.Name == "transform" || p.Name == "gameObject") && IsUnity(p.ContainingType))
                 return OnSelf(ReceiverOf(e), m);
             return false;
@@ -409,7 +414,7 @@ namespace PurrNet.Cheetah.CSharp
             // Godot's `GetTree().CurrentScene` and what is read of it: the match's scene (its path, its name) or refused
             // there in words of its own (its nodes, GodotSceneRead)
             if (IsGodotHost && (IsGodotCurrentScene(symbol)
-                    || e is MemberAccessExpressionSyntax sceneRead && IsGodotCurrentScene(m.GetSymbolInfo(Strip(sceneRead.Expression)).Symbol)
+                    || e is MemberAccessExpressionSyntax sceneRead && GodotTreeOf(sceneRead.Expression, m, out _) == GodotTree.Scene
                     || e is InvocationExpressionSyntax && e.Parent is MemberAccessExpressionSyntax sceneUp && sceneUp.Expression == e && IsGodotCurrentScene(m.GetSymbolInfo(sceneUp).Symbol)))
                 return Wants.Nothing;
             // ...and so is the load an AsyncOperation is kept for (`var op = ...`), and what it is read or set for
@@ -434,9 +439,13 @@ namespace PurrNet.Cheetah.CSharp
             // The Input System's devices and their controls are the player's devices, which the lowering reads (Identity.Input)
             if (IsDeviceRead(e, m))
                 return Wants.Nothing;
+            // One of the tree's own nodes, where a node is added to it (Godot.Tree), and `MethodName.AddChild` for a CallDeferred that adds
+            if (IsGodotHost && (GodotTreeUsed(e, m) || GodotAroundLater(e) || symbol?.ContainingType is { Name: "MethodName" } && WithCasts(e).Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax late } }
+                    && m.GetSymbolInfo(late).Symbol is IMethodSymbol { Name: "CallDeferred" } deferred && GodotAddsBy(late, deferred) != null))
+                return Wants.Nothing;
             // SceneTree.Root is a Window. Only the keep operation consumes it in the match.
-            if (IsGodotHost && e is MemberAccessExpressionSyntax root && root.Name.Identifier.ValueText == "Root"
-                && root.FirstAncestorOrSelf<ArgumentSyntax>() is ArgumentSyntax arg && Strip(arg.Expression) == root
+            if (IsGodotHost && GodotTreeOf(e, m, out _) == GodotTree.Root
+                && e.FirstAncestorOrSelf<ArgumentSyntax>() is ArgumentSyntax arg && Uncast(arg.Expression) == Uncast(e)
                 && arg.Parent?.Parent is InvocationExpressionSyntax keep && keep.ArgumentList.Arguments[0] == arg
                 && KeepsAcrossScenes(keep, m))
                 return Wants.Nothing;
@@ -463,7 +472,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsGodotHost && IsGodot(owner) && GodotSimulatedStatics.Contains(owner.Name))
                     return Wants.Nothing;
                 // SimulatedIdentity is a MonoBehaviour, and its statics (Spawn, Send, FindAll, Destroy) are the simulation's
-                if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name)))
+                if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name) && !DrawsOnly(symbol)))
                     return Wants.Unity;
                 if (e is InvocationExpressionSyntax && symbol is IMethodSymbol called && (!helpersKnown || wideAsk) && PlainMethod(called))
                     return Wants.Unity;
@@ -480,6 +489,9 @@ namespace PurrNet.Cheetah.CSharp
                 return Wants.Nothing;
             if (IsPurrMeshCollider(type) || IsPurrChunkViewer(type))
                 return Wants.Nothing;
+            // A component asked for by an interface the match can't find one by: the lowering says why
+            if (AskedInterfaceAdvice(e, m) != null)
+                return Wants.Others;
             if (IsGodotHost && (HoldsEntityObject(type) || type is INamedTypeSymbol gtype && (IsGodot(gtype) && GodotSimulatedTypes.Contains(gtype.Name) || IsGodotCollections(gtype) && (gtype.Name == "Dictionary" || gtype.Name == "Array"))))
                 return Wants.Nothing;
             if (IsSimulated(e, m))

@@ -25,5 +25,8 @@ class ANumbers : public ASimulatedActor
 		const int32 Small = static_cast<int16>(Hp * 1000);
 		UE_LOG(LogTemp, Display, TEXT("%d"), static_cast<int8>(Hp));
 		Hp = static_cast<uint32>(Hp) + 1;
+		Hp = (uint32)Hp % 7;
+		Hp = (int16)(Hp * 1000);
+		Hp = (int8)200;
 	}
 };

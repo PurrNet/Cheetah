@@ -13,9 +13,14 @@ component Counter2D
     int area;
     int capsule;
     int box;
+    int targets;
+    int hits;
+    int none;
     bool hasPoint;
     bool nothing;
     bool isTarget;
+    bool there;
+    bool elsewhere;
 }
 
 [Tick]
@@ -32,6 +37,18 @@ system Counter2D_Count(Transform transform, mut Counter2D counter2D, Box2D.Physi
     counter2D.nothing = UnityOverlapPoint2D(physics2D, float2(0, 3), -5) == default;
     var found = UnityOverlapCircle2D(physics2D, at, 0.1, -5);
     counter2D.isTarget = found != default && world.Has<Target2D>(found);
+    counter2D.targets = purr_value {
+        mut int count = 0;
+        foreach (var c in UnityOverlapCircleAll2D(physics2D, at, 6.0, -5))
+        {
+            if (world.Has<Target2D>(c)) count += 1;
+        }
+        return count;
+    };
+    counter2D.there = (UnityKept(UnityOverlapPoint2D(physics2D, at, -5), out var collider2D) && collider2D != default ? collider2D : default) == found;
+    counter2D.elsewhere = (UnityKept(UnityOverlapPoint2D(physics2D, float2(0, 3), -5), out var collider2D2) && collider2D2 != default ? collider2D2 : default) == found;
+    counter2D.hits = (UnityKept(UnityOverlapPoint2D(physics2D, at, -5), out var collider2D3) && collider2D3 != default && world.Has<Target2D>(collider2D3) ? world.Get<Target2D>(collider2D3).hits : -1);
+    counter2D.none = (UnityKept(UnityOverlapPoint2D(physics2D, float2(0, 3), -5), out var collider2D4) && collider2D4 != default && world.Has<Target2D>(collider2D4) ? world.Get<Target2D>(collider2D4).hits : -1);
 }
 
 component Grounder2D
@@ -255,6 +272,13 @@ Entity UnityFirst2D(List<Entity> found)
 {
     if (found.count == 0) return default;
     return found[0];
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
 }
 
 // Unity's Physics2D.Linecast: a ray from `start` that goes as far as `end`.

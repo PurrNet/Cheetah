@@ -36,6 +36,9 @@ func _initialize() -> void:
 	_components()
 	_purr_components()
 	_keeps()
+	_owners()
+	_leaves()
+	_own_levels()
 	_slots()
 	_exported_parents()
 	_cars()
@@ -182,7 +185,7 @@ func _agents() -> void:
 	var nodes := []
 	bake._read_scene(root, by_path, by_name, [{"form": "entity"}], nodes, [], [])
 	bake._navigation.settle(main, nodes)
-	var its_root := {"class": "Sheep", "chain_comps": [{"class": "Sheep", "fields": {}, "links": {}, "scenes": {}, "requires": []}]}
+	var its_root := {"class": "Sheep", "chain_comps": [{"class": "Sheep", "fields": {}, "links": {}, "requires": []}]}
 	bake._navigation.settle("res://pup.tscn", [], its_root)
 	var made := _made("res://pup.tscn", false, {"class": "Sheep", "root": its_root})
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Dog\n{\n    Entity<Navigation.Follower> Lead;\n}\n", nodes, [], [], [made], [], "none")
@@ -994,7 +997,7 @@ func _scaled_2d() -> void:
 # hold nodes are written once all are spawned
 func _links_kept() -> void:
 	var bake := PurrBuildCSharp.new()
-	var gun := {"class": "Gun", "fields": {"ammo": "3"}, "links": {"mount": "Car", "wheels": ["Car", ""]}, "scenes": {}}
+	var gun := {"class": "Gun", "fields": {"ammo": "3"}, "links": {"mount": "Car", "wheels": ["Car", ""]}}
 	var nodes := []
 	for name in ["Car", "Gun"]:
 		nodes.append({"id": 1, "path": name, "name": name, "class": name, "chain_comps": [gun] if name == "Gun" else [], "components": [], "behavior_agent": false, "animator": false,
@@ -1045,7 +1048,7 @@ namespace Arena
 	_check("a field's class is read from the game's text, by its whole name", types == {"Loose": {"Weapon": "Entity<Arena.Parts.Gun>"},
 		"Arena.Parts.Gun": {"Holder": "Entity<Arena.Kit>", "Twin": "Entity<Arena.Parts.Gun>", "Near": "Entity<Arena.Kit>", "Pair": "List<Entity<Arena.Parts.Gun>>",
 			"Four": "List<Entity<Arena.Parts.Gun>>", "Heavy": "Entity"}, "Arena.Kit": {"Weapon": "Entity<Arena.Parts.Gun>"}}, str(types))
-	var typed := {"class": "Arena.Parts.Gun", "fields": {}, "links": {"Holder": "Car", "Pair": ["Car", ""], "Heavy": "Car"}, "scenes": {}}
+	var typed := {"class": "Arena.Parts.Gun", "fields": {}, "links": {"Holder": "Car", "Pair": ["Car", ""], "Heavy": "Car"}}
 	for n in nodes:
 		n.chain_comps = [typed] if n.name == "Gun" else []
 	text = bake._emit_scene_purr(game, nodes, [], [], [], [], "none")
@@ -1062,38 +1065,166 @@ func _shape_3d(body: Node3D, shape: Shape3D, at := Vector3.ZERO) -> CollisionSha
 	return c
 
 
-# A C# game's scene changes (PurrBuildCSharp._levels_of, _emit_scene_purr): each scene a constant path or a PackedScene
-# field names is a level, numbered after the main scene; the calls become SceneLoads.To(k), and a missing scene or an
-# empty field is an error.
+# A C# game's scene changes (PurrBuildCSharp._levels_of, _emit_scene_purr): each scene a constant path names or a value may be is
+# a level, numbered after the main scene; the calls to a path become SceneLoads.To(k), a value is told by the prefab it is, one with
+# nothing in it where code makes none of it, and a missing scene is an error.
 func _levels() -> void:
+	var enemy := PackedScene.new()
+	var its_root := Node3D.new()
+	enemy.pack(its_root)
+	its_root.free()
+	ResourceSaver.save(enemy, "res://tests/enemy.tscn")
 	var b := PurrBuildCSharp.new()
 	var text := "command() A_Next(PlayerID sender)\n{\n    Godot.Levels.Named(\"res://bullet.tscn\");\n" \
-		+ "    Godot.Levels.FieldScene(\"NextLevel\");\n    Godot.Levels.Named(\"res://main.tscn\");\n    SceneLoads.Again();\n}\n"
-	var levels := b._levels_of(text, "res://main.tscn", {"NextLevel": "res://bullet.tscn"}, {}, {}, [])
-	_check("levels: the main scene and level_2", levels.map(func(l: Dictionary) -> String: return l.path) \
-		== ["res://main.tscn", "res://bullet.tscn"], str(levels.map(func(l: Dictionary) -> String: return l.path)))
-	_check("levels: calls numbered", b._level_text.count("SceneLoads.To(1)") == 2 and b._level_text.contains("SceneLoads.To(0)") \
+		+ "    Godot.Levels.Packed(portal.NextLevel);\n    Godot.Levels.Named(\"res://main.tscn\");\n    SceneLoads.Again();\n}\n"
+	var levels := b._levels_of(text, "res://main.tscn", ["res://main.tscn", "res://bullet.tscn", "res://tests/enemy.tscn"], {}, {}, [])
+	_check("levels: the main scene, the one a path names and the one a value may be", levels.map(func(l: Dictionary) -> String: return l.path) \
+		== ["res://main.tscn", "res://bullet.tscn", "res://tests/enemy.tscn"], str(levels.map(func(l: Dictionary) -> String: return l.path)))
+	_check("levels: calls numbered", b._level_text.count("SceneLoads.To(1)") == 1 and b._level_text.contains("Godot.Levels.Packed(portal.NextLevel)") and b._level_text.contains("SceneLoads.To(0)") \
 		and b._level_text.contains("SceneLoads.Again()") and not b._level_text.contains("Named("), b._level_text)
 	var purr := b._emit_scene_purr("component GodotSource { int node; }\n", [], [], [], [], [], "none", levels)
 	_check("levels: scenes declared", purr.contains("[SceneNumber(1)] scene GodotLevel1 { }") and purr.contains("this.Add(GodotSource { node = -2 })") \
 		and purr.contains("this.Add(GodotSource { node = -3 })"), purr)
+	_check("levels: a value is told by its prefab", purr.contains("    int OfScene(Prefab scene)\n    {\n        if (scene == GodotScenes.Scene_main) return 0;\n"
+		+ "        if (scene == GodotScenes.Scene_bullet) return 1;\n        if (scene == GodotScenes.Scene_tests__enemy) return 2;\n        return -1;") and purr.contains("void Packed(Prefab scene)")
+		and purr.contains("Purr: ChangeSceneToPacked was given no scene") and ["main", "bullet", "tests__enemy"].all(func(n: String) -> bool: return purr.contains("    prefab Scene_%s { }" % n))
+		and not purr.contains("void Join("), purr)
+	var made := b._emit_scene_purr("component GodotSource { int node; }\n", [], [], [], [_made("res://bullet.tscn", false)], [], "none", levels)
+	_check("levels: one code makes too is the prefab it is", not made.contains("prefab Scene_bullet { }") and made.contains("prefab Scene_bullet") and made.contains("prefab Scene_tests__enemy { }")
+		and made.contains("if (scene == GodotScenes.Scene_bullet) return 1;"), made)
+	b._level_text = "void A() { Godot.Levels.Join(made, loadedScenes); }"
+	var joins := b._emit_scene_purr("component GodotSource { int node; }\nscene Arena { }\n", [], [], [], [], [], "none", levels)
+	_check("levels: a node joins the current scene", joins.contains("void Join(Entity node, SceneLoads.Scenes scenes)") and joins.contains("event(EarlySpawned) Begun(with Arena, ")
+		and not joins.contains("int OfScene("), joins)
 	var bad := PurrBuildCSharp.new()
-	var none := bad._levels_of("x\n    Godot.Levels.Named(\"res://tests/scenes/missing.tscn\");\n    Godot.Levels.FieldScene(\"Nope\");\n",
-		"res://main.tscn", {}, {}, {}, [])
+	var none := bad._levels_of("x\n    Godot.Levels.Named(\"res://tests/scenes/missing.tscn\");\n    Godot.Levels.Packed(GodotScenes.Scene_nope);\n",
+		"res://main.tscn", ["res://nope.tscn", "res://tests/scenes/missing.tscn"], {}, {}, [])
 	var said := " | ".join(bad.diagnostics.map(func(d: Dictionary) -> String: return str(d.message)))
-	_check("levels: a missing scene and an empty field refused", none.is_empty() and said.contains("no scene at `res://tests/scenes/missing.tscn`") \
-		and said.contains("`Nope` has no scene"), said)
+	_check("levels: a missing scene refused, by a path and as a value", none.is_empty() and bad.diagnostics.size() == 2 and said.contains("no scene at `res://tests/scenes/missing.tscn` to change to") \
+		and said.contains("no scene at `res://nope.tscn` to change to"), said)
 	var plain := PurrBuildCSharp.new()
-	_check("levels: a game changing no scene has none", plain._levels_of("command() A_Go(PlayerID sender) { }", "res://main.tscn", {}, {}, {}, []).is_empty() \
+	_check("levels: a game changing no scene has none", plain._levels_of("command() A_Go(PlayerID sender) { }", "res://main.tscn", [], {}, {}, []).is_empty() \
 		and plain._emit_scene_purr("component GodotSource { int node; }\n", [], [], [], [], [], "none").find("Godot.Levels") < 0, "")
 	# Match.TimeSinceLevelLoad read in a game that changes no scene: the main scene is the one level, and SceneLoads keeps
 	# the match's time as a scene opens, which follows its scale
 	var since := PurrBuildCSharp.new()
 	var read := "system A_Tick(SceneLoads.Scenes loadedScenes, Time time)\n{\n    var s = (time.now - loadedScenes.loadedAt);\n}\n"
-	var one := since._levels_of(read, "res://main.tscn", {}, {}, {}, [])
+	var one := since._levels_of(read, "res://main.tscn", [], {}, {}, [])
 	var read_purr := since._emit_scene_purr("component GodotSource { int node; }\n", [], [], [], [], [], "none", one)
 	_check("levels: Match.TimeSinceLevelLoad reads SceneLoads'", one.size() == 1 and read_purr.contains("string SceneName(SceneLoads.Scenes scenes)") \
 		and not read_purr.contains("loadedAt"), read_purr)
+
+
+# The whole of a game's scenes, from what purr-cs says of its fields and paths: two nodes that change to a scene each, one that a level
+# in turn has a node change to, one that code instantiates too, and one named in the code
+func _own_levels() -> void:
+	var script := _script("res://Portal.cs", "extends Node3D\n@export var NextLevel: PackedScene\n@export var Both: PackedScene\n")
+	var by_path := {}
+	var save := func(name: String, next: Array) -> void:
+		var root := Node3D.new()
+		root.name = name.to_pascal_case()
+		for held: Array in next:
+			var portal := Node3D.new()
+			portal.name = "Portal"
+			portal.set_script(script)
+			portal.NextLevel = by_path.get(held[0])
+			portal.Both = by_path.get(held[1])
+			root.add_child(portal, true)
+			portal.owner = root
+		var packed := PackedScene.new()
+		packed.pack(root)
+		root.free()
+		packed.take_over_path("res://%s.tscn" % name)
+		by_path[name] = packed
+	save.call("last", [])
+	save.call("crate", [])
+	save.call("lava", [["last", ""]])
+	save.call("ice", [])
+	save.call("bonus", [])
+	save.call("lobby", [["lava", ""], ["ice", "crate"]])
+	var main: Variant = ProjectSettings.get_setting("application/run/main_scene", "")
+	ProjectSettings.set_setting("application/run/main_scene", "res://lobby.tscn")
+	var manifest := {"loaded": [], "levels": ["res://bonus.tscn"], "loadedAs": [], "prefabFields": [
+		{"class": "Portal", "field": "NextLevel", "of": "", "shape": "one", "needed": true, "level": "only", "made": "GetTree().ChangeSceneToPacked(NextLevel)", "file": "Portal.cs", "line": 9},
+		{"class": "Portal", "field": "Both", "of": "", "shape": "one", "level": "too", "made": "Both.Instantiate()", "file": "Portal.cs", "line": 12}],
+		"identities": {"identities": [{"name": "Portal", "file": "Portal.cs", "fields": [{"name": "NextLevel", "kind": "prefab", "shape": 0}, {"name": "Both", "kind": "prefab", "shape": 0}]}], "shapes": [{"form": "prefab"}]}}
+	var game := "component Portal { Prefab NextLevel; Prefab Both; }\nvoid Go(Portal portal) { Godot.Levels.Packed(portal.NextLevel); Godot.Levels.Packed(GodotScenes.Scene_bonus); }\n"
+	var bake := PurrBuildCSharp.new()
+	var shown := bake._bake_scenes(manifest, game, "res://tests/own_levels.purr")
+	ProjectSettings.set_setting("application/run/main_scene", main)
+	var text := FileAccess.get_file_as_string("res://tests/own_levels.purr")
+	DirAccess.remove_absolute("res://tests/own_levels.purr")
+	_check("own levels: each scene a node, a level's or the code may change to is one", shown.get("levels", []).map(func(l: Dictionary) -> String: return l.path)
+		== ["res://lobby.tscn", "res://bonus.tscn", "res://lava.tscn", "res://ice.tscn", "res://crate.tscn", "res://last.tscn"] and bake.diagnostics.is_empty(), "%s %s" % [shown.get("levels"), bake.diagnostics])
+	_check("own levels: each node has its own", text.contains("Portal { NextLevel = GodotScenes.Scene_lava, Both = default }") and text.contains("Portal { NextLevel = GodotScenes.Scene_ice, Both = GodotScenes.Scene_crate }")
+		and text.contains("Portal { NextLevel = GodotScenes.Scene_last, Both = default }"), text)
+	_check("own levels: each is a prefab, a whole one where code makes it", ["bonus", "lava", "ice", "last"].all(func(n: String) -> bool: return text.contains("prefab Scene_%s { }" % n))
+		and not text.contains("prefab Scene_crate { }") and text.contains("prefab Scene_crate") and text.contains("if (scene == GodotScenes.Scene_ice) return 3;"), text)
+
+
+# The root of the scene each node was placed in (Godot's `Owner`), said in a game that adds nodes to one: a scene placed in another
+# owns its own nodes, and the root of one owns its SimulatedComponents, in a scene of the match and in one that code makes
+func _owners() -> void:
+	var script := _script("res://Gun.cs", "extends Node3D\n")
+	var motor := _script("res://Motor.cs", "extends Node\n")
+	var by_path := {"res://gun.cs": {"name": "Gun", "fields": []}, "res://motor.cs": {"name": "Motor", "fields": []}}
+	var root := Node3D.new()
+	var place := func(name: String, node: Node, its: Script, under: Node, owner: Node) -> Node:
+		node.name = name
+		node.set_script(its)
+		under.add_child(node)
+		node.owner = owner
+		return node
+	var room: Node = place.call("Room", Node3D.new(), script, root, root)
+	room.scene_file_path = "res://room.tscn"
+	var gun: Node = place.call("Gun", Node3D.new(), script, room, room)
+	place.call("Motor", Node.new(), motor, room, room)
+	place.call("Motor", Node.new(), motor, gun, room)
+	place.call("Loose", Node3D.new(), script, root, root)
+	var bake := PurrBuildCSharp.new()
+	var nodes := []
+	bake._read_scene(root, by_path, {}, [], nodes, [], [])
+	root.free()
+	var game := "component GodotSource { int node; }\nvoid A(World world) { Godot.PutOwned(world, made, this); }\n"
+	var text := bake._emit_scene_purr(game, nodes, [], [], [], [], "none")
+	var line := func(path: String) -> String:
+		var its := Array(text.split("\n")).filter(func(l: String) -> bool: return l.ends_with("// " + path))
+		return its[0] if its.size() == 1 else ""
+	var named := RegEx.create_from_string("var (node_\\d+) = Spawn").search(line.call("Room"))
+	_check("a node's owner is the scene it was placed in, where the match has its root", named != null and line.call("Room/Gun").contains("Godot.SceneOwner { root = %s }" % (named.get_string(1) if named != null else ""))
+		and line.call("Room").contains("Godot.SceneOwner { parts = true }") and not line.call("Loose").contains("SceneOwner"), text)
+	var made := _made("res://room.tscn", false, {"root": nodes[0]})
+	text = bake._emit_scene_purr(game, [], [], [], [made], [], "none")
+	_check("...and in a scene code makes", text.contains("Godot.SceneOwner { parts = true };"), text)
+	text = bake._emit_scene_purr("component GodotSource { int node; }\n", nodes, [], [], [made], [], "none")
+	_check("...said in no game that adds none to one", not text.contains("SceneOwner"), text)
+
+
+# A body stands in the world in the match, under nothing: it's freed and kept with the node it's under in Godot, as a
+# GDScript game's is (carried_cases.gd), and says nothing where no code does either to that node
+func _leaves() -> void:
+	var by_path := {"res://gun.cs": {"name": "Gun", "fields": []}}
+	var root := Node3D.new()
+	var gun := Node3D.new()
+	gun.name = "Gun"
+	gun.set_script(_script("res://Gun.cs", "extends Node3D\n"))
+	root.add_child(gun)
+	var ball := RigidBody3D.new()
+	ball.name = "Ball"
+	_shape_3d(ball, SphereShape3D.new())
+	gun.add_child(ball)
+	var bake := PurrBuildCSharp.new()
+	var before := "component GodotSource { int node; }\nsystem Gun_End(with Gun)\n{\n    "
+	for code: Array in [["this.Destroy();", true], ["Scene.Keep(this);\n    Godot.KeepParts(this);", true], ["Debug.Log(\"\");", false]]:
+		var nodes := []
+		var fixed := []
+		var game: String = before + code[0] + "\n}\n"
+		bake._read_scene(root, by_path, {}, [], nodes, fixed, [])
+		bake._settle(nodes, fixed, {}, PurrLowerCarried.moves(game), "main.tscn")
+		var text := bake._emit_scene_purr(game, nodes, fixed, [], [], [], "none")
+		_check("a body under a node of the scene leaves with it (%s)" % code[0].replace("\n    ", " "),
+			text.contains(".Add(Godot.GoesWith { node = ") == code[1] and text.contains(".Add(Godot.TakesAlong { });") == code[1] and text.contains("// it leaves with Gun\n") == code[1], text)
+	root.free()
 
 
 # A node whose C# keeps it when the scene changes (`Reparent(GetTree().Root)`, its identity's `keeps`, or its base's),
@@ -1393,7 +1524,7 @@ func _scene_pose() -> void:
 	_check("...and a 2D body's", tile.contains("position = float2(-4.0, 3.0), angle = 0.5"), tile)
 	_check("a body whose script isn't one's says so", tile.contains("Godot.BodyRoot;"), tile)
 	var slab := "\n".join(bake._prefab(1, _made("res://slab.tscn", true, {"class": "Slab", "body": {"type": "Dynamic", "shapes": []},
-		"root": {"class": "Slab", "chain_comps": [{"class": "Slab", "fields": {}, "links": {}, "scenes": {}, "requires": [], "of_body": true}]}})))
+		"root": {"class": "Slab", "chain_comps": [{"class": "Slab", "fields": {}, "links": {}, "requires": [], "of_body": true}]}})))
 	_check("...and one whose script is has no need to", slab.contains("Slab;") and not slab.contains("Godot.BodyRoot"), slab)
 
 
@@ -1455,11 +1586,16 @@ func _values_of_scenes() -> void:
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
 	bake._read_scene(root, by_path, {}, shapes, nodes, [], [])
-	var exports := {}
+	var changed := {}
 	var made := {}
 	var holds := {}
-	bake._scenes_held(root, nodes, exports, made, holds)
-	_check("the scenes code makes are those its fields hold, in their order", made.keys() == ["res://tests/ball.tscn", "res://tests/crate-2.tscn"] and exports.is_empty(), "%s %s" % [made, exports])
+	bake._scenes_held(root, nodes, changed, made, holds)
+	_check("the scenes code makes are those its fields hold, in their order", made.keys() == ["res://tests/ball.tscn", "res://tests/crate-2.tscn"] and changed.is_empty(), "%s %s" % [made, changed])
+	bake._level_fields = {"Maker.BallScene": "only", "Maker.More": "too"}
+	made.clear()
+	bake._scenes_held(root, nodes, changed, made, {})
+	_check("...those it changes to are theirs, and made only where code makes them too", changed.keys() == ["res://tests/ball.tscn", "res://tests/crate-2.tscn"]
+		and made.keys() == ["res://tests/crate-2.tscn", "res://tests/ball.tscn"], "%s %s" % [made, changed])
 	_check("...each in its field", nodes[0].chain_comps[0].fields == {"BallScene": "GodotScenes.Scene_tests__ball", "More": "[GodotScenes.Scene_tests__crate_x2d_2, GodotScenes.Scene_tests__ball]", "Spare": "default"}, str(nodes[0].chain_comps))
 	var ball := _made("res://tests/ball.tscn", false, {"root": {"chain_comps": [{"class": "Ball", "fields": {}, "links": {}}]}})
 	var crate := _made("res://tests/crate-2.tscn", false)
@@ -1469,6 +1605,10 @@ func _values_of_scenes() -> void:
 	_check("...with nothing to say of one code assigns, of an empty one it asks about first, and of a class no node has", bake.diagnostics.is_empty(), str(bake.diagnostics))
 	bake._check_made([{"class": "Maker", "field": "Spare", "of": "Ball", "needed": true, "made": "Spare.Instantiate()", "file": "Maker.cs", "line": 7}, {"class": "Maker", "field": "More", "of": "Ball", "made": "More[i].Instantiate()"}], holds, [ball, crate], none)
 	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s:%d %s" % [d.file, d.line, d.message])
+	bake.diagnostics.clear()
+	bake._check_made([{"class": "Maker", "field": "Spare", "of": "", "needed": true, "level": "only", "made": "GetTree().ChangeSceneToPacked(Spare)", "file": "Maker.cs", "line": 8}], holds, [ball, crate], none)
+	_check("an empty field that code changes the scene to", bake.diagnostics.size() == 1 and str(bake.diagnostics[0].message).begins_with("Purr: `GetTree().ChangeSceneToPacked(Spare)` has no scene: the Spare field is empty on Maker in ")
+		and str(bake.diagnostics[0].message).ends_with("Drag the .tscn it changes to into that field in the Inspector, and build again."), str(bake.diagnostics))
 	bake.diagnostics.clear()
 	bake._check_loaded([{"path": "res://tests/ball.tscn", "of": "Ball", "made": "Loaded.Instantiate<Ball>()", "file": "Maker.cs", "line": 9},
 		{"path": "res://tests/crate-2.tscn", "of": "Ball", "made": "Loaded.Instantiate<Ball>()", "file": "Maker.cs", "line": 10}], [ball, crate])
@@ -1660,7 +1800,7 @@ func _player_spawners() -> void:
 	_check("its scene comes after those the code makes, once", scenes.keys() == ["res://bullet.tscn", "res://bug.tscn"], str(scenes))
 	var bug := _made("res://bug.tscn", true, {"class": "Bug",
 		"body": {"type": "Character", "shapes": [], "layer": 1, "mask": 1, "character": {"velocity": Vector2.ZERO, "up": Vector2.UP,
-			"floor_max_angle": 0.785398, "snap": 1.0, "margin": 0.08, "slides": 4, "stop_on_slope": true}}, "root": {"class": "Bug", "chain_comps": [{"class": "Bug", "fields": {"Mark": "3"}, "links": {}, "scenes": {}, "requires": []}]}})
+			"floor_max_angle": 0.785398, "snap": 1.0, "margin": 0.08, "slides": 4, "stop_on_slope": true}}, "root": {"class": "Bug", "chain_comps": [{"class": "Bug", "fields": {"Mark": "3"}, "links": {}, "requires": []}]}})
 	var made := bug.merged({"path": "res://bullet.tscn", "body": {}}, true)
 	var numbers := bake._spawners(nodes, "res://main.tscn", [made, bug])
 	var code := bake._emit_scene_purr("", [], [], [], [made, bug], [], "none", [{"path": "res://main.tscn", "nodes": []},

@@ -487,13 +487,15 @@ static void gen_client_changes(gen *g)
                          "        c->left[i] = 1u;\n        c->gone--;\n    }\n}\n\n");
     // The plan: how many bytes a name has, the records in runs of one archetype, had or new, and those that left. An
     // entity both machines have goes by its name, as few of its bytes as tell it from every other of `of` entities (but
-    // once in 65,536 repairs, which the recipient refuses, and has its world again); a new one by its identity
+    // once in 65,536 repairs, which the recipient refuses, and has its world again); a new one by its identity. `of` is
+    // what the recipient said it has: this machine's own count has those hidden from it in it, and a name's length
+    // would tell of them
     sb_put(o, "PURR_HELPER void purr_client_put_name(purr_writer *out, const purr_entity e, const uint32_t bytes)\n{\n"
               "    const uint64_t name = purr_client_name(e);\n"
               "    for (uint32_t i = 0; i < bytes; i++) purr_write_u8(out, (uint8_t)(name >> (8u * i)));\n}\n\n"
               "PURR_HELPER void purr_client_put_plan(purr_writer *plan, const purr_client_compared *c, const uint64_t of)\n{\n"
               "    uint32_t bytes = 3u;\n    const uint64_t named = (uint64_t)c->had + c->gone;\n"
-              "    while (bytes < 8u && (named * of) >> (8u * bytes - 16u)) bytes++;\n"
+              "    while (bytes < 8u && named && of > ((UINT64_C(1) << (8u * bytes - 16u)) - 1u) / named) bytes++;\n"
               "    purr_write_u8(plan, (uint8_t)(0x50u | bytes));\n    purr_write_varint(plan, c->records);\n"
               "    uint64_t birth = 0;\n"
               "    // Changed (`kind == 1`) records first so they align one-for-one with `was`, then newly visible (`kind == 2`).\n"
@@ -513,14 +515,12 @@ static void gen_client_changes(gen *g)
               "            i = end;\n        }\n    }\n"
               "    purr_write_varint(plan, c->gone);\n"
               "    for (uint32_t i = 0; i < c->was.count; i++) if (!c->left[i]) purr_client_put_name(plan, c->was.items[i].e, bytes);\n}\n\n");
-    // (Of the objects those the player had: the length of a name would say how many others there are)
-    sb_printf(o, "PURR_HELPER uint64_t purr_client_rows_of(const purr_world *w%s)\n{\n    uint64_t rows = 1u;\n    (void)w;\n",
-              keyed ? ", const purr_client_compared *c" : "");
+    // The recipient's side: how many entities it has, for the server to name them by
+    sb_put(o, "static uint64_t purr_game_client_rows(const void *world)\n{\n    const purr_world *w = world;\n    uint64_t rows = 1u;\n    (void)w;\n");
     for (int a = 0; a < prog->archetypes.count; a++) if (!arch_local(g, a)) sb_printf(o, "    rows += w->%s.count;\n", arch_name(g, a));
-    if (keyed) sb_put(o, "    for (uint32_t i = 0; i < c->was.count; i++) rows += c->was.items[i].archetype >= PURR_CLIENT_ARCHETYPES;\n");
     sb_put(o, "    return rows;\n}\n\n");
     sb_put(o, "static bool purr_client_changes_work(const void *world, const void *before, const void *lineage, const purr_player_id recipient,\n"
-              "                                     const purr_client_sums *own, uint8_t *apart, purr_writer *plan_out, purr_writer *now_out,\n"
+              "                                     const uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan_out, purr_writer *now_out,\n"
               "                                     purr_writer *was_out, uint32_t *changed_size, purr_writer *ends_out, const bool walk, bool *found)\n{\n"
               "    const purr_world *w = world, *b = before;\n    purr_client_compared c;\n    *found = false;\n"
               "    if (own && (!own->count || own->count > PURR_CLIENT_GROUPS_MOST || (own->count & (own->count - 1u)))) return false;\n"
@@ -538,9 +538,11 @@ static void gen_client_changes(gen *g)
               "    purr_writer plan = *plan_out, nw = *now_out, ws = *was_out;\n"
               "    purr_writer en = ends_out ? *ends_out : (purr_writer){0};\n"
               "    plan.size = nw.size = ws.size = en.size = 0;\n    plan.overflow = nw.overflow = ws.overflow = en.overflow = false;\n"
-              "    plan.grows = nw.grows = ws.grows = en.grows = true;\n"
-              "    purr_client_put_plan(&plan, &c, purr_client_rows_of(b");
-    sb_put(o, keyed ? ", &c));\n" : "));\n");
+              "    plan.grows = nw.grows = ws.grows = en.grows = true;\n");
+    // (Of the objects those the player had: the length of a name would say how many others there are)
+    if (keyed) sb_put(o, "    uint64_t of = rows;\n"
+                         "    for (uint32_t i = 0; i < c.was.count; i++) of += c.was.items[i].archetype >= PURR_CLIENT_ARCHETYPES;\n");
+    sb_printf(o, "    purr_client_put_plan(&plan, &c, %s);\n", keyed ? "of" : "rows");
     sb_put(o, ""
               "    if (ends_out) purr_write_u32(&en, c.records);\n"
               "    uint32_t changed = 0;\n");
@@ -584,17 +586,17 @@ static void gen_client_changes(gen *g)
     // PURR_CLIENT_SPANS_CHECK works a repair from the rows written down out again from every row, and stops the program
     // where a byte differs, as it does a tick's hashes
     sb_put(o, "static bool purr_game_client_changes(const void *world, const void *before, const void *lineage, const purr_player_id recipient,\n"
-              "                                     const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,\n"
+              "                                     const uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,\n"
               "                                     purr_writer *was, uint32_t *changed_size, purr_writer *ends)\n{\n"
               "    bool found = false;\n"
-              "    const bool made = purr_client_changes_work(world, before, lineage, recipient, own, apart, plan, now, was, changed_size, ends, false, &found);\n"
+              "    const bool made = purr_client_changes_work(world, before, lineage, recipient, rows, own, apart, plan, now, was, changed_size, ends, false, &found);\n"
               "#ifdef PURR_CLIENT_COUNTS\n    if (made) __atomic_add_fetch(&purr_client_counts[found ? 24 : 25], 1u, __ATOMIC_RELAXED);\n#endif\n"
               "#ifdef PURR_CLIENT_CHANGES_STATS\n    if (made) __atomic_add_fetch(&purr_client_changes_stats[found ? 0 : 1], 1u, __ATOMIC_RELAXED);\n#endif\n"
               "#ifdef PURR_CLIENT_SPANS_CHECK\n"
               "    if (made && found) {\n"
               "        uint32_t changed_all = 0;\n        purr_writer plan_all = {0}, now_all = {0}, was_all = {0};\n        bool again = false;\n"
               "        uint8_t apart_all[PURR_CLIENT_GROUPS_MOST / 8u];\n"
-              "        const bool all = purr_client_changes_work(world, before, lineage, recipient, own, apart_all, &plan_all, &now_all, &was_all,\n"
+              "        const bool all = purr_client_changes_work(world, before, lineage, recipient, rows, own, apart_all, &plan_all, &now_all, &was_all,\n"
               "                                                  &changed_all, NULL, true, &again);\n"
               "        if (!all || plan_all.size != plan->size || memcmp(plan_all.data, plan->data, plan->size) != 0 || now_all.size != now->size\n"
               "            || memcmp(now_all.data, now->data, now->size) != 0 || was_all.size != was->size\n"

@@ -466,35 +466,42 @@ namespace PurrNet.Cheetah.CSharp
 
         bool CollectionForeach(ForEachStatementSyntax fe, int depth)
         {
+            var variable = model.GetDeclaredSymbol(fe);
+            if (variable == null || !(CollectionLoop(fe, out string each) is string head))
+                return false;
+            if (each == null)
+                return true;
+            renamed[variable] = each;
+            Embedded(head, fe.Statement, depth);
+            return true;
+        }
+
+        // The `for` or `foreach` that goes over a queue, a stack or a dictionary's keys or values, and what names its
+        // element there: null where it is refused. Null for a loop over anything else.
+        string CollectionLoop(CommonForEachStatementSyntax fe, out string each)
+        {
+            each = null;
             var source = Strip(fe.Expression);
             var type = model.GetTypeInfo(source).Type;
-            var variable = model.GetDeclaredSymbol(fe);
-            if (variable == null)
-                return false;
             if (IsQueue(type) || IsStack(type))
             {
                 if (!IsPlace(source) || !Calm(source))
-                {
-                    RefuseAt(source, "PCS0551", $"Store this {type.Name} in a local before looping over it.");
-                    return true;
-                }
+                    return RefuseAt(source, "PCS0551", $"Store this {type.Name} in a local before looping over it.");
                 string on = Expression(source), i = ChainName("i", fe);
-                renamed[variable] = on + ".items[" + i + "]";
+                each = on + ".items[" + i + "]";
                 // A queue from its first element, a stack from its top, as .NET goes through them
-                Embedded(IsQueue(type)
+                return IsQueue(type)
                     ? "for (int " + i + " = " + on + ".head; " + i + " < " + on + ".items.count; " + i + "++)"
-                    : "for (int " + i + " = " + on + ".items.count - 1; " + i + " >= 0; " + i + "--)", fe.Statement, depth);
-                return true;
+                    : "for (int " + i + " = " + on + ".items.count - 1; " + i + " >= 0; " + i + "--)";
             }
             if (source is MemberAccessExpressionSyntax part && model.GetSymbolInfo(part).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary")
                 && (view.Name == "Keys" || view.Name == "Values"))
             {
                 string entry = ChainName("entry", fe);
-                renamed[variable] = entry + (view.Name == "Keys" ? ".key" : ".value");
-                Embedded("foreach (var " + entry + " in " + Expression(part.Expression) + ")", fe.Statement, depth);
-                return true;
+                each = entry + (view.Name == "Keys" ? ".key" : ".value");
+                return "foreach (var " + entry + " in " + Expression(part.Expression) + ")";
             }
-            return false;
+            return null;
         }
     }
 }

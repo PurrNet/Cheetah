@@ -927,6 +927,7 @@ static bool name_parts(const flow *f, naming *n, const expr *e, const int depth)
                 break;
             }
             if (on && !name_expr(f, n, on, depth + 1)) return false;
+            if (on && strcmp(found, ".") == 0) return true; // Named "." alone, it gives what it's handed or nothing
             n->gave = true;
             if (engines(e->method)) { // (`.attachedRigidbody`: a property of what is before it)
                 found += found[0] == '.';

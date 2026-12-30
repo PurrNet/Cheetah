@@ -27,7 +27,10 @@ namespace PurrNet.Cheetah.CSharp
         // ...where the code is a [View, Native], which is this machine's already but compiled with the simulation
         string PlainInstead => code?.Method is IMethodSymbol method && Has(method, "View") && Has(method, "Native")
             ? $"`{method.Name}` is [View, Native], so use it in a plain [View] method instead."
-            : PlainWords;
+            // ...and a static [On<T>, Local] one, which has no plain form: it hears what no object does (Events.Disconnected)
+            : code != null && code.Local && !code.Match && code.Method.IsStatic
+                ? "Keep what it needs in a [Local] static field, and use it in a [View] method or a plain script that reads it."
+                : PlainWords;
 
         // The game's plain class a type is or holds (`Shape`, `Queue<Shape>`, `Shape[]`): a class that is no data the
         // simulation keeps as a value (Lowerer.Data.cs says why of each), or an interface, and no object of Unity's. A
@@ -640,6 +643,8 @@ namespace PurrNet.Cheetah.CSharp
                 return OwnRefused(at, "PCS0510", UnitysOwnWords(unitys));
             if (IsUnityObject(type) && !IsIdentity(type) && !IsIdentityBase(type))
                 return RefuseAt(at, "PCS0510", NavigationWords(type, $"`{type.Name}`") ?? InputActionWords(type, $"`{type.Name}` is part of") ?? $"`{type.Name}` is a {(IsGodotHost ? "Godot" : "Unity")} component and isn't available in simulated code. {PlainInstead}");
+            if (InterfaceAdvice(type as INamedTypeSymbol) is string face)
+                return RefuseAt(at, "PCS0504", face);
             return RefuseAt(at, "PCS0504", $"`{call}<{type.Name}>()` needs a specific component, like `{call}<Health>()`. `{type.Name}` is {(type.TypeKind == TypeKind.Interface ? "an interface" : IsIdentityBase(type) || type.IsAbstract ? "a base class" : "not a component")}.");
         }
 

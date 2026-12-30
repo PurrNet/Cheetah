@@ -186,6 +186,8 @@ add_library(purr_box2d STATIC ${box2d_sources})
 # without them, clang fuses a multiply and an add on ARM, and Box2D steps
 # otherwise there
 target_link_libraries(purr_box2d PRIVATE purr_flags)
+# The tests' own games end at an assertion of its that fails, where a game says it and goes on (numbers.inc)
+target_compile_definitions(purr_box2d INTERFACE PURR_PHYSICS_FAULTS_STOP)
 target_compile_options(purr_box2d PRIVATE -w)
 # Optimized in debug builds too: their steps are most of what the physics tests take. Results are the
 # same either way (the pins agree in debug and release). Asserts stay on.
@@ -258,6 +260,14 @@ target_include_directories(purr_box2d_complete PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box2d_complete PRIVATE purr_box2d)
 add_test(NAME purr_box2d_complete COMMAND purr_box2d_complete)
 set_tests_properties(purr_box2d_complete PROPERTIES TIMEOUT 120)
+
+# What code leaves in a body, a target, a shape or the world's settings, a number that isn't one, doesn't end the program
+purr_add_game(purr_box2d_numbers SOURCES box2d/bridge.c box2d/test/numbers.purr NAME numbers PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/numbers_test.c)
+target_include_directories(purr_box2d_numbers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_numbers PRIVATE purr_box2d)
+add_test(NAME purr_box2d_numbers COMMAND purr_box2d_numbers)
+set_tests_properties(purr_box2d_numbers PROPERTIES TIMEOUT 120)
 
 # What Box2D can't make, a shape or a joint, is said once with its entity's name; limits given the other way around are held
 purr_add_game(purr_box2d_refused SOURCES box2d/bridge.c box2d/test/refused.purr NAME refused PACKAGES Box2D box2d/box2d.purr
@@ -509,6 +519,13 @@ purr_add_game(purr_box2d_overlap_parts SOURCES box2d/bridge.c box2d/test/overlap
 target_include_directories(purr_box2d_overlap_parts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_overlap_parts PRIVATE purr_box2d)
 add_test(NAME purr_box2d_overlap_parts COMMAND purr_box2d_overlap_parts)
+# A collider a host made several shapes of (PieceOf), as Unity's PolygonCollider2D that isn't convex is baked: every query
+# gives it once and by one entity, now and rewound, and what's asked of it is asked of each of its pieces
+purr_add_game(purr_box2d_pieces SOURCES box2d/bridge.c box2d/test/pieces.purr NAME pieces PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/pieces_test.c)
+target_include_directories(purr_box2d_pieces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_pieces PRIVATE purr_box2d)
+add_test(NAME purr_box2d_pieces COMMAND purr_box2d_pieces)
 
 # The game's own layer matrix (UseLayerMatrix, Unity's Physics2D.IgnoreLayerCollision as a game runs): a box on the
 # floor whose layer and the floor's are set apart falls through, one set back while it's in the floor is pushed out, one
@@ -654,6 +671,8 @@ add_test(NAME purr_box2d_shards COMMAND purr_box2d_shards)
 file(GLOB box3d_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/box3d/box3d/src/*.c")
 add_library(purr_box3d STATIC ${box3d_sources})
 target_link_libraries(purr_box3d PRIVATE purr_flags)
+# The tests' own games end at an assertion of its that fails, where a game says it and goes on (numbers.inc)
+target_compile_definitions(purr_box3d INTERFACE PURR_PHYSICS_FAULTS_STOP)
 target_compile_options(purr_box3d PRIVATE -w)
 target_compile_options(purr_box3d PRIVATE $<$<CONFIG:Debug>:-O2>)
 if(PURR_SANITIZE)
@@ -905,6 +924,14 @@ target_link_libraries(purr_box3d_joints PRIVATE purr_box3d)
 add_test(NAME purr_box3d_joints COMMAND purr_box3d_joints)
 set_tests_properties(purr_box3d_joints PROPERTIES TIMEOUT 120)
 
+# What code leaves in a body, a target, a shape or the world's settings, a number that isn't one, doesn't end the program
+purr_add_game(purr_box3d_numbers SOURCES box3d/bridge.c box3d/test/numbers.purr NAME numbers PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/numbers_test.c)
+target_include_directories(purr_box3d_numbers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_numbers PRIVATE purr_box3d)
+add_test(NAME purr_box3d_numbers COMMAND purr_box3d_numbers)
+set_tests_properties(purr_box3d_numbers PROPERTIES TIMEOUT 120)
+
 # What Box3D can't make, a shape or a joint, is said once with its entity's name; a cone past 90 degrees and limits given
 # the other way around are held
 purr_add_game(purr_box3d_refused SOURCES box3d/bridge.c box3d/test/refused.purr NAME refused PACKAGES Box3D box3d/box3d.purr
@@ -1030,7 +1057,7 @@ target_link_libraries(purr_box3d_heap_writers PRIVATE purr_box3d)
 add_test(NAME purr_box3d_heap_writers COMMAND purr_box3d_heap_writers)
 set_tests_properties(purr_box3d_heap_writers PROPERTIES TIMEOUT 120)
 
-# Bodies sent to a place over a step (Target): a kinematic one there to the bit and still, carrying what rides it and
+# Bodies sent to a place over a step (Target): a kinematic one there to the bit and no further, carrying what rides it and
 # pushing what's in its way, a dynamic one put there, and a match set back to a snapshot, one whose target the next
 # step takes among them, the same tick by tick; and the same game joined, while its bodies are being sent
 purr_add_game(purr_box3d_targets SOURCES box3d/bridge.c box3d/test/targets.purr NAME targets PACKAGES Box3D box3d/box3d.purr
@@ -1044,6 +1071,18 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_targets COMMAND purr_box3d_targets)
 set_tests_properties(purr_box3d_targets PROPERTIES TIMEOUT 120)
+
+# ...and how fast one says it goes there, which it goes on at when it's let go of, and is still by itself
+purr_add_game(purr_box3d_sent SOURCES box3d/bridge.c box3d/test/sent.purr NAME sent PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/sent_test.c)
+target_include_directories(purr_box3d_sent PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_sent PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_sent PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_sent PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_sent COMMAND purr_box3d_sent)
+set_tests_properties(purr_box3d_sent PROPERTIES TIMEOUT 120)
 
 # How fast two bodies came together (Physics.TouchVelocity, Unity's Collision.relativeVelocity): dynamic ones with what
 # code wrote and pushed in the step that finds them touching, kinematic ones by how fast they were sent, and a match
@@ -1158,6 +1197,15 @@ target_include_directories(purr_godot_slopes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
 set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
+
+# ...and pressed against walls, into corners and into each other
+purr_add_game(purr_godot_steady SOURCES box2d/bridge.c box3d/bridge.c godot/test/steady.purr NAME steady
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/steady_test.c)
+target_include_directories(purr_godot_steady PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_steady PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_steady COMMAND purr_godot_steady)
+set_tests_properties(purr_godot_steady PROPERTIES TIMEOUT 120)
 # ...and off a lift, by each Platform On Leave
 purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/test/leaving.purr NAME leaving
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1173,6 +1221,14 @@ purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godo
 target_include_directories(purr_godot_scene_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_godot_scene_bodies PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_scene_bodies COMMAND purr_godot_scene_bodies)
+
+# What code adds to the tree's root, to the scene the match has and to an `owner`, over a scene change
+purr_add_game(purr_godot_scene_kept SOURCES box3d/bridge.c godot/test/kept.purr godot/test/kept.tprefab NAME kept
+    PACKAGES Box3D box3d/box3d.purr Godot godot/scenes.purr godot/process.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/kept_test.c)
+target_include_directories(purr_godot_scene_kept PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_scene_kept PRIVATE purr_box3d)
+add_test(NAME purr_godot_scene_kept COMMAND purr_godot_scene_kept)
 
 # A NavigationObstacle3D by each of its settings, on a node and from code, and a NavigationRegion3D that's switched
 purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/test/obstacles.purr NAME obstacles
@@ -1219,6 +1275,13 @@ purr_add_game(purr_box3d_tight SOURCES box3d/bridge.c box3d/test/tight.purr NAME
 target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
 add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
+
+# Characters and curbs: one over the step offset stops them, also where their round bottom would slide up its edge
+purr_add_game(purr_box3d_curbs SOURCES box3d/bridge.c box3d/test/curbs.purr NAME curbs PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/curbs_test.c)
+target_include_directories(purr_box3d_curbs PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_curbs PRIVATE purr_box3d)
+add_test(NAME purr_box3d_curbs COMMAND purr_box3d_curbs)
 
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
@@ -1330,6 +1393,19 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_off_threads COMMAND purr_box3d_off_threads)
 set_tests_properties(purr_box3d_off_threads PROPERTIES TIMEOUT 120)
+
+# Three hundred of each kind that look (every hit of a ray), feel (of a swept shape) and touch (an overlap), and write
+# what they meet into text and lists of their own as they move, on one thread and on the tick's threads
+purr_add_game(purr_box3d_seers SOURCES box3d/bridge.c box3d/test/seers.purr NAME seers PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/seers_test.c)
+target_include_directories(purr_box3d_seers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_seers PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_seers PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_seers PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_seers COMMAND purr_box3d_seers)
+set_tests_properties(purr_box3d_seers PROPERTIES TIMEOUT 120)
 
 purr_add_game(purr_box3d_off_join SOURCES box3d/bridge.c box3d/test/off.purr NAME offs PACKAGES Box3D box3d/box3d.purr
     HOST box3d/test/join_test.c)
@@ -1549,6 +1625,22 @@ foreach(dimension 2 3)
     add_test(NAME purr_box${dimension}d_unity_parts_off COMMAND purr_box${dimension}d_unity_parts_off)
     set_tests_properties(purr_box${dimension}d_unity_parts_off PROPERTIES TIMEOUT 120)
 endforeach()
+# ...and a joint to the world, in a player's world of a game that hides something (box2d/test/unity_joined.purr and
+# box3d's) and in a sharded one (unity_shards.purr): its body goes where its Transform is once
+foreach(dimension 2 3)
+    foreach(joined unity_joined unity_shards)
+        string(TOUPPER "${joined}" joined_define)
+        purr_add_game(purr_box${dimension}d_${joined}
+            SOURCES box${dimension}d/bridge.c box${dimension}d/test/${joined}.purr
+            NAME ${joined} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+                "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/${joined}_test.c)
+        target_include_directories(purr_box${dimension}d_${joined} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(purr_box${dimension}d_${joined} PRIVATE ${joined_define}_${dimension}D=1)
+        target_link_libraries(purr_box${dimension}d_${joined} PRIVATE purr_box${dimension}d)
+        add_test(NAME purr_box${dimension}d_${joined} COMMAND purr_box${dimension}d_${joined})
+    endforeach()
+endforeach()
 # ...and a static 2D body on an object that is off, slid by its Transform and turned on (box2d/test/unity_off.purr):
 # the glue's StaticAtTransform and the package's Off together
 purr_add_game(purr_box2d_unity_off
@@ -1630,6 +1722,16 @@ purr_add_game(purr_animator_bones_sized SOURCES box3d/bridge.c animator/animator
 target_include_directories(purr_animator_bones_sized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bones_sized PRIVATE purr_box3d)
 add_test(NAME purr_animator_bones_sized COMMAND purr_animator_bones_sized)
+
+# The games here whose C takes the sanitize preset's compiler half a minute or more (cmake/Purr.cmake)
+purr_long_test_games(
+    UNOPTIMIZED
+        purr_animator_bodies purr_animator_bones_2d purr_animator_bones_moved purr_animator_bones_set
+        purr_box2d_unity_shards purr_box3d_unity_moved purr_box3d_unity_shards purr_godot_obstacles
+        purr_navigation_agent_bodies purr_navigation_layers purr_unity_added_uses purr_unity_part_prefabs
+    NO_POINTER_OVERFLOW
+        purr_box2d_shapes purr_godot_package purr_navigation_agent purr_navigation_avoid
+        purr_navigation_obstacle)
 
 # Every test here whose program links the platform layer ticks a game on its pool: the label `threads`, which the
 # tsan preset runs (cmake/ThreadTests.cmake)

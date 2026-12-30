@@ -403,6 +403,10 @@ static partial class Program
                         testArgs.AddRange(new[] { "--reference", line.Substring(0, line.IndexOf('=') + 1) + Path.Combine(dir, line.Substring(line.IndexOf('=') + 1)) });
                 if (args.Contains("--apply-forms"))
                     testArgs.AddRange(new[] { "--apply-forms", "--update" });
+                // project.txt: lowered as an assembly of a Unity project is, whose build declares what every assembly
+                // shares and bakes the scenes: the test's purr.txt names a file of what it would
+                if (File.Exists(Path.Combine(dir, "project.txt")))
+                    testArgs.AddRange(new[] { "--project", dir });
                 if (expected != null)
                 {
                     testArgs.AddRange(new[] { "--expect", expected });
@@ -755,7 +759,8 @@ static partial class Program
             string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
             manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": []")
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
-                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
+                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "")
+                + (result.GodotActions != null ? ",\n  \"actions\": " + result.GodotActions : "") + "\n}\n";
         }
         if (godotManifestOut != null)
         {

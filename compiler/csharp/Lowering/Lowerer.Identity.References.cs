@@ -166,8 +166,9 @@ namespace PurrNet.Cheetah.CSharp
                     // `target.Previous() is Truck truck`, and `var seen = target.Previous();`, stay the reference as the tick started
                     if (symbol is ILocalSymbol && testedBefore.Contains(symbol))
                         return new Held { Kind = Hold.Reference, Type = type, Entity = e, Previous = true };
-                    if (symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator
-                        && declarator.Initializer != null && declarator.SyntaxTree == e.SyntaxTree && HeldOf(declarator.Initializer.Value, f) is Held from && from.Previous)
+                    // (one declared after it's read, or in its own value, is half-typed code: `Unit one = one;`)
+                    if (symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator && declarator.Initializer != null
+                        && declarator.SyntaxTree == e.SyntaxTree && declarator.Span.End <= e.SpanStart && HeldOf(declarator.Initializer.Value, f) is Held from && from.Previous)
                         return new Held { Kind = Hold.Reference, Type = type, Entity = e, Previous = true };
                     // ...as the body `target.Previous().TryGetComponent(out PurrRigidbody body)` gives is
                     if (IsMovedBody(type) && symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SingleVariableDesignationSyntax { Parent.Parent.Parent.Parent: InvocationExpressionSyntax tried }
@@ -313,6 +314,8 @@ namespace PurrNet.Cheetah.CSharp
 
         bool UsedAsEntity(IParameterSymbol p)
         {
+            if (whole.Contains(p)) // What's called on it reaches more of its object (Identity.Whole)
+                return true;
             // A constructor sets the value's fields and changes nothing it is handed: it asks the World (Lowerer.Small.cs)
             if (p.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
                 return true;
@@ -454,7 +457,8 @@ namespace PurrNet.Cheetah.CSharp
                             f.World = Max(f.World, Access.Read);
                         break;
                     // (...and what a `?.` gives that is a reference too, where it is tested: NamedAfter)
-                    case ConditionalAccessExpressionSyntax conditional:
+                    // One of Godot's tree is there (Godot.Tree)
+                    case ConditionalAccessExpressionSyntax conditional when GodotTreeOf(conditional.Expression, m, out _) == GodotTree.None:
                         if (HeldOf(conditional.Expression, f)?.Kind == Hold.Reference || HeldOf(conditional, f) != null)
                             f.World = Max(f.World, Access.Read);
                         break;
@@ -824,7 +828,7 @@ namespace PurrNet.Cheetah.CSharp
         string EntityText(ExpressionSyntax e)
         {
             e = Strip(e);
-            if (NamedByTest(e) is string kept) // (Lowerer.Maybe.cs)
+            if (NamedByTest(e) is string kept && !IsAnyCollider(model.GetTypeInfo(e).Type)) // (Lowerer.Maybe.cs)
                 return kept;
             if (chainKept.Count > 0 && chainKept.TryGetValue(e, out var found)) // (Lowerer.Forms.Chained.cs)
                 return found;
@@ -1437,7 +1441,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol called) || !(ChangesItsOwn(called) || OfTasks(called)) || !(Known((called.ReducedFrom ?? called).OriginalDefinition) is Facts callee))
                     continue;
-                if (callee.World != Access.None || callee.Entity || callee.Placed && callee.Transform == Access.Read && !OfTasks(called))
+                if (callee.World != Access.None || callee.Entity || callee.Looks || callee.Placed && callee.Transform == Access.Read && !OfTasks(called))
                     ReportThread(call, "PCS0904", $"`{called.Name}` does more than change its own fields, so calling it for another entity keeps `{method}` on one thread. Keep only the changes to `{type}`'s fields in it, or send the entity an event.");
             }
         }

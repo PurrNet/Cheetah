@@ -169,10 +169,13 @@ public partial class Shooter : SimulatedIdentity
 | `Input.IsKeyPressed(Key.W)`, `Input.IsPhysicalKeyPressed(Key.W)` | that key held; `Key.Shift`, `Key.Ctrl` and `Key.Alt` are either side's |
 | `Input.IsMouseButtonPressed(MouseButton.Left)` | that mouse button held: `Left`, `Right`, `Middle`, `Xbutton1` or `Xbutton2` |
 
-An action the Input Map doesn't have is refused (`PGC0006`). So is one bound only to what the match can't read (the
-mouse wheel), and `IsActionJustPressed` or `IsActionJustReleased` of one bound only to a stick or trigger, which has no
-tick it goes down in. A key, a mouse button and the deadzone of `GetVector` are
-constants written there (`PCS0522`). Another `Godot.Input` method is refused, with the ones there are.
+Godot answers for the actions on each player's own machine, whatever they're bound to there, and the match gets the
+answers. So a settings menu that rebinds with `InputMap.ActionEraseEvents` and `InputMap.ActionAddEvent`, and an
+on-screen button that calls `Input.ActionPress`, work while the match runs, for that player alone.
+
+An action the Input Map doesn't have is refused (`PGC0006`), unless a script of yours adds actions
+(`InputMap.AddAction`). An action's name, a key, a mouse button and the deadzone of `GetVector` are constants written
+there (`PCS0522`). Another `Godot.Input` method is refused, with the ones there are.
 
 ## The camera and the pointer
 

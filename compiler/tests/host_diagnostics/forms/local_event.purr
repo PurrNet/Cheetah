@@ -1,0 +1,25 @@
+component Lobby { }
+
+scene Main { }
+
+local event(Disconnected gone) Lobby_Gone(mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.why = gone.message;
+    lobbyStatics.seen = lobbyStatics.score;
+    lobbyStatics.seen = Lobby_Count();
+    Spawn(Lobby);
+}
+
+int Lobby_Count() given (query (with Lobby) everyLobby)
+{
+    mut int count = 0;
+    foreach (var each in everyLobby) count++;
+    return count;
+}
+
+singleton LobbyStatics
+{
+    int score;
+    local int seen;
+    local string why;
+}

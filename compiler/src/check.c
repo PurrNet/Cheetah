@@ -3519,6 +3519,8 @@ static void null_error(const expr *e, const type want)
         diag_note("for the null %s, use 'default'", want.kind == TY_PLAYER ? "player" : "entity");
     } else if (is_prefab_value(want)) {
         diag_note("for no prefab, use 'default'");
+    } else if (want.kind == TY_STRING) {
+        diag_note("text always has a value, which is empty (\"\") where it's given none");
     } else if (want.kind != TY_VOID && want.kind != TY_FAILABLE) {
         diag_note("to allow no value, make it '%s?'", type_name(want));
     }
@@ -4567,17 +4569,18 @@ static type check_construct(checker *c, expr *e, const type target)
         return target;
     }
 
-    // Rect(x, y, width, height), from the top left.
+    // Rect(x, y, width, height), from the top left, any two of them as a vector: Rect(corner, size).
     if (target.kind == TY_RECT) {
-        bool scalars = argc == 4;
+        int total = 0;
         for (int i = 0; i < argc; i++) {
-            if (!is_scalar_number(e->args.items[i]->type)) scalars = false;
+            const type t = e->args.items[i]->type;
+            total += type_is_numeric(t) && !type_is_double_based(t) ? type_dim(t) : 5;
         }
-        if (scalars) {
+        if (total == 4) {
             e->ctor = CTOR_RECT;
             return target;
         }
-        diag_error(e->at, "Rect takes (x, y, width, height), with y down from the top left");
+        diag_error(e->at, "Rect takes (x, y, width, height) or (position, size), with y down from the top left");
         return T_ERR;
     }
 
@@ -4892,7 +4895,7 @@ static bool check_component_side(const checker *c, const expr *arg, const decl *
     } else {
         diag_error(arg->at, "%s can't change the match, and '" STR_FMT "' belongs to it", local_code_what(c->system),
                    STR_ARG(d->name));
-        diag_note("put the request in the input, and change the match in a system");
+        diag_note_host(arg->at, HW_CHANGES_MATCH_NOTE);
     }
     return false;
 }
@@ -5214,7 +5217,7 @@ static bool check_entity_side(const checker *c, const expr *e)
     if (inherits(c)) return true; // The entity's world is the change's, and each call says whether its caller may
     if (local_code(c) && kind == TY_ENTITY) {
         diag_error(e->at, "%s can't change the match, and this entity belongs to it", local_code_what(c->system));
-        diag_note("put the request in the input, and change the match in a system");
+        diag_note_host(e->at, HW_CHANGES_MATCH_NOTE);
         return false;
     }
     if (!local_code(c) && kind == TY_LOCAL_ENTITY) {
@@ -5735,6 +5738,9 @@ static bool task_query_arg(const decl *m, const param *want, const expr *arg); /
 // argument. Extra bindings/filters stay with the caller's selection.
 static bool query_fits(const param *want, const param *source)
 {
+    for (int i = 0; source && i < source->query.count; i++) {
+        if (source->query.items[i].type.kind == TY_ERROR) return true; // (Said where the query is written)
+    }
     if (!want || !source || want->query_local != source->query_local) return false;
     for (int i = 0; i < want->query_scenes.in.count; i++) {
         if (!asks_scene(&source->query_scenes, want->query_scenes.in.items[i], true)) return false;
@@ -6513,10 +6519,13 @@ static void place_generic_instance(checker *c, decl *d)
     merge_nested(c, &nested);
 }
 
+static bool written_values(expr *e);
+static type written_type(checker *c, expr *e, bool set);
+
 // The instantiation of generic `g` that call `e` means: its type arguments as
 // written in <>, or from its arguments' types, which are checked. NULL where
 // there's none, which `loud` says.
-static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool loud)
+static decl *instantiate_for_call(checker *c, expr *e, decl *g, const bool loud)
 {
     const int n = g->type_params.count;
     type *bound = arena_alloc(sizeof(type) * (size_t)n);
@@ -6555,6 +6564,21 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
                       STR_ARG(g->name), type_name(bound[clash]));
         }
         return NULL;
+    }
+    // A list written in place, `Count([1, 2])`, says by its values what no other argument does
+    bool missing = false;
+    for (int k = 0; k < n; k++) missing |= !set[k];
+    for (int i = 0; missing && i < e->args.count; i++) {
+        expr *arg = e->args.items[i];
+        if (param_of[i] < 0 || !untyped_list_side(arg) || !written_values(arg)) continue;
+        const type_ref *takes = g->params.items[param_of[i]].type_ref;
+        const type written = written_type(c, arg, takes && str_eq_c(takes->name, "Set"));
+        if (written.kind == TY_ERROR) {
+            c->met_unknown = true;
+            return NULL;
+        }
+        int clash = -1;
+        if (written.kind != TY_VOID) infer_type(g, takes, written, bound, set, &clash);
     }
     for (int k = 0; k < n; k++) {
         if (set[k]) {
@@ -6634,7 +6658,7 @@ static bool rule_met(const program *prog, const type t, const int bit)
 {
     switch (bit) {
     case RULE_EQUATABLE: return equatable(prog, t) || struct_has_operator(t, T_EQ);
-    case RULE_COMPARABLE: return is_scalar_number(t) || t.kind == TY_ENUM || struct_has_operator(t, T_LT);
+    case RULE_COMPARABLE: return is_scalar_number(t) || t.kind == TY_ENUM || t.kind == TY_STRING || struct_has_operator(t, T_LT);
     default:
         return t.kind == TY_BYTE || t.kind == TY_CHAR || t.kind == TY_INT || t.kind == TY_LONG || t.kind == TY_INT2 || t.kind == TY_INT3
             || t.kind == TY_INT4 || t.kind == TY_ENUM || t.kind == TY_ENTITY || t.kind == TY_LOCAL_ENTITY || t.kind == TY_PLAYER
@@ -6656,7 +6680,7 @@ static void rule_unmet(const decl *g, const type t, const int param, const int b
         diag_note("these have '==': numbers, bools, enums, vectors, colors, text, Entity, PlayerID, and structs with "
                   "their own 'operator =='");
     } else {
-        diag_note("these have '<': numbers, enums, and structs with their own 'operator <'");
+        diag_note("these have '<': numbers, enums, text, and structs with their own 'operator <'");
     }
 }
 
@@ -9102,6 +9126,7 @@ static type check_task_owner_call(checker *c, expr *e)
     c->prog->asks_tasks = true;
     e->args.count = 1; // The name after the entity is task_fns now: no value for anything to work out
     e->call = CALL_TASKS;
+    for (int i = 0; !count && i < e->task_fns.count; i++) e->task_fns.items[i]->ended_by_name = true;
     return count ? T_INT_ : T_VOID_;
 }
 
@@ -11868,7 +11893,9 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
     if (l.kind == TY_STRING || r.kind == TY_STRING) {
         const type other = l.kind == TY_STRING ? r : l;
         if (op == T_PLUS && text_can_hold(prog, other)) return (type){TY_STRING, NULL};
-        if ((op == T_EQ || op == T_NE) && l.kind == TY_STRING && r.kind == TY_STRING) return T_BOOL_;
+        // Two texts, by their order too (a.CompareTo(b)'s): so a generic's `<` works for text
+        if (l.kind == TY_STRING && r.kind == TY_STRING
+            && (op == T_EQ || op == T_NE || op == T_LT || op == T_LE || op == T_GT || op == T_GE)) return T_BOOL_;
         if (op == T_PLUS) {
             text_cant_show(at, other);
         } else {
@@ -11876,7 +11903,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
             if (other.kind == TY_CHAR) {
                 diag_note("compare a char with a char, in single quotes: 'a', not \"a\"");
             } else {
-                diag_note("text joins with '+' and compares with '==' and '!='");
+                diag_note("text joins with '+', and compares with other text");
             }
         }
         return T_ERR;
@@ -12286,6 +12313,7 @@ static type check_local_field(const checker *c, expr *e, field *f, const type ob
         }
     }
     if (task) note_side(task, TASK_LOCAL, e->at);
+    if (e->object->kind == E_NAME) e->object->fields_only = true;
     if (!p->local_use) p->local_use_at = e->at;
     p->local_use = true;
     // What the game's code does with the field (field.local_readers): `box.verts = made;` writes it and reads
@@ -12715,6 +12743,12 @@ static type check_member(checker *c, expr *e)
                     diag_note("copy what the handler needs into a local field while the entity exists");
                     return T_ERR;
                 }
+                if (e->object->kind == E_NAME && e->object->bind == BIND_PARAM && e->object->param->fields_alone) {
+                    e->object->fields_only = true; // (said here)
+                    diag_error_host(e->at, HW_LOCAL_EVENT_FIELD, STR_ARG(f->name), STR_ARG(obj.decl->name));
+                    diag_note_host(e->at, HW_LOCAL_EVENT_NOTE);
+                    return T_ERR;
+                }
                 if (f->type.kind == TY_RESIDENT && e != c->resident_arg) {
                     diag_error(e->at, "'" STR_FMT "' is resident state, which only its package's C code can read",
                                STR_ARG(f->name));
@@ -12839,6 +12873,7 @@ static type check_name(checker *c, expr *e)
         e->bind = BIND_PARAM;
         e->param = p;
         p->read = true;
+        if (p->type.kind == TY_SINGLETON && !p->type.decl->is_local) vec_push(p->named, e);
         task_query_use(c, e, p); // A task's own query, named: where, for a call that leaves it out (task_world.inc)
         if (p->type.kind == TY_INPUT && c->member_object != e && c->input_value != e) {
             diag_error(e->at, "an input can't be stored or returned");
@@ -13371,11 +13406,17 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
 
 // The type every value of a list written in place has, already checked: the widest of theirs, 'float' for '[1, 2.5]'.
 // `step` is 2 for a map's keys, and its values from 1. TY_VOID where none says it: '[]', '[default]'
-static type items_type(const expr *list, const int from, const int step)
+static type items_type(checker *c, const expr *list, const int from, const int step)
 {
     type held = T_VOID_;
     for (int i = from; i < list->args.count; i += step) {
-        const expr *item = list->args.items[i];
+        expr *item = list->args.items[i];
+        if (untyped_list_side(item) && written_values(item)) { // [[1, 2], [3]]
+            const type inner = written_type(c, item, false);
+            if (inner.kind == TY_ERROR) return T_ERR;
+            if (held.kind == TY_VOID || (!type_assignable(held, inner) && type_assignable(inner, held))) held = inner;
+            continue;
+        }
         if (untyped_arg(item)) continue;
         if (item->type.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the list");
         if (item->type.kind == TY_ERROR || item->type.kind == TY_VOID) return T_ERR; // Reported
@@ -13406,42 +13447,58 @@ static void add_written_lists(expr *e, written_lists *to)
     }
 }
 
-// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])', and one
-// of '(c ? [a, b] : [])'. One written there has no place that says its type, so its values do. `set`: a set is read, by
-// its Has
-static type check_read(checker *c, expr *e, const bool set)
+// Whether a list written in place has values to say its type: not '[]' or '[default; n]'
+static bool written_values(expr *e)
 {
-    if (!untyped_list_side(e)) {
-        const type t = check_expr(c, e);
-        return is_box(t) ? open_box(c, e) : t;
-    }
     written_lists lists = {0};
     add_written_lists(e, &lists);
-    bool sized = false, entries = false;
     int values = 0;
     for (int i = 0; i < lists.count; i++) {
-        sized |= lists.items[i]->sized;
-        entries |= lists.items[i]->entries;
+        if (lists.items[i]->sized) return false;
         values += lists.items[i]->args.count;
     }
-    if (sized || !values) return check_expr(c, e);
-    check_untyped_items(c, e);
+    return values > 0;
+}
+
+// The type the values of a list written in place say, once they are checked (check_untyped_items). TY_VOID where none
+// does ('[default]'), and TY_ERROR where one is wrong, which is said
+static type written_type(checker *c, expr *e, const bool set)
+{
+    written_lists lists = {0};
+    add_written_lists(e, &lists);
+    bool entries = false;
+    for (int i = 0; i < lists.count; i++) entries |= lists.items[i]->entries;
     type first = T_VOID_, value = T_VOID_;
     for (int i = 0; i < lists.count; i++) {
         const expr *list = lists.items[i];
-        first = wider_type(first, items_type(list, 0, list->entries ? 2 : 1));
-        value = list->entries ? wider_type(value, items_type(list, 1, 2)) : entries ? value : first;
+        first = wider_type(first, items_type(c, list, 0, list->entries ? 2 : 1));
+        value = list->entries ? wider_type(value, items_type(c, list, 1, 2)) : entries ? value : first;
     }
-    if (first.kind == TY_ERROR || value.kind == TY_ERROR) return e->type = T_ERR;
-    if (first.kind == TY_VOID || value.kind == TY_VOID) {
+    if (first.kind == TY_ERROR || value.kind == TY_ERROR) return T_ERR;
+    if (first.kind == TY_VOID || value.kind == TY_VOID) return T_VOID_;
+    if ((set || entries) && !map_key_ok(first, e->at, !entries)) return T_ERR;
+    if ((!set || entries) && !element_ok(value, e->at, entries ? &first : NULL, false)) return T_ERR;
+    return entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true) : list_of(c->prog, first);
+}
+
+// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])', and one
+// of '(c ? [a, b] : [])', and what a 'var' is given. One written there has no place that says its type, so its values
+// do. `set`: a set is read, by its Has
+static type check_read(checker *c, expr *e, const bool set)
+{
+    if (!untyped_list_side(e) || !written_values(e)) {
+        const type t = check_expr(c, e);
+        return is_box(t) ? open_box(c, e) : t;
+    }
+    check_untyped_items(c, e);
+    const type written = written_type(c, e, set);
+    if (written.kind == TY_ERROR) return e->type = T_ERR;
+    if (written.kind == TY_VOID) {
         diag_error(e->at, "a list's type comes from where it goes, or from its values, and these have none of their own");
         diag_note("keep it in a local first: 'List<int> scores = [default];'");
         return e->type = T_ERR;
     }
-    if ((set || entries) && !map_key_ok(first, e->at, !entries)) return e->type = T_ERR;
-    if ((!set || entries) && !element_ok(value, e->at, entries ? &first : NULL, false)) return e->type = T_ERR;
-    return check_expr_want_checked(c, e, entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true)
-                                                 : list_of(c->prog, first), true);
+    return check_expr_want_checked(c, e, written, true);
 }
 
 // scores.Has(k), scores.Get(k), scores.Remove(k), scores.Clear(), and a
@@ -14307,6 +14364,12 @@ static type check_await(checker *c, expr *e)
         return T_ERR;
     }
     if (task_waits_in_query(c, e)) return T_ERR;
+    if (t.kind != TY_VOID && t.kind != TY_ERROR && attribute_named(in_routine(c) ? c->method : c->system, "Coroutine")
+        && !(t.kind == TY_STRUCT && t.decl->task_handle && t.decl->task_value.kind == TY_VOID)) {
+        diag_error(e->at, "an 'await' in a [Coroutine] gives no value");
+        diag_note("await it in an async function without [Coroutine]");
+        return T_ERR;
+    }
     c->awaits++;
     if (c->grid_loops > 0) {
         diag_error(e->at, "a task can't wait inside a foreach over a grid");
@@ -15041,7 +15104,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
             diag_note("'" STR_FMT "' is managed by the engine", STR_ARG(root->param->type_name));
         } else if (in_view(c) && root->param->type.decl && !root->param->type.decl->is_local
                    && !through_local_field(target) && !(arg_of && target == root && root->param->type.decl->local_part)) {
-            diag_note("put the request in the input, and change the match in a system");
+            diag_note_host(root->at, HW_CHANGES_MATCH_NOTE);
         } else {
             diag_note("declare the parameter as 'mut %s" STR_FMT " " STR_FMT "' to write to it",
                       root->param->verified ? "verified " : "", STR_ARG(root->param->type_name), STR_ARG(root->name));
@@ -17928,7 +17991,8 @@ static void check_var(checker *c, stmt *s)
         diag_error(s->value->at, "'var' can't take its type from 'null'");
         diag_note("write the type: 'int? " STR_FMT " = null;'", STR_ARG(s->name));
     } else if (s->type_name.len == 0) {
-        value = check_expr_any(c, s->value); // `var` holds a failable call's result, or a T?, as it is
+        // `var` holds a failable call's result, or a T?, as it is
+        value = untyped_list_side(s->value) ? check_read(c, s->value, false) : check_expr_any(c, s->value);
         value = kept_value(c, s->value, value);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
@@ -22066,13 +22130,20 @@ static void check_changed(checker *c)
     }
 }
 
+// Whether `sys` is a handler of a local event: what it hears comes in a match and out of one, so the match isn't there
+// to read. (Forgotten's has rules of its own: check_forgotten)
+static bool hears_alone(const program *prog, const decl *sys)
+{
+    return sys->is_handler && sys->is_local && !sys->is_command && sys->event && sys->event->is_local && sys->event != prog->forgotten;
+}
+
 // A component or singleton `d` in the parameters of `sys`, from the other side:
 // match code can't use local state, and local code can't change the match.
-// A handler of a local event only takes local state. Returns false after an
-// error.
+// A handler of a local event only takes local state, and of a singleton of the
+// match its local fields (param.fields_alone). Returns false after an error.
 static const char *system_what(const decl *sys);
 
-static bool check_param_side(const decl *sys, const param *p, const decl *d)
+static bool check_param_side(const program *prog, const decl *sys, param *p, const decl *d)
 {
     const loc at = p->type_at.line ? p->type_at : p->at;
     if (d->is_local && !is_local_code(sys)) {
@@ -22099,9 +22170,17 @@ static bool check_param_side(const decl *sys, const param *p, const decl *d)
         return true;
     }
     if (!d->is_local && sys->is_handler && sys->is_local) {
-        diag_error(at, "a local event's handler can't take '" STR_FMT "', which is match state", STR_ARG(d->name));
+        // One with no local fields is said here in Purr, where the parameter is written, and at each field it reads
+        // where a front end wrote the parameter for them
+        if (d->kind == DECL_SINGLETON && !d->builtin && hears_alone(prog, sys) && !sys->is_async && !p->verified
+            && (p->mode == PARAM_READ || p->mode == PARAM_MUT) && (d->local_part || diag_host_of(at) != DIAG_HOST_PURR)) {
+            p->fields_alone = true;
+            return true;
+        }
+        diag_error_host(at, HW_LOCAL_EVENT_TAKES, STR_ARG(d->name));
         if (forgets) diag_note("a Forgotten handler takes the component whose local fields are going away, as a "
                                "parameter");
+        else if (diag_host_of(at) != DIAG_HOST_PURR) diag_note_host(at, HW_LOCAL_EVENT_NOTE);
         else diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(" STR_FMT
                        " %s) { ... }'", STR_ARG(d->name), example_name(d));
         return false;
@@ -22435,7 +22514,7 @@ static bool check_query_scene(const checker *c, const decl *sys, param *query, p
         p->scene_of = NULL; // (Said, so check_scene_sides doesn't)
         return false;
     }
-    if (!query->function_param && !check_param_side(sys, p, d)) {
+    if (!query->function_param && !check_param_side(c->prog, sys, p, d)) {
         p->scene_of = NULL;
         return false;
     }
@@ -22541,9 +22620,9 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             continue;
         }
         if (!d->is_local && sys->is_handler && sys->is_local && !hears && !refused) {
-            diag_error(p->type_at, "a local event's handler can't query '" STR_FMT "', which is match state",
-                       STR_ARG(d->name));
-            diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(query (" STR_FMT
+            diag_error_host(p->type_at, HW_LOCAL_EVENT_QUERIES, STR_ARG(d->name));
+            if (diag_host_of(p->type_at) != DIAG_HOST_PURR) diag_note_host(p->type_at, HW_LOCAL_EVENT_NOTE);
+            else diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(query (" STR_FMT
                       " %s) others) { ... }'", STR_ARG(d->name), example_name(d));
             p->type = T_ERR;
             refused_binding(row, p);
@@ -22554,7 +22633,7 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
                        STR_ARG(d->name));
             p->mode = PARAM_READ;
         }
-        if (!query->function_param && !check_param_side(sys, p, d)) {
+        if (!query->function_param && !check_param_side(c->prog, sys, p, d)) {
             p->type = T_ERR;
             refused_binding(row, p);
             continue;
@@ -22909,7 +22988,7 @@ static void check_params(const checker *c, decl *sys)
             continue;
         }
 
-        if (!check_param_side(sys, p, d)) {
+        if (!check_param_side(c->prog, sys, p, d)) {
             p->type = T_ERR;
             continue;
         }
@@ -23087,6 +23166,9 @@ static void remove_param_fix(checker *c, const param *p)
 static void warn_unused_params(checker *c, const decl *sys)
 {
     if (sys->build_owner) return; // An asset's or a constant's code: what it's given is what it makes, which it may leave
+    // A front end writes a method's parameters from what its code uses (`foreach (var pup in FindAll<Pup>())` with only
+    // pup's Transform read takes pup's entity): the developer has none of them to take away
+    if (diag_host_of(sys->at) != DIAG_HOST_PURR) return;
     // A virtual declaration's parameters are what its overrides take too, and an override's are those of
     // what it replaces: neither can drop one it doesn't use. 'mut' is each one's own.
     const bool shared = sys->is_virtual || sys->is_override;
@@ -23258,11 +23340,21 @@ static void warn_unwritten(checker *c)
     warn_unused_edits(c);
 }
 
+// A field's old or new value in a local, as a front end writes what a method hearing the change is handed: the method's
+// parameter, which it may leave unread as any parameter
+static bool change_handed(const stmt *s)
+{
+    const expr *of = s->value && s->value->kind == E_MEMBER ? s->value->object : NULL;
+    return of && of->kind == E_NAME && of->type.kind == TY_EVENT && of->type.decl && of->type.decl->watches
+        && diag_host_of(s->name_at) != DIAG_HOST_PURR;
+}
+
 static void warn_unused_locals(checker *c)
 {
     if (c->unused.count > 1) qsort(c->unused.items, (size_t)c->unused.count, sizeof(stmt *), unused_order);
     for (int i = 0; i < c->unused.count; i++) {
         const stmt *s = c->unused.items[i];
+        if (change_handed(s)) continue;
         diag_warning(s->name_at, "local '" STR_FMT "' is never used", STR_ARG(s->name));
         const expr *acts = acting_call(s->value);
         fix f = {.kind = FIX_UNUSED_LOCAL, .at = s->name_at, .local = s};
@@ -25680,15 +25772,16 @@ static void warn_unmatched_csharp(const program *prog, const decl *sys)
                          "scene has none until then");
 }
 
-// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds:
-// what's missing is a use of the prefab, which its author may be about to give it, and not a component
+// Whether an entity of a prefab that nothing makes would have what `sys` runs for, once code had added what it adds and
+// taken what it takes (an object saved off, turned on later): what's missing is a use of the prefab, which its author
+// may be about to give it, and not a component
 static bool runs_for_idle_prefab(const program *prog, const decl *sys)
 {
     if (sys->entity_local) return false;
     comp_mask given = prog->owner ? mask_or(prog->added_mask, bit(prog->owner)) : prog->added_mask;
     for (int i = 0; i < prog->idle_prefabs.count; i++) {
         const comp_mask has = prog->idle_prefabs.items[i];
-        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(has, sys->without_mask)) return true;
+        if (mask_subset(sys->need_mask, mask_or(has, given)) && !mask_intersects(mask_andnot(has, prog->removed_mask), sys->without_mask)) return true;
     }
     return false;
 }
@@ -26511,6 +26604,13 @@ static void check_attributes(checker *c)
                 continue;
             }
             if (str_eq_c(attr->name, "Made")) continue; // Read before the calls merge
+            // On an async function a front end wrote of an engine's coroutine: each `await` in it takes a tick at least
+            // (gen_wait_a_tick), where one of Purr's own goes on at once past what is done
+            if (str_eq_c(attr->name, "Coroutine")) {
+                if (attr->values.count || attr->args.count) diag_error(attr->at, "Coroutine takes no arguments: '[Coroutine]'");
+                if (!d->is_async || (d->kind != DECL_FUNCTION && !d->is_handler)) diag_error(attr->at, "put [Coroutine] on an async function or handler");
+                continue;
+            }
             if (str_eq_c(attr->name, "SceneContainer")) {
                 if (attr->values.count || attr->args.count)
                     diag_error(attr->at, "'" STR_FMT "' takes no arguments", STR_ARG(attr->name));
@@ -26958,8 +27058,15 @@ static void resolve_tasks(checker *c)
         if (fn->kind != DECL_FUNCTION || !fn->is_async) continue;
         int seen_count = 0;
         if (awaits(fn, fn, seen, &seen_count)) {
-            diag_error(fn->at, "'" STR_FMT "' awaits itself, so it would never end", STR_ARG(fn->name));
-            diag_note("use a loop, or start it without 'await'");
+            // Where it waits: for itself, or for one that waits for it
+            loc at = fn->at;
+            for (int k = c->task_calls.count - 1; k >= 0; k--) {
+                const task_call *t = &c->task_calls.items[k];
+                seen_count = 0;
+                if (t->from == fn && t->awaited && (t->to == fn || awaits(t->to, fn, seen, &seen_count))) at = t->call->at;
+            }
+            diag_error_host(at, HW_AWAITS_ITSELF, STR_ARG(fn->name));
+            diag_note_host(at, HW_AWAITS_ITSELF_NOTE);
         }
     }
     // Tasks keep their text and lists in their world's heap, and make them in
@@ -27397,10 +27504,73 @@ static void settle_task_local_fields(const checker *c)
 }
 
 #include "objects_handed.inc"
+// Which functions use more of a match singleton than its local fields, themselves or through one they hand it to, as
+// a local event's handler has nothing else of it to hand them (param.fields_alone): each place that names it is for one
+// of its local fields (expr.fields_only), an argument of a function that uses no more of it than that, or such a use.
+static void spread_match_use(const checker *c)
+{
+    for (int i = 0; i < c->calls.count; i++) {
+        const call_site *site = &c->calls.items[i];
+        for (int k = 0; k < site->call->args.count && k < site->to->params.count; k++) {
+            expr *arg = site->call->args.items[k];
+            const param *q = &site->to->params.items[k];
+            if (site->to->kind == DECL_FUNCTION && site->to->body && arg->kind == E_NAME && arg->bind == BIND_PARAM
+                && q->type.kind == TY_SINGLETON && arg->type.kind == TY_SINGLETON && q->type.decl == arg->type.decl) arg->fields_only = true;
+        }
+    }
+    for (int i = 0; i < c->prog->decls.count; i++) {
+        decl *code = c->prog->decls.items[i];
+        for (int k = 0; k < code->params.count; k++) {
+            param *p = &code->params.items[k];
+            for (int n = 0; n < p->named.count && !p->match_use; n++) {
+                if (p->named.items[n]->fields_only) continue;
+                p->match_use = true;
+                p->match_use_at = p->named.items[n]->at;
+            }
+        }
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (int i = 0; i < c->calls.count; i++) {
+            const call_site *site = &c->calls.items[i];
+            for (int k = 0; k < site->call->args.count && k < site->to->params.count; k++) {
+                const expr *arg = site->call->args.items[k];
+                if (!site->to->params.items[k].match_use || !arg->fields_only || arg->kind != E_NAME || arg->bind != BIND_PARAM) continue;
+                if (arg->param->match_use) continue;
+                arg->param->match_use = changed = true;
+                arg->param->match_use_at = arg->at;
+            }
+        }
+    }
+    for (int i = 0; i < c->calls.count; i++) {
+        const call_site *site = &c->calls.items[i];
+        for (int k = 0; k < site->call->args.count && k < site->to->params.count; k++) {
+            const expr *arg = site->call->args.items[k];
+            const param *q = &site->to->params.items[k];
+            if (!q->match_use || arg->kind != E_NAME || arg->bind != BIND_PARAM || !arg->param->fields_alone) continue;
+            diag_error_host(arg->at, HW_LOCAL_EVENT_CALL, STR_ARG(site->to->name), STR_ARG(arg->param->type.decl->name));
+            diag_note_at(q->match_use_at, "it does on line %d", q->match_use_at.line);
+            diag_note_host(arg->at, HW_LOCAL_EVENT_NOTE);
+        }
+    }
+    for (int i = 0; i < c->prog->decls.count; i++) {
+        const decl *code = c->prog->decls.items[i];
+        for (int k = 0; k < code->params.count; k++) {
+            const param *p = &code->params.items[k];
+            for (int n = 0; p->fields_alone && n < p->named.count; n++) {
+                const expr *e = p->named.items[n];
+                if (e->fields_only) continue;
+                diag_error_host(e->at, HW_LOCAL_EVENT_TAKES, STR_ARG(p->type.decl->name));
+                diag_note_host(e->at, HW_LOCAL_EVENT_NOTE);
+            }
+        }
+    }
+}
 
 static void check_local_field_calls(const checker *c)
 {
     spread_local_field_use(c);
+    spread_match_use(c);
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *fn = c->prog->decls.items[i];
         if (fn->kind != DECL_FUNCTION) continue;
@@ -27714,6 +27884,8 @@ static void settle_c_lends(const checker *c)
 //   wherever its handle says (client_state_codegen.inc).
 // Two owners whose names make the same id share that heap, and so do those
 // with id 0: systems that change either's wait for each other.
+// Which owners have a heap for each run is worked out later, once it's settled
+// which systems' rows are independent (settle_heap_runs in parallel.c).
 static void assign_heaps(checker *c)
 {
     program *prog = c->prog;
@@ -27747,25 +27919,6 @@ static void assign_heaps(checker *c)
     vec_push(prog->heap_ids, (uint16_t)0);
     for (uint32_t id = 1; id < PURR_HEAP_IDS; id++) {
         if (taken[id]) vec_push(prog->heap_ids, (uint16_t)id);
-    }
-}
-
-// The owners a system changes in runs: what code makes in their memory goes in the heap of the run it is on. Asked once it's
-// known which systems that change objects go to threads
-static void assign_heap_runs(program *prog)
-{
-    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items, prog->shared_structs.items};
-    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count, prog->shared_structs.count};
-    for (int l = 0; l < 4; l++) {
-        for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
-    }
-    for (int i = 0; i < prog->systems.count; i++) {
-        const decl *sys = prog->systems.items[i];
-        if (!system_heap_runs(sys)) continue;
-        // (NULL, the match's own heap: the visibility groups its rows log, system_logs_groups; it has no runs)
-        for (int k = 0; k < sys->heap_owners.count; k++) {
-            if (sys->heap_owners.items[k]) sys->heap_owners.items[k]->heap_runs = true;
-        }
     }
 }
 
@@ -29284,15 +29437,6 @@ bool check(program *prog)
     for (int i = 0; i < prog->asset_refs.count; i++) order_struct(prog, prog->asset_refs.items[i]);
     check_sends(&c);
     check_task_registry_calls(&c);
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (int i = 0; i < c.calls.count; i++) {
-            const call_site *site = &c.calls.items[i];
-            if (!(site->from->is_async || site->from->task_cpu) || site->to->is_extern
-                || site->to->is_async || site->to->is_worker || site->to->task_cpu) continue;
-            site->to->task_cpu = changed = true;
-        }
-    }
     settle_heap_passes(&c);
     settle_task_local_fields(&c); // A task's world, from what it does with its components' local fields
     check_acts(&c);
@@ -29393,6 +29537,10 @@ bool check(program *prog)
         }
     }
     check_task_registry_calls(&c);
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        d->waits_each = d->is_async && attribute_named(d, "Coroutine"); // Said of where it can't be: check_attributes
+    }
     if (prog->shards && prog->task_slots[0]) {
         loc at = {1, 1, 0};
         for (int i = 0; i < prog->decls.count; i++) {
@@ -29649,7 +29797,6 @@ bool check(program *prog)
     derive_under(prog);
     settle_position_roots(&c);
     analyze_shared_structs(prog);
-    assign_heap_runs(prog);
     analyze_parallelism(prog);
     diag_phase("scheduling");
     return true;

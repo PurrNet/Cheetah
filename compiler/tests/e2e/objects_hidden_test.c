@@ -36,7 +36,7 @@ typedef struct sent { purr_writer plan, now, was; uint32_t changed; } sent;
 static sent changes(const purr_world *w, const purr_world *before, const int p)
 {
     sent s = {.plan = {.grows = true}, .now = {.grows = true}, .was = {.grows = true}};
-    PURR_CHECK(purr_game_api.client_changes(w, before, w, player(p), NULL, NULL, &s.plan, &s.now, &s.was, &s.changed, NULL));
+    PURR_CHECK(purr_game_api.client_changes(w, before, w, player(p), purr_game_api.client_rows(before), NULL, NULL, &s.plan, &s.now, &s.was, &s.changed, NULL));
     return s;
 }
 
@@ -150,7 +150,7 @@ static void repairs(purr_world *client, purr_world *own, const purr_world *serve
     PURR_CHECK(purr_game_api.client_changes_sums(own, client, player(p), &sums));
     sent s = {.plan = {.grows = true}, .now = {.grows = true}, .was = {.grows = true}};
     uint32_t was_size = 0;
-    PURR_CHECK(purr_game_api.client_changes(server, last, server, player(p), whole ? NULL : &sums, whole ? NULL : apart, &s.plan, &s.now, &s.was, &s.changed, NULL));
+    PURR_CHECK(purr_game_api.client_changes(server, last, server, player(p), purr_game_api.client_rows(last), whole ? NULL : &sums, whole ? NULL : apart, &s.plan, &s.now, &s.was, &s.changed, NULL));
     uint8_t *mine = purr_game_api.client_changes_base(client, player(p), s.plan.data, s.plan.size, &was_size, NULL);
     PURR_CHECK(mine && was_size == s.was.size && (!was_size || memcmp(mine, s.was.data, was_size) == 0));
     free(mine);

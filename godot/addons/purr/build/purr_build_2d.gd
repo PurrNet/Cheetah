@@ -29,6 +29,7 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 	if not layers.is_empty():
 		d["body"] = layers[0]
 		d["carried"] = PurrLowerCarried.above(root, node, simulated, layers[0], pointed)
+		d["above"] = _build().above_in_match(root, node, simulated, pointed)
 		var more := []
 		for i in range(1, layers.size()):
 			var m := d.duplicate()

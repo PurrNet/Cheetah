@@ -55,6 +55,9 @@ func joins(runner: PurrRunner) -> bool:
 		# The match this machine played by itself, left for the join, says nothing: the refusal alone is heard
 		if heard != [[Session.Reason.DENIED, why]]:
 			return fail("'%s' should hear DENIED and \"%s\", and heard %s" % [word, why, heard])
+		# C#'s simulated class keeps it for plain C#, in the frame's statics
+		if not recovering and not ResourceLoader.exists(SCRIPT) and String(csharp().call(&"Kept")) != "%d %s" % [Session.Reason.DENIED, why]:
+			return false
 		if not recovering:
 			if status.state != 0 or status.reason != Session.Reason.DENIED or Session.room != "":
 				return fail("expected offline after refusal, got %s" % status)

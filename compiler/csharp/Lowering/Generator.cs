@@ -258,8 +258,9 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (type.AllInterfaces.Any(i => (i.Name == "IComponent" || i.Name == "ISingleton" || i.Name == "IInput" || i.Name == "IScene") && Lowerer.NamespaceEquals(i.ContainingNamespace, "PurrNet.Cheetah")))
                 return false;
-            // Purr's own singletons and devices (Time, Session, Devices) aren't sent either.
-            if (Lowerer.IsApiSpace(type.ContainingNamespace) && type.DeclaringSyntaxReferences.Length == 0 && type.IsValueType)
+            // Purr's own singletons and devices (Time, Session, Devices) aren't sent either; where a hand or a headset is
+            // is a value like any other.
+            if (Lowerer.IsApiSpace(type.ContainingNamespace) && type.DeclaringSyntaxReferences.Length == 0 && type.IsValueType && type.Name != "TrackedTransform")
                 return false;
             return true;
         }

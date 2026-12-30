@@ -7,7 +7,7 @@ public class Stable : SimulatedIdentity
     public Mount mount;
     public int pace;
 
-    int PaceOf(Mount of) => of.Pace; // expect: PCS0522
+    int PaceOf(Mount of) => of.Pace; // (handed the object itself, which has its class)
 
     [Simulate]
     void Time()

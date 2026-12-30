@@ -56,8 +56,8 @@ bool FPurrGraphWriter::Changes(const FEdGraphPinType& Is)
 	return Is.bIsReference && !Is.bIsConst;
 }
 
-// Whether a node changes what this pin of its is given
-bool FPurrGraphWriter::Changes(const UEdGraphPin* Pin)
+// Whether a node changes what this pin of its is given. A Blueprint's function may, by a ticked input: with bDoes, only where it does
+bool FPurrGraphWriter::Changes(const UEdGraphPin* Pin, bool bDoes)
 {
 	const UEdGraphNode* Node = Pin->GetOwningNode();
 	const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
@@ -70,11 +70,11 @@ bool FPurrGraphWriter::Changes(const UEdGraphPin* Pin)
 		const bool bTarget = Pin->PinName == TEXT("TargetMap") || Pin->PinName == TEXT("TargetSet") || Pin->PinName == TEXT("TargetArray");
 		return bTarget && !Function->HasAnyFunctionFlags(FUNC_BlueprintPure) && !Name.EndsWith(TEXT("_Keys")) && !Name.EndsWith(TEXT("_Values"));
 	}
-	return Of && Of->ClassGeneratedBy ? ByReference(Function, Pin->PinName) : Changes(Pin->PinType) && StandardMacro(Node).IsNone();
+	return Of && Of->ClassGeneratedBy ? (bDoes ? DoesChange(Function, Pin->PinName) : ByReference(Function, Pin->PinName)) : Changes(Pin->PinType) && StandardMacro(Node).IsNone();
 }
 
 // Whether a function's graph changes what `Input`, a pin of its entry, is given
-bool FPurrGraphWriter::IsChanged(const UEdGraphPin* Input)
+bool FPurrGraphWriter::IsChanged(const UEdGraphPin* Input, bool bDoes)
 {
 	static TSet<const UEdGraphPin*> Looking; // A function that calls itself, or two that call each other, are asked once
 	if (Looking.Contains(Input))
@@ -100,7 +100,7 @@ bool FPurrGraphWriter::IsChanged(const UEdGraphPin* Input)
 				const UK2Node_SetFieldsInStruct* Sets = Cast<UK2Node_SetFieldsInStruct>(From->GetOwningNode());
 				From = Item && From->PinType.bIsReference ? Past(Item->GetTargetArrayPin()) : Sets ? Past(Sets->FindPin(TEXT("StructRef"), EGPD_Input)) : nullptr;
 			}
-			if (From && Changes(Pin))
+			if (From && Changes(Pin, bDoes))
 			{
 				bIs = true;
 				break;
@@ -124,6 +124,16 @@ const UFunction* FPurrGraphWriter::Declared(const UFunction* Function)
 		Function = Function->GetSuperFunction();
 	}
 	return Function;
+}
+
+// Whether calling it changes the very thing its input is given
+bool FPurrGraphWriter::DoesChange(const UFunction* Function, FName Name)
+{
+	const UFunction* First = Declared(Function);
+	const UEdGraph* Graph = GraphOf(First);
+	const UK2Node_FunctionEntry* Entry = Graph ? EntryOf(Graph) : nullptr;
+	const UEdGraphPin* Input = Entry ? Entry->FindPin(Name, EGPD_Output) : nullptr;
+	return ByReference(First, Name) && (!Input || IsChanged(Input, true));
 }
 
 // Said where the function is first declared, which each that overrides it follows

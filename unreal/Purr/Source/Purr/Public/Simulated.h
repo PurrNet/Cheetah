@@ -637,13 +637,13 @@ struct FCapsuleMove
 {
 	GENERATED_BODY()
 
-	/** It ended on something, going down. */
+	/** It ended on ground it can stand on, going down. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bFloor = false;
 	/** Something over it stopped it, going up. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bCeiling = false;
-	/** Something beside it stopped it or turned it. */
+	/** Something beside it stopped it or turned it, or ground too steep to stand on. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bSide = false;
 	/** ...and that is a body the physics moves, which a push would move. */
@@ -1255,7 +1255,7 @@ namespace Match
 	inline FMatchTask Wait(float Seconds) { return Purr::Outside<FMatchTask>(TEXT("Match::Wait")); }
 	/** co_await Match::NextTick(): goes on in the next tick. */
 	inline FMatchTask NextTick() { return Purr::Outside<FMatchTask>(TEXT("Match::NextTick")); }
-	/** co_await Match::WaitUntil([this] { return bReady; }): goes on once it says yes, asked at once and then each tick. */
+	/** co_await Match::WaitUntil([this] { return bReady; }): goes on once it says yes, asked at once and then each tick, and a tick later at the soonest. */
 	inline FMatchTask WaitUntil(TFunctionRef<bool()> Ready) { return Purr::Outside<FMatchTask>(TEXT("Match::WaitUntil")); }
 	/** ...and once it says no. */
 	inline FMatchTask WaitWhile(TFunctionRef<bool()> Busy) { return Purr::Outside<FMatchTask>(TEXT("Match::WaitWhile")); }

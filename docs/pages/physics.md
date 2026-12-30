@@ -151,10 +151,10 @@ public:
 
 	ACrate()
 	{
-		UBoxComponent* Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
+		UBoxComponent* Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));   // #include "Components/BoxComponent.h"
 		Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		RootComponent = Box;
-		Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
+		Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));   // #include "PurrBody.h"
 	}
 
 	SIMULATE() void Jump()
@@ -195,8 +195,13 @@ script, `PurrBodies.MakeSimulated(gameObject)`. What it leaves, each said in the
 `UnityOnlyPhysics` keeps, and a `Rigidbody` another component on the object requires (Unity's `ConstantForce`, a
 script with `[RequireComponent(typeof(Rigidbody))]`), which stays beside the `PurrRigidbody` until that component is
 gone or names the `PurrRigidbody`. It follows no field of a script: a `public Rigidbody target;` that named a body it
-replaced is left empty, and is written `public PurrRigidbody target;`. It reads objects, so a prefab is opened first,
-or converted from an editor script.
+replaced is left empty, and is written `public PurrRigidbody target;`.
+
+**For a prefab**, open it first, or convert it from an editor script. Its variants, the prefabs that contain it and the
+ones placed in your scenes keep the values they changed: a `Truck` you gave a mass of 2 in one level still has 2. This
+happens as the prefab is saved, in closed scenes too, and the Console lists the files it changed. A scene that is open
+only needs a save. A joint or a wheel that a variant or a scene added itself stays Unity's, and the Console says where:
+open it and use Make Bodies Simulated there too.
 
 **A `Rigidbody` of Unity's own is Unity's physics'.** Its object and everything under it stay Unity's: the match has
 no body for it and none of those colliders, and Unity's physics moves it as in any Unity project. Use it for what
@@ -412,8 +417,9 @@ the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint the
 Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
-way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. `SetActorEnableCollision(false)` takes a
-body out of the match until it's true again: nothing meets it and no trace finds it.
+way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. Let go with `SetSimulatePhysics(true)`, it
+flies on at the speed it was moved at. `SetActorEnableCollision(false)` takes a body out of the match until it's true
+again: nothing meets it and no trace finds it.
 :::
 
 :::unity
@@ -578,7 +584,11 @@ public class Platform : SimulatedIdentity
 ```
 
 - **A kinematic body goes there over the tick's step**, as fast as that takes, so what rides it goes with it and what
-  is in its way is pushed. After the step it is exactly where it was sent, with no velocity, as Unity leaves one.
+  is in its way is pushed. After the step it is exactly where it was sent.
+- **Its `linearVelocity` and `angularVelocity` say how fast it went there**, as Unity's do, so a player on a platform can
+  add the platform's. After a tick that sends it nowhere they are 0.
+- **Let go (`isKinematic = false`), it flies on at that speed**, as Unity's does: what a hand carries is thrown as fast as
+  the hand moved.
 - **A dynamic body is put there as the step starts**, as Unity puts one, keeping its velocity.
 - A `MovePosition` and a `MoveRotation` in one tick are one move; the last of each wins.
 - The method runs before the step, as `FixedUpdate` runs before PhysX's, so the body is there after this tick.
@@ -1006,7 +1016,9 @@ and `PurrSpringJoint` carry Unity's numbers of its spring.
 A `PurrConfigurableJoint`'s drives and their targets are reached from code (above); its other members and
 `AddComponent<PurrConfigurableJoint>()` aren't yet: its motions are baked as the game is built. Set them in the
 Inspector, or on a prefab that's spawned. A joint in a field the Inspector shows isn't taken yet either: keep it
-private and give it in code (`door = GetComponent<PurrHingeJoint>();`). The build says each, with what to write.
+private and set it as the object spawns
+(`[On<Events.EarlySpawned>] void OnEarlySpawned() { door = GetComponent<PurrHingeJoint>(); }`). The build says each,
+with what to write.
 :::
 
 :::godot godot-csharp
@@ -1123,6 +1135,9 @@ public:
 	COMMAND(WithOwnership) void Drop() { Rope->BreakConstraint(); }
 };
 ```
+
+A `nullptr` in place of either is the one it had, as in Unreal, or the world once that's destroyed. An Actor is there until
+the tick that destroys it ends, so the code that destroys a hook ties its load to the world in the next one.
 
 Limits (`SetAngularSwing1Limit(ACM_Limited, 45)`), motors (`SetAngularVelocityTarget`, `SetAngularDriveParams`) and what
 it breaks at change the same way, and `GetCurrentSwing1`, `GetConstraintForce` and `IsBroken` read it, with Unreal's
@@ -2910,7 +2925,8 @@ Add > Purr Character Movement, and its nodes.
 
 For a movement of your own, derive from it and override `NextVelocity` or `Move`, or call what it walks by:
 `Match::MoveCapsule(Motion, 45, 45)` takes the Actor's capsule as far along `Motion` as it can go, up steps of 45 cm and
-slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`).
+slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`). Steeper ground is a side and no floor: it
+slides down it, as `ACharacter` does.
 
 It pushes the bodies it walks into and presses down on the one it stands on, as `ACharacter` does and by its settings
 (**Physics Interaction** in its Details: Push Force Factor, Initial Push Force Factor, Push Force Scaled To Mass, Mass,

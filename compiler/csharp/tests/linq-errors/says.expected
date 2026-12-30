@@ -49,7 +49,7 @@ PCS0550 `Enumerable.Repeat` isn't supported in simulated code. Use a loop: `for 
 PCS0550 `Enumerable.Empty<T>()` isn't supported in simulated code. Use `new List<T>()`.
 # A query is its calls: a clause is the step it is, whose expression is written into the loop
 PCS0550 This query can't sort here. Store the result first, then sort it: `var found = (from ... select ...).ToList(); found.Sort(...);`
-PCS0102 This query's result is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.
+PCS0102 Simulated code can't keep a query in `asked`. Keep its items instead with `.ToList()`, or write it in the loop that reads it: `foreach (var item in from s in scores where s > 2 select s)`.
 # GroupBy: a key and the rows, each group read where it is gone through
 PCS0550 This form of `GroupBy` isn't supported in simulated code. Use a `Select` after it: `.GroupBy(x => x.team).Select(g => (g.Key, g.Count()))`.
 PCS0550 `GroupBy` can't take a comparer in simulated code. Remove it. To ignore case, use `GroupBy(x => x.name.ToUpper())`.
@@ -87,5 +87,7 @@ PCS0551 Store `Pieces()` in a local before sorting it.
 PCS0551 `Array.Sort` needs a comparison to sort `Piece`: `Array.Sort(row, (a, b) => a.hp.CompareTo(b.hp));`
 PCS0550 `OrderBy` can't use `new ByHp()` in simulated code. Sort a copy instead: `var sorted = pieces.ToList(); sorted.Sort(new ByHp());`
 # A sort by a roll is a shuffle
+# A dictionary's entries sorted, whose loop takes them apart
+PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `prices.Keys.OrderByDescending(key => prices[key])`, then `First()`, `Take(3)` or `ToList()`.
 # Board.cs: a dictionary's entry kept
 PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `scores.Keys.OrderByDescending(key => scores[key])`, then `First()`, `Take(3)` or `ToList()`.

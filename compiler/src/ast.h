@@ -516,6 +516,12 @@ typedef struct param {
     bool task_fields;    // A view's or handler's that starts a task with it, which uses its local fields: both write the entity's row
     bool match_write;    // A helper's: it changes the match's fields of it, itself or through another helper
     loc match_write_at;  // ...where it first does
+    // A match singleton a local event's handler takes: the event comes in a match and out of one, so there's no value of
+    // the match's to read, and its local fields are all the handler has of it (check_param_side)
+    bool fields_alone;
+    VEC(struct expr *) named; // A match singleton's: each place the code names it (expr.fields_only)
+    bool match_use;      // ...and whether one uses more of it than its local fields, itself or through a function (spread_match_use)
+    loc match_use_at;    // ...where it first does
     VEC(struct param) query; // PARAM_QUERY's read-only bindings and component filters
     comp_mask query_need_mask;
     comp_mask query_without_mask;
@@ -1283,7 +1289,8 @@ typedef struct decl {
     uint16_t heap_id;
     bool c_written;
     bool code_makes;     // A component code gives a value of its own (`Den { ... }`, `default`): one that reads it may read no entity's
-    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs)
+    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs;
+                         // set by analyze_parallelism)
     // A per-entity system that changes singletons only in statements nothing of its rows reads back: its rows
     // go to threads, and those statements run from a log in the rows' order (codegen.c, gather_codegen.inc;
     // set by analyze_parallelism)
@@ -1401,6 +1408,7 @@ typedef struct decl {
     VEC(loc) await_at;          // ...and where it first awaits each
     VEC(struct decl *) callees; // Functions it calls, once each
     VEC(loc) callee_at;         // ...and where it first calls each
+    bool comes_back;            // It can come back to itself through what it calls, in a development build (endless.h)
     uint64_t device_uses[DEVICE_WORDS]; // Device values it reads through parameters, a bit per device leaf
     loc position_at;     // ...where it first reads a position on the screen that way (the mouse's, a touch's)
     const char *position_what; // ...whose: "the mouse's position"
@@ -1528,7 +1536,8 @@ typedef struct decl {
     unsigned preparation_reads; // Match/local scene metadata, propagated through helpers.
     bool reads_cameras;         // PurrPlayerCamera.Of, its own or a helper's: it's handed the match's world
     VEC(struct decl *) sent_events; // Preparation restrictions include synchronous event handlers.
-    bool task_cpu; // Reachable synchronous helper of async code: cooperative task stop checks.
+    bool waits_each;    // [Coroutine]: each await in it takes a tick at least, also of what is done at once (gen_wait_a_tick)
+    bool ended_by_name; // An async function or handler some Task.CancelAll names
 } decl;
 
 struct property {
@@ -1655,7 +1664,7 @@ typedef enum ctor_form {
     CTOR_MAT_FROM_ROT_T, // float4x4(float3x3 rotation, float3 translation)
     CTOR_PLAYER,         // PlayerID(index)
     CTOR_COLOR,          // Color(v.xy, b): 3 or 4 components from scalars and vectors; alpha 1 for 3
-    CTOR_RECT,           // Rect(x, y, width, height)
+    CTOR_RECT,           // Rect(corner, w, h): 4 components from scalars and vectors
     CTOR_ENUM,           // Card(number), Combat.Stance(number): the enum's value with that number; type_decl is the enum
     CTOR_CHAR,           // char(number): the character with that code point, or '\0' for a number none has
     CTOR_ENTITY_OF,      // Entity<Enemy>(e): the same handle, said to be an Enemy's; nothing is checked or made
@@ -1836,6 +1845,7 @@ struct expr {
     bool shared_place; // A property compound operation reuses this receiver path.
     bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
     bool of_value;     // E_LITERAL of a class's twin: its one value is a whole plain one, whose fields a new object takes
+    bool own_lines;        // E_BLOCK: `purr_value { ... }`, a front end's own lines (lines_first.h)
     bool keeps_outs;   // One of its `out` variables is made as another type first (out_other)
     type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
@@ -1906,6 +1916,7 @@ struct expr {
     bool local_field;      // box.verts: a local field of a match component or singleton, in its local part (`field` is that one's)
     bool input_objects;    // The `aim` of aim.at, where that's an object: this tick's objects of what its player sent (decl.input_objects)
     field *member_sent;    // ...and the field that has what they sent
+    bool fields_only;      // The `stats` of stats.shown, a local field of a singleton, and of a call that hands it to a function
     bool sent_whole;       // The `aim` of aim.viewTime, one of several inputs: all its player sent (program.input), which has the field
 
     // A call of a command, `PickCard(0)` or `fighter.PickCard(0)`: a CALL_SEND whose one argument is the payload

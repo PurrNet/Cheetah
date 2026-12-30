@@ -232,6 +232,8 @@ if(PURR_NODE)
     # What the test harnesses run programs with, and the server every engine's fetch of purr is held to
     add_test(NAME purr_test_program COMMAND "${PURR_NODE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_program.test.mjs")
     add_test(NAME purr_fetch_conformance COMMAND "${PURR_NODE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tools/fetch_conformance.test.mjs")
+    # How a run on real projects is sorted and held to its baseline; the run itself is tests/real_projects/linux.sh
+    add_test(NAME purr_real_projects_compare COMMAND "${PURR_NODE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/real_projects/real_projects.test.mjs")
     add_test(NAME purr_conformance_c05_smoke COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/conformance/c05/run_c05.mjs")
 endif()
 
@@ -340,6 +342,7 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
     add_subdirectory(godot/extension) # Godot's extension and addon (godot/addons/purr)
     add_subdirectory(godot/tests) # The addon's tests in a real Godot, where the configure names one (PURR_GODOT)
     add_subdirectory(tests/same_answers) # What simulated code means, held to the language it's written in, for every front end
+    add_subdirectory(tests/engine_against_match) # What a scene does in the match, held to the engine it's made in
     add_subdirectory(unreal/native) # What Unreal's plugin (unreal/Purr) loads to run a match, and its test
     if(PURR_PLATFORM)
         # Native embed conformance host for Godot 4 .NET (C#) lowered games (C01-C04, C07-C09, C11)

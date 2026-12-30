@@ -288,7 +288,8 @@ namespace PurrNet.Cheetah.CSharp
                 || !bodied && Simple(text) && !(adding && text.EndsWith(".count", StringComparison.Ordinal)))
                 return text;
             string name = ChainName(wanted, at);
-            before("var " + name + " = " + text + ";");
+            // (a new array written there has no type of its own in Purr)
+            before((text.StartsWith("[", StringComparison.Ordinal) ? TypeName(HandedType(Strip(e)) ?? model.GetTypeInfo(e).Type, at) : "var") + " " + name + " = " + text + ";");
             return name;
         }
 

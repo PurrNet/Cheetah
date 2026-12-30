@@ -664,3 +664,40 @@ PURR_TEST(embed_packet_rows_due_pairs_unhashed_blended_chunks)
     purr_entities_free(&before_ent);
     purr_entities_free(&now_ent);
 }
+
+PURR_TEST(embed_packet_gather_rows4_matches_scalar_across_tiles_and_tails)
+{
+    enum { MAX_LANES = 29, MAX_ROWS = 71 };
+    uint32_t storage[MAX_LANES][MAX_ROWS];
+    const uint8_t *lanes[MAX_LANES];
+    for (uint32_t k = 0; k < MAX_LANES; k++) {
+        lanes[k] = (const uint8_t *)storage[k];
+        for (uint32_t r = 0; r < MAX_ROWS; r++) storage[k][r] = (k + 1u) * 0x10001u + r * 37u;
+    }
+    static const uint32_t lane_cases[] = {4u, 5u, 7u, 8u, 11u, 28u, 29u};
+    static const uint32_t from_cases[] = {0u, 1u, 3u, 16u};
+    static const uint32_t count_cases[] = {0u, 1u, 3u, 4u, 5u, 15u, 16u, 17u, 35u, 55u};
+    uint32_t rows[MAX_ROWS];
+    uint32_t values[MAX_ROWS * MAX_LANES];
+    for (uint32_t li = 0; li < sizeof lane_cases / sizeof lane_cases[0]; li++) {
+        const uint32_t lc = lane_cases[li];
+        for (uint32_t fi = 0; fi < sizeof from_cases / sizeof from_cases[0]; fi++) {
+            const uint32_t from = from_cases[fi];
+            for (uint32_t ci = 0; ci < sizeof count_cases / sizeof count_cases[0]; ci++) {
+                const uint32_t cnt = count_cases[ci];
+                if (from + cnt > MAX_ROWS) continue;
+                memset(rows, 0xCC, sizeof rows);
+                memset(values, 0xDD, sizeof values);
+                const uint32_t place = 100u + li * 10u + fi;
+                purr_packet_gather_rows4(lanes, from, cnt, lc, place, rows, (uint8_t *)values);
+                for (uint32_t i = 0; i < cnt; i++) {
+                    PURR_REQUIRE(rows[i] == place + i);
+                    for (uint32_t k = 0; k < lc; k++) {
+                        PURR_REQUIRE(values[i * lc + k] == storage[k][from + i]);
+                    }
+                }
+                if (cnt < MAX_ROWS) PURR_REQUIRE(rows[cnt] == 0xCCCCCCCCu);
+            }
+        }
+    }
+}

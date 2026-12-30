@@ -18,7 +18,7 @@ typedef struct ahead {
 static bool front_end_lines(const expr *e, const void *with)
 {
     (void)with;
-    return e->kind == E_BLOCK && !e->name.len && !e->given && e->lhs && e->lhs->kind == E_NAME;
+    return e->kind == E_BLOCK && e->own_lines && e->lhs->kind == E_NAME;
 }
 
 static void ahead_in(ahead *a, expr *e);

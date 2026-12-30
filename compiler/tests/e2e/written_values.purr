@@ -1,0 +1,67 @@
+// What a list, a map or a rect is made of where it's written: a `var` takes its type from the values, a function of any
+// type finds its `T` in them, and a Rect takes its corner and its size as vectors.
+
+singleton Written
+{
+    int sum;
+    float mean;
+    int nested;
+    int picked;
+    int mapped;
+    int counted;
+    int kinds;
+    string first;
+    Rect corner;
+    Rect both;
+    Rect side;
+    int places;
+}
+
+scene Main { }
+
+int Count<T>(List<T> list)
+{
+    return list.count;
+}
+
+T First<T>(List<T> list)
+{
+    return list[0];
+}
+
+int Keys<K, V>(Map<K, V> map)
+{
+    return map.count;
+}
+
+float2 Place(mut int asked)
+{
+    asked++;
+    return float2(asked, asked + 1);
+}
+
+system Written_Run(mut Written w)
+{
+    mut var few = [1, 2, 3];
+    few.Add(4);
+    w.sum = 0;
+    foreach (var one in few) w.sum += one;
+    var parts = [1, 2.5];
+    w.mean = (parts[0] + parts[1]) / parts.count;
+    var rows = [[1, 2], [3]];
+    w.nested = rows.count * 10 + rows[0].count;
+    var picked = few.count > 1 ? [7, 8] : [];
+    w.picked = picked.count * 10 + picked[0];
+    var ages = ["ann": 30, "bo": 4];
+    w.mapped = (ages.Get("ann") ?? 0) + ages.count;
+    w.counted = Count([1, 2, 3]) * 10 + Count(["a", "b"]);
+    w.kinds = Keys([1: true, 2: false]);
+    w.first = First(["north", "south"]);
+    float2 at = float2(3, 4);
+    w.corner = Rect(at, 30, 40);
+    w.both = Rect(at, float2(5, 6));
+    w.side = Rect(1, int2(2, 3), 4);
+    mut int asked = 0;
+    var once = Rect(Place(asked), Place(asked));
+    w.places = asked * 10000 + int(once.x) * 1000 + int(once.y) * 100 + int(once.width) * 10 + int(once.height);
+}

@@ -328,6 +328,16 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed_result PROPERTIES TIMEOUT 60)
 endif()
 
+# Code of the game's that never comes to an end, in a development build: the match ends and the program goes on (purr/endless.h)
+purr_add_game(purr_platform_embed_endless SOURCES tests/embed_endless.purr NAME game EMBED DEV
+    HOST tests/embed_endless.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_endless PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_endless PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_endless COMMAND purr_platform_embed_endless)
+    set_tests_properties(purr_platform_embed_endless PROPERTIES TIMEOUT 60)
+endif()
+
 # Packets between players' machines beside the match (purr_embed_send_packet)
 purr_add_game(purr_platform_embed_packets SOURCES tests/embed_packets.purr NAME game EMBED
     HOST tests/embed_packets.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")

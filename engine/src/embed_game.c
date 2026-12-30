@@ -1406,3 +1406,67 @@ void purr_embed_pairs(int32_t *at, const int32_t count, const int32_t had, const
     }
     purr_scratch_reset(mark);
 }
+
+typedef uint32_t packet_lanes4 __attribute__((vector_size(16)));
+
+static inline packet_lanes4 packet_load4(const uint8_t *p)
+{
+    packet_lanes4 v;
+    memcpy(&v, p, sizeof v);
+    return v;
+}
+
+void purr_packet_gather_rows4(const uint8_t *const *restrict lanes, const uint32_t from, const uint32_t count,
+                              const uint32_t lane_count, const uint32_t place, uint32_t *restrict rows,
+                              uint8_t *restrict values)
+{
+    for (uint32_t i = 0; i < count; i++) rows[i] = place + i;
+    const size_t stride = (size_t)lane_count * 4u;
+    const size_t base = (size_t)from * 4u;
+    // Tile 16 rows at a time (one 64-byte cache line per lane) so `values` stays in L1 across lane passes.
+    for (uint32_t i0 = 0; i0 < count; i0 += 16u) {
+        const uint32_t tile = count - i0 < 16u ? count - i0 : 16u;
+        uint8_t *const tile_dst = values + (size_t)i0 * stride;
+        const size_t tile_base = base + (size_t)i0 * 4u;
+        uint32_t k = 0;
+        for (; k + 4u <= lane_count; k += 4u) {
+            const uint8_t *const s0 = lanes[k] + tile_base;
+            const uint8_t *const s1 = lanes[k + 1u] + tile_base;
+            const uint8_t *const s2 = lanes[k + 2u] + tile_base;
+            const uint8_t *const s3 = lanes[k + 3u] + tile_base;
+            uint8_t *dst = tile_dst + (size_t)k * 4u;
+            uint32_t i = 0;
+            for (; i + 4u <= tile; i += 4u, dst += stride * 4u) {
+                const size_t off = (size_t)i * 4u;
+                const packet_lanes4 a = packet_load4(s0 + off);
+                const packet_lanes4 b = packet_load4(s1 + off);
+                const packet_lanes4 c = packet_load4(s2 + off);
+                const packet_lanes4 d = packet_load4(s3 + off);
+                const packet_lanes4 ab = __builtin_shufflevector(a, b, 0, 4, 1, 5);
+                const packet_lanes4 cd = __builtin_shufflevector(c, d, 0, 4, 1, 5);
+                const packet_lanes4 ab2 = __builtin_shufflevector(a, b, 2, 6, 3, 7);
+                const packet_lanes4 cd2 = __builtin_shufflevector(c, d, 2, 6, 3, 7);
+                const packet_lanes4 r0 = __builtin_shufflevector(ab, cd, 0, 1, 4, 5);
+                const packet_lanes4 r1 = __builtin_shufflevector(ab, cd, 2, 3, 6, 7);
+                const packet_lanes4 r2 = __builtin_shufflevector(ab2, cd2, 0, 1, 4, 5);
+                const packet_lanes4 r3 = __builtin_shufflevector(ab2, cd2, 2, 3, 6, 7);
+                memcpy(dst, &r0, 16u);
+                memcpy(dst + stride, &r1, 16u);
+                memcpy(dst + stride * 2u, &r2, 16u);
+                memcpy(dst + stride * 3u, &r3, 16u);
+            }
+            for (; i < tile; i++, dst += stride) {
+                const size_t off = (size_t)i * 4u;
+                memcpy(dst, s0 + off, 4u);
+                memcpy(dst + 4u, s1 + off, 4u);
+                memcpy(dst + 8u, s2 + off, 4u);
+                memcpy(dst + 12u, s3 + off, 4u);
+            }
+        }
+        for (; k < lane_count; k++) {
+            const uint8_t *const s = lanes[k] + tile_base;
+            uint8_t *dst = tile_dst + (size_t)k * 4u;
+            for (uint32_t i = 0; i < tile; i++, dst += stride) memcpy(dst, s + (size_t)i * 4u, 4u);
+        }
+    }
+}

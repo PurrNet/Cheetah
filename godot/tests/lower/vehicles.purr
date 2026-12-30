@@ -30,9 +30,9 @@ event(Spawned) Car__set_up(Car car, mut Box3D.Body body, Vehicles.Vehicle vehicl
 }
 
 [Tick]
-system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle, Devices devices, mut World world)
+system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle, GodotInput playerInput, mut World world)
 {
-    float turn = (Godot.Actions.ui_left.Strength(devices) - Godot.Actions.ui_right.Strength(devices));
+    float turn = playerInput.action0;
     Vehicles.SetSteering(vehicle, Math.MoveTowards(vehicle.steering, turn * 0.4, 0.05));
     Vehicles.SetEngineForce(vehicle, car.power);
     Vehicles.SetBrake(vehicle, 0.0);
@@ -154,24 +154,24 @@ namespace Godot
     }
 }
 
-// The project's InputMap action "ui_right", as Godot's Input reads it
-namespace Godot.Actions.ui_right
+// The player's input, made for what the code reads of the Input Map's actions.
+input GodotInput
 {
-    bool Held(Devices devices) { return devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.rightArrow.down || devices.gamepad.dpad.right.down; }
-    bool Up(Devices devices) { return devices.keyboard.rightArrow.up || devices.gamepad.dpad.right.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
+    [Reads("Input.get_axis(\"ui_right\", \"ui_left\")")] [Clamp(-1.0, 1.0)] float action0;
+
+    Sample(GodotActions actions)
+    {
+        action0 = actions.action0;
+    }
 }
 
-// The project's InputMap action "ui_left", as Godot's Input reads it
-namespace Godot.Actions.ui_left
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
 {
-    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
-    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+    // Input.get_axis("ui_right", "ui_left") (car.gd line 30)
+    float action0;
 }
 
 // plain values: 

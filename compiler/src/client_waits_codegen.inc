@@ -45,7 +45,7 @@ static bool wait_only_entities(const type t)
 // The async function a place waits for, whose frame is in the task's own; NULL where it waits for something else
 static const task_info *wait_point_calls(gen *g, const wait_point *p)
 {
-    const expr *call = p->await ? p->await->lhs : NULL;
+    const expr *call = p->await && !p->a_tick ? p->await->lhs : NULL;
     if (!call || call->call != CALL_FUNCTION || !call->method || !call->method->is_async || call->method->is_worker) return NULL;
     if (call->type.kind == TY_STRUCT && call->type.decl && call->type.decl->task_handle) return NULL;
     return task_of(g, call->method);
@@ -63,7 +63,7 @@ static bool wait_point_told(gen *g, const task_info *ti, const int k, kept_slots
     if (!p->await) return false;
     if (child) {
         if (!wait_frame_told(g, child)) return false;
-    } else {
+    } else if (!p->a_tick) {
         const expr *call = p->await->lhs;
         if (!p->waits_for && (call->call != CALL_WAIT || call->storage_await || call->storage_flush || call->web_fetch)) return false;
         const value_from until = wait_value_amount(g->wait_values, p->await);

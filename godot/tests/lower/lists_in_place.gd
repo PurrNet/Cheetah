@@ -185,6 +185,13 @@ func lasts() -> void:
 	said.append(hp)
 	said.append([tags, [7, 8]][hurt() % 2].back())
 	said.append(hp)
+	match hp:
+		1 when hp > 9 or hp > 0:
+			add(false)
+		2 when true if hp > 9 else hp > 0:
+			add(false)
+		_:
+			add(true)
 
 
 # A `when` may change the list that's matched. `match` has the list itself: what's put in it counts for the patterns below,

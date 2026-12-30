@@ -1,6 +1,6 @@
 // The ground a level's Nav Mesh Bounds Volumes have made, walked in the match: many paths, straight walks and points, each
 // held to what Unreal's own navigation answers of the same NavMesh, for two of the project's agents and without an area; a
-// graph's nodes; a level saved, and read with no navigation system; the tiles a World Partition's cells hold; and what the
+// graph's nodes; areas laid all ways, which leave ground in long thin pieces; a level saved, and read with no navigation system; the tiles a World Partition's cells hold; and what the
 // build says of ground that isn't there
 
 #include "AIController.h"
@@ -8,6 +8,7 @@
 #include "Builders/CubeBuilder.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Detour/DetourNavMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
@@ -83,6 +84,20 @@ namespace
 		Lay(World, (Low + High) / 2 - Up.RotateVector(FVector(0, 0, 10)), FVector(Way.Size() + 40, 300, 20), Up);
 		Volume<ANavModifierVolume>(World, FVector(1450, 0, 100), FVector(500, 300, 400))->SetAreaClass(UNavArea_Obstacle::StaticClass());
 		Volume<ANavMeshBoundsVolume>(World, FVector(0, 1000, 200), FVector(4400, 6400, 1200));
+	}
+
+	// Obstacles' areas turned all ways: what's left of the ground between them is long thin pieces
+	void Garden(UWorld* World)
+	{
+		Lay(World, FVector(0, 0, -50), FVector(6000, 6000, 100));
+		Lay(World, FVector(0, 4500, -50), FVector(700, 700, 100));
+		for (int32 i = 0; i < 49; i++)
+		{
+			ANavModifierVolume* One = Volume<ANavModifierVolume>(World, FVector(i % 7 * 800 - 2400 + i % 5 * 20, i / 7 * 800 - 2400 + i % 3 * 20, 100), FVector(200, 500, 400));
+			One->SetActorRotation(FRotator(0, i * 11 % 90, 0));
+			One->SetAreaClass(UNavArea_Obstacle::StaticClass());
+		}
+		Volume<ANavMeshBoundsVolume>(World, FVector(0, 1000, 200), FVector(6400, 8400, 1200));
 	}
 
 	// ...with the NavMesh of each agent, as Build Paths leaves it
@@ -256,6 +271,81 @@ namespace
 		{
 			One->Destroy();
 		}
+	}
+
+	// Polygons with a side that two of Unreal's own triangles of it have, one of them over the other
+	int32 Overlaid(const ARecastNavMesh& Nav)
+	{
+		int32 Count = 0;
+		const dtNavMesh& Mesh = *Nav.GetRecastMesh();
+		for (int32 i = 0; i < Mesh.getMaxTiles(); i++)
+		{
+			const dtMeshTile* Tile = Mesh.getTile(i);
+			for (int32 k = 0; Tile && Tile->header && k < Tile->header->polyCount; k++)
+			{
+				TSet<FIntPoint> Sides;
+				bool bTwice = false;
+				const dtPolyDetail& Its = Tile->detailMeshes[k];
+				for (int32 At = 0; Tile->polys[k].getType() == DT_POLYTYPE_GROUND && At < Its.triCount * 3; At++)
+				{
+					const unsigned char* Triangle = &Tile->detailTris[(Its.triBase + At / 3) * 4];
+					bool bHad = false;
+					Sides.Add(FIntPoint(Triangle[At % 3], Triangle[(At + 1) % 3]), &bHad);
+					bTwice |= bHad;
+				}
+				Count += bTwice;
+			}
+		}
+		return Count;
+	}
+
+	// ...and how many sides the build gave to two triangles on the same side of it
+	int32 Doubled()
+	{
+		int32 Count = 0;
+		FString Text = Baked(), Its;
+		while (Text.Split(TEXT("\"indices\": ["), nullptr, &Text) && Text.Split(TEXT("]"), &Its, nullptr))
+		{
+			TArray<FString> Corners;
+			Its.ParseIntoArray(Corners, TEXT(","));
+			TSet<FIntPoint> Sides;
+			for (int32 i = 0; i < Corners.Num(); i++)
+			{
+				bool bHad = false;
+				Sides.Add(FIntPoint(FCString::Atoi(*Corners[i]), FCString::Atoi(*Corners[i % 3 == 2 ? i - 2 : i + 1])), &bHad);
+				Count += bHad;
+			}
+		}
+		return Count;
+	}
+
+	void Pieces(UPurrMatch* Match, UWorld* World, UNavigationSystemV1* System)
+	{
+		ARecastNavMesh* Nav = Of(World, Agents[0]);
+		const int32 Many = Overlaid(*Nav) + Overlaid(*Of(World, Agents[1]));
+		ASurveyor* Made = World->SpawnActor<ASurveyor>();
+		const auto IsObstacle = [Nav](const FNavLocation& At) { return Nav->GetAreaClass(Nav->GetPolyAreaID(At.NodeRef)) == UNavArea_Obstacle::StaticClass(); };
+		FMath::RandInit(47);
+		FMath::SRandInit(47);
+		for (int32 i = 0; i < 600; i++)
+		{
+			FNavLocation From, To;
+			System->GetRandomPoint(From, Nav);
+			System->GetRandomPoint(To, Nav);
+			if (!IsObstacle(From) && !IsObstacle(To))
+			{
+				Made->Starts.Add(From.Location);
+				Made->Goals.Add(To.Location);
+			}
+		}
+		Made->bNoObstacles = true;
+		Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level with obstacles' areas all ways builds"));
+		Until(Match, 8);
+		const int32 Twice = Doubled();
+		Check(Many > 0 && Twice == 0, *FString::Printf(TEXT("%d of its polygons have triangles over each other in Unreal, and %d sides in the match"), Many, Twice));
+		Hold(World, System, *Made, Nav, TEXT("between obstacles' areas"));
+		Match->Stop();
+		Made->Destroy();
 	}
 
 	// One that has nothing of its own to walk by, and a graph that asks the same
@@ -732,26 +822,33 @@ void CheckNavigation(UPurrMatch* Match, UWorld* World)
 	const int64 Was = Makes->GetSignedIntPropertyValue(Its);
 	Makes->SetIntPropertyValue(Its, int64(ERuntimeGenerationType::Dynamic));
 	const TSet<AActor*> Before([&] { TSet<AActor*> Has; for (TActorIterator<AActor> One(World); One; ++One) Has.Add(*One); return Has; }());
-	Yard(World);
-	UNavigationSystemV1* System = Paths(World, FNavigationSystemRunMode::GameMode);
-	const bool bLaid = HasGround(World, System, Agents[0]) && HasGround(World, System, Agents[1]);
-	Check(bLaid, TEXT("Unreal makes the ground of the project's two agents"));
-	if (bLaid)
+	for (const bool bPieces : { false, true })
 	{
-		Survey(Match, World, System);
-		Walk(Match, World);
-		Follow(Match, World);
-	}
-	if (System)
-	{
-		System->CleanUp(FNavigationSystem::ECleanupMode::CleanupWithWorld);
-		World->SetNavigationSystem(nullptr);
-	}
-	for (TActorIterator<AActor> One(World); One; ++One)
-	{
-		if (!Before.Contains(*One))
+		bPieces ? Garden(World) : Yard(World);
+		UNavigationSystemV1* System = Paths(World, FNavigationSystemRunMode::GameMode);
+		const bool bLaid = HasGround(World, System, Agents[0]) && HasGround(World, System, Agents[1]);
+		Check(bLaid, TEXT("Unreal makes the ground of the project's two agents"));
+		if (bLaid && bPieces)
 		{
-			One->Destroy();
+			Pieces(Match, World, System);
+		}
+		else if (bLaid)
+		{
+			Survey(Match, World, System);
+			Walk(Match, World);
+			Follow(Match, World);
+		}
+		if (System)
+		{
+			System->CleanUp(FNavigationSystem::ECleanupMode::CleanupWithWorld);
+			World->SetNavigationSystem(nullptr);
+		}
+		for (TActorIterator<AActor> One(World); One; ++One)
+		{
+			if (!Before.Contains(*One))
+			{
+				One->Destroy();
+			}
 		}
 	}
 	Makes->SetIntPropertyValue(Its, Was);

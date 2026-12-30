@@ -364,6 +364,10 @@ void purr_packet_eased(purr_packet *p, const purr_attached *corrections, const p
 bool purr_packet_rows_run(purr_packet_rows *r, uint32_t *k, uint32_t *place);
 // Rows were written that no part says (this machine's own entities'): the section is another
 static inline void purr_packet_section_written(purr_packet *p) { p->section_same = false; }
+// Gathers `count` contiguous hole-free rows starting at `from` across `lane_count` 4-byte lanes
+// into `rows` (filled with `place .. place + count - 1`) and `values`, four rows and four lanes at a time.
+void purr_packet_gather_rows4(const uint8_t *const *restrict lanes, uint32_t from, uint32_t count,
+                              uint32_t lane_count, uint32_t place, uint32_t *restrict rows, uint8_t *restrict values);
 // The component's section is written: gives it its stamp
 void purr_packet_section_said(purr_packet *p);
 

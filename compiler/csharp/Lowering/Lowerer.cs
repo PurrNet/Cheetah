@@ -44,17 +44,17 @@ namespace PurrNet.Cheetah.CSharp
         public string Asks { get; internal set; }
         public bool AsksSchedule => Asks != null;
 
-        // A hint (PCS0900 to PCS0998) says what the code costs and what to write instead; the code lowers as it is.
+        // A hint (PCS0900 to PCS0998, and the warnings below) says what the code costs and what to write instead; the code lowers as it is.
         public bool IsHint => IsHintId(Id);
 
-        public static bool IsHintId(string id) =>
+        public static bool IsHintId(string id) => IsWarningId(id) ||
             id != null && id.Length == 7 && id.StartsWith("PCS09", StringComparison.Ordinal) && id != "PCS0999";
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
-        // off on this machine only: Identity.Active.Plain)
+        // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id == "PCS0944";
+        public static bool IsWarningId(string id) => id == "PCS0944" || id == Lowerer.UnshownId;
 
         public override string ToString()
         {
@@ -68,9 +68,10 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null)
         {
             GodotScreen = godotScreen;
+            GodotActions = godotActions;
             Purr = purr;
             Diagnostics = diagnostics;
             Sources = sources;
@@ -95,6 +96,10 @@ namespace PurrNet.Cheetah.CSharp
         // godot.json's "screen", as JSON: what the runner works out of the player's camera and pointer each frame for
         // the simulated code that reads them (Lowerer.Identity.Screen.Godot); null where it reads none
         public string GodotScreen { get; }
+
+        // ...and its "actions": what the runner asks Godot's Input each frame for the code that reads the Input Map's
+        // (Lowerer.Godot.InputMap); null where it reads none
+        public string GodotActions { get; }
 
         readonly Func<Func<string, string>, string> identities;
 
@@ -219,9 +224,11 @@ namespace PurrNet.Cheetah.CSharp
             // place said again where the game's text has it
             var reading = new Reading(compilation, root, inProject, cancel, models, checkedTreePaths == null ? null : new HashSet<SyntaxTree>(compilation.SyntaxTrees.Where(tree => checkedTreePaths.Contains(tree.FilePath ?? ""))), ahead: true);
             var sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
+            Lowerer lowerer = null;
+            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
             try
             {
+                Studying(make, l => l.Begin());
                 lowerer.Run(studied);
             }
             catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
@@ -243,13 +250,15 @@ namespace PurrNet.Cheetah.CSharp
                 godotUsesPhysics: lowerer.godotHas3D || lowerer.godotHas2D || lowerer.usesPurrMeshCollider,
                 godotIs2D: lowerer.godotHas2D,
                 godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
-                godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null);
+                godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null,
+                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null);
         }
 
         // Told of each step as it ends: where the time goes (purr-cs --lowering-times)
         internal static Action<string> Did = null;
 
-        void Run(Action<Lowerer> studied)
+        // What the code is, before anything is written of it
+        void Begin()
         {
             Into("");
             Settings();
@@ -264,6 +273,10 @@ namespace PurrNet.Cheetah.CSharp
             Events(); Did?.Invoke("Events"); // The C# events the simulation's code subscribes to (Identity.Events)
             TagScan(); Did?.Invoke("TagScan"); // The fields read as tags, kept as numbers, and the tags a search by one goes through (Identity.TagSearch)
             Study(); Did?.Invoke("Study");
+        }
+
+        void Run(Action<Lowerer> studied)
+        {
             studied?.Invoke(this);
             WokenWithValues(); Did?.Invoke("studied");
             foreach (var tree in GameTrees())

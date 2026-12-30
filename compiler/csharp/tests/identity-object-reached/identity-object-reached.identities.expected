@@ -26,10 +26,6 @@
   "enums": [],
   "active": true,
   "disabling": true,
-  "changes": [
-    { "class": "Door", "method": "Open", "file": "Door.cs", "line": 20 },
-    { "class": "Door", "method": "Use", "file": "Door.cs", "line": 26 }
-  ],
   "classes": [
     { "name": "Setup", "class": "Setup", "file": "Main.cs", "line": 6, "methods": [{ "purr": "Setup_Make", "method": "Make", "kind": "on", "line": 9 }], "commands": [] }
   ] }

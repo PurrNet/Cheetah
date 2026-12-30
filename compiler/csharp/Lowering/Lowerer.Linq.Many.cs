@@ -620,11 +620,11 @@ namespace PurrNet.Cheetah.CSharp
         const string BodyMark = "\u0002", OwnBreak = "\u0003";
         readonly List<Location> bodyPlaces = new List<Location>();
         // The `foreach` being written whose chain is more than one loop
-        ForEachStatementSyntax spreadLoop;
+        CommonForEachStatementSyntax spreadLoop;
 
         // What `write` writes, a `foreach`'s body, as lines of the chain's loop. `spread`: the `foreach`, where its chain is
         // more than one loop.
-        List<string> BodyLines(ForEachStatementSyntax spread, Action write)
+        List<string> BodyLines(CommonForEachStatementSyntax spread, Action write)
         {
             var (outer, outerLoop) = (capture, spreadLoop);
             capture = new List<Captured>();
@@ -640,7 +640,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether a `break` leaves the `foreach` whose chain is more than one loop.
-        bool LeavesSpread(SyntaxNode exit) => spreadLoop != null && exit.Ancestors().FirstOrDefault(a => a is ForEachStatementSyntax || a is ForStatementSyntax
+        bool LeavesSpread(SyntaxNode exit) => spreadLoop != null && exit.Ancestors().FirstOrDefault(a => a is CommonForEachStatementSyntax || a is ForStatementSyntax
             || a is WhileStatementSyntax || a is DoStatementSyntax || a is SwitchStatementSyntax) == spreadLoop;
 
         // A line of a chain's loop, or of the body in it, written.
