@@ -815,29 +815,21 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 		}
 		else if (Cast<UK2Node_FunctionResult>(Node))
 		{
-			TArray<const UEdGraphPin*> Gives;
-			for (const UEdGraphPin* Pin : Node->Pins)
-			{
-				if (Pin->Direction == EGPD_Input && !IsExec(Pin) && !Pin->ParentPin) Gives.Add(Pin);
-			}
+			const TArray<const UEdGraphPin*> Gives = Outputs(Node);
 			if (bApart && Gives.Num())
 			{
 				Fail(Node, TEXT("A state's pin runs in a method of its own, which gives nothing back: set a variable, and return it after the State Machine node."));
 				break;
 			}
-			// C++'s own function returns what it says it does, and a Blueprint's its one output
-			const bool bNative = Overrides && Overrides->HasAnyFunctionFlags(FUNC_Native);
-			const UEdGraphPin* Returned = nullptr;
+			const UEdGraphPin* Its = Returned(Gives);
 			for (const UEdGraphPin* Pin : Gives)
 			{
-				if (bNative ? Pin->PinName == S::PN_ReturnValue : Gives.Num() == 1)
+				if (Pin != Its)
 				{
-					Returned = Pin;
-					continue;
+					Put(Node, Purr::CodeName(Pin->PinName.ToString()) + TEXT(" = ") + In(Pin) + TEXT(";")); // A reference the caller gave
 				}
-				Put(Node, Purr::CodeName(Pin->PinName.ToString()) + TEXT(" = ") + In(Pin) + TEXT(";")); // A reference the caller gave
 			}
-			Put(Node, Returned ? TEXT("return ") + In(Returned) + TEXT(";") : FString(TEXT("return;")));
+			Put(Node, Its ? TEXT("return ") + In(Its) + TEXT(";") : FString(TEXT("return;")));
 			break;
 		}
 		else if (Cast<UK2Node_MacroInstance>(Node))
@@ -901,7 +893,31 @@ FString FPurrGraphWriter::Params(const UEdGraphNode* Node)
 	return FString::Join(All, TEXT(", "));
 }
 
-TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Whole(const UEdGraphNode* From, const FString& Head, const TArray<FString>& More, const FString& Tail)
+TArray<const UEdGraphPin*> FPurrGraphWriter::Outputs(const UEdGraphNode* Result)
+{
+	TArray<const UEdGraphPin*> All;
+	for (const UEdGraphPin* Pin : Result->Pins)
+	{
+		if (Pin->Direction == EGPD_Input && !IsExec(Pin) && !Pin->ParentPin)
+		{
+			All.Add(Pin);
+		}
+	}
+	return All;
+}
+
+// C++'s own function returns what it says it does, and a Blueprint's its one output
+const UEdGraphPin* FPurrGraphWriter::Returned(TConstArrayView<const UEdGraphPin*> Gives) const
+{
+	if (Overrides && Overrides->HasAnyFunctionFlags(FUNC_Native))
+	{
+		const UEdGraphPin* const* Its = Gives.FindByPredicate([](const UEdGraphPin* Pin) { return Pin->PinName == S::PN_ReturnValue; });
+		return Its ? *Its : nullptr;
+	}
+	return Gives.Num() == 1 ? Gives[0] : nullptr;
+}
+
+TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Whole(const UEdGraphNode* From, const FString& Head, const TArray<FString>& More, const FString& Tail, const FString& Else)
 {
 	for (const UEdGraphPin* Pin : From->Pins)
 	{
@@ -922,6 +938,10 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Whole(const UEdGraphNode* From
 		Begin(Asks->GetCommand());
 	}
 	Run(From->FindPin(S::PN_Then, EGPD_Output), {});
+	if (!Else.IsEmpty() && (Lines.IsEmpty() || !Lines.Last().Text.StartsWith(TEXT("\treturn "))))
+	{
+		Put(From, TEXT("return ") + Else + TEXT(";"));
+	}
 	const TArray<FLine> After = Finish();
 	TArray<FString> Takes = More;
 	if (const FString Given = Params(From); !Given.IsEmpty())
@@ -990,6 +1010,7 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Function(const UEdGraph* Graph
 	Graph->GetNodesOfClass(Entries);
 	Graph->GetNodesOfClass(Results);
 	const UK2Node_FunctionEntry* Entry = Entries[0];
+	const TArray<const UEdGraphPin*> All = Results.Num() ? Outputs(Results[0]) : TArray<const UEdGraphPin*>();
 	const bool bLibrary = FPurrBlueprints::IsLibrary(FBlueprintEditorUtils::FindBlueprintForGraphChecked(Graph)->GeneratedClass);
 	if (bLibrary)
 	{
@@ -1005,38 +1026,34 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Function(const UEdGraph* Graph
 			Fail(Entry, Why);
 		}
 		AddLocals(Entry);
-		TArray<FLine> All = Whole(Entry, FString(), Takes);
-		All[0].Text = TEXT("virtual ") + Gives + TEXT(" ") + Purr::CodeName(Graph->GetName()) + TEXT("_Implementation(") + FString::Join(Takes, TEXT(", ")) + TEXT(")")
+		const UEdGraphPin* Its = Returned(All);
+		TArray<FLine> Body = Whole(Entry, FString(), Takes, FString(), Its ? Nothing(Its->PinType) : FString());
+		Body[0].Text = TEXT("virtual ") + Gives + TEXT(" ") + Purr::CodeName(Graph->GetName()) + TEXT("_Implementation(") + FString::Join(Takes, TEXT(", ")) + TEXT(")")
 			+ (Over->HasAnyFunctionFlags(FUNC_Const) ? TEXT(" const override") : TEXT(" override"));
-		return All;
+		return Body;
 	}
 	FString Gives = TEXT("void");
-	TArray<FString> Outputs; // With more than one, each is a reference the function sets
-	if (Results.Num())
+	TArray<FString> Sets; // With more than one output, each is a reference the function sets
+	for (const UEdGraphPin* Pin : All)
 	{
-		for (const UEdGraphPin* Pin : Results[0]->Pins)
+		Gives = TypeName(Pin->PinType);
+		if (Gives.IsEmpty())
 		{
-			if (Pin->Direction == EGPD_Input && !IsExec(Pin) && !Pin->ParentPin)
-			{
-				Gives = TypeName(Pin->PinType);
-				if (Gives.IsEmpty())
-				{
-					Fail(Results[0], FString::Printf(TEXT("The match can't hold '%s', %s."), *Pin->GetDisplayName().ToString(), *S::TypeToText(Pin->PinType).ToString()));
-				}
-				Outputs.Add(Gives + TEXT("& ") + Purr::CodeName(Pin->PinName.ToString()));
-			}
+			Fail(Results[0], FString::Printf(TEXT("The match can't hold '%s', %s."), *Pin->GetDisplayName().ToString(), *S::TypeToText(Pin->PinType).ToString()));
 		}
+		Sets.Add(Gives + TEXT("& ") + Purr::CodeName(Pin->PinName.ToString()));
 	}
-	if (Outputs.Num() > 1 || Gives.IsEmpty())
+	if (Sets.Num() > 1 || Gives.IsEmpty())
 	{
 		Gives = TEXT("void");
 	}
 	else
 	{
-		Outputs.Reset();
+		Sets.Reset();
 	}
 	AddLocals(Entry);
-	return Whole(Entry, (bLibrary ? TEXT("static ") : TEXT("")) + Gives + TEXT(" ") + Purr::CodeName(Graph->GetName()), Outputs);
+	const UEdGraphPin* Its = Returned(All);
+	return Whole(Entry, (bLibrary ? TEXT("static ") : TEXT("")) + Gives + TEXT(" ") + Purr::CodeName(Graph->GetName()), Sets, FString(), Its ? Nothing(Its->PinType) : FString());
 }
 
 void FPurrGraphWriter::AddLocals(const UK2Node_FunctionEntry* Entry)

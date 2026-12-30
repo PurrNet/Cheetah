@@ -80,7 +80,10 @@ private:
 	static inline const FName WorldContext = TEXT("__WorldContext"); // The parameter Unreal gives each function of a Blueprint library
 	using FStops = TArray<const UEdGraphPin*>; // Where an arm of a branch ends, as both come there
 
-	TArray<FLine> Whole(const UEdGraphNode* From, const FString& Head, const TArray<FString>& More = {}, const FString& Tail = {}); // More: parameters after its pins'
+	/** More: parameters after its pins'. Else: what it gives where a way through it comes to no Return Node. */
+	TArray<FLine> Whole(const UEdGraphNode* From, const FString& Head, const TArray<FString>& More = {}, const FString& Tail = {}, const FString& Else = {});
+	static TArray<const UEdGraphPin*> Outputs(const UEdGraphNode* Result); // A function's, on a Return Node
+	const UEdGraphPin* Returned(TConstArrayView<const UEdGraphPin*> Gives) const; // ...and which of them it returns, where the rest are references
 	FString Params(const UEdGraphNode* Node);
 	void AddLocals(const UK2Node_FunctionEntry* Entry);
 	void Put(const UEdGraphNode* Node, const FString& Text);

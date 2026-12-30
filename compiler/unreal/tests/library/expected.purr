@@ -1194,8 +1194,8 @@ double UnrealFmodOfDouble(double x, double y)
     }
     return x < 0.0d ? -left : left;
 }
-float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) < least ? float2(0) : Math.Normalize(way); }
-float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
 double UnrealAcosOfDouble(double x) { return Math.Acos(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
 double UnrealAsinOfDouble(double x) { return Math.Asin(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
 float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
