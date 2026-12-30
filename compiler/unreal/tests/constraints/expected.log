@@ -20,6 +20,11 @@ head: the head looks 0 up, -60 round and 10 over
 lift: the lift is at 0 2000 649
 lift: and at the end of its rail at 0 2000 300
 lift: and locked where it was made at 0 2000 500
+rope: its crate is at 1000
+rope: cut
+rope: its crate is at 885
+sash: a quarter second on it's at 93
+sash: it stands at 100, and was no farther than 100
 The Physics Constraint at 0, 0, 225 holds nothing: it was given one Actor for both of its ends, or none for either. Give SetConstrainedComponents a component of each of two Actors, or nullptr for one that is the world.
 The Physics Constraint at 0, 3000, 500 has a motor that turns nothing: a SLERP motor turns only what no Angular Limit locks. Unlock all three, or use Twist's and Swing's with SetAngularDriveMode(EAngularDriveMode::TwistAndSwing).
 The Physics Constraint at 0, 0, 200 holds nothing: it lets its Actors move along more than one axis, or move and turn. Lock all of its Linear Limits, or all but one and every Angular Limit.

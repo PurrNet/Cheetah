@@ -100,6 +100,8 @@ void ASums::Vectors(float X)
 	Turn.Normalize(2.0f);
 	Places.Add(Turn.RotateVector(FVector(0, 0, 1)));
 	Places.Add(FQuat(0.00001f * X, 0, 0, 0).GetNormalized().RotateVector(FVector(0, 1, 0))); // (too short with no tolerance said, too)
+	Places.Add(FQuat::FindBetweenVectors(FVector(0.005f, 0, 0), FVector(0, 0.005f, 0)).RotateVector(FVector(1, 0, 0)));
+	Places.Add(FMath::GetReflectionVector(A, FVector(0, 0, 0.00005f)));
 }
 
 void ASums::Angles(const FRotator& R)

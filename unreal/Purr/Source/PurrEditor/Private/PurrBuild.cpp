@@ -1340,6 +1340,10 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		{
 			Bodies.Centers.Add(Words[1]);
 		}
+		if (Count == 2 && Words[0] == TEXT("floats"))
+		{
+			Bodies.Floats.Add(Words[1]);
+		}
 		if (Count == 2 && Words[0] == TEXT("life"))
 		{
 			Lives.Add(Words[1]);

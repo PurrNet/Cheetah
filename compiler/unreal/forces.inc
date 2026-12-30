@@ -1,5 +1,6 @@
 // What pushes a body at a place: Body->AddForceAtLocation(...), AddImpulseAtLocation, AddRadialForce and AddRadialImpulse, how
-// fast a point of it goes, and where its weight is centered. Included by lower.c, above body_call
+// fast a point of it goes, where its weight is centered, and its gravity and physics turned off and on. Included by lower.c,
+// above body_call
 
 // ERadialImpulseFalloff, as whether the push is less the farther away: "true" or "false". NULL, and said, where it's none
 static const char *falloff_of(lowering *l, const expr *e)
@@ -75,6 +76,16 @@ static bool force_call(lowering *l, const expr *call, const str n, const char *e
     else put(l, call->at, "%s", line);
     *v = made("", &t_void);
     return true;
+}
+
+// Body->SetEnableGravity(on), as the gravityScale of the body of `e`, a `whose`'s (NULL: this one's): pulled again, it is as
+// hard as before
+static const char *pulls_again(lowering *l, const char *on, const char *e, decl *whose)
+{
+    if (strcmp(on, "false") == 0) return "0";
+    l->uses_gravity = whose->floats = true;
+    const char *const scale = text("UnrealGravityOf(%s, %s)", world(l, false), e ? e : me(l));
+    return strcmp(on, "true") == 0 ? scale : text("(%s) ? %s : 0", on, scale);
 }
 
 static void put_forces(lowering *l)
@@ -165,6 +176,29 @@ static void put_forces(lowering *l)
         "}",
         "",
     };
+    static const char *const simulate[] = {
+        "// Simulate Physics, on and off. One that stops simulating stands where it is, as Unreal's does: Box3D's would go on at the",
+        "// speed it had. One that didn't simulate goes on at the speed code gave it",
+        "void UnrealSimulate(mut Box3D.Body body, bool on)",
+        "{",
+        "    if (!on && body.type == Box3D.BodyType.Dynamic)",
+        "    {",
+        "        body.velocity = float3(0);",
+        "        body.angularVelocity = float3(0);",
+        "    }",
+        "    body.type = on ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;",
+        "}",
+        "",
+    };
+    static const char *const gravity[] = {
+        "// The Gravity Scale in the Details of a Purr Body whose gravity code turns off and on, where it's neither 0 nor 1",
+        "component UnrealGravity { float scale = 1; }",
+        "",
+        "float UnrealGravityOf(World world, Entity e) { return world.TryGet<UnrealGravity>(e, out var its) ? its.scale : 1; }",
+        "",
+    };
+    if (l->uses_simulate) PUT_LINES(l, simulate);
+    if (l->uses_gravity) PUT_LINES(l, gravity);
     if (l->uses_push_at) PUT_LINES(l, push_at);
     if (l->uses_shoves) PUT_LINES(l, shoves);
     if (l->uses_push_away) PUT_LINES(l, push_away);
