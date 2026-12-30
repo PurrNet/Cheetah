@@ -548,7 +548,16 @@ void UPurrMatch::RegisterConsole()
 		{
 			if (!Match) return;
 			FString Request = Verb;
-			for (const FString& Arg : Args)
+			TArray<FString> Words = Args;
+			// Before 5.8 Unreal ends an argument at every space, one between quotes too, and leaves the quotes on
+			if (Args.ContainsByPredicate([](const FString& Arg) { return Arg.StartsWith(TEXT("\"")); }))
+			{
+				Words.Reset();
+				const FString Typed = FString::Join(Args, TEXT(" "));
+				const TCHAR* At = *Typed;
+				for (FString Word; FParse::Token(At, Word, false);) Words.Add(Word);
+			}
+			for (const FString& Arg : Words)
 			{
 				if (!Request.IsEmpty()) Request += TEXT(" ");
 				if (Arg.IsEmpty() || Arg.Contains(TEXT(" ")) || Arg.Contains(TEXT("\"")) || Arg.Contains(TEXT("\\")))
