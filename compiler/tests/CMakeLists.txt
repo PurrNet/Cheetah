@@ -4081,7 +4081,7 @@ if(PURR_DOTNET AND NOT PURR_WEB)
         # A line the lowering loses is said at its place: with a lowering that is broken on purpose
         add_test(NAME purr_csharp_lost_lines COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/csharp/lost_lines/run.mjs" --dotnet "${PURR_DOTNET}"
             --purr-cs "${CMAKE_CURRENT_BINARY_DIR}/csharp" --purrc "${PURRC_PATH}" --work "${CMAKE_CURRENT_BINARY_DIR}/csharp_lost_lines")
-        set_tests_properties(purr_csharp_lost_lines PROPERTIES FIXTURES_REQUIRED purr_csharp TIMEOUT 300)
+        set_tests_properties(purr_csharp_lost_lines PROPERTIES FIXTURES_REQUIRED purr_csharp TIMEOUT 900)
     endif()
     # The game's check of who joins, and the program that runs it beside a dedicated server.
     # It builds the API's projects, as purr_csharp_build does

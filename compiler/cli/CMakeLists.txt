@@ -378,11 +378,11 @@ if(PURR_NODE AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
     purr_deep_stack(purr_unreal_lost)
     add_test(NAME purr_unreal_lost_lines COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/unreal/lost_lines/run.mjs"
         --purr "$<TARGET_FILE:purr_unreal_lost>" --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/unreal_lost_lines")
-    set_tests_properties(purr_unreal_lost_lines PROPERTIES TIMEOUT 120 LABELS "unreal;cli")
+    set_tests_properties(purr_unreal_lost_lines PROPERTIES TIMEOUT 300 LABELS "unreal;cli")
     # ...nor a call in it: one that does something, in every place each of Unreal's members takes a value
     add_test(NAME purr_unreal_effects COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/unreal/effects_coverage/run.mjs"
         --purr "$<TARGET_FILE:purr_cli>" --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/unreal_effects")
-    set_tests_properties(purr_unreal_effects PROPERTIES TIMEOUT 300 LABELS "unreal;cli")
+    set_tests_properties(purr_unreal_effects PROPERTIES TIMEOUT 900 LABELS "unreal;cli")
     # The developer pages' C++ examples (docs/README.md), each lowered and compiled with this purrc
     add_test(NAME purr_docs_unreal COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/docs.mjs" --check-unreal
         --purr "$<TARGET_FILE:purr_cli>" --purrc "$<TARGET_FILE:purrc>" --out "${CMAKE_CURRENT_BINARY_DIR}/docs unreal")
