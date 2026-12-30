@@ -346,7 +346,10 @@ export function hasClasses(game: Game): boolean {
 }
 
 /** PathStatus, ObstacleAvoidanceType, NavMeshObstacleShape and BehaviorStatus, whose values are numbers on the page as in simulated code. */
-const NUMBERED: ReadonlySet<string> = new Set(["Navigation.PathStatus", "Navigation.Avoidance", "Navigation.ObstacleShape", "BehaviorTrees.Status"]);
+const NUMBERED = new Set(["Navigation.PathStatus", "Navigation.Avoidance", "Navigation.ObstacleShape", "BehaviorTrees.Status"]);
+
+/** @internal An enum of a .purr file's that TypeScript has as its own: the page reads and sends its numbers. */
+export function numberEnum(name: string): void { NUMBERED.add(name); }
 
 /** @internal The game's values, read and written by the schema. */
 export class Values {
@@ -386,7 +389,7 @@ export class Values {
         this.structReaders = new Array(types.length);
     }
 
-    /** User enums are top-level, and NUMBERED's are TypeScript's own. Other packages' types such as Box3D.BodyType keep their names. */
+    /** User enums are top-level or a .purr file's, and NUMBERED's others are TypeScript's own. Other packages' types such as Box3D.BodyType keep their names. */
     private typescriptEnum(type: string): boolean {
         return this.simulated && (!type.includes(".") || NUMBERED.has(type));
     }

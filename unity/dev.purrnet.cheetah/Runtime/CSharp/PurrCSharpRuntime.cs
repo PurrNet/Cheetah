@@ -113,12 +113,8 @@ namespace PurrNet.Cheetah.Unity
 
         static void Submit(string command, Entity? entity, object[] values)
         {
-            var runner = PurrRunner.current;
-            if (runner == null || !runner.running)
-            {
-                global::UnityEngine.Debug.LogWarning($"Purr: `{command}` was called with no match running, so it wasn't sent.");
-                return;
-            }
+            var runner = PurrRunner.Sends(command);
+            if (runner == null) return;
             // Called on an entity that's none (`view.AsEntity().Toss()` where the view shows none, or shows one of this
             // machine's local entities, which no command goes to): refused rather than sent to the match with no entity.
             // PurrCommands.Toss(...) with no entity is the match's.

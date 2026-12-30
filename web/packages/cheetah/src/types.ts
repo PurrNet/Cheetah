@@ -56,6 +56,15 @@ export interface Command<Values = unknown> {
     readonly __values?: Values;
 }
 
+/** One of the game's events, heard with `sim.on(Hit, (hit, target) => ...)`. */
+export interface GameEvent<Values = unknown> {
+    readonly kind: "event";
+    readonly name: string;
+    readonly game: Game;
+    /** Never set. Holds its value type for TypeScript. */
+    readonly __values?: Values;
+}
+
 /** A float2 or int2. Reads as a Vec2. Send anything with x and y. */
 export interface Vector2<T = number> {
     readonly x: T;

@@ -65,6 +65,16 @@ public partial class Hunter : SimulatedComponent
         if (Left == 100) Spawn(new Boss { health = 3 }, new Hunter(), new Spin { speed = 2f });
     }
 
+    [Simulate]
+    void Say()
+    {
+        if (Target == null || Left != 7) return;
+        Target.Send(new Hit { damage = 3, by = Entity, worn = Target.stats });
+        Match.Send(new RoundOver { number = Left, scores = new List<int> { 1, 2 } });
+        Target.Mend(3);
+        Duel.Ring(Left, new Stats { armor = 2f });
+    }
+
     // Each entity that has both
     [Simulate]
     static void Rest(DuelPlayer p, Spin s) { if (s.speed > 0f) p.seen.Clear(); }
