@@ -1040,6 +1040,27 @@ void purr_shown_let_go(purr_shown *s, const uint32_t slot)
         if (s->states[under].used && s->parents[under] == slot) purr_shown_again(s, under);
 }
 
+static int by_first(const void *key, const void *pair)
+{
+    const int32_t a = *(const int32_t *)key, b = *(const int32_t *)pair;
+    return (a > b) - (a < b);
+}
+
+void purr_shown_renumber(purr_shown *s, const uint32_t type, const int32_t (*pairs)[2], const uint32_t count)
+{
+    for (uint32_t slot = 0; s && count && slot < s->slots; slot++) {
+        const uint32_t by = s->table[slot].class_index;
+        if (!s->states[slot].used || s->states[slot].leaving || by == NONE) continue;
+        const purr_shown_class *is = &s->classes[by].is;
+        if (is->type != type || !is->absent || is->absent_at < is->as_at || is->absent_at - is->as_at + sizeof(int32_t) > is->as_size) continue;
+        uint8_t *number = s->as[slot] + (is->absent_at - is->as_at);
+        int32_t was;
+        memcpy(&was, number, sizeof was);
+        const int32_t *pair = bsearch(&was, pairs, count, sizeof *pairs, by_first);
+        if (pair) memcpy(number, &pair[1], sizeof pair[1]);
+    }
+}
+
 void purr_shown_again(purr_shown *s, const uint32_t slot)
 {
     if (!s || slot >= s->slots || !s->states[slot].used) return;

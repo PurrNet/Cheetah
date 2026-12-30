@@ -188,8 +188,11 @@ static void use_asset(asset_usage *w, const decl *d)
 
 static void attributes(asset_usage *w, const attribute *items, const int count)
 {
-    number(w, count);
+    int counted = 0; // What a front end's number stands for says nothing a tick reads (numberings.c)
+    for (int i = 0; i < count; i++) counted += !str_eq_c(items[i].name, "Numbered") && !str_eq_c(items[i].name, "Number");
+    number(w, counted);
     for (int i = 0; i < count; i++) {
+        if (str_eq_c(items[i].name, "Numbered") || str_eq_c(items[i].name, "Number")) continue;
         text(w, items[i].name);
         number(w, items[i].args.count);
         for (int k = 0; k < items[i].args.count; k++) {
@@ -197,7 +200,10 @@ static void attributes(asset_usage *w, const attribute *items, const int count)
             queue(w, USAGE_DECL, items[i].args.items[k].decl);
         }
         number(w, items[i].values.count);
-        for (int k = 0; k < items[i].values.count; k++) queue(w, USAGE_EXPR, items[i].values.items[k]);
+        for (int k = 0; k < items[i].values.count; k++) {
+            if (k && str_eq_c(items[i].name, "SceneNumber")) break;
+            queue(w, USAGE_EXPR, items[i].values.items[k]);
+        }
         // Retarget profiles are build inputs; their baked result and transitive
         // dependencies already contribute through the animation's asset bytes.
         // Keep option constants in the semantic digest without retaining rigs

@@ -654,7 +654,13 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	var scene := get_tree().current_scene if get_tree().current_scene else get_parent()
 	var built: String = data.get("scene", "")
 	_built_for = built
+	var was: String = _levels[_level].get("path", "") if _level < _levels.size() else ""
 	_levels = data.get("levels", [])
+	if was != "" and not changing_level:   # another build, whose levels can have other numbers: the one shown is still shown
+		for i in _levels.size():
+			if _levels[i].get("path", "") == was:
+				_level = i
+				break
 	if _level >= _levels.size():
 		_level = 0
 	if not _levels.is_empty():
@@ -4262,6 +4268,34 @@ func _frame_before(delta: float) -> Array:
 	return [seconds, size, poll_us]
 
 
+# A newer build taken in while the match plays has other numbers for its scenes where a scene file came or went before
+# them, and the match's own were changed with it: what is shown is still of the same scene, so it stays the node it is
+func _renumber() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(game_folder().path_join("godot.json")))
+	if typeof(data) != TYPE_DICTIONARY:
+		return   # (_find_nodes says so)
+	var scenes := PackedInt32Array()
+	var parts := PackedInt32Array()
+	var now := {}
+	var built: Array = data.get("scenes", [])
+	for i in built.size():
+		now[built[i].path] = i
+	for was in _scenes.size():
+		var to: int = now.get(_scenes[was].path, -1)
+		if to < 0:
+			continue
+		scenes.append_array([was, to])
+		var places := {}
+		var its: Array = built[to].get("parts", [])
+		for i in its.size():
+			places[its[i].path] = i
+		for i in _scenes[was].parts.size():
+			var place: int = places.get(_scenes[was].parts[i].path, -1)
+			if place >= 0:
+				parts.append_array([was * PART_SCENE + i, to * PART_SCENE + place])
+	simulation._renumber(scenes, parts)
+
+
 # What a frame left is taken and shown
 func _frame_after(delta: float, poll_us: int) -> void:
 	if _network:
@@ -4270,6 +4304,8 @@ func _frame_after(delta: float, poll_us: int) -> void:
 	_status_dirty = true
 	if not _left.is_empty():
 		_find_lost()
+	if simulation._rebuilt():
+		_renumber()
 	var step: Array = simulation.view_step()
 	_animators.next_frame()
 	_agents.next_frame()

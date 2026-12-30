@@ -2927,3 +2927,28 @@ int switch_choice(const expr *e); // A constant switch's selected arm, or -1 for
 // A field's key in JSON: what its [Json("key")] says, as written between the quotes, or its name.
 str json_field_key(const field *f);
 const attribute *input_reads(const field *f); // [Reads("...")], NULL for none
+
+// What the numbers of a front end's assets, scenes and objects stand for (numberings.c)
+typedef struct numbered_thing {
+    int number;
+    const decl *scene;      // Its own, or NULL
+    str key, name;
+    const attribute *parts; // The [Numbered] whose values from the fourth on are its parts' keys and names, or NULL
+} numbered_thing;
+
+typedef struct numbering {
+    str name;
+    int of;       // Of parts: which of the list numbers their things. Of things: -1
+    int64_t step; // ...and what a thing's number counts for in a part's, 0 for nothing. Of things: -1
+    bool kept;    // Of things: a number is a thing's for good
+    VEC(numbered_thing) things;
+} numbering;
+
+typedef VEC(numbering) numbering_list;
+
+void check_numbered_attribute(const attribute *a);
+void check_number_attribute(const decl *d, const field *f, const attribute *a);
+numbering_list numberings_of(const program *prog, decl *const *types, int count); // Those the types' fields name
+int field_numbering(const numbering_list *all, const field *f); // Which its [Number] names, or -1
+// `h` and what every number stands for that could be another thing's in another build
+uint64_t numberings_hash(const numbering_list *all, uint64_t h);

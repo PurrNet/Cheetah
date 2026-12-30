@@ -1,6 +1,7 @@
 // From Assets/Game/Enemy.prefab, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.Prefabs.Game;
 
+[Numbered("UnityEngine.Source", 1, "a0000000000000000000000000000009", "Assets/Game/Enemy.prefab", "8898543654082525185", "")]
 prefab Enemy
 {
     UnityEngine.Source { asset = 1, node = 0 };

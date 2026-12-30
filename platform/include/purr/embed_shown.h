@@ -135,6 +135,10 @@ void purr_shown_hold(purr_shown *s, uint32_t slot);
 // What the program showed the slot's entity with is gone, though the entity is there (the game's own code destroyed it):
 // it's said to have come again, under the same slot, and what's under it has all of its own said and is said parented
 void purr_shown_let_go(purr_shown *s, uint32_t slot);
+// The next build has other numbers for what the entities of `type`, as it was followed, are shown as (the int at `absent_at`):
+// `pairs` are what each was and is now, `count` of them in the order of what they were. What's shown stays so, where the
+// match's own numbers came to be the same (purr_layout.numberings). Said before the first `changes` of that build
+void purr_shown_renumber(purr_shown *s, uint32_t type, const int32_t (*pairs)[2], uint32_t count);
 // Everything of it is said the next time
 void purr_shown_again(purr_shown *s, uint32_t slot);
 // The slot an entity has, or left with the last `changes`. PURR_PACKET_NONE for one that isn't shown

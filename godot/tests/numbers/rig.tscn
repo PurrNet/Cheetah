@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/numbers/shelf.gd" id="shelf"]
+[ext_resource type="PackedScene" path="res://tests/numbers/crate.tscn" id="crate"]
+[ext_resource type="PackedScene" path="res://tests/numbers/gem.tscn" id="gem"]
+[ext_resource type="PackedScene" path="res://tests/numbers/cave.tscn" id="cave"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Shelf" type="Node3D" parent="."]
+script = ExtResource("shelf")
+crate = ExtResource("crate")
+gem = ExtResource("gem")
+cave = ExtResource("cave")

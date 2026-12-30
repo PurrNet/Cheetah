@@ -178,6 +178,24 @@ target_compile_definitions(purr_platform_held_before PRIVATE HELD_BEFORE)
 set_tests_properties(purr_platform_held_before PROPERTIES FIXTURES_SETUP purr_held_match)
 set_tests_properties(purr_platform_held_after PROPERTIES FIXTURES_REQUIRED purr_held_match)
 
+# ...and the numbers a build gives its assets, what is in them and its scenes, the same way: the second numbers them otherwise
+foreach(build before after)
+    purr_add_game(purr_platform_numbered_${build} SOURCES tests/numbered/${build}.purr tests/numbered/numbered.purr NAME game LAYOUT
+        HOST tests/numbered/numbered.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_include_directories(purr_platform_numbered_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purr_platform_numbered_${build} PRIVATE purr_platform)
+    if(PURR_ANDROID)
+        add_test(NAME purr_platform_numbered_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture numbered.kept
+            "$<TARGET_FILE:purr_platform_numbered_${build}>" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    else()
+        add_test(NAME purr_platform_numbered_${build} COMMAND purr_platform_numbered_${build}
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
+endforeach()
+target_compile_definitions(purr_platform_numbered_before PRIVATE NUMBERED_BEFORE)
+set_tests_properties(purr_platform_numbered_before PROPERTIES FIXTURES_SETUP purr_numbered_match)
+set_tests_properties(purr_platform_numbered_after PROPERTIES FIXTURES_REQUIRED purr_numbered_match)
+
 # The watching page's reloads (web/purr.js), with fetch and instantiation the test's: Node alone
 if(PURR_NODE)
     add_test(NAME purr_platform_reload_web
