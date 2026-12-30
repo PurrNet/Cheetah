@@ -44,7 +44,7 @@ event(Box3D.Touched t) Spikes__entered(mut Spikes spikes, mut World world)
     }
     world.Edit<Boss>(boss, edited) { edited.rage += 1; }
     spikes.last = Enemy_as(world, t.other);
-    if (world.Exists((Enemy_as(world, spikes.watched))) && world.Exists(Godot.AsCharacterBody3D(world, spikes.watched)))
+    if (world.Exists((Enemy_as(world, spikes.watched))) && world.Exists(CharacterBody3D_as(world, spikes.watched)))
     {
         spikes.seen += 2;
     }
@@ -176,6 +176,11 @@ Entity Enemy_as(World world, Entity e)
     return world.Has<Enemy>(e) ? e : default;
 }
 
+Entity CharacterBody3D_as(World world, Entity e)
+{
+    return world.Has<Godot.CharacterBody>(e) ? e : default;
+}
+
 Entity Character3D_as(World world, Entity e)
 {
     return world.Has<Character3D>(e) ? e : default;
@@ -200,10 +205,6 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.position = v; }
-    }
-    Entity AsCharacterBody3D(World world, Entity e)
-    {
-        return world.Has<Godot.CharacterBody>(e) ? e : default;
     }
     Entity PopBack_Entity(mut List<Entity> list)
     {

@@ -120,6 +120,25 @@ namespace
 			return nullptr;
 		}
 
+		// How much ground each agent has, once what's being built is
+		bool Ground(FString& Said) const
+		{
+			bool bAll = true;
+			for (const TCHAR* Agent : { TEXT("Walker"), TEXT("Large") })
+			{
+				ARecastNavMesh* Nav = Of(Agent);
+				FRecastDebugGeometry Has;
+				if (Nav)
+				{
+					Nav->EnsureBuildCompletion();
+					Nav->GetDebugGeometryForTile(Has, FNavTileRef());
+				}
+				Said += FString::Printf(TEXT(", %s %d"), Agent, Has.MeshVerts.Num());
+				bAll = bAll && Has.MeshVerts.Num() > 0;
+			}
+			return bAll;
+		}
+
 		void Unlay()
 		{
 			if (System)
@@ -344,6 +363,9 @@ namespace
 	{
 		FHalls Rooms(World);
 		Rooms.Paths(EMode::DynamicModifiersOnly);
+		FString Had;
+		const bool bHad = Rooms.Ground(Had);
+		Check(bHad, *FString::Printf(TEXT("each agent has ground in the rooms, in corners%s"), *Had));
 		FHalls::Set(Rooms.Of(TEXT("Large")), EMode::Dynamic);
 		ATarPit* Pit = Put<ATarPit>(World, FVector(700, 300, 0));
 		Pit->Pool->SetSphereRadius(110);
@@ -355,6 +377,9 @@ namespace
 		Door->Slab->SetRelativeTransform(FTransform(FRotator::ZeroRotator, FVector(-300, 200, 0), FVector(2.4, 0.4, 2)));
 		Door->Slab->SetMobility(EComponentMobility::Movable);
 		Blocks(*Door->Slab);
+		Had.Reset();
+		const bool bHas = Rooms.Ground(Had);
+		Check(bHas, *FString::Printf(TEXT("and with a door and a slab in them%s"), *Had));
 		Check(FPurrBuild::Build(World), TEXT("a level whose code changes what cuts the ground builds"));
 		FListens Listens;
 		Check(Match->Start(FString()), TEXT("...and plays"));

@@ -454,6 +454,58 @@ PURR_TEST(client_keeps_its_world_that_differed_to_compare_with_the_servers)
     PURR_CHECK(difference_run(false, &found, &mine, &theirs) == 0u);
 }
 
+// A build whose world has more in it
+#define CORRECTION_WIDER 4096u
+static void correction_copy_wider(void *to, const void *from)
+{
+    correction_copy(to, from);
+    memcpy((uint8_t *)to + sizeof(correction_world), (const uint8_t *)from + sizeof(correction_world), CORRECTION_WIDER);
+}
+
+static bool correction_widen(void *user, const void *from, void *to)
+{
+    (void)user;
+    correction_copy(to, from);
+    return true;
+}
+
+// The worlds kept of a difference are the build's: they go as another layout comes in, and the next is kept in its size
+PURR_TEST(client_keeps_differences_in_the_layout_of_the_build_that_came_in)
+{
+    purr_game wider = correction_game;
+    wider.hash++;
+    wider.world_size += CORRECTION_WIDER;
+    wider.copy_world = correction_copy_wider;
+    correction_bad_hash = NULL;
+    purr_loopback *net = purr_loopback_create(5519);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.035});
+    purr_session *host = purr_session_create(&(purr_session_desc){.game = &correction_game, .sample = correction_sample_zero});
+    purr_session *remote = purr_session_create(&(purr_session_desc){.game = &correction_game, .sample = correction_sample_zero});
+    purr_session_keep_differences(remote, true);
+    purr_session_start(host, NULL, 0);
+    PURR_REQUIRE(purr_session_open(host, purr_loopback_endpoint(net, 1)));
+    purr_session_join(remote, purr_loopback_endpoint(net, 2), purr_loopback_address(1), 0);
+    uint32_t before = 0, after = 0;
+    for (uint32_t frame = 1; frame <= 800u; frame++) {
+        const double now = (double)frame * 0.009;
+        purr_loopback_set_time(net, now);
+        if (frame == 400u) {
+            PURR_REQUIRE(purr_session_migrate(host, &wider, correction_widen, NULL));
+            PURR_REQUIRE(purr_session_migrate(remote, &wider, correction_widen, NULL));
+        }
+        correction_drift = (frame >= 150u && frame < 154u) || (frame >= 600u && frame < 604u);
+        purr_session_update(remote, now);
+        correction_drift = false;
+        if (purr_session_difference_of(remote, NULL)) *(frame < 400u ? &before : &after) += 1u;
+        purr_session_update(host, now);
+    }
+    PURR_CHECK(before == 1u && after == 1u);
+    PURR_CHECK(purr_session_status_of(remote).client.state == PURR_SESSION_CONNECTED);
+    purr_session_destroy(remote);
+    purr_session_destroy(host);
+    purr_loopback_destroy(net);
+}
+
 PURR_TEST(view_corrections_session_replacement_resets_and_read_accessors_do_not_mark)
 {
     correction_observer observer = {0};

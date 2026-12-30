@@ -156,13 +156,13 @@ system Seeker__counts(mut Seeker seeker, World world)
 system Seeker__hides(Seeker seeker, mut World world)
 {
     Godot.VisSetGroup(world, seeker.plain, Visibility.CreateGroup(Audience.None));
-    Godot.VisSetComp_Health_Aud(world, seeker.target, Audience.None);
+    VisSetComp_Health_Aud(world, seeker.target, Audience.None);
 }
 
 [Tick]
 system Seeker__shows(Seeker seeker, mut World world)
 {
-    Godot.VisResetComp_Health(world, seeker.target);
+    VisResetComp_Health(world, seeker.target);
 }
 
 [Tick]
@@ -324,8 +324,8 @@ system Seeker__tested_changes(mut Seeker seeker, mut World world)
     seeker.read = world.ChildCount(seeker.plain);
     this.SetParent(seeker.plain);
     Godot.VisSetGroup(world, seeker.plain, Visibility.CreateGroup(Audience.None));
-    Godot.VisSetComp_Health_Aud(world, seeker.target, Audience.None);
-    Godot.VisResetComp_Health(world, seeker.target);
+    VisSetComp_Health_Aud(world, seeker.target, Audience.None);
+    VisResetComp_Health(world, seeker.target);
     seeker.target.Destroy();
 }
 
@@ -371,6 +371,34 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+void VisSetComp_Health_Aud(mut World world, Entity e, Audience val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<Health>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<Health>(val);
+        e.PatchVisibility<Health>(v);
+    }
+}
+
+void VisResetComp_Health(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Reset<Health>(); }
+    }
+    else
+    {
+        e.PatchVisibility<Health>(Visibility);
+    }
+}
 
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
@@ -472,32 +500,6 @@ namespace Godot
         else
         {
             e.PatchVisibility(Visibility { group = g });
-        }
-    }
-    void VisSetComp_Health_Aud(mut World world, Entity e, Audience val)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Set<Health>(val); }
-        }
-        else
-        {
-            mut Visibility v = default;
-            v.Set<Health>(val);
-            e.PatchVisibility<Health>(v);
-        }
-    }
-    void VisResetComp_Health(mut World world, Entity e)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Reset<Health>(); }
-        }
-        else
-        {
-            e.PatchVisibility<Health>(Visibility);
         }
     }
 }

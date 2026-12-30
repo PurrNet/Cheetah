@@ -1,0 +1,64 @@
+// Many that each look along a row of posts: a query into a list of the code's own, its hits written into a text of
+// the entity's own a piece at a time, and a step up or down. What is above an entity that has no parent is known
+// last (moving_heaps.purr), so each system here is one whose rows go to threads late.
+
+using Box3D;
+
+component Seer { int id; string said; int met; }      // A ray
+component Feeler { int id; string said; List<float> far; }  // A shape swept, and a list of its own
+component Toucher { int id; List<Entity> near; }      // What a shape overlaps, kept
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 5; i++)
+    {
+        var high = 1 + float(i) * 0.6;
+        Spawn(Body { type = BodyType.Static, position = float3(6 + float(i), high * 0.5, 0) }, Box { size = float3(0.2, high, 200) });
+    }
+    for (var i = 0; i < 300; i++)
+    {
+        var at = float3(0, float(i % 40) * 0.1, float(i) * 0.5 - 75);
+        Spawn(Transform { localPosition = at }, Seer { id = i });
+        Spawn(Transform { localPosition = at }, Feeler { id = i });
+        Spawn(Transform { localPosition = at + float3(7, 0, 0) }, Toucher { id = i });
+    }
+}
+
+float3 Step(int n)
+{
+    return float3(0, n % 40 < 20 ? 0.1 : -0.1, 0);
+}
+
+system Look(mut Transform transform, mut Seer seer, Physics physics, Time time)
+{
+    var at = transform.position;
+    physics.RaycastAll(at, at + float3(15, 0, 0), out var hits);
+    seer.said = "";
+    foreach (var hit in hits) seer.said += $" {int(hit.fraction * 1500)}{(hit.normal.x < 0 ? "!" : "")}";
+    seer.met = hits.count;
+    transform.position += Step(time.tick + seer.id);
+}
+
+system Feel(mut Transform transform, mut Feeler feeler, Physics physics, Time time)
+{
+    var at = transform.position;
+    physics.CastAll(Sphere { radius = 0.2 }, at, quaternion.identity, at + float3(15, 0, 0), out var hits);
+    feeler.said = $"{hits.count}:";
+    feeler.far.Clear();
+    foreach (var hit in hits)
+    {
+        feeler.said += $" {int(hit.fraction * 1500)}";
+        feeler.far.Add(hit.fraction);
+    }
+    transform.position += Step(time.tick + feeler.id);
+}
+
+system Touch(mut Transform transform, mut Toucher toucher, Physics physics, Time time)
+{
+    physics.Overlap(Sphere { radius = 1.2 }, transform.position, quaternion.identity, out var near);
+    toucher.near.Clear();
+    foreach (var one in near) toucher.near.Add(one);
+    transform.position += Step(time.tick + toucher.id);
+}
