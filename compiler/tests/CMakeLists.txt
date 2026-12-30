@@ -2797,9 +2797,9 @@ purr_e2e_test(tasks_local)
 purr_e2e_test(tasks_local_fields) # Local tasks that read and write their entity's local fields, after a worker
 purr_e2e_test(local_workers)
 purr_e2e_test(task_handles LAYOUT)
+purr_e2e_test(task_long_argument) # A list of hundreds of numbers, written where a task is given it
 # What tasks cost a tick, printed: handles kept in a list, and a system whose rows may start a task (e2e/task_costs_test.c);
 # the times are said, and how many times the handles' collector went through them is checked
-purr_e2e_test(task_long_argument)
 purr_e2e_test(task_costs)
 target_compile_definitions(purrc_e2e_task_costs PRIVATE PURR_TASKS_COUNTS=1)
 set_tests_properties(purrc_e2e_task_costs PROPERTIES TIMEOUT 600)
