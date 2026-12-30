@@ -3840,7 +3840,7 @@ static void keep_root(asset *a, node **roots, const int count)
     for (int i = 0; i < collider_count; i++) a->root_has[a->root_has_count++] = dup(colliders[i]);
     a->root_ids = grab(sizeof *a->root_ids * (size_t)(n->id_count + 1));
     for (int i = 0; i < n->id_count; i++) {
-        if (strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
+        if (n->ids[i].what != 4 && strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
     }
 }
 

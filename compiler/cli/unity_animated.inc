@@ -3,8 +3,8 @@
 // The match plays the package's PurrAnimator, and nothing of Unity's own: a platform a clip takes up and down does so in
 // Unity alone, while its collider stays where the scene has it. So the curves of the clips one plays are looked through
 // for one that moves a collider's object, or one above it, and that is said with what to write. A warning alone: nothing
-// is baked another way. Not known here: the clips in a model's file (.fbx), which only Unity can read, the Animator such
-// a file brings with it (PurrModels.cs leaves it out), and what code has one play.
+// is baked another way. Not known here: the clips in a model's file (.fbx), which only Unity can read, those in an .asset,
+// the Animator a model brings with it (PurrModels.cs leaves it out), and what code has one play.
 
 #define ANIMATED_MOST (8 * 1024 * 1024) // How much of a file is read
 #define ANIMATED_NEAR 1e-3              // Places and sizes no further apart than this are the same
@@ -356,8 +356,8 @@ static bool animated_meets(animated_search *s, const node *n)
 {
     static const physics_kind kinds[] = {PHYSICS_BOX, PHYSICS_SPHERE, PHYSICS_CAPSULE, PHYSICS_MESH, PHYSICS_TERRAIN, PHYSICS_CONTROLLER, PHYSICS_BOX_2D,
                                          PHYSICS_CIRCLE_2D, PHYSICS_CAPSULE_2D, PHYSICS_POLYGON_2D, PHYSICS_EDGE_2D, PHYSICS_TILEMAP_2D, PHYSICS_COMPOSITE_2D};
-    const bool entity = n->emitted || n == s->e->root, walks = entity && physics_entity(n) && hides_controller(n);
-    const bool solid = entity && physics_entity(n) && !physics_switched(n), flat = entity && physics2d_entity(n) && !physics2d_switched(n);
+    const bool emitted = n->emitted || n == s->e->root, entity = emitted && physics_entity(n);
+    const bool walks = entity && hides_controller(n), solid = entity && !physics_switched(n), flat = emitted && physics2d_entity(n) && !physics2d_switched(n);
     for (size_t k = 0; (solid || flat || walks) && k < sizeof kinds / sizeof kinds[0]; k++) {
         const physics_kind kind = kinds[k];
         const owned **all;
@@ -386,17 +386,20 @@ static void animated_warn(const node *n, const owned *o, const animated_clip *cl
     static const char *const does[] = {"moves", "turns", "resizes"};
     const char *twin = get_flat(s->collider, PHYSICS_TWIN), *named = twin ? twin : physics_keys[s->kind];
     const char *player = o->component == &unitys_animator ? "Animator" : "Animation";
-    char what[512], why[512], write[160];
+    char what[512], why[768], write[320], it[128] = "it", its[132] = "its";
     if (s->on == n) snprintf(what, sizeof what, "an %s whose clip %s %s its %s", player, clip->name, does[s->c->how], named);
     else snprintf(what, sizeof what, "an %s whose clip %s %s the %s of %s", player, clip->name, does[s->c->how], named, s->on->name);
+    // (a lift by its name, where the collider is of one that stands on it)
+    if (s->moved != s->on) snprintf(it, sizeof it, "%s", s->moved->name);
+    if (s->moved != s->on) snprintf(its, sizeof its, "%s's", s->moved->name);
     // (a PurrAnimator takes its own object along by root motion alone, and never sizes it)
     const bool steps = s->moved == n && physics_number(o, "m_ApplyRootMotion", 0) == 0;
     if (animated_named(o, "m_Avatar").id && !(s->moved == n && s->c->how == ANIMATED_SIZES))
         snprintf(write, sizeof write, "To play it there too, replace the Animator with a PurrAnimator (right-click > Make Simulated)%s", steps ? " with Apply Root Motion on" : "");
-    else if (s->c->how == ANIMATED_SIZES) snprintf(write, sizeof write, "Set its transform.localScale in a [Simulate] method instead");
+    else if (s->c->how == ANIMATED_SIZES) snprintf(write, sizeof write, "Set %s transform.localScale in a [Simulate] method instead", its);
     else if (s->kind == PHYSICS_CONTROLLER && s->on == s->moved && s->c->how == ANIMATED_TURNS) snprintf(write, sizeof write, "Turn its transform in a [Simulate] method instead");
     else if (s->kind == PHYSICS_CONTROLLER && s->on == s->moved) snprintf(write, sizeof write, "Move it in a [Simulate] method with the %s's Move instead", named);
-    else snprintf(write, sizeof write, "%s it in a [Simulate] method with %s on a kinematic PurrRigidbody%s instead", s->c->how == ANIMATED_MOVES ? "Move" : "Turn",
+    else snprintf(write, sizeof write, "%s %s in a [Simulate] method with %s on a kinematic PurrRigidbody%s instead", s->c->how == ANIMATED_MOVES ? "Move" : "Turn", it,
                   s->c->how == ANIMATED_MOVES ? "MovePosition" : "MoveRotation", s->kind > PHYSICS_RIGIDBODY_2D ? "2D" : "");
     snprintf(why, sizeof why, "but the simulation doesn't play it, so the collider stays put. %s, or if only its looks should move, animate a child that has no collider", write);
     physics_warn(s->e, n, what, why);

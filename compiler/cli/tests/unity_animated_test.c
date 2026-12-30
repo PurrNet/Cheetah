@@ -235,9 +235,11 @@ static void lift_prefab(const char *root, const lift l)
     ", or if only its looks should move, animate a child that has no collider\n"
 #define LIFT_SAYS(what, write) SAYS("Assets/Lift.prefab", "Lift (\"\")", what, write)
 #define YARD_SAYS(object, what, write) SAYS("Assets/Yard.unity", object " (\"" object "\")", what, write)
-#define MOVE_IT "Move it in a [Simulate] method with MovePosition on a kinematic PurrRigidbody instead"
+#define MOVE(it) "Move " it " in a [Simulate] method with MovePosition on a kinematic PurrRigidbody instead"
+#define MOVE_IT MOVE("it")
 #define TURN_IT "Turn it in a [Simulate] method with MoveRotation on a kinematic PurrRigidbody instead"
-#define SIZE_IT "Set its transform.localScale in a [Simulate] method instead"
+#define SIZE(its) "Set " its " transform.localScale in a [Simulate] method instead"
+#define SIZE_IT SIZE("its")
 #define LIFT_SAYS_UP LIFT_SAYS("an Animator whose clip Up moves its BoxCollider", MOVE_IT)
 
 static const clip MOVES_UP = {.moves = UP("")};
@@ -262,20 +264,26 @@ PURR_TEST(unity_a_collider_an_animator_moves_is_said)
     PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves its BoxCollider", MOVE_IT)));
     // A character that stands under it isn't what to move
     lift_prefab(root, (lift){.player = AN_ANIMATION(CLIP(UP_GUID), " []"), .panel = A_CONTROLLER(203, 200)});
-    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves the CharacterController of Panel", MOVE_IT)));
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves the CharacterController of Panel", MOVE("Lift"))));
     free(root);
 }
 
-// Lift's script, Door, a simulated class: its facts have `more` among what it needs, and `next`, a field with an object
-static void door_class(const char *root, const char *more)
+// Lift's script, Door, a simulated class: its facts have `more` among what it needs, and `next`, a field of that kind and
+// shape
+static void door_class_with(const char *root, const char *kind, const char *shape, const char *more)
 {
     char text[1024];
     snprintf(text, sizeof text,
              "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Door\", \"class\": \"Door\", \"file\": \"Assets/Door.cs\", \"line\": 4, "
-             "\"fields\": [{\"name\": \"next\", \"key\": \"next\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0}], "
-             "\"requires\": [%s], \"methods\": [], \"commands\": []}], \"shapes\": [{\"form\": \"entity\", \"type\": \"Entity\"}], \"enums\": []}\n", more);
+             "\"fields\": [{\"name\": \"next\", \"key\": \"next\", \"kind\": %s, \"serialized\": true, \"shape\": 0}], "
+             "\"requires\": [%s], \"methods\": [], \"commands\": []}], \"shapes\": [%s], \"enums\": []}\n", kind, more, shape);
     put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, text);
     meta(root, "Door.cs", DOOR_GUID);
+}
+// ...`next` with an object
+static void door_class(const char *root, const char *more)
+{
+    door_class_with(root, "\"state\"", "{\"form\": \"entity\", \"type\": \"Entity\"}", more);
 }
 #define A_DOOR(next) \
     "--- !u!114 &105\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " DOOR_GUID ", type: 3}\n  next: " next "\n"
@@ -313,13 +321,13 @@ PURR_TEST(unity_a_collider_an_animator_takes_along_turns_or_sizes_is_said)
         clip c;
         const char *said;
     } cases[] = {
-        {{.moves = UP("")}, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)},
+        {{.moves = UP("")}, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", MOVE("Lift"))},
         {{.moves = UP("Panel")}, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)},
         {{.moves = KEPT_AT("Panel", "x: 0, y: 2, z: 0")}, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)},
         {{.turns = TURNED("Panel", "x: 0, y: 0, z")}, LIFT_SAYS("an Animator whose clip Up turns the BoxCollider of Panel", TURN_IT)},
         {{.angles = ROUND("Panel", "x: 0, z: 0, y")}, LIFT_SAYS("an Animator whose clip Up turns the BoxCollider of Panel", TURN_IT)},
         {{.angles = KEPT_AT("Panel", "x: 0, y: 90, z: 0")}, LIFT_SAYS("an Animator whose clip Up turns the BoxCollider of Panel", TURN_IT)},
-        {{.sizes = KEPT_AT("", "x: 2, y: 1, z: 1")}, LIFT_SAYS("an Animator whose clip Up resizes the BoxCollider of Panel", SIZE_IT)},
+        {{.sizes = KEPT_AT("", "x: 2, y: 1, z: 1")}, LIFT_SAYS("an Animator whose clip Up resizes the BoxCollider of Panel", SIZE("Lift's"))},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         clip_file(root, "Up", UP_GUID, cases[i].c);
@@ -513,7 +521,7 @@ PURR_TEST(unity_a_clip_in_a_model_is_not_looked_for)
 }
 
 // A field that was an Animator once and is an object now, in a file not saved since: Unity takes nothing from it, and it's
-// said as one of any other component the bake doesn't read is
+// said as one of any other component the bake doesn't read is, in the file itself or on a prefab's root
 PURR_TEST(unity_a_field_left_from_an_animator_is_said_as_before)
 {
     char *root = scratch("field"), *assets = path_join(root, "Assets");
@@ -528,6 +536,16 @@ PURR_TEST(unity_a_field_left_from_an_animator_is_said_as_before)
     }
     PURR_CHECK(strstr(said[0], "error") != NULL);
     PURR_CHECK(strcmp(said[0], said[1]) == 0);
+    door_class_with(root, "\"prefab\", \"spawned\": {\"file\": \"Assets/Door.cs\", \"line\": 9}", "{\"form\": \"prefab\", \"type\": \"Prefab\"}", "");
+    put(root, "Assets/Deck.prefab", YAML_HEAD AN_OBJECT(1, "Deck", "1", A_COMPONENT(105), " []", "0") A_DOOR(ASSET("104", LIFT_GUID)));
+    meta(root, "Deck.prefab", DECK_GUID);
+    for (int i = 0; i < 2; i++) {
+        unity_sources s = {0};
+        lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = left[i], .more = A_DOOR(NONE)});
+        PURR_CHECK(!bake_saying(assets, &s, said[i], sizeof said[i]));
+        PURR_CHECK(strstr(said[i], "Door.next is set to an object inside the prefab Assets/Lift.prefab") != NULL);
+        unity_sources_free(&s);
+    }
     free(assets);
     free(root);
 }
@@ -571,7 +589,7 @@ PURR_TEST(unity_a_collider_an_animator_moves_is_said_where_it_is_made_so)
     lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR});
     yard_scene(root);
     PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP YARD_SAYS("Two", "an Animator whose clip Still resizes its BoxCollider", SIZE_IT)
-                                      YARD_SAYS("Five", "an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)));
+                                      YARD_SAYS("Five", "an Animator whose clip Up moves the BoxCollider of Panel", MOVE("Five"))));
     free(root);
 }
 
@@ -600,7 +618,7 @@ PURR_TEST(unity_a_collider_put_under_another_prefabs_animator_is_said_where_it_i
     meta(root, "Yard.unity", YARD_GUID);
 #undef ITS_TRANSFORM
 #undef AN_INSTANCE
-    PURR_CHECK(bakes_saying(root, SAYS("Assets/Deck.prefab", "Lift (\"Lift\")", "an Animator whose clip Up moves the BoxCollider of Floor", MOVE_IT)));
+    PURR_CHECK(bakes_saying(root, SAYS("Assets/Deck.prefab", "Lift (\"Lift\")", "an Animator whose clip Up moves the BoxCollider of Floor", MOVE("Lift"))));
     free(root);
 }
 

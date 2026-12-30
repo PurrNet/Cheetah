@@ -128,10 +128,11 @@ own, and everything under it, stays Unity's own.
 so on the screen alone, and its collider stays where the scene has it. The build warns of one whose clips move, turn or
 size a collider. Move the lift in a `[Simulate]` method with `MovePosition` on a kinematic `PurrRigidbody` instead, or
 where only its looks should move, animate a child that has no collider. One with an Avatar can be a
-[`PurrAnimator`](animator.md), which the match plays. The match does nothing else a clip does either: a collider or an
-object it turns on and off, an attack's hitbox say, stays as it was saved, and so does a collider's own size. The build
-says nothing of those, nor of clips inside a model's file (`.fbx`), of the Animator such a file brings with it, of a
-Timeline's, or of what your code has one play.
+[`PurrAnimator`](animator.md), which the match plays. What else a clip of Unity's does stays on the screen too: a collider
+or an object it turns on and off, an attack's hitbox say, is in the match as it was saved (turn it on and off in a
+`[Simulate]` method), and so is a collider's own size. The build says nothing of those, nor of clips inside a model's
+file (`.fbx`) or an `.asset`, of the Animator a model brings with it, of a Timeline's clips, of clips your code starts,
+or of an object whose own class turns its collider on and off.
 
 Colliders are as large as their objects are, as Unity's: `transform.localScale = ...` in simulated code, on an object
 or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`. That goes
