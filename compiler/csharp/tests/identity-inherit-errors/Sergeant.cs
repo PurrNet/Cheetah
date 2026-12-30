@@ -10,7 +10,7 @@ public class Sergeant : SimulatedIdentity
     void Order()
     {
         if (squad != null)
-            Drill.Train(squad);
+            Drill.Train(ref squad);
     }
 
     // The component an Edit's block has names no entity
@@ -23,5 +23,5 @@ public class Sergeant : SimulatedIdentity
 
 public static class Drill
 {
-    public static void Train(Unit unit) => unit.Hurt(1); // expect: PCS0522
+    public static void Train(ref Unit unit) => unit.Hurt(1); // expect: PCS0522
 }

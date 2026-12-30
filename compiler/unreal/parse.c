@@ -153,6 +153,15 @@ static str spelled(const tok *from, const tok *past)
 
 const type cpp_name_key = {.kind = K_STRING, .name = {"FName", 5}};
 
+// C++'s number types that simulated code has none of
+static bool missing_number(const str name)
+{
+    static const char *const all[] = {"int8", "int16", "uint16", "uint32", "uint64"};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++)
+        if (str_eq_c(name, all[i])) return true;
+    return false;
+}
+
 static const type *keyed(const type *t)
 {
     return t->kind == K_STRING && str_eq_c(t->name, "FName") ? &cpp_name_key : t;
@@ -382,7 +391,8 @@ static expr *parse_primary(parser *p)
         parser ahead = *p;
         ahead.t++;
         const type *cast = try_type(&ahead);
-        if (cast && cast->kind != K_BAD && tok_is(ahead.t, ")")) {
+        // (a number type simulated code has none of is a cast too, which its own error is said of: (uint32)Hp)
+        if (cast && (cast->kind != K_BAD || missing_number(cast->name)) && tok_is(ahead.t, ")")) {
             p->t = ahead.t + 1;
             expr *e = node(E_CAST, t);
             e->type = cast;

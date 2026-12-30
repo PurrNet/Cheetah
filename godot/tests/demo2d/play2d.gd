@@ -5,6 +5,7 @@
 ## under its pin and keeps its length; the platform on the DampedSpringJoint2D hangs and bounces below its hook.
 extends SceneTree
 
+const Kit := preload("res://tests/test_kit.gd")
 const TICKS := 420
 const PIN := Vector2(880, 260)
 const HOOK := Vector2(240, 220)
@@ -36,10 +37,10 @@ func _process(_delta: float) -> bool:
 		crate_at[tick] = (scene.get_node("Crate") as Node2D).global_position
 		if tick >= 120 and not pressed:
 			pressed = true
-			runner.simulation.input_key(KEY_D, 0, true)
+			Kit.press(KEY_D, true)
 		if tick >= 270 and not released:
 			released = true
-			runner.simulation.input_key(KEY_D, 0, false)
+			Kit.press(KEY_D, false)
 	if scene == null or (runner and runner.error == "" and tick < TICKS and Time.get_ticks_msec() < 60000):
 		return false
 	var failures := PackedStringArray()

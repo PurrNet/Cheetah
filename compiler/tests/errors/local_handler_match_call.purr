@@ -1,0 +1,9 @@
+// expect: 'Twice' uses match fields of its 'Score', and a local event's handler only has the local ones
+// expect: it does on line 8
+singleton Score { int value; local int seen; }
+local event Blink { }
+scene Main { }
+view Show() { Send(Blink); }
+local event(Blink) Count(mut Score score) { score.seen = Twice(score); }
+int Twice(Score score) { return Once(score) * 2; }
+int Once(Score score) { return score.value + score.seen; }

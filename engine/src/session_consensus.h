@@ -12,6 +12,8 @@ enum {
     CONSENSUS_FRAME = CONSENSUS_PACKET + 1024,
     CONSENSUS_LEAD = 3, CONSENSUS_REPLAY_BATCH = 128,
     CONSENSUS_TRIP = PURR_CONSENSUS_TRIP, CONSENSUS_ENTERED = PURR_CONSENSUS_ENTERED,
+    CONSENSUS_WAITING = PURR_CONSENSUS_WAITING,
+    CONSENSUS_WAITING_MOST = 16 * 1024, // Of what the adapter hasn't sent yet, for more of the world's copy to follow it
     CONSENSUS_OPENING_HEAD = 8, // Before an opening's commands in a purr_start: its size and whose it is
     CONSENSUS_MORE = 0, CONSENSUS_LIVE = 1, CONSENSUS_READY = 2,
     CONSENSUS_CHECKPOINT_INTERVAL = 300,
@@ -137,6 +139,7 @@ typedef struct consensus_client {
     uint32_t inline_size; // The longest input or command this room takes
     uint8_t *pieces;      // A long message as it comes, CONSENSUS_PACKET bytes once there is one
     uint32_t piece_bytes;
+    uint32_t waiting; // What the adapter has left to send, where inputs don't wait for it (CONSENSUS_WAITING)
     uint64_t active, seen; // A bit a seat
     uint32_t sent, uploaded;
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
@@ -2112,8 +2115,9 @@ static bool consensus_offer(purr_client *c, purr_reader *r)
 static void consensus_upload(purr_client *c)
 {
     consensus_snapshot *s = &c->consensus->snapshot;
-    if (s->size && s->offset >= s->credit) {
-        s->sent_at = c->now - 1.0 / CONSENSUS_CHUNKS_AT_FIRST; // It waits for the relay's word, earning no burst meanwhile
+    // It waits for the relay's word, or for the line to take what went before, earning no burst meanwhile
+    if ((s->size && s->offset >= s->credit) || c->consensus->waiting > CONSENSUS_WAITING_MOST) {
+        s->sent_at = c->now - 1.0 / CONSENSUS_CHUNKS_AT_FIRST;
         return;
     }
     uint32_t count = CONSENSUS_CHUNKS_PER_UPDATE;
@@ -2479,9 +2483,15 @@ static void consensus_update(purr_client *c)
         size = t->receive(t->self, &from, data, sizeof data);
         if (!size) break;
         if (!purr_address_equal(from, c->desc.server)) continue;
+        if (size == 5u && data[0] == CONSENSUS_WAITING) { // The adapter's own word
+            purr_reader word = {data, size, 1, false};
+            room->waiting = purr_read_u32(&word);
+            continue;
+        }
         if (from.kind != PURR_ADDRESS_LOOPBACK) c->traffic.received += size;
-        if (size <= sizeof data && (consensus_is_tools(data, size) || consensus_is_packet(data, size)) && !room->piece_bytes) {
-            // Between any two messages of the match, whatever it waits for
+        if (size <= sizeof data && (consensus_is_packet(data, size) || (consensus_is_tools(data, size) && !room->piece_bytes))) {
+            // Between any two messages of the match, whatever it waits for. Packets may go beside them all, on a way of
+            // their own, and so come between the parts of one too.
             if (!(data[0] == 0x94 ? consensus_hear_packet(c, data, size) : consensus_hear_tools(c, data, size))) {
                 consensus_invalid(c);
                 return;

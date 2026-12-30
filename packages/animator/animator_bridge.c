@@ -81,10 +81,12 @@ typedef struct layer_play {
     float time;
     float last;
     float time_error;
+    int32_t pacer;
     int32_t next;
     float next_time;
     float next_last;
     float next_error;
+    int32_t next_pacer;
     int32_t transition;
     float elapsed_error;
     float elapsed;
@@ -108,12 +110,14 @@ typedef struct under_play {
     float time;
     float last;
     float time_error;
+    int32_t pacer;
     int32_t transition;
     float elapsed;
     float elapsed_error;
     float duration;
 } under_play;
-_Static_assert(sizeof(layer_play) == 80, "layer_play ABI changed");
+_Static_assert(sizeof(layer_play) == 88, "layer_play ABI changed");
+_Static_assert(sizeof(under_play) == 40, "under_play ABI changed");
 
 static bone_pose still(void)
 {
@@ -1072,8 +1076,10 @@ enum { POSE_CACHE_SLOTS = 16, KEY_INLINE = 1024 };
 typedef struct layer_key {
     int32_t state;
     float time;
+    int32_t pacer;
     int32_t next;
     float next_time;
+    int32_t next_pacer;
     float elapsed;
     float duration;
     int32_t transition;
@@ -1084,7 +1090,7 @@ typedef struct layer_key {
     float held_to_time;
     float held_weight;
 } layer_key;
-_Static_assert(sizeof(layer_key) == 52, "layer_key must have no padding");
+_Static_assert(sizeof(layer_key) == 60, "layer_key must have no padding");
 
 typedef struct pose_cache_slot {
     uint64_t hash;
@@ -1216,7 +1222,7 @@ bool animator_pose_cache_find(const int32_t controller, const float *values, con
     if (wc) { memcpy(out, weights, (size_t)wc * sizeof(float)); out += (size_t)wc * sizeof(float); }
     for (int32_t i = 0; i < lc; i++) {
         const layer_key lk = {
-            layers[i].state, layers[i].time, layers[i].next, layers[i].next_time,
+            layers[i].state, layers[i].time, layers[i].pacer, layers[i].next, layers[i].next_time, layers[i].next_pacer,
             layers[i].elapsed, layers[i].duration, layers[i].transition, layers[i].held ? 1u : 0u,
             layers[i].held_from, layers[i].held_from_time,
             layers[i].held_to, layers[i].held_to_time, layers[i].held_weight,

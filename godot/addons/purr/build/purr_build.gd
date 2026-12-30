@@ -577,6 +577,7 @@ func lower_project() -> PurrLower:
 	lower.pedals_finder = _scenes_have_pedals
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
+	lower.actions_added = _adds_actions(all)
 	if not _debug_inputs.is_empty():
 		for script in scripts + lower.events_scripts:
 			_debug_inputs[script.path] = script.text.sha256_text()
@@ -635,10 +636,27 @@ func lower_project() -> PurrLower:
 	var packages := SOURCE.path_join("purr.packages")
 	if FileAccess.file_exists(packages):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
-	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
+	var shown := {"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views, "here": lower.here,
-		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "pixels": PurrLower.pixels(lower.flat_places)}, "  "))
+		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "actions": lower.actions_read(), "pixels": PurrLower.pixels(lower.flat_places)}
+	shown.removed = removed_in(lower.text, shown)
+	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower
+
+
+## The SimulatedComponents of the scenes `shown` has that the match's code takes off their nodes (`e.Remove(Burning)`):
+## the runner takes their nodes out of the tree with them. Both languages' builds write it.
+static func removed_in(text: String, shown: Dictionary) -> Array:
+	var said := {}
+	for found in RegEx.create_from_string("\\.Remove\\(([\\w ,]+)\\)").search_all(text):
+		for name in found.get_string(1).split(","):
+			said[name.strip_edges()] = true
+	var out := {}
+	for holder: Dictionary in [shown] + shown.get("scenes", []) + shown.get("levels", []):
+		for component: Dictionary in holder.get("components", []):
+			if said.has(component["class"]):
+				out[component["class"]] = true
+	return out.keys()
 
 
 ## Writes every simulated script's old calls (`Simulated.on(tick, _move)` in `_ready`) as the attributes they are now
@@ -656,6 +674,10 @@ func update_scripts(open := {}) -> Dictionary:
 	if not changed.is_empty() and allow_signals() and ProjectSettings.save() != OK:
 		_general("Purr: can't save project.godot, so Godot warns of each signal that only other scripts emit. Set %s to Ignore in Project Settings." % UNUSED_SIGNAL)
 	return changed
+
+
+static func _adds_actions(scripts: Array) -> bool:
+	return scripts.any(func(s: Dictionary) -> bool: return s.text.contains("InputMap.add_action"))
 
 
 static func _input_actions() -> Dictionary:
@@ -704,6 +726,7 @@ func lower_texts(given: Dictionary) -> PurrLower:
 	lower.level_reader = func(path: String): return [] if ResourceLoader.exists(path) else null
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
+	lower.actions_added = _adds_actions(all)
 	lower.lower(scripts, [], _input_actions(), "Game")
 	return lower
 

@@ -526,6 +526,15 @@ var _screen_script: GDScript
 var _screen_singleton := ""
 var _screen_numbers := PackedFloat32Array()
 var _screen_said := 0
+## What the simulation's code reads of the Input Map's actions (godot.json's `actions`): each [an _Asks, the place of its
+## answer, the actions, whether they match exactly or their deadzone], the local singleton the answers go to, the answers in
+## its fields' order, whether those hold a frame no step was given, and the actions said to be missing
+enum _Asks { HELD, PRESSED, RELEASED, STRENGTH, RAW, AXIS, VECTOR }
+var _action_reads: Array = []
+var _action_singleton := ""
+var _action_numbers := PackedFloat32Array()
+var _actions_kept := false
+var _actions_missing := {}
 ## Whether the game's inputs carry the player's camera, and the schema that was looked up in
 var _camera_schema: PurrSchema
 var _camera_sent := false
@@ -729,8 +738,10 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 			_system_signals[sig] = {}
 	_of_csharp = data.get("host", "") == "godot-csharp"
 	_turns = data.get("turns", false)
+	_removed = PackedStringArray(data.get("removed", []))
 	_pixels = float(data.get("pixels", 0))
 	_load_screen(data.get("screen", {}))
+	_load_actions(data.get("actions", {}))
 	_collect_watched_classes()
 
 
@@ -1028,6 +1039,85 @@ func _load_screen(screen: Dictionary) -> void:
 	_screen_script = gd
 	_screen_singleton = str(screen.get("singleton", ""))
 	_screen_numbers.resize(int(screen.get("numbers", 0)))
+
+
+func _load_actions(actions: Dictionary) -> void:
+	_action_reads = []
+	_action_singleton = str(actions.get("singleton", ""))
+	_actions_kept = false
+	var numbers := 0
+	for read: Array in actions.get("reads", []):
+		var asks: int = _Asks[str(read[0]).to_upper()]
+		var many: int = {_Asks.AXIS: 2, _Asks.VECTOR: 4}.get(asks, 1)
+		var names := read.slice(1, 1 + many).map(func(name: String) -> StringName: return StringName(name))
+		_action_reads.append([asks, numbers, names, read[1 + many] if read.size() > 1 + many else (-1.0 if asks == _Asks.VECTOR else false)])
+		numbers += 2 if asks == _Asks.VECTOR else 1
+	_action_numbers.resize(numbers)
+	_action_numbers.fill(0.0)
+
+
+# Each frame, on every machine with a player: the actions the match's code reads, as Godot's Input has them here, whatever
+# keys this machine gives them and whoever presses them (`Input.action_press`). `closed`: the developer console has the
+# keys. Whether one was let go and pressed again within the frame, which the match is told of in turn
+func _sample_actions(closed: bool) -> bool:
+	var again := false
+	for read: Array in _action_reads:
+		var at: int = read[1]
+		var names: Array = read[2]
+		if closed or not _has_actions(names):
+			_action_numbers[at] = 0.0
+			if read[0] == _Asks.VECTOR:
+				_action_numbers[at + 1] = 0.0
+			continue
+		var name: StringName = names[0]
+		match read[0]:
+			_Asks.HELD:   # one pressed and let go within the frame was held in it
+				var held := Input.is_action_pressed(name, read[3])
+				again = again or held and Input.is_action_just_released(name, read[3])
+				if held or Input.is_action_just_pressed(name, read[3]):
+					_action_numbers[at] = 1.0
+				elif not _actions_kept:
+					_action_numbers[at] = 0.0
+			_Asks.PRESSED, _Asks.RELEASED:
+				var happened := Input.is_action_just_pressed(name, read[3]) if read[0] == _Asks.PRESSED else Input.is_action_just_released(name, read[3])
+				_action_numbers[at] = (_action_numbers[at] if _actions_kept else 0.0) + float(happened)
+			_Asks.STRENGTH:
+				_action_numbers[at] = Input.get_action_strength(name, read[3])
+			_Asks.RAW:
+				_action_numbers[at] = Input.get_action_raw_strength(name, read[3])
+			_Asks.AXIS:
+				_action_numbers[at] = Input.get_axis(name, names[1])
+			_Asks.VECTOR:
+				var way := Input.get_vector(name, names[1], names[2], names[3], read[3])
+				_action_numbers[at] = way.x
+				_action_numbers[at + 1] = way.y
+	return again
+
+
+func _has_actions(names: Array) -> bool:
+	var all := true
+	for name: StringName in names:
+		if InputMap.has_action(name):
+			_actions_missing.erase(name)
+			continue
+		all = false
+		if not _actions_missing.has(name):
+			_actions_missing[name] = true
+			push_error("Purr: simulated code reads the action \"%s\", which the Input Map doesn't have now, so nobody can press it here. Add it with `InputMap.add_action(\"%s\")` or in Project Settings > Input Map." % [name, name])
+	return all
+
+
+func _give_actions(closed: bool) -> void:
+	if _sample_actions(closed):   # held before this frame and after it, and let go in between
+		var let_go := _action_numbers.duplicate()
+		for read: Array in _action_reads:
+			if read[0] == _Asks.HELD and Input.is_action_just_released(read[2][0], read[3]):
+				let_go[read[1]] = 0.0
+			elif read[0] in [_Asks.PRESSED, _Asks.RELEASED]:
+				let_go[read[1]] = 0.0   # (told once, below)
+		simulation.local_singleton(_action_singleton, let_go)
+	simulation.local_singleton(_action_singleton, _action_numbers)
+	_actions_kept = false
 
 
 # Each frame before the match's: this machine's current Camera3D, which every input carries, as
@@ -1484,6 +1574,7 @@ func _sync_view_want() -> void:
 	var watched := PackedStringArray()
 	for c: String in _watched_set:
 		watched.append(c)
+	simulation._watch_removed(_removed)
 	simulation.configure_view(wanted, watched, want_all)
 	_packed_fields = false
 	_sync_own_fields()
@@ -1587,16 +1678,7 @@ func _bind_slot_components(s: int, comp_entries: Array, birth: int, lineage: int
 		if not seen_nodes.has(nid):
 			seen_nodes[nid] = true
 			comp_nodes.append(cnode)
-			if cnode.has_method(&"_PurrSetEntity"):   # a C# SimulatedComponent (csharp/Api/SimulatedComponent.cs)
-				cnode.call(&"_PurrSetEntity", birth, lineage, true, owner_player, owner_player > 0 and owner_player == me)
-			elif "entity" in cnode:
-				cnode.entity = {"birth": birth, "lineage": lineage}
-			if "alive" in cnode:
-				cnode.alive = true
-			if "owner_id" in cnode:
-				cnode.owner_id = owner_player
-			if "is_owner" in cnode:
-				cnode.is_owner = owner_player > 0 and owner_player == me
+			_tell_component(cnode, birth, lineage, owner_player, me)
 		for c: String in _chain_of(cnode, ccls):
 			if c == "" or c == "SimulatedComponent":
 				continue
@@ -1609,6 +1691,111 @@ func _bind_slot_components(s: int, comp_entries: Array, birth: int, lineage: int
 	_slot_components[s] = comp_map if not comp_map.is_empty() else null
 	_slot_comp_nodes[s] = comp_nodes if not comp_nodes.is_empty() else null
 	return need_sync
+
+
+func _tell_component(cnode: Node, birth: int, lineage: int, owner_player: int, me: int) -> void:
+	if cnode.has_method(&"_PurrSetEntity"):   # a C# SimulatedComponent (csharp/Api/SimulatedComponent.cs)
+		cnode.call(&"_PurrSetEntity", birth, lineage, true, owner_player, owner_player > 0 and owner_player == me)
+	elif "entity" in cnode:
+		cnode.entity = {"birth": birth, "lineage": lineage}
+	if "alive" in cnode:
+		cnode.alive = true
+	if "owner_id" in cnode:
+		cnode.owner_id = owner_player
+	if "is_owner" in cnode:
+		cnode.is_owner = owner_player > 0 and owner_player == me
+
+
+# Its entity has none any more, or is gone
+func _tell_component_gone(comp: Node) -> void:
+	if comp.has_method(&"_PurrSetEntity"):
+		comp.call(&"_PurrSetEntity", 0, 0, false, 0, false)
+	if "alive" in comp:
+		comp.alive = false
+	if "owner_id" in comp:
+		comp.owner_id = 0
+	if "is_owner" in comp:
+		comp.is_owner = false
+
+
+# A SimulatedComponent simulated code removed (`queue_free()`) leaves the tree, as a freed one does, and is kept: a
+# rollback, or the match's code, can give its entity one again, whose node goes back where it was
+var _removed := PackedStringArray()   # the classes of those the match's code removes (godot.json's)
+var _off := {}   # by slot: a removed one's class and [its node, what it was under, its place there, its owner]
+
+
+func _take_off(s: int, cls: StringName) -> void:
+	var comp = _slot_components[s].get(cls) if s < _slot_node.size() and _slot_components[s] != null else null
+	if comp == null or not is_instance_valid(comp) or _chain_of(comp, "").front() != String(cls):
+		return   # (a class its own extends, which goes with it)
+	var node: Node = comp
+	var up := node.get_parent()
+	if not _off.has(s):
+		_off[s] = {}
+	_off[s][cls] = [node, up, node.get_index(), node.owner]
+	_slot_comp_nodes[s] = _slot_comp_nodes[s].filter(func(other: Variant) -> bool: return other != comp)
+	for c: String in _chain_of(node, ""):
+		_slot_components[s].erase(StringName(c))
+	_hush_here(node)
+	_tell_component_gone(node)
+	if up != null:
+		up.remove_child(node)
+	_rebind_components(s)
+
+
+func _put_on(s: int, cls: StringName) -> void:
+	if not _off.has(s) or not _off[s].has(cls):
+		return
+	var node: Node = _off[s][cls][0]
+	if not _put_back(s, cls):
+		return
+	var ids := _slot_key[s].split(":")
+	_tell_component(node, int(ids[0]), int(ids[1]), int(_owner_of.get(s, 0)), _last_me)
+	if _slot_comp_nodes[s] == null:
+		_slot_comp_nodes[s] = []
+	_slot_comp_nodes[s].append(node)
+	if _slot_components[s] == null:
+		_slot_components[s] = {}
+	for c: String in _chain_of(node, ""):
+		if c != "SimulatedComponent":
+			_slot_components[s][StringName(c)] = node
+	_hear_here(s)
+	_rebind_components(s)
+
+
+# In the tree again, unless what it was under is gone, which it goes with
+func _put_back(s: int, cls: StringName) -> bool:
+	var kept: Array = _off[s][cls]
+	_off[s].erase(cls)
+	if _off[s].is_empty():
+		_off.erase(s)
+	if not is_instance_valid(kept[0]):
+		return false
+	var node: Node = kept[0]
+	if not is_instance_valid(kept[1]) or kept[1].is_queued_for_deletion():
+		node.queue_free()
+		return false
+	if node.get_parent() == null:
+		kept[1].add_child(node)
+		kept[1].move_child(node, mini(kept[2], kept[1].get_child_count() - 1))
+		if is_instance_valid(kept[3]) and kept[3].is_ancestor_of(node):
+			node.owner = kept[3]
+	return true
+
+
+# The slot's node goes, or is bound anew: with all it had
+func _put_all_back(s: int) -> void:
+	var classes: Array = _off.get(s, {}).keys()
+	classes.reverse()   # each has the place it had without those that went before it
+	for cls: StringName in classes:
+		_put_back(s, cls)
+
+
+func _rebind_components(s: int) -> void:
+	var ids := _slot_key[s].split(":")
+	_bind_script(s, _slot_node[s])
+	_register_views(s, _slot_node[s], int(ids[0]), int(ids[1]))
+	_sync_field_format()
 
 
 # Whether a slot's node is where the bone it's on is, which the pose puts it at (_apply_animator_poses): not one the match has
@@ -1751,6 +1938,7 @@ func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 # `outlived` (_outliving): the one kept for each entity in it goes there
 func _unbind_slot(s: int, outlived := {}) -> void:
 	var was = _slot_node[s]   # untyped: a freed node can't be assigned to a Node
+	_put_all_back(s)
 	_slot_node[s] = null
 	if was != null and is_instance_valid(was):
 		_slot_of.erase(was.get_instance_id())
@@ -1777,14 +1965,7 @@ func _unbind_slot(s: int, outlived := {}) -> void:
 		_leaving_comps[s] = gone_comps
 		for comp in gone_comps:
 			if comp != null and is_instance_valid(comp):
-				if comp.has_method(&"_PurrSetEntity"):
-					comp.call(&"_PurrSetEntity", 0, 0, false, 0, false)
-				if "alive" in comp:
-					comp.alive = false
-				if "owner_id" in comp:
-					comp.owner_id = 0
-				if "is_owner" in comp:
-					comp.is_owner = false
+				_tell_component_gone(comp)
 	var key := _slot_key[s]
 	if key != "":
 		_by_entity.erase(key)
@@ -2153,6 +2334,7 @@ func _apply_step(step: Array) -> void:
 				continue
 			any_moved = true
 			_ensure_slot(s)
+			_put_all_back(s)
 			var key := "%d:%d" % [birth, lineage]
 			var node: Node = null
 			var cls := ""
@@ -2398,6 +2580,10 @@ func _apply_step(step: Array) -> void:
 							elif "is_owner" in comp:
 								comp.is_owner = is_mine
 
+	var removed: Array = step[29] if step.size() > 29 and step[29] != null else []
+	for i in range(removed.size() - 3 if not _off.is_empty() else -1, -1, -3):
+		for s: int in removed[i + 2]:
+			_put_on(s, removed[i])
 	if step[17] != null:
 		_write_changes(step[17])
 	if _shown_here:
@@ -2445,6 +2631,9 @@ func _apply_step(step: Array) -> void:
 		for slot in _leaving:
 			for sig in _system_signals:
 				_system_signals[sig].erase(_leaving[slot])
+	for i in range(0, removed.size(), 3):   # (after what they said as they went is heard)
+		for s: int in removed[i + 1]:
+			_take_off(s, removed[i])
 	# Dispatch C# [View] methods on active simulated C# nodes once per frame after state sync
 	if _view_slots.is_empty():
 		return
@@ -2940,6 +3129,8 @@ func _simulated_under(node: Node, names: PackedStringArray) -> void:
 
 
 func _restore_authored_nodes() -> void:
+	for s: int in _off.keys():
+		_put_all_back(s)
 	for s in _slot_node.size():
 		if _slot_is_scene_node[s] == 0 or _slot_strayed[s] == 0:
 			continue
@@ -4135,7 +4326,11 @@ func _process_beside(delta: float) -> void:
 
 
 func _begin_step() -> void:
-	if not separate_thread or _stepping or simulation == null or not simulation.is_running():
+	if not separate_thread or simulation == null or not simulation.is_running():
+		return
+	if _stepping:   # What happens in this frame is the next step's
+		_sample_actions(_console and _console.opened)
+		_actions_kept = true
 		return
 	var sampled := _frame_before(_step_owed)
 	_step_owed = 0.0
@@ -4179,6 +4374,8 @@ func _frame_before(delta: float) -> Array:
 	var size := viewport.get_visible_rect().size
 	var mouse := viewport.get_mouse_position()
 	_sample_camera(viewport, size)
+	if not _action_reads.is_empty():
+		_give_actions(_console and _console.opened)
 	if _console and _console.opened:
 		simulation.input_mouse(0, 0, 0, false)
 		simulation.input_gamepad(false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0)

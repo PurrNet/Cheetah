@@ -147,6 +147,41 @@ public:
 	}
 };
 
+/** Stands, walks and runs by a blend space, and then by one whose animations have no sync markers. */
+UCLASS()
+class AGaiter : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	AGaiter();
+
+	UPROPERTY(VisibleAnywhere, Category = "Gaiter")
+	TObjectPtr<USkeletalMeshComponent> Mesh;
+	UPROPERTY(VisibleAnywhere, Category = "Gaiter")
+	TObjectPtr<UPurrAnimatorComponent> Animator;
+
+	UPROPERTY() int32 Steps = 0;
+	UPROPERTY() TArray<FVector> Feet;
+	UPROPERTY() TArray<FVector> Heads;
+
+	static float SpeedAt(int32 Step) { return Step < 40 ? 0.0f : Step < 100 ? 16.0f : Step < 150 ? 33.0f : Step < 190 ? 50.0f : Step < 240 ? 67.0f : Step < 290 ? 83.0f : Step < 320 ? 67.0f : 33.0f; }
+	static bool LooseAt(int32 Step) { return Step >= 320; }
+
+	SIMULATE() void Go()
+	{
+		Steps++;
+		Animator->SetFloat(TEXT("Speed"), SpeedAt(Steps));
+		Animator->SetBool(TEXT("Loose"), LooseAt(Steps));
+	}
+
+	SIMULATE() void Look()
+	{
+		Feet.Add(Animator->GetSocketLocation(TEXT("foot_l")));
+		Heads.Add(Animator->GetSocketLocation(TEXT("head")));
+	}
+};
+
 /** Goes between blended poses before it's at them, and to a state machine a bool fades in. */
 UCLASS()
 class AWaver : public ASimulatedActor

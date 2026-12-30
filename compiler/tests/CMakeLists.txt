@@ -804,6 +804,17 @@ foreach(file identity-made-calls.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_made_calls SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_calls/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_made_calls/objects.tprefab" e2e/identity_made_calls_scene.purr)
+# ...and of what the new object's class has from the one above it: a field set, a method called, one overridden
+foreach(file identity-made-inherited.purr.expected objects.tprefab)
+    string(REPLACE "identity-made-inherited.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-made-inherited/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_made_inherited SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/objects.tprefab" e2e/identity_made_inherited_scene.purr)
+# Small forms C# takes, each a line or two (compiler/csharp/tests/small-forms)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/small-forms/small-forms.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/small_forms/game.purr" COPYONLY)
+purr_e2e_test(small_forms SOURCES "${CMAKE_CURRENT_BINARY_DIR}/small_forms/game.purr")
 # The corpus's TowerDefense path (compiler/csharp/tests/identity-waypoints): a static array of the Waypoints object's
 # children, empty objects with no script, filled in its Awake by childCount and GetChild, and a creep that walks them
 foreach(file identity-waypoints.purr.expected objects.tprefab)
@@ -968,6 +979,15 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_reach_bodies_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_reach_bodies_run PRIVATE purr_box3d)
+    # ...and what a state of a class a state asks of its object: the clock, a ray, a search, its place, another of its
+    # components, and what a function handed another object reads and changes of the class above that object's
+    # (compiler/csharp/tests/data-states-reach)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/data-states-reach/data-states-reach.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/data_states_reach_run/game.purr" COPYONLY)
+    purr_e2e_test(data_states_reach_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/data_states_reach_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_data_states_reach_run PRIVATE purr_box3d)
     # ...and `gameObject.layer` set from code: the object and its collider on the layer, which a query's mask finds it
     # by (compiler/csharp/tests/identity-layers-set)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-layers-set/identity-layers-set.purr.expected"
@@ -1015,6 +1035,9 @@ if(NOT PURR_TOOLS_ONLY)
         PACKAGES Godot ${godot_package})
     # Colors, rects and stripped strings as text, each answer Godot's own (godot/tests/lower/written.gd and .answers)
     purr_e2e_test(godot_written SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/written.purr" e2e/godot_written.purr
+        PACKAGES Godot ${godot_package})
+    # Colors from text or another color, turns between two directions, vectors by their order (godot/tests/lower/made_values.gd)
+    purr_e2e_test(godot_made_values SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/made_values.purr" e2e/godot_made_values.purr
         PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
@@ -2961,6 +2984,7 @@ purr_e2e_test(chars)
 target_compile_definitions(purrc_e2e_chars PRIVATE CHARS_HASH=1185612214163706362ull)
 purr_e2e_test(show_values)
 purr_e2e_test(text_fields)
+purr_e2e_test(written_values) # `var x = [1, 2]`, `Count([1, 2])`, `Rect(corner, size)`: a list's type and a rect's sides from what is written
 purr_e2e_test(text_order) # `a.CompareTo(b)`: ordinal by code point, a sort by it, case ignored, text from bytes and the scratch area
 add_test(NAME purrc_text_order_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_text_order/game.c"
@@ -3409,6 +3433,14 @@ purr_add_game(purrc_e2e_view_corrections_embed EMBED SOURCES e2e/view_correction
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/view_corrections_embed_test.c")
 target_include_directories(purrc_e2e_view_corrections_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_view_corrections_embed COMMAND purrc_e2e_view_corrections_embed)
+# Why this machine left a match, kept by a class of C#'s in [Local] static fields, and in the packet with no match for
+# plain C# to read (compiler/csharp/tests/identity-disconnected)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-disconnected/identity-disconnected.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_disconnected/game.purr" COPYONLY)
+purr_add_game(purrc_e2e_identity_disconnected EMBED SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_disconnected/game.purr" NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/identity_disconnected_test.c")
+target_include_directories(purrc_e2e_identity_disconnected PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_identity_disconnected COMMAND purrc_e2e_identity_disconnected)
 # The player's camera in every input of a game for another program, read back with PlayerCamera.Of
 purr_add_game(purrc_e2e_player_camera_embed EMBED SOURCES e2e/player_camera.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_embed_test.c")
@@ -3519,6 +3551,10 @@ endif()
 purr_add_game(purrc_e2e_chain_endless SOURCES e2e/chain_endless.purr NAME game
     HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/chain_endless_main.c")
 target_compile_definitions(purrc_e2e_chain_endless PRIVATE PURR_MAX_CHAIN=1000u)
+# A development build watches loops and calls that may never end, and only those; a release build watches none
+add_test(NAME purrc_endless_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/endless_codegen.purr"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/endless_codegen" -P "${CMAKE_CURRENT_SOURCE_DIR}/endless_codegen.cmake")
 add_test(NAME purrc_e2e_chain_endless COMMAND purrc_e2e_chain_endless)
 set_tests_properties(purrc_e2e_chain_endless PROPERTIES TIMEOUT 30
     PASS_REGULAR_EXPRESSION "an endless chain of events: P[io]ng is 1000 deep in one tick")
@@ -4223,6 +4259,17 @@ if(PURR_DOTNET AND NOT PURR_WEB)
         set_tests_properties(purr_docs_godot_csharp PROPERTIES FIXTURES_REQUIRED purr_csharp LABELS "docs;godot-csharp")
     endif()
 endif()
+
+# The games here whose C takes the sanitize preset's compiler half a minute or more (cmake/Purr.cmake)
+purr_long_test_games(
+    UNOPTIMIZED
+        purrc_e2e_godot_character3d purrc_e2e_identity_agent_run purrc_e2e_identity_obstacle_run
+        purrc_e2e_identity_wheels_run purrc_e2e_math purrc_e2e_players_ceiling purrc_e2e_prefabs
+        purrc_e2e_repeated_reads_random purrc_e2e_repeated_reads_random_plain purrc_e2e_row_get
+        purrc_e2e_row_get_debug purrc_e2e_view_lookup_size purrc_e2e_visibility_inputs_hides
+        purrc_e2e_visibility_inputs_shuts purrc_e2e_visibility_inputs_watched
+    NO_POINTER_OVERFLOW
+        purrc_e2e_indexed_loops purrc_e2e_row_changes)
 
 # Every test here whose program links the platform layer runs on its pool: the label `threads` (cmake/ThreadTests.cmake)
 purr_threads_tests_linking_platform()

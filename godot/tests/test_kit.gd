@@ -41,6 +41,15 @@ static func ask(port: int, request: String, seconds := 5.0) -> String:
 	return text
 
 
+## A key of this machine's keyboard goes down or up, as the window says it: for Godot's own Input (and the Input Map's
+## actions, which simulated code reads) and for the match's devices.
+static func press(key: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
 ## When each of the addon's scripts was last written, by its path
 static func addon_times(folder := "res://addons/purr") -> Dictionary:
 	var out := {}

@@ -461,6 +461,9 @@ typedef struct purr_game {
     // Whether the match has finished explicitly or its last scene unloaded
     // with a local startup. NULL: it never ends by either mechanism.
     bool (*ended)(const void *world);
+    // A development build's purr_endless_why (purr/endless.h): why the match has to stop, as code of its never came to an
+    // end, or NULL. Asked after each update. NULL in a release build
+    const char *(*endless)(bool forget);
     // The match's result as `world` has it, the fields the game marks [MatchResult]:
     // JSON in UTF-8, an object (or `null`, of a struct that may be none), a player in
     // it as purr_json_add_player writes one. How many bytes that is, written to `out` where `capacity` holds them all.
@@ -1400,6 +1403,9 @@ int32_t purr_session_late_join(const purr_session *s);
 // ...and this byte alone, in a room that whoever comes first opens: another player was there before this one. What
 // `opened` has wasn't sent then, and the first tick says what the match opens with.
 #define PURR_CONSENSUS_ENTERED 0x8fu
+// At any time after the welcome, from an adapter whose inputs don't wait behind the rest of what it sends: this byte and
+// a uint32_t, how many bytes of the rest it hasn't got rid of yet. A copy of the world leaves no faster than they go.
+#define PURR_CONSENSUS_WAITING 0x96u
 void purr_session_join_consensus(purr_session *s, purr_transport network, purr_address relay, const void *opened, double now);
 // ...where the adapter knows nothing of the opening: called right after the join, this session sends those commands itself,
 // behind the simulation's ID, which is the adapter's word to say its hello.

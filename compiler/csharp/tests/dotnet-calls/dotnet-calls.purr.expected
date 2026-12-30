@@ -302,7 +302,8 @@ system Words_Tick(mut Words words)
     words.tail = Words_Hash(text.Substring(text.length - 4));
     words.head = Words_Hash(text.Substring(0, text.length - two));
     words.ends2 = Words_Hash(text.Substring(two, text.length - 1 - two)) + Words_Hash(text.Substring(0));
-    words.part = ListRange(words.costs, 1, words.costs.count - 1 - 1).count * 100 + ListRange(words.costs, 1, words.costs.count - 1 - 1)[0];
+    List<int> some = ListRange(words.costs, 1, words.costs.count - 1 - 1);
+    words.part = some.count * 100 + some[0];
     words.whole = ListRange(words.costs, 0, words.costs.count).count * 10 + ListRange(words.costs, two, words.costs.count - two).count + ListRange(words.costs, 0, two)[1];
 }
 

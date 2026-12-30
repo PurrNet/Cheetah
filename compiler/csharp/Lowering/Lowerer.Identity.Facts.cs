@@ -35,6 +35,7 @@ namespace PurrNet.Cheetah.CSharp
             // component's entity, which the helper is handed beside it, under this name (Identity.Entities, Handed)
             public bool EntityHanded;
             public string EntityName;
+            public bool OfAbove; // ...and the helper names a member of a class above the component's, which is another component of that entity (Identity.Whole)
         }
 
         // A component the entity may lack, tested for where the code is past its top: read through the World.
@@ -126,6 +127,8 @@ namespace PurrNet.Cheetah.CSharp
             public IParameterSymbol DevicesParameter;
             // ...and what it asks the player's camera and screen (Identity.Screen): read from the player's input, which it is handed
             public bool ReadsScreen, Screen;
+            public bool ReadsActions;           // ...some of it an action of the engine's (Identity.Actions)
+            public bool Sampled, SampledReads;  // An input's `Sample` or what it calls, and it reads an action of Godot's (Godot.InputMap)
             public SyntaxNode ScreenAt;
             public string ScreenName;
             public IParameterSymbol InputParameter; // The input it takes that has those: none of a game's several, which one of its own is made beside
@@ -252,7 +255,7 @@ namespace PurrNet.Cheetah.CSharp
             // The parameters a helper is handed beside its own: what its callers pass, in this order
             public bool Hidden => Transform != Access.None || Self != null && Self.Use != Access.None || Components.Any(b => b.Parameter == null && b.Use != Access.None)
                 || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity || Looks
-                || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null
+                || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null || SampledReads
                 || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None
                 || ChunksStreaming != Access.None;
         }
@@ -568,10 +571,12 @@ namespace PurrNet.Cheetah.CSharp
             e = Strip(e);
             if (e is ThisExpressionSyntax || e is BaseExpressionSyntax)
                 return f.Identity != null;
-            // ...a field the class keeps its own body in (Unity.Physics.Kept)
+            // ...a field the class keeps its own body in (Unity.Physics.Kept), which the locals are read before (OwnBodies)
             if (!(e is InvocationExpressionSyntax) && f.Inline.ContainsKey(e))
                 return true;
             var symbol = f.Model.GetSymbolInfo(e).Symbol;
+            if (symbol is IFieldSymbol keeps && f.Identity != null && (e is IdentifierNameSyntax || e is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax }) && IsOwnBody(keeps))
+                return true;
             if (symbol is ILocalSymbol || symbol is IParameterSymbol)
                 return f.Aliases.ContainsKey(symbol) || f.Candidates.ContainsKey(symbol) || f.TransformAliases.Contains(symbol);
             if (symbol is IPropertySymbol p && (p.Name == "transform" || p.Name == "gameObject") && IsUnity(p.ContainingType))
@@ -1817,6 +1822,7 @@ namespace PurrNet.Cheetah.CSharp
                 f.Placed = true;
             }
             Reach();
+            SettleSampled(); // Who reads Godot's actions for an input's `Sample` (Godot.InputMap)
             foreach (var f in facts.Values)
                 Name(f);
             // A query a method hands a function is bound as the function reads it: the rows' component where any
@@ -1828,8 +1834,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     foreach (var site in f.Calls)
                     {
-                        // (a function says its own, and purrc hands them on)
-                        if (!facts.TryGetValue(site.Callee, out var callee) || callee.Entry || !IsMember(callee.Method))
+                        // (a function says its own, and purrc hands them on, but to one a struct's method calls: PassesForMember)
+                        if (!facts.TryGetValue(site.Callee, out var callee) || callee.Entry || !IsMember(callee.Method) && !IsMember(f.Method) && !f.ForMember)
                             continue;
                         foreach (var query in callee.Queries.Where(q => q.Read))
                         {

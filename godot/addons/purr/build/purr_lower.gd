@@ -139,6 +139,13 @@ var system_views := []
 ## `GodotInput` and of the local singleton `GodotScreen`, {name, type (GDScript's), gd (what the runner's sampler works
 ## it out with), written (the script's text), file, line}, in the order met. godot.json's `screen` is made of it
 var screen_fields: Array = []
+## What the simulation's code reads of the Input Map's actions: each a field of the same input and of the local singleton
+## `GodotActions`, {name, type (GDScript's), read (what the runner asks Godot's Input: `["held", "fire"]`), written, file,
+## line}. godot.json's `actions` is made of it
+var action_fields: Array = []
+## Whether a script of the project adds actions as the game runs (`InputMap.add_action`): one the Input Map doesn't have
+## may be such a one, which the runner says where it isn't. The build sets it
+var actions_added := false
 ## The code reads the camera every input carries (`cam.near`: PurrCameraNear(playerInput.purrCamera)), so a function
 ## of the match is handed the input though no field of GodotScreen is asked
 var camera_read := false
@@ -191,7 +198,6 @@ var _cur_class := ""
 # name in the match, with its `space` and what scripts call it, `called`
 var _signals := {}
 var _autoloads := {}     # an events autoload's name: true
-var _input_used := {}    # Godot action names the code reads: their functions are written once
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
 var parts_hold := false  # a node under a made root has others go with it (Godot.SceneHolds)
@@ -718,7 +724,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_emit(PurrLowerSpawner.text(spawners.made), "", 0)
 	_heard_taps()
 	_godot_helpers()
-	_actions()
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
@@ -6494,6 +6499,25 @@ static func _float(f: float) -> String:
 
 
 # ---------------------------------------------------------------------------
+# The Input Map's actions: which keys an action has is this machine's own (a settings menu rebinds it, an on-screen button
+# presses it with Input.action_press), so the runner asks Godot's Input on the player's machine each frame, keeps the
+# answers in the local singleton GodotActions and sends them as fields of the player's input, as Unity's and Unreal's are.
+# Keys and mouse buttons read by their constants (Input.is_key_pressed) are the devices'.
+
+const ACTION_SINGLETON := "GodotActions"
+
+
+## The field of the input that `read`, what the runner asks Godot's Input, is: one for each it is asked
+func action_field(read: Array, type: String, written: String, file: String, line: int) -> String:
+	for f in action_fields:
+		if f.read == read:
+			return f.name
+	var name := "action%d" % action_fields.size()
+	action_fields.append({"name": name, "type": type, "read": read, "written": written, "file": file, "line": line})
+	return name
+
+
+# ---------------------------------------------------------------------------
 # The player's camera and screen: what simulated code asks of them is worked out on the
 # player's machine each frame by the runner's sampler, kept in the local singleton GodotScreen and sent as a field of
 # the player's input, GodotInput, which the code reads (`playerInput.screen0`): the owner's for an owned node, the
@@ -6501,6 +6525,8 @@ static func _float(f: float) -> String:
 
 const SCREEN_INPUT := "GodotInput"
 const SCREEN_SINGLETON := "GodotScreen"
+# What Godot's Input can answer: a value past it is a cheat's
+const _ACTION_WITHIN := {"strength": "[Clamp(0.0, 1.0)] ", "raw": "[Clamp(0.0, 1.0)] ", "axis": "[Clamp(-1.0, 1.0)] ", "vector": "[Clamp(-1.0, 1.0)] "}
 const _SCREEN_PURR := {"Vector3": "float3", "Vector2": "float2", "float": "float", "int": "int", "bool": "bool"}
 
 
@@ -6521,13 +6547,13 @@ func _screen_types() -> void:
 	var only: Dictionary = taken[0] if taken.size() == 1 else {}
 	var own := not only.is_empty()
 	for given in taken:
-		if own and not screen_fields.is_empty():
+		if own and not (screen_fields.is_empty() and action_fields.is_empty()):
 			break
 		_emit("\ninput %s\n{" % given.name, given.file, given.line)
 		for f in _input_fields(given):
 			_emit(f.text, given.file, f.line)
 		_emit("}", given.file, given.line)
-	if screen_fields.is_empty():
+	if screen_fields.is_empty() and action_fields.is_empty():
 		if own:
 			return
 		if camera_read:   # the input the code reads the camera of, which every input carries (purrCamera)
@@ -6539,13 +6565,32 @@ func _screen_types() -> void:
 			fields.append(f.text)
 	var copies := PackedStringArray()
 	var kept := PackedStringArray()
+	var pressed := PackedStringArray()
+	for f in action_fields:
+		var purr: String = _SCREEN_PURR[f.type]
+		# (named as the script wrote it, for what plays the game from its replay file)
+		fields.append("    [Reads(%s)] %s%s %s;" % [JSON.stringify(f.written.left(160)), _ACTION_WITHIN.get(f.read[0], ""), purr, f.name])
+		copies.append("        %s = actions.%s;" % [f.name, f.name])
+		pressed.append("    // %s (%s line %d)\n    %s%s %s;" % [f.written, f.file.get_file(), f.line, "[Gather] " if f.type == "bool" else "", purr, f.name])
 	for f in screen_fields:
 		var purr: String = _SCREEN_PURR[f.type]
 		fields.append("    [Absolute] %s %s;" % [purr, f.name])
 		copies.append("        %s = screen.%s;" % [f.name, f.name])
 		kept.append("    // %s (%s line %d)\n    %s %s;" % [f.written, f.file.get_file(), f.line, purr, f.name])
-	_emit("\n// The player's input, %s what the code asks of the camera and the screen: each where it is, so a guess keeps it.\ninput %s\n{\n%s\n\n    Sample(%s screen)\n    {\n%s\n    }\n}" % [
-		"the game's own with" if own else "made for", _input_type(), "\n".join(fields), SCREEN_SINGLETON, "\n".join(copies)], only.file if own else "", only.line if own else 0)
+	var asked := PackedStringArray()
+	var sources := PackedStringArray()
+	if not action_fields.is_empty():
+		asked.append("reads of the Input Map's actions")
+		sources.append(ACTION_SINGLETON + " actions")
+	if not screen_fields.is_empty():
+		asked.append("asks of the camera and the screen: each where it is, so a guess keeps it")
+		sources.append(SCREEN_SINGLETON + " screen")
+	_emit("\n// The player's input, %s what the code %s.\ninput %s\n{\n%s\n\n    Sample(%s)\n    {\n%s\n    }\n}" % [
+		"the game's own with" if own else "made for", " and ".join(asked), _input_type(), "\n".join(fields), ", ".join(sources), "\n".join(copies)], only.file if own else "", only.line if own else 0)
+	if not action_fields.is_empty():
+		_emit("\n// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the\n// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks\n// for the next one.\nlocal singleton %s\n{\n%s\n}" % [ACTION_SINGLETON, "\n".join(pressed)], "", 0)
+	if screen_fields.is_empty():
+		return
 	_emit("\n// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame\n// (the runner's sampler, godot.json's `screen`) and sent as the player's input: the owner's for a node a player owns,\n// the host's for one nobody owns.\nlocal singleton %s\n{\n%s\n}" % [SCREEN_SINGLETON, "\n".join(kept)], "", 0)
 
 
@@ -6580,7 +6625,7 @@ func input_param(name: String) -> String:
 func _input_params(n: RefCounted) -> Array:
 	var out := []
 	var several := _taken_inputs().size() > 1
-	if n.screen or not n.inputs.is_empty() and not several:
+	if n.screen or n.actions or not n.inputs.is_empty() and not several:
 		out.append("%s playerInput" % _input_type())
 	if several:
 		for name in n.inputs:
@@ -6931,20 +6976,15 @@ func screen_sampler() -> Dictionary:
 	return {"singleton": SCREEN_SINGLETON, "numbers": at, "source": "\n".join(src) + "\n"}
 
 
-## The Purr name of an action's functions (PurrLowerInputs)
-func use_action(name: String) -> String:
-	_input_used[name] = true
-	return "Godot.Actions." + PurrLowerInputs.ident(name)
+## Whether the project's Input Map has an action of this name, or may have it once the game runs
+func has_action(name: String) -> bool:
+	return actions_added or _action_map.has(name)
 
 
-## An action as lower() was handed it: {deadzone, events}, or its events alone; null for one the Input Map hasn't
-func action_named(name: String) -> Variant:
-	return _action_map.get(name)
-
-
-func _actions() -> void:
-	for name in _input_used:
-		_emit(PurrLowerInputs.code(name, _action_map[name]), "", 0)
+## What the runner asks Godot's Input each frame, a number or two for each field of the local singleton and in their order
+## (PurrRunner._sample_actions). {} where the code reads no action
+func actions_read() -> Dictionary:
+	return {} if action_fields.is_empty() else {"singleton": ACTION_SINGLETON, "reads": action_fields.map(func(f: Dictionary) -> Array: return f.read)}
 
 
 # ---------------------------------------------------------------------------
