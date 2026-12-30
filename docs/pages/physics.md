@@ -2886,9 +2886,9 @@ Put a `Physics3D.CharacterController` on the entity in place of a body; it is a 
 `height`, `offset`, `slopeLimit` (degrees), `stepOffset`, `skinWidth`, `minMoveDistance`, `enabled` and
 `detectCollisions` are set in `defineEntity` and read and set in simulated code. `controller.move(motion)` moves it by
 `motion` meters at the call and returns its collision flags (1 sides, 2 above, 4 below); `simpleMove(speed)` moves it
-at `speed` meters a second with gravity and returns whether it is on the ground. `isGrounded`, `velocity` and
-`collisionFlags` read what its last move left. Off (`enabled` false), a move does nothing and nothing meets it;
-`detectCollisions` false lets bodies through while its own moves still meet them.
+at `speed` meters a second with gravity and returns whether it is on the ground. In the air it keeps the speed it was last
+given on the ground. `isGrounded`, `velocity` and `collisionFlags` read what its last move left. Off (`enabled` false), a
+move does nothing and nothing meets it; `detectCollisions` false lets bodies through while its own moves still meet them.
 :::
 
 :::unreal

@@ -1,10 +1,10 @@
 // Unity's CharacterController meeting bodies and triggers, in a game written in C# (compiler/csharp/tests/
 // identity-controller-meets, whose lowered Purr this is, with identity-controller's glue.purr), run with the Box3D
-// package at 50 ticks a second. A strider walked by SimpleMove from a meter up falls as gravity takes it and lands
-// grounded, goes through a trigger, which hears it come in and go out (and it hears the trigger), and up a step under
-// its step offset; one whose step offset is set lower stops at the step. A box dropped on one turned off, and on one
-// that lets bodies through, falls through it to the floor; one dropped on a strider that stands lands on its head. A
-// match set back to a snapshot has the same hashes tick by tick, with the package's world kept and rebuilt.
+// package at 50 ticks a second. A strider walked by SimpleMove from a meter up falls straight down as gravity takes it,
+// lands grounded and walks, goes through a trigger, which hears it come in and go out (and it hears the trigger), and up
+// a step under its step offset; one whose step offset is set lower stops at the step. A box dropped on one turned off,
+// and on one that lets bodies through, falls through it to the floor; one dropped on a strider that stands lands on its
+// head. A match set back to a snapshot has the same hashes tick by tick, with the package's world kept and rebuilt.
 
 #include <math.h>
 #include <stdbool.h>
@@ -100,22 +100,23 @@ PURR_TEST(identity_controller_meets_run_falls_walks_and_meets)
     purr_world_init(&w, 1.0f / 50.0f);
     ticks(&w, 5);
     for (int lane = 0; lane < LANES; lane++) PURR_REQUIRE(purr_has_Strider(&w, strider(&w, lane)));
-    // From a meter up, falling, not yet on the ground
-    PURR_CHECK(at(&w, 0).y < 1.08f && at(&w, 0).y > 0.08f && !of(&w, 0).grounded);
+    // From a meter up, falling straight down, not yet on the ground
+    PURR_CHECK(at(&w, 0).x == 0 && at(&w, 0).y < 1.08f && at(&w, 0).y > 0.08f && !of(&w, 0).grounded);
     // The one turned off at its 10th tick stays where it was then
     ticks(&w, 5);
     const purr_float3 still = at(&w, 2);
     ticks(&w, 40);
     said(&w, "tick 50");
-    // Landed, and on along x at 3 m/s; its step offset set from code; off from its 10th tick; letting bodies through
-    PURR_CHECK(of(&w, 0).grounded && near(at(&w, 0).y, 0.08f, 0.002f) && near(at(&w, 0).x, 3, 1e-3f));
+    // Landed after 22 ticks, and on along x at 3 m/s since; its step offset set from code; off from its 10th tick; letting
+    // bodies through
+    PURR_CHECK(of(&w, 0).grounded && near(at(&w, 0).y, 0.08f, 0.002f) && near(at(&w, 0).x, 28 * 0.06f, 1e-3f));
     PURR_CHECK(of(&w, 1).climbs == 0.1f && of(&w, 0).climbs == 0.3f);
     PURR_CHECK(of(&w, 2).off && !of(&w, 1).off && of(&w, 3).letsThrough && !of(&w, 4).letsThrough);
     ticks(&w, 50);
     said(&w, "tick 100");
-    // Up the step 0.25 high, at x 6 at full speed; the one whose offset is 0.1 at the step, the round of its lower sphere
-    // on the step's edge, which is at x 4: the sphere's center 0.33 below the edge, its radius and skin from it
-    PURR_CHECK(near(at(&w, 0).x, 6, 1e-3f) && near(at(&w, 0).y, 0.33f, 0.002f) && of(&w, 0).grounded);
+    // Up the step 0.25 high at full speed; the one whose offset is 0.1 at the step, the round of its lower sphere on the
+    // step's edge, which is at x 4: the sphere's center 0.33 below the edge, its radius and skin from it
+    PURR_CHECK(near(at(&w, 0).x, 78 * 0.06f, 1e-3f) && near(at(&w, 0).y, 0.33f, 0.002f) && of(&w, 0).grounded);
     PURR_CHECK(near(at(&w, 1).x, 3.522f, 0.003f) && near(at(&w, 1).y, 0.08f, 0.002f));
     // Through the trigger: it heard the strider come in and go out, once each, and the strider heard it
     PURR_CHECK(purr_get_Gate(&w, gate(&w)).entered == 1 && purr_get_Gate(&w, gate(&w)).left == 1 && of(&w, 0).gates == 1);
