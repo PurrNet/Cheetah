@@ -13710,7 +13710,7 @@ static type check_await(checker *c, expr *e)
     const type t = check_expr_any(c, call);
     c->awaiting = outer;
     if (!async_code(c)) {
-        diag_error(e->at, "only async functions and handlers can use 'await'");
+        diag_error_rule(e->at, "only async functions and handlers can use 'await'");
         if (in_routine(c) && c->method->is_worker) {
             diag_note("a worker can't wait. Await other work in the local async function that starts it");
         } else if (in_routine(c) && c->method->takes_action) {
@@ -17120,7 +17120,7 @@ static void check_switch(checker *c, stmt *s)
         for (int k = 0; k < section->labels.count; k++) {
             expr *label = section->labels.items[k];
             if (!label) {
-                if (has_default) diag_error(section->label_at.items[k], "a switch can only have one 'default'");
+                if (has_default) diag_error_rule(section->label_at.items[k], "a switch can only have one 'default'");
                 has_default = true;
                 continue;
             }
@@ -17128,8 +17128,8 @@ static void check_switch(checker *c, stmt *s)
             if (t.kind == TY_ERROR || !switchable) continue;
             int64_t number;
             if (!fold_int(label, &number)) {
-                diag_error(label->at, "a case must be a constant, like 'case %s:'", value.kind == TY_ENUM ?
-                           "Page.Title" : value.kind == TY_CHAR ? "'a'" : "3");
+                diag_error_rule(label->at, "a case must be a constant, like 'case %s:'", value.kind == TY_ENUM ?
+                                "Page.Title" : value.kind == TY_CHAR ? "'a'" : "3");
                 if (label->bind == BIND_CONST && label->constant && label->constant->build_fn)
                     diag_note("'" STR_FMT "' is made by build code, so a case can't use it",
                               STR_ARG(label->constant->qualified));
@@ -17149,7 +17149,7 @@ static void check_switch(checker *c, stmt *s)
             }
             for (int j = 0; j < seen.count; j++) {
                 if (seen.items[j] == number) {
-                    diag_error(label->at, "this case is already handled above");
+                    diag_error_rule(label->at, "this case is already handled above");
                     break;
                 }
             }
