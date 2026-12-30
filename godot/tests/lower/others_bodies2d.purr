@@ -20,6 +20,11 @@ event(Box2D.Touched t) Pad__entered(with Pad, mut World world)
     {
         world.Edit<Godot.Character2D>(t.other, edited) { edited.velocity.y = -300.0; }
     }
+    mut Entity it = Godot.AsRigidBody2D(world, t.other);
+    if (world.Exists(it))
+    {
+        world.Edit<Box2D.Body>(it, edited) { edited.velocity *= 0.5; }
+    }
 }
 
 [Tick]
@@ -74,5 +79,9 @@ namespace Godot
         if (world.TryGet<Box2D.Body>(e, out var b)) return b.position;
         if (world.TryGet<Transform>(e, out var t)) return t.localPosition.xy;
         return default;
+    }
+    Entity AsRigidBody2D(World world, Entity e)
+    {
+        return world.Has<Godot.RigidBody>(e) ? e : default;
     }
 }
