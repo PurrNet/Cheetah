@@ -46,13 +46,13 @@ event(Spawned) Spawner__begin(Spawner spawner, mut World world)
     mut Enemy first = Godot.Scenes.Enemy(0, out var first__position, out var first__rotation);
     first.health = 9;
     var first__ent = Godot.Scenes.SpawnEnemy(0, first__position, first__rotation, first, false, default);
-    Godot.PutUnder(world, first__ent, world.Parent(this));
+    Godot.PutBeside(world, first__ent, this);
     Enemy second = Godot.Scenes.Enemy(1, out var second__position, out var second__rotation);
     var second__ent = Godot.Scenes.SpawnEnemy(1, second__position, second__rotation, second, false, default);
     Godot.PutUnder(world, second__ent, this);
     Ghost third = Godot.Scenes.Ghost(spawner.scenes[0], out var third__position, out var third__rotation);
     var third__ent = Godot.Scenes.SpawnGhost(spawner.scenes[0], third__position, third__rotation, third, false, default);
-    Godot.PutUnder(world, third__ent, world.Parent(this));
+    Godot.PutBeside(world, third__ent, this);
 }
 
 event(EarlySpawned) FillMain(with Main)

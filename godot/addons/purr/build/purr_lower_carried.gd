@@ -69,7 +69,7 @@ static func moves(code: String) -> Dictionary:
 	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
 	var given := RegEx.create_from_string("\\b(\\w+) = (Spawn\\()?|\\bvar (\\w+)")
-	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(|Godot\\.PutUnder\\(world, ([^,]*),")
+	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(|Godot\\.Put(?:Under|Beside)\\(world, ([^,]*),")
 	var of := ""   # the signature a line is under
 	var made := {}   # the variables of what the code under it has made, in a C# game's
 	var began := false   # whether it has said where one of those begins
@@ -87,7 +87,7 @@ static func moves(code: String) -> Dictionary:
 		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
 			for m in word.search_all(of if ends else line):
 				out.names[m.get_string()] = true
-		if line.contains(".SetParent(") or line.contains("Godot.PutUnder("):
+		if line.contains(".SetParent(") or line.contains("Godot.PutUnder(") or line.contains("Godot.PutBeside("):
 			out.under = true
 		for gets in given.search_all(line):
 			if gets.get_string(2) != "":

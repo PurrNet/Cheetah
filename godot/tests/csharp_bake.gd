@@ -1182,6 +1182,10 @@ func _scene_pose() -> void:
 		"Transform { localPosition = float3(10.0, 0.0, 5.0), localRotation = quaternion(0.0, 1.0, 0.0, 0.0), localScale = float3(2.0, 2.0, 2.0) };"), room)
 	var tile := "\n".join(bake._prefab(1, _made("res://tile.tscn", true, {"position": Vector2(-4, 3), "angle": 0.5, "body": {"type": "Dynamic", "shapes": []}})))
 	_check("...and a 2D body's", tile.contains("position = float2(-4.0, 3.0), angle = 0.5"), tile)
+	_check("a body whose script isn't one's says so", tile.contains("Godot.BodyRoot;"), tile)
+	var slab := "\n".join(bake._prefab(1, _made("res://slab.tscn", true, {"class": "Slab", "body": {"type": "Dynamic", "shapes": []},
+		"root": {"class": "Slab", "chain_comps": [{"class": "Slab", "fields": {}, "links": {}, "scenes": {}, "requires": [], "of_body": true}]}})))
+	_check("...and one whose script is has no need to", slab.contains("Slab;") and not slab.contains("Godot.BodyRoot"), slab)
 
 
 # What the root of a scene code makes is given: its body's settings, its layers and every shape, its mode, and of its class what the

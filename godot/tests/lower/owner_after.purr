@@ -39,7 +39,7 @@ event(PlayerJoined purrEvent) ArenaAfter__on_joined(with ArenaAfter, mut World w
     else
     {
         placed__ent = Entity<Pawn>(Godot.Scenes.SpawnPawn(0, placed__position, placed__rotation, placed, false, default));
-        Godot.PutUnder(world, placed__ent, world.Parent(this));
+        Godot.PutBeside(world, placed__ent, this);
     }
     placed__ent.Add(Owner { player = purrEvent.player });
     for (mut int i = 0; i < 2; i++)

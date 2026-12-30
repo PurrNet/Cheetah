@@ -323,7 +323,7 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 				links[str(r.name)] = found
 			else:
 				lost_rays.append(r)
-		out.push_front({"class": str(of.get("name", "")), "fields": fields, "links": links, "scenes": scenes, "makes": makes, "requires": of.get("requires", [])})
+		out.push_front({"class": str(of.get("name", "")), "fields": fields, "links": links, "scenes": scenes, "makes": makes, "requires": of.get("requires", []), "of_body": of.get("body", false)})
 		if not empty_slots.is_empty():
 			out[0]["empty_slots"] = empty_slots
 		if not lost.is_empty():
@@ -1722,6 +1722,8 @@ func _prefab(idx: int, s: Dictionary) -> PackedStringArray:
 	parts.append_array(_values(root))
 	parts.append_array(_navigation.of_made_root(s.path))
 	parts.append("GodotScene { scene = %d }" % idx)
+	if not s.body.is_empty() and not _all_chain_comps(root).any(func(cc: Dictionary) -> bool: return cc.get("of_body", false)):
+		parts.append("Godot.BodyRoot")
 	if _turns:   # its mode, and whether its body stays while it's off
 		parts.append_array(PurrLowerOff.components(root, {"mode": root.get("off", {}).get("mode", 0), "between": 0}, true))
 	var part := func(node: int) -> String: return "Godot.ScenePart { root = this.root, node = %d }" % (node + idx * PurrLower.PART_SCENE if node >= 0 else -1)

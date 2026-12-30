@@ -5770,6 +5770,8 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)
 	parts.append_array(navigation.of_made_root(scenes[i].path))
 	parts.append("GodotScene { scene = %d }" % i)
+	if not info.get("body", {}).is_empty() and BASES.get(_classes[root].base, "") == "":
+		parts.append("Godot.BodyRoot")
 	if turns:
 		parts.append_array(PurrLowerOff.components(info, {"mode": info.get("off", {}).get("mode", 0), "between": 0}, true))
 	return parts

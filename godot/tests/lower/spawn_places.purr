@@ -19,10 +19,10 @@ event(Spawned) SpawnPlaces__begin(SpawnPlaces spawnPlaces, mut World world)
     Godot.PutUnder(world, under__ent, this);
     SpawnPlaces beside = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], out var beside__position, out var beside__rotation);
     var beside__ent = Godot.Scenes.SpawnSpawnPlaces(spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], beside__position, beside__rotation, beside, false, default);
-    Godot.PutUnder(world, beside__ent, world.Parent(this));
+    Godot.PutBeside(world, beside__ent, this);
     SpawnPlaces above = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[1], out var above__position, out var above__rotation);
     var above__ent = Godot.Scenes.SpawnSpawnPlaces(spawnPlaces.scenes[1], above__position, above__rotation, above, false, default);
-    Godot.PutUnder(world, above__ent, world.Parent(this));
+    Godot.PutBeside(world, above__ent, this);
     if (!world.Exists(spawnPlaces.other))
     {
         return;

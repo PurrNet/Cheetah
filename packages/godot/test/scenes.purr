@@ -11,12 +11,12 @@ component Lit { }
 singleton Seen
 {
     int step;
-    Entity<Unit> tank; Entity<Unit> camp; Entity<FlatUnit> flat; Entity<Unit> under; Entity<Unit> lonely;
+    Entity<Unit> tank; Entity<Unit> camp; Entity<FlatUnit> flat; Entity<Unit> under; Entity<Unit> lonely; Entity<Unit> beside; Entity<Unit> atTop;
     float3 turret; float3 moved; float3 light; float3 plate; float3 aimed; float3 campTurret; float3 underTurret; float2 flatTurret; float2 flatLight;
     float3 flag; float3 pushed; float3 pushedTurret; float3 turretAfter; float3 lightAfter; float3 plateAfter; float3 campAfter; float3 underAfter; float3 sailAfter; float3 lonelyAfter; float2 flatAfter;
     float3 stepAt;
     int owners;
-    bool apart;
+    bool apart; bool besides;
 }
 
 component Above { }
@@ -56,6 +56,11 @@ system Run(mut Seen seen, mut World world, query (with Owner) owners)
         Godot.PutUnder(world, lonely, above);
         seen.lonely = lonely;
 
+        seen.beside = Spawn(Camp);
+        Godot.PutBeside(world, seen.beside, under);
+        seen.atTop = Spawn(Camp);
+        Godot.PutBeside(world, seen.atTop, camp);
+
         var pushed = Spawn(Tank, ifPresent: Box3D.Body { position = float3(0, 0, 5) }); // A body put under a node is where that has it
         Godot.PutUnder(world, pushed, above);
         seen.pushed = world.Get<Box3D.Body>(pushed).position;
@@ -79,6 +84,7 @@ system Run(mut Seen seen, mut World world, query (with Owner) owners)
         seen.flatAfter = world.Get<Box2D.Body>(world.Get<FlatUnit>(seen.flat).turret).position;
         seen.stepAt = world.Get<Box3D.Body>(unit.turret).stepPosition;
         seen.apart = world.Parent(unit.turret) == default && world.Parent(unit.light) == unit.turret && world.Parent(unit.plate) == unit.turret;
+        seen.besides = world.Parent(seen.beside) == world.Parent(seen.under) && world.Parent(seen.beside) != default && world.Parent(seen.atTop) == default;
         foreach (var one in owners) seen.owners += 1;
     }
 }

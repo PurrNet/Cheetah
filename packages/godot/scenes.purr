@@ -4,6 +4,9 @@
 #if PACKAGE_NAMED_ScenePart
 #define SCENE_PARTS
 #endif
+#if PACKAGE_NAMED_PutUnder || PACKAGE_NAMED_PutBeside
+#define PUT_UNDER
+#endif
 namespace Godot;
 
 #if SCENE_PARTS
@@ -129,12 +132,19 @@ event(PartPut) PartPutStands(mut Transform transform, BodyStands stands, World w
 #endif
 #endif
 
-#if PACKAGE_NAMED_PutUnder
+#if PUT_UNDER
+
+#if PACKAGE_NAMED_BodyRoot
+// The root of a scene that is a body though its class isn't one's. Only a game with one has PutUnder change bodies, which keeps
+// what calls it from running beside what reads them
+[Sparse] component BodyRoot { }
+#endif
+
 // Puts the root of a scene code has just spawned under a node, where it is from that (`add_child`). A body is under nothing:
 // it goes where that has it
 void PutUnder(mut World world, Entity node, Entity above)
 {
-#if PACKAGE_BOX3D
+#if PACKAGE_NAMED_BodyRoot && PACKAGE_BOX3D
     if (world.TryGet<Box3D.Body>(node, out var body))
     {
         if (!world.Has<Transform>(above)) return;
@@ -148,7 +158,7 @@ void PutUnder(mut World world, Entity node, Entity above)
         return;
     }
 #endif
-#if PACKAGE_BOX2D
+#if PACKAGE_NAMED_BodyRoot && PACKAGE_BOX2D
     if (world.TryGet<Box2D.Body>(node, out var flat))
     {
         if (!world.Has<Transform>(above)) return;
@@ -177,4 +187,13 @@ void PutUnder(mut World world, Entity node, Entity above)
     }
 #endif
 }
+
+#if PACKAGE_NAMED_PutBeside
+// ...beside another (`add_sibling`): one at the top of the scene has none above it to be under
+void PutBeside(mut World world, Entity node, Entity beside)
+{
+    var above = world.Parent(beside);
+    if (above != default) PutUnder(world, node, above);
+}
+#endif
 #endif

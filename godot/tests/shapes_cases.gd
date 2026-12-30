@@ -285,7 +285,11 @@ func _instantiated() -> void:
 	var maker := _maker("CaseCrate", _node(RigidBody3D.new(), "CaseCrate", crate, [_shape("Side", BoxShape3D.new()), _shape("Top", BoxShape3D.new())]))
 	_case("the shapes of a scene code instantiates", _lower(_root([maker[0]]), [crate, maker[1]]), [
 		"loose entity shape_0 // Side\n        {\n            Box3D.Part { of = this.root };", "Godot.CollisionShape {  };\n            Godot.ScenePart { root = this.root, node = 0, holder = this.root };",
-		"CaseCrate { godot_shape_0 = shape_0 };", "Godot.Links.Give0(value) at made;"])
+		"CaseCrate { godot_shape_0 = shape_0 };", "Godot.Links.Give0(value) at made;"], [], ["Godot.BodyRoot"])
+	var hatch := _script("class_name CaseHatch\nextends SimulatedIdentity\n\nvar ticks := 0" + TICKS + "\tticks += 1\n")
+	maker = _maker("CaseHatch", _node(StaticBody3D.new(), "CaseHatch", hatch, [_shape("Side", BoxShape3D.new())]))
+	_case("...and one whose root is a body by its node and not by its script", _lower(_root([maker[0]]), [hatch, maker[1]]), [
+		"Godot.BodyRoot", "Godot.PutBeside(world, one__ent, this);"])
 
 
 func _layers() -> void:
