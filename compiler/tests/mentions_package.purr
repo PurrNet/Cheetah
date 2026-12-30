@@ -1,9 +1,19 @@
-// What mentions.purr has from a package: its lists are values, so a copy of the component is no second name for one
+// What mentions.purr has from a package: its lists are values in its own code, and shared by a copy that code of the game makes
 namespace Pocket;
+
+const List<float> SHELF = [1.5];
 
 component Held
 {
     List<long> kept;
     int n;
 }
-int Count(Held held) { return held.kept.count; }
+component Shelf { List<float> more = SHELF; int n; }
+int Count(Held held, int n) { return held.kept.count + n; }
+int Change(Held held, mut World world, Entity me)
+{
+    world.Edit<Held>(me, it) { it.kept.Add(1); }
+    var kept = held.kept;
+    var more = world.Get<Shelf>(me).more;
+    return kept.count + more.count;
+}

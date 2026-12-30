@@ -67,3 +67,14 @@ func gone(box: Box) -> void:
 
 func ends() -> void:
 	gone(boxes[0])
+
+
+func same_place(n: int) -> void:
+	var box := boxes[0]
+	boxes[0x0] = Box.new()
+	box.count += 1
+	var other := boxes[1]
+	boxes[0b10] = Box.new()
+	other.count += 1
+	boxes[1 + n] = Box.new()
+	other.count += 1

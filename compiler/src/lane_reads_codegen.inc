@@ -208,11 +208,11 @@ static void expr_reads(const expr *e, const reads_root *root, byte_writes *r)
     expr_reads(e->lhs, root, r);
     expr_reads(e->rhs, root, r);
     expr_reads(e->cond, root, r);
-    for (int i = 0; i < e->written.count; i++) expr_reads(e->written.items[i], root, r);
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i)) expr_reads(e->written.items[i], root, r);
     for (int i = 0; i < e->inits.count; i++) expr_reads(e->inits.items[i].value, root, r);
     expr_reads(e->lambda_body, root, r);
     expr_reads(e->priority_arg, root, r);
-    expr_reads(e->callable_receiver, root, r);
+    if (!receiver_in_args(e)) expr_reads(e->callable_receiver, root, r);
     expr_reads(e->task_source, root, r);
     stmt_reads(e->block, root, r);
     stmt_reads(e->step, root, r);
@@ -432,7 +432,7 @@ static void expr_query_uses(const expr *e, query_uses *u)
     for (int i = 0; i < e->inits.count; i++) expr_query_uses(e->inits.items[i].value, u);
     expr_query_uses(e->lambda_body, u);
     expr_query_uses(e->priority_arg, u);
-    expr_query_uses(e->callable_receiver, u);
+    if (!receiver_in_args(e)) expr_query_uses(e->callable_receiver, u);
     expr_query_uses(e->task_source, u);
     stmt_query_uses(e->block, u);
     stmt_query_uses(e->step, u);
@@ -580,7 +580,7 @@ static void expr_query_passes(const expr *e, query_passes *w)
     for (int i = 0; i < e->inits.count; i++) expr_query_passes(e->inits.items[i].value, w);
     expr_query_passes(e->lambda_body, w);
     expr_query_passes(e->priority_arg, w);
-    expr_query_passes(e->callable_receiver, w);
+    if (!receiver_in_args(e)) expr_query_passes(e->callable_receiver, w);
     expr_query_passes(e->task_source, w);
     stmt_query_passes(e->block, w);
     stmt_query_passes(e->step, w);

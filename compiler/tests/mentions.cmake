@@ -1,11 +1,11 @@
 # Which types of objects are in the store (compiler/src/mentions.h): each line of SOURCE that puts one there says so in its
-# last comment, `// Unit: local, kept; List<Unit>: loop`, and no other type is in it. Its package is beside it.
+# last comment, `// Unit: used, call; Map<int,Unit>: used`, and no other type is in it. Its other file and its package are beside it.
 #
 #   cmake -DPURRC=<purrc> -DSOURCE=<file.purr> -DOUT=<folder> -P mentions.cmake
 cmake_policy(SET CMP0057 NEW)
 file(MAKE_DIRECTORY "${OUT}")
 get_filename_component(beside "${SOURCE}" DIRECTORY)
-execute_process(COMMAND "${PURRC}" "${SOURCE}" --package Pocket "${beside}/mentions_package.purr" -o "${OUT}" --sharing "${OUT}/types.tsv" TIMEOUT 20 RESULT_VARIABLE status OUTPUT_VARIABLE said ERROR_VARIABLE said)
+execute_process(COMMAND "${PURRC}" "${SOURCE}" "${beside}/mentions_second.purr" --package Pocket "${beside}/mentions_package.purr" -o "${OUT}" --sharing "${OUT}/types.tsv" TIMEOUT 20 RESULT_VARIABLE status OUTPUT_VARIABLE said ERROR_VARIABLE said)
 if(NOT status EQUAL 0)
     message(FATAL_ERROR "purrc --sharing ended with ${status}:\n${said}")
 endif()
@@ -16,7 +16,10 @@ foreach(line IN LISTS lines)
     if(NOT line MATCHES "^([^\t]+)\t.*:([0-9]+)\t(.*)$")
         message(FATAL_ERROR "purrc writes another form: ${line}")
     endif()
-    list(APPEND found "${CMAKE_MATCH_2}: ${CMAKE_MATCH_1}: ${CMAKE_MATCH_3}")
+    string(REPLACE ", " "," type "${CMAKE_MATCH_2}: ${CMAKE_MATCH_1}: ${CMAKE_MATCH_3}")
+    string(REPLACE "[" "(" type "${type}")
+    string(REPLACE "]" ")" type "${type}")
+    list(APPEND found "${type}")
 endforeach()
 
 file(READ "${SOURCE}" text)
@@ -28,7 +31,7 @@ set(says)
 set(at 0)
 foreach(line IN LISTS text)
     math(EXPR at "${at} + 1")
-    if(line MATCHES "// ([A-Za-z<>]+: [a-z, ]+(\t [A-Za-z<>]+: [a-z, ]+)*)$")
+    if(line MATCHES "// ([A-Za-z0-9<>,()]+: [a-z, ]+(\t [A-Za-z0-9<>,()]+: [a-z, ]+)*)$")
         string(REPLACE ", " "," all "${CMAKE_MATCH_1}")
         string(REPLACE "\t " ";" all "${all}")
         list(TRANSFORM all PREPEND "${at}: ")

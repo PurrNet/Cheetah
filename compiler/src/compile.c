@@ -699,7 +699,6 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
     if (!check(prog)) return false;
-    if (opts->sharing) return true; // What it found is written, which is all that was asked for
     // Some types' objects are in the store, or a call changes an element that it may move: the game again, with the places of
     // those types keeping objects, and those elements put back
     if (prog->objects_proved && (prog->stored->types.count || prog->goes_around || opts->objects == OBJECTS_STORED)) {

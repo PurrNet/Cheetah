@@ -125,7 +125,7 @@ namespace PurrNet.Cheetah.CSharp
 
             Declare(symbol, syntax, syntax.Identifier);
             if (!data)
-                PlainValue(symbol.Name);
+                PlainValue(space.Length == 0 ? symbol.Name : space + "." + symbol.Name);
             var header = new StringBuilder();
             header.Append(PassedAttributes(symbol));
             if (local)

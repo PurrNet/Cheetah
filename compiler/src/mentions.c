@@ -9,49 +9,58 @@
 
 // Which types of objects stay plain values: see mentions.h, which has the list this goes by.
 //
-// `each_in` goes to every expression and every statement of the game's code once, and to what is around one before it. What
-// is around it says that it's on the list, or why it isn't (`say`). An expression that nothing said that of puts its type in
-// the store, so whatever this file has never heard of does.
+// `each_in` goes to every expression and every statement of the game's code once, and to what is around one before it. An
+// expression puts its type in the store, unless it's made there or what is around it said that it's fine. So whatever this
+// file has never heard of does.
 
 typedef struct finder {
     const program *prog;
     stored_types *found;
-    bool *says;       // Which files are of a language with objects
-    int files;
-    bool all;         // No file says, so all are, for the tests
-    const decl *code; // The function gone through
-    const void **keys; // What was said of an expression, by its address
-    mention *said;
-    int count, room;
+    address_set fine;  // The expressions that are on the list
+    address_set alone; // The calls that are all that runs in their statement
 } finder;
+
+static size_t slot_of(const address_set *in, const void *one)
+{
+    size_t at = (((size_t)one >> 4) * 0x9E3779B97F4A7C15ull >> 20) & (size_t)(in->room - 1);
+    while (in->at[at] && in->at[at] != one) at = (at + 1) & (size_t)(in->room - 1);
+    return at;
+}
+
+static bool is_in(const address_set *in, const void *one) { return in->room && in->at[slot_of(in, one)]; }
+
+static void put_in(address_set *in, const void *one)
+{
+    if (in->count * 2 >= in->room) {
+        const address_set old = *in;
+        in->room = old.room ? old.room * 2 : 1024;
+        in->at = arena_alloc((size_t)in->room * sizeof *in->at);
+        for (int i = 0; i < old.room; i++) if (old.at[i]) in->at[slot_of(in, old.at[i])] = old.at[i];
+    }
+    const size_t at = slot_of(in, one);
+    if (!in->at[at]) in->count++;
+    in->at[at] = one;
+}
 
 // ---------------------------------------------------------------------------
 // Types
 
+// The T of a T?, or of the struct a field keeps one in
 static type unwrapped(type t)
 {
-    while (t.decl && (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE || (t.kind == TY_STRUCT && t.decl->optional_of))) t = t.decl->fields.items[0].type;
+    while (t.decl && (t.kind == TY_OPTIONAL || (t.kind == TY_STRUCT && t.decl->optional_of))) t = t.decl->fields.items[0].type;
     return t;
 }
 
-static bool is_plain(const finder *f, const decl *d)
-{
-    for (int i = 0; i < f->found->plain.count; i++) if (f->found->plain.items[i] == d) return true;
-    return false;
-}
-
-static bool of_objects(const finder *f, const loc at) { return f->all || (at.file < f->files && f->says[at.file]); }
+static bool of_objects(const finder *f, const decl *d) { return decl_home(d) && f->found->says[decl_home(d)->src->file]; }
+static bool is_component(const type t) { return t.kind == TY_COMPONENT || t.kind == TY_SINGLETON; }
 
 // Whether what has the type is an object: each list, map, set, grid and array, and each class the game declares
 static bool is_object(const finder *f, const type t)
 {
-    if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID || t.kind == TY_ARRAY) return !is_plain(f, t.decl);
-    if (t.kind != TY_STRUCT || t.decl->builtin || t.decl->query_row || t.decl->task_handle || t.decl->callable || t.decl->asset_ref_of) return false;
-    for (int i = 0; i < f->prog->maps.count; i++) if (f->prog->maps.items[i]->entry == t.decl) return false; // (What a foreach over a map gives)
-    return of_objects(f, t.decl->at) && !is_plain(f, t.decl);
+    for (int i = 0; i < f->found->plain.count; i++) if (f->found->plain.items[i] == t.decl) return false;
+    return t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID || t.kind == TY_ARRAY || (t.kind == TY_STRUCT && of_objects(f, t.decl) && !t.decl->callable); // (A function is no object: nothing in one changes)
 }
-
-static bool is_component(const type t) { return t.kind == TY_COMPONENT || t.kind == TY_SINGLETON; }
 
 // (`List<Entity>` for a `List<Entity<Unit>>` too)
 static const char *name_of(const type t) { return type_name((type){t.kind, t.decl}); }
@@ -73,72 +82,34 @@ static void store(finder *f, const type of, const mention why, const loc at)
 {
     const type t = unwrapped(of);
     if (!t.decl || t.decl->query_row) return; // (A query's row only names components)
-    if (is_component(t) && !t.decl->generic_of && !of_objects(f, t.decl->at)) return; // (A package's: it holds values)
     if (is_object(f, t)) in_store(f, t, why, at);
-    else if (t.kind == TY_STRUCT || is_component(t) || t.kind == TY_EVENT || t.kind == TY_INPUT) {
+    else if (t.kind == TY_STRUCT || t.kind == TY_LIST || is_component(t)) {
         for (int i = 0; i < t.decl->fields.count; i++) store(f, t.decl->fields.items[i].type, why, at);
     }
 }
 
 // ---------------------------------------------------------------------------
-// What was said of an expression by what is around it
+// What is on the list
 
-static size_t slot_of(const finder *f, const void *e)
-{
-    size_t at = (((size_t)e >> 4) * 0x9E3779B97F4A7C15ull >> 20) & (size_t)(f->room - 1);
-    while (f->keys[at] && f->keys[at] != e) at = (at + 1) & (size_t)(f->room - 1);
-    return at;
-}
-
-static void say(finder *f, const expr *e, const mention what)
-{
-    if (!e) return;
-    if (f->count * 2 >= f->room) {
-        const finder old = *f;
-        f->room = old.room ? old.room * 2 : 1024;
-        f->keys = arena_alloc((size_t)f->room * sizeof *f->keys);
-        f->said = arena_alloc((size_t)f->room * sizeof *f->said);
-        for (int i = 0; i < old.room; i++) {
-            if (!old.keys[i]) continue;
-            const size_t at = slot_of(f, old.keys[i]);
-            f->keys[at] = old.keys[i];
-            f->said[at] = old.said[i];
-        }
-    }
-    const size_t at = slot_of(f, e);
-    if (!f->keys[at]) f->count++;
-    f->keys[at] = e;
-    f->said[at] = what;
-}
-
-static mention said_of(const finder *f, const expr *e)
-{
-    const size_t at = f->room ? slot_of(f, e) : 0;
-    return f->room && f->keys[at] ? f->said[at] : M_OTHER;
-}
+static void say_fine(finder *f, const expr *e) { put_in(&f->fine, e); }
 
 // 1. Made there and then, so nothing else has it
 static bool is_made(const expr *e)
 {
-    return !e->copied && (e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_NULL || e->kind == E_DEFAULT || (e->kind == E_CALL && e->call == CALL_NEW_GRID));
+    return e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_NULL || e->kind == E_DEFAULT || (e->kind == E_CALL && e->call == CALL_NEW_GRID);
 }
 
-static void made(finder *f, const expr *e, const mention otherwise) { if (e) say(f, e, is_made(e) ? M_FINE : otherwise); }
+static bool is_fine(const finder *f, const expr *e) { return is_made(e) || is_in(&f->fine, e); }
 
-// 2. A path that starts at a component: `c.bag[i].item`, and in the component's own code `bag[i].item`
-static bool is_path(const finder *f, const expr *e)
+// 2. A path that starts at a component: `c.bag[i].item`, and in its own code `bag[i].item`. (In a class's own that's a step
+// from an object something calls, which is in the store)
+static bool is_path(const expr *e)
 {
-    for (; e && !e->copied; e = e->kind == E_MEMBER || e->kind == E_INDEX ? e->object : e->lhs) {
-        if (is_component(e->type)) return true;
-        if (e->kind == E_NAME) return e->bind == BIND_FIELD && f->code && f->code->owner && f->code->owner->kind != DECL_STRUCT && f->code->owner->kind != DECL_INPUT;
-        if ((e->kind != E_MEMBER && e->kind != E_INDEX && e->kind != E_DEFAULTED && e->kind != E_TRY) || e->property || e->data_field) return false;
-    }
-    return false;
+    while ((e->kind == E_MEMBER || e->kind == E_INDEX || e->kind == E_DEFAULTED) && !e->copied && !is_component(e->type)) e = e->kind == E_DEFAULTED ? e->lhs : e->object;
+    return !e->copied && (is_component(e->type) || (e->kind == E_NAME && e->bind == BIND_FIELD));
 }
 
-static void path(finder *f, const expr *e) { if (e) say(f, e, is_path(f, e) ? M_FINE : M_ELSEWHERE); }
-
-// ...or what one of these is called on: they give nothing but an element, and keep nothing but what is made for them
+// ...or what one of these is called on: they give nothing but an element, and keep nothing but what they're given
 static bool is_named(const expr *e)
 {
     static const char *const of_lists[] = {"Add", "Insert", "Remove", "RemoveAt", "Clear", "Resize", "Contains", "IndexOf", NULL};
@@ -148,21 +119,27 @@ static bool is_named(const expr *e)
     return false;
 }
 
-// ---------------------------------------------------------------------------
-// 3. What runs in the middle of a statement
-
-// Whether other code runs there, or a list, a map or a number is changed. `whole` is all that the statement works out
+// 3. Whether `e` itself, and not what is in it, runs some of the game's code or changes something. All does but what is known
+// not to: `whole` is all that the statement works out, which can change a list or a map as its last step
 static bool runs(const expr *e, const void *whole)
 {
-    if (e->method || e->property || e->lambda || e->block || e->kind == E_AWAIT || e->kind == E_BLOCK) return true;
-    if (e->kind != E_CALL && e->kind != E_METHOD) return e->kind == E_STEP && e != whole;
+    if (e->method) return true; // (An operator of the game's, a getter)
+    if (e->made) return true; // A look at what was just spawned runs its [Made] function (made.h)
+    for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->is_out && !e->args.items[i]->out_local) return true; // (A new local is no change)
+    switch ((int)e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NAME: case E_MEMBER: case E_INDEX: case E_THIS: case E_DEFAULT: case E_NULL:
+    case E_BINARY: case E_UNARY: case E_CONDITIONAL: case E_COALESCE: case E_DEFAULTED: case E_LITERAL: case E_LIST: case E_INTERP:
+        return false;
+    }
     switch ((int)e->call) {
-    case CALL_LIST: return e != whole && !str_eq_c(e->name, "Contains") && !str_eq_c(e->name, "IndexOf");
-    case CALL_MAP: return e != whole && !str_eq_c(e->name, "Has") && !str_eq_c(e->name, "Get") && !str_eq_c(e->name, "TryGet");
-    // These work something out, or note what the tick does once this code has run
-    case CALL_CONSTRUCT: case CALL_ENUM_COUNT: case CALL_ENUM_VALUES: case CALL_BUILTIN: case CALL_TEXT: case CALL_RANDOM: case CALL_ROLL:
-    case CALL_WORLD: case CALL_EXISTS: case CALL_TRANSFORM: case CALL_SCENE_OF: case CALL_NEW_GRID: case CALL_EXPECTED:
-    case CALL_SPAWN: case CALL_ADD: case CALL_REMOVE: case CALL_DESTROY: case CALL_PARENT: case CALL_SEND:
+    case CALL_CONSTRUCT: case CALL_NEW_GRID: case CALL_EXISTS:
+    case CALL_BUILTIN: // One of builtins.c's functions, which are the engine's own and given numbers and text: Math's, Debug.Log
+        return false;
+    case CALL_LIST: // (They compare numbers and names: a class's `==` isn't let there)
+        return e != whole && !str_eq_c(e->name, "Contains") && !str_eq_c(e->name, "IndexOf");
+    case CALL_MAP:
+        return e != whole && !str_eq_c(e->name, "Has") && !str_eq_c(e->name, "Get") && !str_eq_c(e->name, "TryGet");
+    case CALL_WORLD: // (A Set or an Edit is a statement of its own)
         return false;
     }
     return true;
@@ -170,18 +147,31 @@ static bool runs(const expr *e, const void *whole)
 
 static void run_over(const expr *e, void *with)
 {
-    if (!is_made(e) && !is_component(e->type) && !names_no_value(e)) store(with, e->type, M_CALL, e->at);
+    if (!is_made(e) && !is_component(e->type)) store(with, e->type, M_CALL, e->at);
+}
+
+typedef struct running {
+    const expr *whole;
+    const expr *last;
+    int count;
+} running;
+
+static void count_run(const expr *e, void *with)
+{
+    running *const r = with;
+    if (runs(e, r->whole)) r->last = e, r->count++;
 }
 
 static void no_stmt(const stmt *s, void *with) { (void)s, (void)with; }
 
-// What one statement works out by itself: `what`, and not the statements in it
-static void at_once(finder *f, const expr *const *what, const int count, bool running)
+// What one statement works out by itself: `what`, and not the statements in it. `operated`: `a += b` by a function too
+static void at_once(finder *f, const expr *const *what, const int count, const bool operated)
 {
-    const expr *whole = NULL;
-    for (int i = 0, some = 0; i < count; i++) if (what[i]) whole = some++ ? NULL : what[i];
-    for (int i = 0; i < count; i++) running |= find_in_expr(what[i], runs, whole) != NULL;
-    for (int i = 0; running && i < count; i++) each_in_expr(what[i], &(each_in){run_over, no_stmt, f});
+    running r = {.count = operated};
+    for (int i = 0, some = 0; i < count; i++) if (what[i]) r.whole = some++ ? NULL : what[i];
+    for (int i = 0; i < count; i++) each_in_expr(what[i], &(each_in){count_run, no_stmt, &r});
+    for (int i = 0; r.count && i < count; i++) each_in_expr(what[i], &(each_in){run_over, no_stmt, f});
+    if (r.count == 1 && r.last) put_in(&f->alone, r.last);
 }
 
 // ---------------------------------------------------------------------------
@@ -189,120 +179,105 @@ static void at_once(finder *f, const expr *const *what, const int count, bool ru
 
 static void see_stmt(const stmt *s, void *with);
 
-// Code that can't change a component it's handed has a copy of it
-static void see_call(finder *f, const decl *d, const loc at)
+// Whether `d` can change an entity's `comp` while it runs. Code changes only what it's given: that one itself, any by a World,
+// and what its caller writes in a block, or by a look at one it has just spawned, which its [Made] function changes (made.h)
+static bool reaches(const decl *d, const decl *comp)
 {
+    if (d->sees_made || d->is_async || (d->is_mut_method && d->owner == comp)) return true;
     for (int i = 0; i < d->params.count; i++) {
         const param *p = &d->params.items[i];
-        if (is_component(p->type) && p->mode != PARAM_MUT) store(f, p->type, M_ARGUMENT, at);
+        if (p->type.kind == TY_ACTION || (p->mode == PARAM_MUT && (p->type.kind == TY_WORLD || p->type.decl == comp))) return true;
     }
-    if (d->owner && (d->owner->kind == DECL_COMPONENT || d->owner->kind == DECL_SINGLETON) && !d->is_mut_method) store(f, (type){TY_COMPONENT, d->owner}, M_METHOD, at);
+    return false;
+}
+
+// Code that can't write to a component it's handed has a copy of it, whose objects are the component's own. A plain one is as
+// good if the call is all that runs in its statement: between the copy and the end of the call only the called function runs,
+// and that can't reach the component. (In a file of values the copy is one of all that's in it, whatever runs)
+static void see_call(finder *f, const decl *d, const expr *call)
+{
+    if (!of_objects(f, d)) return;
+    const bool alone = is_in(&f->alone, call);
+    for (int i = 0; i < d->params.count; i++) {
+        const param *p = &d->params.items[i];
+        if (is_component(p->type) && p->mode != PARAM_MUT && (!alone || reaches(d, p->type.decl))) store(f, p->type, M_HANDED, call->at);
+    }
+    if (d->owner && (d->owner->kind == DECL_COMPONENT || d->owner->kind == DECL_SINGLETON) && !d->is_mut_method && (!alone || reaches(d, d->owner))) store(f, (type){TY_COMPONENT, d->owner}, M_HANDED, call->at);
+}
+
+// What `seen` has of an expression: its place in the file and its type, not its address. The generator copies some to write them
+// in another way, and what one of the same place and type says of an object has been said
+static const void *mark_of(const expr *e)
+{
+    const size_t parts[] = {(size_t)e->at.file, (size_t)e->at.line, (size_t)e->at.col, (size_t)e->type.kind, (size_t)e->type.decl};
+    size_t mark = 0;
+    for (size_t i = 0; i < sizeof parts / sizeof *parts; i++) mark = (mark ^ parts[i]) * 0x9E3779B97F4A7C15ull, mark ^= mark >> 29;
+    return (const void *)(mark | 1);
 }
 
 static void see_expr(const expr *e, void *with)
 {
     finder *const f = with;
-    const type t = unwrapped(e->type);
-    if (t.decl && said_of(f, e) != M_FINE && !names_no_value(e)) {
-        store(f, t, said_of(f, e), e->at);
-        for (int i = 0; e->copied && i < t.decl->fields.count; i++) store(f, t.decl->fields.items[i].type, M_COPIED, e->at);
+    if (f->prog->sharing->out) put_in(&f->found->seen, mark_of(e));
+    if (!is_fine(f, e) && !names_no_value(e)) {
+        store(f, e->type, M_USED, e->at);
+        const type t = unwrapped(e->type);
+        for (int i = 0; e->copied && t.decl && i < t.decl->fields.count; i++) store(f, t.decl->fields.items[i].type, M_COPIED, e->at);
     }
-    if (e->method) see_call(f, e->method, e->at);
-    if (e->property && e->property->get) see_call(f, e->property->get, e->at);
-    for (int i = 0; e->prefab && i < e->prefab->entities.count; i++) each_in_expr(e->prefab->entities.items[i].spawn, &(each_in){see_expr, see_stmt, f});
-    for (int i = 0; i < e->lambda_params.count; i++) store(f, e->lambda_params.items[i].type, M_PARAMETER, e->at);
-    switch ((int)e->kind) {
-    case E_MEMBER: case E_INDEX:
-        path(f, e->object);
-        return;
-    case E_DEFAULTED: case E_TRY: // The same object
-        say(f, e->lhs, said_of(f, e));
-        return;
-    case E_BINARY:
-        if (e->lhs->kind == E_NULL || e->rhs->kind == E_NULL) say(f, e->lhs, M_COMPARED), say(f, e->rhs, M_COMPARED);
-        return;
-    case E_LIST:
-        for (int i = 0; i < e->args.count && !e->sized; i++) if (!e->entries || i % 2) made(f, e->args.items[i], M_KEPT); // (Not a key)
-        return;
-    case E_LITERAL:
-        for (int i = 0; i < e->inits.count; i++) made(f, e->inits.items[i].value, M_KEPT);
-        return;
-    case E_CALL: case E_METHOD:
-        break;
-    default:
-        return;
-    }
-    if (e->object && is_named(e)) path(f, e->object);
-    else say(f, e->object, e->object && is_component(e->object->type) ? M_FINE : M_METHOD);
-    const bool keeps = e->call == CALL_SPAWN || e->call == CALL_ADD || e->call == CALL_SEND || e->call == CALL_WORLD || e->call == CALL_LOAD
-        || (e->call == CALL_LIST && (str_eq_c(e->name, "Add") || str_eq_c(e->name, "Insert")));
-    for (int i = 0; i < e->args.count; i++) {
-        const expr *a = e->args.items[i];
-        if (is_component(a->type) && (e->method || e->block)) say(f, a, M_FINE); // (`see_call`, and the name an Edit's block has for it)
-        else if (keeps) made(f, a, M_KEPT);
-        else say(f, a, M_ARGUMENT);
-    }
+    if (e->method) see_call(f, e->method, e);
+    if (e->kind == E_DEFAULTED && is_fine(f, e)) say_fine(f, e->lhs); // The same object
+    if (e->object && (e->kind == E_MEMBER || e->kind == E_INDEX || is_named(e)) && is_path(e->object)) say_fine(f, e->object);
+    if (e->object && is_component(e->object->type)) say_fine(f, e->object);
+    for (int i = 0; (e->method || e->block) && i < e->args.count; i++) if (is_component(e->args.items[i]->type)) say_fine(f, e->args.items[i]); // (`see_call`, and the name an Edit's block has for it)
 }
 
 static void see_stmt(const stmt *s, void *with)
 {
     finder *const f = with;
-    const expr *const what[] = {s->cond, s->value, s->target, s->property_set, s->by, s->offset};
-    const bool edits = s->kind == S_EXPR && s->value->call == CALL_WORLD && s->value->block; // (Its block is statements of their own)
-    if (edits) at_once(f, (const expr *const *)s->value->args.items, s->value->args.count, false);
-    else at_once(f, what, 6, s->operator_decl);
-    switch ((int)s->kind) {
-    case S_VAR:
-        store(f, s->type, M_LOCAL, s->at);
-        say(f, s->value, M_LOCAL);
-        return;
-    case S_FOREACH: case S_PARALLEL:
-        if (!s->query) store(f, s->type, M_LOOP, s->at);
-        say(f, s->value, M_LOOP);
-        return;
-    case S_RETURN:
-        say(f, s->value, M_RESULT);
-        return;
-    case S_ASSIGN:
-        if (s->op != T_ASSIGN || s->property_set) return;
-        path(f, s->target);
-        made(f, s->value, M_KEPT);
-        return;
-    }
+    const expr *const what[] = {s->cond, s->value, s->target, s->by, s->offset, s->property_set == s->value ? NULL : s->property_set};
+    at_once(f, what, sizeof what / sizeof *what, s->operator_decl);
+    if (s->kind == S_ASSIGN && is_path(s->target)) say_fine(f, s->target); // Another object is put there
 }
 
-static void see(finder *f, const decl *code, const expr *value, const stmt *body)
+static void see(finder *f, const expr *value, const stmt *body)
 {
-    f->code = code;
     const each_in all = {see_expr, see_stmt, f};
-    if (value) made(f, value, M_KEPT);
     each_in_expr(value, &all);
     each_in_stmt(body, &all);
 }
 
 static void see_code(finder *f, const decl *d, const stmt *body)
 {
-    if (!body || !of_objects(f, d->at) || (d->kind == DECL_METHOD && !d->body_checked)) return; // (Nothing calls that one)
-    see(f, d, NULL, body);
-    for (int i = 0; i < d->params.count; i++) if (!is_component(d->params.items[i].type)) store(f, d->params.items[i].type, M_PARAMETER, d->params.items[i].at);
-    store(f, d->return_type, M_RESULT, d->at);
-    if (d->owner && d->owner->kind == DECL_STRUCT) store(f, (type){TY_STRUCT, d->owner}, M_METHOD, d->at);
+    if (of_objects(f, d)) see(f, NULL, body);
+}
+
+static void see_attributes(finder *f, const attribute *all, const int count)
+{
+    for (int i = 0; i < count; i++) {
+        for (int k = 0; k < all[i].values.count; k++) see(f, all[i].values.items[k], NULL);
+        see(f, all[i].call, NULL);
+    }
 }
 
 static void see_decl(finder *f, const decl *d)
 {
-    if (d->kind == DECL_FUNCTION || d->kind == DECL_SYSTEM) see_code(f, d, d->body);
-    if (d->kind == DECL_INPUT) see_code(f, d, d->body), see_code(f, d, d->sanitize), see_code(f, d, d->extrapolate);
+    see_code(f, d, d->body), see_code(f, d, d->sanitize), see_code(f, d, d->extrapolate); // (The last two are an input's, and the first its Sample)
     for (int i = 0; i < d->methods.count; i++) {
         const decl *m = d->methods.items[i];
         see_code(f, m, m->body);
         if (m->placement_method) see_code(f, m->placement_method, m->placement_method->body);
     }
-    for (int i = 0; d->prefab_checked && i < d->prefab_checked->entities.count; i++) see(f, NULL, d->prefab_checked->entities.items[i].spawn, NULL);
-    if (!of_objects(f, d->at)) return;
-    see(f, NULL, d->value, NULL);
-    for (int i = 0; i < d->fields.count; i++) see(f, NULL, d->fields.items[i].default_value, NULL);
-    for (int i = 0; i < d->data_rows.count; i++) see(f, NULL, d->data_rows.items[i]->value, NULL);
+    if (!of_objects(f, d)) return;
+    for (int i = 0; d->prefab_checked && i < d->prefab_checked->entities.count; i++) see(f, d->prefab_checked->entities.items[i].spawn, NULL);
+    see(f, d->value, NULL); // (A constant's can name another one twice: `[FIRST, FIRST]`)
+    see_attributes(f, d->attributes.items, d->attributes.count);
+    const decl *of = d->data_shape ? d->data_shape : d; // What `data Item { ... }` holds
+    for (int i = 0; i < of->fields.count; i++) {
+        const field *one = &of->fields.items[i];
+        see(f, one->default_value, NULL);
+        see_attributes(f, one->attributes.items, one->attributes.count); // `[Clamp(-MOST, MOST)]`
+    }
+    for (int i = 0; i < d->data_rows.count; i++) see(f, d->data_rows.items[i]->value, NULL);
 }
 
 // ---------------------------------------------------------------------------
@@ -325,23 +300,18 @@ static const char *plain_line(const source *src)
     return names;
 }
 
-static void read_plain(finder *f, const char *names)
+// What the names mean in the file `from`, as everywhere in it: `Row`, `Godot.Rect2`, a generic struct, each kind of it, and
+// `List<Row>`, C#'s events. One the file doesn't see names nothing, and what it was for is an object
+static void read_plain(finder *f, const char *names, const unit *from)
 {
     const program *const prog = f->prog;
     while (names && *names) {
         const char *end = strchr(names, ',');
-        const int len = end ? (int)(end - names) : (int)strlen(names);
-        for (int i = 0; i < prog->decls.count; i++) {
-            const decl *d = prog->decls.items[i];
-            if (d->kind != DECL_STRUCT) continue;
-            const str name = d->generic_of ? d->generic_of->name : d->name;
-            const char *whole = type_name((type){TY_STRUCT, (decl *)d}); // With its package's name: Godot.Rect2
-            if ((name.len == len && memcmp(name.ptr, names, (size_t)len) == 0) || ((int)strlen(whole) == len && memcmp(whole, names, (size_t)len) == 0)) vec_push(f->found->plain, d);
-        }
-        for (int i = 0; len > 6 && memcmp(names, "List<", 5) == 0 && i < prog->lists.count; i++) { // C#'s events
-            const type in = prog->lists.items[i]->fields.items[0].type;
-            if (in.decl && in.decl->name.len == len - 6 && memcmp(in.decl->name.ptr, names + 5, (size_t)len - 6) == 0) vec_push(f->found->plain, prog->lists.items[i]);
-        }
+        int len = end ? (int)(end - names) : (int)strlen(names);
+        const bool list = len > 6 && memcmp(names, "List<", 5) == 0;
+        const decl *d = type_named(prog, from, list ? (str){names + 5, len - 6} : (str){names, len});
+        for (int i = 0; d && list && i < prog->lists.count; i++) if (prog->lists.items[i]->fields.items[0].type.decl == d) vec_push(f->found->plain, prog->lists.items[i]);
+        for (int i = 0; d && !list && i < prog->decls.count; i++) if (prog->decls.items[i] == d || prog->decls.items[i]->generic_of == d) vec_push(f->found->plain, prog->decls.items[i]);
         names = end ? end + 1 : NULL;
     }
 }
@@ -349,17 +319,16 @@ static void read_plain(finder *f, const char *names)
 // ---------------------------------------------------------------------------
 // What it found
 
-static const char *const words[M_COUNT] = {"fine", "local", "loop", "parameter", "result", "argument", "method", "kept", "compared", "copied", "elsewhere", "call", "other"};
-
-static void write_out(const finder *f, const char *to)
+static void write_out(const stored_types *found, const char *to)
 {
+    static const char *const words[M_COUNT] = {"used", "copied", "handed", "call"};
     FILE *file = strcmp(to, "-") == 0 ? stdout : fopen(to, "wb");
     if (!file) {
         diag_error((loc){0}, "can't write '%s'", to);
         return;
     }
-    for (int i = 0; i < f->found->types.count; i++) {
-        const stored_type *one = &f->found->types.items[i];
+    for (int i = 0; i < found->types.count; i++) {
+        const stored_type *one = &found->types.items[i];
         const source *src = diag_source(one->at.file);
         fprintf(file, "%s\t%s:%d\t", one->name, src && src->path ? src->path : "", one->at.line);
         for (int k = 0, any = 0; k < M_COUNT; k++) if (one->ways >> k & 1) fprintf(file, "%s%s", any++ ? "," : "", words[k]);
@@ -375,20 +344,44 @@ bool type_stored(const stored_types *found, const type of)
     return false;
 }
 
-void settle_mentions(program *prog)
+// The types in the store, from the tree as it is now, and all it went to, after `seen`
+static stored_types *go_through(const program *prog, const address_set seen)
 {
-    finder all = {.prog = prog, .found = NEW(stored_types), .files = diag_source_count(), .all = true}, *const f = &all;
-    f->says = arena_alloc((size_t)(f->files + 1) * sizeof *f->says);
-    for (int i = 0; i < f->files; i++) {
-        const char *plain = plain_line(diag_source(i));
-        f->says[i] = plain != NULL;
-        f->all &= !plain;
-        read_plain(f, plain);
+    finder all = {.prog = prog, .found = NEW(stored_types)}, *const f = &all;
+    f->found->seen = seen;
+    f->found->says = arena_alloc((size_t)(diag_source_count() + 1) * sizeof *f->found->says);
+    for (int i = 0; i < prog->units.count; i++) {
+        const unit *file = prog->units.items[i];
+        const char *plain = file->outer ? NULL : plain_line(file->src);
+        if (plain) f->found->says[file->src->file] = true;
+        read_plain(f, plain, file);
     }
-    read_plain(f, prog->sharing->values);
+    read_plain(f, prog->sharing->values, NULL);
     for (int i = 0; i < prog->decls.count; i++) see_decl(f, prog->decls.items[i]);
     for (int i = 0; i < prog->local_parts.count; i++) see_decl(f, prog->local_parts.items[i]);
-    prog->stored = f->found;
+    return f->found;
+}
+
+void settle_mentions(program *prog)
+{
+    prog->stored = go_through(prog, (address_set){0});
     diag_phase("finding how objects are mentioned");
-    if (prog->sharing->out) write_out(f, prog->sharing->out);
+    if (prog->sharing->out) write_out(prog->stored, prog->sharing->out);
+}
+
+void mention_all(program *prog)
+{
+    if (!prog->sharing->out) return;
+    const stored_types *now = go_through(prog, prog->stored->seen);
+    prog->stored->seen = now->seen;
+    prog->stored->says = now->says;
+}
+
+void check_mentioned(const program *prog, const expr *e)
+{
+    stored_types *const found = prog->stored;
+    if (!prog->sharing->out || !e->at.line || !found->says[e->at.file] || is_in(&found->seen, mark_of(e))) return; // (No line: the generator's own)
+    put_in(&found->seen, mark_of(e)); // (Said once)
+    diag_error(e->at, "this is in the game's C, and the check of which objects are shared never went to it");
+    diag_note("it's a mistake in purrc, not in the game: see_decl in mentions.c, or each_in_expr, leaves it out");
 }

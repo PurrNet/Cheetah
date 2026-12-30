@@ -62,6 +62,14 @@ if(TARGET purrc) # (A build with a purrc made elsewhere has none)
     add_test(NAME purrc_mentions # Which types of objects are in the store (compiler/src/mentions.h)
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/mentions.purr"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/mentions" -P "${CMAKE_CURRENT_SOURCE_DIR}/mentions.cmake")
+    add_test(NAME purrc_nested_calls
+        COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/nested_calls"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/nested_calls.cmake")
+    if(PURR_NODE)
+        add_test(NAME purrc_mentions_visits # Its check goes to every expression that C is written from, in over 700 programs
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/mentions_visits.mjs" --purrc "$<TARGET_FILE:purrc>")
+        set_tests_properties(purrc_mentions_visits PROPERTIES PROCESSORS 4 TIMEOUT 300)
+    endif()
 endif()
 purr_e2e_test(remove_unadded) # A Remove of a component no entity can have compiles (no unused world in its C) and does nothing
 purr_e2e_test(rows) # A system's loop over a chunk's rows: pages shared with a snapshot or not, rows left out, chunks in pieces
@@ -4053,6 +4061,11 @@ if(PURR_DOTNET AND NOT PURR_WEB)
             COMMAND ${PURR_CSHARP_TEST} -DSTEP=tests -DSHARD=${part}/8 -P "${CMAKE_CURRENT_SOURCE_DIR}/csharp_test.cmake")
         set_tests_properties(purr_csharp_${part} PROPERTIES FIXTURES_REQUIRED purr_csharp)
     endforeach()
+    add_test(NAME purr_csharp_mentions # Which types of a C# game are objects in the store (compiler/src/mentions.h)
+        COMMAND "${CMAKE_COMMAND}" "-DDOTNET=${PURR_DOTNET}" "-DPURR_CS=${CMAKE_CURRENT_BINARY_DIR}/csharp/purr-cs.dll" "-DPURRC=${PURRC_PATH}"
+            "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/mentions_csharp/Keeper.cs" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/mentions_csharp"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/mentions_csharp.cmake")
+    set_tests_properties(purr_csharp_mentions PROPERTIES FIXTURES_REQUIRED purr_csharp)
     # ...and the C each folder's Purr becomes, which the parts leave at purrc: that it compiles, with no warning
     if(PURR_NODE)
         add_test(NAME purr_csharp_c COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/csharp_c.mjs" --purrc "${PURRC_PATH}" --clang "${PURR_CLANG}")

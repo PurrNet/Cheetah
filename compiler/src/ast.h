@@ -2560,7 +2560,7 @@ typedef struct program {
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
     const struct sharing_options *sharing; // purrc --sharing: which types' objects are in the store (mentions.h), or NULL
-    const struct stored_types *stored;     // ...and what that found
+    struct stored_types *stored;           // ...and what that found
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
     VEC(const char *) tweak_files; // The .tweaks files the build read, absolute
@@ -2955,6 +2955,9 @@ bool parse_tweaks_file(program *prog, token *toks, tweak_entries *out);
 // declaration. For recovery, which takes a '[' at column 1 as a declaration.
 bool attributes_before_field(const token *toks, int i);
 bool check(program *prog);
+// The type a name means in the file or the namespace block `from` (NULL: outside any), as it's looked up there: `Row`,
+// `Combat.Row`. NULL for none, or two
+decl *type_named(const program *prog, const unit *from, str name);
 bool takes_owner(const program *prog, comp_mask mask); // Whether an entity of `mask` takes the Owner given to one above it
 
 // A bool known from a checked expression: constants, integer and bool
