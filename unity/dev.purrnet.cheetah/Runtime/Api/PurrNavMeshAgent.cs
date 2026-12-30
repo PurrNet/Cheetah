@@ -42,6 +42,17 @@ namespace PurrNet.Cheetah
 
         void OnEnable() { } // A script with one has its checkbox in the Inspector, which the bake reads
 
+        // Added to an object that is drawn, it fits what is drawn, as Unity's does: a capsule stands on the ground, not in it
+        void Reset()
+        {
+            if (!TryGetComponent<Renderer>(out var drawn)) return;
+            var bounds = drawn.localBounds;
+            if (bounds.size == Vector3.zero) return;
+            m_BaseOffset = -bounds.min.y;
+            m_Radius = Mathf.Max(0.01f, bounds.extents.x, bounds.extents.z);
+            m_Height = Mathf.Max(0.01f, bounds.size.y);
+        }
+
         void OnValidate()
         {
             m_Speed = Mathf.Max(0f, m_Speed);
