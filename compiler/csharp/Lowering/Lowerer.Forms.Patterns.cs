@@ -67,7 +67,8 @@ namespace PurrNet.Cheetah.CSharp
                     }
             }
             var before = new List<string>();
-            var value = SwitchValue(sw.Expression, sw, before, "PCS0117");
+            var value = SwitchValue(sw.Expression, sw, before, "PCS0117", ReadAfter(sw.Sections.SelectMany(section => section.Labels).Select(label =>
+                ((SyntaxNode)(label as CasePatternSwitchLabelSyntax)?.Pattern ?? (label as CaseSwitchLabelSyntax)?.Value, (label as CasePatternSwitchLabelSyntax)?.WhenClause?.Condition, (ExpressionSyntax)null))));
             if (value == null)
                 return true;
             int inner = depth;
@@ -217,9 +218,51 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // The value a switch tests, read once: where it is no plain read, a local kept first (into `before`, for a
-        // statement), or refused (for an expression, which has no statement before it: `before` is null).
-        PatternValue SwitchValue(ExpressionSyntax e, SyntaxNode at, List<string> before, string id)
+        // What a switch does before it reads its value for the last time, which may be another by then: C# reads it once.
+        // Of each case: its test (null where every value meets it), its `when`, and what an arm gives
+        List<ExpressionSyntax> ReadAfter(IEnumerable<(SyntaxNode Test, ExpressionSyntax When, ExpressionSyntax Gives)> cases)
+        {
+            var done = new List<ExpressionSyntax>();
+            var doing = new HashSet<ExpressionSyntax>();
+            foreach (var one in cases)
+            {
+                if (one.Test != null && !(one.Test is DiscardPatternSyntax))
+                    doing.UnionWith(done);
+                if (one.When != null && !DoesNothing(one.When))
+                    done.Add(one.When);
+                // (`var v when Next() > v => Next() + v`)
+                if (one.Test == null || !one.Test.DescendantNodesAndSelf().Any(n => n is SingleVariableDesignationSyntax))
+                    continue;
+                doing.UnionWith(done);
+                if (one.Gives != null && !DoesNothing(one.Gives))
+                    doing.Add(one.Gives);
+            }
+            return doing.ToList();
+        }
+
+        // Whether the value of `e`, a plain read, may be another after `doing`
+        bool MayTurn(ExpressionSyntax e, List<ExpressionSyntax> doing)
+        {
+            if (doing.Count == 0 || IsSteady(e))
+                return false;
+            foreach (var name in e.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+            {
+                if (name.Parent is MemberAccessExpressionSyntax member && member.Name == name)
+                    continue;
+                var symbol = model.GetSymbolInfo(name).Symbol;
+                if (!(symbol is ILocalSymbol || symbol is IParameterSymbol { RefKind: RefKind.None } given && !IsIdentity(given.Type)))
+                    return true;
+                // (a function written in the method may write it wherever it's called)
+                var functions = name.Ancestors().OfType<MemberDeclarationSyntax>().First().DescendantNodes().Where(n => n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax);
+                if (doing.Concat(functions).Any(node => Writes(node).Any(place => Same(PlaceRoot(place), symbol))))
+                    return true;
+            }
+            return false;
+        }
+
+        // The value a switch tests, read once: where it is no plain read, or may be another after `doing`, a local kept
+        // first (into `before`, for a statement), or refused (for an expression where no line can go before it).
+        PatternValue SwitchValue(ExpressionSyntax e, SyntaxNode at, List<string> before, string id, List<ExpressionSyntax> doing = null)
         {
             var stripped = e;
             while (stripped is ParenthesizedExpressionSyntax p)
@@ -230,19 +273,33 @@ namespace PurrNet.Cheetah.CSharp
                 var parts = new List<PatternValue>();
                 foreach (var argument in tuple.Arguments)
                 {
-                    var part = SwitchValue(argument.Expression, argument, before, id);
+                    // (`(age, Next())`: what comes after it in the tuple may change it too)
+                    var after = tuple.Arguments.SkipWhile(other => other != argument).Skip(1).Select(other => other.Expression).Where(other => !DoesNothing(other));
+                    var part = SwitchValue(argument.Expression, argument, before, id, (doing ?? new List<ExpressionSyntax>()).Concat(after).ToList());
                     if (part == null)
                         return null;
                     parts.Add(part);
                 }
                 return new PatternValue { Parts = parts, Type = type };
             }
-            bool prefab = IsPrefabValue(e, model);
-            if (IsPlainRead(e))
+            bool prefab = IsPrefabValue(e, model), turns = doing != null && MayTurn(e, doing);
+            if (IsPlainRead(e) && !turns)
                 return new PatternValue { Text = Expression(e), Type = type, Prefab = prefab };
             // (an expression has no statement before it to keep a local in: an operator on plain reads is read again)
-            if (before == null && IsRepeatable(e))
+            if (before == null && IsRepeatable(e) && !turns)
                 return new PatternValue { Text = Expression(e), Type = type, Prefab = prefab };
+            if (before == null && IsRepeatable(e))
+            {
+                if (!CanGoAhead(e))
+                {
+                    RefuseAt(e, id, $"`{e}` may change while this switch tests it. Write it as a `switch` statement.");
+                    return null;
+                }
+                string kept = FormLocal(e, "value");
+                if (aheadMade.Add(e))
+                    ahead.Add("var " + kept + " = " + Expression(e) + ";");
+                return new PatternValue { Text = kept, Type = type, Prefab = prefab };
+            }
             if (before == null)
             {
                 RefuseAt(e, id, $"Store `{e}` in a local before this switch: `var value = {e};`");
@@ -254,6 +311,20 @@ namespace PurrNet.Cheetah.CSharp
             before.AddRange(reads);
             before.Add("var " + name + " = " + text + ";");
             return new PatternValue { Text = name, Type = type, Prefab = prefab };
+        }
+
+        // Whether `e`, which only reads, gives the same in a line before the statement: nothing is done before it there, and
+        // it's always read, or can be read whatever there is
+        bool CanGoAhead(ExpressionSyntax e)
+        {
+            if (ahead == null || aheadIn == null)
+                return false;
+            if (IsFirstIn(e, aheadIn))
+                return true;
+            foreach (var node in aheadIn.DescendantNodesAndSelf())
+                if (node.Contains(e) ? node is AnonymousFunctionExpressionSyntax : node is ExpressionSyntax && node.SpanStart < e.SpanStart && !DoesNothing(node))
+                    return false;
+            return !e.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax || n is BinaryExpressionSyntax sum && (sum.IsKind(SyntaxKind.DivideExpression) || sum.IsKind(SyntaxKind.ModuloExpression)));
         }
 
         // ---- switch expressions ----
@@ -275,7 +346,7 @@ namespace PurrNet.Cheetah.CSharp
                 var arms = sw.Arms.Select((arm, i) => (i == sw.Arms.Count - 1 ? "_" : Expression(((ConstantPatternSyntax)arm.Pattern).Expression)) + " => " + Arm(arm.Expression));
                 return Expression(sw.GoverningExpression) + " switch { " + string.Join(", ", arms) + " }";
             }
-            var value = SwitchValue(sw.GoverningExpression, sw, null, "PCS0148");
+            var value = SwitchValue(sw.GoverningExpression, sw, null, "PCS0148", ReadAfter(sw.Arms.Select(arm => ((SyntaxNode)arm.Pattern, arm.WhenClause?.Condition, arm.Expression))));
             if (value == null)
                 return "default";
             var chain = new List<(string Test, string Value)>();
