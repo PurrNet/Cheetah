@@ -4406,6 +4406,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Selects"), [&] { CheckSelects(Match, World); } },
 		{ TEXT("Locals"), [&] { CheckLocals(Match, World); } },
 		{ TEXT("Outputs"), [&] { CheckOutputs(Match, World); } },
+		{ TEXT("References"), [&] { CheckReferences(Match, World); } },
 		{ TEXT("ViewCalls"), [&] { CheckViewCalls(Match, World); } },
 		{ TEXT("NativeEvents"), [&] { CheckNativeEvents(Match, World); } },
 		{ TEXT("Parts"), [&] { CheckParts(Match, World); } },

@@ -1156,7 +1156,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			return Fail(Node, FString::Printf(TEXT("Choose '%s' on the node, with no wire to it: the match's build reads it."), *Pin->GetDisplayName().ToString()));
 		}
 		const bool bThis = Pin && !Past(Pin) && Function->GetMetaData(FBlueprintMetadata::MD_DefaultToSelf) == It->GetName();
-		Takes.Add(bThis ? FString(Me) : Pin && bNamed ? In(Pin) : FString());
+		Takes.Add(bThis ? FString(Me) : !Pin || !bNamed ? FString() : Form ? In(Pin) : Handed(Pin));
 	}
 	if (Form)
 	{
