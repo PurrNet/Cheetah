@@ -311,6 +311,23 @@ func _process(delta: float) -> void:
 	rotation = 2")
 """ % d)], flat), [])
 		_says("%s: ...and not one that only reads where it is, and moves others" % d, [])
+		_lower(_root([made.call("Node", "Arm", """class Shot:
+	var rotation := 0.0
+	func rotate(by: float) -> void:
+		rotation = by
+	func turn() -> void:
+		rotate(1.0)
+
+func _process(delta: float) -> void:
+	var position := Vector%s.ZERO
+	position.y = delta
+	put(self, position)
+
+func put(it: Node%s, global_position := Vector%s.ZERO) -> void:
+	global_position.y += 1.0
+	it.position = global_position
+""" % [d.left(1), d, d.left(1)], [made.call("StaticBody", "Deck")])], flat), [])
+		_says("%s: ...nor one that gives names of its node's to things of its own" % d, [])
 		var base := _script("extends AnimatableBody%s\n\n%sposition.x += delta\n" % [d, tick])
 		var lift: Node = made.call("AnimatableBody", "Lift")
 		lift.set_script(load(_script("extends \"%s\"\n" % base.path).path))
@@ -321,11 +338,35 @@ func _process(delta: float) -> void:
 		var arm := tick + "position.x += delta"
 		_lower(_root([made.call("Node", "Arm", arm, [made.call("Node", "Hand", "", [made.call("StaticBody", "Deck")]), made.call("AnimatableBody", "Rail"), made.call("RigidBody", "Ball")])], flat), [])
 		_says("%s: a script that moves what bodies are under, once" % d, ["PGD0092 Arm's script isn't simulated, so in the match the bodies under Arm don't go along with it. Move it from the tick of a script that extends SimulatedIdentity%s." % ("2D" if flat else "")])
-		_lower(_root([made.call("Node", "Arm", arm, [made.call("RigidBody", "Ball"), _node(Node.new(), "Loose", {}, [made.call("StaticBody", "Deck")])])], flat), [])
+		var frozen: Node = made.call("RigidBody", "Crate", "", [made.call("StaticBody", "Lid")])
+		frozen.freeze = true
+		_lower(_root([made.call("Node", "Arm", arm, [made.call("RigidBody", "Ball"), frozen, made.call("CharacterBody", "Rider", "", [made.call("Area", "Reach")]),
+			_node(Node.new(), "Loose", {}, [made.call("StaticBody", "Deck")])])], flat), [])
 		_says("%s: ...and not where none goes along" % d, [])
+
+		# What's to be done is in the script, so it's said once for each
+		var other := _script("extends AnimatableBody%s\n\n%srotation%s += delta\n" % [d, tick, "" if flat else ".y"])
+		var many := [made.call("AnimatableBody", "Lift"), made.call("AnimatableBody", "Lift2"), made.call("AnimatableBody", "Fan"), made.call("AnimatableBody", "Fan2")]
+		for i in 4:
+			many[i].set_script(load((base if i < 2 else other).path))
+		_lower(_root(many, flat), [])
+		_says("%s: ...once of the nodes with the same script" % d, [told, told.replace("Lift", "Fan")])
+
+	# A 3D node doesn't go along with a 2D one, nor the other way
+	_lower(_root([_node(Node2D.new(), "Sign", _script("extends Node2D\n\nfunc _process(delta: float) -> void:\n\tposition.x += delta\n"), [
+		_node(StaticBody3D.new(), "Deck", {}, [_shape("Shape", BoxShape3D.new())])])]), [])
+	_says("...and not of a 3D body under a 2D node that moves", [])
+	for one: Array in [["VehicleBody3D", "VehicleBody3D", "func _process(delta: float) -> void:\n\tengine_force = 100.0"],
+			["PhysicalBone2D", "RigidBody2D", "func _process(delta: float) -> void:\n\tapply_central_force(Vector2.UP)"]]:
+		var of_2d: bool = one[0].ends_with("2D")
+		_lower(_root([_node(ClassDB.instantiate(one[0]), "Lift", _script("extends %s\n\n%s\n" % [one[0], one[2]]),
+			[_shape2d("Shape", RectangleShape2D.new()) if of_2d else _shape("Shape", BoxShape3D.new())])], of_2d), [])
+		_says("a %s's script" % one[0], ["Lift's script can't move it: the match has the body, and the script isn't simulated. Move it from the tick of a script that extends Simulated%s." % one[1]])
 
 	# C#'s, by the text alone, as nothing here runs it
 	for one: Array in [["void Go() => LinearVelocity = new Vector3(3f, 0f, 0f);", true], ["void Go() { if (On) ApplyCentralForce(Up); }", true], ["void Go() { if (On) return; else this.GlobalPosition += Up; }", true],
+			["public new void Go() { foreach (var a in new List<int>()) { base.ApplyCentralForce(Up); } }", true], ["void Go() => SetDeferred(\"position\", Up);", true],
+			["void Go() { Rotate(2.0); Go(Up); } void Rotate(double by) { Other.Position = Up; }", false], ["struct Shot { public Vector3 Position; public Shot(Vector3 at) { Position = at; } }", false],
 			["public override void _IntegrateForces(PhysicsDirectBodyState3D state) => state.LinearVelocity *= 0.5f;", true], ["void Go() => CreateTween().TweenProperty(this, \"position:y\", 2f, 1f);", true],
 			["void Go() { AddChild(new Label3D { Text = \"Hi\", Position = Up, Mesh = new Mesh { Rotation = Up } }); }", false], ["void Go() { Other.Position = Position; /* Position = Up; */ }", false],
 			["enum Part { Position = 1, Rotation }", false], ["string At = @$\"C:\\\"; bool Is() { return Name == \"at;\\nPosition = 2\"; }", false], ["void Go() { if (Position == Up) GD.Print($\"at; Position = {Position}\"); } // ; Position = Up", false], ["new Vector3 Rotation => Up;", false]]:

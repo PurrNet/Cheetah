@@ -25,7 +25,7 @@ from Unity's PhysX.
 You make the bodies with Godot's nodes: extend a simulated body ([which one](scripts.md)), add `CollisionShape3D`
 children, and set the Inspector as usual. Plain `StaticBody3D` nodes of your main scene are in the match by
 themselves, and so are `RigidBody3D`, `AnimatableBody3D` and `CharacterBody3D` nodes with no script. One with a plain
-script is too, and that script can't move it: the build warns of it. A wall, a platform or an area goes
+script is too, and that script can't move it, which the build warns of. A wall, a platform or an area goes
 where [the node it's under](#a-body-under-a-node-that-moves) goes. Godot's own physics never moves a
 simulated body. The runner freezes rigid bodies and updates the nodes' transforms from the match.
 

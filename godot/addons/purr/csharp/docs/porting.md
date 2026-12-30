@@ -64,7 +64,7 @@ public partial class Runner : SimulatedCharacterBody3D
    The HUD, menus, cameras, sounds and particles are this machine's, and their scripts stay plain.
 2. **Begin with one script**, the player's. Port it, press Play, then take the next. A project where only some scripts are
    simulated plays, and what isn't simulated yet runs on each machine alone. Physics bodies are the match's from the
-   start, so a script that isn't ported yet can't move its body. The build warns of each.
+   start, so a script that isn't ported yet can't move its body. The build warns of those it finds.
 3. **Port together what changes one another.** A coin that adds to a player's score, and the player, are both the match's.
 4. **Take out the networking you had.** The match sends itself.
 

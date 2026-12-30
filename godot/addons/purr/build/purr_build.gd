@@ -1199,30 +1199,49 @@ func _unplayed_script(root: Node, node: Node, d: Dictionary, simulated: Dictiona
 	var kind: String = d.get("body", {}).get("type", "")
 	if kind == "":
 		return
-	var flat := "2D" if node is Node2D else ""
-	if _moves_itself(node, simulated):
-		var cls := node.get_class()
-		var to := cls.replace("StaticBody", "AnimatableBody")   # (a StaticBody never moves in the match)
+	if _moves_itself(node, simulated) and _first_with(root, node):
+		var to := node.get_class().replace("StaticBody", "AnimatableBody")   # (a StaticBody never moves in the match)
+		while to != "" and not PurrLower.BASES.has("Simulated" + to):   # (a PhysicalBone2D is a RigidBody2D)
+			to = ClassDB.get_parent_class(to)
 		_warn(root, "%s's script can't move it: the match has the body, and the script isn't simulated. %s from the tick of a script that extends Simulated%s." % [
-			_named(root, node), "Move it" if to == cls else "Change the node to an %s, and move it" % to, to])
+			_named(root, node), "Change the node to an %s, and move it" % to if node.get_class().begins_with("StaticBody") else "Move it", to])
+	# What it goes along with, by PurrLowerCarried's rule: a rigid body and a character go their own way, with what's under them
+	if not kind in PurrLowerCarried.KINDS or node is RigidBody3D or node is RigidBody2D or d.has("bone"):
+		return
 	var at := node
-	while kind in ["Static", "Kinematic", "Area"] and not d.has("bone") and at != root and not at.get("top_level"):
+	while at != root and not at.get("top_level"):
 		at = at.get_parent()
-		if not (at is Node3D or at is Node2D):
+		if not (at is Node2D if node is Node2D else at is Node3D) or at is RigidBody3D or at is RigidBody2D or at is CharacterBody3D or at is CharacterBody2D:
 			return
-		if not (at is CollisionObject3D or at is CollisionObject2D) and _moves_itself(at, simulated):   # (one of those is said by itself)
+		if not (at is CollisionObject3D or at is CollisionObject2D) and _moves_itself(at, simulated) and _first_with(root, at):   # (one of those is said by itself)
 			_warn(root, "%s's script isn't simulated, so in the match the bodies under %s don't go along with it. Move it from the tick of a script that extends SimulatedIdentity%s." % [
-				_named(root, at), at.name, flat])
+				_named(root, at), at.name, "2D" if at is Node2D else ""])
+
+
+var _said_with := {}   # [a script, the class of a node that has it, its scene]: the first such node, the one it's said of
+
+
+# Whether what's wrong with a node's script is said of this node: a scene can have many with the same one, and it's the script
+# that is to change
+func _first_with(root: Node, node: Node) -> bool:
+	return _said_with.get_or_add([node.get_script(), node.get_class(), root.get_instance_id()], node.get_instance_id()) == node.get_instance_id()
 
 
 # What moves the node a script is on, beside MOVED_BY_TRACK's: what the script sets of it, and what it calls
-const MOVED_BY_SETTING := ["velocity", "linear_velocity", "angular_velocity", "constant_force", "constant_torque"]
+const MOVED_BY_SETTING := ["velocity", "linear_velocity", "angular_velocity", "constant_force", "constant_torque", "engine_force", "steering", "brake",
+	"progress", "progress_ratio"]
 const MOVED_BY_CALLING := ["move_and_slide", "move_and_collide", "apply_force", "apply_central_force", "apply_impulse", "apply_central_impulse",
 	"apply_torque", "apply_torque_impulse", "add_constant_force", "add_constant_central_force", "add_constant_torque", "set_axis_velocity",
 	"translate", "translate_object_local", "global_translate", "rotate", "rotate_x", "rotate_y", "rotate_z", "rotate_object_local", "global_rotate",
 	"look_at", "look_at_from_position", "move_local_x", "move_local_y"]
 # What of a script's text does nothing: its comments, and the strings that aren't one word (the first group)
-const DOES_NOTHING := r"(\"\w[\w:]*\")|\"\"\"[\s\S]*?\"\"\"|@\$?\"(?:[^\"]|\"\")*+\"|\"(?:\\[\s\S]|[^\"\\])*+\"|'(?:\\[\s\S]|[^'\\])*+'|(?:#|//)[^\n]*|/\*[\s\S]*?\*/"
+const DOES_NOTHING := r"(\"\w[\w:]*\"|'\w[\w:]*')|\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''|@\$?\"(?:[^\"]|\"\")*+\"|\"(?:\\[\s\S]|[^\"\\])*+\"|'(?:\\[\s\S]|[^'\\])*+'|(?:#|//)[^\n]*|/\*[\s\S]*?\*/"
+# ...and what sets nothing of the node's: a dictionary's `{position = position}`, and C#'s `new Label3D { Position = ... }`
+const OF_ANOTHER := r"(\{(?:[^{}]++|(?1))*+\})"
+const OF_ANOTHER_CS := r"\b(?:new\s*[\w.]*(?:<[^;(){}]*>)?\s*(?:\[[^\]]*\]\s*)*(?<args>\((?:[^()]++|(?&args))*+\))?|with|enum\s+\w+(?:\s*:\s*\w+)?)\s*(?<block>\{(?:[^{}]++|(?&block))*+\})"
+# Where a script gives one of the names (%s) to something of its own: a variable, a parameter, a method, a field of another class in it
+const NAMED_OWN := r"\b(?:var|const|for|func)\s+(%s)\b"
+const NAMED_OWN_CS := r"(?<![\w.])(?!(?:return|else|in|is|as|await|new|throw|case|do|out|ref|and|or|not|when|yield|goto)\b)[\w.]+(?:<[^;(){}]*>)?(?:\[[,\s]*\])*\??\s+(%s)\s*(?=[=;,(){]|in\b)"
 
 var _movers := {}   # [a script, the class of a node that has it]: whether it moves the node
 
@@ -1238,27 +1257,45 @@ func _moves_itself(node: Node, simulated: Dictionary) -> bool:
 	return _movers[key]
 
 
-# ...read from its text, GDScript or C#: a line that sets the node's own place or speed, a call that moves it, or a tween of it
+# ...read from its text and that of those it extends, GDScript or C#: a statement that sets the node's own place or speed, a call
+# that moves it, or a tween of it
 static func _has_moves(script: Script, cls: String) -> bool:
 	var cs := script.resource_path.get_extension() == "cs"
-	var written := func(names: Array) -> String: return "|".join(names.map(func(n: String) -> String: return n.to_pascal_case() if cs else n))
+	var text := ""
+	while script != null:
+		text += script.source_code + "\n"
+		script = script.get_base_script()
+	text = RegEx.create_from_string(DOES_NOTHING).sub(text, "$1", true)
+	text = RegEx.create_from_string(OF_ANOTHER_CS if cs else OF_ANOTHER).sub(text, "", true)
+	# (its scale alone, as a pulse sets it, takes it nowhere)
 	var sets: Array = (MOVED_BY_TRACK + MOVED_BY_SETTING).filter(func(n: String) -> bool: return n != "scale" and ClassDB.class_has_method(cls, "set_" + n))
 	var calls: Array = MOVED_BY_CALLING.filter(func(n: String) -> bool: return ClassDB.class_has_method(cls, n)) + sets.map(func(n: String) -> String: return "set_" + n)
-	var own := r"(?:this\s*\.\s*)?" if cs else r"(?:self\s*\.\s*)?"
-	var moves := RegEx.create_from_string("|".join([
-		# (at a statement's beginning, so not `var position = ...`)
-		(r"(?:[;{}):>]|\belse)\s*" if cs else r"(?m)(?:^|[:;])[ \t]*") + own + r"(?:%s)(?:\s*\.\s*\w+)*\s*(?:\*\*|[-+*/])?=(?![=>])" % written.call(sets),
-		r"(?<![\w.])(?<!func )(?<!void )" + own + r"(?:%s)\s*\(" % written.call(calls),
+	var written := func(names: Array) -> Array: return names.map(func(n: String) -> String: return n.to_pascal_case() if cs else n)
+	var others := _named_own(text, cs, written.call(sets) + written.call(calls))
+	var left := func(names: Array) -> String: return "|".join(written.call(names).filter(func(n: String) -> bool: return not others.has(n)))
+	var own := r"(?<![\w.])(?:(?:self|super|this|base)\s*\.\s*)?"
+	var by_name := r"\s*[&^]?[\"'](?:%s)\b" % "|".join(sets)
+	return RegEx.create_from_string("|".join([
+		# (at a statement's beginning, so not in a call or a declaration)
+		(r"(?:[;{}):>]|\belse)\s*" if cs else r"(?m)(?:^|[:;])[ \t]*") + own + r"(?:%s)(?:\s*\.\s*\w+|\s*\[[^\]]*\])*\s*(?:\*\*|[-+*/])?=(?![=>])" % left.call(sets),
+		own + r"(?:%s)\s*\(" % left.call(calls),
 		r"\b_(?:integrate_forces|IntegrateForces)\s*\(",
-		r"\b(?:tween_property|TweenProperty)\s*\(\s*(?:self|this)\s*,\s*\^?\"(?:%s)\b" % "|".join(sets)]))
-	# A dictionary's `{position = position}` sets nothing of the node, nor does C#'s `new Label3D { Position = ... }`
-	var named := RegEx.create_from_string((r"\b(?:new|with|enum)\b[^;{}]*+" if cs else "") + r"(\{(?:[^{}]++|(?1))*+\})")
-	var nothing := RegEx.create_from_string(DOES_NOTHING)
-	while script != null:
-		if moves.search(named.sub(nothing.sub(script.source_code, "$1", true), "", true)) != null:
-			return true
-		script = script.get_base_script()
-	return false
+		own + r"(?:set|set_deferred|Set|SetDeferred)\s*\(" + by_name,
+		r"\b(?:tween_property|TweenProperty)\s*\(\s*(?:self|this)\s*," + by_name])).search(text) != null
+
+
+# Those of `names` that a script's text gives to something of its own, where they aren't its node's: {name: true}
+static func _named_own(text: String, cs: bool, names: Array) -> Dictionary:
+	var any := "|".join(names)
+	var found := RegEx.create_from_string((NAMED_OWN_CS if cs else NAMED_OWN) % any).search_all(text)
+	if not cs:   # (a function's parameters)
+		var given := RegEx.create_from_string(r"[(,]\s*(%s)\b" % any)
+		for f in RegEx.create_from_string(r"\bfunc\b[^()\n]*(\((?:[^()]++|(?1))*+\))").search_all(text):
+			found.append_array(given.search_all(f.get_string(1)))
+	var out := {}
+	for one in found:
+		out[one.get_string(1)] = true
+	return out
 
 
 # A node as the player knows it: the root by its name, any other by its path
