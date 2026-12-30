@@ -1,7 +1,8 @@
 ## Plays the rig of nodes turned by their angles (rig.tscn or rig2d.tscn, the main scene of purr_godot_angles' copy of the
 ## demo, its scripts GDScript's or C#'s), and has nodes of Godot's own turned the same way here: what the match's scripts
 ## read of their angles is what Godot says of those, past a quarter and past whole rounds. The match is paused and stepped
-## a tick at a time, as a frame between two ticks shows what is between them.
+## a tick at a time, as a frame between two ticks shows what is between them, and then played on again from an earlier tick
+## and from a saved match, whose nodes have the angles they had.
 extends SceneTree
 
 const TICKS := 200
@@ -11,6 +12,8 @@ var should := {}   # what Godot says, by the node's name and its script's field:
 var seen := {}     # how many times each was looked at
 var flat := false
 var stepping := false
+var saved := PackedByteArray()
+var played := 0   # how many times to the end
 var beside: Node   # what Godot's own nodes are under, as the scene's are under its root
 
 
@@ -161,9 +164,16 @@ func _process(_delta: float) -> bool:
 		if off > 0.01 and failures.size() < 20:
 			failures.append("after %d ticks %s is %s, and Godot's own is %s" % [ticks, what, its, godots])
 	if runner.packet.tick < TICKS:
+		if saved.is_empty() and runner.packet.tick >= TICKS / 2.0:
+			saved = runner.save_checkpoint()
 		return _done("the match can't be stepped") if not runner.step() else false
+	played += 1
+	if played == 1:
+		return _done("the match can't go back") if not runner.show_tick(TICKS - 30) or not runner.continue_from_here() or not runner.pause() else false
+	if played == 2:
+		return _done("the saved match isn't loaded") if not runner.load_checkpoint(saved) or not runner.pause() else false
 	for what: String in should:
-		if seen.get(what, 0) < TICKS - 20:
+		if seen.get(what, 0) < TICKS + 100:
 			failures.append("%s was looked at %d times" % [what, seen.get(what, 0)])
 	return _done()
 
@@ -174,6 +184,6 @@ func _done(why := "") -> bool:
 	for f in failures:
 		printerr("FAIL: ", f)
 	if failures.is_empty():
-		print("ok   a node's angles are what code set, as Godot keeps them: its own, a child's and those of one it made")
+		print("ok   a node's angles are what code set, as Godot keeps them: its own, a child's and those of one it made, gone back and loaded too")
 	quit(1 if not failures.is_empty() else 0)
 	return true
