@@ -23,7 +23,7 @@ import {
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
 import { runsAfter } from "./flow.js";
-import { isConstant, placeOf, type Helpers } from "./helpers.js";
+import { isConstant, type Helpers } from "./helpers.js";
 import { classOfField, emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
 import { returnsOf, type Halved, type Sharing } from "./sharing.js";
@@ -1029,8 +1029,8 @@ export class Code {
             // `let best: number | undefined;` is undefined, and one TypeScript has set before it's read starts as its zero
             const type = d.type && this.classes.typeOfNode(d.type, d.name);
             if (type === null) throw new Refused();
-            if (!type) throw this.refuse("PTS0002", d.name, `${d.name.text} needs a type or a starting value, like let ${d.name.text}: f32;`);
-            if (!CARRIED.includes(valueOf(type).k)) throw this.refuse("PTS0002", d.name, `${d.name.text} needs a starting value: ${spoken(type)} has none of its own`);
+            if (!type) throw this.refuse("PTS0002", d.name, `${d.name.text} needs a type or a value, like let ${d.name.text}: f32.`);
+            if (!CARRIED.includes(valueOf(type).k)) throw this.refuse("PTS0002", d.name, `${d.name.text} needs a starting value.`);
             const purr = this.declare(d.name.text, type, d.name);
             this.out.line(indent, `${this.assigned(d.name) ? "mut " : ""}${purrType(type)} ${purr} = ${zeroOf(type)};`, d);
             return;
@@ -3725,8 +3725,8 @@ export class Code {
     private asksRight(node: ts.BinaryExpression, one: ts.Expression, none: None, asked: "null" | "undefined"): void {
         const op = node.operatorToken.kind, equal = op === ts.SyntaxKind.EqualsEqualsEqualsToken, text = one.getText();
         if (none === asked || !equal && op !== ts.SyntaxKind.ExclamationEqualsEqualsToken) return;
-        throw this.refuse("PTS0002", node, none === "either" ? `${text} may be null or undefined, which the match can't tell apart. Use ${text} ${asks(none, equal)}, which is both.`
-            : `${text} is ${none} where it has no value, and never ${asked}. Use ${text} ${asks(none, equal)}.`);
+        throw this.refuse("PTS0002", node, none === "either" ? `${text} can be null or undefined, and the match can't tell which. Use ${asks(none, equal)}.`
+            : `${text} is ${none} when empty, never ${asked}. Use ${asks(none, equal)}.`);
     }
 
     // ---------------------------------------------------------------------------------------------------- text and lists
@@ -3797,7 +3797,7 @@ export class Code {
                 return { code: `purrTextOr(${isEnum(value.type) ? this.numberOf(value.code, value.type, INT) : value.code}, "${none}")`, type: TEXT };
             }
             if (none === "either" && value.reached) return { code: `(${value.reached} ? ${this.asText({ ...value, optional: "null", reached: undefined }, node).code} : "undefined")`, type: TEXT };
-            if (none === "either") throw this.refuse("PTS0002", node, `${node.getText()} may be null or undefined, which the match can't tell apart, so give what to show then with ??.`);
+            if (none === "either") throw this.refuse("PTS0002", node, `${node.getText()} can be null or undefined, and the match can't tell which. Add ?? with the text to show.`);
             if (missing!.once) throw this.inConstFirst(missing!.once);
             const is = this.textOfValue(missing!.value, node);
             return { code: `(${allOf(missing!.tests).code} ? ${is.type.k === "text" ? is.code : `$"{${is.code}}"`} : "${none}")`, type: TEXT };
@@ -5891,7 +5891,7 @@ export class Code {
     }
 
     private leftOutAbove(above: SimMethod, method: SimMethod, p: SimParam): string {
-        return `${method.owner.name}.${method.name} needs ${p.name}, and ${above.owner.name}.${above.name} may be called without it. Write ${p.name}?: here too, and say what it does with none.`;
+        return `${above.owner.name}.${above.name} can be called without ${p.name}, so ${method.owner.name}.${method.name} must allow it. Write ${p.name}? here too.`;
     }
 
     /** Refuses a method of a family's whose own differs from what it stands in for, `declared`, in what it takes or gives. */
@@ -6553,9 +6553,9 @@ export class Code {
         }
         const parts = own === "Vec2" ? 2 : own === "Vec3" ? 3 : own === "Quat" ? 4 : 0;
         if (!parts) {
-            throw this.refuse("PTS0002", node, made?.kind === "event" ? `Send an event with Match.send: Match.send(${made.name}, { ... })`
-                : made ? `${made.name} is a player's input: a @simulate method that takes one is handed it, like move(input: ${made.name})`
-                : node.expression.getText() === "Array" ? "new Array isn't supported in simulated code. Write a list, like [] or [1, 2]."
+            throw this.refuse("PTS0002", node, made?.kind === "event" ? `An event can't be made with new. Use Match.send(${made.name}, { ... }).`
+                : made ? `An input can't be made with new. Take it as a parameter: move(input: ${made.name}).`
+                : node.expression.getText() === "Array" ? "new Array doesn't work here. Write [] or [1, 2]."
                 : `new ${node.expression.getText()} isn't supported in simulated code. Create it in View(() => ...) or @view.`);
         }
         const args = this.args(node, [0, parts]);
@@ -6643,16 +6643,15 @@ export class Code {
         for (const { cls, maker } of parts) {
             const needs = maker.params.filter(p => !p.loose), { helpers } = this.ctx;
             if (needs.length) {
-                const names = needs.map(p => p.name).join(" and "), one = needs.length === 1;
-                throw this.refuse("PTS0002", node, `${cls.name}'s constructor needs ${names}, which spawn can't give. ` + (type.k === "entity"
-                    ? `Write new ${cls.name}(${needs.map(p => p.name).join(", ")}) and set the rest on it, or give ${one ? "it a default" : "them defaults"}.`
-                    : `Give ${one ? "it a default" : "them defaults"} in the constructor, and set ${one ? "it" : "them"} here if ${one ? "it is a field" : "they are fields"}.`));
+                const names = needs.map(p => p.name), defaults = needs.length === 1 ? "it a default" : "them defaults";
+                throw this.refuse("PTS0002", node, `spawn can't give ${names.join(" and ")} to ${cls.name}'s constructor. ` +
+                    (type.k === "entity" ? `Use new ${cls.name}(${names.join(", ")}), or give ${defaults}.` : `Give ${defaults}.`));
             }
             const calls = (name: string) => (n: ts.Node) => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === name;
             const owned = place.owner ? helpers.asMade(maker, calls("giveOwnership")) : null;
-            if (owned) throw this.refuse("PTS0002", node, `${cls.name}'s constructor gives an owner too (${placeOf(owned)}), which comes after this one's. Give it in one of them.`);
+            if (owned) throw this.refuse("PTS0002", node, `${cls.name}'s constructor sets the owner too. Set it in one place.`);
             const under = place.fields.length ? helpers.asMade(maker, calls("setParent")) : null;
-            if (under) throw this.refuse("PTS0002", node, `${cls.name}'s constructor sets a parent (${placeOf(under)}), so this place could be in the world or under that. Set it on a line after: const made = ${of}.spawn(); made.position = ...;`);
+            if (under) throw this.refuse("PTS0002", node, `${cls.name}'s constructor sets a parent, so this ${/position/i.test(place.fields[0]!) ? "position" : /scale/i.test(place.fields[0]!) ? "scale" : "rotation"} is unclear. Set it on the next line.`);
         }
         const moves = place.fields.length > 0 && parts.some(p => this.ctx.helpers.asMade(p.maker, setsPose));
         const places = moves ? [place.component, ...place.fields] : [];
@@ -6822,7 +6821,7 @@ export class Code {
             let shares: SimClass | null = slot.cls;
             while (shares && !emittedSim.has(shares)) shares = shares.base;
             if (maker && makerOf(shares)) {
-                throw this.refuse("PTS0002", node, `${ent.name} has two classes under ${shares!.name}, and one ${shares!.name}, whose constructor would run for each. Remove ${slot.key}, or give ${shares!.name} no constructor.`);
+                throw this.refuse("PTS0002", node, `${shares!.name}'s constructor would run twice for ${ent.name}. Remove ${slot.key}, or that constructor.`);
             }
             const fields = new Map<SimClass, string[]>();
             if (overrides) {
@@ -8209,7 +8208,7 @@ export class Code {
             const start = p.node.initializer, given = start && nothing(args[i] ?? start) === "undefined" ? start : args[i] ?? start;
             const none = start && given && given !== start ? noneIn(this.checker.getTypeAtLocation(given)) : null, may = orNone(p.type, "undefined");
             if (none === "either" && may?.k === "maybe") {
-                throw this.refuse("PTS0002", given!, `${given!.getText()} may be null, or undefined for ${p.name}'s default, which the match can't tell apart. Say which with ??.`);
+                throw this.refuse("PTS0002", given!, `${given!.getText()} can be null or undefined, and the match can't tell which. Add ?? with a value.`);
             }
             if (none === "undefined" && may?.k === "maybe") return `a${i} = ${this.typed(given!, may)} ?? (${this.typed(start!, p.type)})`;
             return `a${i} = ${given ? this.typed(given, p.type) : zeroOf(p.type)}`;
@@ -8280,6 +8279,7 @@ export class Code {
         const code = `${called}(${args.join(", ")}) at ${at}`;
         return { code: whole ? code : `(${code})`, type: method.returns };
     }
+
     /**
      * Whether what a method is called on has to be worked out before what it's handed, as JavaScript does and Purr's `F(2) at
      * target` doesn't: `this.pick().hurt(this.hp)`, whose pick may change this.hp.
@@ -8307,7 +8307,6 @@ export class Code {
         ]);
         return name;
     }
-
 
     /**
      * `x instanceof Harvester`: whether the World's entity has Harvester's component (a class under the reference's),
@@ -8368,10 +8367,9 @@ export class Code {
                 if (value.optional && (type.k === "bool" || type.k === "text" || isNumber(type) || isEnum(type))) {
                     if (type.k === "bool" && orElse(e)) return this.truth(e, value, true);
                     if (op === ts.SyntaxKind.BarBarToken && e === node.left) {
-                        throw this.refuse("PTS0002", node, `${e.getText()} may be ${noneOf(value) === "undefined" ? "undefined" : "null"}. Use ${e.getText()} ?? ${node.right.getText()}, which gives ${node.right.getText()} where it has no value.`);
+                        throw this.refuse("PTS0002", node, `${e.getText()} can be ${noneOf(value) === "undefined" ? "undefined" : "null"}. Use ?? instead of ||.`);
                     }
-                    throw this.refuse("PTS0002", e, `${e.getText()} may be ${noneOf(value) === "undefined" ? "undefined" : "null"}, and is what this gives then. ` +
-                        `Say which is meant: ${e.getText()} ${asks(noneOf(value), false)}, or give what it is then with ??.`);
+                    throw this.refuse("PTS0002", e, `${e.getText()} can be ${noneOf(value) === "undefined" ? "undefined" : "null"}. Check ${asks(noneOf(value), false)} first.`);
                 }
                 if (!value.optional && (isNumber(type) || isEnum(type) || type.k === "text" || type.k === "entity" || type.k === "struct")) {
                     throw this.refuse("PTS0002", e, `A condition must be a boolean, and this is ${spoken(type)}. Compare it, like x !== 0 or other !== null.`);
@@ -8686,7 +8684,7 @@ export class Code {
             // Both with no value are equal, but for null beside undefined, which only == takes for one
             const strict = [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(node.operatorToken.kind), [one, other] = [noneOf(left), noneOf(right)];
             if (strict && (one === "either" || other === "either")) {
-                throw this.refuse("PTS0002", node, `${(one === "either" ? node.left : node.right).getText()} may be null or undefined, which the match can't tell apart. Use ${equal ? "==" : "!="}, which takes them for one.`);
+                throw this.refuse("PTS0002", node, `${(one === "either" ? node.left : node.right).getText()} can be null or undefined, and the match can't tell which. Use ${equal ? "==" : "!="}.`);
             }
             if (strict && one !== other) {
                 return equal ? joined(joined(a, "&&", b, BOOL), "&&", is, BOOL) : joined(not({ ...joined(a, "&&", b, BOOL), code: `(${joined(a, "&&", b, BOOL).code})`, strength: undefined }), "||", is, BOOL);
@@ -8826,7 +8824,7 @@ export class Code {
                 `Or give a fallback: ${text} ?? Vec3.zero`);
         }
         const none = noneOf(value);
-        return this.refuse("PTS0002", node, `This may be ${none === "undefined" ? "undefined" : "null"}. Use ${node.getText()} ?? fallback, or check ${asks(none, false)} first.`);
+        return this.refuse("PTS0002", node, `This can be ${none === "undefined" ? "undefined" : "null"}. Add ?? with a fallback, or check ${asks(none, false)} first.`);
     }
 
     /** A value where a number of `type` is: an i32 in an f32's place as it is (Purr widens it). */
@@ -9043,6 +9041,8 @@ function asksWhether(node: ts.Expression): boolean {
     const op = up.operatorToken.kind;
     return op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken || (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.QuestionQuestionEqualsToken) && up.left === node
         || isEquality(op) && !!nothing(up.left === node ? up.right : up.left);
+}
+
 /** What a constructor can't do with the page's, `uses document`, and where to do it. */
 function constructorCant(said: string): string {
     const [, does, what] = /^(\w+?)s (.*)$/s.exec(said) ?? ["", "use", said], local = /^(.*), a @local field$/.exec(what!)?.[1];
@@ -9061,8 +9061,6 @@ function asksWhich(node: ts.Expression): boolean {
     while (ts.isParenthesizedExpression(node.parent)) node = node.parent;
     const up = node.parent, op = ts.isBinaryExpression(up) ? up.operatorToken.kind : undefined;
     return op !== undefined && (isEquality(op) || (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.QuestionQuestionEqualsToken) && (up as ts.BinaryExpression).left === node);
-}
-
 }
 
 /** Whether `node` is what a `?.` asks about: `this.path` of `this.path?.length`. */
@@ -9179,9 +9177,9 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
     purrTextOr: ['string purrTextOr<T>(T? x, string none) { return x == null ? none : $"{x!}"; }'],
     // What a list has at a place that takes a call to work out. The place comes first, unless the list takes one too
     purrAt: ["T? purrAt<T>(int at, List<T> list) { return at >= 0 && at < list.count ? list[at] : null; }"],
-    purrRan: ["bool purrRan<T>(T ran, bool answer) { return answer; }"],
     purrAtOf: ["T? purrAtOf<T>(List<T> list, int at) { return at >= 0 && at < list.count ? list[at] : null; }"],
     // === of what may be missing: nothing is equal to nothing alone
+    purrRan: ["bool purrRan<T>(T ran, bool answer) { return answer; }"],
     purrSame: ["bool purrSame<T>(T? a, T? b) { return a == null || b == null ? (a == null) == (b == null) : a! == b!; }"],
     purrIs: ["bool purrIs<T>(T? a, T b) { return a != null && a! == b; }"],
     purrWhole: ["int? purrWhole<T>(T? x) { return x == null ? null : int(x!); }"],

@@ -967,9 +967,8 @@ export abstract class Simulated {
 
     constructor() {
         if (!making) {
-            const name = new.target ? nameOf(new.target) : "A simulated class";
-            throw new PurrError("PWB0015", `${name} is an entity, which only the match's code makes: new ${name}(...) or ${name}.spawn({ ... }) in a @simulate, ` +
-                `@on(...) or @command method. On the page, use sim.entities(${name}).`);
+            const name = new.target ? nameOf(new.target) : "simulated class";
+            throw new PurrError("PWB0015", `The page can't make ${/^[AEIOU]/i.test(name) ? "an" : "a"} ${name}. Make it in a @simulate, @on or @command method.`);
         }
     }
 

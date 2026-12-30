@@ -603,7 +603,7 @@ export class Classes {
                     continue;
                 }
                 if (!loose && !start && !maker) {
-                    refuse("PTS0001", member.name, `${name}.${field} needs a starting value, like = 0, = Vec3.zero or = null.`);
+                    refuse("PTS0001", member.name, `${name}.${field} needs a starting value, like = 0.`);
                     continue;
                 }
                 if (start) starts.set(field, start);
@@ -672,8 +672,7 @@ export class Classes {
             return may && { name, node: p, type: may, loose: true };
         }
         if (named === "null" || named === "either") {
-            this.problems.push(problemAt("PTS0002", p, `A call may give ${name} null or leave it out, which the match can't tell apart. Take null out of ${name}'s type, ` +
-                `or start it at null, ${name}: ${p.type!.getText()} = null, and give the other value in the method: const it = ${name} ?? ${start.getText()};`));
+            this.problems.push(problemAt("PTS0002", p, `${name} can't be optional and null too. Write ${name}: ${p.type!.getText()} = null.`));
             return null;
         }
         const of = valueOf(type), given = this.mayBeLeftOut(of, at);
@@ -1910,32 +1909,30 @@ export class Classes {
 
     /** A simulated class's constructor: the match runs it as it makes one (making.ts). */
     private constructorOf(cls: SimClass, node: ts.ConstructorDeclaration): void {
-        const { name } = cls;
         if (!node.body) return; // An overload's signature
         if (cls.kind === "input") {
-            this.problems.push(problemAt("PTS0008", node, `An input starts as its fields do, for every player and tick, so ${name} can't have a constructor. Give each field its value where it's declared.`));
+            this.problems.push(problemAt("PTS0008", node, "An input can't have a constructor. Set its fields where they're declared."));
             return;
         }
         const params: SimParam[] = [], kept: { param: SimParam; field: SimField; owner: SimClass }[] = [];
         for (const p of node.parameters) {
             if (!ts.isIdentifier(p.name)) {
-                this.problems.push(problemAt("PTS0002", p, `${name}'s constructor takes each value by a plain name. Write options: ${p.type?.getText() ?? "Options"}, and read options.speed in it.`));
+                this.problems.push(problemAt("PTS0002", p, `A constructor can't take ${p.name.getText()}. Write options: ${p.type?.getText() ?? "Options"}.`));
                 continue;
             }
             if (p.dotDotDotToken) {
-                this.problems.push(problemAt("PTS0002", p, `${name}'s constructor can't take any number of values. Take a list: ${p.name.text}: ${p.type?.getText() ?? "i32[]"}.`));
+                this.problems.push(problemAt("PTS0002", p, `A constructor can't take ...${p.name.text}. Take a list: ${p.name.text}: ${p.type?.getText() ?? "i32[]"}.`));
                 continue;
             }
             if (!p.type && !p.initializer) {
-                this.problems.push(problemAt("PTS0001", p.name, `${p.name.text} needs a type, like : f32 or : Vec3`));
+                this.problems.push(problemAt("PTS0001", p.name, `${p.name.text} needs a type, like ${p.name.text}: f32.`));
                 continue;
             }
             const type = this.typeOfParam(p, p.name), param = type && this.mayLeaveOut(p, p.name, type);
             if (!param) continue;
-            const why = ENTITYS_OWN.has(type.k) ? `An entity's own ${spoken(type).replace(/^an? /, "")} is there once it's made. Ask for it in a method, like @on(Events.Spawned) begin(${p.name.text}: ${p.type?.getText() ?? "Physics3D.Body"}).`
-                : NOT_MADE_WITH.has(type.k) ? "Pass the values it needs, like numbers, vectors and entities." : null;
+            const why = ENTITYS_OWN.has(type.k) ? "Ask for it in an @on(Events.Spawned) method." : NOT_MADE_WITH.has(type.k) ? "Pass the values it needs." : null;
             if (why) {
-                this.problems.push(problemAt("PTS0001", p.name, `${name}'s constructor can't take ${spoken(type)}. ${why}`));
+                this.problems.push(problemAt("PTS0001", p.name, `A constructor can't take ${spoken(type)}. ${why}`));
                 continue;
             }
             params.push(param);
@@ -1959,8 +1956,8 @@ export class Classes {
             const field = owner.fields.find(f => f.name === name);
             if (field && sameType(field.type, type)) return { field, owner };
             if (!field && !owner.statics.some(f => f.name === name) && !owner.locals.includes(name)) continue;
-            this.problems.push(problemAt("PTS0008", at, field ? `${owner.name}.${name} is ${spoken(field.type)}, and ${cls.name}'s is ${spoken(type)}. Give it the same type, or rename it in ${cls.name}.`
-                : `${owner.name} already declares ${name}. Rename it in ${cls.name}.`));
+            this.problems.push(problemAt("PTS0008", at, field ? `${name} is ${spoken(type)} here and ${spoken(field.type)} in ${owner.name}. Use one type.`
+                : `${owner.name} already has ${name}. Rename one.`));
             return null;
         }
         if (this.cantKeep(at, name, type)) return null;
@@ -2258,8 +2255,7 @@ export class Classes {
     }
 
     private alwaysThere(type: PType, none: None, at: ts.Node): void {
-        this.problems.push(problemAt("PTS0001", at, `The match always has ${spoken(type)} here, so it can't be ${none === "undefined" ? "undefined" : "null"}. ` +
-            "Leave that out, and keep whether it's set in a boolean of its own, like ready = false."));
+        this.problems.push(problemAt("PTS0001", at, `${spoken(type).replace(/^a/, "A")} is never ${none === "undefined" ? "undefined" : "null"} here. Use a boolean, like ready = false.`));
     }
 
     /** A type as written. null after saying why the match can't hold it. */
@@ -2457,7 +2453,7 @@ export class Classes {
         if (cls) return typeOfClass(cls);
         if (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) {
             const said = type.flags & ts.TypeFlags.Null ? "null" : "undefined";
-            this.problems.push(problemAt("PTS0001", at, `Say what ${at.getText()} is where it isn't ${said}: ${at.getText()}: Runner | ${said} = ${said}`));
+            this.problems.push(problemAt("PTS0001", at, `${at.getText()} needs a type, like ${at.getText()}: Runner | ${said} = ${said}.`));
             return null;
         }
         if (type.isUnion()) { // What a method with no type gives: an Idle or a Hunt
@@ -2974,8 +2970,7 @@ export class Classes {
                 // What its event carries, as a View's: the call's values, a default where the call leaves one out
                 const own = p.initializer && ownIn(this.checker, p.initializer, node);
                 if (own) {
-                    this.problems.push(problemAt("PTS0002", own, `A @viewCall's default is worked out by the line that calls it, which has no ${own.getText()}. ` +
-                        `Pass ${p.name.text} at the call instead.`));
+                    this.problems.push(problemAt("PTS0002", own, `This default can't use ${own.getText()}. Pass ${p.name.text} in the call.`));
                     return;
                 }
                 if (!CARRIED.includes(valueOf(type).k) || holdsPart(type)) {
@@ -3348,8 +3343,7 @@ function keptByJavaScript(name: string, field: string): string {
 /** Why a list or a Map can't have places with no value in them, and what to write instead. */
 function noneInside(what: string, type: PType & { k: "maybe" }): string {
     const said = spoken(type.of).replace(/^an? /, ""), of = said === "number" || said === "f32" ? "f32" : said;
-    return `${what} has a value in each place, so one can't be ${type.none === "undefined" ? "undefined" : "null"}. Put it in a type of its own, ` +
-        `type Slot = { value?: ${of} }, and keep Slot in it.`;
+    return `${what} can't hold ${type.none === "undefined" ? "undefined" : "null"}. Use a type with an optional field: type Slot = { value?: ${of} }.`;
 }
 
 /** What a reference to a game's class is: an entity of a simulated class, an input, an event. */

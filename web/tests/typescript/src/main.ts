@@ -164,7 +164,7 @@ try {
     check("the page has the object the constructor made", blade instanceof Blade && sim.entities(Blade).length === 1 && blade.edge === 7 && blade.keen === 6 && blade.by === 4 && blade.reach() === 3
         && blade.swings === 5, `${blade.edge} ${blade.keen} ${blade.by} ${blade.reach()} ${blade.swings}`);
     check("a View in the constructor runs once on the page", forged.views.join() === "7 4 5", forged.views.join());
-    refused("new Blade(4) on the page", "PWB0015", () => new Blade(4), "new Blade(...) or Blade.spawn({ ... })");
+    refused("new Blade(4) on the page", "PWB0015", () => new Blade(4), "make a Blade. Make it in a @simulate");
     function press(code: string, extra: KeyboardEventInit = {}) {
         window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true, ...extra }));
     }
@@ -498,7 +498,7 @@ try {
     await frames("the pat ran", () => puppy.hp === 51);
     check("a command declared in Pet, sent for a Puppy", puppy.hp === 51, String(puppy.hp));
 
-    refused("new Ball()", "PWB0015", () => new Ball(), "Ball is");
+    refused("new Ball()", "PWB0015", () => new Ball(), "make a Ball");
     refused("setting a field of the match's", "PWB0015", () => { ball.speed = 1; }, "Ball's speed");
     refused("setting its position", "PWB0015", () => { ball.position = ball.position; });
     refused("Ball.spawn on the page", "PWB0015", () => Ball.spawn({}), "Ball.spawn");
