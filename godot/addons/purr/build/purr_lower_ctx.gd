@@ -837,7 +837,7 @@ func _args_first(e: Dictionary) -> Dictionary:
 	var said := _in_turn(e.args, func(i: int) -> Array: return expr(e.args[i]) if ahead[i] else ["", ""])
 	for i in e.args.size():
 		var known: bool = said[i][0] != "" and lower.purr_of_ctx(said[i][1]) != ""
-		args.append(_raw(e.args[i], _kept_ahead(e.args[i], said[i][0], said[i][1], "first"), said[i][1]) if known else e.args[i])
+		args.append(_raw(e.args[i], said[i][0] if _kept.has(said[i][0]) else _kept_ahead(e.args[i], said[i][0], said[i][1], "first"), said[i][1]) if known else e.args[i])
 	_put += 1
 	return e.merged({"args": args}, true)
 
