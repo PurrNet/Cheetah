@@ -9126,7 +9126,7 @@ function asksWhether(node: ts.Expression): boolean {
 
 /** What a constructor can't do with the page's, `uses document`, and where to do it. */
 function constructorCant(said: string): string {
-    const [, does, what] = /^(\w+?)s (.*)$/s.exec(said) ?? ["", "use", said], local = /^(.*), a @local field$/.exec(what!)?.[1];
+    const [, does, what] = /^(\w+?)s (.*)$/s.exec(said.replace(/ \([^()]*:\d+\)$/, "").replace(/(, which .*), a @local field$/, "$1")) ?? ["", "use", said], local = /^(.*), a @local field$/.exec(what!)?.[1];
     return local ? `A constructor can't ${does} ${local}, it's @local. Set it in a @view.` : `A constructor can't ${does} ${what}. ${does![0]!.toUpperCase()}${does!.slice(1)} it in a @view.`;
 }
 

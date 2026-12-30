@@ -81,7 +81,7 @@ export class It extends Simulated {
     out: string[] = []; other: It | null = null; armed = false;
     @on(Events.Spawned) run() {
         const armed = this.other?.armed;
-        if (armed === false) this.out.push("bare");
+        if (armed === false) this.out.push("bare"); else this.out.push("no answer");
     }
 }
 

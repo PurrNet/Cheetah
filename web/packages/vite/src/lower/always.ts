@@ -38,5 +38,5 @@ function setByConstructor(checker: ts.TypeChecker, field: ts.PropertyDeclaration
 
 /** What the match starts a `type` at, as a message says it. */
 export function startOf(type: PType): string {
-    return type.k === "int" || type.k === "float" ? "0" : type.k === "bool" ? "false" : type.k === "text" ? '""' : type.k === "list" || type.k === "map" || type.k === "set" ? "empty" : "zero";
+    return type.k === "int" || type.k === "float" || type.k === "enum" ? "0" : type.k === "bool" ? "false" : type.k === "text" ? '""' : ["list", "map", "set", "struct"].includes(type.k) ? "empty" : "zero";
 }
