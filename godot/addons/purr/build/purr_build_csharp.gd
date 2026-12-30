@@ -508,8 +508,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			_scenes_held(root, scene_nodes, level_paths, made, holds)
 			_check_unresolved_links(packed, scene_nodes)
 			_link_shapes(scene_nodes + fixed_nodes, main_path, true)
-			_link_rays(scene_nodes, main_path)
-			_navigation.read(root, main_path, PurrBuild._world_of)
+			_link_rays(root, scene_nodes, main_path)
 			_build().free_instance(root))
 	_settle(scene_nodes, fixed_nodes, {}, moves, main_path)
 	_navigation.settle(main_path, scene_nodes + fixed_nodes)
@@ -809,8 +808,7 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 		_from_root(sroot, sdesc)
 		_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
 			"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, path)
-		_link_rays(sdesc.nodes, path, sdesc.root.merged({"path": "."}, true))
-		_navigation.read(sroot, path, PurrBuild._world_of)
+		_link_rays(sroot, sdesc.nodes, path, sdesc.root.merged({"path": "."}, true))
 		_build().free_instance(sroot))
 	_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves, path)
 	_navigation.settle(path, sdesc.nodes + sdesc.fixed, sdesc.root)
@@ -919,8 +917,7 @@ func _levels_of(game_text: String, main_path: String, values: Array, by_path: Di
 					_read_scene(root, by_path, by_name, shapes, lv.nodes, lv.fixed, lv.joints)
 					_check_unresolved_links(packed, lv.nodes)
 					_link_shapes(lv.nodes + lv.fixed, lv.path, true)
-					_link_rays(lv.nodes, lv.path)
-					_navigation.read(root, path, PurrBuild._world_of)
+					_link_rays(root, lv.nodes, lv.path)
 					_build().free_instance(root))
 		# A node's number is the main scene's path's hash there; a level's, its scene's and its path's
 		for n in lv.nodes + lv.fixed:
@@ -1047,12 +1044,13 @@ func _link_shapes(nodes: Array, file: String, once := false) -> void:
 	PurrLowerShape.mark(nodes, wanted, file if once else "")
 
 
-# Leaves out of `nodes`, a scene's, the rays, the obstacles and the regions that no code of the match names (PurrLowerRay.settle),
-# and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't
-# one of them
-func _link_rays(nodes: Array, file: String, root := {}) -> void:
+# Reads the regions of a scene, `nodes` as described, leaves out of those the rays, the obstacles and the regions that no code
+# of the match names (PurrLowerRay.settle), and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its line.
+# `above`: what they're under, where it isn't one of them
+func _link_rays(root: Node, nodes: Array, file: String, above := {}) -> void:
+	_navigation.read(root, file, PurrBuild._world_of)   # (first, as what's named is noted there)
 	var named := {}
-	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
+	for n: Dictionary in ([above] if not above.is_empty() else []) + nodes:
 		for holder: Dictionary in [n] + n.get("components", []):
 			for comp: Dictionary in holder.get("chain_comps", []):
 				for held in comp.links.values():
@@ -1061,7 +1059,7 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 				for r: Dictionary in comp.get("lost_rays", []):
 					var type: String = r.get("type", "RayCast")
 					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
-					diagnostics.append({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
+					_say({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
 						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
 	PurrLowerRay.settle(nodes, named, _say, _navigation, file)
 

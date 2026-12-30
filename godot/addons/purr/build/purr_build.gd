@@ -1291,7 +1291,7 @@ func _warn(root: Node, message: String) -> void:
 		"severity": "warning", "code": "PGD0092", "message": message, "notes": []})
 
 
-func _say_warnings(lower: RefCounted) -> void:
+func _say_warnings(lower: PurrLower) -> void:
 	for w in lower.warnings:
 		_say({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code, "message": w.message, "notes": []})
 

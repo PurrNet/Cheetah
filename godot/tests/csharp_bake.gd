@@ -268,14 +268,12 @@ func _obstacles() -> void:
 	var before := bake.diagnostics.size()
 	var nodes := []
 	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, [], [])
-	bake._link_rays(nodes, main)
-	bake._navigation.read(root, main, PurrBuild._world_of)
+	bake._link_rays(root, nodes, main)
 	bake._navigation.settle(main, nodes)
 	var its := {"path": "res://crate.tscn", "class": "Crate", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
 	bake._read_scene(made_root, by_path, by_name, [], its.nodes, [], [])
 	bake._from_root(made_root, its)
-	bake._link_rays(its.nodes, "res://crate.tscn", its.root.merged({"path": "."}, true))
-	bake._navigation.read(made_root, "res://crate.tscn", PurrBuild._world_of)
+	bake._link_rays(made_root, its.nodes, "res://crate.tscn", its.root.merged({"path": "."}, true))
 	bake._navigation.settle("res://crate.tscn", its.nodes, its.root)
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Door\n{\n    List<Entity> Walls;\n    Entity godot_obstacle_0;\n    Entity godot_region_0;\n    Entity godot_obstacle_1;\n}\n", nodes, [], [], [its], [], "none")
 	for one: Array in [["one code finds by its path, a node of its own under the class'", "Godot.Obstacle { radius = 1.0, affect_navigation_mesh = true }"],
@@ -288,6 +286,8 @@ func _obstacles() -> void:
 	_check("obstacles: a region of a scene code makes, whose ground its root has", purr.find("Godot.NavigationRegion { enabled = false, navigation_layers = 1, on = this.root, index = 0, area = 0 }", at) > at, purr)
 	_check("obstacles: the class' fields are theirs", purr.contains("godot_obstacle_0 = ") and purr.contains("godot_region_0 = ") and purr.contains("Walls = ["), purr)
 	var said := bake.diagnostics.slice(before).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	var idle := bake._navigation.problems(true).map(func(d: Dictionary) -> String: return d.message)
+	_check("obstacles: nobody goes around Post, which code may see to", not idle.any(func(one: String) -> bool: return "Post" in one), "\n".join(idle))
 	_check("obstacles: a path that finds a region where an obstacle is asked for", said.size() == 1
 		and said[0].begins_with("res://Door.cs:11 PGC0097 `GetNode(\"../Way\")` names no NavigationObstacle3D"), "\n".join(said))
 	bake._navigation = PurrBuildNavigation.new()
@@ -295,7 +295,7 @@ func _obstacles() -> void:
 	made_root.free()
 
 
-# A scene that several classes make is read for each, and what's wrong with a ray in it is said once
+# A scene that several classes make is read for each, and what's wrong with its rays is said once
 func _said_once() -> void:
 	var eye := RayCast3D.new()
 	eye.name = "Eye"
@@ -305,16 +305,18 @@ func _said_once() -> void:
 	gun.set_meta(PurrBuild.MADE_BY_CODE, true)
 	gun.set_script(_script("res://Gun.cs", "extends Node3D\n# GetNode<RayCast3D>(\"Eye\")\n"))
 	gun.add_child(eye)
-	var by_path := {"res://gun.cs": {"name": "Gun", "file": "Gun.cs", "requires": [], "fields": [], "rays": [{"name": "godot_ray_0", "path": "Eye", "file": "Gun.cs", "line": 2}]}}
+	var by_path := {"res://gun.cs": {"name": "Gun", "file": "Gun.cs", "requires": [], "fields": [], "rays": [{"name": "godot_ray_0", "path": "Eye", "file": "Gun.cs", "line": 2},
+		{"name": "godot_ray_1", "path": "Nose", "file": "Gun.cs", "line": 3}]}}
 	var bake := PurrBuildCSharp.new()
 	bake._navigation = PurrBuildNavigation.new()
 	for k in 2:
 		var its := {"path": "res://gun.tscn", "class": "Gun", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
 		bake._read_scene(gun, by_path, {"Gun": by_path["res://gun.cs"]}, [], its.nodes, [], [])
 		bake._from_root(gun, its)
-		bake._link_rays(its.nodes, its.path, its.root.merged({"path": "."}, true))
+		bake._link_rays(gun, its.nodes, its.path, its.root.merged({"path": "."}, true))
 	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
-	_check("a ray's Top Level is said once, though two classes make its scene", said.size() == 1 and "Eye has Top Level on" in said[0], "\n".join(said))
+	_check("a ray's Top Level and a path to none are said once, though two classes make their scene", said.size() == 2
+		and "PGD0130 `GetNode(\"Nose\")` names no RayCast" in said[0] and "Eye has Top Level on" in said[1], "\n".join(said))
 	gun.free()
 
 

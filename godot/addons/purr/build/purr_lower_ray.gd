@@ -203,9 +203,12 @@ static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> v
 
 ## Leaves out of a scene's nodes the rays and the regions that are there only as code might name them, where it doesn't, and the
 ## obstacles that are in nobody's way in this match (PurrBuildNavigation.takes) either: what was under one is under what that
-## was. `say`: takes each thing the build has to say of one, of those that stay. `path`: the scene's
+## was. `say`: takes each thing the build has to say of one, of those that stay or have something under them that does. `path`:
+## the scene's
 static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String) -> void:
-	for n: Dictionary in nodes.duplicate():
+	var all := nodes.duplicate()
+	all.reverse()   # (what's under one before that one)
+	for n: Dictionary in all:
 		var kind := kind_of(n)
 		if kind == "":
 			continue
@@ -215,9 +218,11 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 			continue
 		if named.has(n.path) and n[kind].has("moved"):
 			say.call(n[kind].moved)
-		if named.has(n.path) or kind == "obstacle" and navigation.takes(n):
+		var stays: bool = named.has(n.path) or not n.get("pointed", false) or kind == "obstacle" and navigation.takes(n)
+		if stays or nodes.any(func(other: Dictionary) -> bool: return PurrLowerCarried.up(other) == n.path):
 			for one: Dictionary in n[kind].get("said", []):
 				say.call(one)
+		if stays:
 			continue
 		nodes.erase(n)
 		for other: Dictionary in nodes:
