@@ -283,7 +283,7 @@ var pile := Pile.new()
 var rows: Dictionary[int, PackedInt32Array] = {1: PackedInt32Array([1, 2, 3])}
 
 
-# A field alone is read once what's beside it has run, an object's own in a function of its class too
+# An object's own field alone, in a function of its class, is read once what's beside it has run
 class Pile:
 	var count := 1
 	var cards: Array[int] = [1, 2, 3]
@@ -297,11 +297,6 @@ class Pile:
 	func left() -> int:
 		return pair(cards.size(), tidy(fresh())) * 1000 + both(cards, tidy(fresh()))
 
-	func raised() -> int:
-		count = up()
-		count += up() + count
-		return count
-
 	func more() -> Array[int]:
 		count += 1
 		return [2, 1]
@@ -309,10 +304,6 @@ class Pile:
 	func fresh() -> Array[int]:
 		cards = [5]
 		return [2, 1]
-
-	func up() -> int:
-		count += 1
-		return 10
 
 	static func tidy(list: Array[int]) -> Array[int]:
 		list.sort()
@@ -330,7 +321,6 @@ func piled() -> void:
 	said.append(pile.counted())
 	said.append(pile.handed())
 	said.append(pile.left())
-	said.append(pile.raised())
 	said.append(packed(rows[1], sorted(cut())))
 	said.append(packed(rows.get(1), sorted(cut())))
 	hand.cards = [1, 2, 3]

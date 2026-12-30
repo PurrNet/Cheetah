@@ -942,6 +942,8 @@ func _var(s: Dictionary) -> void:
 	# Another name for the place: what works out which one is done here, once
 	var b := _bind(s.name, "alias", t, slot)
 	b.node = _steady(r.n, s, [0])
+	if b.node.k == "name":
+		b.node["named"] = true   # (`var me := self`: its fields are read as any other object's)
 	b.none = r.none
 	b.path = r.path
 	b.via = r.via
@@ -1247,7 +1249,7 @@ func _assign(s: Dictionary) -> void:
 			b.erase("finds")
 			b.erase("which")
 	var t := _rw(s.target, true)
-	if _trail.size() > since and s.target.k != "name" and t.path.contains("/"):
+	if _trail.size() > since and t.path.contains("/"):
 		_check_target(s, t.path.left(t.path.rfind("/")), since)
 	if _held(t.t).is_empty():
 		_written(t, s)

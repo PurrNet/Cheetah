@@ -868,6 +868,7 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 		var own := _late(parts[i])
 		if own != "":
 			late[own] = true
+		if own != "" or _of_its_class(parts[i]):
 			late_at[i] = true
 	for i in range(parts.size() - 2, -1, -1):
 		if late_at.has(i) or places.has(i) or _stays(parts[i]) or puts.back() == puts[i] and ran.back() == ran[i]:
@@ -898,12 +899,11 @@ func _done_to(e: Dictionary, type: String, after: Array) -> int:
 	return 0 if edited == is_set else PurrLowerOrder.EDITED if edited else PurrLowerOrder.SET
 
 
-# Whether nothing but the line has what was read of `e`. Not so for an array, a dictionary or an object that is held somewhere:
-# Godot hands over that one, as it is by then
+# Whether surely nothing but the line has what was read of `e`. Not so for an array, a dictionary or an object that is held
+# somewhere, or that has such a one in it: Godot hands over that one, as it is by then
 func _only_here(e: Dictionary, type: String) -> bool:
-	if not PurrLower.by_reference(type):
-		return not lower.data.types.has(type.trim_suffix("?"))
-	return lower.order.sources(e).is_empty() and not lower.order.is_element(e) and not PurrLower.parse_generic(type).slice(1).any(_has_arrays)
+	var held := func(t: String) -> bool: return PurrLower.by_reference(t) or lower.data.types.has(t.trim_suffix("?"))
+	return not held.call(type) or PurrLower.by_reference(type) and lower.order.makes(e) and not PurrLower.parse_generic(type).slice(1).any(held)
 
 
 # A dictionary's keys and values, in that order: [[key, value], ...]
@@ -915,11 +915,14 @@ func _pairs_in_turn(pairs: Array) -> Array:
 	return range(pairs.size()).map(func(i: int) -> Array: return [flat[i * 2], flat[i * 2 + 1]])
 
 
-# The node's own field that `e` is alone, `hp` or `self.hp`, or an object's in a function of its class: "" for anything else
-func _late(e: Dictionary) -> String:
+# Whether `e` is an object's own field alone, in a function of its class: Godot reads it once what stands beside it has run
+func _of_its_class(e: Dictionary) -> bool:
 	var at := PurrLowerLists.written(e)
-	if at.k == "attr" and at.obj.k == "name" and at.obj.id == "self__":
-		return at.name
+	return at.k == "attr" and at.obj.k == "name" and at.obj.id == "self__" and not at.obj.has("named")
+
+
+# The node's own field that `e` is alone, `hp` or `self.hp`: "" for anything else
+func _late(e: Dictionary) -> String:
 	var name := PurrLowerOrder.own_name(e)
 	if name == "" or info.is_empty() or (PurrLowerLists.written(e).k == "name" and (locals.has(name) or renamed.has(name))):
 		return ""
