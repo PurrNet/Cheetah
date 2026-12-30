@@ -223,7 +223,9 @@ func _made_larger() -> void:
 	var pin := PinJoint3D.new()
 	pin.position = Vector3(0, 6, 0)
 	pin.node_a = NodePath("../Ball")
-	var made := _node(Node3D.new(), "CaseTower", tower, [side, ball, _node(pin, "Pin", {}, [])])
+	var knot := PinJoint3D.new()   # (one under a node goes with that)
+	knot.node_a = NodePath("../../Ball")
+	var made := _node(Node3D.new(), "CaseTower", tower, [side, ball, _node(pin, "Pin", {}, []), _node(Node3D.new(), "Brace", lamp, [_node(knot, "Knot", {}, [])])])
 	made.scale = Vector3(2, 2, 2)
 	var path := "res://tests/case_tower.tscn"
 	_saved(made, path)
@@ -231,7 +233,8 @@ func _made_larger() -> void:
 	_case("a scene with a larger root: its bodies from where a root of no scale has them, and its joints", _lower(_root([by[0]]), [tower, lamp, by[1]]), [
 		"localScale = float3(2.0, 2.0, 2.0) };", "localPosition = float3(3.0, 0.0, 0.0)", "Godot.BodyStands { scale = float3(3.0, 3.0, 3.0) };",
 		"Transform { localPosition = float3(0.0, 1.0, 0.0)", "position = float3(0.0, 5.0, 0.0)", "position = float3(0.0, 6.0, 0.0)",
-		"anchorA = float3(0.0, 1.0, 0.0)", "Godot.PartJoint;", "Godot.HoldsBodies { first = part_0 };", "Godot.HeldBody { next = joint_"], [], ["float3(6.0, 0.0, 0.0)", "float3(0.0, 10.0, 0.0)"])
+		"anchorA = float3(0.0, 1.0, 0.0)", "Godot.PartJoint;", "Godot.HoldsBodies { first = part_0 };", "Godot.HeldBody { next = joint_",
+		"\n        loose entity joint_3 // Pin\n", "\n            entity joint_5 // Brace/Knot\n", "next = part_4.joint_5 }"], [], ["float3(6.0, 0.0, 0.0)", "float3(0.0, 10.0, 0.0)"])
 
 
 func _made_larger_2d() -> void:
