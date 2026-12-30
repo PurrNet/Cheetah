@@ -284,7 +284,8 @@ func _instantiated() -> void:
 	var crate := _script("class_name CaseCrate\nextends SimulatedRigidBody3D" + TICKS + "\t$Side.disabled = true\n")
 	var maker := _maker("CaseCrate", _node(RigidBody3D.new(), "CaseCrate", crate, [_shape("Side", BoxShape3D.new()), _shape("Top", BoxShape3D.new())]))
 	_case("the shapes of a scene code instantiates", _lower(_root([maker[0]]), [crate, maker[1]]), [
-		"var root_shape_0 = Spawn(Box3D.Part { of = root }", "Godot.CollisionShape {  }, GodotPart { root = root, node = 0, holder = root }", "Godot.Links.Put0(root_shape_0) at root;"])
+		"loose entity shape_0 // Side\n        {\n            Box3D.Part { of = this.root };", "Godot.CollisionShape {  };\n            Godot.ScenePart { root = this.root, node = 0, holder = this.root };",
+		"CaseCrate { godot_shape_0 = shape_0 };", "Godot.Links.Give0(value) at made;"])
 
 
 func _layers() -> void:

@@ -79,7 +79,8 @@ system NodesThrough__parts(mut NodesThrough nodesThrough, mut World world)
 system NodesThrough__made(NodesThrough nodesThrough, mut World world)
 {
     mut NodesThrough made = Godot.Scenes.NodesThrough(0, out var made__position, out var made__rotation);
-    mut Entity<NodesThrough> made__ent = Entity<NodesThrough>(Godot.Scenes.SpawnNodesThroughUnder(this, 0, made__position, made__rotation, made, false, default));
+    mut Entity<NodesThrough> made__ent = Entity<NodesThrough>(Godot.Scenes.SpawnNodesThrough(0, made__position, made__rotation, made, false, default));
+    Godot.PutUnder(world, made__ent, this);
     world.Edit<NodesThrough>(world.Get<NodesThrough>(made__ent).target, edited) { edited.hp = 1; }
     world.Edit<NodesThrough>(made__ent, edited)
     {
@@ -90,7 +91,8 @@ system NodesThrough__made(NodesThrough nodesThrough, mut World world)
         edited.bag.Add(3);
     }
     NodesThrough other = Godot.Scenes.NodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], out var other__position, out var other__rotation);
-    Godot.Scenes.SpawnNodesThroughUnder(this, NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], other__position, other__rotation, other, false, default);
+    var other__ent = Godot.Scenes.SpawnNodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], other__position, other__rotation, other, false, default);
+    Godot.PutUnder(world, other__ent, this);
 }
 
 Entity NodesThrough_nearest() given (NodesThrough nodesThrough)
@@ -121,22 +123,11 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a NodesThrough at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnNodesThroughUnder(Entity above, int scene, float3 position, quaternion rotation, NodesThrough value, bool owned, PlayerID owner) given (World world)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnNodesThrough(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        return SpawnNodesThrough(scene, position, rotation, value, owned, owner);
     }
 }
 

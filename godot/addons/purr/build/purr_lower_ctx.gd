@@ -79,7 +79,6 @@ var code: Array = []
 var awaits := false
 var _at_call := ""       # the last call for another node, `Enemy_hit(2) at self.target`: an expression has it in parentheses
 var _spawns := {}        # local: {cls, scene, position, rotation, owner, line, col, done (added), made (its Spawn is written), spawns} (PurrLowerMade)
-var just_made := {}      # what this tick has just made, by the entity's text here: its local's name (PurrLowerMade.placed_late)
 var _queries := {}       # a PhysicsRayQueryParameters3D local: {exclude (itself), areas}
 var _rays := {}          # a hit's local: {line (its cast's), read (whether a field of it is)}
 var _ahead: Array = []   # lines the statement being lowered needs written before it: {text, line} (block, _put_ahead)
@@ -224,7 +223,6 @@ func _block(stmts: Array, depth: int) -> Array:
 		PurrLowerMade.begin(self, _frames[-1].made)
 	var began := 0   # where the statement being lowered starts in `out`: what it needs written ahead goes there
 	var frame := {"stmts": stmts, "at": 0}
-	var made_before := just_made.duplicate()
 	_frames.append(frame)
 	for i in stmts.size():
 		frame.at = i
@@ -237,8 +235,6 @@ func _block(stmts: Array, depth: int) -> Array:
 			s = PurrLowerMade.out_of_tree(self, s)
 		if s.k in ["if", "match"] and not _spawns.is_empty():
 			frame.merge({"made": PurrLowerMade.state(self), "ends": []}, true)
-		elif s.k in ["while", "for", "for_place"] and _stmts_have_await(s.body):
-			just_made.clear()   # (round again, what was made has joined the match)
 		began = out.size()
 		if i > 0:
 			_note_firsts(stmts[i - 1], had)
@@ -396,7 +392,6 @@ func _block(stmts: Array, depth: int) -> Array:
 					else:
 						rhs = " = " + _kept_as(r, t)
 				out.append({"text": "%s%s%s %s%s;" % [pad, "mut " if assigned.has(s.name) else "", purr, s.name, rhs], "line": s.line})
-				PurrLowerMade.given(self, s.name, r[0])
 			"assign":
 				if s.target.k == "name" and command_params.has(s.target.id):
 					err(s.target, "PGD0055", "Command parameter `%s` is read-only. Make a local copy with `var next_%s = %s` and change the copy." % [s.target.id, s.target.id, s.target.id])
@@ -455,8 +450,6 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				if s.op == "=" and PurrLower.has_player_type(t[1]):
 					note_nobody(nobody_key(s.target), _place_text(s.target), s.value)
-				if s.op == "=":
-					PurrLowerMade.given(self, t[0], v[0])
 				if t[1] == "PlayerID" and v[1] == "int" and s.op == "=":
 					out.append({"text": "%s%s = %s;" % [pad, t[0], _as_player_id(v)], "line": s.line})
 					continue
@@ -656,7 +649,7 @@ func _block(stmts: Array, depth: int) -> Array:
 	_put_ahead(out, began, pad)
 	if not stmts.is_empty():
 		_said_of_made(stmts.back(), frame, pad, out)
-		PurrLowerMade.over(self, stmts, made_before)
+		PurrLowerMade.over(self, stmts)
 	_frames.pop_back()
 	if not _frames.is_empty() and _frames[-1].has("made"):
 		_frames[-1].ends.append(PurrLowerMade.state(self))
@@ -675,8 +668,6 @@ func _said_of_made(s: Dictionary, frame: Dictionary, pad: String, out: Array) ->
 		frame.erase("made")
 	if not _spawns.is_empty():
 		PurrLowerMade.after(self, s, pad, out)
-	if not just_made.is_empty() and _stmts_have_await([s]):
-		just_made.clear()
 
 
 # An assignment in Godot's order: its value first, then what finds the place, then the place read and set. So a value
@@ -3449,8 +3440,6 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		o = _name(holder, false)
 		if _own_pedals(holder):
 			return false
-	if o[1].begins_with("Entity:") and PurrLowerMade.placed_late(self, t, o[0], o[1].substr(7), t.name):
-		return true
 	# Its place, `other.global_position = v`: its body's or its Transform's, set through the World
 	var places := {"global_position": "PositionOf", "position": "LocalPositionOf", "quaternion": "RotationOf"}
 	var flat_node: bool = o[1].begins_with("Entity") and _flat_node(o[1])
@@ -5287,7 +5276,7 @@ func _called(e: Dictionary) -> Array:
 		if name in ["to_global", "to_local"]:
 			return _frame_call(e, name, callee.obj, o[0])
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):
-			return ["", ""] if PurrLowerMade.placed_late(self, e, o[0], o[1].substr(7), name) else _move_other(e, o[0], name)
+			return _move_other(e, o[0], name)
 		match name:
 			"queue_free":
 				return ["%s.Destroy()" % o[0], "void"]

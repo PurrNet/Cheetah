@@ -1,5 +1,5 @@
 ## Tests off-thread `PurrBuild.invoke_purr` (async editor save/hot-reload), and what a C# game's 2D bodies are written as
-## (PurrBuildCSharp._body_components, _parts_beside): Godot's nodes made here, the same as a GDScript game's
+## (_body, _beside): Godot's nodes made here, the same as a GDScript game's
 ## (physics2d_cases.gd has each kind of shape and setting), and a SimulatedComponent child's component on its parent's
 ## entity, or refused where the match has none (PurrBuildCSharp._read_scene).
 extends SceneTree
@@ -45,8 +45,8 @@ func _initialize() -> void:
 	_speeds_3d()
 	_settings_3d()
 	_scene_pose()
-	_spawned_whole()
 	_spawned_body()
+	_values_of_scenes()
 	_text_lines()
 	_assembly_named()
 	_static_physics()
@@ -83,7 +83,7 @@ func _baked_ground() -> void:
 	var nodes := []
 	var moves := PurrLowerCarried.moves("")
 	var main := PurrLower.main_scene_path()
-	bake._read_scene(root, {}, {}, [], nodes, [], [], {})
+	bake._read_scene(root, {}, {}, [], nodes, [], [])
 	bake._navigation = PurrBuildNavigation.new()
 	bake._navigation.asked = true
 	bake._navigation.read(root, main, PurrBuild._world_of)
@@ -91,16 +91,15 @@ func _baked_ground() -> void:
 	bake._settle(nodes, [], {}, moves)
 	bake._navigation.settle(main, nodes)
 	bake._navigation.settle("res://raft.tscn", [], {"class": "Raft", "chain_comps": []})
-	var made := {"path": "res://raft.tscn", "class": "Raft", "flat": false, "typed_body": true, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {},
-		"body": {"type": "Dynamic", "shapes": []}, "root": {"class": "Raft", "chain_comps": []}}
+	var made := _made("res://raft.tscn", false, {"class": "Raft", "body": {"type": "Dynamic", "shapes": []}, "root": {"class": "Raft", "chain_comps": []}})
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\n", nodes, [], [], [made], [], "3d")
 	var row := func(key: String) -> String: return "Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.%s }] }" % PurrBuildNavigation._name(key)
 	_check("baked ground: the scene's own, before what it spawns", purr.contains("this.Add(%s)" % row.call(main + "|"))
 		and purr.find(row.call(main + "|")) < purr.find("Spawn("), purr)
 	_check("baked ground: a moving body's", purr.contains("%s, GodotSource" % row.call(main + "|Ferry")), purr)
-	var at := purr.find("GodotCSharp_SpawnScene0(")
-	_check("baked ground: a made scene's root's, a body given a Transform", at > 0 and purr.find("this.Add(Transform { localPosition = position", at) > at
-		and purr.find("this.Add(%s);" % row.call("res://raft.tscn|made|."), at) > at and purr.contains("Godot_FollowBody"), purr)
+	var at := purr.find("prefab Scene_raft ")
+	_check("baked ground: a made scene's root's, a body given a Transform", at > 0 and purr.find("        Transform { localPosition = float3(0.0, 0.0, 0.0)", at) > at
+		and purr.find("        %s;" % row.call("res://raft.tscn|made|."), at) > at and purr.find("Godot.BodyStands;", at) > at and purr.contains("Godot_FollowBody"), purr)
 	# What the game's code asks is held to its ground where a node of the match has the class, and anyone's is told apart
 	var at_home := OS.get_user_data_dir().path_join("case_navigation_%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(at_home)
@@ -116,7 +115,7 @@ func _baked_ground() -> void:
 		DirAccess.remove_absolute(left)
 	bake._navigation.asked = false
 	_check("baked ground: none where no code asks", not bake._emit_scene_purr("", nodes, [], [], [], [], "3d").contains("Navigation"), "")
-	var adds := PurrLowerCarried.moves("event(EarlySpawned) A_Go(with A)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    made.SetParent(world.Parent(this), false);\n}\n")
+	var adds := PurrLowerCarried.moves("event(EarlySpawned) A_Go(with A)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    Godot.PutUnder(world, made, world.Parent(this));\n}\n")
 	var puts := PurrLowerCarried.moves("event(EarlySpawned) A_Go(A a)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    a.held.SetParent(made, false);\n}\n")
 	_check("a node put under another as it's made moves no other", adds.under and not adds.others and puts.others, "%s %s" % [adds, puts])
 	var start := "event(EarlySpawned) A_Go(A a, mut World world)\n{\n    Entity<B> made = Spawn(B, GodotScene { scene = 0 });\n    a.held = made;\n"
@@ -125,10 +124,10 @@ func _baked_ground() -> void:
 	var given := PurrLowerCarried.moves(start + "    made = b.held;\n    Godot.SetPositionOf(world, made, float3(0));\n}\n")
 	var flat := PurrLowerCarried.moves("system B_Go(A a, mut World world)\n{\n    Godot.SetLocalPositionOf2D(world, a.held, float2(0));\n}\n")
 	var waited := PurrLowerCarried.moves(start + "    while (true)\n    {\n        Godot.SetPositionOf(world, made, float3(0));\n        await Tick();\n    }\n}\n")
-	var under := PurrLowerCarried.moves("system B_Go(B b, mut World world)\n{\n    var made__ent = Godot.Scenes.SpawnBUnder(world, a.held, 0);\n    made__ent.SetParent(a.held, false);\n}\n")
+	var under := PurrLowerCarried.moves("system B_Go(B b, mut World world)\n{\n    var made__ent = Godot.Scenes.SpawnB(0);\n    Godot.PutUnder(world, made__ent, a.held);\n}\n")
 	var other := PurrLowerCarried.moves(start + "    foreach (var made in rows)\n    {\n        Godot.SetPositionOf(world, made.entity, float3(0));\n    }\n}\n")
 	_check("...nor does one placed on any line of the code that made it", not placing.others and later.others and given.others and flat.others and waited.others
-		and not under.others and other.others, "%s %s %s %s %s %s %s" % [placing, later, given, flat, waited, under, other])
+		and not under.others and not under.gives and under.under and other.others, "%s %s %s %s %s %s %s" % [placing, later, given, flat, waited, under, other])
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	raft.free()
@@ -175,16 +174,16 @@ func _agents() -> void:
 	bake._navigation.read(root, main, PurrBuild._world_of)
 	bake._navigation.read(pup, "res://pup.tscn", PurrBuild._world_of)
 	var nodes := []
-	bake._read_scene(root, by_path, by_name, [{"form": "entity"}], nodes, [], [], {})
+	bake._read_scene(root, by_path, by_name, [{"form": "entity"}], nodes, [], [])
 	bake._navigation.settle(main, nodes)
 	var its_root := {"class": "Sheep", "chain_comps": [{"class": "Sheep", "fields": {}, "links": {}, "scenes": {}, "requires": []}]}
 	bake._navigation.settle("res://pup.tscn", [], its_root)
-	var made := {"path": "res://pup.tscn", "class": "Sheep", "flat": false, "typed_body": false, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": its_root}
+	var made := _made("res://pup.tscn", false, {"class": "Sheep", "root": its_root})
 	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Dog\n{\n    Entity<Navigation.Follower> Lead;\n}\n", nodes, [], [], [made], [], "none")
 	_check("an agent is a component of the node it's under, with its settings",
 		purr.contains("Navigation.Follower { way = Navigation.Walker { mask = %d }, pathDesired = 0.5 }" % (0x80000001 - 0x100000000)), purr)
-	var at := purr.find("GodotCSharp_SpawnScene0(")
-	_check("a scene code makes has its root's agent", at > 0 and purr.find("this.Add(Navigation.Follower { way = Navigation.Walker { mask = 1 } });", at) > at, purr)
+	var at := purr.find("prefab Scene_pup ")
+	_check("a scene code makes has its root's agent", at > 0 and purr.find("        Navigation.Follower { way = Navigation.Walker { mask = 1 } };", at) > at, purr)
 	var dog_at: Dictionary = nodes.filter(func(n: Dictionary) -> bool: return n.path == "Dog")[0]
 	_check("a field's agent is the entity of the node it's under", dog_at.chain_comps[0].links == {"Lead": "Sheep"}, str(dog_at.chain_comps))
 	var said := bake._navigation.problems(true).map(func(d: Dictionary) -> String: return "%s %s %s" % [d.severity, d.code, d.message])
@@ -267,7 +266,7 @@ func _followed() -> void:
 			root.add_child(body, true)
 		var bake := PurrBuildCSharp.new()
 		var nodes := []
-		bake._read_scene(root, {}, {}, [], nodes, [], [], {})
+		bake._read_scene(root, {}, {}, [], nodes, [], [])
 		nodes[1].merge({"body": {}, "parent": nodes[0].path}, true)
 		var dim := "2D" if flat else "3D"
 		var text := bake._emit_scene_purr("", nodes, [], [], [], [], dim.to_lower())
@@ -299,7 +298,7 @@ func _filters() -> void:
 	var plain := PurrLowerLayers.body({"layer": 1, "mask": 1})
 	var casts := "Cast(a%s); Godot.Character2D { snap = 1.0, %s } Box3D.Wheel { rotation = b, %s }" % [
 		PurrLowerLayers.ray(1), PurrLowerLayers.character(1), PurrLowerLayers.wheel(1)]
-	var bare := _resolved("    this.Add(%s);\n    Spawn(X, %s, Y);\n%s" % [plain, plain, casts])
+	var bare := _resolved("    %s;\n    Spawn(X, %s, Y);\n%s" % [plain, plain, casts])
 	_check("every body on layer 1 with mask 1: no filter", bare == "    Spawn(X, Y);\nCast(a); Godot.Character2D { snap = 1.0 } Box3D.Wheel { rotation = b }", bare)
 	var other := "Cast(a%s); Godot.Character3D { snap = 1.0%s } Box3D.Wheel { rotation = b%s }"
 	bare = _resolved("Spawn(X, %s, Y); " % plain + other % [PurrLowerLayers.ray(2), ", " + PurrLowerLayers.character(6), ", " + PurrLowerLayers.wheel(4)])
@@ -307,10 +306,10 @@ func _filters() -> void:
 	for flat in [false, true]:
 		bare = _resolved("Spawn(X, %s, Y)" % plain, flat, {"masked": true})
 		_check("a query whose mask is worked out has each body on its layer, as a shape of Box2D is by itself", bare.contains("CollisionFilter { category = 0x100000001, mask = 0x100000001 }") != flat, bare)
-	var own := _resolved("    this.Add(%s);\n    Spawn(X, %s);\n%s" % [PurrLowerLayers.body({"layer": 0x80000000, "mask": 0xFFFFFFFF}), PurrLowerLayers.part(ghost), casts], true, {"kept": true})
+	var own := _resolved("    %s;\n    Spawn(X, %s);\n%s" % [PurrLowerLayers.body({"layer": 0x80000000, "mask": 0xFFFFFFFF}), PurrLowerLayers.part(ghost), casts], true, {"kept": true})
 	_check("code that sets layers: each body keeps its own, and a part goes by its body's", own ==
-		"    this.Add(Box2D.CollisionFilter { category = ((0xffffffffL << 32) | 0x80000000L), mask = ((0x80000000L << 32) | 0xffffffffL) });\n"
-		+ "    this.Add(Godot.Layers { layer = 0x80000000L, mask = 0xffffffffL });\n"
+		"    Box2D.CollisionFilter { category = ((0xffffffffL << 32) | 0x80000000L), mask = ((0x80000000L << 32) | 0xffffffffL) };\n"
+		+ "    Godot.Layers { layer = 0x80000000L, mask = 0xffffffffL };\n"
 		+ "    Spawn(X, Box2D.CollisionFilter { category = 0x1, mask = 0x0 }, Box2D.FiltersAsBody);\n"
 		+ "Cast(a, Box2D.QueryFilter { category = -1, mask = 0x1 }); Godot.Character2D { snap = 1.0, meets = 0x1 } Box3D.Wheel { rotation = b, category = -1, mask = 0x1 }", own)
 	# What purr-cs says of a C# game's code
@@ -391,7 +390,7 @@ func _cargo_2d() -> void:
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
 	var fixed := []
-	bake._read_scene(root, {}, {}, [], nodes, fixed, [], {})
+	bake._read_scene(root, {}, {}, [], nodes, fixed, [])
 	var text := bake._emit_scene_purr("", nodes, fixed, [], [], [], "2d")
 	_check("scriptless cargo and deck bind to the match, only the floor stays fixed",
 		text.count("GodotSource { node = ") == 2 and text.count("GodotFixed { node = ") == 1
@@ -418,7 +417,7 @@ func _contact_scenery() -> void:
 		var bake := PurrBuildCSharp.new()
 		var nodes := []
 		var fixed := []
-		bake._read_scene(root, {}, {}, [], nodes, fixed, [], {})
+		bake._read_scene(root, {}, {}, [], nodes, fixed, [])
 		var mode := "2d" if flat else "3d"
 		var shown := bake._nodes_shown(nodes)
 		bake._bind_contact_bodies(shown, fixed, ["PurrNet.Cheetah.Events+Touched" if flat else "PurrNet.Cheetah.Events+Touched2D"])
@@ -428,10 +427,9 @@ func _contact_scenery() -> void:
 		var text := bake._emit_scene_purr("", nodes, fixed, [], [], heard, mode)
 		_check(mode + " local contacts resolve the scriptless floor by source id",
 			shown.size() == 2 and shown[1].path == "Floor" and text.contains("GodotSource { node = %d }" % shown[1].id), text)
-		var scene := {"root": {}, "path": "arena.tscn", "flat": flat, "body": {}, "nodes": nodes, "fixed": fixed, "joints": []}
-		var parts := "\n".join(bake._spawn_parts(0, scene))
+		var parts := "\n".join(bake._prefab(0, _made("arena.tscn", flat, {"nodes": nodes, "fixed": fixed})))
 		_check(mode + " spawned floor uses its appended part index without inheriting ownership",
-			parts.contains("GodotPart { root = this, node = 1, holder = this }") and not parts.contains("part_0.Add(Owner"), parts)
+			parts.contains("Godot.ScenePart { root = this.root, node = 1, holder = this.root };") and not parts.contains("Owner"), parts)
 		root.free()
 
 
@@ -465,7 +463,7 @@ func _bodies_2d() -> void:
 	# A 3D one's, as PurrBuild describes it
 	var b := {"type": "Character", "layer": 1, "mask": 5, "shapes": [{"kind": "Box", "size": Vector3(1, 2, 3), "offset": Vector3(0, 1, 0), "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE}],
 		"character": {"up": Vector3.UP, "floor_max_angle": 0.5, "snap": 0.4, "margin": 0.01, "slides": 3, "stop_on_slope": false, "on_leave": 1}}
-	var own := _resolved(", ".join(PurrBuildCSharp._body_components({"flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "body": b})))
+	var own := _resolved(", ".join(_body({"flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "body": b})))
 	var wanted := "Godot.Character3D { up = float3(0.0, 1.0, 0.0), floorMaxAngle = 0.5, snap = 0.4, margin = 0.01, slides = 3, meets = 0x5, stopOnSlope = false, onLeave = 1, shape = 0, size = float3(1.0, 2.0, 3.0), offset = float3(0.0, 1.0, 0.0) }"
 	if own.contains(wanted):
 		print("ok: a CharacterBody3D: its settings of MoveAndSlide, its mask and the shape it moves by")
@@ -486,7 +484,7 @@ func _decks_3d() -> void:
 			root.add_child(body, true)
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
-	bake._read_scene(root, {}, {}, [], nodes, [], [], {})
+	bake._read_scene(root, {}, {}, [], nodes, [], [])
 	var text := bake._emit_scene_purr("", nodes, [], [], [], [], "3d")
 	_check("both decks and both loose crates are bound to the match", nodes.size() == 4
 		and text.count("GodotSource { node = ") == 4 and text.count("Box3D.BodyType.Dynamic") == 2
@@ -495,11 +493,9 @@ func _decks_3d() -> void:
 		and text.count("system Godot_Animate3D(") == 1 and text.contains("[FixedStep, ")
 		and text.contains("body.position = body.stepPosition;") and text.contains("body.rotation = body.stepRotation;"), text)
 	if not nodes.is_empty():
-		var packed: Dictionary = nodes[0].duplicate()
-		packed.merge({"root": nodes[0], "nodes": [], "fixed": [], "joints": []})
-		var spawned := bake._emit_scene_purr("", [], [], [], [packed], [], "3d")
+		var spawned := bake._emit_scene_purr("", [], [], [], [_made("res://deck.tscn", false, {"root": nodes[0], "body": nodes[0].body})], [], "3d")
 		_check("a spawned deck also moves through the step",
-			bake._scene_values["0 @more"].contains(", Box3D.Target") and spawned.contains("[FixedStep, ") and spawned.contains("system Godot_Animate3D("), spawned)
+			spawned.contains("        Box3D.Target;") and spawned.contains("[FixedStep, ") and spawned.contains("system Godot_Animate3D("), spawned)
 	root.free()
 
 
@@ -511,8 +507,8 @@ func _shapes_3d() -> void:
 	_shape_3d(table, CylinderShape3D.new())
 	var b := PurrBuild._body(table)
 	var n := {"name": "Table", "path": "Table", "class": "Table", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3(2, 1, 1), "body": b}
-	var own := ", ".join(PurrBuildCSharp._body_components(n))
-	var beside := "\n".join(PurrBuildCSharp._parts_beside(n))
+	var own := ", ".join(_body(n))
+	var beside := "\n".join(_beside(n))
 	_check("a RigidBody3D: its first box, its cylinder and its second box, scaled as its node is",
 		own.contains("Box3D.Box { size = float3(2.0, 1.0, 1.0), offset = float3(-2.0, 0.0, 0.0)") and own.contains("Box3D.Hull")
 			and beside.contains("Box3D.Part { of = %s }, Box3D.Box { size = float3(2.0, 1.0, 1.0), offset = float3(2.0, 0.0, 0.0)"),
@@ -565,11 +561,16 @@ func _big_meshes() -> void:
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
 	var fixed := []
-	bake._read_scene(root, {}, {}, [], nodes, fixed, [], {})
+	bake._read_scene(root, {}, {}, [], nodes, fixed, [])
 	root.free()
 	var text := bake._emit_scene_purr("", nodes, fixed, [], [], [], "3d")
 	var had := [text.count("asset List<byte> GodotMesh_"), PurrBuildCSharp._mesh_files.size(), text.count("{ baked = GodotMesh_")]
 	_check("two bodies of one big mesh: one file", had[0] == 1 and had[1] == 1 and had[2] >= 2, str(had))
+
+
+# A joint's entities, a line each
+func _joint_text(build: PurrBuildCSharp, j: Dictionary, bodies: Dictionary) -> PackedStringArray:
+	return PackedStringArray(build._joint(j, bodies, "world_0").map(func(one: Dictionary) -> String: return PurrLowerScene._spawn(one.name, one.parts, one.note)))
 
 
 func _six_dof() -> void:
@@ -582,11 +583,11 @@ func _six_dof() -> void:
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
 	var build := PurrBuildCSharp.new()
 	var bodies := {".": {"name": "bob", "node": {"position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "body": PurrBuild._body(bob)}}}
-	var lines := build._joint_lines(PurrBuild._joint(bob, joint), bodies)
+	var lines := _joint_text(build, PurrBuild._joint(bob, joint), bodies)
 	var text := "\n".join(lines)
 	var axis := PurrLower._quat(Quaternion(Vector3.UP, PI / 2.0))
 	_check("a 6DOF free to turn about X joins the body to the world with a hinge",
-		text.contains("Box3D.Joint { a = bob, b = world_Pivot") and text.contains("Box3D.RevoluteJoint")
+		text.contains("Box3D.Joint { a = bob, b = world_0") and text.contains("Box3D.RevoluteJoint")
 			and text.contains("rotationA = " + axis) and text.contains("rotationB = " + axis), text)
 	# Turning, Godot's numbers are Box3D's turned over; a joint of one body has it as A in GodotPhysics and as B in Jolt
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
@@ -595,9 +596,9 @@ func _six_dof() -> void:
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, true)
 	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY, 2.0)
 	var engine = ProjectSettings.get_setting("physics/3d/physics_engine")
-	for way in [["DEFAULT", "a = bob, b = world_Pivot"], ["Jolt Physics", "a = world_Pivot, b = bob"]]:
+	for way in [["DEFAULT", "a = bob, b = world_0"], ["Jolt Physics", "a = world_0, b = bob"]]:
 		ProjectSettings.set_setting("physics/3d/physics_engine", way[0])
-		text = "\n".join(build._joint_lines(PurrBuild._joint(bob, joint), bodies))
+		text = "\n".join(_joint_text(build, PurrBuild._joint(bob, joint), bodies))
 		_check("a turning spring and motor go Godot's way with the physics engine %s" % way[0],
 			text.contains(way[1]) and text.contains("targetAngle = -0.5") and text.contains("motorSpeed = -2.0"), text)
 	ProjectSettings.set_setting("physics/3d/physics_engine", engine)
@@ -608,22 +609,22 @@ func _six_dof() -> void:
 	joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_SPRING, true)
 	joint.set_param_y(Generic6DOFJoint3D.PARAM_LINEAR_SPRING_STIFFNESS, 100.0)
 	joint.set_param_y(Generic6DOFJoint3D.PARAM_LINEAR_SPRING_DAMPING, 20.0)
-	lines = build._joint_lines(PurrBuild._joint(bob, joint), bodies, true)
+	lines = _joint_text(build, PurrBuild._joint(bob, joint), bodies)
 	text = "\n".join(lines)
-	_check("a spawned 6DOF spring along Y keeps the root, its stiffness and its damping",
+	_check("a 6DOF spring along Y keeps its stiffness and its damping",
 		text.contains("Box3D.PrismaticJoint { targetTranslation = 0.0 }, Box3D.JointDrive { stiffness = 100.0, damping = 20.0 }")
-			and text.contains("GodotPart { root = this, node = -1, holder = this }") and build.diagnostics.is_empty(), text)
+			and build.diagnostics.is_empty(), text)
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
 	var invalid := PurrBuild._joint(bob, joint)
 	invalid["scene"] = "res://crane.tscn"
-	lines = build._joint_lines(invalid, bodies)
+	lines = _joint_text(build, invalid, bodies)
 	_check("a 6DOF that both moves and turns names the scene, joint and fix",
 		lines.is_empty() and build.diagnostics.size() == 1 and build.diagnostics[0].code == "PGD0075"
 			and build.diagnostics[0].file == "res://crane.tscn" and build.diagnostics[0].message.contains("Pivot")
 			and build.diagnostics[0].message.contains("Lock extra axes"), str(build.diagnostics))
 	build.diagnostics.clear()
 	invalid.joint.a = "?MissingBody"
-	lines = build._joint_lines(invalid, bodies)
+	lines = _joint_text(build, invalid, bodies)
 	_check("a 6DOF with a missing body reports the broken path",
 		lines.is_empty() and build.diagnostics.size() == 1 and build.diagnostics[0].code == "PGD0076"
 			and build.diagnostics[0].message.contains("MissingBody"), str(build.diagnostics))
@@ -646,15 +647,15 @@ func _spawned_pin() -> void:
 		if explicit:
 			tether.node_b = NodePath("../Anchor")
 		var bake := PurrBuildCSharp.new()
-		var scene := {"path": "Balloon.tscn", "flat": false, "body": PurrBuild._body(balloon),
-			"root": {}, "nodes": [], "fixed": [], "joints": []}
-		bake._read_scene(balloon, {}, {}, [], scene.nodes, scene.fixed, scene.joints, {})
+		var scene := _made("Balloon.tscn", false, {"body": PurrBuild._body(balloon)})
+		bake._read_scene(balloon, {}, {}, [], scene.nodes, scene.fixed, scene.joints)
 		bake._from_root(balloon, scene)
-		var code := "\n".join(bake._spawn_parts(0, scene))
-		_check("spawned pin needs no ownership lookup and keeps its endpoint (explicit %s)" % explicit,
-			not code.contains("World world") and code.contains("Box3D.SphericalJoint") and
+		var code := "\n".join(bake._prefab(0, scene))
+		_check("a spawned pin keeps its endpoint and its root (explicit %s)" % explicit,
+			code.contains("Box3D.SphericalJoint") and code.contains("Box3D.Joint { a = this.root, b = ")
+			and code.contains("Godot.ScenePart { root = this.root, node = -1, holder = this.root };") and
 			(code.contains("b = part_0") and code.contains("anchorB = float3(0.0, -1.0, 0.0)") if explicit
-			else scene.fixed.is_empty() and code.contains("b = world_Tether")), code)
+			else scene.fixed.is_empty() and code.contains("b = world_0") and code.contains("loose entity world_0")), code)
 	balloon.free()
 
 
@@ -723,7 +724,7 @@ func _joints_refused() -> void:
 		var nodes := []
 		var fixed := []
 		var joints := []
-		bake._read_scene(made[2], {}, {}, [], nodes, fixed, joints, {})
+		bake._read_scene(made[2], {}, {}, [], nodes, fixed, joints)
 		bake._emit_scene_purr("", nodes, fixed, joints, [], [], "2d" if made[2] is Node2D else "3d")
 		_check("%s is refused, by name" % made[0], bake.diagnostics.size() == 1 and bake.diagnostics[0].code == made[3]
 			and bake.diagnostics[0].message.contains(made[4]) and bake.diagnostics[0].severity == "error", str(bake.diagnostics))
@@ -764,7 +765,7 @@ func _mirrored() -> void:
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
 	var fixed := []
-	bake._read_scene(root, {}, {}, [], nodes, fixed, [], {})
+	bake._read_scene(root, {}, {}, [], nodes, fixed, [])
 	var text := bake._emit_scene_purr("", nodes, fixed, [], [], [], "3d")
 	var line := func(name: String) -> String:
 		for l in text.split("\n"):
@@ -810,7 +811,7 @@ func _scaled_2d() -> void:
 			holder.add_child(made)
 		var nodes := []
 		var fixed := []
-		PurrBuildCSharp.new()._read_scene(root, by_path, {}, [], nodes, fixed, [], {})
+		PurrBuildCSharp.new()._read_scene(root, by_path, {}, [], nodes, fixed, [])
 		for n in nodes + fixed:
 			var put := Transform2D(n.angle, n.scale, 0.0, n.position)
 			var shown := PurrBuild2D.world_of(root, root.get_node(n.path))
@@ -831,10 +832,10 @@ func _links_kept() -> void:
 	var text := bake._emit_scene_purr("", nodes, [], [], [], [], "none")
 	_check("the nodes in a component's fields are sent to it, not written over it whole", text.count("Gun { ") == 1 and text.contains(".Send(Godot.Links.Set0 { mount = ")
 		and text.contains("if (linked.mount == default) linked.mount = e.mount;") and text.contains("if (linked.wheels.count == 0) linked.wheels = e.wheels;"), text)
-	var made := {"path": "res://gun.tscn", "flat": false, "body": {}, "root": {"chain_comps": [gun], "components": []}, "nodes": [nodes[0].merged({"chain_comps": [gun]}, true)], "fixed": [], "joints": []}
+	var made := _made("res://gun.tscn", false, {"root": {"chain_comps": [gun], "components": []}, "nodes": [nodes[0].merged({"chain_comps": [gun]}, true)]})
 	made.nodes[0].path = "Car"
-	text = "\n".join(bake._spawn_parts(0, made))
-	_check("...and under the root of a scene code makes", text.count("Gun { ") == 1 and text.count(".Send(Godot.Links.Set0 { mount = part_0, wheels = [part_0, default] })") == 1, text)
+	text = "\n".join(bake._prefab(0, made))
+	_check("...and in the prefab of a scene code makes", text.count("Gun { ammo = 3, mount = part_0, wheels = [part_0, default] };") == 2, text)
 
 	# A C# field says which class its node has, by a name its own namespace may leave out
 	var game := """component Loose
@@ -939,6 +940,22 @@ func _keeps() -> void:
 	_check("keeps: one nested in a scene code instantiates refused", made.size() == 1 and str(made[0].message).contains("under this scene's root"), str(made))
 
 
+# What puts a body at `position` and `rotation` in the match, and the shapes past its first of a kind, each a Part of "%s"
+func _body(n: Dictionary) -> PackedStringArray:
+	return PackedStringArray(PurrBuildCSharp._writer()._place(n, "position", "rotation"))
+
+
+func _beside(n: Dictionary) -> Array:
+	return PurrBuildCSharp._writer()._parts(n).map(func(part: Array) -> String: return "Box%s.Part { of = %%s }, %s" % ["2D" if n.flat else "3D", ", ".join(part)])
+
+
+# A scene code makes as the bake describes one (PurrBuildCSharp._made_scene), with `its` own
+func _made(path: String, flat: bool, its := {}) -> Dictionary:
+	var out := {"path": path, "class": "", "flat": flat, "body": {}, "root": {}, "nodes": [], "fixed": [], "joints": [], "shape_parts": {},
+		"scale": Vector2.ONE if flat else Vector3.ONE, "position": Vector2.ZERO if flat else Vector3.ZERO, "rotation": Quaternion.IDENTITY, "angle": 0.0}
+	return out.merged(its, true)
+
+
 func _check(what: String, held: bool, why: String) -> void:
 	if held:
 		print("ok: " + what)
@@ -970,8 +987,8 @@ func _has(what: String, body: Node2D, wanted: Array, parts: Array = []) -> void:
 	root.add_child(body)
 	var b := PurrBuild2D._body(root, body)
 	var n := {"name": "Body", "class": "Thing", "flat": true, "position": Vector2.ZERO, "angle": 0.0, "scale": Vector2.ONE, "body": b}
-	var own := _resolved(", ".join(PurrBuildCSharp._body_components(n)), true)
-	var beside := "\n".join(PurrBuildCSharp._parts_beside(n))
+	var own := _resolved(", ".join(_body(n)), true)
+	var beside := "\n".join(_beside(n))
 	var missing := wanted.filter(func(w): return not own.contains(w)) + parts.filter(func(w): return not beside.contains(w))
 	if missing.is_empty():
 		print("ok: " + what)
@@ -1013,7 +1030,7 @@ func _components() -> void:
 	_stun(flat, "Lost", stun, 1)
 	var build := PurrBuildCSharp.new()
 	var nodes := []
-	build._read_scene(root, by_path, {}, [], nodes, [], [], {})
+	build._read_scene(root, by_path, {}, [], nodes, [], [])
 	var written := build._emit_scene_purr("", nodes, [], [], [], [], "3d")
 	_check("a SimulatedComponent child: its component, with its Inspector's value, on its parent's entity",
 		nodes.size() == 2 and written.contains("Guard { Strength = 3 }, Stunnable { Hits = 4 }") and nodes[0].components[0].path == "Guard/Stun", written)
@@ -1028,7 +1045,7 @@ func _components() -> void:
 	by_path["res://guard.cs"].fields.append({"name": "Clue", "kind": "state", "shape": -1})
 	var prefab := PurrBuildCSharp.new()
 	var parts := []
-	prefab._read_scene(g, by_path, {}, [], parts, [], [], {})
+	prefab._read_scene(g, by_path, {}, [], parts, [], [])
 	prefab._root_component_links(g, {"path": "res://guard.tscn", "root": parts[0]})
 	_check("a spawned root exporting its component names the script, scene and field",
 		prefab.diagnostics.size() == 1 and prefab.diagnostics[0].file == "res://Guard.cs"
@@ -1050,7 +1067,7 @@ func _speeds_3d() -> void:
 	root.add_child(r)
 	var build := PurrBuildCSharp.new()
 	var nodes := []
-	build._read_scene(root, by_path, {}, [], nodes, [], [], {})
+	build._read_scene(root, by_path, {}, [], nodes, [], [])
 	var written := build._emit_scene_purr("", nodes, [], [], [], [], "3d")
 	_check("a 3D body's Inspector velocity and spin are where it starts",
 		written.contains("velocity = float3(1.0, 2.0, 3.0)") and written.contains("angularVelocity = float3(0.0, 1.0, 0.0)"), written)
@@ -1091,7 +1108,7 @@ func _settings_3d() -> void:
 	var napped := "mass = 1.0, linearDamping = 0.1, angularDamping = 0.1, asleep = true }"
 	var cs := []
 	for body in root.get_children():
-		cs.append(", ".join(PurrBuildCSharp._body_components({"body": PurrBuild._body(body), "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE})))
+		cs.append(", ".join(_body({"body": PurrBuild._body(body), "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE})))
 	_check("a 3D body's Inspector settings, baked for C#", rock in cs[0] and "Box3D.BodySettings { lockRotationX = true, sleeping = false }" in cs[0], cs[0])
 	_check("a sleeping 3D body starts asleep, with the project's damping", napped in cs[1], cs[1])
 	_check("a frozen 3D body is static or kinematic by its Freeze Mode",
@@ -1144,47 +1161,18 @@ func _assembly_named() -> void:
 	_check("the .csproj's <AssemblyName> names the assembly", named == "Hollow Knights", named)
 
 
+# A scene code makes has its root where the scene does, from its parent, which the code may set over
 func _scene_pose() -> void:
 	var bake := PurrBuildCSharp.new()
-	var parent := Node3D.new()
-	parent.position = Vector3(30, 0, 0)
-	parent.rotation.y = PI / 2
-	var room := Node3D.new()
-	parent.add_child(room)
-	room.position = Vector3(10, 0, 5)
-	room.quaternion = Quaternion(0, 1, 0, 0)
-	bake._scene_pose(0, room)
-	var tile := Node2D.new()
-	tile.position = Vector2(-4, 3)
-	tile.rotation = 0.5
-	bake._scene_pose(1, tile)
-	var text := """float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
-float2 GodotScene1__position() { return default; } // @scene 1 @position float2
-float GodotScene1__rotation() { return default; } // @scene 1 @rotation float"""
-	var fitted := PurrBuildCSharp.with_scene_values(text, bake._scene_values)
-	_check("scene root keeps its local position and turn under a transformed parent",
-		fitted.contains("return float3(10.0, 0.0, 5.0);") and fitted.contains("return quaternion(0.0, 1.0, 0.0, 0.0);"), fitted)
-	_check("2D scene root keeps its position and angle",
-		fitted.contains("return float2(-4.0, 3.0);") and fitted.contains("return 0.5;"), fitted)
-	parent.free()
-	tile.free()
+	var room := "\n".join(bake._prefab(0, _made("res://a room.tscn", false, {"class": "Room", "position": Vector3(10, 0, 5), "rotation": Quaternion(0, 1, 0, 0), "scale": Vector3(2, 2, 2)})))
+	_check("a scene's root keeps its place, its turn and its size", room.begins_with("prefab Scene_a_x20_room // res://a room.tscn") and room.contains(
+		"Transform { localPosition = float3(10.0, 0.0, 5.0), localRotation = quaternion(0.0, 1.0, 0.0, 0.0), localScale = float3(2.0, 2.0, 2.0) };"), room)
+	var tile := "\n".join(bake._prefab(1, _made("res://tile.tscn", true, {"position": Vector2(-4, 3), "angle": 0.5, "body": {"type": "Dynamic", "shapes": []}})))
+	_check("...and a 2D body's", tile.contains("position = float2(-4.0, 3.0), angle = 0.5"), tile)
 
 
-# A scene made `as` a class its root's extends: the line gets the rest of what the root is, once, and a line that makes the
-# root's own class, or a scene whose root is that very class, is as it was
-func _spawned_whole() -> void:
-	var values := {"0 @chain": ["Game.Enemy", "Game.Ghost"], "0 Game.Ghost": {"Fades": "4"}, "1 @chain": ["Game.Enemy"]}
-	var line := "    Spawn(GodotScene%d_Game_Enemy(), GodotScene { scene = %d });"
-	var text := "%s // @spawn 0 Game.Enemy\n%s // @spawn 1 Game.Enemy\n%s" % [line % [0, 0], line % [1, 1], line % [0, 0]]
-	var fitted := PurrBuildCSharp.with_scene_values(text, values)
-	_check("a scene made as its root's base class has its root's own component too",
-		fitted == "    Spawn(GodotScene0_Game_Enemy(), Game.Ghost { Fades = 4 }, GodotScene { scene = 0 });\n%s\n%s" % [line % [1, 1], line % [0, 0]], fitted)
-	_check("and once", PurrBuildCSharp.with_scene_values(fitted, values) == fitted, fitted)
-
-
-# What the root of a scene code makes has of its body is on its Spawn, so that the lines after it find that: the body's settings
-# and a character's in the functions the code sets its own values over, the rest on the line; a mode the code set stays
+# What the root of a scene code makes is given: its body's settings, its layers and every shape, its mode, and of its class what the
+# Inspector set, the class it extends too
 func _spawned_body() -> void:
 	for flat in [false, true]:
 		var dim := "2D" if flat else "3D"
@@ -1201,23 +1189,62 @@ func _spawned_body() -> void:
 			_shape_3d(root, SphereShape3D.new())
 		var bake := PurrBuildCSharp.new()
 		var nodes := []
-		bake._read_scene(root, {}, {}, [], nodes, [], [], {})
-		var made: Dictionary = nodes[0].merged({"typed_body": true, "root": {"off": {"mode": 4}}, "nodes": [], "fixed": [], "joints": [], "path": "res://ball.tscn"}, true)
+		bake._read_scene(root, {}, {}, [], nodes, [], [])
+		var chain := [{"class": "Game.Enemy", "fields": {}, "links": {}}, {"class": "Game.Ghost", "fields": {"Fades": "4"}, "links": {}}]
+		var made := _made("res://ball.tscn", flat, {"body": nodes[0].body, "root": {"off": {"mode": 4}, "chain_comps": chain}})
 		bake._turns = true
-		var scene := bake._emit_scene_purr("", [], [], [], [made], [], dim.to_lower())
-		var text := ("Box{0}.Body GodotScene0_Box{0}_Body() { return Box{0}.Body { }; } // @scene 0 Box{0}.Body\n" +
-			"    Spawn(Ball, ballBody, GodotScene { scene = 0 }); // @spawn 0 Ball\n" +
-			"    Spawn(Ball, nextBody, GodotScene { scene = 0 }, Godot.ProcessMode { process_mode = 0 }); // @spawn 0 Ball").format([dim])
-		var fitted := PurrBuildCSharp.with_scene_values(text, bake._scene_values)
-		var lines := fitted.split("\n")
-		_check("a made %s body's settings are where the code reads them" % dim, lines[0].contains("type = Box%s.BodyType.Dynamic" % dim)
-			and (flat or lines[0].contains("mass = 7.0")) and lines[0].ends_with("// @scene 0 Box%s.Body" % dim), fitted)
-		_check("...its layers and its first shape on the line, with its mode", lines[1].contains("Spawn(Ball, ballBody, ") and lines[1].contains(", Box%s.CollisionFilter { category = 0x100000004, " % dim)
-			and lines[1].count("Box%s.%s {" % [dim, "Circle" if flat else "Sphere"]) == 1 and lines[1].ends_with("Godot.ProcessMode { process_mode = 4 }, GodotScene { scene = 0 });"), fitted)
-		_check("...and a mode the code set stays", lines[2].count("Godot.ProcessMode") == 1 and lines[2].contains("process_mode = 0"), fitted)
-		_check("the shapes beside them come as the scene is made", scene.contains("event(EarlySpawned) GodotCSharp_AttachSceneBodies%s(GodotScene gs, with Box%s.Body)" % [dim, dim])
-			and scene.count("Box%s.Part { of = this }" % dim) == 1 and not scene.contains("this.Add("), scene)
+		var text := bake._emit_scene_purr("", [], [], [], [made], [], dim.to_lower())
+		var body := text.get_slice("prefab Scene_ball", 1).get_slice("loose entity more_0", 0)
+		_check("a made %s body's settings, its layers and its first shape are its root's, with its mode" % dim, body.contains("type = Box%s.BodyType.Dynamic" % dim)
+			and (flat or body.contains("mass = 7.0")) and body.contains("        Box%s.CollisionFilter { category = 0x100000004, " % dim)
+			and body.count("Box%s.%s {" % [dim, "Circle" if flat else "Sphere"]) == 1 and body.contains("Godot.ProcessMode { process_mode = 4 };"), text)
+		_check("...its class's component, and that of the one it extends", body.contains("        Game.Enemy;") and body.contains("        Game.Ghost { Fades = 4 };"), text)
+		_check("...and its second shape is beside it", text.count("Box%s.Part { of = this.root };" % dim) == 1 and text.contains("loose entity more_0"), text)
 		root.free()
+
+
+# The scenes in a class's fields are the prefabs they are, one, a list's or none; and what is wrong with a field code makes a scene
+# from is said: no node has one in it, or its root isn't of the class the code asks
+func _values_of_scenes() -> void:
+	var shapes := [{"form": "prefab"}, {"form": "list", "element": 0}]
+	var saved := []
+	for name: String in ["ball", "crate-2"]:
+		var node := Node3D.new()
+		var packed := PackedScene.new()
+		packed.pack(node)
+		node.free()
+		var path := "res://tests/%s.tscn" % name
+		ResourceSaver.save(packed, path)
+		saved.append(load(path))
+	var says := [PurrBuildCSharp._purr_literal(saved[1], 0, shapes), PurrBuildCSharp._purr_literal(null, 0, shapes), PurrBuildCSharp._purr_literal([saved[0], null], 1, shapes)]
+	_check("a PackedScene is its prefab", says == ["Godot.Scenes.Scene_tests__crate_x2d_2", "default", "[Godot.Scenes.Scene_tests__ball, default]"], str(says))
+	var maker := Node3D.new()
+	maker.name = "Maker"
+	maker.set_script(_script("res://Maker.cs", "extends Node3D\nvar BallScene: PackedScene\nvar More: Array = []\nvar Spare: PackedScene\n"))
+	maker.set("BallScene", saved[0])
+	maker.set("More", [saved[1], saved[0]])
+	var by_path := {"res://maker.cs": {"name": "Maker", "fields": [{"name": "BallScene", "kind": "prefab", "shape": 0}, {"name": "More", "kind": "prefab", "shape": 1}, {"name": "Spare", "kind": "prefab", "shape": 0}]}}
+	var root := Node3D.new()
+	root.add_child(maker)
+	var bake := PurrBuildCSharp.new()
+	var nodes := []
+	bake._read_scene(root, by_path, {}, shapes, nodes, [], [])
+	var exports := {}
+	var made := {}
+	var holds := {}
+	bake._scenes_held(root, nodes, exports, made, holds)
+	_check("the scenes code makes are those its fields hold, in their order", made.keys() == ["res://tests/ball.tscn", "res://tests/crate-2.tscn"] and exports.is_empty(), "%s %s" % [made, exports])
+	_check("...each in its field", nodes[0].chain_comps[0].fields == {"BallScene": "Godot.Scenes.Scene_tests__ball", "More": "[Godot.Scenes.Scene_tests__crate_x2d_2, Godot.Scenes.Scene_tests__ball]", "Spare": "default"}, str(nodes[0].chain_comps))
+	var ball := _made("res://tests/ball.tscn", false, {"root": {"chain_comps": [{"class": "Ball", "fields": {}, "links": {}}]}})
+	var crate := _made("res://tests/crate-2.tscn", false)
+	var none := func() -> String: return ""
+	bake._check_made([{"class": "Maker", "field": "BallScene", "of": "Ball"}, {"class": "Maker", "field": "Spare", "of": "Ball", "set": true}, {"class": "Absent", "field": "Its", "of": "Ball"}], holds, [ball, crate], none)
+	_check("...with nothing to say of one code assigns, and of a class no node has", bake.diagnostics.is_empty(), str(bake.diagnostics))
+	bake._check_made([{"class": "Maker", "field": "Spare", "of": "Ball", "made": "Spare.Instantiate()", "file": "Maker.cs", "line": 7}, {"class": "Maker", "field": "More", "of": "Ball", "made": "More[i].Instantiate()"}], holds, [ball, crate], none)
+	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s:%d %s" % [d.file, d.line, d.message])
+	_check("an empty field, and a scene whose root is another class", said.size() == 2 and said[0].begins_with("res://Maker.cs:7 Purr: `Spare.Instantiate()` has no scene: the Spare field is empty on Maker in ")
+		and said[1].contains("More on Maker holds res://tests/crate-2.tscn, whose root isn't a Ball, which `More[i].Instantiate()` asks for."), "\n    ".join(said))
+	root.free()
 
 
 # Inspector text of several lines is written as Purr text takes it (as a GDScript game's: PurrLower._escape_str)
@@ -1244,10 +1271,10 @@ func _slots() -> void:
 	made.Keeper.set("Doors", [made.DoorA, null, made.DoorC])
 	var build := PurrBuildCSharp.new()
 	var nodes := []
-	build._read_scene(root, by_path, {}, [], nodes, [], [], {})
+	build._read_scene(root, by_path, {}, [], nodes, [], [])
 	var kept: Array = nodes.filter(func(n: Dictionary) -> bool: return n.path == "Keeper")
 	var links = kept[0].chain_comps[0].links if not kept.is_empty() and not kept[0].chain_comps.is_empty() else {}
-	var given = build._linked_fields({"fields": {}, "links": links}, {"DoorA": "node_1", "DoorC": "node_2"}) if links.has("Doors") else {}
+	var given = build._linked_fields({"fields": {}, "links": links}, {"DoorA": "node_1", "DoorC": "node_2"}, true) if links.has("Doors") else {}
 	_check("an array field's empty slot is the null entity, and the slots after it keep their index",
 		given.get("Doors", "") == "[node_1, default, node_2]", "links %s, given %s" % [links, given])
 	root.free()
@@ -1291,7 +1318,7 @@ func _cars() -> void:
 	root.add_child(stray)
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
-	bake._read_scene(root, by_path, {}, [], nodes, [], [], {})
+	bake._read_scene(root, by_path, {}, [], nodes, [], [])
 	var code := bake._emit_scene_purr("", nodes, [], [], [], [], "3d")
 	var front := "Box3D.Wheel { rotation = quaternion(0.0, 0.0, 0.0, 1.0), category = -1, mask = 0x5 }, Vehicles.VehicleWheel { position = float3(1.0, 0.0, 2.0), radius = 0.4"
 	_check("a car's wheels: each an entity after its car's, on its body, and a wheel under no car none",
@@ -1305,14 +1332,13 @@ func _cars() -> void:
 	var said := PurrBuildCSharp.shape_problems(nodes, "res://track.tscn")
 	_check("an Engine Force set on a car in the Inspector is a warning", said.size() == 1 and said[0].severity == "warning"
 		and said[0].code == "PGD0119" and said[0].message.begins_with("Truck's Engine Force"), str(said))
-	var scene := {"path": "res://car.tscn", "flat": false, "body": PurrBuild._body(made), "root": {}, "nodes": [], "fixed": [], "joints": []}
-	bake._read_scene(made, by_path, {}, [], scene.nodes, scene.fixed, scene.joints, {})
+	var scene := _made("res://car.tscn", false, {"body": PurrBuild._body(made)})
+	bake._read_scene(made, by_path, {}, [], scene.nodes, scene.fixed, scene.joints)
 	bake._from_root(made, scene)
-	var parts := _resolved("\n".join(bake._spawn_parts(0, scene)))
-	_check("a car code makes: its wheels are parts of its body, under no parent, and its empty fields hold them", scene.nodes.size() == 2
-		and parts.contains("var part_0 = Spawn(Box3D.Part { of = this }, " + front.replace(", category = -1, mask = 0x5", "")) and parts.contains("GodotPart { root = this, node = 1, holder = this }")
-		and not parts.contains("SetParent") and not parts.contains("var position") and not parts.contains("var rotation") and parts.contains("held_0.Steers == default) held_0.Steers = part_0;")
-		and parts.contains("held_0.Rear = [part_1];"), parts)
+	var parts := _resolved("\n".join(bake._prefab(0, scene)))
+	_check("a car code makes: its wheels are parts of its body, under no parent, and its fields hold them", scene.nodes.size() == 2
+		and parts.contains("loose entity part_0 // Front\n    {\n        Box3D.Part { of = this.root };\n        " + front.replace(" }, ", " };\n        "))
+		and parts.contains("Godot.ScenePart { root = this.root, node = 1, holder = this.root };") and parts.contains("Steers = part_0, Rear = [part_1] };"), parts)
 	root.free()
 
 
@@ -1329,7 +1355,7 @@ func _pedals() -> void:
 	car.get_node("PurrCar").set("TopSpeed", 20.0)
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
-	bake._read_scene(root, by_path, {}, [], nodes, [], [], {})
+	bake._read_scene(root, by_path, {}, [], nodes, [], [])
 	var code := bake._emit_scene_purr("namespace PurrNet.Cheetah\n{\n    component PurrCar\n    {\n    }\n}\n", nodes, [], [], [], [], "3d")
 	_check("a PurrCar's settings are its car's, and its systems come with the class", bake.diagnostics.is_empty()
 		and code.contains("PurrNet.Cheetah.PurrCar { TopSpeed = 20.0") and code.contains("query (PurrNet.Cheetah.PurrCar car, with Vehicles.Vehicle) cars")
@@ -1349,7 +1375,7 @@ func _pedals() -> void:
 	gdscript.set_script(load(PurrLowerVehicle.PEDALS_SCRIPT))
 	plain.add_child(gdscript)
 	bake = PurrBuildCSharp.new()
-	bake._read_scene(root, by_path, {}, [], [], [], [], {})
+	bake._read_scene(root, by_path, {}, [], [], [], [])
 	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
 	_check("two on one car, one under no car, and GDScript's: each said, with what to do", said.size() == 3
 		and said[0].begins_with("PGD0128 Car/PurrCar and Car/Other are on the same car") and said[1].begins_with("PGD0128 Post/PurrCar drives the VehicleBody3D it is right under, and Post isn't one.")
@@ -1367,31 +1393,30 @@ func _player_spawners() -> void:
 	root.add_child(spawner)
 	var bake := PurrBuildCSharp.new()
 	var nodes := []
-	bake._read_scene(root, {}, {}, [], nodes, [], [], {})
+	bake._read_scene(root, {}, {}, [], nodes, [], [])
 	root.free()
-	_check("a player spawner with no Player Scene is an entity, and a warning", bake._spawners(nodes, "res://main.tscn", [], []).is_empty()
+	_check("a player spawner with no Player Scene is an entity, and a warning", bake._spawners(nodes, "res://main.tscn", []).is_empty()
 		and bake.diagnostics.size() == 1 and bake.diagnostics[0].severity == "warning" and bake.diagnostics[0].message.begins_with("Spawner has no Player Scene"), str(bake.diagnostics))
 	nodes[0].spawner.path = "res://bug.tscn"
-	var scenes := ["Player.BulletScene"]
-	var exports := {}
-	bake._spawner_scenes(nodes + nodes, scenes, exports)
-	_check("its scene comes after those the code makes, once", scenes == ["Player.BulletScene", "res://bug.tscn"] and exports == {"res://bug.tscn": "res://bug.tscn"}, str(scenes))
-	var bug := {"path": "res://bug.tscn", "class": "Bug", "flat": true, "typed_body": true, "scale": Vector2.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {},
+	var scenes := {"res://bullet.tscn": true}
+	var level_root := Node2D.new()
+	bake._scenes_held(level_root, nodes + nodes, {}, scenes, {})
+	level_root.free()
+	_check("its scene comes after those the code makes, once", scenes.keys() == ["res://bullet.tscn", "res://bug.tscn"], str(scenes))
+	var bug := _made("res://bug.tscn", true, {"class": "Bug",
 		"body": {"type": "Character", "shapes": [], "layer": 1, "mask": 1, "character": {"velocity": Vector2.ZERO, "up": Vector2.UP,
-			"floor_max_angle": 0.785398, "snap": 1.0, "margin": 0.08, "slides": 4, "stop_on_slope": true}}, "root": {"class": "Bug", "chain_comps": [{"class": "Bug", "fields": {"Mark": "3"}, "links": {}, "scenes": {}, "requires": []}]}}
+			"floor_max_angle": 0.785398, "snap": 1.0, "margin": 0.08, "slides": 4, "stop_on_slope": true}}, "root": {"class": "Bug", "chain_comps": [{"class": "Bug", "fields": {"Mark": "3"}, "links": {}, "scenes": {}, "requires": []}]}})
 	var made := bug.merged({"path": "res://bullet.tscn", "body": {}}, true)
-	var numbers := bake._spawners(nodes, "res://main.tscn", scenes, [made, bug])
+	var numbers := bake._spawners(nodes, "res://main.tscn", [made, bug])
 	var code := bake._emit_scene_purr("", [], [], [], [made, bug], [], "none", [{"path": "res://main.tscn", "nodes": []},
 		{"path": "res://level.tscn", "nodes": nodes, "fixed": [], "joints": []}], numbers)
 	_check("a level's spawner makes a 2D character as code does", numbers == {1: true} and code.contains("GodotPlayerSpawner { scene = 1 }") and code.contains(
-		"return Spawn(Bug { Mark = 3 }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = flatPosition, angle = flatRotation }, Godot.Character2D { up = ") and code.contains(
-		" }, GodotScene { scene = 1 }, Owner { player = owner });"), code)
-	var car := PurrBuildCSharp._spawned_root(4, bug.merged({"flat": false, "scale": Vector3.ONE, "body": {"type": "Dynamic", "vehicle": {}, "mass": 40.0}}, true))
-	_check("a car", car.contains("Box3D.Body { type = Box3D.BodyType.Dynamic, position = position, rotation = rotation, mass = 40.0 }, Vehicles.Vehicle, ") and car.contains("GodotScene { scene = 4 }"), car)
-	var plain := PurrBuildCSharp._spawned_root(4, bug.merged({"flat": false, "typed_body": false}, true))
-	_check("a body whose class is a plain node's", plain.contains("}, Transform { localPosition = position, localRotation = rotation }, GodotScene"), plain)
+		"return Spawn(Godot.Scenes.Scene_bug, Box2D.Body { position = flatPosition, angle = flatRotation }, Owner { player = owner });")
+		and code.contains("        Bug { Mark = 3 };") and code.contains("Godot.Character2D { up = "), code)
+	var plain := [PurrBuildCSharp._spawned_root(bug.merged({"flat": false}, true)), PurrBuildCSharp._spawned_root(made)]
+	_check("a 3D body, and a plain node", plain[0].contains("Box3D.Body { position = position, rotation = rotation }") and plain[1].contains("Scene_bullet, Transform { localPosition = position, localRotation = rotation }, Owner"), str(plain))
 	bug.root = {}
-	bake._spawners(nodes, "res://main.tscn", scenes, [made, bug])
+	bake._spawners(nodes, "res://main.tscn", [made, bug])
 	_check("a scene with no simulated class on its root refused", bake.diagnostics[-1].severity == "error"
 		and bake.diagnostics[-1].message.begins_with("Spawner spawns res://bug.tscn, whose root has no simulated script."), str(bake.diagnostics))
 
@@ -1410,19 +1435,17 @@ func _frozen_root() -> void:
 	lamp.set_script(_script("res://Lamp.cs", "extends Node3D\n"))
 	root.add_child(lamp)
 	var bake := PurrBuildCSharp.new()
-	var scene := {"path": "res://crate.tscn", "flat": false, "body": PurrBuild._body(root), "root": {}, "nodes": [], "fixed": [], "joints": [],
-		"typed_body": PurrBuildCSharp._typed_body(root), "scale": Vector3.ONE}
-	bake._read_scene(root, by_path, {}, [], scene.nodes, scene.fixed, scene.joints, {})
+	var scene := _made("res://crate.tscn", false, {"body": PurrBuild._body(root)})
+	bake._read_scene(root, by_path, {}, [], scene.nodes, scene.fixed, scene.joints)
 	bake._from_root(root, scene)
-	var code := "\n".join(bake._spawn_parts(0, scene))
-	_check("a frozen body code makes has what's under it", scene.body.type == "Static" and code.contains("GodotScene gs, Box3D.Body body")
-		and code.contains("var part_0 = Spawn(Transform"), code)
+	var code := "\n".join(bake._prefab(0, scene))
+	_check("a frozen body code makes has what's under it", scene.body.type == "Static" and code.contains("Box3D.Body { type = Box3D.BodyType.Static")
+		and code.contains("Godot.BodyStands;") and code.contains("    entity part_0 // Lamp\n    {\n        Transform"), code)
 	root.free()
 
 
-# A scene code makes whose root is a body with a plain node's class (SimulatedIdentity): the code makes it with a
-# Transform where it puts it, and the bake gives it the scene's body there, turned as it is. Its Transform stays for a
-# simulated node under it
+# A scene code makes whose root is a body with a plain node's class (SimulatedIdentity) has that body, and a Transform where
+# a simulated node is under it
 func _plain_roots() -> void:
 	for flat in [false, true]:
 		var base := "Node2D" if flat else "Node3D"
@@ -1438,18 +1461,13 @@ func _plain_roots() -> void:
 				root.add_child(tag)
 			var body: Dictionary = PurrBuild2D.describe(root, root, {}).get("body", {}) if flat else PurrBuild._body(root)
 			var bake := PurrBuildCSharp.new()
-			var scene := {"path": "res://parcel.tscn", "flat": flat, "body": body, "root": {}, "nodes": [], "fixed": [], "joints": [],
-				"typed_body": PurrBuildCSharp._typed_body(root), "scale": Vector2.ONE if flat else Vector3.ONE}
-			bake._read_scene(root, by_path, {}, [], scene.nodes, scene.fixed, scene.joints, {})
+			var scene := _made("res://parcel.tscn", flat, {"body": body})
+			bake._read_scene(root, by_path, {}, [], scene.nodes, scene.fixed, scene.joints)
 			bake._from_root(root, scene)
-			var code := "\n".join(bake._give_bodies([{"index": 2, "scene": scene}], "2D" if flat else "3D"))
-			var put := "position = tr.localPosition.xy, angle = 2.0 * Math.Atan2(tr.localRotation.value.z" if flat else "type = Box3D.BodyType.Dynamic, position = tr.localPosition, rotation = tr.localRotation"
-			_check("%s's body with a plain node's class%s" % [base, ", a node under it" if nested else ""], code.contains("if (gs.scene == 2)") and code.contains(put)
-				and code.contains("this.Remove(Transform);") != nested and code.contains("Transform tr, without Box%s.Body" % ("2D" if flat else "3D")), code)
-			if nested:
-				var under := "\n".join(bake._spawn_parts(2, scene))
-				_check("...which is put under the Transform the code made it with, which follows its body", scene.carried
-					and under.contains("GodotScene gs, with Transform, World world)") and not under.contains("this.Add(Transform") and under.contains("part_0.SetParent(this, false);"), under)
+			var code := "\n".join(bake._prefab(2, scene))
+			var its := code.get_slice("    entity part_0", 0)
+			_check("%s's body with a plain node's class%s" % [base, ", a node under it" if nested else ""], its.contains("Box%s.Body { type = Box%s.BodyType.Dynamic" % (["2D", "2D"] if flat else ["3D", "3D"]))
+				and its.contains("Transform {") == nested and its.contains("Godot.BodyStands;") == nested and code.contains("    entity part_0 // Tag") == nested and scene.carried == nested, code)
 			root.free()
 
 
@@ -1477,7 +1495,7 @@ func _plain_places() -> void:
 		made[2].add_child(made[0])
 	var bake := PurrBuildCSharp.new()
 	var walked := []
-	bake._read_scene(root, {"res://coin.cs": by_name.Coin}, by_name, [], walked, [], [], {})
+	bake._read_scene(root, {"res://coin.cs": by_name.Coin}, by_name, [], walked, [], [])
 	var lost := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
 	_check("a simulated script on a car's wheel or a joint is refused", lost.size() == 2 and lost[0].begins_with("PGD0120 Car/Wheel has the simulated script Coin, and a car's wheel has none")
 		and lost[1].begins_with("PGD0120 Hook has the simulated script Coin, and a joint has none"), "\n    ".join(lost))
@@ -1512,7 +1530,7 @@ func _exported_parents() -> void:
 			controller.set("Targets", [deck, null, target])
 			var bake := PurrBuildCSharp.new()
 			var nodes := []
-			bake._read_scene(root, by_path, {}, [], nodes, [], [], {})
+			bake._read_scene(root, by_path, {}, [], nodes, [], [])
 			var code := bake._emit_scene_purr("", nodes, [], [], [], [], "2d" if flat else "3d")
 			var errors := str(bake.diagnostics)
 			if target == music:

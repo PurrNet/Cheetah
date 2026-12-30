@@ -38,7 +38,8 @@ system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) 
         Lantern made = Godot.Scenes.Lantern(0, out var made__position, out var made__rotation);
         mut int made__mode = -1;
         made__mode = 4;
-        var made__ent = Godot.Scenes.SpawnLanternUnder(this, 0, made__position, made__rotation, made, false, default);
+        var made__ent = Godot.Scenes.SpawnLantern(0, made__position, made__rotation, made, false, default);
+        Godot.PutUnder(world, made__ent, this); Godot.ProcessMoved(made__ent);
         if (made__mode >= 0) { made__ent.Add(Godot.ProcessMode { process_mode = made__mode }); made__ent.Send(Godot.ProcessChanged { of = made__ent }); }
     }
     foreach (var one in everyLantern)
@@ -73,22 +74,11 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 }, Godot.ProcessMode);
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Godot.ProcessMode, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Godot.ProcessMode);
         }
         Debug.Log($"Purr: no scene with a Lantern at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnLanternUnder(Entity above, int scene, float3 position, quaternion rotation, Lantern value, bool owned, PlayerID owner) given (World world)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnLantern(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) { node.SetParent(above, false); node.Send(Godot.ProcessChanged { of = node }); }
-            return node;
-        }
-        return SpawnLantern(scene, position, rotation, value, owned, owner);
     }
 }
 

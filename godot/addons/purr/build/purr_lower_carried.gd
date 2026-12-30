@@ -69,7 +69,7 @@ static func moves(code: String) -> Dictionary:
 	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
 	var given := RegEx.create_from_string("\\b(\\w+) = (Spawn\\()?|\\bvar (\\w+)")
-	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(")
+	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(|Godot\\.PutUnder\\(world, ([^,]*),")
 	var of := ""   # the signature a line is under
 	var made := {}   # the variables of what the code under it has made, in a C# game's
 	var began := false   # whether it has said where one of those begins
@@ -87,9 +87,7 @@ static func moves(code: String) -> Dictionary:
 		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
 			for m in word.search_all(of if ends else line):
 				out.names[m.get_string()] = true
-		if line.contains("Godot.Scenes.Spawn") and line.contains("Under("):
-			out.under = true
-		if line.contains(".SetParent("):
+		if line.contains(".SetParent(") or line.contains("Godot.PutUnder("):
 			out.under = true
 		for gets in given.search_all(line):
 			if gets.get_string(2) != "":
@@ -97,14 +95,16 @@ static func moves(code: String) -> Dictionary:
 			else:
 				made.erase(gets.get_string(1) + gets.get_string(3))
 		for one in placed.search_all(line):
-			var its_own := made.has(one.get_string(1) + one.get_string(2) + one.get_string(3)) and not waits
-			var put := one.get_string(3) != ""
+			if one.get_string(4).ends_with("__ent"):   # (GDScript's, put under a node as it's made)
+				continue
+			var its_own := made.has(one.get_string(1) + one.get_string(2) + one.get_string(3) + one.get_string(4)) and not waits
+			var put := one.get_string(3) + one.get_string(4) != ""
 			if its_own:
 				began = true
 				put_own = put_own or put
 			else:
 				out.gives = out.gives or put
-				if not one.get_string(3).ends_with("__ent"):   # (GDScript's, put under a node as it's made)
+				if not one.get_string(3).ends_with("__ent"):   # (GDScript's own)
 					out.others = true
 		if line.contains("await "):
 			waits = true

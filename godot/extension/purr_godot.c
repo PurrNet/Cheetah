@@ -486,7 +486,7 @@ typedef struct event_kind {
     bool told;         // Its fields were told to C#
 } event_kind;
 
-// What names an entity's node: GodotScene, GodotSource or GodotPart, the last of them that it has
+// What names an entity's node: GodotScene, GodotSource or Godot.ScenePart, the last of them that it has
 enum { SHOWN_SCENE, SHOWN_SOURCE, SHOWN_PART, SHOWN_COUNT };
 
 // A controller's bones as GDScript has them: one Array of names, given with every pose of the controller's
@@ -1293,7 +1293,8 @@ static void cache_schema_types(purr_simulation *self)
         self->t_godot_scene = t->id;
         self->f_scene_id = find_field_offset(t, "scene");
     }
-    if ((t = purr_view_schema_find_type(self->schema, "GodotPart")) != NULL) {
+    if ((t = purr_view_schema_find_type(self->schema, "Godot.ScenePart")) != NULL
+        || (t = purr_view_schema_find_type(self->schema, "GodotPart")) != NULL) { // A match's code from before Godot.ScenePart
         self->t_godot_part = t->id;
         self->f_part_root = find_field_offset(t, "root");
         self->f_part_node = find_field_offset(t, "node");

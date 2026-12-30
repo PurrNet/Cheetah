@@ -1,31 +1,25 @@
-## A scene's nodes as the lines that spawn them, for a GDScript game's scenes (PurrLower) and a C# game's
-## (PurrBuildCSharp): the fill of a scene the match opens, and what is under the root of a scene code makes. Which node
-## needs a variable, what is a part of what, what is under what and in which order is worked out here, once; a language
-## says only what its classes are and how the runner finds a node (`says`). `lower` is a PurrLower, not named, as a cycle of
-## names leaks the scripts at exit.
+## A scene's nodes as the match has them, for a GDScript game's scenes (PurrLower) and a C# game's (PurrBuildCSharp): the
+## lines that spawn them, for the fill of a scene the match opens (lines), and the prefab of a scene that code spawns (tree).
+## What is a part of what, what is under what and in which order is worked out here, once; a language says only what its
+## classes are and how the runner finds a node (`says`). `lower` is a PurrLower, not named, as a cycle of names leaks the
+## scripts at exit.
 @tool
 class_name PurrLowerScene
 extends RefCounted
 
 
 ## The lines, each a whole statement. `lower`: the PurrLower that writes bodies, shapes and joints. `nodes`: as PurrBuild
-## describes them, a node after the one it is under. `root`: {} for a scene's fill; for what is under the root of a scene
-## code makes, {name: the root's variable, node: the root as described, owner: the text of who it was given to, size: the
-## scale its Transform has in the match}. A node of that is put from what it's under, and a body from where the root is in
-## the world, which the lines have as `position` and `rotation`, in 2D its axes as `across` and `down`, and as `owned`
-## whether anyone was given it. Their places are as described from the root's own (PurrBuild.from_root).
+## describes them, a node after the one it is under.
 ## `says`, of each node `n` (a Callable each):
 ##   held(n)          whether the match has it; what it can't have of it is said there
 ##   values(n)        the components of its classes, of its SimulatedComponent children and of its animator
-##   node_of(n)       the component that names it to the runner, a GodotSource, a GodotFixed or a GodotPart; "" for none
-##   shape_of(path)   the same of a collision shape code reaches; "" for one with no node (PurrLowerShape.spawns)
+##   node_of(n)       the component that names it to the runner, a GodotSource, a GodotFixed or a Godot.ScenePart; "" for none
+##   shape_of(path)   the same of a collision shape code reaches; "" for one with no node (PurrLowerShape.made)
 ##   fields(n)        the paths of the nodes in its fields
-##   links(n, names)  the lines that give those to it, `names` each path's variable
-##   joint(j, bodies) the lines of a joint (PurrLowerJoints)
-##   owned(n)         whether it goes to who the root is given to
-##   done(n, lines, alone)   once it is spawned: its lines, and whether they stand without any other's
-static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {}) -> PackedStringArray:
-	var under: bool = not root.is_empty()
+##   links(n, names)  what gives those to it, `names` each path's name here: a line each, or in a prefab [component, [[field, value], ...]] each
+##   joint(j, bodies, world)   the entities of a joint (PurrLowerJoints.made)
+##   done(n, lines, alone)     once it is spawned: its lines, and whether they stand without any other's
+static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedStringArray:
 	var joined := {}   # the paths of bodies a joint names, or with wheels
 	var above := {}    # the paths of nodes a simulated node is nested under
 	var linked := {}   # the paths of nodes in another's field, or with one in a field of theirs
@@ -45,131 +39,78 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			linked[n.bone.animator] = true
 		if n.has("posed"):
 			linked[n.posed.animator] = true
-	for n: Dictionary in nodes + ([root.node] if under else []):
+	for n: Dictionary in nodes:
 		if not n.has("joint"):
 			for path: String in says.fields.call(n):
 				linked[n.path] = true
 				linked[path] = true
 	# In a game that disables nodes, what each is under for that (PurrLowerOff): each it takes a line to say of has a name
-	var turned: Dictionary = PurrLowerOff.placed(nodes, under) if lower.turns else {}
-	var parent_of := func(n: Dictionary) -> String:
-		var up := PurrLowerCarried.up(n)
-		return "." if up == "" and under and n.get("body", {}).is_empty() else up
+	var turned: Dictionary = PurrLowerOff.placed(nodes, false) if lower.turns else {}
 	for n: Dictionary in nodes:
 		var its: Dictionary = turned.get(n.path, {})
 		if its.is_empty():
 			continue
 		if its.mode != 0 or its.between != 0:
 			linked[n.path] = true
-		if its.under != "" and its.under != parent_of.call(n):
+		if its.under != "" and its.under != PurrLowerCarried.up(n):
 			linked[n.path] = true
 			linked[its.under] = true
 	var names := {}    # path: its entity's variable
 	var bodies := {}   # path: {name (its entity's variable), node}
 	var out := PackedStringArray()
 	var carried := []   # [the variable of a body that goes with the node above it, that node's path]
-	var held := {}     # the variables of those that others go with, once told
 	var by := {}       # path: the node there, for what is under it
-	if under:
-		by["."] = root.node.merged({"position": Vector2.ZERO, "angle": 0.0, "scale": root.size} if root.node.get("flat", false)
-			else {"position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": root.size}, true)
-		names["."] = root.name
-		if not root.node.get("body", {}).is_empty():
-			bodies["."] = {"name": root.name, "node": {"position": Vector2.ZERO, "angle": 0.0, "body": root.node.body} if root.node.get("flat", false)
-				else {"position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "body": root.node.body}}
-		out.append_array(PurrLowerShape.spawns(lower, root.node, root.name, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), root.name)))
 	for k in nodes.size():
 		var n: Dictionary = nodes[k]
 		if n.has("joint") or not says.held.call(n):
 			continue
-		var owned: bool = under and says.owned.call(n)
 		if n.has("wheel"):   # A part of its car's body, spawned after it: the scene has a wheel under its car
 			if names.has(n.wheel.car):
 				var on_car := PurrLowerVehicle.parts(lower, n, names[n.wheel.car])
 				on_car.append_array(says.values.call(n))
-				on_car.append(_held_by(says.node_of.call(n), root.get("name", "")))
+				on_car.append(says.node_of.call(n))
 				var wheel := ""
-				if owned or linked.has(n.path):
-					wheel = ("part_%d" if under else "wheel_%d") % k
+				if linked.has(n.path):
+					wheel = "wheel_%d" % k
 					names[n.path] = wheel
 				_spawned(out, says, n, ["%sSpawn(%s); // %s" % ["" if wheel == "" else "var %s = " % wheel, ", ".join(on_car), n.path]], false)
-				if owned:
-					out.append(_given(wheel, root))
 			continue
 		var flat: bool = n.get("flat", false)
-		var at: String = (under_2d(lower, n.position) if flat else "position + rotation * " + lower._float3(n.position)) if under else lower._float2(n.position) if flat else lower._float3(n.position)
-		var turn: String = "%s%s" % [("rotation + " if flat else "rotation * ") if under else "", lower._float(n.angle) if flat else lower._quat(n.rotation)]
+		var at: String = lower._float2(n.position) if flat else lower._float3(n.position)
+		var turn: String = lower._float(n.angle) if flat else lower._quat(n.rotation)
 		var parts: Array = lower._place(n, at, turn)
 		if parts.is_empty():
 			continue
 		var has_body: bool = not n.get("body", {}).is_empty()
 		var goes: bool = has_body and n.get("carried", "") != ""
 		by[n.path] = n
-		var from := n   # where its Transform puts it: under a made root, from what it's under, wherever code puts the root
-		var from_at := at
-		var from_turn := turn
-		if under and (goes or not has_body):
-			from = _from(n, by.get(PurrLowerCarried.up(n), by["."]))
-			from_at = lower._float2(from.position) if flat else lower._float3(from.position)
-			from_turn = lower._float(from.angle) if flat else lower._quat(from.rotation)
-			if not has_body:
-				parts = lower._place(from, from_at, from_turn)
 		# Its height maps, a body each, which go with this one where it goes anywhere
-		var takes: bool = (goes or n.has("moved") or has_body and turned.has(n.path) and linked.has(n.path)) and not under and n.body.shapes.any(func(s: Dictionary) -> bool: return s.kind == "HeightField")
-		if not flat and not under:   # (one under a made root is refused: PurrLower._shapes_held)
+		var takes: bool = (goes or n.has("moved") or has_body and turned.has(n.path) and linked.has(n.path)) and n.body.shapes.any(func(s: Dictionary) -> bool: return s.kind == "HeightField")
+		if not flat:
 			var heights: PackedStringArray = lower._height_fields(n, takes, "heights_%d" % k)
 			for i in heights.size() if takes else 0:
 				carried.append(["heights_%d_%d" % [k, i], n.path])
 			out.append_array(heights)
 		# A body a node is nested under has a Transform too, for it to be under, and one with a NavMesh, which is where that has
 		# it: where the body is after each step (Godot_FollowBody). So has one that goes with the node it's under itself (PurrLowerCarried), which says where
-		var walked: String = lower.navigation.component(n.get("navigation", ""))
-		if has_body and (goes or takes or above.has(n.path) or walked != ""):
-			parts.insert(1, lower._carried_at(from, from_at, from_turn))
+		if has_body and (goes or takes or above.has(n.path) or _walked(lower, n) != ""):
+			parts.insert(1, lower._carried_at(n, at, turn))
 			lower._carries = lower._carries or not goes
 		if goes:
-			parts.append_array(["GodotCarried"] + PurrLowerCarried.sized(lower, n))
+			_goes(lower, n, parts)
 		lower.carried = lower.carried or goes or takes
-		if goes:   # (its Transform is its place, which its body goes to)
-			var plays: Variant = n.get("animator_desc", n.get("animator"))
-			if plays is Dictionary:
-				plays["own_place"] = false
-		parts.append_array(says.values.call(n))
-		if walked != "":
-			parts.append(walked)
-		var told: String = lower.navigation.agent(n)
-		if told != "":
-			parts.append(told)
-		if n.has("spawner"):
-			parts.append(PurrLowerSpawner.component(lower, n.spawner))
-		if n.has("ray"):
-			parts.append(PurrLowerRay.component(lower, n.ray, names))
+		_beside(lower, says, n, names, parts)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
-		if on_bone:
-			parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
-		if n.has("posed") and names.has(n.posed.animator) and names.has(n.posed.above):
-			parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
-			if n.posed.kept != "":
-				parts.append("Animator.Kept { %s }" % n.posed.kept)
-		var up: String = names.get(n.get("parent", ""), root.get("name", ""))
-		# What it goes with where it isn't under that in the match: the root, or in a game whose code gives nodes other
-		# parents the one it's under here
-		var holder := ""
-		if under and has_body and not goes:
-			holder = up if lower.moves.gives else root.name
-			_holds(lower, out, holder, root, held)
-		var shown_by: String = _held_by(says.node_of.call(n), holder)
+		var up: String = names.get(n.get("parent", ""), "")
+		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)
 		if turned.has(n.path):
-			parts.append_array(PurrLowerOff.components(n, turned[n.path], shown_by.begins_with("GodotSource") or shown_by.begins_with("GodotPart") and not lower._still(n)))
+			parts.append_array(PurrLowerOff.components(n, turned[n.path], shown_by.begins_with("GodotSource")))
 		var beside: Array = lower._parts(n)
 		var shaped := PurrLowerShape.any(n)
 		var name := ""
-		if under:
-			if not has_body or not beside.is_empty() or shaped or joined.has(n.path) or goes or above.has(n.path) or linked.has(n.path) or owned:
-				name = "part_%d" % k
-		elif has_body and (not beside.is_empty() or shaped or joined.has(n.path) or goes or takes):
+		if has_body and (not beside.is_empty() or shaped or joined.has(n.path) or goes or takes):
 			name = "body_%d" % k
 		elif above.has(n.path) or up != "" or linked.has(n.path):
 			name = "node_%d" % k
@@ -177,56 +118,164 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			names[n.path] = name
 			if has_body:
 				bodies[n.path] = {"name": name, "node": n}
-		var its := ["%sSpawn(%s); // %s" % ["" if name == "" else "var %s = " % name, ", ".join(parts), n.path]]
-		var of: String = root.get("name", "")   # what its shapes past the first of a kind go with
-		if under and lower.moves.gives and holder != root.name:
-			of = name
-			if not beside.is_empty() or shaped:
-				its.append("%s.Add(GodotHolds { });" % name)
-				lower.parts_hold = true
-				held[name] = true
+		var its := [_spawn(name, parts, n.path)]
 		for part: Array in beside:
-			its.append("Spawn(%s.Part { of = %s }, %s%s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name)),
-				"" if not under else ", GodotPart { root = %s, node = -1, holder = %s }" % [root.name, of]])
-		its.append_array(PurrLowerShape.spawns(lower, n, name, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), of)))
+			its.append("Spawn(%s.Part { of = %s }, %s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name))])
+		for shape: Dictionary in PurrLowerShape.made(lower, n, name, names, says.shape_of, name + "_shape_"):
+			its.append(_spawn(shape.name, shape.parts, shape.note))
+		var by_shapes := PurrLowerShape.moves_by(n, names)
+		if by_shapes != "":
+			its.append("%s.Add(%s);" % [name, by_shapes])
 		for field: Array in n.get("linked_fields", []) if takes else []:
 			carried.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
 		# One that nothing else needs, and that needs nothing else
 		_spawned(out, says, n, its, up == "" and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
 			not shaped and not n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField"))
 		if not has_body and up != "":   # (a body is where it is in the world)
-			out.append("%s.SetParent(%s);%s" % [name, up + ", false" if under else up, "" if under else " // where it is, under " + n.parent])
+			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
 		if goes:
 			carried.append([name, n.carried])
-		if owned:
-			out.append(_given(name, root))
 	for its: Array in carried:   # Once all are there: a C# game's scenery is spawned before what carries it
 		if names.has(its[1]):
-			out.append("%s.SetParent(%s);%s" % [its[0], names[its[1]] + ", false" if under else names[its[1]], "" if under else " // it goes with " + its[1]])
-	for n: Dictionary in ([root.node] if under else []) + nodes:
+			out.append("%s.SetParent(%s); // it goes with %s" % [its[0], names[its[1]], its[1]])
+	for n: Dictionary in nodes:
 		if not n.has("joint") and names.has(n.path):
 			out.append_array(says.links.call(n, names))
 	for path: String in turned:
 		if names.has(path):
-			out.append_array(PurrLowerOff.links(names[path], turned[path], parent_of.call(by[path]), names))
-	if under and root.node.get("off", {}).get("mode", 0) != 0 and not turned.is_empty():   # (its own is before these)
-		out.append("%s.Send(Godot.ProcessChanged { of = %s });" % [root.name, root.name])
-	for j: Dictionary in nodes:
-		if j.has("joint"):
-			out.append_array(says.joint.call(j, bodies))
+			out.append_array(PurrLowerOff.links(names[path], turned[path], PurrLowerCarried.up(by[path]), names))
+	for k in nodes.size():
+		if nodes[k].has("joint"):
+			for one: Dictionary in says.joint.call(nodes[k], bodies, "world_%d" % k):
+				out.append(_spawn(one.name, one.parts, one.note))
 	return out
 
 
-# A GodotPart with what it goes with
-static func _held_by(part: String, holder: String) -> String:
-	return part.trim_suffix(" }") + ", holder = %s }" % holder if holder != "" and part.begins_with("GodotPart {") else part
+## The scene at `path` that simulated code spawns, as the prefab `called`: its root with `root.parts`, `root.node` as described,
+## its place left out, which is the spawn's to say, and under it what `nodes` has, each from the root (PurrBuild.from_root).
+## Every node is an entity of the text by a name of its own, so what's in its fields is said there. A node is under what it is
+## in the scene, and a body, with its wheels, further shapes and joints, is loose: it stands in the world, where the
+## root has it (packages/godot/scenes.purr). `says`: as in lines
+static func tree(lower: RefCounted, called: String, path: String, nodes: Array, says: Dictionary, root: Dictionary) -> PackedStringArray:
+	const ROOT := "this.root"
+	var turned: Dictionary = PurrLowerOff.placed(nodes, true) if lower.turns else {}
+	var top := {"name": called, "parts": root.parts.duplicate(), "note": path, "under": [], "node": root.node}
+	var there := {".": top}   # path: {name, parts, note, loose, under: [the same of what's under it], node, from}
+	var names := {".": ROOT}   # path: what the text names it by
+	var bodies := {}   # path: {name, node}, for the joints
+	var by := {".": root.node.merged(_nowhere(root.node), true)}
+	var root_body: bool = not root.node.get("body", {}).is_empty()
+	if root_body:
+		bodies["."] = {"name": ROOT, "node": by["."]}
+	var each := []
+	for k in nodes.size():
+		var n: Dictionary = nodes[k]
+		if n.has("joint") or not says.held.call(n):
+			continue
+		var has_body: bool = not n.get("body", {}).is_empty()
+		var goes: bool = has_body and n.get("carried", "") != ""
+		var one := {"name": "part_%d" % k, "parts": [], "note": n.path, "loose": n.has("wheel") or has_body and not goes, "under": [], "node": n, "from": n}
+		var up: String = n.wheel.car if n.has("wheel") else PurrLowerCarried.up(n)
+		if not n.has("wheel"):
+			if not one.loose:   # put from what it's under, wherever code puts the root
+				one.from = _from(n, by.get(up, by["."]))
+			var put: Dictionary = n.merged(_nowhere(n), true) if goes else one.from   # (one that goes with a node is where its Transform is)
+			one.parts = _placed(lower, put, put)
+			if one.parts.is_empty():
+				continue
+			by[n.path] = n
+		elif not there.has(up):
+			continue
+		if not there.has(up):
+			up = "."
+		names[n.path] = _within(names, up) + one.name
+		if has_body:
+			bodies[n.path] = {"name": names[n.path], "node": n}
+		there[up].under.append(one)
+		there[n.path] = one
+		each.append(one)
+	_more(lower, says, top, names, ROOT)
+	if root_body and (root.get("walked", false) or top.under.any(func(one: Dictionary) -> bool: return not one.get("loose", true))):
+		_stands(lower, top, by["."])
+	for one: Dictionary in each:
+		var n: Dictionary = one.node
+		var parts: Array = one.parts
+		if n.has("wheel"):
+			parts.append_array(PurrLowerVehicle.parts(lower, n, names[n.wheel.car]) + says.values.call(n) + [_held_by(says.node_of.call(n), ROOT)])
+			continue
+		var has_body: bool = not n.get("body", {}).is_empty()
+		if has_body and not one.loose:
+			parts.insert(1, _transform(lower, one.from))
+			_goes(lower, n, parts)
+			lower.carried = true
+		elif has_body and (_walked(lower, n) != "" or one.under.any(func(o: Dictionary) -> bool: return not o.loose)):
+			_stands(lower, one, n)
+		_beside(lower, says, n, names, parts)
+		# What it goes with where it isn't under that in the match: the root, or in a game whose code gives nodes other
+		# parents the one it's under here
+		var holder := ""
+		if one.loose:
+			holder = names.get(n.get("parent", ""), ROOT) if lower.moves.gives else ROOT
+			if holder != ROOT:
+				_holds(lower, there[n.parent])
+		var shown_by := _held_by(says.node_of.call(n), holder)
+		parts.append(shown_by)
+		if turned.has(n.path):
+			var its: Dictionary = turned[n.path]
+			parts.append_array(PurrLowerOff.components(n, its, not lower._still(n)))
+			var parent := PurrLowerCarried.up(n)
+			if its.under != "" and its.under != ("." if parent == "" and not has_body else parent) and names.has(its.under):
+				parts.append("Godot.ProcessUnder { above = %s }" % names[its.under])
+		if has_body:
+			var of: String = names[n.path] if lower.moves.gives and holder != ROOT else ROOT   # what its shapes past the first of a kind go with
+			if _more(lower, says, one, names, of) and of != ROOT:
+				_holds(lower, one)
+	if not root_body and not bodies.is_empty():
+		top.parts.append("Godot.HoldsBodies")
+	for n: Dictionary in [root.node] + nodes:
+		if not n.has("joint") and there.has(n.path):
+			for given: Array in says.links.call(n, names):
+				_give(there[n.path].parts, given[0], given[1])
+	for k in nodes.size():
+		if nodes[k].has("joint"):
+			for one: Dictionary in says.joint.call(nodes[k], bodies, "world_%d" % k):
+				top.under.append({"name": one.name if one.name != "" else "joint_%d" % k, "parts": one.parts + [_held_by(says.shape_of.call(""), ROOT)], "note": one.note, "loose": true, "under": []})
+	return _written(top, "prefab " + called, "")
 
 
-static func _holds(lower: PurrLower, out: PackedStringArray, holder: String, root: Dictionary, held: Dictionary) -> void:
-	if holder != root.name and not held.has(holder):
-		held[holder] = true
-		out.append("%s.Add(GodotHolds { });" % holder)
-		lower.parts_hold = true
+# What a node has beside its place, its classes' components first
+static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array) -> void:
+	parts.append_array(says.values.call(n))
+	for said: String in [_walked(lower, n), lower.navigation.agent(n)]:
+		if said != "":
+			parts.append(said)
+	if n.has("spawner"):
+		parts.append(PurrLowerSpawner.component(lower, n.spawner))
+	if n.has("ray"):
+		parts.append(PurrLowerRay.component(lower, n.ray, names))
+	if n.has("bone") and names.has(n.bone.animator):
+		parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
+	if n.has("posed") and names.has(n.posed.animator) and names.has(n.posed.above):
+		parts.append("Animator.Posed { animated = %s, above = %s, %s }" % [names[n.posed.animator], names[n.posed.above], n.posed.on])
+		if n.posed.kept != "":
+			parts.append("Animator.Kept { %s }" % n.posed.kept)
+
+
+# The NavMesh of a node, "" for none
+static func _walked(lower: RefCounted, n: Dictionary) -> String:
+	return lower.navigation.component(n.get("navigation", ""))
+
+
+# A body that goes with the node it's under (PurrLowerCarried): its Transform is its place, which its body goes to
+static func _goes(lower: RefCounted, n: Dictionary, parts: Array) -> void:
+	parts.append_array(["GodotCarried"] + PurrLowerCarried.sized(lower, n))
+	var plays: Variant = n.get("animator_desc", n.get("animator"))
+	if plays is Dictionary:
+		plays["own_place"] = false
+
+
+static func _spawn(name: String, parts: Array, note: String) -> String:
+	return "%sSpawn(%s); // %s" % ["" if name == "" else "var %s = " % name, ", ".join(parts), note]
 
 
 static func _spawned(out: PackedStringArray, says: Dictionary, n: Dictionary, its: Array, alone: bool) -> void:
@@ -235,8 +284,93 @@ static func _spawned(out: PackedStringArray, says: Dictionary, n: Dictionary, it
 		says.done.call(n, its, alone)
 
 
-static func _given(name: String, root: Dictionary) -> String:
-	return "if (owned) %s.Add(Owner { player = %s });" % [name, root.owner]
+# ---------------------------------------------------------------------------
+# A prefab's text
+
+# What the text names an entity in the block of the one at `path` begins with
+static func _within(names: Dictionary, path: String) -> String:
+	return "" if path == "." else names[path] + "."
+
+
+# No place of its own, over a node's
+static func _nowhere(n: Dictionary) -> Dictionary:
+	return {"position": Vector2.ZERO, "angle": 0.0} if n.get("flat", false) else {"position": Vector3.ZERO, "rotation": Quaternion.IDENTITY}
+
+
+static func _placed(lower: RefCounted, n: Dictionary, at: Dictionary) -> Array:
+	return lower._place(n, lower._float2(at.position), lower._float(at.angle)) if n.get("flat", false) else lower._place(n, lower._float3(at.position), lower._quat(at.rotation))
+
+
+static func _transform(lower: RefCounted, n: Dictionary) -> String:
+	return lower._carried_at(n, lower._float2(n.position), lower._float(n.angle)) if n.get("flat", false) else lower._carried_at(n, lower._float3(n.position), lower._quat(n.rotation))
+
+
+# A body that something is under, or with a NavMesh: its Transform is where the body is, from its spawn on (Godot.BodyStands)
+# and after each step (Godot_FollowBody)
+static func _stands(lower: RefCounted, one: Dictionary, n: Dictionary) -> void:
+	one.parts.insert(1, _transform(lower, n))
+	one.parts.append("Godot.BodyStands")
+	lower._carries = true
+
+
+# A body's shapes past its first of a kind, and those code can reach: entities in its block, which go with `of`. Whether it
+# has any
+static func _more(lower: RefCounted, says: Dictionary, one: Dictionary, names: Dictionary, of: String) -> bool:
+	var n: Dictionary = one.node
+	if n.get("body", {}).is_empty():
+		return false
+	var its: String = names[n.path]
+	var within := _within(names, n.path)
+	var had: int = one.under.size()
+	var beside: Array = lower._parts(n)
+	for i in beside.size():
+		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + beside[i]
+			+ PurrLowerCarried.sized(lower, n, its) + [_held_by(says.shape_of.call(""), of)], "note": n.path, "loose": true, "under": []})
+	for shape: Dictionary in PurrLowerShape.made(lower, n, its, names, func(path: String) -> String: return _held_by(says.shape_of.call(path), of), "shape_", within):
+		one.under.append(shape.merged({"loose": true, "under": []}))
+	var by_shapes := PurrLowerShape.moves_by(n, names)
+	if by_shapes != "":
+		one.parts.append(by_shapes)
+	return one.under.size() > had
+
+
+# A Godot.ScenePart with what it goes with
+static func _held_by(part: String, holder: String) -> String:
+	return part.trim_suffix(" }") + ", holder = %s }" % holder if holder != "" and part.begins_with("Godot.ScenePart {") else part
+
+
+static func _holds(lower: RefCounted, one: Dictionary) -> void:
+	lower.parts_hold = true
+	if not one.parts.has("Godot.SceneHolds"):
+		one.parts.append("Godot.SceneHolds")
+
+
+# Says more fields of one of an entity's components
+static func _give(parts: Array, component: String, fields: Array) -> void:
+	for i in parts.size():
+		if parts[i] == component or parts[i].begins_with(component + " {"):
+			var had: String = parts[i].trim_prefix(component).strip_edges().trim_prefix("{").trim_suffix("}").strip_edges()
+			var said := fields.map(func(field: Array) -> String: return "%s = %s" % [field[0], field[1]])
+			parts[i] = "%s { %s }" % [component, ", ".join(([] if had == "" else [had]) + said)]
+			return
+
+
+static func _written(one: Dictionary, head: String, pad: String) -> PackedStringArray:
+	var out := PackedStringArray(["%s%s // %s" % [pad, head, one.note], pad + "{"])
+	for part: String in one.parts:
+		out.append("%s    %s;" % [pad, part])
+	for under: Dictionary in one.under:
+		out.append_array(_written(under, ("loose entity " if under.loose else "entity ") + under.name, pad + "    "))
+	out.append(pad + "}")
+	return out
+
+
+## The name of the prefab a scene is, by its file: letters and digits as they are
+static func prefab_of(path: String) -> String:
+	var out := "Scene_"
+	for c in path.trim_prefix("res://").get_basename():
+		out += c if c == "_" or c.is_valid_int() or c.to_lower() != c.to_upper() and c.unicode_at(0) < 128 else "__" if c == "/" else "_x%x_" % c.unicode_at(0)
+	return out
 
 
 # A node of a made scene as it's put from another of its, `above`, both described from the scene's root
@@ -249,45 +383,6 @@ static func _from(n: Dictionary, above: Dictionary) -> Dictionary:
 	var at := Transform3D(Basis(above.rotation).scaled_local(above.scale), above.position).affine_inverse() \
 		* Transform3D(Basis(n.rotation).scaled_local(n.scale), n.position)
 	return n.merged({"position": at.origin, "rotation": at.basis.get_rotation_quaternion(), "scale": at.basis.get_scale()}, true)
-
-
-## Where a 2D node under a made scene's root goes, by the root's axes
-static func under_2d(lower: RefCounted, at: Vector2) -> String:
-	return "position + across * %s + down * %s" % [lower._float(at.x), lower._float(at.y)]
-
-
-## The lines that say those axes, where the root is put at `position`, turned by `rotation`
-const AXES := ["var across = float2(Math.Cos(rotation), Math.Sin(rotation));", "var down = float2(-across.y, across.x);"]
-
-## Where what code makes under another node is in the world, as Godot's tree has it: a body is placed there. `above` a node
-## with no Transform (none, or a body) puts it nowhere else
-static func put_under(flat: bool) -> String:
-	return (PUT_UNDER_2D if flat else PUT_UNDER_3D).replace("\r", "")
-
-
-const PUT_UNDER_3D := """// Where what is put at `position` and turned by `rotation` under another node is in the world
-void Godot_PutUnder(World world, Entity above, float3 position, quaternion rotation, out float3 at, out quaternion turn)
-{
-    at = position;
-    turn = rotation;
-    if (!world.Has<Transform>(above)) return;
-    var over = world.LocalToWorld(above);
-    float way = Math.Dot(Math.Cross(over.c0.xyz, over.c1.xyz), over.c2.xyz) < 0.0 ? -1.0 : 1.0;
-    at = over.c0.xyz * position.x + over.c1.xyz * position.y + over.c2.xyz * position.z + over.c3.xyz;
-    turn = quaternion.LookRotation(over.c2.xyz * way, over.c1.xyz * way) * rotation;
-}"""
-
-const PUT_UNDER_2D := """// Where what is put at `position` and turned by `rotation` under another node is in the world
-void Godot_PutUnder(World world, Entity above, float2 position, float rotation, out float2 at, out float turn)
-{
-    at = position;
-    turn = rotation;
-    if (!world.Has<Transform>(above)) return;
-    var over = world.LocalToWorld(above);
-    float2 across = over.c0.xy * Math.Cos(rotation) + over.c1.xy * Math.Sin(rotation);
-    at = over.c0.xy * position.x + over.c1.xy * position.y + over.c3.xy;
-    turn = Math.Atan2(across.y, across.x);
-}"""
 
 
 ## Box2D's world in Godot's 2D units: a meter is PurrLower.PIXELS_PER_METER of them, told before every step, and not in the

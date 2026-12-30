@@ -203,7 +203,7 @@ func _made_scene() -> void:
 	# (what names a class that Godot has not seen yet, for the lowering alone)
 	s.text = ASKS.replace("var seen", "@export var island: PackedScene\nvar seen") + "\tif seen == 0:\n\t\tvar made := island.instantiate() as CaseNavRaft\n\t\tget_parent().add_child(made)\n"
 	_case("one in a scene code makes is on its root, a body with its Transform", _lower(_root([asker]), [s, body]),
-		[_row(path + "|made|."), "localPosition = position", "Godot_FollowBody"], [], ["this.Add(Navigation.Surfaces"])
+		[_row(path + "|made|."), "Godot.BodyStands;", "Godot_FollowBody"], [], ["this.Add(Navigation.Surfaces"])
 
 
 func _level() -> void:

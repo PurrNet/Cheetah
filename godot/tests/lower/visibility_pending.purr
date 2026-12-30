@@ -19,7 +19,8 @@ event(Spawned) Market__open(with Market, mut World world)
     mut bool lot__grouped = false;
     lot__group = Visibility.CreateGroup(Audience.None);
     lot__grouped = true;
-    var lot__ent = Entity<Lot>(Godot.Scenes.SpawnLotUnder(this, 0, lot__position, lot__rotation, lot, false, default));
+    var lot__ent = Entity<Lot>(Godot.Scenes.SpawnLot(0, lot__position, lot__rotation, lot, false, default));
+    Godot.PutUnder(world, lot__ent, this);
     if (lot__grouped) lot__ent.PatchVisibility(Visibility { group = lot__group });
     Godot.VisSetComp_Weight_Aud(world, lot__ent, Audience.None);
     Godot.VisResetComp_Weight(world, lot__ent);
@@ -53,22 +54,11 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a Lot at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnLotUnder(Entity above, int scene, float3 position, quaternion rotation, Lot value, bool owned, PlayerID owner) given (World world)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnLot(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        return SpawnLot(scene, position, rotation, value, owned, owner);
     }
 }
 

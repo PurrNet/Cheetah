@@ -183,9 +183,14 @@ static func added_late(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: Stri
 	if not sp.spawns.any(func(one: Dictionary) -> bool: return one.late and is_same(one.add, e)):
 		return
 	var parent: String = ctx._added_under(e, how, sp.cls)
-	if parent == "" or _said_of_bodies(ctx, e, sp.ent, sp.cls, "Work out what it's added under"):
-		return
-	out.append({"text": "%s%s.SetParent(%s, false);%s" % [pad, sp.ent, parent, PurrLowerOff.moved(sp.ent)], "line": e.line})
+	if parent != "":
+		out.append({"text": pad + _put_under(ctx, sp.ent, parent), "line": e.line})
+
+
+# The line that puts a node just made under another, as Godot has it in its tree: a body is where that has it
+static func _put_under(ctx: RefCounted, node: String, above: String) -> String:
+	ctx.needs.world = 2
+	return "Godot.PutUnder(world, %s, %s);%s" % [node, above, PurrLowerOff.moved(node)]
 
 
 ## After a line is lowered: the Spawn that takes what it said
@@ -197,9 +202,8 @@ static func after(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> vo
 				spawn(ctx, name, one, one.add.line, pad, out)
 
 
-## A block is over, and the names of the scenes it instantiates with it: the next one's `for b in ...` is another node. The block
-## may not have run, so a name it gave to what it made (`target = b`) names what it did before it. `was`: `just_made` then
-static func over(ctx: RefCounted, stmts: Array, was: Dictionary) -> void:
+## A block is over, and the names of the scenes it instantiates with it: the next one's `for b in ...` is another node
+static func over(ctx: RefCounted, stmts: Array) -> void:
 	for s: Dictionary in stmts:
 		var sp: Dictionary = ctx._spawns.get(s.name, {}) if s.k == "var" else {}
 		if sp.is_empty() or sp.line != s.line or sp.col != s.col:
@@ -209,10 +213,6 @@ static func over(ctx: RefCounted, stmts: Array, was: Dictionary) -> void:
 		ctx._spawns.erase(s.name)
 		ctx.locals.erase(s.name)
 		ctx.renamed.erase(s.name)
-	for name: String in ctx.just_made.keys():
-		if not was.has(name) and not ctx._spawns.values().any(func(sp: Dictionary) -> bool: return sp.ent == name):
-			ctx.just_made.erase(name)
-	ctx.just_made.merge(was)
 
 
 static func _how(add: Dictionary) -> String:
@@ -226,23 +226,17 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 	# Owned where a give_ownership before it ran, which a branch may not have (`b__owned`)
 	var given: String = "Godot.Scenes.Spawn%s(%s, %s, %s, %s, %s, %s)" % [sp.cls, sp.scene, sp.position, sp.rotation, name,
 		name + "__owned" if sp.owner != "" else "false", sp.owner if sp.owner != "" else "default"]
-	if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
-		ctx.lower.spawned_under[sp.cls] = true
-		ctx.needs.world = maxi(ctx.needs.world, 1)
-		given = given.replace("Spawn%s(" % sp.cls, "Spawn%sUnder(%s, " % [sp.cls, parent])
-	# Another node, named: where there's none, this line's SetParent says so
-	var named: bool = parent != "" and parent != ctx.me() and parent != "world.Parent(%s)" % ctx.me()
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": line})
 	if sp.outer:
 		says.call("%s = Entity<%s>(%s);" % [sp.ent, sp.cls, given])
 	elif one.kept:
 		says.call("%s %s = Entity<%s>(%s);" % ["mut Entity<%s>" % sp.cls if ctx.assigned.has(name) else "var", sp.ent, sp.cls, given])
-	elif sp.needs_ent or named:
+	elif sp.needs_ent or parent != "":
 		says.call("var %s = %s;" % [sp.ent, given])
 	else:
 		says.call(given + ";")
-	if named:
-		says.call("%s.SetParent(%s, false);%s" % [sp.ent, parent, PurrLowerOff.moved(sp.ent)])
+	if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
+		says.call(_put_under(ctx, sp.ent, parent))
 	if sp.get("mode", "") != "":
 		says.call("if (%s >= 0) { %s.Add(Godot.ProcessMode { process_mode = %s }); %s.Send(Godot.ProcessChanged { of = %s }); }" % [sp.mode, sp.ent, sp.mode, sp.ent, sp.ent])
 	if sp.get("group_var", "") != "":
@@ -252,7 +246,6 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 	sp.made = true
 	ctx.locals[name] = "Entity:" + sp.cls
 	ctx.renamed[name] = sp.ent
-	ctx.just_made[sp.ent] = name
 
 
 ## What is known of the scenes being made as a branch begins, so that the next one begins with it too, and with what each
@@ -302,33 +295,3 @@ static func _own_place(node: Variant, name: String) -> Variant:
 	if out.get("k", "") == "attr" and _is(out.obj, name) and out.name in PLACES:
 		out.name = out.name.trim_prefix("global_")
 	return out
-
-
-## A name given what was just made has it too: `target = b`
-static func given(ctx: RefCounted, place: String, value: String) -> void:
-	if ctx.just_made.has(value):
-		ctx.just_made[place] = ctx.just_made[value]
-	else:
-		ctx.just_made.erase(place)
-
-
-## The place of a node that was just made, set by a line that isn't one of its spawn's: a RigidBody or a CharacterBody under its
-## root was put by the place it was spawned at, and goes its own way from there. Whether it was said
-static func placed_late(ctx: RefCounted, at: Dictionary, entity: String, cls: String, what: String) -> bool:
-	return what in PLACES and _said_of_bodies(ctx, at, entity, cls, "Set its place")
-
-
-static func _said_of_bodies(ctx: RefCounted, at: Dictionary, entity: String, cls: String, first: String) -> bool:
-	if not ctx.just_made.has(entity) or not ctx.lower._classes.has(cls):
-		return false
-	for i: int in ctx.lower._scene_info.size():
-		var info: Dictionary = ctx.lower._scene_info[i]
-		if not ctx.lower._classes.has(info.get("class", "")) or not ctx.lower._classes[info["class"]].chain.has(cls):
-			continue
-		for n: Dictionary in info.get("nested", []):
-			if n.get("body", {}).get("type", "") in ["Dynamic", "Character"]:
-				var b: String = ctx.just_made[entity]
-				ctx.err(at, "PGD0065", "%s has a body of its own under its root (%s), which is put where `%s` spawns. %s before the first line that uses `%s` as a node of the match%s." % [
-					ctx.lower.scenes[i].path, n.path, b, first, b, ", or right after the line that adds it" if first == "Set its place" else ""])
-				return true
-	return false
