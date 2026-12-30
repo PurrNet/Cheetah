@@ -1225,20 +1225,20 @@ uint32_t purr_store_key_slow(const purr_store *st, const purr_store_desc *desc, 
     return desc->key ? (uint32_t)(of.made ^ of.made >> 32) : of.id;
 }
 
-void purr_stores_alone_begin(purr_stores_alone *alone, const uint32_t count, const purr_store_desc *const *descs)
+void purr_stores_alone_begin(purr_stores_alone *alone, const uint32_t count, const purr_store_desc *const *descs, const bool beside)
 {
     purr_store *const stores = purr_alloc_zeroed((size_t)count * 2u, sizeof *stores);
     *alone = (purr_stores_alone){.stores = stores, .local = stores + count, .was = purr_active_stores,
-                                 .was_heap = purr_world_heaps[PURR_IN_LOCAL], .descs = descs, .count = count};
-    purr_stores_beside(stores, NULL, alone->local, descs, count);
-    purr_stores_use(stores);
-    purr_text_use(purr_world_heaps[PURR_IN_MATCH], &alone->heap);
+                                 .was_heaps = {purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL]}, .descs = descs, .count = count};
+    if (beside) purr_stores_beside(stores, NULL, alone->local, descs, count);
+    purr_stores_use(beside ? stores : alone->local);
+    purr_text_use(beside ? alone->was_heaps[0] : &alone->heap, &alone->heap);
 }
 
 void purr_stores_alone_end(purr_stores_alone *alone)
 {
     purr_stores_use(alone->was);
-    purr_text_use(purr_world_heaps[PURR_IN_MATCH], alone->was_heap);
+    purr_text_use(alone->was_heaps[0], alone->was_heaps[1]);
     for (uint32_t s = 0; s < alone->count; s++) purr_store_free(&alone->local[s], alone->descs[s]);
     free(alone->stores);
     purr_heaps_free(&alone->heap);

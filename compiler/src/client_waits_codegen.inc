@@ -278,6 +278,8 @@ static void gen_client_ended(gen *g)
     if (!handles_told(g)) return;
     sb *o = &g->c;
     const char *slot = task_slot_name(g, false);
+    bool any = false;
+    for (int i = 0; i < g->tasks.count; i++) any |= task_waits(g->tasks.items[i].fn) && result_told(g, g->tasks.items[i].fn);
     sb_printf(o, "// A handle's slot, where its task completed; or NULL\n"
                  "PURR_HELPER const %s *purr_client_completed(const purr_world *w, const int64_t handle)\n{\n"
                  "    const %s *v = purr_task_match_read(w, handle, 0);\n"
@@ -285,7 +287,7 @@ static void gen_client_ended(gen *g)
     // Who may be told: whoever sees the handle, and what the value it gave was worked out from. What a player's own
     // machine has, it may have
     sb_printf(o, "PURR_HELPER bool purr_client_completed_told(const purr_world *w, const %s *v, const purr_player_id recipient, uint32_t *kind)\n{\n"
-                 "    (void)w;\n    (void)recipient;\n    switch (v->code) {\n", slot);
+                 "    (void)w;\n    (void)recipient;\n%s    switch (v->code) {\n", slot, any ? "" : "    (void)kind;\n");
     for (int i = 0; i < g->tasks.count; i++) {
         const decl *fn = g->tasks.items[i].fn;
         if (!task_waits(fn) || !result_told(g, fn)) continue;
@@ -342,8 +344,9 @@ static void gen_client_ended(gen *g)
                  "    }\n    return known;\n}\n\n", slot);
     sb_put(o, "// Read into a player's world, once the waits it came with are there\n"
               "static bool purr_client_take_ended(purr_world *w, purr_reader *in)\n{\n"
-              "    uint64_t most = SIZE_MAX, *const budget = &most;\n    (void)budget;\n"
-              "    const uint32_t count = purr_read_varint(in);\n"
+              "    uint64_t most = SIZE_MAX, *const budget = &most;\n    (void)budget;\n");
+    if (!any) sb_put(o, "    (void)w;\n");
+    sb_put(o, "    const uint32_t count = purr_read_varint(in);\n"
               "    if (in->failed || count > (in->size - in->at) / 9u) return false;\n"
               "    for (uint32_t i = 0; i < count; i++) {\n"
               "        const int64_t handle = (int64_t)purr_read_u64(in);\n        const uint32_t kind = purr_read_varint(in);\n"

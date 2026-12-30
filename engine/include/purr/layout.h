@@ -106,8 +106,10 @@ typedef struct purr_layout_tasks {
     uint32_t size; // A row's
 } purr_layout_tasks;
 
-// Makes an object of type `type` (past the layout's `type_count`) that has `data`, for a value's defaults: its number
-typedef uint32_t (*purr_layout_make)(void *context, uint32_t type, const void *data);
+// For a value's defaults, whose objects are in stores of their own, gone once it's back: takes those it names, and what they
+// name. `read`: field `field` of object `id` there, in the `store`th of the world's stores, or NULL
+typedef const void *(*purr_layout_read)(uint32_t store, uint32_t id, uint32_t field);
+typedef void (*purr_layout_take)(void *context, purr_layout_read read);
 
 // Only the live destination knows how to walk its heap. Files carry just the archetype numbers.
 typedef struct purr_layout_binding {
@@ -119,8 +121,8 @@ typedef struct purr_layout_binding {
     // engine; and by type past `type_count`, a map's purr_map_kind and a grid's purr_grid_shape. NULL: it has none
     const struct purr_carry_api *carry;
     const void *const *ways;
-    // By type, those that have a place which always has an object: `defaults`, and with every such place's own made too
-    void (*const *whole)(void *value, purr_layout_make make, void *context);
+    // By type, those whose defaults have objects: `defaults`, and with those too, once `take` has them
+    void (*const *whole)(void *value, purr_layout_take take, void *context);
 } purr_layout_binding;
 
 // The match (purr_world) or the local world (purr_local), as its bytes are

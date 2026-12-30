@@ -1817,6 +1817,7 @@ struct expr {
     struct expr *priority_arg;
 
     uint32_t causal_site;
+    uint32_t made_site; // 1 + the place of the objects it makes itself (makes_keyed), or 0
     // A call of a function that takes a block: where the function's places start among the caller's, those the
     // match can follow, those that make objects and those only local code hears
     uint32_t copy_match, copy_keyed, copy_heard;

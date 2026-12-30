@@ -104,8 +104,8 @@ static void gen_build_main(gen *g)
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     sb_put(o, "    purr_build_out = fopen(argv[2], \"wb\");\n    if (!purr_build_out) return 2;\n");
     if (prog->uses_shared) { // What its code makes objects in, and the game's constants' ones, each root's once it's made
-        sb_printf(o, "    static purr_stores_alone purr_alone;\n    purr_stores_alone_begin(&purr_alone, %du, purr_store_descs);\n"
-                     "    purr_store *const purr_stores = purr_active_stores;\n    (void)purr_stores;\n", prog->shared_structs.count);
+        sb_printf(o, "    static purr_stores_alone purr_alone;\n    purr_stores_alone_begin(&purr_alone, %du, purr_store_descs, %s);\n"
+                     "    purr_store *const purr_stores = purr_active_stores;\n    (void)purr_stores;\n", prog->shared_structs.count, prog->local_objects ? "true" : "false");
         if (prog->object_constants) sb_put(o, "    purr_constants_alone(&purr_alone);\n");
     }
     for (int i = 0; i < prog->build_roots.count; i++) {
@@ -114,10 +114,11 @@ static void gen_build_main(gen *g)
         if (!fn) continue;
         const type t = fn->return_type;
         sb called = {0};
-        sb_printf(&called, "%s(%s)", routine_cname(fn), takes_cause(fn) ? "purr_making_next()" : "");
+        sb by = {0};
+        sb_printf(&by, "UINT64_C(%d)", i + 1);
+        sb_printf(&called, "%s(%s)", routine_cname(fn), takes_cause(fn) ? by.data : "");
         const char *call = called.data;
         sb_printf(o, "    { // " STR_FMT "\n", STR_ARG(d->qualified));
-        if (takes_cause(fn)) sb_printf(o, "        purr_make_for(%du);\n", i + 1);
         sb_printf(o, "        const uint32_t purr_index = %du;\n        fwrite(&purr_index, sizeof purr_index, 1, purr_build_out);\n", i);
         if (d->kind == DECL_CONST) {
             if (t.kind == TY_STRING) {
@@ -134,7 +135,9 @@ static void gen_build_main(gen *g)
                 const bool active = g->stores_active;
                 g->stores_active = true;
                 g->indent = 2;
+                const made_by was = gen_by_given(g, by.data);
                 gen_stmt(g, d->match_fill);
+                g->by = was;
                 g->indent = 0;
                 g->stores_active = active;
             }

@@ -37,7 +37,7 @@ static void gen_refs(gen *g, const int id)
     const type t = refs_types.items[id];
     const char *ct = elem_ctype(t);
     sb *o = &g->c;
-    sb_printf(o, "static void purr_client_refs%d(const %s *v, purr_client_objects *objects)\n{\n", id, ct);
+    sb_printf(o, "PURR_HELPER void purr_client_refs%d(const %s *v, purr_client_objects *objects)\n{\n", id, ct);
     if (t.kind == TY_STRUCT && t.decl->is_shared) {
         const int s = t.decl->shared_index;
         sb_printf(o, "    purr_client_object_met(objects, %du, v->id, v->id ? (uint64_t)purr_sget_%s_%s(&objects->w->purr_stores[%d], *v) : 0u);\n", s,
@@ -169,7 +169,7 @@ static void gen_client_objects(gen *g)
               "        if (!objects->queue) purr_out_of_memory();\n    }\n"
               "    objects->queue[objects->queued++] = (purr_object_ref){store, id};\n}\n\n");
     for (int i = 0; i < refs_types.count; i++) {
-        sb_printf(o, "static void purr_client_refs%d(const %s *v, purr_client_objects *objects);\n", i, elem_ctype(refs_types.items[i]));
+        sb_printf(o, "PURR_HELPER void purr_client_refs%d(const %s *v, purr_client_objects *objects);\n", i, elem_ctype(refs_types.items[i]));
     }
     sb_put(o, "\n");
     for (int i = 0; i < refs_types.count; i++) gen_refs(g, i);

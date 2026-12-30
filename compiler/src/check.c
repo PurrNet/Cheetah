@@ -3983,7 +3983,7 @@ static type check_literal(checker *c, expr *e)
         }
     }
     c->goes_out = goes_out;
-    return decl_type(d);
+    return e->type = decl_type(d); // (Also where it's no expression of its own: what a Send, a Load or a Spawn is given)
 }
 
 // A scene where Spawn, Add or Remove wants a component: scenes are loaded and

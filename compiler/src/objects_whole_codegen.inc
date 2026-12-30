@@ -122,7 +122,8 @@ static void gen_whole_object(sb *o, const decl *d)
         sb_printf(&val, "init.%s", fn);
         gen_into(o, d->fields.items[i].type, val.data, true, "    ", 0);
     }
-    sb_printf(o, "    const %s made = purr_snew_%s(&purr_stores[%du], init);\n    noted->notes[n] = made.id;\n    return made;\n}\n\n", name, name, d->shared_index);
+    sb_printf(o, "    const %s made = purr_snew_%s(&purr_stores[%du], init%s);\n    noted->notes[n] = made.id;\n    return made;\n}\n\n", name, name, d->shared_index,
+              causal_keyed ? ", purr_causal_mix(noted->by, n)" : "");
     if (!d->can_cycle) return;
     sb_printf(o, "PURR_HELPER void purr_whole_fields_%s(purr_store *purr_stores, const %s from, const %s made, purr_object_notes *const noted)\n{\n    (void)noted;\n",
               name, name, name);
@@ -214,8 +215,8 @@ static void gen_whole(gen *g)
             const type t = fn->params.items[0].type;
             const char *ct = c_type(t), *name = whole_cname(fn, copies);
             if (copies) {
-                sb_printf(o, "PURR_HELPER %s %s(%s v)\n{\n    purr_store *const purr_stores = purr_active_stores;\n    purr_object_notes notes = {0}, *const noted = &notes;\n",
-                          ct, name, ct);
+                sb_printf(o, "PURR_HELPER %s %s(%s v%s)\n{\n    purr_store *const purr_stores = purr_active_stores;\n    purr_object_notes notes = {%s}, *const noted = &notes;\n",
+                          ct, name, ct, by_param(true), causal_keyed ? ".by = purr_by" : "0");
                 gen_into(o, t, "v", true, "    ", 0);
                 sb_put(o, "    purr_whole_rest(purr_stores, noted);\n    return v;\n}\n\n");
                 continue;
@@ -240,10 +241,10 @@ static bool gen_whole_body(gen *g, const decl *m)
     const param *const p = &m->params.items[0];
     expr from = {.kind = E_NAME, .name = p->name, .bind = BIND_PARAM, .param = (param *)p, .type = p->type, .spawn_archetype = -1};
     // Its one statement, whose code isn't the body's, so it has no place of its own (causal_stmt)
-    if (keyed_call(m) && has_cause(g)) line(g, &g->c, "purr_make_for(purr_causal_next(&purr_causal, 0u));");
     indent(g, &g->c);
     sb_printf(&g->c, "return %s(", whole_cname(m, true));
     gen_expr(g, &g->c, &from);
+    if (causal_keyed) sb_put(&g->c, has_cause(g) ? ", purr_causal_next(&purr_causal, 0u)" : ", PURR_BY_THIS_MACHINE");
     sb_put(&g->c, ");\n");
     return true;
 }

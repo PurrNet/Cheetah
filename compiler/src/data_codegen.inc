@@ -80,7 +80,7 @@ static bool data_static_struct_ok(const decl *d, const field_init *inits, const 
         if (!value) {
             if (f->type.kind == TY_STRUCT && has_defaults(f->type.decl) && !data_static_struct_ok(f->type.decl, NULL, 0))
                 return false;
-            if (f->type.kind == TY_ARRAY && default_makes(f->type)) return false;
+            if (f->type.kind == TY_ARRAY && filled_makes(f->type)) return false;
             continue;
         }
         // (Empty text or an empty list given to a T? field is a value, not zeros)

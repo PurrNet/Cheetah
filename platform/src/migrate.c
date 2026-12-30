@@ -431,75 +431,186 @@ static uint32_t add_object(const carry *c, new_store *s, const uint8_t *data)
     return at + 1u;
 }
 
-// ...one a default has (purr_layout_make)
-static uint32_t make_object(void *context, const uint32_t type, const void *data)
+// The objects of a value's defaults, on their way from the stores they were made in to the world's (purr_layout_take): each
+// once, however many places name it
+typedef struct taken {
+    uint32_t store, id, at; // In which of the stores, its number there, and here
+} taken;
+
+// What a value that may lack objects was carried from: the old build's `type`, or nothing (`fresh`). Neither: it isn't known
+typedef struct carried_from {
+    const purr_layout_type *type;
+    bool fresh;
+} carried_from;
+
+typedef struct taking {
+    carry *c;
+    const purr_layout_type *type; // The value's, and its default's
+    uint8_t *value;
+    const uint8_t *made;
+    carried_from from;
+    taken *objects;
+    uint32_t count, room;
+} taking;
+
+static uint32_t take_object(taking *t, const int32_t type, const uint32_t id)
 {
-    const carry *c = context;
-    new_store *s = store_of(c, (int32_t)type);
-    if (!s) return 0u;
-    const uint32_t id = add_object(c, s, data);
-    clear_blocks(c->to, s->type, s->rows + (size_t)(id - 1u) * s->type->size);
-    return id | c->own;
+    const new_store *of = id ? store_of(t->c, type) : NULL;
+    if (!of) return 0u;
+    const uint32_t store = (uint32_t)(of - t->c->stores);
+    for (uint32_t i = 0; i < t->count; i++) {
+        if (t->objects[i].store == store && t->objects[i].id == id) return t->objects[i].at | t->c->own;
+    }
+    if (t->count == t->room) {
+        const uint32_t room = t->room ? t->room * 2u : 16u;
+        t->objects = purr_realloc(t->objects, t->room * sizeof *t->objects, room * sizeof *t->objects);
+        t->room = room;
+    }
+    uint8_t *none = purr_alloc_zeroed(1, of->type->size + 1u);
+    const uint32_t at = add_object(t->c, &t->c->stores[store], none); // (What it has comes in its turn: one can name itself)
+    free(none);
+    t->objects[t->count++] = (taken){store, id, at};
+    return at | t->c->own;
 }
 
-// Whether a value of `t` has a place with no object that always has one, for a field the new build has just given it
-static bool lacks_object(const purr_layout *l, const purr_layout_type *t, const uint8_t *value)
+// Every place of `value` that names an object
+static void take_places(taking *t, const purr_layout_type *type, uint8_t *value)
+{
+    if (has_none(type, value)) return;
+    for (uint32_t i = 0; i < type->field_count; i++) {
+        const purr_layout_field *f = &type->fields[i];
+        if (f->kind == PURR_LAYOUT_OBJECT) {
+            uint32_t id;
+            memcpy(&id, value + f->offset, sizeof id);
+            id = take_object(t, f->decl, id);
+            memcpy(value + f->offset, &id, sizeof id);
+        }
+        const uint32_t many = f->kind == PURR_LAYOUT_STRUCT ? 1u : f->kind == PURR_LAYOUT_ARRAY ? f->dim : 0u;
+        for (uint32_t k = 0; f->decl >= 0 && k < many; k++) {
+            const purr_layout_type *e = &t->c->to->types[f->decl];
+            take_places(t, e, value + f->offset + (size_t)k * e->size);
+        }
+    }
+}
+
+static carried_from from_type_of(const carry *c, const int32_t type)
+{
+    return (carried_from){type >= 0 ? &c->from->types[type] : NULL, false};
+}
+
+// ...and field `f` of it
+static carried_from from_field(const carry *c, const carried_from from, const purr_layout_field *f)
+{
+    if (from.fresh || !from.type) return from;
+    const purr_layout_field *ff = find_field(from.type, f->name);
+    if (!ff) return (carried_from){NULL, true};
+    return from_type_of(c, ff->kind == f->kind ? ff->decl : -1);
+}
+
+// Whether a T? field the old build hadn't got has nothing yet, though its default may have an object
+static bool lacks_value(const purr_layout *l, const purr_layout_field *f, const carried_from from, const uint8_t *at)
+{
+    if (!from.fresh || f->kind != PURR_LAYOUT_STRUCT || f->decl < 0 || !has_none(&l->types[f->decl], at)) return false;
+    const purr_layout_field *value = find_field(&l->types[f->decl], "value");
+    return value && value->kind == PURR_LAYOUT_OBJECT;
+}
+
+// Whether a value of `t` has a place with no object where its default has one that belongs there: a place that always has
+// one, or one the old build hadn't got
+static bool lacks_object(const carry *c, const purr_layout_type *t, const uint8_t *value, const carried_from from)
 {
     if (has_none(t, value)) return false;
     for (uint32_t i = 0; i < t->field_count; i++) {
         const purr_layout_field *f = &t->fields[i];
+        const carried_from had = from_field(c, from, f);
         uint32_t id;
         if (f->kind == PURR_LAYOUT_OBJECT && f->dim) {
             memcpy(&id, value + f->offset, sizeof id);
             if (!id) return true;
         }
+        if (lacks_value(c->to, f, had, value + f->offset)) return true;
         const uint32_t many = f->kind == PURR_LAYOUT_STRUCT ? 1u : f->kind == PURR_LAYOUT_ARRAY ? f->dim : 0u;
         for (uint32_t k = 0; f->decl >= 0 && k < many; k++) {
-            const purr_layout_type *e = &l->types[f->decl];
-            if (lacks_object(l, e, value + f->offset + (size_t)k * e->size)) return true;
+            const purr_layout_type *e = &c->to->types[f->decl];
+            if (lacks_object(c, e, value + f->offset + (size_t)k * e->size, had)) return true;
         }
     }
     return false;
 }
 
-// ...and those places the objects `made`, a value of the same type, has there
-static void give_objects(const purr_layout *l, const purr_layout_type *t, uint8_t *value, const uint8_t *made)
+// ...and those places what `made`, its default, has there
+static void give_objects(taking *g, const purr_layout_type *t, uint8_t *value, const uint8_t *made, const carried_from from)
 {
+    const carry *c = g->c;
     if (has_none(t, value)) return;
     for (uint32_t i = 0; i < t->field_count; i++) {
         const purr_layout_field *f = &t->fields[i];
+        const carried_from had = from_field(c, from, f);
         uint32_t id;
         if (f->kind == PURR_LAYOUT_OBJECT && f->dim) {
             memcpy(&id, value + f->offset, sizeof id);
-            if (!id) memcpy(value + f->offset, made + f->offset, sizeof id);
+            if (id) continue;
+            memcpy(&id, made + f->offset, sizeof id);
+            id = take_object(g, f->decl, id);
+            memcpy(value + f->offset, &id, sizeof id);
+        }
+        if (lacks_value(c->to, f, had, value + f->offset)) {
+            const purr_layout_type *e = &c->to->types[f->decl];
+            memcpy(value + f->offset, made + f->offset, f->size);
+            take_places(g, e, value + f->offset);
+            continue;
         }
         const uint32_t many = f->kind == PURR_LAYOUT_STRUCT ? 1u : f->kind == PURR_LAYOUT_ARRAY ? f->dim : 0u;
         for (uint32_t k = 0; f->decl >= 0 && k < many; k++) {
-            const purr_layout_type *e = &l->types[f->decl];
+            const purr_layout_type *e = &c->to->types[f->decl];
             const size_t at = f->offset + (size_t)k * e->size;
-            give_objects(l, e, value + at, made + at);
+            give_objects(g, e, value + at, made + at, had);
         }
     }
 }
 
-// An object for each place of a value of `type` that always has one and got none from the old world: its default's
-static void fill(carry *c, const int32_t type, uint8_t *value)
+static void take_objects(void *context, const purr_layout_read read)
+{
+    taking *t = context;
+    give_objects(t, t->type, t->value, t->made, t->from);
+    for (uint32_t i = 0; i < t->count; i++) { // Each one's own can add more
+        const taken o = t->objects[i];
+        const purr_layout_type *type = t->c->stores[o.store].type;
+        uint8_t *data = purr_alloc_zeroed(1, type->size + 1u);
+        for (uint32_t k = 0; k < type->field_count; k++) {
+            const void *had = read(o.store, o.id, k);
+            if (had) memcpy(data + type->fields[k].offset, had, type->fields[k].size);
+        }
+        clear_blocks(t->c->to, type, data);
+        take_places(t, type, data);
+        made_now(t->c, type, data);
+        key_now(t->c, type, o.at, data);
+        memcpy(t->c->stores[o.store].rows + (size_t)(o.at - 1u) * type->size, data, type->size);
+        free(data);
+    }
+    free(t->objects);
+}
+
+// An object for each place of a value of `type` that lacks one its default has
+static void fill(carry *c, const int32_t type, uint8_t *value, const carried_from from)
 {
     const purr_layout_type *t = &c->to->types[type];
-    if (!c->store_count || !c->binding || !c->binding->whole || !c->binding->whole[type] || !lacks_object(c->to, t, value)) return;
+    if (!c->store_count || !c->binding || !c->binding->whole || !c->binding->whole[type] || !lacks_object(c, t, value, from)) return;
     uint8_t *made = purr_alloc_zeroed(1, t->size);
-    c->binding->whole[type](made, make_object, c);
-    give_objects(c->to, t, value, made);
+    taking objects = {.c = c, .type = t, .value = value, .made = made, .from = from};
+    c->binding->whole[type](made, take_objects, &objects);
     free(made);
 }
 
 // ...and the same for an element's field, whose struct's own defaults it has
-static void fill_field(carry *c, const purr_layout_field *f, uint8_t *at)
+static void fill_field(carry *c, const purr_layout_field *f, uint8_t *at, const carried_from from)
 {
     if (f->decl < 0 || !c->store_count) return;
     const purr_layout_type *t = &c->to->types[f->decl];
-    if (f->kind == PURR_LAYOUT_STRUCT) fill(c, f->decl, at);
-    for (uint32_t i = 0; f->kind == PURR_LAYOUT_ARRAY && i < f->dim; i++) fill_field(c, &t->fields[0], at + (size_t)i * t->size);
+    if (f->kind == PURR_LAYOUT_STRUCT) fill(c, f->decl, at, from);
+    for (uint32_t i = 0; f->kind == PURR_LAYOUT_ARRAY && i < f->dim; i++) {
+        fill_field(c, &t->fields[0], at + (size_t)i * t->size, from_field(c, from, &t->fields[0]));
+    }
 }
 
 // Where the text, lists, maps and grids of an owner in `world` are, `heap` being its layout's id: the local state has one heap
@@ -529,7 +640,7 @@ static void carry_value(carry *c, const int32_t to_type, const int32_t from_type
         c->where = owner_where(c->world, ff && tf->kind == PURR_LAYOUT_OBJECT ? ff->heap : tf->heap); // (A number is in no heap)
         if (ff) (void)carry_field(c, tf, to + tf->offset, ff, from + ff->offset);
     }
-    fill(c, to_type, to);
+    fill(c, to_type, to, from && from_type >= 0 ? from_type_of(c, from_type) : (carried_from){NULL, true});
 }
 
 // Whether the old store has an object of that number: 0 is none
@@ -640,7 +751,7 @@ static void carry_own_copies(carry *c)
         const copy_state before = begin_copy(c, object_where(PURR_IN_MATCH, o.of->type), object_where(c->world, t));
         (void)carry_fields(c, to_type, (int32_t)(o.of->type - c->from->types), has, had);
         end_copy(c, before);
-        fill(c, to_type, has);
+        fill(c, to_type, has, (carried_from){o.of->type, false});
         made_now(c, t, has); // (Not when the match made its own)
         key_now(c, t, o.at, has);
         memcpy(o.to->rows + (size_t)(o.at - 1u) * t->size, has, t->size);
@@ -674,7 +785,7 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
             (void)carry_field(c, &t->fields[0], data + t->fields[0].offset, &value, from);
         }
         end_copy(c, before);
-        fill(c, tf->decl, data);
+        fill(c, tf->decl, data, from_type_of(c, is_box(ff) ? -1 : ff->decl));
         const uint32_t id = add_object(c, s, data) | c->own;
         free(data);
         memcpy(to, &id, sizeof id);
@@ -774,7 +885,7 @@ static bool carry_element(void *context, void *to, const void *from)
         uint8_t *at = (uint8_t *)to + tf->offset;
         fresh(h->c, tf, at);
         const bool whole = !ff || carry_field(h->c, tf, at, ff, (const uint8_t *)from + ff->offset);
-        fill_field(h->c, tf, at);
+        fill_field(h->c, tf, at, !ff ? (carried_from){NULL, true} : from_type_of(h->c, ff->kind == tf->kind ? ff->decl : -1));
         if (strcmp(tf->name, "key") == 0) kept = whole;
     }
     return kept;

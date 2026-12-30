@@ -338,9 +338,12 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
     const expr *spawn = p->entities.items[n].spawn;
     const int a = spawn->spawn_archetype;
     sb_printf(o, "    purr_command *const c%d = %sprefab_push(w, scene, purr_nodes[%d], %s);\n    (void)c%d;\n", n, world_prefix(local), n, row, n);
-    char at[64];
+    char at[64], by[48];
     snprintf(at, sizeof at, "c%d->data.spawn%d.values", n, a);
+    snprintf(by, sizeof by, "purr_nodes[%d].lineage", n); // (Its objects are of the entity itself)
+    const made_by was = gen_by_given(g, local ? by_this_machine : by);
     gen_prefab_given(g, o, spawn, at);
+    g->by = was;
     for (int j = 0; n == 0 && j < p->overrides.count; j++) {
         const expr *value = p->overrides.items[j];
         const decl *comp = value->type_decl;

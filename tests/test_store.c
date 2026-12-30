@@ -720,7 +720,7 @@ PURR_TEST(store_objects_of_this_machine_beside_the_matchs)
     purr_stores_use(beside);
     purr_text_use(&heap, &local);
     purr_stores_alone alone;
-    purr_stores_alone_begin(&alone, 1u, descs);
+    purr_stores_alone_begin(&alone, 1u, descs, true);
     PURR_CHECK(purr_active_stores[0].count == 0u && purr_active_stores[0].local != &mine[0]);
     PURR_CHECK(purr_world_heaps[PURR_IN_MATCH] == &heap && purr_world_heaps[PURR_IN_LOCAL] == &alone.heap);
     PURR_CHECK(purr_store_alloc(purr_active_stores[0].local, &desc) == 1u);

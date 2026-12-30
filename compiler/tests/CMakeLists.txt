@@ -2469,6 +2469,24 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_random_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # Random programs of a match that hides things, with calls that make hidden objects wherever an expression can stand:
+    # nothing a player is told differs by how many were made
+    set(hidden_objects "${CMAKE_CURRENT_BINARY_DIR}/hidden_objects/game.purr")
+    add_custom_command(OUTPUT "${hidden_objects}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_hidden_random.mjs" "${hidden_objects}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS objects_hidden_random.mjs VERBATIM)
+    add_custom_target(purrc_hidden_objects_game DEPENDS "${hidden_objects}")
+    foreach(build IN ITEMS objects_hidden_random objects_hidden_random_stored)
+        set(stored)
+        if(build MATCHES "stored")
+            set(stored OBJECTS_STORED)
+        endif()
+        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${hidden_objects}" NAME game
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
+        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_dependencies(purrc_e2e_${build} purrc_hidden_objects_game)
+        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
+    endforeach()
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal
@@ -2881,6 +2899,8 @@ purr_e2e_test(objects_made)    # ...and an entity whose objects change before it
 if(PURR_PLATFORM)
     purr_e2e_test(objects_carried LAYOUT) # ...and that a new build takes over, as a hot reload does (purr_migrate_world)
     target_link_libraries(purrc_e2e_objects_carried PRIVATE purr_platform)
+    purr_e2e_test(objects_carried_new LAYOUT) # ...to one whose new fields start with objects
+    target_link_libraries(purrc_e2e_objects_carried_new PRIVATE purr_platform)
 endif()
 purr_e2e_test(objects_input)   # An input with a class in it: values on the way in, and one object for all of a tick in the match
 target_compile_definitions(purrc_e2e_objects_input PRIVATE PURR_MAKING_CHECKS)
@@ -2893,6 +2913,11 @@ target_compile_definitions(purrc_e2e_objects_hidden_checked PRIVATE PURR_CLIENT_
     PURR_CLIENT_SPLIT_ROWS=1u PURR_CLIENT_PART_PIECES=1u PURR_CLIENT_PARTS_ALWAYS)
 purr_test_parallel_work(purrc_e2e_objects_hidden_checked 1u)
 add_test(NAME purrc_e2e_objects_hidden_checked COMMAND purrc_e2e_objects_hidden_checked)
+purr_e2e_test(objects_hidden_places) # ...nor of how many a call beside each one made, wherever that call stands
+purr_add_game(purrc_e2e_objects_hidden_places_stored OBJECTS_STORED SOURCES e2e/objects_hidden_places.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
+target_include_directories(purrc_e2e_objects_hidden_places_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_hidden_places_stored COMMAND purrc_e2e_objects_hidden_places_stored)
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 # ...as another program, an engine's, reads and writes them: each place a value of its own
 purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME game

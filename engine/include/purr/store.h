@@ -295,15 +295,16 @@ uint32_t purr_object_keys_find(const purr_object_keys *k, uint64_t key, uint32_t
 void purr_object_keys_free(purr_object_keys *k);
 
 // Stores for an input's code where there's no local state to run beside (its Sanitize runs in the match's tick, on the server
-// too): this machine's own, with a heap, gone at the end.
+// too), and for a value's defaults with no world to make them in: this machine's own, with a heap, gone at the end. `beside`:
+// they're beside the match's, which has none, as the game's code tells the two apart. Otherwise it has one kind, and they're it.
 typedef struct purr_stores_alone {
     purr_store *stores, *local, *was;
-    purr_heaps heap, *was_heap;
+    purr_heaps heap, *was_heaps[2];
     const purr_store_desc *const *descs;
     uint32_t count;
 } purr_stores_alone;
 
-void purr_stores_alone_begin(purr_stores_alone *alone, uint32_t count, const purr_store_desc *const *descs);
+void purr_stores_alone_begin(purr_stores_alone *alone, uint32_t count, const purr_store_desc *const *descs, bool beside);
 void purr_stores_alone_end(purr_stores_alone *alone);
 
 // The objects a value going into bytes refers to, or one read back from them: each once, in the order it's first met, so
@@ -330,6 +331,7 @@ typedef struct purr_object_notes {
     purr_object_refs met;
     uint32_t *notes, room; // One for each of `met`
     uint32_t all, deep;    // ...values so far, and how far in the walk is
+    uint64_t by;           // What the copies are told apart by, in a match whose objects say which each is
 } purr_object_notes;
 
 // Which of `met` object `id` of `store` is, from 0. `*fresh`: it's met now, and its note is 0.

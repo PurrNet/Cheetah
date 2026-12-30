@@ -42,10 +42,12 @@ static void gen_input_objects(gen *g)
         sb_put(o, "        {\n");
         sb_printf(o, "            const %s *const purr_in = &purr_w->inputs[purr_i]%s;\n", type_cname(input), part);
         // (Whose it is and which input say which object it is: nothing of who asks for it)
-        if (objects_keyed(prog)) sb_printf(o, "            purr_make_for(purr_causal_mix(UINT64_C(0x6d1f82a5c4e7093b) + %du, purr_i));\n", i);
+        if (objects_keyed(prog)) sb_printf(o, "            const uint64_t purr_by = purr_causal_mix(UINT64_C(0x6d1f82a5c4e7093b) + %du, purr_i);\n", i);
+        const made_by by = gen_by_given(g, "purr_by");
         g->indent = 3;
         for (int k = 0; k < input->input_fills.count; k++) gen_stmt(g, input->input_fills.items[k]);
         g->indent = 0;
+        g->by = by;
         sb_put(o, "        }\n");
     }
     sb_put(o, "    }\n    purr_scratch_reset(purr_mark);\n    purr_stores_use(stores);\n    return true;\n}\n\n"

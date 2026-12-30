@@ -589,15 +589,52 @@ const char *type_c_name(const type t)
     return "void";
 }
 
-static bool default_makes_in(const type t, type_walk *been)
+static bool filled_makes_in(const type t, type_walk *been)
 {
     if (!t.decl) return false;
-    if (t.kind == TY_ARRAY) return default_makes_in(t.decl->fields.items[0].type, been);
+    if (t.kind == TY_ARRAY) return filled_makes_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
     if (t.decl->is_object) return true;
     if (t.decl->is_shared || t.decl->optional_of) return false;
     if (!type_walk_new(been, t.decl)) return false;
-    for (int i = 0; i < t.decl->fields.count; i++) if (default_makes_in(t.decl->fields.items[i].type, been)) return true;
+    for (int i = 0; i < t.decl->fields.count; i++) if (filled_makes_in(t.decl->fields.items[i].type, been)) return true;
+    return false;
+}
+
+bool filled_makes(const type t)
+{
+    type_walk been = {0};
+    return filled_makes_in(t, &been);
+}
+
+static bool default_makes_in(type t, type_walk *been);
+
+static bool value_makes_in(const expr *e, type_walk *been)
+{
+    if (!e) return false;
+    if (e->bind == BIND_CONST && e->constant) return !e->constant->kept_as && value_makes_in(e->constant->value, been); // (Else it's the match's own one)
+    if (e->kind == E_LITERAL && ((e->type.kind == TY_STRUCT && e->type.decl->is_shared) || (!e->of_value && default_makes_in(e->type, been)))) return true;
+    if (e->kind == E_DEFAULT && default_makes_in(e->type, been)) return true;
+    if (e->kind == E_LIST && e->sized && default_makes_in(e->type.decl->fields.items[0].type, been)) return true;
+    if (e->method && mask_any(e->method->shared_allocs)) return true;
+    if (value_makes_in(e->object, been) || value_makes_in(e->lhs, been) || value_makes_in(e->rhs, been) || value_makes_in(e->cond, been)) return true;
+    for (int i = 0; i < e->args.count; i++) if (value_makes_in(e->args.items[i], been)) return true;
+    for (int i = 0; i < e->inits.count; i++) if (value_makes_in(e->inits.items[i].value, been)) return true;
+    return false;
+}
+
+static bool default_makes_in(const type t, type_walk *been)
+{
+    if (t.kind == TY_ARRAY) return filled_makes(t);
+    if (!t.decl || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON)) return false;
+    if (t.decl->is_object) return true;
+    if (t.decl->is_shared || t.decl->optional_of) return false;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const field *f = &t.decl->fields.items[i];
+        const bool said = f->default_value && f->default_value->kind != E_DEFAULT;
+        if (said ? value_makes_in(f->default_value, been) : default_makes_in(f->type, been)) return true;
+    }
     return false;
 }
 
@@ -605,4 +642,10 @@ bool default_makes(const type t)
 {
     type_walk been = {0};
     return default_makes_in(t, &been);
+}
+
+bool value_makes(const expr *e)
+{
+    type_walk been = {0};
+    return value_makes_in(e, &been);
 }

@@ -1,0 +1,163 @@
+// What makes an object is said where it's made (objects_hidden_places_test.c): a row that only the second player may see
+// makes some in the middle of every other place that does, and nothing the others are sent says so. The random programs of
+// objects_hidden_random.mjs have these in each other.
+
+settings { maxPlayers = 3; }
+
+struct Item { int hp; string name; List<int> log; }
+struct Box { Item? item = Item { hp = 7, name = "box" }; int of; }
+struct Bag { List<Item> items; Map<int, Item> by; Item[2] pair; Box box; }
+struct Count
+{
+    int of;
+    Item last;
+    Count operator +(Count a, Count b) { return Count { of = a.of + b.of, last = Item { hp = b.of, name = "added" } }; }
+    int Last { get { return last.hp; } set { last = Item { hp = value, name = "set" }; } }
+}
+
+component Open { int hp; Item item; Item loop; Box box; Bag bag; Count count; Entity last; }
+component Kept { Item item; int hp; }                       // Added and put away again
+component Den { int n; List<Item> more; }                    // The second player's alone
+component Digs { int makes; }                                // How many a hidden maker makes each time
+event Ping { int hp; Item item; }
+event Loud { Item item = Item { hp = 9, name = "loud" }; int hp; }
+
+prefab OpenBox
+{
+    Open { hp = 0, item = Item { hp = 10, name = "prefab" } };
+    entity Lid { Kept { hp = 3 }; }
+}
+prefab Plain { Kept { hp = 4 }; }
+
+scene Main { }
+scene Room { Item item; int hp; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var second = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    Spawn(Den { }, Digs { }, Visibility { group = second });
+    Spawn(Open { hp = 1, item = Item { hp = 1, name = "first" } });
+}
+
+// Makes as many as the test says that nobody but the second player's machine has, and gives none of it away
+int Dig(query (Den den, Digs digs) dens)
+{
+    foreach (var row in dens)
+    {
+        for (int i = 0; i < row.digs.makes; i++)
+        {
+            Item one = Item { hp = i + row.den.n, name = "hidden" };
+            if (one.hp < 0) return -1;
+        }
+    }
+    return 0;
+}
+
+system Stash(mut Den den, Digs digs)
+{
+    for (int i = 0; i < digs.makes; i++) den.more.Add(Item { hp = i, name = "stashed" });
+    if (den.more.count > 9) den.more.Clear();
+    den.n = den.more.count;
+}
+
+bool On(int step, mut Open open, Item made)
+{
+    open.loop = made;
+    return step < 2;
+}
+
+Item Fresh(int hp) { return Item { hp = hp, name = "fresh" }; }
+
+void Twice(Action content)
+{
+    content();
+    content();
+}
+
+async void Later(mut Open open, Item kept, query (Den den, Digs digs) dens)
+{
+    Item own = Item { hp = Dig(dens) + 30, name = "before" };
+    await Wait.Ticks(1);
+    open.loop = kept;
+    open.bag.items.Add(own);
+}
+
+async void Waits(mut Open open)
+{
+    await Wait.Ticks(2);
+    open.item = Item { hp = 40, name = "after" };
+}
+
+[After(Stash)]
+system Turn(Time time, mut Open open, query (Den den, Digs digs) dens)
+{
+    if (open.hp != 1) return;
+    if (time.tick == 2)
+    {
+        open.item = Item { hp = Dig(dens), name = "visible" };          // What's in it is made first
+        open.box = Box { of = Dig(dens) };                              // One its struct's default makes
+        Spawn(OpenBox, Open { hp = Dig(dens) + 2 });                    // The prefab's own, and those of what's under it
+        Spawn(OpenBox, Open { hp = 5, item = Item { hp = Dig(dens) } });
+        Spawn(Plain);
+        mut int step = 0;
+        while (On(step, open, Item { hp = step, name = "each turn" }))
+        {
+            step += 1;
+            _ = Dig(dens);
+        }
+    }
+    if (time.tick == 3)
+    {
+        open.bag.items = [Fresh(Dig(dens)), Item { hp = Dig(dens) }, Fresh(2)];
+        open.bag.items.Resize(5 + Dig(dens));
+        open.bag.by[4 + Dig(dens)].hp = 3;                              // One a map makes where it has none
+        open.bag.by[5 + Dig(dens)] = Item { hp = 4 };
+        open.bag.pair[1] = Dig(dens) == 0 ? Fresh(1) : Item { };
+        open.bag.items.Sort(a, b) { return Fresh(a.hp).hp < Fresh(b.hp).hp; }
+        Twice()
+        {
+            open.bag.items.Add(Item { hp = 6, name = "in a block" });
+        }
+    }
+    if (time.tick == 4)
+    {
+        open.count = Count { of = Dig(dens) } + Count { of = 3 };
+        open.count += Count { of = Dig(dens) + 1 };
+        open.count.Last = Dig(dens) + 8;
+        open.count.Last += Dig(dens) + 1;
+        this.Send(Ping { hp = Dig(dens) });                             // The object it's left without
+        this.Send(Ping { hp = 1, item = Fresh(Dig(dens)) });
+        this.Send(Loud);
+        this.Add(Kept { hp = Dig(dens) });
+        open.last = Scene.Load(Room { hp = Dig(dens) });
+        Later(open, Item { hp = Dig(dens) + 20 }, dens);
+    }
+    if (time.tick == 5)
+    {
+        this.Remove(Kept);
+        open.last.Destroy();
+        Scene.Load(Room);
+        Waits(open);
+    }
+    if (time.tick == 6)
+    {
+        this.Add(Kept);
+        int which = (time.tick + Dig(dens)) % 2;
+        open.item = which switch { 0 => Item { hp = Dig(dens) + 1 }, _ => open.item };
+        open.box = default;
+        if (Dig(dens) == 0) open.box.item = open.item;
+        foreach (var one in [Fresh(1), Item { hp = Dig(dens) }]) open.bag.items.Add(one);
+    }
+    if (open.bag.items.count > 9) open.bag.items.Clear();
+}
+
+event(Ping ping) Heard(mut Open open)
+{
+    open.bag.items.Add(ping.item);
+}
+
+event(Loud loud) HeardLoud(mut Open open)
+{
+    open.loop = loud.item;
+}
+// plain values: Box,Bag,Count

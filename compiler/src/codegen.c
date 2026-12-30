@@ -293,6 +293,14 @@ typedef struct held_loop {
     const struct held_copy *direct;
 } held_loop;
 
+// What the objects made by the code being written are told apart by, in a match whose objects say which each is (gen_by): C of
+// a number that this making alone has, and how many were taken of it. No name: nothing here can make one
+typedef struct made_by {
+    const char *name;
+    int taken;
+    bool given; // It's of all that's written until it's put back, not of one expression
+} made_by;
+
 typedef struct gen {
     program *prog;
     const codegen_options *opts;
@@ -308,11 +316,12 @@ typedef struct gen {
     bool stores_active; // The code has no name for the match's stores: they're the ones in use (gen_store_ptr)
     bool no_objects; // What it writes a default of has none of the objects a new one makes (gen_missing)
     bool no_match;   // ...nor one of the game's constants', for there is no match to have it
-    int layout_objects; // It writes a default whose objects purr/layout.h's `make` makes: the type there of the first store's
     const decl *routine; // The method or function being generated: a mut method's fields are purr_self->
     const borrow_variant *borrow;
     VEC(borrow_variant *) borrows;
     int spawn_temps;     // Temporaries for hoisted spawns, numbered per function.
+    made_by by;
+    int by_names;        // ...and how many names those had
     const expr *placing; // The spawn of constants whose values are data (spawn_codegen.inc), or NULL
     const char *placed;  // ...and that data's name, while its call is written
     bool has_scene;      // The body being generated has purr_scene: the scene of the entity it runs for
@@ -504,6 +513,7 @@ typedef struct gen {
     const struct gather_plan *gather_of; // The plan gather_hit is of: the system's, or that function's
     const shared_gather_group *shared_replay; // Active shared-gather replay group (substitutes handle + captures)
     const expr *shared_inline_handle;         // Active in-place shared-gather handle (substitutes handle -> purr_sh)
+    bool only_said;                           // Next literal gen_value writes: no objects in the fields it leaves out
     bool shared_alloc_owned;                  // Next shared struct literal emits purr_snew_owned_<T>
     bool shared_literal_data;                 // Next shared struct literal emits only `(purr_shared_data_<T>){...}`
     // ...and one of its statements being written as the log runs it, its captures under their names (gather_owner)
@@ -922,12 +932,15 @@ static bool changes_objects(const decl *m)
 // Whether what running `m` gives depends on what objects in a store hold as it runs
 static bool reads_objects(const decl *m) { return m && mask_any(m->shared_reads); }
 
+// Whether `[default; n]` of such elements makes objects
+static bool sized_makes(const type element) { return filled_makes(element) || default_makes(element); }
+
 // Whether `e`, a value written out or `default`, makes objects as it's worked out, so it keeps its order: which one an
 // object is, is part of the match
 static bool makes_objects(const expr *e)
 {
     if (e->kind == E_LITERAL) return (e->type.kind == TY_STRUCT && e->type.decl->is_shared) || (!e->of_value && default_makes(e->type));
-    if (e->kind == E_LIST && e->sized) return default_makes(e->type.decl->fields.items[0].type);
+    if (e->kind == E_LIST && e->sized) return sized_makes(e->type.decl->fields.items[0].type);
     return e->kind == E_DEFAULT && default_makes(e->type);
 }
 
@@ -2630,46 +2643,44 @@ static decl *causal_numbering; // The declaration whose places are being numbere
 static uint32_t causal_takers;
 static bool is_spawn(const expr *e);
 static bool causal_keyed; // The match's objects say which each is (objects_keyed), so what makes them takes a cause
+static bool stores_named; // What was written since it was cleared reads or makes objects: it needs stores in use
 // ...a call of a function that makes some, at any depth
 static bool keyed_call(const decl *m) { return causal_keyed && m && mask_any(m->shared_allocs) && !m->is_worker && !m->is_extern; }
-// ...and what makes some itself: a value written out or left out, or one a list or a map puts in a place of its own; and
-// a sort whose comparison does, in a function apart from the code around it
+// Whether `e` itself makes some, whatever is in it: a value written out or left out, one that a list or a map puts in a place
+// of its own, what an operator gives; and a sort whose comparison does, in a function apart from the code around it
 static bool block_makes_keyed(const stmt *s);
 static bool makes_keyed(const expr *e)
 {
-    if (!e) return false;
-    if (makes_objects(e) || e->prefab || is_spawn(e) || e->call == CALL_ADD || (e->bind == BIND_TYPE && default_makes(e->type))) return true;
+    if (makes_objects(e) || (e->bind == BIND_CONST && value_makes(e))) return true;
+    // A component by its name, `Spawn(Bag)`, and an event or a scene whose value is left out
+    if (e->type_decl && (e->bind == BIND_TYPE || e->call != CALL_NONE) && default_makes((type){TY_STRUCT, e->type_decl})) return true;
     if (e->method && e->method->is_operator && keyed_call(e->method)) return true;
-    if (e->kind == E_INDEX && e->object->type.kind == TY_MAP && default_makes(e->object->type.decl->fields.items[1].type)) return true;
-    if (e->kind == E_METHOD && e->call == CALL_LIST && str_eq_c(e->name, "Resize") && default_makes(list_elem(e->object->type.decl))) return true;
+    if (e->kind == E_INDEX && e->object->type.kind == TY_MAP && filled_makes(e->object->type.decl->fields.items[1].type)) return true;
+    if (e->kind == E_METHOD && e->call == CALL_LIST && str_eq_c(e->name, "Resize") && filled_makes(list_elem(e->object->type.decl))) return true;
     if (e->kind == E_DEFAULTED && default_makes(e->type)) return true;
-    if (makes_keyed(e->object) || makes_keyed(e->lhs) || makes_keyed(e->rhs) || makes_keyed(e->cond)) return true;
-    for (int i = 0; i < e->args.count; i++) if (makes_keyed(e->args.items[i])) return true;
-    for (int i = 0; i < e->inits.count; i++) if (makes_keyed(e->inits.items[i].value)) return true;
     return e->compare[0] && block_makes_keyed(e->block);
 }
-static bool stmt_makes_keyed(const stmt *s)
-{
-    return causal_keyed && (makes_keyed(s->cond) || makes_keyed(s->value) || makes_keyed(s->target) || keyed_call(s->operator_decl));
-}
-static bool expr_calls_keyed(const expr *e)
+static bool expr_makes_keyed(const expr *e)
 {
     if (!e) return false;
-    if (keyed_call(e->method) || expr_calls_keyed(e->object) || expr_calls_keyed(e->lhs) || expr_calls_keyed(e->rhs) || expr_calls_keyed(e->cond)) return true;
-    for (int i = 0; i < e->args.count; i++) if (expr_calls_keyed(e->args.items[i])) return true;
-    for (int i = 0; i < e->inits.count; i++) if (expr_calls_keyed(e->inits.items[i].value)) return true;
-    return false;
+    if (makes_keyed(e) || keyed_call(e->method)) return true;
+    if (expr_makes_keyed(e->object) || expr_makes_keyed(e->lhs) || expr_makes_keyed(e->rhs) || expr_makes_keyed(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++) if (expr_makes_keyed(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (expr_makes_keyed(e->inits.items[i].value)) return true;
+    return block_makes_keyed(e->block);
 }
 static bool block_makes_keyed(const stmt *s)
 {
     if (!s) return false;
-    if (stmt_makes_keyed(s) || expr_calls_keyed(s->cond) || expr_calls_keyed(s->value) || expr_calls_keyed(s->target)) return true;
+    if (keyed_call(s->operator_decl) || expr_makes_keyed(s->cond) || expr_makes_keyed(s->value) || expr_makes_keyed(s->target)) return true;
     for (int i = 0; i < s->stmts.count; i++) if (block_makes_keyed(s->stmts.items[i])) return true;
     for (int i = 0; i < s->cases.count; i++) {
         for (int k = 0; k < s->cases.items[i].body.count; k++) if (block_makes_keyed(s->cases.items[i].body.items[k])) return true;
     }
     return block_makes_keyed(s->init) || block_makes_keyed(s->step) || block_makes_keyed(s->then_stmt) || block_makes_keyed(s->else_stmt);
 }
+// A sort whose comparison makes some: each time it runs is a making of its own (gen_sort_functions)
+static bool sort_makes_keyed(const expr *sort) { return causal_keyed && block_makes_keyed(sort->block); }
 // A generic itself: only what's made of it is checked, so nothing here has a type, and none of it is generated
 static bool as_written(const decl *d) { return d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT; }
 static void causal_stmt(stmt *s, uint32_t *sites);
@@ -2680,11 +2691,15 @@ static void causal_expr(expr *e, uint32_t *sites)
         || (e->method && (e->method->acts[0] || e->method->acts[1] || e->method->is_async || e->method->starts_tasks));
     const bool heard = acts && !e->prefab && e->call != CALL_SPAWN && e->call != CALL_LOAD && !e->storage_await && heard_site(e);
     const bool keyed = (!acts || heard) && keyed_call(e->method) && !e->method->is_operator, takes = acts || keyed;
+    const bool makes = causal_keyed && sites_now != SITES_HEARD && makes_keyed(e);
     if (sites_now != SITES_MATCH) {
         if (sites_now == SITES_KEYED ? keyed : heard && !keyed) e->causal_site = (*sites)++;
+        if (makes) e->made_site = ++*sites;
     } else {
         e->causal_site = *sites;
+        e->made_site = 0;
         if (acts && !heard) (*sites)++;
+        if (makes) causal_takers++;
         if (takes || e->call == CALL_ACTION || (e->method && e->method->takes_action)) causal_takers++;
         if (e->method && e->method->takes_action && causal_numbering) vec_push(causal_copies, ((causal_copy){causal_numbering, e}));
     }
@@ -2701,7 +2716,7 @@ static void causal_stmt(stmt *s, uint32_t *sites)
         if (s->query || s->kind == S_PARALLEL) (*sites)++;
     }
     const uint32_t before = causal_takers;
-    if (sites_now != SITES_HEARD && stmt_makes_keyed(s)) {
+    if (sites_now != SITES_HEARD && keyed_call(s->operator_decl)) { // (`a += b` is no expression)
         if (sites_now == SITES_KEYED) s->made_site = (*sites)++;
         else causal_takers++;
     }
@@ -2811,6 +2826,7 @@ static void gen_causal_lazy(gen *g, const decl *d, const char *path, const char 
 {
     gen_causal_context(g, d, path, entity, false);
 }
+static bool has_cause(const gen *g);
 // Whether a loop over a query's rows takes a cause for them (a place of the code around it, and each row's from
 // that), and which code's: where that code makes identities at all (a function that does; a system or a handler
 // of the match), and the loop's step may take one (causal_inside). A loop whose rows total, pick or change
@@ -2819,7 +2835,8 @@ static bool loop_causes(const gen *g, const stmt *loop, const decl **code)
 {
     const decl *d = g->routine ? g->routine : g->code;
     *code = d;
-    return d && (takes_cause(d) || (d->kind == DECL_SYSTEM && !d->is_view && !d->is_local)) && causal_inside(loop);
+    // (Of a function whose code is written into the one that calls it, it's that one's)
+    return d && (takes_cause(d) || (d->kind == DECL_SYSTEM && !d->is_view && !d->is_local)) && has_cause(g) && causal_inside(loop);
 }
 // A row's cause, where its loop takes one (loop_causes): two hashes of the row's entity onto the loop's cause,
 // and a count for each place of the code; the hashes where the row first makes something (gen_causal_lazy)
@@ -2892,26 +2909,107 @@ static void gen_causal_helpers(gen *g)
         // two 64-bit hashes do.
         "    return purr_causal_mix(context->path, site) + count;\n}\n\n");
     if (!causal_keyed) return;
-    sb_put(&g->c, "// What makes objects now, for the numbers they're told apart by: its cause, and how many it has made\n"
-                  "static PURR_THREAD_LOCAL struct purr_maker { uint64_t cause, made; } purr_making;\n\n"
-                  "PURR_INLINE_HELPER void purr_make_for(const uint64_t cause)\n{\n    purr_making = (struct purr_maker){cause, 0u};\n}\n\n"
-                  // Builds that check: an object with none would have another number on each machine
-                  "#ifdef PURR_MAKING_CHECKS\n#include <stdio.h>\n#include <stdlib.h>\n"
-                  "#define PURR_MADE_BY_NONE() purr_make_for(0u)\n"
-                  "#define PURR_MADE_BY() ((void)(purr_making.cause || (fputs(\"purr: an object is made by nothing (PURR_MAKING_CHECKS)\\n\", stderr), abort(), 0)))\n"
-                  "#else\n#define PURR_MADE_BY_NONE() ((void)0)\n#define PURR_MADE_BY() ((void)0)\n#endif\n\n"
-                  "// ...the cause of a call that makes some, in code with none of its own: what a constant or a place starts as\n"
-                  "PURR_HELPER uint64_t purr_making_next(void)\n{\n    PURR_MADE_BY();\n    return purr_causal_mix(purr_making.cause, purr_making.made++);\n}\n\n"
-                  "// ...of one made as the match's clock says `now`\n"
-                  "PURR_HELPER int64_t purr_object_key(const uint32_t now)\n{\n    PURR_MADE_BY();\n"
-                  "    const uint64_t key = purr_causal_mix(purr_causal_mix(purr_making.cause, now), purr_making.made++);\n"
-                  "    return key ? (int64_t)key : 1;\n}\n\n");
+    sb_put(&g->c, "// The number an object is told apart from others by: of what makes it (`by`, which one making alone has), as the clock says `now`\n"
+                  "PURR_HELPER int64_t purr_object_key(const uint64_t by, const uint32_t now)\n{\n"
+                  "    const uint64_t key = purr_causal_mix(by, now);\n    return key ? (int64_t)key : 1;\n}\n"
+                  "// ...of one that only this machine has, whose number is told to no one\n"
+                  "#define PURR_BY_THIS_MACHINE UINT64_C(1)\n\n");
 }
-// The cause of the objects statement `s` makes, before it
-static bool has_cause(const gen *g);
-static void gen_making(gen *g, const stmt *s)
+
+// What makes an object is said where it's made, in the C that makes it (gen.by): a number that nothing else has, whatever ran
+// before it, and what it's handed to takes it as an argument. An expression that makes some has a place of its own
+// (expr.made_site), so it's worked out each time that expression is; code that isn't the game's own says one of its own
+// (gen_by_given). A place that says none is refused here: its objects would go by what happened to run before, which in a match
+// that hides things says something of them.
+
+// The next one's, of the making the code being written is in
+static void gen_by(gen *g, sb *o)
 {
-    if (s && stmt_makes_keyed(s) && has_cause(g)) line(g, &g->c, "purr_make_for(purr_causal_next(&purr_causal, %uu));", causal_at(g, s->made_site));
+    if (!g->by.name) {
+        const loc nowhere = {0};
+        diag_error(g->held_stmt ? g->held_stmt->at : nowhere, "unexpected line: Cheetah can't tell what makes the object it makes; report it with this code");
+        sb_put(o, "0");
+        return;
+    }
+    if (g->by.taken++ == 0) sb_put(o, g->by.name);
+    else sb_printf(o, "purr_causal_mix(%s, ~UINT64_C(%d))", g->by.name, g->by.taken - 1); // (From the top: a list's elements count from 0)
+}
+
+// ...as the argument after the others, for what makes some
+static void gen_by_arg(gen *g, sb *o, const bool makes)
+{
+    if (makes) stores_named = true;
+    if (!causal_keyed || !makes) return;
+    sb_put(o, ", ");
+    gen_by(g, o);
+}
+
+static const char by_this_machine[] = "PURR_BY_THIS_MACHINE";
+
+// ...and that parameter
+static const char *by_param(const bool makes) { return causal_keyed && makes ? ", const uint64_t purr_by" : ""; }
+
+// Code that isn't the game's own makes them: `name`, C of a number that only this making has. What it was before
+static made_by gen_by_given(gen *g, const char *name)
+{
+    const made_by was = g->by;
+    g->by = (made_by){name, 0, true};
+    return was;
+}
+
+// The operator that `a += b` runs, before its call is written: what that makes is of the statement's own place, worked out there
+static const decl *operator_by(gen *g, const stmt *s)
+{
+    if (!keyed_call(s->operator_decl) || g->by.given || !has_cause(g)) return s->operator_decl;
+    sb of = {0};
+    sb_printf(&of, "purr_causal_next(&purr_causal, %uu)", causal_at(g, s->made_site));
+    g->by = (made_by){of.data, 0, false};
+    return s->operator_decl;
+}
+
+// `e` as it's written: its objects are of its own place. Closed by gen_by_close, once it is
+typedef struct by_open { made_by was; size_t at; int line, n; bool given; } by_open;
+static by_open gen_by_open(gen *g, sb *o, const expr *e)
+{
+    by_open open = {g->by, o->len, o->line, -1, g->by.given};
+    if (!causal_keyed || g->by.given) return open;
+    g->by = (made_by){0};
+    if (!e->made_site || !has_cause(g)) return open;
+    sb name = {0};
+    open.n = g->by_names++;
+    sb_printf(&name, "purr_by%d", open.n);
+    sb_printf(o, "__extension__({ const uint64_t %s = purr_causal_next(&purr_causal, %uu); ", name.data, causal_at(g, e->made_site - 1u));
+    // (A constant's value isn't this code's: nothing in it has a place here)
+    g->by = (made_by){name.data, 0, e->bind == BIND_CONST};
+    return open;
+}
+
+// One that made none is as it was, and one that made one has the number where that takes it
+static void gen_by_close(gen *g, sb *o, const by_open *open)
+{
+    if (open->given) return; // (What it made is counted among those of what gave it)
+    if (open->n >= 0) {
+        const char *from = o->data + open->at, *const body = strstr(from, "; ") + 2;
+        const size_t head = (size_t)(body - from), call_at = (size_t)(strstr(from, " = ") + 3 - from);
+        if (g->by.taken > 1) sb_put(o, "; })");
+        else {
+            sb text = {0};
+            sb_put(&text, body);
+            const char *call = NULL;
+            if (g->by.taken) call = str_to_cstr((str){from + call_at, (int)(head - 2u - call_at)});
+            o->len = open->at;
+            o->line = open->line;
+            o->data[o->len] = 0;
+            const char *use = call ? strstr(text.data, g->by.name) : NULL;
+            if (call && !use) diag_error((loc){0}, "unexpected line: Cheetah can't tell where the object of %s is made; report it with this code", g->by.name);
+            if (use) {
+                sb_putn(o, text.data, (size_t)(use - text.data));
+                sb_put(o, call);
+                sb_put(o, use + strlen(g->by.name));
+            } else if (text.data) sb_put(o, text.data);
+        }
+    }
+    g->by = open->was;
 }
 
 // A number for a system, a view or a handler that rolls with Random: what its
@@ -2995,7 +3093,10 @@ static void gen_cached_tables(gen *g);
 static void gen_operator_call(gen *g, sb *o, const decl *m, expr *l, expr *r)
 {
     sb_printf(o, "%s(", routine_cname(m));
-    if (takes_cause(m)) sb_put(o, "purr_making_next(), "); // (It makes objects, for the statement around it: makes_keyed)
+    if (takes_cause(m)) { // (It makes objects: makes_keyed)
+        gen_by(g, o);
+        sb_put(o, ", ");
+    }
     if (m->rolls) sb_put(o, "purr_dice, "); // What the code around it rolls with, and the match's seed, as a function is handed them
     if (m->reads_seed) sb_printf(o, "%s, ", match_seed(g));
     if (m->reads_tweaks) sb_printf(o, "%s, ", tweaks_of(g));
@@ -4071,22 +4172,37 @@ static bool has_defaults(const decl *d)
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (declared_default(f) || (f->type.kind == TY_STRUCT && (f->type.decl->is_object || (!f->type.decl->is_shared && has_defaults(f->type.decl))))) return true;
-        if (f->type.kind == TY_ARRAY && default_makes(f->type)) return true;
+        if (f->type.kind == TY_ARRAY && filled_makes(f->type)) return true;
     }
     return false;
 }
 
+// In a loop of the C being written over `purr_f<depth>`: each round is a making of its own. What it was before
+static made_by gen_by_each(gen *g, sb *o, const int depth)
+{
+    if (!causal_keyed) return g->by;
+    sb name = {0};
+    sb_printf(&name, "purr_each%d", depth);
+    sb_printf(o, "const uint64_t %s = purr_causal_mix(", name.data);
+    gen_by(g, o);
+    sb_printf(o, ", (uint64_t)purr_f%d); ", depth);
+    g->by.taken++; // (Worked out once, before the loop)
+    return gen_by_given(g, name.data);
+}
+
 // An object for each place in `place`, C of a value of `t` that is all zeros, that always has one: with zeros in it, as the
 // value there has where it's no object, and objects in the places of its own. The stores are the ones in use
-static void gen_filled(const gen *g, sb *o, const type t, const char *place, const int depth)
+static void gen_filled(gen *g, sb *o, const type t, const char *place, const int depth)
 {
-    if (!default_makes(t)) return;
+    if (!filled_makes(t)) return;
     const decl *d = t.decl;
     sb in = {0};
     if (t.kind == TY_ARRAY) {
         sb_printf(&in, "%s.at[purr_f%d]", place, depth);
         sb_printf(o, "for (int32_t purr_f%d = 0; purr_f%d < %d; purr_f%d++) { ", depth, depth, d->array_length, depth);
+        const made_by was = gen_by_each(g, o, depth);
         gen_filled(g, o, d->fields.items[0].type, in.data, depth + 1);
+        g->by = was;
         sb_put(o, "} ");
         return;
     }
@@ -4100,12 +4216,13 @@ static void gen_filled(const gen *g, sb *o, const type t, const char *place, con
     }
     if (!d->is_object) return;
     sb_printf(o, "%s = ", place);
-    if (g->layout_objects) sb_printf(o, "(%s){make(context, %d, &purr_new%d)}; } ", type_cname(d), g->layout_objects + d->shared_index, depth);
-    else sb_printf(o, "purr_snew_%s(purr_store_active(%du), purr_new%d); } ", type_cname(d), d->shared_index, depth);
+    sb_printf(o, "purr_snew_%s(purr_store_active(%du), purr_new%d", type_cname(d), d->shared_index, depth);
+    gen_by_arg(g, o, true);
+    sb_put(o, "); } ");
 }
 
 // ...as a value of its own
-static void gen_filled_value(const gen *g, sb *o, const type t)
+static void gen_filled_value(gen *g, sb *o, const type t)
 {
     sb_printf(o, "__extension__({ %s purr_zero = {0}; ", c_type(t));
     gen_filled(g, o, t, "purr_zero", 0);
@@ -4125,19 +4242,19 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         sb_printf(o, "(%s){0}", type_cname(d));
         return;
     }
-    const bool data = g->shared_literal_data, owned = g->shared_alloc_owned; // Said of this value, not of what's in it
-    g->shared_literal_data = g->shared_alloc_owned = false;
+    const bool data = g->shared_literal_data, owned = g->shared_alloc_owned, only_said = g->only_said; // Said of this value, not of what's in it
+    g->shared_literal_data = g->shared_alloc_owned = g->only_said = false;
     const expr *whole = init_count == 1 && !inits[0].field && !inits[0].name.len ? inits[0].value : NULL; // An object of a value, or a value of an object
     if (whole) {
         sb_printf(o, "__extension__({ const %s purr_of = ", c_type(whole->type));
         gen_expr(g, o, whole);
-        sb_put(o, "; ");
+        bool has = false;
+        for (int i = 0; i < d->fields.count; i++) has |= !store_field(d, i);
+        sb_put(o, has ? "; " : "; (void)purr_of; ");
     }
     if (d->is_shared) {
         if (data) {
             sb_printf(o, "(purr_shared_data_%s){", type_cname(d));
-        } else if (g->layout_objects) {
-            sb_printf(o, "(%s){make(context, %d, &(purr_shared_data_%s){", type_cname(d), g->layout_objects + d->shared_index, type_cname(d));
         } else {
             sb_printf(o, "purr_snew_%s%s(", owned ? "owned_" : "", type_cname(d));
             gen_store_ptr(g, o, d->shared_index);
@@ -4163,33 +4280,42 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
     for (int i = 0; !whole && i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         expr *value = declared_default(f);
+        bool said = false;
         for (int j = 0; j < init_count; j++) {
             // Callback captures grow while later bodies are checked. Earlier
             // literals retain an arena copy of a field from before that growth.
-            if (inits[j].field == f || (d->callable && str_eq(inits[j].name, f->name))) value = inits[j].value;
+            if (inits[j].field == f || (d->callable && str_eq(inits[j].name, f->name))) value = inits[j].value, said = true;
         }
+        if (only_said && !said && (value ? value_makes(value) : default_makes(f->type))) continue;
+        if (value && !said && g->no_objects && f->type.kind == TY_STRUCT && (f->type.decl->is_object || f->type.decl->optional_of) && value_makes(value)) continue;
         if (!value && f->type.kind == TY_STRUCT && (f->type.decl->is_object || (!f->type.decl->is_shared && has_defaults(f->type.decl)))) {
             sb_printf(o, "%s.%s = ", written++ ? ", " : "", field_cname(f));
             gen_value(g, o, f->type.decl, NULL, 0); // The struct's own defaults
             continue;
         }
-        if (!value && f->type.kind == TY_ARRAY && !g->no_objects && default_makes(f->type)) {
+        if (!value && f->type.kind == TY_ARRAY && !g->no_objects && filled_makes(f->type)) {
             sb_printf(o, "%s.%s = ", written++ ? ", " : "", field_cname(f));
             gen_filled_value(g, o, f->type);
             continue;
         }
         if (!value) continue;
         sb_printf(o, "%s.%s = ", written++ ? ", " : "", field_cname(f));
+        // (A default is written where its type is: what it makes has no place in this code, and is of the value it's in)
+        const bool given = g->by.given;
+        g->by.given |= !said;
         if (f->type.kind == TY_STRING) { // Borrowed text; a world takes its own copy when the value goes in
             sb_put(o, "purr_text_temp(");
             gen_expr(g, o, value);
             sb_put(o, ")");
-            continue;
-        }
-        gen_value_of(g, o, value, f->type);
+        } else gen_value_of(g, o, value, f->type);
+        g->by.given = given;
     }
     if (written == 0) sb_put(o, "0");
-    sb_put(o, d->is_shared && !data ? g->layout_objects ? "})}" : "})" : "}");
+    sb_put(o, "}");
+    if (d->is_shared && !data) {
+        gen_by_arg(g, o, true);
+        sb_put(o, ")");
+    }
     if (whole) sb_put(o, "; })");
     g->shared_literal_data = data;
     g->shared_alloc_owned = owned;
@@ -4225,7 +4351,7 @@ static void gen_default(gen *g, sb *o, const type t)
         gen_value(g, o, t.decl, NULL, 0); return;
     case TY_EVENT: gen_value(g, o, t.decl, NULL, 0); return;
     case TY_ARRAY:
-        if (!g->no_objects && default_makes(t)) gen_filled_value(g, o, t);
+        if (!g->no_objects && filled_makes(t)) gen_filled_value(g, o, t);
         else sb_printf(o, "((%s){0})", c_type(t));
         return;
     default: sb_printf(o, "((%s){0})", c_type(t)); return; // Vectors, matrices, quaternion, Color, Rect, Entity, PlayerID
@@ -4244,10 +4370,53 @@ static void gen_missing(gen *g, sb *o, const type t)
 
 // A component a Spawn, a Load or an Add gives, `Bag { number = 1 }`, `bag` or `Bag` alone. One whose objects were made
 // before, in their turn, waits in a temporary
+// `d` as it starts, for this machine alone: what's in no match, whose objects are told to no one
+static void gen_local_value(gen *g, sb *o, const decl *d)
+{
+    const made_by was = gen_by_given(g, by_this_machine);
+    gen_value(g, o, d, NULL, 0);
+    g->by = was;
+}
+
+// ...in `value`, for code that has no match and no local state: true where it's worked out from objects, which are then in
+// stores of its own (gen_alone)
+static bool gen_value_alone(gen *g, sb *value, const decl *d)
+{
+    const bool active = g->stores_active, named = stores_named;
+    g->stores_active = true;
+    stores_named = false;
+    gen_local_value(g, value, d);
+    const bool takes = stores_named;
+    stores_named = named;
+    g->stores_active = active;
+    return takes;
+}
+
+static void gen_alone(const gen *g, sb *o, const bool begin, const char *pad)
+{
+    if (!begin) {
+        sb_printf(o, "%spurr_stores_alone_end(&purr_alone);\n", pad);
+        return;
+    }
+    sb_printf(o, "%spurr_stores_alone purr_alone;\n%spurr_stores_alone_begin(&purr_alone, %du, purr_store_descs, %s);\n", pad, pad, g->prog->shared_structs.count,
+              g->prog->local_objects ? "true" : "false");
+    if (g->prog->object_constants) sb_printf(o, "%spurr_constants_alone(&purr_alone);\n", pad);
+}
+
 static void gen_component(gen *g, sb *o, const expr *arg, const decl *component)
 {
-    if (!arg->hoisted && (arg->kind == E_LITERAL || arg->bind == BIND_TYPE)) gen_value(g, o, component, arg->inits.items, arg->inits.count);
-    else gen_expr(g, o, arg);
+    if (!arg->hoisted && (arg->kind == E_LITERAL || arg->bind == BIND_TYPE)) {
+        const by_open by = gen_by_open(g, o, arg);
+        gen_value(g, o, component, arg->inits.items, arg->inits.count);
+        gen_by_close(g, o, &by);
+    } else gen_expr(g, o, arg);
+}
+
+// ...one a Spawn gives a prefab's root, of which only what's said is used (gen_prefab_command): nothing else in it is made
+static void gen_override(gen *g, sb *o, const expr *arg, const decl *component)
+{
+    g->only_said = !arg->hoisted && arg->kind == E_LITERAL;
+    gen_component(g, o, arg, component);
 }
 
 static void gen_load(gen *g, sb *o, const expr *e);
@@ -4274,7 +4443,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
             const expr *value = e->args.items[i];
             if (!choice_override(value)) continue;
             sb_put(o, ", ");
-            gen_component(g, o, value, value->type_decl);
+            gen_override(g, o, value, value->type_decl);
         }
         sb_put(o, ")");
         return;
@@ -4289,7 +4458,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
         for (int i = 0; i < p->overrides.count; i++) {
             const expr *value = p->overrides.items[i];
             sb_put(o, ", ");
-            gen_component(g, o, value, value->type_decl);
+            gen_override(g, o, value, value->type_decl);
         }
         sb_put(o, e->switches_scene ? "))" : ")");
         return;
@@ -4750,6 +4919,13 @@ static bool is_slot(const expr *e)
 // indexes and of fields, or NULL past the list's end (purr_list%d_slot), which
 // the helpers that change a container take for nothing to change; a map's slot
 // adds the key when it isn't there (purr_map%d_slot).
+static void gen_place_by(gen *g, sb *o, const expr *place) // `m[key]`, which a map that hasn't it makes one for
+{
+    const by_open by = gen_by_open(g, o, place);
+    gen_by_arg(g, o, filled_makes(place->object->type.decl->fields.items[1].type));
+    gen_by_close(g, o, &by);
+}
+
 static void gen_slot(gen *g, sb *o, const expr *e)
 {
     const expr *holder = e->object;
@@ -4781,6 +4957,7 @@ static void gen_slot(gen *g, sb *o, const expr *e)
     if (map) gen_as(g, o, e->lhs, holder->type.decl->fields.items[0].type);
     else gen_expr(g, o, e->lhs);
     if (map || !array) sb_printf(o, ", %s", place_where(g, holder));
+    if (map) gen_place_by(g, o, e);
     sb_put(o, ")");
 }
 
@@ -4901,6 +5078,7 @@ static void gen_element_assign(gen *g, const stmt *s, expr *left)
     if (holder->type.kind == TY_MAP) gen_as(g, o, first->lhs, holder->type.decl->fields.items[0].type);
     else gen_expr(g, o, first->lhs);
     if (holder->type.kind == TY_MAP || holder->type.kind == TY_LIST) sb_printf(o, ", %s", place_where(g, holder));
+    if (holder->type.kind == TY_MAP) gen_place_by(g, o, first);
     sb_put(o, ");\n");
     line(g, o, "if (purr_s0) {");
     g->indent++;
@@ -4942,7 +5120,7 @@ static void gen_element_assign(gen *g, const stmt *s, expr *left)
         sb_printf(&place, arrow ? "(*%s)" : "%s", path.data);
         sb value = {0};
         if (s->op == T_ASSIGN) gen_value_of(g, &value, s->value, kept);
-        else gen_binary(g, &value, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+        else gen_binary(g, &value, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
         sb_printf(o, "{ const uint32_t where = %s; ", where);
         gen_heap_assign(o, kept, place.data, value.data, true);
         sb_put(o, " }\n");
@@ -4958,7 +5136,7 @@ static void gen_element_assign(gen *g, const stmt *s, expr *left)
     else if (arrow) sb_printf(o, "*%s = ", path.data);
     else sb_printf(o, "%s = ", path.data);
     if (s->op == T_ASSIGN) gen_as(g, o, s->value, is_optional_field(target) ? target->field->type : target->type);
-    else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+    else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
     sb_put(o, ";");
     if (swizzle) {
         for (int i = 0; i < target->swizzle_len; i++)
@@ -6095,7 +6273,7 @@ static const decl *own_routine(const gen *g)
 // Whether the code being generated has a cause, `purr_causal`: what makes its objects is said by it
 static bool has_cause(const gen *g)
 {
-    if (g->comparing) return false; // (Its function is handed what it reads alone)
+    if (g->comparing) return sort_makes_keyed(g->comparing); // (Its function is handed what it reads alone)
     const decl *own = g->task ? NULL : own_routine(g);
     return own ? takes_cause(own) : g->task || (g->code && g->code->kind == DECL_SYSTEM);
 }
@@ -6448,10 +6626,11 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         if (task_either(m) && r && task_either(r)) sb_put(o, ", purr_task_w, purr_task_local");
         else if (task_either(m)) sb_put(o, local || !has_world(g) ? ", NULL, true" : ", purr_w, false");
     }
+    if (mask_any(mask_or(m->shared_reads, mask_or(m->shared_writes, mask_or(m->shared_allocs, m->shared_rcs))))) stores_named = true;
     if (takes_cause(m)) {
         sb_put(o, args++ ? ", " : "");
-        if (has_cause(g)) sb_printf(o, "purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
-        else sb_put(o, "purr_making_next()"); // (It makes objects, for what makes some here)
+        if (has_cause(g) && !g->by.given) sb_printf(o, "purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
+        else gen_by(g, o); // (It makes objects, in code that isn't the game's own)
     }
     if (m->rolls) sb_printf(o, "%spurr_dice", args++ ? ", " : ""); // The generator this code rolls with
     if (m->reads_seed) sb_printf(o, "%s%s", args++ ? ", " : "", match_seed(g));
@@ -6702,9 +6881,8 @@ static int fold_collects(const gen *g, const expr *e)
 static void gen_expr_plain(gen *g, sb *o, const expr *e);
 
 // A call that can take a match task's handle out of where it's kept runs purr_task_touch first (task_touch_call)
-static void gen_expr(gen *g, sb *o, const expr *e)
+static void gen_expr_touching(gen *g, sb *o, const expr *e)
 {
-    if (g->held_loops.count && gen_held_rows_call(g, o, e)) return;
     if (!e->hoisted && task_touch_call(g, e)) {
         sb_put(o, "(purr_task_touch(), ");
         gen_expr_plain(g, o, e);
@@ -6712,6 +6890,27 @@ static void gen_expr(gen *g, sb *o, const expr *e)
         return;
     }
     gen_expr_plain(g, o, e);
+}
+
+static void gen_expr(gen *g, sb *o, const expr *e)
+{
+    // In a value that has none of its objects (gen_missing), what isn't one is still worked out from them: `FAST.speed`
+    if (g->no_objects && !type_has_shared(e->type)) {
+        const bool no_match = g->no_match;
+        g->no_objects = g->no_match = false;
+        gen_expr(g, o, e);
+        g->no_objects = true;
+        g->no_match = no_match;
+        return;
+    }
+    if (g->held_loops.count && gen_held_rows_call(g, o, e)) return;
+    if (e->hoisted || !causal_keyed) {
+        gen_expr_touching(g, o, e);
+        return;
+    }
+    const by_open by = gen_by_open(g, o, e);
+    gen_expr_touching(g, o, e);
+    gen_by_close(g, o, &by);
 }
 
 // What a field of an object in a store holds, or the field itself for raw_place
@@ -6988,6 +7187,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         if (e->sized) {
             sb_printf(o, "purr_list%d_sized(", e->type.decl->index);
             gen_as(g, o, e->args.items[0], (type){TY_INT, NULL});
+            gen_by_arg(g, o, sized_makes(element));
             sb_put(o, ")");
             break;
         }
@@ -7053,10 +7253,6 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         }
         break;
     case E_MEMBER: {
-        if (g->layout_objects && g->prog->object_constants && e->object->type.decl == g->prog->object_constants) {
-            gen_value_of(g, o, e->field->default_value, e->field->type); // There's no match to have it
-            break;
-        }
         if (g->no_match && g->prog->object_constants && e->object->type.decl == g->prog->object_constants) {
             sb_printf(o, "(%s){0}", elem_ctype(e->type));
             break;
@@ -7400,6 +7596,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 else gen_as(g, o, e->args.items[i], is_element ? element : (type){TY_INT, NULL});
             }
             if (!reads) sb_printf(o, ", %s", place_where(g, e->object)); // Where the list is
+            gen_by_arg(g, o, str_eq_c(e->name, "Resize") && filled_makes(element));
             sb_put(o, ")");
         } else if (e->call == CALL_MAP && str_eq_c(e->name, "TryGet")) { // scores.TryGet(k, out v): the variable it makes, by address
             const decl *map = e->type_decl;
@@ -8076,8 +8273,11 @@ static void gen_send(gen *g, const expr *e)
     else if (e->implicit_target && event->needs_target) sb_put(o, this_expr(g)); // The entity the code runs for
     else sb_put(o, "(purr_entity){0}");
     sb_put(o, ", ");
-    if (arg->kind == E_NAME && arg->bind == BIND_TYPE) gen_value(g, o, event, NULL, 0); // Its defaults
-    else gen_expr(g, o, arg);
+    if (arg->kind == E_NAME && arg->bind == BIND_TYPE) { // Its defaults
+        const by_open by = gen_by_open(g, o, arg);
+        gen_value(g, o, event, NULL, 0);
+        gen_by_close(g, o, &by);
+    } else gen_expr(g, o, arg);
     if (!submitted) sb_printf(o, ", purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
     sb_put(o, ");\n");
     if (g->reserved_send) {
@@ -9768,7 +9968,6 @@ static void hoist_ordered(gen *g, const ordering *ordered)
         } else if (e->kind == E_AWAIT) {
             sb_printf(&name, "purr_called%d", g->call_temps++);
             gen_await(g, e, name.data); // Sets e->hoisted
-            gen_making(g, g->held_stmt);
             continue;
         } else if (e->kind == E_STEP) {
             // ++i or i++: the variable read once, what it becomes worked out from that, and the assignment
@@ -10084,8 +10283,10 @@ static void hoist_unwrap(gen *g, expr *e)
     if (e->kind == E_DEFAULTED) { // Its value, or the default: an object of its own, but in code that only reads the match's
         indent(g, o);
         sb_printf(o, "%s = %s.ok ? %s.value : ", const_decl(value, name.data), r, r);
+        const by_open by = gen_by_open(g, o, e);
         if (g->code && (g->code->is_view || g->code->is_local)) gen_missing(g, o, value);
         else gen_default(g, o, value);
+        gen_by_close(g, o, &by);
         sb_put(o, ";\n");
         task_declare(g, name.data, value);
         return;
@@ -10189,7 +10390,7 @@ static void declare_out(gen *g, const stmt *l)
     const char *name = local_cname(g, l->name);
     indent(g, &g->c);
     sb_printf(&g->c, "%s %s = ", c_type(l->type), name);
-    gen_default(g, &g->c, l->type);
+    gen_missing(g, &g->c, l->type);
     sb_put(&g->c, ";\n");
     line(g, &g->c, "(void)%s;", name);
     task_declare_local(g, name, l->type, l);
@@ -10664,8 +10865,10 @@ static void gen_session_call(gen *g, const expr *e)
     const expr *arg = e->args.count ? e->args.items[0] : NULL; // None: Session.Start(), in Main with its defaults
     indent(g, o);
     sb_printf(o, "purr_l->purr_request_start = (purr_start){.scene = %d, .value.%s = ", index, type_cname(e->type_decl));
+    const by_open by = gen_by_open(g, o, arg && arg->kind == E_LITERAL ? arg : e);
     if (arg && arg->kind == E_LITERAL) gen_value(g, o, e->type_decl, arg->inits.items, arg->inits.count);
     else gen_value(g, o, e->type_decl, NULL, 0);
+    gen_by_close(g, o, &by);
     sb_put(o, "};\n");
 }
 
@@ -11297,7 +11500,14 @@ static void gen_stmt(gen *g, const stmt *s)
     if (s->kind == S_FOREACH || s->kind == S_PARALLEL) gen_held_rows_put(g, s);
     const stmt *held_stmt = g->held_stmt;
     g->held_stmt = s;
+    // Its expressions say what makes theirs. In code that isn't the game's own a loop would make them all by one number, but for
+    // what's this machine's alone
+    const made_by by = g->by;
+    const bool loops = s->kind == S_WHILE || s->kind == S_FOR || s->kind == S_FOREACH || s->kind == S_PARALLEL;
+    if (!by.given || (loops && strcmp(by.name, by_this_machine) != 0)) g->by = (made_by){0};
     gen_stmt_now(g, s);
+    if (g->by.name) g->by.taken = g->by.taken > by.taken ? g->by.taken : by.taken;
+    else g->by = by;
     g->held_stmt = held_stmt;
     if (g->held_loops.count) gen_held_rows_changed(g, s);
     if (g->task) g->task->within = within;
@@ -11338,7 +11548,6 @@ static void gen_stmt_now(gen *g, const stmt *s)
     // What hoisting puts before the statement, its temporaries: live while the statement is worked out (an earlier
     // await's value waits in its frame while a later one waits), dead once it has read them (task_forget)
     const int temps_from = task_mark(g);
-    if (!bare) gen_making(g, s);
     switch (s->kind) {
     case S_VAR: hoist_spawns(g, s->value); break;
     case S_EXPR:
@@ -11899,7 +12108,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_window_index(g, o, target);
             sb_put(o, "] = ");
             if (s->op == T_ASSIGN) gen_as(g, o, s->value, target->type);
-            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
             sb_put(o, ";\n");
             break;
         }
@@ -11916,7 +12125,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_expr(g, o, target->lhs);
             sb_put(o, ", ");
             if (s->op == T_ASSIGN) gen_as(g, o, s->value, target->type);
-            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
             if (g->par_loop) sb_put(o, ");\n");
             else sb_printf(o, ", %s);\n", place_where(g, target->object));
             break;
@@ -11960,7 +12169,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_as(g, o, target->lhs, map->fields.items[0].type);
             sb_put(o, ", ");
             if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, target->type);
-            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
             sb_printf(o, ", %s);\n", place_where(g, target->object));
             break;
         }
@@ -11979,7 +12188,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_expr(g, o, target->lhs);
             sb_put(o, ", ");
             if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, target->type);
-            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
             if (heap) sb_printf(o, ", %s", place_where(g, target->object));
             sb_put(o, ");\n");
             break;
@@ -12020,17 +12229,18 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 if (g->code && g->code->gathers_shared_alloc && !g->routine) {
                     const char *sys_name = decl_cname(g->code);
                     const int sidx = sd->shared_index;
+                    if (sd->key_field) sb_printf(o, "const uint64_t purr_made_by = purr_causal_next(&purr_causal, %uu); ", causal_at(g, s->value->made_site - 1u));
                     sb_printf(o, "const purr_shared_data_%s purr_sd = ", sn);
                     g->shared_literal_data = true;
                     gen_expr(g, o, s->value);
                     g->shared_literal_data = false;
                     sb_printf(o, "; if (purr_log) { const purr_sa_%s_new_%d purr_ne = {purr_ls, purr_ls->id, purr_sd%s}; "
-                                 "purr_gather_push(purr_log, %du, &purr_ne, (uint32_t)sizeof purr_ne);%s } else { purr_take_owned_%s(",
-                              sys_name, sidx, sd->key_field ? ", purr_making" : "", 1 + sidx * 4 + (imm ? 3 : 2), sd->key_field ? " purr_making.made++;" : "", sn);
+                                 "purr_gather_push(purr_log, %du, &purr_ne, (uint32_t)sizeof purr_ne); } else { purr_take_owned_%s(",
+                              sys_name, sidx, sd->key_field ? ", purr_made_by" : "", 1 + sidx * 4 + (imm ? 3 : 2), sn);
                     gen_store_ptr(g, o, sidx);
                     sb_printf(o, ", purr_ls, purr_snew_owned_%s(", sn);
                     gen_store_ptr(g, o, sidx);
-                    sb_printf(o, ", purr_sd), %s, %s); } } }\n", wh, imm ? "true" : "false");
+                    sb_printf(o, ", purr_sd%s), %s, %s); } } }\n", sd->key_field ? ", purr_made_by" : "", wh, imm ? "true" : "false");
                 } else {
                     sb_printf(o, "purr_take_owned_%s(", sn);
                     gen_store_ptr(g, o, sd->shared_index);
@@ -12063,7 +12273,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             sb_put(o, ", ");
             // An element with a list in it goes in as a copy of its own, as a value anywhere does
             if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, target->type);
-            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
             sb_printf(o, ", %s);\n", place_where(g, target->object));
             break;
         }
@@ -12154,7 +12364,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             }
             if (follows) sb_put(o, "purr_nv");
             else if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, target->type);
-            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+            else gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
             if (ref) sb_put(o, ");\n");
             else sb_printf(o, ", %s);%s\n", place_where(g, target), follows ? " }" : "");
             break;
@@ -12207,7 +12417,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         if (s->op == T_ASSIGN) {
             gen_as(g, o, s->value, target->type);
         } else {
-            gen_binary(g, o, compound_op(s->op), left, s->value, target->type, s->operator_decl);
+            gen_binary(g, o, compound_op(s->op), left, s->value, target->type, operator_by(g, s));
         }
         sb_put(o, ";");
         if (target->kind == E_MEMBER && target->swizzle_len > 1) {
@@ -13904,9 +14114,9 @@ static void gen_list_helpers(gen *g, const bool bodies)
             sb_printf(o, "PURR_HELPER void purr_list%d_remove_at(purr_list *l, int32_t i, uint32_t where);\n", k);
             sb_printf(o, "PURR_HELPER void purr_list%d_clear(purr_list *l, uint32_t where);\n", k);
             if (prog->lists.items[k]->resized) {
-                sb_printf(o, "PURR_HELPER void purr_list%d_resize(purr_list *l, int32_t count, uint32_t where);\n", k);
+                sb_printf(o, "PURR_HELPER void purr_list%d_resize(purr_list *l, int32_t count, uint32_t where%s);\n", k, by_param(filled_makes(e)));
             }
-            if (prog->lists.items[k]->sized) sb_printf(o, "PURR_HELPER purr_list purr_list%d_sized(int32_t count);\n", k);
+            if (prog->lists.items[k]->sized) sb_printf(o, "PURR_HELPER purr_list purr_list%d_sized(int32_t count%s);\n", k, by_param(sized_makes(e)));
             sb_printf(o, "PURR_HELPER purr_list purr_list%d_copy(purr_list l);\n", k);
             sb_printf(o, "PURR_HELPER void purr_list%d_assign(purr_list *to, purr_list value, uint32_t where);\n", k);
             sb_printf(o, "PURR_HELPER void purr_list%d_own(purr_list *l, uint32_t where);\n", k);
@@ -14109,7 +14319,7 @@ static void gen_list_helpers(gen *g, const bool bodies)
         sb_printf(o, "    purr_list_clear(l, sizeof(%s));\n}\n\n", sz);
         // Resize, in the games that call it: the elements it takes out let go of their text first, as Clear's do
         if (prog->lists.items[k]->resized) {
-            sb_printf(o, "PURR_HELPER void purr_list%d_resize(purr_list *l, const int32_t count, const uint32_t where)\n{\n%s", k, none);
+            sb_printf(o, "PURR_HELPER void purr_list%d_resize(purr_list *l, const int32_t count, const uint32_t where%s)\n{\n%s", k, by_param(filled_makes(e)), none);
             if (own_elem) {
                 if (shared_only) {
                     sb_printf(o, "    if (where != PURR_IN_SCRATCH) { for (int32_t i = count < 0 ? 0 : count; i < purr_list_count(*l); i++) "
@@ -14120,23 +14330,27 @@ static void gen_list_helpers(gen *g, const bool bodies)
                                  "purr_list%d_drop(purr_list_at_mut(*l, i, sizeof(%s)), where);\n", k, sz);
                 }
             }
-            const bool makes = default_makes(e); // Each new element is one of its own
+            const bool makes = filled_makes(e); // Each new element is one of its own
             if (makes) sb_put(o, "    const int32_t before = purr_list_count(*l);\n");
             sb_printf(o, "    purr_list_resize(l, count, sizeof(%s), where);\n", sz);
             if (makes) {
                 sb_printf(o, "    for (int32_t i = before; i < purr_list_count(*l); i++) purr_list%d_set(l, i, ", k);
+                const made_by was = gen_by_given(g, "purr_causal_mix(purr_by, (uint64_t)i)");
                 gen_filled_value(g, o, e);
+                g->by = was;
                 sb_put(o, ", where);\n");
             }
             sb_put(o, "}\n\n");
         }
         if (prog->lists.items[k]->sized) { // [default; n], in the scratch area
-            sb_printf(o, "PURR_HELPER purr_list purr_list%d_sized(const int32_t count)\n{\n    purr_list l = {0};\n"
-                         "    purr_list%d_resize(&l, count, PURR_IN_SCRATCH);\n", k, k);
+            sb_printf(o, "PURR_HELPER purr_list purr_list%d_sized(const int32_t count%s)\n{\n    purr_list l = {0};\n"
+                         "    purr_list%d_resize(&l, count, PURR_IN_SCRATCH%s);\n", k, by_param(sized_makes(e)), k, *by_param(filled_makes(e)) ? ", purr_by" : "");
             if (e.kind == TY_STRUCT && has_defaults(e.decl)) { // Its fields' own, where they aren't all zero
                 sb_printf(o, "    for (int32_t i = 0; i < purr_list_count(l); i++) purr_list%d_set(&l, i, ", k);
                 g->stores_active = true;
+                const made_by was = gen_by_given(g, "purr_causal_mix(~purr_by, (uint64_t)i)"); // (What it was resized with is of `purr_by`)
                 gen_default(g, o, e);
+                g->by = was;
                 g->stores_active = false;
                 sb_put(o, ", PURR_IN_SCRATCH);\n");
             }
@@ -14284,7 +14498,7 @@ static void gen_map_helpers(gen *g, const bool bodies)
             sb_printf(o, "PURR_HELPER void purr_map%d_assign(purr_map *to, purr_map value, uint32_t where);\n", k);
             sb_printf(o, "PURR_HELPER void purr_map%d_own(purr_map *m, uint32_t where);\n", k);
             sb_printf(o, "PURR_HELPER void purr_map%d_release(purr_map *m, uint32_t where);\n", k);
-            if (slotted) sb_printf(o, "PURR_HELPER %s *purr_map%d_slot(purr_map *m, %s key, uint32_t where);\n", vc, k, kp);
+            if (slotted) sb_printf(o, "PURR_HELPER %s *purr_map%d_slot(purr_map *m, %s key, uint32_t where%s);\n", vc, k, kp, by_param(filled_makes(value)));
             if (paths) sb_printf(o, "PURR_HELPER const %s *purr_map%d_at(purr_map m, %s key);\n", vc, k, kp);
             if (paths) sb_printf(o, "PURR_HELPER const %s *purr_map%d_cat(purr_map_view *v, purr_map m, %s key);\n", vc, k, kp);
             sb_put(o, "\n");
@@ -14392,13 +14606,15 @@ static void gen_map_helpers(gen *g, const bool bodies)
                           vc, k, kp, own_view, k);
             }
             if (slotted) { // A value changed where it is, by its own helpers: its slot, added empty for a key that wasn't there
-                sb_printf(o, "PURR_HELPER %s *purr_map%d_slot(purr_map *m, const %s key, const uint32_t where)\n{\n", vc, k, kp);
+                sb_printf(o, "PURR_HELPER %s *purr_map%d_slot(purr_map *m, const %s key, const uint32_t where%s)\n{\n", vc, k, kp, by_param(filled_makes(value)));
                 sb_printf(o, "    bool added;\n    %s *e = m ? purr_map_insert(m, &purr_map%d_kind, &key, where, &added) : NULL;\n    if (!e) return NULL;\n", entry, k);
                 sb_put(o, "    if (added) {\n    ");
                 gen_map_slot(o, key, "&e->key", "key", "put");
-                if (default_makes(value)) {
+                if (filled_makes(value)) {
                     sb_printf(o, "        const %s made = ", c_type(value));
+                    const made_by was = gen_by_given(g, "purr_by");
                     gen_filled_value(g, o, value);
+                    g->by = was;
                     sb_put(o, ";\n    ");
                     gen_map_slot(o, value, "&e->value", "made", "put");
                 }
@@ -15909,7 +16125,7 @@ static int writes_field_offset(const decl *d, const field *f);
 static void gen_blend_fields_of(gen *g, const decl *d, const bool some)
 {
     if (d->interpolate) { // Its own way
-        line(g, &g->c, "*v = %s(%s*before, *v, t);", routine_cname(d->interpolate), takes_cause(d->interpolate) ? "purr_making_next(), " : "");
+        line(g, &g->c, "*v = %s(%s*before, *v, t);", routine_cname(d->interpolate), takes_cause(d->interpolate) ? "PURR_BY_THIS_MACHINE, " : "");
         return;
     }
     const int width = some ? comp_width(d) : 1;
@@ -17551,13 +17767,15 @@ static void gen_local_fields(gen *g)
         text_paths(part, "", &paths);
         sb_printf(o, "PURR_HELPER void purr_fresh_%s(%s *v)\n{\n", type, type);
         if (paths.count) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
-        sb_put(o, "    *v = ");
         const bool no_objects = g->no_objects;
+        sb fresh = {0};
         g->no_objects = g->no_match = true;
-        gen_value(g, o, part, NULL, 0);
+        const bool alone = gen_value_alone(g, &fresh, part);
         g->no_objects = no_objects;
         g->no_match = false;
-        sb_put(o, ";\n");
+        if (alone) gen_alone(g, o, true, "    ");
+        sb_printf(o, "    *v = %s;\n", fresh.data);
+        if (alone) gen_alone(g, o, false, "    ");
         for (int k = 0; k < paths.count; k++) sb_printf(o, "    memset(&v->%s, 0, sizeof v->%s);\n", paths.items[k].path, paths.items[k].path);
         if (paths.count) sb_put(o, "    purr_scratch_reset(mark);\n");
         sb_put(o, "}\n\n");
@@ -17575,7 +17793,7 @@ static void gen_local_fields(gen *g)
             sb_put(o, "    *v = ");
             const bool active = g->stores_active;
             g->stores_active = true; // Whatever code makes the row, the stores are those it runs with
-            gen_value(g, o, part, NULL, 0);
+            gen_local_value(g, o, part);
             g->stores_active = active;
             sb_put(o, ";\n");
             if (text) sb_printf(o, "    purr_own_%s(v, PURR_IN_LOCAL);\n    purr_scratch_reset(mark);\n", type);
@@ -18783,7 +19001,9 @@ static void gen_default_start(gen *g, sb *o, const char *world, const char *padd
         sb_printf(o, "%spurr_cmd_load%d(%s, ", padding, prog->main_archetype, world);
         if (!local) sb_printf(o, "(purr_entity){%s->purr_identity_clock, purr_main_cause}, ", world);
         sb_printf(o, "(purr_spawn%d){.%s = ", prog->main_archetype, type_cname(prog->main));
+        const made_by by = gen_by_given(g, local ? by_this_machine : "purr_main_cause");
         gen_value(g, o, prog->main, NULL, 0);
+        g->by = by;
         sb_put(o, "});\n");
     }
 }
@@ -21481,6 +21701,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
         }
     }
     if (stmt_rolls(sort->block)) capture(&out, "purr_random *", "purr_dice");
+    if (sort_makes_keyed(sort)) capture(&out, "purr_causal_context *", "purr_compares");
     stmt_list locals = {0};
     outer_locals_stmt(sort->block, sort->block, NULL, &locals);
     for (int i = 0; i < locals.count; i++) {
@@ -21609,6 +21830,7 @@ static void gen_sort_functions(gen *g, const decl *code, const decl *routine)
                 line(g, o, "(void)%s;", var);
             }
             g->comparing = sort;
+            if (sort_makes_keyed(sort)) gen_causal_local(g, routine ? routine : code, "purr_causal_next(purr_compares, 0u)"); // Each run's own
             if (keyed) gen_sort_key(g, sort, &by);
             else gen_body_stmt(g, sort->block);
             g->comparing = NULL;
@@ -21631,6 +21853,11 @@ static void gen_sort_call(gen *g, const expr *sort)
     const capture_list caps = sort_captures(g, sort);
     line(g, o, "{");
     g->indent++;
+    if (sort_makes_keyed(sort)) {
+        line(g, o, "uint64_t purr_compared[1] = {0};");
+        line(g, o, "purr_causal_context purr_comparing = {purr_causal_next(&purr_causal, %uu), purr_compared, 1u, 0u, {0}, NULL}, *const purr_compares = &purr_comparing;",
+             causal_at(g, sort->made_site - 1u));
+    }
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {0", name);
     for (int k = 0; k < caps.count; k++) sb_printf(o, ", %s", caps.items[k].name);
@@ -21946,7 +22173,7 @@ static void gen_fold_start(gen *g, sb *o, const row_fold *f)
         return;
     default: // A total's nothing; and a last value's or a kept one's, which counts only once set
         if (k == TY_STRUCT) sb_printf(o, "((%s){0})", c_type(t));
-        else gen_default(g, o, t);
+        else gen_missing(g, o, t);
         return;
     }
 }
@@ -23545,7 +23772,7 @@ static void gen_query_fresh(gen *g, const param *q, const char *name)
         for (int k = 1; k < row->fields.count; k++) if (str_eq(row->fields.items[k].name, p->name)) f = &row->fields.items[k];
         indent(g, o);
         sb_printf(o, "const %s purr_query_fresh_%s_%s = ", type_cname(local_part_of(p->type)), name, field_cname(f));
-        gen_value(g, o, local_part_of(p->type), NULL, 0);
+        gen_local_value(g, o, local_part_of(p->type));
         sb_put(o, ";\n");
         line(g, o, "(void)purr_query_fresh_%s_%s;", name, field_cname(f));
     }
@@ -24534,7 +24761,6 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     }
     gen_world_bindings(g, sys, "NULL");
     gen_made_run(g, sys, sys->is_view || sys->is_local);
-    if (causal_keyed) line(g, o, "PURR_MADE_BY_NONE();");
     // Its cause (what its spawns' and sends' identities are made from) is two hashes of its entity: worked out
     // after the tests its code starts with, which can't spawn or send, so a row they turn away pays none of it.
     // And not at all where nothing in its code may take one (causal_inside): `caused`, held to the C at the end.
@@ -26190,7 +26416,7 @@ static void gen_local_singleton_defaults(gen *g, const decl *d, const char *pad)
     sb_printf(o, "%sl->%s = ", pad, name);
     const bool active = g->stores_active;
     g->stores_active = true;
-    gen_value(g, o, d, NULL, 0);
+    gen_local_value(g, o, d);
     g->stores_active = active;
     sb_put(o, ";\n");
     if (text) sb_printf(o, "%spurr_own_%s(&l->%s, PURR_IN_LOCAL);\n%spurr_scratch_reset(purr_fresh_mark);\n%s}\n", pad, name, name, pad, pad);
@@ -26394,7 +26620,7 @@ static void gen_heard(gen *g)
                 const decl *part = local_part_of(p->type);
                 if (!attaches_first(p)) {
                     sb_printf(o, "        const %s purr_fresh%d = ", type_cname(part), n);
-                    gen_value(g, o, part, NULL, 0);
+                    gen_local_value(g, o, part);
                     sb_printf(o, ";\n        (void)purr_fresh%d;\n", n);
                 }
                 gen_row_fields(g, p, n, "        ");
@@ -26828,6 +27054,7 @@ static void gen_routine(gen *g, const decl *m)
         line(g, o, "const %s %s = {purr_arg_%s};", typed_list_cname(p->type), name, name);
     }
     if (takes_cause(m)) gen_causal_local(g, m, "purr_cause_path");
+    if (m->is_worker) gen_by_given(g, by_this_machine); // (Its stores are its own, and what it gives has plain values)
     names_start(g);
     g->has_scene = takes_scene(g->prog, m);
     g->scene_local = scene_is_local(g->prog, m);
@@ -26883,6 +27110,7 @@ static void gen_routine(gen *g, const decl *m)
     }
     g->gather_of = NULL;
     g->routine = NULL;
+    g->by = (made_by){0};
     g->has_scene = false;
     g->indent = 0;
     sb_put(o, "}\n");
@@ -28201,7 +28429,7 @@ static void gen_tried(gen *g, sb *o, const decl *d, const char *found, const boo
     if (type_has_list(t) && !looks) sb_printf(o, "purr_copy_%s(%s)", name, found); // Its lists the copy's own
     else sb_put(o, found);
     sb_put(o, " : ");
-    gen_default(g, o, t);
+    gen_missing(g, o, t);
     sb_put(o, ";\n");
     if (decl_needs_own(d) && !looks) sb_printf(o, "    purr_assign_%s(value, found, where);\n", name);
     else sb_put(o, "    *value = found;\n");
@@ -31386,13 +31614,13 @@ static void gen_rows_guard(gen *g, const decl *sys, const int qi, const char *pa
         const char *part = type_cname(local_part_of(p->type));
         if (p->mode == PARAM_MUT) {
             sb_printf(o, "%s    const %s purr_guard_fresh%d = ", pad, part, i);
-            gen_value(g, o, local_part_of(p->type), NULL, 0);
+            gen_local_value(g, o, local_part_of(p->type));
             sb_printf(o, ";\n%s    const %s *const purr_query_mut_%s_%s = purr_query_fields_get_%s(purr_l, %s.%s, &purr_guard_fresh%d);\n",
                       pad, part, name, field_cname(value), part, name, entity, i);
             sb_printf(o, "%s    (void)purr_query_mut_%s_%s;\n", pad, name, field_cname(value));
         } else {
             sb_printf(o, "%s    const %s purr_query_fresh_%s_%s = ", pad, part, name, field_cname(value));
-            gen_value(g, o, local_part_of(p->type), NULL, 0);
+            gen_local_value(g, o, local_part_of(p->type));
             sb_printf(o, ";\n%s    (void)purr_query_fresh_%s_%s;\n", pad, name, field_cname(value));
         }
         g->stores_active = active;
@@ -32871,7 +33099,7 @@ static void gen_system_run(gen *g, const decl *sys)
                 fresh_mark = true;
             }
             sb_printf(o, "    const %s purr_fresh%d = ", type_cname(part), i);
-            gen_value(g, o, part, NULL, 0);
+            gen_local_value(g, o, part);
             sb_printf(o, ";\n    (void)purr_fresh%d;\n", i);
         }
         // Its queries' rows (gen_query_fill): made when it first runs, so a
@@ -33660,7 +33888,7 @@ static const char *mesh_layout(gen *g, const decl *vertex)
         at += type_layout(f->type).size;
     }
     sb_put(&text, ";");
-    gen_value(g, &text, vertex, NULL, 0);
+    gen_local_value(g, &text, vertex);
     return text.data;
 }
 
@@ -34068,7 +34296,7 @@ static void gen_mesh_decode(gen *g, const decl *ref)
                  "    purr_list_resize(&result.value.indices, (int32_t)m.indices, sizeof(int32_t), PURR_IN_SCRATCH);\n"
                  "    const %s defaults = ",
               type_cname(vertex), type_cname(vertex));
-    gen_value(g, o, vertex, NULL, 0);
+    gen_local_value(g, o, vertex);
     sb_printf(o, ";\n    for (uint32_t i = 0; i < m.vertices; i++) {\n"
                  "        %s *to = purr_list_at_mut(result.value.vertices, (int32_t)i, sizeof *to);\n"
                  "        *to = defaults;\n",
@@ -34311,7 +34539,7 @@ static void gen_assets(gen *g)
         if (!defaults) continue;
         gen_asset_lookup(g, d, vertex);
         sb_printf(o, "    {\n        const %s purr_d = ", type_cname(vertex));
-        gen_value(g, o, vertex, NULL, 0);
+        gen_local_value(g, o, vertex);
         sb_printf(o, ";\n        for (uint32_t purr_k = 0;; purr_k++) {\n            uint32_t purr_n;\n"
                      "            %s *purr_v = purr_pack_%s_open(e, purr_k, (uint32_t)sizeof(%s), &purr_n);\n"
                      "            if (!purr_v) break;\n            for (uint32_t purr_i = 0; purr_i < purr_n; purr_i++) {\n",
@@ -35234,7 +35462,7 @@ static void gen_api(gen *g)
               prog->uses_shared ? "    purr_stores_use(w->purr_stores);\n    purr_world *const purr_w = w;\n    (void)purr_w;\n" : "");
     gen_store_clock(g, o, "    ", "w");
     if (prog->object_constants) sb_put(o, "    purr_constants_start(w);\n");
-    if (objects_keyed(prog)) sb_put(o, "    purr_make_for(UINT64_C(0x5b1f0c5e2ad0e6b7));\n");
+    const made_by by = gen_by_given(g, "UINT64_C(0x5b1f0c5e2ad0e6b7)");
     if (prog->uses_rewind_limit) sb_printf(o, "    w->Time.maxRewind = %.9ef;\n", (double)prog->max_rewind);
     // From 0 to 2147483647, like Math.Hash's, so % of it never goes negative
     if (prog->uses_seed) sb_put(o, "    w->Time.seed = (int32_t)(seed & 0x7FFFFFFFu);\n");
@@ -35270,6 +35498,7 @@ static void gen_api(gen *g)
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n");
         sb_put(o, "        w->inputs[i] = purr_defaults;\n        w->previous_inputs[i] = purr_defaults;\n    }\n");
     }
+    g->by = by;
     // What the match opens with: its handlers run first, as the queue has them in order, so what they ask of the
     // match comes before the scene's EarlySpawned handlers (UnityEngine.OpenScene before UnityEngine.Begin)
     if (prog->command_types.count) {
@@ -35630,7 +35859,7 @@ static void gen_api(gen *g)
         if (has_defaults(d)) {
             if (decl_needs_own(d)) sb_put(o, "    {\n    const uint64_t purr_mark = purr_scratch_mark();\n");
             sb_printf(o, "    local->%s = ", type_cname(d));
-            gen_value(g, o, d, NULL, 0);
+            gen_local_value(g, o, d);
             sb_put(o, ";\n");
             if (decl_needs_own(d)) {
                 sb_printf(o, "    purr_own_%s(&local->%s, PURR_IN_LOCAL);\n", type_cname(d), type_cname(d));
@@ -35645,7 +35874,7 @@ static void gen_api(gen *g)
     if (startup_is_local(g)) {
         sb_printf(o, "    purr_cmd_load%d(local, (purr_spawn%d){.%s = ", prog->main_archetype, prog->main_archetype,
                   type_cname(prog->main));
-        gen_value(g, o, prog->main, NULL, 0);
+        gen_local_value(g, o, prog->main);
         sb_put(o, "});\n    purr_local_apply_commands(local);\n");
     }
     if (prog->local_objects) sb_put(o, "    purr_reclaim_local_stores(local);\n    purr_stores_use(NULL);\n");
@@ -37912,7 +38141,9 @@ static void gen_commands_api(gen *g)
         const char *name = type_cname(d);
         sb_printf(o, "    case %d: {\n        %s value;\n        if (!purr_read_command_%s(data, size, &target, &value)) break;\n"
                      "        const %s defaults = ", d->index, name, name, name);
+        const made_by was = gen_by_given(g, "cause");
         gen_value(g, o, d, NULL, 0);
+        g->by = was;
         sb_put(o, ";\n        (void)defaults;\n");
         g->indent = 2;
         for (int i = 0; i < d->fields.count; i++) {
@@ -39568,43 +39799,60 @@ static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count
               refs.types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", own.data ? own.data : "PURR_LAYOUT_LOCAL");
 }
 
-// `purr_layout_defaults<i>`, a value of `d` with its declared defaults (purr_layout_type). Text and lists start empty:
-// their defaults are borrowed, in the scratch area, not the world's own. With `whole`, `purr_layout_whole<i>`, where a
-// place that always has an object has one too, made as whoever carries a world over says (purr_layout_binding)
-static void gen_layout_defaults(gen *g, const layout_refs *refs, const decl *d, const int i, const bool whole)
+// `purr_layout_defaults<i>`, a value of `d` with its declared defaults (purr_layout_type). Text and lists start empty: their
+// defaults are borrowed, in the scratch area, not the world's own. And there are none of the objects: a world has them, and
+// there's none here
+static void gen_layout_defaults(gen *g, const decl *d, const int i)
 {
     sb *o = &g->c;
     const char *name = d->is_shared ? shared_data_name(d) : type_cname(d);
-    path_list paths = {0}; // (With `whole` only the objects are looked at)
-    if (!whole) text_paths(d, "", &paths);
-    if (whole) sb_printf(o, "static void purr_layout_whole%d(void *value, const purr_layout_make make, void *context)\n{\n", i);
-    else sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n", i);
-    if (paths.count || whole) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
-    sb_printf(o, "    *(%s *)value = ", name);
-    // There's no world to make objects in
-    if (whole) g->layout_objects = refs->types.count + refs->helds.count;
-    else g->no_objects = g->no_match = g->prog->uses_shared;
+    path_list paths = {0};
+    text_paths(d, "", &paths);
+    sb value = {0};
+    g->no_objects = g->no_match = g->prog->uses_shared;
     g->shared_literal_data = d->is_shared;
-    gen_value(g, o, d, NULL, 0);
+    const bool alone = gen_value_alone(g, &value, d);
     g->no_objects = g->no_match = g->shared_literal_data = false;
-    g->layout_objects = 0;
-    sb_put(o, ";\n");
+    sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n", i);
+    if (paths.count) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
+    if (alone) gen_alone(g, o, true, "    ");
+    sb_printf(o, "    *(%s *)value = %s;\n", name, value.data);
+    if (alone) gen_alone(g, o, false, "    ");
     for (int k = 0; k < paths.count; k++) {
         sb_printf(o, "    memset(&((%s *)value)->%s, 0, sizeof ((%s *)value)->%s);\n", name, paths.items[k].path, name,
                   paths.items[k].path);
     }
-    if (paths.count || whole) sb_put(o, "    purr_scratch_reset(mark);\n");
+    if (paths.count) sb_put(o, "    purr_scratch_reset(mark);\n");
     sb_put(o, "}\n\n");
 }
 
-// Whether a value of `d` has a place in it, not in a list of its own, that always has an object
-static bool layout_always_has(const decl *d, const int depth)
+// `purr_layout_whole<i>`, the same with its objects, which are gone once they're taken (purr_layout_binding)
+static void gen_layout_objects(gen *g, const decl *d, const int i)
+{
+    sb *o = &g->c;
+    sb value = {0};
+    g->shared_literal_data = d->is_shared;
+    (void)gen_value_alone(g, &value, d);
+    g->shared_literal_data = false;
+    sb_printf(o, "static void purr_layout_whole%d(void *value, const purr_layout_take take, void *context)\n{\n"
+                 "    const uint64_t mark = purr_scratch_mark();\n", i);
+    gen_alone(g, o, true, "    ");
+    sb_printf(o, "    *(%s *)value = %s;\n    take(context, purr_layout_object_field);\n", d->is_shared ? shared_data_name(d) : type_cname(d), value.data);
+    gen_alone(g, o, false, "    ");
+    sb_put(o, "    purr_scratch_reset(mark);\n}\n\n");
+}
+
+// Whether `d`'s defaults have an object in a place of its own, not in a list: one that always has one, or a T? field that
+// starts with one
+static bool default_has_objects(const decl *d, const int depth)
 {
     for (int i = 0; !d->optional_of && depth < 32 && i < d->fields.count; i++) {
-        type t = d->fields.items[i].type;
+        const field *f = &d->fields.items[i];
+        type t = f->type;
         while (t.kind == TY_ARRAY) t = t.decl->fields.items[0].type;
         if (t.kind != TY_STRUCT) continue;
-        if (t.decl->is_object || (!t.decl->is_shared && layout_always_has(t.decl, depth + 1))) return true;
+        if (t.decl->optional_of && declared_default(f) && decl_has_shared(t.decl)) return true;
+        if (t.decl->is_object || (!t.decl->is_shared && default_has_objects(t.decl, depth + 1))) return true;
     }
     return false;
 }
@@ -39614,18 +39862,25 @@ static void gen_layout_whole(gen *g, const layout_refs *refs)
     sb *o = &g->c;
     sb table = {0};
     const int all = refs->types.count + refs->helds.count + refs->objects;
+    bool any = false;
     for (int i = 0; i < all; i++) {
         const int object = i - refs->types.count - refs->helds.count;
         const decl *d = i < refs->types.count ? refs->types.items[i] : object >= 0 ? g->prog->shared_structs.items[object] : NULL;
-        const bool has = d && (object >= 0 || !d->is_shared) && layout_always_has(d, 0);
+        const bool has = d && (object >= 0 || !d->is_shared) && default_has_objects(d, 0);
         if (has) {
-            gen_layout_defaults(g, refs, d, i, true);
+            if (!any) {
+                sb_put(o, "static const void *purr_layout_object_field(const uint32_t store, uint32_t id, const uint32_t field)\n{\n"
+                          "    const purr_store *const st = purr_store_of(purr_store_active(store), &id);\n"
+                          "    return purr_store_read_at(st, field, purr_store_descs[store]->col_sizes[field], id);\n}\n\n");
+            }
+            any = true;
+            gen_layout_objects(g, d, i);
             sb_printf(&table, "purr_layout_whole%d, ", i);
         } else {
             sb_put(&table, "NULL, ");
         }
     }
-    sb_printf(o, "static void (*const purr_layout_whole[])(void *value, purr_layout_make make, void *context) = {%s};\n\n", table.data);
+    sb_printf(o, "static void (*const purr_layout_whole[])(void *value, purr_layout_take take, void *context) = {%s};\n\n", table.data);
 }
 
 static void gen_layout(gen *g)
@@ -39644,12 +39899,12 @@ static void gen_layout(gen *g)
             sb_printf(o, "static void purr_layout_defaults%d(void *value)\n{\n    *(%s *)value = (%s){0};\n}\n\n", i, name, name);
             continue;
         }
-        gen_layout_defaults(g, &refs, d, i, false);
+        gen_layout_defaults(g, d, i);
         gen_layout_fields(o, &refs, d, "purr_layout_fields", i);
     }
     gen_layout_helds(o, &refs, world_heap(prog, false) || world_heap(prog, true));
     for (int i = 0; i < prog->shared_structs.count; i++) { // What an object of each of the match's stores has
-        gen_layout_defaults(g, &refs, prog->shared_structs.items[i], layout_object(&refs, prog->shared_structs.items[i]), false);
+        gen_layout_defaults(g, prog->shared_structs.items[i], layout_object(&refs, prog->shared_structs.items[i]));
         gen_layout_fields(o, &refs, prog->shared_structs.items[i], "purr_layout_fields", layout_object(&refs, prog->shared_structs.items[i]));
     }
     if (prog->uses_shared) gen_layout_whole(g, &refs);
@@ -40301,8 +40556,10 @@ bool codegen(program *prog, const codegen_options *opts)
     // again, as it carries the world over
     if (prog->object_constants) {
         sb constants = {0};
+        const made_by was = gen_by_given(&g, "0"); // (Read alone, never run)
         gen_value(&g, &constants, prog->object_constants, NULL, 0);
         gen_constants_rest(&g, &constants);
+        g.by = was;
         for (const char *p = constants.data; p && *p; p++) g.game_hash = (g.game_hash ^ (uint8_t)*p) * 0x100000001B3ull;
     }
     // ...and its types' alone: the same of the header up to its archetypes

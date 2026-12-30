@@ -1995,7 +1995,10 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
             }
             sb field_lv = {0};
             sb_printf(&field_lv, "cell->%s", fname);
-            gen_plain_put(o, f->type, field_lv.data, "made", "said", decl_where(d), "        ", 0);
+            // What it makes is of this place, as the clock says now, which moves on once it's made
+            sb by = {0};
+            sb_printf(&by, "purr_causal_mix(purr_causal_entity(UINT64_C(0x3d6b8f2e90c417a5), e), %du)", layout_index(&types, d) * 1024 + k);
+            gen_plain_put(o, f->type, field_lv.data, "made", "said", decl_where(d), by.data, "        ", 0);
             gen_plain_put_end(o, plain_differs(f->type), "        ");
             if (component) sb_printf(o, "        (void)purr_store_%s(w, e, &held);\n", name);
             sb_put(o, "        break;\n    }\n");
@@ -2025,6 +2028,11 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
     // What a tick's end does with what it let go of; and bytes written over that may be a task's handle
     // (task_trace_codegen.inc)
     if (prog->plains.count) sb_put(o, "    if (ok) purr_reclaim_all_stores(w);\n    purr_stores_use(stores);\n");
+    if (causal_keyed) { // (Two writes of one place make two objects)
+        sb_put(o, "    if (ok) {\n        if (++w->purr_identity_clock == 0u) { fputs(\"purr: entity identity clock exhausted\\n\", stderr); abort(); }\n");
+        gen_store_clock(g, o, "        ", "w");
+        sb_put(o, "    }\n");
+    }
     if (world_heap(prog, false) || prog->task_slots[0]) {
         sb_printf(o, "    if (ok) {\n%s%s    }\n", world_heap(prog, false) ? "        purr_heaps_flush(&w->heap);\n        purr_heaps_settle(&w->heap);\n" : "",
                   prog->task_slots[0] ? "        purr_task_touch();\n" : "");
@@ -2429,7 +2437,7 @@ static void gen_embed_writes(gen *g)
             if (prog->input && decl_gathers(d)) sb_printf(o, "        l->purr_gathering_%s = true;\n", name);
         }
         sb_put(&cell, "(*cell)");
-        if (d->plain) gen_plain_puts(o, d, "PURR_IN_LOCAL", "        ");
+        if (d->plain) gen_plain_puts(o, d, "PURR_IN_LOCAL", by_this_machine, "        ");
         else embed_put_value(o, t, cell.data, "made", "said", "PURR_IN_LOCAL", "        ", 0);
         if (placed) sb_printf(o, "        (void)purr_store_%s(l, e, &held);\n", type_cname(d->local_placement));
         sb_put(o, "        break;\n    }\n");
@@ -2501,7 +2509,7 @@ static void gen_embed_writes(gen *g)
                 embed_gather(o, d, f, "made", field_lv.data, "            ");
                 sb_printf(o, "            l->purr_gathering_%s = true;\n", name);
             }
-            gen_plain_put(o, f->type, field_lv.data, "made", "said", "PURR_IN_LOCAL", "            ", 0);
+            gen_plain_put(o, f->type, field_lv.data, "made", "said", "PURR_IN_LOCAL", by_this_machine, "            ", 0);
             gen_plain_put_end(o, plain_differs(f->type), "            ");
             if (placed) sb_printf(o, "            (void)purr_store_%s(l, e, &held);\n", type_cname(d->local_placement));
             sb_put(o, "            break;\n        }\n");
@@ -2635,25 +2643,17 @@ static void gen_embed_default(gen *g, const decl *d, const int index)
     path_list paths = {0};
     text_paths(plain_decl(d), "", &paths);
     sb_printf(o, "    case %d: { // " STR_FMT "\n        if (size != sizeof(%s)) return false;\n", index, STR_ARG(d->qualified), embed_ctype(d));
-    if (d->plain) { // Its objects are made in a world of their own, for as long as it takes to say what's in them
-        const bool heap = world_heap(g->prog, false);
-        sb_printf(o, "        purr_world *const purr_w = calloc(1, sizeof *purr_w);\n        if (!purr_w) purr_out_of_memory();\n"
-                     "        purr_heaps *const heaps[2] = {purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL]};\n"
-                     "        purr_store *const stores = purr_active_stores;\n        purr_text_use(%s, heaps[1]);\n        purr_stores_use(purr_w->purr_stores);\n",
-                  heap ? "&purr_w->heap" : "heaps[0]");
-    }
+    sb value = {0};
+    const bool alone = gen_value_alone(g, &value, d) || d->plain;
     if (paths.count || d->plain) sb_put(o, "        const uint64_t mark = purr_scratch_mark();\n");
-    sb_printf(o, "        %s %s = ", name, d->plain ? "made" : "v");
-    gen_value(g, o, d, NULL, 0);
-    sb_put(o, ";\n");
+    if (alone) gen_alone(g, o, true, "        ");
+    sb_printf(o, "        %s %s = %s;\n", name, d->plain ? "made" : "v", value.data);
     if (d->plain) {
         sb_printf(o, "        %s v;\n        purr_packet text = {0};\n        purr_plain_show_%s(&made, &v, &text);\n        purr_packet_free(&text);\n", embed_ctype(d), type_cname(plain_owner(d)));
     }
+    if (alone) gen_alone(g, o, false, "        ");
     for (int k = 0; k < paths.count; k++) sb_printf(o, "        memset(&v.%s, 0, sizeof v.%s);\n", paths.items[k].path, paths.items[k].path);
     if (paths.count || d->plain) sb_put(o, "        purr_scratch_reset(mark);\n");
-    if (d->plain) {
-        sb_put(o, "        purr_stores_use(stores);\n        purr_text_use(heaps[0], heaps[1]);\n        purr_world_free(purr_w);\n        free(purr_w);\n");
-    }
     sb_put(o, "        memcpy(out, &v, sizeof v);\n        return true;\n    }\n");
 }
 

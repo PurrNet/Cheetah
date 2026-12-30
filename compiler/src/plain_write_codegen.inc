@@ -12,7 +12,8 @@
 //
 // In each of these, `v` is what the place has and `made` what's said, C lvalues of the place's type and its plain one;
 // `said`, or NULL, is where `made` came from, for the text and containers that are left as they are (PURR_EMBED_KEEP), and
-// `guard`, or NULL, the pointer it's reached by, which is NULL where nothing is left so.
+// `guard`, or NULL, the pointer it's reached by, which is NULL where nothing is left so. `by` is what makes the objects it's
+// made with (gen_by), of which each part of a value has its own.
 
 // The types those functions are written for: each class, struct, list and map with objects in it
 typedef struct plain_puts {
@@ -64,6 +65,29 @@ static const char *plain_said(const char *said, const char *guard)
     if (guard) sb_printf(&b, "%s ? &%s : NULL", guard, said);
     else sb_printf(&b, "&%s", said);
     return b.data;
+}
+
+// ...of its part `n`, C
+static const char *plain_by(const char *by, const char *n)
+{
+    if (!causal_keyed) return by;
+    sb b = {0};
+    sb_printf(&b, "purr_causal_mix(%s, %s)", by, n);
+    return b.data;
+}
+
+static const char *plain_by_field(const char *by, const int i)
+{
+    char n[16];
+    snprintf(n, sizeof n, "%du", i);
+    return plain_by(by, n);
+}
+
+static const char *plain_by_each(const char *by, const int depth)
+{
+    char n[32];
+    snprintf(n, sizeof n, "(uint64_t)purr_k%d", depth);
+    return plain_by(by, n);
 }
 
 // The elements of a value of the array type `t`, one at a time: `line` opened at `indent`, and what's in it
@@ -190,8 +214,8 @@ static void gen_plain_keep(sb *o, const type t, const char *to, const char *v, c
 }
 
 // `to`, a value of `t` nothing holds yet, made what the place has from here on
-static void gen_plain_into(sb *o, const type t, const char *to, const char *v, const char *made, const char *said, const char *guard, const char *indent,
-                           const int depth)
+static void gen_plain_into(sb *o, const type t, const char *to, const char *v, const char *made, const char *said, const char *guard, const char *by,
+                           const char *indent, const int depth)
 {
     if (!plain_differs(t)) {
         if (!embed_kept(t)) sb_printf(o, "%s%s = %s;\n", indent, to, made);
@@ -199,25 +223,27 @@ static void gen_plain_into(sb *o, const type t, const char *to, const char *v, c
         return;
     }
     const char *const kept = plain_kept(t, said, guard);
+    const char *const makes = causal_keyed ? ", " : "", *const maker = causal_keyed ? by : "";
     if (t.kind == TY_ARRAY) {
         const char *deeper, *const at = plain_each(o, t, indent, depth, &deeper);
-        gen_plain_into(o, t.decl->fields.items[0].type, plain_part(to, at), plain_part(v, at), plain_part(made, at), plain_part(said, at), guard, deeper, depth + 1);
+        gen_plain_into(o, t.decl->fields.items[0].type, plain_part(to, at), plain_part(v, at), plain_part(made, at), plain_part(said, at), guard,
+                       plain_by_each(by, depth), deeper, depth + 1);
         sb_printf(o, "%s}\n", indent);
     } else if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) {
         sb_printf(o, "%s%s = ", indent, to);
         if (kept) sb_printf(o, "%s ? %s : ", kept, v);
-        sb_printf(o, "purr_embed_into_%s%d(%s, %s);\n", t.kind == TY_LIST ? "list" : "map", t.decl->index, v, made);
+        sb_printf(o, "purr_embed_into_%s%d(%s, %s%s%s);\n", t.kind == TY_LIST ? "list" : "map", t.decl->index, v, made, makes, maker);
     } else if (t.decl->is_object) {
-        sb_printf(o, "%s%s = purr_embed_into_%s(%s, &%s, %s);\n", indent, to, type_cname(t.decl), v, made, plain_said(said, guard));
+        sb_printf(o, "%s%s = purr_embed_into_%s(%s, &%s, %s%s%s);\n", indent, to, type_cname(t.decl), v, made, plain_said(said, guard), makes, maker);
     } else {
-        sb_printf(o, "%spurr_embed_into_%s(&%s, &%s, &%s, %s);\n", indent, type_cname(t.decl), to, v, made, plain_said(said, guard));
+        sb_printf(o, "%spurr_embed_into_%s(&%s, &%s, &%s, %s%s%s);\n", indent, type_cname(t.decl), to, v, made, plain_said(said, guard), makes, maker);
     }
 }
 
 // What's said put in `cell`, a place in `where`: a struct's fields one by one, as one that stays isn't assigned (a list given
 // itself would be emptied first)
-static void gen_plain_put(sb *o, const type t, const char *cell, const char *made, const char *said, const char *where, const char *indent,
-                          const int depth)
+static void gen_plain_put(sb *o, const type t, const char *cell, const char *made, const char *said, const char *where, const char *by,
+                          const char *indent, const int depth)
 {
     if (!plain_differs(t)) {
         embed_put_value(o, t, cell, made, said, where, indent, 0);
@@ -228,7 +254,8 @@ static void gen_plain_put(sb *o, const type t, const char *cell, const char *mad
     sb_printf(&at, "&%s", cell);
     if (t.kind == TY_ARRAY) {
         const char *in, *const each = plain_each(o, t, indent, depth, &in);
-        gen_plain_put(o, t.decl->fields.items[0].type, plain_part(cell, each), plain_part(made, each), plain_part(said, each), where, in, depth + 1);
+        gen_plain_put(o, t.decl->fields.items[0].type, plain_part(cell, each), plain_part(made, each), plain_part(said, each), where,
+                      plain_by_each(by, depth), in, depth + 1);
         sb_printf(o, "%s}\n", indent);
         return;
     }
@@ -244,7 +271,8 @@ static void gen_plain_put(sb *o, const type t, const char *cell, const char *mad
         for (int i = 0; i < (has ? 1 : t.decl->fields.count); i++) {
             const field *f = &t.decl->fields.items[i];
             if (plain_leaves(t.decl, i)) continue;
-            gen_plain_put(o, f->type, plain_field(cell, f), plain_field(made, f), plain_field(said, f), where, has ? deeper.data : indent, depth);
+            gen_plain_put(o, f->type, plain_field(cell, f), plain_field(made, f), plain_field(said, f), where, plain_by_field(by, i),
+                          has ? deeper.data : indent, depth);
         }
         if (has) sb_printf(o, "%s}\n", indent);
         return;
@@ -253,7 +281,7 @@ static void gen_plain_put(sb *o, const type t, const char *cell, const char *mad
     if (kept) sb_printf(o, "%sif (!(%s)) {\n", indent, kept);
     else sb_printf(o, "%s{\n", indent);
     sb_printf(o, "%s    %s next;\n%s    memset(&next, 0, sizeof next);\n", indent, elem_ctype(t), indent);
-    gen_plain_into(o, t, "next", cell, made, kept ? NULL : said, NULL, deeper.data, 0);
+    gen_plain_into(o, t, "next", cell, made, kept ? NULL : said, NULL, by, deeper.data, 0);
     sb_put(o, deeper.data);
     gen_shared_keep(o, t, "assign", at.data, "next", where);
     sb_printf(o, "\n%s}\n", indent);
@@ -266,12 +294,13 @@ static void gen_plain_put_end(sb *o, const bool any, const char *indent)
 }
 
 // ...of the whole of `d`, a component, a singleton or its local fields, at `cell`
-static void gen_plain_puts(sb *o, const decl *d, const char *where, const char *indent)
+static void gen_plain_puts(sb *o, const decl *d, const char *where, const char *by, const char *indent)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (plain_leaves(d, i)) continue;
-        gen_plain_put(o, f->type, plain_part("cell->", field_cname(f)), plain_field("made", f), plain_field("said", f), where, indent, 0);
+        gen_plain_put(o, f->type, plain_part("cell->", field_cname(f)), plain_field("made", f), plain_field("said", f), where,
+                      plain_by_field(by, i), indent, 0);
     }
     gen_plain_put_end(o, true, indent);
 }
@@ -283,16 +312,18 @@ static void gen_plain_put_heads(sb *o, const plain_puts *puts, const bool ends)
         const decl *d = puts->structs.items[i];
         const char *name = type_cname(d), *said = elem_ctype(plain_type((type){TY_STRUCT, (decl *)d})), *p = d->is_object ? "" : "*";
         sb_printf(o, "PURR_HELPER bool purr_embed_same_%s(%s%s %sv, const %s *made, const %s *said)%s", name, d->is_object ? "" : "const ", name, p, said, said, end);
-        if (d->is_object) sb_printf(o, "PURR_HELPER %s purr_embed_into_%s(%s v, const %s *made, const %s *said)%s", name, name, name, said, said, end);
-        else sb_printf(o, "PURR_HELPER void purr_embed_into_%s(%s *to, const %s *v, const %s *made, const %s *said)%s", name, name, name, said, said, end);
+        if (d->is_object) sb_printf(o, "PURR_HELPER %s purr_embed_into_%s(%s v, const %s *made, const %s *said%s)%s", name, name, name, said, said, by_param(true), end);
+        else sb_printf(o, "PURR_HELPER void purr_embed_into_%s(%s *to, const %s *v, const %s *made, const %s *said%s)%s", name, name, name, said, said, by_param(true), end);
     }
     for (int i = 0; i < puts->lists.count; i++) {
         const int k = puts->lists.items[i]->index;
-        sb_printf(o, "PURR_HELPER bool purr_embed_same_list%d(purr_list v, purr_list made)%sPURR_HELPER purr_list purr_embed_into_list%d(purr_list v, purr_list made)%s", k, end, k, end);
+        sb_printf(o, "PURR_HELPER bool purr_embed_same_list%d(purr_list v, purr_list made)%sPURR_HELPER purr_list purr_embed_into_list%d(purr_list v, purr_list made%s)%s", k, end, k,
+                  by_param(true), end);
     }
     for (int i = 0; i < puts->maps.count; i++) {
         const int k = puts->maps.items[i]->index;
-        sb_printf(o, "PURR_HELPER bool purr_embed_same_map%d(purr_map v, purr_map made)%sPURR_HELPER purr_map purr_embed_into_map%d(purr_map v, purr_map made)%s", k, end, k, end);
+        sb_printf(o, "PURR_HELPER bool purr_embed_same_map%d(purr_map v, purr_map made)%sPURR_HELPER purr_map purr_embed_into_map%d(purr_map v, purr_map made%s)%s", k, end, k,
+                  by_param(true), end);
     }
 }
 
@@ -349,10 +380,10 @@ static void gen_plain_object_puts(gen *g, const decl *d)
         if (!plain_leaves(d, i) && !embed_kept(plain_type(f->type))) sb_printf(o, "\n        && purr_embed_same_%s_%s(had, made, said)", name, field_cname(f));
     }
     sb_printf(o, ";\n}\n\n"
-                 "PURR_HELPER %s purr_embed_into_%s(const %s v, const %s *made, const %s *said)\n{\n"
+                 "PURR_HELPER %s purr_embed_into_%s(const %s v, const %s *made, const %s *said%s)\n{\n"
                  "    purr_store *const st = purr_store_active(%du);\n    const %s had = {%s};\n    (void)made;\n    (void)said;\n"
                  "    if (purr_store_writes(st, &purr_store_desc_%s, had.id)) {\n",
-              name, name, name, said, said, s, name, id.data, name);
+              name, name, name, said, said, by_param(true), s, name, id.data, name);
     for (int pass = 0; pass < 2; pass++) { // Its object's fields, then a new one's
         for (int i = 0; i < d->fields.count; i++) {
             const field *f = &d->fields.items[i];
@@ -363,18 +394,18 @@ static void gen_plain_object_puts(gen *g, const decl *d)
             sb_printf(&to, pass ? "init.%s" : "next", fn);
             const char *made_of = d->is_box ? "(*made)" : plain_field("(*made)", f), *said_of = d->is_box ? "(*said)" : plain_field("(*said)", f);
             if (pass) {
-                gen_plain_into(o, f->type, to.data, was.data, made_of, said_of, "said", "    ", 0);
+                gen_plain_into(o, f->type, to.data, was.data, made_of, said_of, "said", plain_by_field("purr_by", i), "    ", 0);
                 continue;
             }
             if (embed_kept(plain_type(f->type))) continue;
             sb_printf(o, "        if (!purr_embed_same_%s_%s(had, made, said)) {\n            %s next;\n            memset(&next, 0, sizeof next);\n", name, fn, elem_ctype(f->type));
-            gen_plain_into(o, f->type, to.data, was.data, made_of, said_of, "said", "            ", 0);
+            gen_plain_into(o, f->type, to.data, was.data, made_of, said_of, "said", plain_by_field("purr_by", i), "            ", 0);
             sb_printf(o, "            purr_embed_later(purr_embed_late_%s_%s, had.id, &next, (uint32_t)sizeof next);\n        }\n", name, fn);
         }
         if (!pass) sb_printf(o, "        return v;\n    }\n    if (v.id && purr_embed_same_%s(v, made, said)) return v;\n"
                                 "    purr_shared_data_%s init;\n    memset(&init, 0, sizeof init);\n", name, name);
     }
-    sb_printf(o, "    return purr_snew_%s(st, init);\n}\n\n", name);
+    sb_printf(o, "    return purr_snew_%s(st, init%s);\n}\n\n", name, causal_keyed ? ", purr_by" : "");
 }
 
 static void gen_plain_struct_puts(gen *g, const decl *d)
@@ -391,18 +422,21 @@ static void gen_plain_struct_puts(gen *g, const decl *d)
         const field *f = &d->fields.items[i];
         if (!plain_leaves(d, i)) gen_plain_same(o, f->type, plain_field("(*v)", f), plain_field("(*made)", f), plain_field("(*said)", f), "said", "    ", 0);
     }
-    sb_printf(o, "    return true;\n}\n\nPURR_HELPER void purr_embed_into_%s(%s *to, const %s *v, const %s *made, const %s *said)\n{\n"
-                 "    (void)said;\n    *to = %s;\n", name, name, name, said, said, may ? "(__typeof__(*to)){0}" : "*v");
+    sb_printf(o, "    return true;\n}\n\nPURR_HELPER void purr_embed_into_%s(%s *to, const %s *v, const %s *made, const %s *said%s)\n{\n"
+                 "    (void)said;\n    *to = %s;\n", name, name, name, said, said, by_param(true), may ? "(__typeof__(*to)){0}" : "*v");
     if (may) {
         const field *f = &d->fields.items[0];
         const char *const has = field_cname(&d->fields.items[1]);
         sb_printf(o, "    if (!made->%s) return;\n    to->%s = true;\n    %s was;\n    memset(&was, 0, sizeof was);\n    if (v->%s) was = v->%s;\n", has, has,
                   elem_ctype(f->type), has, field_cname(f));
-        gen_plain_into(o, f->type, plain_field("(*to)", f), "was", plain_field("(*made)", f), plain_field("(*said)", f), "said", "    ", 0);
+        gen_plain_into(o, f->type, plain_field("(*to)", f), "was", plain_field("(*made)", f), plain_field("(*said)", f), "said",
+                       "purr_by", "    ", 0);
     }
     for (int i = 0; !may && i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (!plain_leaves(d, i)) gen_plain_into(o, f->type, plain_field("(*to)", f), plain_field("(*v)", f), plain_field("(*made)", f), plain_field("(*said)", f), "said", "    ", 0);
+        if (plain_leaves(d, i)) continue;
+        gen_plain_into(o, f->type, plain_field("(*to)", f), plain_field("(*v)", f), plain_field("(*made)", f), plain_field("(*said)", f), "said",
+                       plain_by_field("purr_by", i), "    ", 0);
     }
     sb_put(o, "}\n\n");
 }
@@ -422,7 +456,7 @@ static void gen_plain_list_puts(gen *g, const decl *list)
     sb_printf(o, "    return true;\n}\n\nPURR_HELPER bool purr_embed_same_list%d(const purr_list v, const purr_list made)\n{\n"
                  "    const purr_list two[2] = {v, made};\n    const int32_t count = purr_list_count(made);\n    if (purr_list_count(v) != count) return false;\n"
                  "    for (int32_t i = 0; i < count; i++) if (!purr_embed_same_at%d(two, i, i)) return false;\n    return true;\n}\n\n", k, k);
-    sb_printf(o, "PURR_HELPER purr_list purr_embed_into_list%d(const purr_list v, const purr_list made)\n{\n"
+    sb_printf(o, "PURR_HELPER purr_list purr_embed_into_list%d(const purr_list v, const purr_list made%s)\n{\n"
                  "    const purr_list two[2] = {v, made};\n    const int32_t count = purr_list_count(made);\n    if (count <= 0) return (purr_list){0};\n"
                  "    int32_t *const at = purr_scratch_memory((size_t)count * sizeof *at);\n"
                  "    purr_embed_pairs(at, count, purr_list_count(v), purr_embed_same_at%d, two);\n"
@@ -431,8 +465,8 @@ static void gen_plain_list_puts(gen *g, const decl *list)
                  "        %s was;\n        memset(&was, 0, sizeof was);\n"
                  "        const %s *const one = at[i] >= 0 ? purr_list_at(v, at[i], sizeof(%s)) : NULL;\n        if (one) was = *one;\n"
                  "        const %s *const said = purr_list_at(made, i, sizeof(%s));\n        if (!said) continue;\n",
-              k, k, c, c, c, c, c, c, said, said);
-    gen_plain_into(o, element, "to[i]", "was", "(*said)", NULL, NULL, "        ", 0);
+              k, by_param(true), k, c, c, c, c, c, c, said, said);
+    gen_plain_into(o, element, "to[i]", "was", "(*said)", NULL, NULL, plain_by("purr_by", "(uint64_t)i"), "        ", 0);
     sb_printf(o, "    }\n    return purr_list_from_in(to, count, (uint32_t)sizeof(%s), PURR_IN_SCRATCH);\n}\n\n", c);
 }
 
@@ -470,15 +504,16 @@ static void gen_plain_map_puts(gen *g, const decl *m)
               k, count, from, k);
     gen_plain_next(o, m, "        ");
     sb_printf(o, "        if (!purr_embed_same_entry%d(purr_map_entry(v, at, &purr_map%d_kind), b)) return false;\n    }\n    return true;\n}\n\n", k, k);
-    sb_printf(o, "PURR_HELPER purr_map purr_embed_into_map%d(const purr_map v, const purr_map made)\n{\n"
-                 "    const int32_t count = %s;\n    purr_map to;\n    memset(&to, 0, sizeof to);\n%s", k, count, from);
+    sb_printf(o, "PURR_HELPER purr_map purr_embed_into_map%d(const purr_map v, const purr_map made%s)\n{\n"
+                 "    const int32_t count = %s;\n    purr_map to;\n    memset(&to, 0, sizeof to);\n%s", k, by_param(true), count, from);
+    const char *const by_value = plain_by("purr_by", "(uint64_t)i"), *const by_key = plain_by("~purr_by", "(uint64_t)i");
     if (!plain_differs(key)) {
         const char *const said = key.kind == TY_STRING ? "purr_text_view(b->key)" : "b->key";
         sb_put(o, "    for (int32_t i = 0; i < count; i++) {\n");
         gen_plain_next(o, m, "        ");
         sb_printf(o, "        if (!b) break;\n        const %s was = purr_map%d_get(v, %s);\n        %s next;\n        memset(&next, 0, sizeof next);\n",
                   elem_ctype(value), k, said, elem_ctype(value));
-        gen_plain_into(o, value, "next", "was", "b->value", NULL, NULL, "        ", 0);
+        gen_plain_into(o, value, "next", "was", "b->value", NULL, NULL, by_value, "        ", 0);
         sb_printf(o, "        purr_map%d_set(&to, %s, next, PURR_IN_SCRATCH);\n    }\n    return to;\n}\n\n", k, said);
         return;
     }
@@ -495,8 +530,8 @@ static void gen_plain_map_puts(gen *g, const decl *m)
                  "    for (int32_t i = 0; i < count; i++) {\n"
                  "        purr_map%d_entry was, next;\n        memset(&was, 0, sizeof was);\n        memset(&next, 0, sizeof next);\n"
                  "        if (at[i] >= 0 && were[at[i]]) was = *were[at[i]];\n        if (!all[i]) break;\n", k, k);
-    gen_plain_into(o, key, "next.key", "was.key", "all[i]->key", NULL, NULL, "        ", 0);
-    if (!m->is_set) gen_plain_into(o, value, "next.value", "was.value", "all[i]->value", NULL, NULL, "        ", 0);
+    gen_plain_into(o, key, "next.key", "was.key", "all[i]->key", NULL, NULL, by_key, "        ", 0);
+    if (!m->is_set) gen_plain_into(o, value, "next.value", "was.value", "all[i]->value", NULL, NULL, by_value, "        ", 0);
     if (m->is_set) sb_printf(o, "        (void)purr_map%d_add(&to, next.key, PURR_IN_SCRATCH);\n", k);
     else sb_printf(o, "        purr_map%d_set(&to, next.key, %s, PURR_IN_SCRATCH);\n", k, value.kind == TY_STRING ? "purr_text_view(next.value)" : "next.value");
     sb_put(o, "    }\n    return to;\n}\n\n");
