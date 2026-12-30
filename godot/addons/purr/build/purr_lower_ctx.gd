@@ -5055,7 +5055,7 @@ func _called(e: Dictionary) -> Array:
 		if e.args.size() != 1 or e.args[0].k != "str" or not str(e.args[0].text).ends_with(".tscn") and not str(e.args[0].text).ends_with(".scn"):
 			err(e, "PGD0070", "`%s` needs a scene path in simulated code: `preload(\"res://bullet.tscn\")`." % callee.id)
 			return ["", ""]
-		return [str(lower.scene_of(e.args[0].text)), "PackedScene"]
+		return [str(lower.scene_in_code(e.args[0].text, _whose())), "PackedScene"]
 	# Calls on a node: this one (a bare name or self.) or another
 	var on_self: bool = callee.k == "name" or (callee.obj.k == "name" and callee.obj.id == "self")
 	var name: String = callee.id if callee.k == "name" else callee.name
@@ -7893,7 +7893,7 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
 		return ["", ""]
 	var mask: String = args[takes[0]][0] if args.size() > takes[0] else "-1"
-	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": _navigates()}
+	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": _whose()}
 	if not planning and not lower.navigation_asks.has(ask):   # (an ancestor's function is lowered for each class that has it)
 		lower.navigation_asks.append(ask)
 	match name:
@@ -7910,7 +7910,7 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 
 
 # Whose code a navigation call is: "" for a static function, whose callers may be any
-func _navigates() -> String:
+func _whose() -> String:
 	return fclass if lower._classes.has(fclass) and not lower._find_func_any(fclass, fname).get("static", false) else ""
 
 
@@ -7922,7 +7922,7 @@ func _set_ground(e: Dictionary, args: Array) -> Array:
 	if _flat_node(args[0][1]):
 		err(e, "PGD0022", "`Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up. For a 2D game keep the mesh in a field, and ask that one: `ground.find_path(from, to, corners)`.")
 		return ["", ""]
-	lower.navigation.grounds[_navigates()] = true
+	lower.navigation.grounds[_whose()] = true
 	return ["Navigation.SetGround(%s, %s)" % [args[0][0], args[1][0]], "void"]
 
 

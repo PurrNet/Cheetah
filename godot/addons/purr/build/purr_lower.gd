@@ -228,7 +228,8 @@ var animator_players := []        # {controller, classes}: the classes of each n
 var baked_animators := {}         # controller's row: what PurrBuildAnimator.describe said of it
 var navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the scenes, which the build reads
 var navigation_asks := []         # where simulated code asks a baked NavMesh, as purr checks it (PurrBuildNavigation.write)
-var classes_met := {}             # the classes the nodes of the match's scenes are, with those they extend, once it's lowered
+var met := {}                     # what the match's scenes can come to have, once it's lowered (_reach)
+var _code_scenes := {}            # the scenes simulated code names: {whose it is, as navigation_asks has it: {path: true}}
 var data: PurrLowerData           # the game's own data classes, `class Slot:`
 var order: PurrLowerOrder         # what each function may change, for the order things are worked out in
 var _tokens := {}                 # each script's tokens by its text (PurrGDParser.read), while lower() runs
@@ -674,9 +675,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_scene(scene)
 	_levels()
 	_scenes_code()
-	for n: Dictionary in everywhere + _scene_info.reduce(func(all: Array, info: Dictionary) -> Array: return all + [info] + info.get("nested", []), []):
-		for cls: String in _classes_on(n):
-			classes_met[cls] = true
+	met = _reach(everywhere)
 	for handler in link_handlers():
 		_emit(handler, "", 0)
 	if _carries:
@@ -5698,6 +5697,75 @@ func _scene_struct(type: String, path: String, values: Dictionary, own: Dictiona
 		if held != "":
 			fields.append("%s = %s" % [word(name), held])
 	return "%s { %s }" % [type, ", ".join(fields)] if not fields.is_empty() else ""
+
+
+## What nodes of the match can bring in it: `classes`, those they are with those they extend, and `scenes`, the paths of those
+## that they or their code name, and so on. The scripts lowered are all the project's, and one on none of them never runs in this
+## match. Each is true, or false for one that is only there if something calls a function any code may call
+func _reach(nodes: Array) -> Dictionary:
+	var classes := {}
+	var paths := {}
+	var said := {}   # the scenes something is known to name
+	for by: String in _code_scenes:
+		said.merge(_code_scenes[by])
+	var take := func(left: Array, next: Array, sure: bool) -> void:
+		while not left.is_empty() or not next.is_empty():
+			while not next.is_empty():
+				var path: String = next.pop_back()
+				if not paths.has(path) and _scene_index.has(path):
+					paths[path] = sure
+					var info: Dictionary = _scene_info[_scene_index[path]]
+					left.append_array([info] + info.get("nested", []))
+			if left.is_empty():
+				return
+			var n: Dictionary = left.pop_back()
+			next.append_array(_scenes_named(n))
+			for cls: String in _classes_on(n):
+				if not classes.has(cls):
+					classes[cls] = sure
+					next.append_array(_code_scenes.get(cls, {}).keys())
+	for info: Dictionary in _scene_info:
+		for n: Dictionary in [info] + info.get("nested", []):
+			for path in _scenes_named(n):
+				said[path] = true
+	take.call(nodes.duplicate(), _scene_index.keys().filter(func(path: String) -> bool: return not said.has(path)), true)
+	take.call([], _code_scenes.get("", {}).keys(), false)
+	return {"classes": classes, "scenes": paths}
+
+
+# The scenes that a node, its components and its spawner have in the Inspector, in a list and a data file too
+static func _scenes_named(n: Dictionary) -> Array:
+	var out := {}
+	if n.has("spawner"):
+		out[n.spawner.path] = true
+	var left: Array = [n.get("fields", {})]
+	for part: Dictionary in n.get("components", []):
+		left.append(part.get("fields", {}))
+	var seen := {}
+	while not left.is_empty():
+		var v: Variant = left.pop_back()
+		if typeof(v) == TYPE_OBJECT and not is_instance_valid(v):   # (a node of the scene as it was read, which is gone)
+			continue
+		if v is PackedScene:
+			out[v.resource_path] = true
+		elif v is Array:
+			left.append_array(v)
+		elif v is Dictionary:
+			left.append_array(v.keys() + v.values())
+		elif v is Resource and v.get_script() != null and not seen.has(v):
+			seen[v] = true
+			for its: Dictionary in v.get_property_list():
+				if its.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+					left.append(v.get(its.name))
+	return out.keys()
+
+
+## `scene_of` one that code names. `by`: whose it is, as `navigation_asks` says it
+func scene_in_code(path: String, by: String) -> int:
+	if not _code_scenes.has(by):
+		_code_scenes[by] = {}
+	_code_scenes[by][path] = true
+	return scene_of(path)
 
 
 ## The index of a scene code can instantiate, read the first time it's named

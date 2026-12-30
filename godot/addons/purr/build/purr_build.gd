@@ -622,7 +622,7 @@ func lower_project() -> PurrLower:
 		return null
 	unwritten = PurrBuildAnimator.write(lower.baked_animators.values(), SOURCE, "godot", lower.animator_players, lower.animator_uses, lower.clip_events())
 	if unwritten == "":
-		unwritten = _navigation.write(SOURCE, "godot", lower.navigation_asks, lower.classes_met)
+		unwritten = _navigation.write(SOURCE, "godot", lower.navigation_asks, lower.met.classes, lower.met.scenes)
 	if unwritten != "":
 		_general(unwritten)
 		return null

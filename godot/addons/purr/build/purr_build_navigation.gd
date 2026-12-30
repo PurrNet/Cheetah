@@ -337,17 +337,22 @@ func _mesh(key: String) -> Dictionary:
 
 ## Writes the NavMeshes the match has beside `source`'s game.purr. `host`: the front end's id. `asks`: where the game's code
 ## asks a baked one, {said, agent, at, class}, the last the class whose code that is, or "" for a function any may call. `on`:
-## the classes the nodes of the match's scenes are, each with those it extends. A script on none of them never runs in this
-## match (the project's other scenes have it), so what it asks is held to nothing. The match's agents ask it too, all the
-## one NavMesh, so the first says it for the rest; where code gives a node ground, one may be of that. What went wrong, or ""
-func write(source: String, host: String, asks: Array, on: Dictionary) -> String:
+## the classes the nodes of the match's scenes are, each with those it extends, true for one that's there for sure. A script on
+## none of them never runs in this match (the project's other scenes have it), so what it asks is held to nothing. The match's
+## agents ask it too, all the one NavMesh, so the first says it for the rest; where code gives a node ground, one may be of
+## that. `scenes`: the same of the scenes code makes, by path, null where each that was read is there. What went wrong, or ""
+func write(source: String, host: String, asks: Array, on: Dictionary, scenes: Variant = null) -> String:
 	var keys := _used.keys().filter(func(key: String) -> bool: return _of[key].any(_baked))
 	keys.sort()
 	var held := asks.filter(func(ask: Dictionary) -> bool: return ask["class"] == "" or on.has(ask["class"])).map(
-		func(ask: Dictionary) -> Dictionary: return {"said": ask.said, "agent": ask.agent, "at": ask.at, "anyone": ask["class"] == ""})
-	var walkers := _walkers.keys().filter(func(key: String) -> bool: return _walkers[key].has("used"))
+		func(ask: Dictionary) -> Dictionary: return {"said": ask.said, "agent": ask.agent, "at": ask.at, "anyone": not on.get(ask["class"], false)})
+	# Whether each is there for sure: the main scene and the levels are, which `scenes` doesn't say
+	var surely := func(key: String) -> bool: return scenes == null or "|made|" not in key or scenes.get(key.get_slice("|", 0), false)
+	var walkers := _walkers.keys().filter(func(key: String) -> bool:
+		return _walkers[key].has("used") and (surely.call(key) or scenes.has(key.get_slice("|", 0))))
+	walkers = walkers.filter(surely) + walkers.filter(func(key: String) -> bool: return not surely.call(key))
 	if not walkers.is_empty():
-		held.append({"said": "%s is a PurrNavigationAgent3D that" % _walkers[walkers[0]].said, "agent": "", "at": walkers[0].get_slice("|", 0), "anyone": false, "walks": true})
+		held.append({"said": "%s is a PurrNavigationAgent3D that" % _walkers[walkers[0]].said, "agent": "", "at": walkers[0].get_slice("|", 0), "anyone": not surely.call(walkers[0]), "walks": true})
 	var its := {"meshes": keys.map(_mesh), "asks": held}
 	if grounds.keys().any(func(by: String) -> bool: return by == "" or on.has(by)):
 		its["ground"] = true
