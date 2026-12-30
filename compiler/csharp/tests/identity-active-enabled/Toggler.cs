@@ -21,12 +21,13 @@ public class Toggler : SimulatedIdentity
         seenOff += a.enabled ? 0 : 1;
         if (!b.enabled) bOff += 1;
         if (a.isActiveAndEnabled) bothOn += 1;
-        if (age != 5 && age != 7 && age != 9) return;
+        if (age != 5 && age != 7 && age != 9 && age != 16) return;
         foreach (var saved in FindObjectsByType<Glow>(FindObjectsInactive.Include, FindObjectsSortMode.None)) // expect: PCS0933
         {
             if (age == 5 && saved.mark == 4) saved.enabled = true;
             if (age == 7 && saved.mark == 5) saved.gameObject.SetActive(true);
             if (age == 9 && saved.mark == 5) saved.enabled = true;
+            if (age == 16 && saved.mark == 6) saved.enabled = true; // Off since it woke: it starts now
         }
     }
 }

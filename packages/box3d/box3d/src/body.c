@@ -19,6 +19,7 @@
 #include "box3d/box3d.h"
 #include "box3d/id.h"
 
+#include <float.h>
 #include <stddef.h>
 
 // Get a validated body from a world using an id.
@@ -1029,6 +1030,19 @@ void b3UpdateBodyMassData( b3World* world, b3Body* body )
 		localCenter = b3MulSV( bodySim->invMass, localCenter );
 	}
 
+	// Purr: too light or too heavy for what's worked out of it to be numbers (one over it, its center): it weighs nothing,
+	// as a body whose shapes' densities are 0
+	if ( ( body->mass != 0.0f && !( body->mass >= 1e-30f && body->mass <= 1e30f ) ) || b3IsValidVec3( localCenter ) == false )
+	{
+		body->mass = 0.0f;
+		bodySim->invMass = 0.0f;
+		localCenter = b3Vec3_zero;
+		for ( int i = 0; i < shapeCount; ++i )
+		{
+			masses[i] = (b3MassData){ 0 };
+		}
+	}
+
 	// Second loop to accumulate the rotational inertia about the center of mass
 	for ( shapeIndex = 0; shapeIndex < shapeCount; ++shapeIndex )
 	{
@@ -1055,9 +1069,9 @@ void b3UpdateBodyMassData( b3World* world, b3Body* body )
 	}
 
 	float det = b3Det( body->inertia );
-	B3_ASSERT( det >= 0.0f );
 
-	if ( det > 0.0f )
+	// Purr: one so small that one over it isn't a number is as 0, and so is one that rounding left below it
+	if ( det >= FLT_MIN )
 	{
 		// This call is faster than b3Invert
 		bodySim->invInertiaLocal = b3InvertT( body->inertia );
@@ -1981,9 +1995,9 @@ void b3Body_SetMassData( b3BodyId bodyId, b3MassData massData )
 	}
 
 	float det = b3Det( body->inertia );
-	B3_ASSERT( det >= 0.0f );
 
-	if ( det > 0.0f )
+	// Purr: one so small that one over it isn't a number is as 0, and so is one that rounding left below it
+	if ( det >= FLT_MIN )
 	{
 		// This call is faster than b3Invert
 		bodySim->invInertiaLocal = b3InvertT( body->inertia );

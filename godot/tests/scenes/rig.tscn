@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://tests/scenes/part.tscn" id="part"]
 [ext_resource type="PackedScene" path="res://tests/scenes/pack.tscn" id="pack"]
 [ext_resource type="Script" path="res://tests/scenes/scene_item.gd" id="item"]
+[ext_resource type="Script" path="res://tests/scenes/scene_radio.gd" id="radio"]
 
 [node name="Level1" type="Node3D"]
 
@@ -36,3 +37,6 @@ text = "Take one"
 [node name="Item" type="Node3D" parent="Shelf"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
 script = ExtResource("item")
+
+[node name="Radio" type="Node" parent="."]
+script = ExtResource("radio")

@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "EnhancedPlayerInput.h"
 #include "FileHelpers.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "HAL/FileManager.h"
@@ -162,9 +163,9 @@ void CheckShortcuts(UPurrMatch* Match, UWorld* World)
 		LogPurr.SetVerbosity(ELogVerbosity::Log);
 	};
 	Check(FPurrBuild::Build(World), TEXT("a level with a command of this machine's builds"));
-	const auto Press = [&](EInputEvent Event)
+	const auto Press = [&](EInputEvent Event, const FKey& Key = EKeys::F7)
 	{
-		Player->PlayerInput->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::F7, Event, Event == IE_Pressed ? 1.0f : 0.0f, false, 0));
+		Player->PlayerInput->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, Key, Event, Event == IE_Pressed ? 1.0f : 0.0f, false, 0));
 		Player->PlayerInput->ProcessInputStack({}, 1 / 60.0f, false);
 	};
 	for (const bool bAgain : { false, true })
@@ -183,6 +184,27 @@ void CheckShortcuts(UPurrMatch* Match, UWorld* World)
 		Check(Match->IsRunning() == bAgain, TEXT("and the frames after it run"));
 	}
 	for (const TCHAR* Key : { TEXT("cheetah.unbind F7"), TEXT("cheetah.unbind F8") }) Type(Key);
+	Match->Stop();
+	// F9 takes one, unless it opens Unreal's console
+	TArray<FKey>& Openers = GetMutableDefault<UInputSettings>()->ConsoleKeys;
+	const TArray<FKey> Before = Openers;
+	for (const bool bOpens : { true, false })
+	{
+		if (bOpens) Openers.Add(EKeys::F9);
+		else Openers = Before;
+		Check(Match->Start(FString()), TEXT("its match starts"));
+		Match->UseInputOf(Player);
+		for (int32 Frame = 0; Frame < 20; Frame++) Match->Advance(1 / 60.0f);
+		Type(TEXT("cheetah.bind F9 StopNow false"));
+		Press(IE_Pressed, EKeys::F9);
+		Match->Advance(1 / 60.0f);
+		Check(Match->IsRunning() == bOpens, bOpens ? TEXT("a key that opens Unreal's console takes no shortcut") : TEXT("and takes one when it no longer does"));
+		Press(IE_Released, EKeys::F9);
+		Match->Stop(); // The next one reads the keys again
+	}
+	Check(Match->Start(FString()), TEXT("its match starts"));
+	Match->Advance(1 / 60.0f); // Its commands are there from its first frame on
+	Type(TEXT("cheetah.unbind F9"));
 	Match->Stop();
 	Stopping.Reset();
 	Player->Destroy();

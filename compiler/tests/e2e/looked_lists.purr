@@ -1,0 +1,438 @@
+// What a World look gives, kept in a local, gone through by a foreach or made one with another such look: its lists are
+// read where the world has them, and copied only where one is read after something may have changed it (looked.h). Each
+// system is one rule, which leaves in Told what it read. `mine` is the entity's own Bag, and `far` another's.
+// looked_lists_test.c checks what each reads, purrc_looked_lists_same that a build with every such copy made gives the
+// same worlds, and looked_lists_codegen.cmake how many copies each system's C makes.
+
+struct Row
+{
+    List<int> cells;
+    int n;
+    int First { get { return cells[0]; } }
+}
+component Bag
+{
+    List<int> cards;
+    List<Row> rows;
+    Map<int, Row> by;
+    string name;
+    int a;
+    int b;
+    int Size { get { return cards.count + a; } }
+    int Total()
+    {
+        mut int all = 0;
+        foreach (var card in cards) all += card;
+        return all;
+    }
+}
+component Links
+{
+    Entity<Bag> mine;
+    Entity<Bag> far;
+    Entity<Bag> gone;
+}
+component Other { int n; }
+component Told // What each system read
+{
+    // Nothing changes the bag before its lists are read: no copy
+    int twice;
+    int lists;
+    int both;
+    int argued;
+    int asked;
+    int said;
+    int kept;
+    int part;
+    int tried;
+    int triedTwice;
+    int before;
+    int triedBefore;
+    int each;
+    int shown;
+    int handed;
+    int blocks;
+    int numbers;
+    int elsewhere;
+    int readFirst;
+    int left;
+    int aliased;
+    int again;
+    int far;
+    // Something does: a copy, as each reads what was there when it looked
+    int changed;
+    int called;
+    int argument;
+    int looped;
+    int eachChanged;
+    int rowsChanged;
+    int rowChanged;
+    int triedChanged;
+    int gone;
+    int own;
+    int aliasChanged;
+    int mapped;
+    int mappedOut;
+    int first;
+    int mutable;
+    int switched;
+    int best;
+    int bestOfAll;
+    int returned;
+    int inside;
+}
+singleton Everyone { Entity<Told> one; }
+scene Main { }
+
+void Fill(mut World world, Entity<Bag> of)
+{
+    mut Map<int, Row> by = default;
+    by[3] = Row { cells = [9], n = 1 };
+    world.Set<Bag>(of, Bag { cards = [1, 2, 3], rows = [Row { cells = [4, 5], n = 6 }, Row { cells = [7], n = 8 }], by = by,
+                             name = "bag", a = 10, b = 20 });
+}
+
+// Adds to each list of a bag, and to a number: how many cards it has then
+int Grow(mut World world, Entity<Bag> of, int by)
+{
+    world.Edit<Bag>(of, bag)
+    {
+        bag.cards.Add(by);
+        bag.cards[0] = by;
+        bag.rows[0].cells.Add(by);
+        bag.rows[1].cells.Add(by);
+        bag.by[3] = Row { cells = [by, by, by], n = by };
+        bag.a += 100;
+    }
+    return world.Get<Bag>(of).cards.count;
+}
+int Mix(int a, int b) { return a * 100 + b; }
+int CountWith(List<int> cards, int more) { return cards.count * 100 + more; }
+int Whole(Bag bag) { return bag.cards.count + bag.b; }
+Row? Third(World world, Entity<Bag> of)
+{
+    var bag = world.Get<Bag>(of);
+    return bag.by.Get(3);
+}
+
+event(EarlySpawned) Setup(with Main, mut Everyone everyone)
+{
+    var far = Spawn(Bag);
+    var gone = Spawn(Bag { cards = [1, 2, 3] });
+    everyone.one = Spawn(Bag, Links { far = far, gone = gone }, Told, Other);
+}
+system Filled(mut Links links, mut World world)
+{
+    links.mine = Entity<Bag>(this);
+    Fill(world, links.mine);
+    Fill(world, links.far);
+}
+
+// ---- With no copy ----
+
+system Twice(Links links, mut Told told, World world)
+{
+    told.twice = world.Get<Bag>(links.mine).a + world.Get<Bag>(links.mine).b;
+}
+system Lists(Links links, mut Told told, World world)
+{
+    told.lists = world.Get<Bag>(links.mine).cards.count * 10 + world.Get<Bag>(links.mine).cards[1];
+}
+system Both(Links links, mut Told told, World world)
+{
+    told.both = world.Get<Bag>(links.mine).a + world.Get<Bag>(links.far).a + world.Get<Bag>(links.far).b;
+}
+system Argued(Links links, mut Told told, World world)
+{
+    told.argued = Mix(world.Get<Bag>(links.mine).a, world.Get<Bag>(links.mine).b);
+}
+system Asked(Links links, mut Told told, World world)
+{
+    told.asked = world.Get<Bag>(links.mine).a > 5 && world.Get<Bag>(links.mine).cards.count == 3 && world.Get<Bag>(links.mine).b < 30 ? 1 : 2;
+}
+system Said(Links links, mut Told told, World world)
+{
+    told.said = $"{world.Get<Bag>(links.mine).name} {world.Get<Bag>(links.mine).a}".length;
+}
+system Kept(Links links, mut Told told, World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    told.kept = bag.a + bag.cards.count + bag.rows[1].cells[0];
+}
+system Part(Links links, mut Told told, World world)
+{
+    var cards = world.Get<Bag>(links.mine).cards;
+    var row = world.Get<Bag>(links.mine).rows[0];
+    told.part = cards[0] + cards[1] + cards[2] + row.cells[1] * 10;
+}
+system Tried(Links links, mut Told told, World world)
+{
+    if (world.TryGet<Bag>(links.mine, out var bag)) told.tried = bag.cards[2] + bag.a;
+}
+system TriedTwice(Links links, mut Told told, World world)
+{
+    if (world.TryGet<Bag>(links.mine, out var bag) && bag.cards.count == 3 && world.TryGet<Bag>(links.far, out var other) && other.cards[0] == bag.cards[0]) told.triedTwice = 1;
+}
+system Before(Links links, mut Told told, World world)
+{
+    told.before = world.GetPrevious<Bag>(links.far).cards.count * 100 + world.GetPrevious<Bag>(links.far).a;
+}
+// (Nothing changes how the tick started, so what's read of it needs no copy after a change either)
+system TriedBefore(Links links, mut Told told, mut World world)
+{
+    if (!world.TryGetPrevious<Bag>(links.far, out var bag)) return;
+    told.triedBefore = Grow(world, links.far, 1) * 10 + bag.cards.count;
+    Fill(world, links.far);
+}
+system Each(Links links, mut Told told, World world)
+{
+    mut int all = 0;
+    foreach (var card in world.Get<Bag>(links.mine).cards) all += card;
+    foreach (var row in world.Get<Bag>(links.mine).rows)
+    {
+        foreach (var cell in row.cells) all += cell * 100;
+    }
+    foreach (var named in world.Get<Bag>(links.mine).by) all += named.key * 10000 + named.value.cells[0] * 100000;
+    told.each = all;
+}
+system Shown(Links links, mut Told told, World world)
+{
+    told.shown = world.Get<Bag>(links.mine).Size * 100 + world.Get<Bag>(links.mine).Total() * 10 + world.Get<Bag>(links.mine).rows[0].First;
+}
+system Handed(Links links, mut Told told, World world)
+{
+    told.handed = CountWith(world.Get<Bag>(links.mine).cards, 1) + CountWith(world.Get<Bag>(links.mine).cards, 2) + Whole(world.Get<Bag>(links.mine));
+}
+system Blocks(Links links, mut Told told, World world)
+{
+    told.blocks = world.Get<Bag>(links.mine).cards.Count(card) { return card > 1; } * 10 + world.Get<Bag>(links.mine).rows.Count(row) { return row.cells.count > 1; };
+}
+system Numbers(Links links, mut Told told, mut World world) // A number is in what was read, whatever becomes of the lists
+{
+    var bag = world.Get<Bag>(links.mine);
+    Grow(world, links.mine, 1);
+    told.numbers = bag.a + bag.b + world.Get<Bag>(links.mine).a;
+    Fill(world, links.mine);
+}
+system Elsewhere(Links links, mut Told told, mut World world) // Another component's change
+{
+    var bag = world.Get<Bag>(links.mine);
+    world.Edit<Other>(this, other) { other.n += bag.cards.count; }
+    told.elsewhere = bag.cards.count;
+}
+system ReadFirst(Links links, mut Told told, mut World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    int count = bag.cards.count;
+    told.readFirst = count * 10 + Grow(world, links.mine, count);
+    Fill(world, links.mine);
+}
+system Left(Links links, mut Told told, mut World world) // The way that changes it leaves
+{
+    var bag = world.Get<Bag>(links.mine);
+    if (bag.a != 10)
+    {
+        Grow(world, links.mine, 1);
+        return;
+    }
+    told.left = bag.cards.count;
+}
+system Aliased(Links links, mut Told told, World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    var cards = bag.cards;
+    var row = bag.rows[1];
+    told.aliased = cards.count * 10 + row.cells[0];
+}
+system Again(Links links, mut Told told, mut World world) // Read anew after the change, not kept over it
+{
+    told.again = world.Get<Bag>(links.mine).cards.count * 100 + Grow(world, links.mine, 1) * 10 + world.Get<Bag>(links.mine).cards.count;
+    Fill(world, links.mine);
+}
+
+// ---- With one, and with it alone what was there is read ----
+
+system Changed(Links links, mut Told told, mut World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    Grow(world, links.mine, 50);
+    told.changed = bag.cards.count * 10 + bag.cards[0];
+    Fill(world, links.mine);
+}
+system Far(Links links, mut Told told, mut World world) // Two references may name one entity
+{
+    var bag = world.Get<Bag>(links.mine);
+    Grow(world, links.far, 50);
+    told.far = bag.cards.count;
+    Fill(world, links.far);
+}
+system Called(Links links, mut Told told, mut World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    told.called = bag.cards.count * 100 + Grow(world, links.mine, 1) * 10 + bag.cards.count;
+    Fill(world, links.mine);
+}
+system Argument(Links links, mut Told told, mut World world)
+{
+    told.argument = CountWith(world.Get<Bag>(links.mine).cards, Grow(world, links.mine, 1));
+    Fill(world, links.mine);
+}
+system Looped(Links links, mut Told told, mut World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    told.looped = 0;
+    for (int i = 0; i < 3; i++)
+    {
+        told.looped = told.looped * 10 + bag.cards.count;
+        Grow(world, links.mine, 1);
+    }
+    Fill(world, links.mine);
+}
+system EachChanged(Links links, mut Told told, mut World world)
+{
+    mut int all = 0;
+    foreach (var card in world.Get<Bag>(links.mine).cards)
+    {
+        all = all * 10 + card;
+        Grow(world, links.mine, 5);
+    }
+    told.eachChanged = all;
+    Fill(world, links.mine);
+}
+system RowsChanged(Links links, mut Told told, mut World world)
+{
+    mut int all = 0;
+    foreach (var row in world.Get<Bag>(links.mine).rows)
+    {
+        Grow(world, links.mine, 5);
+        all = all * 10 + row.cells.count;
+    }
+    told.rowsChanged = all;
+    Fill(world, links.mine);
+}
+system RowChanged(Links links, mut Told told, mut World world)
+{
+    var row = world.Get<Bag>(links.mine).rows[0];
+    Grow(world, links.mine, 1);
+    told.rowChanged = row.cells.count;
+    Fill(world, links.mine);
+}
+system TriedChanged(Links links, mut Told told, mut World world)
+{
+    if (!world.TryGet<Bag>(links.mine, out var bag)) return;
+    Grow(world, links.mine, 1);
+    told.triedChanged = bag.cards.count;
+    Fill(world, links.mine);
+}
+system Gone(Links links, mut Told told, World world)
+{
+    if (!world.Has<Bag>(links.gone)) return;
+    var bag = world.Get<Bag>(links.gone);
+    links.gone.Destroy();
+    told.gone = bag.cards.count * 10 + bag.cards[2];
+}
+system Own(mut Bag bag, mut Told told, World world) // The row's own, by its `mut`
+{
+    var was = world.Get<Bag>(this);
+    bag.cards.Add(9);
+    told.own = was.cards.count * 10 + bag.cards.count;
+    bag.cards = was.cards;
+}
+system AliasChanged(Links links, mut Told told, mut World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    var cards = bag.cards;
+    var row = bag.rows[1];
+    Grow(world, links.mine, 1);
+    told.aliasChanged = cards.count * 10 + row.cells.count;
+    Fill(world, links.mine);
+}
+system Mapped(Links links, mut Told told, mut World world) // What a map gives has lists of its own
+{
+    var bag = world.Get<Bag>(links.mine);
+    if (bag.by.Get(3) is Row row)
+    {
+        world.Edit<Bag>(links.mine, x) { x.by[3].cells.Add(1); }
+        told.mapped = row.cells.count * 10 + world.Get<Bag>(links.mine).by[3].cells.count;
+    }
+    Fill(world, links.mine);
+}
+system MappedOut(Links links, mut Told told, World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    if (bag.by.TryGet(3, out mut var row))
+    {
+        row.cells.Add(5);
+        told.mappedOut = row.cells.count * 10 + world.Get<Bag>(links.mine).by[3].cells.count;
+    }
+}
+system First(Links links, mut Told told, mut World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    var found = bag.rows.First(row) { return row.n > 7; };
+    Grow(world, links.mine, 1);
+    if (found is Row row) told.first = row.cells.count * 10 + row.cells[0];
+    Fill(world, links.mine);
+}
+system Mutable(Links links, mut Told told, World world)
+{
+    mut var bag = world.Get<Bag>(links.mine);
+    bag.cards.Add(1);
+    told.mutable = bag.cards.count * 10 + world.Get<Bag>(links.mine).cards.count;
+}
+system Switched(Links links, mut Told told, mut World world)
+{
+    var bag = world.Get<Bag>(links.mine);
+    switch (bag.b)
+    {
+        case 1:
+            break;
+        case 20:
+            Grow(world, links.mine, 1);
+            break;
+        default:
+            return;
+    }
+    told.switched = bag.cards.count;
+    Fill(world, links.mine);
+}
+system Best(Links links, mut Told told, mut World world)
+{
+    mut Row? best = null;
+    var bag = world.Get<Bag>(links.mine);
+    if (bag.a > 0) best = bag.rows[1];
+    Grow(world, links.mine, 1);
+    if (best is Row row) told.best = row.cells.count;
+    Fill(world, links.mine);
+}
+system BestOfAll(Links links, mut Told told, mut World world)
+{
+    mut Row? best = null;
+    foreach (var row in world.Get<Bag>(links.mine).rows)
+    {
+        if (row.n > 7) best = row;
+    }
+    Grow(world, links.mine, 1);
+    if (best is Row row) told.bestOfAll = row.cells.count;
+    Fill(world, links.mine);
+}
+system Returned(Links links, mut Told told, mut World world)
+{
+    var third = Third(world, links.mine);
+    world.Edit<Bag>(links.mine, x) { x.by[3].cells.Add(1); }
+    if (third is Row row) told.returned = row.cells.count;
+    Fill(world, links.mine);
+}
+system Inside(Links links, mut Told told, mut World world) // Read where it's being changed
+{
+    var bag = world.Get<Bag>(links.mine);
+    world.Edit<Bag>(links.mine, x)
+    {
+        x.cards.Add(4);
+        x.cards = bag.cards;
+        x.cards.Add(5);
+        x.cards.Add(6);
+        told.inside = bag.cards.count * 10 + x.cards.count;
+    }
+    Fill(world, links.mine);
+}

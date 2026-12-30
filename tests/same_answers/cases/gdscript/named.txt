@@ -1050,3 +1050,19 @@ func go() -> void:
 	bag[1] = old
 	held.count = 5
 	print("equip_swap ", held.item, bag[1].item, " ", held.count, bag[1].count)
+
+### taken_through_self
+class Slot:
+	var count := 1
+class Chest:
+	var slots: Array[Slot] = [Slot.new(), Slot.new()]
+	func take() -> int:
+		var me := self
+		var s := me.slots[0]
+		slots.remove_at(0)
+		s.count += 4
+		slots.append(s)
+		return slots[0].count * 10 + slots[1].count
+var chest := Chest.new()
+func go() -> void:
+	print("taken_through_self ", chest.take())

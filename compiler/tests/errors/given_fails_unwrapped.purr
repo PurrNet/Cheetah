@@ -1,0 +1,6 @@
+// expect: 'Mark' can fail, so unwrap its value first
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+enum Why { Empty }
+int Mark(int by) given (mut Unit self) fails Why { if (self.hp < by) fail .Empty; self.hp -= by; return self.hp; }
+system Tick(Unit u, mut World world) { int left = Mark(2) at u.next; }

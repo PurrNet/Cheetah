@@ -732,3 +732,35 @@ static void gen_held_rows_changed(gen *g, const stmt *s)
         if (fallback) gen_held_row_own(g, loop, hl->name, fallback);
     }
 }
+
+static bool names_held_row(const expr *e, const void *with)
+{
+    const gen *g = with;
+    for (int i = 0; e->kind == E_NAME && i < g->held_loops.count; i++) if (str_eq(e->name, g->held_loops.items[i].loop->name)) return true;
+    return false;
+}
+
+// A call whose arguments change what the loops around it read of their rows, where code reads them before the
+// statement is over: one in a condition or in what a loop goes through, or beside a row in the same statement.
+// The rows are read again as it returns
+static bool gen_held_rows_call(gen *g, sb *o, const expr *e)
+{
+    if (e->hoisted || e == g->held_call || (e->kind != E_CALL && e->kind != E_METHOD) || e->type.kind == TY_VOID) return false;
+    const stmt *s = g->held_stmt;
+    if (!s || ((s->kind == S_ASSIGN || s->kind == S_EXPR || s->kind == S_VAR) && !find_in_stmt(s, names_held_row, g))) return false;
+    const stmt call = {.kind = S_EXPR, .at = e->at, .value = (expr *)(uintptr_t)e};
+    const sb kept = g->c;
+    g->c = (sb){0};
+    gen_held_rows_changed(g, &call);
+    const sb rows = g->c;
+    g->c = kept;
+    if (!rows.len) return false;
+    const expr *outer = g->held_call;
+    g->held_call = e;
+    const char *name = made_up(g, "gave");
+    sb_printf(o, "__extension__({ %s %s = ", c_type(e->type), name);
+    gen_expr(g, o, e);
+    sb_printf(o, ";\n%s%*s%s; })", rows.data, g->indent * 4, "", name);
+    g->held_call = outer;
+    return true;
+}

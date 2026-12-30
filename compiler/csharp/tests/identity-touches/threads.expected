@@ -39,7 +39,6 @@ Box3D.GatherWheelParts (per entity, in C)
 Box3D.GatherWheels (per entity, in C)
 Box3D.GivePushes (per entity, in C)
 Box3D.HoldFar (per entity, in C)
-Box3D.KeepSent (per entity): across threads
 Box3D.KnowOwnBody (per entity): across threads
 Box3D.Leave (per entity, in C)
 Box3D.LookAtWheelParts (per entity, in C)

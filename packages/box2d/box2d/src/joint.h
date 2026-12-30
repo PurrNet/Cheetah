@@ -325,6 +325,9 @@ void b2SolveJointsTask( b2SolverBlock block, b2StepContext* context, bool useBia
 
 void b2GetJointReaction( b2JointSim* sim, float invTimeStep, float* force, float* torque );
 
+// Purr: a joint's impulses are 0 again, as a new joint's are (b2ClearUnstableBodies in solver.c)
+void b2ClearJointImpulses( b2JointSim* sim );
+
 void b2DrawJoint( b2DebugDraw* draw, b2World* world, b2Joint* joint );
 
 b2Vec2 b2GetDistanceJointForce( b2World* world, b2JointSim* base );
