@@ -10,6 +10,10 @@ component ACargo
 {
 }
 
+component AHook
+{
+}
+
 component ACrane
 {
     Entity Hold;
@@ -30,7 +34,7 @@ system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut Worl
 {
     Entity purrMe = this;
     int At = purrTime.tick;
-    if (At == (((self.Which == 4) || (self.Which == 5)) ? 30 : (self.Which == 7) ? 10 : 1))
+    if ((self.Which != 9) && (At == (((self.Which == 4) || (self.Which == 5)) ? 30 : (self.Which == 7) ? 10 : 1)))
     {
         if (self.Which == 2)
         {
@@ -52,7 +56,7 @@ system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut Worl
     {
         self.Crate.Destroy();
     }
-    if ((At == 10) && (self.Which == 6))
+    if ((At == 10) && ((self.Which == 6) || (self.Which == 8)))
     {
         self.Hook.Destroy();
     }
@@ -63,6 +67,10 @@ system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut Worl
     if ((At == 20) && (self.Which == 6))
     {
         UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, default);
+    }
+    if ((At == 20) && (self.Which == 8))
+    {
+        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, self.Hook);
     }
     if ((At != 25) && (At != 45) && (At != 60))
     {
@@ -98,10 +106,28 @@ system ACrane_purrTimers(mut ACrane self, Time purrTime)
 [Tick]
 system ADoor_Wait(with ADoor, Time purrTime)
 {
+    if (purrTime.tick == 5)
+    {
+        ADoor_Hang();
+    }
     if (purrTime.tick == 30)
     {
         SceneLoads.To(1); // /Engine/Maps/Entry
     }
+}
+
+void ADoor_Hang() given (Entity purrMe, Transform purrPlace, mut World purrWorld)
+{
+    Entity Crane = Spawn(Class_ACrane, Transform { localPosition = float3(0, 9000, 5100) });
+    Entity Crate = Spawn(Class_ACargo, Transform { localPosition = float3(0, 9000, 5000) });
+    Entity Hook = Spawn(Class_AHook, Transform { localPosition = float3(0, 9000, 5200) });
+    purrWorld.Edit<ACrane>(Crane, purrOther) { purrOther.Which = 9; }
+    purrWorld.Edit<ACrane>(Crane, purrOther) { purrOther.Crate = Crate; }
+    purrWorld.Edit<ACrane>(Crane, purrOther) { purrOther.Hook = Hook; }
+    UnrealHold(purrWorld, purrWorld.Get<ACrane>(Crane).Hold, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, Crate, Hook);
+    Scene.Keep(Crane);
+    Scene.Keep(Crate);
+    Scene.Keep(Hook);
 }
 
 event(Destroyed) ADoor_Gone(with ADoor, Time purrTime)
@@ -195,6 +221,7 @@ component UPhysicsConstraintComponent
     bool Slerps;
     bool Collides = true;
     bool Holds;   // It has been given the two it holds
+    bool Tied;    // ...by code, from where they are
     bool Broken;  // BreakConstraint
     bool Changed; // ...since its joint was made
     byte Kind;    // What its joint is
@@ -261,13 +288,15 @@ void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaterni
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }
 }
 
-// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had, or
-// the world where that's gone
+// It holds these two from where they are now, its joint made anew as the tick's code ends. None is the one it had, and
+// one that was destroyed is the world
 void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Entity second)
 {
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    Entity b = first != default ? first : world.Exists(was.First) ? was.First : default;
-    Entity a = second != default ? second : world.Exists(was.Second) ? was.Second : default;
+    mut Entity b = first != default ? first : was.First;
+    mut Entity a = second != default ? second : was.Second;
+    if (!world.Exists(b)) b = default;
+    if (!world.Exists(a)) a = default;
     float3 at = UnrealConstraintAt(world, e, self);
     quaternion turn = UnrealConstraintTurn(world, e, self);
     var onFirst = UnrealStandsAt(world, b, self);
@@ -283,6 +312,7 @@ void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Enti
         its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), turn));
         its.Joint = default;
         its.Holds = true;
+        its.Tied = true;
         its.Broken = false;
         its.Changed = true;
     }
@@ -577,10 +607,11 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
 // Its joint goes with it, one made in the very tick that destroys its Actor too
 event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }
 
-// One that its class has hold its own Actor
+// One that its class has hold its own Actor. Code that spawned it may have tied it by now, and what it was tied to may
+// be spawned after it, and stand nowhere yet
 event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World world)
 {
-    if (its.Holds) UnrealHold(world, this, UnrealStands { }, default, default);
+    if (its.Holds && !its.Tied) UnrealHold(world, this, UnrealStands { }, default, default);
 }
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }

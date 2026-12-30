@@ -5,9 +5,14 @@ prefab Class_ACrane
     entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Turns = int3(2, 2, 2) }; }
 }
 
+prefab Class_ACargo
+{ ASimulatedActor; ACargo; Box3D.Body; Box3D.Target; Box3D.Box { size = float3(100, 100, 100), density = 0.001 }; Transform; }
+prefab Class_AHook
+{ ASimulatedActor; ACargo; AHook; Box3D.Body { type = Box3D.BodyType.Kinematic }; Box3D.Target; Box3D.Box { size = float3(100, 100, 100), density = 0.001 }; Transform; }
+
 event(EarlySpawned) Rig(with Main, mut World world)
 {
-    for (var i = 1; i < 8; i++)
+    for (var i = 1; i < 9; i++)
     {
         Entity hook = Spawn(ASimulatedActor, ACargo, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, i * 1000, 5200) });
         Entity crate = Spawn(ASimulatedActor, ACargo, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, i * 1000, 5000) });

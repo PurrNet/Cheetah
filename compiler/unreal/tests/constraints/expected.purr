@@ -534,6 +534,7 @@ component UPhysicsConstraintComponent
     bool Slerps;
     bool Collides = true;
     bool Holds;   // It has been given the two it holds
+    bool Tied;    // ...by code, from where they are
     bool Broken;  // BreakConstraint
     bool Changed; // ...since its joint was made
     byte Kind;    // What its joint is
@@ -600,13 +601,15 @@ void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaterni
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }
 }
 
-// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had, or
-// the world where that's gone
+// It holds these two from where they are now, its joint made anew as the tick's code ends. None is the one it had, and
+// one that was destroyed is the world
 void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Entity second)
 {
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    Entity b = first != default ? first : world.Exists(was.First) ? was.First : default;
-    Entity a = second != default ? second : world.Exists(was.Second) ? was.Second : default;
+    mut Entity b = first != default ? first : was.First;
+    mut Entity a = second != default ? second : was.Second;
+    if (!world.Exists(b)) b = default;
+    if (!world.Exists(a)) a = default;
     float3 at = UnrealConstraintAt(world, e, self);
     quaternion turn = UnrealConstraintTurn(world, e, self);
     var onFirst = UnrealStandsAt(world, b, self);
@@ -622,6 +625,7 @@ void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Enti
         its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), turn));
         its.Joint = default;
         its.Holds = true;
+        its.Tied = true;
         its.Broken = false;
         its.Changed = true;
     }
@@ -916,10 +920,11 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
 // Its joint goes with it, one made in the very tick that destroys its Actor too
 event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }
 
-// One that its class has hold its own Actor
+// One that its class has hold its own Actor. Code that spawned it may have tied it by now, and what it was tied to may
+// be spawned after it, and stand nowhere yet
 event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World world)
 {
-    if (its.Holds) UnrealHold(world, this, UnrealStands { }, default, default);
+    if (its.Holds && !its.Tied) UnrealHold(world, this, UnrealStands { }, default, default);
 }
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
