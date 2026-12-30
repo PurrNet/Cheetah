@@ -1,0 +1,21 @@
+// expect: 'SetParent' takes bool for 'worldPositionStays', not int
+// expect: 'SetParent' takes bool for 'worldPositionStays', not float
+// expect: 'SetParent' takes bool for 'worldPositionStays', not Place
+// expect: 'SetParent' takes bool for 'worldPositionStays', not string
+// expect: 'SetParent' takes bool for 'worldPositionStays', not Entity
+// expect: 'SetParent' takes Entity for 'parent', not int
+// expect: 'SetParent' takes Entity for 'parent', not Crate
+enum Place { Keep, Drop }
+component Crate { float weight; }
+singleton Shelf { Entity top; Entity crate; }
+scene Main { }
+system Stack(Shelf shelf, Crate crate)
+{
+    shelf.crate.SetParent(shelf.top, 1);
+    shelf.crate.SetParent(shelf.top, crate.weight);
+    shelf.crate.SetParent(shelf.top, Place.Drop);
+    shelf.crate.SetParent(shelf.top, worldPositionStays: "no");
+    shelf.crate.SetParent(default, shelf.top);
+    shelf.crate.SetParent(1);
+    shelf.crate.SetParent(crate);
+}
