@@ -637,13 +637,13 @@ struct FCapsuleMove
 {
 	GENERATED_BODY()
 
-	/** It ended on something, going down. */
+	/** It ended on ground it can stand on, going down. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bFloor = false;
 	/** Something over it stopped it, going up. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bCeiling = false;
-	/** Something beside it stopped it or turned it. */
+	/** Something beside it stopped it or turned it, or ground too steep to stand on. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bSide = false;
 	/** ...and that is a body the physics moves, which a push would move. */

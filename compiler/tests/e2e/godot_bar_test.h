@@ -96,8 +96,8 @@ PURR_TEST(godot_bar_crossing)
             const float dx = p.rider.x - prior.rider.x, dz = p.rider.z - prior.rider.z;
             const float limit = turn && tick == 11 ? 0.16f : 0.045f;
             PURR_CHECK(dx*dx + dz*dz <= limit*limit);
-            // A floor that came up into it lifts it by 5 cm at most
-            PURR_CHECK(purr_abs_f(p.rider.y - prior.rider.y) < 0.05f);
+            // A floor that came up into it lifts it by 5 cm at most, and by the gap it keeps
+            PURR_CHECK(purr_abs_f(p.rider.y - prior.rider.y) < 0.06f);
         }
         for (int tick = 10; tick <= 65; ++tick) {
             purr_world_tick(&replay);
