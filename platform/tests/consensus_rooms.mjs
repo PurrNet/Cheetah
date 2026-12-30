@@ -116,9 +116,21 @@ for (const beside of web ? [false] : [false, true]) test('two players meet, a th
     }
     check(lay.farewells === 3 && lay.rooms.size === 0, `the relay heard ${lay.farewells} players leave, ${lay.rooms.size} rooms are left`);
     check(lay.batched > 0, 'no frame sent its messages as one');
+    check(lay.told > 0 && lay.leftOut > 0 && lay.guessed > 0 && lay.hellos.join() === '1,1,1',
+        `${lay.told} inputs told before their ticks, ${lay.leftOut} left out of them, ${lay.guessed} guessed right, by hellos of ${lay.hellos}`);
     const grants = lay.asked.filter(x => x.path.startsWith('/consensus/'));
     check(grants.length === 3 && grants[0].headers.region === 'local', 'not the region that answered');
     check(lay.asked.filter(x => !x.path.startsWith('/consensus/')).every(x => !('project_key' in x.headers)), 'a ping had the project key');
+});
+
+test('a relay that tells no inputs before their ticks has the same rooms', { early: false }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'held:60', 'release', 'players:3', 'bump', 'bumps:3', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'hold', 'held:60', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await b.line(/^did held/);
+    const c = player('late', [...mode, '--join', code], ['in', 'held:60', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await Promise.all([a.done(), b.done(), c.done()]);
+    check(!lay.told && !lay.guessed && lay.hellos.join() === '1,1,1', `${lay.told} told, ${lay.guessed} guessed, by hellos of ${lay.hellos}`);
 });
 
 // An engine that says nothing of hosting has Consensus rooms, as every engine of ours has; so does one whose word is no mode

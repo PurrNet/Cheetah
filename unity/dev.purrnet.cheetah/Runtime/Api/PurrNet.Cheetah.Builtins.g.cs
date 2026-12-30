@@ -109,6 +109,13 @@ namespace PurrNet.Cheetah
         public float predictionRange;
 
         /// <summary>
+        /// With <c>Prediction.Rollback</c>, players hear each other's inputs as they reach the host or the relay, a
+        /// little before the tick they're for. Clients then guess less and other players look more up to date. Set it
+        /// to false in a game where a changed client that sees an input a moment early would be unfair. Default: true.
+        /// </summary>
+        public bool earlyInputs;
+
+        /// <summary>
         /// Asks the host program to show stats, like the frame rate and ping. The standard host shows none. Default:
         /// false.
         /// </summary>
