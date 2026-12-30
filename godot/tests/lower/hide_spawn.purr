@@ -11,16 +11,16 @@ component HideArena
 [Each]
 event(PlayerJoined e) HideArena__on_joined(with HideArena, mut World world)
 {
-    HideArena body = Godot.Scenes.HideArena(0, out var body__position, out var body__rotation);
+    HideArena body = GodotScenes.HideArena(0, out var body__position, out var body__rotation);
     mut VisibilityGroup body__group = default;
     mut bool body__grouped = false;
     Audience audience = Audience.Only(e.player);
     body__group = Visibility.CreateGroup(audience);
     body__grouped = true;
-    var body__ent = Godot.Scenes.SpawnHideArena(0, body__position, body__rotation, body, false, default);
+    var body__ent = GodotScenes.SpawnHideArena(0, body__position, body__rotation, body, false, default);
     Godot.PutUnder(world, body__ent, this);
     if (body__grouped) body__ent.PatchVisibility(Visibility { group = body__group });
-    HideArena other = Godot.Scenes.HideArena(0, out var other__position, out var other__rotation);
+    HideArena other = GodotScenes.HideArena(0, out var other__position, out var other__rotation);
     mut VisibilityGroup other__group = default;
     mut bool other__grouped = false;
     if (e.player != PlayerID(0))
@@ -29,7 +29,7 @@ event(PlayerJoined e) HideArena__on_joined(with HideArena, mut World world)
         other__group = Visibility.CreateGroup(later);
         other__grouped = true;
     }
-    var other__ent = Godot.Scenes.SpawnHideArena(0, other__position, other__rotation, other, false, default);
+    var other__ent = GodotScenes.SpawnHideArena(0, other__position, other__rotation, other, false, default);
     Godot.PutUnder(world, other__ent, this);
     if (other__grouped) other__ent.PatchVisibility(Visibility { group = other__group });
 }
@@ -39,7 +39,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     HideArena HideArena(int scene, out float3 position, out quaternion rotation)
     {

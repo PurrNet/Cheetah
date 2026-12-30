@@ -124,7 +124,7 @@ func _baked_ground() -> void:
 	var given := PurrLowerCarried.moves(start + "    made = b.held;\n    Godot.SetPositionOf(world, made, float3(0));\n}\n")
 	var flat := PurrLowerCarried.moves("system B_Go(A a, mut World world)\n{\n    Godot.SetLocalPositionOf2D(world, a.held, float2(0));\n}\n")
 	var waited := PurrLowerCarried.moves(start + "    while (true)\n    {\n        Godot.SetPositionOf(world, made, float3(0));\n        await Tick();\n    }\n}\n")
-	var under := PurrLowerCarried.moves("system B_Go(B b, mut World world)\n{\n    var made__ent = Godot.Scenes.SpawnB(0);\n    Godot.PutUnder(world, made__ent, a.held);\n}\n")
+	var under := PurrLowerCarried.moves("system B_Go(B b, mut World world)\n{\n    var made__ent = GodotScenes.SpawnB(0);\n    Godot.PutUnder(world, made__ent, a.held);\n}\n")
 	var other := PurrLowerCarried.moves(start + "    foreach (var made in rows)\n    {\n        Godot.SetPositionOf(world, made.entity, float3(0));\n    }\n}\n")
 	_check("...nor does one placed on any line of the code that made it", not placing.others and later.others and given.others and flat.others and waited.others
 		and not under.others and not under.gives and under.under and other.others, "%s %s %s %s %s %s %s" % [placing, later, given, flat, waited, under, other])
@@ -843,7 +843,7 @@ func _links_kept() -> void:
 		nodes.append({"id": 1, "path": name, "name": name, "class": name, "chain_comps": [gun] if name == "Gun" else [], "components": [], "behavior_agent": false, "animator": false,
 			"animator_desc": {}, "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "body": {}, "parent": ""})
 	var text := bake._emit_scene_purr("", nodes, [], [], [], [], "none")
-	_check("the nodes in a component's fields are sent to it, not written over it whole", text.count("Gun { ") == 1 and text.contains(".Send(Godot.Links.Set0 { mount = ")
+	_check("the nodes in a component's fields are sent to it, not written over it whole", text.count("Gun { ") == 1 and text.contains(".Send(GodotLinks.Set0 { mount = ")
 		and text.contains("if (linked.mount == default) linked.mount = e.mount;") and text.contains("if (linked.wheels.count == 0) linked.wheels = e.wheels;"), text)
 	var made := _made("res://gun.tscn", false, {"root": {"chain_comps": [gun], "components": []}, "nodes": [nodes[0].merged({"chain_comps": [gun]}, true)]})
 	made.nodes[0].path = "Car"
@@ -1234,7 +1234,7 @@ func _values_of_scenes() -> void:
 		ResourceSaver.save(packed, path)
 		saved.append(load(path))
 	var says := [PurrBuildCSharp._purr_literal(saved[1], 0, shapes), PurrBuildCSharp._purr_literal(null, 0, shapes), PurrBuildCSharp._purr_literal([saved[0], null], 1, shapes)]
-	_check("a PackedScene is its prefab", says == ["Godot.Scenes.Scene_tests__crate_x2d_2", "default", "[Godot.Scenes.Scene_tests__ball, default]"], str(says))
+	_check("a PackedScene is its prefab", says == ["GodotScenes.Scene_tests__crate_x2d_2", "default", "[GodotScenes.Scene_tests__ball, default]"], str(says))
 	var maker := Node3D.new()
 	maker.name = "Maker"
 	maker.set_script(_script("res://Maker.cs", "extends Node3D\nvar BallScene: PackedScene\nvar More: Array = []\nvar Spare: PackedScene\n"))
@@ -1251,7 +1251,7 @@ func _values_of_scenes() -> void:
 	var holds := {}
 	bake._scenes_held(root, nodes, exports, made, holds)
 	_check("the scenes code makes are those its fields hold, in their order", made.keys() == ["res://tests/ball.tscn", "res://tests/crate-2.tscn"] and exports.is_empty(), "%s %s" % [made, exports])
-	_check("...each in its field", nodes[0].chain_comps[0].fields == {"BallScene": "Godot.Scenes.Scene_tests__ball", "More": "[Godot.Scenes.Scene_tests__crate_x2d_2, Godot.Scenes.Scene_tests__ball]", "Spare": "default"}, str(nodes[0].chain_comps))
+	_check("...each in its field", nodes[0].chain_comps[0].fields == {"BallScene": "GodotScenes.Scene_tests__ball", "More": "[GodotScenes.Scene_tests__crate_x2d_2, GodotScenes.Scene_tests__ball]", "Spare": "default"}, str(nodes[0].chain_comps))
 	var ball := _made("res://tests/ball.tscn", false, {"root": {"chain_comps": [{"class": "Ball", "fields": {}, "links": {}}]}})
 	var crate := _made("res://tests/crate-2.tscn", false)
 	var none := func() -> String: return ""
@@ -1344,7 +1344,7 @@ func _cars() -> void:
 			and code.contains("var wheel_1 = Spawn(Box3D.Part { of = body_0 }, " + front) and code.contains("steers = true")
 			and code.count("Box3D.Part { of = body_3 }") == 2 and code.count("GodotSource { node = ") == 6, code)
 	_check("...its fields hold them, a SimulatedComponent under one is its own, and each is shown",
-		code.contains("body_0.Send(Godot.Links.Set0 { Steers = wheel_1, Rear = [wheel_2] });") and code.contains("GodotWheel {  }, Stunnable { Hits = 4 }")
+		code.contains("body_0.Send(GodotLinks.Set0 { Steers = wheel_1, Rear = [wheel_2] });") and code.contains("GodotWheel {  }, Stunnable { Hits = 4 }")
 			and code.count("view Godot_ShowWheel(") == 1 and not code.contains("@@"), code)
 	var said := PurrBuildCSharp.shape_problems(nodes, "res://track.tscn")
 	_check("an Engine Force set on a car in the Inspector is a warning", said.size() == 1 and said[0].severity == "warning"
@@ -1428,7 +1428,7 @@ func _player_spawners() -> void:
 	var code := bake._emit_scene_purr("", [], [], [], [made, bug], [], "none", [{"path": "res://main.tscn", "nodes": []},
 		{"path": "res://level.tscn", "nodes": nodes, "fixed": [], "joints": []}], numbers)
 	_check("a level's spawner makes a 2D character as code does", numbers == {1: true} and code.contains("GodotPlayerSpawner { scene = 1 }") and code.contains(
-		"return Spawn(Godot.Scenes.Scene_bug, Box2D.Body { position = flatPosition, angle = flatRotation }, Owner { player = owner });")
+		"return Spawn(GodotScenes.Scene_bug, Box2D.Body { position = flatPosition, angle = flatRotation }, Owner { player = owner });")
 		and code.contains("        Bug { Mark = 3 };") and code.contains("Godot.Character2D { up = "), code)
 	var plain := [PurrBuildCSharp._spawned_root(bug.merged({"flat": false}, true)), PurrBuildCSharp._spawned_root(made)]
 	_check("a 3D body, and a plain node", plain[0].contains("Box3D.Body { position = position, rotation = rotation }") and plain[1].contains("Scene_bullet, Transform { localPosition = position, localRotation = rotation }, Owner"), str(plain))

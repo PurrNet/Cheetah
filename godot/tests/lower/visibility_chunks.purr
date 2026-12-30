@@ -15,7 +15,7 @@ event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World
     Godot.VisSetComp_ChunkVault_Aud(world, this, Audience.None);
     Godot.VisSetGroup(world, this, chunk.group);
     VisibilityGroup group = Visibility.CreateGroup(Audience.All);
-    ChunkVault a = Godot.Scenes.ChunkVault(0, out var a__position, out var a__rotation);
+    ChunkVault a = GodotScenes.ChunkVault(0, out var a__position, out var a__rotation);
     mut VisibilityGroup a__group = default;
     mut bool a__grouped = false;
     a__group = group;
@@ -25,17 +25,17 @@ event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World
         a__group = chunk.group;
         a__grouped = true;
     }
-    var a__ent = Godot.Scenes.SpawnChunkVault(0, a__position, a__rotation, a, false, default);
+    var a__ent = GodotScenes.SpawnChunkVault(0, a__position, a__rotation, a, false, default);
     Godot.PutUnder(world, a__ent, this);
     if (a__grouped) a__ent.PatchVisibility(Visibility { group = a__group });
-    ChunkVault b = Godot.Scenes.ChunkVault(0, out var b__position, out var b__rotation);
+    ChunkVault b = GodotScenes.ChunkVault(0, out var b__position, out var b__rotation);
     mut VisibilityGroup b__group = default;
     mut bool b__grouped = false;
     b__group = chunk.group;
     b__grouped = true;
     b__group = group;
     b__grouped = true;
-    var b__ent = Entity<ChunkVault>(Godot.Scenes.SpawnChunkVault(0, b__position, b__rotation, b, false, default));
+    var b__ent = Entity<ChunkVault>(GodotScenes.SpawnChunkVault(0, b__position, b__rotation, b, false, default));
     Godot.PutUnder(world, b__ent, this);
     if (b__grouped) b__ent.PatchVisibility(Visibility { group = b__group });
     b__ent.PatchVisibility(Visibility { group = chunk.group });
@@ -46,7 +46,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     ChunkVault ChunkVault(int scene, out float3 position, out quaternion rotation)
     {

@@ -78,8 +78,8 @@ system NodesThrough__parts(mut NodesThrough nodesThrough, mut World world)
 [Tick]
 system NodesThrough__made(NodesThrough nodesThrough, mut World world)
 {
-    mut NodesThrough made = Godot.Scenes.NodesThrough(0, out var made__position, out var made__rotation);
-    mut Entity<NodesThrough> made__ent = Entity<NodesThrough>(Godot.Scenes.SpawnNodesThrough(0, made__position, made__rotation, made, false, default));
+    mut NodesThrough made = GodotScenes.NodesThrough(0, out var made__position, out var made__rotation);
+    mut Entity<NodesThrough> made__ent = Entity<NodesThrough>(GodotScenes.SpawnNodesThrough(0, made__position, made__rotation, made, false, default));
     Godot.PutUnder(world, made__ent, this);
     world.Edit<NodesThrough>(world.Get<NodesThrough>(made__ent).target, edited) { edited.hp = 1; }
     world.Edit<NodesThrough>(made__ent, edited)
@@ -90,8 +90,8 @@ system NodesThrough__made(NodesThrough nodesThrough, mut World world)
     {
         edited.bag.Add(3);
     }
-    NodesThrough other = Godot.Scenes.NodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], out var other__position, out var other__rotation);
-    var other__ent = Godot.Scenes.SpawnNodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], other__position, other__rotation, other, false, default);
+    NodesThrough other = GodotScenes.NodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], out var other__position, out var other__rotation);
+    var other__ent = GodotScenes.SpawnNodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], other__position, other__rotation, other, false, default);
     Godot.PutUnder(world, other__ent, this);
 }
 
@@ -105,7 +105,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     NodesThrough NodesThrough(int scene, out float3 position, out quaternion rotation)
     {

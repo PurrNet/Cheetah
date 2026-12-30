@@ -16,20 +16,20 @@ component VaultSpawner
 [Each]
 event(PlayerJoined e) VaultSpawner__join(with VaultSpawner)
 {
-    Vault first = Godot.Scenes.Vault(0, out var first__position, out var first__rotation);
+    Vault first = GodotScenes.Vault(0, out var first__position, out var first__rotation);
     mut PlayerID first__owner = default;
     mut bool first__owned = false;
     first__owner = e.player;
     first__owned = true;
-    var first__ent = Entity<Vault>(Godot.Scenes.SpawnVault(0, first__position, first__rotation, first, first__owned, first__owner));
+    var first__ent = Entity<Vault>(GodotScenes.SpawnVault(0, first__position, first__rotation, first, first__owned, first__owner));
     first__ent.PatchVisibility(Visibility { group = Visibility.CreateGroup(Audience.All) });
-    mut Vault second = Godot.Scenes.Vault(0, out var second__position, out var second__rotation);
+    mut Vault second = GodotScenes.Vault(0, out var second__position, out var second__rotation);
     mut PlayerID second__owner = default;
     mut bool second__owned = false;
     second__owner = e.player;
     second__owned = true;
     second.reverse = true;
-    Godot.Scenes.SpawnVault(0, second__position, second__rotation, second, second__owned, second__owner);
+    GodotScenes.SpawnVault(0, second__position, second__rotation, second, second__owned, second__owner);
 }
 
 component Vault
@@ -61,7 +61,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Vault Vault(int scene, out float3 position, out quaternion rotation)
     {

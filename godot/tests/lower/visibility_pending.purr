@@ -14,12 +14,12 @@ component Market
 
 event(Spawned) Market__open(with Market, mut World world)
 {
-    Lot lot = Godot.Scenes.Lot(0, out var lot__position, out var lot__rotation);
+    Lot lot = GodotScenes.Lot(0, out var lot__position, out var lot__rotation);
     mut VisibilityGroup lot__group = default;
     mut bool lot__grouped = false;
     lot__group = Visibility.CreateGroup(Audience.None);
     lot__grouped = true;
-    var lot__ent = Entity<Lot>(Godot.Scenes.SpawnLot(0, lot__position, lot__rotation, lot, false, default));
+    var lot__ent = Entity<Lot>(GodotScenes.SpawnLot(0, lot__position, lot__rotation, lot, false, default));
     Godot.PutUnder(world, lot__ent, this);
     if (lot__grouped) lot__ent.PatchVisibility(Visibility { group = lot__group });
     Godot.VisSetComp_Weight_Aud(world, lot__ent, Audience.None);
@@ -36,7 +36,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Lot Lot(int scene, out float3 position, out quaternion rotation)
     {

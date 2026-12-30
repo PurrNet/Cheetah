@@ -2202,7 +2202,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 	# Read both defaults alongside the fields in the same scene lookup. A branch may leave either untouched.
 	var pos_out := "out mut var " if sets_position else "out var "
 	var rot_out := "out mut var " if sets_rotation else "out var "
-	out.append({"text": "%s%s%s %s = Godot.Scenes.%s(%s, %s, %s);" % [pad, "mut " if sp.fields else "", cls,
+	out.append({"text": "%s%s%s %s = GodotScenes.%s(%s, %s, %s);" % [pad, "mut " if sp.fields else "", cls,
 		s.name, cls, scene, pos_out + sp.position, rot_out + sp.rotation], "line": s.line})
 	if sp.outer:   # one of the blocks after it spawns it, and a line past that uses it
 		out.append({"text": "%smut Entity<%s> %s = default;" % [pad, cls, sp.ent], "line": s.line})

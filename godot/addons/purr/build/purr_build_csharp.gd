@@ -790,7 +790,7 @@ static func _spawned_root(s: Dictionary) -> String:
 	var put := "Transform { localPosition = position, localRotation = rotation }"
 	if not (s.body as Dictionary).is_empty():
 		put = "Box2D.Body { position = flatPosition, angle = flatRotation }" if s.flat else "Box3D.Body { position = position, rotation = rotation }"
-	return "return Spawn(Godot.Scenes.%s, %s, Owner { player = owner });" % [PurrLowerScene.prefab_of(s.path), put]
+	return "return Spawn(GodotScenes.%s, %s, Owner { player = owner });" % [PurrLowerScene.prefab_of(s.path), put]
 
 
 # The game's text with each scene change named in the code made a level's number (SceneLoads.To), set by
@@ -1433,7 +1433,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 
 	# The scenes code makes, a prefab each
 	if not resolved_scenes.is_empty():
-		out.append("namespace Godot.Scenes")
+		out.append("namespace GodotScenes")
 		out.append("{")
 		for idx in resolved_scenes.size():
 			for line in _prefab(idx, resolved_scenes[idx]):
@@ -1810,7 +1810,7 @@ static func shape_problems(nodes: Array, scene: String) -> Array[Dictionary]:
 
 static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	if shape >= 0 and shape < shapes.size() and shapes[shape].get("form", "") == "prefab":   # a scene code makes, by its prefab
-		return "Godot.Scenes." + PurrLowerScene.prefab_of(val.resource_path) if val is PackedScene and val.resource_path != "" else "default"
+		return "GodotScenes." + PurrLowerScene.prefab_of(val.resource_path) if val is PackedScene and val.resource_path != "" else "default"
 	if typeof(val) >= TYPE_ARRAY: # ...and each packed array
 		var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
 		if str(of.get("form", "")) != "list" and (val.is_empty() or int(of.get("length", -1)) != val.size()):

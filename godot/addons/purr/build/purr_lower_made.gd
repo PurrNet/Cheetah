@@ -226,7 +226,7 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 	var sp: Dictionary = ctx._spawns[name]
 	var parent: String = sp.parent
 	# Owned where a give_ownership before it ran, which a branch may not have (`b__owned`)
-	var given: String = "Godot.Scenes.Spawn%s(%s, %s, %s, %s, %s, %s)" % [sp.cls, sp.scene, sp.position, sp.rotation, name,
+	var given: String = "GodotScenes.Spawn%s(%s, %s, %s, %s, %s, %s)" % [sp.cls, sp.scene, sp.position, sp.rotation, name,
 		name + "__owned" if sp.owner != "" else "false", sp.owner if sp.owner != "" else "default"]
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": line})
 	if sp.outer:

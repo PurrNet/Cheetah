@@ -4655,13 +4655,13 @@ func _links(n: Dictionary, names: Dictionary, scene := "") -> Array:
 ## `Entity<LinkedGun>`), which the event's field has too. One event and handler for every component with the same slots
 ## (link_handlers): it leaves a slot alone that code already filled
 func link_line(on: String, cls: String, given: Array) -> String:
-	return "%s.Send(Godot.Links.Set%d { %s });" % [on, _link_handler(cls, given, "event").id, ", ".join(given.map(func(g): return "%s = %s" % [word(g[0]), g[1]]))]
+	return "%s.Send(GodotLinks.Set%d { %s });" % [on, _link_handler(cls, given, "event").id, ", ".join(given.map(func(g): return "%s = %s" % [word(g[0]), g[1]]))]
 
 
 ## The line that gives a scene's root what the code that made it said (`from`, a whole `cls`), where the scene's prefab fills
 ## some of its fields (`given`) with nodes of its own: those the code left empty stay
 func _given_line(on: String, cls: String, given: Array, from: String) -> String:
-	return "Godot.Links.Give%d(%s) at %s;" % [_link_handler(cls, given, "give").id, from, on]
+	return "GodotLinks.Give%d(%s) at %s;" % [_link_handler(cls, given, "give").id, from, on]
 
 
 ## The events and handlers link_line's lines need, as Purr
@@ -4687,10 +4687,10 @@ func _link_handler(cls: String, given: Array, how: String) -> Dictionary:
 			continue
 		var unset := "linked.%s.count == 0" % field if many else "linked.%s == default" % field
 		body.append("    if (%s) linked.%s = e.%s;" % [unset, field, field])
-	var code := "\nnamespace Godot.Links { event Set%d { %s; } }\nevent(Godot.Links.Set%d e) Godot_Link%d(mut %s linked)\n{\n%s\n}" % [
+	var code := "\nnamespace GodotLinks { event Set%d { %s; } }\nevent(GodotLinks.Set%d e) Godot_Link%d(mut %s linked)\n{\n%s\n}" % [
 		id, "; ".join(fields), id, id, cls, "\n".join(body)]
 	if how == "give":
-		code = "\nnamespace Godot.Links\n{\n    void Give%d(%s value) given (mut %s linked)\n    {\n        var was = linked;\n        linked = value;\n        %s\n    }\n}" % [id, cls, cls, "\n        ".join(body)]
+		code = "\nnamespace GodotLinks\n{\n    void Give%d(%s value) given (mut %s linked)\n    {\n        var was = linked;\n        linked = value;\n        %s\n    }\n}" % [id, cls, cls, "\n        ".join(body)]
 	_link_handlers[key] = {"id": id, "code": code}
 	return _link_handlers[key]
 
@@ -5667,7 +5667,7 @@ func _spawners(scene: Array) -> Dictionary:
 			var flat_scene := put_flat(_classes[cls].base)
 			var at := "flatPosition, flatRotation" if flat_scene else "position, rotation"
 			made[number] = {"number": number, "flat": flat_scene,
-				"spawn": "return Godot.Scenes.Spawn%s(%d, %s, Godot.Scenes.%s(%d, out _, out _), true, owner);" % [cls, number, at, cls, number]}
+				"spawn": "return GodotScenes.Spawn%s(%d, %s, GodotScenes.%s(%d, out _, out _), true, owner);" % [cls, number, at, cls, number]}
 	_file = was
 	return {"any": any, "made": made.values()}
 
@@ -5689,11 +5689,11 @@ func _link_scene(i: int, info: Dictionary) -> void:
 		_check_unresolved_links(under, path)
 
 
-# For each class code instantiates: its scenes' values, and the Spawn of each (Godot.Scenes)
+# For each class code instantiates: its scenes' values, and the Spawn of each (GodotScenes)
 func _scenes_code() -> void:
 	if _spawned.is_empty():
 		return
-	_emit("\n// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it\nnamespace Godot.Scenes\n{", "", 0)
+	_emit("\n// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it\nnamespace GodotScenes\n{", "", 0)
 	var held := {}   # each scene looked at: whether its shapes are right
 	var whole := {}   # ...and whether it's a prefab: one with anything under its root
 	for cls in _spawned:

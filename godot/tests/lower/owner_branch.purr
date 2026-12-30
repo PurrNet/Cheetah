@@ -11,7 +11,7 @@ component ArenaOwner
 [Each]
 event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner, mut World world)
 {
-    Pawn e = Godot.Scenes.Pawn(0, out var e__position, out var e__rotation);
+    Pawn e = GodotScenes.Pawn(0, out var e__position, out var e__rotation);
     mut PlayerID e__owner = default;
     mut bool e__owned = false;
     if (purrEvent.player != PlayerID(0))
@@ -19,9 +19,9 @@ event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner, mut World w
         e__owner = purrEvent.player;
         e__owned = true;
     }
-    var e__ent = Godot.Scenes.SpawnPawn(0, e__position, e__rotation, e, e__owned, e__owner);
+    var e__ent = GodotScenes.SpawnPawn(0, e__position, e__rotation, e, e__owned, e__owner);
     Godot.PutUnder(world, e__ent, this);
-    Pawn plain = Godot.Scenes.Pawn(0, out var plain__position, out var plain__rotation);
+    Pawn plain = GodotScenes.Pawn(0, out var plain__position, out var plain__rotation);
     mut PlayerID plain__owner = default;
     mut bool plain__owned = false;
     plain__owner = purrEvent.player;
@@ -31,7 +31,7 @@ event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner, mut World w
         plain__owner = default;
         plain__owned = false;
     }
-    var plain__ent = Godot.Scenes.SpawnPawn(0, plain__position, plain__rotation, plain, plain__owned, plain__owner);
+    var plain__ent = GodotScenes.SpawnPawn(0, plain__position, plain__rotation, plain, plain__owned, plain__owner);
     Godot.PutUnder(world, plain__ent, this);
 }
 
@@ -45,7 +45,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Pawn Pawn(int scene, out float3 position, out quaternion rotation)
     {
