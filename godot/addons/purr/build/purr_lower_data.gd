@@ -715,9 +715,9 @@ func _binary(e: Dictionary) -> Dictionary:
 	if e.op in ["==", "!="]:
 		if l.nil and types.has(r.t) or r.nil and types.has(l.t):
 			return _r(_is_there(r if l.nil else l, e, e.op == "!="), "bool")
-		if not _held(l.t).is_empty() and not _held(r.t).is_empty():
+		if not _held(l.t).is_empty() and not _held(r.t).is_empty() and not (types.has(l.t) and types.has(r.t)):
 			_err(e, "PGD0126", "This asks whether two names are one `%s`, which the match can't tell. Compare what tells them apart: an `id` of their own, or their indexes." % _shown(l.t))
-	elif e.op == "in" and not _held(l.t).is_empty():
+	elif e.op == "in" and not _held(l.t).is_empty() and not types.has(l.t):
 		_err(e, "PGD0126", "`in` looks for this very `%s`, and the match can't tell which is which. Look for what tells it apart: `slots.any(func(s): return s.id == id)`." % _shown(l.t))
 	var t: String = "bool" if e.op in ["==", "!=", "<", ">", "<=", ">=", "in"] else ("float" if "float" in [l.t, r.t] else l.t)
 	return _r(e.merged({"l": l.n, "r": r.n}, true), r.t if e.op == "+" and not _held(r.t).is_empty() else t)
@@ -914,7 +914,7 @@ func _of_list(e: Dictionary, o: Dictionary) -> Dictionary:
 	var g := PurrLower.parse_generic(o.t)
 	var elem: String = g[-1]
 	if not _held(elem).is_empty():
-		if name in SEARCHES and not (g.size() == 3 and name in ["has", "erase"]):
+		if name in SEARCHES and not (name in ["has", "erase"] if g.size() == 3 else types.has(elem) and name != "bsearch"):
 			_err(e, "PGD0126", "`%s` looks for this very `%s`, and the match can't tell which is which. %s" % [name, _shown(elem),
 				"Find its index by what tells it apart, then take that out: `slots.remove_at(slots.find_custom(func(s): return s.id == id))`." if name == "erase" \
 				else "Look for what tells it apart: `slots.find_custom(func(s): return s.id == id)`."])

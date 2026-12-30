@@ -2623,6 +2623,7 @@ typedef struct program {
     bool objects_proved;       // Which types' are is to be found (mentions.h), and the game compiled again where some are
     bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
     bool objects_said;         // ...which those files say themselves (objects_said)
+    bool objects_compared;     // `==` takes two objects of a class, and asks if they're one: that puts the class in a store (mentions.c)
     bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (element_check.inc)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one

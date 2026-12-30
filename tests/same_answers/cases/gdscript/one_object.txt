@@ -440,7 +440,7 @@ func go() -> void:
 	add(2, 1)
 	print("obj_find_or_make ", bag.size(), " ", bag[0].count, " ", bag[1].count)
 
-### obj_find_else: refused PGD0126
+### obj_find_else
 class Slot:
 	var item := 1
 	var count := 2

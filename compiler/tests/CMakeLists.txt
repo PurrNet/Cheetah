@@ -2876,6 +2876,7 @@ purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's
 purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
 purr_e2e_test(objects_sorted) # A function that sorts by what an object says
+purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one

@@ -3454,11 +3454,18 @@ static bool element_path_in_place(const checker *c, const expr *target)
     return false;
 }
 
+// Whether '==' of two such asks if they are one object, which their numbers in the store say: of a `shared struct`, and of a
+// class of a language with objects
+static bool is_one_object(const program *prog, const type t)
+{
+    return t.kind == TY_STRUCT && t.decl && (t.decl->is_shared || (prog->objects_compared && object_class(prog, t.decl)));
+}
+
 // What a list's Contains, IndexOf and Remove compare with '==': what '==' takes two of. A vector or a Color is
 // equal when every component is.
-static bool equatable(const type t)
+static bool equatable(const program *prog, const type t)
 {
-    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return true;
+    if (is_one_object(prog, t)) return true;
     switch (t.kind) {
     case TY_BYTE: case TY_CHAR: case TY_INT: case TY_LONG: case TY_DOUBLE: case TY_FLOAT: case TY_BOOL: case TY_ENUM: case TY_ENTITY: case TY_LOCAL_ENTITY: case TY_PLAYER:
     case TY_STRING: case TY_INT2: case TY_INT3: case TY_INT4: case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4:
@@ -6623,10 +6630,10 @@ static bool struct_has_operator(const type t, const tok_kind op)
 }
 
 // Whether type `t` is what rule `bit` says.
-static bool rule_met(const type t, const int bit)
+static bool rule_met(const program *prog, const type t, const int bit)
 {
     switch (bit) {
-    case RULE_EQUATABLE: return equatable(t) || struct_has_operator(t, T_EQ);
+    case RULE_EQUATABLE: return equatable(prog, t) || struct_has_operator(t, T_EQ);
     case RULE_COMPARABLE: return is_scalar_number(t) || t.kind == TY_ENUM || struct_has_operator(t, T_LT);
     default:
         return t.kind == TY_BYTE || t.kind == TY_CHAR || t.kind == TY_INT || t.kind == TY_LONG || t.kind == TY_INT2 || t.kind == TY_INT3
@@ -6666,7 +6673,7 @@ static bool type_rules_met(const checker *c, const decl *g, const type *args, co
                 if (loud) vec_push(c->prog->pending_rules, later);
                 continue;
             }
-            if (rule_met(args[k], bit)) continue;
+            if (rule_met(c->prog, args[k], bit)) continue;
             if (loud) rule_unmet(g, args[k], k, bit, at);
             met = false;
         }
@@ -6679,7 +6686,7 @@ static void check_pending_rules(program *prog)
     for (int i = 0; i < prog->pending_rules.count; i++) {
         const pending_rule *r = &prog->pending_rules.items[i];
         for (int bit = 1; bit <= RULE_HASHABLE; bit <<= 1) {
-            if ((r->generic->param_rules.items[r->param] & bit) && !rule_met(r->arg, bit)) {
+            if ((r->generic->param_rules.items[r->param] & bit) && !rule_met(prog, r->arg, bit)) {
                 rule_unmet(r->generic, r->arg, r->param, bit, r->at);
             }
         }
@@ -12029,7 +12036,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (l.kind == TY_LOCAL_ENTITY && r.kind == TY_LOCAL_ENTITY) return T_BOOL_;
         if (l.kind == TY_ENUM && same_type(l, r)) return T_BOOL_;
         if (l.kind == TY_PLAYER && r.kind == TY_PLAYER) return T_BOOL_;
-        if (l.kind == TY_STRUCT && l.decl && l.decl->is_shared && same_type(l, r)) return T_BOOL_;
+        if (is_one_object(prog, l) && same_type(l, r)) return T_BOOL_;
         // Two vectors of a size: one bool, true when every component is equal, false when any differs. An int
         // vector beside a float one widens, as it does for + and -.
         if (type_is_numeric(l) && type_is_numeric(r) && type_dim(l) > 1 && type_dim(l) == type_dim(r)) return T_BOOL_;
@@ -13789,7 +13796,7 @@ static type check_list_method(checker *c, expr *e, const type list)
                        methods[m].form);
         }
     }
-    if (methods[m].compares && element.kind != TY_ERROR && !equatable(element)) {
+    if (methods[m].compares && element.kind != TY_ERROR && !equatable(c->prog, element)) {
         diag_error(e->at, "%s compares elements with '==', which %s doesn't have", methods[m].name, type_name(element));
         diag_note("loop over the list with 'foreach', and compare what matters");
     }

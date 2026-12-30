@@ -10341,7 +10341,8 @@ static bool foreach_looks(const gen *g, const stmt *s)
 static const char *foreach_value(gen *g, const stmt *s)
 {
     expr *e = s->value;
-    if (is_place(e) && !e->kept) {
+    // (`bag.nums.Copy()` is the list as it is now, which the list itself stays where the loop changes none of its type)
+    if (is_place(e) && !e->kept && (!e->copied || (stored_field(e) && once_through(g, s, e)))) {
         const expr *const place = foreach_place(g, e);
         if (e->hoisted || !stored_field(e) || !once_through(g, s, e)) return expr_text(g, place);
         const char *const at = made_up(g, "at"); // Its object's own, where the loop leaves it: found once

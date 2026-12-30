@@ -183,7 +183,7 @@ func go() -> void:
 	hand.append(5)
 	print("last_hand ", last.size(), " ", hand.size())
 
-### same_thing: refused PGD0126
+### same_thing
 class Slot:
 	var item := 1
 var bag: Array[Slot] = [Slot.new(), Slot.new()]

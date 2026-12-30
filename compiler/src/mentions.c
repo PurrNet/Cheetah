@@ -135,7 +135,7 @@ static bool runs(const expr *e, const void *whole)
     case CALL_CONSTRUCT: case CALL_NEW_GRID: case CALL_EXISTS:
     case CALL_BUILTIN: // One of builtins.c's functions, which are the engine's own and given numbers and text: Math's, Debug.Log
         return false;
-    case CALL_LIST: // (They compare numbers and names: a class's `==` isn't let there)
+    case CALL_LIST: // (They compare numbers and names, or ask which object one is: a class's own `==` isn't let there)
         return e != whole && !str_eq_c(e->name, "Contains") && !str_eq_c(e->name, "IndexOf");
     case CALL_MAP:
         return e != whole && !str_eq_c(e->name, "Has") && !str_eq_c(e->name, "Get") && !str_eq_c(e->name, "TryGet");
@@ -215,6 +215,19 @@ static const void *mark_of(const expr *e)
     return (const void *)(mark | 1);
 }
 
+// `a == b`, `c.units.Contains(a)`: of two objects, whether they're one. Only the store can tell, wherever they come from
+static void see_compared(finder *f, const expr *e)
+{
+    if (e->kind == E_BINARY && (e->op == T_EQ || e->op == T_NE) && !e->method) {
+        const type l = unwrapped(e->lhs->type), r = unwrapped(e->rhs->type);
+        if (l.kind == TY_STRUCT && l.decl == r.decl && is_object(f, l)) in_store(f, l, M_USED, e->at);
+    }
+    if (e->call == CALL_LIST && (str_eq_c(e->name, "Contains") || str_eq_c(e->name, "IndexOf") || str_eq_c(e->name, "Remove"))) {
+        const type one = e->object ? unwrapped(e->object->type.decl->fields.items[0].type) : (type){0};
+        if (one.kind == TY_STRUCT && is_object(f, one)) in_store(f, one, M_USED, e->at);
+    }
+}
+
 static void see_expr(const expr *e, void *with)
 {
     finder *const f = with;
@@ -225,6 +238,7 @@ static void see_expr(const expr *e, void *with)
         for (int i = 0; e->copied && t.decl && i < t.decl->fields.count; i++) store(f, t.decl->fields.items[i].type, M_COPIED, e->at);
     }
     if (e->method) see_call(f, e->method, e);
+    see_compared(f, e);
     if (e->kind == E_DEFAULTED && is_fine(f, e)) say_fine(f, e->lhs); // The same object
     if (e->object && (e->kind == E_MEMBER || e->kind == E_INDEX || is_named(e)) && is_path(e->object)) say_fine(f, e->object);
     if (e->object && is_component(e->object->type)) say_fine(f, e->object);
