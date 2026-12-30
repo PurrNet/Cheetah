@@ -5345,9 +5345,9 @@ static void begin_out_arg(checker *c, expr *arg)
 // arguments are checked against the parameters.
 static void finish_out_variable(checker *c, expr *arg, const type want)
 {
-    if (out_untyped(arg)) {
-        arg->out_local->type = want;
-        arg->type = want;
+    if (out_untyped(arg)) { // What it keeps as an object is its own (kept_here): the call may make a plain one (keep_outs)
+        const bool keeps = c->prog->objects && want.kind != TY_ERROR && !arg->out_local->discard;
+        arg->type = arg->out_local->type = keeps ? kept_here(c, want, PLACE_LOCAL, arg->out_local->at, arg->at) : want;
     }
     if (holds_heap(arg->type)) c->prog->uses_text = true; // In the scratch area, until it goes somewhere
 }
@@ -5817,7 +5817,6 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         if (arg->kind == E_LITERAL) arg->passed = true;
         const bool exact = p->type.kind == arg->type.kind && p->type.decl == arg->type.decl;
         const bool fits = check_out_param(c, m, p, arg);
-        if (arg->out_other.kind) e->keeps_outs = true;
         if (!fits || p->is_out) continue;
         if (p->mode == PARAM_MUT && arg->type.kind != TY_ERROR && p->type.kind != TY_ERROR && !exact) {
             diag_error(arg->at, "'" STR_FMT "' changes its '" STR_FMT "', which must be %s, not %s", STR_ARG(m->name),
@@ -14045,6 +14044,7 @@ static type check_expr(checker *c, expr *e)
 // An expression of any type, failable calls' and T? values too: what `??`,
 // `is`, `!`, `try` and `var` take.
 static type check_expr_any_raw(checker *c, expr *e);
+static bool keeps_outs(const expr *e);
 static type keep_outs(checker *c, expr *e);
 static type check_expr_any(checker *c, expr *e)
 {
@@ -14053,7 +14053,7 @@ static type check_expr_any(checker *c, expr *e)
     const unit *saved = c->unit;
     if (e->authored_unit) c->unit = e->authored_unit;
     type result = check_expr_any_raw(c, e);
-    if (e->keeps_outs) result = keep_outs(c, e);
+    if (c->prog->objects && keeps_outs(e)) result = keep_outs(c, e);
     c->unit = saved;
     return result;
 }

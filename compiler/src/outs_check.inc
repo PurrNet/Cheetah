@@ -4,6 +4,13 @@
 //
 //     int purr_gave = physics.OverlapParts(shape, at, out var purr_made); found = purr_made;
 
+// Whether the checked call `e` has such an argument
+static bool keeps_outs(const expr *e)
+{
+    for (int i = 0; e->kind != E_BLOCK && i < e->args.count; i++) if (e->args.items[i] && e->args.items[i]->out_other.kind) return true;
+    return false;
+}
+
 // The checked call `e`, as those lines
 static type keep_outs(checker *c, expr *e)
 {
@@ -14,7 +21,6 @@ static type keep_outs(checker *c, expr *e)
     expr *call = NEW(expr), *const whole = lb_expr(E_BLOCK, at);
     *call = *e;
     moved_expr(c, e, call);
-    call->keeps_outs = false;
     c->list_blocks++;
     push_scope(c);
     for (int i = 0; i < call->args.count; i++) {

@@ -470,7 +470,7 @@ static const char *lasting_place(const expr *e)
 // another object
 static bool lost_object(const checker *c, const expr *e)
 {
-    while (e->kind == E_DEFAULTED || e->kind == E_TRY) e = e->lhs;
+    while ((e->kind == E_DEFAULTED || e->kind == E_TRY) && !e->copied && !e->taken) e = e->lhs;
     if (!e->copied && !e->taken && !local_code(c)) {
         const char *of = lasting_place(e);
         if (of) {
