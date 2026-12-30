@@ -1268,6 +1268,7 @@ static void gen_client_hvs(gen *g, const client_codec *codec)
 static bool client_hash_heapy(const gen *g)
 {
     const program *prog = g->prog;
+    if (objects_keyed(prog)) return true; // (What they have goes by who has it, gen_client_objects_hashes)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (client_singleton(prog, d) && !(d->builtin && str_eq_c(d->name, "purr_command_state"))
@@ -1716,13 +1717,15 @@ static void gen_client_hashes(gen *g)
         free(parts);
     }
 
+    gen_client_give(g);
     // (`again`: nothing kept is used or left: every row read, for PURR_CLIENT_SPANS_CHECK)
     sb_put(o, "static void purr_client_hashes_work(const void *world, const purr_player_id *recipients, const uint32_t count, uint64_t *out,\n"
               "                                    const uint64_t *world_hash, const bool again)\n{\n"
               "    (void)world_hash;\n    (void)again;\n"
               "    const purr_world *w = world;\n    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
-              "    const bool client = w->purr_visibility_state.client != 0;\n"
-              "    purr_writer scratch = {.grows = true};\n"
+              "    const bool client = w->purr_visibility_state.client != 0;\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_NONE", "    ");
+    sb_put(o, "    purr_writer scratch = {.grows = true};\n"
               "    // The singletons, alike for every recipient but the commands, which are each one's own\n");
     const decl *commands = NULL;
     const uint32_t max_players = prog->max_players ? prog->max_players : PURR_PLAYERS_DEFAULT;
@@ -1866,6 +1869,7 @@ static void gen_client_hashes(gen *g)
                       table, a, table, arch_columns(g, a), a, a);
         }
         sb_put(o, "    if (parted) purr_client_parts_end(&split);\n");
+        gen_client_objects_hashes(g, deniable);
     } else {
         sb_put(o, "    const bool has_snaps = w->entities.correction_marks != 0;\n    (void)has_snaps;\n"
                   "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n    (void)walk;\n");
@@ -2081,6 +2085,7 @@ static void gen_client_hashes(gen *g)
                          "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = false;\n#endif\n");
     sb_put(o, "    if (count > 256u) free(sums);\n");
     if (!small_players) sb_put(o, "    free(asked);\n");
+    if (objects_keyed(prog)) sb_put(o, "    purr_value_by = values_by;\n");
     sb_put(o, "    free(scratch.data);\n}\n\n"
               "static void purr_game_client_hashes(const void *world, const purr_player_id *recipients, const uint32_t count, uint64_t *out,\n"
               "                                    const uint64_t *world_hash)\n{\n"
@@ -2170,7 +2175,8 @@ static void gen_client_release(gen *g, const decl *d, const char *value, const c
     const char *where = decl_where(d);
     for (int k = 0; k < paths.count; k++) {
         const heap_path *hp = &paths.items[k];
-        if (hp->list) sb_printf(o, "%spurr_list%d_release(&%s.%s, %s);\n", indent, hp->list->index, value, hp->path, where);
+        if (hp->shared) sb_printf(o, "%spurr_release_%s(&%s.%s, %s);\n", indent, type_cname(hp->shared), value, hp->path, where);
+        else if (hp->list) sb_printf(o, "%spurr_list%d_release(&%s.%s, %s);\n", indent, hp->list->index, value, hp->path, where);
         else if (hp->array) sb_printf(o, "%spurr_array%d_release(&%s.%s, %s);\n", indent, hp->array->index, value, hp->path, where);
         else if (hp->map) sb_printf(o, "%spurr_map%d_release(&%s.%s, %s);\n", indent, hp->map->index, value, hp->path, where);
         else if (hp->grid) sb_printf(o, "%spurr_grid_release(&%s.%s, &%s, %s);\n", indent, value, hp->path, grid_shape_name(hp->grid), where);
@@ -2370,6 +2376,7 @@ static void gen_client_state(gen *g)
     const program *prog = g->prog;
     if (!prog->visibility_state) return;
     sb *o = &g->c;
+    gen_client_objects(g);
     gen_client_waits(g);
     gen_client_at_waits(g);
     const bool waits = waits_told(g);
@@ -2416,9 +2423,11 @@ static void gen_client_state(gen *g)
     const bool handles = handles_told(g);
     sb_put(o, "static uint8_t *purr_game_client_state(const void *world, purr_player_id recipient, uint32_t *size)\n{\n"
               "    const purr_world *w = world;\n    purr_text_use((purr_heaps *)&w->heap, NULL);\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_KEYS", "    ");
     if (handles) sb_put(o, "    purr_client_handles noted = {0};\n    purr_client_noting = &noted;\n");
     sb_put(o, "    purr_writer out = {.grows = true};\n"
               "    purr_write_u32(&out, 0x34564954u);\n    purr_write_u32(&out, recipient.id);\n    purr_write_u64(&out, w->purr_identity_clock);\n    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) purr_write_u64(&out, w->purr_lifecycle_occurrences[i]);\n    purr_write_u64(&out, w->purr_main_occurrence);\n");
+    if (objects_keyed(prog)) sb_put(o, "    purr_client_put_objects_of(&out, w, recipient);\n");
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (!client_singleton(prog, d)) continue;
@@ -2499,6 +2508,7 @@ static void gen_client_state(gen *g)
     if (waits) sb_put(o, "    purr_client_put_every_wait(&out, w, recipient);\n");
     if (handles) sb_put(o, "    purr_client_noting = NULL;\n    purr_client_put_ended(&out, w, recipient, &noted, NULL);\n    purr_client_handles_free(&noted);\n");
     sb_put(o, "    purr_write_u32(&out, out.size - waits_from);\n");
+    if (objects_keyed(prog)) sb_put(o, "    purr_value_by = values_by;\n");
     sb_put(o, "    if (out.overflow) purr_out_of_memory();\n    *size = out.size;\n    return out.data;\n}\n\n");
     gen_client_hashes(g);
 
@@ -2513,8 +2523,15 @@ static void gen_client_state(gen *g)
               "    if (purr_read_u32(&in) != 0x34564954u) return false;\n"
               "    const uint32_t recipient = purr_read_u32(&in);\n"
               "    if (!recipient || recipient > PURR_GAME_PLAYERS) return false;\n"
-              "    purr_world *next = calloc(1, sizeof *next);\n    if (!next) purr_out_of_memory();\n"
-              "    purr_text_use(&next->heap, NULL);\n    next->purr_visibility_state.client = (int32_t)recipient;\n    next->purr_identity_clock = purr_read_u64(&in);\n    if (!next->purr_identity_clock) goto invalid;\n    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) next->purr_lifecycle_occurrences[i] = purr_read_u64(&in);\n    next->purr_main_occurrence = purr_read_u64(&in);\n");
+              "    purr_world *next = calloc(1, sizeof *next);\n    if (!next) purr_out_of_memory();\n");
+    const bool keyed = objects_keyed(prog);
+    gen_client_values_by(g, o, "next", "PURR_VALUE_KEYS", "    ");
+    if (keyed) sb_put(o, "    purr_object_keys keys = {0};\n    purr_value_keys = &keys;\n");
+    sb_put(o, "    purr_text_use(&next->heap, NULL);\n    next->purr_visibility_state.client = (int32_t)recipient;\n    next->purr_identity_clock = purr_read_u64(&in);\n    if (!next->purr_identity_clock) goto invalid;\n    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) next->purr_lifecycle_occurrences[i] = purr_read_u64(&in);\n    next->purr_main_occurrence = purr_read_u64(&in);\n");
+    if (keyed) {
+        gen_store_clock(g, o, "    ", "next");
+        sb_put(o, "    if (!purr_client_take_objects(next, &in, &keys, &budget)) goto invalid;\n");
+    }
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (!client_singleton(prog, d)) continue;
@@ -2536,9 +2553,15 @@ static void gen_client_state(gen *g)
     if (prog->hierarchy[0]) sb_put(o, "    if (!purr_client_take_hierarchy(next, &in) || !purr_client_hierarchy_valid(next)) goto invalid;\n");
     sb_printf(o, "    if (!purr_client_at_waits(&in)%s) goto invalid;\n", waits ? " || !purr_client_take_waits(next, &in, true)" : "");
     sb_put(o, "    if (in.failed || in.at != in.size - 4u) goto invalid;\n"
-              "    next->entities.free_head = 0; // Unseen slots are reserved, not available for prediction.\n"
-              "    purr_world_free(w);\n    *w = *next;\n    free(next);\n    // What reading it let go of (a list outgrown as it was read) is free before the world ticks: a tick that\n    // starts with blocks waiting would have whatever system flushes first take them, on whichever thread\n    purr_heaps_flush(&w->heap);\n    purr_text_use(&w->heap, NULL);\n    return true;\n"
-              "invalid:\n    purr_world_free(next);\n    free(next);\n    purr_text_use(&w->heap, NULL);\n    return false;\n}\n\n"
+              "    next->entities.free_head = 0; // Unseen slots are reserved, not available for prediction.\n");
+    if (keyed) sb_put(o, "    purr_reclaim_all_stores(next);\n    purr_object_keys_free(&keys);\n    purr_value_keys = NULL;\n    purr_value_by = values_by;\n");
+    sb_put(o, "    purr_world_free(w);\n    *w = *next;\n    free(next);\n    // What reading it let go of (a list outgrown as it was read) is free before the world ticks: a tick that\n    // starts with blocks waiting would have whatever system flushes first take them, on whichever thread\n    purr_heaps_flush(&w->heap);\n    purr_text_use(&w->heap, NULL);\n");
+    gen_client_stores(g, o, "w", "    ");
+    sb_put(o, "    return true;\ninvalid:\n");
+    if (keyed) sb_put(o, "    purr_object_keys_free(&keys);\n    purr_value_keys = NULL;\n    purr_value_by = values_by;\n");
+    sb_put(o, "    purr_world_free(next);\n    free(next);\n    purr_text_use(&w->heap, NULL);\n");
+    gen_client_stores(g, o, "w", "    ");
+    sb_put(o, "    return false;\n}\n\n"
               "static uint32_t purr_game_client_destroyed(const void *world, const void *previous, purr_player_id recipient, purr_entity *out, uint32_t capacity)\n{\n"
               "    const purr_world *w = world, *had = previous;\n    if (!had) return 0;\n"
               "    purr_text_use((purr_heaps *)&had->heap, NULL);\n    uint32_t count = 0;\n");
@@ -2551,5 +2574,5 @@ static void gen_client_state(gen *g)
                   "            if (out && count < capacity) out[count] = e;\n            count++;\n        }\n    }\n");
     }
     sb_put(o, "    return count;\n}\n\n");
-    if (!prog->hierarchy[0]) gen_client_reload(g, &codec);
+    if (client_reloads(prog)) gen_client_reload(g, &codec);
 }

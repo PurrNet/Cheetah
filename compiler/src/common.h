@@ -45,10 +45,10 @@ void arena_rewind(arena_mark mark);
         int cap;                                                               \
     }
 
-// Room for one more, which vec_push then puts in with the others where they are.
-#define vec_room(v)                                                            \
+// Room for `n` more, which vec_push then puts in with the others where they are.
+#define vec_room(v, n)                                                         \
     do {                                                                       \
-        if ((v).count == (v).cap) {                                            \
+        if ((v).count + (n) > (v).cap) {                                            \
             const int vec_old_cap_ = (v).cap;                                  \
             (v).cap = (v).cap ? (v).cap * 2 : 8;                               \
             (v).items = vec_grow((v).items, (size_t)vec_old_cap_, (size_t)(v).cap, sizeof(*(v).items)); \
@@ -57,7 +57,7 @@ void arena_rewind(arena_mark mark);
 
 #define vec_push(v, x)                                                         \
     do {                                                                       \
-        vec_room(v);                                                           \
+        vec_room(v, 1);                                                        \
         (v).items[(v).count++] = (x);                                          \
     } while (0)
 

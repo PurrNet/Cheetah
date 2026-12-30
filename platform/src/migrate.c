@@ -378,7 +378,31 @@ static void clear_blocks(const purr_layout *l, const purr_layout_type *t, uint8_
 // Whether a place of this machine's can have one of the match's: each then says when it was made (purr_store.now)
 static bool lends(const purr_layout_type *object)
 {
-    return find_field(object, "purrMade") != NULL;
+    return find_field(object, "purrMade") != NULL || find_field(object, "purrMadeKey") != NULL;
+}
+
+// What says which each object is on every machine, in a match that hides things (purr_store_desc.key), or NULL
+static const purr_layout_field *key_of(const purr_layout_type *object)
+{
+    const purr_layout_field *key = find_field(object, "purrKey");
+    return key ? key : find_field(object, "purrMadeKey");
+}
+
+static uint64_t mixed(uint64_t h)
+{
+    h = (h ^ h >> 30) * UINT64_C(0xbf58476d1ce4e5b9);
+    h = (h ^ h >> 27) * UINT64_C(0x94d049bb133111eb);
+    return h ^ h >> 31;
+}
+
+// ...of object `id`, made here: another than every other's, by when it is, the type and the number it has here
+static void key_now(const carry *c, const purr_layout_type *t, const uint32_t id, uint8_t *data)
+{
+    const purr_layout_field *key = key_of(t);
+    if (!key) return;
+    uint64_t of = mixed(UINT64_C(0x6d696772617465) ^ mixed((uint64_t)(t - c->to->types) << 32 | id) ^ mixed((uint64_t)c->now << 32 | c->own));
+    if (!of) of = 1u;
+    memcpy(data + key->offset, &of, sizeof of);
 }
 
 static void made_now(const carry *c, const purr_layout_type *t, uint8_t *data)
@@ -402,6 +426,7 @@ static uint32_t add_object(const carry *c, new_store *s, const uint8_t *data)
     const uint32_t at = s->count++;
     memcpy(s->rows + (size_t)at * size, data, size);
     made_now(c, s->type, s->rows + (size_t)at * size);
+    key_now(c, s->type, at + 1u, s->rows + (size_t)at * size);
     s->alive[at / 8u] |= (uint8_t)(1u << (at % 8u));
     return at + 1u;
 }
@@ -617,6 +642,7 @@ static void carry_own_copies(carry *c)
         end_copy(c, before);
         fill(c, to_type, has);
         made_now(c, t, has); // (Not when the match made its own)
+        key_now(c, t, o.at, has);
         memcpy(o.to->rows + (size_t)(o.at - 1u) * t->size, has, t->size);
         free(had);
         free(has);
@@ -711,6 +737,9 @@ static void carry_stores(carry *c)
             object_at(was, id, had);
             carry_value(c, (int32_t)(t - c->to->types), (int32_t)(was->type - c->from->types), has, had);
             if (!lends(was->type)) made_now(c, t, has);
+            const purr_layout_field *key = key_of(t), *had_key = key_of(was->type);
+            if (key && had_key) memcpy(has + key->offset, had + had_key->offset, sizeof(uint64_t));
+            else key_now(c, t, id, has);
             memcpy(c->stores[i].rows + (size_t)(id - 1u) * t->size, has, t->size);
             c->stores[i].alive[(id - 1u) / 8u] |= (uint8_t)(1u << ((id - 1u) % 8u));
         }

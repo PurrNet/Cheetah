@@ -785,6 +785,12 @@ bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, co
             rows->others[w] |= UINT64_C(1) << bit;
             rows->from = from;
         }
+        // (Two worlds of a player's machine can have two objects at one place, where the server put one right between them)
+        const uint8_t *const keys = desc->key ? now->rcols[desc->key - 1u][c] : NULL, *const keyed = desc->key && were ? before->rcols[desc->key - 1u][c] : NULL;
+        for (uint64_t left = keys != keyed ? same : 0u; left; left &= left - 1u) {
+            const size_t at = (size_t)(w << 6 | (uint32_t)__builtin_ctzll(left)) * 8u;
+            if (memcmp(keys + at, keyed + at, 8u)) same &= ~(left & (0u - left));
+        }
         rows->at[w] = same | rows->others[w];
         any |= rows->at[w];
     }
@@ -942,12 +948,89 @@ static purr_store_lent *lent_one(purr_store *own, const uint32_t id)
     return one;
 }
 
-static uint32_t made_when(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+static uint64_t key_of(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
 {
+    const uint8_t *const at = purr_store_read_at(st, desc->key - 1u, 8u, id);
+    uint64_t key = 0u;
+    if (at) memcpy(&key, at, sizeof key);
+    return key;
+}
+
+static uint64_t made_when(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
+{
+    if (desc->key) return key_of(st, desc, id & ~PURR_STORE_ELSEWHERE);
     const uint8_t *const at = desc->made ? purr_store_read_at(st, desc->made - 1u, 4u, id & ~PURR_STORE_ELSEWHERE) : NULL;
     uint32_t made = 0u;
     if (at) memcpy(&made, at, sizeof made);
     return made;
+}
+
+// The object of `st` made then, where it was `id` in another world of the match or before: that one, or, where they have keys,
+// the one with this. 0 where it's gone
+static uint32_t made_then(const purr_store *st, const purr_store_desc *desc, const uint32_t id, const uint64_t made)
+{
+    if (!made) return 0u;
+    if (purr_store_is_alive(st, desc, id) && made_when(st, desc, id) == made) return id;
+    for (uint32_t c = 0; desc->key && c < st->chunks; c++) {
+        const uint64_t *const alive = (const uint64_t *)(const void *)st->rcols[desc->data_cols][c];
+        const uint8_t *const keys = st->rcols[desc->key - 1u][c];
+        for (uint32_t row = 0, rows = purr_store_chunk_rows(st, c); row < rows; row++) {
+            if ((alive[row >> 6] >> (row & 63u) & 1u) && !memcmp(keys + (size_t)row * 8u, &made, 8u)) return (c << PURR_STORE_SHIFT | row) + 1u;
+        }
+    }
+    return 0u;
+}
+
+static uint32_t key_place(const purr_object_keys *k, const uint64_t key)
+{
+    uint32_t at = (uint32_t)(key ^ key >> 32) & k->mask;
+    while (k->keys[at] && k->keys[at] != key) at = (at + 1u) & k->mask;
+    return at;
+}
+
+void purr_object_keys_add(purr_object_keys *k, const uint64_t key, const uint32_t store, const uint32_t id)
+{
+    if (!k->keys || (k->count + 1u) * 2u > k->mask) {
+        const purr_object_keys had = *k;
+        k->mask = had.keys ? had.mask * 2u + 1u : 63u;
+        k->keys = purr_alloc_zeroed((size_t)k->mask + 1u, sizeof *k->keys);
+        k->refs = purr_alloc_zeroed((size_t)k->mask + 1u, sizeof *k->refs);
+        for (uint32_t i = 0; had.keys && i <= had.mask; i++) {
+            if (!had.keys[i]) continue;
+            const uint32_t at = key_place(k, had.keys[i]);
+            k->keys[at] = had.keys[i];
+            k->refs[at] = had.refs[i];
+        }
+        free(had.keys);
+        free(had.refs);
+    }
+    const uint32_t at = key_place(k, key);
+    k->count += !k->keys[at];
+    k->keys[at] = key;
+    k->refs[at] = (purr_object_ref){store, id};
+}
+
+void purr_object_keys_of(purr_object_keys *k, const purr_store *stores, const purr_store_desc *const *descs, const uint32_t count)
+{
+    for (uint32_t s = 0; s < count; s++) {
+        for (uint32_t id = 1; id <= stores[s].count; id++) {
+            if (purr_store_is_alive(&stores[s], descs[s], id)) purr_object_keys_add(k, key_of(&stores[s], descs[s], id), s, id);
+        }
+    }
+}
+
+uint32_t purr_object_keys_find(const purr_object_keys *k, const uint64_t key, const uint32_t store)
+{
+    if (!k->keys || !key) return 0u;
+    const uint32_t at = key_place(k, key);
+    return k->keys[at] && k->refs[at].store == store ? k->refs[at].id : 0u;
+}
+
+void purr_object_keys_free(purr_object_keys *k)
+{
+    free(k->keys);
+    free(k->refs);
+    *k = (purr_object_keys){0};
 }
 
 // The world the server has confirmed's, where `st` is of the stores in use
@@ -990,10 +1073,9 @@ static bool lent_move(purr_store *own, const uint32_t gone)
         purr_store_lent *const one = &own->lent[i];
         if (!one->gone) continue;
         if (!one->to) one->to = PURR_STORE_PAST | ++own->past;
-        purr_store_lent *const to = lent_one(own, one->to);
-        to->refs += one->refs;
-        to->made = one->made;
-        to->unread = false;
+        purr_store_lent *const to = lent_one(own, one->to); // (Which can be gone itself: two that have each other's places)
+        to->come += one->refs;
+        to->come_made = one->made;
         if (one->to & PURR_STORE_PAST) to->was = one->was;
     }
     return true;
@@ -1010,12 +1092,13 @@ bool purr_store_lent_check(purr_store *own, const purr_store *match, const purr_
         if (!one->refs || one->id & PURR_STORE_PAST) continue;
         const purr_store *const from = one->id & PURR_STORE_CONFIRMED ? confirmed : match;
         const uint32_t id = one->id & ~PURR_STORE_ELSEWHERE;
-        const uint32_t made = from && purr_store_is_alive(from, desc, id) ? made_when(from, desc, id) : 0u;
+        const uint64_t made = from && purr_store_is_alive(from, desc, id) ? made_when(from, desc, id) : 0u;
         if (one->unread) one->made = made;
         one->unread = false;
         if (made && made == one->made) continue;
         one->gone = true;
-        one->to = 0u;
+        one->to = from && desc->key ? made_then(from, desc, id, one->made) : 0u; // (A player's world has it elsewhere, once it's repaired)
+        if (one->to) one->to |= one->id & PURR_STORE_ELSEWHERE;
         one->was = id;
         gone++;
     }
@@ -1062,7 +1145,7 @@ bool purr_store_lent_heard(purr_store *st, const purr_store_desc *desc)
         one->gone = true;
         one->was = of.id;
         one->made = of.made;
-        one->to = of.id && purr_store_is_alive(st, desc, of.id) && made_when(st, desc, of.id) == of.made ? of.id : 0u;
+        one->to = of.id ? made_then(st, desc, of.id, of.made) : 0u;
         gone++;
     }
     return lent_move(own, gone);
@@ -1076,10 +1159,21 @@ uint32_t purr_store_lent_to(const purr_store *own, const uint32_t id)
 
 void purr_store_lent_end(purr_store *own)
 {
-    if (own->lent_count) lent_again(own, 1u, false);
+    if (!own->lent_count) return;
+    for (uint32_t i = 0; i < own->lent_room; i++) {
+        purr_store_lent *const one = &own->lent[i];
+        if (one->gone) one->refs = 0u;
+        one->gone = false;
+        if (!one->come) continue;
+        one->refs += one->come;
+        one->made = one->come_made;
+        one->unread = false;
+        one->come = 0u;
+    }
+    lent_again(own, 1u, false);
 }
 
-void purr_store_copy_of(purr_store *st, const uint32_t id, const uint32_t of, const uint32_t made)
+void purr_store_copy_of(purr_store *st, const uint32_t id, const uint32_t of, const uint64_t made)
 {
     if (id > st->origin_room) {
         uint32_t room = st->origin_room ? st->origin_room * 2u : 16u;
@@ -1110,12 +1204,14 @@ bool purr_store_alike_slow(const purr_store *st, const purr_store_desc *desc, co
 {
     if (!st || !a || !b || (a | b) & PURR_STORE_LOCAL) return false;
     const purr_store_origin one = origin_of(st, desc, a), other = origin_of(st, desc, b);
-    return one.id && one.id == other.id && one.made == other.made;
+    return one.id && (desc->key ? one.made != 0u : one.id == other.id) && one.made == other.made;
 }
 
 uint32_t purr_store_key_slow(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
 {
-    return !st || id & PURR_STORE_LOCAL ? id : origin_of(st, desc, id).id;
+    if (!st || !id || id & PURR_STORE_LOCAL) return id;
+    const purr_store_origin of = origin_of(st, desc, id);
+    return desc->key ? (uint32_t)(of.made ^ of.made >> 32) : of.id;
 }
 
 void purr_stores_alone_begin(purr_stores_alone *alone, const uint32_t count, const purr_store_desc *const *descs)

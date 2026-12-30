@@ -410,6 +410,7 @@ typedef struct field {
     bool plain_left; // It can come to hold the object it's in, so an inspector's value has none of it (plain.h)
     bool heard; // An object's: a local handler's code may read it, so an event's record has it (heard_heap_codegen.inc)
     int kept_as; // A data type's, whose rows' objects the match has: which field of its constants' one has them, from 1 (objects_constants.inc)
+    int object_at; // An input's, whose class the match has objects of: which field of decl.input_objects has them, from 1 (objects_inputs.inc)
 } field;
 
 typedef enum param_mode {
@@ -830,10 +831,10 @@ typedef struct dispatch_case {
 typedef struct decl {
     // Generated per-invocation causal counter slots: its own places and those of every function that takes a
     // block written into it, each call's apart (codegen.c, causal_copies). The first causal_match of them are
-    // the places the match can follow, its own and then those calls'.
+    // the places the match can follow, its own and then those calls'; and up to causal_keyed those that make objects.
     uint32_t causal_sites;
-    uint32_t causal_match;
-    uint8_t causal_summed; // (The sums above are being made, or made: 1, 2)
+    uint32_t causal_match, causal_keyed;
+    uint8_t causal_summed; // (The sums above are being made, or made: 1, 2, and so on)
     decl_kind kind;
     const type_ref *alias_ref;
     type alias_type;
@@ -850,6 +851,8 @@ typedef struct decl {
     bool is_shared;   // `shared struct Slot { ... }`: reference-counted object in a purr_store
     bool is_object;   // ...by what its language means by it, not by a word (objects_check.inc): a place that has no T? always has one
     struct decl *value_of; // ...that is the same as this struct but for that, which places that keep a plain value have
+    struct decl *input_objects; // An input's: the fields of it that match code reads an object of, as those objects (objects_inputs.inc)
+    VEC(struct stmt *) input_fills; // ...and what makes them, as a tick starts
     struct decl *values_of; // This is `values_of` with plain values in every place, for what goes in and out of the match (objects_values.inc)
     bool is_class;    // Its values are objects in its language, and plain ones here wherever that is the same
     bool is_box;      // ...and what it is there for is the collection in its one field: PurrKept<List<int>>
@@ -858,6 +861,7 @@ typedef struct decl {
     int cycle_scc;    // Strongly connected component ID among `shared_structs` (-1 if !can_cycle)
     bool glides;      // A frame shows its objects between the match's last two ticks: some field of theirs that blends
     int made_field;   // 1 + the field that says when each was made, where this machine's state may keep one of the match's; or 0
+    int key_field;    // 1 + the field that says which of the match's each is, on every machine (objects_keyed); or 0
     bool leads_to_gliding; // ...or those of a type its own can come to
     comp_mask shared_reads;  // Systems/functions: shared stores whose fields are read
     comp_mask shared_writes; // Systems/functions: shared stores whose fields are written
@@ -1784,8 +1788,8 @@ struct expr {
 
     uint32_t causal_site;
     // A call of a function that takes a block: where the function's places start among the caller's, those the
-    // match can follow and those only local code hears
-    uint32_t copy_match, copy_heard;
+    // match can follow, those that make objects and those only local code hears
+    uint32_t copy_match, copy_keyed, copy_heard;
     const unit *authored_unit; // A copied prefab value keeps its source namespace.
     str prefab_scope;          // Its source prefab instance's root path.
     int prefab_entity;         // Authored entity reference, when prefab_reference is set.
@@ -1865,6 +1869,8 @@ struct expr {
     bool enum_shorthand;   // .Title: object is an implicit enum type, supplied by the expected type
     bool typed_text;       // keyboard.text: what was typed, which C keeps as code points
     bool local_field;      // box.verts: a local field of a match component or singleton, in its local part (`field` is that one's)
+    bool input_objects;    // The `aim` of aim.at, where that's an object: this tick's objects of what its player sent (decl.input_objects)
+    field *member_sent;    // ...and the field that has what they sent
     bool sent_whole;       // The `aim` of aim.viewTime, one of several inputs: all its player sent (program.input), which has the field
 
     // A call of a command, `PickCard(0)` or `fighter.PickCard(0)`: a CALL_SEND whose one argument is the payload
@@ -2124,6 +2130,7 @@ struct stmt {
     // numbering sets both (causal_stmt), and a statement it never went through is taken to hold some
     // (causal_inside, codegen.c)
     uint32_t causal_within;
+    uint32_t made_site; // The place of what it makes objects by, itself or through a helper (makes_keyed)
     bool causal_counted;
 
     // S_BLOCK
@@ -2572,6 +2579,7 @@ typedef struct program {
     decl *object_parts;        // ...PurrParts<T>, a component or an event with a copy of each object in it (objects_copied.inc)
     decl *object_entry;        // ...PurrEntry<Key, T>, the object a map has for a key, made where it has none (objects_copied.inc)
     VEC(constant_written) constants_written; // Constants' and rows' values as they're written, those that name something
+    bool input_objects; // Some input has a class the match has objects of (decl.input_objects)
     VEC(stmt *) constants_rest; // What a match fills in of its constants once it has made them: those that hold another's object
     VEC(constant_read) constant_reads; // Which code reads the match's object of a constant
     VEC(decl *) constants_made; // The constants whose code a match runs as it starts (decl.match_fn), each after those it reads

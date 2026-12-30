@@ -1899,7 +1899,7 @@ static void gen_embed_match_edit(gen *g)
         if (prog->uses_heap) sb_put(o, "        purr_text_use(&w->heap, NULL);\n");
         sb_put(o, "        purr_react(w);\n"
                   "        if (++w->purr_identity_clock == 0u) { fputs(\"purr: entity identity clock exhausted\\n\", stderr); abort(); }\n");
-        gen_store_clock(g, o, "        ");
+        gen_store_clock(g, o, "        ", "w");
         if (prog->uses_shared) sb_put(o, "        purr_reclaim_all_stores(w);\n");
         sb_put(o, "    }\n    purr_text_use(was[0], was[1]);\n");
     }

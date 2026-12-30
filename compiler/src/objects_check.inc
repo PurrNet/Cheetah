@@ -174,6 +174,11 @@ static type whole_again(checker *c, expr *e);
 static bool holds_objects(type t);
 static void outside_fields(checker *c);
 static void result_values(checker *c);
+static void input_fields(checker *c, decl *input);
+static type input_object_read(expr *e, field *f, type input);
+static void input_sent(expr *e);
+static void input_on_entry(const decl *input, stmt *body);
+static void input_filled(checker *c, decl *input);
 static void literal_of_values(checker *c, expr *e, type want);
 static void objects_on_entry(checker *c, decl *code, stmt *body, bool command);
 static bool local_code(const checker *c);
@@ -226,7 +231,6 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     if (c->on_entry || c->keeps_all) return true;
     if (outside_match(c)) return false;
-    if (!c->system && c->declaring && c->declaring->kind == DECL_INPUT) return false; // (Its fields go to the match: values)
     const decl *m = object_code(c); // (An operator works on values and gives one)
     return !m || !(m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m));
 }
@@ -254,9 +258,8 @@ static bool must_store_in(const checker *c, const type t)
 // `place` is of a type whose objects are in a store, and is one that can't have them: what it is, and what to write
 static type cant_keep(const checker *c, const type t, const type_place place, const loc at)
 {
-    const decl *d = c->declaring;
     const decl *m = object_code(c);
-    const char *what = d && d->kind == DECL_INPUT ? "an input" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
+    const char *what = place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
         : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : "this";
     diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);

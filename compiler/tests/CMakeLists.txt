@@ -2775,6 +2775,17 @@ purr_e2e_test(objects_helpers) # The match's functions, called by this machine's
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
+purr_e2e_test(objects_input)   # An input with a class in it: values on the way in, and one object for all of a tick in the match
+target_compile_definitions(purrc_e2e_objects_input PRIVATE PURR_MAKING_CHECKS)
+purr_e2e_test(objects_hidden)  # Which player has which object where a match hides things, and that nothing tells of the others
+# ...with every check worked out again from all of it, in parts, each object made by something, and systems on threads
+purr_add_game(purrc_e2e_objects_hidden_checked SOURCES e2e/objects_hidden.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_test.c")
+target_include_directories(purrc_e2e_objects_hidden_checked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_objects_hidden_checked PRIVATE PURR_CLIENT_SPANS_CHECK PURR_MAKING_CHECKS
+    PURR_CLIENT_SPLIT_ROWS=1u PURR_CLIENT_PART_PIECES=1u PURR_CLIENT_PARTS_ALWAYS)
+purr_test_parallel_work(purrc_e2e_objects_hidden_checked 1u)
+add_test(NAME purrc_e2e_objects_hidden_checked COMMAND purrc_e2e_objects_hidden_checked)
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 # ...as another program, an engine's, reads and writes them: each place a value of its own
 purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME game

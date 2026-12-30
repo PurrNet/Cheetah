@@ -80,12 +80,13 @@ static type whole(const checker *c, const type t, const loc at)
         : t.kind == TY_ARRAY ? array_of(c->prog, now, t.decl->array_length, at) : optional_type(c, now, at);
 }
 
-// Once every field has its type: those of a command, which goes into the match
+// Once every field has its type: those of a command and of an input, which go into the match
 static void outside_fields(checker *c)
 {
     if (!c->prog->objects) return;
     for (int i = 0; i < c->prog->decls.count; i++) {
         decl *d = c->prog->decls.items[i];
+        if (d->kind == DECL_INPUT) input_fields(c, d);
         if (d->kind != DECL_EVENT || !d->is_command) continue;
         for (int k = 0; k < d->fields.count; k++) d->fields.items[k].type = valued(c, d->fields.items[k].type, d->fields.items[k].at);
     }

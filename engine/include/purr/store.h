@@ -54,20 +54,25 @@ typedef struct purr_store_desc {
     bool marked;         // Frames show its objects between the match's last two ticks
     uint32_t made;       // 1 + the lane that says when each was made (purr_store.now), where this machine keeps some; or 0
     const char *name;    // The type's, as the game calls it: for what's said of one
+    uint32_t key;        // 1 + the lane that says which each is on every machine, in a match that hides things (8 bytes); or 0
 } purr_store_desc;
 
 // An object of the match's that places of this machine's own refer to: how many, and when the match had made it
 typedef struct purr_store_lent {
-    uint32_t id, refs, made;
+    uint32_t id, refs;
+    uint64_t made; // (Its key, where they have those: purr_store_desc.key)
     uint32_t to;  // What its places are to say instead, once `gone`
     uint32_t was; // What it was in the match, for one that has none of it any more (PURR_STORE_PAST)
     bool unread;  // `made` isn't known yet: the places came from bytes
     bool gone;    // The places that say `id` are to say something else (purr_store_let_go)
+    uint32_t come;      // ...and how many that said another are to say this one, which was made then (purr_store_lent_end)
+    uint64_t come_made;
 } purr_store_lent;
 
-// Which of the match's objects one of an event's is a copy of
+// Which of the match's objects one of an event's is a copy of: the number it had, and when it was made, or its key
 typedef struct purr_store_origin {
-    uint32_t id, made;
+    uint32_t id;
+    uint64_t made;
 } purr_store_origin;
 
 typedef struct purr_store {
@@ -255,8 +260,8 @@ static inline uint32_t purr_store_shown(const purr_store *st, const uint32_t id)
 #define PURR_STORE_FIXED 0xFFFFFFFFu
 bool purr_store_writes(const purr_store *st, const purr_store_desc *desc, uint32_t id);
 
-// Object `id` of a store with an event's is a copy of the match's `of`, made then.
-void purr_store_copy_of(purr_store *st, uint32_t id, uint32_t of, uint32_t made);
+// Object `id` of a store with an event's is a copy of the match's `of`, made then, or with that key.
+void purr_store_copy_of(purr_store *st, uint32_t id, uint32_t of, uint64_t made);
 
 // Whether two references are to one object, whatever each says it is in: for the types this machine keeps some of
 // (purr_store_desc.made). `st` is the store in use, or NULL.
@@ -272,8 +277,22 @@ static inline bool purr_store_alike(const purr_store *st, const purr_store_desc 
 // some other way.
 static inline uint32_t purr_store_key(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
 {
-    return __builtin_expect((id & PURR_STORE_ELSEWHERE) != 0u, 0) ? purr_store_key_slow(st, desc, id) : id;
+    return __builtin_expect((id & PURR_STORE_ELSEWHERE) != 0u || desc->key, 0) ? purr_store_key_slow(st, desc, id) : id;
 }
+
+// In a match that hides things, a player's machine has the objects its player may have alone, at places of its own, so a
+// number there says nothing of the server's: each has a key (purr_store_desc.key), which every machine gives it alike, as it's
+// of what made it. Which object goes by each: of `count` stores, by its store and its number there.
+typedef struct purr_object_keys {
+    uint64_t *keys;
+    struct purr_object_ref *refs;
+    uint32_t count, mask;
+} purr_object_keys;
+
+void purr_object_keys_add(purr_object_keys *k, uint64_t key, uint32_t store, uint32_t id);
+void purr_object_keys_of(purr_object_keys *k, const purr_store *stores, const purr_store_desc *const *descs, uint32_t count);
+uint32_t purr_object_keys_find(const purr_object_keys *k, uint64_t key, uint32_t store); // 0: none
+void purr_object_keys_free(purr_object_keys *k);
 
 // Stores for an input's code where there's no local state to run beside (its Sanitize runs in the match's tick, on the server
 // too): this machine's own, with a heap, gone at the end.

@@ -796,3 +796,83 @@ PURR_TEST(store_the_matchs_objects_this_machine_keeps)
     purr_store_free(&mine[0], &desc);
     purr_store_free(&heard[0], &desc);
 }
+
+static uint32_t keyed_one(purr_store *st, const purr_store_desc *desc, const uint64_t key, const int32_t value)
+{
+    const uint32_t id = purr_store_alloc_owned(st, desc);
+    memcpy(purr_store_write_at(st, desc, 0u, 4u, id), &value, sizeof value);
+    memcpy(purr_store_write_at(st, desc, 1u, 8u, id), &key, sizeof key);
+    return id;
+}
+
+// In a match that hides things an object is said by its key, which is the same where another machine has it at another
+// number: what this machine keeps goes on with it there, and a frame shows no object between it and another at its number
+PURR_TEST(store_objects_said_by_their_keys)
+{
+    static const uint32_t sizes[2] = {4u, 8u};
+    static const purr_store_desc desc = {.data_cols = 2u, .col_sizes = sizes, .total_cols = 4u, .made = 2u, .name = "Slot", .key = 2u};
+    static const purr_store_desc shown = {.data_cols = 2u, .col_sizes = sizes, .total_cols = 6u, .marked = true, .key = 2u};
+    static const purr_store_desc *const descs[2] = {&desc, &desc};
+    const uint64_t low = 7u, high = UINT64_C(7) << 32; // (Alike in how they're found in a table)
+
+    purr_store two[2] = {0};
+    const uint32_t first = keyed_one(&two[0], &desc, low, 1), second = keyed_one(&two[1], &desc, high, 2);
+    purr_object_keys keys = {0};
+    PURR_CHECK(purr_object_keys_find(&keys, low, 0u) == 0u);
+    purr_object_keys_of(&keys, two, descs, 2u);
+    PURR_CHECK(purr_object_keys_find(&keys, low, 0u) == first && purr_object_keys_find(&keys, high, 1u) == second);
+    PURR_CHECK(!purr_object_keys_find(&keys, low, 1u) && !purr_object_keys_find(&keys, high, 0u)); // Of another type
+    PURR_CHECK(!purr_object_keys_find(&keys, 8u, 0u) && !purr_object_keys_find(&keys, 0u, 0u));
+    for (uint32_t i = 1; i <= 500u; i++) purr_object_keys_add(&keys, UINT64_C(1000) * i, i & 1u, i);
+    for (uint32_t i = 1; i <= 500u; i++) PURR_CHECK(purr_object_keys_find(&keys, UINT64_C(1000) * i, i & 1u) == i);
+    PURR_CHECK(purr_object_keys_find(&keys, low, 0u) == first && purr_object_keys_find(&keys, high, 1u) == second);
+    purr_object_keys_free(&keys);
+    PURR_CHECK(!keys.keys && !keys.count);
+
+    // This machine keeps two of the match's. Then its world is another, with one of them at the other's number
+    purr_store match[1] = {0}, next[1] = {0}, mine[1] = {0}, beside[1];
+    uint32_t a = keyed_one(&match[0], &desc, 100u, 1), b = keyed_one(&match[0], &desc, 200u, 2);
+    purr_stores_beside(beside, match, mine, descs, 1u);
+    purr_stores_use(beside);
+    purr_store_lend(&beside[0], &desc, a);
+    purr_store_lend(&beside[0], &desc, b);
+    PURR_CHECK(!purr_store_lent_check(&mine[0], &match[0], NULL, &desc));
+    const uint32_t moved = keyed_one(&next[0], &desc, 200u, 2), other = keyed_one(&next[0], &desc, 300u, 3);
+    PURR_CHECK(moved == a && other == b);
+    PURR_CHECK(purr_store_lent_check(&mine[0], &next[0], NULL, &desc));
+    PURR_CHECK(purr_store_let_go(&mine[0], &a) && purr_store_let_go(&mine[0], &b));
+    purr_store_lent_end(&mine[0]);
+    PURR_CHECK(a & PURR_STORE_PAST && b == moved);
+    purr_stores_beside(beside, next, mine, descs, 1u);
+    PURR_CHECK(purr_store_alike(&beside[0], &desc, b, moved) && !purr_store_alike(&beside[0], &desc, a, moved));
+    PURR_CHECK(!purr_store_lent_check(&mine[0], &next[0], NULL, &desc));
+    PURR_CHECK(purr_store_key(&beside[0], &desc, moved) != purr_store_key(&beside[0], &desc, other));
+    purr_stores_use(NULL);
+
+    // Between two ticks: one that's another object by its key is shown as it is
+    const uint64_t mark = purr_scratch_mark();
+    purr_store before = {0}, now = {0};
+    now.stamp = 3u;
+    const uint32_t stays = keyed_one(&now, &shown, 1u, 10), turns = keyed_one(&now, &shown, 2u, 20);
+    now.stamp++;
+    purr_store_copy(&before, &now, &shown);
+    now.stamp++;
+    for (uint32_t id = 1; id <= 2u; id++) {
+        const int32_t value = 50;
+        memcpy(purr_store_write_at(&now, &shown, 0u, 4u, id), &value, sizeof value);
+    }
+    const uint64_t key = 9u;
+    memcpy(purr_store_write_at(&now, &shown, 1u, 8u, turns), &key, sizeof key);
+    purr_store_rows rows;
+    PURR_CHECK(purr_store_rows_between(&rows, &before, &now, &shown, 0u));
+    PURR_CHECK(rows.at[0] == 1u << (stays - 1u));
+    purr_scratch_reset(mark);
+
+    purr_store_free(&two[0], &desc);
+    purr_store_free(&two[1], &desc);
+    purr_store_free(&match[0], &desc);
+    purr_store_free(&next[0], &desc);
+    purr_store_free(&mine[0], &desc);
+    purr_store_free(&before, &shown);
+    purr_store_free(&now, &shown);
+}

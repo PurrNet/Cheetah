@@ -115,9 +115,10 @@ typedef struct gen_frame {
     const decl *caller_routine;
     const stmt *block;           // The block written after the call
     // Where the function's places are among those of the code all this is written into (causal_at): the ones
-    // the match can follow from match_base, the others (from the function's `split` on) from heard_base
+    // the match can follow from match_base, those that say which object is which (from `split` on) from keyed_base,
+    // the others (from `split_heard` on) from heard_base
     bool copied;
-    uint32_t match_base, heard_base, split;
+    uint32_t match_base, keyed_base, heard_base, split, split_heard;
 } gen_frame;
 
 // A block that something closes when it ends, however it's left.
@@ -930,7 +931,7 @@ static void gen_input_stores(gen *g, const decl *input, bool sample, bool begin)
 static void gen_frame_beside(gen *g, bool begin);
 static bool keeps_theirs(const program *prog);
 static void gen_store_runs(gen *g, sb *o, const decl *d);
-static void gen_store_clock(const gen *g, sb *o, const char *pad);
+static void gen_store_clock(const gen *g, sb *o, const char *pad, const char *w);
 static bool keeps_theirs(const program *prog);
 static void gen_let_go_check(const gen *g, sb *o, bool heard, const char *l, const char *pad);
 static bool confirms_objects(const gen *g);
@@ -974,6 +975,9 @@ static void gen_shared_alloc_gather_types(gen *g, const decl *sys);
 static void gen_shared_alloc_replay_fn(gen *g, const decl *sys);
 static void gen_shared_store_helpers(gen *g);
 static void gen_constant_objects(gen *g);
+static void gen_input_objects_type(gen *g, sb *o);
+static void gen_input_objects_start(gen *g);
+static void gen_input_objects(gen *g);
 static void gen_constants_rest(gen *g, sb *o);
 static void gen_shared_store_accessors(gen *g);
 static void gen_whole(gen *g);
@@ -2375,10 +2379,17 @@ static bool takes_local(const decl *m)
 // parameter, itself or through the functions it passes it on to: it's handed
 // the match's world, `purr_w`, by the code that calls it, in the World's place.
 // So is one that sends, spawns and changes entities in the match as its caller
-// would: what it records goes where the caller's own would.
+// would: what it records goes where the caller's own would. And one that takes an input whose classes are objects:
+// the world has those beside what was sent (input_objects_codegen.inc).
+static bool takes_input_objects(const decl *m)
+{
+    for (int i = 0; i < m->params.count; i++) if (m->params.items[i].type.kind == TY_INPUT && m->params.items[i].type.decl->input_objects) return true;
+    return false;
+}
+
 static bool takes_world(const decl *m)
 {
-    return m->world_match || m->acts[0] || (takes_task(m) && (m->runs_in[0] || m->runs_in[1])); // A local task reads the match too
+    return takes_input_objects(m) || m->world_match || m->acts[0] || (takes_task(m) && (m->runs_in[0] || m->runs_in[1])); // A local task reads the match too
 }
 
 static bool startup_is_local(const gen *g)
@@ -2583,8 +2594,10 @@ static bool heard_site(const expr *e)
 }
 
 // Causal sites are declaration-local, independent of storage, workers and private values. Numbered twice over:
-// what the match can follow first, then (heard_sites) the sends only local code hears and the calls that only show.
-static bool heard_sites;
+// what the match can follow first, then (SITES_HEARD) the sends only local code hears and the calls that only show.
+// Between them (SITES_KEYED) what makes objects where those say which each is: with those in or out of a program, an
+// entity is the same one, and the rows of a tick's entities, which go by that, have the order they had.
+static enum { SITES_MATCH, SITES_KEYED, SITES_HEARD } sites_now;
 // A function that takes a block is written into the code that calls it, and the block into the function's
 // (gen_inline, gen_block_run), so the places of one are counted in contexts of the other's: the function's own
 // sends in the caller's, the block's in a context of a loop of the function's. A place is a number among its
@@ -2596,7 +2609,7 @@ static bool heard_sites;
 // expr.copy_heard), after the caller's own. A declaration's numbers are, in order: its own places the match
 // can follow; the ranges of such places of the calls written into it, in the order they're written
 // (decl.causal_match in all); its own places only local code hears; and those calls' ranges of such places
-// (decl.causal_sites in all). So a place only local code hears is still after every one the match can
+// (decl.causal_sites in all). Before those two, the same way, are the places that make objects (decl.causal_keyed). So a place only local code hears is still after every one the match can
 // follow, through any copies. A copy inside a copy takes its range from the copy's (causal_at). A block is
 // its caller's code and keeps its caller's numbers. A context has room for every place of the declaration
 // whose code it's in, copies and all (causal_room). A program with no such call has the numbers it had.
@@ -2608,18 +2621,63 @@ static decl *causal_numbering; // The declaration whose places are being numbere
 // in such a function, every run of the block it was handed, which is the caller's code written there and takes
 // what cause is around it. A statement keeps how many are inside it (stmt.causal_within), for causal_inside below.
 static uint32_t causal_takers;
+static bool is_spawn(const expr *e);
+static bool causal_keyed; // The match's objects say which each is (objects_keyed), so what makes them takes a cause
+// ...a call of a function that makes some, at any depth
+static bool keyed_call(const decl *m) { return causal_keyed && m && mask_any(m->shared_allocs) && !m->is_worker && !m->is_extern; }
+// ...and what makes some itself: a value written out or left out, or one a list or a map puts in a place of its own; and
+// a sort whose comparison does, in a function apart from the code around it
+static bool block_makes_keyed(const stmt *s);
+static bool makes_keyed(const expr *e)
+{
+    if (!e) return false;
+    if (makes_objects(e) || e->prefab || is_spawn(e) || e->call == CALL_ADD || (e->bind == BIND_TYPE && default_makes(e->type))) return true;
+    if (e->method && e->method->is_operator && keyed_call(e->method)) return true;
+    if (e->kind == E_INDEX && e->object->type.kind == TY_MAP && default_makes(e->object->type.decl->fields.items[1].type)) return true;
+    if (e->kind == E_METHOD && e->call == CALL_LIST && str_eq_c(e->name, "Resize") && default_makes(list_elem(e->object->type.decl))) return true;
+    if (e->kind == E_DEFAULTED && default_makes(e->type)) return true;
+    if (makes_keyed(e->object) || makes_keyed(e->lhs) || makes_keyed(e->rhs) || makes_keyed(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++) if (makes_keyed(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (makes_keyed(e->inits.items[i].value)) return true;
+    return e->compare[0] && block_makes_keyed(e->block);
+}
+static bool stmt_makes_keyed(const stmt *s)
+{
+    return causal_keyed && (makes_keyed(s->cond) || makes_keyed(s->value) || makes_keyed(s->target) || keyed_call(s->operator_decl));
+}
+static bool expr_calls_keyed(const expr *e)
+{
+    if (!e) return false;
+    if (keyed_call(e->method) || expr_calls_keyed(e->object) || expr_calls_keyed(e->lhs) || expr_calls_keyed(e->rhs) || expr_calls_keyed(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++) if (expr_calls_keyed(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (expr_calls_keyed(e->inits.items[i].value)) return true;
+    return false;
+}
+static bool block_makes_keyed(const stmt *s)
+{
+    if (!s) return false;
+    if (stmt_makes_keyed(s) || expr_calls_keyed(s->cond) || expr_calls_keyed(s->value) || expr_calls_keyed(s->target)) return true;
+    for (int i = 0; i < s->stmts.count; i++) if (block_makes_keyed(s->stmts.items[i])) return true;
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) if (block_makes_keyed(s->cases.items[i].body.items[k])) return true;
+    }
+    return block_makes_keyed(s->init) || block_makes_keyed(s->step) || block_makes_keyed(s->then_stmt) || block_makes_keyed(s->else_stmt);
+}
+// A generic itself: only what's made of it is checked, so nothing here has a type, and none of it is generated
+static bool as_written(const decl *d) { return d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT; }
 static void causal_stmt(stmt *s, uint32_t *sites);
 static void causal_expr(expr *e, uint32_t *sites)
 {
     if (!e) return;
-    const bool takes = e->prefab || e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SEND || e->storage_await
+    const bool acts = e->prefab || e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SEND || e->storage_await
         || (e->method && (e->method->acts[0] || e->method->acts[1] || e->method->is_async || e->method->starts_tasks));
-    const bool heard = takes && !e->prefab && e->call != CALL_SPAWN && e->call != CALL_LOAD && !e->storage_await && heard_site(e);
-    if (heard_sites) {
-        if (heard) e->causal_site = (*sites)++;
+    const bool heard = acts && !e->prefab && e->call != CALL_SPAWN && e->call != CALL_LOAD && !e->storage_await && heard_site(e);
+    const bool keyed = (!acts || heard) && keyed_call(e->method) && !e->method->is_operator, takes = acts || keyed;
+    if (sites_now != SITES_MATCH) {
+        if (sites_now == SITES_KEYED ? keyed : heard && !keyed) e->causal_site = (*sites)++;
     } else {
         e->causal_site = *sites;
-        if (takes && !heard) (*sites)++;
+        if (acts && !heard) (*sites)++;
         if (takes || e->call == CALL_ACTION || (e->method && e->method->takes_action)) causal_takers++;
         if (e->method && e->method->takes_action && causal_numbering) vec_push(causal_copies, ((causal_copy){causal_numbering, e}));
     }
@@ -2631,11 +2689,15 @@ static void causal_expr(expr *e, uint32_t *sites)
 static void causal_stmt(stmt *s, uint32_t *sites)
 {
     if (!s) return;
-    if (!heard_sites) {
+    if (sites_now == SITES_MATCH) {
         s->causal_site = *sites;
         if (s->query || s->kind == S_PARALLEL) (*sites)++;
     }
     const uint32_t before = causal_takers;
+    if (sites_now != SITES_HEARD && stmt_makes_keyed(s)) {
+        if (sites_now == SITES_KEYED) s->made_site = (*sites)++;
+        else causal_takers++;
+    }
     causal_expr(s->cond, sites); causal_expr(s->value, sites); causal_expr(s->target, sites);
     causal_stmt(s->init, sites); causal_stmt(s->step, sites);
     causal_stmt(s->then_stmt, sites); causal_stmt(s->else_stmt, sites);
@@ -2644,7 +2706,7 @@ static void causal_stmt(stmt *s, uint32_t *sites)
         for (int k = 0; k < s->cases.items[i].labels.count; k++) causal_expr(s->cases.items[i].labels.items[k], sites);
         for (int k = 0; k < s->cases.items[i].body.count; k++) causal_stmt(s->cases.items[i].body.items[k], sites);
     }
-    if (!heard_sites) {
+    if (sites_now == SITES_MATCH) {
         s->causal_within = causal_takers - before;
         s->causal_counted = true;
     }
@@ -2664,7 +2726,7 @@ static bool causal_inside(const stmt *s)
 }
 static bool takes_cause(const decl *d)
 {
-    return !d->is_extern && (d->acts[0] || d->acts[1] || d->starts_tasks);
+    return !d->is_extern && (d->acts[0] || d->acts[1] || d->starts_tasks || keyed_call(d));
 }
 static uint64_t causal_code(const decl *d)
 {
@@ -2673,13 +2735,14 @@ static uint64_t causal_code(const decl *d)
     for (; *name; name++) h = (h ^ (uint8_t)*name) * UINT64_C(1099511628211);
     return h;
 }
-// The places of the functions written into `d`, after its own: `heard` false for the ones the match can follow
-// (d->causal_sites is its own of those as this begins, and all of them after: causal_match), true for the ones
-// only local code hears (its own of both are in d->causal_sites by then, and every place after). A function
-// written into `d` is summed first; one that reaches itself is refused by the checker, and here adds nothing.
-static void causal_sum(decl *d, const bool heard)
+// The places of the functions written into `d`, after its own, of the ones numbered now (sites_now): first the
+// ones the match can follow (d->causal_sites is its own of those as this begins, and all of them after:
+// causal_match), then those that make objects (its own of both by then, and after: causal_keyed), and the ones
+// only local code hears (its own of all, and every place after). A function written into `d` is summed first;
+// one that reaches itself is refused by the checker, and here adds nothing.
+static void causal_sum(decl *d)
 {
-    const uint8_t doing = heard ? 3u : 1u, done = heard ? 4u : 2u;
+    const uint8_t doing = (uint8_t)(sites_now * 2u + 1u), done = (uint8_t)(doing + 1u);
     if (d->causal_summed >= doing) return;
     d->causal_summed = doing;
     uint32_t sites = d->causal_sites;
@@ -2687,18 +2750,14 @@ static void causal_sum(decl *d, const bool heard)
         if (causal_copies.items[i].into != d) continue;
         expr *call = causal_copies.items[i].call;
         decl *code = call->method;
-        causal_sum(code, heard);
+        causal_sum(code);
         if (code->causal_summed != done) continue; // (It reaches itself)
-        if (heard) {
-            call->copy_heard = sites;
-            sites += code->causal_sites - code->causal_match;
-        } else {
-            call->copy_match = sites;
-            sites += code->causal_sites;
-        }
+        *(sites_now == SITES_MATCH ? &call->copy_match : sites_now == SITES_KEYED ? &call->copy_keyed : &call->copy_heard) = sites;
+        sites += code->causal_sites - (sites_now == SITES_MATCH ? 0u : sites_now == SITES_KEYED ? code->causal_match : code->causal_keyed);
     }
     d->causal_sites = sites;
-    if (!heard) d->causal_match = sites;
+    if (sites_now == SITES_MATCH) d->causal_match = sites;
+    if (sites_now == SITES_KEYED) d->causal_keyed = sites;
     d->causal_summed = done;
 }
 // How many counts a context of `d`'s code has: one at least
@@ -2714,7 +2773,7 @@ static uint32_t causal_at(const gen *g, const uint32_t site)
     const gen_frame *f = g->frame;
     while (f && !f->copied) f = f->caller;
     if (!f) return site;
-    return site < f->split ? f->match_base + site : f->heard_base + (site - f->split);
+    return site < f->split ? f->match_base + site : site < f->split_heard ? f->keyed_base + (site - f->split) : f->heard_base + (site - f->split_heard);
 }
 // A context of `d`'s code. Where that's a function's code copied into a call (a loop of the function's, whose
 // rows have contexts of their own), its places are numbers of the declaration all of it is written into, and
@@ -2825,6 +2884,27 @@ static void gen_causal_helpers(gen *g)
         // (the cause, the site, the site's own count), and two causes' runs of numbers meet with the chance
         // two 64-bit hashes do.
         "    return purr_causal_mix(context->path, site) + count;\n}\n\n");
+    if (!causal_keyed) return;
+    sb_put(&g->c, "// What makes objects now, for the numbers they're told apart by: its cause, and how many it has made\n"
+                  "static PURR_THREAD_LOCAL struct purr_maker { uint64_t cause, made; } purr_making;\n\n"
+                  "PURR_INLINE_HELPER void purr_make_for(const uint64_t cause)\n{\n    purr_making = (struct purr_maker){cause, 0u};\n}\n\n"
+                  // Builds that check: an object with none would have another number on each machine
+                  "#ifdef PURR_MAKING_CHECKS\n#include <stdio.h>\n#include <stdlib.h>\n"
+                  "#define PURR_MADE_BY_NONE() purr_make_for(0u)\n"
+                  "#define PURR_MADE_BY() ((void)(purr_making.cause || (fputs(\"purr: an object is made by nothing (PURR_MAKING_CHECKS)\\n\", stderr), abort(), 0)))\n"
+                  "#else\n#define PURR_MADE_BY_NONE() ((void)0)\n#define PURR_MADE_BY() ((void)0)\n#endif\n\n"
+                  "// ...the cause of a call that makes some, in code with none of its own: what a constant or a place starts as\n"
+                  "PURR_HELPER uint64_t purr_making_next(void)\n{\n    PURR_MADE_BY();\n    return purr_causal_mix(purr_making.cause, purr_making.made++);\n}\n\n"
+                  "// ...of one made as the match's clock says `now`\n"
+                  "PURR_HELPER int64_t purr_object_key(const uint32_t now)\n{\n    PURR_MADE_BY();\n"
+                  "    const uint64_t key = purr_causal_mix(purr_causal_mix(purr_making.cause, now), purr_making.made++);\n"
+                  "    return key ? (int64_t)key : 1;\n}\n\n");
+}
+// The cause of the objects statement `s` makes, before it
+static bool has_cause(const gen *g);
+static void gen_making(gen *g, const stmt *s)
+{
+    if (s && stmt_makes_keyed(s) && has_cause(g)) line(g, &g->c, "purr_make_for(purr_causal_next(&purr_causal, %uu));", causal_at(g, s->made_site));
 }
 
 // A number for a system, a view or a handler that rolls with Random: what its
@@ -2902,6 +2982,7 @@ static void gen_cached_tables(gen *g);
 static void gen_operator_call(gen *g, sb *o, const decl *m, expr *l, expr *r)
 {
     sb_printf(o, "%s(", routine_cname(m));
+    if (takes_cause(m)) sb_put(o, "purr_making_next(), "); // (It makes objects, for the statement around it: makes_keyed)
     if (m->rolls) sb_put(o, "purr_dice, "); // What the code around it rolls with, and the match's seed, as a function is handed them
     if (m->reads_seed) sb_printf(o, "%s, ", match_seed(g));
     if (m->reads_tweaks) sb_printf(o, "%s, ", tweaks_of(g));
@@ -3924,7 +4005,10 @@ static const char *sent_whole_of(const decl *input, const char *pointer)
 static const char *object_access(gen *g, const expr *obj)
 {
     sb b = {0};
-    if (obj->sent_whole) { // aim.viewTime of one of several inputs
+    if (obj->input_objects && !obj->c_constant) { // aim.at, an object
+        sb_printf(&b, "purr_w->purr_input_objects%d[purr_input_slot(purr_w, ", obj->type.decl->index);
+        sb_printf(&b, "%s)].", local_cname(g, obj->object->name));
+    } else if (obj->sent_whole) { // aim.viewTime of one of several inputs
         sb_printf(&b, "%s->", sent_whole_of(obj->object->type.decl, local_cname(g, obj->object->name)));
     } else if (obj->kind == E_NAME && obj->bind == BIND_PARAM && is_pointer_param(obj->param)) {
         sb_printf(&b, "%s->", local_cname(g, obj->name));
@@ -4046,7 +4130,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
     }
     int written = 0;
     for (int i = 0; whole && i < d->fields.count; i++) {
-        if (i + 1 == d->made_field) continue; // (purr_snew_<Type> says it)
+        if (store_field(d, i)) continue; // (purr_snew_<Type> says it)
         const char *name = field_cname(&d->fields.items[i]);
         sb_printf(o, "%s.%s = ", written++ ? ", " : "", name);
         if (d->is_shared) {
@@ -4458,6 +4542,7 @@ static const char *place_where(gen *g, const expr *e)
     for (const expr *part = e; part->kind == E_MEMBER || part->kind == E_INDEX || part->hoisted_where; part = part->object) {
         if (part->hoisted_where) return part->hoisted_where;
         if (part->kind == E_MEMBER && part->local_field) return "PURR_IN_LOCAL";
+        if (part->kind == E_MEMBER && part->object->input_objects) return "PURR_IN_MATCH"; // As a tick starts (gen_input_objects)
         if (stored_field(part)) return object_where(g, part);
     }
     while (e->kind == E_MEMBER || e->kind == E_INDEX) e = e->object;
@@ -5973,6 +6058,14 @@ static const decl *own_routine(const gen *g)
     return r;
 }
 
+// Whether the code being generated has a cause, `purr_causal`: what makes its objects is said by it
+static bool has_cause(const gen *g)
+{
+    if (g->comparing) return false; // (Its function is handed what it reads alone)
+    const decl *own = g->task ? NULL : own_routine(g);
+    return own ? takes_cause(own) : g->task || (g->code && g->code->kind == DECL_SYSTEM);
+}
+
 // Whether the code being generated has the local state, `purr_l`, and the
 // match's world, `purr_w`, which a local handler has none of. A function or
 // method that starts tasks is handed NULL for the one its caller hasn't got.
@@ -6259,7 +6352,11 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         if (task_either(m) && r && task_either(r)) sb_put(o, ", purr_task_w, purr_task_local");
         else if (task_either(m)) sb_put(o, local || !has_world(g) ? ", NULL, true" : ", purr_w, false");
     }
-    if (takes_cause(m)) sb_printf(o, "%spurr_causal_next(&purr_causal, %uu)", args++ ? ", " : "", causal_at(g, e->causal_site));
+    if (takes_cause(m)) {
+        sb_put(o, args++ ? ", " : "");
+        if (has_cause(g)) sb_printf(o, "purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
+        else sb_put(o, "purr_making_next()"); // (It makes objects, for what makes some here)
+    }
     if (m->rolls) sb_printf(o, "%spurr_dice", args++ ? ", " : ""); // The generator this code rolls with
     if (m->reads_seed) sb_printf(o, "%s%s", args++ ? ", " : "", match_seed(g));
     if (m->reads_tweaks) sb_printf(o, "%s%s", args++ ? ", " : "", tweaks_of(g));
@@ -9560,6 +9657,7 @@ static void hoist_ordered(gen *g, const ordering *ordered)
         } else if (e->kind == E_AWAIT) {
             sb_printf(&name, "purr_called%d", g->call_temps++);
             gen_await(g, e, name.data); // Sets e->hoisted
+            gen_making(g, g->held_stmt);
             continue;
         } else if (e->kind == E_STEP) {
             // ++i or i++: the variable read once, what it becomes worked out from that, and the assignment
@@ -10814,7 +10912,7 @@ static void gen_inline(gen *g, const expr *e)
     const borrow_variant *inline_borrow = fn->borrows_queries ? borrow_call(g, borrow_caller(g), g->borrow, e) : NULL;
     const char *prefix = made_up(g, "in");
     gen_frame frame = {fn, arena_alloc(strlen(prefix) + 2), NULL, false, g->containers.count, g->frame, g->routine, e->block,
-                       true, causal_at(g, e->copy_match), causal_at(g, e->copy_heard), fn->causal_match};
+                       true, causal_at(g, e->copy_match), causal_at(g, e->copy_keyed), causal_at(g, e->copy_heard), fn->causal_match, fn->causal_keyed};
     strcpy((char *)frame.prefix, prefix);
     strcat((char *)frame.prefix, "_");
     sb end = {0};
@@ -11058,6 +11156,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
     // What hoisting puts before the statement, its temporaries: live while the statement is worked out (an earlier
     // await's value waits in its frame while a later one waits), dead once it has read them (task_forget)
     const int temps_from = task_mark(g);
+    if (!bare) gen_making(g, s);
     switch (s->kind) {
     case S_VAR: hoist_spawns(g, s->value); break;
     case S_EXPR:
@@ -11552,7 +11651,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         } else {
             sb_printf(o, "%s = ", const_decl(s->type, name));
         }
-        if (s->delayed) gen_default(g, o, s->type); // Defined padding and safe storage; source reads still require assignment
+        if (s->delayed) gen_missing(g, o, s->type); // Defined padding and safe storage; source reads still require assignment
         else if (local_borrows(g, s)) gen_as(g, o, s->value, s->type);
         else gen_value_of(g, o, s->value, s->type);
         sb_printf(o, "%s;\n", typed ? "}" : "");
@@ -11739,9 +11838,9 @@ static void gen_stmt_now(gen *g, const stmt *s)
                     g->shared_literal_data = true;
                     gen_expr(g, o, s->value);
                     g->shared_literal_data = false;
-                    sb_printf(o, "; if (purr_log) { const purr_sa_%s_new_%d purr_ne = {purr_ls, purr_ls->id, purr_sd}; "
-                                 "purr_gather_push(purr_log, %du, &purr_ne, (uint32_t)sizeof purr_ne); } else { purr_take_owned_%s(",
-                              sys_name, sidx, 1 + sidx * 4 + (imm ? 3 : 2), sn);
+                    sb_printf(o, "; if (purr_log) { const purr_sa_%s_new_%d purr_ne = {purr_ls, purr_ls->id, purr_sd%s}; "
+                                 "purr_gather_push(purr_log, %du, &purr_ne, (uint32_t)sizeof purr_ne);%s } else { purr_take_owned_%s(",
+                              sys_name, sidx, sd->key_field ? ", purr_making" : "", 1 + sidx * 4 + (imm ? 3 : 2), sd->key_field ? " purr_making.made++;" : "", sn);
                     gen_store_ptr(g, o, sidx);
                     sb_printf(o, ", purr_ls, purr_snew_owned_%s(", sn);
                     gen_store_ptr(g, o, sidx);
@@ -13118,6 +13217,7 @@ static void gen_header(gen *g)
         sb_put(o, "    // Last tick's gives .down and .up.\n");
         sb_printf(o, "    %s inputs[PURR_GAME_PLAYERS + 1];\n", name);
         sb_printf(o, "    %s previous_inputs[PURR_GAME_PLAYERS + 1];\n", name);
+        if (prog->input_objects) gen_input_objects_type(g, o);
         if (input_moves(prog)) {
             sb_put(o, "    // Whose input was set since the last tick, a bit each: the others' movement is no tick's again. Never hashed or saved\n"
                       "    uint64_t purr_inputs_given[PURR_GAME_PLAYERS / 64u + 1u];\n");
@@ -15607,7 +15707,7 @@ static int writes_field_offset(const decl *d, const field *f);
 static void gen_blend_fields_of(gen *g, const decl *d, const bool some)
 {
     if (d->interpolate) { // Its own way
-        line(g, &g->c, "*v = %s(*before, *v, t);", routine_cname(d->interpolate));
+        line(g, &g->c, "*v = %s(%s*before, *v, t);", routine_cname(d->interpolate), takes_cause(d->interpolate) ? "purr_making_next(), " : "");
         return;
     }
     const int width = some ? comp_width(d) : 1;
@@ -19339,6 +19439,7 @@ static void gen_apply(gen *g, const bool local)
     sb_put(o, "}\n\n");
     sb_printf(o, "static void %sapply_commands(%s *w)\n{\n", p, world);
     if (!local && prog->uses_shared) sb_put(o, "    purr_stores_use(w->purr_stores);\n");
+    if (!local && prog->input_objects) sb_put(o, "    const bool purr_inputs = purr_inputs_make(w);\n");
     if (!local && journals_commands(prog)) sb_put(o, "    purr_commanded = false;\n");
     // A shard's deliveries that waited on its border and can run now, first
     if (!local && sharded(g)) sb_put(o, "    purr_shard_resume(w);\n");
@@ -19384,7 +19485,9 @@ static void gen_apply(gen *g, const bool local)
         "    purr_queue_clear(&w->commands);\n"
         "%s"
         "%s"
+        "%s"
         "}\n\n",
+        !local && prog->input_objects ? "    if (purr_inputs) purr_inputs_let_go(w);\n" : "",
         !local && prog->uses_shared ? "    purr_reclaim_all_stores(w);\n" : "",
         prog->uses_heap ? "    purr_heaps_flush(&w->heap);\n    purr_heaps_settle(&w->heap); // Nothing reads it on other threads now\n" : "");
 
@@ -20715,6 +20818,11 @@ static const char *ptr_type(const char *qual, const char *ctype)
 // What a loop's step gets from the system, view or handler around it: its
 // world and entity, its parameters, and the locals the step reads.
 static bool stmt_sends(const stmt *s);
+// Whether a `parallel` loop's steps have a cause each: where they send, or make objects
+static bool steps_cause(const decl *code, const stmt *loop)
+{
+    return stmt_sends(loop->then_stmt) || (causal_keyed && !code->is_worker && causal_inside(loop->then_stmt));
+}
 
 // ...and from the function around it, for a plain loop over a query the function is handed (rows_function): what
 // the function itself is handed, each by the name and the type its own code has it by (gen_routine_signature),
@@ -20827,7 +20935,7 @@ static capture_list par_captures(gen *g, const decl *sys, const stmt *loop)
     if (stmt_rolls(loop->then_stmt)) capture(&out, "purr_random", "purr_par_dice");
     if (loop->kind == S_FOREACH && loop->query) {
         if (causal_inside(loop)) capture(&out, "uint64_t", "purr_query_cause"); // As its foreach has it (loop_causes)
-    } else if (stmt_sends(loop->then_stmt)) capture(&out, "uint64_t", "purr_parallel_cause");
+    } else if (steps_cause(sys, loop)) capture(&out, "uint64_t", "purr_parallel_cause");
     return out;
 }
 
@@ -21951,7 +22059,7 @@ static void gen_parallel_query_call(gen *g, const stmt *s, const char *name, con
     line(g, o, "if (purr_per < %uu) purr_per = %uu;", least, least);
     line(g, o, "const uint32_t purr_tasks = (uint32_t)(((uint64_t)purr_rown + purr_per - 1u) / purr_per);");
     if (sends) line(g, o, "purr_queue *const purr_queues = purr_tasks ? purr_alloc_zeroed(purr_tasks, sizeof(purr_queue)) : NULL;");
-    if (stmt_sends(s->then_stmt)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
+    if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
     if (stmt_rolls(s->then_stmt)) line(g, o, "const purr_random purr_par_dice = purr_random_fork(purr_dice);");
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {purr_rows, purr_rown, purr_per, %s", name, sends ? "purr_queues" : "NULL");
@@ -22050,7 +22158,7 @@ static void gen_parallel_call_at(gen *g, const stmt *s)
             line(g, o, "const %s *const purr_in = purr_pl.tasks ? purr_list_flatten(*purr_pl.list, sizeof(%s), false, &purr_copied) : NULL;",
                  elem_ctype(list_elem(grid)), elem_ctype(list_elem(grid)));
         }
-        if (stmt_sends(s->then_stmt)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
+        if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
     if (stmt_rolls(s->then_stmt)) line(g, o, "const purr_random purr_par_dice = purr_random_fork(purr_dice);");
         const bool marks = ix_par_list(g, s);
         if (marks) gen_ix_par_marks(g, s); // Before the steps: which can pass
@@ -22105,7 +22213,7 @@ static void gen_parallel_call_at(gen *g, const stmt *s)
         sb_printf(o, "), &%s, %s, purr_block, purr_offset);\n", grid_shape_name(grid), place_where(g, s->value));
     }
     // Steps that roll run at once, so each has a generator of its own, made from this one and its place
-    if (stmt_sends(s->then_stmt)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
+    if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
     if (stmt_rolls(s->then_stmt)) line(g, o, "const purr_random purr_par_dice = purr_random_fork(purr_dice);");
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {&purr_pl", name);
@@ -22175,7 +22283,7 @@ static void gen_par_nest(gen *g, const decl *sys, const stmt *s, const int base,
         line(g, o, "const purr_int2 %s = {purr_o[0] + purr_k0 * %d, purr_o[1] + purr_k1 * %d};", at, b[0], b[1]);
     }
     line(g, o, "(void)%s;", at);
-    if (stmt_sends(s->then_stmt)) {
+    if (steps_cause(sys, s)) {
         if (list) line(g, o, "const uint64_t purr_step_cause = purr_causal_mix(purr_parallel_cause, (uint32_t)%s);", at);
         else if (three) line(g, o, "const uint64_t purr_step_cause = purr_causal_mix(purr_causal_mix(purr_causal_mix(purr_parallel_cause, (uint32_t)%s.x), (uint32_t)%s.y), (uint32_t)%s.z);", at, at, at);
         else line(g, o, "const uint64_t purr_step_cause = purr_causal_mix(purr_causal_mix(purr_parallel_cause, (uint32_t)%s.x), (uint32_t)%s.y);", at, at);
@@ -22369,7 +22477,7 @@ static void gen_par_query_steps(gen *g, const decl *sys, const stmt *s, const in
         g->no_objects = no_objects;
         gen_query_field_refs(g, par_query(sys, s), row);
     }
-    if (sends) {
+    if (steps_cause(sys, s)) {
         sb at = {0};
         sb_printf(&at, "%s.entity", row);
         gen_causal_lazy(g, sys, "purr_parallel_cause", at.data);
@@ -24119,6 +24227,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     }
     gen_world_bindings(g, sys, "NULL");
     gen_made_run(g, sys, sys->is_view || sys->is_local);
+    if (causal_keyed) line(g, o, "PURR_MADE_BY_NONE();");
     // Its cause (what its spawns' and sends' identities are made from) is two hashes of its entity: worked out
     // after the tests its code starts with, which can't spawn or send, so a row they turn away pays none of it.
     // And not at all where nothing in its code may take one (causal_inside): `caused`, held to the C at the end.
@@ -34839,13 +34948,15 @@ static void gen_api(gen *g)
     }
     if (prog->command_types.count) sb_put(o, "static void purr_game_open_commands(purr_world *w, const purr_start *start);\n\n");
     gen_constant_objects(g);
+    if (prog->input_objects) gen_input_objects(g);
     sb_printf(o, "void %s(purr_world *w, float dt, const purr_start *start%s)\n{\n    purr_world_free(w);\n%s%s"
                  "    w->purr_identity_clock = 1u;\n    w->Time.dt = dt;\n"
                  "    w->Time.tickRate = dt >= 1e-9f ? (int32_t)(1.0f / dt + 0.5f) : 0;\n",
               prog->uses_seed ? "purr_world_start_seeded" : "purr_world_start", prog->uses_seed ? ", uint32_t seed" : "", use_match,
               prog->uses_shared ? "    purr_stores_use(w->purr_stores);\n    purr_world *const purr_w = w;\n    (void)purr_w;\n" : "");
-    gen_store_clock(g, o, "    ");
+    gen_store_clock(g, o, "    ", "w");
     if (prog->object_constants) sb_put(o, "    purr_constants_start(w);\n");
+    if (objects_keyed(prog)) sb_put(o, "    purr_make_for(UINT64_C(0x5b1f0c5e2ad0e6b7));\n");
     if (prog->uses_rewind_limit) sb_printf(o, "    w->Time.maxRewind = %.9ef;\n", (double)prog->max_rewind);
     // From 0 to 2147483647, like Math.Hash's, so % of it never goes negative
     if (prog->uses_seed) sb_put(o, "    w->Time.seed = (int32_t)(seed & 0x7FFFFFFFu);\n");
@@ -35071,6 +35182,7 @@ static void gen_api(gen *g)
     if (program_reacts(prog)) sb_put(o, "    purr_reacts_begin(w); // What fields match code watches are, as the tick begins\n");
     if (input_moves(prog)) sb_put(o, "    purr_inputs_spend(w);\n");
     if (prog->match_devices) sb_put(o, "    purr_device_edges(w);\n");
+    if (prog->input_objects) sb_put(o, "    purr_inputs_make(w); // Serial: this tick's objects of what the players sent\n");
     if (rows_cache_count(g)) sb_put(o, "    purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
     if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&w->purr_index_cache); // Serial: the tick's run, for the loops' indexes\n");
     if (prog->keeps_previous) sb_put(o, "    purr_previous_keep(w); // Serial: what `previous` bindings read, as the tick starts\n");
@@ -35134,6 +35246,7 @@ static void gen_api(gen *g)
     if (completions) sb_printf(o, "    purr_rows_finish_tick(purr_completions, %du, &w->entities);\n    w->purr_completions = NULL;\n", completions);
     if (program_reacts(prog)) sb_put(o, "    purr_react(w); // ...and what changed of them\n");
     if (program_watches(prog)) sb_put(o, "    if (purr_watching) purr_changes_end(w); // ...and what changed of it\n");
+    if (prog->input_objects) sb_put(o, "    purr_inputs_let_go(w);\n");
     if (prog->input && !input_tracks(prog)) sb_put(o, "    memcpy(w->previous_inputs, w->inputs, sizeof w->inputs);\n");
     if (input_tracks(prog)) { // ...with what each TrackedTransform was before, which a guess follows on from
         sb_printf(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n        %s purr_now = w->inputs[i];\n", type_cname(prog->input));
@@ -35145,7 +35258,7 @@ static void gen_api(gen *g)
     }
     // Time.t is worked out from the tick each time, never added to, so it doesn't drift
     sb_put(o, "    if (++w->purr_identity_clock == 0u) { fputs(\"purr: entity identity clock exhausted\\n\", stderr); abort(); }\n    if (w->purr_main_occurrence & PURR_PLAYERS_CAME)\n        for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) w->purr_lifecycle_occurrences[i] &= PURR_PLAYER_BEFORE;\n    w->purr_main_occurrence = 0;\n    w->Time.tick = (int32_t)((uint32_t)w->Time.tick + 1u);\n    w->Time.t = (float)w->Time.tick * w->Time.dt;\n");
-    gen_store_clock(g, o, "    ");
+    gen_store_clock(g, o, "    ", "w");
     if (prog->time_scale) sb_put(o, "    purr_time_advance(w);\n");
     if (prog->uses_prepared) sb_put(o, "    if (!purr_defer_preparation) purr_world_prepare(w, jobs);\n");
     if (prog->roots_settled && !prog->above_settled) {
@@ -36493,6 +36606,7 @@ static void gen_world_intake(gen *g, const bool local)
 }
 
 #include "shared_codegen.inc"
+#include "input_objects_codegen.inc"
 #include "objects_once.inc"
 #include "objects_whole_codegen.inc"
 
@@ -37796,6 +37910,7 @@ static void gen_client_event_check(gen *g)
 
 // What sessions (purr/session.h) need: the local state's side, the input
 // packed for the network, and purr_game_api.
+#include "client_objects_codegen.inc"
 #include "client_spans_codegen.inc"
 #include "client_waits_codegen.inc"
 #include "client_state_codegen.inc"
@@ -38479,7 +38594,7 @@ static void gen_game_api(gen *g)
     }
     if (prog->visibility_state) {
         // (A projection over the one before it reads its rows' links where they are: not a hierarchy's section)
-        if (!prog->hierarchy[0]) sb_put(o, "    .reload_client_state = purr_game_reload_client_state,\n");
+        if (client_reloads(prog)) sb_put(o, "    .reload_client_state = purr_game_reload_client_state,\n");
         sb_put(o, "    .client_hashes = purr_game_client_hashes,\n"
                   "    .client_came = purr_game_client_came,\n"
                   "    .client_changes = purr_game_client_changes,\n"
@@ -39816,11 +39931,14 @@ bool codegen(program *prog, const codegen_options *opts)
         p->gen_name = name.data;
     }
     // Every declaration's places: its own that the match can follow; then, with every declaration's counted (a
-    // function may come after its caller), those of the functions written into it; then its own that only local
-    // code hears (heard_only), after all of those; then such places of the functions written into it
+    // function may come after its caller), those of the functions written into it; then its own that make objects,
+    // after all of those, then such places of the functions written into it; and then so those only local code
+    // hears (heard_only)
     memset(&causal_copies, 0, sizeof causal_copies); // Its room was the arena's of the program before
+    causal_keyed = objects_keyed(prog);
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
+        if (as_written(d)) continue;
         causal_numbering = d;
         d->causal_sites = 0; d->causal_summed = 0; causal_stmt(d->body, &d->causal_sites);
         for (int j = 0; j < d->methods.count; j++) {
@@ -39828,23 +39946,21 @@ bool codegen(program *prog, const codegen_options *opts)
         }
     }
     causal_numbering = NULL;
-    for (int i = 0; i < prog->decls.count; i++) {
-        decl *d = prog->decls.items[i];
-        causal_sum(d, false);
-        for (int j = 0; j < d->methods.count; j++) causal_sum(d->methods.items[j], false);
+    for (int which = SITES_MATCH; which <= SITES_HEARD; which++) {
+        sites_now = which;
+        for (int i = 0; which != SITES_MATCH && i < prog->decls.count; i++) {
+            decl *d = prog->decls.items[i];
+            if (as_written(d)) continue;
+            causal_stmt(d->body, &d->causal_sites);
+            for (int j = 0; j < d->methods.count; j++) causal_stmt(d->methods.items[j]->body, &d->methods.items[j]->causal_sites);
+        }
+        for (int i = 0; i < prog->decls.count; i++) {
+            decl *d = prog->decls.items[i];
+            causal_sum(d);
+            for (int j = 0; j < d->methods.count; j++) causal_sum(d->methods.items[j]);
+        }
     }
-    heard_sites = true;
-    for (int i = 0; i < prog->decls.count; i++) {
-        decl *d = prog->decls.items[i];
-        causal_stmt(d->body, &d->causal_sites);
-        for (int j = 0; j < d->methods.count; j++) causal_stmt(d->methods.items[j]->body, &d->methods.items[j]->causal_sites);
-    }
-    heard_sites = false;
-    for (int i = 0; i < prog->decls.count; i++) {
-        decl *d = prog->decls.items[i];
-        causal_sum(d, true);
-        for (int j = 0; j < d->methods.count; j++) causal_sum(d->methods.items[j], true);
-    }
+    sites_now = SITES_MATCH;
     select_indirect_params(prog);
     find_held_rows(&g);
     collect_borrows(&g);

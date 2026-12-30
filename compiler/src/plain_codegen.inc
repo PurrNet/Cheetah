@@ -93,7 +93,7 @@ static void gen_plain_show_head(sb *o, const decl *d)
 
 static bool plain_leaves(const decl *d, const int field)
 {
-    return field + 1 == d->made_field || (d->is_object && !d->is_box ? d->value_of : d)->fields.items[field].plain_left;
+    return store_field(d, field) || (d->is_object && !d->is_box ? d->value_of : d)->fields.items[field].plain_left;
 }
 
 static void gen_plain_show(gen *g, const decl *d)

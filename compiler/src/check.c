@@ -6672,7 +6672,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     d->is_dev = g->is_dev;
     d->dev_at = g->dev_at;
     d->is_shared = g->is_shared || value_of;
-    if (d->is_shared) vec_room(d->fields); // (whose_keeps)
+    if (d->is_shared) vec_room(d->fields, 2); // (whose_keeps, key_objects)
     d->is_object = g->is_object || value_of;
     d->is_box = g->is_box;
     d->is_class = g->is_class && !values_of;
@@ -11899,7 +11899,7 @@ static bool is_input_field(const expr *e)
 {
     if (e->kind != E_MEMBER || !e->field) return false;
     for (e = e->object; e->kind == E_MEMBER; e = e->object) {
-        if (!e->field) return false;
+        if (!e->field && !e->input_objects) return false;
     }
     return e->kind == E_NAME && e->bind == BIND_PARAM && e->param->type.kind == TY_INPUT;
 }
@@ -12158,7 +12158,7 @@ static field *sent_beside(const checker *c, const decl *input, const str name)
 
 static type check_member(checker *c, expr *e)
 {
-    if (e->sent_whole) return e->type; // Made below, of an input already checked
+    if (e->sent_whole || e->input_objects) return e->type; // Made below, of an input already checked
     // items.Where(one) { ... }.count: how many pass, with no list made of them
     if (e->object && e->object->kind == E_METHOD && e->object->block && str_eq_c(e->object->name, "Where") && str_eq_c(e->member, "count")) {
         *e = *e->object;
@@ -12412,6 +12412,7 @@ static type check_member(checker *c, expr *e)
         const bool on_input_field = is_input_field(e->object);
         const bool edge = str_eq_c(e->member, "down") || str_eq_c(e->member, "up");
         if (edge && on_input_field) {
+            input_sent(e->object);
             e->edge = str_eq_c(e->member, "down") ? EDGE_DOWN : EDGE_UP;
             return T_BOOL_;
         }
@@ -12514,6 +12515,7 @@ static type check_member(checker *c, expr *e)
                     return T_ERR;
                 }
                 if (obj.decl == c->prog->time && str_eq_c(f->name, "maxRewind")) c->prog->uses_rewind_limit = true;
+                if (obj.kind == TY_INPUT && f->object_at) return input_object_read(e, f, obj);
                 e->field = f;
                 if (obj.decl->query_row && e->object->bind == BIND_LOCAL && e->object->local->query) {
                     param *query = e->object->local->query;
@@ -13509,6 +13511,7 @@ static type check_sort(checker *c, expr *e, const type list)
 
 #include "list_blocks.inc"
 #include "objects_values.inc"
+#include "objects_inputs.inc"
 #include "objects_constants.inc"
 #include "element_check.inc"
 #include "outs_check.inc"
@@ -14568,6 +14571,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
         }
     }
     if (data_write_refused(target)) return false;
+    if (target->kind == E_MEMBER && target->object->input_objects && target->object->c_constant) return true; // (input_filled)
     note_code_writes(c, target);
     // A local field the place is in is written by whatever this is asked for (field.local_writers): an
     // assignment, a `mut` or `out` argument, a method that changes what it's called on
@@ -25718,6 +25722,7 @@ static void check_sample(checker *c, decl *input)
     c->in_input = true;
     const int outs = c->outs;
     const int errors = diag_error_count();
+    input_on_entry(input, input->body);
     check_stmt(c, input->body);
     copy_objects(c, input->body, errors);
     check_body_assigned(c, NULL, input->body, outs, errors);
@@ -25736,6 +25741,7 @@ static void check_sanitize(checker *c, decl *input)
     c->in_sanitize = true;
     const int outs = c->outs;
     const int errors = diag_error_count();
+    input_on_entry(input, input->sanitize);
     check_stmt(c, input->sanitize);
     copy_objects(c, input->sanitize, errors);
     check_body_assigned(c, NULL, input->sanitize, outs, errors);
@@ -28953,12 +28959,14 @@ bool check(program *prog)
             c.in_input = c.in_sanitize = c.in_extrapolate = true;
             const int outs = c.outs;
             const int errors = diag_error_count();
+            input_on_entry(input, input->extrapolate);
             check_stmt(&c, input->extrapolate);
             copy_objects(&c, input->extrapolate, errors);
             check_body_assigned(&c, NULL, input->extrapolate, outs, errors);
             c.in_input = c.in_sanitize = c.in_extrapolate = false;
             c.system = NULL;
         }
+        input_filled(&c, input);
     }
 
     // Every helper body is known before systems and views are checked. Their

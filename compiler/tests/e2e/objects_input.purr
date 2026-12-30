@@ -1,0 +1,107 @@
+// An input with a class in it (objects_input_test.c). What a player sends is its values. In the match `aim.at` is an object, one
+// for all of a tick: what two places keep of it is one thing, which either can change, and the next tick's is another.
+
+settings { maxPlayers = 3; }
+
+struct Cell { int x; int y; }
+struct Keys { bool jump; int held; }
+struct Reach { Cell from; Cell to; }
+
+input Aim
+{
+    Cell at = Cell { x = 1, y = 5 };
+    Keys keys;
+    Reach reach;
+    float move;
+
+    Sample(Devices devices)
+    {
+        keys.jump = devices.keyboard.space.pressed;
+        mut var before = at;
+        at.x = 30;                                        // `before` has it too
+        if (devices.keyboard.a.pressed) return;           // What's changed so far is sent
+        at = Cell { x = before.x + 1, y = 2 };
+        before.x = 99;                                    // Nobody's any more
+        reach.from = at;
+        reach.to = at;
+        reach.to.y = 8;                                   // Both ends', and `at`
+    }
+
+    Sanitize()
+    {
+        if (at.x > 50) { at = Cell { x = 50, y = at.y }; return; }
+        if (at.x < 0) at.x = 0;
+    }
+}
+
+input Look { Cell spot; int turn; }
+
+scene Main { }
+
+component Board { Cell last; Cell kept; Cell first; int player; int read; int jumps; int told; int2 was; int2 start; }
+singleton All { Cell other; List<Cell> trail; int server; int early; int changes; int turns; }
+
+event Told { int by; }
+
+event(EarlySpawned) Setup(with Main, Aim aim, mut All all)
+{
+    all.early = aim.at.x * 10 + aim.at.y; // As the match starts, before anyone has sent any
+    Spawn(Board { player = 0 }, Owner { player = PlayerID(0) });
+    Spawn(Board { player = 1 }, Owner { player = PlayerID(1) });
+}
+
+// What the last tick left, for the test
+[Before(Keep)]
+system Note(mut Board board)
+{
+    board.was = int2(board.last.x, board.last.y);
+    board.start = int2(board.first.x, board.first.y);
+}
+
+int Sum(Aim aim) { return aim.at.x + aim.at.y; }
+Cell Of(Aim aim) { return aim.at; }
+
+system Keep(Time time, Aim aim, Look look, mut Board board, mut All all)
+{
+    board.read = Sum(aim) + aim.reach.to.x;
+    if (aim.keys.jump.down) board.jumps += 1;
+    board.last = aim.at;
+    if (time.tick == 1) board.first = aim.at;
+    if (board.player == 0)
+    {
+        all.other = Of(aim);
+        all.trail.Add(aim.at);
+        if (all.trail.count > 3) all.trail.RemoveAt(0);
+    }
+    all.turns += look.spot.x;
+}
+
+// What one place does to it, all that have it see, and so does the next to read the input
+[After(Keep)]
+system Change(Aim aim, mut All all, Board board)
+{
+    if (board.player != 0) return;
+    all.other.y = 77;
+    mut var held = aim.at;
+    held.x += 100;
+    this.Send(Told { by = 0 });
+}
+
+[After(Change)]
+system Copy(Aim aim, mut Board board) { board.kept = aim.at; }
+
+// Once the tick's systems have run, it's still that one
+event(Told told) Hear(Aim aim, mut Board board)
+{
+    board.told = aim.at.x * 1000 + aim.at.y;
+}
+
+event(Changed<Board.jumps> change) Jumped(Aim aim, with Board, mut All all)
+{
+    all.changes += aim.at.y;
+}
+
+// The server's own
+[After(Copy)]
+system Server(Aim aim, mut All all) { all.server = aim.at.x; }
+// plain values: 

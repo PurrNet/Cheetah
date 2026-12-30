@@ -3707,7 +3707,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
             d = parse_data_decl(&p, DECL_STRUCT, false);
             if (shared) {
                 d->is_shared = true;
-                vec_room(d->fields); // (whose_keeps)
+                vec_room(d->fields, 2); // (whose_keeps, key_objects)
             }
         }
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "event")) d = parse_data_decl(&p, DECL_EVENT, false);

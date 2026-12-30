@@ -179,16 +179,16 @@ static void collect_heard_codecs(gen *g)
 {
     const program *prog = g->prog;
     if (prog->visibility_state) {
-        static const char who[] = "a player in a match that hides things";
         for (int i = 0; i < prog->singletons.count; i++) {
             const decl *d = prog->singletons.items[i];
             if (!d->is_local && d != prog->visibility_state && d != prog->hierarchy[0])
-                sent_codec(g, (type){TY_SINGLETON, (decl *)d}, who);
+                client_codec_type(&g->value_codec, (type){TY_SINGLETON, (decl *)d});
         }
         for (int i = 0; i < prog->components.count; i++) {
             const decl *d = prog->components.items[i];
-            if (!d->is_local) sent_codec(g, (type){TY_COMPONENT, (decl *)d}, who);
+            if (!d->is_local) client_codec_type(&g->value_codec, (type){TY_COMPONENT, (decl *)d});
         }
+        for (int i = 0; objects_keyed(prog) && i < prog->shared_structs.count; i++) client_codec_type(&g->value_codec, (type){TY_STRUCT, prog->shared_structs.items[i]});
         if (prog->input) client_codec_type(&g->value_codec, (type){TY_INPUT, prog->input});
     }
     for (int e = 0; e < prog->events.count; e++) {

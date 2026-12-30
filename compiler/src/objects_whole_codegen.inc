@@ -115,7 +115,7 @@ static void gen_whole_object(sb *o, const decl *d)
                  "    if (!from.id) return from;\n    bool fresh;\n    const uint32_t n = purr_object_noted(noted, %du, from.id, &fresh);\n"
                  "    if (!fresh) return (%s){noted->notes[n]};\n    purr_shared_data_%s init = {0};\n", name, name, name, d->shared_index, name, name);
     for (int i = 0; i < d->fields.count && !d->can_cycle; i++) {
-        if (i + 1 == d->made_field) continue;
+        if (store_field(d, i)) continue;
         const char *fn = field_cname(&d->fields.items[i]);
         sb val = {0};
         sb_printf(o, "    init.%s = *purr_sref_%s_%s(&purr_stores[%du], from);\n", fn, name, fn, d->shared_index);
@@ -127,7 +127,7 @@ static void gen_whole_object(sb *o, const decl *d)
     sb_printf(o, "PURR_HELPER void purr_whole_fields_%s(purr_store *purr_stores, const %s from, const %s made, purr_object_notes *const noted)\n{\n    (void)noted;\n",
               name, name, name);
     for (int i = 0; i < d->fields.count; i++) {
-        if (i + 1 == d->made_field) continue;
+        if (store_field(d, i)) continue;
         const char *fn = field_cname(&d->fields.items[i]);
         const type ft = d->fields.items[i].type;
         sb_printf(o, "    {\n        %s v = purr_sget_%s_%s(&purr_stores[%du], from);\n", ft.kind == TY_STRING ? "purr_str" : c_type(ft), name, fn, d->shared_index);
@@ -239,6 +239,8 @@ static bool gen_whole_body(gen *g, const decl *m)
     if (!m->generic_of || !whole_routine(g, m, true)) return false;
     const param *const p = &m->params.items[0];
     expr from = {.kind = E_NAME, .name = p->name, .bind = BIND_PARAM, .param = (param *)p, .type = p->type, .spawn_archetype = -1};
+    // Its one statement, whose code isn't the body's, so it has no place of its own (causal_stmt)
+    if (keyed_call(m) && has_cause(g)) line(g, &g->c, "purr_make_for(purr_causal_next(&purr_causal, 0u));");
     indent(g, &g->c);
     sb_printf(&g->c, "return %s(", whole_cname(m, true));
     gen_expr(g, &g->c, &from);

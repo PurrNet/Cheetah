@@ -7,7 +7,7 @@ static int client_codec_type(client_codec *codec, const type t)
     const int id = codec->count;
     vec_push(*codec, t);
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) { // The fields read of an object: its number says which it is
-        for (int i = 0; i < t.decl->fields.count; i++) if (t.decl->fields.items[i].heard) client_codec_type(codec, t.decl->fields.items[i].type);
+        for (int i = 0; i < t.decl->fields.count; i++) if (t.decl->fields.items[i].heard || t.decl->key_field) client_codec_type(codec, t.decl->fields.items[i].type);
         return id;
     }
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD
@@ -143,13 +143,18 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
                   t.decl->array_length, client_codec_id(codec, (type){TY_RECORD, t.decl->array_of}));
     } else if (t.kind == TY_STRUCT && t.decl->is_shared) {
         const int s = t.decl->shared_index;
+        if (t.decl->key_field) { // In what a player is told of the match (client_objects_codegen.inc)
+            sb_printf(o, "    if (purr_value_by) {\n        if (purr_value_by == PURR_VALUE_KEYS) purr_write_u64(out, v->id ? (uint64_t)purr_sget_%s_%s(purr_store_active(%du), *v) : 0u);\n"
+                         "        return;\n    }\n", type_cname(t.decl), field_cname(&t.decl->fields.items[t.decl->key_field - 1]), s);
+        }
         if (!t.decl->made_field) sb_printf(o, "    purr_write_varint(out, v->id ? purr_object_refs_number(&purr_value_objects, %du, v->id) : 0u);\n", s);
         else { // ...with which of the match's it is, as this machine's code can keep it (purr_store_origin)
             const field *made = &t.decl->fields.items[t.decl->made_field - 1];
             sb_printf(o, "    const uint32_t met = purr_value_objects.count, number = v->id ? purr_object_refs_number(&purr_value_objects, %du, v->id) : 0u;\n"
-                         "    purr_write_varint(out, number);\n    if (number <= met) return;\n"
-                         "    purr_write_u32(out, v->id);\n    purr_write_u32(out, (uint32_t)purr_sget_%s_%s(purr_store_active(%du), *v));\n",
-                      s, type_cname(t.decl), field_cname(made), s);
+                         "    purr_write_varint(out, number);\n    if (number <= met) return;\n%s"
+                         "    purr_write_%s(out, (%s)purr_sget_%s_%s(purr_store_active(%du), *v));\n",
+                      s, t.decl->key_field ? "" : "    purr_write_u32(out, v->id);\n", // (Its number would say how many others there are)
+                      t.decl->key_field ? "u64" : "u32", t.decl->key_field ? "uint64_t" : "uint32_t", type_cname(t.decl), field_cname(made), s);
         }
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
@@ -249,6 +254,11 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
         // One met before, of the same type, or the next, which is made here and gets its fields after (purr_client_get_objects).
         // This machine's own code tells it from one of its own, and from one of the match's that it kept
         const char *heard = g->prog->local_objects ? " | PURR_STORE_HEARD" : "";
+        if (t.decl->key_field) {
+            sb_printf(o, "    if (purr_value_by) {\n        const uint64_t key = purr_read_u64(in);\n        v->id = 0u;\n        if (!key) return !in->failed;\n"
+                         "        v->id = purr_object_keys_find(purr_value_keys, key, %du);\n        if (!v->id) return false;\n"
+                         "        purr_own_%s(v, where);\n        return true;\n    }\n", t.decl->shared_index, type_cname(t.decl));
+        }
         sb_printf(o, "    const uint32_t number = purr_read_varint(in);\n"
                      "    v->id = 0u;\n"
                      "    if (!number) return !in->failed;\n"
@@ -260,8 +270,9 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
                      "    v->id = purr_store_alloc_raw(purr_store_active(%du), &purr_store_desc_%s, false);\n"
                      "    purr_object_refs_add(&purr_value_objects, %du, v->id);\n", t.decl->shared_index, heard, type_cname(t.decl),
                   t.decl->shared_index, type_cname(t.decl), t.decl->shared_index);
-        if (t.decl->made_field) sb_printf(o, "    const uint32_t of = purr_read_u32(in), made = purr_read_u32(in);\n    if (in->failed) return false;\n"
-                                             "    purr_store_copy_of(purr_store_active(%du), v->id, of, made);\n", t.decl->shared_index);
+        if (t.decl->made_field) sb_printf(o, "    const uint32_t of = %s;\n    const uint64_t made = purr_read_%s(in);\n    if (in->failed) return false;\n"
+                                             "    purr_store_copy_of(purr_store_active(%du), v->id, of, made);\n", t.decl->key_field ? "1u" : "purr_read_u32(in)",
+                                          t.decl->key_field ? "u64" : "u32", t.decl->shared_index);
         if (g->prog->local_objects) sb_put(o, "    v->id |= PURR_STORE_HEARD;\n");
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
@@ -409,7 +420,7 @@ static void gen_client_codec_skip(gen *g, const client_codec *codec, const int i
         sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) if (!purr_client_skip%d(in, depth + 1u)) return false;\n",
                   t.decl->array_length, client_codec_id(codec, (type){TY_RECORD, t.decl->array_of}));
     } else if (t.kind == TY_STRUCT && t.decl->is_shared) {
-        sb_put(o, "    purr_read_varint(in);\n");
+        sb_put(o, t.decl->key_field ? "    purr_read_u64(in);\n" : "    purr_read_varint(in);\n");
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -509,6 +520,12 @@ static void gen_client_codecs(gen *g, client_codec *codec)
 {
     sb *o = &g->c;
     if (client_codec_objects(codec)) sb_put(o, "// The objects in the value being written or read, which it says by their numbers here\nstatic _Thread_local purr_object_refs purr_value_objects;\n\n");
+    if (objects_keyed(g->prog)) {
+        sb_put(o, "// ...but in what a player is told of the match, where it says them by their keys; and in what a player's hash is of, which\n"
+                  "// has them apart (client_objects_codegen.inc)\n"
+                  "#define PURR_VALUE_KEYS 1u\n#define PURR_VALUE_NONE 2u\nstatic _Thread_local uint8_t purr_value_by;\n"
+                  "static _Thread_local const purr_object_keys *purr_value_keys; // Which one each key is, in the world being read into\n\n");
+    }
     sb_put(o, "PURR_HELPER bool purr_client_budget(uint64_t *remaining, uint64_t bytes)\n{\n"
               "    if (bytes > *remaining) return false;\n    *remaining -= bytes;\n    return true;\n}\n\n");
     // purr_write_bytes and purr_read_bytes with their usual case (room, no

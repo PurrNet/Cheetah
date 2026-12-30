@@ -1781,6 +1781,7 @@ static void analyze_shared_structs(program *prog)
         }
     }
     whose_check(prog);
+    key_objects(prog);
     // Interprocedural backward liveness for `stmt.shared_free_now`.
     bool lchanged = true;
     while (lchanged) {

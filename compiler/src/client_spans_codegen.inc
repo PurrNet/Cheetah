@@ -1539,8 +1539,9 @@ static void gen_client_rows_parts(gen *g, int *deniable, int *parts)
               "    const bool counting = purr_client_counting;\n    purr_client_counting = s->counting;\n    purr_client_mark_at = purr_client_now();\n"
               "#endif\n"
               "    purr_client_hasher hasher = {.out = {.grows = true}, .heaps = s->heaps, .stage = &part->stage};\n"
-              "    purr_client_gathered reached = {0}, slots = {0}, store = {0};\n"
-              "    part->noted.on = s->on;\n"
+              "    purr_client_gathered reached = {0}, slots = {0}, store = {0};\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_NONE", "    ");
+    sb_put(o, "    part->noted.on = s->on;\n"
               "    switch (part->archetype) {\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
@@ -1548,8 +1549,9 @@ static void gen_client_rows_parts(gen *g, int *deniable, int *parts)
                      "                               part->from, part->to, &reached, &slots, &store, &part->roots);\n        break;\n",
                   (unsigned)a, a);
     }
-    sb_put(o, "    default: break;\n    }\n"
-              "    free(reached.items);\n    free(slots.items);\n    free(store.items);\n    free(hasher.out.data);\n    free(hasher.reach);\n"
+    sb_put(o, "    default: break;\n    }\n");
+    if (objects_keyed(prog)) sb_put(o, "    purr_value_by = values_by;\n");
+    sb_put(o, "    free(reached.items);\n    free(slots.items);\n    free(store.items);\n    free(hasher.out.data);\n    free(hasher.reach);\n"
               "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = counting;\n#endif\n}\n\n"
               "// Whether the check's rows go in parts on the pool: a frame's pool handed to this thread (asked of\n"
               "// purr_loops_enter, which gives the one there is, and put back), a check with the memo and the walk, and rows enough\n"

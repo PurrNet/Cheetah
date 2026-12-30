@@ -146,6 +146,7 @@ static void gen_shared_store_helpers(gen *g)
                   name, cols, name, cols + (d->leads_to_gliding ? 4 : 2), d->leads_to_gliding ? "true" : "false", d->made_field);
         if (prog->local_objects && !g->opts->strip_names) gen_c_raw_literal(o, str_from(type_name((type){TY_STRUCT, (decl *)(uintptr_t)d})));
         else sb_put(o, "NULL");
+        sb_printf(o, ", %du", d->key_field);
         sb_put(o, "};\n\n");
 
         if (prog->local_objects) gen_store_holds(o, d);
@@ -635,7 +636,7 @@ static void gen_between_helpers(gen *g)
                 sb_put(o, "            purr_text_use(has, purr_world_heaps[PURR_IN_LOCAL]);\n");
                 gen_blend_snapshot(g, t, "v", 0);
             }
-            sb_printf(o, "            v = %s(old, v, t);\n", routine_cname(own));
+            sb_printf(o, "            v = %s(%sold, v, t);\n", routine_cname(own), takes_cause(own) ? "purr_making_next(), " : "");
             for (int i = 0; i < d->fields.count; i++) sb_printf(o, "            is%d[i] = v.%s;\n", i, field_cname(&d->fields.items[i]));
             sb_put(o, "        }\n");
         } else {
@@ -790,10 +791,11 @@ static void gen_store_visit(sb *o, const decl *d, const bool local)
 }
 
 // The match's clock changed: what its objects made from here on say (purr_store.now)
-static void gen_store_clock(const gen *g, sb *o, const char *pad)
+static void gen_store_clock(const gen *g, sb *o, const char *pad, const char *w)
 {
     for (int s = 0; s < g->prog->shared_structs.count; s++) {
-        if (g->prog->shared_structs.items[s]->made_field) sb_printf(o, "%sw->purr_stores[%d].now = (uint32_t)w->purr_identity_clock;\n", pad, s);
+        const decl *const d = g->prog->shared_structs.items[s];
+        if (d->made_field || d->key_field) sb_printf(o, "%s%s->purr_stores[%d].now = (uint32_t)%s->purr_identity_clock;\n", pad, w, s, w);
     }
 }
 
@@ -1000,7 +1002,9 @@ static void gen_shared_store_accessors(gen *g)
                     gen_shared_keep(o, ft, "own", place.data, NULL, shared_where(prog, d, "own"));
                     sb_put(o, "\n");
                 }
-                if (fi + 1 == d->made_field) sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = (int32_t)st->now;\n", name, fn, name);
+                if (fi + 1 == d->key_field) sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = %spurr_object_key(st->now);\n", name, fn, name,
+                                                      prog->local_objects ? "st->now == PURR_STORE_FIXED ? (int64_t)PURR_STORE_FIXED : " : "");
+                else if (fi + 1 == d->made_field) sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = (int32_t)st->now;\n", name, fn, name);
                 else sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = init.%s;\n", name, fn, name, fn);
             }
             sb_printf(o, "%s    return (%s){id%s};\n}\n\n", d->fields.count ? "" : "    (void)init;\n", name, prog->local_objects ? " | own" : "");
@@ -1017,6 +1021,7 @@ static void gen_shared_store_accessors(gen *g)
 
     for (int local = 0; local < (prog->local_objects ? 2 : 1); local++) gen_store_reclaim(g, local);
     gen_stores_with(g);
+    if (g->prog->input_objects) gen_input_objects_start(g);
     gen_whole(g);
 }
 
@@ -1369,7 +1374,8 @@ static void gen_constant_objects(gen *g)
     if (!d) return;
     sb *o = &g->c;
     const char *name = type_cname(d);
-    sb_printf(o, "static void purr_constants_start(purr_world *purr_w)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n    %s purr_made = ", name);
+    sb_printf(o, "static void purr_constants_start(purr_world *purr_w)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n%s    %s purr_made = ",
+              d->key_field ? "    purr_make_for(UINT64_C(0x9c2e4d17b3f8a601));\n" : "", name);
     gen_value(g, o, d, NULL, 0);
     sb_printf(o, ";\n    purr_own_%s(&purr_made, PURR_IN_MATCH);\n", name);
     gen_constants_rest(g, o);
@@ -1377,7 +1383,8 @@ static void gen_constant_objects(gen *g)
     if (!g->prog->local_objects && !generating_build) return;
     const int stores = g->prog->shared_structs.count, s = d->shared_index;
     sb_printf(o, "// ...in the stores in use, which have this machine's own beside them\n"
-                 "static void purr_constants_beside(void)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n    %s purr_made = ", name);
+                 "static void purr_constants_beside(void)\n{\n    const uint64_t purr_mark = purr_scratch_mark();\n%s    %s purr_made = ",
+              d->key_field ? "    purr_make_for(UINT64_C(0x9c2e4d17b3f8a601));\n" : "", name);
     const bool active = g->stores_active;
     g->stores_active = true;
     gen_value(g, o, d, NULL, 0);
@@ -1563,7 +1570,7 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
                                           "    purr_text_use(%s);\n", local ? "NULL, &w->heap" : "&w->heap, NULL");
         if (!local) {
             sb_put(o, "    purr_stores_use(w->purr_stores);\n");
-            gen_store_clock(g, o, "    ");
+            gen_store_clock(g, o, "    ", "w");
         }
         if (again) sb_printf(o, "    purr_%sconstants_start(w);\n    purr_stores_use(stores);\n", side);
         else sb_printf(o, "    const bool ok = purr_count_%srefs(w);\n    purr_stores_use(stores);\n", local ? "local_" : "store_");
@@ -1998,9 +2005,10 @@ static void gen_shared_alloc_gather_types(gen *g, const decl *sys)
     sb_printf(o, "typedef struct purr_sa_%s_asg { uint32_t old_id, new_id; } purr_sa_%s_asg;\n", name, name);
     for (int s = 0; s < g->prog->shared_structs.count; s++) {
         if (!mask_has(sys->shared_allocs, s)) continue;
-        const char *sn = type_cname(g->prog->shared_structs.items[s]);
-        sb_printf(o, "typedef struct purr_sa_%s_new_%d { %s *dst; uint32_t old_id; purr_shared_data_%s data; } purr_sa_%s_new_%d;\n",
-                  name, s, sn, sn, name, s);
+        const decl *const sd = g->prog->shared_structs.items[s];
+        const char *sn = type_cname(sd);
+        sb_printf(o, "typedef struct purr_sa_%s_new_%d { %s *dst; uint32_t old_id; purr_shared_data_%s data;%s } purr_sa_%s_new_%d;\n",
+                  name, s, sn, sn, sd->key_field ? " struct purr_maker making;" : "", name, s);
     }
     sb_put(o, "\n");
 }
@@ -2045,18 +2053,18 @@ static void gen_shared_alloc_replay_fn(gen *g, const decl *sys)
         if (mask_has(sys->shared_allocs, s) && !decl_needs_own(sd) && !sd->can_cycle) {
             sb_printf(o, "            case %du: {\n"
                          "                purr_sa_%s_new_%d purr_e; memcpy(&purr_e, purr_gv, sizeof purr_e);\n"
-                         "                const %s purr_ns = purr_snew_owned_%s(&purr_w->purr_stores[%du], purr_e.data);\n"
+                         "%s                const %s purr_ns = purr_snew_owned_%s(&purr_w->purr_stores[%du], purr_e.data);\n"
                          "                purr_e.dst->id = purr_ns.id;\n"
                          "                if (purr_e.old_id) purr_store_release(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.old_id);\n"
                          "                break;\n            }\n",
-                      1 + s * 4 + 2, name, s, sn, sn, s, s, sn);
+                      1 + s * 4 + 2, name, s, sd->key_field ? "                purr_making = purr_e.making;\n" : "", sn, sn, s, s, sn);
             sb_printf(o, "            case %du: {\n"
                          "                purr_sa_%s_new_%d purr_e; memcpy(&purr_e, purr_gv, sizeof purr_e);\n"
-                         "                const %s purr_ns = purr_snew_owned_%s(&purr_w->purr_stores[%du], purr_e.data);\n"
+                         "%s                const %s purr_ns = purr_snew_owned_%s(&purr_w->purr_stores[%du], purr_e.data);\n"
                          "                purr_e.dst->id = purr_ns.id;\n"
                          "                if (purr_e.old_id) purr_store_release_now(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.old_id);\n"
                          "                break;\n            }\n",
-                      1 + s * 4 + 3, name, s, sn, sn, s, s, sn);
+                      1 + s * 4 + 3, name, s, sd->key_field ? "                purr_making = purr_e.making;\n" : "", sn, sn, s, s, sn);
         }
     }
     sb_put(o, "            default: break;\n"
