@@ -20,7 +20,14 @@ struct Weapon
 
     // One of them calls another, by its arguments
     float Twice() { return Swing(2); }
+
+    // One with a type parameter is another than one that takes a type more
+    float Reach<T>(T extra, int times) { return times > 0 ? Reach(1, times, 10) : power; }
+    float Reach(int a, int b, int c) { return power * (a + b + c); }
 }
+
+int Worth<T>(T each, int count) { return count > 0 ? Worth(each, count, 5) : 1; }
+int Worth(int each, int count, int more) { return each * 100 + count * 10 + more; }
 
 component Position { float x; }
 component Velocity { float x = 1; }
@@ -50,6 +57,8 @@ singleton Log
     float between;
     int byte_or_float;
     int exact;
+    int worth;
+    float reach;
     int blocks;
     int counted;
     int picked;
@@ -246,6 +255,8 @@ system Run(mut Log log)
     byte b = 3;
     log.byte_or_float = Kind(b);
     log.exact = Kind(1) * 100 + Kind(1.5) * 10 + Kind(1L);
+    log.worth = Worth(3, 1) * 10 + Worth(3, 0);
+    log.reach = Weapon { power = 2 }.Reach(0, 4) + Weapon { power = 100 }.Reach(0, 0);
 
     mut int listCalls = 0;
     log.listedOut = ListOut([MakeListItem(listCalls, out var first), first], first);

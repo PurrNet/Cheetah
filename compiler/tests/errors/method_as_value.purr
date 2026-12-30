@@ -1,0 +1,11 @@
+// expect: 'Big' is a method of 'Bag', so its name alone isn't a value
+scene Main { }
+component Unit { int hp; }
+bool Big(int a) { return a > 1000; }
+struct Bag
+{
+    int least;
+    bool Big(int a) { return a > least; }
+    bool Asks(int a) { Func<int, bool> asked = Big; return asked(a); }
+}
+view Shows(Unit unit) { if (Bag { least = 7 }.Asks(unit.hp)) Debug.Log("big"); }

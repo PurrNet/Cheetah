@@ -84,7 +84,7 @@ export type LogKind = (typeof LogKind)[keyof typeof LogKind];
 /** purr_console_mode. */
 export const ConsoleMode = {
     Run: 0, Hint: 1, Next: 2, Previous: 3, Up: 4, Down: 5, Submit: 6, Open: 7, Shortcut: 8, Dump: 9, Restore: 10,
-    Local: 11, ClearLocals: 12, LocalOk: 13,
+    Local: 11, ClearLocals: 12, LocalOk: 13, Keys: 14,
 } as const;
 export type ConsoleMode = (typeof ConsoleMode)[keyof typeof ConsoleMode];
 

@@ -11,7 +11,7 @@ import { INPUT_AT, INPUT_ROOM, INPUT_SIZE, TOUCH_AT, TOUCH_SIZE, TouchPhase } fr
 // The keys as KeyboardEvent.code names them, in purr/devices.h's order; purr_mouse's button for each of the DOM's (0 left,
 // 1 middle, 2 right, 3 back, 4 forward); the standard gamepad's button for each of purr_gamepad's
 // <embed_api web>
-const KEYS = [
+export const KEYS = [
     "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyM", "KeyN",
     "KeyO", "KeyP", "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV", "KeyW", "KeyX", "KeyY", "KeyZ", "Digit0",
     "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Space", "Enter",
@@ -21,11 +21,11 @@ const KEYS = [
     "BracketLeft", "BracketRight", "Backslash", "Semicolon", "Quote", "Comma", "Period", "Slash", "Backquote",
     "Numpad0", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9",
     "NumpadEnter", "NumpadAdd", "NumpadSubtract", "NumpadMultiply", "NumpadDivide", "NumpadDecimal",
-];
+] as const;
 const MOUSE_BUTTON = [0, 2, 1, 3, 4];
 const PAD_BUTTONS = [0, 1, 2, 3, 4, 5, 10, 11, 9, 8, 12, 13, 14, 15];
 // </embed_api>
-const KEY_INDEX = new Map(KEYS.map((code, i) => [code, i]));
+const KEY_INDEX = new Map<string, number>(KEYS.map((code, i) => [code, i]));
 
 
 /** A key typed into the page's own field: the page's UI's, not the game's. */

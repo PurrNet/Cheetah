@@ -1,0 +1,8 @@
+// expect: purr:8:68: error: 'Seek' changes a component of the entity it's called at, and the World of 'Both' only reads
+// expect: write 'mut World world', which whoever calls 'Both' passes, or 'given (World world)' after its parameters
+scene Main { }
+component Unit { int hp; }
+int Seek(int a) given (World world, Entity me) { return world.Get<Unit>(me).hp + a; }
+int Seek(float2 a) given (mut World world, Entity me) { world.Edit<Unit>(me, held) { held.hp = 0; } return 0; }
+int One(World world, Entity unit) { return Seek(2) at unit; }
+int Both(World world, Entity unit) { return Seek(2) at unit + 10 + Seek(float2(1, 2)) at unit; }
