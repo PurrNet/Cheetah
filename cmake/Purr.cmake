@@ -580,6 +580,37 @@ int main(int argc, char **argv)
     endif()
 endfunction()
 
+# How the sanitize preset compiles the test games whose C is long: the optimizer takes half a minute to seven minutes
+# over what the sanitizers put in it. Every other preset compiles them as it does the rest.
+#   UNOPTIMIZED: games whose test takes seconds, with every check and no optimizing.
+#   NO_POINTER_OVERFLOW: games whose test runs long and would run up to ten times as long unoptimized. They stay
+#   optimized, without the check that takes up to half of that time. AddressSanitizer still finds what reads or
+#   writes through such a pointer, and every other game and the engine keep the check.
+function(purr_long_test_games)
+    cmake_parse_arguments(ARG "" "" "UNOPTIMIZED;NO_POINTER_OVERFLOW" ${ARGN})
+    if(ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "purr_long_test_games: list the games after UNOPTIMIZED or NO_POINTER_OVERFLOW")
+    endif()
+    if(NOT PURR_SANITIZE)
+        return()
+    endif()
+    foreach(target IN LISTS ARG_UNOPTIMIZED ARG_NO_POINTER_OVERFLOW)
+        if(NOT TARGET ${target}) # One that this build has no platform layer for
+            continue()
+        endif()
+        set(option -O0)
+        if(target IN_LIST ARG_NO_POINTER_OVERFLOW)
+            set(option -fno-sanitize=pointer-overflow)
+        endif()
+        get_target_property(sources ${target} SOURCES)
+        list(FILTER sources INCLUDE REGEX "/purr/${target}/[^/]+\\.c$")
+        if(NOT sources)
+            message(FATAL_ERROR "purr_long_test_games: ${target} has no C that purrc wrote")
+        endif()
+        set_property(SOURCE ${sources} APPEND PROPERTY COMPILE_OPTIONS ${option})
+    endforeach()
+endfunction()
+
 # Lists every game and its files, one "<game>\t<path>" per line, once all the
 # games are known. A path ending in '/' is a folder: every .purr file in it and
 # its subfolders. A file of a package the game is built with (PACKAGES) has the

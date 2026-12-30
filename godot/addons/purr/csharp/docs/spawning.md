@@ -75,12 +75,17 @@ Where it goes is the line that adds it, as in Godot:
 | `AddSibling(p)` | This node's parent | The parent |
 | `Course.AddChild(p)`, `Course` another simulated node | `Course` | `Course` |
 | `Owner.AddChild(p)` | The root of the scene this node was placed in | That root |
+| `Owner.AddSibling(p)` | That root's parent | The parent |
 | `GetTree().CurrentScene.AddChild(p)` | None: the top of the match's scene | The world |
 | `GetTree().Root.AddChild(p)` | None, and it [stays when the scene changes](scene-loads.md#keeping-an-object-across-loads) | The world |
 
+Where the owner is the root of the match's own scene, `Owner.AddSibling(p)` puts `p` beside it, as `GetTree().Root.AddChild(p)` does,
+and `p` stays when the scene changes.
+
 The deferred forms mean the same, as the match adds nodes at the end of the tick either way: `CallDeferred(MethodName.AddChild, p)`,
-`Callable.From(() => AddChild(p)).CallDeferred()`. A node that has no owner in the match, such as the root of a scene that code
-instantiates or a node of a scene whose root isn't simulated, has `Owner.AddChild(p)` put `p` at the top of the scene.
+`new Callable(this, MethodName.AddChild).CallDeferred(p)`, `Callable.From(() => AddChild(p)).CallDeferred()`. A node that has no owner
+in the match, such as the root of a scene that code instantiates or a node of a scene whose root isn't simulated, has
+`Owner.AddChild(p)` and `Owner.AddSibling(p)` put `p` at the top of the scene.
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
 stays at the top of the scene, where its `Position` put it. Inside a scene, what's under a plain `Node` goes along too,
