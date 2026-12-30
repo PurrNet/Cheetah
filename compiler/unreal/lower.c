@@ -1133,16 +1133,17 @@ static const char *placed(const lowering *l, const char *line); // places.inc
 // of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
 // sizes one, `~` of one with animators, `@` of one that gives an Actor or a component another scale, `!` of one that doesn't,
 // `#` of one with bodies, `*` of one where something cuts the NavMeshes, and `$` of one whose code changes what an Actor is
-// attached to and keeps its place on it
+// attached to and keeps its place on it, `?` of one whose code doesn't
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~%@!#*$", *line); line++) {
+        for (; *line && strchr("&|+-^~%@!#*$?", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
             case '$': has &= l->relinks; break;
+            case '?': has &= !l->relinks; break;
             case '|': has &= !l->attaches; break;
             case '+': has &= l->uses_shoves; break;
             case '-': has &= !l->uses_shoves; break;
@@ -6877,7 +6878,8 @@ static void put_physics(lowering *l)
         "// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way",
         "// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one",
         "~[After(Animator.AnimatorStages.Step)] // Root motion moved it too",
-        "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
+        "?[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]", // (Those that stand still are left alone: rest_codegen.inc)
+        "$[FixedStep, Before(Box3D.PhysicsStages.Step)]", // (One that asks which tick it is can't be)
         "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
         "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));",
@@ -6897,22 +6899,29 @@ static void put_physics(lowering *l)
         "}",
         "",
         "// The step's last system: every method after the step finds its Actor there",
-        "[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
+        "?[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
+        "$[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
         "system UnrealFromBody(Box3D.Body body, mut Transform at$W$T)",
         "{",
         "$    // Its place is on what it's attached to from the tick's end on already",
         "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
-        "&    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick",
-        "&    {",
-        "&        if (body.type != Box3D.BodyType.Dynamic) return;",
-        "&        at.position = body.position;",
-        "&        at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);",
-        "&        return;",
-        "&    }",
+        "&    if (world.Parent(this) != default) return; // Its body goes where it's carried",
         "    if (body.position != at.localPosition) at.localPosition = body.position;",
         "    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;",
         "}",
         "",
+        // (By itself: one system that also reads what's above an Actor goes through a whole level in every tick)
+        "&// ...but for one that began to simulate in this tick, once what it's on is where its own body is",
+        "&[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]",
+        "&system UnrealFromBodyOn(Box3D.Body body, mut Transform at$W$T)",
+        "&{",
+        "&    if (body.type != Box3D.BodyType.Dynamic) return;",
+        "&    if (world.Parent(this) == default) return;",
+        "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
+        "&    at.position = body.position;",
+        "&    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);",
+        "&}",
+        "&",
     };
     static const char *const capsule[] = {
         "// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there.",

@@ -81,6 +81,10 @@ typedef struct purr_jobs {
     void (*led)(void *self);
 } purr_jobs;
 
+// purr_system_tasks.splits of a system that may leave a chunk alone (purr/rest.h): its chunks are never cut in pieces,
+// as it asks that of a chunk, and a piece can't tell of the others
+#define PURR_SPLITS_WHOLE 2u
+
 // A system, as the tick runs it: generated code has a table of them, in the
 // tick's order.
 typedef struct purr_system_tasks {
@@ -103,7 +107,7 @@ typedef struct purr_system_tasks {
     // for it starts: what `own` began, ended (purr_table_lanes_end_pieces).
     // NULL: nothing to end.
     void (*done)(void *world);
-    bool splits;           // Its entities go across threads, a chunk (in pieces) a task; else it's one task, whatever its work
+    uint8_t splits;        // Its entities go across threads, a chunk (in pieces) a task; else it's one task, whatever its work
     uint32_t wait_count;
     const uint32_t *waits; // Systems before it in the tick that it waits for
     bool spawns;           // It reserves logical identities

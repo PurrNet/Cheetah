@@ -1,0 +1,5 @@
+// expect: Rests only works on a system written in Purr that goes through entities, not 'Follow'
+// expect: it goes before one with a component: '[Rests] system Follow(mut Position position, Goal goal)'
+scene Main { }
+component Body { float x; }
+[Rests] void Follow(mut Body body) { body.x = 1; }

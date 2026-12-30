@@ -532,15 +532,20 @@ system UnrealFromBody(Box3D.Body body, mut Transform at, World world, Time time)
 {
     // Its place is on what it's attached to from the tick's end on already
     if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
-    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
-    {
-        if (body.type != Box3D.BodyType.Dynamic) return;
-        at.position = body.position;
-        at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);
-        return;
-    }
+    if (world.Parent(this) != default) return; // Its body goes where it's carried
     if (body.position != at.localPosition) at.localPosition = body.position;
     if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// ...but for one that began to simulate in this tick, once what it's on is where its own body is
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBodyOn(Box3D.Body body, mut Transform at, World world, Time time)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    if (world.Parent(this) == default) return;
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    at.position = body.position;
+    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);
 }
 
 // A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its

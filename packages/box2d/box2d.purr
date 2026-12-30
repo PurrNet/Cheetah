@@ -1677,11 +1677,9 @@ extern int VisitorsOf(List<long> shapes, int count, out List<long> bodies);
 // whose entity no longer has them, and the shapes whose entity no longer has the component or the body. C says
 // where that's the changed entities' alone (changed.inc): then the owners aren't gone through (OwnersWhole), and
 // only those entities' shapes are (FixturesSome), in the order the match has them in. Otherwise every owner and
-// every entity's shapes are, as before: in a world with a part, whose shapes are looked at by systems that say
-// nothing of what they change. (A body's capsule, polygon, segment and chain say it as its box and circle do:
-// others.inc.)
+// every entity's shapes are, as before.
 [Stage(PhysicsStages.Step, 2)]
-system Begin(Time time, mut Physics physics, World world, query (with Part) parts)
+system Begin(Time time, mut Physics physics, World world)
 {
     if (!time.stepping) HoldStep();
     if (!OpenWorld(physics.stamp))
@@ -1711,13 +1709,7 @@ system Begin(Time time, mut Physics physics, World world, query (with Part) part
             physics.dropped += 1;
         }
     }
-    mut int some = -1; // How many entities' shapes there are to look at, or -1 for every one's
-    if (physics.topologyChanged)
-    {
-        mut bool others = false;
-        foreach (var row in parts) { others = true; break; }
-        if (!others) some = FixturesSome();
-    }
+    int some = physics.topologyChanged ? FixturesSome() : -1; // How many entities' shapes there are to look at, or -1 for every one's
     if (physics.topologyChanged && some < 0) foreach (var entry in physics.fixtures)
     {
         mut var held = entry.value;
@@ -1961,6 +1953,7 @@ Entity BodyOwner(Physics physics, long body)
 // copy each body out to look at it. It takes Physics to write, which keeps it
 // on one thread: what it does to the world is noted in the order of its rows.
 [Stage(PhysicsStages.Step, 4)]
+[ByChunk]
 [NativeName("b2t_enter")]
 extern system Enter(mut Body body, mut Physics physics);
 
@@ -2048,384 +2041,227 @@ system FilterPartsAsBodies(with FiltersAsBody, Part part, CollisionFilter filter
 // one thing: a run that records a change says so of its bodies' ids, which nothing here changes (purr/rows.h,
 // purr_rows_touch).
 [Stage(PhysicsStages.Step, 6)]
+[ByChunk]
 [NativeName("b2t_attach_box_rows")]
 extern system AttachBoxes(mut Body body, Box shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 7)]
+[ByChunk]
 [NativeName("b2t_attach_filtered_box_rows")]
 extern system AttachFilteredBoxes(mut Body body, Box shape, CollisionFilter filter, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 8)]
+[ByChunk]
 [NativeName("b2t_attach_circle_rows")]
 extern system AttachCircles(mut Body body, Circle shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 9)]
+[ByChunk]
 [NativeName("b2t_attach_filtered_circle_rows")]
 extern system AttachFilteredCircles(mut Body body, Circle shape, CollisionFilter filter, mut Physics physics);
 
-// A body's capsule, polygon, segment and chain are looked at where their rows were written (others.inc). For each kind, at the
-// kind's place in the stage:
-// - Two systems written in C (AttachCapsules and AttachFilteredCapsules, and the like) go through the runs of
-//   bodies that have the shape, without a CollisionFilter and with one, and say which entities are owed a look:
-//   the ones a look would make a shape for, make it again or drop it. A run with none is left alone while
-//   nothing writes its rows. They take Body to write for one thing: a run with a row owed says so of its
-//   bodies' ids, which nothing here changes (purr/rows.h, purr_rows_touch).
-// - A system for the parts' shapes (an entity with a Part and no Body), every one every tick as before. It
-//   comes to the parts in the entities' order, and before each it makes the looks that are owed and come before
-//   it (AttachOwedBefore): what a look writes is the match's maps, and where their blocks lie is in the match's
-//   hash, so the looks are made in the order the one system had them in, which went through bodies and parts
-//   together.
-// The looks still owed after a kind's last part are made by the next system that makes any, before its own: the
-// next kind's parts' system (every one of the kinds before its own, then its own up to the part it's at), the
-// parts' boxes' and circles', and RecordFixtures, which every tick comes to. So a world with none of these
-// shapes has no system more than it had, and one call in RecordFixtures that finds nothing.
-// A look at an owed body is the look as it was (AttachOwedCapsule and the three like it), and what it let go of
-// in the match's heap is taken back before the next (FlushShapes), as it is after each entity of a system that
-// runs for each.
+// A body's capsule, polygon, segment and chain, and every shape of a part (an entity with a Part and no Body), are looked
+// at where their rows were written, or a part's body's was (others.inc, parts.inc). For each kind, at the kind's place in
+// the stage, systems written in C go through the runs of bodies and of parts that have the shape, without a CollisionFilter
+// and with one, and say which entities are owed a look: the ones a look would make a shape for, make it again or drop it.
+// A run with none is left alone while nothing writes its rows. They take Body, or Part, to write for one thing: a run
+// with a row owed says so of its bodies' ids, or of whose body each part is on, which nothing here changes (purr/rows.h,
+// purr_rows_touch).
+//
+// RecordFixtures makes the looks that are owed (AttachOwed): a kind at a time, bodies and parts together in the entities'
+// order. What a look writes is the match's maps, and where their blocks lie is in the match's hash, so the looks are made
+// in the order they were made in when one system for each kind went through them all. What each let go of in the match's
+// heap is taken back before the next (FlushShapes), as it is after each entity of a system that runs for each.
 [NativeName("b2t_next_owed")]
-extern Entity NextOwed(int kind, Entity before);
+extern Entity NextOwed();
 [NativeName("b2t_owed_kind")]
 extern int OwedKind();
 [NativeName("b2t_flush_shapes")]
 extern void FlushShapes();
-
-// Every look that's owed of the kinds before `kind`, a kind at a time, and of `kind` the ones whose entities come
-// before `before` (every one for no entity)
-void AttachOwedBefore(int kind, Entity before, World world, mut Physics physics)
-{
-    mut Entity owed = NextOwed(kind, before);
-    while (owed != default)
-    {
-        int of = OwedKind();
-        if (of == 2) AttachOwedCapsule(owed, world, physics);
-        else if (of == 3) AttachOwedPolygon(owed, world, physics);
-        else if (of == 4) AttachOwedSegment(owed, world, physics);
-        else AttachOwedChain(owed, world, physics);
-        FlushShapes();
-        owed = NextOwed(kind, before);
-    }
-}
+[NativeName("b2t_part_handle")]
+extern void GivePartHandle(Entity part, int kind, long shape);
 
 [Stage(PhysicsStages.Step, 10)]
+[ByChunk]
 [NativeName("b2t_note_capsule_rows")]
 extern system AttachCapsules(mut Body body, Capsule shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 10)]
+[ByChunk]
 [NativeName("b2t_note_filtered_capsule_rows")]
 extern system AttachFilteredCapsules(mut Body body, Capsule shape, CollisionFilter filter, mut Physics physics);
 
-void AttachOwedCapsule(Entity entity, World world, mut Physics physics)
-{
-    if (!world.TryGet<Capsule>(entity, out var shape)) return;
-    if (!world.TryGet<Body>(entity, out var body)) return;
-    var key = FixtureKey { entity = entity, kind = 2 };
-    mut var held = physics.fixtures[entity];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(entity);
-    mut var fixture = SyncCapsule(previous.state, entity, body.id, shape, filter, world.Has<CollisionFilter>(entity));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, entity, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            mut var sensors = physics.sensors[entity];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[entity] = sensors;
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[entity] = held;
-}
+[Stage(PhysicsStages.Step, 10)]
+[ByChunk]
+[NativeName("b2t_note_part_capsule_rows")]
+extern system AttachPartCapsules(mut Part part, Capsule shape, mut Physics physics, without Body, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 10)]
-system AttachPartCapsules(Capsule shape, Part part, World world, mut Physics physics, without Body)
-{
-    AttachOwedBefore(2, this, world, physics);
-    Entity owner = part.of;
-    if (!world.TryGet<Body>(owner, out var body)) return;
-    var key = FixtureKey { entity = this, kind = 2 };
-    mut var held = physics.fixtures[this];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(this);
-    mut var fixture = SyncCapsule(previous.state, this, body.id, shape, filter, world.Has<CollisionFilter>(this));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, this, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        Entity collider = AddParts(shapes, this, world, physics);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[this] = held;
-}
+[ByChunk]
+[NativeName("b2t_note_filtered_part_capsule_rows")]
+extern system AttachFilteredPartCapsules(mut Part part, Capsule shape, CollisionFilter filter, mut Physics physics, without Body);
 
 [Stage(PhysicsStages.Step, 11)]
+[ByChunk]
 [NativeName("b2t_note_polygon_rows")]
 extern system AttachPolygons(mut Body body, Polygon shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 11)]
+[ByChunk]
 [NativeName("b2t_note_filtered_polygon_rows")]
 extern system AttachFilteredPolygons(mut Body body, Polygon shape, CollisionFilter filter, mut Physics physics);
 
-void AttachOwedPolygon(Entity entity, World world, mut Physics physics)
-{
-    if (!world.TryGet<Polygon>(entity, out var shape)) return;
-    if (!world.TryGet<Body>(entity, out var body)) return;
-    var key = FixtureKey { entity = entity, kind = 3 };
-    mut var held = physics.fixtures[entity];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(entity);
-    mut var fixture = SyncPolygon(previous.state, entity, body.id, PolygonShape(shape), filter,
-        world.Has<CollisionFilter>(entity));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, entity, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            mut var sensors = physics.sensors[entity];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[entity] = sensors;
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[entity] = held;
-}
+[Stage(PhysicsStages.Step, 11)]
+[ByChunk]
+[NativeName("b2t_note_part_polygon_rows")]
+extern system AttachPartPolygons(mut Part part, Polygon shape, mut Physics physics, without Body, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 11)]
-system AttachPartPolygons(Polygon shape, Part part, World world, mut Physics physics, without Body)
-{
-    AttachOwedBefore(3, this, world, physics);
-    Entity owner = part.of;
-    if (!world.TryGet<Body>(owner, out var body)) return;
-    var key = FixtureKey { entity = this, kind = 3 };
-    mut var held = physics.fixtures[this];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(this);
-    mut var fixture = SyncPolygon(previous.state, this, body.id, PolygonShape(shape), filter,
-        world.Has<CollisionFilter>(this));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, this, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        Entity collider = AddParts(shapes, this, world, physics);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[this] = held;
-}
+[ByChunk]
+[NativeName("b2t_note_filtered_part_polygon_rows")]
+extern system AttachFilteredPartPolygons(mut Part part, Polygon shape, CollisionFilter filter, mut Physics physics, without Body);
 
 [Stage(PhysicsStages.Step, 12)]
+[ByChunk]
 [NativeName("b2t_note_segment_rows")]
 extern system AttachSegments(mut Body body, Segment shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 12)]
+[ByChunk]
 [NativeName("b2t_note_filtered_segment_rows")]
 extern system AttachFilteredSegments(mut Body body, Segment shape, CollisionFilter filter, mut Physics physics);
 
-void AttachOwedSegment(Entity entity, World world, mut Physics physics)
-{
-    if (!world.TryGet<Segment>(entity, out var shape)) return;
-    if (!world.TryGet<Body>(entity, out var body)) return;
-    var key = FixtureKey { entity = entity, kind = 4 };
-    mut var held = physics.fixtures[entity];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(entity);
-    mut var fixture = SyncSegment(previous.state, entity, body.id, shape, filter, world.Has<CollisionFilter>(entity));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, entity, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            mut var sensors = physics.sensors[entity];
-            foreach (long id in shapes) sensors.shapes.Add(id);
-            physics.sensors[entity] = sensors;
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[entity] = held;
-}
+[Stage(PhysicsStages.Step, 12)]
+[ByChunk]
+[NativeName("b2t_note_part_segment_rows")]
+extern system AttachPartSegments(mut Part part, Segment shape, mut Physics physics, without Body, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 12)]
-system AttachPartSegments(Segment shape, Part part, World world, mut Physics physics, without Body)
-{
-    AttachOwedBefore(4, this, world, physics);
-    Entity owner = part.of;
-    if (!world.TryGet<Body>(owner, out var body)) return;
-    var key = FixtureKey { entity = this, kind = 4 };
-    mut var held = physics.fixtures[this];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(this);
-    mut var fixture = SyncSegment(previous.state, this, body.id, shape, filter, world.Has<CollisionFilter>(this));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, this, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        Entity collider = AddParts(shapes, this, world, physics);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[this] = held;
-}
+[ByChunk]
+[NativeName("b2t_note_filtered_part_segment_rows")]
+extern system AttachFilteredPartSegments(mut Part part, Segment shape, CollisionFilter filter, mut Physics physics, without Body);
 
 [Stage(PhysicsStages.Step, 13)]
+[ByChunk]
 [NativeName("b2t_note_chain_rows")]
 extern system AttachChain(mut Body body, Chain shape, mut Physics physics, without CollisionFilter);
 
 [Stage(PhysicsStages.Step, 13)]
+[ByChunk]
 [NativeName("b2t_note_filtered_chain_rows")]
 extern system AttachFilteredChain(mut Body body, Chain shape, CollisionFilter filter, mut Physics physics);
 
-void AttachOwedChain(Entity entity, World world, mut Physics physics)
+[Stage(PhysicsStages.Step, 13)]
+[ByChunk]
+[NativeName("b2t_note_part_chain_rows")]
+extern system AttachPartChain(mut Part part, Chain shape, mut Physics physics, without Body, without CollisionFilter);
+
+[Stage(PhysicsStages.Step, 13)]
+[ByChunk]
+[NativeName("b2t_note_filtered_part_chain_rows")]
+extern system AttachFilteredPartChain(mut Part part, Chain shape, CollisionFilter filter, mut Physics physics, without Body);
+
+[Stage(PhysicsStages.Step, 14)]
+[ByChunk]
+[NativeName("b2t_note_part_box_rows")]
+extern system AttachPartBoxes(mut Part part, Box shape, mut Physics physics, without Body, without CollisionFilter);
+
+[Stage(PhysicsStages.Step, 14)]
+[ByChunk]
+[NativeName("b2t_note_filtered_part_box_rows")]
+extern system AttachFilteredPartBoxes(mut Part part, Box shape, CollisionFilter filter, mut Physics physics, without Body);
+
+[Stage(PhysicsStages.Step, 15)]
+[ByChunk]
+[NativeName("b2t_note_part_circle_rows")]
+extern system AttachPartCircles(mut Part part, Circle shape, mut Physics physics, without Body, without CollisionFilter);
+
+[Stage(PhysicsStages.Step, 15)]
+[ByChunk]
+[NativeName("b2t_note_filtered_part_circle_rows")]
+extern system AttachFilteredPartCircles(mut Part part, Circle shape, CollisionFilter filter, mut Physics physics, without Body);
+
+// A look at an entity's shape of `kind`, on its own body or on the one it's a part of
+void AttachOwed(int kind, Entity entity, World world, mut Physics physics)
 {
-    if (!world.TryGet<Chain>(entity, out var shape)) return;
-    if (!world.TryGet<Body>(entity, out var body)) return;
-    var key = FixtureKey { entity = entity, kind = 5 };
+    if (!HasFixture(world, FixtureKey { entity = entity, kind = kind })) return;
+    Entity owner = FixtureOwner(world, entity);
+    if (!world.TryGet<Body>(owner, out var body)) return;
     mut var held = physics.fixtures[entity];
     while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
+    var previous = held.shapes[kind];
     var filter = world.Get<CollisionFilter>(entity);
-    mut var fixture = SyncChain(previous.state, entity, body.id, shape.points, shape.points.count, shape.friction,
-        shape.bounce, shape.loop, shape.off, filter, world.Has<CollisionFilter>(entity));
+    bool filtered = world.Has<CollisionFilter>(entity);
+    mut FixtureState fixture = default;
+    mut bool sensor = false;
+    if (kind == 0)
+    {
+        var shape = world.Get<Box>(entity);
+        fixture = SyncBox(previous.state, entity, body.id, shape, filter, filtered);
+        sensor = shape.sensor;
+    }
+    else if (kind == 1)
+    {
+        var shape = world.Get<Circle>(entity);
+        fixture = SyncCircle(previous.state, entity, body.id, shape, filter, filtered);
+        sensor = shape.sensor;
+    }
+    else if (kind == 2)
+    {
+        var shape = world.Get<Capsule>(entity);
+        fixture = SyncCapsule(previous.state, entity, body.id, shape, filter, filtered);
+        sensor = shape.sensor;
+    }
+    else if (kind == 3)
+    {
+        var shape = world.Get<Polygon>(entity);
+        fixture = SyncPolygon(previous.state, entity, body.id, PolygonShape(shape), filter, filtered);
+        sensor = shape.sensor;
+    }
+    else if (kind == 4)
+    {
+        var shape = world.Get<Segment>(entity);
+        fixture = SyncSegment(previous.state, entity, body.id, shape, filter, filtered);
+        sensor = shape.sensor;
+    }
+    else
+    {
+        var shape = world.Get<Chain>(entity);
+        fixture = SyncChain(previous.state, entity, body.id, shape.points, shape.points.count, shape.friction, shape.bounce, shape.loop,
+                            shape.off, filter, filtered);
+    }
     if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
     ForgetFixture(previous, entity, physics);
     if (fixture.id != 0)
     {
         FixtureShapes(fixture, out var shapes);
+        Entity collider = owner != entity ? AddParts(shapes, entity, world, physics) : entity;
         physics.shapes += shapes.count;
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
+        if (sensor)
+        {
+            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
+        }
+        held.shapes[kind] = Fixture { state = fixture, shapes = shapes };
     }
-    else held.shapes[key.kind] = default;
+    else held.shapes[kind] = default;
     physics.fixtures[entity] = held;
-}
-
-[Stage(PhysicsStages.Step, 13)]
-system AttachPartChain(Chain shape, Part part, World world, mut Physics physics, without Body)
-{
-    AttachOwedBefore(5, this, world, physics);
-    Entity owner = part.of;
-    if (!world.TryGet<Body>(owner, out var body)) return;
-    var key = FixtureKey { entity = this, kind = 5 };
-    mut var held = physics.fixtures[this];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(this);
-    mut var fixture = SyncChain(previous.state, this, body.id, shape.points, shape.points.count, shape.friction,
-        shape.bounce, shape.loop, shape.off, filter, world.Has<CollisionFilter>(this));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, this, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        AddParts(shapes, this, world, physics);
-        physics.shapes += shapes.count;
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[this] = held;
-}
-
-[Stage(PhysicsStages.Step, 14)]
-system AttachPartBoxes(mut Part part, Box shape, World world, mut Physics physics, without Body)
-{
-    AttachOwedBefore(5, default, world, physics);
-    Entity owner = part.of;
-    if (!world.TryGet<Body>(owner, out var body)) return;
-    var key = FixtureKey { entity = this, kind = 0 };
-    mut var held = physics.fixtures[this];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(this);
-    mut var fixture = SyncBox(previous.state, this, body.id, shape, filter, world.Has<CollisionFilter>(this));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, this, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        Entity collider = AddParts(shapes, this, world, physics);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[this] = held;
-    part.box = fixture.id;
-    this.Add(BoxMade);
-}
-
-[Stage(PhysicsStages.Step, 15)]
-system AttachPartCircles(mut Part part, Circle shape, World world, mut Physics physics, without Body)
-{
-    AttachOwedBefore(5, default, world, physics);
-    Entity owner = part.of;
-    if (!world.TryGet<Body>(owner, out var body)) return;
-    var key = FixtureKey { entity = this, kind = 1 };
-    mut var held = physics.fixtures[this];
-    while (held.shapes.count < 6) held.shapes.Add(default);
-    var previous = held.shapes[key.kind];
-    var filter = world.Get<CollisionFilter>(this);
-    mut var fixture = SyncCircle(previous.state, this, body.id, shape, filter, world.Has<CollisionFilter>(this));
-    if (fixture.id == previous.state.id && fixture.signature == previous.state.signature) return;
-    ForgetFixture(previous, this, physics);
-    if (fixture.id != 0)
-    {
-        FixtureShapes(fixture, out var shapes);
-        Entity collider = AddParts(shapes, this, world, physics);
-        physics.shapes += shapes.count;
-        if (shape.sensor)
-        {
-            foreach (long id in shapes) physics.sensors[collider].shapes.Add(id);
-        }
-        held.shapes[key.kind] = Fixture { state = fixture, shapes = shapes };
-    }
-    else held.shapes[key.kind] = default;
-    physics.fixtures[this] = held;
-    part.circle = fixture.id;
-    this.Add(CircleMade);
+    // A part's box or circle, whose handle it has (RecordParts)
+    if (kind > 1) return;
+    GivePartHandle(entity, kind, fixture.id);
+    if (kind == 0) entity.Add(BoxMade);
+    else entity.Add(CircleMade);
 }
 
 [Stage(PhysicsStages.Step, 16)]
 system RecordFixtures(mut Physics physics, World world)
 {
-    AttachOwedBefore(5, default, world, physics);
+    mut Entity owed = NextOwed();
+    while (owed != default)
+    {
+        AttachOwed(OwedKind(), owed, world, physics);
+        FlushShapes();
+        owed = NextOwed();
+    }
     int count = CountFixtureChanges();
     for (int i = 0; i < count; i++)
     {
@@ -2453,14 +2289,31 @@ system RecordFixtures(mut Physics physics, World world)
     }
 }
 
-// A body's parts go with it: the tick after an entity with a body was
-// destroyed, each part looks whether the one it names is still there. In any
-// other tick it's passed by.
+// The handles the looks gave the parts' boxes and circles, into the parts' own rows; and which parts have no body, for
+// DropParts (parts.inc)
 [Stage(PhysicsStages.Step, 17)]
-system DropParts(Part part, World world)
+[ByChunk]
+[NativeName("b2t_record_parts")]
+extern system RecordParts(mut Part part, mut Physics physics);
+
+[NativeName("b2t_lost_parts")]
+extern int CountLostParts();
+[NativeName("b2t_lost_part")]
+extern Entity LostPart(int index);
+
+// A body's parts go with it: the tick after an entity with a body was destroyed, each of its parts is found to name one
+// that isn't there.
+[Stage(PhysicsStages.Step, 17)]
+system DropParts(World world)
 {
-    // In a sharded world, one whose body is another shard's waits: it goes where its body is
-    if ((!world.TryGet<Body>(part.of, out var body) || body.id == 0) && Shards.Owns(part.of)) this.Destroy();
+    int lost = CountLostParts();
+    for (int i = 0; i < lost; i++)
+    {
+        Entity entity = LostPart(i);
+        if (!world.TryGet<Part>(entity, out var part)) continue;
+        // In a sharded world, one whose body is another shard's waits: it goes where its body is
+        if ((!world.TryGet<Body>(part.of, out var body) || body.id == 0) && Shards.Owns(part.of)) entity.Destroy();
+    }
 }
 
 // The step, and Box2D's state after it into the match. It isn't named Step,
@@ -2479,6 +2332,7 @@ system Simulate(Time time, mut Physics physics)
 
 // Where the step left each body that it moved, into the fields that say so.
 [Stage(PhysicsStages.Step, 21)]
+[ByChunk]
 [NativeName("b2t_leave")]
 extern system Leave(mut Body body, Physics physics, without Far);
 
@@ -3408,6 +3262,7 @@ system BeginHistory(Time time, mut Physics physics)
 }
 
 [Stage(PhysicsStages.Step, 23)]
+[ByChunk]
 [NativeName("b2t_capture_history")]
 extern system CaptureHistory(Body body, mut Physics physics);
 
@@ -3961,6 +3816,7 @@ extern void SetQueryFilter(long category, long mask, bool oneWay, bool pieces);
 // Existing Body settings follow later writes, as position and velocity do: its locks among them, and `paused`, which
 // takes the body out of the world here and keeps it out (off.inc) for as long as it says so.
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b2t_configure_bodies")]
 extern system ConfigureBodies(Body body, mut Physics physics);
 
@@ -4011,6 +3867,7 @@ system TurnOn(World world, mut Physics physics)
 
 // ...and what pushed a body while it was out of the world: given it in the step it's back for, or gone (off.inc)
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b2t_give_pushes")]
 extern system GivePushes(mut Body body, mut Physics physics);
 
@@ -4163,8 +4020,14 @@ extern void WeighBody(long body, float mass, float inertia, bool automatic, mut 
 [NativeName("b2t_topology")]
 extern system CheckTopology(mut Physics physics);
 [Stage(PhysicsStages.Step, 1)]
+[ByChunk]
 [NativeName("b2t_check_bodies")]
 extern system CheckBodies(Body body, mut Physics physics);
+// Which parts have a shape on another body than theirs, for Begin (parts.inc)
+[Stage(PhysicsStages.Step, 1)]
+[ByChunk]
+[NativeName("b2t_check_parts")]
+extern system CheckParts(Part part, mut Physics physics, without Body);
 [NativeName("b2t_begin_fixture_changes")]
 extern void BeginFixtureChanges(bool forget);
 
