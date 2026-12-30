@@ -13,6 +13,7 @@
 #include "K2Node_Composite.h"
 #include "K2Node_GetArrayItem.h"
 #include "K2Node_MacroInstance.h"
+#include "K2Node_MatchResult.h"
 #include "K2Node_MultiGate.h"
 #include "K2Node_TemporaryVariable.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -182,7 +183,8 @@ bool FPurrGraphWriter::IsCopy(const UEdGraphPin* Pin)
 	const UEdGraphPin* From = Past(Pin);
 	const UK2Node_GetArrayItem* Item = From ? Cast<UK2Node_GetArrayItem>(From->GetOwningNode()) : nullptr;
 	const UK2Node* By = From ? Cast<UK2Node>(From->GetOwningNode()) : nullptr;
-	return !From || (Item ? !From->PinType.bIsReference : By && By->IsNodePure() && !By->IsA<UK2Node_Variable>() && !By->IsA<UK2Node_TemporaryVariable>() && !By->IsA<UK2Node_BreakStruct>());
+	const bool bNames = By && (By->IsA<UK2Node_Variable>() || By->IsA<UK2Node_TemporaryVariable>() || By->IsA<UK2Node_BreakStruct>() || By->IsA<UK2Node_MatchResult>());
+	return !From || (Item ? !From->PinType.bIsReference : By && By->IsNodePure() && !bNames);
 }
 
 // What a node changes by reference. A copy is changed in a local, as in Unreal
