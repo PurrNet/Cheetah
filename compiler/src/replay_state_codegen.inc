@@ -49,7 +49,7 @@ static bool replay_says(const type t)
     case TY_ARRAY:
         return replay_says(t.decl->fields.items[0].type);
     case TY_STRUCT:
-        return !t.decl->is_shared && (!t.decl->builtin || t.decl->optional_of);
+        return t.decl->is_box ? replay_says(t.decl->fields.items[0].type) : !t.decl->builtin || t.decl->optional_of;
     default:
         return false;
     }
@@ -72,6 +72,13 @@ static void replay_reach(decl_list *out, const type t)
     for (int i = 0; i < t.decl->fields.count; i++) {
         if (!t.decl->fields.items[i].hidden) replay_reach(out, t.decl->fields.items[i].type);
     }
+}
+
+// Where the field `f` of `d` is to read, in C: of the object `v`, whose fields are in its store, or of the value `v`
+static void replay_part(sb *o, const decl *d, const field *f, const char *v)
+{
+    if (!d->is_shared) sb_printf(o, "%s.%s", v, field_cname(f));
+    else sb_printf(o, "(*purr_sref_%s_%s(purr_store_active(%du), %s))", type_cname(d), field_cname(f), d->shared_index, v);
 }
 
 // The tagged value of `lv`, a value of `t` in C as it's kept
@@ -166,6 +173,15 @@ static void gen_replay_say(sb *o, const decl *d)
         sb_printf(o, "    if (!v->%s) {\n        purr_replay_tag(o, 0u, NULL, 0u);\n        return;\n    }\n", field_cname(&d->fields.items[1]));
         replay_say(o, d->fields.items[0].type, value.data, "    ", 0);
     } else if (replay_struct(d)) {
+        // An object is said as the value it is, but for one that's in itself: that's not said again inside it
+        if (d->is_shared) sb_printf(o, "    if (!purr_replay_into(o, %du, v->id)) return;\n", d->shared_index);
+        if (d->is_box) {
+            sb held = {0};
+            replay_part(&held, d, &d->fields.items[0], "(*v)");
+            replay_say(o, d->fields.items[0].type, held.data, "    ", 0);
+            sb_put(o, "    purr_replay_out(o);\n}\n\n");
+            return;
+        }
         int fields = 0;
         for (int i = 0; i < d->fields.count; i++) fields += !d->fields.items[i].hidden;
         sb_printf(o, "    (void)v;\n    purr_replay_map(o, %d);\n", fields);
@@ -173,12 +189,14 @@ static void gen_replay_say(sb *o, const decl *d)
             const field *f = &d->fields.items[i];
             if (f->hidden) continue;
             sb value = {0};
-            sb_printf(&value, "v->%s", field_cname(f));
+            if (d->is_shared) replay_part(&value, d, f, "(*v)");
+            else sb_printf(&value, "v->%s", field_cname(f));
             sb_put(o, "    purr_replay_said(o, ");
             replay_c_text(o, f->name.ptr, f->name.len);
             sb_put(o, ");\n");
             replay_say(o, f->type, value.data, "    ", 0);
         }
+        if (d->is_shared) sb_put(o, "    purr_replay_out(o);\n");
     } else if (d->kind == DECL_LIST) {
         const type element = list_elem(d);
         sb_printf(o, "    const int32_t count = purr_list_count(l), most = count > PURR_REPLAY_ITEMS ? PURR_REPLAY_ITEMS : count;\n"
@@ -216,6 +234,7 @@ static void gen_replay_say(sb *o, const decl *d)
 typedef struct replay_row {
     sb columns, managed, row, values;
     int count, size, tagged;
+    decl_list in; // The classes whose object's fields are being made columns
 } replay_row;
 
 static void replay_column(replay_row *r, const char *name, const char *kind, const char *ctype, const int size, const char *value,
@@ -283,7 +302,16 @@ static void replay_field(replay_row *r, const type t, const char *name, const ch
         sb_printf(&value, "(int32_t)%s", lv);
         replay_column(r, name, "i32", "int32_t", 4, value.data, t.decl);
         return;
-    case TY_STRUCT:
+    case TY_STRUCT: {
+        if (t.decl->is_box) { // The collection, as where it's a value
+            replay_part(&value, t.decl, &t.decl->fields.items[0], lv);
+            replay_field(r, t.decl->fields.items[0].type, name, value.data);
+            return;
+        }
+        bool again = false; // One that can have another of its class has no end of columns: a tagged value
+        for (int i = 0; i < r->in.count; i++) again |= r->in.items[i] == t.decl;
+        if (again) break;
+        if (t.decl->is_shared) vec_push(r->in, t.decl);
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
             if (f->hidden) continue;
@@ -293,10 +321,12 @@ static void replay_field(replay_row *r, const type t, const char *name, const ch
                 column = (sb){0};
                 sb_printf(&column, "%s.%s", name, i ? "hasValue" : "value");
             }
-            sb_printf(&part, "%s.%s", lv, field_cname(f));
+            replay_part(&part, t.decl, f, lv);
             replay_field(r, f->type, column.data, part.data);
         }
+        if (t.decl->is_shared) r->in.count--;
         return;
+    }
     default: break;
     }
     // Text and what holds others
@@ -450,6 +480,7 @@ static void gen_replay_state(gen *g)
     sb_put(o, "void purr_replay_write_state(purr_world *w, purr_replay_writer *o)\n{\n");
     if (prog->uses_heap) sb_put(o, "    purr_heaps *match = purr_world_heaps[PURR_IN_MATCH], *local = purr_world_heaps[PURR_IN_LOCAL];\n"
                                    "    purr_text_use(&w->heap, local);\n");
+    if (prog->uses_shared) sb_put(o, "    purr_store *const stores = purr_active_stores;\n    purr_stores_use(w->purr_stores);\n");
     sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
     if (singletons.data) sb_put(o, singletons.data);
     if (input || camera) sb_put(o, "    purr_replay_write_inputs(w, o);\n");
@@ -461,6 +492,7 @@ static void gen_replay_state(gen *g)
         sb_put(o, "    }\n");
     }
     if (prog->uses_heap) sb_put(o, "    purr_text_use(match, local);\n");
+    if (prog->uses_shared) sb_put(o, "    purr_stores_use(stores);\n");
     sb_put(o, "    purr_scratch_reset(mark);\n}\n\n");
     if (input || camera) sb_put(&g->h, "void purr_replay_write_inputs(purr_world *w, purr_replay_writer *o); // consensus_replay.h's\n");
 }
