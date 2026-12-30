@@ -1,0 +1,156 @@
+// Edits of a query loop's own row that aren't plain statements of the loop: in a list's loop, in another Edit's block, one
+// that reads its component of another entity, and in a query's loop within. Each system is here twice, by `row.entity` and by a
+// local with the same entity, which is looked up each time: both must leave the same (is_qrow_edit in codegen.c).
+
+component Wide
+{
+    int id;
+    float3 place;
+    int kept;
+    int seen;
+    int last;
+    int sum;
+}
+
+component Plain
+{
+    int id;
+    float3 place;
+    int kept;
+    int seen;
+    int last;
+    int sum;
+}
+
+component Few { int a; int b; }
+component Mark { int m; }
+
+singleton Lists { List<int> some; Entity first; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Lists lists)
+{
+    for (int i = 0; i < 100; i++)
+    {
+        var e = Spawn(Wide { id = i, place = float3(i, i, 0), kept = i, last = i }, Plain { id = i, place = float3(i, i, 0), kept = i, last = i }, Few { a = i });
+        if (i % 25 == 3) e.Add(Mark { m = i });
+        if (i == 0) lists.first = e;
+    }
+    lists.some = [2, 3, 5];
+}
+
+// 1. In the block of another component's Edit, and one after it that goes on from what it wrote
+system InEditWide(query (with Wide, Few few) all, mut World world)
+{
+    foreach (var row in all)
+    {
+        world.Edit<Few>(row.entity, f)
+        {
+            f.b = f.b + 1;
+            world.Edit<Wide>(row.entity, w) { w.seen = w.seen + row.few.a % 2 + 1; }
+        }
+        if (row.few.a % 2 == 0) world.Edit<Wide>(row.entity, w) { w.seen = w.seen * 2; }
+    }
+}
+
+// 2. One that reads another entity's, and one after it that goes on from what it wrote
+[After(InEditWide)]
+system ReadsOtherWide(query (with Wide, Few few) all, mut World world, Lists lists)
+{
+    foreach (var row in all)
+    {
+        if (row.few.a % 4 != 1) world.Edit<Wide>(row.entity, w) { w.last = world.Get<Wide>(lists.first).last + w.id + 1; }
+        if (row.few.a % 5 != 2) world.Edit<Wide>(row.entity, w) { w.last = w.last + 1; w.kept = w.kept + w.last; }
+    }
+}
+
+// 3. In a query's loop within this one, and one after it
+[After(ReadsOtherWide)]
+system InQueryWide(query (with Wide, Few few) all, query (with Wide, with Mark) marked, mut World world)
+{
+    foreach (var row in all)
+    {
+        if (row.few.a % 3 == 1)
+        {
+            foreach (var other in marked)
+            {
+                world.Edit<Wide>(row.entity, w) { w.sum = w.sum + world.Get<Wide>(other.entity).id; }
+            }
+        }
+        if (row.few.a % 2 == 1) world.Edit<Wide>(row.entity, w) { w.sum = w.sum * 5 + 1; w.place.x = w.place.x + 1; }
+    }
+}
+
+// 4. In a list's loop, reading fields no other Edit of the row does (these lanes were never looked up, and it crashed)
+[After(InQueryWide)]
+system InListWide(query (with Wide, Few few) all, mut World world, Lists lists)
+{
+    foreach (var row in all)
+    {
+        foreach (var x in lists.some)
+        {
+            world.Edit<Few>(row.entity, f) { f.b = f.b + x; }
+            world.Edit<Wide>(row.entity, w) { w.kept = w.kept + x; w.sum = w.sum * 3 + int(w.place.y) + w.id; }
+        }
+        if (row.few.a % 3 != 0) world.Edit<Wide>(row.entity, w) { w.last = w.last + w.seen + 1; }
+    }
+}
+
+[After(InListWide)]
+system InEditPlain(query (with Plain, Few few) all, mut World world)
+{
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        world.Edit<Few>(e, f)
+        {
+            f.b = f.b + 1;
+            world.Edit<Plain>(e, w) { w.seen = w.seen + row.few.a % 2 + 1; }
+        }
+        if (row.few.a % 2 == 0) world.Edit<Plain>(e, w) { w.seen = w.seen * 2; }
+    }
+}
+
+[After(InEditPlain)]
+system ReadsOtherPlain(query (with Plain, Few few) all, mut World world, Lists lists)
+{
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        if (row.few.a % 4 != 1) world.Edit<Plain>(e, w) { w.last = world.Get<Plain>(lists.first).last + w.id + 1; }
+        if (row.few.a % 5 != 2) world.Edit<Plain>(e, w) { w.last = w.last + 1; w.kept = w.kept + w.last; }
+    }
+}
+
+[After(ReadsOtherPlain)]
+system InQueryPlain(query (with Plain, Few few) all, query (with Plain, with Mark) marked, mut World world)
+{
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        if (row.few.a % 3 == 1)
+        {
+            foreach (var other in marked)
+            {
+                world.Edit<Plain>(e, w) { w.sum = w.sum + world.Get<Plain>(other.entity).id; }
+            }
+        }
+        if (row.few.a % 2 == 1) world.Edit<Plain>(e, w) { w.sum = w.sum * 5 + 1; w.place.x = w.place.x + 1; }
+    }
+}
+
+[After(InQueryPlain)]
+system InListPlain(query (with Plain, Few few) all, mut World world, Lists lists)
+{
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        foreach (var x in lists.some)
+        {
+            world.Edit<Few>(e, f) { f.b = f.b + x; }
+            world.Edit<Plain>(e, w) { w.kept = w.kept + x; w.sum = w.sum * 3 + int(w.place.y) + w.id; }
+        }
+        if (row.few.a % 3 != 0) world.Edit<Plain>(e, w) { w.last = w.last + w.seen + 1; }
+    }
+}

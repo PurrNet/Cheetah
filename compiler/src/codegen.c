@@ -526,6 +526,7 @@ typedef struct qmut_entry {
 #define ROW_BLOCK 16
 
 static bool stmt_writes_component(const stmt *s, const decl *comp);
+static bool is_qrow_edit(gen *g, const expr *e, str qvar, str qent);
 static void flush_qrow_blocks_before(gen *g, const stmt *s);
 static int inplace_var_lvi(const gen *g, const stmt *local);
 static bool is_inplace_skip(const gen *g, const stmt *s);
@@ -10748,13 +10749,8 @@ static void gen_world_edit(gen *g, const expr *e)
     // lanes read before written and scattering only written lanes.
     const qmut_entry *qmut = NULL;
     int qmut_mi = -1;
-    if (!place && !own && !through_tested(g, e) && g->qrow_mut_count > 0 && g->qrow_arch >= 0 && !d->is_local
-        && !d->has_preparation_state && comp_lanes(d) > 0 && !sharded(g) && !e->made && !e->added
-        && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
-        && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
-        && str_eq(e->args.items[0]->object->name, g->qrow_var) && str_eq(e->args.items[0]->member, g->qrow_entity)
-        && arch_stores(g, g->qrow_arch, d->index) && !comp_sparse(g, d->index)
-        && edit_alone(e->block, d)) {
+    if (!place && g->qrow_mut_count > 0 && g->qrow_arch >= 0 && arch_stores(g, g->qrow_arch, d->index)
+        && is_qrow_edit(g, e, g->qrow_var, g->qrow_entity)) {
         for (int mi = 0; mi < g->qrow_mut_count; mi++) {
             if (g->qrow_muts[mi].comp == d) { qmut = &g->qrow_muts[mi]; qmut_mi = mi; break; }
         }
@@ -22750,11 +22746,6 @@ static bool stmt_reaches_component(const stmt *s, const decl *comp, const bool r
     }
 }
 
-static bool expr_writes_component(const expr *e, const decl *comp)
-{
-    return expr_reaches_component(e, comp, false);
-}
-
 static bool stmt_writes_component(const stmt *s, const decl *comp)
 {
     return stmt_reaches_component(s, comp, false);
@@ -22845,81 +22836,89 @@ static void edit_lane_analysis(const stmt *block, const param *binding, const de
     *write_mask = wmask;
 }
 
-static bool stmt_writes_component_outside_qrow(const stmt *s, const decl *comp, str qvar, str qent);
+// Whether `e` is an Edit of a query loop's own row (`qvar.qent`) that gen_world_edit makes in the row's lanes, by places
+// the loop keeps (qmut_entry). Asked where those are chosen, where the loop is looked through for other writes, and as
+// the Edit is written, which all have to say the same of it.
+static bool is_qrow_edit(gen *g, const expr *e, const str qvar, const str qent)
+{
+    const decl *d = e->type_decl;
+    if (e->call != CALL_WORLD || !str_eq_c(e->name, "Edit") || !e->block || !e->edit_binding || !d || e->args.count < 1) return false;
+    const expr *of = e->args.items[0];
+    return of->kind == E_MEMBER && of->object && of->object->kind == E_NAME && str_eq(of->object->name, qvar) && str_eq(of->member, qent)
+        && !d->is_local && !d->has_preparation_state && comp_lanes(d) > 0 && comp_lanes(d) <= 64 && !comp_sparse(g, d->index)
+        && !sharded(g) && !e->made && !e->added && !through_tested(g, e) && edit_alone(e->block, d);
+}
 
-static bool expr_writes_component_outside_qrow(const expr *e, const decl *comp, const str qvar, const str qent)
+// Whether the loop's body changes `comp` other than by such an Edit in the loop's own code: one in another Edit's block
+// or in a query loop within it finds the row anew, and what it changes can move the row's lanes to a page of its own
+static bool stmt_writes_component_outside_qrow(gen *g, const stmt *s, const decl *comp, str qvar, str qent);
+
+static bool expr_writes_component_outside_qrow(gen *g, const expr *e, const decl *comp, const str qvar, const str qent)
 {
     if (!e) return false;
     if (e->lambda) return true;
     if (e->call == CALL_ACTION) return true;
-    if (e->call == CALL_WORLD) {
-        if (str_eq_c(e->name, "Edit") && e->type_decl == comp && e->block && e->edit_binding
-            && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
-            && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
-            && str_eq(e->args.items[0]->object->name, qvar) && str_eq(e->args.items[0]->member, qent)) {
-            for (int i = 0; i < e->args.count; i++) {
-                if (expr_writes_component(e->args.items[i], comp)) return true;
-            }
-            return stmt_writes_component(e->block, comp);
-        }
-        if ((str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit")) && e->type_decl == comp) return true;
+    if (e->call == CALL_WORLD && e->type_decl == comp) {
+        if (is_qrow_edit(g, e, qvar, qent)) return false;
+        if (str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit")) return true;
     }
     if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method) {
         if (e->method->is_extern || e->method->calls_c || world_sets_component(e->method, comp)) return true;
     }
-    if (expr_writes_component_outside_qrow(e->object, comp, qvar, qent)
-        || expr_writes_component_outside_qrow(e->lhs, comp, qvar, qent)
-        || expr_writes_component_outside_qrow(e->rhs, comp, qvar, qent)
-        || expr_writes_component_outside_qrow(e->cond, comp, qvar, qent)) return true;
+    if (expr_writes_component_outside_qrow(g, e->object, comp, qvar, qent)
+        || expr_writes_component_outside_qrow(g, e->lhs, comp, qvar, qent)
+        || expr_writes_component_outside_qrow(g, e->rhs, comp, qvar, qent)
+        || expr_writes_component_outside_qrow(g, e->cond, comp, qvar, qent)) return true;
     for (int i = 0; i < e->args.count; i++) {
-        if (expr_writes_component_outside_qrow(e->args.items[i], comp, qvar, qent)) return true;
+        if (expr_writes_component_outside_qrow(g, e->args.items[i], comp, qvar, qent)) return true;
     }
     for (int i = 0; i < e->inits.count; i++) {
-        if (expr_writes_component_outside_qrow(e->inits.items[i].value, comp, qvar, qent)) return true;
+        if (expr_writes_component_outside_qrow(g, e->inits.items[i].value, comp, qvar, qent)) return true;
     }
-    if (e->block && stmt_writes_component_outside_qrow(e->block, comp, qvar, qent)) return true;
-    return false;
+    if (!e->block) return false;
+    return e->kind == E_BLOCK ? stmt_writes_component_outside_qrow(g, e->block, comp, qvar, qent) : stmt_writes_component(e->block, comp);
 }
 
-static bool stmt_writes_component_outside_qrow(const stmt *s, const decl *comp, const str qvar, const str qent)
+static bool stmt_writes_component_outside_qrow(gen *g, const stmt *s, const decl *comp, const str qvar, const str qent)
 {
     if (!s) return false;
     switch (s->kind) {
     case S_BLOCK:
         for (int i = 0; i < s->stmts.count; i++) {
-            if (stmt_writes_component_outside_qrow(s->stmts.items[i], comp, qvar, qent)) return true;
+            if (stmt_writes_component_outside_qrow(g, s->stmts.items[i], comp, qvar, qent)) return true;
         }
         return false;
     case S_IF:
-        return expr_writes_component_outside_qrow(s->cond, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->then_stmt, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->else_stmt, comp, qvar, qent);
+        return expr_writes_component_outside_qrow(g, s->cond, comp, qvar, qent)
+            || stmt_writes_component_outside_qrow(g, s->then_stmt, comp, qvar, qent)
+            || stmt_writes_component_outside_qrow(g, s->else_stmt, comp, qvar, qent);
     case S_SWITCH:
-        if (expr_writes_component_outside_qrow(s->cond, comp, qvar, qent)) return true;
+        if (expr_writes_component_outside_qrow(g, s->cond, comp, qvar, qent)) return true;
         for (int i = 0; i < s->cases.count; i++) {
             const switch_case *c = &s->cases.items[i];
             for (int k = 0; k < c->labels.count; k++) {
-                if (expr_writes_component_outside_qrow(c->labels.items[k], comp, qvar, qent)) return true;
+                if (expr_writes_component_outside_qrow(g, c->labels.items[k], comp, qvar, qent)) return true;
             }
             for (int k = 0; k < c->body.count; k++) {
-                if (stmt_writes_component_outside_qrow(c->body.items[k], comp, qvar, qent)) return true;
+                if (stmt_writes_component_outside_qrow(g, c->body.items[k], comp, qvar, qent)) return true;
             }
         }
         return false;
     case S_WHILE: case S_FOR:
-        return stmt_writes_component_outside_qrow(s->init, comp, qvar, qent)
-            || expr_writes_component_outside_qrow(s->cond, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->step, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->then_stmt, comp, qvar, qent);
+        return stmt_writes_component_outside_qrow(g, s->init, comp, qvar, qent)
+            || expr_writes_component_outside_qrow(g, s->cond, comp, qvar, qent)
+            || stmt_writes_component_outside_qrow(g, s->step, comp, qvar, qent)
+            || stmt_writes_component_outside_qrow(g, s->then_stmt, comp, qvar, qent);
     case S_FOREACH:
-        return expr_writes_component_outside_qrow(s->value, comp, qvar, qent)
-            || stmt_writes_component_outside_qrow(s->then_stmt, comp, qvar, qent);
+        if (s->query) return stmt_writes_component(s, comp);
+        return expr_writes_component_outside_qrow(g, s->value, comp, qvar, qent)
+            || stmt_writes_component_outside_qrow(g, s->then_stmt, comp, qvar, qent);
     case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL:
-        return expr_writes_component_outside_qrow(s->value, comp, qvar, qent);
+        return expr_writes_component_outside_qrow(g, s->value, comp, qvar, qent);
     case S_ASSIGN:
-        return expr_writes_component_outside_qrow(s->target, comp, qvar, qent)
-            || expr_writes_component_outside_qrow(s->value, comp, qvar, qent)
-            || expr_writes_component_outside_qrow(s->property_set, comp, qvar, qent);
+        return expr_writes_component_outside_qrow(g, s->target, comp, qvar, qent)
+            || expr_writes_component_outside_qrow(g, s->value, comp, qvar, qent)
+            || expr_writes_component_outside_qrow(g, s->property_set, comp, qvar, qent);
     case S_BREAK: case S_CONTINUE:
         return false;
     default:
@@ -23072,14 +23071,7 @@ static void collect_qrow_edits_expr(gen *g, const expr *e, const str qvar, const
                                     qmut_entry *out, int *count, const int cap)
 {
     if (!e) return;
-    if (e->call == CALL_WORLD && str_eq_c(e->name, "Edit") && e->block && e->edit_binding && e->type_decl
-        && !e->type_decl->is_local && !e->type_decl->has_preparation_state
-        && comp_lanes(e->type_decl) > 0 && comp_lanes(e->type_decl) <= 64 && !comp_sparse(g, e->type_decl->index)
-        && !through_tested(g, e)
-        && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
-        && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
-        && str_eq(e->args.items[0]->object->name, qvar) && str_eq(e->args.items[0]->member, qent)
-        && edit_alone(e->block, e->type_decl)) {
+    if (is_qrow_edit(g, e, qvar, qent)) {
         uint64_t rmask = 0, wmask = 0;
         edit_lane_analysis(e->block, e->edit_binding, e->type_decl, &rmask, &wmask);
         for (int i = 0; i < *count; i++) {
@@ -23103,6 +23095,7 @@ static void collect_qrow_edits_expr(gen *g, const expr *e, const str qvar, const
     collect_qrow_edits_expr(g, e->rhs, qvar, qent, out, count, cap);
     collect_qrow_edits_expr(g, e->cond, qvar, qent, out, count, cap);
     for (int i = 0; i < e->args.count; i++) collect_qrow_edits_expr(g, e->args.items[i], qvar, qent, out, count, cap);
+    for (int i = 0; i < e->inits.count; i++) collect_qrow_edits_expr(g, e->inits.items[i].value, qvar, qent, out, count, cap);
 }
 
 static void collect_qrow_edits_stmt(gen *g, const stmt *s, const str qvar, const str qent,
@@ -23119,15 +23112,28 @@ static void collect_qrow_edits_stmt(gen *g, const stmt *s, const str qvar, const
         collect_qrow_edits_stmt(g, s->else_stmt, qvar, qent, out, count, cap);
         return;
     case S_SWITCH:
+        collect_qrow_edits_expr(g, s->cond, qvar, qent, out, count, cap);
         for (int i = 0; i < s->cases.count; i++) {
             for (int k = 0; k < s->cases.items[i].body.count; k++)
                 collect_qrow_edits_stmt(g, s->cases.items[i].body.items[k], qvar, qent, out, count, cap);
         }
         return;
     case S_WHILE: case S_FOR:
+        collect_qrow_edits_stmt(g, s->init, qvar, qent, out, count, cap);
+        collect_qrow_edits_expr(g, s->cond, qvar, qent, out, count, cap);
+        collect_qrow_edits_stmt(g, s->step, qvar, qent, out, count, cap);
         collect_qrow_edits_stmt(g, s->then_stmt, qvar, qent, out, count, cap);
         return;
-    case S_EXPR: case S_VAR: case S_ASSIGN: case S_RETURN: // (A call at the row that changes it leaves its value from an Edit)
+    case S_FOREACH: // (A query's has rows of its own: stmt_writes_component_outside_qrow)
+        collect_qrow_edits_expr(g, s->value, qvar, qent, out, count, cap);
+        if (!s->query) collect_qrow_edits_stmt(g, s->then_stmt, qvar, qent, out, count, cap);
+        return;
+    case S_ASSIGN:
+        collect_qrow_edits_expr(g, s->target, qvar, qent, out, count, cap);
+        collect_qrow_edits_expr(g, s->property_set, qvar, qent, out, count, cap);
+        collect_qrow_edits_expr(g, s->value, qvar, qent, out, count, cap);
+        return;
+    case S_EXPR: case S_VAR: case S_RETURN: case S_FAIL: // (A call at the row that changes it leaves its value from an Edit)
         collect_qrow_edits_expr(g, s->value, qvar, qent, out, count, cap);
         return;
     default:
@@ -23335,7 +23341,7 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
         collect_qrow_edits_stmt(g, s->then_stmt, s->name, row->fields.items[0].name, qmuts, &qmut_count, 8);
         int kept = 0;
         for (int mi = 0; mi < qmut_count; mi++) {
-            if (stmt_writes_component_outside_qrow(s->then_stmt, qmuts[mi].comp, s->name, row->fields.items[0].name)) continue;
+            if (stmt_writes_component_outside_qrow(g, s->then_stmt, qmuts[mi].comp, s->name, row->fields.items[0].name)) continue;
             qmuts[mi].id = made_up(g, "qm");
             qmuts[mi].unconditional = qmut_unconditional_in(s->then_stmt, s->name, row->fields.items[0].name, qmuts[mi].comp);
             qmuts[mi].hoisted = false;

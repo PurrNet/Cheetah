@@ -90,6 +90,7 @@ purr_e2e_test(row_blocks) # Loops that put a wide component's rows back sixteen 
 add_test(NAME purrc_row_blocks_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_codegen.cmake")
+purr_e2e_test(row_edits) # Edits of the row in a list's loop, in another Edit's block and in a query within: each finds the row as it is
 purr_e2e_test(row_blocks_cond) # Loops with a conditional observation or break still write in blocks, flushing only on the taken path
 add_test(NAME purrc_row_blocks_cond_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks_cond/game.c"
