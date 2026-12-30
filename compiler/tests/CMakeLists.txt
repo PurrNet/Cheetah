@@ -2986,6 +2986,7 @@ purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME 
 target_include_directories(purrc_e2e_objects_given PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_objects_given COMMAND purrc_e2e_objects_given)
 purr_e2e_test(objects_parallel) # Parallel loops whose steps look at objects, change them and make some
+purr_test_parallel_work(purrc_e2e_objects_parallel 20000000u) # What a desktop takes: the web's is three times that, and its loops would stay on one thread
 purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
 purr_e2e_test(objects_threads)
