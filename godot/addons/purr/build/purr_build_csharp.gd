@@ -1435,7 +1435,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_shapes_sized = PurrLowerShape.sizes(game_text)
 	_links = PurrLower.new()
 	_link_types = _node_field_types(game_text)
-	var has_settings := _settings_block(game_text) != null
+	var settings := _settings_block(game_text)
+	var has_settings := settings != null
+	_sharded = has_settings and settings.get_string().contains("shards = true")
 	var scene_match := RegEx.create_from_string("(?m)^scene\\s+(\\w+)").search(game_text)
 	var has_scene := scene_match != null
 	var scene_name := scene_match.get_string(1) if has_scene else "Main"
@@ -1729,12 +1731,13 @@ func _says(more: Dictionary) -> Dictionary:
 
 
 # A scene's joint (PurrLowerJoints), refused as a GDScript game's is; `under`: a scene code makes (_spawn_parts); `over`: the
-# node it goes with, "" for none
+# node it goes with, "" for none. In a sharded match it goes with none: it'd be on the server that has the node, and its
+# bodies may be on another
 func _joint_lines(j: Dictionary, bodies: Dictionary, under := false, over := "") -> PackedStringArray:
 	var lower := PurrLower.new()
 	lower._file = j.get("scene", "")
 	var out := PackedStringArray()
-	for line in PurrLowerJoints.lines(lower, j, bodies, "this" if under else "", over):
+	for line in PurrLowerJoints.lines(lower, j, bodies, "this" if under else "", "" if _sharded else over):
 		out.append(line)
 	for e in lower.errors:
 		diagnostics.append(e.merged({"severity": "error", "notes": []}))
@@ -1744,6 +1747,7 @@ func _joint_lines(j: Dictionary, bodies: Dictionary, under := false, over := "")
 var _under := false   # code adds a scene it makes under another node (Lowerer.Godot.Hierarchy.cs, GodotAddedUnder)
 var _puts_under := false   # a body there is put by where that has it (PurrLowerScene.put_under)
 var _takes := false   # a body goes with the node it's under (PurrLowerCarried)
+var _sharded := false   # the world is split between servers by place (`shards = true`)
 # PurrLower, which writes a GDScript game's bodies: a mesh or a height map it writes to a file is the whole build's
 static var _mesh_fields := {}
 static var _mesh_files := {}

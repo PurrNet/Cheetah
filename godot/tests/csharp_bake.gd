@@ -701,8 +701,13 @@ func _six_dof() -> void:
 	var text := "\n".join(lines)
 	var axis := PurrLower._quat(Quaternion(Vector3.UP, PI / 2.0))
 	_check("a 6DOF free to turn about X joins the body to the world with a hinge",
-		text.contains("Box3D.Joint { a = bob, b = world_Pivot") and text.contains("Box3D.RevoluteJoint")
+		text.contains("Box3D.Joint { a = bob, b = world_0") and text.contains("Box3D.RevoluteJoint")
 			and text.contains("rotationA = " + axis) and text.contains("rotationB = " + axis), text)
+	text = "\n".join(build._joint_lines(PurrBuild._joint(bob, joint), bodies, false, "rope"))
+	_check("a joint goes with the node it's under", text.contains("joint_0.SetParent(rope, false);"), text)
+	build._emit_scene_purr("settings\n{\n    shards = true;\n    reach = 4;\n}\n", [], [], [], [], [], "3d")
+	text = "\n".join(build._joint_lines(PurrBuild._joint(bob, joint), bodies, false, "rope"))
+	_check("...but in a sharded match, where the node may be on another server than the joint's bodies", not text.contains("SetParent"), text)
 	# Turning, Godot's numbers are Box3D's turned over; a joint of one body has it as A in GodotPhysics and as B in Jolt
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
 	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, 20.0)
@@ -710,7 +715,7 @@ func _six_dof() -> void:
 	joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_MOTOR, true)
 	joint.set_param_x(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY, 2.0)
 	var engine = ProjectSettings.get_setting("physics/3d/physics_engine")
-	for way in [["DEFAULT", "a = bob, b = world_Pivot"], ["Jolt Physics", "a = world_Pivot, b = bob"]]:
+	for way in [["DEFAULT", "a = bob, b = world_0"], ["Jolt Physics", "a = world_0, b = bob"]]:
 		ProjectSettings.set_setting("physics/3d/physics_engine", way[0])
 		text = "\n".join(build._joint_lines(PurrBuild._joint(bob, joint), bodies))
 		_check("a turning spring and motor go Godot's way with the physics engine %s" % way[0],
@@ -769,7 +774,7 @@ func _spawned_pin() -> void:
 		_check("spawned pin needs no ownership lookup and keeps its endpoint (explicit %s)" % explicit,
 			not code.contains("World world") and code.contains("Box3D.SphericalJoint") and
 			(code.contains("b = part_0") and code.contains("anchorB = float3(0.0, -1.0, 0.0)") if explicit
-			else scene.fixed.is_empty() and code.contains("b = world_Tether")), code)
+			else scene.fixed.is_empty() and code.contains("b = world_0")), code)
 	balloon.free()
 
 

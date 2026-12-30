@@ -30,7 +30,7 @@ shape = SubResource("box")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 4, 0)
 script = ExtResource("doomed")
 
-[node name="Pin" type="PinJoint3D" parent="Brace"]
+[node name="Left Pin" type="PinJoint3D" parent="Brace"]
 node_a = NodePath("../../Weight")
 
 [node name="Weight" type="RigidBody3D" parent="."]

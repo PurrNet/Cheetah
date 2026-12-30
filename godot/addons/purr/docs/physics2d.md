@@ -105,8 +105,9 @@ read: the match's physics holds a touch off in its own way.
 Add Godot's 2D joints to your scene. Set Node A and Node B to bodies in that scene, or leave one empty to
 anchor the other body to the world. The build reads the joints and their settings from the scene. To bring
 in a joint during play, instantiate a packed scene with a simulated root containing the joint and its bodies. A joint goes with
-the simulated node it's under: free that node, and what hung from it falls. Other than that, simulated code can't add,
-remove or retarget an individual joint on existing bodies.
+the simulated node it's under: free that node, and what hung from it falls. One under a body it joins goes with that body
+alone, and a `RigidBody2D` isn't freed with what it's under: free the body itself. Other than that, simulated code can't
+add, remove or retarget an individual joint on existing bodies.
 
 | Joint | In the match |
 |---|---|

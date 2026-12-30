@@ -30,7 +30,7 @@ shape = SubResource("box")
 position = Vector2(0, -800)
 script = ExtResource("doomed")
 
-[node name="Pin" type="PinJoint2D" parent="Brace"]
+[node name="Left Pin" type="PinJoint2D" parent="Brace"]
 node_a = NodePath("../../Weight")
 
 [node name="Weight" type="RigidBody2D" parent="."]

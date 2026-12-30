@@ -1048,8 +1048,9 @@ The build reads joints and their settings from the scene. To spawn a crane durin
 a packed scene containing its bodies and joints. Free the scene root to remove the assembly.
 
 A joint goes with the simulated node it's under. To cut a rope, put its joint under a node of its own, such as a `Node3D`
-with a simulated script, and free that node: what hung from it falls. Other than that, simulated code can't add or remove
-a single joint between existing bodies, retarget it or change its motor.
+with a simulated script, and free that node: what hung from it falls. One under a body it joins goes with that body alone,
+and a `RigidBody3D` isn't freed with what it's under: free the body itself. Other than that, simulated code can't add or
+remove a single joint between existing bodies, retarget it or change its motor.
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and

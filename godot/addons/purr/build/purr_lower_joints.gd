@@ -22,8 +22,9 @@ const AXIS_TO_Z := [Quaternion(Vector3.UP, PI / 2.0), Quaternion(Vector3.RIGHT, 
 const AXIS_TO_X := [Quaternion.IDENTITY, Quaternion(Vector3.BACK, PI / 2.0), Quaternion(Vector3.UP, -PI / 2.0)]
 
 
-## The lines that spawn the joint `j` ({path, joint}, as PurrBuild._joint and PurrBuild2D._joint read it), each a whole
-## statement; [] for one that joins nothing, and for one `lower` (a PurrLower, which writes the numbers) said an error of.
+## The lines that spawn the joint `j` ({path, joint}, as PurrBuild._joint and PurrBuild2D._joint read it, and `number`, which
+## its variables have in their names), each a whole statement; [] for one that joins nothing, and for one `lower` (a
+## PurrLower, which writes the numbers) said an error of.
 ## `bodies`: the variable each body is spawned in and what it is, by its path, {name, node: {position and rotation, or in
 ## 2D position and angle, body}}. `root`: the variable of the root of the scene code makes
 ## that the joint is in, "" in a scene of the game's own. There the lines have `position` and `rotation`, where the root
@@ -167,7 +168,7 @@ static func _lines_2d(lower, j: Dictionary, ends: Array, root: String, over: Str
 
 # The static body a joint to the world joins, spawned in the last of `out`: its variable
 static func _world(j: Dictionary, out: PackedStringArray, box: String, place: String, root: String) -> String:
-	var name := "world_" + _named(j)
+	var name := "world_%d" % j.get("number", 0)
 	out.append("var %s = Spawn(%s.Body { type = %s.BodyType.Static, position = %s }%s); // %s's world" % [name, box, box, place, _part(root), j.path])
 	return name
 
@@ -178,12 +179,9 @@ static func _joint(j: Dictionary, out: PackedStringArray, box: String, names: Ar
 	if over == "":
 		out.append("Spawn(%s%s); // %s" % [", ".join(parts), _part(root), j.path])
 		return
-	out.append("var joint_%s = Spawn(%s); // %s" % [_named(j), ", ".join(parts), j.path])
-	out.append("joint_%s.SetParent(%s, false); // it goes with the node it's under" % [_named(j), over])
-
-
-static func _named(j: Dictionary) -> String:
-	return str(j.path).validate_node_name().replace("/", "_")
+	var name := "joint_%d" % j.get("number", 0)
+	out.append("var %s = Spawn(%s); // %s" % [name, ", ".join(parts), j.path])
+	out.append("%s.SetParent(%s, false); // it goes with the node it's under" % [name, over])
 
 
 static func _part(root: String) -> String:

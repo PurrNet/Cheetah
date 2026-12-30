@@ -222,7 +222,7 @@ shape = SubResource("box")
 [node name="Beam" type="Node2D" parent="Doomed"]
 position = Vector2(300, -200)
 
-[node name="Pin" type="PinJoint2D" parent="Doomed/Beam"]
+[node name="Left Pin" type="PinJoint2D" parent="Doomed/Beam"]
 node_a = NodePath("../../../Hung")
 
 [node name="Hung" type="RigidBody2D" parent="."]

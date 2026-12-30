@@ -226,7 +226,7 @@ shape = SubResource("box")
 [node name="Beam" type="Node3D" parent="Doomed"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 4, 0)
 
-[node name="Pin" type="PinJoint3D" parent="Doomed/Beam"]
+[node name="Left Pin" type="PinJoint3D" parent="Doomed/Beam"]
 node_a = NodePath("../../../Hung")
 
 [node name="Hung" type="RigidBody3D" parent="."]

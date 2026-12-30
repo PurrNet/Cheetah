@@ -21,7 +21,8 @@ extends RefCounted
 ##   shape_of(path)   the same of a collision shape code reaches; "" for one with no node (PurrLowerShape.spawns)
 ##   fields(n)        the paths of the nodes in its fields
 ##   links(n, names)  the lines that give those to it, `names` each path's variable
-##   joint(j, bodies, over)  the lines of a joint (PurrLowerJoints), `over` the variable of the node it goes with, "" for none
+##   joint(j, bodies, over)  the lines of a joint (PurrLowerJoints), `over` the variable of the node it goes with, "" for none.
+##                    `j.number` tells it from the others
 ##   owned(n)         whether it goes to who the root is given to
 ##   done(n, lines, alone)   once it is spawned: its lines, and whether they stand without any other's
 static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {}) -> PackedStringArray:
@@ -224,9 +225,10 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			out.append_array(PurrLowerOff.links(names[path], turned[path], parent_of.call(by[path]), names))
 	if under and root.node.get("off", {}).get("mode", 0) != 0 and not turned.is_empty():   # (its own is before these)
 		out.append("%s.Send(Godot.ProcessChanged { of = %s });" % [root.name, root.name])
-	for j: Dictionary in nodes:
+	for k in nodes.size():
+		var j: Dictionary = nodes[k]
 		if j.has("joint"):
-			out.append_array(says.joint.call(j, bodies, names.get(_goes_with(j, ours), "")))
+			out.append_array(says.joint.call(j.merged({"number": k}), bodies, names.get(_goes_with(j, ours), "")))
 	return out
 
 
