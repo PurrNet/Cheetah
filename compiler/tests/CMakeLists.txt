@@ -90,6 +90,23 @@ purr_e2e_test(row_blocks) # Loops that put a wide component's rows back sixteen 
 add_test(NAME purrc_row_blocks_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_codegen.cmake")
+purr_e2e_test(row_edits) # Edits of the row in a list's loop, in another Edit's block and in a query within: each finds the row as it is
+purr_e2e_test(row_blocks_cond) # Loops with a conditional observation or break still write in blocks, flushing only on the taken path
+add_test(NAME purrc_row_blocks_cond_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks_cond/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_cond_codegen.cmake")
+purr_e2e_test(row_get) # world.Get<T>(row.entity) reads the query row's lanes or just-closed Edit directly
+add_test(NAME purrc_row_get_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_get/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/row_get_codegen.cmake")
+purr_e2e_test(inplace_elem) # mut var a = list[i]; ... list[i] = a; updates flat list elements in place when sound
+add_test(NAME purrc_inplace_elem_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_inplace_elem/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/inplace_elem_codegen.cmake")
+purr_e2e_test(flat_equal_groups) # Flat loop views share one length check for lists indexed by the same variable
+add_test(NAME purrc_flat_equal_groups_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_flat_equal_groups/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/flat_equal_groups_codegen.cmake")
 purr_e2e_test(tag_search) # Loops over queries that bind nothing, over many archetypes
 add_test(NAME purrc_tag_search_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_search/game.c"
@@ -101,7 +118,7 @@ add_test(NAME purrc_row_lanes_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_lanes_codegen.cmake")
 # ...and as a debugger's build has them (purr's debug builds, SPLIT_PLUMBING): rows copied whole, a wide component's
 # columns from a loop, and its lanes handed to the rows functions as arrays
-foreach(wide kept_lanes wide_lanes row_lanes row_blocks)
+foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond row_get)
     purr_add_game(purrc_e2e_${wide}_debug SPLIT_PLUMBING SOURCES e2e/${wide}.purr NAME game
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${wide}_test.c)
     target_include_directories(purrc_e2e_${wide}_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -1938,6 +1955,10 @@ purr_e2e_test(copied_causes)
 purr_e2e_test(copied_sites)
 
 purr_e2e_test(visibility_predicted) # A client's tick of its projection: its hidden spawns, groups and [Native] fields as the server's projection has them
+purr_add_game(purrc_e2e_visibility_embed EMBED SOURCES e2e/visibility_embed.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_embed_test.c")
+target_include_directories(purrc_e2e_visibility_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_visibility_embed COMMAND purrc_e2e_visibility_embed)
 purr_e2e_test(visibility_hash_memo) # Projection hashes kept for what didn't change: every change shows
 # The same game and test with nothing kept from one projection hash to the next: the same hashes
 purr_add_game(purrc_e2e_visibility_hash_memo_off SOURCES e2e/visibility_hash_memo.purr NAME game
