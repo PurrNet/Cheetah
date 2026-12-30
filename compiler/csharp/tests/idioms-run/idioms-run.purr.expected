@@ -605,7 +605,8 @@ int Idioms_Calls_heard1(int v)
 }
 
 // .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
-// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// was taken is cleared, and its place dropped once those are half of the list (and 16 at least): each element is
+// moved once at most.
 // An empty queue gives the type's zero where .NET throws.
 [InPlace]
 struct Queue<T>
@@ -622,9 +623,10 @@ struct Queue<T>
     }
     mut T Dequeue()
     {
-        mut T item = default;
-        if (head >= items.count) return item;
-        item = items[head];
+        T none = default;
+        if (head >= items.count) return none;
+        T item = items[head];
+        items[head] = none;
         head += 1;
         if (head == items.count)
         {
