@@ -127,6 +127,7 @@ export class Sharing {
         if (ts.isPropertyAccessExpression(e)) {
             const field = this.checker.getSymbolAtLocation(e.name);
             if (!field) return [];
+            if (!this.classes.isKept(this.typeOf(e))) return []; // A number, a text, an enum's value: a copy in TypeScript too
             if (field.flags & ts.SymbolFlags.Accessor) return this.returned(e);
             if (this.within(e.expression)) return inner(this.shared(e.expression), e.name.text, undefined, e);
             const text = written(e);
