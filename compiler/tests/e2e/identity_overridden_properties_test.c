@@ -31,9 +31,9 @@ typedef struct Wanted {
 static const Wanted beasts[] = {
     {"the big pup", purr_has_BigPup, 2 * 3 + 10 + 2, 4, 5, 24, 184, 185 * 2, 300, 2 * 3 + 100}, // (a Pup too: asked about first)
     {"the pup", purr_has_Pup, 2 * 3, 4, 5, 24, 64, 65, 100, 2 * 3},
-    {"the cat", purr_has_Cat, 9, 4, 1, 0, 90 + 4 + 9, 104, 40},
-    {"the zoo's cat", purr_has_Zoo_Cat, 7, 1, 1, 0, 71, 72, 100},
-    {"the blob", purr_has_Blob, 2, 0, 1, 0, 20, 21, 100},
+    {"the cat", purr_has_Cat, 9, 4, 1, 0, 90 + 4 + 9, 104, 40, 0},
+    {"the zoo's cat", purr_has_Zoo_Cat, 7, 1, 1, 0, 71, 72, 100, 0},
+    {"the blob", purr_has_Blob, 2, 0, 1, 0, 20, 21, 100, 0},
 };
 enum { BEASTS = sizeof beasts / sizeof *beasts };
 
