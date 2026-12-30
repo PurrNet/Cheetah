@@ -6681,6 +6681,15 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         param_of[k] = arena_alloc(sizeof(int) * (size_t)(written ? written : 1));
         fits[k] = !failed[k] && m->takes_action == (e->block != NULL) && bind_args(c, e, m, param_of[k], true);
     }
+    // In a generic's code as it's written, an argument of a type of its own fits any of them: each instantiation says which
+    int open = 0;
+    for (int k = 0; c->probing && k < same.count; k++) open += given_means(e, same.items[k]) && bind_args(c, e, same.items[k], param_of[k], true);
+    for (int i = 0; open > 1 && i < written; i++) {
+        const expr *arg = e->args.items[i];
+        if (arg->is_out || untyped_arg(arg) || arg->type.kind != TY_ERROR) continue;
+        said = true;
+        for (int k = 0; k < same.count; k++) fits[k] = false;
+    }
     // A T? or a failable call's value only goes where its own type does (as check_expr_want)
     for (int i = 0; i < written; i++) {
         expr *arg = e->args.items[i];
