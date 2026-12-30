@@ -1,7 +1,6 @@
 // Worker boundaries contain owned CPU values, never bindings or resources.
-static bool worker_value_type(const type t, const int depth)
+static bool worker_value_type_in(const type t, type_walk *been)
 {
-    if (depth > 128) return false;
     if (t.decl && (t.decl->callable || t.decl->asset_ref_of || t.decl->task_handle || t.decl->is_shared)) return false;
     switch (t.kind) {
     case TY_WORLD: case TY_QUERY: case TY_COMPONENT: case TY_SINGLETON:
@@ -10,30 +9,43 @@ static bool worker_value_type(const type t, const int depth)
     case TY_UNITY_MESH: case TY_UNITY_MATERIAL: case TY_UNITY_CLIP: return false;
     case TY_STRUCT: case TY_EVENT: case TY_ARRAY: case TY_LIST: case TY_MAP:
     case TY_SET: case TY_OPTIONAL: case TY_FAILABLE:
+        if (!type_walk_new(been, t.decl)) return true;
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (!worker_value_type(t.decl->fields.items[i].type, depth + 1)) return false;
+            if (!worker_value_type_in(t.decl->fields.items[i].type, been)) return false;
         }
         return true;
     default: return true;
     }
 }
 
+static bool worker_value_type(const type t)
+{
+    type_walk been = {0};
+    return worker_value_type_in(t, &been);
+}
+
 // Whether a value of `t` holds an event, which another program neither gives nor reads as a value: the one thing a
 // worker takes and returns that an `[Embed]` worker can't (what its own rules refuse, a grid in a struct among it, has
 // their errors).
-static bool worker_embed_event(const type t, const int depth)
+static bool worker_embed_event_in(const type t, type_walk *been)
 {
-    if (depth > 128) return false;
     switch (t.kind) {
     case TY_EVENT: return true;
     case TY_OPTIONAL: case TY_FAILABLE: case TY_STRUCT: case TY_ARRAY: case TY_LIST: case TY_MAP: case TY_SET:
         if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
+        if (!type_walk_new(been, t.decl)) return false;
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (worker_embed_event(t.decl->fields.items[i].type, depth + 1)) return true;
+            if (worker_embed_event_in(t.decl->fields.items[i].type, been)) return true;
         }
         return false;
     default: return false;
     }
+}
+
+static bool worker_embed_event(const type t)
+{
+    type_walk been = {0};
+    return worker_embed_event_in(t, &been);
 }
 
 static const char *worker_invalid_stmt(const stmt *s);
@@ -115,12 +127,12 @@ static void check_workers(const checker *c)
     for (int i = 0; i < c->prog->decls.count; i++) {
         decl *root = c->prog->decls.items[i];
         if (!root->is_worker) continue;
-        if (!worker_value_type(root->result, 0)) diag_error(root->at, "a worker can't return %s, only plain values",
+        if (!worker_value_type(root->result)) diag_error(root->at, "a worker can't return %s, only plain values",
                                                             type_name(root->result));
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
             if (p->given) continue; // Brought by a call, and refused there (given.inc)
-            if (p->type.kind != TY_GRID && !worker_value_type(p->type, 0))
+            if (p->type.kind != TY_GRID && !worker_value_type(p->type))
                 diag_error(p->at, "a worker can't take %s. Pass the data it needs instead", type_name(p->type));
         }
         VEC(const decl *) seen = {0};
@@ -188,7 +200,7 @@ static void check_embed_workers(const checker *c)
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *root = c->prog->decls.items[i];
         if (!root->is_worker || !root->embed_worker) continue;
-        if (worker_embed_event(root->result, 0)) {
+        if (worker_embed_event(root->result)) {
             diag_error(root->return_type_at, "an [Embed] worker can't return an event, which another program can't read as a value");
             diag_note("return a struct with its fields, or remove '[Embed]'");
         } else {
@@ -197,7 +209,7 @@ static void check_embed_workers(const checker *c)
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
             if (p->given) continue; // Brought by a call, and refused there (given.inc)
-            if (worker_embed_event(p->type, 0)) {
+            if (worker_embed_event(p->type)) {
                 diag_error(p->type_at, "an [Embed] worker can't take an event, which another program can't give as a value");
                 diag_note("take a struct with its fields, or remove '[Embed]'");
             } else {

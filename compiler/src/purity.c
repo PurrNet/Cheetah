@@ -117,15 +117,22 @@ static bool native_value(const type t, const int depth)
 }
 
 // Whether a new `t` with nothing said of it has an object made for it: a class's instance, or a field that holds one
-static bool makes_objects(const type t, const int depth)
+static bool makes_objects_in(const type t, type_walk *been)
 {
-    if (!t.decl || depth > 32) return false;
-    if (t.kind == TY_ARRAY) return makes_objects(t.decl->fields.items[0].type, depth + 1);
+    if (!t.decl) return false;
+    if (t.kind == TY_ARRAY) return makes_objects_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
     if (t.decl->is_object) return true;
     if (t.decl->optional_of) return false;
-    for (int i = 0; i < t.decl->fields.count; i++) if (makes_objects(t.decl->fields.items[i].type, depth + 1)) return true;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (makes_objects_in(t.decl->fields.items[i].type, been)) return true;
     return false;
+}
+
+static bool makes_objects(const type t)
+{
+    type_walk been = {0};
+    return makes_objects_in(t, &been);
 }
 
 static void walk_stmt(pctx *c, const stmt *s);
@@ -158,7 +165,7 @@ static void walk_expr(pctx *c, const expr *e)
     }
     switch (e->kind) {
     case E_DEFAULT:
-        if (makes_objects(e->type, 0)) impure(c, e->at, "creates an object");
+        if (makes_objects(e->type)) impure(c, e->at, "creates an object");
         return;
     case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NULL: case E_HAS: case E_THIS:
         return;
@@ -216,7 +223,7 @@ static void walk_expr(pctx *c, const expr *e)
         walk_expr(c, e->rhs);
         return;
     case E_DEFAULTED:
-        if (makes_objects(e->type, 0)) impure(c, e->at, "creates an object where there's no value");
+        if (makes_objects(e->type)) impure(c, e->at, "creates an object where there's no value");
         walk_expr(c, e->lhs);
         return;
     case E_COALESCE: case E_TRY: case E_IS:
@@ -237,7 +244,7 @@ static void walk_expr(pctx *c, const expr *e)
         return;
     case E_INTERP:
     case E_LIST:
-        if (e->sized && makes_objects(e->type.decl->fields.items[0].type, 0)) impure(c, e->at, "creates an object");
+        if (e->sized && makes_objects(e->type.decl->fields.items[0].type)) impure(c, e->at, "creates an object");
         for (int i = 0; i < e->args.count; i++) walk_expr(c, e->args.items[i]);
         return;
     case E_LITERAL:
@@ -245,7 +252,7 @@ static void walk_expr(pctx *c, const expr *e)
             impure(c, e->at, "creates a shared struct");
             return;
         }
-        if (makes_objects(e->type, 0)) {
+        if (makes_objects(e->type)) {
             impure(c, e->at, "creates an object");
             return;
         }
@@ -567,20 +574,26 @@ void infer_purity(program *prog)
 
 // Whether a value of the type holds a grid: a cached function's result is
 // copied out to each caller, and a grid is never copied.
-static bool holds_grid(const type t, const int depth)
+static bool holds_grid_in(const type t, type_walk *been)
 {
     if (t.kind == TY_GRID) return true;
     // A shared value is held by its handle, and its type may name itself
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
-    if (depth > 16 || !t.decl) return false;
+    if (!t.decl || !type_walk_new(been, t.decl)) return false;
     switch (t.kind) {
     case TY_STRUCT: case TY_LIST: case TY_MAP: case TY_SET: case TY_ARRAY: case TY_OPTIONAL: case TY_FAILABLE:
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (holds_grid(t.decl->fields.items[i].type, depth + 1)) return true;
+            if (holds_grid_in(t.decl->fields.items[i].type, been)) return true;
         }
         return false;
     default: return false;
     }
+}
+
+static bool holds_grid(const type t)
+{
+    type_walk been = {0};
+    return holds_grid_in(t, &been);
 }
 
 static void say_cached_errors(const program *prog)
@@ -622,7 +635,7 @@ static void say_cached_errors(const program *prog)
             diag_note("pass the fields it reads as values: 'cached float Turn(float2 move)'");
         }
         if (input) continue;
-        if (holds_grid(d->return_type, 0)) {
+        if (holds_grid(d->return_type)) {
             diag_error(d->cached_at, "'" STR_FMT "' is cached, so it can't return a grid, which can't be copied",
                        STR_ARG(d->name));
             diag_note("return what the caller needs from the grid, or remove 'cached'");

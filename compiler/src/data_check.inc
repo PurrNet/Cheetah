@@ -99,7 +99,7 @@ static const char *data_field_refusal(const type t, const char **note)
         *note = "use a list of structs, like 'List<Drop> drops;' with 'struct Drop { Item item; int weight; }'";
         return "a map, a set or a grid";
     }
-    if (holds_callable(t) || holds_render_resource(t) || holds_local_handle(t, 0) || t.kind == TY_RESIDENT
+    if (holds_callable(t) || holds_render_resource(t) || holds_local_handle(t) || t.kind == TY_RESIDENT
         || t.kind == TY_MESH || t.kind == TY_RECORD || (t.kind == TY_STRUCT && t.decl->task_handle)) {
         *note = "keep it in local state";
         return type_name(t);

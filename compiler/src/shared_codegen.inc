@@ -79,8 +79,8 @@ static void gen_shared_store_helpers(gen *g)
 
     // Where a list or a map gets a place of its own for each element (gen_filled), before what makes them
     bool places = false;
-    for (int i = 0; i < prog->lists.count; i++) places |= prog->lists.items[i]->resized && default_makes(prog->lists.items[i]->fields.items[0].type, 0);
-    for (int i = 0; i < prog->maps.count; i++) places |= !prog->maps.items[i]->is_set && default_makes(prog->maps.items[i]->fields.items[1].type, 0);
+    for (int i = 0; i < prog->lists.count; i++) places |= prog->lists.items[i]->resized && default_makes(prog->lists.items[i]->fields.items[0].type);
+    for (int i = 0; i < prog->maps.count; i++) places |= !prog->maps.items[i]->is_set && default_makes(prog->maps.items[i]->fields.items[1].type);
     for (int i = 0; places && i < prog->shared_structs.count; i++) {
         const char *name = type_cname(prog->shared_structs.items[i]);
         sb_printf(o, "PURR_INLINE_HELPER %s purr_snew_%s(purr_store *st, purr_shared_data_%s init);\n", name, name, name);
@@ -273,19 +273,26 @@ static void gen_objects_jumped(gen *g)
 
 // Whether something new in a place of type `t` is shown on its way from what the place had (purr_store_follow): an object
 // is, and one in a struct's field. What a list, a map or an array has at a number is no such place, as with values
-static bool place_follows(const type t, const int depth)
+static bool place_follows_in(const type t, type_walk *been)
 {
-    if (!t.decl || depth > 32 || t.decl->optional_of) return false;
+    if (!t.decl || t.decl->optional_of) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON) return false;
     if (t.decl->is_shared) return t.decl->leads_to_gliding;
-    for (int i = 0; i < t.decl->fields.count; i++) if (place_follows(t.decl->fields.items[i].type, depth + 1)) return true;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (place_follows_in(t.decl->fields.items[i].type, been)) return true;
     return false;
+}
+
+static bool place_follows(const type t)
+{
+    type_walk been = {0};
+    return place_follows_in(t, &been);
 }
 
 // The objects in `now` and `was`, one place's values of type `t`: said to follow one another, `then` run for each two
 static void gen_follow_type(sb *o, const type t, const char *now, const char *was, const char *pad, const int depth)
 {
-    if (!place_follows(t, depth)) return;
+    if (!place_follows(t)) return;
     if (t.decl->is_shared) {
         const int s = t.decl->shared_index;
         sb_printf(o, "%sif (%s.id && %s.id && purr_store_follow(purr_store_active(%du), &purr_store_desc_%s, %s.id, %s.id)) {\n"
@@ -318,7 +325,7 @@ static void gen_follows(gen *g)
         bool any = false;
         for (int k = 0; k < d->fields.count; k++) {
             const field *f = &d->fields.items[k];
-            if (!d->leads_to_gliding || !place_follows(f->type, 0)) continue;
+            if (!d->leads_to_gliding || !place_follows(f->type)) continue;
             const char *name = type_cname(d), *fn = field_cname(f), *ct = c_type(f->type);
             if (!any) sb_printf(o, "        case %du: { // " STR_FMT "\n            const purr_store *const st = purr_store_active(%du);\n", i, STR_ARG(d->name), i);
             any = true;
@@ -335,7 +342,7 @@ static void gen_follows(gen *g)
         for (int i = 0; i < count; i++) {
             const type t = k == 0 ? (type){TY_STRUCT, prog->structs.items[i]} : k == 1 ? (type){TY_COMPONENT, prog->components.items[i]}
                 : (type){TY_SINGLETON, prog->singletons.items[i]};
-            if (t.decl->is_local || !place_follows(t, 0)) continue;
+            if (t.decl->is_local || !place_follows(t)) continue;
             const char *name = type_cname(t.decl);
             sb_printf(o, "PURR_HELPER void purr_follow_%s(const %s now, const %s was, const uint32_t where)\n{\n"
                          "    if (where != PURR_IN_MATCH) return;\n    purr_object_refs held = {0}, *const refs = &held;\n", name, name, name);

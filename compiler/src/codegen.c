@@ -891,24 +891,31 @@ static bool changes_objects(const decl *m)
 static bool reads_objects(const decl *m) { return m && mask_any(m->shared_reads); }
 
 // Whether a value of type `t` made with nothing said of it makes objects: a class's own, or those its fields start with
-static bool default_makes(const type t, const int depth)
+static bool default_makes_in(const type t, type_walk *been)
 {
-    if (!t.decl || depth > 32) return false;
-    if (t.kind == TY_ARRAY) return default_makes(t.decl->fields.items[0].type, depth + 1);
+    if (!t.decl) return false;
+    if (t.kind == TY_ARRAY) return default_makes_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
     if (t.decl->is_object) return true;
     if (t.decl->is_shared || t.decl->optional_of) return false;
-    for (int i = 0; i < t.decl->fields.count; i++) if (default_makes(t.decl->fields.items[i].type, depth + 1)) return true;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (default_makes_in(t.decl->fields.items[i].type, been)) return true;
     return false;
+}
+
+static bool default_makes(const type t)
+{
+    type_walk been = {0};
+    return default_makes_in(t, &been);
 }
 
 // Whether `e`, a value written out or `default`, makes objects as it's worked out, so it keeps its order: which one an
 // object is, is part of the match
 static bool makes_objects(const expr *e)
 {
-    if (e->kind == E_LITERAL) return (e->type.kind == TY_STRUCT && e->type.decl->is_shared) || (!e->of_value && default_makes(e->type, 0));
-    if (e->kind == E_LIST && e->sized) return default_makes(e->type.decl->fields.items[0].type, 0);
-    return e->kind == E_DEFAULT && default_makes(e->type, 0);
+    if (e->kind == E_LITERAL) return (e->type.kind == TY_STRUCT && e->type.decl->is_shared) || (!e->of_value && default_makes(e->type));
+    if (e->kind == E_LIST && e->sized) return default_makes(e->type.decl->fields.items[0].type);
+    return e->kind == E_DEFAULT && default_makes(e->type);
 }
 
 static void gen_store_ptr(const gen *g, sb *o, int sidx);
@@ -919,7 +926,7 @@ static void gen_frame_between(gen *g, const char *pad, bool begin);
 static void gen_shard_between(gen *g, const decl *view, const char *pad, bool begin);
 static void gen_between_helpers(gen *g);
 static void gen_jumped(gen *g, sb *o, type t, const char *val, const char *pad);
-static bool place_follows(type t, int depth);
+static bool place_follows(type t);
 static bool gen_entity_jumped(gen *g);
 static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
 
@@ -1855,14 +1862,19 @@ static const char *decl_where(const decl *d)
 }
 
 // Whether two values can refer to overlapping storage through typed fields.
-static bool value_contains_type(const type value, const type part, const int depth)
+static bool value_contains_type_in(const type value, const type part, type_walk *been)
 {
     if (value.kind == part.kind && value.decl == part.decl) return true;
-    if (!value.decl) return false;
-    if (depth >= 64) return true; // Recursive containers conservatively keep value passing.
+    if (!value.decl || !type_walk_new(been, value.decl)) return false;
     for (int i = 0; i < value.decl->fields.count; i++)
-        if (value_contains_type(value.decl->fields.items[i].type, part, depth + 1)) return true;
+        if (value_contains_type_in(value.decl->fields.items[i].type, part, been)) return true;
     return false;
+}
+
+static bool value_contains_type(const type value, const type part)
+{
+    type_walk been = {0};
+    return value_contains_type_in(value, part, &been);
 }
 
 // This changes only the private C ABI. Value snapshots remain necessary when
@@ -1878,7 +1890,7 @@ static bool indirect_value(const decl *fn, const type value, const bool objects)
     if (objects && (k == TY_COMPONENT || k == TY_SINGLETON)) {
         for (int j = 0; j < fn->params.count; j++) {
             const param *mut = &fn->params.items[j];
-            if (mut->mode == PARAM_MUT && mut->type.kind != k && value_contains_type(value, mut->type, 0)) return true;
+            if (mut->mode == PARAM_MUT && mut->type.kind != k && value_contains_type(value, mut->type)) return true;
         }
     }
     if ((k != TY_STRUCT && k != TY_COMPONENT && k != TY_SINGLETON && k != TY_EVENT)
@@ -1886,7 +1898,7 @@ static bool indirect_value(const decl *fn, const type value, const bool objects)
     for (int j = 0; j < fn->params.count; j++) {
         const param *mut = &fn->params.items[j];
         if (mut->mode == PARAM_MUT
-            && (value_contains_type(value, mut->type, 0) || value_contains_type(mut->type, value, 0))) return false;
+            && (value_contains_type(value, mut->type) || value_contains_type(mut->type, value))) return false;
     }
     return true;
 }
@@ -3281,7 +3293,7 @@ static bool lv_aliased(const lv_scan *scan, const lv_use *u)
         const lv_use *v = &scan->uses.items[i];
         if (v->kind != LV_WHOLE || !lv_through_reference(v->list)) continue;
         if (strcmp(v->key, root.data) == 0 || lv_starts(v->key, root.data)) continue; // The same root: lv_keeps'
-        if (value_contains_type(v->list->type, u->list->type, 0)) return true;
+        if (value_contains_type(v->list->type, u->list->type)) return true;
     }
     return false;
 }
@@ -3908,7 +3920,7 @@ static bool has_defaults(const decl *d)
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (declared_default(f) || (f->type.kind == TY_STRUCT && f->type.decl->is_object) || (f->type.kind == TY_STRUCT && !f->type.decl->is_shared && has_defaults(f->type.decl))) return true;
-        if (f->type.kind == TY_ARRAY && default_makes(f->type, 0)) return true;
+        if (f->type.kind == TY_ARRAY && default_makes(f->type)) return true;
     }
     return false;
 }
@@ -3917,7 +3929,7 @@ static bool has_defaults(const decl *d)
 // value there has where it's no object, and objects in the places of its own. The stores are the ones in use
 static void gen_filled(const gen *g, sb *o, const type t, const char *place, const int depth)
 {
-    if (!default_makes(t, 0)) return;
+    if (!default_makes(t)) return;
     const decl *d = t.decl;
     sb in = {0};
     if (t.kind == TY_ARRAY) {
@@ -4008,7 +4020,7 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
             gen_value(g, o, f->type.decl, NULL, 0); // The struct's own defaults
             continue;
         }
-        if (!value && f->type.kind == TY_ARRAY && !g->no_objects && default_makes(f->type, 0)) {
+        if (!value && f->type.kind == TY_ARRAY && !g->no_objects && default_makes(f->type)) {
             sb_printf(o, "%s.%s = ", written++ ? ", " : "", field_cname(f));
             gen_filled_value(g, o, f->type);
             continue;
@@ -4060,7 +4072,7 @@ static void gen_default(gen *g, sb *o, const type t)
         gen_value(g, o, t.decl, NULL, 0); return;
     case TY_EVENT: gen_value(g, o, t.decl, NULL, 0); return;
     case TY_ARRAY:
-        if (!g->no_objects && default_makes(t, 0)) gen_filled_value(g, o, t);
+        if (!g->no_objects && default_makes(t)) gen_filled_value(g, o, t);
         else sb_printf(o, "((%s){0})", c_type(t));
         return;
     default: sb_printf(o, "((%s){0})", c_type(t)); return; // Vectors, matrices, quaternion, Color, Rect, Entity, PlayerID
@@ -4416,7 +4428,7 @@ static void gen_followed(gen *g, sb *o, const expr *place, const char *now)
 // Whether that goes for a value set for a whole component `d` an entity has
 static bool component_follows(const gen *g, const decl *d)
 {
-    return g->prog->objects_glide && !d->is_local && place_follows((type){TY_COMPONENT, (decl *)d}, 0);
+    return g->prog->objects_glide && !d->is_local && place_follows((type){TY_COMPONENT, (decl *)d});
 }
 
 // Whether a method's or function's parameter comes with where its caller's
@@ -6040,16 +6052,16 @@ static bool call_changes_lists_of(const decl *m, const expr *e, const type t, co
         const world_use *u = &m->world_uses.items[i];
         if (!u->through_world || !u->writes) continue;
         const type set = {TY_COMPONENT, u->component};
-        if (value_contains_type(set, t, 0) || value_contains_type(t, set, 0)) return true;
+        if (value_contains_type(set, t) || value_contains_type(t, set)) return true;
     }
     if (m->is_mut_method) {
         const type self = {m->owner->kind == DECL_COMPONENT ? TY_COMPONENT
                            : m->owner->kind == DECL_SINGLETON ? TY_SINGLETON : TY_STRUCT, m->owner};
-        if (type_has_list(self) && (value_contains_type(self, t, 0) || value_contains_type(t, self, 0))) return true;
+        if (type_has_list(self) && (value_contains_type(self, t) || value_contains_type(t, self))) return true;
     }
     for (int i = 0; i < e->args.count && i < m->params.count; i++) {
         const type mt = m->params.items[i].type;
-        if (m->params.items[i].mode == PARAM_MUT && type_has_list(mt) && (value_contains_type(mt, t, 0) || value_contains_type(t, mt, 0))) {
+        if (m->params.items[i].mode == PARAM_MUT && type_has_list(mt) && (value_contains_type(mt, t) || value_contains_type(t, mt))) {
             // A place of something else: `Route(ground, party, to, party.path)` changes no list of `ground`
             if (code && receiver && receiver_apart(given, e->args.items[i], code)) continue;
             if (given && code && !receiver && places_apart(given, e->args.items[i], code)) continue;
@@ -11660,7 +11672,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 sb_printf(o, " = purr_nv; if (purr_oid != purr_nv.id) { const purr_sa_%s_asg purr_ae = {purr_oid, purr_nv.id}; "
                              "purr_gather_push(purr_log, %du, &purr_ae, (uint32_t)sizeof purr_ae); } } else { ",
                           decl_cname(g->code), 1 + sidx * 4 + (imm ? 1 : 0));
-                if (g->prog->objects_glide && place_follows(target->type, 0)) gen_followed(g, o, target, "purr_nv");
+                if (g->prog->objects_glide && place_follows(target->type)) gen_followed(g, o, target, "purr_nv");
                 if (imm) {
                     sb_printf(o, "purr_assign_now_%s(", sn);
                     gen_store_ptr(g, o, sidx);
@@ -11675,7 +11687,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             // Text never shares: a field gets its own copy (see purr/text.h).
             indent(g, o);
             // Something new in the place of what was there is shown on its way from it
-            const bool follows = g->prog->objects_glide && s->op == T_ASSIGN && place_follows(target->type, 0)
+            const bool follows = g->prog->objects_glide && s->op == T_ASSIGN && place_follows(target->type)
                 && strcmp(place_where(g, target), "PURR_IN_SCRATCH") != 0;
             if (follows) {
                 sb_printf(o, "{ const %s purr_nv = ", c_type(target->type));
@@ -13644,7 +13656,7 @@ static void gen_list_helpers(gen *g, const bool bodies)
                                  "purr_list%d_drop(purr_list_at_mut(*l, i, sizeof(%s)), where);\n", k, sz);
                 }
             }
-            const bool makes = default_makes(e, 0); // Each new element is one of its own
+            const bool makes = default_makes(e); // Each new element is one of its own
             if (makes) sb_put(o, "    const int32_t before = purr_list_count(*l);\n");
             sb_printf(o, "    purr_list_resize(l, count, sizeof(%s), where);\n", sz);
             if (makes) {
@@ -13906,7 +13918,7 @@ static void gen_map_helpers(gen *g, const bool bodies)
                 sb_printf(o, "    bool added;\n    %s *e = m ? purr_map_insert(m, &purr_map%d_kind, &key, where, &added) : NULL;\n    if (!e) return NULL;\n", entry, k);
                 sb_put(o, "    if (added) {\n    ");
                 gen_map_slot(o, key, "&e->key", "key", "put");
-                if (default_makes(value, 0)) {
+                if (default_makes(value)) {
                     sb_printf(o, "        const %s made = ", c_type(value));
                     gen_filled_value(g, o, value);
                     sb_put(o, ";\n    ");

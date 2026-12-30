@@ -551,21 +551,27 @@ static void gen_client_codecs(gen *g, client_codec *codec)
 
 // Whether a value of `t` holds anything in the heap (text, lists, maps, sets,
 // grids), which its projection hash reaches through: purr_client_hv<id>.
-static bool client_codec_heapy(const program *prog, const type t, const int depth)
+static bool client_codec_heapy_in(const program *prog, const type t, type_walk *been)
 {
-    if (depth > 64) return true;
     switch (t.kind) {
     case TY_STRING: case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: return true;
-    case TY_ARRAY: return client_codec_heapy(prog, t.decl->fields.items[0].type, depth + 1);
+    case TY_ARRAY: return client_codec_heapy_in(prog, t.decl->fields.items[0].type, been);
     case TY_STRUCT: case TY_COMPONENT: case TY_SINGLETON: case TY_INPUT: case TY_EVENT: case TY_RECORD:
         if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
-        if (t.kind == TY_RECORD && t.decl->array_of) return client_codec_heapy(prog, (type){TY_RECORD, t.decl->array_of}, depth + 1);
+        if (t.kind == TY_RECORD && t.decl->array_of) return client_codec_heapy_in(prog, (type){TY_RECORD, t.decl->array_of}, been);
+        if (!type_walk_new(been, t.decl)) return false;
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
             if (f->typed || recipient_private_field(prog, t.decl, f)) continue;
-            if (client_codec_heapy(prog, f->type, depth + 1)) return true;
+            if (client_codec_heapy_in(prog, f->type, been)) return true;
         }
         return false;
     default: return false;
     }
+}
+
+static bool client_codec_heapy(const program *prog, const type t)
+{
+    type_walk been = {0};
+    return client_codec_heapy_in(prog, t, &been);
 }

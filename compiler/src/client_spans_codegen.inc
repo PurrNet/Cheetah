@@ -59,7 +59,7 @@
 
 static int client_deniable(const gen *g, int a, int *out); // client_state_codegen.inc
 static void gen_input_walk(gen *g, int a, const char *prefix, bool kept);
-static bool client_codec_heapy(const program *prog, type t, int depth);
+static bool client_codec_heapy(const program *prog, type t);
 static int client_part_of(const gen *g, int a, int component);
 
 // Whether a change written down for the repairs says which players it could be another for: where an Audience is
@@ -1064,7 +1064,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
         for (int t = 0; t < m; t++) {
             const int c = parts[t];
             const decl *d = prog->components.items[c];
-            const bool heapy = client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d}, 0);
+            const bool heapy = client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d});
             any_heapy |= heapy;
             sb_printf(o, "                const bool lanes%d = all || (changed[%d] >> bit & 1u);\n", t, t);
         }
@@ -1087,7 +1087,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
             // (A piece whose heap pages are as they were has every row's pages kept: purr_client_piece_keep)
             sb_printf(o, "                bool heap_again = all || kept%d->page_count[row] == UINT32_MAX", a);
             for (int t = 0; t < m; t++) {
-                if (t == visibility || client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[parts[t]]}, 0))
+                if (t == visibility || client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[parts[t]]}))
                     sb_printf(o, " || lanes%d", t);
             }
             sb_printf(o, ";\n                if (!heap_again && heap_moved && !purr_client_row_pages_same(piece, kept%d, row, hs->heaps)) {\n"
@@ -1099,7 +1099,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
                       "                    hs->reached = 0;\n                    hs->floor = 0;\n                    hs->poisoned = false;\n");
             for (int t = 0; t < m; t++) {
                 const int c = parts[t];
-                if (!client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]}, 0)) continue;
+                if (!client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]})) continue;
                 sb_printf(o, "                    {\n                        const uint64_t now = purr_client_term%d_%d(w, e, loc, %s, hs);\n",
                           a, c, comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true");
                 if (t == root_visibility) sb_printf(o, "                        if (now != term[%d] || lanes%d) roots_fresh = true;\n", t, t);
@@ -1137,7 +1137,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
         // ...and what doesn't, each on its own
         for (int t = 0; t < m; t++) {
             const int c = parts[t];
-            if (client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]}, 0)) continue;
+            if (client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]})) continue;
             sb_printf(o, "                if (lanes%d) {\n"
                          "                    const uint64_t now = purr_client_term%d_%d(w, e, loc, %s, &hs->out);\n",
                       t, a, c, comp_sparse(g, c) ? presence_cell(g, "w", a, c, "row", false) : "true");

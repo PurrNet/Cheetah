@@ -1051,7 +1051,7 @@ static void gen_client_hv_call(gen *g, const client_codec *codec, const type t, 
 {
     sb *o = &g->c;
     const int id = client_codec_id(codec, t);
-    if (client_codec_heapy(g->prog, t, 0)) sb_printf(o, "%spurr_client_hv%d(hs, %s, depth + 1u);\n", indent, id, place);
+    if (client_codec_heapy(g->prog, t)) sb_printf(o, "%spurr_client_hv%d(hs, %s, depth + 1u);\n", indent, id, place);
     else sb_printf(o, "%spurr_client_put%d(&hs->out, %s, depth + 1u);\n", indent, id, place);
 }
 
@@ -1119,7 +1119,7 @@ static void gen_client_hv(gen *g, const client_codec *codec, const int id)
                      "            uint64_t part;\n"
                      "            if (sums && purr_client_sum_kept(hs, &sums[c], *v, c, hi - lo)) part = sums[c].sum;\n"
                      "            else {\n",
-                  elem_ctype(et), elem_ctype(et), client_codec_heapy(g->prog, et, 0) ? "false" : "keep", elem_ctype(et), id);
+                  elem_ctype(et), elem_ctype(et), client_codec_heapy(g->prog, et) ? "false" : "keep", elem_ctype(et), id);
         if (client_codec_raw(g->prog, et)) {
             // (Its bytes are its codec's: hashed where they are when the chunk's worth is one run, as a list in chunks has it)
             sb_printf(o, "                const %s *run = purr_list_cached_at(&cache, *v, (int32_t)lo, sizeof *run);\n"
@@ -1169,8 +1169,8 @@ static void gen_client_hv(gen *g, const client_codec *codec, const int id)
         gen_client_hv_begin(g, id, "v->entries.at", keep);
         // A map whose live entries are more than one chunk of its list holds is the sum of their hashes (purr_client_sum,
         // above): each chunk's part is kept where its entries hold nothing in the heap, so they are what their bytes are
-        const bool plain = !client_codec_heapy(g->prog, t.decl->fields.items[0].type, 0)
-            && (t.kind == TY_SET || !client_codec_heapy(g->prog, t.decl->fields.items[1].type, 0));
+        const bool plain = !client_codec_heapy(g->prog, t.decl->fields.items[0].type)
+            && (t.kind == TY_SET || !client_codec_heapy(g->prog, t.decl->fields.items[1].type));
         sb_printf(o, "    purr_client_reach_list(hs, v->entries);\n    purr_client_reach_list(hs, v->index);\n"
                      "    if ((uint64_t)v->live * sizeof(purr_map%d_entry) > PURR_LIST_CHUNK) {\n"
                      "        const uint32_t entries = (uint32_t)purr_map_entries(*v), per = purr_client_chunk_holds(sizeof(purr_map%d_entry));\n"
@@ -1253,12 +1253,12 @@ static void gen_client_hvs(gen *g, const client_codec *codec)
     sb *o = &g->c;
     gen_client_hash_helpers(g);
     for (int i = 0; i < codec->count; i++) {
-        if (!client_codec_heapy(g->prog, codec->items[i], 0)) continue;
+        if (!client_codec_heapy(g->prog, codec->items[i])) continue;
         sb_printf(o, "PURR_HELPER void purr_client_hv%d(purr_client_hasher *, const %s *, uint32_t);\n", i, elem_ctype(codec->items[i]));
     }
     sb_put(o, "\n");
     for (int i = 0; i < codec->count; i++) {
-        if (client_codec_heapy(g->prog, codec->items[i], 0)) gen_client_hv(g, codec, i);
+        if (client_codec_heapy(g->prog, codec->items[i])) gen_client_hv(g, codec, i);
     }
 }
 
@@ -1271,12 +1271,12 @@ static bool client_hash_heapy(const gen *g)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (client_singleton(prog, d) && !(d->builtin && str_eq_c(d->name, "purr_command_state"))
-            && client_codec_heapy(prog, (type){TY_SINGLETON, (decl *)d}, 0)) return true;
+            && client_codec_heapy(prog, (type){TY_SINGLETON, (decl *)d})) return true;
     }
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         for (int c = 0; c < prog->components.count; c++) {
-            if (arch_stores(g, a, c) && client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]}, 0)) return true;
+            if (arch_stores(g, a, c) && client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]})) return true;
         }
     }
     return false;
@@ -1373,7 +1373,7 @@ static void gen_client_entity_parts(gen *g, const client_codec *codec, const int
         if (!arch_stores(g, a, c)) continue;
         const decl *d = prog->components.items[c];
         const type ct = (type){TY_COMPONENT, (decl *)d};
-        const bool comp_heapy = client_codec_heapy(prog, ct, 0);
+        const bool comp_heapy = client_codec_heapy(prog, ct);
         const bool tree = heapy && comp_heapy;
         const uint64_t fixed = comp_heapy ? UINT64_MAX : client_codec_minbytes(prog, ct);
         const bool has_float = client_type_has_float(prog, ct);
@@ -1436,7 +1436,7 @@ static void gen_client_entity_parts(gen *g, const client_codec *codec, const int
     for (int c = 0; c < prog->components.count; c++) {
         if (!arch_stores(g, a, c)) continue;
         const decl *d = prog->components.items[c];
-        const bool tree = heapy && client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d}, 0);
+        const bool tree = heapy && client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d});
         int k = -1;
         for (int i = 0; i < n; i++) if (deniable[i] == c) k = i;
         sb_printf(o, "    {\n        const uint64_t term = purr_client_term%d_%d(w, e, loc, ", a, c);
@@ -1878,7 +1878,7 @@ static void gen_client_hashes(gen *g)
     if (prog->input) {
         const type it = (type){TY_INPUT, prog->input};
         const int input = client_codec_id(&codec, it);
-        const bool input_heapy = client_codec_heapy(prog, it, 0);
+        const bool input_heapy = client_codec_heapy(prog, it);
         const bool input_raw = !heapy && !input_heapy && client_codec_raw_comp(prog, prog->input);
         const bool input_float = client_type_has_float(prog, it);
         const uint64_t input_fixed = input_heapy ? UINT64_MAX : client_codec_minbytes(prog, it);
@@ -2008,7 +2008,7 @@ static void gen_client_hashes(gen *g)
     if (prog->input) {
         const type it = (type){TY_INPUT, prog->input};
         const int input = client_codec_id(&codec, it);
-        const bool input_heapy = client_codec_heapy(prog, it, 0);
+        const bool input_heapy = client_codec_heapy(prog, it);
         const bool input_raw = !heapy && !input_heapy && client_codec_raw_comp(prog, prog->input);
         const bool input_float = client_type_has_float(prog, it);
         const uint64_t input_fixed = input_heapy ? UINT64_MAX : client_codec_minbytes(prog, it);

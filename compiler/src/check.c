@@ -1779,22 +1779,14 @@ static bool holds_list(type t);
 // The objects of the program Purr runs inside (UnityEngine.Mesh, Material and
 // AudioClip) belong to this machine. Structs can group them, but any place
 // that keeps the struct must obey the same local-state restriction.
-typedef struct resource_outer {
-    const decl *type;
-    const struct resource_outer *previous;
-} resource_outer;
-
-static bool holds_render_resource_in(const type t, const resource_outer *outer)
+static bool holds_render_resource_in(const type t, type_walk *been)
 {
     if (t.kind == TY_UNITY_MESH || t.kind == TY_UNITY_MATERIAL || t.kind == TY_UNITY_CLIP) return true;
     if (t.kind != TY_STRUCT && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_SET
         && t.kind != TY_GRID && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
-    for (const resource_outer *p = outer; p; p = p->previous) {
-        if (p->type == t.decl) return false;
-    }
-    const resource_outer here = {t.decl, outer};
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (holds_render_resource_in(t.decl->fields.items[i].type, &here)) return true;
+        if (holds_render_resource_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
 }
@@ -1802,34 +1794,47 @@ static bool holds_render_resource_in(const type t, const resource_outer *outer)
 // Whether a value of `t` is or holds one of them, which the match can't use.
 static bool holds_render_resource(const type t)
 {
-    return holds_render_resource_in(t, NULL);
+    type_walk been = {0};
+    return holds_render_resource_in(t, &been);
 }
 
-static bool holds_local_handle(const type t, const int depth)
+static bool holds_local_handle_in(const type t, type_walk *been)
 {
     if (t.kind == TY_LOCAL_ENTITY) return true;
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind == TY_STRUCT && t.decl->task_handle && t.decl->task_local) return true;
-    if (!t.decl || depth > 64 || (t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_ARRAY
+    if (!t.decl || (t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_ARRAY
         && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_SET && t.kind != TY_GRID)) return false;
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (holds_local_handle(t.decl->fields.items[i].type, depth + 1)) return true;
+        if (holds_local_handle_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
 }
 
-static bool holds_local_task_in(const type t, const resource_outer *outer)
+static bool holds_local_handle(const type t)
+{
+    type_walk been = {0};
+    return holds_local_handle_in(t, &been);
+}
+
+static bool holds_local_task_in(const type t, type_walk *been)
 {
     if (!t.decl) return false;
     if (t.decl->task_handle) return t.decl->task_origin
         ? t.decl->task_origin->task_side == TASK_LOCAL : t.decl->task_local;
     if (t.kind != TY_STRUCT && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_SET
         && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE && t.kind != TY_GRID) return false;
-    for (const resource_outer *p = outer; p; p = p->previous) if (p->type == t.decl) return false;
-    const resource_outer here = {t.decl, outer};
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++)
-        if (holds_local_task_in(t.decl->fields.items[i].type, &here)) return true;
+        if (holds_local_task_in(t.decl->fields.items[i].type, been)) return true;
     return false;
+}
+
+static bool holds_local_task(const type t)
+{
+    type_walk been = {0};
+    return holds_local_task_in(t, &been);
 }
 
 static bool holds_heap(const type t)
@@ -1837,26 +1842,26 @@ static bool holds_heap(const type t)
     return holds_text(t) || holds_list(t);
 }
 
-static bool holds_shared_in(const type t, const int depth)
+static bool holds_shared_in(const type t, type_walk *been)
 {
-    if (depth > 32) return false;
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return true;
+    if (!t.decl || !type_walk_new(been, t.decl)) return false;
     if (t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_SET || t.kind == TY_GRID || t.kind == TY_OPTIONAL) {
-        return t.decl && t.decl->fields.count > 0 && holds_shared_in(t.decl->fields.items[0].type, depth + 1);
+        return t.decl && t.decl->fields.count > 0 && holds_shared_in(t.decl->fields.items[0].type, been);
     }
     if (t.kind == TY_MAP && t.decl && t.decl->fields.count >= 2) {
-        return holds_shared_in(t.decl->fields.items[0].type, depth + 1)
-            || holds_shared_in(t.decl->fields.items[1].type, depth + 1);
+        return holds_shared_in(t.decl->fields.items[0].type, been)
+            || holds_shared_in(t.decl->fields.items[1].type, been);
     }
     if (t.kind == TY_FAILABLE && t.decl) {
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (holds_shared_in(t.decl->fields.items[i].type, depth + 1)) return true;
+            if (holds_shared_in(t.decl->fields.items[i].type, been)) return true;
         }
         return false;
     }
     if ((t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) && t.decl) {
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (holds_shared_in(t.decl->fields.items[i].type, depth + 1)) return true;
+            if (holds_shared_in(t.decl->fields.items[i].type, been)) return true;
         }
     }
     return false;
@@ -1864,10 +1869,11 @@ static bool holds_shared_in(const type t, const int depth)
 
 static bool holds_shared(const type t)
 {
-    return holds_shared_in(t, 0);
+    type_walk been = {0};
+    return holds_shared_in(t, &been);
 }
 
-static bool type_in_heap(type t, int depth);
+static bool type_in_heap(type t);
 
 // Whether a component's, singleton's or event's fields hold anything a world
 // keeps in a heap: text, lists, maps, sets and grids, in structs, arrays and
@@ -1877,7 +1883,7 @@ static bool type_in_heap(type t, int depth);
 static bool decl_holds_text(const decl *d)
 {
     for (int i = 0; i < d->fields.count; i++) {
-        if (type_in_heap(d->fields.items[i].type, 0)) return true;
+        if (type_in_heap(d->fields.items[i].type)) return true;
     }
     return false;
 }
@@ -1999,29 +2005,41 @@ static bool holds_mesh(const type t)
 
 // Whether a value keeps heap data besides what a Mesh<V> in it keeps of its own: a mesh the game made has two
 // lists, which make no collection of meshes.
-static bool holds_heap_beside_meshes(const type t, const int depth)
+static bool holds_heap_beside_meshes_in(const type t, type_walk *been)
 {
-    if (depth > 128) return false;
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind == TY_STRUCT && t.decl->asset_ref_geometry) return false;
     if (t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
     if (t.kind != TY_STRUCT && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++)
-        if (holds_heap_beside_meshes(t.decl->fields.items[i].type, depth + 1)) return true;
+        if (holds_heap_beside_meshes_in(t.decl->fields.items[i].type, been)) return true;
     return false;
 }
 
-// Whether a value of type `t` is a Mesh<V> value, or holds one: an asset's identity, or a mesh the game made.
-static bool holds_mesh_reference(const type t, const int depth)
+static bool holds_heap_beside_meshes(const type t)
 {
-    if (depth > 128) return false;
+    type_walk been = {0};
+    return holds_heap_beside_meshes_in(t, &been);
+}
+
+// Whether a value of type `t` is a Mesh<V> value, or holds one: an asset's identity, or a mesh the game made.
+static bool holds_mesh_reference_in(const type t, type_walk *been)
+{
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
     if (t.kind == TY_STRUCT && t.decl->asset_ref_of && t.decl->asset_ref_of->kind == DECL_MESH) return true;
     if (t.kind != TY_STRUCT && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY
         && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++)
-        if (holds_mesh_reference(t.decl->fields.items[i].type, depth + 1)) return true;
+        if (holds_mesh_reference_in(t.decl->fields.items[i].type, been)) return true;
     return false;
+}
+
+static bool holds_mesh_reference(const type t)
+{
+    type_walk been = {0};
+    return holds_mesh_reference_in(t, &been);
 }
 
 // ---------------------------------------------------------------------------
@@ -4109,7 +4127,7 @@ static decl *component_placement(program *prog, decl *d, const bool local, const
     if (!local) {
         for (int i = 0; i < d->fields.count; i++) {
             const field *f = &d->fields.items[i];
-            if (holds_render_resource(f->type) || holds_callable(f->type) || holds_local_handle(f->type, 0)) {
+            if (holds_render_resource(f->type) || holds_callable(f->type) || holds_local_handle(f->type)) {
                 diag_error(at, "'" STR_FMT "' has a local field '" STR_FMT "', so it can't be placed in the match",
                            STR_ARG(d->name), STR_ARG(f->name));
                 diag_note("use local placement and access for this component");
@@ -14256,12 +14274,12 @@ static type check_expr_any_raw(checker *c, expr *e)
     // The value of a Map<K, Entity<T>>'s entry is an Entity<T>: the entry's type says which, as the map's does
     if (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_STRUCT && e->object->type.of && str_eq_c(e->member, "value"))
         t = type_inside(e->object->type, t);
-    if (holds_mesh_reference(t, 0) && (holds_heap_beside_meshes(t, 0) || t.kind == TY_ARRAY) && reading_code(c))
+    if (holds_mesh_reference(t) && (holds_heap_beside_meshes(t) || t.kind == TY_ARRAY) && reading_code(c))
         reading_code(c)->borrows_asset_collections = true;
     if (holds_render_resource(t) || holds_callable(t)) {
         decl *code = reading_code(c);
         if (code) {
-            if ((holds_render_resource(t) || holds_mesh_reference(t, 0)) && (holds_heap_beside_meshes(t, 0) || t.kind == TY_ARRAY))
+            if ((holds_render_resource(t) || holds_mesh_reference(t)) && (holds_heap_beside_meshes(t) || t.kind == TY_ARRAY))
                 code->borrows_asset_collections = true;
             if (!code->render_resources) code->render_resources_at = e->at;
             code->render_resources = true;
@@ -14326,9 +14344,9 @@ static bool check_step_write(checker *c, const expr *target, const param *arg_of
         const bool whole = binding && arg_of && target->kind == E_MEMBER && target->object == row; // 'row.man' handed to a function
         if (binding && binding->mode == PARAM_MUT && (local || whole)) {
             const decl *part = binding->type.decl->local_part;
-            bool storage = local && holds_heap_beside_meshes(local->field->type, 0);
+            bool storage = local && holds_heap_beside_meshes(local->field->type);
             for (int i = 0; whole && part && i < part->fields.count; i++) {
-                storage = storage || holds_heap_beside_meshes(part->fields.items[i].type, 0);
+                storage = storage || holds_heap_beside_meshes(part->fields.items[i].type);
             }
             if (!storage) return true;
             if (local) {
@@ -14602,7 +14620,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     // Handed whole to a callee's mut parameter, or the receiver of a mut method (`agent.Next(...)`, whose body
     // changes the component's own lists): what it holds in the heap can change there
     const bool passed_holder = world_place && (arg_of || called) && target == root && decl_holds_text(root->param->type.decl);
-    const bool heap_place = type_in_heap(target->type, 0) || in_list;
+    const bool heap_place = type_in_heap(target->type) || in_list;
     // Passed whole to a Purr function's parameter: what it changes there is
     // its code's (settle_heap_passes)
     const int pass_index = arg_of && called && called->kind == DECL_FUNCTION && called->body && !called->is_extern && !called->is_async
@@ -20398,7 +20416,7 @@ static void check_fields(checker *c, const decl *d)
     for (int i = 0; i < d->fields.count; i++) {
         field *f = &d->fields.items[i];
         if (f->hidden) continue;
-        if (holds_local_task_in(f->type, NULL) && d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && !d->is_local) {
+        if (holds_local_task(f->type) && d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && !d->is_local) {
             diag_error(f->at, "a LocalTask field must be in local state");
         }
         if (holds_callable(f->type) && ((d->kind != DECL_STRUCT && !d->is_local && d->kind != DECL_COMPONENT) || d->is_shared)) {
@@ -20687,8 +20705,8 @@ static void check_signature(checker *c, decl *m)
         diag_error(m->return_type_qual_at, m->is_extern ? "C can't return a Mesh" : "a task can't return a Mesh");
         m->return_type = T_ERR;
     }
-    if ((holds_render_resource(m->return_type) || holds_mesh_reference(m->return_type, 0))
-        && (holds_heap_beside_meshes(m->return_type, 0) || m->return_type.kind == TY_ARRAY))
+    if ((holds_render_resource(m->return_type) || holds_mesh_reference(m->return_type))
+        && (holds_heap_beside_meshes(m->return_type) || m->return_type.kind == TY_ARRAY))
         m->borrows_asset_collections = true;
     if (holds_render_resource(m->return_type) || holds_callable(m->return_type)) {
         m->render_resources = true;
@@ -20753,7 +20771,7 @@ static void check_signature(checker *c, decl *m)
                 p->type = T_ERR;
             }
         }
-        if ((holds_render_resource(p->type) || holds_mesh_reference(p->type, 0)) && (holds_heap_beside_meshes(p->type, 0) || p->type.kind == TY_ARRAY))
+        if ((holds_render_resource(p->type) || holds_mesh_reference(p->type)) && (holds_heap_beside_meshes(p->type) || p->type.kind == TY_ARRAY))
             m->borrows_asset_collections = true;
         if (holds_render_resource(p->type) || holds_callable(p->type)) {
             if (!m->render_resources) m->render_resources_at = p->type_at;
@@ -20978,14 +20996,14 @@ static void check_interpolate_decl(checker *c, decl *d, decl *m)
 
 // A custom interpolation replaces the whole type's field traversal. Correction
 // roles below it would otherwise be accepted but silently never applied.
-static const field *correction_field(const decl *d, const int depth)
+static const field *correction_field(const decl *d, type_walk *been)
 {
-    if (depth > 64) return NULL; // A recursive type has its own diagnostic.
+    if (!type_walk_new(been, d)) return NULL;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (f->view_correction) return f;
         if (f->type.kind == TY_STRUCT && !f->type.decl->is_shared) {
-            const field *nested = correction_field(f->type.decl, depth + 1);
+            const field *nested = correction_field(f->type.decl, been);
             if (nested) return nested;
         }
     }
@@ -20997,7 +21015,8 @@ static void check_correction_interpolates(const program *prog)
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
         if (!d->interpolate) continue;
-        const field *f = correction_field(d, 0);
+        type_walk been = {0};
+        const field *f = correction_field(d, &been);
         if (!f) continue;
         diag_error(f->at, "[Position] and [Rotation] don't work in '" STR_FMT "', which has its own Interpolate",
                    STR_ARG(d->name));
@@ -21303,7 +21322,7 @@ static void check_extern_system(const checker *c, decl *sys)
         // that heap, and they for it, as two that change one heap at once would corrupt it
         if ((p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) && p->mode == PARAM_MUT) {
             bool holds = false;
-            for (int k = 0; k < p->type.decl->fields.count && !holds; k++) holds = type_in_heap(p->type.decl->fields.items[k].type, 0);
+            for (int k = 0; k < p->type.decl->fields.count && !holds; k++) holds = type_in_heap(p->type.decl->fields.items[k].type);
             if (holds) note_heap_owner(sys, p->type.decl);
         }
     }
@@ -21349,10 +21368,10 @@ static void check_async_decl(decl *fn)
         return;
     }
     if (fn->takes_action) diag_error(fn->async_at, "a function that takes an Action can't be async yet");
-    if (holds_local_task_in(fn->result, NULL)) note_side(fn, TASK_LOCAL, fn->return_type_qual_at);
+    if (holds_local_task(fn->result)) note_side(fn, TASK_LOCAL, fn->return_type_qual_at);
     for (int i = 0; i < fn->params.count; i++) {
         param *p = &fn->params.items[i];
-        if (holds_local_task_in(p->type, NULL)) note_side(fn, TASK_LOCAL, p->type_at.line ? p->type_at : p->at);
+        if (holds_local_task(p->type)) note_side(fn, TASK_LOCAL, p->type_at.line ? p->type_at : p->at);
         if (p->is_out) { // As in C#: its call returns before the task has made anything
             diag_error(p->out_at, "an async function can't have an 'out' parameter like '" STR_FMT "'",
                        STR_ARG(p->name));
@@ -21638,7 +21657,7 @@ static void check_changed(checker *c)
         }
         const field *last = fields.items[fields.count - 1];
         if (last->type.kind == TY_ERROR) continue;
-        if (holds_shared_in(last->type, 0) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
+        if (holds_shared(last->type) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
             diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', which is an object the match has in another place too", STR_ARG(last->name));
             diag_note("watch one of its fields, like 'Changed<%.*s.%s>'", path.len, path.ptr,
                       last->type.decl->fields.count ? last->type.decl->fields.items[0].name.ptr : "value");
@@ -27229,16 +27248,23 @@ static void settle_heap_passes(checker *c)
 
 // Whether a value of type `t` is or holds anything a world keeps in a heap:
 // text, a list, a map, a set or a grid, at any depth.
-static bool type_in_heap(const type t, const int depth)
+static bool type_in_heap_in(const type t, type_walk *been)
 {
     if (t.kind == TY_STRING || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID) return true;
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
-    if (!t.decl || depth > 16) return false;
+    if (!t.decl) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (type_in_heap(t.decl->fields.items[i].type, depth + 1)) return true;
+        if (type_in_heap_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
+}
+
+static bool type_in_heap(const type t)
+{
+    type_walk been = {0};
+    return type_in_heap_in(t, &been);
 }
 
 // Which functions' parameters reach C (param.c_passed), through the functions
@@ -27297,7 +27323,7 @@ static void assign_heaps(checker *c)
             d->heap_id = 0;
             if (one || d->is_local || d->builtin || d->is_scene || d->c_written) continue;
             bool holds = false;
-            for (int k = 0; k < d->fields.count; k++) holds |= type_in_heap(d->fields.items[k].type, 0);
+            for (int k = 0; k < d->fields.count; k++) holds |= type_in_heap(d->fields.items[k].type);
             if (!holds) continue;
             uint32_t h = 2166136261u; // FNV-1a of its name: the same in every build, whatever else the game declares
             for (int k = 0; k < d->qualified.len; k++) h = (h ^ (uint8_t)d->qualified.ptr[k]) * 16777619u;
@@ -28401,16 +28427,22 @@ static void check_generic_decl(const checker *c, decl *g)
     }
 }
 
-static bool holds_tracked(const type t, const int depth)
+static bool holds_tracked_in(const type t, type_walk *been)
 {
-    if (depth > 64) return false; // Itself, which order_struct said
-    if (t.kind == TY_ARRAY) return holds_tracked(t.decl->fields.items[0].type, depth + 1);
+    if (t.kind == TY_ARRAY) return holds_tracked_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
     if (t.decl->tracked) return true;
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (holds_tracked(t.decl->fields.items[i].type, depth + 1)) return true;
+        if (holds_tracked_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
+}
+
+static bool holds_tracked(const type t)
+{
+    type_walk been = {0};
+    return holds_tracked_in(t, &been);
 }
 
 // A guess of another player's TrackedTransform goes on by what it last moved (codegen.c's gen_tracked): so beside each
@@ -28424,7 +28456,7 @@ static void keep_tracked(program *prog)
         const decl *part = own->type.kind == TY_STRUCT && own->type.decl->sent_in == input ? own->type.decl : NULL;
         for (int k = 0; k < (part ? part->fields.count : 1); k++) {
             const field *f = part ? &part->fields.items[k] : &input->fields.items[i];
-            if (f->hidden || !holds_tracked(f->type, 0)) continue;
+            if (f->hidden || !holds_tracked(f->type)) continue;
             sb name = {0};
             sb_printf(&name, "purrLast%d", input->fields.count);
             field last = {0};

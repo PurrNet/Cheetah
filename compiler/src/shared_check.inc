@@ -133,7 +133,7 @@ static comp_mask shared_mask_from(comp_mask m)
 static void shared_hands_out(decl *fn, const expr *place)
 {
     if (place->kind == E_THIS || !is_world_stored_place(place)) return;
-    if (type_in_heap(place->type, 0) && shared_member_owner(fn, place)) shared_add_match_heap(fn);
+    if (type_in_heap(place->type) && shared_member_owner(fn, place)) shared_add_match_heap(fn);
     fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask(place->type));
 }
 
@@ -163,18 +163,24 @@ static void shared_note_object(decl *fn, const decl *d)
 }
 
 // `fn` makes a value of type `t` with nothing said of it, so with what its fields start as
-static void shared_note_default(decl *fn, const type t, const int depth)
+static void shared_note_default_of(decl *fn, const type t, type_walk *been)
 {
-    if (!t.decl || depth > 32) return;
-    if (t.kind == TY_ARRAY) shared_note_default(fn, t.decl->fields.items[0].type, depth + 1);
+    if (!t.decl || !type_walk_new(been, t.decl)) return;
+    if (t.kind == TY_ARRAY) shared_note_default_of(fn, t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return;
     if (t.decl->optional_of || (t.decl->is_shared && !t.decl->is_object)) return;
     if (t.decl->is_shared) shared_note_object(fn, t.decl);
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
         if (f->default_value) shared_walk_expr(fn, f->default_value, false, false);
-        else shared_note_default(fn, f->type, depth + 1);
+        else shared_note_default_of(fn, f->type, been);
     }
+}
+
+static void shared_note_default(decl *fn, const type t)
+{
+    type_walk been = {0};
+    shared_note_default_of(fn, t, &been);
 }
 
 // ...and the values an entity's new component, an event or a World's Set puts in the match, which hold what's in them
@@ -216,7 +222,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
     if (e->kind == E_INDEX) {
         shared_walk_expr(fn, e->object, write_target, compound);
         shared_walk_expr(fn, e->lhs, false, false);
-        if (write_target && e->object->type.kind == TY_MAP) shared_note_default(fn, e->type, 0); // A new entry's, for a key it hasn't
+        if (write_target && e->object->type.kind == TY_MAP) shared_note_default(fn, e->type); // A new entry's, for a key it hasn't
         return;
     }
     if (e->lambda) shared_note_unknown(fn);
@@ -238,12 +244,12 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
             for (int k = 0; k < e->inits.count && !said; k++) said = e->inits.items[k].field == f;
             if (said) continue;
             if (f->default_value) shared_walk_expr(fn, f->default_value, false, false);
-            else shared_note_default(fn, f->type, 0);
+            else shared_note_default(fn, f->type);
         }
     } else if (e->kind == E_DEFAULT || (e->kind == E_DEFAULTED && !fn->is_view && !fn->is_local)) { // (hoist_unwrap)
-        shared_note_default(fn, e->type, 0);
+        shared_note_default(fn, e->type);
     } else if (e->kind == E_LIST && e->sized) {
-        shared_note_default(fn, e->type.decl->fields.items[0].type, 0);
+        shared_note_default(fn, e->type.decl->fields.items[0].type);
     } else if (e->kind == E_STEP) {
         shared_walk_expr(fn, e->lhs, true, true);
         shared_walk_stmt(fn, e->step);
@@ -256,7 +262,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
             for (int i = 0; i < shared_prog->components.count; i++) {
                 if (!mask_has(e->spawn_mask, i)) continue;
                 shared_note_put(fn, shared_prog->components.items[i]);
-                shared_note_default(fn, (type){TY_COMPONENT, shared_prog->components.items[i]}, 0);
+                shared_note_default(fn, (type){TY_COMPONENT, shared_prog->components.items[i]});
             }
             if (e->spawns_value || e->call == CALL_LOAD) shared_note_unknown(fn);
         }
@@ -265,7 +271,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
                 const expr *arg = e->args.items[i];
                 fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask(arg->type));
                 shared_note_put(fn, arg->type_decl);
-                if (arg->type_decl && arg->kind != E_LITERAL) shared_note_default(fn, (type){TY_COMPONENT, arg->type_decl}, 0);
+                if (arg->type_decl && arg->kind != E_LITERAL) shared_note_default(fn, (type){TY_COMPONENT, arg->type_decl});
             }
         }
         if (e->call == CALL_SEND || e->call == CALL_WORLD) shared_note_put(fn, e->type_decl);
@@ -279,7 +285,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
         if (e->kind == E_METHOD && e->object) {
             if (changes) shared_hands_out(fn, e->object);
             shared_walk_expr(fn, e->object, changes, changes);
-            if (held == TY_LIST && str_eq_c(e->name, "Resize")) shared_note_default(fn, e->object->type.decl->fields.items[0].type, 0);
+            if (held == TY_LIST && str_eq_c(e->name, "Resize")) shared_note_default(fn, e->object->type.decl->fields.items[0].type);
         }
         for (int i = 0; i < e->args.count; i++) {
             const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
@@ -311,7 +317,7 @@ static void shared_walk_stmt(decl *fn, const stmt *s)
     if (s->kind == S_ASSIGN) {
         shared_walk_expr(fn, s->target, true, s->op != T_ASSIGN || s->property_set);
         const decl *owner = shared_member_owner(fn, s->target);
-        if (owner && (type_in_heap(s->target->type, 0) || decl_holds_text(owner))) shared_add_match_heap(fn);
+        if (owner && (type_in_heap(s->target->type) || decl_holds_text(owner))) shared_add_match_heap(fn);
         if (is_world_stored_place(s->target)) shared_hands_out(fn, s->target);
         if (is_world_stored_place(s->target) && s->target->type.kind == TY_STRUCT && s->target->type.decl->is_shared
             && decl_holds_text(s->target->type.decl)) shared_add_match_heap(fn); // The object it had may go, with its text
@@ -887,16 +893,23 @@ static void plan_shared_gather(const program *prog, decl *sys)
 }
 
 // Whether a value of type `t` has a list, a map or a set in it at any depth, short of a shared struct's own fields.
-static bool shared_alloc_holds_list(const type t, const int depth)
+static bool shared_alloc_holds_list_in(const type t, type_walk *been)
 {
     if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) return true;
-    if (!t.decl || depth > 32 || (t.kind == TY_STRUCT && t.decl->is_shared)) return false;
+    if (!t.decl || (t.kind == TY_STRUCT && t.decl->is_shared)) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON && t.kind != TY_EVENT
         && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (shared_alloc_holds_list(t.decl->fields.items[i].type, depth + 1)) return true;
+        if (shared_alloc_holds_list_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
+}
+
+static bool shared_alloc_holds_list(const type t)
+{
+    type_walk been = {0};
+    return shared_alloc_holds_list_in(t, &been);
 }
 
 // Once a row made an object for a list (`allow_list_read` false), its list shows it only after the system: nothing may read
@@ -908,7 +921,7 @@ static bool shared_alloc_expr_clean(const expr *e, const bool allow_list_read)
 {
     if (!e) return true;
     if (e->block || e->lambda) return false;
-    if (!allow_list_read && shared_alloc_holds_list(e->type, 0)) return false;
+    if (!allow_list_read && shared_alloc_holds_list(e->type)) return false;
     if (!allow_list_read && e->kind == E_MEMBER) {
         const expr *holder = e->object;
         while (holder && holder->kind == E_MEMBER) holder = holder->object;

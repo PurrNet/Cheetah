@@ -32,13 +32,19 @@ static bool callable_matches(const decl *signature, const decl *fn)
 
 typedef struct callable_captures { VEC(expr *) values; } callable_captures;
 
-static bool callable_contains(const type t, const decl *signature, const int depth)
+static bool callable_contains_in(const type t, const decl *signature, type_walk *been)
 {
     if (t.decl == signature) return true;
-    if (depth > 64 || t.kind != TY_STRUCT || t.decl->is_shared) return false;
+    if (t.kind != TY_STRUCT || t.decl->is_shared || !type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++)
-        if (callable_contains(t.decl->fields.items[i].type, signature, depth + 1)) return true;
+        if (callable_contains_in(t.decl->fields.items[i].type, signature, been)) return true;
     return false;
+}
+
+static bool callable_contains(const type t, const decl *signature)
+{
+    type_walk been = {0};
+    return callable_contains_in(t, signature, &been);
 }
 
 static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captures *captures, const decl *signature)
@@ -54,7 +60,7 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
             expr *value = callable_name(e->name, e->at);
             const type t = check_expr(c, value);
             if (t.kind == TY_ERROR) return;
-            if (callable_contains(t, signature, 0)) {
+            if (callable_contains(t, signature)) {
                 diag_error(e->at, "a Func can't capture a value of its own type. Pass it to a helper as an argument");
                 return;
             }
