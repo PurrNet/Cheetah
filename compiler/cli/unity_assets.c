@@ -2057,7 +2057,8 @@ static bool relevant(project *p, asset *a)
 typedef struct ident {
     char guid[33];
     int64_t file_id;
-    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`)
+    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`), 4 its
+              // Animator or Animation of Unity's, which a reference to it doesn't find (unity_animated.inc)
     const map_component *component;
 } ident;
 
@@ -3072,7 +3073,7 @@ static const map_component obstacle_component = {.name = (char *)"NavMeshObstacl
 // Unity's own Animator and Animation, kept for what their clips move alone, by names no component of a game's has
 static const map_component unitys_animator = {.name = (char *)"Unity's Animator"}, unitys_animation = {.name = (char *)"Unity's Animation"};
 static bool animated_component(const map_component *c); // Whether it's one of the two (unity_animated.inc)
-static void animated_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
+static void animated_modified(const id_table *ids, const char *guid, int64_t target, const yaml_node *m, const char *file);
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3086,7 +3087,10 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
     const char *value = yaml_text(m, "value", "");
     int what = -1;
     node *n = id_table_find_any(inner_ids, guid, target, 0, &what);
-    if (!n) return;
+    if (!n) {
+        animated_modified(inner_ids, guid, target, m, x->file->guid);
+        return;
+    }
     const double number = strtod(value, NULL);
     if (what == 0) {
         if (strcmp(path, "m_Name") == 0) {
@@ -3130,10 +3134,6 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
         const ident *id = id_table_find_id(inner_ids, guid, target, 3, 0, &owner);
         if (!id || !id->component || owner != n) return;
         if (script_modified(n, id->component, path, number)) return; // A script's Enabled (unity_active.inc)
-        if (animated_component(id->component)) {
-            animated_modified(&n->owned[owned_slot(n, id->component)], path, value, yaml_get(m, "objectReference"), x->file->guid);
-            return;
-        }
         if (physics_component(id->component)) { // Unity's own, by its property path
             const int at = owned_slot(n, id->component);
             // A joint's Connected Body, the object of the Rigidbody it names, which may be an object of this file; and a
@@ -3644,6 +3644,7 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
                 const int64_t id = yaml_reference(removed->items[k], g);
                 node *owner = NULL;
                 const ident *component = id_table_find_id(&inner_ids, g, id, 3, 0, &owner);
+                if (!component) component = id_table_find_id(&inner_ids, g, id, 4, 0, &owner);
                 if (component && component->component) {
                     owner->owned[owned_slot(owner, component->component)].removed = true;
                     // ...with the classes above it that its script was the object's for

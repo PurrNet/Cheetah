@@ -64,7 +64,7 @@ typedef struct hint_kind {
 
 // The kinds the bake reads that aren't Unity's physics, and what it does with each. And after them, editorial: kinds
 // the bake makes nothing of that a developer would expect to move or stop things in the match, so their falling to
-// "Unity's" is a decision: the tests hold that the bake reads none of them
+// "Unity's" is a decision: the tests hold that they're none of the bake's kinds
 // (unity_kinds_editorial_are_none_of_the_bakes). NavMeshAgent's "Make Simulated (PurrNavMeshAgent)" is what
 // the lowering says of one in simulated code too (NavigationWords, compiler/csharp/Lowering/Lowerer.cs): change the two together.
 static const hint_kind hints_named[] = {

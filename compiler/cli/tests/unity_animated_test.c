@@ -76,6 +76,20 @@ static bool bakes_saying(const char *root, const char *expected)
     return false;
 }
 
+// ...or says `part`, whatever else
+static bool bakes_with(const char *root, const char *part)
+{
+    static char said[8192];
+    char *assets = path_join(root, "Assets");
+    unity_sources s = {0};
+    const bool read = bake_saying(assets, &s, said, sizeof said);
+    unity_sources_free(&s);
+    free(assets);
+    if (read && strstr(said, part)) return true;
+    printf("    the bake said:\n%s\n    without:\n%s\n", said, part);
+    return false;
+}
+
 static void put(const char *root, const char *file, const char *text)
 {
     char *path = path_join(root, file);
@@ -97,6 +111,9 @@ static char *scratch(const char *name)
 #define YAML_HEAD "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
 #define LIFT_GUID "7e570000000000000000000000000001"
 #define YARD_GUID "7e570000000000000000000000000002"
+#define FLOOR_GUID "7e570000000000000000000000000003"
+#define DECK_GUID "7e570000000000000000000000000004"
+#define DOOR_GUID "7e57000000000000000000000000cafe" // A script
 #define UP_GUID "7e570000000000000000000000000011"    // A clip
 #define STILL_GUID "7e570000000000000000000000000012" // ...and another
 #define PLAYS_GUID "7e570000000000000000000000000021" // A controller
@@ -243,6 +260,45 @@ PURR_TEST(unity_a_collider_an_animator_moves_is_said)
     PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves its BoxCollider", MOVE_IT)));
     lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATION(NONE, "\n  - " NONE "\n  - " CLIP(UP_GUID))});
     PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves its BoxCollider", MOVE_IT)));
+    // A character that stands under it isn't what to move
+    lift_prefab(root, (lift){.player = AN_ANIMATION(CLIP(UP_GUID), " []"), .panel = A_CONTROLLER(203, 200)});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves the CharacterController of Panel", MOVE_IT)));
+    free(root);
+}
+
+// Lift's script, Door, a simulated class: its facts have `more` among what it needs, and `next`, a field with an object
+static void door_class(const char *root, const char *more)
+{
+    char text[1024];
+    snprintf(text, sizeof text,
+             "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Door\", \"class\": \"Door\", \"file\": \"Assets/Door.cs\", \"line\": 4, "
+             "\"fields\": [{\"name\": \"next\", \"key\": \"next\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0}], "
+             "\"requires\": [%s], \"methods\": [], \"commands\": []}], \"shapes\": [{\"form\": \"entity\", \"type\": \"Entity\"}], \"enums\": []}\n", more);
+    put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, text);
+    meta(root, "Door.cs", DOOR_GUID);
+}
+#define A_DOOR(next) \
+    "--- !u!114 &105\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " DOOR_GUID ", type: 3}\n  next: " next "\n"
+
+// A door that opens by a clip, for its looks, and whose class turns its collider off meanwhile: that is how it's opened in
+// the match
+PURR_TEST(unity_a_collider_its_class_turns_off_is_not_said)
+{
+    char *root = scratch("door");
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    const char *const named[] = {"BoxCollider", "BoxCollider2D", "CharacterController"};
+    const char *const colliders[] = {A_BOX(103, 100), A_BOX_2D(103, 100), A_CONTROLLER(103, 100)};
+    const char *const switches[] = {"], \"switchesColliders\": true, \"commands\": [", "\"Box2D.CollisionFilter\"", "], \"switchesController\": true, \"commands\": ["};
+    for (int i = 0; i < 3; i++) {
+        char what[128];
+        snprintf(what, sizeof what, "an Animator whose clip Up moves its %s, ", named[i]);
+        lift_prefab(root, (lift){.collider = colliders[i], .player = AN_ANIMATOR, .more = A_DOOR(NONE)});
+        door_class(root, "");
+        PURR_CHECK(bakes_with(root, what));
+        door_class(root, switches[i]);
+        PURR_CHECK(bakes_saying(root, ""));
+    }
     free(root);
 }
 
@@ -426,14 +482,53 @@ PURR_TEST(unity_a_clip_the_build_cannot_read_is_left_alone)
     PURR_CHECK(bakes_saying(root, ""));
     put(root, "Assets/Up.anim", YAML_HEAD "--- !u!74 &7400000\nAnimationClip:\n  m_Name: Up\n  m_PositionCurves:\n  - curve\n  - curve:\n      m_Curve: 3\n    path: \n");
     PURR_CHECK(bakes_saying(root, ""));
+    free(root);
+}
+
+// A clip in a model's file is one Unity alone can read. The project's other files aren't gone through to find it
+PURR_TEST(unity_a_clip_in_a_model_is_not_looked_for)
+{
+    char *root = scratch("model"), *assets = path_join(root, "Assets");
+    static char said[8192];
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
     put(root, "Assets/Up.fbx", "Kaydara FBX Binary");
     meta(root, "Up.fbx", UP_GUID);
-    char *anim = path_join(root, "Assets/Up.anim"), *its = path_join(root, "Assets/Up.anim.meta");
-    remove(anim);
-    remove(its);
-    PURR_CHECK(bakes_saying(root, ""));
-    free(anim);
-    free(its);
+    static const char *const others[] = {"Rock.fbx", "Rock.mat", "Rock.asset", "Rock.physicMaterial"};
+    for (int i = 0; i < 4; i++) {
+        char guid[33];
+        snprintf(guid, sizeof guid, "7e57000000000000000000000000005%d", i);
+        meta(root, others[i], guid);
+    }
+    int opened[2];
+    for (int animated = 0; animated < 2; animated++) {
+        unity_sources s = {0};
+        lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = animated ? AN_ANIMATOR : NULL});
+        PURR_CHECK(bake_saying(assets, &s, said, sizeof said) && !said[0]);
+        opened[animated] = s.indexed_metas;
+        unity_sources_free(&s);
+    }
+    PURR_CHECK(opened[1] == opened[0] + 1); // (the controller's)
+    free(assets);
+    free(root);
+}
+
+// A field that was an Animator once and is an object now, in a file not saved since: Unity takes nothing from it, and it's
+// said as one of any other component the bake doesn't read is
+PURR_TEST(unity_a_field_left_from_an_animator_is_said_as_before)
+{
+    char *root = scratch("field"), *assets = path_join(root, "Assets");
+    static char said[2][8192];
+    static const char *const left[] = {AN_ANIMATOR_WITH("1", NONE, NONE, "0"), "--- !u!108 &104\nLight:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"};
+    door_class(root, "");
+    for (int i = 0; i < 2; i++) {
+        unity_sources s = {0};
+        lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = left[i], .more = A_DOOR("{fileID: 104}")});
+        PURR_CHECK(!bake_saying(assets, &s, said[i], sizeof said[i]));
+        unity_sources_free(&s);
+    }
+    PURR_CHECK(strstr(said[0], "error") != NULL);
+    PURR_CHECK(strcmp(said[0], said[1]) == 0);
+    free(assets);
     free(root);
 }
 
@@ -477,6 +572,35 @@ PURR_TEST(unity_a_collider_an_animator_moves_is_said_where_it_is_made_so)
     yard_scene(root);
     PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP YARD_SAYS("Two", "an Animator whose clip Still resizes its BoxCollider", SIZE_IT)
                                       YARD_SAYS("Five", "an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)));
+    free(root);
+}
+
+// An animator of one prefab's with a collider of another's put under it: neither prefab has both, so the file that puts
+// them together says it, a prefab here, and not a scene with one of that prefab
+PURR_TEST(unity_a_collider_put_under_another_prefabs_animator_is_said_where_it_is_put)
+{
+    char *root = scratch("joined");
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    lift_prefab(root, (lift){.player = AN_ANIMATOR});
+    put(root, "Assets/Floor.prefab", YAML_HEAD AN_OBJECT(3, "Floor", "1", A_COMPONENT(303), " []", "0") A_BOX(303, 300));
+    meta(root, "Floor.prefab", FLOOR_GUID);
+    PURR_CHECK(bakes_saying(root, ""));
+#define AN_INSTANCE(id, father, guid)                                                                                  \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: " #father "}\n"         \
+    "    m_Modifications: []\n    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " guid ", type: 3}\n"
+#define ITS_TRANSFORM(id, of, guid, instance)                                                                          \
+    "--- !u!4 &" #id " stripped\nTransform:\n  m_CorrespondingSourceObject: {fileID: " #of ", guid: " guid ", type: 3}\n" \
+    "  m_PrefabInstance: {fileID: " #instance "}\n  m_PrefabAsset: {fileID: 0}\n"
+    put(root, "Assets/Deck.prefab", YAML_HEAD AN_OBJECT(5, "Deck", "1", "", "\n  - {fileID: 602}", "0")
+        AN_INSTANCE(601, 501, LIFT_GUID) ITS_TRANSFORM(602, 101, LIFT_GUID, 601) AN_INSTANCE(603, 602, FLOOR_GUID));
+    meta(root, "Deck.prefab", DECK_GUID);
+    put(root, "Assets/Yard.unity", YAML_HEAD AN_INSTANCE(700, 0, DECK_GUID)
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 700}\n");
+    meta(root, "Yard.unity", YARD_GUID);
+#undef ITS_TRANSFORM
+#undef AN_INSTANCE
+    PURR_CHECK(bakes_saying(root, SAYS("Assets/Deck.prefab", "Lift (\"Lift\")", "an Animator whose clip Up moves the BoxCollider of Floor", MOVE_IT)));
     free(root);
 }
 

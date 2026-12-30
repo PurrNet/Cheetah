@@ -3,8 +3,8 @@
 // The match plays the package's PurrAnimator, and nothing of Unity's own: a platform a clip takes up and down does so in
 // Unity alone, while its collider stays where the scene has it. So the curves of the clips one plays are looked through
 // for one that moves a collider's object, or one above it, and that is said with what to write. A warning alone: nothing
-// is baked another way. Not known here: the clips in a model's file (.fbx), which only Unity can read, and what code
-// has one play.
+// is baked another way. Not known here: the clips in a model's file (.fbx), which only Unity can read, the Animator such
+// a file brings with it (PurrModels.cs leaves it out), and what code has one play.
 
 #define ANIMATED_MOST (8 * 1024 * 1024) // How much of a file is read
 #define ANIMATED_NEAR 1e-3              // Places and sizes no further apart than this are the same
@@ -62,24 +62,30 @@ static void animated_read(expansion *x, const yaml_document *d)
     static const char *const keys[] = {"m_Enabled", "m_Avatar", "m_Controller", "m_ApplyRootMotion", "m_Animation", "m_Animations"};
     for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) flatten(o, keys[i], yaml_get(d->body, keys[i]));
     set_flat(o, PHYSICS_FROM, x->file->guid);
-    add_id_indexed(x, n, x->file->guid, d->file_id, 3, c);
+    add_id_indexed(x, n, x->file->guid, d->file_id, 4, c);
 }
 
-// A prefab instance's change of one, by its property path. What it plays from then on is the instance's file's to say
-static void animated_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file)
+// A prefab instance's change `m` of one, if `target` is one. What it plays from then on is the instance's file's to say
+static void animated_modified(const id_table *ids, const char *guid, const int64_t target, const yaml_node *m, const char *file)
 {
+    node *n = NULL;
+    const ident *its = id_table_find_id(ids, guid, target, 4, 0, &n);
+    if (!its) return;
+    owned *o = &n->owned[owned_slot(n, its->component)];
+    const char *path = yaml_text(m, "propertyPath", "");
     const bool plays = strcmp(path, "m_Controller") == 0 || strcmp(path, "m_Animation") == 0 || strncmp(path, "m_Animations.Array.data[", 24) == 0;
-    if (plays || strcmp(path, "m_Enabled") == 0 || strcmp(path, "m_Animations.Array.size") == 0) set_flat(o, PHYSICS_FROM, file);
+    if (plays || strcmp(path, "m_Enabled") == 0 || strcmp(path, "m_ApplyRootMotion") == 0 || strcmp(path, "m_Animations.Array.size") == 0)
+        set_flat(o, PHYSICS_FROM, file);
     if (!plays && strcmp(path, "m_Avatar") != 0) {
-        set_flat(o, path, value);
+        set_flat(o, path, yaml_text(m, "value", ""));
         return;
     }
-    char at[128], id[32], guid[33];
-    snprintf(id, sizeof id, "%lld", (long long)yaml_reference(reference, guid)); // (0 for none)
+    char at[128], id[32], to[33];
+    snprintf(id, sizeof id, "%lld", (long long)yaml_reference(yaml_get(m, "objectReference"), to)); // (0 for none)
     snprintf(at, sizeof at, "%s.fileID", path);
     set_flat(o, at, id);
     snprintf(at, sizeof at, "%s.guid", path);
-    set_flat(o, at, guid);
+    set_flat(o, at, to);
 }
 
 // ---------------------------------------------------------------------------
@@ -193,16 +199,16 @@ static void animated_motions(animated_file *f, const asset *a, const yaml_node *
     }
 }
 
-// Read the first time it's asked for. NULL where the project has no such file
+// Read the first time it's asked for. NULL where the project has no such clip or controller. It's looked for among those
+// alone: asset_of_kind would open the .meta of every file there is for a clip that's in a model's
 static const animated_file *animated_file_of(project *p, const char *guid)
 {
-    asset *a = asset_of_kind(p, guid, META_ANIMATION);
-    if (!a || a->animated) return a ? a->animated : NULL;
+    load_metas(p, META_ANIMATION);
+    asset *a = asset_lookup(p, guid);
+    if (!a || meta_kind_of(p, a->path) != META_ANIMATION) return NULL;
+    if (a->animated) return a->animated;
     animated_file *f = a->animated = grab(sizeof *f);
-    static const char *const ends[] = {".anim", ".controller", ".overrideController", ".asset"};
-    bool reads = false;
-    for (size_t i = 0; i < sizeof ends / sizeof ends[0]; i++) reads = reads || ends_with(a->path, ends[i]);
-    char *s = reads ? animated_text(a) : NULL;
+    char *s = animated_text(a);
     yaml_file yaml = {0};
     const int count = s && yaml_read(s, &yaml) ? yaml.count : 0;
     for (int i = 0; i < count; i++) {
@@ -323,7 +329,9 @@ static const node *animated_object(const node *n, const char *path)
 
 typedef struct animated_search {
     const emitter *e;
-    bool here;               // Any collider is this file's to say. Else only one it gives: what the prefab has, the prefab says
+    bool here;               // Any collider is this file's to say. Else only one it gives, or puts under another prefab's
+                             // animator: what one prefab has of both, that says
+    int64_t instance;        // ...the animator's
     const node *moved;       // The object the curve is of
     const animated_curve *c; // NULL: any collider will do
     const node *on;          // Found: the collider's object, the collider and its kind
@@ -343,20 +351,22 @@ static bool animated_round(const animated_search *s, const owned *o, const physi
     return (kind == PHYSICS_SPHERE || kind == PHYSICS_CONTROLLER) && !beside && (upright || fabs(physics_number(o, "m_Center.y", 0)) < ANIMATED_NEAR);
 }
 
+// (A class that turns its own object's collider off says itself when it touches, as in unity_hides.inc)
 static bool animated_meets(animated_search *s, const node *n)
 {
     static const physics_kind kinds[] = {PHYSICS_BOX, PHYSICS_SPHERE, PHYSICS_CAPSULE, PHYSICS_MESH, PHYSICS_TERRAIN, PHYSICS_CONTROLLER, PHYSICS_BOX_2D,
                                          PHYSICS_CIRCLE_2D, PHYSICS_CAPSULE_2D, PHYSICS_POLYGON_2D, PHYSICS_EDGE_2D, PHYSICS_TILEMAP_2D, PHYSICS_COMPOSITE_2D};
-    const bool entity = n->emitted || n == s->e->root, solid = entity && physics_entity(n), flat = entity && physics2d_entity(n);
-    for (size_t k = 0; (solid || flat) && k < sizeof kinds / sizeof kinds[0]; k++) {
+    const bool entity = n->emitted || n == s->e->root, walks = entity && physics_entity(n) && hides_controller(n);
+    const bool solid = entity && physics_entity(n) && !physics_switched(n), flat = entity && physics2d_entity(n) && !physics2d_switched(n);
+    for (size_t k = 0; (solid || flat || walks) && k < sizeof kinds / sizeof kinds[0]; k++) {
         const physics_kind kind = kinds[k];
         const owned **all;
         const int count = physics_colliders(n, kind, &all);
         for (int i = 0; i < count && !s->on; i++) {
-            const bool there = kind == PHYSICS_CONTROLLER ? solid && physics_number(all[i], "m_Enabled", 1) != 0
+            const bool there = kind == PHYSICS_CONTROLLER ? walks
                                : kind <= PHYSICS_TERRAIN  ? solid && physics_carried(n, all[i], kind)
                                                           : flat && physics2d_carried(n, all[i], kind);
-            if (!there || !(s->here || physics_said_here(s->e, all[i]))) continue;
+            if (!there || !(s->here || n->instance != s->instance || physics_said_here(s->e, all[i]))) continue;
             if (s->c && s->c->how == ANIMATED_TURNS && n == s->moved && animated_round(s, all[i], kind)) continue;
             s->on = n;
             s->collider = all[i];
@@ -384,7 +394,8 @@ static void animated_warn(const node *n, const owned *o, const animated_clip *cl
     if (animated_named(o, "m_Avatar").id && !(s->moved == n && s->c->how == ANIMATED_SIZES))
         snprintf(write, sizeof write, "To play it there too, replace the Animator with a PurrAnimator (right-click > Make Simulated)%s", steps ? " with Apply Root Motion on" : "");
     else if (s->c->how == ANIMATED_SIZES) snprintf(write, sizeof write, "Set its transform.localScale in a [Simulate] method instead");
-    else if (s->kind == PHYSICS_CONTROLLER) snprintf(write, sizeof write, "Move it in a [Simulate] method with the %s's Move instead", named);
+    else if (s->kind == PHYSICS_CONTROLLER && s->on == s->moved && s->c->how == ANIMATED_TURNS) snprintf(write, sizeof write, "Turn its transform in a [Simulate] method instead");
+    else if (s->kind == PHYSICS_CONTROLLER && s->on == s->moved) snprintf(write, sizeof write, "Move it in a [Simulate] method with the %s's Move instead", named);
     else snprintf(write, sizeof write, "%s it in a [Simulate] method with %s on a kinematic PurrRigidbody%s instead", s->c->how == ANIMATED_MOVES ? "Move" : "Turn",
                   s->c->how == ANIMATED_MOVES ? "MovePosition" : "MoveRotation", s->kind > PHYSICS_RIGIDBODY_2D ? "2D" : "");
     snprintf(why, sizeof why, "but the simulation doesn't play it, so the collider stays put. %s, or if only its looks should move, animate a child that has no collider", write);
@@ -394,7 +405,7 @@ static void animated_warn(const node *n, const owned *o, const animated_clip *cl
 // Once for each: the first of its clips that moves a collider
 static void animated_said_of(const emitter *e, const node *n, const owned *o)
 {
-    const animated_search any = {.e = e, .here = physics_said_here(e, o)};
+    const animated_search any = {.e = e, .here = physics_said_here(e, o), .instance = n->instance};
     animated_search s = any;
     if (!animated_meets(&s, n)) return; // (before a file is read for it)
     const bool animator = o->component == &unitys_animator;
