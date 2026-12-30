@@ -29,9 +29,11 @@ Box2D.CopyBodies (once)
 Box2D.CopyParts (once)
 Box2D.DropCopies (once)
 Box2D.DropParts (per entity): across threads
+Box2D.DropPushes (per entity): across threads
 Box2D.EndHistory (once)
 Box2D.Enter (per entity, in C)
 Box2D.FilterPartsAsBodies (per entity): on one thread: it edits Box2D.CollisionFilter through its World, on any entity, and takes Box2D.CollisionFilter as a parameter: read it with 'world.Get<Box2D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box2D.CollisionFilter>(this)' anywhere, as the tick started
+Box2D.GivePushes (per entity, in C)
 Box2D.HoldFar (per entity, in C)
 Box2D.KeepOneWay (per entity, in C)
 Box2D.Leave (per entity, in C)
