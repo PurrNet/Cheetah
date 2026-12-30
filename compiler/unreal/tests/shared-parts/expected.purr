@@ -1,0 +1,190 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "shared-parts"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+const List<int> FColor_PurrCurve = [7536653, 7995405, 8388621, 8847373, 9240589, 9699341, 10092557, 10551309, 10944538, 11796506, 12648474, 13500442, 14286874, 15138842, 15990810, 16842778, 17694771, 19398707, 21037107, 22741043, 24444979, 26148915, 27787315, 29491251, 31195239, 34537575, 37945447, 41287783, 44695655, 48037991, 51445863, 54788199, 58196174, 64946382, 71696590, 78446798, 85197006, 91947205, 98369724, 104530101, 110559576, 121766210, 132317488, 142278944, 151716114, 160694534, 169279740, 177537266, 185532875, 200540590, 214630805, 227869056, 240517486, 252510558, 263979344, 274923843, 285672036, 305660478, 324469277, 342229505, 359006697, 374997459, 390332864, 405012911, 419300145, 446038782, 471139026, 494797485, 517210765, 538575472, 559022678, 578617920, 597623875, 633340926, 666829764, 698418066, 728367975, 756876097, 784204575, 810353408, 835782064, 883426645, 928122119, 970261701, 1010238603, 1048314968, 1084752938, 1119683585, 1153566616, 1217267486, 1276905142, 1333134941, 1386546704, 1437337036, 1485964687, 1532560729, 1577847331, 1662781824, 1742407926, 1817512063, 1888749592, 1956644797, 2021459820, 2083718947];
+struct FColor
+{
+    byte B = byte(0);
+    byte G = byte(0);
+    byte R = byte(0);
+    byte A = byte(0);
+}
+
+component UTank
+{
+    int Shells = 4;
+}
+
+component ADuelist
+{
+    Entity Rival;
+    int Ticks = 0;
+}
+
+component ATankCrew
+{
+}
+
+Color FLinearColor_CopyWithNewOpacity(Color self, float Opacity)
+{
+    return Color(self.r, self.g, self.b, Opacity);
+}
+
+FColor FLinearColor_QuantizeRound(Color self)
+{
+    byte purrGiven1 = FColor_QuantizeUNormFloatTo8(self.r);
+    byte purrGiven2 = FColor_QuantizeUNormFloatTo8(self.g);
+    byte purrGiven3 = FColor_QuantizeUNormFloatTo8(self.b);
+    byte purrGiven4 = FColor_QuantizeUNormFloatTo8(self.a);
+    return FColor { B = purrGiven3, G = purrGiven2, R = purrGiven1, A = purrGiven4 };
+}
+
+FColor FLinearColor_ToFColorSRGB(Color self)
+{
+    byte purrGiven1 = FColor_PurrGamma(self.r);
+    byte purrGiven2 = FColor_PurrGamma(self.g);
+    byte purrGiven3 = FColor_PurrGamma(self.b);
+    byte purrGiven4 = FColor_QuantizeUNormFloatTo8(self.a);
+    return FColor { B = purrGiven3, G = purrGiven2, R = purrGiven1, A = purrGiven4 };
+}
+
+FColor FLinearColor_ToFColor(Color self, bool bSRGB)
+{
+    return bSRGB ? FLinearColor_ToFColorSRGB(self) : FLinearColor_QuantizeRound(self);
+}
+
+float FLinearColor_Clamp01NansTo0(float Value)
+{
+    float Low = (Value > 0) ? Value : 0.0;
+    return (Low < 1) ? Low : 1.0;
+}
+
+string FLinearColor_ToString(Color self)
+{
+    return $"(R={double(self.r):F6},G={double(self.g):F6},B={double(self.b):F6},A={double(self.a):F6})";
+}
+
+byte FColor_QuantizeUNormFloatTo8(float Value)
+{
+    return byte(0.5 + FLinearColor_Clamp01NansTo0(Value) * 255.0);
+}
+
+string FColor_ToHex(FColor self)
+{
+    return $"{UnrealPadZeros($"{int(self.R):X}", 2)}{UnrealPadZeros($"{int(self.G):X}", 2)}{UnrealPadZeros($"{int(self.B):X}", 2)}{UnrealPadZeros($"{int(self.A):X}", 2)}";
+}
+
+byte FColor_PurrGamma(float Value)
+{
+    float Is = Math.Min((Value > 0.0001220703125) ? Value : 0.0001220703125, 0.99999994) * 8192.0;
+    mut int Octave = 0;
+    for (mut int Whole = int(Is); Whole > 1; Whole /= 2)
+    {
+        Octave++;
+    }
+    int Past = int((Is / float(1 << Octave) - 1.0) * 2048.0);
+    int Part = FColor_PurrCurve[Octave * 8 + Past / 256];
+    return byte(((Part >> 16) * 512 + (Part & 65535) * (Past % 256)) >> 16);
+}
+
+event(EarlySpawned) UTank_Load(mut Duel.Player self_UDuelPlayer, with UTank)
+{
+    self_UDuelPlayer.health = 60;
+    self_UDuelPlayer.stats.armor = 1;
+}
+
+[Tick]
+[Before(ADuelist_Fight)]
+system UTank_Fire(mut UTank self, mut Duel.Player self_UDuelPlayer)
+{
+    if ((self.Shells > 0) && (Duel.Hurt(self_UDuelPlayer, 5) < 1000))
+    {
+        self.Shells--;
+    }
+}
+
+event(Changed<Duel.Player.health> purrChange) UTank_Struck(UTank self, Duel.Player self_UDuelPlayer)
+{
+    Debug.Log($"a tank from {purrChange.old} to {self_UDuelPlayer.health}, {self.Shells} shells");
+}
+
+[Tick]
+system ADuelist_Fight(mut ADuelist self, mut Duel.Player self_UDuelPlayer, mut World purrWorld, query (Duel.Player purrUDuelPlayer) everyUDuelPlayer, query (Spin purrUPurrSpin) everyUPurrSpin)
+{
+    self.Ticks++;
+    if (!purrWorld.Has<ADuelist>(self.Rival))
+    {
+        return;
+    }
+    if (self.Ticks == 1)
+    {
+        self_UDuelPlayer.target = self.Rival;
+        self_UDuelPlayer.stats.armor++;
+        purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther.stats = self_UDuelPlayer.stats; }
+        purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther.hits.Add(1); }
+    }
+    if (self.Ticks == 2)
+    {
+        int Left = Duel.Hurt(self_UDuelPlayer, 10);
+        purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { Duel.Hurt(purrOther, Left); }
+        Entity Theirs = (purrWorld.Has<Duel.Player>(self_UDuelPlayer.target) ? self_UDuelPlayer.target : default);
+        Debug.Log($"{Left} left, {purrWorld.Get<Duel.Player>(Theirs).health} of theirs, worth {Duel.Worth(self_UDuelPlayer, 2)} and {Duel.Worth(purrWorld.Get<Duel.Player>(Theirs), 1)}");
+    }
+    if (self.Ticks == 3)
+    {
+        mut Duel.Player purrAt1 = purrWorld.Get<Duel.Player>(self.Rival);
+        Duel.Trade(self_UDuelPlayer, purrAt1);
+        purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther = purrAt1; }
+        Debug.Log($"{self_UDuelPlayer.health} and {purrWorld.Get<Duel.Player>(self.Rival).health} after a trade, {double(Duel.Turned(purrWorld.Get<Spin>(self.Rival), self_UDuelPlayer)):F6} turned");
+        Entity Third = Spawn(Class_ADuelist, Duel.Player { health = 7 }, Spin { speed = 100 }, Transform { localPosition = float3(5, 0, 0) });
+        mut int purrAt2 = 0;
+        purrWorld.Edit<Duel.Player>(Third, purrOther) { purrAt2 = Duel.Hurt(purrOther, 4); }
+        Debug.Log($"a third with {purrAt2}, worth {Duel.Worth(purrWorld.Get<Duel.Player>(Third), 2)}");
+    }
+    if (self.Ticks == 4)
+    {
+        Color Now = Duel.Painted(self_UDuelPlayer, Color(float(0), 0.5, float(1), float(1)));
+        self_UDuelPlayer.tint.a = 0.25;
+        self_UDuelPlayer.worn[0].g = 2;
+        purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther.tint = FLinearColor_CopyWithNewOpacity(self_UDuelPlayer.tint, Now.r); }
+        Entity purrAt3 = self.Rival;
+        Debug.Log($"painted {FLinearColor_ToString(Now)}, and {FColor_ToHex(FLinearColor_ToFColor(purrWorld.Get<Duel.Player>(purrAt3).tint, false))}");
+    }
+    if (self.Ticks == 5)
+    {
+        mut int All = 0;
+        mut int Tanks = 0;
+        foreach (var purrRow4 in everyUDuelPlayer)
+        {
+            All += purrRow4.purrUDuelPlayer.health;
+            if ((purrWorld.Has<UTank>(purrRow4.entity) ? purrRow4.entity : default) != default)
+            {
+                Tanks++;
+            }
+            else
+            {
+                purrWorld.Edit<Duel.Player>(purrRow4.entity, purrOther) { Duel.Hurt(purrOther, 1); }
+            }
+        }
+        foreach (var purrRow5 in everyUPurrSpin)
+        {
+            All = int(All + purrRow5.purrUPurrSpin.speed);
+        }
+        Debug.Log($"{All} in all, {Tanks} tanks, {self_UDuelPlayer.hits.count} hits of mine");
+    }
+}
+
+string UnrealPadZeros(string text, int width) // After its sign
+{
+    int sign = text.StartsWith('-') || text.StartsWith('+') ? 1 : 0;
+    return text.Substring(0, sign) + text.Substring(sign).PadLeft(width - sign, '0');
+}

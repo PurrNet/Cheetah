@@ -58,6 +58,8 @@ add_test(NAME purrc_archetype_tables_codegen
         "-DTAG_FALLBACK_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_fallback/game.c"
         "-DLOOP_KINDS_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_kinds/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/archetype_tables_codegen.cmake")
+purr_e2e_test(changes_reached) # An Add, a Remove and a SetParent in a function, by what its calls hand it: the kinds of entity it can make
+target_compile_definitions(purrc_e2e_changes_reached PRIVATE PURR_PARENT_CHECKS=1)
 purr_e2e_test(remove_unadded) # A Remove of a component no entity can have compiles (no unused world in its C) and does nothing
 purr_e2e_test(rows) # A system's loop over a chunk's rows: pages shared with a snapshot or not, rows left out, chunks in pieces
 purr_e2e_test(sparse_rows) # Mixed sparse/scene filters preserve row order, block bounds and snapshot writes
@@ -154,7 +156,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_get_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_get_held PRIVATE PURR_GET_HELD_THREADS=1)
 endif()
-purr_e2e_test(world_rows_held) # A loop over a query, whose rows are what the running code has just changed of its own entity's component
+purr_e2e_test(world_rows_held # A loop over a query, whose rows are what the running code has just changed of its own entity's component
+    WARNINGS "system 'Haunts' never runs" "event handler 'Spooked' never runs" "event handler 'Fades' never runs")
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_rows_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_rows_held PRIVATE PURR_ROWS_HELD_THREADS=1)
@@ -240,6 +243,22 @@ purr_test_parallel_work(purrc_e2e_made 1u)
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_made PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_made PRIVATE PURR_MADE_THREADS=1)
+endif()
+# ...and the components it has just added
+purr_e2e_test(added)
+purr_test_parallel_work(purrc_e2e_added 1u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_added PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_added PRIVATE PURR_ADDED_THREADS=1)
+endif()
+# ...in random runs held against a model, and what such runs see above and under what they move
+purr_e2e_test(added_random)
+purr_e2e_test(under_random)
+# ...in loops over a query's rows, which still go at once on the tick's threads
+purr_e2e_test(added_rows)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_added_rows PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_added_rows PRIVATE PURR_ADDED_ROWS_THREADS=1)
 endif()
 # Transform.position reads its entity's ancestors' Transform: the schedule counts it, and the world on threads is one thread's
 purr_e2e_test(position_roots SOURCES e2e/position_roots.purr e2e/position_roots.tprefab)
@@ -501,6 +520,8 @@ foreach(host IN ITEMS csharp godot web)
 endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
+# Loops in loops over long lists, which are in pieces, and short ones, which aren't
+purr_e2e_test(loops_in_loops)
 # The `machine` and `tree` statements those are lowered to
 purr_e2e_test(machines_and_trees
     PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr"
@@ -515,7 +536,7 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-player-obje
     "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr" COPYONLY)
 purr_e2e_test(identity_player_objects_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr")
 # A class given to an entity later, by AddComponent<T>(): its handler of EarlySpawned runs for an entity made with it,
-# not as it is given later (compiler/csharp/tests/identity-added, PCS0512's advice)
+# not as it is given later (compiler/csharp/tests/identity-added)
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-added/identity-added.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_added_run/game.purr" COPYONLY)
 purr_e2e_test(identity_added_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_added_run/game.purr")
@@ -759,6 +780,14 @@ foreach(file identity-under-run.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_under_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_under_run/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_under_run/objects.tprefab" e2e/identity_under_run_scene.purr)
+# Objects their own code keeps across scene loads from under a parent (compiler/csharp/tests/identity-keep-nested):
+# transform.SetParent(null), then DontDestroyOnLoad(gameObject), as the scene that made them goes
+foreach(file identity-keep-nested.purr.expected objects.tprefab)
+    string(REPLACE "identity-keep-nested.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-keep-nested/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_keep_nested_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_keep_nested_run/objects.tprefab" e2e/identity_keep_nested_run_scene.purr)
 # Unity's objects in the simulation's collections (compiler/csharp/tests/identity-pool): the corpus's ObjectPool, a
 # queue of GameObjects for each kind in a dictionary, taken from and given back to by a User
 foreach(file identity-pool.purr.expected objects.tprefab)
@@ -1201,8 +1230,22 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(identity_agent_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/game.purr"
         "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/objects.tprefab" e2e/identity_agent_run_scene.purr
         PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
-        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr"
-        "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
+        Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and Unity's NavMeshObstacle: a door that's shut and opened, one who goes through it and around a crate, one whose
+    # Auto Repath is off, and the obstacles code gives objects and turns on (compiler/csharp/tests/identity-obstacle)
+    foreach(file identity-obstacle.purr.expected objects.tprefab)
+        string(REPLACE "identity-obstacle.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-obstacle/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_obstacle_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/objects.tprefab" e2e/identity_obstacle_run_scene.purr
+        PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
@@ -2522,6 +2565,11 @@ add_test(NAME purrc_map_layout
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/map_layout"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/map_layout.cmake")
+# A game that calls neither of Navigation's functions that Add has the kinds of entity it has without it
+add_test(NAME purrc_changes_reached
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DPACKAGES=${PROJECT_SOURCE_DIR}/packages"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/changes_reached"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/changes_reached.cmake")
 # An Entity<Enemy> field is an Entity in the layout: one game hash, and a reload carries its handles by name
 add_test(NAME purrc_entity_of_layout
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}"
@@ -3913,7 +3961,8 @@ endforeach()
 # through an interface and in code an event or a field holds (identity-given), and properties that hand on a collection
 # of their class, each the field it hands on wherever it is used (identity-collection-properties), and properties with code first named in what an override
 # calls, and ones that read a field of the class above, each handed what it reaches as a method is
-# (identity-reach-properties), and functions handed another object's component, each handed its entity beside it
+# (identity-reach-properties), and ones that classes under theirs override, each read of an entity its own class's
+# (identity-overridden-properties), and functions handed another object's component, each handed its entity beside it
 # for the component's methods: a shown line, a Send and a Destroy on the Bag's object (identity-handed-entity), and
 # changes through a reference in a loop, each turn's on the unit that turn names: by the `for`'s own variable, a local
 # of its block or a `switch`'s section, a counter its incrementors or its body move on (identity-loop-edits), and
@@ -3932,7 +3981,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
-        identity_collection_properties identity_reach_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
+        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"

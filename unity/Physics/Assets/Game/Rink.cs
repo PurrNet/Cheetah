@@ -4,13 +4,14 @@ using UnityEngine;
 namespace Yard
 {
     // Spawns discs in the Made scene (Assets/Editor/MadeSetup.cs) and says what their bodies are on the lines after, by the
-    // references it keeps: one held still in the air, one thrown, and one pushed
+    // references it keeps: one held still in the air, one thrown, one pushed, and one flung by its own script
     public class Rink : SimulatedIdentity
     {
         public Disc puckPrefab;
-        public PurrRigidbody puck, thrown, pushed;
+        public PurrRigidbody bodyPrefab; // The same prefab, by its body
+        public PurrRigidbody puck, thrown, pushed, flung;
         public int ticks;
-        public float speedAtOnce;
+        public float speedAtOnce, flungAtOnce;
 
         [On<Events.Spawned>]
         void OnSpawned()
@@ -29,6 +30,10 @@ namespace Yard
             pushed = Instantiate(puckPrefab, new Vector3(0, 5, 20), Quaternion.identity).GetComponent<PurrRigidbody>();
             pushed.useGravity = false;
             pushed.AddForce(new Vector3(6, 0, 0), ForceMode.Impulse);
+
+            flung = Instantiate(bodyPrefab, new Vector3(0, 5, 30), Quaternion.identity);
+            flung.GetComponent<Disc>().Fling(new Vector3(1, 0, 0));
+            flungAtOnce = flung.GetComponent<Disc>().Fling(new Vector3(3, 0, 0));
         }
 
         // Stopped after a second
@@ -39,6 +44,7 @@ namespace Yard
             if (ticks != 41) return;
             thrown.linearVelocity = Vector3.zero;
             pushed.linearVelocity = Vector3.zero;
+            flung.linearVelocity = Vector3.zero;
         }
     }
 }

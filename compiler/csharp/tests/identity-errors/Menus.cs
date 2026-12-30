@@ -5,6 +5,12 @@ using PurrNet;
 using PurrNet.Cheetah;
 using UnityEngine;
 
+public struct Cursor : IPacket
+{
+    public Vector2 at;
+    public byte[] trail;
+}
+
 public class Menus : SimulatedIdentity
 {
     void OnEnable() => Session.Disconnected += Said;
@@ -33,12 +39,19 @@ public class Menus : SimulatedIdentity
         int count = Session.players.Count; // expect: PCS0506
         Session.OpenAsync(); // expect: PCS0506
         Session.JoinAsync("ABCDEF"); // expect: PCS0506
+        Session.SendPacket(new Cursor()); // expect: PCS0506
+        Session.Subscribe<Cursor>(Pointed); // expect: PCS0506
+        Session.Unsubscribe<Cursor>(Pointed); // expect: PCS0506
     }
+
+    static void Pointed(PlayerID sender, Cursor cursor) => Debug.Log(cursor.at);
 
     [View]
     void Look()
     {
         Session.Disconnected += Said; // Plain C# too
+        Session.Subscribe<Cursor>(Pointed);
+        Session.SendPacket(new Cursor { at = Vector2.up, trail = new byte[] { 1 } }, Session.players);
     }
 
     [On<Events.Connected>, Local]

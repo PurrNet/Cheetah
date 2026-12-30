@@ -1,0 +1,214 @@
+The lines ordinary games are full of, where an object is in two places for a moment: the inventory, the deck, the grid, the
+leaderboard. Those where a copy, or a name for the one place, says what TypeScript does compile, and those where one object
+stays in two places are refused. With object types, and then with classes.
+
+### AStackAdd
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [];
+    add(item: i32, n: i32) { const s = this.bag.find(x => x.item === item); if (s) s.count += n; else this.bag.push({ item, count: n }); }
+    @on(Events.Spawned) run() { this.add(1, 2); this.add(1, 3); this.add(2, 1); this.out.push(`${this.bag.length} ${this.bag[0]!.count}`); }
+}
+
+### BMoveToChest
+type ItSlot = { item: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [{ item: 1, count: 2 }]; chest: ItSlot[] = [];
+    @on(Events.Spawned) run() { const s = this.bag[0]!; this.bag.splice(0, 1); this.chest.push(s); this.chest[0]!.count += 1; this.out.push(`${this.bag.length} ${this.chest[0]!.count}`); }
+}
+
+### CEquipFromBag: refused PTS0001
+type ItSword = { id: i32; wear: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSword[] = [{ id: 1, wear: 9 }]; equipped: ItSword | null = null;
+    @on(Events.Spawned) run() { this.equipped = this.bag[0]!; this.equipped.wear -= 1; this.out.push(`${this.bag[0]!.wear}`); }
+}
+
+### DDrawCard
+type ItCard = { id: i32; cost: i32 };
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [{ id: 1, cost: 2 }, { id: 2, cost: 3 }]; hand: ItCard[] = [];
+    @on(Events.Spawned) run() { const c = this.deck.pop()!; this.hand.push(c); this.hand[0]!.cost -= 1; this.out.push(`${this.deck.length} ${this.hand[0]!.cost}`); }
+}
+
+### EKeptTarget: refused PTS0001
+type ItFoe = { id: i32; hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; foes: ItFoe[] = [{ id: 1, hp: 9 }, { id: 2, hp: 5 }]; target: ItFoe | null = null;
+    @on(Events.Spawned) run() { this.target = this.foes.find(f => f.hp < 8) ?? null; if (this.target) this.target.hp -= 2; this.out.push(`${this.foes[1]!.hp}`); }
+}
+
+### FBuffsTick
+type ItBuff = { left: i32; power: i32 };
+export class It extends Simulated {
+    out: string[] = []; buffs: ItBuff[] = [{ left: 1, power: 3 }, { left: 4, power: 5 }];
+    @on(Events.Spawned) run() { for (const b of this.buffs) b.left -= 1; this.buffs = this.buffs.filter(b => b.left > 0); this.out.push(`${this.buffs.length} ${this.buffs[0]!.left}`); }
+}
+
+### GActiveQuests: refused PTS0002
+type ItQuest = { id: i32; done: boolean; steps: i32 };
+export class It extends Simulated {
+    out: string[] = []; quests: ItQuest[] = [{ id: 1, done: true, steps: 0 }, { id: 2, done: false, steps: 0 }]; active: ItQuest[] = [];
+    @on(Events.Spawned) run() { this.active = this.quests.filter(q => !q.done); this.active[0]!.steps += 1; this.out.push(`${this.quests[1]!.steps}`); }
+}
+
+### HGridCells
+type ItCell = { wall: boolean; heat: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [];
+    @on(Events.Spawned) run() { for (let i: i32 = 0; i < 9; i++) this.cells.push({ wall: false, heat: i }); const c = this.cells[4]!; c.wall = true; c.heat += this.cells[3]!.heat; this.out.push(`${this.cells[4]!.heat} ${this.cells[4]!.wall}`); }
+}
+
+### IPathParent: refused PTS0001
+class ItNode { x: i32 = 0; from: ItNode | null = null; }
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { const a = new ItNode(); const b = new ItNode(); b.x = 1; b.from = a; this.out.push(`${b.from!.x}`); }
+}
+
+### JLeaderboard
+type ItScore = { who: i32; points: i32 };
+export class It extends Simulated {
+    out: string[] = []; scores: ItScore[] = [{ who: 1, points: 3 }, { who: 2, points: 8 }];
+    @on(Events.Spawned) run() { const top = [...this.scores].sort((a, b) => b.points - a.points); this.out.push(`${top[0]!.who}`); this.scores[0]!.points += 9; }
+}
+
+### KBuyFromShop: refused PTS0002
+type ItOffer = { id: i32; stock: i32 };
+export class It extends Simulated {
+    out: string[] = []; shop: ItOffer[] = [{ id: 7, stock: 3 }]; cart: ItOffer[] = [];
+    @on(Events.Spawned) run() { const o = this.shop[0]!; this.cart.push(o); o.stock -= 1; this.out.push(`${this.shop[0]!.stock} ${this.cart.length}`); }
+}
+
+### LTurnOrder: refused PTS0002
+type ItUnit = { speed: i32; hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; units: ItUnit[] = [{ speed: 1, hp: 9 }, { speed: 5, hp: 9 }]; order: ItUnit[] = [];
+    @on(Events.Spawned) run() { this.order = [...this.units].sort((a, b) => b.speed - a.speed); this.order[0]!.hp -= 3; this.out.push(`${this.units[1]!.hp}`); }
+}
+
+### MCurrentWave: refused PTS0001
+type ItWave = { left: i32 };
+export class It extends Simulated {
+    out: string[] = []; waves: ItWave[] = [{ left: 3 }, { left: 5 }]; current: ItWave | null = null;
+    @on(Events.Spawned) run() { this.current = this.waves[1]!; this.current.left -= 1; this.out.push(`${this.current.left}`); }
+}
+
+### NListAndMap: refused PTS0002
+type ItItem = { id: i32; count: i32 };
+export class It extends Simulated {
+    out: string[] = []; items: ItItem[] = []; byId: Map<i32, ItItem> = new Map();
+    @on(Events.Spawned) run() { const it: ItItem = { id: 3, count: 1 }; this.items.push(it); this.byId.set(3, it); this.byId.get(3)!.count += 1; this.out.push(`${this.items[0]!.count}`); }
+}
+
+### OLastHand
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 2]; last: i32[] = [];
+    @on(Events.Spawned) run() { this.last = this.hand; this.hand = []; this.hand.push(5); this.out.push(`${this.last.length} ${this.hand.length}`); }
+}
+
+### PSameThing: refused PTS0002
+type ItSlot = { item: i32 };
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [{ item: 1 }, { item: 1 }];
+    @on(Events.Spawned) run() { const a = this.bag[0]!; let n: i32 = 0; for (const s of this.bag) if (s !== a) n++; this.out.push(`${n}`); }
+}
+
+### AStackAddClass
+class ItSlot { item: i32; count: i32; constructor(item: i32, count: i32) { this.item = item; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [];
+    add(item: i32, n: i32) { const s = this.bag.find(x => x.item === item); if (s) s.count += n; else this.bag.push(new ItSlot(item, n)); }
+    @on(Events.Spawned) run() { this.add(1, 2); this.add(1, 3); this.add(2, 1); this.out.push(`${this.bag.length} ${this.bag[0]!.count}`); }
+}
+
+### BMoveToChestClass
+class ItSlot { item: i32; count: i32; constructor(item: i32, count: i32) { this.item = item; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [new ItSlot(1, 2)]; chest: ItSlot[] = [];
+    @on(Events.Spawned) run() { const s = this.bag[0]!; this.bag.splice(0, 1); this.chest.push(s); this.chest[0]!.count += 1; this.out.push(`${this.bag.length} ${this.chest[0]!.count}`); }
+}
+
+### CEquipFromBagClass: refused PTS0002
+class ItSword { id: i32; wear: i32; constructor(id: i32, wear: i32) { this.id = id; this.wear = wear; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSword[] = [new ItSword(1, 9)]; equipped: ItSword | null = null;
+    @on(Events.Spawned) run() { this.equipped = this.bag[0]!; this.equipped.wear -= 1; this.out.push(`${this.bag[0]!.wear}`); }
+}
+
+### DDrawCardClass
+class ItCard { id: i32; cost: i32; constructor(id: i32, cost: i32) { this.id = id; this.cost = cost; } }
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [new ItCard(1, 2), new ItCard(2, 3)]; hand: ItCard[] = [];
+    @on(Events.Spawned) run() { const c = this.deck.pop()!; this.hand.push(c); this.hand[0]!.cost -= 1; this.out.push(`${this.deck.length} ${this.hand[0]!.cost}`); }
+}
+
+### EKeptTargetClass: refused PTS0002
+class ItFoe { id: i32; hp: i32; constructor(id: i32, hp: i32) { this.id = id; this.hp = hp; } }
+export class It extends Simulated {
+    out: string[] = []; foes: ItFoe[] = [new ItFoe(1, 9), new ItFoe(2, 5)]; target: ItFoe | null = null;
+    @on(Events.Spawned) run() { this.target = this.foes.find(f => f.hp < 8) ?? null; if (this.target) this.target.hp -= 2; this.out.push(`${this.foes[1]!.hp}`); }
+}
+
+### FBuffsTickClass
+class ItBuff { left: i32; power: i32; constructor(left: i32, power: i32) { this.left = left; this.power = power; } }
+export class It extends Simulated {
+    out: string[] = []; buffs: ItBuff[] = [new ItBuff(1, 3), new ItBuff(4, 5)];
+    @on(Events.Spawned) run() { for (const b of this.buffs) b.left -= 1; this.buffs = this.buffs.filter(b => b.left > 0); this.out.push(`${this.buffs.length} ${this.buffs[0]!.left}`); }
+}
+
+### GActiveQuestsClass: refused PTS0002
+class ItQuest { id: i32; done: boolean; steps: i32; constructor(id: i32, done: boolean, steps: i32) { this.id = id; this.done = done; this.steps = steps; } }
+export class It extends Simulated {
+    out: string[] = []; quests: ItQuest[] = [new ItQuest(1, true, 0), new ItQuest(2, false, 0)]; active: ItQuest[] = [];
+    @on(Events.Spawned) run() { this.active = this.quests.filter(q => !q.done); this.active[0]!.steps += 1; this.out.push(`${this.quests[1]!.steps}`); }
+}
+
+### HGridCellsClass
+class ItCell { wall: boolean; heat: i32; constructor(wall: boolean, heat: i32) { this.wall = wall; this.heat = heat; } }
+export class It extends Simulated {
+    out: string[] = []; cells: ItCell[] = [];
+    @on(Events.Spawned) run() { for (let i: i32 = 0; i < 9; i++) this.cells.push(new ItCell(false, i)); const c = this.cells[4]!; c.wall = true; c.heat += this.cells[3]!.heat; this.out.push(`${this.cells[4]!.heat} ${this.cells[4]!.wall}`); }
+}
+
+### JLeaderboardClass
+class ItScore { who: i32; points: i32; constructor(who: i32, points: i32) { this.who = who; this.points = points; } }
+export class It extends Simulated {
+    out: string[] = []; scores: ItScore[] = [new ItScore(1, 3), new ItScore(2, 8)];
+    @on(Events.Spawned) run() { const top = [...this.scores].sort((a, b) => b.points - a.points); this.out.push(`${top[0]!.who}`); this.scores[0]!.points += 9; }
+}
+
+### KBuyFromShopClass: refused PTS0002
+class ItOffer { id: i32; stock: i32; constructor(id: i32, stock: i32) { this.id = id; this.stock = stock; } }
+export class It extends Simulated {
+    out: string[] = []; shop: ItOffer[] = [new ItOffer(7, 3)]; cart: ItOffer[] = [];
+    @on(Events.Spawned) run() { const o = this.shop[0]!; this.cart.push(o); o.stock -= 1; this.out.push(`${this.shop[0]!.stock} ${this.cart.length}`); }
+}
+
+### LTurnOrderClass: refused PTS0002
+class ItUnit { speed: i32; hp: i32; constructor(speed: i32, hp: i32) { this.speed = speed; this.hp = hp; } }
+export class It extends Simulated {
+    out: string[] = []; units: ItUnit[] = [new ItUnit(1, 9), new ItUnit(5, 9)]; order: ItUnit[] = [];
+    @on(Events.Spawned) run() { this.order = [...this.units].sort((a, b) => b.speed - a.speed); this.order[0]!.hp -= 3; this.out.push(`${this.units[1]!.hp}`); }
+}
+
+### MCurrentWaveClass: refused PTS0002
+class ItWave { left: i32; constructor(left: i32) { this.left = left; } }
+export class It extends Simulated {
+    out: string[] = []; waves: ItWave[] = [new ItWave(3), new ItWave(5)]; current: ItWave | null = null;
+    @on(Events.Spawned) run() { this.current = this.waves[1]!; this.current.left -= 1; this.out.push(`${this.current.left}`); }
+}
+
+### NListAndMapClass: refused PTS0002
+class ItItem { id: i32; count: i32; constructor(id: i32, count: i32) { this.id = id; this.count = count; } }
+export class It extends Simulated {
+    out: string[] = []; items: ItItem[] = []; byId: Map<i32, ItItem> = new Map();
+    @on(Events.Spawned) run() { const it: ItItem = new ItItem(3, 1); this.items.push(it); this.byId.set(3, it); this.byId.get(3)!.count += 1; this.out.push(`${this.items[0]!.count}`); }
+}
+
+### PSameThingClass: refused PTS0002
+class ItSlot { item: i32; constructor(item: i32) { this.item = item; } }
+export class It extends Simulated {
+    out: string[] = []; bag: ItSlot[] = [new ItSlot(1), new ItSlot(1)];
+    @on(Events.Spawned) run() { const a = this.bag[0]!; let n: i32 = 0; for (const s of this.bag) if (s !== a) n++; this.out.push(`${n}`); }
+}

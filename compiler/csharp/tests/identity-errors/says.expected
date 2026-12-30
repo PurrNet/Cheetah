@@ -160,7 +160,7 @@ PCS0300 `HashSet<Label>` isn't supported in simulated code. A `Label` can't be a
 PCS0300 `Wired` can't be simulation data because its field `done` is a `UnityAction`. Use an `Action` instead.
 # A field of a class the simulation can't keep as a value is plain C#'s own, and a line that reaches it is refused
 # under the shown lines' id with why that class is no value and what to write, never "make it a struct"
-PCS0547 `chained` is a `Chained`, a plain C# class >> Keep its data in fields of `Datas` >> its field `next` is a `Chained`, and a value can't hold itself >> `public int next;`
+PCS0547 `chained` is a `Chained`, a plain C# class >> Keep its data in fields of `Datas` >> its field `next` is a `Chained`, and a value can't hold itself >> Keep them all in one list and store its index in it here >> `public int next = -1;`
 PCS0547 `square` is a `Square`, a plain C# class >> `Figure.Corners` is a virtual property >> `int GetCorners()`
 PCS0547 `named` is a `Named`, a plain C# class >> `INamed.Title` is a virtual property >> `string GetTitle()`
 PCS0547 `boxed` is a `Boxed<int>`, a plain C# class >> it has type parameters
@@ -179,7 +179,7 @@ PCS0534 `named` already refers to `crates[0]` and can't be reassigned. Use a new
 PCS0534 `fresh` can't be reassigned to another `Crate`. Use a new local: `var next = new Crate();`
 PCS0534 Initialize `late` where you declare it: `Crate late = crates[0];`. Or store the index and use `list[index]`.
 PCS0536 Initialize `late` where you declare it: `Crate late = list[i];`. Or store the index and use `list[index]`.
-PCS0536 `either` would be a copy, so changes to it would be lost. Initialize it from one place: `Crate either = list[i];`
+PCS0536 `either` would be a copy: a change to it, or to the one it's of, wouldn't show in the other. Initialize it from one place: `Crate either = list[i];`
 PCS0536 Store the key in a local first: `var key = "a" + Pick();`
 PCS0536 Test what `TryGetValue` returns instead of `missing`: `if (byName.TryGetValue("b", out var missing))`.
 PCS0536 Ask for it by its key: `if (byName.TryGetValue("c", out var found))`, and change `found`.
@@ -265,6 +265,7 @@ PCS0517 `Either` is a property that builds an `IReadOnlyList<int>`, which would 
 PCS0517 Return one of the class's fields (`=> items;`), or use the field directly
 PCS0505 which `Properties.Kept` needs
 PCS0505 This Spawn makes a `Properties` with no `Shield`, which `Properties.Kept` needs (Properties.cs line 50). Add `new Shield()` to this Spawn, or test for it there with `TryGetComponent(out Shield shield)`.
+PCS0505 This Spawn makes a `Digger` with no `Shield`, which `Spade.Edge` needs (Spade.cs line 5). Add `new Shield()` to this Spawn
 
 # Cancelling and stopping by a name: what the name must be, and whose
 PCS0508 `CancelInvoke("Quiet")` has nothing to cancel, because `Stops` never calls `Invoke(nameof(Quiet), seconds)` >> It invokes `Bang`
@@ -440,15 +441,7 @@ PCS0510 Turn the script on or off on its own line: `other.enabled = ...;`
 PCS0538 `includeOff` must be a fixed value, like `true` or `FindObjectsInactive.Include`. To choose while the game runs, test `includeOff` and write one search for each.
 PCS0538 `includeOff ? FindObjectsInactive.Include : FindObjectsInactive.Exclude` must be a fixed value, like `true` or `FindObjectsInactive.Include`. To choose while the game runs, test `includeOff ? FindObjectsInactive.Include : FindObjectsInactive.Exclude` and write one search for each.
 
-# A method of a new object's called where it is made that does more than set its fields to what it is handed, or that
-# would be taken but is under a test of something else, and one taken so that plain C# calls (Makes.cs)
-PCS0524 `one` spawns at the end of the tick, and `Wear` does more than set the object's fields (`left -= by`), so it can't be called yet. Set the fields here (`one.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.
-PCS0524 `other` spawns at the end of the tick, and `Take` returns a value, so it can't be called yet. Set the fields here (`other.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.
-PCS0524 `two` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. `Ready()` calls code or changes something. Store its result before the Spawn: `bool rally = ...;`
-PCS0524 `five` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. Put these calls and the object's field sets under one `if`, and any other line after it.
-PCS0524 `four` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. Move this call above `count += 1`.
-PCS0524 `copy.left` can't read `copy.capacity` yet >> Store the initial value in a local before `Instantiate` >> assign that local to both fields
-PCS0524 `shield` spawns at the end of the tick, so its fields can't be read and its methods can't be called here yet. Set fields here (`shield.health = 50;`)
+# An object moved on the line that makes it, and a method taken as what it is made with that plain C# calls (Makes.cs)
 PCS0903 Changing the `transform` of an object this code has just spawned keeps `AtOnce` on one thread. If that's too slow, spawn it in its place: `Instantiate(prefab, position, rotation)`.
 PCS0506 `Rearm` changes simulation state (`left = to`, Shield.cs line 24), and `OnMouseDown` runs only on this machine. Make `Rearm` a command
 
@@ -460,7 +453,7 @@ PCS0522 `Guard` needs the object's `Shield`, and `Raise` only gets the `Carton` 
 # An effect prefab (Makes.cs): what makes one, said where an
 # `Instantiate` of one of Unity's own makes none, with the line that kept it from being one; and a field tested on a
 # line of the simulation's, which keeps no such field, told at the test with the effect's line to write.
-PCS0523 `sparks` is a `ParticleSystem`, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`. `sparks` can't be an effect here, because Makes.cs line 267 uses it in simulated code (`made.sparks = null`).
+PCS0523 `sparks` is a `ParticleSystem`, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`. `sparks` can't be an effect here, because Makes.cs line 185 uses it in simulated code (`made.sparks = null`).
 PCS0523 `made` uses features only Unity has, so simulated code can't spawn it. For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`.
 PCS0523 `blastEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (blastEffect != null) Instantiate(blastEffect).GetComponent<ParticleSystem>().Play(); });`. If its prefab has a simulated class, type the field as that class: `public Enemy blastEffect;`
 PCS0523 `smokeEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (smokeEffect != null) { var fx = Instantiate(smokeEffect, ...); ... } });`. If its prefab has a simulated class, type the field as that class: `public Enemy smokeEffect;`
@@ -480,9 +473,6 @@ PCS0542 This sets the [Local] field `shown` (only plain C# may set it) >> `void 
 PCS0542 This sets the simulated field `volume` based on `PlayerPrefs.GetFloat("Volume")` >> `[Local] float volume;` >> `void OnEnable() { if (PlayerPrefs.GetFloat("Volume") > 0.5f) volume = 1f; }`
 PCS0506 `n` is simulation state, and an [On<T>, Local] method can't change it >> If `n` is only for display, mark it [Local]
 PCS0925 `Shown` may read `n` a few ticks after `Tapped` happened
-
-# A component added and used in one tick: where what it needs is done, the moments it hears being the entity's
-PCS0512 `AddComponent<Shield>()` adds it at the end of the tick, so it can't be used yet. Set its values with `AddComponent(new Shield { ... })`, and do the rest in its own [Simulate] method.
 
 # The devices read where a method's aren't handed (Readers.cs): a chain's lambda, a local function, a lambda kept
 PCS0550 `Where`'s lambda can't read player input (`Input.GetKey(KeyCode.W)`). Read it on the line before, `var held = Input.GetKey(KeyCode.W);`, and use `held`.
@@ -520,9 +510,9 @@ PCS0506 `Session.RoomChanged` is for plain C#, such as a menu. In simulated code
 PCS0506 `Session.players` is for plain C#, such as a menu. In simulated code, write `[On<Events.PlayerJoined>] static void Joined(Events.PlayerJoined joined)`.
 PCS0506 `Session.OpenAsync` is for plain C#, such as a menu. In simulated code, call `Session.Open()`, and read `Session.room` in a [View] method.
 PCS0506 `Session.JoinAsync` is for plain C#, such as a menu. In simulated code, call `Session.Join(code)`, and handle `Events.Connected` and `Events.Disconnected` in `[On<T>, Local]` methods.
-
-# An entity a Spawn made, reached through another name before the tick ends (Spawner.cs)
-PCS0524 `kept` is `made`, which spawns at the end of the tick, so its fields can't be read and its methods can't be called here yet. Set fields here (`made.health = 50;`)
+PCS0506 `Session.SendPacket` is for plain C#, such as a menu. In simulated code, send an event for what the match must know, and send packets from a [View] method.
+PCS0506 `Session.Subscribe` is for plain C#, such as a menu. In simulated code, no packet arrives: hear them in this class's `OnEnable`.
+PCS0506 `Session.Unsubscribe` is for plain C#, such as a menu. In simulated code, no packet arrives: hear them in this class's `OnDisable`.
 
 # A touch event's handler under a name of its own, handed Unity's value (Touchy.cs)
 PCS0017 `Touch` hears `Events.Touched2D`, not a `Collider2D`: name it `OnTriggerEnter2D`, or take `Events.Touched2D e` and read `e.collider`.

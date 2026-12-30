@@ -161,9 +161,10 @@ public:
 ```
 
 :::unity
-`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). For the rest
-of its run, the code that made an object can set its fields, its transform and its body, and keep it or its body in a
-field. All of that is part of the spawn:
+`Instantiate` takes a prefab set in the Inspector: a `GameObject` field, or one of a component on the prefab's root (`public
+Player playerPrefab;`, `public PurrRigidbody puckPrefab;`), which gives back the new object's. For the rest of its run, the
+code that made an object can use it as any other: its fields, its methods, its transform, its body and its children. All of
+that is part of the spawn:
 
 ```csharp unity
 public class Rink : SimulatedIdentity
@@ -182,8 +183,7 @@ public class Rink : SimulatedIdentity
 ```
 
 Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the end of the tick, after those lines (Unity
-runs `Awake` inside `Instantiate`, before them). Until then its fields can't be read and its methods can't be called
-(PCS0524).
+runs `Awake` inside `Instantiate`, before them), so a field that they set still has the prefab's value until then.
 
 An object of the match can't be copied: `Instantiate` of one is refused (PCS0523). Instantiate a prefab asset.
 
@@ -284,12 +284,9 @@ when you override only its position. If you override only the rotation, its loca
 :::
 
 :::godot
-Before `add_child(p)` or `add_sibling(p)`, a new node can only be set up: `p.number = joined`. After that line, and for the
-rest of its run, the code that made the node can keep it in a field (`last_player = p`) and read and set its fields, its
-place and its body (`p.linear_velocity = Vector3.UP`). All of that is part of the spawn.
-
-Its own functions can't be called before its `#@on(early_spawned)` has run, at the end of the tick, and the nodes under it
-can't be used before that either (PGD0065).
+For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
+(`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
+Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
 :::
 
 :::godot-csharp
@@ -302,14 +299,12 @@ Put `[Export] public PackedScene PlayerScene;` on the node that spawns the playe
 the Inspector. Call `PlayerScene.Instantiate<Player>()` or `this.PlayerScene.Instantiate<Player>()`.
 The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003).
 
-Keep `Instantiate<T>()`, the assignments and `AddSibling` or `AddChild` together in one block. Decide whether to
-spawn before calling `Instantiate<T>()`. If a value depends on a condition, compute it first.
+Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
+(PGC0003).
 
-After that line, and for the rest of its run, the code that made the node can keep it in a field (`Hooked = crate;`) and
-read and set its fields, its place and its body (`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn.
-
-Its own methods can't be called before its `[On<Events.EarlySpawned>]` has run, at the end of the tick, and the nodes under
-it can't be used before that either (PCS0524).
+For the rest of its run, the code that made a node can use it as any other: its fields, its methods, its place and its body
+(`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn. Its own `[On<Events.EarlySpawned>]` runs at the end
+of the tick, after those lines. The nodes under it are made then too, so they can't be used before that (PCS0524).
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -338,10 +333,9 @@ stays at the top of the scene, where its `position` put it.
 
 :::web
 `spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. For the rest of its run, the code that
-spawned an entity can also keep it in a field, and read and set its fields, its place and its body
-(`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn.
-
-Its class's methods can't be called before its `@on(Events.EarlySpawned)` has run, at the end of the tick (PTS0002).
+spawned an entity can use it as any other: its fields, its methods, its place and its body
+(`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn. Its own `@on(Events.EarlySpawned)` runs at the
+end of the tick, after those lines.
 :::
 
 :::unreal
@@ -349,12 +343,9 @@ Its class's methods can't be called before its `@on(Events.EarlySpawned)` has ru
 how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. A Blueprint graph spawns with
 **Match Spawn**. A Blueprint's Details, and what a class's constructor sets, are what the Actor starts with.
 
-For the rest of its run, the code that spawned an Actor can keep it in a field, and read and set its fields, its place, its
-owner and its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`). All of that is part of the spawn.
-
-Its own methods can't be called before its `ON(EarlySpawned)` has run, at the end of the tick, and its wheels, colliders and
-constraints can't be used before that either (PUE0010). `co_await Match::NextTick();`, or a Blueprint's **Delay Until Next
-Tick**, waits for it.
+For the rest of its run, the code that spawned an Actor can use it as any other: its fields, its methods, its place, its
+owner, its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`) and its wheels, colliders and constraints. All of that
+is part of the spawn. Its own `ON(EarlySpawned)` runs at the end of the tick, after those lines.
 :::
 
 ## Removing it when they leave
@@ -625,9 +616,10 @@ public:
   declared it as an `int`. Initialize it with `var second := 0` and wait for `board.second != 0` in a test.
   A negative value such as `-1` also means nobody in the simulation and reads back as 0, so
   `board.second != -1` can pass before the guest arrives.
-- `give_ownership(player)` and `remove_ownership()` queue ownership changes. In the same handler,
-  `owner_id` can still read the previous owner. To give a player both an explorer and a compass that isn't
-  its child, call `explorer.give_ownership(player)` and `compass.give_ownership(player)` with the same argument.
+- After `give_ownership(player)`, `owner_id` reads the new owner at once in the code that gave it, and in the rest of
+  the match from the end of the tick. After `remove_ownership()` it reads the previous owner until the tick ends. To
+  give a player both an explorer and a compass that isn't its child, call `explorer.give_ownership(player)` and
+  `compass.give_ownership(player)` with the same argument.
 :::
 
 :::godot-csharp
@@ -1196,7 +1188,8 @@ Target->Hurt(1);
 
 ## Changing the parent
 
-An object can be put under another, and taken out again. The parent changes at the end of the tick.
+An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has
+just made one of the two, that code finds the one under the other at once.
 
 ```csharp unity
 public class Rider : SimulatedIdentity

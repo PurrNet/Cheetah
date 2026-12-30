@@ -305,8 +305,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (place.Other != null && place.Held == null)
             {
-                if (JustMade(place.Other, read))
-                    return "default";
                 if (!ChangedRow(read, place.Other))
                     ReadsWhatItChanges(read, place.Other, false, inWorld: true);
             }

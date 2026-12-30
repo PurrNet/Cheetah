@@ -1,0 +1,76 @@
+// Loops over a query's rows whose steps ask for what they have just added to their row's entity: at once on the tick's
+// threads, each step finding its own in the queue its thread records into. added_rows_test.c runs it both ways.
+
+component Unit { int n; Entity next; }
+component Shield { int power = 1; }
+component Burning { int left; }
+component Slow { int by; }
+
+singleton Board
+{
+    int step;
+    int given;      // Of the units that had none
+    int power;      // What each read back of its own
+    int left;       // ...through functions
+    int gone;
+    int others;     // The steps that saw what one before them gave another unit
+    int after;      // What a loop saw of what the loop before it gave
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    mut Entity last = default;
+    for (var i = 0; i < 6000; i++) last = Spawn(Unit { n = i, next = last });
+}
+
+[Tick] system Steps(mut Board board, with Main) { board.step++; }
+
+// What most code does before it adds
+[After(Steps)]
+[Tick]
+system Guard(mut Board board, World world, query (Unit unit) all)
+{
+    foreach (var row in all)
+    {
+        if (!world.Has<Shield>(row.entity))
+        {
+            row.entity.Add(Shield { power = row.unit.n });
+            board.given++;
+        }
+        board.power += world.Get<Shield>(row.entity).power;
+    }
+}
+
+void Burn(Entity it, int left) { it.Add(Burning { left = left }); }
+int Left(World world, Entity it) { return world.TryGet<Burning>(it, out var burning) ? burning.left : -1; }
+
+// Through functions, a second Add and a Remove
+[After(Guard)]
+[Tick]
+system Through(mut Board board, World world, query (Unit unit) all)
+{
+    foreach (var row in all)
+    {
+        Burn(row.entity, 1);
+        Burn(row.entity, row.unit.n + board.step);
+        board.left += Left(world, row.entity);
+        if (row.unit.n % 2 == 0) row.entity.Remove(Burning);
+        if (Left(world, row.entity) == -1) board.gone++;
+    }
+}
+
+// One that asks for another row's sees what the steps before it gave that, so its steps go in order
+[After(Through)]
+[Tick]
+system Others(mut Board board, World world, query (Unit unit) all)
+{
+    if (board.step != 1) return;
+    foreach (var row in all)
+    {
+        row.entity.Add(Slow { by = 1 });
+        if (world.Has<Slow>(row.unit.next)) board.others++;
+    }
+    foreach (var row in all) board.after += world.Get<Slow>(row.entity).by;
+}

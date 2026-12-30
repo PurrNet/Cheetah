@@ -1,0 +1,6 @@
+component Thrower
+{
+    Prefab<Box3D.Body> ballPrefab;
+}
+
+scene Main { }

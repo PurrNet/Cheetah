@@ -9,7 +9,8 @@ namespace PurrNet.Cheetah.Unity
     // through it (GetComponentInParent, a parent's SetActive) and what an object drawn as a child depends on are the
     // match's. As its file has it, an object stays where it is in Unity, under GameObjects that are no entities too;
     // so only one whose parent entity is another than its file's is moved, and it is put back, under the GameObject
-    // its file has it under and at its place among that one's children, as the match puts it back or lets it go.
+    // its file has it under and at its place among that one's children, as the match puts it back or lets it go. One
+    // under such GameObjects alone is under its scene's own entity in the match: taken out from there it is under none.
     public sealed unsafe partial class PurrRunner
     {
         // The objects under another parent than their files'
@@ -90,8 +91,10 @@ namespace PurrNet.Cheetah.Unity
             {
                 // ...of its own: at the top of another the match moved it to (Scene.Move), it isn't home. Where a script
                 // put it (DontDestroyOnLoad) while the match has it in its own scene, it is
+                // One the match has under nothing at all was taken out: from under what its file has it under, if that is
+                // a GameObject that is no entity
                 home = asset.scene && above == 0
-                    && (!overIs || !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var top)
+                    && (!overIs ? (view.Strayed ? view.HomeTop : moved.parent == null) : !sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var top)
                         || (view.Strayed ? top == view.HomeScene : top == view.FromScene || top == moved.gameObject.scene));
             }
             else
@@ -107,7 +110,9 @@ namespace PurrNet.Cheetah.Unity
             if (under == null)
             {
                 // At the top of the scene the match has it in, or its own: not of the last parent's, which may go
-                var scene = view.HomeScene;
+                // (A part of an instance that is yet to wake comes out of the pool's root into the scene that's active, as
+                // the instance does)
+                var scene = view.Waking && !view.KeptAcross ? SceneManager.GetActiveScene() : view.HomeScene;
                 if (overIs && sceneOf.TryGetValue(new SceneRoot(packet.Entity((int)over)), out var its)) scene = its;
                 if (scene.IsValid() && scene.isLoaded && moved.gameObject.scene != scene) SceneManager.MoveGameObjectToScene(moved.gameObject, scene);
                 return;
@@ -267,6 +272,7 @@ namespace PurrNet.Cheetah.Unity
             partless.Clear();
             foreach (var scene in showedIn.Keys) OutsideGo(scene);
             showedIn.Clear();
+            noneOutside.Clear();
             homesOf.Clear();
             homesIn.Clear();
         }

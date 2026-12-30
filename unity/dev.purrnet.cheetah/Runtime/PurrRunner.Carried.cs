@@ -96,9 +96,8 @@ namespace PurrNet.Cheetah.Unity
                 return null;
             }
             made = true;
-            var one = Instantiate(from.gameObject, PoolRoot()); // Asleep: nothing of it wakes there
-            one.SetActive(false);
-            one.name = from.name;
+            var one = Asleep(from.gameObject);
+            if (from != copy.transform) PurrCarried.PlaceAs(one.transform, from, copy.transform.parent);
             HideGone(one.transform, asset, a, node);
             one.transform.SetParent(null, false);
             // Where the match has it at the top: in a scene it was moved to, or in none

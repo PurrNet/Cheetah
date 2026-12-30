@@ -138,12 +138,14 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth, ExpressionLine(e)); // (refused, with what to write: Identity.Hierarchy)
                     return;
                 }
+                NoteFreed(transform, arguments[0].Expression);
                 Line(depth, "var " + moved + " = " + entity + ";");
                 Line(depth, moved + ".SetParent(" + OrNone(arguments[0].Expression, ParentOf(arguments[0].Expression, arguments[0].Expression)) + (arguments.Count > 1 ? ", " + Expression(arguments[1].Expression) : "") + ");");
             }
             else
             {
                 var set = (AssignmentExpressionSyntax)e;
+                NoteFreed(transform, set.Right);
                 Line(depth, "var " + moved + " = " + entity + ";");
                 Line(depth, moved + ".SetParent(" + OrNone(set.Right, ParentOf(set.Right, set.Right)) + ");");
             }

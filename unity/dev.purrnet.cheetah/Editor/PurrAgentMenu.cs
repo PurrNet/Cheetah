@@ -13,12 +13,17 @@ namespace PurrNet.Cheetah.Editor
     {
         const string Menu = "CONTEXT/NavMeshAgent/Make Simulated (PurrNavMeshAgent)";
 
-        // What both save under the same name. Unity's have more: how agents avoid each other and cross links, which the
-        // match's don't do
+        // What both save under the same name
         static readonly string[] Same =
         {
             "m_AgentTypeID", "m_BaseOffset", "m_Speed", "m_AngularSpeed", "m_Acceleration", "m_StoppingDistance", "m_AutoBraking",
-            "m_Radius", "m_Height", "m_WalkableMask", "m_Enabled",
+            "m_Radius", "m_Height", "m_ObstacleAvoidanceType", "m_AutoRepath", "m_WalkableMask", "m_Enabled",
+        };
+
+        // ...and what Unity's has besides, on unless it was turned off: what's said of one that was
+        static readonly (string field, string says)[] Unitys =
+        {
+            ("m_AutoTraverseOffMeshLink", "Auto Traverse Off Mesh Link was off, but the match's agents don't cross links yet. To take one over a gap, call Warp with a point on the other side."),
         };
 
         // The package's component: the editor's assembly is built without the game's API, which has it
@@ -45,15 +50,21 @@ namespace PurrNet.Cheetah.Editor
             var made = agent.TryGetComponent(twin, out var had) ? had : undo ? Undo.AddComponent(agent.gameObject, twin) : agent.gameObject.AddComponent(twin);
             var from = new SerializedObject(agent);
             var to = new SerializedObject(made);
-            foreach (var name in Same)
+            void Copy(string name, string its)
             {
-                SerializedProperty old = from.FindProperty(name), its = to.FindProperty(name);
-                if (old == null || its == null) continue;
-                if (its.propertyType == SerializedPropertyType.Float) its.floatValue = old.floatValue;
-                else if (its.propertyType == SerializedPropertyType.Boolean) its.boolValue = old.boolValue;
-                else its.longValue = old.longValue;
+                SerializedProperty old = from.FindProperty(name), now = to.FindProperty(its);
+                if (old == null || now == null) return;
+                if (now.propertyType == SerializedPropertyType.Float) now.floatValue = old.floatValue;
+                else if (now.propertyType == SerializedPropertyType.Boolean) now.boolValue = old.boolValue;
+                else now.longValue = old.longValue;
             }
+            foreach (var name in Same) Copy(name, name);
+            Copy("avoidancePriority", "m_AvoidancePriority"); // (which is the name of a property of the component's)
             to.ApplyModifiedPropertiesWithoutUndo();
+            foreach (var (field, says) in Unitys)
+            {
+                if (from.FindProperty(field)?.boolValue == false) Debug.LogWarning($"Purr: {agent.name}'s {says}", made);
+            }
             var blocking = RequiredBy(agent);
             if (blocking != null)
             {

@@ -145,52 +145,7 @@ public class Makes : SimulatedIdentity
     [Simulate]
     void Places() => transform.localPosition = shieldPrefab.transform.localPosition; // expect: PCS0529
 
-    // An entity is made at the end of the tick, and hasn't run its OnEarlySpawned before then: what it holds can't be read
-    // yet. A field set after other lines is what it is made with too
-    [Simulate]
-    void TooSoon()
-    {
-        var shield = Spawn(new Shield()).GetComponent<Shield>();
-        shield.left = 5;
-        count += 1;
-        count += shield.left; // expect: PCS0524
-        shield.left = 2; // expect: PCS0906
-        shield.left += 2; // expect: PCS0524
-    }
-
-    [Simulate]
-    void TooSoonMade()
-    {
-        var shield = Instantiate(shieldPrefab);
-        shield.left = 5;
-        count += 1;
-        count += shield.left; // expect: PCS0524
-    }
-
-    // ...nor on the line that makes it, but for a field set there
-    [Simulate]
-    void AtOnce()
-    {
-        count += Instantiate(shieldPrefab).left; // expect: PCS0524
-        count += Spawn(new Shield()).GetComponent<Shield>().left; // expect: PCS0524
-        Instantiate(shieldPrefab, transform).transform.position = Vector3.zero; // expect: PCS0903
-    }
-
-    // ...and once a coroutine has waited, it is there
-    [Simulate]
-    void Waits() => StartCoroutine(Waited()); // expect: PCS0915
-
-    IEnumerator Waited()
-    {
-        var shield = Instantiate(shieldPrefab);
-        count += shield.left; // expect: PCS0524
-        yield return null;
-        var next = Instantiate(shieldPrefab);
-        count += shield.left;
-        count += next.left; // expect: PCS0524
-    }
-
-    // What a line sets, the Spawn has to make
+    // What a line sets of an object this code has just spawned (identity-made-uses has what works), the Spawn has to make
     [Simulate]
     void NotMade()
     {
@@ -198,33 +153,9 @@ public class Makes : SimulatedIdentity
         made.GetComponent<Body>().mass = 2; // expect: PCS0524
     }
 
-    // A method of the new object's called on the lines after its Spawn is what it is made with where it only sets the
-    // object's fields to what it is handed or constants (identity-made-calls): one that does more, or gives a value,
-    // is refused, with what to write instead...
+    // ...and what it is made with is worked out on the lines right after: one that calls code, or moves it, costs threads
     [Simulate]
-    void CallsMore()
-    {
-        var one = Instantiate(shieldPrefab);
-        one.Wear(2); // expect: PCS0524
-        var other = Instantiate(shieldPrefab);
-        other.Take(1); // expect: PCS0524
-    }
-
-    // ...and one that would be, under a test of the maker's own that calls code, or a second such test, said so (one
-    // test of what the maker knows is what it is made with on each side of it: identity-made-calls)
-    [Simulate]
-    void CallsUnderTest()
-    {
-        var two = Instantiate(shieldPrefab);
-        if (Ready()) two.Arm(3); // expect: PCS0524
-        var five = Instantiate(shieldPrefab);
-        if (count > 3) five.Arm(3);
-        if (count > 5) five.Arm(5); // expect: PCS0524
-        var three = Instantiate(shieldPrefab);
-        three.Arm(4);
-    }
-
-    bool Ready() => count > 3;
+    void AtOnce() => Instantiate(shieldPrefab, transform).transform.position = Vector3.zero; // expect: PCS0903
 
     static int Initial(int value) => value + 1;
 
@@ -234,24 +165,11 @@ public class Makes : SimulatedIdentity
         var saved = new Vector3Int(count, 0, 0);
         var good = Instantiate(shieldPrefab);
         good.left = saved.x;
-        var copy = Instantiate(shieldPrefab);
-        copy.capacity = count > 0 ? count : 1;
-        copy.left = copy.capacity; // expect: PCS0524
         var bad = Instantiate(shieldPrefab);
         bad.left = Initial(count); // expect: PCS0906
-        bad.capacity = Initial(bad.left); // expect: PCS0524
         var plank = Instantiate(bodyPrefab);
         plank.mass = Initial(count); // expect: PCS0906
         plank.velocity = count > 0 ? Vector3.up : Vector3.zero;
-    }
-
-    // ...and one with a line between it and its Spawn that is no such line, said so
-    [Simulate]
-    void CallsAfterAnother()
-    {
-        var four = Instantiate(shieldPrefab);
-        count += 1;
-        four.Arm(6); // expect: PCS0524
     }
 
     // A method taken as what an object is made with, called from plain C#, changes the simulation on this machine

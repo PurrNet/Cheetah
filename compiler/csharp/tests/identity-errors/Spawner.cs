@@ -1,9 +1,8 @@
 using PurrNet.Cheetah;
 using UnityEngine;
 
-// An entity is made at the end of the tick, and its own scripts can't be read or called before then: the same where it is
-// reached through another name it was given (`kept = made; kept.Blew += ...`). A field of theirs can be set, and what the
-// packages keep of it is there at once (`var viewer = made.GetComponent<PurrChunkViewer>(); viewer.radius = ...`)
+// An object this code has just spawned, reached through another name it was given (`kept = made; kept.left = 2;`): the
+// thread it costs is said the same, and not where the line is one of those right after the Spawn
 public class Spawner : SimulatedIdentity
 {
     public Fuse fusePrefab;
@@ -17,7 +16,7 @@ public class Spawner : SimulatedIdentity
         made.left = 5;
         kept = made;
         kept.left = 2; // expect: PCS0906
-        blown = kept.left; // expect: PCS0524
+        blown = kept.left; // expect: PCS0902
     }
 
     [Simulate]
@@ -25,7 +24,7 @@ public class Spawner : SimulatedIdentity
     {
         var made = Instantiate(fusePrefab);
         kept = made;
-        kept.Blew += OnBlew; // expect: PCS0524
+        kept.Blew += OnBlew; // expect: PCS0906
     }
 
     void OnBlew() => blown += 1;

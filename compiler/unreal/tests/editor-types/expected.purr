@@ -6,14 +6,6 @@ component ASimulatedActor
 {
 }
 
-struct FLinearColor
-{
-    float R = 0;
-    float G = 0;
-    float B = 0;
-    float A = 0;
-}
-
 component BP_Chest_5a6b7c8d
 {
     FS_Item_1a2b3c4d Held;
@@ -28,7 +20,7 @@ struct FS_Item_1a2b3c4d
     string Label = "Fist";
     int Damage = 5;
     EE_Element_0a1b2c3d Element = EE_Element_0a1b2c3d.NewEnumerator1;
-    FLinearColor Tint;
+    Color Tint;
     float3 Offset = float3(1.0, 0.0, 2.5);
 }
 
@@ -40,9 +32,9 @@ struct FS_Pack_2a3b4c5d
     List<int> Slots = [1, 2];
 }
 
-bool FLinearColor_Op_eqeq(FLinearColor self, FLinearColor Other)
+bool FLinearColor_Op_eqeq(Color self, Color Other)
 {
-    return (self.R == Other.R) && (self.G == Other.G) && (self.B == Other.B) && (self.A == Other.A);
+    return (self.r == Other.r) && (self.g == Other.g) && (self.b == Other.b) && (self.a == Other.a);
 }
 
 string purrFn_EE_Element_0a1b2c3d_Name(EE_Element_0a1b2c3d Is)

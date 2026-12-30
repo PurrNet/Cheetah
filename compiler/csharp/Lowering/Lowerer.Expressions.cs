@@ -20,6 +20,14 @@ namespace PurrNet.Cheetah.CSharp
 
         string Expression(ExpressionSyntax e) => AsOperand(e, Converted(e)); // (Lowerer.Expressions.Binds.cs)
 
+        // `^n` of `items[^n]` as the number it is: `items.count - n`
+        string FromEnd(ElementAccessExpressionSyntax el)
+        {
+            var back = Strip(((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
+            var type = model.GetTypeInfo(el.Expression).Type;
+            return Listed(el.Expression) + (IsText(type) || IsBuilder(type) ? ".length" : ".count") + " - " + (back is LiteralExpressionSyntax || back is IdentifierNameSyntax ? Expression(back) : "(" + Expression(back) + ")");
+        }
+
         // An expression as its place's type
         string Converted(ExpressionSyntax e)
         {
@@ -140,8 +148,9 @@ namespace PurrNet.Cheetah.CSharp
             // Where a class above it goes (an argument, a field, a list of them), the entity said to be of that class:
             // a `Harvester` is a `Unit` (Identity.Inherit)
             if (info.ConvertedType is INamedTypeSymbol above && IsAbove(above, type))
-                return SaidToBe(e, above, EntityText(e));
-            return SaidToBe(e, type, EntityText(e));
+                type = above;
+            string entity = EntityText(e);
+            return AsItIs(e, type, entity) ?? SaidToBe(e, type, entity);
         }
 
         // An expression as it is written, whatever its type.
@@ -279,6 +288,9 @@ namespace PurrNet.Cheetah.CSharp
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
                     return grown;
+                // `agent.avoidancePriority++;` (Unity.Agents)
+                case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && AgentStep(one) is string stepped:
+                    return stepped;
                 case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.BitwiseNotExpression) && FlagsOf(u.Operand) is INamedTypeSymbol flags && !TakesBits(flags):
                     return FlagsRefused(u, "~", flags);
                 // `-2147483648` is an int in C#, and a long written so in the simulation's code: the lowest int, as
@@ -339,12 +351,11 @@ namespace PurrNet.Cheetah.CSharp
                     // A dictionary's key that may be missing, where C# throws (Lowerer.Collections.Methods.cs)
                     ThrowsHint(el);
                     // `items[^1]`: counted from the end, by the length the place has as it is read
-                    if (el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression) is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression))
+                    if (el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression).IsKind(SyntaxKind.IndexExpression) && !chainKept.ContainsKey(el.ArgumentList.Arguments[0].Expression))
                     {
                         if (!IsPlace(el.Expression) || !Calm(el.Expression))
                             return RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before reading it from the end with `{el.ArgumentList}`.");
-                        string from = Listed(el.Expression);
-                        return from + "[" + from + (model.GetTypeInfo(el.Expression).Type is var measured && (IsText(measured) || IsBuilder(measured)) ? ".length" : ".count") + " - " + (Strip(back.Operand) is LiteralExpressionSyntax || Strip(back.Operand) is IdentifierNameSyntax ? Expression(back.Operand) : "(" + Expression(back.Operand) + ")") + "]";
+                        return Listed(el.Expression) + "[" + FromEnd(el) + "]";
                     }
                     return Expression(el.Expression) + "[" + string.Join(", ", el.ArgumentList.Arguments.Select(a => Expression(a.Expression))) + "]";
                 case PredefinedTypeSyntax t:
@@ -541,6 +552,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsUnityTime(symbol.ContainingType))
                     return UnityTimeMember(id, symbol.Name);
             }
+            if (InspectorsOwn(symbol) is string set)
+                return RefuseAt(id, "PCS0945", InspectorsWords(symbol, set));
             if (code != null && symbol != null && IdentityName(id, symbol) is string own)
                 return own;
             if (ChangingStatic(id, symbol) is string changing)
@@ -615,6 +628,8 @@ namespace PurrNet.Cheetah.CSharp
                 Report(m, "PCS0138", $"`{m}` is ambiguous or doesn't exist.");
                 return "default";
             }
+            if (InspectorsOwn(symbol) is string set) // (Lowerer.Godot.Components.cs)
+                return RefuseAt(m.Name, "PCS0945", InspectorsWords(symbol, set));
             // How many entities have a T: `FindAll<T>().Count` (Lowerer.Linq.cs)
             if (FoundCount(m) is string counted)
                 return counted;
@@ -682,7 +697,7 @@ namespace PurrNet.Cheetah.CSharp
             if (library != null)
                 return library;
             // `this.x` in a struct's method is x: Purr's methods see their fields by name.
-            if (m.Expression is ThisExpressionSyntax)
+            if (Strip(m.Expression) is ThisExpressionSyntax)
                 return Word(m.Name.Identifier.ValueText);
             switch (symbol)
             {
@@ -746,6 +761,13 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case "Disconnected":
                     instead = Heard("Disconnected", "Gone", ", Local");
+                    break;
+                case "SendPacket":
+                    instead = "send an event for what the match must know, and send packets from a [View] method";
+                    break;
+                case "Subscribe":
+                case "Unsubscribe":
+                    instead = $"no packet arrives: hear them in this class's `{(IsGodotHost ? (symbol.Name == "Subscribe" ? "_EnterTree" : "_ExitTree") : symbol.Name == "Subscribe" ? "OnEnable" : "OnDisable")}`";
                     break;
                 default:
                     return null;
@@ -863,6 +885,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     Report(call, "PCS0106", Has(method, "View")
                         ? $"`{method.Name}` is a [View] method, which runs every frame by itself. Remove this call." // (a helper would be simulated code, which PCS0548 sends back to a [View])
+                        : HearsVelocity(method)
+                        ? $"`{method.Name}` can't be called directly, because it runs by itself once the agent's `Velocity` is set, with `AvoidanceEnabled` off too. Set `Velocity` in place of this call."
                         : $"`{method.Name}` can't be called directly, because the simulation runs [Simulate], [On<T>], [OnChanged], [View] and [Command] methods. Move the shared code to a helper method.");
                     return "default";
                 }
@@ -950,7 +974,7 @@ namespace PurrNet.Cheetah.CSharp
         List<string> HandedArguments(SeparatedSyntaxList<ArgumentSyntax> arguments, IMethodSymbol method, IParameterSymbol spread = null, Dispatcher through = null)
         {
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
-            bool own = original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original);
+            bool own = IsWritten(original);
             var list = new List<string>();
             foreach (var argument in arguments)
             {
@@ -1042,6 +1066,8 @@ namespace PurrNet.Cheetah.CSharp
             // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
             if (IsBuilder(type))
                 return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
+            if (args.Count == 0 && (creation.Initializer == null || creation.Initializer.Expressions.Count == 0) && MadeOfNothing(type, creation) is string zeros)
+                return zeros; // (Lowerer.Numbers.cs)
             if (PhysicsCreation(creation, type) is string physical)
                 return physical;
             if (CurveCreation(creation, type) is string curve)
@@ -1128,9 +1154,9 @@ namespace PurrNet.Cheetah.CSharp
                 return NewQueueOrStack(creation, type, args);
             // From one of another kind: a set's keys, a dictionary's keys, a queue (Lowerer.Collections.Methods.cs)
             if (CollectionFrom(creation, type, args) is string converted)
-                return converted;
+                return CollectionAnd(creation, type, converted);
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is ITypeSymbol from && IsShared(from) && !IsQueue(from) && !IsStack(from))
-                return Expression(args[0].Expression);
+                return CollectionAnd(creation, type, Expression(args[0].Expression));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
                 args = default;
@@ -1139,6 +1165,12 @@ namespace PurrNet.Cheetah.CSharp
                 Report(creation, "PCS0143", $"`{creation}` can't take these arguments. Use `new {type.Name}<...>()`, add items with `{{ a, b }}`, or copy another {CollectionKind(type)}.");
                 return "[]";
             }
+            return CollectionOf(creation, type);
+        }
+
+        // What a new collection's braces list: `{ a, b }`, `{ { key, value }, ... }`, `{ [key] = value, ... }`
+        string CollectionOf(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type)
+        {
             var inits = creation.Initializer?.Expressions ?? default;
             if (inits.Count == 0)
                 return "[]";
@@ -1284,6 +1316,16 @@ namespace PurrNet.Cheetah.CSharp
             return Expression(sw.GoverningExpression) + " switch { " + string.Join(", ", arms) + " }";
         }
 
+        // Whether a pattern asks for something (`not null`, `{ }`) or for nothing (`null`, `not { }`). Null for any other
+        static bool? AsksForOne(PatternSyntax pattern) => pattern switch
+        {
+            ParenthesizedPatternSyntax inside => AsksForOne(inside.Pattern),
+            UnaryPatternSyntax not => !AsksForOne(not.Pattern),
+            ConstantPatternSyntax none when IsNull(none.Expression) => false,
+            RecursivePatternSyntax { Type: null, PositionalPatternClause: null, Designation: null, PropertyPatternClause: { Subpatterns: { Count: 0 } } } => true,
+            _ => null,
+        };
+
         // `x is int v` on a T? is Purr's; `x is null` is `x == null`; a constant is `==`.
         string Pattern(IsPatternExpressionSyntax pattern)
         {
@@ -1293,42 +1335,23 @@ namespace PurrNet.Cheetah.CSharp
                 return godotPat;
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)
                 return classed; // `target is Harvester h` (Identity.Inherit), `d is Crate c` (Identity.Interfaces)
+            bool? present = AsksForOne(pattern.Pattern);
             // `enemyPrefab is null`, `enemyPrefab is not null`: whether there is a prefab
-            if (prefabs.Count > 0 && IsPrefabValue(pattern.Expression, model))
-            {
-                if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
-                    return PrefabText(pattern.Expression) + " == default";
-                if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
-                    return PrefabText(pattern.Expression) + " != default";
-            }
+            if (present != null && prefabs.Count > 0 && IsPrefabValue(pattern.Expression, model))
+                return PrefabText(pattern.Expression) + (present.Value ? " != default" : " == default");
             // `target is null`, `target is not null`: whether the reference names an entity
-            if (!(Strip(pattern.Expression) is ConditionalAccessExpressionSyntax) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol reference && IsReference(reference))
-            {
-                bool? present = pattern.Pattern switch
-                {
-                    ConstantPatternSyntax c when IsNull(c.Expression) => false,
-                    UnaryPatternSyntax u when u.Pattern is ConstantPatternSyntax c && IsNull(c.Expression) => true,
-                    _ => null,
-                };
-                if (present != null && IsThere(pattern.Expression, present.Value) is string there)
-                    return there;
-            }
+            if (present != null && !(Strip(pattern.Expression) is ConditionalAccessExpressionSyntax) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol reference && IsReference(reference)
+                && IsThere(pattern.Expression, present.Value) is string exists)
+                return exists;
             // `target?.hp is null`, `is not null`: whether the `?.` has a value
-            if ((Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
-                && (pattern.Pattern is ConstantPatternSyntax absent && IsNull(absent.Expression) || pattern.Pattern is UnaryPatternSyntax unlike && unlike.Pattern is ConstantPatternSyntax nothing && IsNull(nothing.Expression))
+            if (present != null && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
                 && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax asked ? NamedAfter(asked) : MaybeOf(pattern.Expression)) is Maybe maybe)
-            {
-                bool there = pattern.Pattern is UnaryPatternSyntax;
-                return maybe.There == null ? (there ? "true" : "false") : there ? maybe.There : maybe.Missing;
-            }
+                return maybe.There == null ? (present.Value ? "true" : "false") : present.Value ? maybe.There : maybe.Missing;
             // `transform.parent is null`: whether there is an entity
-            if (code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)
-            {
-                if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
-                    return ObjectThere(pattern.Expression, entity, false);
-                if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
-                    return ObjectThere(pattern.Expression, entity, true);
-            }
+            if (present != null && code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)
+                return ObjectThere(pattern.Expression, entity, present.Value);
+            if (present != null && (PhysicsThere(pattern.Expression, present.Value) ?? (code == null ? null : InterfaceThere(pattern.Expression, present.Value))) is string held)
+                return held;
             if (GodotCollisionPattern(pattern) is string touched)
                 return touched;
             // C# 9's patterns: `> 0 and < 10`, `{ hp: 0 }`, `(0, _)` (Lowerer.Forms.Patterns.cs)
@@ -1393,12 +1416,12 @@ namespace PurrNet.Cheetah.CSharp
             if (code != null && ObjectCompare(b) is string same)
                 return same;
             // `d == null` of an interface: whether the entity is none of the classes that implement it (Identity.Interfaces)
-            if (code != null && IsNull(b.Left) != IsNull(b.Right) && InterfaceThere(IsNull(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string one)
+            if (code != null && NamesNone(b.Left) != NamesNone(b.Right) && InterfaceThere(NamesNone(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string one)
                 return one;
             if (PhysicsCompare(b) is string met)
                 return met;
             // `target == null`: whether there is no such entity with the component now
-            if (IsNull(b.Left) != IsNull(b.Right) && IsThere(IsNull(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string there)
+            if (NamesNone(b.Left) != NamesNone(b.Right) && IsThere(NamesNone(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string there)
                 return there;
             // `best == Mathf.Infinity`: whether a float is still the infinity it was set to (Lowerer.Small.cs)
             if (AgainstInfinity(b) is string infinite)

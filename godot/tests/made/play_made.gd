@@ -1,7 +1,7 @@
 ## Plays the rig of crates that code makes and asks of in the same tick (rig.tscn or rig2d.tscn, the main scene of
 ## purr_godot_made's copy of the demo, its scripts GDScript's or C#'s) and looks at them once they have moved: a velocity or a
 ## push given before a crate is added or right after, by the code that made it, by a function it was handed to, by a field that
-## keeps it and by a task; what each read back at once; what the crate's own early_spawned saw; and its layers.
+## keeps it, by a task and by its own script; what each read back at once; what the crate's own early_spawned saw; and its layers.
 extends SceneTree
 
 const AT := 200
@@ -41,10 +41,16 @@ func _process(_delta: float) -> bool:
 	var by := 1.2 if flat else 0.12   # (what they go in three ticks)
 	var maker := scene.get_node("Maker")
 	for check: Array in [["before", at.call(1, 0)], ["after", at.call(2, 0, 1)], ["pushed", at.call(0, 0, 1)], ["stood", at.call(0, 33)],
-			["walked", at.call(2, 0)]]:
+			["walked", at.call(2, 0)], ["launched", at.call(2, 0, 1)]]:
 		_near("Maker's `%s`" % check[0], _of(maker, check[0]), check[1], 0.001)
-	if _of(maker, "layer") != 8:
-		failures.append("Maker's `layer` is %s, and should be 8" % _of(maker, "layer"))
+	if _of(maker, "layer") != 9:
+		failures.append("Maker's `layer` is %s, and should be 9" % _of(maker, "layer"))
+	if maker.get_script() is GDScript and not flat:   # (C# can't ask a node under the new one yet: PCS0524)
+		if maker.gauged != 55:
+			failures.append("Maker's `gauged` is %s, and should be 55" % maker.gauged)
+		var counts := scene.get_children().filter(func(n: Node) -> bool: return n.get("gauge") != null).map(func(n: Node) -> Array: return [n.gauge.count, n.gauge.marks])
+		if str(counts) != "[[5, [3]]]":
+			failures.append("the posts' gauges have %s, and should have [[5, [3]]]" % [counts])
 	var crates := {}
 	for node in scene.get_children():
 		if _of(node, "kind") != null:
@@ -62,6 +68,7 @@ func _process(_delta: float) -> bool:
 		7: ["on the wall's layers", at.call(4, 21), at.call(4, 0)],
 		9: ["made by a task", at.call(2 * AT / 60.0, 36), at.call(1, 0)],
 		10: ["walking", at.call(2 * gone, 42), at.call(2, 0)],
+		11: ["launched by its own script", at.call(2 * gone, 45, gone), at.call(2, 0, 1)],
 	}
 	for kind: int in should:
 		if crates.get(kind, []).size() != 1:

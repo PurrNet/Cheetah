@@ -5592,7 +5592,8 @@ static const char *const embed_exports[] = {
     "purr_embed_local_field", "purr_embed_read_local_field", "purr_embed_workers_create",
     "purr_embed_workers_frame", "purr_embed_work", "purr_embed_work_again", "purr_embed_work_result",
     "purr_embed_work_next", "purr_embed_work_end", "purr_embed_work_priority", "purr_embed_request",
-    "purr_embed_session_next", "purr_embed_player_at", "purr_embed_words", "purr_embed_travel_of",
+    "purr_embed_session_next", "purr_embed_player_at", "purr_embed_packet_type", "purr_embed_hear_packets",
+    "purr_embed_send_packet", "purr_embed_packet_next", "purr_embed_words", "purr_embed_travel_of",
     "purr_embed_travel_keep", "purr_embed_pause", "purr_embed_step", "purr_embed_show", "purr_embed_continue",
     "purr_embed_match_field", "purr_embed_recording", "purr_embed_replay", "purr_embed_replay_end",
     "purr_embed_checkpoint_save", "purr_embed_checkpoint_go", "purr_embed_checkpoint_save_bytes",
@@ -7187,7 +7188,26 @@ static const char page_says_exports[] =
     "PURR_PAGE_EXPORT(purr_page_session_next) const purr_embed_session_event *purr_page_session_next(void)\n"
     "{\n"
     "    return purr_embed_session_next(page_embed, &page_session_event) ? &page_session_event : NULL;\n"
-    "}\n";
+    "}\n"
+    "// Packets between players' machines. The next that came is its sender, its type and its bytes, in one\n"
+    "static struct { uint32_t sender, type; uint8_t data[PURR_PACKET_BYTES]; } page_packet;\n"
+    "static uint32_t page_packet_size;\n"
+    "PURR_PAGE_EXPORT(purr_page_packet_type) uint32_t purr_page_packet_type(const char *name, const char *shape) { return purr_embed_packet_type(page_embed, name, shape); }\n"
+    "PURR_PAGE_EXPORT(purr_page_hear_packets) int purr_page_hear_packets(const uint32_t *types, uint32_t count) { return purr_embed_hear_packets(page_embed, types, count); }\n"
+    "PURR_PAGE_EXPORT(purr_page_send_packet) int purr_page_send_packet(uint32_t type, const uint32_t *players, uint32_t count, const void *data, uint32_t size)\n"
+    "{\n"
+    "    return purr_embed_send_packet(page_embed, type, players, count, data, size);\n"
+    "}\n"
+    "PURR_PAGE_EXPORT(purr_page_packet_next) const void *purr_page_packet_next(void)\n"
+    "{\n"
+    "    uint32_t size = 0;\n"
+    "    const uint8_t *data = purr_embed_packet_next(page_embed, &page_packet.sender, &page_packet.type, &size);\n"
+    "    if (!data) return NULL;\n"
+    "    memcpy(page_packet.data, data, size);\n"
+    "    page_packet_size = 2u * (uint32_t)sizeof(uint32_t) + size;\n"
+    "    return &page_packet;\n"
+    "}\n"
+    "PURR_PAGE_EXPORT(purr_page_packet_size) uint32_t purr_page_packet_size(void) { return page_packet_size; }\n";
 
 // ...and for a dev server's page alone, edits shared with everyone in its match, a match that goes on in the
 // page's next build, and a build registered for its Consensus room (purr/embed.h)
@@ -9089,8 +9109,8 @@ bool purr_schedule(const build_options *opts)
                                      .defines = opts->defines, .define_count = opts->define_count,
                                      .profile = opts->measured, .dev = opts->unity_assets ? opts->dev : !bindings,
                                      .bindings = bindings, .csharp_data = bindings && !opts->bindings,
-                                     .bindings_gdscript = opts->bindings_gdscript, .bindings_typescript = opts->bindings_typescript,
-                                     .bindings_csharp = opts->bindings_csharp,
+                                     .bindings_gdscript = opts->bindings_gdscript, .bindings_typescript = opts->bindings_typescript, .bindings_taken = opts->bindings_taken,
+                                     .bindings_csharp = opts->bindings_csharp, .bindings_csharp_nodes = opts->bindings_csharp_nodes,
                                      .embed = opts->unity_assets != NULL};
     sb text = {0};
     codegen_options asked = codegen;

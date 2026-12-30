@@ -45,7 +45,7 @@ public class Gunner : Unit
             kinds += 100;
         if (box is IDamageable a)
             armors += a.Armor;
-        if (none != null)
+        if (none != null || none is { } || none != default || target == default || target is not { })
             found += 100000;
         // Asked of another entity
         var asked = box.GetComponent<IUsable>();

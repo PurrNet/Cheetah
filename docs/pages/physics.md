@@ -329,7 +329,9 @@ PGC0002 in C#).
 
 **Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
 and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
-each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
+each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
+those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene
+has it: move it from its own script's tick.
 
 ### A body under a node that moves
 
@@ -343,6 +345,10 @@ These stay out of it:
 
 - **A `RigidBody3D` or a `CharacterBody3D` goes its own way**, wherever it is in the scene.
 - **Top Level** on the body, or a plain `Node` between the two, keeps it where the scene has it, as in Godot.
+
+That's for the main scene's and a level's bodies. A simulated node that isn't a body still goes along with the simulated one
+above it, and in a scene your code makes a body with Top Level on starts from where that scene's root is put. The build
+warns of both (PGD0092), and says what to do instead.
 
 A platform's own script moves it as what it's under takes it along. It moves it in the world: `position` of a physics
 body is its `global_position`.
@@ -973,11 +979,10 @@ public class Sticky : SimulatedIdentity
 }
 ```
 
-The joint is made at the end of the tick, as a spawned object is, so the tick never sees it half made: from the next
-tick `GetComponent<PurrFixedJoint>()` finds it. A line further down that sets it in the same tick is refused, with
-where to move it. `Destroy(joint)` takes it away at the end of the tick. A joint kept in a field (`PurrHingeJoint
-door;`, private or `[NonSerialized]`) is the match's like any field: a snapshot, a rollback and a player who joins have
-it.
+The code that adds a joint can use it at once: any later line can read it, set it, or find it with
+`GetComponent<PurrFixedJoint>()`. The rest of the match has it from the end of the tick, when it starts to hold.
+`Destroy(joint)` takes it away at the end of the tick. A joint kept in a field (`PurrHingeJoint door;`, private or
+`[NonSerialized]`) is the match's like any field: a snapshot, a rollback and a player who joins have it.
 
 | Member | In the simulation |
 |---|---|
@@ -2773,7 +2778,9 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   it doesn't slide along what it meets more squarely than **Wall Min Slide Angle**.
 
 **Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in Floating), **Platform Floor
-Layers** and **Platform Wall Layers** do nothing in the match. The build warns where one isn't Godot's default (PGD0092).
+Layers**, **Platform Wall Layers** and **Axis Lock** do nothing in the match. The build warns where one isn't Godot's default
+(PGD0092). To keep a character in line, set that axis of its `velocity` to 0, and of its `position` back to the line, each
+tick before `move_and_slide()`.
 
 `move_and_slide()` and the others on another class, or a character whose shape isn't one box, sphere or capsule, are
 refused (PGD0093; PGC0003 in C#).
@@ -2894,9 +2901,9 @@ Put a `Physics3D.CharacterController` on the entity in place of a body; it is a 
 `height`, `offset`, `slopeLimit` (degrees), `stepOffset`, `skinWidth`, `minMoveDistance`, `enabled` and
 `detectCollisions` are set in `defineEntity` and read and set in simulated code. `controller.move(motion)` moves it by
 `motion` meters at the call and returns its collision flags (1 sides, 2 above, 4 below); `simpleMove(speed)` moves it
-at `speed` meters a second with gravity and returns whether it is on the ground. `isGrounded`, `velocity` and
-`collisionFlags` read what its last move left. Off (`enabled` false), a move does nothing and nothing meets it;
-`detectCollisions` false lets bodies through while its own moves still meet them.
+at `speed` meters a second with gravity and returns whether it is on the ground. In the air it keeps the speed it was last
+given on the ground. `isGrounded`, `velocity` and `collisionFlags` read what its last move left. Off (`enabled` false), a
+move does nothing and nothing meets it; `detectCollisions` false lets bodies through while its own moves still meet them.
 :::
 
 :::unreal
@@ -2905,7 +2912,8 @@ Acceleration, Ground Friction, Max Step Height, Walkable Floor Angle, Jump Z Vel
 Orient Rotation To Movement and more), on any simulated Actor whose root is a Capsule Collision. It accelerates, jumps
 (held up to Jump Max Hold Time), crouches with `Crouch` and `UnCrouch`, is thrown by `Launch`, and goes where the lift it
 stands on goes. `Velocity`, `IsMovingOnGround()`, `IsFalling()` and `IsCrouching()` read it, and `ON(Landed)` hears how
-fast it landed. In a Blueprint: Add > Purr Character Movement, and its nodes.
+fast it landed. With Use RVOAvoidance they [go around each other](navigation.md#going-around-each-other). In a Blueprint:
+Add > Purr Character Movement, and its nodes.
 
 `ACharacter` isn't simulated. Put its Skeletal Mesh and Animation Blueprint on the simulated Actor ([Animation](animator.md)).
 

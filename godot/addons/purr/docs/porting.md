@@ -124,6 +124,7 @@ the name the scene saved it under, so rename it yourself and set it again in the
 | In Godot | In the match |
 |---|---|
 | `_physics_process(delta)` | A function marked `#@simulate` ([Every tick](scripts.md#every-tick)) |
+| `_integrate_forces(state)` | The same, with `apply_central_force()` and the rest called on the body itself. Godot never calls this one here |
 | `_process(delta)` that shows things | Stays. It reads the match, and changes nothing of it |
 | `_ready()` that sets the match's fields | A function marked `#@on(spawned)` ([When it is made](scripts.md#when-it-is-made-and-destroyed)) |
 | `_input(event)`, `_unhandled_input(event)` | Read `Input` in a tick. For mouse look, see [Input](input.md) |
@@ -137,6 +138,7 @@ the name the scene saved it under, so rename it yourself and set it again in the
 | A tween that moves a platform or a door | Move it in a tick: `position = position.move_toward(target, speed * delta)` |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
 | A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
+| `agent.velocity_computed.connect(_go)` | `#@on(agent.velocity_computed)` above `_go`. The same for its other signals |
 | A button that changes the match | A [command](commands.md) |
 | `visible = false`, to turn an object off | `process_mode`, in the match ([Active](active.md)) |
 | A game manager autoload | A simulated node in the main scene. Its `static var`s are one for the whole match |

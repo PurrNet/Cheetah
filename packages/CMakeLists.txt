@@ -82,15 +82,51 @@ purr_add_game(purr_navigation_baked SOURCES navigation/test/baked.purr navigatio
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/baked_test.c)
 target_include_directories(purr_navigation_baked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_navigation_baked COMMAND purr_navigation_baked)
+# ...and holes cut in them, where doors shut and crates come to rest
+purr_add_game(purr_navigation_cut SOURCES navigation/test/cut.purr navigation/test/levels.purrbake NAME cut
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/cut_test.c)
+target_include_directories(purr_navigation_cut PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_navigation_cut COMMAND purr_navigation_cut)
 # ...and who walks them by itself, on what was baked, on ground that moves and on what code made
 purr_add_game(purr_navigation_agent SOURCES navigation/test/agent.purr navigation/test/levels.purrbake NAME agent
-    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_test.c)
 target_include_directories(purr_navigation_agent PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_navigation_agent COMMAND purr_navigation_agent)
+# ...going around each other, with followers and avoiders
+purr_add_game(purr_navigation_avoid SOURCES navigation/test/avoid.purr NAME avoid
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/avoid_test.c)
+target_include_directories(purr_navigation_avoid PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    # A crowd on the tick's threads
+    target_compile_definitions(purr_navigation_avoid PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_avoid PRIVATE purr_platform)
+endif()
+add_test(NAME purr_navigation_avoid COMMAND purr_navigation_avoid)
+# (Its crowds are quick, but not under a sanitizer)
+set_tests_properties(purr_navigation_avoid PROPERTIES TIMEOUT 300)
+# ...and obstacles: holes in the ground that they find their way round, and what they go around by themselves
+purr_add_game(purr_navigation_obstacle SOURCES navigation/test/obstacle.purr navigation/test/levels.purrbake navigation/test/rooms.purrbake NAME obstacle
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/obstacle_test.c)
+target_include_directories(purr_navigation_obstacle PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    target_compile_definitions(purr_navigation_obstacle PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_obstacle PRIVATE purr_platform)
+endif()
+add_test(NAME purr_navigation_obstacle COMMAND purr_navigation_obstacle)
+set_tests_properties(purr_navigation_obstacle PROPERTIES TIMEOUT 300)
+# ...and ground that's closed and opened, in a game with nothing else in the way
+purr_add_game(purr_navigation_layers SOURCES navigation/test/layers.purr navigation/test/rooms.purrbake NAME layers
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/layers_test.c)
+target_include_directories(purr_navigation_layers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_navigation_layers COMMAND purr_navigation_layers)
 # ...in a game with bodies, which are their objects' places
 purr_add_game(purr_navigation_agent_bodies SOURCES box3d/bridge.c navigation/test/agent_bodies.purr NAME agent_bodies
-    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr Geometry geometry/geometry.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr Geometry geometry/geometry.purr
         Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_bodies_test.c)
 target_include_directories(purr_navigation_agent_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -1088,6 +1124,14 @@ target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tes
 target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
 
+# A NavigationObstacle3D by each of its settings, on a node and from code, and a NavigationRegion3D that's switched
+purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/test/obstacles.purr NAME obstacles
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+        Godot godot/obstacles.purr godot/process.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/obstacles_test.c)
+target_include_directories(purr_godot_obstacles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_godot_obstacles COMMAND purr_godot_obstacles)
+
 # What 1,000 of its characters cost a tick, in each dimension
 purr_add_game(purr_godot_crowd SOURCES box2d/bridge.c box3d/bridge.c godot/test/crowd.purr NAME crowd
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1324,6 +1368,27 @@ foreach(dimension 2 3)
     target_compile_definitions(purr_box${dimension}d_unity_made_csharp PRIVATE UNITY_GLUE_${dimension}D=1)
     target_link_libraries(purr_box${dimension}d_unity_made_csharp PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_made_csharp COMMAND purr_box${dimension}d_unity_made_csharp)
+endforeach()
+# ...and three more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
+# identity-made-uses), one that does so with a component it has just added (identity-added-uses), and one whose prefabs
+# are held by a body, a collider or an agent of theirs (identity-part-prefabs)
+foreach(made made_uses added_uses part_prefabs)
+    string(REPLACE "_" "-" made_csharp "identity-${made}")
+    set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
+    set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/${made}")
+    configure_file("${made_from}/${made_csharp}.purr.expected" "${made_to}/game.purr" COPYONLY)
+    configure_file("${made_from}/objects.tprefab" "${made_to}/objects.tprefab" COPYONLY)
+    purr_add_game(purr_unity_${made}
+        SOURCES box3d/bridge.c box2d/bridge.c "${made_to}/game.purr" "${made_to}/objects.tprefab"
+            "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/identity_purr_joints2d_run_scene.purr"
+        NAME game
+        PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr"
+            Box2D box2d/box2d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.purr"
+            Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_${made}_test.c)
+    target_include_directories(purr_unity_${made} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
+    add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
 endforeach()
 # ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
 foreach(dimension 2 3)

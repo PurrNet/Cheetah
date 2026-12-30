@@ -54,6 +54,20 @@ PURR_TEST(identity_properties_one_is_set_through_its_code)
     PURR_CHECK(own().hearts == 0);
 }
 
+// `set { int armor = value; ... this.armor = armor; }`, and `set { if (value > maxHearts) value = maxHearts; ... }`
+PURR_TEST(identity_properties_a_set_with_a_local_named_as_the_field)
+{
+    start();
+    ticks(1);
+    PURR_CHECK(own().armor == 2 && own().shield == 1);
+    ticks(1); // Armor = -5, which is none
+    PURR_CHECK(own().armor == 0);
+    ticks(1); // Armor += 4, Shield = 9, which is at most maxHearts
+    PURR_CHECK(own().armor == 4 && own().shield == 3);
+    ticks(1); // Shield -= 2
+    PURR_CHECK(own().armor == 4 && own().shield == 1);
+}
+
 // `Doubled`: a get of statements (a local, an early return, a struct's own property, a function of the game's) and
 // a set, and `Normalized`, `Alive` (which names `IsDead`) and `Angry` in one test.
 PURR_TEST(identity_properties_one_is_read_through_its_code)
@@ -61,6 +75,7 @@ PURR_TEST(identity_properties_one_is_read_through_its_code)
     start();
     ticks(4);
     PURR_CHECK(own().hp == 5);
+    PURR_CHECK(own().both == (5 + 4) * 10 + 2);
     ticks(1); // age 5: Normalized is 0.5, Alive, not Angry: Doubled = 6 halves it into hp
     PURR_CHECK(own().hp == 3);
     ticks(1); // age 6: hp = Doubled, twice 3 and the pair's sum of nothing

@@ -52,12 +52,9 @@ simulated parent and neither is a physics body, both values are local to that pa
 For example, a 2D stamp saved at (36, 22) with a rotation of 0.75 radians keeps that rotation
 when you override only its position. If you override only the rotation, its local offset stays (36, 22).
 
-Before `add_child(p)` or `add_sibling(p)`, a new node can only be set up: `p.number = joined`. After that line, and for the
-rest of its run, the code that made the node can keep it in a field (`last_player = p`) and read and set its fields, its
-place and its body (`p.linear_velocity = Vector3.UP`). All of that is part of the spawn.
-
-Its own functions can't be called before its `#@on(early_spawned)` has run, at the end of the tick, and the nodes under it
-can't be used before that either (PGD0065).
+For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
+(`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
+Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -154,9 +151,10 @@ func _on_player_joined(player: int) -> void:
   declared it as an `int`. Initialize it with `var second := 0` and wait for `board.second != 0` in a test.
   A negative value such as `-1` also means nobody in the simulation and reads back as 0, so
   `board.second != -1` can pass before the guest arrives.
-- `give_ownership(player)` and `remove_ownership()` queue ownership changes. In the same handler,
-  `owner_id` can still read the previous owner. To give a player both an explorer and a compass that isn't
-  its child, call `explorer.give_ownership(player)` and `compass.give_ownership(player)` with the same argument.
+- After `give_ownership(player)`, `owner_id` reads the new owner at once in the code that gave it, and in the rest of
+  the match from the end of the tick. After `remove_ownership()` it reads the previous owner until the tick ends. To
+  give a player both an explorer and a compass that isn't its child, call `explorer.give_ownership(player)` and
+  `compass.give_ownership(player)` with the same argument.
 
 ### Its children get the owner too
 
@@ -255,7 +253,8 @@ target.hurt(1)
 
 ## Changing the parent
 
-An object can be put under another, and taken out again. The parent changes at the end of the tick.
+An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has
+just made one of the two, that code finds the one under the other at once.
 
 ```gdscript
 class_name Rider

@@ -1,0 +1,27 @@
+prefab Hired { offered Transform { localPosition = float3(0, 0, 3) }; Steward { }; }
+prefab Start
+{
+    entity Hall
+    {
+        offered Transform { localPosition = float3(10, 0, 0) };
+        Staff { hires = Hired };
+        entity First
+        {
+            offered Transform { localPosition = float3(1, 0, 0) };
+            Steward { };
+            entity Under { offered Transform { localPosition = float3(0, 1, 0) }; Staff { }; }
+        }
+        entity Second { offered Transform { localPosition = float3(2, 0, 0) }; Warden { }; }
+        entity Third { offered Transform { localPosition = float3(3, 0, 0) }; Warden { }; }
+        entity Fourth { offered Transform { localPosition = float3(4, 0, 0) }; Usher { }; }
+        entity Fifth { offered Transform { localPosition = float3(5, 0, 0) }; Usher { }; }
+        entity Sixth { offered Transform { localPosition = float3(6, 0, 0) }; Bell { }; }
+        entity Seventh { offered Transform { localPosition = float3(7, 0, 0) }; Lamp { }; }
+        entity Eighth { offered Transform { localPosition = float3(8, 0, 0) }; Lamp { }; Lantern { }; }
+        entity Ninth { offered Transform { localPosition = float3(9, 0, 0) }; Lamp { }; Candle { }; }
+        entity Tenth { offered Transform { localPosition = float3(10, 0, 0) }; Gong { }; }
+        entity Moths { offered Transform { localPosition = float3(0, 5, 0) }; Moth { stays = true }; }
+        entity Lost { offered Transform { localPosition = float3(0, 6, 0) }; Moth { }; }
+    }
+    entity Top { offered Transform { localPosition = float3(20, 0, 0) }; Gong { }; }
+}

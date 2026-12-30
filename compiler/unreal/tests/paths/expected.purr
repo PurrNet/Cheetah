@@ -47,6 +47,15 @@ component ABoss
     float3 Goal = float3(0);
 }
 
+component ANest
+{
+    Prefab<AChaser> Kind;
+}
+
+component ABurrow
+{
+}
+
 component ARaft
 {
 }
@@ -233,6 +242,26 @@ system ABoss_Order(ABoss self, Time purrTime, World purrWorld)
     if ((purrTime.tick == 20) && ((UPurrPathFollowing_GetMoveStatus() at self.Minion) == EMoveStatus.Moving))
     {
         Debug.Log($"{purrWorld.Get<AChaser>(self.Minion).Lane} goes, as its boss sees");
+    }
+}
+
+[Tick]
+system ANest_Hatch(ANest self, Time purrTime)
+{
+    if (purrTime.tick != 150)
+    {
+        return;
+    }
+    Entity Made = Spawn(self.Kind, AChaser { Lane = 17, GoAt = 1000 }, UPurrPathFollowing { AcceptanceRadius = 20 }, Transform { localPosition = float3(100, 900, 91) });
+    AChaser_Ask(float3(400, 900, 0)) at Made;
+}
+
+[Tick]
+system ABurrow_Dig(with ABurrow, Transform purrPlace, Time purrTime)
+{
+    if (purrTime.tick == 150)
+    {
+        Spawn(Class_AChaser, Transform { localPosition = purrPlace.position });
     }
 }
 
@@ -844,7 +873,7 @@ bool UnrealSizeCapsule(Box3D.Physics physics, mut World world, Entity e, Transfo
 }
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
-float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {
     float3 half = turn * 0.008726646;

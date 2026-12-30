@@ -216,6 +216,20 @@ test('...and so does one that stops in a call between two frames', async () => {
     assert.equal(Purr.host.ready(), false);
 });
 
+// The runtime says why before it stops itself, and before a fault of the browser's it only warned of something else
+for (const [name, warning, error, reason] of [
+    ['its own words where it stopped itself', 'purr: out of memory:\n  a list of 9 GB\n', new WebAssembly.RuntimeError('unreachable'), 'out of memory:\n  a list of 9 GB'],
+    ["the browser's where that did", 'purr: SendPacket: frame takes 606 bytes\n', new WebAssembly.RuntimeError('memory access out of bounds'), 'the browser stopped it: memory access out of bounds'],
+    ["the browser's where it called too deep", 'purr: SendPacket: frame takes 606 bytes\n', new RangeError('Maximum call stack size exceeded'), 'Maximum call stack size exceeded'],
+]) test(`the reason a program stopped is ${name}`, async () => {
+    const program = pageProgram({ purr_web_frame() { program.print(warning); throw error; } });
+    const { window, Purr } = await page(program);
+    assert.equal(godotPage(window)('window.__purrGodot.start([], "")'), '');
+    await new Promise(setImmediate);
+    assert.equal(Purr.host.frame(0, 1, 1), false);
+    assert.equal(Purr.host.failure().reason, reason);
+});
+
 test('the page has the program that runs, whichever it is by now', () => {
     let program = null;
     const host = pageHost(() => program);
@@ -278,6 +292,62 @@ test('what became of the session comes one at a time, whole, and the match says 
     assert.equal(unity.library.PurrWebSessionNext(512, size), 1);
     assert.deepEqual([unity.HEAPU32[128], unity.HEAPU32[129], unity.UTF8ToString(512 + at.text)], [2, 7, 'The match is full.']);
     assert.equal(unity.library.PurrWebSessionNext(512, size), 0);
+});
+
+test('packets go and come with who they are to and from, and nobody is not everyone', () => {
+    const sent = [], came = [[3, 0xfedcba98, [1, 2]], [4, 7, []]];
+    let size = 0;
+    const bytes = (at, count) => [...new Uint8Array(program.memory.buffer, at, count)];
+    const program = pageProgram({
+        purr_page_packet_type(name, shape) {
+            const all = new Uint8Array(program.memory.buffer);
+            sent.push([name, shape].map(at => utf8(all.slice(at, all.indexOf(0, at)))));
+            return 0xfedcba98 | 0;
+        },
+        purr_page_hear_packets: (at, count) => sent.push([count, bytes(at, count * 4)]),
+        purr_page_send_packet: (type, players, count, at, length) => {
+            sent.push([type >>> 0, players ? bytes(players, count * 4) : null, bytes(at, length)]);
+            return 1;
+        },
+        purr_page_packet_next() {
+            const next = came.shift();
+            if (!next) return 0;
+            new Uint32Array(program.memory.buffer, 4096, 2).set(next.slice(0, 2));
+            new Uint8Array(program.memory.buffer, 4104).set(next[2]);
+            size = 8 + next[2].length;
+            return 4096;
+        },
+        purr_page_packet_size: () => size,
+    });
+    const host = pageHost(program), type = 0xfedcba98, two = new Uint8Array([5, 0, 0, 0, 6, 0, 0, 0]);
+    assert.equal(host.packetType('Voice.Vöice', 'data:bytes'), type);
+    assert.equal(host.packetType('Voice.Ping', ''), type);
+    assert.deepEqual(sent.splice(0), [['Voice.Vöice', 'data:bytes'], ['Voice.Ping', '']]);
+    host.hearPackets(two);
+    host.hearPackets(new Uint8Array(0));
+    assert.deepEqual(sent.splice(0), [[2, [...two]], [0, []]]);
+    assert.equal(host.sendPacket(type, null, new Uint8Array([9])), 1);
+    assert.equal(host.sendPacket(type, two, new Uint8Array([9, 8, 7])), 1);
+    assert.equal(host.sendPacket(type, new Uint8Array(0), new Uint8Array(0)), 1);
+    assert.deepEqual(sent.splice(0), [[type, null, [9]], [type, [...two], [9, 8, 7]], [type, [], []]]);
+    assert.deepEqual([...host.packetNext()], [3, 0, 0, 0, 0x98, 0xba, 0xdc, 0xfe, 1, 2]);
+    assert.equal(host.packetNext().length, 8);
+    assert.equal(host.packetNext(), null);
+
+    const unity = unityPage({ Purr: { host } }), heap = unity.HEAPU8;
+    came.push([3, 7, [1, 2, 3]]);
+    assert.equal(unity.library.PurrWebPacketNext(512, 520), 11);
+    assert.deepEqual([unity.HEAPU32[128], unity.HEAPU32[129], ...heap.subarray(520, 523)], [3, 7, 1, 2, 3]);
+    assert.equal(unity.library.PurrWebPacketNext(512, 520), 0);
+    heap.set(two, 512);
+    unity.library.PurrWebHearPackets(512, 2);
+    assert.equal(unity.library.PurrWebSendPacket(type, 1, 0, 0, 520, 2), 1);
+    assert.equal(unity.library.PurrWebSendPacket(type, 0, 512, 1, 520, 2), 1);
+    assert.equal(unity.library.PurrWebSendPacket(type, 0, 512, 0, 520, 0), 1);
+    assert.deepEqual(sent.splice(0), [[2, [...two]], [type, null, [1, 2]], [type, [5, 0, 0, 0], [1, 2]], [type, [], []]]);
+
+    const none = pageHost(() => null);
+    assert.deepEqual([none.packetType('A', ''), none.hearPackets(two), none.sendPacket(type, null, two), none.packetNext()], [0, 0, 0, null]);
 });
 
 test('work goes on in the next build by its name and shape', () => {

@@ -173,7 +173,7 @@ component BodySettings
 // through an object being off, a speed set while it was off among them), and what it touches starts touching it.
 // On a Part, its own shapes are out of its body, which goes on without them (TakePartsOff).
 // An entity that's never off pays nothing for it.
-[Sparse] component Off { }
+[Sparse, TickEnd] component Off { }
 
 // On a static body that code never changes: a level's walls. Once Box3D has the body and the shapes on its entity, no
 // system of the package looks at either again, so it costs a tick next to nothing, where any other body is looked at in
@@ -983,18 +983,19 @@ singleton Physics
                                     controller.body, filter.category, filter.mask);
         controller.collisionFlags = moved.flags;
         controller.velocity = dt > 0 ? (moved.position - from) / dt : float3(0, 0, 0);
+        if ((moved.flags & 4) != 0) controller.fallSpeed = 0;
         return moved.position;
     }
 
     // As Unity's CharacterController.SimpleMove: along `speed` over the ground, in meters a second, its y passed by,
-    // falling as `gravity` takes it from the speed it was falling at (`fallSpeed`), which the ground it stood on at
-    // the last move stops. Whether it's on the ground is the move's Below.
+    // falling as `gravity` takes it from the speed it was falling at (`fallSpeed`). Off the ground it goes on at the
+    // `speed` it was last given on it (`walkSpeed`), whatever it met since. Whether it's on the ground is the last move's Below.
     float3 SimpleMove(mut CharacterController controller, Capsule capsule, float3 from, float3 speed, float dt, QueryFilter filter = default)
     {
         if (!controller.enabled) return from;
-        if ((controller.collisionFlags & 4) != 0) controller.fallSpeed = 0;
+        if ((controller.collisionFlags & 4) != 0) controller.walkSpeed = float3(speed.x, 0, speed.z);
         controller.fallSpeed += gravity.y * dt;
-        return Move(controller, capsule, from, float3(speed.x, controller.fallSpeed, speed.z) * dt, dt, filter);
+        return Move(controller, capsule, from, (controller.walkSpeed + float3(0, controller.fallSpeed, 0)) * dt, dt, filter);
     }
 }
 
@@ -2944,6 +2945,7 @@ component CharacterController
     bool enabled = true; // Off, a move doesn't move it, and nothing meets it or finds it
     bool detectCollisions = true; // Off, bodies pass through it and queries don't find it; its own moves still meet them
     float fallSpeed; // SimpleMove's: how fast it falls, which gravity adds to and the ground it lands on stops
+    float3 walkSpeed; // SimpleMove's: how fast it goes along the ground, and on through the air off it
     bool apart; // The package's own: whether its CollisionFilter is kept aside in `kept`, as nothing meets it (ControllerApart)
     KeptFilter kept;
     [Native] long body; // The package's own: its entity's body's handle, which its moves pass by (KnowOwnBody)
@@ -3278,7 +3280,7 @@ extern void SetGround(int at, Entity ground);
 
 // A wheel whose entity is off, until it's on again: it's out of its car as a body that's off is out of the world, and
 // what holds the car up is the others. Kept beside it, so that a wheel that never is costs nothing
-[Sparse] component WheelOff { }
+[Sparse, TickEnd] component WheelOff { }
 
 [Stage(PhysicsStages.Step, 19)]
 system TakeWheelsOff(mut Wheel wheel, with Off, without WheelOff)

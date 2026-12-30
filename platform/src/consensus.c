@@ -51,6 +51,7 @@
 #define PACKET_MOST 1200u
 #define INPUT_MOST 255u // The longest input a relay takes, its size being a byte
 #define BATCH_MOST 8u
+#define BATCH_HEAD 3u // 0x1e, how many, and which the others guess right: without the last where they guess none (0x17)
 #define OPENING_MOST 512u // PURR_START_OPENING
 #define CLAIM_BYTES 45u // 0x1a, the tick, the hash and the chain of a world a player had before a lost connection
 #if defined(__wasm__)
@@ -133,8 +134,10 @@ typedef struct lay_room {
     uint8_t token[32];         // The seat claimed, with `claims`
     uint8_t next[PACKET_MOST]; // A message read ahead of the session
     uint32_t next_size;
-    uint8_t batch[PACKET_MOST]; // Inputs and hash reports of this frame, not sent yet
+    bool hears; // Its players hear each other's inputs before their ticks close (purr_consensus_room.early)
+    uint8_t batch[PACKET_MOST]; // Inputs and hash reports of this frame, not sent yet, from BATCH_HEAD on
     uint32_t batch_size, batch_count;
+    uint8_t batch_guessed; // Which of them are inputs the others guess right (0x1d)
     uint8_t alone[5u + INPUT_MOST]; // The first of them as it was, for a batch of one
     uint32_t alone_size;
     uint8_t claim[CLAIM_BYTES]; // The world the session came back with (0x1a), said after each hello
@@ -744,9 +747,10 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
 // ---- The relay ----
 
 #if defined(PURR_CONSENSUS_FIXED_TEST) || defined(PURR_CONSENSUS_PLAIN_TEST)
-#define MARGIN "" // unity/tests/consensus/lead-build.mjs's players to compare with, who aren't told how early inputs came
+// unity/tests/consensus/lead-build.mjs's players to compare with, who aren't told how early inputs came, nor the others'
+#define MARGIN(hears) ""
 #else
-#define MARGIN ",\"margin\":1"
+#define MARGIN(hears) ((hears) ? ",\"margin\":1,\"early\":1" : ",\"margin\":1,\"early\":0")
 #endif
 
 static void say_hello(lay_room *r)
@@ -756,11 +760,11 @@ static void say_hello(lay_room *r)
     char hello[768], token[65];
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
-                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,"
-                     "\"late\":%d" MARGIN,
+                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,\"packets\":1,"
+                     "\"late\":%d%s",
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
                      (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
-                     (int)r->late);
+                     (int)r->late, MARGIN(r->hears));
     if (r->ticket[0]) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"batch\":1,\"ticket\":\"%s\"", r->ticket);
     if (r->claims) {
         to_hex(token, r->token);
@@ -923,30 +927,35 @@ static void flush(lay_room *r)
 {
     if (r->batch_count == 1u) lay_socket_send(r->socket, r->alone, r->alone_size);
     else if (r->batch_count) {
-        r->batch[0] = 0x17u;
-        r->batch[1] = (uint8_t)r->batch_count;
-        lay_socket_send(r->socket, r->batch, r->batch_size);
+        uint8_t *from = r->batch_guessed ? r->batch : r->batch + 1u;
+        from[0] = r->batch_guessed ? 0x1eu : 0x17u;
+        from[1] = (uint8_t)r->batch_count;
+        if (r->batch_guessed) from[2] = r->batch_guessed;
+        lay_socket_send(r->socket, from, r->batch_size - (uint32_t)(from - r->batch));
     }
     r->batch_count = r->batch_size = 0u;
+    r->batch_guessed = 0u;
 }
 
-// An input (0x10) or a hash report (0x13) of this frame joins the ones before it: a tag (the input's size, 0 for a
+// An input (0x10, 0x1d) or a hash report (0x13) of this frame joins the ones before it: a tag (the input's size, 0 for a
 // report), 24 bits of tick, and what it carries. False for one that can't, which goes by itself.
 static bool batched(lay_room *r, const uint8_t *m, const uint32_t size)
 {
-    if (!r->batches || size < 6u || size > sizeof r->alone || m[4] || (m[0] != 0x10u && !(m[0] == 0x13u && size == 13u)))
+    if (!r->batches || size < 6u || size > sizeof r->alone || m[4]
+        || (m[0] != 0x10u && m[0] != 0x1du && !(m[0] == 0x13u && size == 13u)))
         return false;
     if (r->batch_count == BATCH_MOST || r->batch_size + size - 1u > PACKET_MOST) flush(r);
     if (!r->batch_count) {
         memcpy(r->alone, m, size);
         r->alone_size = size;
-        r->batch_size = 2u;
+        r->batch_size = BATCH_HEAD;
     }
     uint8_t *to = r->batch + r->batch_size;
     to[0] = m[0] == 0x13u ? 0u : (uint8_t)(size - 5u);
     memcpy(to + 1, m + 1, 3);
     memcpy(to + 4, m + 5, size - 5u);
     r->batch_size += size - 1u;
+    if (m[0] == 0x1du) r->batch_guessed |= (uint8_t)(1u << r->batch_count);
     r->batch_count++;
     return true;
 }
@@ -1007,12 +1016,15 @@ static void room_send(void *self, const purr_address to, const void *data, const
         if (r->stage >= WELCOME) lay_socket_send(r->socket, runs, sizeof runs);
         return;
     }
-    if (r && !r->failed && r->stage >= WELCOME && size > 2u && size <= PACKET_MOST && m[0] == 0x1bu) {
-        lay_socket_send(r->socket, m, size); // One tool to another: apart from the match's own, which wait for the frame
+    if (r && !r->failed && r->stage >= WELCOME && size <= PACKET_MOST
+        && ((size > 2u && m[0] == 0x1bu) || (size && (m[0] == 0x1fu || m[0] == 0x20u)))) {
+        // One tool to another, and the players' packets: apart from the match's own, which wait for the frame
+        lay_socket_send(r->socket, m, size);
         return;
     }
     // The session's first (0x01, its build) was said to the balancer: only the match's own go to the relay
-    if (!r || r->failed || r->stage < WELCOME || !size || size > PACKET_MOST || m[0] < 0x10u || m[0] > 0x19u) return;
+    if (!r || r->failed || r->stage < WELCOME || !size || size > PACKET_MOST
+        || ((m[0] < 0x10u || m[0] > 0x19u) && m[0] != 0x1du)) return;
     if (batched(r, m, size)) return;
     flush(r);
     lay_socket_send(r->socket, m, size);
@@ -1042,7 +1054,7 @@ static uint32_t room_receive(void *self, purr_address *from, void *data, const u
     if (!read_ahead(r) || r->next_size > capacity) return 0;
     const uint32_t size = r->next_size;
     const uint8_t *m = r->next;
-    if (r->stage == WELCOME && m[0] != 0x90u && m[0] != 0x91u) { // Tools may speak before it's in
+    if (r->stage == WELCOME && m[0] != 0x90u && m[0] != 0x91u && m[0] != 0x94u) { // Tools and packets may come before it's in
         // One that keeps no worlds has an older welcome, shorter: a relay on this machine, reached with no ticket
         const bool older = !r->balancer[0] && size >= 20u && (m[1] == 1u || m[1] == 2u);
         if (m[0] != 0x80u || (!older && (size < 56u || m[1] != 3u))) {
@@ -1120,6 +1132,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     r->number = rooms_opened;
     r->create = !want->code;
     r->registers = want->registers;
+    r->hears = want->early;
     r->players = want->players < PLAYERS_MOST ? want->players : PLAYERS_MOST;
     r->tick_rate = want->tick_rate;
     // The relay's: the seconds it may take to run every tick since the start, 0 for no such time, -1 for as long as it takes

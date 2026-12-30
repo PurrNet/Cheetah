@@ -22,13 +22,26 @@ singleton Roster
     int arrivals;
 }
 
+// So long that what `get` answers of it is more than a stream's buffer holds
+singleton Ledger
+{
+    List<int> pages;
+}
+
+event(EarlySpawned) Fill(mut Ledger ledger, with Main)
+{
+    for (int i = 0; i < 2000; i += 1) ledger.pages.Add(i);
+}
+
 input Keys
 {
     bool right;
+    bool greets;
 
     Sample(Devices devices)
     {
         right = devices.keyboard.d.pressed;
+        greets = devices.keyboard.l.pressed;
     }
 }
 
@@ -41,6 +54,12 @@ event(PlayerJoined joined) Arrive(mut Roster roster)
 system Step(Keys keys, mut Block block)
 {
     if (keys.right && block.steps < 40) block.steps += 1;
+}
+
+// While a player holds L, every machine logs it, each in its own process
+system Greet(Keys keys, Block block, Time time)
+{
+    if (keys.greets) Debug.Log($"tick {time.tick}: the player of block {block.seat} says hello to everyone in the match");
 }
 
 local singleton Frames

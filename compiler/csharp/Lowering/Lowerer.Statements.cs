@@ -18,6 +18,9 @@ namespace PurrNet.Cheetah.CSharp
         void Statement(StatementSyntax s, int depth)
         {
             From(s);
+            // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
+            if (GodotSpawnLine(s, depth))
+                return;
             // The contacts a touch's handler reads, asked before the first statement that reads them (Lowerer.Touches.cs)
             TouchedAsk(s, depth);
             // A get-or-add form's `map[key] = list;`: the slot is the list already (Lowerer.Collections.Slots.cs)
@@ -147,6 +150,9 @@ namespace PurrNet.Cheetah.CSharp
                 // A loop that changes the game's data it goes through goes by number (Lowerer.Data.Changed.cs): before a chain's
                 // loop and a collection's, which go over copies
                 case ForEachStatementSyntax fe when AnyData() && DataLoop(fe, depth):
+                    break;
+                // One whose body puts another list in the place it goes over (Lowerer.Collections.cs)
+                case ForEachStatementSyntax fe when LoopOverOld(fe, depth):
                     break;
                 // A loop over a chain is the chain's own loop (Lowerer.Linq.cs)
                 case ForEachStatementSyntax fe when ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
@@ -283,6 +289,8 @@ namespace PurrNet.Cheetah.CSharp
         // that go before it (Lowerer.Ahead.cs).
         string Simple(StatementSyntax s, List<string> before)
         {
+            if (IsGodotSpawnLine(s)) // A Spawn, or nothing (Godot.Nodes)
+                return null;
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
                 return null;
             if (IsShown(s))
@@ -308,6 +316,8 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             switch (s)
             {
+                case ExpressionStatementSyntax e when KeptLine(e.Expression) is string kept: // (Identity.Statics)
+                    return kept;
                 case ExpressionStatementSyntax e when IsCollectionStatement(e.Expression) || IsCapacitySet(e.Expression) || Strip(e.Expression) is InvocationExpressionSyntax whole && IsWholeArrayCall(model.GetSymbolInfo(whole).Symbol as IMethodSymbol):
                     return null;
                 case ReturnStatementSyntax r when IsLoopReturn(r):
@@ -617,6 +627,9 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // A list of the game's data that code changes has no copy that means the same: PCS0534 says so
             if (AnyData() && HoldsChanged(type))
+                return;
+            // `last = hand; hand = new List<int>();`: the one list goes from one place to the other (Lowerer.Data.Moved.cs)
+            if (HandedOver(assignment.Right))
                 return;
             // A local taken from a place and pointed at another is reported where it's declared (PCS0400).
             if (assignment.Left is IdentifierNameSyntax left && model.GetSymbolInfo(left).Symbol is ILocalSymbol local

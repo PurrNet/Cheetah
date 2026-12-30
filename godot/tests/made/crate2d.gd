@@ -10,3 +10,8 @@ var began := Vector2.ZERO
 #@on(early_spawned)
 func _begin() -> void:
 	began = linear_velocity
+
+
+func launch(by: Vector2) -> Vector2:
+	linear_velocity += by
+	return linear_velocity

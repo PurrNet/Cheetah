@@ -1,5 +1,6 @@
 // What the editor says the match takes of an Actor: the Outliner's mark and its tip, and the Actor's Details
 
+#include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Editor.h"
@@ -10,6 +11,7 @@
 #include "IDetailsView.h"
 #include "ISceneOutliner.h"
 #include "Misc/AutomationTest.h"
+#include "NavModifierComponent.h"
 #include "PropertyEditorModule.h"
 #include "PurrBody.h"
 #include "PurrWidgets.h"
@@ -69,7 +71,8 @@ bool FPurrHintsSeen::Update()
 	if (Its->Step == 0)
 	{
 		const TCHAR* Marks[] = { TEXT("In the match, on every machine\n"), TEXT("Cube (Simulated): its collision is the match's"), TEXT("Cube (Not taken): Simulate Physics does nothing in the match. Add a Purr Body"),
-			TEXT("Falls (Not taken): it moves this machine's copy alone"), TEXT("Unreal's alone: Place, Lamp"), TEXT("Scenery of the match\n"), TEXT("(Simulated): scenery: the match's bodies meet it") };
+			TEXT("Falls (Not taken): it moves this machine's copy alone"),
+			TEXT("Bar (Simulated): it changes the match's NavMeshes"), TEXT("Gate (Simulated): it's in the way of the match's agents"), TEXT("Unreal's alone: Place, Lamp"), TEXT("Scenery of the match\n"), TEXT("(Simulated): scenery: the match's bodies meet it") };
 		const TCHAR* Rows[] = { TEXT("Cube|Simulated: its collision is the match's|"), TEXT("Falls|Not taken: it moves this machine's copy alone") };
 		bool bAll = true;
 		for (const TCHAR* Mark : Marks) bAll &= Tips.Contains(Mark);
@@ -117,6 +120,10 @@ bool FPurrHintsTest::RunTest(const FString&)
 	Box->SetCollisionProfileName(TEXT("BlockAll"));
 	Box->BodyInstance.bSimulatePhysics = true;
 	Part<UProjectileMovementComponent>(Counts, TEXT("Falls"));
+	Part<UNavModifierComponent>(Counts, TEXT("Bar"));
+	UBoxComponent* Gate = Part<UBoxComponent>(Counts, TEXT("Gate"));
+	Gate->SetCollisionProfileName(TEXT("NoCollision"));
+	Gate->bDynamicObstacle = true;
 	Part<UPointLightComponent>(Counts, TEXT("Lamp"));
 	AActor* Bodied = Level->SpawnActor<ACounter>(); // With it the match has physics, and scenery
 	Part<UPurrBodyComponent>(Bodied, TEXT("Body"));

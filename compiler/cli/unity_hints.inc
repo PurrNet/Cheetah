@@ -75,6 +75,8 @@ static const hint_kind hints_named[] = {
     {"ImmutableColliders", "simulated", "code never changes the colliders on this object and under it, so they cost nothing each tick", NULL, NULL,
      false, false},
     {"PlatformEffector2D", "simulated", "a one-way platform made of the colliders with Used By Effector", NULL, NULL, false, false},
+    {"PurrNavMeshAgent", "simulated", "walks the match's NavMeshes to where simulated code sends it", NULL, NULL, false, false},
+    {"NavMeshObstacle", "simulated", "in the way of the match's agents, where simulated code walks a NavMesh", NULL, NULL, false, false},
 };
 static const hint_kind hints_editorial[] = {
     {"NavMeshAgent", "left", NULL,
@@ -370,6 +372,8 @@ static void hints_object(const emitter *e, const node *n, const bool reached, co
     if (identity) hints_list_item(&hints_out, &count, "class");
     if (physics_entity(n)) hints_list_item(&hints_out, &count, "body");
     if (physics2d_entity(n)) hints_list_item(&hints_out, &count, "body2d");
+    if (purr_extra_owned(n, &agent_component)) hints_list_item(&hints_out, &count, "agent");
+    if (obstacle_entity(n)) hints_list_item(&hints_out, &count, "obstacle");
     if (children_entity(n)) hints_list_item(&hints_out, &count, "children");
     if (named_entity(n)) hints_list_item(&hints_out, &count, "named");
     if (n->referenced) hints_list_item(&hints_out, &count, "referenced");

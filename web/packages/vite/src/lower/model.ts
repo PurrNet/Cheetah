@@ -28,15 +28,16 @@ export type PType =
     | { readonly k: "geoMesh" }
     | { readonly k: "geoBounds" }
     | { readonly k: "navMesh" }
-    | { readonly k: "navPathStatus" }
+    | { readonly k: OwnEnumKind }
     | { readonly k: "navPath" }
     | { readonly k: "navHit" }
     | { readonly k: "navNearest" }
     | { readonly k: "navGround" }
+    /** What `Navigation.setObstacle` is given: a whole Navigation.Obstacle, which nothing the match keeps can hold. */
+    | { readonly k: "obstacleSettings" }
     | { readonly k: "chunk" }
     | { readonly k: "audience" }
     | { readonly k: "visibilityGroup" }
-    | { readonly k: "behaviorStatus" }
     | { readonly k: "animator" }
     | { readonly k: "animStateInfo" }
     | { readonly k: "animTransitionInfo" }
@@ -70,10 +71,58 @@ export type PType =
     | { readonly k: "physicsComp"; readonly dim: 2 | 3; readonly name: string; readonly purr: string }
     /** A Physics3D.WheelCollider: a part of its car, an entity of its own, so a value of it is a reference (wheels.ts). */
     | { readonly k: "wheel" }
-    /** A PurrNavMeshAgent: a reference to the entity it's on (agents.ts). */
-    | { readonly k: "agent" }
+    /** A PurrNavMeshAgent or a PurrNavMeshObstacle: a reference to the entity it's on (agents.ts, obstacles.ts). */
+    | { readonly k: NavKind }
     /** A handle to an entity of a `defineEntity` bundle. */
     | { readonly k: "defined"; readonly of: SimEntity };
+
+/** What an entity has one of on the match's ground: a PurrNavMeshAgent, a PurrNavMeshObstacle. */
+export type NavKind = "agent" | "obstacle";
+
+/** An enum of @purrnet/cheetah's that is a package's: each of its names in the package's words, the package's zero first. */
+export interface OwnEnum {
+    readonly said: string;
+    readonly purr: string;
+    readonly names: Readonly<Record<string, string>>;
+}
+
+export type OwnEnumKind = "navPathStatus" | "navAvoidance" | "navObstacleShape" | "behaviorStatus";
+
+export const OWN_ENUMS: Readonly<Record<OwnEnumKind, OwnEnum>> = {
+    navPathStatus: { said: "PathStatus", purr: "Navigation.PathStatus", names: { Complete: "Complete", Partial: "Partial", Invalid: "Invalid" } },
+    navAvoidance: {
+        said: "ObstacleAvoidanceType", purr: "Navigation.Avoidance",
+        names: {
+            NoObstacleAvoidance: "None", LowQualityObstacleAvoidance: "Low", MedQualityObstacleAvoidance: "Medium", GoodQualityObstacleAvoidance: "Good",
+            HighQualityObstacleAvoidance: "High",
+        },
+    },
+    navObstacleShape: { said: "NavMeshObstacleShape", purr: "Navigation.ObstacleShape", names: { Box: "Box", Capsule: "Round" } },
+    behaviorStatus: { said: "BehaviorStatus", purr: "BehaviorTrees.Status", names: { Running: "Running", Success: "Success", Failure: "Failure" } },
+};
+
+/** The enum of @purrnet/cheetah's that `type` is, or undefined. */
+export function ownEnum(type: PType): OwnEnum | undefined {
+    return Object.hasOwn(OWN_ENUMS, type.k) ? OWN_ENUMS[type.k as OwnEnumKind] : undefined;
+}
+
+/** Whether `type` is an enum: the game's own, or one of @purrnet/cheetah's. */
+export function isEnum(type: PType): boolean {
+    return type.k === "enum" || Object.hasOwn(OWN_ENUMS, type.k);
+}
+
+/** The enum that is called `name`, as ownName has it. */
+export function ownEnumNamed(name: string | undefined): (PType & { readonly k: OwnEnumKind }) | undefined {
+    if (name === "NavPathStatus") name = "PathStatus"; // (What navigation.ts calls it)
+    const said = name?.replace(/^Navigation\./, "");
+    const k = (Object.keys(OWN_ENUMS) as OwnEnumKind[]).find(k => OWN_ENUMS[k].said === said);
+    return k && { k };
+}
+
+/** An enum's names, as a message lists them. */
+export function ownEnumNames({ names }: OwnEnum): string {
+    return Object.keys(names).join(", ").replace(/, ([^,]*)$/, " or $1");
+}
 
 export const FLOAT: PType = { k: "float" };
 export const INT: PType = { k: "int" };
@@ -91,10 +140,13 @@ export const GEO_MESH: PType = { k: "geoMesh" };
 export const GEO_BOUNDS: PType = { k: "geoBounds" };
 export const NAV_MESH: PType = { k: "navMesh" };
 export const NAV_PATH_STATUS: PType = { k: "navPathStatus" };
+export const NAV_AVOIDANCE: PType = { k: "navAvoidance" };
+export const NAV_OBSTACLE_SHAPE: PType = { k: "navObstacleShape" };
 export const NAV_PATH: PType = { k: "navPath" };
 export const NAV_HIT: PType = { k: "navHit" };
 export const NAV_NEAREST: PType = { k: "navNearest" };
 export const NAV_GROUND: PType = { k: "navGround" };
+export const OBSTACLE_SETTINGS: PType = { k: "obstacleSettings" };
 export const CHUNK: PType = { k: "chunk" };
 export const AUDIENCE: PType = { k: "audience" };
 export const VISIBILITY_GROUP: PType = { k: "visibilityGroup" };
@@ -104,7 +156,12 @@ export const ANIM_STATE_INFO: PType = { k: "animStateInfo" };
 export const ANIM_TRANSITION_INFO: PType = { k: "animTransitionInfo" };
 export const PLAYER_CAMERA: PType = { k: "playerCamera" };
 export const WHEEL: PType = { k: "wheel" };
-export const AGENT: PType = { k: "agent" };
+export const NAV: Readonly<Record<NavKind, PType>> = { agent: { k: "agent" }, obstacle: { k: "obstacle" } };
+
+/** Whether a value of `type` is an agent or an obstacle. */
+export function isNav(type: PType): type is PType & { readonly k: NavKind } {
+    return type.k === "agent" || type.k === "obstacle";
+}
 
 /** A Map or Set key type as Purr writes it (entities are plain `Entity`, not `Entity<T>`). */
 export function purrKeyType(type: PType): string {
@@ -129,15 +186,15 @@ export function purrType(type: PType): string {
     case "geoMesh": return "Geometry.Mesh";
     case "geoBounds": return "Geometry.Bounds";
     case "navMesh": return "Navigation.NavMesh";
-    case "navPathStatus": return "Navigation.PathStatus";
+    case "navPathStatus": case "navAvoidance": case "navObstacleShape": case "behaviorStatus": return OWN_ENUMS[type.k].purr;
     case "navPath": return "PurrNavPath";
     case "navHit": return "PurrNavHit";
     case "navNearest": return "PurrNavNearest";
     case "navGround": return "PurrNavGround";
+    case "obstacleSettings": return "Navigation.Obstacle";
     case "chunk": return "Chunks.Chunk";
     case "audience": return "Audience";
     case "visibilityGroup": return "VisibilityGroup";
-    case "behaviorStatus": return "BehaviorTrees.Status";
     case "animator": return "Animator.Animated";
     case "animStateInfo": return "Animator.StateInfo";
     case "animTransitionInfo": return "Animator.TransitionInfo";
@@ -158,6 +215,7 @@ export function purrType(type: PType): string {
     case "physicsComp": return PACKAGE + type.purr;
     case "wheel": return "Entity<Box3D.Wheel>";
     case "agent": return "Entity<Navigation.Agent>";
+    case "obstacle": return "Entity<Navigation.Obstacle>";
     case "defined": return `Entity<${type.of.name}>`;
     }
 }
@@ -180,15 +238,15 @@ export function spoken(type: PType): string {
     case "geoMesh": return "a Geometry.Mesh";
     case "geoBounds": return "a Geometry.Bounds";
     case "navMesh": return "a Navigation.NavMesh";
-    case "navPathStatus": return "a PathStatus";
+    case "navPathStatus": case "navAvoidance": case "navObstacleShape": case "behaviorStatus": return articled(OWN_ENUMS[type.k].said);
     case "navPath": return "a Navigation.Path";
     case "navHit": return "a Navigation.Hit";
     case "navNearest": return "a Navigation.NearestPoint";
     case "navGround": return "a Navigation.GroundPoint";
+    case "obstacleSettings": return "an obstacle's settings";
     case "chunk": return "a Chunk";
     case "audience": return "an Audience";
     case "visibilityGroup": return "a VisibilityGroup";
-    case "behaviorStatus": return "a BehaviorStatus";
     case "animator": return "a PurrAnimator";
     case "animStateInfo": return "an AnimatorStateInfo";
     case "animTransitionInfo": return "an AnimatorTransitionInfo";
@@ -210,6 +268,7 @@ export function spoken(type: PType): string {
     case "physicsComp": return `a Physics${type.dim}D.${type.name}`;
     case "wheel": return "a Physics3D.WheelCollider";
     case "agent": return "a PurrNavMeshAgent";
+    case "obstacle": return "a PurrNavMeshObstacle";
     case "defined": return `a ${type.of.name}`;
     }
 }
@@ -296,10 +355,10 @@ export interface SimStructField {
     readonly doc: string;
 }
 
-/** Whether a wheel or an agent is anywhere in `type`, and which: what the match can't keep, since a method asks for its own and has another's from its entity. */
-export function holdsPart(type: PType): "wheel" | "agent" | null {
+/** Whether a wheel, an agent or an obstacle is anywhere in `type`, and which: what the match can't keep, since a method asks for its own and has another's from its entity. */
+export function holdsPart(type: PType): "wheel" | NavKind | null {
     switch (type.k) {
-    case "wheel": case "agent": return type.k;
+    case "wheel": case "agent": case "obstacle": return type.k;
     case "list": case "set": return holdsPart(type.of);
     case "map": return holdsPart(type.key) ?? holdsPart(type.value);
     default: return null;
@@ -348,7 +407,7 @@ export type MethodKind = "simulate" | "on" | "command" | "view" | "local" | "vie
 
 /** What a `@viewCall` method's event carries, as a View's does. */
 export const CARRIED: readonly string[] = ["float", "int", "bool", "vec2", "vec3", "quat", "player", "enum", "entity", "text", "list", "map", "set",
-                                           "struct"];
+                                           "struct", ...Object.keys(OWN_ENUMS)];
 
 /**
  * A `@viewCall` method's event in Purr, PurrShown_Knight_c0, and its number: its place among its class's own. (A
@@ -384,7 +443,7 @@ export interface SimParam {
     readonly node: ts.ParameterDeclaration;
     readonly type: PType;
     /** Sibling / ECS component parameter injected on a @simulate, @on or @command method. */
-    readonly component?: "simulated" | "physics" | "animator" | "agent";
+    readonly component?: "simulated" | "physics" | "animator" | NavKind;
     /**
      * For a collider that is a part of the entity (a wheel, a second collider of a kind): the entity's component that
      * keeps the part, `PurrWheel_frontLeft`, asked for by the name defineEntity gives it.
@@ -480,12 +539,20 @@ export type SimEntitySlot =
         readonly options: ReadonlyMap<string, ts.Expression>;
         readonly node: ts.Node;
     }
-    | {
-        readonly key: string;
-        readonly kind: "agent";
-        readonly options: ReadonlyMap<string, ts.Expression>;
-        readonly node: ts.Node;
-    };
+    | NavSlot;
+
+/** An agent or an obstacle in a defineEntity: a type for each kind, so one's kind tells it from the other slots. */
+export type NavSlot = { [K in NavKind]: {
+    readonly key: string;
+    readonly kind: K;
+    readonly options: ReadonlyMap<string, ts.Expression>;
+    readonly node: ts.Node;
+} }[NavKind];
+
+/** The entity's agent or its obstacle, as defineEntity has it. */
+export function navSlot(slots: readonly SimEntitySlot[], kind: NavKind): NavSlot | undefined {
+    return slots.find((s): s is NavSlot => s.kind === kind);
+}
 
 /** A top-level `export const Name = defineEntity({ ... })` declaration. */
 export interface SimEntity {

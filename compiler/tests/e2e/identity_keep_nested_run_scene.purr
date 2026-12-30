@@ -1,0 +1,47 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as the
+// scene loads, under what holds them. Here the Start of compiler/csharp/tests/identity-keep-nested/objects.tprefab.
+[SceneContainer] component Contents { }
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Start, Contents { });
+}
+
+// The other scene takes the first one's place when the test asks
+singleton Turn { bool go; }
+
+system Change(mut Turn turn, query (with Main) starts)
+{
+    if (!turn.go) return;
+    turn.go = false;
+    Scene.Load(Next);
+    foreach (var start in starts) Scene.Unload(start.entity);
+}
+
+// Where the ones kept are, and whether each is under nothing: what the test reads
+singleton Seen
+{
+    float first;
+    float hired;
+    float warden;
+    float bell;
+    float gong;
+    bool under;
+}
+
+[After(Change)]
+system Look(mut Seen seen, World world, query (with Steward) stewards, query (with Warden) wardens, query (with Bell) bells, query (with Gong) gongs)
+{
+    seen.under = false;
+    foreach (var one in stewards)
+    {
+        // The one a prefab made while playing is 3 along z, under the hall
+        float3 at = world.LocalToWorld(one.entity).c3.xyz;
+        if (at.z > 2.0) seen.hired = at.x;
+        else seen.first = at.x;
+        if (world.Parent(one.entity) != default) seen.under = true;
+    }
+    foreach (var one in wardens) { seen.warden = world.LocalToWorld(one.entity).c3.x; if (world.Parent(one.entity) != default) seen.under = true; }
+    foreach (var one in bells) { seen.bell = world.LocalToWorld(one.entity).c3.x; if (world.Parent(one.entity) != default) seen.under = true; }
+    foreach (var one in gongs) seen.gong = world.LocalToWorld(one.entity).c3.x;
+}

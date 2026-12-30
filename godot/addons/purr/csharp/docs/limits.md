@@ -40,8 +40,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 - **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
   and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
   differences.
-- **Agents don't steer round each other.** They [walk where they're sent](navigation.md#an-agent), through one another. The
-  ground is as it was baked, and links between pieces of it aren't walked.
+- **[Agents](navigation.md#an-agent) don't walk links** between pieces of ground. They do go around each other and around
+  [obstacles](navigation.md#doors-and-crates).
 - **The match can slow down and pause, and can't run faster** than real time.
 
 ## In Godot
@@ -50,3 +50,6 @@ refused before Play, at its line, with what to write. This page is for what you 
   `PackedScene` and free it when done ([Scenes](scene-loads.md)).
 - `WorldBoundaryShape3D` and `SeparationRayShape3D` are refused. A wide flat box does a floor's work.
 - A concave or height map shape is for a `StaticBody3D`, not for a body that moves.
+- Agents do go around a [`NavigationObstacle3D`](navigation.md#doors-and-crates), and it can cut a hole in the ground. The rest of
+  a `NavigationRegion3D` is as it was baked in the editor. For a level made in code,
+  [your code gives the ground](navigation.md#ground-your-code-gives).

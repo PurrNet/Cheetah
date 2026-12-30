@@ -288,6 +288,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Box3D.Body", "PurrRigidbody"},
     {DIAG_HOST_UNITY, "Box3D.Wheel", "PurrWheelCollider"},
     {DIAG_HOST_UNITY, "Box3D.Car", "PurrCar"},
+    {DIAG_HOST_UNITY, "Box3D.MeshCollider", "PurrMeshCollider"},
     {DIAG_HOST_UNITY, "Box3D.CharacterController", "PurrCharacterController"},
     {DIAG_HOST_UNITY, "Box3D.Joint", "PurrJoint"},
     {DIAG_HOST_UNITY, "Box3D.RevoluteJoint", "PurrHingeJoint"},
@@ -303,6 +304,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Box2D.MotorJoint", "PurrFrictionJoint2D"},
     {DIAG_HOST_UNITY, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_UNITY, "Navigation.Agent", "PurrNavMeshAgent"},
+    {DIAG_HOST_UNITY, "Navigation.Obstacle", "NavMeshObstacle"},
     // Godot's: a body's node type (the lowering's components for them, by name in whatever namespace it puts them)
     {DIAG_HOST_GODOT, "Godot.Character3D", "SimulatedCharacterBody3D"},
     {DIAG_HOST_GODOT, "Godot.Character2D", "SimulatedCharacterBody2D"},
@@ -328,6 +330,7 @@ static const struct {
     {DIAG_HOST_WEB, "Box3D.Car", "Physics3D.Car"},
     {DIAG_HOST_WEB, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_WEB, "Navigation.Agent", "PurrNavMeshAgent"},
+    {DIAG_HOST_WEB, "Navigation.Obstacle", "PurrNavMeshObstacle"},
     {DIAG_HOST_UNREAL, "Box3D.Body", "UPurrBodyComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Wheel", "UPurrWheelComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Car", "UPurrCarComponent"},

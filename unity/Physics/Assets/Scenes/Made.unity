@@ -149,11 +149,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   puckPrefab: {fileID: 5578163541703131537, guid: c6d8de88600099144b427dfafe2f6db2, type: 3}
+  bodyPrefab: {fileID: 3542265934560841727, guid: c6d8de88600099144b427dfafe2f6db2, type: 3}
   puck: {fileID: 0}
   thrown: {fileID: 0}
   pushed: {fileID: 0}
+  flung: {fileID: 0}
   ticks: 0
   speedAtOnce: 0
+  flungAtOnce: 0
 --- !u!4 &1581210940
 Transform:
   m_ObjectHideFlags: 0

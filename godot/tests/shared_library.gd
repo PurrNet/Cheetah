@@ -80,11 +80,114 @@ func _initialize() -> void:
 		printerr("old shared declarations or sources survived removal")
 		quit(1)
 		return
-	if not _package(args[0], args[1]):
+	if not _package(args[0], args[1]) or not _nodes(args[0]):
 		quit(1)
 		return
 	print("Shared library lowered and removed")
 	quit(0)
+
+
+# Components' nodes: a script each, in the language asked for, with an id that its component's name gives it, so scenes
+# keep it in either language; and none of them, nor their folders, once the components are gone
+func _nodes(exe: String) -> bool:
+	var library := "res://Duel.purr"
+	_put(library, "namespace Duel { component Player { int health = 100; } component Spin { float speed = 1; } }\ncomponent Lone { int left = 3; }\n")
+	var gd := ["Duel.Player.gd", "Duel.Spin.gd", "Lone.gd"]
+	var cs := ["Duel/DuelPlayer.cs", "Duel/DuelSpin.cs", "Lone.cs"]
+	var ids := []
+	for csharp in [false, true, false]:
+		var shared := PurrBuild.Shared.new()
+		if not shared.prepare(exe, csharp, shared.discover(), not csharp, csharp) or shared.has_csharp_nodes() != csharp:
+			printerr("components' nodes: ", shared.error)
+			return false
+		for i in gd.size():
+			var there := PurrSchema.NODES.path_join((cs if csharp else gd)[i])
+			var gone := PurrSchema.NODES.path_join((gd if csharp else cs)[i])
+			var id := FileAccess.get_file_as_string(there + ".uid").strip_edges()
+			if ids.size() == i:
+				ids.append(id)
+			if not FileAccess.file_exists(there) or FileAccess.file_exists(gone) or FileAccess.file_exists(gone + ".uid") \
+					or not id.begins_with("uid://") or ids[i] != id or ids.count(id) != 1:
+				printerr("%s with its component's own id, and no %s: '%s' of %s" % [there, gone, id, ids])
+				return false
+		if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(PurrSchema.NODES.path_join("Duel"))) != csharp:
+			printerr("the folder of a namespace's C# nodes, there with them alone")
+			return false
+	# A file of the developer's own, where one goes
+	var own := PurrSchema.NODES.path_join("Lone.gd")
+	_put(own, "extends Node\n")
+	var refused := PurrBuild.Shared.new()
+	if refused.prepare(exe, false) or not refused.error.contains("move " + own) or FileAccess.get_file_as_string(own) != "extends Node\n":
+		printerr("a script of the developer's own where a node's goes: ", refused.error)
+		return false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(own))
+	if not PurrBuild.Shared.new().prepare(exe, false) or not FileAccess.file_exists(own):
+		printerr("the node's own script, once the developer's was moved")
+		return false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(library))
+	if not PurrBuild.Shared.new().prepare(exe, false) or DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(PurrSchema.NODES)):
+		printerr("nodes left of components that are gone: ", DirAccess.get_files_at(PurrSchema.NODES))
+		return false
+	return true
+
+
+# The line of a script that uses what GDScript can't have of a library is told why, once and in no other words
+const LACKING := """
+void Mutate(mut Stats s) { s.health += 1; }
+struct Bad { long score; int kept; }
+T Identity<T>(T a) { return a; }
+struct Pair<T> { T a; T b; }
+struct Thing { int hp; bool Alive() { return hp > 0; } }
+struct Node3D { int hp; }
+"""
+const USES := {
+	"stats.health = bad.kept": "",
+	"Combat.mutate(stats)": "Combat.Mutate: GDScript can't have a function that changes what it's given, as 's'",
+	"stats.health = bad.score": "Combat.Bad: GDScript can't have the field 'score', a long",
+	"bad.score = 1": "Combat.Bad: GDScript can't have the field 'score', a long",
+	"stats.health = Combat.identity(4)": "Combat.Identity: GDScript can't have a generic one",
+	"var pair := Combat.Pair.new()": "Combat.Pair: GDScript can't have a generic one",
+	"var pair: Combat.Pair": "Combat.Pair: GDScript can't have a generic one",
+	"var pairs: Array[Combat.Pair] = []": "Combat.Pair: GDScript can't have a generic one",
+	"if thing.alive(): stats.health = 1": "Combat.Thing: GDScript can't have the method 'Alive'",
+	"var mob := Combat.Node3D.new()": "Combat.Node3D: GDScript has 'Node3D' for itself",
+	"stats.health = bare()": "Bare: GDScript can't have what is shared outside a namespace",
+	"stats.health = Music.play()": "Music.Play: GDScript has 'Music' for itself",
+}
+
+
+func _uses(exe: String, source: String, original: String) -> bool:
+	_put(source, original + LACKING)
+	var bare := "res://Bare.purr"   # The project's own: a package has its namespace
+	var music := "res://Music.purr"
+	_put(bare, "int Bare() { return 1; }\n")
+	_put(music, "namespace Music; int Play() { return 1; }\n")
+	ProjectSettings.set_setting("autoload/Music", "*res://music.gd")
+	var shared := PurrBuild.Shared.new()
+	var ready := shared.prepare(exe, false)
+	ProjectSettings.set_setting("autoload/Music", null)
+	if not ready:
+		printerr("a library with what GDScript can't have: ", shared.error)
+		return false
+	var fits := true
+	var fields := "var stats: Combat.Stats\nvar bad: Combat.Bad\nvar thing: Combat.Thing\n"
+	var cases := {"var pair: Combat.Pair\n": USES["var pair: Combat.Pair"]}
+	for line in USES:
+		cases["\n#@simulate\nfunc _tick(_delta: float) -> void:\n\t%s\n" % line] = USES[line]
+	for text: String in cases:
+		var lower := PurrLower.new()
+		lower.shared_types = shared.types
+		lower.shared_helpers = shared.helpers
+		lower.shared_without = shared.without
+		lower.lower([{"path": "res://fighter.gd", "text": "class_name Fighter\nextends SimulatedIdentity\n\n" + fields + text}], [], {}, "Test")
+		var said: Array = lower.errors.map(func(e: Dictionary) -> String: return "%s %s" % [e.code, e.message])
+		var right: bool = said.is_empty() if cases[text] == "" else said.size() == 1 and said[0].begins_with("PGD0123 " + cases[text]) and said[0].contains(".purr:")
+		if not right:
+			printerr("expected ", cases[text], " of:", text, "and got: ", "\n".join(said))
+			fits = false
+	for path in [bare, music]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return fits
 
 
 # All that a library may hold: a namespace in its own, parameters left out, lists and maps, each value type, a player
@@ -193,25 +296,37 @@ func _package(exe: String, fixture: String) -> bool:
 	if not shared.prepare(exe, false) or not shared.helpers.has("Combat.calculate_damage") or shared.project_args().is_empty():
 		printerr("missing package helpers: ", shared.error)
 		return false
-	var last_good := FileAccess.get_file_as_string(api)
-	for pair in [
-		["int Change(mut int value) { value += 1; return value; }", "Combat.Change: GDScript can't have a function that changes what it's given, as 'value'"],
-		["struct Stats { int signal; }", "Combat.Stats: GDScript has 'signal' for itself"],
-		["int HelpMe() { return 1; } int help_me() { return 2; }", "GDScript can't have two of the name 'help_me'"],
-		["T Echo<T>(T value) { return value; }", "Combat.Echo: GDScript can't have a generic one"],
-		["struct Stats { int hp; bool Alive() { return hp > 0; } }", "Combat.Stats: GDScript can't have the method 'Alive'"],
+	# What GDScript can't have is left out, and the rest works: a script that names it is told why
+	for of in [
+		["int Change(mut int value) { value += 1; return value; }", "Combat.change", "Combat.Change: GDScript can't have a function that changes what it's given, as 'value'"],
+		["struct Stats { int signal; }", "Combat.Stats.signal", "Combat.Stats: GDScript has 'signal' for itself"],
+		["int HelpMe() { return 1; } int help_me() { return 2; }", "Combat.help_me", "GDScript can't have two of the name 'help_me'"],
+		["T Echo<T>(T value) { return value; }", "Combat.echo", "Combat.Echo: GDScript can't have a generic one"],
+		["struct Stats { int hp; bool Alive() { return hp > 0; } }", "Combat.Stats.alive", "Combat.Stats: GDScript can't have the method 'Alive'"],
 		# ...and what only this editor knows it has
-		["struct Node3D { int hp; }", "Combat.Node3D: GDScript has 'Node3D' for itself"],
-		["struct Stats { int reference; }", "Combat.Stats: GDScript has 'reference' for itself"],
-		["int Get(int at) { return at; }", "Combat.Get: GDScript has 'get' for itself"],
+		["struct Node3D { int hp; }", "Combat.Node3D", "Combat.Node3D: GDScript has 'Node3D' for itself"],
+		["struct Stats { int reference; }", "Combat.Stats.reference", "Combat.Stats: GDScript has 'reference' for itself"],
+		["int Get(int at) { return at; }", "Combat.get", "Combat.Get: GDScript has 'get' for itself"],
 	]:
-		_put(source, "namespace Combat;\n" + pair[0])
-		if shared.prepare(exe, false) or not shared.error.contains("Combat.purr:2:") or not shared.error.contains(pair[1]):
-			printerr("expected a refusal for ", pair[0], ", got: ", shared.error)
+		_put(source, "namespace Combat;\nint Rest() { return 1; } " + of[0])
+		if not shared.prepare(exe, false) or not shared.helpers.has("Combat.rest"):
+			printerr("the rest of the library is there beside ", of[0], ", got: ", shared.error)
 			return false
-		if FileAccess.get_file_as_string(api) != last_good:
-			printerr("broken package replaced working declarations")
+		var said: String = shared.without.get(of[1], "")
+		if shared.without.size() != 1 or not said.contains(of[2]) or not said.contains("Combat.purr:2"):
+			printerr("expected why GDScript can't have ", of[0], ", got: ", shared.without)
 			return false
+	if not _uses(exe, source, original):
+		return false
+	_put(source, original)
+	if not shared.prepare(exe, false) or not shared.without.is_empty():
+		printerr("nothing is left out of a library GDScript can have: ", shared.error, shared.without)
+		return false
+	var last_good := FileAccess.get_file_as_string(api)
+	_put(source, "namespace Combat;\nint Broken( { }")
+	if shared.prepare(exe, false) or not shared.error.contains("Combat.purr:2:") or FileAccess.get_file_as_string(api) != last_good:
+		printerr("broken package replaced working declarations: ", shared.error)
+		return false
 	_put(source, original.replace("CalculateDamage", "GetDamage").replace("Normal, Heavy", "Normal, Heavy = 5"))
 	if not shared.prepare(exe, false) or not shared.helpers.has("Combat.get_damage") or shared.helpers.has("Combat.calculate_damage") \
 			or not FileAccess.get_file_as_string(api).contains("Heavy = 5"):

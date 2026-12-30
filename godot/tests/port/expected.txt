@@ -192,6 +192,78 @@ res://player.gd
   func _on_died():
   	$AnimationPlayer.play("die")
 
+res://roamer.gd
+  line 1
+  class_name Roamer
+- extends CharacterBody3D
++ extends SimulatedCharacterBody3D
+  
+  @onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+- var speed = 4.0
+- 
+- 
+- func _ready():
+- 	# Around the others
+- 	agent.velocity_computed.connect(Callable(_on_velocity_computed))
+- 	agent.target_reached.connect(_on_target_reached)
++ var speed := 4.0
+  
+  
+- func _physics_process(_delta):
++ #@simulate
++ func _tick(_delta: float):
+  	agent.set_target_position(Vector3(4, 0, 0))
+  	if agent.is_navigation_finished():
+  line 18
+  
+  
++ # Around the others
++ #@on(agent.velocity_computed)
+  func _on_velocity_computed(safe_velocity: Vector3):
+  	velocity = safe_velocity
+  line 25
+  
+  
++ #@on(agent.target_reached) @local
+  func _on_target_reached():
+  	print("there")
+
+res://strider.gd
+  line 1
+  class_name Strider
+- extends CharacterBody3D
++ extends SimulatedCharacterBody3D
+  
+  @onready var agent: NavigationAgent3D = $NavigationAgent3D
+- var speed = 4.0
+- 
+- 
+- func _ready():
+- 	# As before Purr
+- 	agent.velocity_computed.connect(Callable(_on_velocity_computed))
+- 	agent.target_reached.connect(_on_there)
++ var speed := 4.0
+  
+  
+- func _physics_process(_delta):
++ #@simulate
++ func _tick(_delta: float):
+  	agent.set_target_position(Vector3(4, 0, 0))
+  	if agent.is_navigation_finished():
+  line 18
+  
+  
++ # As before Purr
++ #@on(agent.velocity_computed)
+  func _on_velocity_computed(safe_velocity: Vector3):
+  	velocity = safe_velocity
+  line 25
+  
+  
++ #@on(agent.target_reached) @local
+  func _on_there():
+  	print("there")
+
 res://trap.gd
   line 1
 - extends Area3D
@@ -203,6 +275,26 @@ res://trap.gd
 + #@on(body_entered) @local
   func _on_body_entered(_body):
   	if not _sprung:
+
+res://vault.gd
+  line 1
+  class_name Vault
+- extends Node3D
++ extends SimulatedIdentity
+  
+  @onready var block: NavigationObstacle3D = $Block
+  @onready var way: NavigationRegion3D = $Way
+- var shut = false
+- var left = 0.0
++ var shut := false
++ var left := 0.0
+  
+  
+- func _physics_process(delta):
++ #@simulate
++ func _tick(delta: float):
+  	left -= delta
+  	if left <= 0.0:
 
 res://walker.gd
   line 1
@@ -256,6 +348,9 @@ Left for you:
   res://player.gd:8  `hit_sound` is an AudioStream, which this machine shows. Name it `_hit_sound` here and where it's used, and set it again in the Inspector.
   res://player.gd:45  Type the scene root, e.g. `var bullet := scene.instantiate() as Enemy`.
   res://player.gd:61  `take_damage` changes `hp` (line 51), and this code is this machine's. Call it from a simulated handler, or send a command that does.
+  res://strider.gd:4  Simulated code can't use Godot's own navigation (`NavigationAgent3D`), which every machine would work out differently. Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
+  res://strider.gd:21  Simulated code can't use Godot's own navigation (`NavigationAgent3D`), which every machine would work out differently. Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
+  res://strider.gd:27  Simulated code can't use Godot's own navigation (`NavigationAgent3D`), which every machine would work out differently. Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
   res://trap.gd:7  trap.tscn connects `body_entered` to `_on_body_entered` in the editor's Node dock too. Disconnect it there: `#@on(body_entered)` above it has it run now.
   res://walker.gd:22  `steer` changes `velocity` (line 24), so it is simulated code, and `_camera` is this machine's. Put this line in `Simulated.view(func(): ...)` or in a function of its own.
   res://walker.gd:26  `steer` changes `velocity` (line 24), so it is simulated code, and `_lean` is this machine's. Put this line in `Simulated.view(func(): ...)` or in a function of its own.

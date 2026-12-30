@@ -257,6 +257,17 @@ static char color_power[] =
     "};\n"
     "inline FLinearColor operator*(float Scalar, const FLinearColor& Color) { return Color * Scalar; }\n";
 
+// A FLinearColor is Purr's Color, so a .purr file's and the project's own are one: its R is r, and its methods are Unreal's
+static void color_is_purrs(lowering *l)
+{
+    static const char *const channels[] = {"r", "g", "b", "a"};
+    decl *const d = cpp_find(&l->prog, str_from("FLinearColor"));
+    cpp_parse_decl(&l->prog, d);
+    d->plain_purr = "Color";
+    for (int i = 0, at = 0; i < d->fields.count && at < 4; i++)
+        if (!d->fields.items[i].constant) d->fields.items[i].purr = channels[at++];
+}
+
 static const type *color_type(lowering *l)
 {
     return struct_type(cpp_find(&l->prog, str_from("FLinearColor")));

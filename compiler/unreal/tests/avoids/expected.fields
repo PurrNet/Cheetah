@@ -1,0 +1,8 @@
+avoidance
+avoids	on
+avoids	SetAvoidanceEnabled	Passer.cpp:24
+avoids	AvoidanceWeight	Passer.cpp:49
+avoids	AvoidanceGroup	Passer.cpp:51
+avoids	GroupsToIgnore	Passer.cpp:55
+avoids	SetGroupsToAvoidMask	Passer.cpp:60
+UPurrCharacterMovement	AvoidanceGroup	AvoidanceGroup

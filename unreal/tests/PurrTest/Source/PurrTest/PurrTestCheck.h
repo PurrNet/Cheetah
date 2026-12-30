@@ -92,6 +92,12 @@ void CheckCurves(class UPurrMatch* Match, class UWorld* World);
 /** Paths over the ground of a level's Nav Mesh Bounds Volumes, held to Unreal's own, and in a graph. */
 void CheckNavigation(class UPurrMatch* Match, class UWorld* World);
 
+/** Characters that go around each other, by their Details, a graph and C++. */
+void CheckAvoidance(class UPurrMatch* Match, class UWorld* World);
+
+/** What cuts the NavMesh as the match goes: Dynamic Obstacles, Nav Modifiers, what's solid, and code's own. */
+void CheckObstacles(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's Timelines, held to Unreal's own of the same graph, and what its events read of one another. */
 void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 
@@ -110,6 +116,9 @@ void CheckNextLevels(class UPurrMatch* Match, class UWorld* World);
 void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
 void CheckShortcuts(class UPurrMatch* Match, class UWorld* World);
 void CheckLeftOut();
+
+/** Packets beside the match: what one holds, who hears it, and Blueprint's nodes (PurrPacketsTest.cpp). */
+void CheckPackets(class UPurrMatch* Match, class UWorld* World);
 
 /** The PurrNet Packages window's work, against the site $PURRNET_API names. */
 void CheckPackages();

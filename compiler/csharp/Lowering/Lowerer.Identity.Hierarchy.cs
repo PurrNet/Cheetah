@@ -120,10 +120,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // What names an object by its entity alone, whatever components that has: a Transform, a GameObject, a collider.
         // (An identity, a body or a joint is tested by its component: IsThere, JointThere)
-        static bool IsObjectNamed(ITypeSymbol type) => IsEntityObject(type) || IsAnyCollider(type);
+        static bool IsObjectNamed(ITypeSymbol type) => IsEntityObject(type) || IsColliderPart(type);
 
-        // `null`, or C#'s `default` where an object goes
-        static bool NamesNone(ExpressionSyntax e) => IsNull(e) || Strip(e).IsKind(SyntaxKind.DefaultLiteralExpression);
+        // `null`, or C#'s `default` (`default(Transform)`) where an object goes
+        static bool NamesNone(ExpressionSyntax e) => IsNull(e) || Strip(e).IsKind(SyntaxKind.DefaultLiteralExpression) || Strip(e) is DefaultExpressionSyntax;
 
         // Whether the object a kept Transform, GameObject or collider names is there, as Unity's `!= null` asks: one that
         // was destroyed is null, so its World is asked. What the tick itself gave (`transform.parent`, a query's answer)
@@ -213,14 +213,22 @@ namespace PurrNet.Cheetah.CSharp
         // where a bool goes, before a `?.` or a `??` (Facts)
         bool AsksThere(ExpressionSyntax e, Facts f)
         {
-            if (e is ParenthesizedExpressionSyntax || NamesNone(e) || !IsObjectNamed(f.Model.GetTypeInfo(e).Type) || f.Model.GetSymbolInfo(e).Symbol is INamedTypeSymbol)
+            var type = f.Model.GetTypeInfo(e).Type;
+            bool joint = IsAnyJoint(type); // (its World says each time: JointThere)
+            if (e is ParenthesizedExpressionSyntax || NamesNone(e) || !joint && !IsObjectNamed(type) || f.Model.GetSymbolInfo(e).Symbol is INamedTypeSymbol)
                 return false;
             if (e.Parent is MemberAccessExpressionSyntax member && member.Name == e) // `hit.collider` is asked as a whole
                 return false;
+            return TestedThere(e, f.Model) && !IsPrefabValue(e, f.Model) && (joint || !GivenNow(e, f, 0));
+        }
+
+        // ...by where it stands alone: beside a `==` with null, before a `?.`, where a bool goes
+        static bool TestedThere(ExpressionSyntax e, CachedModel m)
+        {
             SyntaxNode at = e;
             while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is PostfixUnaryExpressionSyntax u && u.IsKind(SyntaxKind.SuppressNullableWarningExpression))
                 at = at.Parent;
-            bool asked = f.Model.GetTypeInfo(e).ConvertedType?.SpecialType == SpecialType.System_Boolean || at.Parent switch
+            return m.GetTypeInfo(e).ConvertedType?.SpecialType == SpecialType.System_Boolean || at.Parent switch
             {
                 BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression) => NamesNone(b.Left) != NamesNone(b.Right),
                 BinaryExpressionSyntax either when either.IsKind(SyntaxKind.CoalesceExpression) => either.Left == at,
@@ -229,7 +237,6 @@ namespace PurrNet.Cheetah.CSharp
                 ConditionalAccessExpressionSyntax maybe => maybe.Expression == at,
                 _ => false,
             };
-            return asked && !GivenNow(e, f, 0) && !IsPrefabValue(e, f.Model);
         }
 
         // `transform.parent` and `transform.root` where a value is wanted: the entity, or whether there is one
@@ -311,6 +318,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !(a.Parent is ExpressionStatementSyntax || a.Parent is ArrowExpressionClauseSyntax || IsChainLine(a)))
                 return RefuseAt(a, "PCS0528", $"Put `{up} = ...;` on its own line.");
             LocalPlaceLost(a, up.Expression, a.Right, null);
+            NoteFreed(up.Expression, a.Right);
             return ChildOf(a, up.Expression) + ".SetParent(" + OrNone(a.Right, ParentOf(a.Right, a.Right)) + ")";
         }
 
@@ -329,6 +337,7 @@ namespace PurrNet.Cheetah.CSharp
                 return UnityIsChildOf() + "(" + TheWorld(call) + ", " + entity + ", " + parent + ")";
             }
             LocalPlaceLost(call, receiver, arguments[0].Expression, arguments.Count > 1 ? arguments[1].Expression : null);
+            NoteFreed(receiver, arguments[0].Expression);
             return ChildOf(call, receiver) + ".SetParent(" + OrNone(arguments[0].Expression, parent) + (arguments.Count > 1 ? ", " + Expression(arguments[1].Expression) : "") + ")";
         }
     }

@@ -97,6 +97,9 @@ public class Chaser : SimulatedIdentity
   and move the object by the agent's `desiredVelocity`.
 
 - **Agent Type** is whose NavMesh it walks, by its name in the Navigation window.
+- **Agents go around each other.** `agent.avoidancePriority = enraged ? 0 : 50;` sends an angry boss straight through the
+  crowd: 0 matters most, and others step aside for it. It's **Priority** in the Inspector. **Quality**
+  (`obstacleAvoidanceType`) is how many others an agent minds at once, and with **None** it goes straight on.
 - **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
   after `var wolf = Instantiate(wolfPrefab);`, and so does everything else of the agent.
 
@@ -105,9 +108,43 @@ public class Chaser : SimulatedIdentity
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
-- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
-- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
+- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
+
+### Doors and crates
+
+A **NavMesh Obstacle** is in the way of the match's agents, as it is of Unity's. Add Unity's own to a door or a crate, also to
+one that's only scenery, and tick **Carve**. Paths then lead around it, or up to it where it shuts the only way. Turned off,
+it lets them through:
+
+```csharp
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine;
+using UnityEngine.AI;
+
+public class Door : SimulatedIdentity
+{
+    [SerializeField] NavMeshObstacle blocks;
+    public bool open;
+
+    [Command]
+    public void Push([Sender] PlayerID sender = default)
+    {
+        open = !open;
+        blocks.enabled = !open;
+    }
+}
+```
+
+- **Leave Carve off for what keeps moving**, such as a cart. Agents steer around it as they do around each other.
+- **Agents find a new path by themselves** as a door shuts or opens. With **Auto Repath** off, your code says when:
+  `if (agent.isPathStale) agent.SetDestination(goal);`.
+- **What code makes** can have one too:
+  `Navigation.SetObstacle(this, new Navigation.Obstacle { size = new Vector3(2, 2, 1), carving = true });`. It has the names
+  and defaults of Unity's, and `Navigation.RemoveObstacle(this);` takes it away.
+- **Somebody who falls can lie in the way.** Give them an obstacle that's off, and turn it on once the agent is off:
+  `agent.enabled = false; body.enabled = true;`.
 
 ## Ground your code gives
 

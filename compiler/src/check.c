@@ -2835,10 +2835,12 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     bool any = !builds(c->prog); // (A package looked at alone has no game's prefabs)
     for (int i = 0; !any && i < c->prog->prefab_valued.count; i++) any = prefab_value_names(c->prog, made, c->prog->prefab_valued.items[i]);
     if (!any && diag_from_csharp(arg->at)) {
-        // A field typed by a simulated class (`public Mover playerPrefab;`) is a prefab with it on its root
-        diag_error(arg->at, "the project has no prefab with " STR_FMT " on its root GameObject", STR_ARG(held->name));
-        diag_note("drag a GameObject with " STR_FMT " into the Project window, then set the field to it in the "
-                  "Inspector", STR_ARG(held->name));
+        // A field typed by a simulated class (`public Mover playerPrefab;`) or by a component of a package's
+        // (`public PurrRigidbody puckPrefab;`) is a prefab with it on its root
+        char name[128];
+        host_type_name(arg->at, str_to_cstr(held->qualified), name, sizeof name);
+        diag_error(arg->at, "the project has no prefab with %s on its root GameObject", name);
+        diag_note("drag a GameObject with %s into the Project window, then set the field to it in the Inspector", name);
         return T_ERR;
     }
     if (!any) {
@@ -3228,7 +3230,8 @@ static bool element_path_in_place(const checker *c, const expr *target)
     const type kept = is_optional_field(target) ? target->field->type : target->type; // A T? field: what it's kept as
     if (holds_grid(kept)) why = "it holds a grid";
     for (const expr *e = target; !why && (e->kind == E_MEMBER || e->kind == E_INDEX); e = e->object) {
-        if (e->kind == E_MEMBER && !e->field && e->swizzle_len == 0) why = "it's a part of a value, not a field";
+        const bool stored = e->kind == E_MEMBER && (e->field || e->swizzle_len || e->object->type.kind == TY_COLOR || e->object->type.kind == TY_RECT); // (tint.rgb and slot.center are said before this)
+        if (e->kind == E_MEMBER && !stored) why = "it's a part of a value, not a field";
         if (e->kind == E_INDEX && e->object->type.kind == TY_GRID) cell = e;
         if (e->kind == E_INDEX && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP) && through_element(e->object) && !slots_reach(c, e)) {
             why = "it's in a list or a map inside the element";
@@ -3874,7 +3877,7 @@ static void note_unloads(const checker *c)
 static void record_change(const checker *c, const expr *e, const comp_mask comps, change_sites *sites)
 {
     note_touches(c, comps, e->object);
-    change_site s = {comps, NULL, NULL, e->local_world, NULL};
+    change_site s = {.comps = comps, .local = e->local_world, .entity = e->object, .code = reading_code(c)};
     entity_reach(c, e->object, &s.from, &s.spawn, &s.of);
     // (What an Add gives is mostly new to the entity: it's told by the entity, not by who has such components)
     const bool adds = sites == &c->prog->adds;
@@ -3942,7 +3945,7 @@ static void note_through_type(const checker *c, decl *of, const loc at)
 static void record_parent(const checker *c, const expr *e)
 {
     note_give(c, NULL, (str){0}, e->object, e->args.items[0]);
-    parent_site s = {.local = e->local_world, .at = e->at};
+    parent_site s = {.local = e->local_world, .at = e->at, .child = e->object, .parent = e->args.items[0], .code = reading_code(c)};
     entity_reach(c, e->object, &s.child_from, &s.child_spawn, &s.child_of);
     entity_reach(c, e->args.items[0], &s.parent_from, &s.parent_spawn, &s.parent_of);
     vec_push(c->prog->parent_sites, s);
@@ -8168,7 +8171,7 @@ static type check_scene_call(checker *c, expr *e)
         // It is a SetParent under the scene's container, or the scene's own entity
         ensure_hierarchy(c->prog, false);
         component_placement(c->prog, find_type(c, str_from("Transform"), e->at), false, e->at);
-        parent_site moved = {.at = e->at};
+        parent_site moved = {.at = e->at, .child = e->args.items[0], .code = reading_code(c)};
         entity_reach(c, e->args.items[0], &moved.child_from, &moved.child_spawn, &moved.child_of);
         vec_push(c->prog->move_sites, moved);
         note_give(c, NULL, (str){0}, e->args.items[0], e->args.items[1]);
@@ -9097,6 +9100,7 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
         return false;
     }
     if (world->mode != PARAM_MUT) {
+        if (world->given_refused) return false; // The Edit a call `at` an entity became, which is said there (given.inc)
         diag_error(e->object->at, "'" STR_FMT "' is read-only", STR_ARG(world->name));
         diag_note("to call Edit, declare the parameter as 'mut World " STR_FMT "'", STR_ARG(world->name));
         const fix f = {.kind = FIX_ADD_MUT, .at = e->object->at, .param = world};
@@ -18560,6 +18564,13 @@ static void check_settings(checker *c)
                     prog->delay_prediction = member == 1;
                     prog->owned_prediction = member == 2;
                 }
+            } else if (str_eq_c(f->name, "earlyInputs")) {
+                const expr *known = bool_literal(value);
+                if (!known) diag_error(value->at, "earlyInputs must be true or false");
+                else {
+                    prog->late_inputs = !known->bool_value;
+                    if (known->bool_value) prog->early_inputs_at = f->at;
+                }
             } else if (str_eq_c(f->name, "title")) {
                 prog->title = text_literal(value);
                 if (!prog->title) {
@@ -18620,6 +18631,12 @@ static void check_settings(checker *c)
         diag_error(prog->shard_range_at, "reach needs 'shards = true;'");
     }
     if (prog->shards && prog->shard_range > 0.0) ensure_shards(prog);
+    if (prog->early_inputs_at.line && (prog->delay_prediction || prog->owned_prediction)) {
+        diag_error(prog->early_inputs_at, "earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.%s doesn't "
+                   "predict what other players do", prog->delay_prediction ? "Delay" : "Owned");
+        diag_note("remove 'earlyInputs = true', or set 'prediction' to 'Prediction.Rollback'");
+    }
+    if (prog->delay_prediction || prog->owned_prediction) prog->late_inputs = true; // They have no use for the others' early
     if (late_joiners && late_limit_at.line) {
         diag_error(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
                    late_joiners == 1 ? "LateJoiners.AlwaysChecked has no time limit" : "LateJoiners.NeverChecked checks nothing");
@@ -20346,7 +20363,7 @@ static void check_world_param(const decl *m, param *p, const int k)
         p->mode = PARAM_READ;
     }
     for (int j = 0; j < k; j++) {
-        if (m->params.items[j].type.kind != TY_WORLD) continue;
+        if (m->params.items[j].type.kind != TY_WORLD || m->params.items[j].given_refused) continue; // (That one's said: given.inc)
         diag_error(p->at, "a %s can only have one World parameter", what);
         p->type = T_ERR;
         return;
@@ -23870,8 +23887,8 @@ static void derive_archetypes(const checker *c)
         next->sparse_fallback = true;
     }
     diag_error((loc){1, 1, 0}, "the game can create more than %d different component combinations", MAX_ARCHETYPES);
-    diag_note("adding or removing components on an Entity from a field or parameter multiplies them: use 'this', or an "
-              "entity spawned in the same code");
+    diag_note("adding or removing components on an Entity from a field, a list or a query multiplies them: use 'this', or an "
+              "entity the code has just spawned, there or in a function it's passed to");
     diag_note("or mark components that are often added and removed '[Sparse]'");
 }
 
@@ -24888,7 +24905,6 @@ static void warn_unmatched_csharp(const program *prog, const decl *sys)
     if (diag_csharp_method(sys->at, sys->name, method, sizeof method)) snprintf(what, sizeof what, "`%s`", method);
     else snprintf(what, sizeof what, "this %s", sys->is_view ? "[View] method" : "method");
     const int transform = prog->transform ? prog->transform->index : -1;
-    if (diag_from_cpp(sys->at)) return; // The editor builds one level at a time: another may have the class
     if (diag_host_of(sys->at) == DIAG_HOST_WEB) { // A page places nothing: what a match has is what its code spawns
         const decl *last = NULL;
         for (int i = 0; i < prog->components.count; i++) {
@@ -25001,9 +25017,20 @@ static bool runs_as_copy(const checker *c, const decl *sys, const decl *const *l
     return false;
 }
 
+// Whether the match is of an Unreal project's level
+static bool of_unreal_level(const program *prog)
+{
+    for (int i = 0; i < prog->components.count; i++) {
+        if (diag_host_of(prog->components.items[i]->at) == DIAG_HOST_UNREAL) return true;
+    }
+    return false;
+}
+
 static void warn_unmatched(const checker *c, const decl *const *list, const int count)
 {
     const program *prog = c->prog;
+    // Unreal's editor builds one level at a time: another may have the class, or a .purr file's component
+    const bool one_level = of_unreal_level(prog);
     for (int i = 0; i < count; i++) {
         const decl *sys = list[i];
         // A package's systems run on what the game makes, or don't: it may use only part of it. So do a front end's
@@ -25018,6 +25045,8 @@ static void warn_unmatched(const checker *c, const decl *const *list, const int 
             diag_warning(sys->at, "%s '" STR_FMT "' never runs: 'Far' needs 'predictionRange' to be set",
                          system_what(sys), STR_ARG(sys->name));
             diag_note("set it, like 'settings { predictionRange = 40; }', or remove the system");
+        } else if (!matched && one_level) {
+            continue;
         } else if (!matched && diag_from_csharp(sys->at)) {
             warn_unmatched_csharp(prog, sys);
         } else if (!matched) {
@@ -25044,7 +25073,9 @@ static void warn_unmatched(const checker *c, const decl *const *list, const int 
 // whatever the match does, so it's refused with what would make it find something
 static void check_through(const program *prog)
 {
-    if (prog->startup_name) return; // (As warn_unmatched: a build started elsewhere makes less than the game does)
+    // (As warn_unmatched: a build started elsewhere makes less than the game does. A library is read for what it declares,
+    // and the level or the script that gives an entity both isn't there)
+    if (prog->startup_name || prog->library) return;
     for (int i = 0; i < prog->through_uses.count; i++) {
         const through_use *u = &prog->through_uses.items[i];
         if (!u->component || (u->code && package_of(u->code))) continue;
@@ -25810,6 +25841,16 @@ static void check_attributes(checker *c)
                 }
                 continue;
             }
+            if (str_eq_c(attr->name, "TickEnd")) { // Read before the calls merge
+                if (d->kind != DECL_COMPONENT || d->is_scene) {
+                    diag_error(attr->at, "TickEnd only works on components, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_note("use it on a component that says a turn the whole game sees at the tick's end, also the code that makes "
+                              "it: '[TickEnd] component Off { }'");
+                } else if (attr->values.count > 0 || attr->args.count > 0) {
+                    diag_error(attr->at, "TickEnd takes no arguments: '[TickEnd]'");
+                }
+                continue;
+            }
             if (str_eq_c(attr->name, "InPlace")) { // Read where its methods are called (method_in_place)
                 if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) {
                     diag_error(attr->at, "InPlace only works on structs, not '" STR_FMT "'", STR_ARG(d->name));
@@ -25848,6 +25889,7 @@ static void check_attributes(checker *c)
                 suggest_consider_c(&s, "Retarget");
                 suggest_consider_c(&s, "Sparse");
                 suggest_consider_c(&s, "Shown");
+                suggest_consider_c(&s, "TickEnd");
                 suggest_consider_c(&s, "Each");
                 suggest_consider_c(&s, "SceneNumber");
                 suggest_consider_c(&s, "Embed");
@@ -28027,6 +28069,7 @@ static void check_replaced(checker *c, decl *v)
 #include "transform_kept.inc"
 #include "tick_places.inc"
 #include "prefab_reached.inc"
+#include "changes_reached.inc"
 #include "given.inc"
 
 // A generic function as declared: what its type parameters are named, and
@@ -28635,6 +28678,7 @@ bool check(program *prog)
     for (int i = 0; i < prog->decls.count; i++) {
         const attribute *says = attribute_named(prog->decls.items[i], "Made");
         if (says) check_made_attribute(prog->decls.items[i], says);
+        prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {
@@ -28747,6 +28791,7 @@ bool check(program *prog)
         d->without_mask = mask_or(d->without_mask, bit(prog->predict_far));
     }
     settle_prefab_choices(&c);   // Before what they make is asked of
+    settle_changes(&c);          // ...and whose the code's changes are, before what those can make of it
     keep_offered_transforms(&c); // Before the archetypes: an entity whose offered Transform nothing reaches has none
     derive_archetypes(&c);
     settle_inputs(&c);
@@ -28778,11 +28823,12 @@ bool check(program *prog)
     diag_phase("deriving archetypes");
     if (diag_error_count() > 0) return false;
 
-    warn_unmatched(&c, (const decl *const *)prog->systems.items, prog->systems.count);
-    warn_unmatched(&c, (const decl *const *)prog->views.items, prog->views.count);
+    const bool whole = !prog->library; // What a library declares runs on another program's entities, and hears what that sends
+    if (whole) warn_unmatched(&c, (const decl *const *)prog->systems.items, prog->systems.count);
+    if (whole) warn_unmatched(&c, (const decl *const *)prog->views.items, prog->views.count);
     warn_shard_singletons(prog);
-    warn_unmatched(&c, (const decl *const *)prog->handlers.items, prog->handlers.count);
-    warn_unsent(&c);
+    if (whole) warn_unmatched(&c, (const decl *const *)prog->handlers.items, prog->handlers.count);
+    if (whole) warn_unsent(&c);
     // Add this only after checking game code. The flag is private but uses the
     // same copy, hash, snapshot and delta paths as an ordinary match singleton.
     if (prog->uses_finish) {

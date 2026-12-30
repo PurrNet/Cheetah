@@ -1125,6 +1125,7 @@ namespace PurrNet.Cheetah.Unity
             }
             holdsStarts = ReadStartScenes(); // The scenes open, which its matches start with
             embed = Create();
+            gameMade = ++gamesMade;
             profilingApplied = false; // A new embed measures nothing until it's told
             takesCodesSaid = null;    // ...and knows nothing of the network's codes
             smoothingApplied = 1f;
@@ -1357,6 +1358,7 @@ namespace PurrNet.Cheetah.Unity
             }
             ActiveBound(); // Whether its objects can be off (PurrRunner.Active.cs)
             LayerBound(); // Whether its entities have layers (PurrRunner.Layers.cs)
+            ObstacleBound(); // ...and obstacles (PurrRunner.Obstacles.cs)
             LoadMap();
             // A page's program is still loading as its runner starts (the web): it has no schema until its first
             // packet, which comes here again. Nothing is found in a game that isn't there yet, and nothing said of
@@ -1877,6 +1879,7 @@ namespace PurrNet.Cheetah.Unity
             // Manager callbacks may inspect this frame's views, leave or start another room.
             if (embed != IntPtr.Zero && networkNow is IConsensusNetwork consensus) consensus.Applied(this, in statusNow);
             HearSession();
+            if (enabled && embed != IntPtr.Zero) PacketsFrame?.Invoke();
             if (!enabled || embed == IntPtr.Zero) return; // A handler may have ended the runner
             if (dedicatedConnect && state != PurrSessionState.Offline) dedicatedSeenActive = true;
             // The network the game started with ended, and the match with it: the game ends too, and the runner
@@ -2401,6 +2404,7 @@ namespace PurrNet.Cheetah.Unity
             showUnitys.Begin();
             // Each GameObject on its entity's layer, before Awake and Unity's queries see it
             LayerPlaced(count, same && !found);
+            ObstaclesPlaced(count, same && !found); // Unity's obstacles as the match has its own (PurrRunner.Obstacles.cs)
             PhysicsPlaced(); // Unity's colliders where the simulation put them (PurrRunner.Physics.cs)
             Physics2DPlaced(); // ...and its 2D colliders (PurrRunner.Physics2D.cs)
             if (!same || found || count != shownWas)
@@ -3406,6 +3410,7 @@ namespace PurrNet.Cheetah.Unity
             view.Waking = false;
             view.Row = -1;
             view.runner = null;
+            if (noneOutside.Count > 0 && map?.Of(view.SourceAsset) is { scene: true }) noneOutside.Clear(); // It can be another entity's now
             view.Placed = false; // Where it goes from here isn't where the runner put it
             view.PlacedUnder = null;
             view.Posed = false;
@@ -3415,9 +3420,12 @@ namespace PurrNet.Cheetah.Unity
             // where its instance is (the runner's own scene, say), and goes with its instance to the pool
             if (PersistentSceneView(view) && (view.KeptAcross || !Stays(view.FromScene)))
             {
+                if (!view.KeptAcross && running && sceneUnloads.Contains(view.FromScene)) SayKeptAlone(view);
+                var last = view.HomeInstance;
                 strays.Remove(view);
                 ViewDestroyed?.Invoke(view);
                 Destroy(view.gameObject);
+                if (last != null) PartCame(last);
                 return;
             }
             // Its classes are told it shows none once it's asleep: their OnDisable still knows which entity it was. One
@@ -3590,13 +3598,15 @@ namespace PurrNet.Cheetah.Unity
             if (path == null) return null; // A build the map isn't of yet
             Transform found;
             UnityEngine.SceneManagement.Scene from = default; // The scene open here that it's an object of
-            var carried = false; // Made from a copy of the scene's (PurrRunner.Carried.cs)
+            var carried = false; // Made from a copy of the scene's (PurrRunner.Carried.cs), or of the prefab's part
+            var asleep = false; // A part of an instance that is yet to wake, which it isn't under
             if (a.scene)
             {
                 // A scene's own GameObject, where the scene is open
                 from = SceneOf(row, asset);
                 found = FoundInScene(from, path);
                 if (found != null && Another(found, path)) found = null;
+                if (found == null && !entity.local) found = Outside(from, path, row); // (PurrRunner.Outside.cs)
                 // One that left its scene, which this machine may never have had, or has again with another in it
                 if (!entity.local && (found == null || a.carried.Length > 0) && LeftItsScene(row, asset))
                 {
@@ -3623,17 +3633,15 @@ namespace PurrNet.Cheetah.Unity
             }
             else
             {
-                // Inside an instance of its prefab: the one made for the entity of its prefab's root above it
-                found = null;
-                for (var at = entity; at.hasParent && at.parent < (uint)packet.EntityCount;)
-                {
-                    var up = (int)at.parent;
-                    at = packet.Entity(up);
-                    if (!SourceOf(up, out var upAsset, out var upNode) || upAsset != asset || upNode != 0) continue;
-                    var instance = ViewOf(up);
-                    found = instance != null ? PartOf(instance, path) : null;
-                    break;
-                }
+                // Inside an instance of its prefab: the one made for the entity of its prefab's root above it. One the match
+                // took out from under it has none (PurrRunner.Outside.cs), nor has one put under another's in place of its own
+                var root = RootOver(row, asset);
+                var instance = root >= 0 ? ViewOf(root) : null;
+                if (root >= 0 && instance == null) return null;
+                found = instance != null ? PartOf(instance, path) : null;
+                if (root < 0 || found != null && found.TryGetComponent<PurrEntity>(out var its) && its.Row >= 0 && ReferenceEquals(its.runner, this) && its.entity.Key != entity.Key)
+                    found = Loose(entity, row, asset, a, node, out carried, out asleep);
+                if (asleep) found.gameObject.SetActive(false);
             }
             if (found == null) return null;
             var view = Ensure<PurrEntity>(found.gameObject);
@@ -3642,7 +3650,7 @@ namespace PurrNet.Cheetah.Unity
             view.FromScene = from;
             if (from.IsValid()) ShowedIn(from, path, found);
             if (carried) view.KeptAcross = true;
-            if (remade.Remove(found.gameObject) || carried)
+            if (remade.Remove(found.gameObject) || carried || asleep)
             {
                 view.Waking = true;
                 waking.Add(view);
@@ -3683,7 +3691,8 @@ namespace PurrNet.Cheetah.Unity
         static void Home(PurrEntity view)
         {
             MirrorHome(view); // Its colliders the game's code switched (PurrRunner.Colliders.cs)
-            LayerHome(view); // ...and its layer (PurrRunner.Layers.cs)
+            LayerHome(view); // ...its layer (PurrRunner.Layers.cs)
+            ObstacleHome(view); // ...and its obstacle (PurrRunner.Obstacles.cs)
             if (!view.Moved) return;
             view.Moved = false;
             view.transform.SetLocalPositionAndRotation(view.HomeAt, view.HomeTurn);
@@ -4310,6 +4319,7 @@ namespace PurrNet.Cheetah.Unity
                 for (var node = 1; node < a.nodes.Length; node++)
                 {
                     var found = FoundInScene(scene, a.nodes[node]);
+                    if (found == null) found = Outside(scene, a.nodes[node], -1); // One its own Awake kept
                     if (found == null || !found.gameObject.activeSelf) continue;
                     if (found.TryGetComponent<PurrEntity>(out var view) && view.showing) continue;
                     found.gameObject.SetActive(false);

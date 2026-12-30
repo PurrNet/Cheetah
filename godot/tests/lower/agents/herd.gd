@@ -16,8 +16,8 @@ static func _full(sheep: Sheep) -> void:
 
 
 #@on(PurrNavigationAgent3D.waypoint_reached)
-static func _step(at: Vector3, sheep: Sheep) -> void:
-	sheep.last = at
+static func _step(details: Dictionary, sheep: Sheep) -> void:
+	sheep.last = details["position"]
 
 
 #@on(PurrNavigationAgent3D.path_changed) @local

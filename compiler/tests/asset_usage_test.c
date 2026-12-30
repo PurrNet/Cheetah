@@ -159,6 +159,27 @@ PURR_TEST(simulation_identity_ignores_discard_storage_source_locations)
     }
 }
 
+// Whether players hear each other early is one game's or another's: a Consensus room's players all do, or none. Said as it is
+// anyway, or in a game that predicts nobody else, it changes nothing
+PURR_TEST(simulation_identity_tracks_early_inputs_where_they_are_used)
+{
+    static const struct { const char *settings; int same; } cases[] = {
+        {"", 0}, {"earlyInputs = true;", 0}, {"earlyInputs = false;", 2},
+        {"prediction = Prediction.Delay;", 3}, {"prediction = Prediction.Delay; earlyInputs = false;", 3},
+    };
+    uint8_t ids[5][32];
+    for (int i = 0; i < 5; i++) {
+        char text[256];
+        snprintf(text, sizeof text, "settings { %s } input Controls { float2 move; } scene Main {} system Tick() { }", cases[i].settings);
+        program *p = checked(text);
+        PURR_REQUIRE(p);
+        PURR_CHECK(p->late_inputs == (cases[i].same != 0));
+        program_simulation_id(p, ids[i], false);
+        for (int k = 0; k < i; k++) PURR_CHECK((memcmp(ids[k], ids[i], sizeof ids[i]) == 0) == (cases[k].same == cases[i].same));
+        done();
+    }
+}
+
 PURR_TEST(simulation_identity_preserves_recipient_listener_wire_contract)
 {
     static const char prefix[] =
