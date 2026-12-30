@@ -42,6 +42,7 @@ static char **steps;
 static int step_count, step;
 static bool entered, holding, reloaded; // `reloaded`: other code of the game runs, as the log says
 static double waited;
+static double frame_takes;
 static uint32_t disconnects;
 static uint32_t port;    // `port`: of a relay on this machine that wants no ticket, for a route with no balancer
 static char route[512]; // `route`: what says where another program's rooms are, after the name (purr_embed_consensus_room)
@@ -301,6 +302,7 @@ static bool over(const char *name, const char *value, const bool began, const pu
     if (strcmp(name, "bump") == 0) return (to_bump = 1) != 0;
     if (strcmp(name, "bumps") == 0) return bumps == atoi(value);
     if (strcmp(name, "wait") == 0) return waited * 1000.0 >= atof(value);
+    if (strcmp(name, "frames") == 0) return (frame_takes = atof(value)) >= 0.0; // Every frame takes so many ms, as while a level loads
     if (strcmp(name, "until") == 0) { // The file is there: whoever runs the test says when
         FILE *there = fopen(value, "rb");
         if (there) fclose(there);
@@ -469,6 +471,7 @@ static int frame(void *user, const float seconds)
         }
     }
     fflush(stdout);
+    for (const uint64_t from = purr_time_now_ns(); (double)(purr_time_now_ns() - from) < frame_takes * 1e6;) {}
     if (step < step_count) return PURR_KEEP_RUNNING;
     purr_embed_destroy(embed);
     if (asks) printf("frames: %d beside, %d here\n", beside, here);

@@ -460,6 +460,14 @@ for (const says of [false, true]) test(`the next nearest region${says ? ', from 
         check(!paths(lay).some(p => p.startsWith('/relay/')), 'a relay was asked through the balancer');
     });
 
+// Both have answered by the next frame, the one listed first after the other
+test('the nearest region for a program that is busy', { regions: ['far', 'near'], away: { far: 250, near: 20 } }, async (lay, player) => {
+    const a = player('opener', mode, ['frames:600', 'open', 'wait:1500', 'frames:0', 'in', 'leave']);
+    await a.done();
+    const asked = lay.asked.filter(x => x.path === '/consensus/allocate').map(x => x.headers.region);
+    check(asked.join() === 'near', 'regions ' + asked);
+});
+
 const refusal = (name, options, args, env, steps, pattern, asks) => test(name, options, async (lay, player) => {
     const p = player('player', args, [...steps, 'gone'], env);
     const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
