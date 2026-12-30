@@ -128,12 +128,19 @@ public class AgentTests
         Assert.LessOrEqual(agent.velocity.magnitude, agent.speed + 0.01f);
         Assert.AreEqual(3.5f, agent.speed);
         Assert.AreEqual("", agent.agentType);
+        Assert.AreEqual(50, agent.avoidancePriority);
+        Assert.AreEqual(ObstacleAvoidanceType.HighQualityObstacleAvoidance, agent.obstacleAvoidanceType);
+        Assert.AreEqual(10, Named("First").GetComponent<PurrNavMeshAgent>().avoidancePriority);
         Assert.Less(Vector3.Distance(agent.destination, walker.goals[walker.at]), 0.2f, "where it's going");
         Assert.Greater(agent.corners.Length, 1);
         var length = 0f;
         for (var i = 1; i < agent.corners.Length; i++) length += Vector3.Distance(agent.corners[i - 1], agent.corners[i]);
         Assert.AreEqual(length, agent.remainingDistance, 0.5f, "how far it has to go is its path's length");
-        LogAssert.Expect(LogType.Error, new Regex("SetDestination"));
+        foreach (var set in new[] { "avoidancePriority", "obstacleAvoidanceType", "SetDestination" }) LogAssert.Expect(LogType.Error, new Regex(set));
+        agent.avoidancePriority = 3;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
+        Assert.AreEqual(50, agent.avoidancePriority);
+        Assert.AreEqual(ObstacleAvoidanceType.HighQualityObstacleAvoidance, agent.obstacleAvoidanceType);
         var before = agent.destination;
         agent.SetDestination(Vector3.zero);
         yield return null;
@@ -145,10 +152,41 @@ public class AgentTests
     {
         yield return Plays();
         var rider = Named("Rider");
-        var raft = Object.FindAnyObjectByType<Raft>();
+        var raft = GameObject.Find("Raft").GetComponent<Raft>();
         yield return Until(() => rider.arrived.Count == rider.goals.Count, "the rider");
         Assert.Greater(raft.transform.position.y, 4, "the raft rose");
         Assert.AreEqual(raft.transform.position.y + 1, rider.transform.position.y, 0.05f, "and the rider with it");
+        // What the match's code has set since
+        var agent = rider.GetComponent<PurrNavMeshAgent>();
+        yield return Until(() => agent.avoidancePriority == 99, "it steps aside for everyone");
+        Assert.AreEqual(ObstacleAvoidanceType.LowQualityObstacleAvoidance, agent.obstacleAvoidanceType);
+    }
+
+    // How near two came that were sent past each other, and how far each went aside
+    static (float near, float one, float other) Passed(Walker one, Walker other)
+    {
+        float Aside(Walker of) => of.trail.Max(at => Mathf.Abs(at.z - of.trail[0].z));
+        var near = Enumerable.Range(0, Mathf.Min(one.trail.Count, other.trail.Count)).Min(i => Vector3.Distance(one.trail[i], other.trail[i]));
+        var (a, b) = (Aside(one), Aside(other));
+        Debug.Log($"[measured] {one.name} and {other.name}: {near:0.00} m apart at the nearest, {a:0.00} and {b:0.00} m aside");
+        return (near, a, b);
+    }
+
+    // Each is half a meter wide
+    [UnityTest]
+    public IEnumerator AgentsGoAroundEachOther()
+    {
+        yield return Plays();
+        Walker left = Named("Left"), right = Named("Right"), first = Named("First"), second = Named("Second");
+        yield return Until(() => new[] { left, right, first, second }.All(w => w.arrived.Count == 1), "all four");
+        var (near, one, other) = Passed(left, right);
+        Assert.Greater(near, 0.95f, "they don't stand in each other");
+        Assert.Greater(one, 0.2f, "one goes aside");
+        Assert.Greater(other, 0.2f, "and so does the other");
+        (near, one, other) = Passed(first, second);
+        Assert.Greater(near, 0.95f, "they don't stand in each other");
+        Assert.Less(one, 0.01f, "the one with the lower number goes straight on");
+        Assert.Greater(other, 0.9f, "and the other all the way around it");
     }
 }
 #endif

@@ -7,8 +7,8 @@
     <AssemblyName>PurrNet.Cheetah.Api</AssemblyName>
     <RootNamespace>PurrNet.Cheetah</RootNamespace>
     <!-- As Unity compiles it in a project with its physics modules (the asmdef's versionDefines): PurrRigidbody,
-         PurrRigidbody2D, the joints, PurrWheelCollider and PurrAnimator -->
-    <DefineConstants>$(DefineConstants);PURR_UNITY_PHYSICS;PURR_UNITY_PHYSICS2D;PURR_UNITY_VEHICLES;PURR_UNITY_ANIMATION</DefineConstants>
+         PurrRigidbody2D, the joints, PurrWheelCollider, PurrAnimator and all of PurrNavMeshAgent -->
+    <DefineConstants>$(DefineConstants);PURR_UNITY_PHYSICS;PURR_UNITY_PHYSICS2D;PURR_UNITY_VEHICLES;PURR_UNITY_ANIMATION;PURR_UNITY_AI</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../dev.purrnet.cheetah/Runtime/Api/**/*.cs" Link="Api/%(RecursiveDir)%(Filename)%(Extension)" />

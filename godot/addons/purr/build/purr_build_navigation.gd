@@ -34,6 +34,13 @@ var grounds := {}
 ## match is, as [node]: what `settle` holds the scenes to
 var askers := {}
 var classes_on: Callable
+## What code does with how an agent's node goes, where a node with one has all of its `classes`: {does, classes, file, line, col,
+## name, sure}. `does`: WANTS (`agent.velocity = ...`), GOES (`agent.set_velocity_forced(...)`), or HEARS, the function `name`
+## of `velocity_computed`. Not `sure`: it takes more than those classes of a node, as a static function can
+var velocities := []
+const WANTS := "wants"
+const GOES := "goes"
+const HEARS := "hears"
 
 var _regions := {}   # scene: its regions, as `read` says them
 var _flat := {}      # the scenes with a NavigationRegion2D: its path in the scene
@@ -41,6 +48,7 @@ var _of := {}        # "<scene>|<a node's path, "" for the scene's own>": [[regi
 var _used := {}      # the keys of what is in the match
 var _agents := {}    # scene: {a node's path: its agent, as `_agent` says it}
 var _walkers := {}   # "<scene>|<a node's path>" as in _of: its agent, of each that is in the match
+var _on := {}        # the same: the classes on its node
 var _lacking := {}   # the same: [the node, its class, how that is said to have the agent it hasn't got]
 
 
@@ -90,13 +98,34 @@ static func _agent(root: Node, node: Node) -> Dictionary:
 	var its := PackedStringArray()
 	var mask := int(PurrBuildAnimator._read_prop(node, "navigation_layers", "NavigationLayers", 1))
 	its.append("way = Navigation.Walker { mask = %d }" % (mask if mask < 0x80000000 else mask - 0x100000000))
-	for one: Array in [["path_desired_distance", "PathDesiredDistance", "pathDesired", 1.0], ["target_desired_distance", "TargetDesiredDistance", "targetDesired", 1.0],
-			["path_max_distance", "PathMaxDistance", "maxDistance", 5.0], ["path_height_offset", "PathHeightOffset", "heightOffset", 0.0]]:
-		var value := float(PurrBuildAnimator._read_prop(node, one[0], one[1], one[3]))
-		if value != one[3]:
-			its.append("%s = %s" % [one[2], PurrLower._float(value)])
+	for one: Array in [["path_desired_distance", "pathDesired", 1.0], ["target_desired_distance", "targetDesired", 1.0],
+			["path_max_distance", "maxDistance", 5.0], ["path_height_offset", "heightOffset", 0.0], ["avoidance_enabled", "avoids", false],
+			["max_speed", "maxSpeed", 10.0], ["radius", "radius", 0.5], ["height", "height", 1.0], ["avoidance_layers", "layers", 1],
+			["avoidance_priority", "priority", 1.0], ["use_3d_avoidance", "volume", false], ["keep_y_velocity", "keepsHeight", true]]:
+		var value = _setting(node, one[0], one[2])
+		if value != one[2]:
+			its.append("%s = %s" % [one[1], _written(value)])
+	# Godot's sees by other numbers than one the package makes: the struct has every field, so all of them are written
+	var sees := []
+	var other := false
+	for one: Array in [["avoidance_mask", "mask", 1], ["neighbor_distance", "range", 50.0], ["max_neighbors", "most", 10], ["time_horizon_agents", "horizon", 1.0]]:
+		var value = _setting(node, one[0], one[2])
+		other = other or value != one[2]
+		sees.append("%s = %s" % [one[1], _written(value)])
+	if other:
+		its.append("sight = Navigation.Sight { %s, edges = 0.0 }" % ", ".join(sees))
 	return {"said": _said(root, node), "row": "%s { %s }" % [AGENT, ", ".join(its)], "placed": node.get_parent() is Node3D,
-		"script": (node.get_script() as Script).resource_path}
+		"avoids": _setting(node, "avoidance_enabled", false), "script": (node.get_script() as Script).resource_path}
+
+
+# What an agent's node has for a setting, by GDScript's name, of the type `fallback` is: C#'s has its own (`Use3DAvoidance`)
+static func _setting(node: Node, name: String, fallback: Variant) -> Variant:
+	return type_convert(PurrBuildAnimator._read_prop(node, name, name.to_pascal_case().replace("3d", "3D"), fallback), typeof(fallback))
+
+
+# ...as purr has it: a layer mask as an int has the bits
+static func _written(value: Variant) -> String:
+	return PurrLower._float(value) if value is float else str(value - 0x100000000 if value is int and value >= 0x80000000 else value)
 
 
 static func _rigid(at: Transform3D) -> Transform3D:
@@ -116,7 +145,7 @@ func settle(path: String, nodes: Array, root := {}) -> void:
 		if n.has("goes") and not n.has("wheel") and not n.get("flat", false):
 			movers[n.path] = n
 	var scene := path + ("|made|" if made else "|")
-	for of: Dictionary in [_of, _walkers, _lacking]:
+	for of: Dictionary in [_of, _walkers, _on, _lacking]:
 		for key: String in of.keys():
 			if key.begins_with(scene):
 				of.erase(key)
@@ -127,6 +156,7 @@ func settle(path: String, nodes: Array, root := {}) -> void:
 		if agents.has(n.path):
 			n["agent"] = scene + n.path
 			_walkers[n.agent] = agents[n.path]
+			_on[n.agent] = classes_on.call(n) if classes_on.is_valid() else []
 			continue
 		for cls: String in classes_on.call(n) if not askers.is_empty() else []:
 			if askers.has(cls):
@@ -209,6 +239,9 @@ func problems(csharp: bool) -> Array:
 			elif not walks:
 				say.call("warning", path, "%s is a PurrNavigationAgent3D that no simulated code asks the way, so it isn't in the match. %s" % [its.said,
 					"Set its TargetPosition and ask its GetNextPathPosition() in a [Simulate] method." if csharp else "Set its target_position and ask its get_next_path_position() in a function with #@simulate."])
+	for key: String in _walkers:
+		if walks and _walkers[key].script == ours:
+			out.append_array(_unheard(key, csharp).filter(func(one: Dictionary) -> bool: return not out.has(one)))
 	for key: String in _used:
 		var areas := {}
 		for one: Array in _of[key]:
@@ -228,6 +261,36 @@ func problems(csharp: bool) -> Array:
 			say.call("error", path, "%s is a NavigationRegion2D, and simulated code finds paths over NavigationRegion3Ds alone. Make a mesh of the floor in code, with y up, and ask that: Navigation.NavMesh.%s." % [
 				_flat[path], "FromMesh" if csharp else "from_mesh"])
 	return out
+
+
+# What's wrong with how the node of the agent of `key` goes: told to an agent whose code nobody hears, or the other way round
+func _unheard(key: String, csharp: bool) -> Array:
+	var its: Dictionary = _walkers[key]
+	var code: String = UNREAD[1 if csharp else 0]
+	var of := func(does: String) -> Array:
+		return velocities.filter(func(one: Dictionary) -> bool: return one.does == does and one.classes.all(func(cls: String) -> bool: return cls in _on[key]))
+	var wants: Array = of.call(WANTS)
+	var hears: Array = of.call(HEARS)
+	if hears.is_empty() and not wants.is_empty():
+		return wants.filter(func(one: Dictionary) -> bool: return one.sure).map(func(one: Dictionary) -> Dictionary:
+			return _at(one, "error", code, ("This says how the agent's node wants to go, and nothing hears how it's to, so it never moves. Move it in a method for that: "
+				+ "`[On<Events.VelocityComputed>] void Safe(Events.VelocityComputed e)`, by `e.SafeVelocity`. Where other code moves it already, write `SetVelocityForced(...)` here, which only tells the other agents.") if csharp
+				else ("This says how the agent's node wants to go, and nothing hears how it's to, so it never moves. Move it in a function for that: `#@on(agent.velocity_computed)` above "
+				+ "`func _on_velocity_computed(safe_velocity: Vector3) -> void:`. Where other code moves it already, write `agent.set_velocity_forced(...)` here, which only tells the other agents.")))
+	if not wants.is_empty() or not of.call(GOES).is_empty():
+		return []
+	if not its.avoids:
+		return hears.map(func(one: Dictionary) -> Dictionary:
+			return _at(one, "warning", code, "Nothing runs `%s`: no simulated code says how the agent's node wants to go. Set the agent's `%s` in a %s." % [
+				one.name, "Velocity" if csharp else "velocity", "[Simulate] method" if csharp else "function with #@simulate"]))
+	return [_at({"file": key.get_slice("|", 0), "line": 0, "col": 0}, "warning", code,
+		("%s has Avoidance Enabled, and no simulated code says how it goes, so it goes around nobody and the others take it to stand still. "
+			+ ("Set its Velocity in a [Simulate] method and move the node in an [On<Events.VelocityComputed>] one, or call its SetVelocityForced()." if csharp
+			else "Set its velocity in a function with #@simulate and move the node in one with #@on(agent.velocity_computed), or call its set_velocity_forced().")) % its.said)]
+
+
+static func _at(one: Dictionary, severity: String, code: String, message: String) -> Dictionary:
+	return {"file": one.file, "line": one.line, "col": one.col, "severity": severity, "code": code, "message": message, "notes": []}
 
 
 # What tells an area of a region from another's. Enter Cost is paid as a region is entered, so one that has it is an area alone

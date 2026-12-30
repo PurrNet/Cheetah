@@ -660,14 +660,17 @@ namespace PurrNet.Cheetah.CSharp
         // What the simulation's code is told of Unity's navigation (UnityEngine.AI), `said` being what is refused as the
         // message names it: the match's agent is a PurrNavMeshAgent, and the NavMesh baked in the editor is asked by
         // Navigation's own calls. No View is the fix, as each machine would move its own copy. The bake's hint on an
-        // agent (compiler/cli/unity_hints.inc) says the same. Null for any other type
-        static string NavigationWords(ITypeSymbol type, string said)
+        // agent (compiler/cli/unity_hints.inc) says the same. `member`, of NavMesh's own, is one that sets how it all works.
+        // Null for any other type
+        static string NavigationWords(ITypeSymbol type, string said, string member = null)
         {
             if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI")
                 return null;
             return $"{said} is Unity's own navigation, which every machine would work out differently. "
                 + (type.Name == "NavMeshAgent" ? "Use a PurrNavMeshAgent, which has the same members: right-click the NavMeshAgent in the Inspector and pick Make Simulated (PurrNavMeshAgent), then write `PurrNavMeshAgent` here"
-                    : type.Name == "NavMeshObstacle" ? "The match's agents don't go around obstacles. Bake the NavMesh around what doesn't move"
+                    : type.Name == "NavMeshObstacle" ? "The match's agents go around each other, but not around obstacles. Bake the NavMesh around what doesn't move"
+                    : member == "avoidancePredictionTime" ? "How far ahead the match's agents look for each other is always the same. Remove this line"
+                    : member == "pathfindingIterationsPerFrame" ? "The match finds a whole path in the tick that asks for it. Remove this line"
                     : "In a [Simulate] method, ask the baked NavMesh with `Navigation.FindPath(transform.position, goal, corners);`, `Navigation.Nearest` or `Navigation.Raycast`, or send a PurrNavMeshAgent there");
         }
 

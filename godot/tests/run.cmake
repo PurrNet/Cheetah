@@ -526,10 +526,13 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(
             file(READ "${path}" scene)
             set(walked "")
             if(rigs STREQUAL "agents")
-                set(walked Goals Speed Strays Narrows Goal Made Raft Crew Walker)
+                set(walked Goals Speed Strays Narrows Goal Made Raft Crew Walker Meets)
                 string(REPLACE "runtime/purr_navigation_agent_3d.gd" "csharp/PurrNavigationAgent3D.cs" scene "${scene}")
                 foreach(setting path_desired_distance:PathDesiredDistance target_desired_distance:TargetDesiredDistance path_max_distance:PathMaxDistance
-                        path_height_offset:PathHeightOffset navigation_layers:NavigationLayers)   # (a region has layers too)
+                        path_height_offset:PathHeightOffset navigation_layers:NavigationLayers   # (a region has layers too)
+                        avoidance_enabled:AvoidanceEnabled radius:Radius neighbor_distance:NeighborDistance max_neighbors:MaxNeighbors
+                        time_horizon_agents:TimeHorizonAgents avoidance_priority:AvoidancePriority avoidance_layers:AvoidanceLayers
+                        avoidance_mask:AvoidanceMask use_3d_avoidance:Use3DAvoidance keep_y_velocity:KeepYVelocity)
                     string(REPLACE ":" ";" pair "${setting}")
                     list(GET pair 0 snake)
                     list(GET pair 1 pascal)

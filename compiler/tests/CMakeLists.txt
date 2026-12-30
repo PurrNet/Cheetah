@@ -1214,8 +1214,8 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(identity_agent_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/game.purr"
         "${CMAKE_CURRENT_BINARY_DIR}/identity_agent_run/objects.tprefab" e2e/identity_agent_run_scene.purr
         PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
-        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr"
-        "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms

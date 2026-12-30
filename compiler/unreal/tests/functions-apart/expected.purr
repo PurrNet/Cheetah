@@ -7,8 +7,28 @@ component ASimulatedActor
 }
 
 const int Step = 2;
+struct FSwing__2
+{
+    int Times = 3;
+}
+
 const int Rules_Step = 50;
+struct FSwing
+{
+    float3 To = float3(0, 0, 100);
+}
+
+component AKnocker
+{
+    FSwing Last;
+}
+
 const int Step__2 = 300;
+struct FSwing__3
+{
+    float Length = 0.5;
+}
+
 const int Most = 1;
 component ATwins
 {
@@ -42,6 +62,11 @@ int purrFn_Kept__2(int Value)
     return Value + 100;
 }
 
+int purrFn_Swung(FSwing__2 Swing)
+{
+    return Swing.Times;
+}
+
 int purrFn_Halved(int Value)
 {
     return Value / 2;
@@ -53,13 +78,20 @@ int Rules_Up(int Value)
 }
 
 [Tick]
+system AKnocker_Ring(mut AKnocker self)
+{
+    self.Last.To.x = float(self.Last.To.x + 1.0d);
+}
+
+[Tick]
 system ATwins_First(mut ATwins self)
 {
     self.Sum = purrFn_Raised(self.Sum) + Step + Most;
     self.Sum = Rules_Up(self.Sum) + Rules_Step;
     mut int A = 1;
     mut int B = 2;
-    self.Firsts = purrFn_Swap(A, B) + B + purrFn_Kept(4);
+    FSwing__2 Swing = FSwing__2 { };
+    self.Firsts = purrFn_Swap(A, B) + B + purrFn_Kept(4) + purrFn_Swung(Swing);
 }
 
 [Tick]
@@ -71,6 +103,7 @@ system ATwins_Second(mut ATwins self)
     int purrWas1 = A;
     A = B;
     B = purrWas1;
-    Debug.Log($"sum {self.Sum}, first's {self.Firsts}, {A} {B}, kept {purrFn_Kept__2(4)}, half {purrFn_Halved(9)}");
+    FSwing__3 Rope = FSwing__3 { Length = 2.5 };
+    Debug.Log($"sum {self.Sum}, first's {self.Firsts}, {A} {B}, kept {purrFn_Kept__2(4)}, half {purrFn_Halved(9)}, rope {double(Rope.Length):F1}");
 }
 

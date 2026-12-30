@@ -54,6 +54,7 @@ export type { BodyType } from "./physics3d.js";
 export { Physics2D } from "./physics2d.js";
 export { Geometry, PurrMeshCollider } from "./geometry.js";
 export { Navigation, PathStatus } from "./navigation.js";
+export { ObstacleAvoidanceType } from "./avoidance.js";
 export { PurrNavMeshAgent } from "./nav-agent.js";
 export type { PurrNavMeshAgentOptions } from "./nav-agent.js";
 export { Chunk, Chunks, Int3 } from "./chunks.js";

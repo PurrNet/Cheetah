@@ -1,7 +1,7 @@
 // PurrNavMeshAgent: sent by its own entity's code, by another's and by a helper, on ground that code gives objects, and what
 // asks that ground for the way
 import {
-    command, defineEntity, Events, Geometry, Navigation, on, PathStatus, Physics3D, PurrNavMeshAgent, Simulated, simulate, Vec2, Vec3, view, withOwnership,
+    command, defineEntity, Events, Geometry, Navigation, ObstacleAvoidanceType, on, PathStatus, Physics3D, PurrNavMeshAgent, Simulated, simulate, Vec2, Vec3, view, withOwnership,
     type i32, type Sender,
 } from "@purrnet/cheetah";
 
@@ -63,22 +63,60 @@ export class Dog extends Simulated {
         agent.velocity = Vec3.zero;
     }
 
-    @command @withOwnership home(agent: PurrNavMeshAgent) { if (agent.enabled) agent.warp(Vec3.zero); }
+    enraged = false;
+    rank: i32 = 200;
+    quality: ObstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
+    ways = new Map<PathStatus, i32>();
 
-    @view show(agent: PurrNavMeshAgent) { document.title = `${agent.speed} ${agent.remainingDistance} ${agent.corners.length}`; }
+    /** Who goes around whom. A priority that's known is set as it is, and one worked out here is kept from 0 to 99. */
+    @simulate push(agent: PurrNavMeshAgent) {
+        agent.avoidancePriority = this.enraged ? 0 : CALM;
+        if (this.rank > 5) agent.avoidancePriority = this.rank;
+        else agent.avoidancePriority = this.enraged ? Rank.Boss : this.rank * 10;
+        agent.avoidancePriority -= 5;
+        agent.avoidancePriority++;
+        agent.obstacleAvoidanceType = this.enraged ? ObstacleAvoidanceType.NoObstacleAvoidance : this.quality;
+        if (agent.obstacleAvoidanceType !== ObstacleAvoidanceType.HighQualityObstacleAvoidance) this.quality = agent.obstacleAvoidanceType;
+        if (this.quality >= ObstacleAvoidanceType.GoodQualityObstacleAvoidance) this.ways.set(agent.pathStatus, this.rank);
+        this.rank = agent.avoidancePriority;
+        switch (this.quality) {
+            case ObstacleAvoidanceType.LowQualityObstacleAvoidance:
+            case Navigation.ObstacleAvoidanceType.MedQualityObstacleAvoidance:
+                this.quality = ObstacleAvoidanceType.GoodQualityObstacleAvoidance;
+                break;
+            default:
+                agent.isStopped = false;
+        }
+        switch (agent.pathStatus) {
+            case PathStatus.Invalid: agent.resetPath(); break;
+        }
+    }
+
+    @on(Events.Spawned) start(agent: PurrNavMeshAgent) { agent.avoidancePriority = Rank.Boss; }
+
+    @command @withOwnership home(agent: PurrNavMeshAgent, rank: i32) {
+        if (agent.enabled) agent.warp(Vec3.zero);
+        agent.avoidancePriority = rank;
+    }
+
+    @view show(agent: PurrNavMeshAgent) { document.title = `${agent.speed} ${agent.remainingDistance} ${agent.corners.length} ${agent.avoidancePriority}`; }
 }
 
-export const DogEntity = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ speed: 5, stoppingDistance: 1.5, areaMask: 7 }) });
-export const Cart = defineEntity({ prey: Prey, body: new Physics3D.Body({ type: "kinematic" }), box: new Physics3D.BoxCollider(), agent: new PurrNavMeshAgent() });
+const CALM = 50;
+enum Rank { Boss = 3, Pup = 99 }
+
+export const DogEntity = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ speed: 5, stoppingDistance: 1.5, areaMask: 7, avoidancePriority: 10 }) });
+export const Cart = defineEntity({ prey: Prey, body: new Physics3D.Body({ type: "kinematic" }), box: new Physics3D.BoxCollider(), agent: new PurrNavMeshAgent({ obstacleAvoidanceType: ObstacleAvoidanceType.LowQualityObstacleAvoidance }) });
 
 export class Kennel extends Simulated {
     out: i32 = 0;
     near = Vec3.zero;
     sees = false;
+    calm: ObstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
 
     @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) {
         Floor.spawn({});
-        DogEntity.spawn({ owner: e.player, position: new Vec3(1, 0, 1), agent: { speed: 2, areaMask: 3 } });
+        DogEntity.spawn({ owner: e.player, position: new Vec3(1, 0, 1), agent: { speed: 2, areaMask: 3, avoidancePriority: 0 } });
         Cart.spawn({ agent: { angularSpeed: 360, isStopped: true, destination: new Vec3(2, 0, 3) } });
         Kennel.spawn({});
     }
@@ -93,12 +131,21 @@ export class Kennel extends Simulated {
             if (agent.isStopped || !agent.isOnNavMesh) continue;
             agent.speed *= 1.5;
             agent.areaMask |= 2;
+            agent.avoidancePriority = one.dog.enraged ? 0 : 50;
+            agent.avoidancePriority += this.out;
+            if (one.agent.avoidancePriority < 10) this.calm = agent.obstacleAvoidanceType;
+            else agent.obstacleAvoidanceType = this.calm;
             agent.velocity = agent.desiredVelocity;
             if (one.agent.setDestination(this.position)) this.out += 1;
             agent.destination = one.agent.steeringTarget;
             one.agent.resetPath();
         }
         for (const agent of agents) agent.move(Vec3.right);
+    }
+
+    /** One made with what's worked out here. */
+    @command @withOwnership breed(rank: i32) {
+        DogEntity.spawn({ agent: { avoidancePriority: rank, obstacleAvoidanceType: this.calm } });
     }
 
     /** One's as it's made: set, sent, asked how far it has to go and put elsewhere, by any name it has. */

@@ -11,6 +11,8 @@ namespace Navigation;
 
 #if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
 
+// (Both stages before: one that has Solve only after it is put after it, whatever it changes)
+[Before(AvoidanceStages.See, AvoidanceStages.Solve), After(AvoidanceStages.Solve)]
 component Follower
 {
     Walker way;
@@ -18,6 +20,18 @@ component Follower
     float targetDesired = 1; // ...and to the target to have reached it
     float maxDistance = 5; // this far off its path it searches for another
     float heightOffset; // how far its path is taken to be above the ground
+    // Going around others: code says how it wants to go (SetVelocity), and moves it as `safe` says, after AvoidanceStages.Solve
+    bool avoids; // off, `safe` is what was wanted
+    float3 velocity; // what was wanted last
+    float3 safe;
+    float maxSpeed = 10; // `safe` is no faster
+    float radius = 0.5;
+    float height = 1;
+    int layers = 1; // what it is to others that go around it
+    float priority = 1; // it goes around none that matter less
+    Sight sight = Sight { mask = 1, range = 50, horizon = 1, edges = 0 };
+    bool volume; // it flies: around others that do, in all three directions
+    bool keepsHeight = true; // while it avoids and doesn't fly, `safe` goes up and down as was wanted, and not at all without
 
     // The package's own from here
     bool asked; // it was told where to since it last looked
@@ -25,6 +39,9 @@ component Follower
     bool reached;
     bool finished = true;
     bool last; // it came to its path's end
+    bool moved; // code has said how it wants to go
+    float3? forced; // it goes like this from here on, whatever the others saw of it
+    float within; // how near by it looks for others first (Look)
 }
 
 // What it's told as it looks
@@ -32,6 +49,72 @@ event PathChanged { }
 event WaypointReached { float3 position; } // on the ground, as PathOf has it
 event TargetReached { }
 event PathFinished { }
+// ...and what hears how it's to go is handed, by the engines that hand it a value: no event, as it runs as a tick does
+struct VelocityComputed { float3 safeVelocity; }
+
+// Whether what hears of `safe` is to run this tick: from the first time code says how it wants to go, and always while it avoids
+bool Computed(Follower follower) { return follower.avoids || follower.moved; }
+
+// Turned off, what hears of `safe` runs again once code has said how it wants to go: code that then moves it by itself isn't
+// followed by what it said before
+void SetAvoids(mut Follower follower, bool on)
+{
+    if (follower.avoids && !on) follower.moved = false;
+    follower.avoids = on;
+}
+
+// How it wants to go, until it's told again
+void SetVelocity(mut Follower follower, float3 velocity)
+{
+    if (!Finite(velocity))
+    {
+        Debug.Log($"Error: an agent was given the velocity {velocity}, which is none. It keeps the one it had");
+        return;
+    }
+    follower.velocity = velocity;
+    follower.moved = true;
+}
+
+// ...and how it goes already, as after a teleport: the others take it for that at once
+void ForceVelocity(mut Follower follower, float3 velocity)
+{
+    if (Finite(velocity)) follower.forced = velocity;
+}
+
+[Stage(AvoidanceStages.Solve)
+#if PACKAGE_BOX3D
+, Before(Box3D.PhysicsStages.Step)
+#endif
+]
+system AvoidOthers(mut Follower follower, Time time, without Off)
+{
+    mut float3 safe = follower.velocity;
+    if (follower.avoids)
+    {
+        // (By how it goes now, which is what the others see of it too: `safe` is that until this is worked out)
+        safe = Around(Sane(SeenOf(follower, this)), follower.sight, this, follower.velocity, follower.maxSpeed, time.delta, follower.within);
+        if (!follower.volume && !follower.keepsHeight) safe.y = 0;
+    }
+    follower.safe = safe;
+    follower.forced = null;
+}
+
+// What others see of it: where its object is now, and how it was last told to go
+Presence SeenOf(Follower follower, Entity self)
+{
+    return Presence { at = StandsAt(self), velocity = follower.forced ?? follower.safe, wish = follower.velocity, radius = follower.radius, height = follower.height, layers = follower.layers,
+        priority = follower.priority, volume = follower.volume };
+}
+
+[Stage(AvoidanceStages.See, 1)]
+system SeeFollowers(mut Avoided avoided, Follower follower, World world)
+{
+    if (follower.avoids) avoided.seen = Sane(SeenOf(follower, this));
+    else if (!world.Has<Avoider>(this)) avoided.seen.layers = 0;
+}
+
+[Stage(AvoidanceStages.See, 1)]
+system SeeNewFollowers(Follower follower, without Avoided) { if (follower.avoids) this.Add(Avoided { seen = Sane(SeenOf(follower, this)) }); }
 
 void SetTarget(mut Follower follower, float3 to)
 {

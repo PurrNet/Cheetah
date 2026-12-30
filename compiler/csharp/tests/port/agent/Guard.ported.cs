@@ -13,7 +13,7 @@ public class Guard : SimulatedIdentity
     void OnSpawned()
     {
         agent = GetComponent<NavMeshAgent>();
-        agent.avoidancePriority = 10;
+        agent.autoTraverseOffMeshLink = false;
     }
 
     [Simulate]

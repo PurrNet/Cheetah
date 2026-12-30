@@ -876,6 +876,7 @@ namespace PurrNet.Cheetah.CSharp
             HeardFacts(f); // The C# events its code subscribes to and raises (Identity.Events)
             Locals(f);
             OwnBodies(f);
+            VelocityFacts(f); // (Unity.Agents)
             OwnColliders(f);
             InterpolationSets2D(f);
             if (f.Entry)

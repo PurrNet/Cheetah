@@ -102,6 +102,18 @@ public:
 	}
 };
 
+// Makes one by its class, which no UPROPERTY of its names
+UCLASS()
+class ABurrow : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	SIMULATE() void Dig()
+	{
+		if (Match::Tick() == 150) Match::Spawn<AChaser>(GetActorLocation());
+	}
+};
+
 // Has ground its own code makes, and goes along y with who is on it
 UCLASS()
 class ARaft : public ASimulatedActor

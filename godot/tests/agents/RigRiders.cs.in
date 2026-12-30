@@ -16,4 +16,15 @@ public static class RigRiders
 
     [On<Events.TargetReached>]
     static void Landed(RigRider rider) => rider.Arrivals++;
+
+    [Simulate]
+    static void Fly(RigFlyer flyer, PurrNavigationAgent3D agent) => agent.Velocity = (flyer.To - flyer.Position).LimitLength(4f);
+
+    [On<Events.VelocityComputed>]
+    static void Flown(Events.VelocityComputed e, RigFlyer flyer)
+    {
+        flyer.Flown++;
+        flyer.Position += e.SafeVelocity * Match.DeltaTime;
+        flyer.Trail.Add(flyer.Position);
+    }
 }

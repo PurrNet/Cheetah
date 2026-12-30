@@ -4172,6 +4172,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Types"), [&] { CheckTypes(Match, World); } },
 		{ TEXT("MadeEvents"), [&] { if (!Only.IsEmpty()) CheckMadeEvents(Match, World); } }, // Else it was the first
 		{ TEXT("MadeResult"), [&] { if (!Only.IsEmpty()) CheckMadeResult(Match, World); } }, // Else it was the second
+		{ TEXT("Avoidance"), [&] { if (!Only.IsEmpty()) CheckAvoidance(Match, World); } }, // Else it was the third
 		{ TEXT("Result"), [&] { CheckResult(Match, World); } },
 		{ TEXT("Animators"), [&] { CheckAnimators(Match, World); } },
 		{ TEXT("Timers"), [&] { CheckTimers(Match, World); } },
@@ -4242,6 +4243,7 @@ void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only, co
 	}
 	CheckMadeEvents(Game->GetSubsystem<UPurrMatch>(), World); // First: with none of the project's C++, no Blueprint may be there that needs it
 	CheckMadeResult(Game->GetSubsystem<UPurrMatch>(), World);
+	CheckAvoidance(Game->GetSubsystem<UPurrMatch>(), World);
 	FDrawing Brain(TEXT("BP_Brain"), ASimulatedActor::StaticClass());
 	UBlueprint* Of = Brain.Blueprint;
 	const FEdGraphPinType Int = FDrawing::Type(S::PC_Int);

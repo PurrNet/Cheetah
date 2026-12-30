@@ -103,7 +103,7 @@ namespace PurrNet.Cheetah.CSharp
                 found.Add(QualifiedMethod(method));
                 return found;
             }
-            foreach (var entry in facts.Values.Where(f => f.Entry && Has(f.Method, "Simulate")).ToList())
+            foreach (var entry in facts.Values.Where(f => f.Entry && RunsAsTick(f.Method)).ToList())
                 if (Reaches(entry, method, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default)))
                     found.AddRange(Regions(entry.Method)?.Select(r => QualifiedIn(entry.Method, r.Root)) ?? new[] { QualifiedMethod(entry.Method) });
             found.Sort(StringComparer.Ordinal);

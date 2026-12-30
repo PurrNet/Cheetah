@@ -54,13 +54,14 @@
 namespace
 {
 	// What a level alone may need the match to have, each asked of purr by a flag of its own: four by the component the match
-	// has for it, and two by their lines in game.fields
+	// has for it, and three by their lines in game.fields
 	const TCHAR* const Animator = TEXT("UPurrAnimatorComponent");
 	const TCHAR* const LifeSpan = TEXT("UnrealLifeSpan");
 	const TCHAR* const Constraint = TEXT("UPhysicsConstraintComponent");
 	const TCHAR* const Centered = TEXT("UnrealCentered");
 	const TCHAR* const Physics = TEXT("physics");
 	const TCHAR* const Attached = TEXT("attaches");
+	const TCHAR* const Avoidance = TEXT("avoidance");
 
 	// A type's UPROPERTYs the match holds, by the names Purr has for them
 	using FHeld = TMap<FString, TMap<FString, FString>>;
@@ -158,6 +159,8 @@ namespace
 		TMap<FName, FString> Tags;                 // Those the code names, and the field each is: none where it reads the whole list
 		TSet<FString> Interfaces;                  // Those the code reaches things through, IDamageable
 		TArray<FString> Errors;                    // What stops the match
+		TArray<FPurrSaid> Unavoided;               // What does nothing where nobody has Use RVOAvoidance on
+		TSet<TPair<const UClass*, FName>> Unticked; // ...the first of a class says it for the rest
 		TMap<const UClass*, TArray<const FProperty*>> NamedOf; // Colliding's answers
 		const UWorld* Level = nullptr;             // The one being written
 		TMap<const AActor*, const ASimulatedActor*> Plains; // Its Actors whose class isn't simulated that the match has, as one that is points at them: the first that did
@@ -459,6 +462,10 @@ namespace
 				for (const FPurrAssetRows::FRow& One : Kind.Rows)
 				{
 					const FString Row = FPurrAssetRows::RowOf(One.Path);
+					if (Ground)
+					{
+						Ground->Writes(Row);
+					}
 					TArray<FString> Has;
 					if (Kind.bNamed)
 					{
@@ -637,6 +644,10 @@ namespace
 						UE_LOG(LogPurr, Error, TEXT("%s is set to %s, which is part of %s and no asset of its own, so the match has nothing there. Make it an asset in the Content Browser, and pick that one."),
 							*Property->GetName(), *Is->GetName(), *GetNameSafe(Is->GetOuter()));
 					}
+					if (Ground && Is)
+					{
+						Ground->Names(FPurrAssetRows::RowOf(*Is));
+					}
 					return Named;
 				}
 				if (Is && HoldsChildren(Property))
@@ -692,6 +703,7 @@ namespace
 			if (const FStructProperty* Struct = CastField<FStructProperty>(Property))
 			{
 				if (FPurrCurve::IsOne(Struct->Struct)) return Curves.NameOf(FPurrCurve(*Struct->Struct, At));
+				if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return FString::FromInt(static_cast<const FNavAvoidanceMask*>(At)->Packed);
 				const FName Name = Struct->Struct->GetFName();
 				if (Name == NAME_Vector) return Vector(*static_cast<const FVector*>(At));
 				if (Name == NAME_Quat) return Turn(*static_cast<const FQuat*>(At));
@@ -784,13 +796,22 @@ namespace
 				return FString();
 			}
 			Classes.AddUnique(Class);
-			return TEXT("Class_") + Purr::CodeName(*Class);
+			const FString Name = TEXT("Class_") + Purr::CodeName(*Class);
+			if (Ground)
+			{
+				Ground->Names(Name);
+			}
+			return Name;
 		}
 
 		// `prefab Class_ABullet { ASimulatedActor; ABullet { Speed = 2000 }; ... }`: as its constructor, and a Blueprint its
 		// Details, leave one
 		FString Declare(const UClass* Class)
 		{
+			if (Ground)
+			{
+				Ground->Writes(TEXT("Class_") + Purr::CodeName(*Class));
+			}
 			const AActor* As = Class->GetDefaultObject<AActor>();
 			Writing = Bodies.Make(Class);
 			const FShaped Its = Writing ? Shape(Writing) : FShaped();
@@ -852,6 +873,10 @@ namespace
 					}
 				}
 			}
+			if (const USimulatedComponent* const* Movement = By.Find(UPurrCharacterMovement::StaticClass()))
+			{
+				Avoids(*CastChecked<UPurrCharacterMovement>(*Movement), In.IsA<UClass>() ? CastChecked<UClass>(&In) : In.GetClass(), Whose);
+			}
 			if (const USimulatedComponent* const* Path = By.Find(UPurrPathFollowing::StaticClass()))
 			{
 				if (Ground)
@@ -861,6 +886,26 @@ namespace
 				if (!By.Contains(UPurrCharacterMovement::StaticClass()))
 				{
 					Errors.AddUnique(FString::Printf(TEXT("%s has a Purr Path Following and no Purr Character Movement, which is what that walks, so it goes nowhere. Add a Purr Character Movement to it, or remove its Purr Path Following."), *Whose));
+				}
+			}
+		}
+
+		// Whether one goes around the others, and what of its avoidance settings is its own while it doesn't
+		void Avoids(const UPurrCharacterMovement& Movement, const UClass* Of, const FString& Whose)
+		{
+			if (Movement.bUseRVOAvoidance)
+			{
+				Ships.Add(Avoidance);
+				return;
+			}
+			for (const FName Name : { GET_MEMBER_NAME_CHECKED(UPurrCharacterMovement, AvoidanceConsiderationRadius), GET_MEMBER_NAME_CHECKED(UPurrCharacterMovement, AvoidanceWeight),
+				GET_MEMBER_NAME_CHECKED(UPurrCharacterMovement, AvoidanceGroup), GET_MEMBER_NAME_CHECKED(UPurrCharacterMovement, GroupsToAvoid), GET_MEMBER_NAME_CHECKED(UPurrCharacterMovement, GroupsToIgnore) })
+			{
+				const FProperty* Its = UPurrCharacterMovement::StaticClass()->FindPropertyByName(Name);
+				if (!Its->Identical_InContainer(&Movement, GetDefault<UPurrCharacterMovement>()) && !Unticked.Contains({ Of, Name }))
+				{
+					Unticked.Add({ Of, Name });
+					Unavoided.Emplace(FString::Printf(TEXT("%s's Purr Character Movement has %s set, which does nothing: nobody in the match has Use RVOAvoidance on. Tick it on each that goes around the others and that they go around, or call Set Avoidance Enabled on those."), *Whose, *FName::NameToDisplayString(Name.ToString(), false)), false);
 				}
 			}
 		}
@@ -1236,6 +1281,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	TSet<FString> Asked;
 	TArray<TPair<FString, FString>> Opened; // What OpenLevel names, by its scene's number and as it names it
 	TArray<TPair<FString, FString>> Streamed; // ...and LoadStreamLevel
+	TArray<FPurrSaid> Unavoided; // Code's own lines of avoidance
 	for (const FString& Line : Fields)
 	{
 		TArray<FString> Words;
@@ -1265,8 +1311,13 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 			Tags.Add(FName(Words.Last().ReplaceEscapedCharWithChar()), Count == 3 ? Words[1] : FString());
 			continue;
 		}
-		if (Count != 3 || Words[0] == TEXT("navigation") || Words[0] == TEXT("navarea")) // FPurrNavBake's
+		if (Count != 3 || Words[0] == TEXT("navigation") || Words[0] == TEXT("navarea") || Words[0] == TEXT("spawns")) // FPurrNavBake's
 		{
+			continue;
+		}
+		if (Words[0] == TEXT("avoids"))
+		{
+			Unavoided.Add(FPurrSaid::Of(Words[2], TEXT(""), FString::Printf(TEXT("%s does nothing here: nobody in the match has Use RVOAvoidance on. Tick it on the Purr Character Movement of each that goes around the others and that they go around, or call SetAvoidanceEnabled(true) on those."), *Words[1]), false));
 			continue;
 		}
 		if (Words[0] == TEXT("class"))
@@ -1370,6 +1421,10 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	{
 		Stop(FString::Printf(TEXT("Unreal has no class %s, whose data assets the project's C++ reads. Build the project in your IDE, and press Play again."), *Missing));
 	}
+	if (Ground)
+	{
+		Ground->Writes(TEXT("*")); // The code's, which its `spawns` lines say whose
+	}
 	for (TObjectIterator<UClass> It; It; ++It)
 	{
 		if (It->IsChildOf(ASimulatedActor::StaticClass()) && Asked.Remove(Purr::CodeName(**It)))
@@ -1412,6 +1467,11 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	if (Bodies.bCentered)
 	{
 		Writer.Ships.Add(Centered);
+	}
+	if (!Writer.Ships.Contains(Avoidance) && !Fields.Contains(TEXT("avoids\ton")))
+	{
+		Writer.Warnings.Append(Unavoided);
+		Writer.Warnings.Append(Writer.Unavoided);
 	}
 	Text.Needs = MoveTemp(Writer.Ships);
 	Text.Errors.Append(Writer.Warnings);
@@ -1829,7 +1889,10 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 		if (Actor->FindComponentByClass<UPurrAnimatorComponent>())
 		{
 			Asked.Add(Animator);
-			break;
+		}
+		if (const UPurrCharacterMovement* Movement = Actor->FindComponentByClass<UPurrCharacterMovement>(); Movement && Movement->bUseRVOAvoidance)
+		{
+			Asked.Add(Avoidance);
 		}
 	}
 	return Lower();
@@ -1848,7 +1911,8 @@ bool FPurrBuildRun::Lower()
 	for (const FString& One : Asked)
 	{
 		Words += One == Animator ? FString(TEXT(" --animator")) : One == LifeSpan ? FString(TEXT(" --life-spans")) : One == Physics ? FString(TEXT(" --physics"))
-			: One == Attached ? FString(TEXT(" --attached")) : One == Centered ? FString(TEXT(" --centered")) : One == Constraint ? FString(TEXT(" --constraints")) : TEXT(" --library-class ") + One;
+			: One == Attached ? FString(TEXT(" --attached")) : One == Centered ? FString(TEXT(" --centered")) : One == Constraint ? FString(TEXT(" --constraints"))
+			: One == Avoidance ? FString(TEXT(" --avoidance")) : TEXT(" --library-class ") + One;
 	}
 	bRuns = Program.Start(Purr, Words);
 	return bRuns;
@@ -1988,7 +2052,7 @@ bool FPurrBuildRun::WriteLevel()
 	FFileHelper::LoadFileToString(Lowered, *(From / TEXT("game.purr")));
 	for (const FString& One : Text.Needs)
 	{
-		const bool bHas = One == Physics || One == Attached ? Fields.Contains(One) : Lowered.Contains(TEXT("component ") + One + TEXT("\n"), ESearchCase::CaseSensitive);
+		const bool bHas = One == Physics || One == Attached || One == Avoidance ? Fields.Contains(One) : Lowered.Contains(TEXT("component ") + One + TEXT("\n"), ESearchCase::CaseSensitive);
 		if (!bHas && !Asked.Contains(One))
 		{
 			Asked.Add(One);

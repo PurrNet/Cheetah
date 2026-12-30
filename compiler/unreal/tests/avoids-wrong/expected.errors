@@ -1,0 +1,85 @@
+Zombie.h:21:3: error: PUE0004: simulated code can't hold UCrowdFollowingComponent
+   21 | 		Crowd->SetCrowdSeparation(true);
+      | 		^
+      = note: the match's characters go around each other by their Purr Character Movement: tick its Use RVOAvoidance, or write Movement->SetAvoidanceEnabled(true)
+Zombie.h:22:3: error: PUE0004: simulated code can't hold UCrowdFollowingComponent
+   22 | 		Crowd->SetCrowdAvoidanceQuality(ECrowdAvoidanceQuality::High);
+      | 		^
+      = note: the match's characters go around each other by their Purr Character Movement: tick its Use RVOAvoidance, or write Movement->SetAvoidanceEnabled(true)
+Zombie.h:23:13: error: PUE0007: UPurrCharacterMovement has no 'bUseRVOPostProcess' simulated code can read
+   23 | 		Movement->bUseRVOPostProcess = true;
+      | 		          ^
+      = note: where it goes is said with AddMovementInput, and it goes around the others from there
+Zombie.h:24:13: error: PUE0007: UPurrCharacterMovement has no 'AvoidanceLockVelocity' simulated code can read
+   24 | 		Movement->AvoidanceLockVelocity = FVector(100, 0, 0);
+      | 		          ^
+      = note: each tick works out anew how it goes around the others. To have it go straight on for a while, write Movement->AvoidanceWeight = 1
+Zombie.h:25:13: error: PUE0007: UPurrCharacterMovement has no 'AvoidanceLockTimer' simulated code can read
+   25 | 		Movement->AvoidanceLockTimer = 1;
+      | 		          ^
+      = note: each tick works out anew how it goes around the others. To have it go straight on for a while, write Movement->AvoidanceWeight = 1
+Zombie.h:26:13: error: PUE0002: simulated code can't call SetRVOAvoidanceWeight here
+   26 | 		Movement->SetRVOAvoidanceWeight(0.2f);
+      | 		          ^
+      = note: write Movement->AvoidanceWeight = 0.8f
+Zombie.h:27:13: error: PUE0002: simulated code can't call SetAvoidanceGroup here
+   27 | 		Movement->SetAvoidanceGroup(2);
+      | 		          ^
+      = note: write SetAvoidanceGroupMask, which takes the same number
+Zombie.h:28:13: error: PUE0002: simulated code can't call SetGroupsToAvoid here
+   28 | 		Movement->SetGroupsToAvoid(2);
+      | 		          ^
+      = note: write SetGroupsToAvoidMask, which takes the same number
+Zombie.h:29:13: error: PUE0002: simulated code can't call SetGroupsToIgnore here
+   29 | 		Movement->SetGroupsToIgnore(2);
+      | 		          ^
+      = note: write SetGroupsToIgnoreMask, which takes the same number
+Zombie.h:30:13: error: PUE0002: simulated code can't call SetAvoidanceVelocityLock here
+   30 | 		Movement->SetAvoidanceVelocityLock(GetWorld()->GetAvoidanceManager(), 1);
+      | 		          ^
+      = note: each tick works out anew how it goes around the others. To have it go straight on for a while, write Movement->AvoidanceWeight = 1
+Zombie.h:31:17: error: PUE0007: UPurrCharacterMovement has no 'AvoidanceUID' simulated code can read
+   31 | 		if (Movement->AvoidanceUID > 0) return;
+      | 		              ^
+      = note: name the Actor itself: each has one Purr Character Movement
+Zombie.h:32:31: error: PUE0002: simulated code can't call GetRVOAvoidanceConsiderationRadius here
+   32 | 		const float Far = Movement->GetRVOAvoidanceConsiderationRadius();
+      | 		                            ^
+      = note: write Movement->AvoidanceConsiderationRadius
+Zombie.h:33:30: error: PUE0005: this is int32, and FNavAvoidanceMask goes here
+   33 | 		Movement->AvoidanceGroup = 2;
+      | 		                           ^
+      = note: set its Packed, a bit each group, or a group of it: AvoidanceGroup.bGroup1 = true
+Zombie.h:34:28: error: PUE0007: an FNavAvoidanceMask has no 'bGroup32' simulated code can read
+   34 | 		Movement->AvoidanceGroup.bGroup32 = true;
+      | 		                         ^
+      = note: it has bGroup0 to bGroup31, Packed, HasGroup, SetGroup, ClearGroup, ClearAll and SetFlagsDirectly
+Zombie.h:35:28: error: PUE0007: FNavAvoidanceMask has no AddGroup simulated code can call
+   35 | 		Movement->AvoidanceGroup.AddGroup(2);
+      | 		                         ^
+      = note: it has HasGroup, SetGroup, ClearGroup, ClearAll and SetFlagsDirectly
+Zombie.h:36:35: error: PUE0005: a group is in the mask or not: set it to true or false
+   36 | 		Movement->AvoidanceGroup.bGroup1++;
+      | 		                                ^
+Zombie.h:37:12: error: PUE0005: an FNavAvoidanceMask is made empty, and given its groups after: FNavAvoidanceMask Groups; Groups.SetGroup(1);
+   37 | 		Groups = FNavAvoidanceMask(3);
+      | 		         ^
+Zombie.h:38:13: error: PUE0005: SetAvoidanceEnabled takes 1 value, not 2
+   38 | 		Movement->SetAvoidanceEnabled(1, 2);
+      | 		          ^
+Zombie.h:42:3: error: PUE0002: simulated code can't call SetCrowdSeparation
+   42 | 		SetCrowdSeparation(true);
+      | 		^
+      = note: the match's characters go around each other by their Purr Character Movement: tick its Use RVOAvoidance, or write Movement->SetAvoidanceEnabled(true)
+Zombie.h:43:3: error: PUE0002: simulated code can't call SetAvoidanceEnabled
+   43 | 		SetAvoidanceEnabled(true);
+      | 		^
+      = note: it's the Purr Character Movement's: write Movement->SetAvoidanceEnabled
+Zombie.h:44:3: error: PUE0007: there's no 'bUseRVOAvoidance' simulated code can read here
+   44 | 		bUseRVOAvoidance = true;
+      | 		^
+      = note: it's the Purr Character Movement's: write Movement->bUseRVOAvoidance
+Zombie.h:45:10: error: PUE0007: AZombie has no 'AvoidanceWeight' simulated code can read
+   45 | 		Other->AvoidanceWeight = 1;
+      | 		       ^
+      = note: it's the Purr Character Movement's: write Movement->AvoidanceWeight

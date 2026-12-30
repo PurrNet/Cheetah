@@ -2,12 +2,12 @@
 // what it reaches, which says the parameters of the system, handler, command or function it becomes.
 
 import ts from "@typescript/typescript6";
-import { AGENT_COMPONENT, AGENT_MEMBERS, AGENT_METHODS, AGENT_OPTIONS, AGENT_REFUSED, agentReferenced, agentText, type AgentMember } from "./agents.js";
+import { AGENT_COMPONENT, AGENT_MEMBERS, AGENT_METHODS, AGENT_OPTIONS, AGENT_REFUSED, agentHeld, agentReferenced, agentText, type AgentMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { ownName, type Classes } from "./classes.js";
 import {
     AGENT, ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
-    articled, CARRIED, heardByEach, holdsText, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
+    articled, CARRIED, heardByEach, holdsText, isEnum, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
     type Problem, type PType, type Shown, type SimBehaviorTree, type SimClass, type SimEntity, type SimEntitySlot, type SimMethod, type SimPlain, type SimStruct,
 } from "./model.js";
 import { Out } from "./out.js";
@@ -642,7 +642,7 @@ export class Code {
                 if (this.done.has(read)) continue;
                 this.readBefore(read, node, indent, once);
                 const value = this.expression(read);
-                if (value.optional || value.missing || value.row || !["int", "float", "bool", "text", "enum", "vec2", "vec3", "quat", "player"].includes(value.type.k)) throw this.keepFirst(read);
+                if (value.optional || value.missing || value.row || !isEnum(value.type) && !["int", "float", "bool", "text", "vec2", "vec3", "quat", "player"].includes(value.type.k)) throw this.keepFirst(read);
                 const name = `purrWas${++this.temps}`;
                 this.out.line(indent, `var ${name} = ${value.code};`, node);
                 this.done.set(read, { ...value, code: name, strength: undefined });
@@ -822,8 +822,8 @@ export class Code {
     /** A switch of an i32 or an enum, its cases constants, none falling into the next. */
     private switchStatement(node: ts.SwitchStatement, indent: number): void {
         const selector = this.expression(node.expression, INT);
-        const of = selector.type;
-        if (of.k !== "int" && of.k !== "enum" || selector.optional) {
+        const of = selector.type, own = ownEnum(of);
+        if (of.k !== "int" && of.k !== "enum" && !own || selector.optional) {
             throw this.refuse("PTS0002", node.expression, `switch only works on an i32 or an enum here, and this is ${spoken(selector.type)}. Use if and else if.`);
         }
         this.out.line(indent, `switch (${selector.code})`, node);
@@ -835,6 +835,11 @@ export class Code {
                 if (of.k === "enum") {
                     if (!sameType(value.type, of) || !/^\w+\.\w+$/.test(value.code)) {
                         throw this.refuse("PTS0002", clause.expression, `A case must be one of ${of.of.name.text}'s names, like case ${of.of.name.text}.${of.of.members[0]?.name.getText() ?? "Idle"}:`);
+                    }
+                    this.out.line(indent + 1, `case ${value.code}:`, clause);
+                } else if (own) {
+                    if (!sameType(value.type, of) || !value.code.startsWith(`${own.purr}.`)) {
+                        throw this.refuse("PTS0002", clause.expression, `A case must be one of ${own.said}'s names, like case ${own.said}.${Object.keys(own.names)[0]}:`);
                     }
                     this.out.line(indent + 1, `case ${value.code}:`, clause);
                 } else if (value.type.k === "enum" && named !== undefined) {
@@ -2666,6 +2671,29 @@ export class Code {
         return { code: agentText(text, `purrWorld.Get<${AGENT_COMPONENT}>(${agent.code})`, ""), type: member.type };
     }
 
+    /** Whether every value `given` can have is known here and in `member`'s range. One that's known and isn't is refused. */
+    private agentKnown(name: string, member: AgentMember, given: ts.Expression): boolean {
+        if (!member.range) return true;
+        const value = this.unwrapConst(given);
+        if (ts.isConditionalExpression(value)) {
+            const yes = this.agentKnown(name, member, value.whenTrue);
+            return this.agentKnown(name, member, value.whenFalse) && yes;
+        }
+        const known = this.classes.enumNumber(value) ?? this.constNumber(value);
+        if (known === null) return false;
+        const { least, most, said } = member.range;
+        if (known < least || known > most) {
+            throw this.refuse("PTS0002", given, `PurrNavMeshAgent.${name} goes ${said}, and this is ${known}. Use ${known < least ? least : most}.`);
+        }
+        return true;
+    }
+
+    /** What sets a member that's a field, at `place`: kept in its range where it isn't `known` to be. */
+    private agentField(member: AgentMember, place: string, operator: string, given: string, known: boolean): string {
+        if (!member.range || known) return `${place} ${operator} ${given};`;
+        return `${place} = ${agentHeld(member, operator === "=" ? given : `${place} ${operator.slice(0, -1)} (${given})`)};`;
+    }
+
     /** `agent.speed = 5`, `dog.agent.destination = home`, `agent.areaMask |= 1 << 3`. False for what is no agent's. */
     private agentAssignment(left: ts.Expression, operator: string, right: ts.Expression, node: ts.Node, indent: number): boolean {
         if (!ts.isPropertyAccessExpression(left)) return false;
@@ -2681,10 +2709,10 @@ export class Code {
             throw this.refuse("PTS0002", node, `${operator} only works on numbers. For ${spoken(member.type)}, assign the result.`);
         }
         const whole = operator === "=" ? this.coerce(value, member.type, right) : this.changeBy(left, operator, right, member.type, value, node);
-        const change = operator.slice(0, -1);
+        const change = operator.slice(0, -1), known = operator === "=" && this.agentKnown(name, member, right);
         if (own) this.needs.param(own.componentParam!.tsName, 2);
         if (own && member.field) {
-            this.out.line(indent, `${own.purr}.${member.field} ${operator} ${whole};`, node);
+            this.out.line(indent, this.agentField(member, `${own.purr}.${member.field}`, operator, whole, known), node);
             return true;
         }
         if (own) {
@@ -2708,7 +2736,7 @@ export class Code {
         this.needs.world = 2;
         this.out.line(indent, this.edit(AGENT_COMPONENT, agent!.code, `purrEdit${n}`), node);
         this.out.line(indent, "{", null);
-        this.out.line(indent + 1, `purrEdit${n}.${member.field} ${operator} ${given};`, node);
+        this.out.line(indent + 1, this.agentField(member, `purrEdit${n}.${member.field}`, operator, given, known), node);
         this.out.line(indent, "}", null);
         return true;
     }
@@ -2855,7 +2883,7 @@ export class Code {
             switch (value.type.k) {
             case "entity": return this.namesOne(node, value, names);
             case "int": return beside(value, op, "0");
-            case "enum": return beside(counted(value), op, "0");
+            case "enum": case "navPathStatus": case "navAvoidance": case "behaviorStatus": return beside(counted(value), op, "0");
             case "text": return beside(value, op, "\"\"");
             case "struct": if (value.type.of.family) return this.isThere(value, value.type.of, names); break;
             case "rayHit": return beside({ code: `${held(value, STRENGTH["."])}.entity`, type: value.type }, op, "default");
@@ -3053,7 +3081,7 @@ export class Code {
         if (value.optional) throw this.mayBeMissing(value, node);
         if (value.missing || this.maybeUndefined(node)) throw this.mayBeUndefined(node);
         if (value.type.k === "text") return value;
-        if (value.type.k === "enum") return counted(value);
+        if (isEnum(value.type)) return counted(value);
         if (value.type.k === "player") {
             throw this.refuse("PTS0002", node, "A PlayerID can't be shown in simulated text. Use a display name, or format the ID in a View or @local handler.");
         }
@@ -4067,14 +4095,11 @@ export class Code {
         if (ownObject === "Int3" && name === "zero") {
             return { code: "int3(0, 0, 0)", type: INT3 };
         }
-        if (ownObject === "BehaviorStatus" && (name === "Running" || name === "Success" || name === "Failure")) {
-            return { code: `BehaviorTrees.Status.${name}`, type: BEHAVIOR_STATUS };
-        }
-        const ownObjectPath = ts.isPropertyAccessExpression(object)
-            ? ownName(this.checker, this.checker.getSymbolAtLocation(object)) : undefined;
-        if ((ownObject === "PathStatus" || ownObject === "NavPathStatus" || ownObjectPath === "Navigation.PathStatus" || ownObjectPath === "NavPathStatus")
-            && (name === "Complete" || name === "Partial" || name === "Invalid")) {
-            return { code: `Navigation.PathStatus.${name}`, type: NAV_PATH_STATUS };
+        const named = ownEnumNamed(ownObject ?? (ts.isPropertyAccessExpression(object) ? ownName(this.checker, this.checker.getSymbolAtLocation(object)) : undefined));
+        if (named) {
+            const own = OWN_ENUMS[named.k];
+            if (!Object.hasOwn(own.names, name)) throw this.refuse("PTS0002", node.name, `${own.said} has no ${name}. Use ${ownEnumNames(own)}.`);
+            return { code: `${own.purr}.${own.names[name]}`, type: named };
         }
         if (ownObject === "Physics3D" || ownObject === "Physics2D") {
             const dim: PhysicsDim = ownObject === "Physics3D" ? 3 : 2;
@@ -5896,7 +5921,8 @@ export class Code {
                         : Object.hasOwn(AGENT_MEMBERS, k) ? `A new PurrNavMeshAgent takes no ${k}. Set it in a method that asks for the agent, like @on(Events.Spawned) start(agent: PurrNavMeshAgent).`
                         : `PurrNavMeshAgent has no option ${k}. It has ${AGENT_OPTIONS.join(", ")}.`);
                 }
-                (member.way ? way : own).push(`${member.way ?? member.made ?? member.field!} = ${this.typed(expr, member.type)}`);
+                const given = this.typed(expr, member.type);
+                (member.way ? way : own).push(`${member.way ?? member.made ?? member.field!} = ${this.agentKnown(k, member, expr) ? given : agentHeld(member, given)}`);
             }
             if (way.length) own.push(`way = Navigation.Walker { ${way.join(", ")} }`);
             parts.push(own.length ? `${AGENT_COMPONENT} { ${own.join(", ")} }` : AGENT_COMPONENT);
@@ -6066,6 +6092,14 @@ export class Code {
         if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken) {
             const n = this.constNumber(e.operand);
             return n === null ? null : -n;
+        }
+        if (ts.isBinaryExpression(e)) {
+            const a = this.constNumber(e.left), b = this.constNumber(e.right), op = e.operatorToken.kind;
+            if (a !== null && b !== null) {
+                if (op === ts.SyntaxKind.PlusToken) return a + b;
+                if (op === ts.SyntaxKind.MinusToken) return a - b;
+                if (op === ts.SyntaxKind.AsteriskToken) return a * b;
+            }
         }
         return null;
     }
@@ -7185,7 +7219,7 @@ export class Code {
             // As a value it is one of the two, so each is a bool already
             const side = (e: ts.Expression) => {
                 const value = this.expression(e, BOOL), { type } = value;
-                if (!value.optional && (isNumber(type) || type.k === "enum" || type.k === "text" || type.k === "entity" || type.k === "struct")) {
+                if (!value.optional && (isNumber(type) || isEnum(type) || type.k === "text" || type.k === "entity" || type.k === "struct")) {
                     throw this.refuse("PTS0002", e, `A condition must be a boolean, and this is ${spoken(type)}. Compare it, like x !== 0 or other !== null.`);
                 }
                 return this.truth(e, value, true);
@@ -7313,7 +7347,7 @@ export class Code {
             throw this.refuse("PTS0002", node, `Can't use ${text} on ${kind}. Compare their sizes and entries.`);
         }
         // An enum's value is its number, but beside another of the enum it is compared with
-        const named = left.type.k === "enum" && sameType(left.type, right.type) && (equality || isComparison(op));
+        const named = isEnum(left.type) && sameType(left.type, right.type) && (equality || isComparison(op));
         const a = named ? left : counted(left), b = named ? right : counted(right);
         const leftValue = a.whole !== undefined && b.type.k === "int" ? this.expression(node.left, INT) : a;
         const rightValue = b.whole !== undefined && leftValue.type.k === "int" ? this.expression(node.right, INT) : b;
@@ -7339,7 +7373,7 @@ export class Code {
             return joined(this.present(leftValue, node.left), purr, this.present(rightValue, node.right), BOOL);
         }
         const comparison = isComparison(op);
-        if (comparison && leftValue.type.k === "enum" && sameType(leftValue.type, rightValue.type)) {
+        if (comparison && isEnum(leftValue.type) && sameType(leftValue.type, rightValue.type)) {
             return joined(leftValue, text as Operator, rightValue, BOOL);
         }
         if (!isNumber(leftValue.type) || !isNumber(rightValue.type)) {
@@ -7551,6 +7585,8 @@ export class Code {
             if (word) return word;
             throw this.refuse("PTS0001", node, `Expected ${wordsOf(type).list}, got ${spoken(value.type)}`);
         }
+        const own = ownEnum(type);
+        if (own && value.type.k !== type.k) throw this.refuse("PTS0001", node, `Expected one of ${own.said}'s names (${ownEnumNames(own)}), got ${spoken(value.type)}`);
         if (type.k === "rayHit" && value.code === "default") return "default";
         if (type.k === "struct" && type.of.family && value.code === "default") return `${type.of.name} { }`;
         if ((type.k === "defined" || type.k === "wheel" || type.k === "agent") && value.code === "default") return "default";
@@ -7708,7 +7744,7 @@ function isAssignment(kind: ts.SyntaxKind): boolean {
 
 /** An enum's value as the number it is, and any other as it is. */
 function counted(value: Value): Value {
-    return value.type.k === "enum" && !value.optional ? { code: `int(${value.code})`, type: INT, missing: value.missing } : value;
+    return isEnum(value.type) && !value.optional ? { code: `int(${value.code})`, type: INT, missing: value.missing } : value;
 }
 
 function isNumber(type: PType): boolean {

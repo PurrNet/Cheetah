@@ -40,7 +40,7 @@ const runs = (program, ...words) => new Promise((done) => {
 const library = join(here, "..", "..", "..", "unreal", "Purr", "Source", "Purr", "Simulated");
 // What Project Settings hand over for a fixture that shoots at the past, and the editor for one whose level attaches Actors or
 // whose classes hold themselves
-const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "constraints-asked": ["--constraints"], spawner: ["--library-class", "APurrPlayerSpawner"] };
+const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], spawner: ["--library-class", "APurrPlayerSpawner"] };
 let failed = false;
 const fail = (what, said) => {
     failed = true;
@@ -155,11 +155,11 @@ async function lower(name) {
             return fail(name, "  its start calls native code, so a Consensus room refuses it");
         const said = played.said.split("\n").filter((line) => !line.startsWith("purr: ")); // The rest is the game's
         // A tick goes to as many threads as it's quickest on, and a line is said by its Actor's. Whose of a class comes first
-        // is by how busy the machine is, so walks, paths, timers, lifespans and made, whose lines begin with their Actor's number, are held to each one's in order
+        // is by how busy the machine is, so walks, paths, avoids, timers, lifespans and made, whose lines begin with their Actor's number, are held to each one's in order
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
         const whose = (line) => (/^\d/.test(line) ? parseInt(line) : Infinity); // What the engine says is nobody's
-        if (["walks", "planes", "paths", "timers", "lifespans", "made"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
+        if (["walks", "planes", "paths", "avoids", "timers", "lifespans", "made"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
