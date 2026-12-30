@@ -33,15 +33,15 @@ namespace Yard2D
                     pill.size = Shaper2D.PillSize(stage);
                     pill.direction = stage == 1 || stage == 4 ? CapsuleDirection2D.Horizontal : CapsuleDirection2D.Vertical;
                 }
-                else
+                else if (kind == 3)
                     GetComponent<BoxCollider2D>().size = Vector2.one * Shaper2D.Crate(stage);
             }
             if (ticks % Shaper2D.Every != Shaper2D.Every - 2) return;
             var at = transform.position;
             tops.Add(Top(at));
             if (kind == 3) return;
-            tops.Add(Top(at + new Vector3(0.7f, 0, 0)));
-            tops.Add(Top(at + new Vector3(1.2f, 0, 0)));
+            tops.Add(Top(at + new Vector3(kind == 4 ? 4.9f : 0.7f, 0, 0)));
+            tops.Add(Top(at + new Vector3(kind == 4 ? 5.1f : 1.2f, 0, 0)));
         }
 
         // (Shaper2D's)

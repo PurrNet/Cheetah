@@ -329,12 +329,14 @@ static bool physics2d_box(const owned *o, double size[2], double offset[2])
     for (int i = 0; i < 2; i++) {
         size[i] = fabs(physics_number(o, names[i][0], 1));
         offset[i] = physics_number(o, names[i][1], 0);
-        const double pivot = physics_number(o, names[i][2], 0), whole = physics_number(o, names[i][3], 0), drawn = physics_number(o, names[i][4], 0);
+        const double pivot = physics_number(o, names[i][2], 0), whole = physics_number(o, names[i][3], 0);
+        const double sized = physics_number(o, names[i][4], 0), drawn = fabs(sized); // (one below zero is drawn mirrored)
         const double low = physics_number(o, names[i][5], 0), high = physics_number(o, names[i][6], 0);
         if (mode == 0 || !(whole > 0) || !(drawn > 0)) continue;
         double from = offset[i] - size[i] / 2 + pivot * whole, to = from + size[i]; // From the sprite's low end
         if (low == 0 && high == 0) from = fmax(from, 0), to = fmin(to, whole);      // Unity cuts off what's past one with no borders
-        const double tile = whole - low - high, room = drawn - low - high; // What's between the borders, once and as it's drawn
+        // What's between the borders, once (none where they fill the sprite, whatever rounding makes of that) and as it's drawn
+        const double tile = fmax(whole - low - high, 0), room = drawn - low - high;
         if (room < 0) { // Nothing of it, and the borders squeezed
             one = one && fmax(from, 0) + fmax(whole - to, 0) <= 0.1 * whole;
             from = fmin(from, low) * drawn / (low + high), to = drawn - fmin(whole - to, high) * drawn / (low + high);
@@ -343,7 +345,7 @@ static bool physics2d_box(const owned *o, double size[2], double offset[2])
             const double gap = fmax(from - low, 0) + fmax(whole - high - to, 0); // (nothing falls into a narrow one)
             one = one && !(mode == 2 && gap > 0.1 * fmin(tile, 1) && room > tile * (1 + 1e-5));
             // The last tile, or the one before it where that is cut before its box begins
-            double last = (ceil(room / tile - 1e-5) - 1) * tile;
+            double last = tile > 0 ? (ceil(room / tile - 1e-5) - 1) * tile : 0;
             if (last > 0 && last + fmax(from - low, 0) > room - 1e-5) last -= tile;
             double *const ends[2] = {&from, &to};
             for (int j = 0; j < 2; j++) {
@@ -358,7 +360,7 @@ static bool physics2d_box(const owned *o, double size[2], double offset[2])
             continue;
         }
         size[i] = to - from;
-        offset[i] = (from + to) / 2 - pivot * drawn;
+        offset[i] = copysign(1, sized) * ((from + to) / 2 - pivot * drawn);
     }
     return one;
 }
@@ -369,6 +371,15 @@ static bool physics2d_tiled(const owned *o)
     if (physics_number(o, "m_AutoTiling", 0) == 0 || physics_number(o, TILING "drawMode", 0) == 0) return false;
     return fabs(physics_number(o, TILING "newSize.x", 0) - physics_number(o, TILING "oldSize.x", 0)) > 1e-5
         || fabs(physics_number(o, TILING "newSize.y", 0) - physics_number(o, TILING "oldSize.y", 0)) > 1e-5;
+}
+
+// Whether an instance's change of `path` is of what Auto Tiling makes the collider's shape of
+static bool physics2d_tiles(const owned *o, const char *path)
+{
+    const int kind = physics_kind_named(o->component);
+    if (kind != PHYSICS_BOX_2D && kind != PHYSICS_POLYGON_2D) return false;
+    if (strncmp(path, TILING, sizeof TILING - 1) == 0 || strcmp(path, "m_AutoTiling") == 0) return true;
+    return kind == PHYSICS_BOX_2D && (strncmp(path, "m_Size.", 7) == 0 || strncmp(path, "m_Offset.", 9) == 0);
 }
 
 #undef TILING
@@ -2220,6 +2231,34 @@ static void physics2d_bone_unsaid(const emitter *e, const node *n)
     }
 }
 
+// What the match hasn't of a box's or a polygon's Auto Tiling: said in the collider's own file, and in one whose instance
+// draws its sprite at another size
+static void physics2d_tiling_unsaid(const emitter *e, const node *n, const owned *o, const physics_kind kind)
+{
+    const char *changed = get_flat(o, PHYSICS_TILED);
+    if (!physics_said_here(e, o) && !(changed && strcmp(changed, e->file->guid) == 0)) return;
+    if (kind == PHYSICS_POLYGON_2D && physics2d_tiled(o)) {
+        physics_warn(e, n, "a PolygonCollider2D with Auto Tiling", "which isn't supported, so its shape isn't tiled or stretched "
+                           "with its sprite. Turn Auto Tiling off and draw its path around the whole sprite");
+    }
+    if (kind != PHYSICS_BOX_2D) return;
+    double size[2], offset[2];
+    if (!physics2d_box(o, size, offset)) {
+        physics_warn(e, n, "a BoxCollider2D with Auto Tiling that covers only part of its sprite", "so its shape isn't quite "
+                           "Unity's: it's one box, with no gaps between the tiles. Set its Size to the whole sprite's, or turn "
+                           "Auto Tiling off and set its Size and Offset yourself");
+    }
+    if (!physics2d_tiled(o) || !codes_size_2d(n)) return;
+    // Code that sizes some other object's collider may be of any of them: said of the first in a file
+    const bool own = physics2d_needing(n, COLLIDER2D_SIZE_NEED) != NULL;
+    if (!own && e->p->tiled_said == e->file) return;
+    if (!own) e->p->tiled_said = e->file;
+    physics_warn(e, n, own ? "a BoxCollider2D with Auto Tiling whose size your code uses"
+                           : "a BoxCollider2D with Auto Tiling whose size your code may use",
+                 "so in the match its size is the whole box's, where Unity's is one sprite's. Turn Auto Tiling off and set its "
+                 "Size and Offset yourself");
+}
+
 static void physics2d_unsaid(const emitter *e, const node *n)
 {
     char what[192];
@@ -2271,27 +2310,13 @@ static void physics2d_unsaid(const emitter *e, const node *n)
         const int count = physics_colliders(n, (physics_kind)k, &all);
         for (int i = 0; i < count; i++) {
             const owned *o = all[i];
-            if (!physics_said_here(e, o) || (physics_number(o, "m_Enabled", 1) == 0 && !physics2d_switchable(n))) continue;
+            if (physics_number(o, "m_Enabled", 1) == 0 && !physics2d_switchable(n)) continue;
             if (physics2d_merged(n, o)) continue; // Its shapes are its composite's, said of it (physics2d_exported_unsaid)
+            physics2d_tiling_unsaid(e, n, o, (physics_kind)k);
+            if (!physics_said_here(e, o)) continue;
             snprintf(what, sizeof what, "a %s", physics_keys[k]);
             physics2d_material_unsaid(e, n, o, what, "so it uses its PurrRigidbody2D's material, or Unity's default (0.4 "
                                                      "friction, no bounce). Set it to a material in the project");
-            double size[2], offset[2];
-            if (k == PHYSICS_BOX_2D && !physics2d_box(o, size, offset)) {
-                physics_warn(e, n, "a BoxCollider2D with Auto Tiling that covers only part of its sprite", "so its shape isn't "
-                                   "quite Unity's: it's one box, with no gaps between the tiles. Set its Size to the whole "
-                                   "sprite's, or turn Auto Tiling off and set its Size and Offset yourself");
-            }
-            if (k == PHYSICS_BOX_2D && physics2d_tiled(o) && physics2d_codes(n, PHYSICS_BOX_2D)) {
-                physics_warn(e, n, "a BoxCollider2D with Auto Tiling whose size your code uses", "so in the match its size is "
-                                   "the whole box's, where Unity's is one sprite's. Turn Auto Tiling off and set its Size and "
-                                   "Offset yourself");
-            }
-            if (k == PHYSICS_POLYGON_2D && physics2d_tiled(o)) {
-                physics_warn(e, n, "a PolygonCollider2D with Auto Tiling", "which isn't supported, so its shape isn't tiled "
-                                   "or stretched with its sprite. Turn Auto Tiling off and draw its path around the whole "
-                                   "sprite");
-            }
             if (k == PHYSICS_POLYGON_2D) {
                 const physics2d_frame b = physics2d_frame_for(n);
                 physics2d_pieces pieces;
