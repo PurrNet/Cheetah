@@ -2360,6 +2360,11 @@ purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses
 purr_e2e_test(expected)
 purr_e2e_test(expected_shards) # ...in a sharded world: the other shard's entity is there, a reference to nothing says so once
+# ...and the same with its C in several files. Of what's static through PURR_SHARD_FN, its code uses variables too
+purr_add_game(purrc_e2e_expected_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/expected_shards.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/expected_shards_test.c)
+target_include_directories(purrc_e2e_expected_shards_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_expected_shards_split COMMAND purrc_e2e_expected_shards_split)
 # ...in a build with its names stripped (a release's): each site says a message of no names and no place, once
 purr_add_game(purrc_e2e_expected_stripped STRIP_NAMES SOURCES e2e/expected.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/expected_test.c")
