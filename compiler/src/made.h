@@ -30,6 +30,9 @@
 // Some of what an entity starts as is worked out as it's made: a body is where its Transform has it. A [Made] function says
 // that (decl.made_by), the EarlySpawned handler calls it, and a look at the component runs it first, so both find the same.
 //
+// One it puts under another is there at once too: after what that has under it already, in the order they were put there.
+// An entity that has a row is put under another when the tick's changes are done, but where the other is a made one.
+//
 // What the code adds to an entity waits in the queue the same way, and the code finds it there for the rest of its run
 // (made_adds.inc). What a World call of the run sees of an entity is what the entity has once the tick's changes are done:
 //
@@ -55,6 +58,9 @@ bool made_look_reads(const expr *e, const decl *comp);
 
 // ...or that of the entity it looks at too: a change of either changes what the call gives
 bool made_look_goes_by(const expr *e, const decl *comp);
+
+// Whether a call asks for what is under an entity
+bool looks_under(const expr *e);
 
 // Where a statement of `code` can look at an entity the run made, itself or in what it calls: the first such call, or NULL
 const expr *sees_made_in(const decl *code, const stmt *s);

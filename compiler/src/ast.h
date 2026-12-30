@@ -2337,6 +2337,7 @@ typedef struct program {
     decl *preparation_order;
     bool uses_prepared;
     bool sees_made;   // Some code looks at an entity it has just spawned (made.h)
+    bool made_beneath[2]; // ...and for what is under one that has a row, where it can have put what it spawned (local_world)
     bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
     bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)

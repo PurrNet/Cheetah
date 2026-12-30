@@ -46,6 +46,7 @@ typedef struct flow {
     decl *code; // Whose text is being gone through
     VEC(decl *) looked; // The components with a [Made] function it looks at
     loc look; // ...and the first call that does
+    bool beneath[2]; // It can put one it made under an entity that has a row, of the match and local
     bool changed;
     bool marked;
 } flow;
@@ -140,6 +141,21 @@ static bool made_part(const flow *f, const expr *e)
     return e->field->names_part && e->object && (is_component(e->object) ? of_made(f, e->object) : made(f, e->object));
 }
 
+bool looks_under(const expr *e)
+{
+    static const char *const names[] = {"FirstChild", "NextSibling", "ChildCount", "Child", "NextUnder"};
+    for (size_t i = 0; e->call == CALL_TRANSFORM && i < sizeof names / sizeof names[0]; i++) if (str_eq_c(e->name, names[i])) return true;
+    return false;
+}
+
+// Whether an entity is one the run made whatever happened: a Spawn, or a local that is only ever one
+static bool surely_made(const expr *e)
+{
+    if (e->kind == E_NAME && e->bind == BIND_LOCAL && e->local && e->local->kind == S_VAR && !e->local->is_mut && !e->local->loop_var && !e->local->out_decl
+        && !e->local->delayed && e->local->value) e = e->local->value;
+    return e->call == CALL_SPAWN || e->call == CALL_LOAD;
+}
+
 static bool any_made(const flow *f, const expr *const *items, const int count)
 {
     for (int i = 0; i < count; i++) if (made(f, items[i])) return true;
@@ -161,6 +177,7 @@ static bool made(const flow *f, const expr *e)
     case E_METHOD:
         if (e->call == CALL_SPAWN || e->call == CALL_LOAD) return true;
         if (e->method) return held(f, returned(e->method));
+        if (f->beneath[e->local_world] && looks_under(e)) return true;
         return made(f, e->object) || any_made(f, (const expr *const *)e->args.items, e->args.count);
     case E_LITERAL: // Its fields hold what it's given
     case E_IS:
@@ -270,6 +287,9 @@ static void flow_expr(const expr *e, void *with)
     for (int i = 0; i < e->inits.count; i++) if (e->inits.items[i].field && made(f, e->inits.items[i].value)) hold(f, e->inits.items[i].field);
     if (e->kind == E_IS && made(f, e->lhs)) hold(f, e->binding);
     if (e->kind != E_CALL && e->kind != E_METHOD) return;
+    if (e->call == CALL_PARENT && !f->beneath[e->local_world] && e->args.items[0]->kind != E_DEFAULT && !surely_made(e->args.items[0]) && made(f, e->object)) {
+        f->beneath[e->local_world] = f->changed = true;
+    }
     if (e->method) {
         hand(f, e, e->method);
         if (e->method->replaced_by) hand(f, e, runs(e->method));
@@ -327,7 +347,9 @@ static void mark_expr(const expr *e, void *with)
     mark_start(f, e);
     // (Whether an entity is there is known from the table, but for one that must have a component: Exists of an Entity<T>)
     const bool asks = (e->call == CALL_WORLD && !e->world_previous) || e->call == CALL_TRANSFORM || e->call == CALL_SCENE_OF || (e->call == CALL_EXISTS && e->through);
-    if (!asks || !any_made(f, (const expr *const *)e->args.items, e->args.count < 2 || str_eq_c(e->name, "NextUnder") ? e->args.count : 1)) return;
+    if (!asks) return;
+    const bool beneath = f->beneath[e->local_world] && looks_under(e);
+    if (!beneath && !any_made(f, (const expr *const *)e->args.items, e->args.count < 2 || str_eq_c(e->name, "NextUnder") ? e->args.count : 1)) return;
     ((expr *)(uintptr_t)e)->made = true;
     if (e->type_decl && e->type_decl->kind == DECL_COMPONENT) looks_at(f, e->type_decl, made_by_of(e) != NULL, e->at);
     if (e->through) e->through->made_looked = true; // (One read through an Entity<T> has a T, or is no entity)
@@ -435,6 +457,7 @@ static void run(program *prog, pieces *all, decl *code)
     if (!f.marked) return;
     code->made_run = true;
     prog->sees_made = true;
+    for (int i = 0; i < 2; i++) prog->made_beneath[i] |= f.beneath[i];
     for (int i = 0; i < f.reach.count; i++) f.reach.items[i]->code->made_in = true;
     callers_see(&f);
     for (int i = 0; i < f.looked.count; i++) {
