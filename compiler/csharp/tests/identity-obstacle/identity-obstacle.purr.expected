@@ -1,0 +1,338 @@
+settings
+{
+    title = "Doors";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Crate
+{
+    float3 size = float3(1, 1, 1);
+    bool lands;
+    bool round;
+    bool breaks;
+    bool stands;
+    bool shuts;
+    bool falls;
+    Entity<Crate> other;
+}
+
+event(Spawned) Crate_Lands(Crate crate)
+{
+    Navigation.SetObstacle(this, UnityObstacleSize(Navigation.Obstacle { carves = true }, crate.size));
+}
+
+[Tick]
+system Crate_Changes(mut Crate crate)
+{
+    if (crate.round)
+    {
+        crate.round = false;
+        Navigation.SetObstacle(this, UnityObstacleHeight(UnityObstacleRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, carves = true, onlyStationary = false }, 0.75), crate.size.y));
+    }
+    if (crate.lands)
+    {
+        crate.lands = false;
+        mut var under = Navigation.Obstacle { };
+        under.enabled = !crate.breaks;
+        under.center = float3(0, 1, 0) * 0.5;
+        Navigation.SetObstacleRadius(under, 2);
+        under.shape = Navigation.ObstacleShape.Round;
+        if (under.height < crate.size.y && (under.shape == Navigation.ObstacleShape.Box ? 1 : 0) == 0) Navigation.SetObstacleHeight(under, crate.size.y);
+        Navigation.SetObstacle(Maybe(crate.other), under);
+        Navigation.SetObstacle(Maybe(crate.other), Crate_Plain());
+    }
+    if (!crate.breaks) return;
+    crate.breaks = false;
+    this.Remove(Navigation.Obstacle);
+    Maybe(crate.other).Remove(Navigation.Obstacle);
+}
+
+[Tick]
+system Crate_Stands(mut Crate crate)
+{
+    if (!crate.stands) return;
+    crate.stands = false;
+    this.Add(Navigation.Obstacle);
+}
+
+[Tick]
+system Crate_Shuts(mut Crate crate, mut World world)
+{
+    if (!crate.shuts) return;
+    crate.shuts = false;
+    this.Add(Navigation.Obstacle);
+    var made = Entity<Navigation.Obstacle>(this);
+    world.Edit<Navigation.Obstacle>(made, navMeshObstacle)
+    {
+        navMeshObstacle.carves = true;
+    }
+    world.Edit<Navigation.Obstacle>(made, navMeshObstacle)
+    {
+        Navigation.SetObstacleSize(navMeshObstacle, float3(3.0, 2.0, 1.0));
+    }
+    world.Edit<Navigation.Obstacle>(made, navMeshObstacle)
+    {
+        navMeshObstacle.center = float3(0, 1, 0);
+    }
+}
+
+[Tick]
+system Crate_Falls(mut Crate crate, with Navigation.Obstacle)
+{
+    if (crate.falls) this.Remove(Navigation.Obstacle);
+    crate.falls = false;
+}
+
+component Door
+{
+    bool open;
+    bool slams;
+    bool tunes;
+    bool asks;
+    float3 middle;
+    float3 wide;
+    float3 goes;
+    float around;
+    float tall;
+    float far;
+    float still;
+    bool cuts;
+    bool waits;
+    bool round;
+    int kind;
+    local bool shown;
+    local bool holds;
+    local float3 drawn;
+    local int draws;
+}
+
+command() Door_Turn(mut Door door, mut Navigation.Obstacle blocks, with ownership)
+{
+    door.open = !door.open;
+    blocks.enabled = !door.open;
+}
+
+[Tick]
+system Door_Slams(mut Door door, mut Navigation.Obstacle blocks)
+{
+    if (!door.slams) return;
+    door.slams = false;
+    door.open = !blocks.enabled;
+    if (door.open) blocks.enabled = true;
+    door.open = false;
+}
+
+[Tick]
+system Door_Ask(mut Door door, Navigation.Obstacle obstacle)
+{
+    if (!door.asks) return;
+    door.middle = obstacle.center;
+    door.wide = obstacle.size;
+    door.around = obstacle.radius;
+    door.tall = obstacle.height;
+    door.cuts = obstacle.carves;
+    door.waits = obstacle.onlyStationary;
+    door.far = obstacle.moveThreshold;
+    door.still = obstacle.timeToStationary;
+    door.goes = obstacle.velocity;
+    door.kind = (obstacle.shape == Navigation.ObstacleShape.Box ? 1 : 0);
+    door.round = (obstacle.shape == Navigation.ObstacleShape.Box ? 1 : 0) == 0;
+}
+
+[Tick]
+system Door_Tune(mut Door door, mut Navigation.Obstacle obstacle)
+{
+    if (!door.tunes) return;
+    door.tunes = false;
+    obstacle.shape = ((door.kind) == 1 ? Navigation.ObstacleShape.Box : Navigation.ObstacleShape.Round);
+    obstacle.shape = Navigation.ObstacleShape.Box;
+    obstacle.shape = ((door.round ? 0 : 1) == 1 ? Navigation.ObstacleShape.Box : Navigation.ObstacleShape.Round);
+    obstacle.center = float3(0, 1, 0);
+    obstacle.center += float3(1, 0, 0);
+    Navigation.SetObstacleSize(obstacle, float3(2, 3, 0.5));
+    Navigation.SetObstacleSize(obstacle, obstacle.size * 2);
+    Navigation.SetObstacleRadius(obstacle, 0.25);
+    Navigation.SetObstacleRadius(obstacle, obstacle.radius + 0.25);
+    Navigation.SetObstacleRadius(obstacle, obstacle.radius + 1);
+    Navigation.SetObstacleHeight(obstacle, obstacle.radius * 4);
+    Navigation.SetObstacleHeight(obstacle, obstacle.height - 1);
+    obstacle.carves = !obstacle.carves;
+    obstacle.onlyStationary = false;
+    obstacle.moveThreshold = 0.5;
+    obstacle.timeToStationary *= 2;
+}
+
+component Guard
+{
+    float3 post;
+    bool goes;
+    bool stubborn;
+    bool looks;
+    int lost;
+    local bool old;
+    local bool finds;
+}
+
+[Tick]
+system Guard_Goes(mut Guard guard, mut Navigation.Agent agent)
+{
+    if (guard.goes)
+    {
+        guard.goes = false;
+        agent.way.repaths = !guard.stubborn;
+        Navigation.SetDestination(agent, this, guard.post);
+    }
+    if (!agent.way.repaths && agent.way.route.stale)
+    {
+        guard.lost++;
+        if (guard.looks) Navigation.SetDestination(agent, this, guard.post);
+    }
+}
+
+component Keeper
+{
+    Entity<Navigation.Obstacle> gate;
+    Entity<Door> door;
+    Prefab cratePrefab;
+    bool shuts;
+    bool drops;
+    bool dies;
+    int shut;
+    Entity<Navigation.Obstacle> last;
+}
+
+[Tick]
+system Keeper_Shuts(mut Keeper keeper, query (with Navigation.Obstacle) everyNavMeshObstacle, mut World world)
+{
+    if (!keeper.shuts || !world.Has<Navigation.Obstacle>(keeper.gate)) return;
+    keeper.shuts = false;
+    world.Edit<Navigation.Obstacle>(keeper.gate, gate)
+    {
+        gate.enabled = true;
+    }
+    world.Edit<Navigation.Obstacle>(keeper.gate, gate)
+    {
+        gate.carves = true;
+    }
+    world.Edit<Navigation.Obstacle>(keeper.gate, gate)
+    {
+        Navigation.SetObstacleSize(gate, float3(4, 2, 1));
+    }
+    if (world.Has<Door>(keeper.door))
+    {
+        world.Edit<Navigation.Obstacle>(keeper.door, navMeshObstacle)
+        {
+            navMeshObstacle.enabled = false;
+        }
+    }
+    var its = Entity<Navigation.Obstacle>(keeper.door);
+    if (world.Has<Navigation.Obstacle>(its) && world.Get<Navigation.Obstacle>(its).enabled)
+    {
+        world.Edit<Navigation.Obstacle>(its, navMeshObstacle)
+        {
+            Navigation.SetObstacleRadius(navMeshObstacle, 2);
+        }
+    }
+    keeper.shut = 0;
+    foreach (var each in AllOfNavigationObstacle(everyNavMeshObstacle))
+    {
+        if (world.Get<Navigation.Obstacle>(each).enabled && world.Get<Navigation.Obstacle>(each).carves) keeper.shut++;
+    }
+}
+
+[Tick]
+system Keeper_Drops(Transform transform, mut Keeper keeper, mut World world)
+{
+    if (!keeper.drops) return;
+    keeper.drops = false;
+    var crate = Entity<Navigation.Obstacle>(Spawn(keeper.cratePrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Navigation.Obstacle { carves = true, onlyStationary = false, enabled = true }));
+    world.Edit<Navigation.Obstacle>(crate, navMeshObstacle)
+    {
+        Navigation.SetObstacleSize(navMeshObstacle, float3(3, 3, 3));
+    }
+    keeper.last = crate;
+}
+
+[Tick]
+system Keeper_Dies(mut Keeper keeper, mut Navigation.Agent agent, mut Navigation.Obstacle body)
+{
+    if (!keeper.dies) return;
+    keeper.dies = false;
+    agent.enabled = false;
+    body.enabled = true;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Yard);
+    Spawn(Door, Navigation.Obstacle { size = float3(0.5, 2, 4), carves = true }, Transform { localPosition = float3(10, 0, 0) });
+    Spawn(Crate { size = float3(2, 2, 2) }, Transform { localPosition = float3(15, 0, 0) });
+    Spawn(Guard { post = float3(19, 0, 0) }, Navigation.Agent, Transform { localPosition = float3(2, 0, 0) });
+}
+
+component Yard
+{
+    float widest = 0.3;
+    bool wider;
+}
+
+event(Spawned) Yard_Lays(with Yard)
+{
+    Navigation.SetGround(this, Yard_Floor());
+}
+
+[Tick]
+system Yard_Widens(mut Yard yard)
+{
+    if (!yard.wider) return;
+    yard.wider = false;
+    Navigation.SetGround(this, Yard_Floor(), radius: yard.widest);
+    Navigation.SetGround(this, Yard_Floor(), radius: 0.4);
+}
+
+Navigation.Obstacle Crate_Plain()
+{
+    return Navigation.Obstacle { };
+}
+
+Navigation.NavMesh Yard_Floor()
+{
+    return Navigation.NavMesh { vertices = [float3(0, 0, -5), float3(0, 0, 5), float3(9, 0, 5), float3(9, 0, 1), float3(9, 0, -1), float3(9, 0, -5), float3(11, 0, -5), float3(11, 0, -1), float3(11, 0, 1), float3(11, 0, 5), float3(20, 0, 5), float3(20, 0, -5)], indices = [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 4, 3, 8, 4, 8, 7, 11, 6, 7, 11, 7, 8, 11, 8, 9, 11, 9, 10] };
+}
+
+// Unity's FindObjectsOfType<NavMeshObstacle>(): every entity that has an obstacle, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Navigation.Obstacle>> AllOfNavigationObstacle(query (with Navigation.Obstacle) rows)
+{
+    mut List<Entity<Navigation.Obstacle>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// An obstacle given its height: it has one size, whatever its shape
+Navigation.Obstacle UnityObstacleHeight(Navigation.Obstacle given, float height)
+{
+    mut var made = given;
+    Navigation.SetObstacleHeight(made, height);
+    return made;
+}
+
+// An obstacle given its radius: it has one size, whatever its shape
+Navigation.Obstacle UnityObstacleRadius(Navigation.Obstacle given, float radius)
+{
+    mut var made = given;
+    Navigation.SetObstacleRadius(made, radius);
+    return made;
+}
+
+// An obstacle given its size: it has one size, whatever its shape
+Navigation.Obstacle UnityObstacleSize(Navigation.Obstacle given, float3 size)
+{
+    mut var made = given;
+    Navigation.SetObstacleSize(made, size);
+    return made;
+}

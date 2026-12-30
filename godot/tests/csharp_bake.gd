@@ -49,6 +49,8 @@ func _initialize() -> void:
 	_spawned_body()
 	_values_of_scenes()
 	_text_lines()
+	_lowest_numbers()
+	_doubles()
 	_assembly_named()
 	_static_physics()
 	_filters()
@@ -57,6 +59,8 @@ func _initialize() -> void:
 	_settings_in_code()
 	_baked_ground()
 	_agents()
+	_obstacles()
+	_said_once()
 	quit(1 if _failed > 0 else 0)
 
 
@@ -207,6 +211,107 @@ func _agents() -> void:
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	pup.free()
+
+
+# NavigationObstacle3Ds in a C# game: one its class finds by its path beside a region, those of a list, one no code names, and
+# one of a scene code makes. A path that finds another node is said at its line
+func _obstacles() -> void:
+	var obstacle := func(name: String, settings: Dictionary) -> NavigationObstacle3D:
+		var one := NavigationObstacle3D.new()
+		one.name = name
+		for setting: String in settings:
+			one.set(setting, settings[setting])
+		return one
+	var root := Node3D.new()
+	var way := NavigationRegion3D.new()
+	way.name = "Way"
+	way.enabled = false
+	way.navigation_mesh = NavigationMesh.new()
+	way.navigation_mesh.vertices = PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 2), Vector3(0, 0, 2)])
+	way.navigation_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+	root.add_child(way)
+	var door := Node3D.new()
+	door.name = "Door"
+	door.set_script(_script("res://Door.cs", "extends Node3D\n@export var Walls: Array[Node]\n# GetNode<NavigationRegion3D>(\"../Way\").Enabled = true;\n"))
+	root.add_child(door)
+	door.add_child(obstacle.call("Wall", {"radius": 1.0, "affect_navigation_mesh": true}))
+	var post: NavigationObstacle3D = obstacle.call("Post", {"radius": 0.5, "velocity": Vector3.RIGHT})
+	root.add_child(post)
+	door.Walls = [post, null] as Array[Node]
+	var crate: NavigationObstacle3D = obstacle.call("Crate", {"vertices": PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 1)]), "affect_navigation_mesh": true, "carve_navigation_mesh": true})
+	crate.position = Vector3(3, 0, 0)
+	root.add_child(crate)
+	var made_root := Node3D.new()
+	made_root.set_script(_script("res://Crate.cs", "extends Node3D\n# GetNode<NavigationRegion3D>(\"Deck\")\n"))
+	made_root.add_child(obstacle.call("Load", {"radius": 0.75, "affect_navigation_mesh": true}))
+	var deck := way.duplicate() as NavigationRegion3D
+	deck.name = "Deck"
+	made_root.add_child(deck)
+	var by_path := {"res://door.cs": {"name": "Door", "file": "Door.cs", "requires": [], "fields": [{"name": "Walls", "kind": "state", "serialized": true, "shape": 0}],
+		"rays": [{"name": "godot_obstacle_0", "path": "Wall", "file": "Door.cs", "line": 9, "type": "NavigationObstacle3D"}, {"name": "godot_region_0", "path": "../Way", "file": "Door.cs", "line": 10, "type": "NavigationRegion3D"},
+			{"name": "godot_obstacle_1", "path": "../Way", "file": "Door.cs", "line": 11, "type": "NavigationObstacle3D"}]},
+		"res://crate.cs": {"name": "Crate", "file": "Crate.cs", "fields": [], "requires": [], "rays": [{"name": "godot_region_0", "path": "Deck", "file": "Crate.cs", "line": 5, "type": "NavigationRegion3D"}]}}
+	var by_name := {"Door": by_path["res://door.cs"], "Crate": by_path["res://crate.cs"]}
+	var main := PurrLower.main_scene_path()
+	var bake := PurrBuildCSharp.new()
+	bake._navigation = PurrBuildNavigation.new()
+	bake._navigation.asked = true
+	bake._navigation.walks = true
+	bake._navigation.named = {"NavigationObstacle3D": true, "NavigationRegion3D": true}
+	bake._navigation.changes = {"Door.godot_obstacle_0": true, "Door.godot_region_0": true}
+	bake._navigation.classes_on = PurrBuildCSharp._classes_on
+	bake._navigation.links_on = PurrBuildCSharp._links_on
+	var before := bake.diagnostics.size()
+	var nodes := []
+	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, [], [])
+	bake._link_rays(nodes, main)
+	bake._navigation.read(root, main, PurrBuild._world_of)
+	bake._navigation.settle(main, nodes)
+	var its := {"path": "res://crate.tscn", "class": "Crate", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
+	bake._read_scene(made_root, by_path, by_name, [], its.nodes, [], [])
+	bake._from_root(made_root, its)
+	bake._link_rays(its.nodes, "res://crate.tscn", its.root.merged({"path": "."}, true))
+	bake._navigation.read(made_root, "res://crate.tscn", PurrBuild._world_of)
+	bake._navigation.settle("res://crate.tscn", its.nodes, its.root)
+	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Door\n{\n    List<Entity> Walls;\n    Entity godot_obstacle_0;\n    Entity godot_region_0;\n    Entity godot_obstacle_1;\n}\n", nodes, [], [], [its], [], "none")
+	for one: Array in [["one code finds by its path, a node of its own under the class'", "Godot.Obstacle { radius = 1.0, affect_navigation_mesh = true }"],
+			["one of a list", "Godot.Obstacle { radius = 0.5, velocity = float3(1.0, 0.0, 0.0) }"],
+			["one no code names", "vertices = [float3(0.0, 0.0, 0.0), float3(2.0, 0.0, 0.0), float3(2.0, 0.0, 1.0)], affect_navigation_mesh = true, carve_navigation_mesh = true }"],
+			["a region that's off, by its path", "Godot.NavigationRegion { enabled = false, navigation_layers = 1, on = this, index = 0, area = 0 }"]]:
+		_check("obstacles: " + one[0], purr.count(one[1]) == 1, purr)
+	var at := purr.find("prefab Scene_crate")
+	_check("obstacles: one of a scene code makes", at > 0 and purr.find("Godot.Obstacle { radius = 0.75, affect_navigation_mesh = true }", at) > at, purr)
+	_check("obstacles: a region of a scene code makes, whose ground its root has", purr.find("Godot.NavigationRegion { enabled = false, navigation_layers = 1, on = this.root, index = 0, area = 0 }", at) > at, purr)
+	_check("obstacles: the class' fields are theirs", purr.contains("godot_obstacle_0 = ") and purr.contains("godot_region_0 = ") and purr.contains("Walls = ["), purr)
+	var said := bake.diagnostics.slice(before).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	_check("obstacles: a path that finds a region where an obstacle is asked for", said.size() == 1
+		and said[0].begins_with("res://Door.cs:11 PGC0097 `GetNode(\"../Way\")` names no NavigationObstacle3D"), "\n".join(said))
+	bake._navigation = PurrBuildNavigation.new()
+	root.free()
+	made_root.free()
+
+
+# A scene that several classes make is read for each, and what's wrong with a ray in it is said once
+func _said_once() -> void:
+	var eye := RayCast3D.new()
+	eye.name = "Eye"
+	eye.top_level = true
+	var gun := Node3D.new()
+	gun.name = "Gun"
+	gun.set_meta(PurrBuild.MADE_BY_CODE, true)
+	gun.set_script(_script("res://Gun.cs", "extends Node3D\n# GetNode<RayCast3D>(\"Eye\")\n"))
+	gun.add_child(eye)
+	var by_path := {"res://gun.cs": {"name": "Gun", "file": "Gun.cs", "requires": [], "fields": [], "rays": [{"name": "godot_ray_0", "path": "Eye", "file": "Gun.cs", "line": 2}]}}
+	var bake := PurrBuildCSharp.new()
+	bake._navigation = PurrBuildNavigation.new()
+	for k in 2:
+		var its := {"path": "res://gun.tscn", "class": "Gun", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
+		bake._read_scene(gun, by_path, {"Gun": by_path["res://gun.cs"]}, [], its.nodes, [], [])
+		bake._from_root(gun, its)
+		bake._link_rays(its.nodes, its.path, its.root.merged({"path": "."}, true))
+	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
+	_check("a ray's Top Level is said once, though two classes make its scene", said.size() == 1 and "Eye has Top Level on" in said[0], "\n".join(said))
+	gun.free()
 
 
 # A game with no Settings attribute ticks at the project's Physics Ticks per Second, as GDScript's does
@@ -1328,6 +1433,28 @@ func _values_of_scenes() -> void:
 func _text_lines() -> void:
 	var lit := PurrBuildCSharp._purr_literal("Hello,\n\tworld\r", -1)
 	_check("Inspector text with a newline, a tab and a return is escaped", lit == "\"Hello,\\n\\tworld\\r\"", lit)
+
+
+# The lowest int and the lowest long are their bits, as Purr's `-2147483648` is a long (as a GDScript game's: PurrLower._whole)
+func _lowest_numbers() -> void:
+	var modes := [{"form": "enum", "type": "Mode"}, {"form": "list", "element": 0}]
+	for one: Array in [[-2147483648, -1, "0x80000000"], [-2147483647, -1, "-2147483647"], [-9223372036854775807 - 1, -1, "0x8000000000000000"],
+			[Vector2i(-2147483648, 3), -1, "int2(0x80000000, 3)"], [-2147483648, 0, "Mode(0x80000000)"], [[-2147483648, 4], 1, "[Mode(0x80000000), Mode(4)]"]]:
+		var said := PurrBuildCSharp._purr_literal(one[0], one[1], modes)
+		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
+
+
+# A `double` is all its digits with a `d`, without which Purr reads a float. Infinity is the largest float, as in code
+func _doubles() -> void:
+	var shapes := [{"form": "number", "type": "double"}, {"form": "array", "element": 0, "length": 2}, {"form": "number", "type": "float"}]
+	var one_float: float = PackedFloat32Array([0.123456789])[0]
+	for one: Array in [[0.1, 0, "0.1d"], [3.0, 0, "3d"], [0.1 + 0.2, 0, "0.30000000000000004d"], [-1e+300, 0, "-1e+300d"], [INF, 0, "3.4028235E+38"], [1e-300, 0, "1e-300d"],
+			[[0.1, 2.0], 1, "[0.1d, 2d]"], [0.5, 2, "0.5"], [PackedFloat32Array([6.6743e-11])[0], 2, "6.6743e-11"], [3.0, 2, "3.0"], [INF, 2, "3.4028235E+38"], [-INF, 2, "-3.4028235E+38"], [NAN, 2, "0.0"],
+			[1e+39, 2, "3.4028235E+38"], [Vector3(INF, 0.5, -INF), -1, "float3(3.4028235E+38, 0.5, -3.4028235E+38)"]]:
+		var said := PurrBuildCSharp._purr_literal(one[0], one[1], shapes)
+		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
+	var full := PurrBuildCSharp._purr_literal(one_float, 0, shapes)
+	_check("a double that a float holds too keeps its digits", full == "0.12345679104328156d", full)
 
 
 # Nodes dragged into an array field: an empty slot is the null entity, and the others keep their index (as

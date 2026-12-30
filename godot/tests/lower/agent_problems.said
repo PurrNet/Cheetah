@@ -1,4 +1,9 @@
-11:8 `time_horizon_obstacles` of a PurrNavigationAgent3D isn't part of the match, whose agents go around each other and not around obstacles. Remove this line, and bake the NavigationRegion3D around what doesn't move.
 13:8 `set_path_max_distance()` of a PurrNavigationAgent3D isn't part of the match. Write `agent.path_max_distance = ...`.
 20:8 `target_reached` of a PurrNavigationAgent3D is a signal the match sends. Write `#@on(agent.target_reached)` above the function that hears it.
 25:12 `link_reached` is no signal of the match's PurrNavigationAgent3D. It has `velocity_computed`, `path_changed`, `waypoint_reached`, `target_reached` and `navigation_finished`.
+31:1 `_corner` must take 1 parameter to match its signal: details.
+43:13 There's no `owner`. `position` is all that `waypoint_reached` tells in the match: `details.position`.
+44:17 There's no `type`. `position` is all that
+45:10 `details` says what happened, and can't be changed. Copy it first: `var at: Vector3 = details.position`.
+46:8 `details` is a Dictionary of what happened, which the match has the `position` of. Write `details.position`.
+50:13 `waypoint_reached` hands `_older` a Dictionary. Write `at: Dictionary`.

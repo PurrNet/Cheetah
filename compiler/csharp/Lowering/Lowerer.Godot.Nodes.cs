@@ -338,7 +338,7 @@ namespace PurrNet.Cheetah.CSharp
                 or "Transform3D" or "Transform2D")
                 return;
             if (GodotLearnVehicle(f, node, symbol, receiver, self) || receiver != null && GodotLearnShape(f, f.Model.GetTypeInfo(receiver).Type, IsWritten(node))
-                || GodotLearnRay(f, node, symbol, receiver))
+                || GodotLearnRay(f, node, symbol, receiver) || GodotLearnGround(f, symbol, receiver, node))
                 return;
 
             if (self && nodeType != null)
@@ -462,7 +462,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             if (GodotLearnShapeSearch(f, call) || receiver != null && GodotLearnShape(f, f.Model.GetTypeInfo(receiver).Type, method.Name == "SetDeferred")
-                || GodotLearnRayCall(f, method, receiver, call))
+                || GodotLearnRayCall(f, method, receiver, call) || GodotLearnGround(f, method, receiver, call))
                 return;
             if (receiver != null && IsGodotWheel(f.Model.GetTypeInfo(receiver).Type))
             {
@@ -888,7 +888,7 @@ namespace PurrNet.Cheetah.CSharp
                         return GodotWheelMember(m, symbol.Name, ent);
                     if (IsGodotShape(rtype))
                         return GodotShapeMember(m, symbol.Name, rtype, ent);
-                    if (GodotRayMember(m, symbol, ent) is string its)
+                    if ((GodotRayMember(m, symbol, ent) ?? GodotGroundMember(m, symbol, ent)) is string its)
                         return its;
                     if (GodotSaid.TryGetValue(symbol.Name, out var said) && IsGodotCar(rtype))
                         return IsWritten(m) ? GodotVehicleWritten(m, symbol.Name) : TheWorld(m) + ".Get<Vehicles.Vehicle>(" + ent + ")." + said.Field;
@@ -966,7 +966,7 @@ namespace PurrNet.Cheetah.CSharp
                 return GodotShapeSearch(call, method);
             if (receiver != null && code != null && IsGodot(owner) && IsGodotShape(model.GetTypeInfo(receiver).Type))
                 return GodotShapeCall(call, method, receiver);
-            if (receiver != null && code != null && GodotRayCall(call, method, receiver) is string asked)
+            if (receiver != null && code != null && (GodotRayCall(call, method, receiver) ?? GodotGroundCall(call, method, receiver)) is string asked)
                 return asked;
 
             // Reparent, GetParent, GetChildCount, GetChild, AddChild of a node there is (Godot.Hierarchy)
@@ -1845,6 +1845,7 @@ namespace PurrNet.Cheetah.CSharp
                 "VehicleWheel3D" => "Vehicles.VehicleWheel",
                 "CollisionShape3D" or "CollisionShape2D" or "CollisionPolygon2D" when GodotShapesReached() => "Godot.CollisionShape",
                 "RayCast3D" or "RayCast2D" => "Godot.RayCast",
+                GodotObstacle or GodotRegion => GodotGroundComponent(targetType),
                 "CharacterBody3D" => "Godot.Character3D",
                 "CharacterBody2D" => "Godot.Character2D",
                 _ => null,
@@ -1941,7 +1942,7 @@ namespace PurrNet.Cheetah.CSharp
                 return Strip(set.Left) is MemberAccessExpressionSyntax body && !SelfEntity(body.Expression, code);
             if (!(written is IPropertySymbol p) || !IsGodot(p.ContainingType))
                 return false;
-            return p.Name is "CollisionLayer" or "CollisionMask" || IsGodotProcessMode(p) || IsGodotRay(p.ContainingType)
+            return p.Name is "CollisionLayer" or "CollisionMask" || IsGodotProcessMode(p) || IsGodotRay(p.ContainingType) || IsGodotGround(p.ContainingType)
                 || p.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "LinearVelocity" or "AngularVelocity" or "Velocity"
                 && Strip(set.Left) is MemberAccessExpressionSyntax other && !SelfEntity(other.Expression, code) && !IsGodotWheel(model.GetTypeInfo(other.Expression).Type) && !IsGodotShape(model.GetTypeInfo(other.Expression).Type);
         }
@@ -1984,9 +1985,9 @@ namespace PurrNet.Cheetah.CSharp
             return value;
         }
 
-        // A property whose uint is the bits of layers: a body's, or an agent's
+        // A property whose uint is the bits of layers: a body's, an agent's, an obstacle's or a region's
         static bool IsGodotLayers(ISymbol symbol) => symbol is IPropertySymbol layers
-            && (layers.Name is "CollisionLayer" or "CollisionMask" && IsGodot(layers.ContainingType) || layers.Name is "NavigationLayers" or "AvoidanceLayers" or "AvoidanceMask" && IsAgent(layers.ContainingType));
+            && (layers.Name is "CollisionLayer" or "CollisionMask" && IsGodot(layers.ContainingType) || layers.Name is "NavigationLayers" or "AvoidanceLayers" or "AvoidanceMask" && (IsAgent(layers.ContainingType) || IsGodotGround(layers.ContainingType) || IsGodotObstacleValue(layers.ContainingType)));
 
         // Layers, and layers kept, added, flipped or left out by their bits: the same bits as an int's
         bool IsGodotLayerBits(ExpressionSyntax value) => Strip(value) switch
@@ -2043,7 +2044,7 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             if (!(e is AssignmentExpressionSyntax assign)) return false;
-            if (GodotProcessWritten(assign, at, depth) || GodotRayWritten(assign, at, depth)) return true;
+            if (GodotProcessWritten(assign, at, depth) || GodotRayWritten(assign, at, depth) || GodotGroundWritten(assign, at, depth)) return true;
             // `CollisionLayer = expr;` / `this.CollisionLayer = expr;` / `other.CollisionLayer = expr;` (and `CollisionMask`)
             var assignLeftSym = model.GetSymbolInfo(Strip(assign.Left)).Symbol;
             // Another body's `Rewind`

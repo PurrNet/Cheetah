@@ -563,7 +563,40 @@ namespace Godot
     public class Marker3D : Node3D { }
     public class Marker2D : Node2D { }
 
-    public class NavigationRegion3D : Node3D { }
+    public class NavigationMesh : Resource { }
+    public class NavigationRegion3D : Node3D
+    {
+        public bool Enabled { get; set; }
+        public uint NavigationLayers { get; set; }
+        public NavigationMesh NavigationMesh { get; set; }
+        public float TravelCost { get; set; }
+        public float EnterCost { get; set; }
+        public bool UseEdgeConnections { get; set; }
+        public bool GetNavigationLayerValue(int layerNumber) => default;
+        public void SetNavigationLayerValue(int layerNumber, bool value) { }
+        public void BakeNavigationMesh(bool onThread = true) { }
+        public void SetNavigationMap(Rid navigationMap) { }
+        public Rid GetNavigationMap() => default;
+        public Rid GetRid() => default;
+    }
+    public class NavigationObstacle3D : Node3D
+    {
+        public float Radius { get; set; }
+        public float Height { get; set; }
+        public Vector3[] Vertices { get; set; }
+        public Vector3 Velocity { get; set; }
+        public bool AvoidanceEnabled { get; set; }
+        public uint AvoidanceLayers { get; set; }
+        public bool Use3DAvoidance { get; set; }
+        public bool AffectNavigationMesh { get; set; }
+        public bool CarveNavigationMesh { get; set; }
+        public bool GetAvoidanceLayerValue(int layerNumber) => default;
+        public void SetAvoidanceLayerValue(int layerNumber, bool value) { }
+        public void SetNavigationMap(Rid navigationMap) { }
+        public Rid GetNavigationMap() => default;
+        public Rid GetRid() => default;
+    }
+    public class NavigationObstacle2D : Node2D { }
     public class NavigationAgent3D : Node
     {
         public Vector3 TargetPosition { get; set; }

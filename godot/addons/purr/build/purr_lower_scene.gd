@@ -32,6 +32,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			joined[n.wheel.car] = true
 		if n.has("ray"):
 			joined[n.ray.parent] = true
+		if n.get("region", {}).get("on", "") != "":
+			linked[n.region.on] = true
 		var over := PurrLowerCarried.up(n)
 		if over != "":
 			above[over] = true
@@ -129,7 +131,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		for field: Array in n.get("linked_fields", []) if takes else []:
 			carried.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
 		# One that nothing else needs, and that needs nothing else
-		_spawned(out, says, n, its, up == "" and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
+		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
 			not shaped and not n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField"))
 		if not has_body and up != "":   # (a body is where it is in the world)
 			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
@@ -273,6 +275,11 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 		parts.append(PurrLowerSpawner.component(lower, n.spawner))
 	if n.has("ray"):
 		parts.append(PurrLowerRay.component(lower, n.ray, names))
+	if n.has("obstacle"):
+		parts.append(PurrLowerObstacle.component(lower, n.obstacle))
+	if n.has("region"):
+		var on: String = n.region.get("on", n.path)
+		parts.append(PurrLowerObstacle.region(lower.navigation.numbered(n.region), "" if on == n.path else names[on] if on != "" else "this"))
 	if n.has("bone") and names.has(n.bone.animator):
 		parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
 	if n.has("posed") and names.has(n.posed.animator) and names.has(n.posed.above):

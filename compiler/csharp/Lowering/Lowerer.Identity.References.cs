@@ -245,8 +245,9 @@ namespace PurrNet.Cheetah.CSharp
             // A Rigidbody's member is its Body's (Unity.Physics.Kept); a PurrChunkViewer's is its Chunks.Viewer's
             if (IsKeptBody(symbol.ContainingType) || IsPurrChunkViewer(symbol.ContainingType) || IsPurrMeshCollider(symbol.ContainingType))
                 return HeldOf(on, f);
-            // ...and a CharacterController's `enabled`, which Unity's is its Collider's (Unity.Controller)
-            if (IsControllerEnabled(symbol, on, ModelFor(f)))
+            // ...and a CharacterController's `enabled`, which Unity's is its Collider's (Unity.Controller), and an obstacle's, its
+            // Behaviour's (Unity.Agents)
+            if (IsControllerEnabled(symbol, on, ModelFor(f)) || AgentTypeOf(access, symbol, ModelFor(f)) != null)
                 return HeldOf(on, f);
             return null;
         }

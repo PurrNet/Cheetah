@@ -237,6 +237,12 @@ func _errors() -> int:
 	return diagnostics.filter(func(d: Dictionary) -> bool: return d.severity == "error").size()
 
 
+# Each thing once: a scene that several classes make is read for each
+func _say(one: Dictionary) -> void:
+	if not diagnostics.has(one):
+		diagnostics.append(one)
+
+
 # Writes one of the build's files; where it can't, says which and why (the build then stops, rather than going on with
 # the last one). One whose bytes are `text`'s is left alone: purr knows an unchanged game by its files' times
 func _write_out(path: String, text: String) -> bool:
@@ -328,11 +334,11 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 				links[str(s.name)] = found
 			else:
 				lost.append(s)
-		# ...and the rays (Lowerer.Godot.Rays.cs)
+		# ...and the rays (Lowerer.Godot.Rays.cs), and the obstacles and the regions (Lowerer.Godot.Obstacles.cs)
 		var lost_rays := []
 		for r: Dictionary in of.get("rays", []):
 			var found := node.get_node_or_null(NodePath(str(r.path)))
-			if found is RayCast3D or found is RayCast2D:
+			if found.is_class(r.type) if found != null and r.has("type") else found is RayCast3D or found is RayCast2D:
 				links[str(r.name)] = found
 			else:
 				lost_rays.append(r)
@@ -422,6 +428,13 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	_navigation.asked = _navigation.walks or typeof(idents_root) == TYPE_DICTIONARY and not idents_root.get("navigation", []).is_empty()
 	_navigation.classes_on = _classes_on
 	_navigation.velocities = _velocities(idents_root)
+	if typeof(idents_root) == TYPE_DICTIONARY:
+		for type: String in idents_root.get("navigation_named", []):
+			_navigation.named[type] = true
+		for field: String in idents_root.get("navigation_changes", []):
+			_navigation.changes[field] = true
+		_navigation.avoids_set = idents_root.get("navigation_avoids", false)
+	_navigation.links_on = _links_on
 	for ident: Dictionary in ident_list.filter(func(one: Variant) -> bool: return typeof(one) == TYPE_DICTIONARY):
 		if PurrBuildNavigation.AGENT in ident.get("requires", []):
 			_navigation.askers[str(ident.get("name", ""))] = "whose code uses its PurrNavigationAgent3D"
@@ -472,6 +485,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var shapes: Array = idents_root.get("shapes", []) if typeof(idents_root) == TYPE_DICTIONARY else []
 	var moves := PurrLowerCarried.moves(game_text)
 	_gives = moves.gives
+	_navigation.moves = moves
 	var export_scenes := {}   # field name or "Class.Field" -> the res:// path of the scene code changes to
 	var made := {}            # the path of each scene code makes, in the order they're numbered: true
 	for path in manifest.get("loaded", []):
@@ -631,8 +645,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		for fault: Array in ad.get("faults", []):
 			var said := {"file": "res://" + str(ad.at) if ad.at != "" else "", "line": 0, "col": 0, "severity": "error", "code": fault[0][1],
 				"message": fault[1], "notes": []}
-			if not diagnostics.has(said):
-				diagnostics.append(said)
+			_say(said)
 		if ad.get("purr_name", "") != "":
 			animated.append(ad)
 			var classes := [n["class"]]
@@ -771,6 +784,7 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 		var sroot := sp.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 		if sroot == null:
 			return
+		sroot.set_meta(PurrBuild.MADE_BY_CODE, true)
 		var ident := _ident_of(sroot, by_path, by_name)
 		sdesc["class"] = str(ident.get("name", "")) if not ident.is_empty() else sroot.name
 		if sroot is Node2D:
@@ -1020,10 +1034,10 @@ func _link_shapes(nodes: Array, file: String, once := false) -> void:
 	PurrLowerShape.mark(nodes, wanted, file if once else "")
 
 
-# Leaves out of `nodes`, a scene's, the rays that no code of the match names (PurrLowerRay.settle), and says each path of
-# `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't one of them
+# Leaves out of `nodes`, a scene's, the rays, the obstacles and the regions that no code of the match names (PurrLowerRay.settle),
+# and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't
+# one of them
 func _link_rays(nodes: Array, file: String, root := {}) -> void:
-	var there := nodes.filter(func(n: Dictionary) -> bool: return n.has("ray")).map(func(n: Dictionary) -> String: return n.path)
 	var named := {}
 	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
 		for holder: Dictionary in [n] + n.get("components", []):
@@ -1032,9 +1046,11 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 					for path: String in held if held is Array else [held]:
 						named[path] = true
 				for r: Dictionary in comp.get("lost_rays", []):
+					var type: String = r.get("type", "RayCast")
+					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
 					diagnostics.append({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
-						"code": "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file), "notes": []})
-	PurrLowerRay.settle(nodes, named, func(problem: Dictionary) -> void: diagnostics.append(problem))
+						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
+	PurrLowerRay.settle(nodes, named, _say, _navigation, file)
 
 
 # The shapes code can reach, after the nodes the runner is given: each shows the `disabled` of its Godot.CollisionShape.
@@ -1072,6 +1088,15 @@ static func _nodes_shown(nodes: Array) -> Array:
 # The names of a node's components of the game's own, its classes' and its SimulatedComponent children's
 static func _classes_on(n: Dictionary) -> Array:
 	return _all_chain_comps(n).map(func(cc: Dictionary) -> String: return cc["class"])
+
+
+# What the fields of a node's classes are set to: {"<Class>.<Field>": the paths of the nodes} (PurrLower._links_on)
+static func _links_on(n: Dictionary) -> Dictionary:
+	var out := {}
+	for cc: Dictionary in _all_chain_comps(n):
+		for field: String in cc.links:
+			out["%s.%s" % [cc["class"], field]] = cc.links[field] if cc.links[field] is Array else [cc.links[field]]
+	return out
 
 
 # The paths of the nodes in their fields
@@ -1173,7 +1198,7 @@ static func _parts_shown(nodes: Array) -> Array:
 
 # A node as the runner is given it: `parent` its place among them of what it's under
 static func _as_shown(n: Dictionary, parent: int, its := {}) -> Dictionary:
-	var out := {"path": n.path, "class": n.get("class", ""), "scale": _own_scale(n), "parent": parent}
+	var out := {"path": n.path, "class": PurrLowerObstacle.shown_as(_navigation, n), "scale": _own_scale(n), "parent": parent}
 	if PurrBuildAnimator.places(n):
 		out["on_bone"] = true
 	if n.has("pointed"):
@@ -1278,7 +1303,8 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 	var walk := _walker(by_path, by_name)
 	var found := []
 	walk._walk(root, root, _simulated(root, by_path, by_name), found)
-	diagnostics.append_array(walk.diagnostics.filter(func(d: Dictionary) -> bool: return not diagnostics.has(d)))
+	for one: Dictionary in walk.diagnostics:
+		_say(one)
 	var file := root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path()
 	for at in found.size():
 		var n: Dictionary = found[at]
@@ -1872,12 +1898,12 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			if str(of.get("form", "")) == "enum":
 				var etype := str(of.get("type", of.get("enum", "")))
 				if etype != "":
-					return "%s(%d)" % [etype, int(val)]
+					return "%s(%s)" % [etype, PurrLower._whole(val)]
 			if str(of.get("type", "")) == "PlayerID":   # 0 is none in the Inspector
 				return "PlayerID(%d)" % (int(val) - 1) if int(val) > 0 else "default"
-			return str(val)
+			return PurrLower._whole(val)
 		TYPE_FLOAT:
-			return _field_float(val)
+			return _field_double(val) if str(of.get("type", "")) == "double" else PurrLower._float(val)
 		TYPE_BOOL:
 			return "true" if val else "false"
 		TYPE_VECTOR2:
@@ -1891,9 +1917,9 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			return PurrLower._value(val)
 		# ...and as the C# lowering has these (Lowerer.Godot.Math.cs, GodotValueTypes)
 		TYPE_VECTOR4:
-			return "float4(%s, %s, %s, %s)" % [_field_float(val.x), _field_float(val.y), _field_float(val.z), _field_float(val.w)]
+			return "float4(%s, %s, %s, %s)" % [PurrLower._float(val.x), PurrLower._float(val.y), PurrLower._float(val.z), PurrLower._float(val.w)]
 		TYPE_RECT2:
-			return "Rect(%s, %s, %s, %s)" % [_field_float(val.position.x), _field_float(val.position.y), _field_float(val.size.x), _field_float(val.size.y)]
+			return "Rect(%s, %s, %s, %s)" % [PurrLower._float(val.position.x), PurrLower._float(val.position.y), PurrLower._float(val.size.x), PurrLower._float(val.size.y)]
 		TYPE_BASIS:
 			return "float3x3(%s, %s, %s)" % [PurrLower._float3(val.x), PurrLower._float3(val.y), PurrLower._float3(val.z)]
 		TYPE_STRING:
@@ -1901,12 +1927,9 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	return ""
 
 
-# A field's float with every digit str() has: a C# `double` holds more than PurrLower._float writes
-static func _field_float(v: float) -> String:
-	var s := str(v)
-	if not ("." in s) and not ("e" in s) and not ("E" in s):
-		s += ".0"
-	return s
+# A `double`'s digits, with the `d` without which Purr reads a float
+static func _field_double(v: float) -> String:
+	return String.num_scientific(v) + "d" if is_finite(v) else PurrLower._float(v)
 
 
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)

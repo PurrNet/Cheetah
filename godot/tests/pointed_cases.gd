@@ -29,6 +29,8 @@ func _initialize() -> void:
 	_no_place()
 	_animated()
 	_unplayed()
+	_unplayed_settings()
+	_top_level()
 	_bones()
 	_types()
 	_asked_kind()
@@ -47,6 +49,7 @@ func _lower(root: Node, scripts: Array) -> PurrLower:
 	lower.scene_reader = func(path: String) -> Dictionary: return build._scene_root(path, simulated)
 	lower.lower(scripts, scene, {}, "Test")
 	root.free()
+	build._say_warnings(lower)
 	said = build.diagnostics
 	return lower
 
@@ -164,20 +167,26 @@ func _flat_ones() -> void:
 		["localPosition = float3(3.0, 4.0, 0.0)", "node_1.SetParent(node_0); // where it is, under Gun", "spot = node_1", "other = node_2"])
 
 
-# A scene code makes: its nodes are put from its root
-func _made_scene() -> void:
-	var gun := _script("class_name CasePointedGun\n" + HOLDS)
-	var made := _node(Node3D.new(), "CasePointedGun", gun, [_at(_node(Marker3D.new(), "Spot", {}, []), 0, 2)])
-	made.get_node("Spot").owner = made
-	made.set("spot", made.get_node("Spot"))
+# A scene of its own, of a node and all under it
+func _saved(made: Node) -> Resource:
+	for under in made.find_children("*", "", true, false):
+		under.owner = made
 	var packed := PackedScene.new()
 	packed.pack(made)
 	var path := "res://tests/case_pointed%d.tscn" % cases
 	ResourceSaver.save(packed, path)
 	made.free()
+	return load(path)
+
+
+# A scene code makes: its nodes are put from its root
+func _made_scene() -> void:
+	var gun := _script("class_name CasePointedGun\n" + HOLDS)
+	var made := _node(Node3D.new(), "CasePointedGun", gun, [_at(_node(Marker3D.new(), "Spot", {}, []), 0, 2)])
+	made.set("spot", made.get_node("Spot"))
 	var s := _script("extends SimulatedIdentity\n\n@export var gun: PackedScene\n")
 	var maker := _node(Node3D.new(), "Maker", s, [])
-	maker.set("gun", load(path))
+	maker.set("gun", _saved(made))
 	s.text += TICKS + "\tvar one := gun.instantiate() as CasePointedGun\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a marker in a scene code makes is under its root", _lower(_root([maker]), [gun, s]),
 		["        entity part_0 // Spot\n        {\n            Transform { localPosition = float3(0.0, 2.0, 0.0)", "spot = part_0 };", "GodotLinks.Give0(value) at made;"])
@@ -236,6 +245,98 @@ func _unplayed() -> void:
 	assert(said.is_empty() or said[0].severity == "warning")
 
 
+func _unplayed_settings() -> void:
+	var hero := func(name: String, set: Dictionary) -> Node:
+		var node := _node(CharacterBody3D.new(), name, {}, [_shape("Shape", BoxShape3D.new())])
+		for p: String in set:
+			node.set(p, set[p])
+		return node
+	_lower(_root([hero.call("Hero", {"axis_lock_linear_z": true, "floor_block_on_wall": false}), hero.call("Turns", {"axis_lock_angular_y": true}),
+		hero.call("Ship", {"motion_mode": CharacterBody3D.MOTION_MODE_FLOATING, "axis_lock_linear_x": true})]), [])
+	_says("a character's Axis Lock, in Floating too", ["PGD0092 Hero's Axis Lock and Block On Wall do nothing in the match.",
+		"PGD0092 Ship's Axis Lock does nothing in the match. Set it back to Godot's default, and change its velocity in its script instead. To keep it in line, set that axis of its velocity to 0 and of its position back to the line, each tick before move_and_slide()."])
+	var body := func(node: Node, name: String) -> Node: return _node(node, name, {}, [_shape2d("Shape", CircleShape2D.new())])
+	for flat: bool in [false, true]:   # (one that's frozen, nothing moves in either)
+		var made := []
+		for name: String in ["Moon", "Frozen", "Plain"]:
+			var rigid := _node(RigidBody2D.new() if flat else RigidBody3D.new(), name, {}, [_shape2d("Shape", CircleShape2D.new()) if flat else _shape("Shape", BoxShape3D.new())])
+			rigid.custom_integrator = name != "Plain"
+			rigid.freeze = name == "Frozen"
+			made.append(rigid)
+		_lower(_root(made, flat), [])
+		_says("a %s body's Custom Integrator" % ("2D" if flat else "3D"), ["PGD0092 Moon has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace."])
+	var pin := func(name: String, softness: float) -> Node:
+		var joint := PinJoint2D.new()
+		joint.node_a = ^"../Hook"
+		joint.node_b = ^"../Rope"
+		joint.softness = softness
+		return _node(joint, name, {}, [])
+	_lower(_root([body.call(StaticBody2D.new(), "Hook"), body.call(RigidBody2D.new(), "Rope"), pin.call("Stiff", 0.0), pin.call("Soft", 16.0)], true), [])
+	_says("a pin's Softness", ["PGD0092 Soft's Softness does nothing in the match"])
+
+
+# Top Level on a node that isn't a body: the match has it under the simulated node above it all the same, from where Godot has it start
+func _top_level() -> void:
+	for flat: bool in [false, true]:
+		var d := "2D" if flat else "3D"
+		var s := _script("extends SimulatedIdentity%s\n\n@export var spot: Node%s%s\tposition.x += 1.0\n" % ["2D" if flat else "", d, TICKS])
+		var node := func(name: String, script: Dictionary, x: float, top: bool, children := []) -> Node:
+			var made := _node(ClassDB.instantiate("Node" + d), name, script, children)
+			made.position.x = x
+			made.top_level = top
+			return made
+		var root := _root([node.call("Cart", s, 100.0, false, [node.call("Flag", s, 3.0, true), node.call("Seat", s, 4.0, false), node.call("Spot", {}, 5.0, true)]),
+			node.call("Post", s, 6.0, true)], flat)
+		_case("%s: Top Level starts a node where its own place says" % d, _lower(_set_spot(root, "Cart", "Cart/Spot"), [s]),
+			["localPosition = float3(3.0, 0.0, 0.0)", "localPosition = float3(104.0, 0.0, 0.0)", "localPosition = float3(5.0, 0.0, 0.0)", "localPosition = float3(6.0, 0.0, 0.0)"])
+		_says("%s: ...and is said of one that goes along with another all the same" % d, ["PGD0092 Cart/Flag has Top Level on, which the match does for bodies only: there it goes along with Cart. "])
+		_lower(_root([node.call("Cart", s, 0.0, false, [node.call("Rack", {}, 10.0, true, [node.call("Flag", s, 3.0, false)])])], flat), [s])
+		_says("%s: ...and of a plain node between the two" % d, ["PGD0092 Cart/Rack has Top Level on, which the match does for bodies only: there Cart/Rack/Flag, which is under it, goes along with Cart. Move Flag out from under Cart."])
+		_lower(node.call("Main", s, 0.0, false, [node.call("Flag", s, 3.0, true)]), [s])
+		_says("%s: ...and of one under a simulated root" % d, ["PGD0092 Flag has Top Level on, which the match does for bodies only: there it goes along with Main. Turn Top Level off, and give the scene a plain root, with both under that."])
+
+		# In a scene that code makes: its root goes along with what that adds it to, and a body begins from the root
+		var solid := func(kind: String, name: String) -> Node:
+			var body := _node(ClassDB.instantiate(kind + d), name, {}, [_shape2d("Shape", RectangleShape2D.new()) if flat else _shape("Shape", BoxShape3D.new())])
+			body.top_level = true
+			return body
+		var bullet := _script("class_name CasePointedBullet%s\n%s" % [d, s.text])
+		var made := func(scene: Node, of := bullet) -> void:
+			var cls := PurrSchema.class_of(scene.get_script())
+			var makes := _script("extends SimulatedIdentity%s\n\n@export var scene: PackedScene\n" % ("2D" if flat else ""))
+			var gun: Node = node.call("Gun", makes, 0.0, false)
+			gun.set("scene", _saved(scene))
+			makes.text += TICKS + "\tvar one := scene.instantiate() as %s\n\tadd_child(one)\n" % cls
+			_lower(_root([gun], flat), [of, s, makes])
+		made.call(node.call("Bullet", bullet, 7.0, true))
+		_says("%s: ...and of a made scene's root" % d, ["PGD0092 Bullet has Top Level on, which the match does for bodies only: there it goes along with any simulated node that code adds it to. "])
+		made.call(node.call("Bullet", bullet, 0.0, false, [node.call("Flag", s, 3.0, true), solid.call("StaticBody", "Wall"), solid.call("RigidBody", "Crate")]))
+		_says("%s: ...and of what is under it, a body too" % d, [
+			"PGD0092 Flag has Top Level on, which the match does for bodies only: there it goes along with Bullet. Turn Top Level off, and make it a scene of its own, which code adds beside Bullet.",
+			"PGD0092 Wall has Top Level on, but in a scene that code makes, the match places it from where Bullet is put, and turned as Bullet is. Keep Top Level on, and set its `global_position` and `global_rotation` in code.",
+			"PGD0092 Crate has Top Level on, but in a scene that code makes, the match places it from where Bullet is put, and turned as Bullet is. Keep Top Level on, and set its `global_position` and `global_rotation` in code."])
+		made.call(_set_spot(node.call("Bullet", bullet, 0.0, false, [node.call("Spot", {}, 5.0, true)]), ".", "Spot"))
+		_says("%s: ...and of a node with no script, which can't be a scene of its own" % d, [
+			"PGD0092 Spot has Top Level on, which the match does for bodies only: there it goes along with Bullet. Turn Top Level off, and set its `global_position` and `global_rotation` each tick."])
+
+		# What's under one is taken out from under it, as the bodies there need it on
+		var wall: Node = solid.call("StaticBody", "Wall")
+		wall.top_level = false
+		made.call(_set_spot(node.call("Bullet", bullet, 0.0, false, [node.call("Rack", {}, 3.0, true, [node.call("Spot", {}, 5.0, false), node.call("Flag", s, 1.0, false), wall])]), ".", "Rack/Spot"))
+		_says("%s: ...and of all that's under one node, with nothing that goes against the rest" % d, [
+			"PGD0092 Rack has Top Level on, which the match does for bodies only: there Rack/Spot, which is under it, goes along with Bullet. Move Spot out from under Rack, and set its `global_position` and `global_rotation` each tick.",
+			"PGD0092 Rack has Top Level on, which the match does for bodies only: there Rack/Flag, which is under it, goes along with Bullet. Make Flag a scene of its own, which code adds beside Bullet.",
+			"PGD0092 Rack has Top Level on, but in a scene that code makes, the match places Rack/Wall, which is under it, from where Bullet is put, and turned as Bullet is. Turn on Wall's own Top Level, and set its `global_position` and `global_rotation` in code."])
+
+		# A ray is in the match where code of the match asks it, and only then is it said of one
+		for asks: bool in [true, false]:
+			var looks := _script("class_name CasePointed%s%s\n%s\tvar near: bool = %s\n" % ["Looks" if asks else "Blind", d, s.text, "$Eye.is_colliding()" if asks else "false   # (Eye shows it)"])
+			var eye := _node(ClassDB.instantiate("RayCast" + d), "Eye", {}, [])
+			eye.top_level = true
+			made.call(node.call("Bullet", looks, 0.0, false, [eye]), looks)
+			_says("%s: ...and of a ray that code %s" % [d, "asks" if asks else "only names"], ["PGD0092 Eye has Top Level on, which the match does for bodies only: there it goes along with Bullet. "] if asks else [])
+
+
 func _animated() -> void:
 	var s := _script(HOLDS)
 	var scene := func(track: String, kind: int) -> Node: return _set_spot(_root([_node(Node3D.new(), "Gun", s, [
@@ -259,6 +360,57 @@ func _bones() -> void:
 	hand.bone_name = "hand"
 	_lower(_set_spot(_root([_node(Node3D.new(), "Gun", s, [skeleton])]), "Gun", "Gun/Skeleton/Hand/Spot"), [s])
 	_says("one on a bone of a skeleton the match doesn't play is said, with what to give it", ["is on the bone \"hand\", and the match doesn't play that skeleton's animations. Give the simulated node over the skeleton a PurrAnimator"])
+
+	# What's on a bone the match does play goes with it, whatever is between the two
+	skeleton = Skeleton3D.new()
+	skeleton.add_bone("hand")
+	hand = BoneAttachment3D.new()
+	_node(skeleton, "Skeleton", {}, [_node(hand, "Hand", {}, [_node(Marker3D.new(), "Spot", {}, []), _node(AnimatableBody3D.new(), "Fist", {}, [_shape("Shape", BoxShape3D.new())])])])
+	hand.bone_name = "hand"
+	skeleton.top_level = true
+	_lower(_set_spot(_root([_node(Node3D.new(), "Hero", s, [PurrAnimator.new(), skeleton])]), "Hero", "Hero/Skeleton/Hand/Spot"), [s])
+	_says("Top Level over a bone is said, once for all that's on it", ["PGD0092 Hero/Skeleton has Top Level on, which the match doesn't do for what's on a bone: that still goes along with Hero. Turn Top Level off."])
+
+	# ...rays too, which have theirs said once it's known that code asks them
+	var asks := _script("extends SimulatedIdentity\n\nvar met := false" + TICKS + "\tmet = $Skeleton/Hand/Eye.is_colliding() or $Skeleton/Hand/Ear.is_colliding()\n")
+	skeleton = Skeleton3D.new()
+	skeleton.add_bone("hand")
+	hand = BoneAttachment3D.new()
+	_node(skeleton, "Skeleton", {}, [_node(hand, "Hand", {}, [_node(RayCast3D.new(), "Eye", {}, []), _node(RayCast3D.new(), "Ear", {}, []),
+		_node(AnimatableBody3D.new(), "Fist", {}, [_shape("Shape", BoxShape3D.new())])])])
+	hand.bone_name = "hand"
+	skeleton.top_level = true
+	_lower(_root([_node(Node3D.new(), "Hero", asks, [PurrAnimator.new(), skeleton])]), [asks])
+	_says("...once for two rays and a body", ["PGD0092 Hero/Skeleton has Top Level on, which the match doesn't do for what's on a bone: that still goes along with Hero. Turn Top Level off."])
+
+	# ...and on the BoneAttachment3D itself, but not on one that Godot puts on its bone all the same
+	for external: bool in [false, true]:
+		skeleton = Skeleton3D.new()
+		skeleton.add_bone("hand")
+		hand = BoneAttachment3D.new()
+		_node(skeleton, "Skeleton", {}, [_node(hand, "Hand", {}, [])])
+		hand.bone_name = "hand"
+		hand.top_level = true
+		hand.set_use_external_skeleton(external)
+		hand.set_external_skeleton(^"..")
+		_lower(_set_spot(_root([_node(Node3D.new(), "Hero", s, [PurrAnimator.new(), skeleton])]), "Hero", "Hero/Skeleton/Hand"), [s])
+		_says("...on the BoneAttachment3D%s" % (" with an external skeleton" if external else ""), [] if external else [
+			"PGD0092 Hero/Skeleton/Hand has Top Level on, which the match doesn't do for what's on a bone: that still goes along with Hero. Turn Top Level off."])
+
+	# ...over the bone, not over what's on it, where the BoneAttachment3D isn't under its skeleton
+	for loose: String in ["Hand", "Gear", "Model"]:
+		skeleton = Skeleton3D.new()
+		skeleton.add_bone("hand")
+		hand = BoneAttachment3D.new()
+		_node(hand, "Hand", {}, [_node(Marker3D.new(), "Spot", {}, [])])
+		hand.bone_name = "hand"
+		var model := _node(Node3D.new(), "Model", {}, [_node(skeleton, "Skeleton", {}, [])])
+		var hero := _node(Node3D.new(), "Hero", s, [PurrAnimator.new(), model, _node(Node3D.new(), "Gear", {}, [hand])])
+		hand.set_use_external_skeleton(true)
+		hand.set_external_skeleton(^"../../Model/Skeleton")
+		(hero.find_child(loose, true, false) as Node3D).top_level = true
+		_lower(_set_spot(_root([hero]), "Hero", "Hero/Gear/Hand/Spot"), [s])
+		_says("...with Top Level on %s" % loose, ["PGD0092 Hero/Model has Top Level on, which the match doesn't do for what's on a bone: that still goes along with Hero. Turn Top Level off."] if loose == "Model" else [])
 
 
 func _types() -> void:

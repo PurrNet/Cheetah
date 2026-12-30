@@ -143,6 +143,19 @@ static bool holds_prefab_value(const type t)
     return is_prefab_value(t.kind == TY_LIST || t.kind == TY_ARRAY ? t.decl->fields.items[0].type : t);
 }
 
+// The first of the calls whose parameters aren't all before `p`: those of the code it's a parameter of, if any
+static int kept_first_call(const kept_flow *f, const param *p)
+{
+    int low = 0, high = f->calls.count;
+    while (low < high) {
+        const int middle = (low + high) / 2;
+        const decl *to = f->calls.items[middle]->to;
+        if ((uintptr_t)(to->params.items + to->params.count) <= (uintptr_t)p) low = middle + 1;
+        else high = middle;
+    }
+    return low;
+}
+
 // What every call hands to parameter `p`
 static void kept_from_param(kept_flow *f, const transform_site *site, const param *p, const loc at, const bool within)
 {
@@ -151,15 +164,8 @@ static void kept_from_param(kept_flow *f, const transform_site *site, const para
         return;
     }
     if (kept_seen(f, p)) return;
-    int low = 0, high = f->calls.count; // The first call whose parameters aren't all before it
-    while (low < high) {
-        const int middle = (low + high) / 2;
-        const decl *to = f->calls.items[middle]->to;
-        if ((uintptr_t)(to->params.items + to->params.count) <= (uintptr_t)p) low = middle + 1;
-        else high = middle;
-    }
     bool called = false;
-    for (int i = low; i < f->calls.count; i++) {
+    for (int i = kept_first_call(f, p); i < f->calls.count; i++) {
         const call_site *call = f->calls.items[i];
         const decl *to = call->to;
         if ((uintptr_t)p < (uintptr_t)to->params.items) break;

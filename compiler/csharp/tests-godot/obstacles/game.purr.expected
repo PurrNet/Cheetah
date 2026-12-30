@@ -1,0 +1,152 @@
+component Crate
+{
+    float Wide = 1.0;
+    Entity Around;
+}
+
+event(Spawned) Crate_Stand(Crate crate)
+{
+    Godot.SetObstacle(this, Crate_Outline(crate.Wide));
+}
+
+event(Box3D.Touched) Crate_Broken(Crate crate, mut World world)
+{
+    Godot.RemoveObstacle(this);
+    world.Edit<Transform>(crate.Around, purrEd) { purrEd.localPosition += float3(0, 1, 0); }
+}
+
+[Tick]
+system Crate_Lay(Crate crate)
+{
+    if (crate.Wide > 3.0) Navigation.SetGround(this, Navigation.FromMesh(Geometry.Mesh { }), radius: 0.25);
+}
+
+scene Main { }
+
+component Door
+{
+    bool Shut = true;
+    Entity godot_obstacle_0; // Wall
+    Entity godot_region_0; // ../Way
+}
+
+[Tick]
+system Door_Hold(Door door, mut World world)
+{
+    var wall = door.godot_obstacle_0;
+    if (Godot.ObstacleOf(world, wall).affect_navigation_mesh == door.Shut) return;
+    world.Edit<Godot.NavigationObstacle>(wall, purrEd) { purrEd.shape.affect_navigation_mesh = door.Shut; }
+    world.Edit<Godot.NavigationRegion>(door.godot_region_0, purrEd) { purrEd.enabled = !door.Shut; }
+}
+
+command() Door_Toggle(mut Door door, with ownership)
+{
+    door.Shut = !door.Shut;
+}
+
+component Gate
+{
+    Entity wall;
+    Entity way;
+    Entity eye;
+    Entity panel;
+    bool Shut;
+    Entity godot_obstacle_0; // Wall
+}
+
+[Tick]
+system Gate_Step(mut Gate gate, mut World world)
+{
+    world.Edit<Godot.NavigationObstacle>(gate.wall, purrEd) { purrEd.shape.affect_navigation_mesh = gate.Shut; }
+    world.Edit<Godot.NavigationRegion>(gate.way, purrEd) { purrEd.enabled = !gate.Shut; }
+    world.Edit<Godot.RayCast>(gate.eye, purrEd) { purrEd.target = float3(0, 1, 0); }
+    Godot.DisableShape(world, gate.panel, !gate.Shut);
+    if (Godot.RayOf(world, gate.eye).met || Godot.ObstacleOf(world, gate.godot_obstacle_0).radius > 1.0) gate.Shut = !gate.Shut;
+}
+
+component Keeper
+{
+    Entity<Door> Door;
+    Entity KeepOut;
+    List<Entity> Walls;
+    List<Entity> Ways;
+    Prefab<Crate> CrateScene;
+    List<float3> Corners;
+    int Seen;
+    Godot.Obstacle Kept;
+}
+
+[Tick]
+system Keeper_Guard(Box3D.Body body, Godot.Character3D character, mut Keeper keeper, mut Navigation.Follower agent, Time time, mut World world)
+{
+    Navigation.SetTarget(agent, world.Get<Transform>(keeper.Door).localPosition);
+    agent.sight.obstacles = 0.5;
+    world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.velocity = character.velocity; }
+    world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.velocity *= 0.5; }
+    { var purrGiven = UnityMathfMoveTowards(Godot.ObstacleOf(world, keeper.KeepOut).radius, 2.0, time.delta); world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.radius = purrGiven; } }
+    if (Godot.OnAvoidanceLayer(world, keeper.KeepOut, 3)) Godot.SetAvoidanceLayer(world, keeper.KeepOut, 3, false);
+    world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.avoidance_layers |= int(1 << 4); }
+    if ((Godot.ObstacleOf(world, keeper.KeepOut).avoidance_layers & 4) != 0)
+    {
+        world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.height += 0.5; }
+    }
+    foreach (var wall in keeper.Walls)
+    {
+        if (!world.Exists(wall)) continue;
+        { var purrGiven = Math.Distance(world.LocalToWorld(wall).c3.xyz, body.position) > Godot.ObstacleOf(world, wall).radius; world.Edit<Godot.NavigationObstacle>(wall, purrEd) { purrEd.shape.avoidance_enabled = purrGiven; } }
+        { var purrGiven = !Godot.ObstacleOf(world, wall).use_3d_avoidance; world.Edit<Godot.NavigationObstacle>(wall, purrEd) { purrEd.shape.carve_navigation_mesh = purrGiven; } }
+        if (Godot.ObstacleOf(world, wall).vertices.count > 2) keeper.Seen += Godot.ObstacleOf(world, wall).vertices.count;
+        else
+        {
+            world.Edit<Godot.NavigationObstacle>(wall, purrEd) { purrEd.shape.vertices = keeper.Corners; }
+        }
+    }
+    if (keeper.Ways.count > 1 && world.Exists(keeper.Ways[0]) && world.Exists(keeper.Ways[1]) && Godot.RegionOf(world, keeper.Ways[0]).enabled)
+    {
+        Godot.SetNavigationLayer(world, keeper.Ways[1], 2, !Godot.OnNavigationLayer(world, keeper.Ways[0], 2));
+        { var purrGiven = int(Godot.RegionOf(world, keeper.Ways[1]).navigation_layers); world.Edit<Godot.NavigationRegion>(keeper.Ways[0], purrEd) { purrEd.navigation_layers = purrGiven; } }
+    }
+}
+
+event(Navigation.WaypointReached at) Keeper_Drop(mut Keeper keeper, World world)
+{
+    Entity<Crate> made = Spawn(keeper.CrateScene, Box3D.Body { position = at.position });
+    mut var shape = Godot.Obstacle { radius = 0.5, velocity = float3(1, 0, 0) };
+    shape.height = 2.0;
+    if (shape.avoidance_enabled) Godot.SetObstacle(Maybe(made), shape);
+    keeper.Kept = shape;
+    keeper.Kept.avoidance_layers = 2;
+}
+
+event(Box3D.Touched e) Keeper_Met(mut World world, with Keeper)
+{
+    var met = e.other;
+    if (world.Has<Godot.NavigationObstacle>(met))
+    {
+        world.Edit<Godot.NavigationObstacle>(met, purrEd) { purrEd.shape.use_3d_avoidance = true; }
+    }
+}
+
+Godot.Obstacle Crate_Outline(float size)
+{
+    return Godot.Obstacle { vertices = [float3(-size, 0, -size), float3(size, 0, -size), float3(size, 0, size), float3(-size, 0, size)], avoidance_layers = 1 << 2, affect_navigation_mesh = true };
+}
+
+// Unity's Mathf.MoveTowards: current moved toward target by at most maxDelta.
+float UnityMathfMoveTowards(float current, float target, float maxDelta)
+{
+    if (Math.Abs(target - current) <= maxDelta) return target;
+    return current + UnityMathfSign(target - current) * maxDelta;
+}
+
+// Unity's Mathf.Sign: 1 for zero too.
+float UnityMathfSign(float value)
+{
+    return value >= 0 ? 1.0 : -1.0;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
+
+// (The packages have Obstacle and NavigationRegion and SetLayers where a game's own Purr says so)
+const int GodotWalks = int(Navigation.PathStatus.Complete);

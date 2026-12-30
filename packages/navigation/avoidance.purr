@@ -9,6 +9,9 @@
 // least change to how they go that keeps them apart, and of all that leaves, one takes what's nearest to its wish. Those that
 // fly do so in all three directions. The edges of the ground are limits that nobody gives way to.
 
+#if PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#define OBSTACLES
+#endif
 namespace Navigation;
 
 #if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Avoider || PACKAGE_NAMED_Avoided || PACKAGE_DECLARED
@@ -47,6 +50,7 @@ struct Sight
     int most = 10; // the nearest so many of them
     float horizon = 2; // seconds ahead that it keeps clear of them
     float edges = 0.3; // ...and of the edges of its ground
+    float obstacles = -1; // ...and of what stands or goes there without looking (Obstacle): below 0 that's `horizon`, as it is for the round ones
     Entity goal; // whom it goes to, and so not around
 }
 
@@ -65,8 +69,6 @@ singleton AvoidedAll { float widest; }
 // ---------------------------------------------------------------- what others see
 //
 // An entity can have more than one of an Avoider, a Follower and an Agent: what others see is the last of these that's on
-
-bool Finite(float2 v) { return Finite(v.x) && Finite(v.y); }
 
 // What's said of one, in numbers that are some
 Presence Sane(Presence seen)
@@ -134,8 +136,6 @@ struct AvoidLine { float2 point; float2 along; } // what's to the left of it kee
 struct AvoidPlane { float3 point; float3 normal; } // ...and what's on its normal's side, for one that flies
 struct AvoidRay { float3 point; float3 along; }
 
-float Det(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
-
 float3 Around(Avoider avoider, Entity self, float3 wish, float dt)
 {
     return avoider.enabled ? Around(avoider.seen, avoider.sight, self, wish, avoider.speed, dt) : wish;
@@ -157,6 +157,10 @@ float3 Around(Avoider avoider, Walker way, Entity self, float3 wish, float dt) g
     }
     float3 over = Over(ground, wish);
     mut float2 safe = over.xz;
+#if OBSTACLES
+    if (ground.cut > 0) safe = AroundCut(avoider, self, ground, on, over.xz, dt);
+    else
+#endif
     if (ground.index < 0) safe = AroundOver(avoider, self, ground, purrWorld.Get<Ground>(ground.entity).mesh, on, over.xz, dt);
     else safe = AroundOver(avoider, self, ground, ground.baked.mesh, on, over.xz, dt);
     return ground.turned ? Math.Rotate(ground.rotation, float3(safe.x, over.y, safe.y)) : float3(safe.x, over.y, safe.y);
@@ -178,6 +182,9 @@ struct AvoidWalls
     int triangle; // it stood on last
     bool known;
     List<AvoidWall> all;
+#if OBSTACLES
+    AvoidBlocks blocks; // ...and the obstacles there
+#endif
 }
 
 struct AvoidWall
@@ -197,8 +204,14 @@ float2 Around(Presence me, Sight sight, Entity self, SurfaceNear ground, NavMesh
     Look(me, sight, self, ground, fastest * dt * 2, within, near, out var spot);
     float2 mine = Over(ground, me.velocity - me.carried).xz;
     mut AvoidWalls walls = AvoidWalls { triangle = triangle };
-    float2 safe = Clear(near, sight.most, mine, sight, mesh, at, ground.mask, wish, fastest, dt, spot, walls);
-    return Touches(near, mine, safe, sight, mesh, at, ground.mask, wish, fastest, dt, spot, walls);
+    mut float2 goes = wish;
+#if OBSTACLES
+    float far = Math.Length(me.wish);
+    LookAround(me, sight, self, ground, ground.id, fastest, far, dt, walls.blocks);
+    if (walls.blocks.all.count > 0) goes = PastOn(walls.blocks, ground, triangle, at, Held(wish, fastest), far, dt);
+#endif
+    float2 safe = Clear(near, sight.most, mine, sight, mesh, at, ground.mask, goes, fastest, dt, spot, walls);
+    return Touches(near, mine, safe, sight, mesh, at, ground.mask, goes, fastest, dt, spot, walls);
 }
 
 // ...with who's near it known: around the nearest `most` of them
@@ -207,9 +220,19 @@ float2 Clear(List<Neighbor> near, int most, float2 mine, Sight sight, NavMesh me
 {
     mut List<AvoidLine> others = [];
     float horizon = Math.Max(sight.horizon, dt);
-    if (!Meets(near, most, mine, wish, fastest, horizon, dt, spot, others, out var against)) return Held(wish, fastest);
+    mut bool met = Meets(near, most, mine, wish, fastest, horizon, dt, spot, others, out var against);
+    mut int blocks = 0;
+#if OBSTACLES
+    mut List<AvoidLine> fixed = [];
+    met = Keeps(walls.blocks, Held(wish, fastest), fastest, false, dt, fixed) || met;
+    blocks = fixed.count;
+#endif
+    if (!met) return Held(wish, fastest);
     mut List<AvoidLine> lines = [];
     Walls(near, sight, mesh, at, mask, wish, fastest, dt, walls, lines);
+#if OBSTACLES
+    foreach (var line in fixed) lines.Add(line);
+#endif
     mut int side = -1;
     if (walls.all.count > 0)
         for (var i = 0; i < others.count; i++)
@@ -219,7 +242,7 @@ float2 Clear(List<Neighbor> near, int most, float2 mine, Sight sight, NavMesh me
             if (i == 0) side = open;
             others[i] = Apart(near[i], mine, horizon, dt, spot, open);
         }
-    return Goes(lines, others, fastest, wish, Aside(mine, wish, against) * side);
+    return Goes(lines, others, fastest, wish, others.count > 0 ? Aside(mine, wish, against) * side : 0, blocks);
 }
 
 // ...and then so that nobody comes to stand in another in this very tick
@@ -227,10 +250,20 @@ float2 Touches(List<Neighbor> near, float2 mine, float2 velocity, Sight sight, N
     mut AvoidWalls walls)
 {
     mut List<AvoidLine> others = [];
-    if (!Contacts(near, mine, velocity, dt, spot, others, out var against)) return velocity;
+    mut bool met = Contacts(near, mine, velocity, dt, spot, others, out var against);
+    mut int blocks = 0;
+#if OBSTACLES
+    mut List<AvoidLine> fixed = [];
+    met = Keeps(walls.blocks, velocity, fastest, true, dt, fixed) || met;
+    blocks = fixed.count;
+#endif
+    if (!met) return velocity;
     mut List<AvoidLine> lines = [];
     Walls(near, sight, mesh, at, mask, velocity, fastest, dt, walls, lines);
-    return Goes(lines, others, fastest, velocity, -Aside(mine, wish, against));
+#if OBSTACLES
+    foreach (var line in fixed) lines.Add(line);
+#endif
+    return Goes(lines, others, fastest, velocity, others.count > 0 ? -Aside(mine, wish, against) : 0, blocks);
 }
 
 // The edges near it as lines for one that would go `velocity`
@@ -239,7 +272,7 @@ void Walls(List<Neighbor> near, Sight sight, NavMesh mesh, float3 at, int mask, 
     if (!(sight.edges > 0)) return;
     float ahead = Math.Max(sight.edges, dt);
     // (...those by the nearest of the others too, where that's near)
-    if (!walls.known) Edges(mesh, walls.triangle, at, mask, Math.Max(fastest * ahead + 0.01, Math.Min(Math.Sqrt(near[0].square), near[0].radius * 1.5) + near[0].radius), walls.all);
+    if (!walls.known) Edges(mesh, walls.triangle, at, mask, Math.Max(fastest * ahead + 0.01, near.count > 0 ? Math.Min(Math.Sqrt(near[0].square), near[0].radius * 1.5) + near[0].radius : 0), walls.all);
     walls.known = true;
     foreach (var wall in walls.all) Edge(wall, ahead, velocity, lines);
 }
@@ -250,24 +283,42 @@ void Walls(List<Neighbor> near, Sight sight, NavMesh mesh, float3 at, int mask, 
 float3 Around(Presence me, Sight sight, Entity self, float3 wish, float fastest, float dt)
 {
     mut float within = 0;
-    return Around(me, sight, self, wish, fastest, dt, within);
+    return Around(me, sight, self, wish, fastest, dt, within, 0, Math.Length(me.wish), Math.Length(me.wish));
 }
 
-float3 Around(Presence me, Sight sight, Entity self, float3 wish, float fastest, float dt, mut float within)
+// (`over` is the ground it's on, where that's known: what has a hole in it is gone round by that. `far` is how far it is to where it
+// goes next, and `left` to where it stops)
+float3 Around(Presence me, Sight sight, Entity self, float3 wish, float fastest, float dt, mut float within, int over = 0, float far = 0, float left = 0)
 {
-    if (me.volume) return AroundAll(me, sight, self, wish, fastest, dt, within);
+    if (me.volume) return AroundAll(me, sight, self, wish, fastest, dt, within, over, far, left);
     mut List<Neighbor> near = [];
     mut int spot = 0;
     if (dt > 0) Look(me, sight, self, default, fastest * dt * 2, within, near, out spot);
     float2 mine = (me.velocity - me.carried).xz;
     mut float2 safe = Held(wish.xz, fastest);
     mut List<AvoidLine> others = [];
-    mut List<AvoidLine> none = [];
-    if (Meets(near, near.count, mine, safe, fastest, Math.Max(sight.horizon, dt), dt, spot, others, out var against))
-        safe = Goes(none, others, fastest, wish.xz, -Aside(mine, wish.xz, against));
+    mut List<AvoidLine> fixed = [];
+    mut float2 goes = wish.xz;
+#if OBSTACLES
+    mut AvoidBlocks blocks = default;
+    LookAround(me, sight, self, default, over, fastest, left, dt, blocks);
+    if (blocks.all.count > 0) goes = PastOn(blocks, default, -1, float3(0), safe, far, dt);
+    safe = Held(goes, fastest);
+    bool stands = Keeps(blocks, safe, fastest, false, dt, fixed);
+#else
+    bool stands = false;
+#endif
+    if (Meets(near, near.count, mine, safe, fastest, Math.Max(sight.horizon, dt), dt, spot, others, out var against) || stands)
+        safe = Goes(fixed, others, fastest, goes, others.count > 0 ? -Aside(mine, goes, against) : 0, fixed.count);
     others.Clear();
-    none.Clear();
-    if (Contacts(near, mine, safe, dt, spot, others, out var pressed)) safe = Goes(none, others, fastest, safe, -Aside(mine, wish.xz, pressed));
+    fixed.Clear();
+#if OBSTACLES
+    bool touches = Keeps(blocks, safe, fastest, true, dt, fixed);
+#else
+    bool touches = false;
+#endif
+    if (Contacts(near, mine, safe, dt, spot, others, out var pressed) || touches)
+        safe = Goes(fixed, others, fastest, safe, others.count > 0 ? -Aside(mine, goes, pressed) : 0, fixed.count);
     return float3(safe.x, Finite(wish.y) ? wish.y : 0, safe.y);
 }
 
@@ -374,6 +425,9 @@ void LookWithin(Presence me, Sight sight, Entity self, SurfaceNear ground, float
 // Whether one walks straight from a place of the ground to another
 bool Reaches(SurfaceNear ground, float3 from, float3 to) given (World purrWorld)
 {
+#if OBSTACLES
+    if (ground.cut > 0) return ClearCut(ground, from, to);
+#endif
     if (ground.index < 0) return purrWorld.Get<Ground>(ground.entity).mesh.Clear(from, to, ground.mask);
     return ground.baked.mesh.Clear(from, to, ground.mask);
 }
@@ -676,16 +730,18 @@ void Edge(AvoidWall wall, float ahead, float2 wish, mut List<AvoidLine> lines)
 #endif
 
 // The velocity nearest to `wish` to the left of all the lines, or the least far to the right of `others`' where there's none: never
-// to the right of `edges`'. `turn` is how far to its left it looks for it
-float2 Goes(mut List<AvoidLine> edges, List<AvoidLine> others, float fastest, float2 wish, float turn)
+// to the right of `edges`'. `turn` is how far to its left it looks for it. The last `blocks` of `edges` are of what may come at
+// it, so there can be none that's clear of those either
+float2 Goes(mut List<AvoidLine> edges, List<AvoidLine> others, float fastest, float2 wish, float turn, int blocks = 0)
 {
     if (!Finite(wish) || !(fastest > 0)) return float2(0);
-    int hard = edges.count;
+    mut int hard = edges.count;
     edges.Resize(hard + others.count);
     for (var i = 0; i < others.count; i++) edges[hard + i] = others[i];
     float2 want = wish + float2(-wish.y, wish.x) * turn;
     mut float2 safe = float2(0);
     int failed = Within(edges, edges.count, fastest, want, false, safe);
+    if (failed < hard) hard -= blocks;
     if (failed < edges.count) LeastBad(edges, hard, Math.Max(failed, hard), fastest, safe);
     return Finite(safe) ? safe : float2(0);
 }
@@ -773,7 +829,7 @@ void LeastBad(List<AvoidLine> lines, int hard, int from, float most, mut float2 
 
 // ---------------------------------------------------------------- ...in all three directions (RVO2-3D's Agent.cpp)
 
-float3 AroundAll(Presence me, Sight sight, Entity self, float3 wish, float fastest, float dt, mut float within)
+float3 AroundAll(Presence me, Sight sight, Entity self, float3 wish, float fastest, float dt, mut float within, int over = 0, float far = 0, float left = 0)
 {
     if (!Finite(wish) || !(fastest > 0)) return float3(0);
     float3 held = Math.LengthSq(wish) > fastest * fastest ? Math.Normalize(wish) * fastest : wish;
@@ -781,16 +837,30 @@ float3 AroundAll(Presence me, Sight sight, Entity self, float3 wish, float faste
     mut List<Neighbor> near = [];
     Look(me, sight, self, default, fastest * dt * 2, within, near, out var spot);
     float3 mine = me.velocity - me.carried;
+    mut List<AvoidPlane> fixed = [];
+    mut bool met = false;
+    mut float3 goes = held;
+#if OBSTACLES
+    mut List<AvoidSolid> solids = [];
+    LookAroundAll(me, sight, self, over, fastest, left, dt, solids);
+    if (solids.count > 0) goes = PastAll(solids, held, far, dt);
+    met = KeepsAll(solids, goes, false, dt, fixed);
+#endif
     // Ahead, and then so that nobody comes to stand in another in this very tick
-    float3 safe = ClearAll(near, mine, held, wish, fastest, Math.Max(sight.horizon, dt), dt, spot);
-    return ClearAll(near, mine, safe, wish, fastest, dt, dt, spot);
+    float3 safe = ClearAll(near, fixed, met, mine, goes, wish, fastest, Math.Max(sight.horizon, dt), dt, spot);
+#if OBSTACLES
+    fixed.Clear();
+    met = KeepsAll(solids, safe, true, dt, fixed);
+#endif
+    return ClearAll(near, fixed, met, mine, safe, wish, fastest, dt, dt, spot);
 }
 
-// The velocity nearest to `velocity` that keeps clear of them for `horizon`
-float3 ClearAll(List<Neighbor> near, float3 mine, float3 velocity, float3 wish, float fastest, float horizon, float dt, int spot)
+// The velocity nearest to `velocity` that keeps clear of them for `horizon`, and first of what the planes in `fixed` do: `meets` where
+// that's in one's way
+float3 ClearAll(List<Neighbor> near, List<AvoidPlane> fixed, bool meets, float3 mine, float3 velocity, float3 wish, float fastest, float horizon, float dt, int spot)
 {
-    mut List<AvoidPlane> planes = [];
-    mut bool met = false;
+    mut List<AvoidPlane> planes = fixed;
+    mut bool met = meets;
     mut bool against = false;
     for (var i = 0; i < near.count; i++)
     {
@@ -804,10 +874,10 @@ float3 ClearAll(List<Neighbor> near, float3 mine, float3 velocity, float3 wish, 
     }
     if (!met) return velocity;
     float held = 1 - Math.Clamp(Math.Dot(mine, wish) / Math.Max(Math.LengthSq(wish), 0.0001), 0, 1);
-    float3 want = velocity + Right(velocity) * Aside(held, against);
+    float3 want = near.count > 0 ? velocity + Right(velocity) * Aside(held, against) : velocity;
     mut float3 safe = float3(0);
     int failed = WithinAll(planes, planes.count, fastest, want, false, safe);
-    if (failed < planes.count) LeastBadAll(planes, failed, fastest, safe);
+    if (failed < planes.count) LeastBadAll(planes, failed < fixed.count ? 0 : fixed.count, failed, fastest, safe);
     return Finite(safe) ? safe : float3(0);
 }
 
@@ -942,7 +1012,7 @@ int WithinAll(List<AvoidPlane> planes, int count, float most, float3 want, bool 
     return count;
 }
 
-void LeastBadAll(List<AvoidPlane> planes, int from, float most, mut float3 result)
+void LeastBadAll(List<AvoidPlane> planes, int hard, int from, float most, mut float3 result)
 {
     mut float far = 0;
     mut List<AvoidPlane> made = [];
@@ -950,7 +1020,8 @@ void LeastBadAll(List<AvoidPlane> planes, int from, float most, mut float3 resul
     {
         if (Math.Dot(planes[i].normal, planes[i].point - result) <= far) continue;
         made.Clear();
-        for (var j = 0; j < i; j++)
+        for (var j = 0; j < hard; j++) made.Add(planes[j]);
+        for (var j = hard; j < i; j++)
         {
             float3 cross = Math.Cross(planes[j].normal, planes[i].normal);
             mut AvoidPlane plane = default;

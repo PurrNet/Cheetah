@@ -246,7 +246,7 @@ namespace PurrNet.Cheetah.CSharp
                 return AnimatorComponent;
             if (IsAgent(type))
             {
-                asksForAgents = true;
+                AsksFor(type);
                 return AgentOf(type).Component;
             }
             if (IsPurrMeshCollider(type))
@@ -1083,6 +1083,8 @@ namespace PurrNet.Cheetah.CSharp
                         && (symbol is IFieldSymbol || symbol is IPropertySymbol set && (IsAutoProperty(set) || IsOwnProperty(set))) && !symbol.IsStatic && IsIdentity(symbol.ContainingType)
                         && (FieldKind(symbol) == "state" || FieldKind(symbol) == "prefab"))
                     {
+                        if (GodotReadies(target)) // (Lowerer.Godot.Shapes.cs)
+                            break;
                         bool message = IsHostMessage(method);
                         string local = $" If `{symbol.Name}` is only for display, mark it [Local].";
                         if (MovedToPlain(method))

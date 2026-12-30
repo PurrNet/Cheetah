@@ -63,10 +63,10 @@ static func scaled_how(base: String) -> String:
 ## What a game's own code moves or takes away, read from the Purr it became: {names: the words of every signature that
 ## changes a place or ends its own (its class's among them), others: whether any changes another node's, gives:
 ## whether any puts a node there is under another, ends: whether any frees another, under: whether any puts a node under
-## another, scales: whether any scales a node}. One the same code has just made is no other: it's where it begins that is
+## another, scales: whether any scales a node, itself: those of `names` that surely change their own}. One the same code has just made is no other: it's where it begins that is
 ## changed
 static func moves(code: String) -> Dictionary:
-	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}
+	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false, "itself": {}}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
 	var given := RegEx.create_from_string("\\b(\\w+) = (Spawn\\()?|\\bvar (\\w+)")
 	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(|Godot\\.Put(?:Under|Beside)\\(world, ([^,]*),")
@@ -87,6 +87,8 @@ static func moves(code: String) -> Dictionary:
 		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
 			for m in word.search_all(of if ends else line):
 				out.names[m.get_string()] = true
+				if not ends or line.contains("this.Destroy("):
+					out.itself[m.get_string()] = true
 		if line.contains(".SetParent(") or line.contains("Godot.PutUnder(") or line.contains("Godot.PutBeside("):
 			out.under = true
 		for gets in given.search_all(line):
@@ -150,17 +152,18 @@ static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: C
 	return _apart(by, root)
 
 
-## Where Godot's own chain of places is broken between a node and the one it's under in the match, `up` ("": the scene's root):
-## {by: the path of the first node that breaks it, top: whether its Top Level does, a plain Node otherwise}, {} where it isn't
+## Where a plain Node breaks Godot's own chain of places between a node and the one it's under in the match, `up` ("": the
+## scene's root): {by: that Node's path}, {} where none does. One with Top Level breaks it too, which PurrBuild says
+## (_unplayed_top_level)
 static func broken(root: Node, node: Node, up: String) -> Dictionary:
 	var until := root if up == "" else root.get_node(up)
 	var at := node
 	while at != until:
 		if at.get("top_level"):
-			return {"by": str(root.get_path_to(at)), "top": true}
+			return {}
 		at = at.get_parent()
 		if at != until and not (at is Node3D or at is Node2D):
-			return {"by": str(root.get_path_to(at)), "top": false}
+			return {"by": str(root.get_path_to(at))}
 	return {}
 
 
@@ -174,9 +177,8 @@ static func _apart(by: Dictionary, root: Dictionary) -> PackedStringArray:
 		if its.is_empty() or (over == "" or not by.get(over, {}).get("goes", false)) and root.is_empty():
 			continue
 		var above := "the scene's root" if over in ["", "."] else over
-		var said := ("In Godot, %s doesn't move with %s, as its Top Level is on. In the match it does. Turn Top Level off." % [its.by, above]) if its.top \
-			else "In Godot, what's under %s doesn't move with %s, as %s is a plain Node. In the match it does. Make %s a %s." % [
-				its.by, above, its.by, its.by, "Node2D" if n.get("flat", false) else "Node3D"]
+		var said := "In Godot, what's under %s doesn't move with %s, as %s is a plain Node. In the match it does. Make %s a %s." % [
+			its.by, above, its.by, its.by, "Node2D" if n.get("flat", false) else "Node3D"]
 		if not out.has(said):
 			out.append(said)
 	return out
