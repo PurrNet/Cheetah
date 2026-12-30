@@ -2138,9 +2138,14 @@ export class Code {
         // (a value of more than a name is worked out before the Edit too: what it reads is what the place left)
         const value = skipOuter(right), own = ts.isPropertyAccessExpression(value) && value.expression.kind === ts.SyntaxKind.ThisKeyword;
         const last = this.acts(right) || !own && readsState(right) ? parts.length : parts.map(p => this.acts(p)).lastIndexOf(true);
-        for (const part of parts.slice(0, last)) {
-            if (!this.placed(part)) this.keptFirst(part, node, indent);
+        for (const [i, part] of parts.slice(0, last).entries()) {
+            if (!this.placed(part) || this.movedBy(part, [...parts.slice(i + 1), right])) this.keptFirst(part, node, indent);
         }
+    }
+
+    /** Whether what `part` gives may be another once `later` is worked out. (A value changes no variable: `++` and `=` are lines of their own.) */
+    private movedBy(part: ts.Expression, later: readonly ts.Expression[]): boolean {
+        return (this.acts(part) || readsState(part)) && later.some(l => this.acts(l));
     }
 
     /** Works `part` out on a line before the one it's in. */
