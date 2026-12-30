@@ -2411,6 +2411,9 @@ if(PURR_NODE)
     # What a game of many kinds of entity has written once, and what in functions of its own
     add_test(NAME purrc_kinds_cut
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/kinds_cut_test.mjs" "${PURRC_PATH}")
+    # The schedule of a game with more components than a set holds in itself: what it takes to work out
+    add_test(NAME purrc_schedule_memory
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/schedule_memory_test.mjs" "${PURRC_PATH}")
     # Every file purrc would write the same is left alone, its time and all (outputs_kept_test.mjs)
     add_test(NAME purrc_outputs_kept
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/outputs_kept_test.mjs" "${PURRC_PATH}")
