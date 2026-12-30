@@ -96,6 +96,9 @@ public:
 	/** The classes whose code centers a body's weight, by UPurrBodyComponent::SetCenterOfMass. */
 	TSet<FString> Centers;
 
+	/** The classes whose code turns a body's gravity off and on, by UPurrBodyComponent::SetEnableGravity. */
+	TSet<FString> Floats;
+
 	/** Whether an Actor's class is one of those, or a component's of it. */
 	static bool IsOf(const AActor* Actor, const TSet<FString>& Classes);
 	/** The wheel a component goes up and down with. */

@@ -115,6 +115,11 @@ static const char *backend_why(void)
     return why;
 }
 
+static const char *backend_unreached(void)
+{
+    return ""; // The page's console has it
+}
+
 static void backend_send(const uint32_t number, const uint32_t to, const void *data, const uint32_t size)
 {
     purr_web_room_send(number, to, data, size);
@@ -758,6 +763,15 @@ static const char *backend_why(void)
     return room && room->failed ? room->why : "";
 }
 
+static const char *backend_unreached(void)
+{
+    if (on_purrlay || !room || !room->hosting || room->failed || room->reachable) return "";
+    static char why[400];
+    snprintf(why, sizeof why, "can't reach the relay at %s. Check the internet connection. The room opens once it's back",
+             relay_url());
+    return why;
+}
+
 static void backend_send(const uint32_t number, const uint32_t to, const void *data, const uint32_t size)
 {
     if (purrlay_owns(number)) {
@@ -1008,6 +1022,11 @@ bool purr_platform_room_failed(void)
 const char *purr_platform_room_why(void)
 {
     return backend_why();
+}
+
+const char *purr_platform_room_unreached(void)
+{
+    return backend_unreached();
 }
 
 void purr_platform_room_ping(const int32_t ping_ms, const uint32_t answer_ms)

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://tests/carried/crib.gd" id="crib"]
+[ext_resource type="Script" path="res://tests/carried/doomed.gd" id="doomed"]
 
 [sub_resource type="BoxShape3D" id="box"]
 size = Vector3(1, 1, 1)
@@ -23,4 +24,17 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -3)
 gravity_scale = 0.0
 
 [node name="Shape" type="CollisionShape3D" parent="Loose"]
+shape = SubResource("box")
+
+[node name="Brace" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 4, 0)
+script = ExtResource("doomed")
+
+[node name="Left Pin" type="PinJoint3D" parent="Brace"]
+node_a = NodePath("../../Weight")
+
+[node name="Weight" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 4, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Weight"]
 shape = SubResource("box")

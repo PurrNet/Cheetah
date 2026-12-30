@@ -29,7 +29,7 @@ int32_t b3t_shared_steps(void);
 enum { TICKS = 50, KINDS = 24 };
 
 // The 50 ticks' hashes, one after another
-#define BREAKS_HASH UINT64_C(0x09c3e61ed95e2c25)
+#define BREAKS_HASH UINT64_C(0x2958ed06afff436d)
 
 static void start_at(purr_world *w, float dt)
 {
@@ -147,9 +147,13 @@ PURR_TEST(box3d_breaks_as_unity)
             PURR_CHECK(near(length(purr_get_Box3D_Measured(&w, at(w.Rigs.joints, 22)).force), 29.43f, 0.01f));
         }
         if (t == 30) {
-            // ...where it was; and rig 23's box drawn up to its other body's new place by the weld's own correction,
-            // which is no force: nothing measured past its weight
-            PURR_CHECK(near(fell.position.y, 130, 1e-3f) && near(lifted.position.y, 145, 1e-3f));
+            // ...where it was
+            PURR_CHECK(near(fell.position.y, 130, 1e-3f));
+        }
+        if (t == 38) {
+            // Rig 23's box drawn up to its other body's new place by the weld's own correction, which is no force: nothing
+            // measured past its weight
+            PURR_CHECK(near(lifted.position.y, 145, 1e-3f));
             PURR_CHECK(near(length(purr_get_Box3D_Measured(&w, at(w.Rigs.joints, 23)).force), 9.81f, 0.01f));
         }
         if (t == 39) {

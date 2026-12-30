@@ -21,7 +21,8 @@ extends RefCounted
 ##   shape_of(path)   the same of a collision shape code reaches; "" for one with no node (PurrLowerShape.spawns)
 ##   fields(n)        the paths of the nodes in its fields
 ##   links(n, names)  the lines that give those to it, `names` each path's variable
-##   joint(j, bodies) the lines of a joint (PurrLowerJoints)
+##   joint(j, bodies, over)  the lines of a joint (PurrLowerJoints), `over` the variable of the node it goes with, "" for none.
+##                    `j.number` tells it from the others
 ##   owned(n)         whether it goes to who the root is given to
 ##   done(n, lines, alone)   once it is spawned: its lines, and whether they stand without any other's
 static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {}) -> PackedStringArray:
@@ -29,10 +30,18 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 	var joined := {}   # the paths of bodies a joint names, or with wheels
 	var above := {}    # the paths of nodes a simulated node is nested under
 	var linked := {}   # the paths of nodes in another's field, or with one in a field of theirs
+	var ties := {}     # the paths of nodes a joint goes with
+	var ours := {}     # the paths of all a joint may go with
+	for n: Dictionary in nodes:
+		# None in a sharded match: the joint would be on the server that has the node, and its bodies may be on another
+		if not lower.sharded and not n.has("joint") and not n.has("wheel"):
+			ours[n.path] = true
 	for n: Dictionary in nodes:
 		if n.has("joint"):
 			joined[n.joint.a] = true
 			joined[n.joint.b] = true
+			if n.joint.a != "" or n.joint.b != "":   # (one that joins nothing has no lines)
+				ties[_goes_with(n, ours)] = true
 			continue
 		if n.has("wheel"):
 			joined[n.wheel.car] = true
@@ -174,11 +183,11 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		var shaped := PurrLowerShape.any(n)
 		var name := ""
 		if under:
-			if not has_body or not beside.is_empty() or shaped or joined.has(n.path) or goes or above.has(n.path) or linked.has(n.path) or owned:
+			if not has_body or not beside.is_empty() or shaped or joined.has(n.path) or goes or above.has(n.path) or linked.has(n.path) or ties.has(n.path) or owned:
 				name = "part_%d" % k
 		elif has_body and (not beside.is_empty() or shaped or joined.has(n.path) or goes or takes):
 			name = "body_%d" % k
-		elif above.has(n.path) or up != "" or linked.has(n.path):
+		elif above.has(n.path) or up != "" or linked.has(n.path) or ties.has(n.path):
 			name = "node_%d" % k
 		if name != "":
 			names[n.path] = name
@@ -199,7 +208,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		for field: Array in n.get("linked_fields", []) if takes else []:
 			carried.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
 		# One that nothing else needs, and that needs nothing else
-		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
+		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and not ties.has(n.path) and
 			not shaped and not n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField"))
 		if not has_body and up != "":   # (a body is where it is in the world)
 			out.append("%s.SetParent(%s);%s" % [name, up + ", false" if under else up, "" if under else " // where it is, under " + n.parent])
@@ -218,10 +227,22 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			out.append_array(PurrLowerOff.links(names[path], turned[path], parent_of.call(by[path]), names))
 	if under and root.node.get("off", {}).get("mode", 0) != 0 and not turned.is_empty():   # (its own is before these)
 		out.append("%s.Send(Godot.ProcessChanged { of = %s });" % [root.name, root.name])
-	for j: Dictionary in nodes:
+	for k in nodes.size():
+		var j: Dictionary = nodes[k]
 		if j.has("joint"):
-			out.append_array(says.joint.call(j, bodies))
+			out.append_array(says.joint.call(j.merged({"number": k}), bodies, names.get(_goes_with(j, ours), "")))
 	return out
+
+
+# The node a joint goes with when code frees that, as in Godot: the nearest above it in the scene of those in `ours`. "" for
+# none, for the root of a scene code makes, which takes all along, and for a body it joins, without which it holds nothing
+static func _goes_with(j: Dictionary, ours: Dictionary) -> String:
+	var at: String = j.path
+	while at != ".":
+		at = at.get_base_dir() if at.contains("/") else "."
+		if ours.has(at):
+			return "" if at in [j.joint.a, j.joint.b] else at
+	return ""
 
 
 # A GodotPart with what it goes with

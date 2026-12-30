@@ -118,7 +118,7 @@ event(Changed<Duel.Player.health> purrChange) UTank_Struck(UTank self, Duel.Play
 }
 
 [Tick]
-system ADuelist_Fight(mut ADuelist self, mut Duel.Player self_UDuelPlayer, mut World purrWorld, query (Duel.Player purrUDuelPlayer) everyUDuelPlayer, query (Spin purrUPurrSpin) everyUPurrSpin)
+system ADuelist_Fight(mut ADuelist self, mut Duel.Player self_UDuelPlayer, Pawn self_UPurrPawn, mut World purrWorld, query (Duel.Player purrUDuelPlayer) everyUDuelPlayer, query (Spin purrUSpin) everyUSpin)
 {
     self.Ticks++;
     if (!purrWorld.Has<ADuelist>(self.Rival))
@@ -131,6 +131,8 @@ system ADuelist_Fight(mut ADuelist self, mut Duel.Player self_UDuelPlayer, mut W
         self_UDuelPlayer.stats.armor++;
         purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther.stats = self_UDuelPlayer.stats; }
         purrWorld.Edit<Duel.Player>(self.Rival, purrOther) { purrOther.hits.Add(1); }
+        purrWorld.Edit<Pawn>(self.Rival, purrOther) { purrOther.worth += self_UPurrPawn.worth; }
+        Debug.Log($"a pawn worth {purrWorld.Get<Pawn>(self.Rival).worth}");
     }
     if (self.Ticks == 2)
     {
@@ -175,9 +177,9 @@ system ADuelist_Fight(mut ADuelist self, mut Duel.Player self_UDuelPlayer, mut W
                 purrWorld.Edit<Duel.Player>(purrRow4.entity, purrOther) { Duel.Hurt(purrOther, 1); }
             }
         }
-        foreach (var purrRow5 in everyUPurrSpin)
+        foreach (var purrRow5 in everyUSpin)
         {
-            All = int(All + purrRow5.purrUPurrSpin.speed);
+            All = int(All + purrRow5.purrUSpin.speed);
         }
         Debug.Log($"{All} in all, {Tanks} tanks, {self_UDuelPlayer.hits.count} hits of mine");
     }

@@ -531,6 +531,13 @@ target_include_directories(purr_box2d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box2d_pushes PRIVATE purr_box2d)
 add_test(NAME purr_box2d_pushes COMMAND purr_box2d_pushes)
 
+# A car moved to another place without its wheels, on each kind of joint (box2d/test/stretched_test.c)
+purr_add_game(purr_box2d_stretched SOURCES box2d/bridge.c box2d/test/stretched.purr NAME stretched PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/stretched_test.c)
+target_include_directories(purr_box2d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_stretched PRIVATE purr_box2d)
+add_test(NAME purr_box2d_stretched COMMAND purr_box2d_stretched)
+
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
@@ -977,6 +984,13 @@ target_include_directories(purr_box3d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box3d_pushes PRIVATE purr_box3d)
 add_test(NAME purr_box3d_pushes COMMAND purr_box3d_pushes)
 
+# A car moved to another place without its wheels, on each kind of joint (box3d/test/stretched_test.c)
+purr_add_game(purr_box3d_stretched SOURCES box3d/bridge.c box3d/test/stretched.purr NAME stretched PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/stretched_test.c)
+target_include_directories(purr_box3d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_stretched PRIVATE purr_box3d)
+add_test(NAME purr_box3d_stretched COMMAND purr_box3d_stretched)
+
 # A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
 purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/parts_off_test.c)
@@ -1169,6 +1183,20 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_mover COMMAND purr_box3d_mover)
 set_tests_properties(purr_box3d_mover PROPERTIES TIMEOUT 120)
+
+# Characters and round ground: rocks and a log too steep to walk on stop them, a stone under the step offset and a dome don't
+purr_add_game(purr_box3d_rocks SOURCES box3d/bridge.c box3d/test/rocks.purr NAME rocks PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/rocks_test.c)
+target_include_directories(purr_box3d_rocks PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_rocks PRIVATE purr_box3d)
+add_test(NAME purr_box3d_rocks COMMAND purr_box3d_rocks)
+
+# Characters in corridors and doors hardly wider or higher than they are: what they fit through they go through
+purr_add_game(purr_box3d_tight SOURCES box3d/bridge.c box3d/test/tight.purr NAME tight PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/tight_test.c)
+target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
+add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
 
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr

@@ -112,18 +112,21 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 		w = ( state->flags & b2_lockAngularZ ) ? 0.0f : w;
 
 		// Clamp to max linear speed
-		if ( b2Dot( v, v ) > maxLinearSpeedSquared )
+		// Purr: written so that a speed that isn't a number is caught too. Such a body stops, where the step would have asserted
+		if ( !( b2Dot( v, v ) <= maxLinearSpeedSquared ) )
 		{
 			float ratio = maxLinearSpeed / b2Length( v );
 			v = b2MulSV( ratio, v );
+			v = b2IsValidVec2( v ) ? v : b2Vec2_zero;
 			state->flags |= b2_isSpeedCapped;
 		}
 
 		// Clamp to max angular speed
-		if ( w * w > maxAngularSpeedSquared && ( state->flags & b2_allowFastRotation ) == 0 )
+		if ( !( w * w <= maxAngularSpeedSquared ) && ( ( state->flags & b2_allowFastRotation ) == 0 || !b2IsValidFloat( w ) ) )
 		{
 			float ratio = maxAngularSpeed / b2AbsFloat( w );
 			w *= ratio;
+			w = b2IsValidFloat( w ) ? w : 0.0f;
 			state->flags |= b2_isSpeedCapped;
 		}
 

@@ -1,0 +1,28 @@
+// A match that something hidden ends: a player on another machine is put right until the last tick, and has that one too
+// (match_result_hidden_test.c).
+settings { tickRate = 60; maxPlayers = 4; }
+
+struct Result { int winner; int sparks; }
+
+scene Main { }
+singleton Game
+{
+    int players;
+    [MatchResult] Result result;
+}
+component Bomb { int fuse = 240; }
+
+event(EarlySpawned) Hide(with Main) { Spawn(Bomb, Visibility); }
+event(EarlySpawned) HideBomb(with Bomb, mut Visibility visibility) { visibility.Set<Bomb>(Audience.None); }
+event(PlayerJoined e) Enter(mut Game game) { game.players++; }
+
+// What it does everyone sees
+system Burn(mut Bomb bomb, mut Game game)
+{
+    if (game.players < 2) return;
+    bomb.fuse--;
+    game.result.sparks++;
+    if (bomb.fuse > 0) return;
+    game.result.winner = 1;
+    Scene.Finish();
+}
