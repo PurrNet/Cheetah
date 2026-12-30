@@ -25813,6 +25813,16 @@ static void check_attributes(checker *c)
                 }
                 continue;
             }
+            if (str_eq_c(attr->name, "TickEnd")) { // Read before the calls merge
+                if (d->kind != DECL_COMPONENT || d->is_scene) {
+                    diag_error(attr->at, "TickEnd only works on components, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_note("use it on a component that says a turn the whole game sees at the tick's end, also the code that makes "
+                              "it: '[TickEnd] component Off { }'");
+                } else if (attr->values.count > 0 || attr->args.count > 0) {
+                    diag_error(attr->at, "TickEnd takes no arguments: '[TickEnd]'");
+                }
+                continue;
+            }
             if (str_eq_c(attr->name, "InPlace")) { // Read where its methods are called (method_in_place)
                 if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) {
                     diag_error(attr->at, "InPlace only works on structs, not '" STR_FMT "'", STR_ARG(d->name));
@@ -25851,6 +25861,7 @@ static void check_attributes(checker *c)
                 suggest_consider_c(&s, "Retarget");
                 suggest_consider_c(&s, "Sparse");
                 suggest_consider_c(&s, "Shown");
+                suggest_consider_c(&s, "TickEnd");
                 suggest_consider_c(&s, "Each");
                 suggest_consider_c(&s, "SceneNumber");
                 suggest_consider_c(&s, "Embed");
@@ -28638,6 +28649,7 @@ bool check(program *prog)
     for (int i = 0; i < prog->decls.count; i++) {
         const attribute *says = attribute_named(prog->decls.items[i], "Made");
         if (says) check_made_attribute(prog->decls.items[i], says);
+        prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {

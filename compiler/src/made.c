@@ -2,6 +2,7 @@
 
 #include "find.h"
 #include "say.h"
+#include "types.h"
 
 // What can hold the handle of an entity the run made: a local (its S_VAR or its loop), a parameter, a field of any value
 // of its type, and what a function returns or is a method of (keys of its own, below)
@@ -10,12 +11,27 @@ typedef struct cells {
     int count, room;
 } cells;
 
+// The components a run may have added so far: to any entity; and, of a step of a foreach over a query, to its row's own and
+// each to its own by the steps before it (made_adds.inc)
+typedef struct adds_so_far {
+    comp_mask any, own, rows;
+} adds_so_far;
+
 // A piece of code, once for the program: whether its own text spawns, and what it calls
 typedef struct piece {
     decl *code;
     bool spawns;
     VEC(struct piece *) calls;
     int run; // The last run that got to it
+    // The components it may add, and those it asks for after they may have been, itself or in what it calls: of the entity
+    // each of its parameters is, and of any other. `asks_itself`: what its own text asks for (made_adds.inc)
+    comp_mask adds, asks, asks_itself;
+    comp_mask *adds_to, *asks_to;
+    VEC(const expr *) sites; // Its calls of functions
+    // What a run may have added as it starts, and the parameters that are always the row's entity where a step calls it
+    adds_so_far starts;
+    uint64_t starts_row;
+    bool seen; // Gone through since that last changed
 } piece;
 
 typedef struct pieces {
@@ -379,6 +395,20 @@ static bool reach_all(flow *f, const int number)
     return spawns;
 }
 
+// Whoever calls code that looks does too
+static void callers_see(const flow *f)
+{
+    for (bool more = true; more;) {
+        more = false;
+        for (int i = 0; i < f->reach.count; i++) {
+            const piece *p = f->reach.items[i];
+            for (int k = 0; k < p->calls.count && !p->code->sees_made; k++) {
+                if (p->calls.items[k]->code->sees_made) p->code->sees_made = more = true;
+            }
+        }
+    }
+}
+
 static void run(program *prog, pieces *all, decl *code)
 {
     if (!code->body) return;
@@ -406,16 +436,7 @@ static void run(program *prog, pieces *all, decl *code)
     code->made_run = true;
     prog->sees_made = true;
     for (int i = 0; i < f.reach.count; i++) f.reach.items[i]->code->made_in = true;
-    // Whoever calls code that looks does too
-    for (bool more = true; more;) {
-        more = false;
-        for (int i = 0; i < f.reach.count; i++) {
-            const piece *p = f.reach.items[i];
-            for (int k = 0; k < p->calls.count && !p->code->sees_made; k++) {
-                if (p->calls.items[k]->code->sees_made) p->code->sees_made = more = true;
-            }
-        }
-    }
+    callers_see(&f);
     for (int i = 0; i < f.looked.count; i++) {
         for (int k = 0; k < f.reach.count; k++) if (f.reach.items[k]->code->sees_made) takes(f.reach.items[k]->code, f.looked.items[i]->made_by, f.look);
     }
@@ -478,9 +499,20 @@ static bool looks(const expr *e, const void *with)
     return e->made || (e->method && (e->method->sees_made || (e->method->replaced_by && runs(e->method)->sees_made)));
 }
 
+static bool looks_added(const expr *e, const void *with)
+{
+    (void)with;
+    return e->added || (e->method && (e->method->sees_added || (e->method->replaced_by && runs(e->method)->sees_added)));
+}
+
 const expr *sees_made_in(const decl *code, const stmt *s)
 {
     return code->made_in ? find_in_stmt(s, looks, NULL) : NULL;
+}
+
+const expr *sees_added_in(const decl *code, const stmt *s)
+{
+    return code->made_in ? find_in_stmt(s, looks_added, NULL) : NULL;
 }
 
 static bool names_part(const expr *e, const void *with)
@@ -498,6 +530,19 @@ static void part_fields(const expr *e, void *with)
     }
 }
 
+static void each_run(program *prog, pieces *all, void (*of)(program *, pieces *, decl *))
+{
+    for (int i = 0; i < prog->systems.count; i++) of(prog, all, prog->systems.items[i]);
+    for (int i = 0; i < prog->views.count; i++) of(prog, all, prog->views.items[i]);
+    for (int i = 0; i < prog->handlers.count; i++) of(prog, all, prog->handlers.items[i]);
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        if (d->is_async && (d->kind == DECL_FUNCTION || d->kind == DECL_METHOD)) of(prog, all, d);
+    }
+}
+
+#include "made_adds.inc"
+
 void find_made(program *prog)
 {
     for (int i = 0; i < prog->decls.count; i++) {
@@ -506,11 +551,6 @@ void find_made(program *prog)
     }
     pieces all = {0};
     for (int i = 0; i < prog->components.count; i++) if (prog->components.items[i]->made_by) check_made_by(&all, prog->components.items[i]);
-    for (int i = 0; i < prog->systems.count; i++) run(prog, &all, prog->systems.items[i]);
-    for (int i = 0; i < prog->views.count; i++) run(prog, &all, prog->views.items[i]);
-    for (int i = 0; i < prog->handlers.count; i++) run(prog, &all, prog->handlers.items[i]);
-    for (int i = 0; i < prog->decls.count; i++) {
-        decl *d = prog->decls.items[i];
-        if (d->is_async && (d->kind == DECL_FUNCTION || d->kind == DECL_METHOD)) run(prog, &all, d);
-    }
+    each_run(prog, &all, run);
+    find_added(prog, &all);
 }

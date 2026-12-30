@@ -1383,7 +1383,7 @@ component Ground
 }
 
 // On an entity whose surfaces are off: no path is on them, and it walks nowhere itself, until this is taken away
-[Sparse] component Off { }
+[Sparse, TickEnd] component Off { }
 
 // Gives an object the ground that's walked on it, from the next tick on: it's where the object is, turns with it, and goes
 // with it. Its scale moves it and doesn't size it, as a baked one's. One with no triangles takes away what it had

@@ -30,6 +30,21 @@
 // Some of what an entity starts as is worked out as it's made: a body is where its Transform has it. A [Made] function says
 // that (decl.made_by), the EarlySpawned handler calls it, and a look at the component runs it first, so both find the same.
 //
+// What the code adds to an entity waits in the queue the same way, and the code finds it there for the rest of its run
+// (made_adds.inc). What a World call of the run sees of an entity is what the entity has once the tick's changes are done:
+//
+//     this.Add(Shield { power = 7 });
+//     if (world.Has<Shield>(this)) ... // true
+//
+// the last value added, whether the entity had one or not, and nothing where the code took it away again. A Remove of what
+// the code didn't add, and a Destroy, are seen when the tick's changes are done. What a [Made] function says is for a
+// spawned entity: an Add says all of its value itself. A component that is [TickEnd] stays as it was for the code that
+// adds it too.
+//
+// - expr.added: a call that asks the queue for that. decl.added_looked, added_through, added_changing: of which components
+// - decl.sees_added: code that makes such a call, itself or in what it calls. stmt.adds_beyond: a foreach over a query one
+//   step of which can ask for what the code before it or another step added, so its steps go in order, on the run's thread
+//
 // A handle it loses track of finds nothing, as one of an entity that's gone. So it follows more than can happen, never
 // less: a field is made where any such field may be. What a prefab puts under an entity is made with it, so a field its
 // text names one in (field.names_part) gives a made one, of a made entity.
@@ -43,3 +58,6 @@ bool made_look_goes_by(const expr *e, const decl *comp);
 
 // Where a statement of `code` can look at an entity the run made, itself or in what it calls: the first such call, or NULL
 const expr *sees_made_in(const decl *code, const stmt *s);
+
+// ...or ask for a component the run added
+const expr *sees_added_in(const decl *code, const stmt *s);
