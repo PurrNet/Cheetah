@@ -53,30 +53,17 @@ game/transforms/set_local_position_and_rotation_turned_uneven: differs: SetLocal
 game/transforms/translate_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
 game/transforms/rotate_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
 game/transforms/rotate_numbers_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
-game/parents/set_keeps_mirrored: differs: SetParent(it, true) into a mirrored parent and out of it turns the object and its scale
-game/parents/leaves_mirrored: differs: SetParent(it, true) into a mirrored parent and out of it turns the object and its scale
-game/parents/set_keeps_uneven: differs: SetParent(it, true) under an uneven parent keeps another scale
 game/root/under_mirrored: differs: root motion turns the other way under a mirrored parent
 game/transforms/reads_child_uneven: differs: a child's lossyScale and TransformPoint leave out how an uneven scale skews it
 game/transforms/reads_child_turned_uneven: differs: a child's lossyScale and TransformPoint leave out how an uneven scale skews it
 
 # Transforms: the rest
-game/transforms/reads_child_mirrored: differs: #217
-2d/characters/flips: differs: #217
-2d/characters/flips_with_sword: differs: #217
 game/transforms/family_under_plain: differs: the match has nothing of a plain parent, not its place either. The page says so
 game/transforms/family_of_others: differs: the match has nothing of a plain parent, not its place either, nor whose child comes first there. The page says so
 game/parents/carried: refused: PCS0589
 
 # What moves with a parent
-game/parents/carried_local: differs: a body put under a hand stays at the world's origin. The page says its parent doesn't carry it
-2d/parents/moving: differs: a body doesn't go with the object it's under. The page says so
-2d/parents/moving_trigger: differs: a body doesn't go with the object it's under. The page says so
-3d/parents/moving: differs: a body doesn't go with the object it's under. The page says so
-3d/parents/moving_body: differs: a body doesn't go with the object it's under. The page says so
-3d/parents/turning: differs: a body doesn't go with the object it's under. The page says so
-3d/parents/on_kinematic: differs: a body doesn't go with the object it's under. The page says so
-3d/parents/moving_trigger: differs: a body doesn't go with the object it's under. The page says so
+3d/parents/on_kinematic: differs: a kinematic body doesn't go with the body it's under. The page says so
 2d/compounds/kinematic_child: differs: a kinematic body doesn't go with the body it's under. The page says so
 3d/compounds/kinematic_child: differs: a kinematic body doesn't go with the body it's under. The page says so
 
@@ -180,9 +167,7 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 2d/joints/relative: broken: its script needs a PurrRigidbody2D, and a body with a RelativeJoint2D isn't made one
 
 # Messages
-2d/messages/star: differs: a PolygonCollider2D that isn't convex sends a message for each of its pieces
 2d/messages/star_floor: differs: a PolygonCollider2D that isn't convex sends a message for each of its pieces
-2d/triggers/star: differs: a PolygonCollider2D that isn't convex sends a message for each of its pieces
 2d/triggers/no_body: differs: a trigger with no body hears what has none, and the floor. The page says so
 2d/triggers/scenery: differs: a trigger with no body hears what has none, and the floor. The page says so
 2d/triggers/two: differs: a trigger with no body hears what has none, and the floor. The page says so
@@ -210,7 +195,6 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 # Queries
 2d/queries/first_tick: differs: a query in the first tick finds nothing. The page says so
 3d/queries/first_tick: differs: a query in the first tick finds nothing. The page says so
-2d/queries/distances_touching: differs: Collider2D.Cast along the floor the collider rests on meets the floor
 3d/queries/overlap_body_scripts: differs: OverlapSphere has a body with two BoxColliders twice, and Unity's each of its three colliders. The page says once
 3d/queries/after_destroy: differs: a query in the tick an object is destroyed no longer has it, and Unity's has it till the tick ends
 3d/queries/after_disable: differs: a query in the tick a collider is turned off still has it. The page says so
