@@ -168,6 +168,9 @@ namespace Identities.Tests
             ogre.Provoke(1);
             for (var i = 1; i <= 10; i++) ogre.Take(i);
             yield return Until(() => ogre.hoard.Count == 10, 10, "the Ogre to have ten of each");
+            // The next tick fills them again, and the lists that hold what a queue, a stack and a dictionary had grow to ten then
+            var filled = ogre.ticks + 3;
+            yield return Until(() => ogre.ticks >= filled, 10, "the ten to be filled again");
             if (!Allocations.Find()) yield break;
             var start = new GameObject("Frame start").AddComponent<FrameStart>();
             var end = new GameObject("Frame end").AddComponent<FrameEnd>();
