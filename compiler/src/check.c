@@ -6726,6 +6726,38 @@ static void sign_operators(checker *c, const decl *d)
 // taken as far at once, so it's checked as the structs declared are.
 static bool struct_instance_of(const decl *d);
 
+// Each method of the twin `d` (decl.value_of) whose struct has another package's override of it is that one here too: its text
+// read again, with `this` the object. The twin's own come of its struct's text, which the override is no part of
+static void override_twin(checker *c, decl *d)
+{
+    for (int i = 0; d->value_of && i < d->value_of->methods.count; i++) {
+        const decl *const o = d->value_of->methods.items[i];
+        for (int k = 0; o->replaces && o->placed && k < d->methods.count; k++) {
+            const decl *const was = d->methods.items[k];
+            const loc at = o->replaces->at;
+            if (was->at.file != at.file || was->at.line != at.line || was->at.col != at.col) continue;
+            decl *const m = parse_generic_instance(o);
+            if (!m) return;
+            m->owner = d;
+            m->is_override = m->placed = true;
+            m->replaces = o->replaces;
+            m->named_in = o->named_in;
+            m->name = was->name;
+            m->qualified = was->qualified;
+            m->shares_name = was->shares_name;
+            m->c_suffix = was->c_suffix;
+            m->attributes = was->attributes;
+            m->is_dev = was->is_dev;
+            m->changes_object = was->changes_object;
+            if (was->changes_object) m->is_mut_method = false;
+            d->methods.items[k] = m;
+            checker nested = {.prog = c->prog, .fields_ordered = true, .unit = o->unit, .generic = d, .declaring = d, .probing = d->generic_probe, .root = c->root};
+            check_signature(&nested, m);
+            break;
+        }
+    }
+}
+
 // Takes instantiation `d` its next step, `step`. What that makes (an instantiation its fields name, its code uses)
 // is taken, meanwhile, to the step before (raise_instances): a field's type needs no more than that the struct is
 // one, a value's default needs its fields, a signature its fields' checks, code its signatures.
@@ -6749,7 +6781,10 @@ static void take_step(checker *c, decl *d, const int step)
         sign_operators(&nested, d);
         check_fields(&nested, d);
         break;
-    case INSTANCE_SIGNED: check_method_decls(&nested, d); break;
+    case INSTANCE_SIGNED:
+        check_method_decls(&nested, d);
+        override_twin(c, d);
+        break;
     default: {
         nested.declaring = NULL;
         // A real instantiation's warnings are said, though a probe made it; a probe's are its own (probe_generic)
@@ -28797,6 +28832,10 @@ static void place_overrides(const checker *c, const bool systems)
         o->attributes.cap = v->attributes.cap;
         if (v->event && v->event->needs_target == v) v->event->needs_target = o;
         vec_push(prog->replaced, v);
+    }
+    for (int i = 0; !systems && i < prog->decls.count; i++) { // ...and in its twin, for one made already
+        decl *d = prog->decls.items[i];
+        if (d->value_of && d->instance_step >= INSTANCE_SIGNED) override_twin((checker *)c, d);
     }
     for (int i = 0; i < prog->systems.count; i++) prog->systems.items[i]->index = i;
     for (int i = 0; i < prog->views.count; i++) prog->views.items[i]->index = i;
