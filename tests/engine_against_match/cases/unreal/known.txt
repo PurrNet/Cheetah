@@ -1,0 +1,275 @@
+# What a scene does otherwise in the match than in Unreal 5.8. Nobody wrote it from the issues: a scenario that differs fails
+# until it's here, and one that's here fails once it no longer differs (the top of judge.mjs has the form of a line). Where
+# no issue is open of it, a line says what differs. "The page says so" is what docs/pages (physics.md, spawning.md,
+# collections.md, limits.md) tells players itself, and "Unreal's own" is what Unreal does that few would call right.
+
+# Transforms under a plain parent, an Actor of the level with no simulated code
+transforms/moved/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/turned/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/tilted/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/scaled/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/uneven/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/mirrored/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/tilted_uneven/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/tilted_mirrored/reads: differs: GetRelativeLocation, GetRelativeRotation and GetRelativeScale3D give the level's
+transforms/moved/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/moved/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/moved/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/moved/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/turned/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/turned/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/turned/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/turned/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/scaled/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/scaled/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/scaled/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/scaled/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/uneven/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/uneven/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/uneven/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/uneven/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/mirrored/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/mirrored/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/mirrored/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/mirrored/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_uneven/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_uneven/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_uneven/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_uneven/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_mirrored/relative_location: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_mirrored/relative_rotation: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_mirrored/relative_scale: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/tilted_mirrored/relative_transform: differs: SetActorRelative... puts it there in the level, and not on its parent
+transforms/scaled/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/tilted_uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/tilted_mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/mirrored/local_turn: differs: AddActorLocalRotation goes the other way under a mirrored parent
+transforms/tilted_mirrored/local_turn: differs: AddActorLocalRotation goes the other way under a mirrored parent
+
+# Transforms under a simulated parent
+transforms/on_simulated/scaled/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/on_simulated/uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/on_simulated/mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/on_simulated/tilted_uneven/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/on_simulated/tilted_mirrored/local_offset: differs: AddActorLocalOffset isn't as large as its parent's scale makes it
+transforms/on_simulated/uneven/reads: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/uneven/location: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/uneven/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/uneven/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/mirrored/reads: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/mirrored/location: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/mirrored/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/mirrored/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_uneven/reads: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_uneven/location: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_uneven/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_uneven/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_mirrored/reads: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_mirrored/location: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_mirrored/relative_transform: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/on_simulated/tilted_mirrored/world_turn: differs: another turn or size under a parent of an uneven or mirrored scale
+transforms/part/alone/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/moved/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/turned/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/tilted/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/scaled/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/uneven/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/mirrored/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/tilted_uneven/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/part/tilted_mirrored/relative_turn: differs: AddRelativeRotation turns by it, and Unreal adds the three angles
+transforms/attach/keeps_world/mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
+transforms/attach/keeps_world/tilted_uneven: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
+transforms/attach/keeps_world/tilted_mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
+transforms/attach/keeps_relative/uneven: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
+transforms/attach/keeps_relative/mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
+transforms/attach/keeps_relative/tilted_uneven: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
+transforms/attach/keeps_relative/tilted_mirrored: differs: another turn or size as it gets on or off an Actor of an uneven or mirrored scale
+
+# Bodies
+bodies/falls/box_that_bounces: differs: Unreal's own: a box that falls flat bounces off an edge
+bodies/falls/slowed: differs: damping takes a little less speed away than Unreal's
+bodies/damped/by_0_5: differs: damping takes a little less speed away than Unreal's
+bodies/damped/by_5: differs: damping takes a little less speed away than Unreal's
+bodies/damped/by_100: differs: damping takes a little less speed away than Unreal's
+bodies/pushed/damp: differs: damping takes a little less speed away than Unreal's
+bodies/slides/half: differs: the page is silent of it: the friction of two is the root of their product, and not their average
+bodies/bounces/by_average: differs: the page says so: no Friction or Restitution Combine Mode
+bodies/slides/by_average: differs: the page says so: no Friction or Restitution Combine Mode
+bodies/bounces/by_min: differs: the page says so: no Friction or Restitution Combine Mode
+bodies/slides/by_min: differs: the page says so: no Friction or Restitution Combine Mode
+bodies/bounces/by_multiply: differs: the page says so: no Friction or Restitution Combine Mode
+bodies/slides/by_multiply: differs: the page says so: no Friction or Restitution Combine Mode
+bodies/slides/by_max: differs: the page says so: no Friction or Restitution Combine Mode
+bodies/weighs/by_default: differs: the page says so: no Raise Mass To Power
+bodies/center/spins: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
+collisions/shapes/compound_in_the_air: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
+bodies/center/tips_over: differs: a box whose center of mass is out over its edge tips over more slowly
+bodies/pushed/tumbles: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
+bodies/pushed/impulse_at_a_long_one: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
+bodies/pushed/acceleration: differs: the velocity read right after an impulse or a force that is a change of velocity has it already
+bodies/pushed/kick: differs: the velocity read right after an impulse or a force that is a change of velocity has it already
+bodies/pushed/fast_spin: differs: a body spins 2700 degrees a second at most, and 3600 in Unreal
+bodies/pushed/freeze: differs: #275
+bodies/pushed/freeze_and_go: differs: #275
+bodies/pushed/sleep: differs: a body put to sleep in the air still says the speed it had
+bodies/fast/at_a_wall: differs: a fast ball without Use CCD stops at a thin wall, and goes through it in Unreal
+bodies/moved/pushes_by_teleport: differs: a wall that's teleported a little each tick sinks 40 cm into the box it pushes
+bodies/moved/turns: differs: a slab that turns sweeps a box along and doesn't turn it
+bodies/moved/carousel: differs: a box on a turning floor drifts outward
+
+# Characters
+characters/falls/onto_a_steep_slope: differs: #290
+characters/slopes/jumps_up_50: differs: #290
+characters/slopes/jumps_up_70: differs: #290
+characters/stands/as_it_begins: differs: it isn't on the floor under it for the first two ticks, and says that it landed
+characters/jumps/at_every_landing: differs: Jump called in every tick jumps once, and in Unreal again at every landing
+characters/edges/stands_on_the_rim: differs: it slides off a rim slowly that Unreal lets it stand on
+characters/walls/leans: differs: it stops 13 cm sooner at a wall that leans over it
+characters/doorways/69_wide: differs: it sticks in a doorway 1 cm wider than itself
+characters/doorways/69_wide_aslant: differs: it sticks in a doorway 1 cm wider than itself
+characters/doorways/200_high: differs: #289
+characters/doorways/180_high: differs: #289
+characters/doorways/177_high: differs: #289
+characters/doorways/170_high: differs: #289
+characters/crouches/under_a_beam: differs: #289
+characters/round/rock: differs: #315
+characters/round/pebble: differs: a round stone of 30 cm stops it, and Unreal walks over it
+characters/crouches/and_stands: differs: it crouches about its middle's height: Unreal lowers the Actor by 48 cm
+characters/rides/is_run_into: differs: Unreal's own: a platform that runs into it throws it ahead in leaps
+characters/rides/four_walk_off_it_fast: differs: #291
+characters/pushes/a_crate_of_10: differs: it shoves a crate of 10 or of 500 kg about twice as fast as in Unreal
+characters/pushes/lands_on_another: differs: it stands on another's head, which Unreal throws it off
+
+# Collisions
+collisions/shapes/compound_as_it_begins: differs: GetMass and GetCenterOfMass give 0 in the first tick
+collisions/profiles/OverlapAll: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
+collisions/profiles/OverlapAllDynamic: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
+collisions/profiles/OverlapOnlyPawn: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
+collisions/profiles/Trigger: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
+collisions/profiles/UI: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
+collisions/responses/blocks_overlaps: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
+collisions/profiles/body_IgnoreOnlyPawn: differs: the page says so: a body with Query Only is a trigger, and two of them don't sense each other
+collisions/profiles/body_OverlapOnlyPawn: differs: the page says so: a body with Query Only is a trigger, and two of them don't sense each other
+collisions/profiles/body_CharacterMesh: differs: the page says so: a body with Query Only is a trigger, and two of them don't sense each other
+collisions/changed/enabled_query: differs: the page says so: a body with Query Only is a trigger, and two of them don't sense each other
+collisions/changed/enabled_physics: differs: an overlap doesn't end as a body's collision becomes Physics Only
+collisions/changed/actor_off: differs: the page says so: SetActorEnableCollision(false) takes its body out of the match
+collisions/changed/actor_off_and_on: differs: the page says so: SetActorEnableCollision(false) takes its body out of the match
+collisions/changed/destroy: differs: the page says so: Other is null for one that's gone, and it's told a tick later
+collisions/zones/is_destroyed: differs: the page says so: Other is null for one that's gone, and it's told a tick later
+collisions/zones/starts_inside: differs: Unreal's own: it says nothing of what is in a trigger as the level begins
+collisions/zones/of_two_shapes: differs: a touch for each shape of the two, and one for each Actor in Unreal
+collisions/zones/a_hammer: differs: a touch for each shape of the two, and one for each Actor in Unreal
+collisions/zones/over_scenery: differs: hears scenery whose Generate Overlap Events is off
+collisions/hits/slides: differs: a sliding box catches on the seam of two floor tiles, and is thrown 16 cm up
+
+# Constraints
+constraints/limited/cone: differs: aslant of both axes a cone limit of 30 degrees stops at 30 in all, and in Unreal at 30 each way
+constraints/hangs/pendulum_for_long: differs: Unreal's own: a pendulum loses its swing
+constraints/hangs/door: differs: a door kicked against its limit comes slowly back from it, and stays there in Unreal
+constraints/slides/limited_soft: differs: the page says so: soft limits are hard ones, and not every mix of free axes
+constraints/slides/rope: differs: the page says so: soft limits are hard ones, and not every mix of free axes
+constraints/slides/two_axes: differs: the page says so: soft limits are hard ones, and not every mix of free axes
+constraints/spring/moved_as_it_lies: differs: Unreal's own: a body that sleeps isn't woken as its spring's target moves
+constraints/two/slides_in_a_frame_300: differs: #278
+constraints/breaks/by_weight: differs: a constraint too weak for its load breaks some ticks later
+constraints/breaks/by_a_turn: differs: a constraint too weak for its load breaks some ticks later
+
+# Traces
+traces/first_tick/line: differs: a trace in the match's first tick meets nothing
+traces/first_tick/sphere: differs: a trace in the match's first tick meets nothing
+traces/first_tick/box: differs: a trace in the match's first tick meets nothing
+traces/first_tick/capsule: differs: a trace in the match's first tick meets nothing
+traces/inside/line: differs: the page says so: a trace that starts inside a shape passes it by
+traces/inside/sphere: differs: the page says so: a trace that starts inside a shape passes it by
+traces/nowhere/sphere: differs: the page says so: a trace that starts inside a shape passes it by
+traces/inside/box: differs: the page says so: a trace that starts inside a shape passes it by
+traces/nowhere/box: differs: the page says so: a trace that starts inside a shape passes it by
+traces/inside/capsule: differs: the page says so: a trace that starts inside a shape passes it by
+traces/nowhere/capsule: differs: the page says so: a trace that starts inside a shape passes it by
+traces/way/sphere: differs: at an edge ImpactNormal is the touch's, and Unreal gives the face's
+traces/way/capsule: differs: at an edge ImpactNormal is the touch's, and Unreal gives the face's
+
+# Animation
+animation/spaces/idle_to_walk: differs: #337
+animation/spaces/walk_to_jog: differs: #337
+animation/spaces/three: differs: #337
+animation/spaces/of_two: differs: #337
+animation/spaces/smoothed: differs: #337
+animation/spaces/in_a_state: differs: #337
+animation/placed/uneven: differs: the sockets of a body unevenly scaled are up to 76 cm off
+animation/states/inertialized: differs: inertialized transitions are other than Unreal's, most as one begins in another
+animation/states/long_blends: differs: a transition that begins before the last one is over is mixed otherwise
+animation/states/notify_in_a_blend: differs: a transition that begins before the last one is over is mixed otherwise
+animation/notifies/backwards: differs: a notify isn't told of an animation that plays backwards
+animation/notifies/several: differs: of an animation at ten times its speed, some notifies are left out
+
+# Blueprints
+blueprints/loops/index_once_over: refused: PUE0007
+blueprints/loops/element_once_over: refused: PUE0007
+blueprints/functions/by_reference: differs: #232
+blueprints/functions/returns_early: broken: #233
+blueprints/numbers/bytes_summed: differs: #231
+blueprints/vectors/normalize: differs: #229
+blueprints/maps/find: broken: #226
+blueprints/children/event_calls_parent: broken: a child's Simulated Tick can't call its parent's
+blueprints/children/event_of_its_own: differs: a child's Simulated Tick doesn't take its parent's place: both run
+
+# Timers, spawning and order
+life/timers/first_delay_of_zero: differs: it rings a tick later
+life/timers/next_tick: differs: it rings a tick later
+life/timers/next_tick_from_itself: differs: it rings a tick later
+life/timers/two_in_one_tick: differs: Unreal's own: two timers due in one tick ring in no order of theirs
+life/order/parts: differs: the code of an Actor's components runs before its own, and after it in Unreal
+life/time/summed: differs: Match::Time() is 0 in the first tick
+life/makes/one_and_reads_it: differs: ON(Spawned) hasn't run yet as SpawnActor returns
+life/makes/one_and_keeps_a_pointer: differs: the page says so: a pointer to an Actor that's gone is null
+life/makes/three: differs: an Actor made in a tick lives from the next one, and is gone a tick later
+life/makes/one_and_destroys_it: differs: an Actor made in a tick lives from the next one, and is gone a tick later
+life/makes/one_that_ends_itself: differs: an Actor made in a tick lives from the next one, and is gone a tick later
+life/makes/two_and_finds_them: differs: an Actor made in a tick lives from the next one, and is gone a tick later
+life/makes/one_that_lives_at_once: differs: an Actor made in a tick lives from the next one, and is gone a tick later
+
+# Many Actors
+crowds/train: differs: an Actor that reads another of its class gets what it had before the method ran for any
+crowds/read_each_other: differs: an Actor that reads another of its class gets what it had before the method ran for any
+crowds/write_what_they_see: broken: the match crashes where many Actors write texts of changing length in one tick
+crowds/make_and_destroy: differs: an Actor made in a tick lives from the next one
+
+# Small games
+games/carries/lets_go: differs: #274
+games/carries/throws: differs: #274
+games/carries/throws_late: differs: #274
+games/carries/swings: differs: #274
+games/wrecks/the_rope: differs: #309
+
+# Values
+values/integers/least_and_most: broken: #314
+values/doubles/vectors: differs: #313
+values/lists/sort: differs: the page says so: the order of a map, a set and equal ones of a sort is another
+values/tables/maps: differs: the page says so: the order of a map, a set and equal ones of a sort is another
+values/tables/sets: differs: the page says so: the order of a map, a set and equal ones of a sort is another
+values/tables/names: differs: Unreal's own: names are in the order they were first made
+
+# What simulated code may not say
+refused/moves_with_a_sweep: refused: PUE0005
+refused/body_in_a_local: refused: PUE0002
+refused/falloff_chosen: refused: PUE0005
+refused/channel_kept: refused: PUE0005
+refused/two_of_a_component: refused: PUE0004
+refused/timer_given_a_value: refused: PUE0019
+refused/world_time: refused: PUE0002
+refused/unsigned: refused: PUE0002
+refused/divide_and_round_up: refused: PUE0002
+refused/round_up_to_power_of_two: refused: PUE0002
+refused/is_within: refused: PUE0002
+refused/is_a: refused: PUE0002
+refused/heap: refused: PUE0002
+refused/percent_g: refused: PUE0005
+refused/random_stream: refused: PUE0004
