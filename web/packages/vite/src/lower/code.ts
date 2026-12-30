@@ -15,6 +15,7 @@ import { asks, namesNone, noneIn, nothing, orNone, valueOf, type None } from "./
 import type { Plan } from "./names.js";
 import { Out } from "./out.js";
 import { eitherShown } from "./shown.js";
+import { handedOn } from "./handed.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
 import { objects } from "../shared.js";
 import {
@@ -1835,6 +1836,7 @@ export class Code {
 
     private expressionStatement(e: ts.Expression, node: ts.Node, indent: number): void {
         while (ts.isParenthesizedExpression(e)) e = e.expression;
+        if (ts.isCallExpression(e) && this.guardedLine(e, node, indent)) return;
         if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken
             && ts.isPropertyAccessExpression(e.left) && e.left.name.text === "length" && this.isList(e.left.expression)) {
             if (!ts.isNumericLiteral(e.right) || Number(e.right.text) !== 0) {
@@ -1897,7 +1899,7 @@ export class Code {
             this.out.line(indent, `${this.construct(e).code};`, node);
             return;
         }
-        const asked = ts.isCallExpression(e) ? this.askedOf(e, true) : [];
+        const asked = ts.isCallExpression(e) && !this.guarding.has(e) ? this.askedOf(e, true) : [];
         if (asked.length) { // this.state?.exit(this)
             this.out.line(indent, `if (${asked.join(" && ")})`, node);
             this.out.line(indent, "{", null);
@@ -1933,6 +1935,33 @@ export class Code {
             || (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike)) !== 0
             || ["Vec2", "Vec3", "Quat"].includes(ownName(this.checker, type.getSymbol()) ?? "");
     }
+
+    /** `this.target?.hurt(this.next());`, whose next runs only where there is a target: the line is an if's. Whether it is one. */
+    private guardedLine(e: ts.CallExpression, node: ts.Node, indent: number): boolean {
+        if (this.guarding.has(e)) return false;
+        const on = ts.isPropertyAccessExpression(e.expression) && e.expression.questionDotToken ? skipOuter(e.expression.expression) : null;
+        const struct = on ? this.classes.structAt(on) : undefined, hands = this.handsOn(e);
+        // this.bag.find(...)?.hit(2): changePlain finds it, and asks. What is before another ?. is asked first
+        const before = on && struct && !struct.family ? on : null, asks = before ?? e;
+        if (before && (this.guarding.has(before) || !ts.isOptionalChain(before) || !hands)) {
+            if (ts.isElementAccessExpression(before) && !this.placed(before)) this.holdStill(before); // this.bag[this.next()]?.hit(2)
+            return false;
+        }
+        if (!hands) return false;
+        this.onceEach(asks);
+        const { tests, once } = this.guards(asks);
+        if (once && hands === "runs") throw this.inConstFirst(once);
+        if (once || !tests.length) return false;
+        this.out.line(indent, `if (${allOf(tests).code})`, node);
+        this.out.line(indent, "{", null);
+        this.line = { node, indent: indent + 1 };
+        this.guarding.add(asks);
+        this.expressionStatement(e, node, indent + 1);
+        this.guarding.delete(asks);
+        this.out.line(indent, "}", null);
+        return true;
+    }
+    private readonly guarding = new Set<ts.Expression>();
 
     /** A line that is a call. */
     private callStatement(e: ts.CallExpression, node: ts.Node, indent: number): void {
@@ -3781,8 +3810,8 @@ export class Code {
         const missing = this.asked(value, left).missing!;
         if (missing.once) {
             if (!value.optional || value.there || !this.placed(right)) throw this.inConstFirst(missing.once);
-            this.support.add("purrTextOr"); // `${this.pick() ?? "none"}`: the call runs once
-            return { code: `purrTextOr(${isEnum(value.type) ? this.numberOf(value.code, value.type, INT) : value.code}, ${side(right)})`, type: TEXT };
+            // `${this.pick() ?? "none"}`: the call runs once
+            return this.textOr(value, side(right));
         }
         return { code: `(${allOf(missing.tests).code} ? ${text(this.textOfValue(missing.value, left))} : ${side(right)})`, type: TEXT };
     }
@@ -3793,8 +3822,7 @@ export class Code {
         if ((value.optional || value.missing) && (value.type.k === "text" || value.type.k === "bool" || isNumber(value.type) || isEnum(value.type))) {
             const none = noneOf(value), { missing } = this.asked(value, node);
             if (none !== "either" && value.optional && !value.there && missing!.once) { // `${this.pick()}`, which runs once
-                this.support.add("purrTextOr");
-                return { code: `purrTextOr(${isEnum(value.type) ? this.numberOf(value.code, value.type, INT) : value.code}, "${none}")`, type: TEXT };
+                return this.textOr(value, `"${none}"`);
             }
             if (none === "either" && value.reached) return { code: `(${value.reached} ? ${this.asText({ ...value, optional: "null", reached: undefined }, node).code} : "undefined")`, type: TEXT };
             if (none === "either") throw this.refuse("PTS0002", node, `${node.getText()} can be null or undefined, and the match can't tell which. Add ?? with the text to show.`);
@@ -3805,6 +3833,13 @@ export class Code {
         if (value.optional) throw this.mayBeMissing(value, node);
         if (value.missing || this.maybeUndefined(node)) throw this.mayBeUndefined(node);
         return this.textOfValue(value, node);
+    }
+
+    /** The text of a value that may be missing, and is worked out once: `none` where it is. */
+    private textOr(value: Value, none: string): Value {
+        this.support.add("purrTextOr");
+        const chain = value.code.startsWith("(") ? `<${purrType(isEnum(value.type) ? INT : value.type)}>` : ""; // `(there ? it : null)` doesn't say of what type it is
+        return { code: `purrTextOr${chain}(${isEnum(value.type) ? this.numberOf(value.code, value.type, INT) : value.code}, ${none})`, type: TEXT };
     }
 
     /** ...one that is there. */
@@ -5393,6 +5428,36 @@ export class Code {
      */
     private chained(node: ts.PropertyAccessExpression | ts.CallExpression | ts.ElementAccessExpression, value: Value): Value {
         if (!ts.isOptionalChain(node) || this.goesOn(node) || value.type.k === "void" || this.statementCall === node) return value;
+        const { tests, once } = this.guards(node), hands = this.handsOn(node);
+        if (once && hands === "runs") throw this.inConstFirst(once);
+        // (`other?.alive` asks it already)
+        if (!once && (!tests.length || tests.length === 1 && tests[0] === value.code)) return value;
+        if (value.optional) { // `other?.aim`, which may be missing itself
+            if (once) throw this.inConstFirst(once);
+            const none = noneOf(value) === "undefined" ? "undefined" : "either", reached = noneOf(value) === "null" ? `(${allOf(tests).code})` : undefined;
+            return { code: `(${allOf(tests).code} ? ${value.there ? `(${value.there} ? ${value.code} : null)` : value.code} : null)`, type: value.type, optional: none, reached };
+        }
+        const found: Value = { ...value };
+        return { ...value, ...(value.type.k === "bool" && !once ? { code: `(${[...tests, held(value, STRENGTH["&&"])].join(" && ")})`, strength: undefined }
+                 : hands && !once ? this.guarded(value, tests) : {}),
+                 missing: { value: found, tests, once } };
+    }
+
+    /** What `node`, a chain, hands on after a `?.`, and whether that does something. */
+    private handsOn(node: ts.Expression): "runs" | "reads" | null {
+        return handedOn(this.checker, node, call => this.onlyGives(call)
+            && !(ts.isPropertyAccessExpression(call.expression) && [LIST_CHANGES, MAP_CHANGES, SET_CHANGES].some(changes => changes.has((call.expression as ts.PropertyAccessExpression).name.text))));
+    }
+
+    /** `value`, of a chain, as one that is only worked out where `tests` hold, and is none elsewhere. */
+    private guarded(value: Value, tests: readonly string[]): Value {
+        const { k } = value.type, none = value.optional ? "null" : k === "entity" || k === "defined" ? "default" : k === "struct" && value.type.of.family ? `${value.type.of.name} { }` : null;
+        if (!tests.length || !none) return value;
+        return { ...value, code: `(${allOf(tests).code} ? ${value.there ? `(${value.there} ? ${value.code} : null)` : value.code} : ${none})`, there: undefined, strength: undefined };
+    }
+
+    /** What the `?.`s of the chain `node` ends ask, the first of them first, and what is before one and can't be asked twice (`once`). */
+    private guards(node: ts.Expression): { readonly tests: string[]; readonly once: ts.Expression | undefined } {
         const tests = this.askedOf(node);
         if (tests.length && this.done.has(node)) throw this.mayBeUndefined(node); // It changed what it's called on, so there's no asking it now
         let once: ts.Expression | undefined;
@@ -5407,16 +5472,7 @@ export class Code {
             if (of.type.of && of.type.k === "entity") tests.unshift(this.there(of.type.of, of.code));
             else tests.unshift(this.namesOne(at.expression, of, true).code);
         }
-        // (`other?.alive` asks it already)
-        if (!once && (!tests.length || tests.length === 1 && tests[0] === value.code)) return value;
-        if (value.optional) { // `other?.aim`, which may be missing itself
-            if (once) throw this.inConstFirst(once);
-            const none = noneOf(value) === "undefined" ? "undefined" : "either", reached = noneOf(value) === "null" ? `(${allOf(tests).code})` : undefined;
-            return { code: `(${allOf(tests).code} ? ${value.there ? `(${value.there} ? ${value.code} : null)` : value.code} : null)`, type: value.type, optional: none, reached };
-        }
-        const found: Value = { ...value };
-        return { ...value, ...(value.type.k === "bool" && !once ? { code: `(${[...tests, held(value, STRENGTH["&&"])].join(" && ")})`, strength: undefined } : {}),
-                 missing: { value: found, tests, once } };
+        return { tests, once };
     }
 
     /** Whether more of the chain `node` is in follows it: `other?.next` of `other?.next.hp`. */
@@ -5443,17 +5499,24 @@ export class Code {
 
     /**
      * `this.nearest()?.hp ?? 0`, `this.nearest()?.hp === 3`: whether there is one is asked beside what it has, so what has
-     * a call in it is worked out once, on a line before. A condition alone needs none (truth).
+     * a call in it is worked out once, on a line before. A condition alone needs none (truth), but where what it hands on
+     * is to run only where there is one.
      */
     private askOnce(node: ts.PropertyAccessExpression | ts.CallExpression): void {
-        if (!ts.isOptionalChain(node) || this.goesOn(node) || this.statementCall === node || !this.besideChain(node) || !this.first(node)) return;
+        if (!ts.isOptionalChain(node) || this.goesOn(node) || this.statementCall === node || !this.besideChain(node) && !this.handsOn(node) || !this.first(node)) return;
+        this.onceEach(node);
+    }
+
+    /** Works out on a line before each part of the chain `node` ends that a `?.` asks of, and that has a call in it. */
+    private onceEach(node: ts.Expression): void {
         const asked: ts.Expression[] = [];
         for (let at: ts.Expression = node; ts.isPropertyAccessExpression(at) || ts.isCallExpression(at); at = skipOuter(at.expression)) {
             if (at.questionDotToken && ts.isPropertyAccessExpression(at) && !this.placed(at.expression)) asked.unshift(skipOuter(at.expression));
         }
         for (const e of asked) {
-            const value = this.expression(e);
+            let value = this.expression(e);
             if (!value.optional && value.type.k !== "entity" && value.type.k !== "defined" && value.type.k !== "struct" || value.there || value.missing) continue;
+            if (ts.isOptionalChain(e)) value = this.guarded(value, this.guards(e).tests);
             const name = `purrOnce${++this.temps}`;
             this.out.line(this.line!.indent, `var ${name} = ${value.code};`, this.line!.node);
             this.done.set(e, { ...value, code: name, strength: undefined });
@@ -8270,7 +8333,7 @@ export class Code {
         else this.ctx.use(picked.direct);
         // `other?.hurt(1);` is the test that there is one: the call runs where there is
         const { expression: on, questionDotToken } = node.expression as ts.PropertyAccessExpression;
-        const asked = !!questionDotToken && !entity.row && (this.statementCall === node || this.asksLate(node)), late = this.runsLate(on, node.arguments);
+        const asked = !!questionDotToken && !entity.row && (this.statementCall === node || method.returns.k === "entity" || this.asksLate(node)), late = this.runsLate(on, node.arguments);
         if (whole && (late || asked && this.statementCall === node && method.returns.k !== "void" && !this.placed(on))) {
             // (A line that leaves what the call gives has purrc work out what's in the Maybe twice)
             const once = `purrOnce${++this.temps}`;
@@ -8439,7 +8502,7 @@ export class Code {
             for (const [none, one] of [[node.right, node.left], [node.left, node.right]] as const) {
                 if (!isUndef(none)) continue;
                 const value = this.asItIs(one), asked = skipOuter(none).kind === ts.SyntaxKind.NullKeyword ? "null" : "undefined";
-                if (value.missing) return this.chainIsNone(value.missing, one, equal, asked === "null", isNull(none), node);
+                if (value.missing) return this.chainIsNone(value, value.missing, one, equal, asked === "null", isNull(none), node);
                 if (value.reached && !isEither(op)) {
                     const none = this.isNone(value, true), is = asked === "undefined" ? `!${value.reached}` : `(${value.reached} && ${none.code})`;
                     return { code: equal ? is : asked === "undefined" ? value.reached : `!${is}`, type: BOOL };
@@ -8681,41 +8744,54 @@ export class Code {
     private chainsEqual(node: ts.BinaryExpression, left: Value, right: Value): Value {
         const equal = node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken || node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken;
         for (const { missing } of [left, right]) if (missing?.once) throw this.inConstFirst(missing.once);
+        const strict = !isEither(node.operatorToken.kind);
+        // (A reference that is none reads as one, and is what == takes nothing for)
+        if (!strict && [left, right].every(v => v.type.k === "entity")) return this.pair(node, this.settled(left, node.left), this.settled(right, node.right));
         const is = this.pair(node, left.missing?.value ?? left, right.missing?.value ?? right);
         const a = left.missing ? allOf(left.missing.tests) : null, b = right.missing ? allOf(right.missing.tests) : null;
         if (a && b) {
             // Both with no value are equal, but for null beside undefined, which only == takes for one
-            const strict = [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(node.operatorToken.kind), [one, other] = [noneOf(left), noneOf(right)];
+            const [one, other] = [noneOf(left), noneOf(right)];
             if (strict && (one === "either" || other === "either")) {
                 throw this.refuse("PTS0002", node, `${(one === "either" ? node.left : node.right).getText()} can be null or undefined, and the match can't tell which. Use ${equal ? "==" : "!="}.`);
             }
             if (strict && one !== other) {
                 return equal ? joined(joined(a, "&&", b, BOOL), "&&", is, BOOL) : joined(not({ ...joined(a, "&&", b, BOOL), code: `(${joined(a, "&&", b, BOOL).code})`, strength: undefined }), "||", is, BOOL);
             }
+            // (Both sides run, whether the other has a value or not: equalOnce)
+            if (!this.steadily(node.left) || !this.steadily(node.right)) throw this.inConstFirst(this.steadily(node.left) ? node.right : node.left);
             const none = joined({ code: `(${a.code})`, type: BOOL }, equal ? "==" : "!=", { code: `(${b.code})`, type: BOOL }, BOOL);
             return { code: `${joined(a, "&&", b, BOOL).code} ? ${is.code} : ${none.code}`, type: BOOL, strength: STRENGTH["?"] };
         }
         const there = (a ?? b)!, late = !this.placed(a ? node.right : node.left);
         const test = equal ? there : not(there), op = equal ? "&&" : "||";
+        if (late && this.handsOn(skipOuter(a ? node.left : node.right)) === "runs") throw this.inConstFirst(a ? node.left : node.right);
         return late ? joined(is, op, test, BOOL) : joined(test, op, is, BOOL);
     }
 
     /**
-     * `this.items[this.next()] === 3`: one that may be missing, where either side has a call in it. Each side is worked out
-     * once and in its turn, and a function of the match's compares what they gave. Null where chainsEqual does.
+     * `this.items[this.next()] === 3`, `this.other?.hp === this.next?.bump()`: one that may be missing, where either side has a
+     * call in it. Each side is worked out once and in its turn, and a function of the match's compares what they gave. Null
+     * where chainsEqual does.
      */
     private equalOnce(node: ts.BinaryExpression, left: Value, right: Value): Value | null {
-        if (left.missing || right.missing || this.steadily(node.left) && this.steadily(node.right)) return null;
-        if (left.optional && right.optional && (noneOf(left) !== noneOf(right) || noneOf(left) === "either")) return null;
+        if (this.steadily(node.left) && this.steadily(node.right) || left.missing?.once || right.missing?.once) return null;
+        const strict = !isEither(node.operatorToken.kind), both = (left.missing || left.optional) && (right.missing || right.optional);
+        if (both && strict && (noneOf(left) === "either" || noneOf(right) === "either")) return null;
+        // (`other?.hp === this.next()` asks after both: chainsEqual)
+        if (!both && (left.missing ? this.placed(node.right) || !this.handsOn(skipOuter(node.left)) : right.missing && (this.placed(node.left) || !this.handsOn(skipOuter(node.right))))) return null;
+        if (!strict && [left, right].every(v => v.type.k === "entity")) return null;
         const whole = (v: Value) => v.type.k === "int" || v.whole !== undefined, number = (v: Value) => isNumber(v.type) || isEnum(v.type);
         const type = sameType(left.type, right.type) && !(whole(left) && whole(right)) ? left.type
+            : left.type.k === "entity" && right.type.k === "entity" ? { k: "entity" as const, of: null }
             : isEnum(left.type) && right.whole !== undefined ? left.type : isEnum(right.type) && left.whole !== undefined ? right.type
             : number(left) && number(right) ? [left, right].every(v => whole(v) || isEnum(v.type)) ? INT : FLOAT : null;
-        if (!type || !number({ code: "", type }) && !["bool", "text", "player"].includes(type.k)) return null;
-        const given = (v: Value, e: ts.Expression) => !v.optional ? this.coerce(v, type, e) : this.numberOf(v.there ? `(${v.there} ? ${v.code} : null)` : v.code, v.type, type);
+        if (!type || !number({ code: "", type }) && !["bool", "text", "player", "entity"].includes(type.k) && !isWordType(type)) return null;
+        const given = (v: Value, e: ts.Expression) => v.missing ? `(${allOf(v.missing.tests).code} ? ${this.coerce(v.missing.value, type, e, STRENGTH["?"] + 1)} : null)`
+            : !v.optional ? this.coerce(v, type, e) : this.numberOf(v.there ? `(${v.there} ? ${v.code} : null)` : v.code, v.type, type);
         const [a, b] = [given(left, node.left), given(right, node.right)];
         // (`default` beside a T? is nothing in Purr, not noPlayer)
-        const one = b === "default" ? [a, b] : a === "default" ? [b, a] : null, same = one ? "purrIs" : "purrSame";
+        const one = b === "default" ? [a, b] : a === "default" ? [b, a] : null, same = one ? "purrIs" : both && strict && noneOf(left) !== noneOf(right) ? "purrBoth" : "purrSame";
         this.support.add(same);
         const is: Value = { code: `${same}<${purrType(type)}>(${(one ?? [a, b]).join(", ")})`, type: BOOL };
         return [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken].includes(node.operatorToken.kind) ? is : not(is);
@@ -8734,7 +8810,7 @@ export class Code {
     }
 
     /** `target?.next === undefined`, `target?.next == null` (`either`): of a chain, with nothing on its other side. */
-    private chainIsNone(chain: Missing, one: ts.Expression, equal: boolean, nullWritten: boolean, either: boolean, node: ts.Node): Value {
+    private chainIsNone(value: Value, chain: Missing, one: ts.Expression, equal: boolean, nullWritten: boolean, either: boolean, node: ts.Node): Value {
         if (chain.once) throw this.inConstFirst(chain.once);
         const there = allOf(chain.tests), { type } = chain.value, family = type.k === "struct" ? type.of.family : undefined;
         const strict = nullWritten && !(ts.isBinaryExpression(node) && [ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(node.operatorToken.kind));
@@ -8742,12 +8818,14 @@ export class Code {
             if (strict) {
                 throw this.refuse("PTS0002", node, `${one.getText()} is undefined where there is no ${this.familyIn(skipOuter(one))}, and never null. Use ${equal ? "===" : "!=="} undefined.`);
             }
-            return equal ? not(there) : there;
+            // (What it calls runs, though only whether there is one is asked)
+            const ran = this.placed(one) ? null : this.known(one, chain.value, !equal);
+            return equal ? ran ? joined(not(there), "||", ran, BOOL) : not(there) : ran ? joined(there, "&&", ran, BOOL) : there;
         }
-        const names = (yes: boolean) => family ? this.isThere(chain.value, (type as { of: SimStruct }).of, yes) : this.namesOne(one, chain.value, yes);
+        const names = (of: Value, yes: boolean) => family ? this.isThere(of, (type as { of: SimStruct }).of, yes) : this.namesOne(one, of, yes);
         // == null is of a chain that finds nothing too, which reads as none
-        if (!strict) return names(!equal);
-        return equal ? joined(there, "&&", names(false), BOOL) : joined(not(there), "||", names(true), BOOL);
+        if (!strict) return names(value, !equal);
+        return equal ? joined(there, "&&", names(chain.value, false), BOOL) : joined(not(there), "||", names(chain.value, true), BOOL);
     }
 
     private prefix(node: ts.PrefixUnaryExpression, want?: PType): Value {
@@ -9184,6 +9262,7 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
     // === of what may be missing: nothing is equal to nothing alone
     purrRan: ["bool purrRan<T>(T ran, bool answer) { return answer; }"],
     purrSame: ["bool purrSame<T>(T? a, T? b) { return a == null || b == null ? (a == null) == (b == null) : a! == b!; }"],
+    purrBoth: ["bool purrBoth<T>(T? a, T? b) { return a != null && b != null && a! == b!; }"],
     purrIs: ["bool purrIs<T>(T? a, T b) { return a != null && a! == b; }"],
     purrWhole: ["int? purrWhole<T>(T? x) { return x == null ? null : int(x!); }"],
     purrFloat: ["float? purrFloat(int? x) { return x == null ? null : float(x!); }"],
