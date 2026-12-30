@@ -155,8 +155,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (original.MethodKind == MethodKind.Ordinary && original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original) && Known(original) is Facts called && called.Hidden)
                             return Refuse(call, $"call `{callee.Name}`, which needs the current entity or the match time");
                         // ...or that takes the entity of an object, where a local function is handed the component alone
-                        if (call.ArgumentList.Arguments.FirstOrDefault(a => Strip(a.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol its
-                                && IsIdentity(its.Type) && !IsReferenceParameter(its) && IsReferenceParameter(ParameterOf(a, callee))) is ArgumentSyntax taken)
+                        if (call.ArgumentList.Arguments.FirstOrDefault(a => IsReferenceParameter(ParameterOf(a, callee)) && HandedComponent(a.Expression)) is ArgumentSyntax taken)
                             return Refuse(taken, $"use the entity `{taken.Expression}`");
                         break;
                     }
@@ -210,6 +209,20 @@ namespace PurrNet.Cheetah.CSharp
                     f.Changed.Add(captured);
             return false;
         }
+
+        // Whether `e` is an object a local function is handed, by any name: `its`, `(Unit)its`, `one` after `var one = its`
+        bool HandedComponent(ExpressionSyntax e) => Strip(e) switch
+        {
+            CastExpressionSyntax cast => HandedComponent(cast.Expression),
+            ConditionalExpressionSyntax either => HandedComponent(either.WhenTrue) || HandedComponent(either.WhenFalse),
+            IdentifierNameSyntax id => model.GetSymbolInfo(id).Symbol switch
+            {
+                IParameterSymbol its => IsIdentity(its.Type) && !IsReferenceParameter(its),
+                ILocalSymbol one => one.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer: { Value: ExpressionSyntax value } } && HandedComponent(value),
+                _ => false,
+            },
+            _ => false,
+        };
 
         static bool Inside(ISymbol symbol, SyntaxNode node) =>
             symbol.DeclaringSyntaxReferences.Any(r => r.SyntaxTree == node.SyntaxTree && node.Span.Contains(r.Span));

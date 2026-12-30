@@ -185,8 +185,8 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
-            // It sets a tag, adds a joint or gives another node's entity something to do, itself or through what it calls: no
-            // component it has says so
+            // It changes the match with no component it has to say so: it sets a tag, sends an event, adds a component or a
+            // joint, turns an object on or off, destroys one. Itself, or through what it calls
             public bool Alters;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
             public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
@@ -1182,6 +1182,7 @@ namespace PurrNet.Cheetah.CSharp
                     f.World = Max(f.World, Access.Read);
                 return;
             }
+            f.Alters |= api is Api.AddComponent or Api.AddComponentValue or Api.RemoveComponent or Api.GiveOwnership or Api.RemoveOwnership or Api.Send or Api.DestroyObject;
             switch (api)
             {
                 case Api.GetComponent when self && method.TypeArguments[0] is INamedTypeSymbol type && IsComponentType(type):
@@ -1246,6 +1247,7 @@ namespace PurrNet.Cheetah.CSharp
             // that reads another entity's place goes through too
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
             f.Snaps |= IsEntitySnap(original);
+            f.Alters |= f.Snaps || MatchChange(original, out bool mine) != null && !mine || original.Name == "Destroy" && IsPurr(original.ContainingType, "Entity");
             RigidbodyFacts(f, call, original);
             Rigidbody2DFacts(f, call, original);
             ControllerFacts(f, call, original);

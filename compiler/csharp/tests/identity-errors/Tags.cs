@@ -81,4 +81,17 @@ public class Tags : SimulatedIdentity
     [Simulate] void Felled() => Falls(other.GetComponent<Tags>());
     void Update() => Falls(other.GetComponent<Tags>()); // expect: PCS0506
     [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each)); // expect: PCS0550
+
+    // ...and so is an event sent or an object destroyed for another, beside a tag that's only read
+    struct Hurt : IEvent { }
+    static bool Hurts(Tags one) { if (one.CompareTag("Dead")) return false; one.entity.Send(new Hurt()); return true; }
+    static bool Ends(Tags one) { if (one.CompareTag("Dead")) return false; Destroy(one.gameObject); return true; }
+    [Simulate] void Struck() { if (Hurts(other.GetComponent<Tags>())) Ends(other.GetComponent<Tags>()); }
+    void LateUpdate()
+    {
+        Hurts(other.GetComponent<Tags>()); // expect: PCS0506
+        Ends(other.GetComponent<Tags>()); // expect: PCS0506
+    }
+    [Simulate] void Tallied() => seen = FindAll<Tags>().Count(each => Hurts(each)); // expect: PCS0550
+    [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each)); // expect: PCS0550
 }

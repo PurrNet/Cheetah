@@ -26,6 +26,8 @@ public class Health : SimulatedIdentity
         hp += Peek();
         void Take(Health its) { Drop(its); } // expect: PCS0112
         Take(target);
+        void Hand(Health its) { var one = its; Drop(one); } // expect: PCS0112
+        Hand(target);
         // (Read as a method of the class, and said of where it is written)
         void Guarded(int by)
         {
