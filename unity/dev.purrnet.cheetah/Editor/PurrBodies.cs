@@ -350,9 +350,9 @@ namespace PurrNet.Cheetah.Editor
             return null;
         }
 
-        // What Unity keeps of every component: its script, its object, and which one of a prefab it came from. The package's
-        // came from none, and a scene that says it did has lost it once it's opened again
-        static readonly string[] Unitys = { "m_Script", "m_GameObject", "m_CorrespondingSourceObject", "m_PrefabInstance", "m_PrefabAsset" };
+        // What Unity keeps of every component: its script, its object, and which of a prefab's it came from. The package's
+        // isn't that one, and a scene that says so has lost it once it's opened again. (The last is of Unity 7000)
+        static readonly string[] UnitysOwn = { "m_Script", "m_GameObject", "m_CorrespondingSourceObject", "m_PrefabInstance", "m_PrefabAsset", "m_CorrespondingSourceObjectOwner" };
 
         // Each value of `from` that `to` saves under the same name, as the package's components save Unity's
         static void Copy(Component from, Component to, Dictionary<UnityEngine.Object, Component> replaced)
@@ -362,7 +362,7 @@ namespace PurrNet.Cheetah.Editor
             var p = source.GetIterator();
             for (var enter = true; p.Next(enter); enter = p.propertyType == SerializedPropertyType.Generic && !p.isArray)
             {
-                if (p.propertyType == SerializedPropertyType.Generic || Array.IndexOf(Unitys, p.propertyPath) >= 0) continue;
+                if (p.propertyType == SerializedPropertyType.Generic || Array.IndexOf(UnitysOwn, p.propertyPath) >= 0) continue;
                 // (Unity's editors before 6000.1 save a body's dampings as its drags)
                 var q = target.FindProperty(p.propertyPath) ?? target.FindProperty(p.propertyPath switch
                 {

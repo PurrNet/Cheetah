@@ -342,11 +342,11 @@ namespace Yard.EditorTests
 
                 Assert.AreEqual(3, PurrBodies.MakeSimulated(placed, true), "two bodies and a joint were made the package's");
                 LogAssert.NoUnexpectedReceived(); // Nothing is kept Unity's here, so nothing is disconnected
+                Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), level));
                 Undo.PerformUndo();
                 Undo.PerformRedo();
                 Assert.IsNotNull(placed.GetComponentInChildren<PurrHingeJoint>(), "made again after an Undo, the door has its hinge");
 
-                Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), level));
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
                 var opened = EditorSceneManager.OpenScene(level).GetRootGameObjects()[0];
                 var body = opened.GetComponent<PurrRigidbody>();
