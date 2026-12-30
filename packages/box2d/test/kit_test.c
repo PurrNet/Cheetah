@@ -144,7 +144,7 @@ static bool stays(purr_world *w)
 // configuration: its parts' shapes are in Box2D's image, and whose each is in
 // the match.
 #define PARTS_HASH UINT64_C(0x7a54b2306fd6bf6b)
-#define PARTS_IMAGES_HASH UINT64_C(0x08022007b1a96957)
+#define PARTS_IMAGES_HASH UINT64_C(0x35edf08d797d5de2)
 
 enum { PART_TICKS = 420, SNIP = 200, FELL = 260, LOOK = 180 };
 

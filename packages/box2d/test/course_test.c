@@ -282,7 +282,7 @@ PURR_TEST(box2d_gravity_that_changes_wakes_the_world)
 // The match of sensors after its 330 ticks, on every platform and in every
 // configuration: what a sensor holds of its visitors is in Box2D's image.
 #define SENSORS_HASH UINT64_C(0x925849935c2a2054)
-#define SENSORS_IMAGES_HASH UINT64_C(0xfb118abd703f399b)
+#define SENSORS_IMAGES_HASH UINT64_C(0x3e45adfbbd092864)
 
 enum { SENSOR_TICKS = 330, LOOK = 150, SPRING = 250, RELEASE = 280 };
 

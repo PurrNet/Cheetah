@@ -1547,6 +1547,22 @@ foreach(dimension 2 3)
     add_test(NAME purr_box${dimension}d_unity_parts_off COMMAND purr_box${dimension}d_unity_parts_off)
     set_tests_properties(purr_box${dimension}d_unity_parts_off PROPERTIES TIMEOUT 120)
 endforeach()
+# ...and a joint to the world, in a player's world of a game that hides something (box2d/test/unity_joined.purr and
+# box3d's) and in a sharded one (unity_shards.purr): its body goes where its Transform is once
+foreach(dimension 2 3)
+    foreach(joined unity_joined unity_shards)
+        string(TOUPPER "${joined}" joined_define)
+        purr_add_game(purr_box${dimension}d_${joined}
+            SOURCES box${dimension}d/bridge.c box${dimension}d/test/${joined}.purr
+            NAME ${joined} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+                "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/${joined}_test.c)
+        target_include_directories(purr_box${dimension}d_${joined} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(purr_box${dimension}d_${joined} PRIVATE ${joined_define}_${dimension}D=1)
+        target_link_libraries(purr_box${dimension}d_${joined} PRIVATE purr_box${dimension}d)
+        add_test(NAME purr_box${dimension}d_${joined} COMMAND purr_box${dimension}d_${joined})
+    endforeach()
+endforeach()
 # ...and a static 2D body on an object that is off, slid by its Transform and turned on (box2d/test/unity_off.purr):
 # the glue's StaticAtTransform and the package's Off together
 purr_add_game(purr_box2d_unity_off

@@ -91,7 +91,7 @@ component Body
     bool lockPositionX; // It doesn't move along x, whatever pushes it: Unity's Freeze Position X
     bool lockPositionY; // ...nor along y
     bool paused; // Out of the world, keeping its speeds (above): Unity's Rigidbody2D.simulated false
-    float stepSleepTime; // The package's own: how long Box2D has seen the body still (for projections)
+    float stepSleepTime = -1; // The package's own: -1 before its first step, then how long Box2D has seen it still (for projections)
 }
 
 // A box on the entity's body, `size` wide and high around `offset`.

@@ -1076,6 +1076,7 @@ static float damping_of(float v);
 static bool sync_body(body *b)
 {
     world *w = active;
+    if (b->step_sleep_time < 0) b->step_sleep_time = 0; // Its first step: it isn't new again where the match is loaded
     const body was = *b;
     uint8_t did = 0; // What was done, a bit each
     b2BodyId id;
