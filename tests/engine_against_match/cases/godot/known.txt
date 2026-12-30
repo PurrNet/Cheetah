@@ -1,0 +1,143 @@
+# What a scene does otherwise in the match than in Godot 4.7.2. Nobody wrote it from the issues: a scenario that differs fails
+# until it's here, and one that's here fails once it no longer differs (the top of judge.mjs has the form of a line). Where
+# no issue is open of it, a line says what differs. "The page says so" is what docs/pages/physics.md tells players itself.
+
+# Characters on slopes
+2d/floor_max_angle_20: differs: a 2D character stands still at the foot of a slope a little too steep for it, and Godot's creeps up it (12 px in two seconds)
+2d/over_a_ridge: differs: a 2D character keeps to the floor over a ridge and down, and Godot's leaves it (Floor Snap Length is 1 px)
+
+# Characters: settings that do nothing
+2d/constant_speed_up: differs: PGD0092
+2d/constant_speed_down: differs: PGD0092
+2d/platform_floor_layers_none: differs: PGD0092
+3d/constant_speed_up: differs: PGD0092
+3d/constant_speed_down: differs: PGD0092
+3d/platform_floor_layers_none: differs: PGD0092
+3d/walks_at_wall_10: differs: a character that walks almost straight at a wall slides along it, and in Godot it stays (Wall Min Slide Angle is 15 there by default)
+3d/wall_min_slide_angle_60: differs: PGD0092
+3d/jumps_at_a_sloped_ceiling_slide_off: differs: PGD0092
+3d/platform_wall_layers: differs: PGD0092
+
+# Characters: the rest
+2d/stands_on_a_crate: differs: a 2D character that stands on a crate squeezes it out from under itself
+2d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
+3d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
+3d/rides_what_goes_and_turns: differs: a platform with Sync To Physics whose script sets its position and then its rotation: Godot keeps the last alone
+3d/character_under_scaled: differs: a character under a scaled node keeps its unscaled size
+2d/on_a_conveyor: differs: PGD0092
+2d/stands_on_a_conveyor: differs: PGD0092
+3d/on_a_conveyor: differs: PGD0092
+3d/stands_on_a_conveyor: differs: PGD0092
+
+# Layers and masks
+2d/bodies_meet_0_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_1_1_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_2_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_0_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_1_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+2d/bodies_meet_2_2_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_0_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_1_1_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_2_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_0_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_1_2_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+3d/bodies_meet_2_2_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
+
+# Rigid bodies
+2d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
+3d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
+2d/absorbent_floor: differs: Absorbent does nothing
+3d/absorbent_floor: differs: Absorbent does nothing
+2d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+2d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+3d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+3d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+3d/slides_1_5: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
+2d/slides_rough: differs: Rough does nothing. The page says so
+3d/slides_rough: differs: Rough does nothing. The page says so
+2d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
+3d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
+2d/fast_at_a_thin_wall_ccd: differs: Godot 2D's Continuous CD (Cast Shape) lets a fast ball through a thin wall
+3d/center_of_mass: differs: apply_impulse()'s place counts from the center of mass, and in Godot from where the body is
+3d/spins_long: differs: a long box that spins about its length begins to wobble
+2d/starts_asleep: differs: Godot 2D wakes a body that starts asleep in the air
+2d/body_under_scaled: differs: Godot 2D takes away a body's scale, and the match keeps it
+2d/custom_inertia: refused: PGD0092
+2d/constant_force: refused: PGD0092
+3d/custom_inertia: refused: PGD0092
+3d/constant_force: refused: PGD0092
+2d/center_of_mass: refused: PGD0092
+
+# Joints
+2d/pin_motor_on_with_limits: differs: a PinJoint2D's motor pushes past its limit
+2d/pin_motor_back_with_limits: differs: a PinJoint2D's motor pushes past its limit
+2d/pin_limits_of_1_kg: differs: a PinJoint2D's limit and motor are too weak in Godot to hold 1 kg, and strong enough in the match
+2d/pin_motor_of_1_kg: differs: a PinJoint2D's limit and motor are too weak in Godot to hold 1 kg, and strong enough in the match
+2d/spring_soft: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
+2d/spring_damped: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
+2d/spring_rest_length: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
+
+# Areas and rays
+2d/area_with_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+2d/area_and_body_of_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+3d/area_with_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+3d/area_and_body_of_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
+2d/area_monitoring_off: differs: Monitoring off does nothing
+3d/area_monitoring_off: differs: Monitoring off does nothing
+2d/area_gravity: differs: PGD0092
+3d/area_gravity: differs: PGD0092
+2d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so
+3d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so
+
+# Animation: transitions
+2d/anim_combo: differs: every transition starts the next animation a tick later in Godot, so the match is a tick further ahead with each one
+3d/anim_combo: differs: every transition starts the next animation a tick later in Godot, so the match is a tick further ahead with each one
+2d/anim_fade_curve: differs: Xfade Curve does nothing
+3d/anim_fade_curve: differs: Xfade Curve does nothing
+2d/anim_blend_1d_interpolated: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+2d/anim_blend_1d_lengths: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+3d/anim_blend_1d_interpolated: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+3d/anim_blend_1d_lengths: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
+2d/anim_part_left: differs: Godot puts what the playing animation leaves out at 0, 0 where there's no RESET, and the match where the scene has it
+3d/hitbox_on_a_bone_synced: differs: a body with Sync To Physics on a bone stays behind in Godot, and goes along in the match
+2d/anim_blend_1d_discrete: refused: PGD0204
+2d/anim_blend_1d_carry: refused: PGD0204
+2d/anim_no_state_machine: refused: PGD0204
+3d/anim_blend_1d_discrete: refused: PGD0204
+3d/anim_blend_1d_carry: refused: PGD0204
+3d/anim_no_state_machine: refused: PGD0204
+
+# Nodes under a plain one (with no simulated script) that is turned, scaled or mirrored
+2d/position_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/position_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/position_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/position_under_uneven: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_uneven: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/translate_under_turned: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/translate_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/translate_under_mirrored: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/forward_under_scaled: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+3d/position_under_tilted: differs: position goes along the world's axes and in its units, and in Godot along the plain parent's
+2d/rotate_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/rotate_under_uneven: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/turret_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_under_uneven: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/turret_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/rotation_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_under_tilted: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_turned: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_tilted: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_scaled: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+3d/rotate_x_under_mirrored: differs: what turns a node by its own axes leaves out the plain parent's turn, scale or mirror
+2d/look_at_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
+3d/look_at_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
+3d/global_position_under_uneven: differs: an uneven parent's shear is left out of size and global_transform
+
+# What Node2D has and simulated code doesn't
+2d/to_global_of_a_node: refused: PGD0021
+2d/goes_along_transform_x: refused: PGD0015
+2d/global_translate_of_a_node: broken: global_translate() of a node without a body is written as Purr that purrc refuses
