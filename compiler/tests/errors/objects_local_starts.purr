@@ -1,0 +1,14 @@
+// expect: a view can't change this List<int> here: it's an object of the match's, which only the match's own code changes
+// expect: or give it one of its own with '.Copy()'
+// (This machine's state starts before there's a match, so with one of its own: STOCK would stay as it is)
+const List<int> STOCK = [1];
+singleton Box { local List<int> a = STOCK; local List<int> b = STOCK; }
+
+view See(mut Box s)
+{
+    s.a.Add(1);
+    Debug.Log($"{s.b.count} {STOCK.count}");
+}
+
+scene Main;
+// plain values:

@@ -16,6 +16,7 @@ enum {
     WHOSE_OWN = 1,     // An object this machine's own code made
     WHOSE_MATCH = 2,   // One of the match's, or of an event of its
     WHOSE_NOTHING = 4, // None, put there on purpose
+    WHOSE_FIXED = 8,   // This machine's own of a constant's, which code with no match has: changed, it would be another than the match's
     WHOSE_EITHER = WHOSE_OWN | WHOSE_MATCH,
 };
 
@@ -141,19 +142,19 @@ static int whose_field(const field *f)
 static void whose_last(const type t, const int is)
 {
     const comp_mask of = shared_type_mask(t);
-    if (is & WHOSE_MATCH) whose.kept = mask_or(whose.kept, of);
-    if (is & WHOSE_OWN) whose.lasts = mask_or(whose.lasts, of);
+    if (is & (WHOSE_MATCH | WHOSE_FIXED)) whose.kept = mask_or(whose.kept, of); // (Its copy of a constant says it's one there)
+    if (is & (WHOSE_OWN | WHOSE_FIXED)) whose.lasts = mask_or(whose.lasts, of);
 }
 
 // Whether code runs with no match: an input's, before the tick. What it has of the game's constants is this machine's own
 static bool whose_apart(const decl *root) { return root->kind == DECL_INPUT; }
-static int whose_constant(const whose_code *c) { return whose_apart(c->root) ? WHOSE_OWN : WHOSE_MATCH; }
+static int whose_constant(const whose_code *c) { return whose_apart(c->root) ? WHOSE_FIXED : WHOSE_MATCH; }
 
 // What the field `f` of the objects `of` holds
 static int whose_through(const int of, const field *f)
 {
     if (!f || !whose_has(f->type)) return 0;
-    return (of & WHOSE_MATCH) | (of & WHOSE_OWN ? whose_field(f) : 0);
+    return (of & (WHOSE_MATCH | WHOSE_FIXED)) | (of & WHOSE_OWN ? whose_field(f) : 0);
 }
 
 // What `t` made with nothing said of it holds
@@ -223,7 +224,7 @@ static void whose_found(whose_code *c, const whose_wrong w)
 
 static void whose_changed(whose_code *c, const int of, const type object, const loc at)
 {
-    if (of == WHOSE_MATCH) whose_found(c, (whose_wrong){.kind = WRONG_CHANGE, .at = at, .in = c->run->fn, .of = object});
+    if (of && !(of & ~(WHOSE_MATCH | WHOSE_FIXED))) whose_found(c, (whose_wrong){.kind = WRONG_CHANGE, .at = at, .in = c->run->fn, .of = object});
 }
 
 // What an object `of` holds is read
@@ -716,7 +717,7 @@ static void whose_state_starts(const decl *d)
         const field *f = &d->fields.items[i];
         if (!whose_has(f->type)) continue;
         const int is = whose_starts(f);
-        if (is) whose_put_field(f, d->kind == DECL_COMPONENT ? is : WHOSE_OWN);
+        if (is) whose_put_field(f, d->kind == DECL_COMPONENT || !(is & WHOSE_MATCH) ? is : WHOSE_FIXED);
     }
 }
 
@@ -736,8 +737,8 @@ static void whose_code_of(const decl *d)
     }
 }
 
-// The types whose objects this machine's state may keep one of the match's of: those in a place that lasts, and those in an
-// object of this machine's own that one has. Each of the match's says when it was made, so another in its place later is told
+// The types whose objects this machine's state may keep one of the match's of, or of a constant's: those in a place that lasts,
+// and those in an object of this machine's own that one has. Each of the match's says when it was made, so another in its place later is told
 // from it (purr_store_lent)
 static void whose_keeps(program *prog)
 {
