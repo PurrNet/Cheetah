@@ -806,6 +806,7 @@ static bool take_world(const purr_game *g, void *world, const uint32_t packed, c
         ok = false;
     }
     free(carried);
+    about->fields_reset += m.fields_reset;
     about->entities_dropped += m.entities_dropped;
     about->tasks_dropped += m.tasks_dropped;
     if (!ok && m.failed[0]) snprintf(why, room, "one of its worlds can't be converted to this build's layout: %s", m.failed);

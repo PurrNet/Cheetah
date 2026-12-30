@@ -45,7 +45,7 @@ static bool (*reload_refused)(const char *why);
 // `local` and `match` are what carrying each over did (a sharded match's: its first world's).
 static void say_carried(const purr_layout *from, const purr_layout *to, const purr_migration *local, const purr_migration *match)
 {
-    const uint32_t reset = purr_layout_fields_reset(from, to);
+    const uint32_t reset = purr_layout_fields_reset(from, to) + local->fields_reset + match->fields_reset;
     const uint32_t dropped = local->entities_dropped + match->entities_dropped;
     const uint32_t tasks = local->tasks_dropped + match->tasks_dropped, commands = local->commands_dropped;
     char parts[4][288] = {{0}, {0}, {0}, {0}};

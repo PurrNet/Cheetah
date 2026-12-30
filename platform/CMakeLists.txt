@@ -194,6 +194,38 @@ foreach(game held objects)
     endforeach()
 endforeach()
 target_compile_definitions(purr_platform_held_objects_hides PRIVATE HELD_HIDES)
+# ...and each kind of value from a build that keeps it one way to a build that keeps it another: as it is, or as an object
+# that says nothing of itself, when it was made, which one it is, or both. Each goes on with the match of every one
+file(READ tests/held/kinds.purr kinds)
+string(REGEX REPLACE "// plain values:[^\n]*" "// Every one is a plain value" kinds "${kinds}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/held/kinds.purr")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/kinds_plain/kinds.purr" CONTENT "${kinds}" @ONLY NEWLINE_STYLE LF)
+if(NOT PURR_ANDROID) # (A program has a device folder of its own there, and gets one file: see above)
+    foreach(build plain stored lent plain_hides hides hides_lent)
+        set(sources tests/held/kinds.purr)
+        set(stored OBJECTS_STORED)
+        if(build MATCHES "plain")
+            set(sources "${CMAKE_CURRENT_BINARY_DIR}/kinds_plain/kinds.purr")
+            set(stored)
+        endif()
+        foreach(part lent hides)
+            if(build MATCHES "${part}")
+                list(APPEND sources tests/held/kinds_${part}.purr)
+            endif()
+        endforeach()
+        purr_add_game(purr_platform_kinds_${build} ${stored} SOURCES ${sources} NAME game LAYOUT
+            HOST tests/held/kinds.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+        target_include_directories(purr_platform_kinds_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_link_libraries(purr_platform_kinds_${build} PRIVATE purr_platform)
+        target_compile_definitions(purr_platform_kinds_${build} PRIVATE "KINDS_BUILD=\"${build}\"")
+        add_test(NAME purr_platform_kinds_${build}_keeps COMMAND purr_platform_kinds_${build} keeps
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        add_test(NAME purr_platform_kinds_${build} COMMAND purr_platform_kinds_${build} carried
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        set_tests_properties(purr_platform_kinds_${build}_keeps PROPERTIES FIXTURES_SETUP purr_kinds TIMEOUT 60)
+        set_tests_properties(purr_platform_kinds_${build} PROPERTIES FIXTURES_REQUIRED purr_kinds TIMEOUT 60)
+    endforeach()
+endif()
 
 # The watching page's reloads (web/purr.js), with fetch and instantiation the test's: Node alone
 if(PURR_NODE)

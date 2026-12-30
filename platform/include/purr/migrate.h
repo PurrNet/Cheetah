@@ -40,6 +40,9 @@ typedef struct purr_migration {
     uint32_t entities_dropped;
     uint32_t tasks_dropped;
     uint32_t commands_dropped; // The local world's, waiting to be sent
+    // Places that have their defaults, as what they had holds itself and is no object of its own in this build, but a plain
+    // value. (More than those whose types changed, which purr_layout_fields_reset counts.)
+    uint32_t fields_reset;
     // Whose the dropped tasks were: the async functions and handlers they waited in, each once, in the old build's
     // order ("Burn, Wander"), with "..." after those that fit
     char tasks_named[96];
