@@ -105,7 +105,7 @@ export function unpacked({ refused, whole, alone }) {
  * This run held to the baseline. Worse: a project or a script that built and doesn't, a script the port no longer takes, and
  * a line refused that wasn't, each build (the whole, and each script alone) held to its own. A build stops at its first kind
  * of problem, so where refusals of one went, others may only show now, as where more scripts are made simulated than were: those
- * are said, and aren't worse.
+ * are said, and aren't worse. A crash or a hang is: it hides all the others.
  */
 export function compare(baseline, results) {
     const now = {}, worse = new Set(), better = [], shown = new Set();
@@ -126,7 +126,7 @@ export function compare(baseline, results) {
             for (const problem of build.problems) {
                 if (had.includes(kept([problem])[0])) continue;
                 const line = `${id}: ${problem.file}:${problem.line}: ${problem.code || problem.stage}: ${short(problem.message.split("\n")[0])}${problem.text ? `\n    ${short(problem.text)}` : ""}`;
-                if (gone || more) shown.add(`shown now that ${gone ? "others are gone" : "more scripts are simulated"}: ${line}`);
+                if ((gone || more) && !["crash", "hang"].includes(problem.stage)) shown.add(`shown now that ${gone ? "others are gone" : "more scripts are simulated"}: ${line}`);
                 else worse.add(line);
             }
             if (gone) better.push(`${id}: ${gone} refusals of ${name} are gone`);

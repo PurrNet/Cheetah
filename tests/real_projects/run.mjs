@@ -5,7 +5,8 @@
 //        [--only <part of a project's id>] [--work <folder>] [--jobs <n>] [--write]
 //        [--mine <list.json>]         projects of your own instead, in folders of this machine (`path` for `from` and `commit`)
 //
-// What each front end needs is in its file (godot.mjs, unity.mjs, ...), and linux.sh makes all of it on a Linux machine.
+// What each front end needs is in its file (godot.mjs, unity.mjs, ...), and linux.sh makes all of it on a Linux machine. <purr>
+// is an installed one (cmake --install <build folder> --prefix <folder> --component purr), as a build folder's has no packages.
 //
 // Each project is taken whole: every script handed to the front end's port tool, or to the front end's marks where it
 // has none (its file says which), then built. Then each script it made simulated is taken alone, in a fresh copy. The scripts
@@ -47,6 +48,10 @@ process.on("uncaughtException", (error) => fail(error.stack)); // Never 1, which
 if (!FRONTENDS[options.frontend]) fail(`--frontend is one of ${Object.keys(FRONTENDS).join(", ")}`);
 const frontend = await import(`./${options.frontend.replace("-", "_")}.mjs`);
 for (const needed of frontend.needs) if (!options[needed]) fail(`--${needed} is needed for ${FRONTENDS[options.frontend]}`);
+// A build folder's purr has no packages, and refuses each game that has a body
+if (options.purr && !existsSync(join(dirname(resolve(options.purr)), "../src/packages"))) {
+    fail(`${resolve(options.purr)} isn't an installed purr, as no src/packages is beside its bin. Install it: cmake --install <build folder> --prefix <folder> --component purr, and give --purr <folder>/bin/purr`);
+}
 const work = resolve(options.work ?? join(tmpdir(), "purr-real-projects")), jobs = Number(options.jobs ?? Math.max(1, availableParallelism() - 1));
 const list = JSON.parse(readFileSync(options.mine ? resolve(options.mine) : join(here, "projects.json"), "utf8"))
     .filter((project) => project.frontend === options.frontend && (!options.only || project.id.includes(options.only)));
@@ -73,11 +78,12 @@ const text = (file) => (existsSync(file) ? readFileSync(file, "utf8").replaceAll
 async function taken({ project, folder, template, tools, chosen, alone, gameplay }) {
     const ported = await frontend.port({ project, folder, tools, chosen, alone });
     const built = ported.faults.length ? { ok: false, problems: [] } : await frontend.build({ project, folder, tools, full: !alone, ported });
+    const read = new Map(), linesOf = (file) => read.get(file) ?? read.set(file, text(join(folder, file)).split("\n")).get(file);
     const problems = [...ported.faults, ...built.problems].filter((problem) => problem.severity === "error").map((problem) => {
-        const above = problem.file && problem.line ? text(join(folder, problem.file)).split("\n").slice(0, problem.line) : [], line = (above[problem.line - 1] ?? "").trim();
+        const above = problem.file && problem.line ? linesOf(problem.file).slice(0, problem.line) : [], line = (above[problem.line - 1] ?? "").trim();
         const within = problem.file?.endsWith(".gd") && above.reverse().map((one) => /^(?:static )?func (\w+)/.exec(one)?.[1]).find(Boolean);
         const said = { ...problem, text: line, ...(within && { within }), ...(alone && placeOf(problem, chosen[0], gameplay)) };
-        return { ...said, ...groupOf(said, options.frontend), shape: shapeOf(said), name: nameOf(said), key: [problem.code || problem.stage, problem.file, hash(line || shapeOf(said))].join("|") };
+        return { ...said, ...groupOf(said, options.frontend), shape: shapeOf(said), name: nameOf(said), key: [problem.code || problem.stage, problem.file, hash(["crash", "hang"].includes(problem.stage) ? "" : line || shapeOf(said))].join("|") };
     });
     frontend.reset({ project, folder, template, changed: ported.changed, tools });
     return { ok: built.ok && !problems.length, ported: ported.ported, plain: ported.plain, problems };

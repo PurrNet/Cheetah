@@ -59,6 +59,13 @@ test("more scripts made simulated than were is no worse, whatever is refused in 
     assert.deepEqual([found.worse, found.shown.length], [[], 2]);
 });
 
+test("a crash that is new is worse, though it hides what was refused before", () => {
+    const before = baselineOf(result([refusal("a"), refusal("b")], { "A.cs": [refusal("a")] }));
+    const crash = { key: "crash||0", code: "", stage: "crash", file: "", line: 0, message: "purr-cs: purr-cs was ended by SIGABRT", text: "" };
+    assert.equal(compare(before, [result([crash], { "A.cs": [crash] })]).worse.length, 1);
+    assert.deepEqual(compare(baselineOf(result([crash], { "A.cs": [crash] })), [result([refusal("a")], { "A.cs": [refusal("a")] })]).worse, []);
+});
+
 test("a site that doesn't answer is told from an address that is wrong", async () => {
     const answers = { "/there": 200, "/busy": 503 }, server = createServer((asked, reply) => reply.writeHead(answers[asked.url] ?? 404).end("it"));
     await new Promise((next) => server.listen(0, "127.0.0.1", next));
