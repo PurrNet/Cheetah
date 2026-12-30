@@ -5709,6 +5709,11 @@ static bool check_out_param(checker *c, const decl *m, const param *p, expr *arg
     }
     if (!p->is_out) return true;
     if (arg->type.kind == TY_ERROR || p->type.kind == TY_ERROR) return true;
+    if (c->prog->objects && !same_type(p->type, arg->type) && same_but_kept(p->type, arg->type)) {
+        arg->out_other = p->type;
+        if (!arg->out_local) check_writable(c, arg, m, p);
+        return true;
+    }
     if (!same_type(p->type, arg->type)) {
         diag_error(arg->out_local && arg->out_local->type_at.line ? arg->out_local->type_at : arg->at,
                    "'" STR_FMT "' makes its '" STR_FMT "' %s, not %s", STR_ARG(m->name), STR_ARG(p->name), type_name(p->type),
@@ -5793,7 +5798,9 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         }
         if (arg->kind == E_LITERAL) arg->passed = true;
         const bool exact = p->type.kind == arg->type.kind && p->type.decl == arg->type.decl;
-        if (!check_out_param(c, m, p, arg) || p->is_out) continue;
+        const bool fits = check_out_param(c, m, p, arg);
+        if (arg->out_other.kind) e->keeps_outs = true;
+        if (!fits || p->is_out) continue;
         if (p->mode == PARAM_MUT && arg->type.kind != TY_ERROR && p->type.kind != TY_ERROR && !exact) {
             diag_error(arg->at, "'" STR_FMT "' changes its '" STR_FMT "', which must be %s, not %s", STR_ARG(m->name),
                        STR_ARG(p->name), type_name(p->type), type_name(arg->type));
@@ -13403,6 +13410,7 @@ static type check_list_method(checker *c, expr *e, const type list)
     const int form = list_form_of(e->name);
     if (form >= 0) return check_list_block(c, e, list, form);
     static const struct {
+#include "outs_check.inc"
         const char *name;
         const char *form;
         int argc;
@@ -14016,9 +14024,11 @@ static type check_expr_any(checker *c, expr *e)
     if (e->prechecked) return e->type;
     const unit *saved = c->unit;
     if (e->authored_unit) c->unit = e->authored_unit;
-    const type result = check_expr_any_raw(c, e);
+    type result = check_expr_any_raw(c, e);
+    if (e->keeps_outs) result = keep_outs(c, e);
     c->unit = saved;
     return result;
+static type keep_outs(checker *c, expr *e);
 }
 
 static type check_expr_any_raw(checker *c, expr *e)
@@ -17719,7 +17729,7 @@ static bool stands_alone(const expr *e)
         || call == CALL_SNAP || call == CALL_TASK || (call == CALL_TASKS && called->tasks_call == 2)
         || (call == CALL_SKINNED && (skinned_lookup(called->skin_operation)
             || skinned_changes_pose(called->skin_operation)))
-        || called->io_operation || (called->kind == E_BLOCK && (called->around || str_eq_c(called->name, "RemoveAll")))
+        || called->io_operation || (called->kind == E_BLOCK && (called->around || called->keeps_outs || str_eq_c(called->name, "RemoveAll")))
         || (call == CALL_LIST && !str_eq_c(called->name, "Contains") && !str_eq_c(called->name, "IndexOf"))
         || (call == CALL_MAP && !str_eq_c(called->name, "Has") && !str_eq_c(called->name, "Get"))
         || call == CALL_GRID || call == CALL_EXPECTED

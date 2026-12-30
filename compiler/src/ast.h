@@ -1774,6 +1774,8 @@ struct expr {
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
     bool around;       // What a call changes, in an element it may move: it's handed a copy, which is put back (call_around)
     bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (sharing.h)
+    bool keeps_outs;   // One of its `out` variables is made as another type first (out_other)
+    type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
     // asked: the prefab it names. And Spawn(value, ...): a Spawn of each prefab the value can name, checked as the
