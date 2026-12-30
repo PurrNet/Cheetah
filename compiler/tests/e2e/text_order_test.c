@@ -31,6 +31,8 @@ PURR_TEST(text_order_by_code_point)
     // Case ignored in capitals: '_' after every letter, equal ones kept in their order
     PURR_CHECK(reads(&world, world.Order.folded, ",APP,Apple,apple,banana,pear,Zebra,_,\xC3\xA9,"));
     PURR_CHECK(world.Order.cases == (1 | 4 | 8 | 32 | 64 | 128 | 256 | 512 | 1024 | 2048));
+    PURR_CHECK(world.Order.written == (1 | 4 | 16 | 64));
+    PURR_CHECK(reads(&world, world.Order.lower, "figa"));
     PURR_CHECK(world.Order.calls == 4);
     purr_world_tick(&world);
     PURR_CHECK(world.Order.beyond == -1 && reads(&world, world.Order.least, "Apple"));

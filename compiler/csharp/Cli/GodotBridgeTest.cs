@@ -30,8 +30,29 @@ static class GodotBridgeTest
     }
 #pragma warning restore CS0649
 
+    // Classes of the game's own, which the match keeps as structs: one alone is made field by field, and no object is made
+    // of one of a family yet
+    sealed class Thing { public int Id; }
+    class Mood { public int Since = 1; }
+    sealed class Angry : Mood { }
+
     sealed class TestActor : GApi.SimulatedIdentity, GApi.IShownOnce
     {
+        public Thing Held = new Thing { Id = 1 };
+        public List<Thing> Things = new List<Thing>();
+        public Queue<int> Waiting = new Queue<int>();
+        public Mood Feels = new Angry();
+        public int HeldChanges;
+        public Thing HeldWas, HeldNow;
+
+        [GApi.OnChanged(nameof(Held)), GApi.Local]
+        void HeldChanged(Thing was, Thing now)
+        {
+            HeldChanges++;
+            HeldWas = was;
+            HeldNow = now;
+        }
+
         public int ViewCalls;
         public int PredictedHits;
         public int VerifiedHits;
@@ -337,6 +358,21 @@ static class GodotBridgeTest
         marks[1] = 9;
         batch.ApplyFields(lists);
         Check(string.Join(",", high.Marks) == "4,5,6" && marks[1] == 9, "a list this machine changed must be put right, in one of its own");
+        // A class alone is made anew, in a list as beside one. What the bridge can't make keeps what it was made with
+        // (PCS0601 says so as the game is built)
+        var holder = new TestActor();
+        var (waiting, feels) = (holder.Waiting, holder.Feels);
+        batch.RegisterSlot(5, holder, 105, 7, null, null);
+        var thing = new GodotCollections.Dictionary { ["Id"] = 5 };
+        int before = godotstubs::Godot.GD.PushedErrors.Count;
+        batch.ApplyFields(new GodotCollections.Array { 5, "TestActor", "Held", thing, 5, "TestActor", "Things", new GodotCollections.Array { thing },
+            5, "TestActor", "Waiting", new GodotCollections.Dictionary { ["head"] = 0 }, 5, "TestActor", "Feels", new GodotCollections.Dictionary { ["kind"] = 1, ["Since"] = 9 } });
+        Check(holder.Held.Id == 5 && holder.Things.Count == 1 && holder.Things[0].Id == 5, "a class and a list of one must have the match's values");
+        Check(ReferenceEquals(holder.Waiting, waiting) && ReferenceEquals(holder.Feels, feels) && feels.Since == 1
+            && godotstubs::Godot.GD.PushedErrors.Count == before, "a queue and one of a family of classes must keep what they were made with, with nothing said each frame");
+        holder._PurrSetEntity(105, 7, true, 1, false);
+        holder._PurrDispatchEvent("Changed<TestActor.Held>", new GodotCollections.Dictionary { ["old"] = thing, ["value"] = thing }, predicted: true, verified: false);
+        Check(holder.HeldChanges == 1 && holder.HeldWas?.Id == 5 && holder.HeldNow?.Id == 5, $"a changed class's handler must be called once, with what it was and is: {holder.HeldChanges}");
         var deck = new godotstubs::Godot.CollisionShape3D();
         var hull = new godotstubs::Godot.CollisionPolygon2D();
         batch.RegisterSlot(3, deck, 103, 7, null, null);

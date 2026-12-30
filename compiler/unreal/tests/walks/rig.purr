@@ -59,6 +59,21 @@ event(EarlySpawned) Rig(with Main)
         Lifts(ARide { Speed = float3(600, 0, 0) }, float3(-1800 + 400 * i, 2600, 100));
         Walks(AWalker { Lane = 24 + i, Way = float3(0, 1, 0) }, float3(-1800 + 400 * i, 2500 + 3 * i, 211));
     }
+    // Off a ledge 90 high and off the top of a ramp, seen as it's just past them: it falls from there, and isn't put down the
+    // side of them. And a jump at a ledge 90 high, whose edge it lands on as it still goes up. Unreal's own character does each
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 6200, -50) }, Box3D.Box { size = float3(4000, 2400, 100) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-400, 5200, 45) }, Box3D.Box { size = float3(800, 150, 90) });
+    Walks(AWalker { Lane = 28, Way = float3(1, 0, 0) }, float3(-380, 5200, 181));
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 5600, 0), rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.Radians(-30)) }, Box3D.Box { size = float3(400, 150, 50) });
+    Walks(AWalker { Lane = 29, Way = float3(1, 0, 0) }, float3(-516, 5600, 91));
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(500, 6000, 45) }, Box3D.Box { size = float3(1000, 150, 90) });
+    Walks(AWalker { Lane = 30, Way = float3(1, 0, 0), JumpAt = 50 }, float3(-500, 6000, 91));
+    for (int i = 0; i < 3; i++)
+    {
+        float high = i == 0 ? 110 : i == 1 ? 122 : 130;
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(500, 6400 + 400 * i, high / 2) }, Box3D.Box { size = float3(1000, 150, high) });
+        Walks(AWalker { Lane = 31 + i, Way = float3(1, 0, 0), JumpAt = 50 }, float3(-500, 6400 + 400 * i, 91));
+    }
 }
 
 void Crates(APushedCrate crate, float3 at, float3 size, float mass)

@@ -333,7 +333,8 @@ static void said(purr_unreal_match *m, const purr_unreal_said tell, void *user)
         [PURR_EMBED_QUIET] = PURR_UNREAL_QUIET,
     };
     for (purr_embed_said s; process.api.log_next(m->embed, &s);) {
-        tell(user, weights[s.weight], s.text, s.size);
+        const bool placed = s.kind == PURR_EMBED_LOG_GAME_ERROR && s.line; // A Print String's own place is no news to anyone
+        tell(user, weights[s.weight], s.text, s.size, placed ? s.file : "", placed ? s.line : 0);
     }
 }
 
@@ -480,12 +481,34 @@ static bool place_of(const purr_unreal_match *m, const uint32_t row, purr_unreal
     return true;
 }
 
+// Which of a level's own Actors an entity is, by its key and the streamed level it's in: the same entity is another one where
+// a save has the level as it was before an update. An Actor of a simulated class has one of the first two beside its class
+static const char *const of_level[] = {"PurrLevelActor", "PurrStreamActor", "PurrPlainActor"};
+
+static void says_which(const purr_view_schema *schema, purr_shown_class *is)
+{
+    const purr_view_type *type = purr_view_schema_type(schema, is->type);
+    for (size_t i = 0; type && i < sizeof of_level / sizeof *of_level; i++) {
+        if (strcmp(type->name, of_level[i]) != 0) continue;
+        const purr_view_field *which = purr_view_type_find_field(type, "Which", NULL), *stream = purr_view_type_find_field(type, "stream", NULL);
+        const purr_view_field *last = stream && which && stream->offset > which->offset ? stream : which;
+        if (last) is->as_size = (uint8_t)(last->offset + last->size);
+    }
+}
+
 static void follow(purr_unreal_match *m, const purr_unreal_class *classes, const uint32_t count, const bool anew)
 {
     if (!m->showing) m->showing = purr_shown_new();
-    purr_shown_class *of = calloc(count ? count : 1, sizeof *of);
+    purr_shown_class *of = calloc((size_t)count + 2u, sizeof *of);
     for (uint32_t i = 0; of && i < count; i++) of[i] = (purr_shown_class){.type = classes[i].type, .part = classes[i].part, .refers = classes[i].refers};
-    const bool follows = of && m->showing && m->shown && purr_shown_follow(m->showing, m->schema, of, count, PURR_SHOWN_PLACES | (anew ? PURR_SHOWN_ANEW : PURR_SHOWN_WHOLE));
+    uint32_t all = count;
+    for (int i = 0; of && m->shown && i < 2; i++) { // Past the program's own, so none of its class_index is another
+        const purr_view_type *type = purr_view_schema_find_type_kind(m->schema, of_level[i], PURR_VIEW_TYPE_COMPONENT);
+        if (type) of[all++] = (purr_shown_class){.type = type->id, .part = true};
+    }
+    for (uint32_t i = 0; of && m->shown && i < all; i++) says_which(m->schema, &of[i]);
+    const bool follows = of && m->showing && m->shown && purr_shown_follow(m->showing, m->schema, of, all, PURR_SHOWN_PLACES | (anew ? PURR_SHOWN_ANEW : PURR_SHOWN_WHOLE));
+    for (uint32_t i = count; follows && i < all; i++) reads(m, of[i].type);
     free(of);
     if (!follows) return;
     const purr_view_type *owner = purr_view_schema_find_type_kind(m->schema, "Owner", PURR_VIEW_TYPE_COMPONENT);

@@ -81,6 +81,17 @@ namespace UnityEngine
 
     public class Sprite : Object { }
 
+    public struct Bounds
+    {
+        public Bounds(Vector3 center, Vector3 size) { this.center = center; extents = size * 0.5f; }
+
+        public Vector3 center { get; set; }
+        public Vector3 extents { get; set; }
+        public Vector3 size { get => extents * 2f; set => extents = value * 0.5f; }
+        public Vector3 min => center - extents;
+        public Vector3 max => center + extents;
+    }
+
     public class Renderer : Component
     {
         bool shown = true;
@@ -88,6 +99,7 @@ namespace UnityEngine
         public bool enabled { get => shown; set { shown = value; StandIn.Say(GetType().Name + ".enabled = " + StandIn.Text(value)); } }
         public Material material { get; set; }
         public Material sharedMaterial { get; set; }
+        public Bounds localBounds { get; set; }
     }
 
     public class MeshRenderer : Renderer { }

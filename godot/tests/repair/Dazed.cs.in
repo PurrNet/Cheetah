@@ -1,0 +1,6 @@
+using PurrNet.Cheetah;
+
+// Test-only: dazed.gd in C#
+public partial class RepairDazed : SimulatedComponent
+{
+}

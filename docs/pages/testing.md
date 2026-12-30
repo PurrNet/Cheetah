@@ -534,7 +534,8 @@ func _check(ok: bool, what: String) -> void:
   `kind == PurrRunner.Log.GAME`. Two events can print identical text, so keep both signal calls.
 - **Press keys** with an `InputEventKey` that has `physical_keycode`, `keycode` and `pressed` set, given to
   `Input.parse_input_event(event)`. It reaches the match and Godot's `Input` alike, so an action bound in the Input Map
-  reads it too, as the input of this machine's player. Release what you press.
+  reads it too, as the input of this machine's player. `Input.action_press("jump")` holds an action with no key. Release
+  what you press.
   With buffered input, `Input.is_physical_key_pressed(key)` can still return the old state in the
   frame that calls `Input.parse_input_event(event)`. Wait until you observe the press before
   scheduling its release, and give the test a timeout if the key never changes.
@@ -810,8 +811,7 @@ with `int(...)` and keep hashes and 64-bit IDs as strings from the start.
 - A float read from a node can still be blending when a collision count changes. For an exact impact
   check, record the result in simulation as an integer in the units the test needs, such as rounded
   pixels per second. Assert that value after the collision. See [views](views.md) for interpolation.
-- Use physical key events for tests. An `InputEventAction` alone may leave the simulated input unchanged.
-  Give the guest its own log with `--log-file` when launching it from the host.
+- Give the guest its own log with `--log-file` when launching it from the host.
 - On two computers, leave `bind_address` as it is and join the host's address on the network:
   `Session.join("192.168.1.20:47123")`.
 - **Over PurrNet's relay** instead, the host's `Session.open()` gives `Session.room` a moment later, and the joiner

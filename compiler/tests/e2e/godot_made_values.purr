@@ -1,0 +1,17 @@
+// The match of godot/tests/lower/made_values.gd's lowered Purr (godot_made_values_test.c): one Mixer, whose answers a
+// singleton copies for the test to read
+
+singleton Answers
+{
+    List<int> said;
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Mixer { });
+}
+
+system Copy(Mixer s, mut Answers a)
+{
+    a.said = s.said;
+}

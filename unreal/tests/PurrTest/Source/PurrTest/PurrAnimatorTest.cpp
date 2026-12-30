@@ -6,146 +6,20 @@
 #include "AnimGraphNode_BlendListByBool.h"
 #include "AnimGraphNode_BlendSpacePlayer.h"
 #include "AnimGraphNode_LayeredBoneBlend.h"
-#include "AnimGraphNode_Root.h"
-#include "AnimGraphNode_SequencePlayer.h"
 #include "AnimGraphNode_Slot.h"
-#include "AnimGraphNode_StateMachine.h"
-#include "AnimGraphNode_StateResult.h"
-#include "AnimGraphNode_TransitionResult.h"
 #include "AnimGraphNode_TwoWayBlend.h"
-#include "AnimStateEntryNode.h"
-#include "AnimStateNode.h"
-#include "AnimStateTransitionNode.h"
-#include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace1D.h"
-#include "AnimationStateGraph.h"
-#include "AnimationStateMachineGraph.h"
-#include "AnimationTransitionGraph.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
-#include "Engine/SkeletalMesh.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "PurrAnimDrawing.h"
 #include "PurrBuild.h"
-#include "PurrDrawing.h"
 #include "PurrMatch.h"
 #include "PurrTestCheck.h"
 
 namespace
 {
-	const TCHAR* const Character = TEXT("/Engine/Tutorial/SubEditors/TutorialAssets/Character/");
-
-	USkeletalMesh* Body()
-	{
-		return LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("%sTutorialTPP.TutorialTPP"), Character));
-	}
-
-	UAnimSequence* Known(const TCHAR* Name)
-	{
-		return LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s%s.%s"), Character, Name, Name));
-	}
-
-	// A sequence that turns some bones away from their rest and back, by so many degrees at its middle
-	UAnimSequence* Turning(const TCHAR* Name, USkeletalMesh* On, int32 Frames, TArrayView<const TPair<const TCHAR*, FRotator>> Bones)
-	{
-		UAnimSequence* Made = NewObject<UAnimSequence>(CreatePackage(*(FString(TEXT("/Temp/")) + Name)), Name, RF_Public | RF_Standalone);
-		Made->SetSkeleton(On->GetSkeleton());
-		IAnimationDataController& To = Made->GetController();
-		To.InitializeModel();
-		To.OpenBracket(FText::FromString(Name), false);
-		To.SetFrameRate(FFrameRate(30, 1), false);
-		To.SetNumberOfFrames(Frames, false);
-		const FReferenceSkeleton& Skeleton = On->GetRefSkeleton();
-		for (const TPair<const TCHAR*, FRotator>& One : Bones)
-		{
-			const FTransform& Rest = Skeleton.GetRefBonePose()[Skeleton.FindBoneIndex(One.Key)];
-			TArray<FVector3f> Places, Scales;
-			TArray<FQuat4f> Turns;
-			for (int32 i = 0; i <= Frames; i++)
-			{
-				Places.Add(FVector3f(Rest.GetLocation()));
-				Scales.Add(FVector3f::OneVector);
-				Turns.Add(FQuat4f(Rest.GetRotation() * (One.Value * FMath::Sin(UE_PI * i / Frames)).Quaternion()));
-			}
-			To.AddBoneCurve(One.Key, false);
-			To.SetBoneTrackKeys(One.Key, Places, Turns, Scales, false);
-		}
-		To.NotifyPopulated();
-		To.CloseBracket(false);
-		return Made;
-	}
-
-	struct FAnimDrawing : FDrawing
-	{
-		using FDrawing::FDrawing;
-
-		UAnimGraphNode_SequencePlayer* Plays(UAnimSequence* Sequence, bool bLoop)
-		{
-			UAnimGraphNode_SequencePlayer* Node = Add<UAnimGraphNode_SequencePlayer>([](UAnimGraphNode_SequencePlayer*) {});
-			Node->Node.SetSequence(Sequence);
-			Node->Node.SetLoopAnimation(bLoop);
-			return Node;
-		}
-
-		UAnimStateNode* State(UEdGraph* Machine, const TCHAR* Name, TFunctionRef<UEdGraphNode*()> Pose)
-		{
-			Graph = Machine;
-			UAnimStateNode* Node = Add<UAnimStateNode>([](UAnimStateNode*) {});
-			FBlueprintEditorUtils::RenameGraph(Node->BoundGraph, Name);
-			Graph = Node->BoundGraph;
-			Wire(Pose(), TEXT("Pose"), CastChecked<UAnimationStateGraph>(Graph)->MyResultNode, TEXT("Result"));
-			return Node;
-		}
-
-		UAnimStateNode* State(UEdGraph* Machine, const TCHAR* Name, UAnimSequence* Sequence, bool bLoop)
-		{
-			return State(Machine, Name, [=, this] { return Plays(Sequence, bLoop); });
-		}
-
-		// The nodes of a rule that compares a variable of real numbers with one
-		UEdGraphNode* Compares(const TCHAR* Variable, const TCHAR* How, const TCHAR* Than)
-		{
-			UEdGraphNode* Is = Call(UKismetMathLibrary::StaticClass(), How);
-			Wire(Get(Variable), Variable, Is, TEXT("A"));
-			Say(Is, TEXT("B"), Than);
-			return Is;
-		}
-
-		// The machine a new Animation Blueprint shows
-		UAnimationStateMachineGraph* Machine(const TCHAR* Name, UAnimGraphNode_StateMachine*& Node)
-		{
-			Node = Add<UAnimGraphNode_StateMachine>([](UAnimGraphNode_StateMachine*) {});
-			FBlueprintEditorUtils::RenameGraph(Node->EditorStateMachineGraph, Name);
-			return Node->EditorStateMachineGraph;
-		}
-
-		// What the whole graph gives
-		void Gives(UEdGraph* Whole, UEdGraphNode* Pose)
-		{
-			TArray<UAnimGraphNode_Root*> Out;
-			Whole->GetNodesOfClass(Out);
-			Graph = Whole;
-			Wire(Pose, TEXT("Pose"), Out[0], TEXT("Result"));
-		}
-
-		// Rule: gives the node and the pin of a bool that says when, of the transition's own graph. None: as the state's animation ends
-		UAnimStateTransitionNode* Way(UEdGraph* Machine, UAnimStateNode* From, UAnimStateNode* To, float Seconds, TFunction<UEdGraphNode*()> Rule, const TCHAR* Gives = TEXT("ReturnValue"))
-		{
-			Graph = Machine;
-			UAnimStateTransitionNode* Node = Add<UAnimStateTransitionNode>([](UAnimStateTransitionNode*) {});
-			Node->CreateConnections(From, To);
-			Node->CrossfadeDuration = Seconds;
-			Node->bAutomaticRuleBasedOnSequencePlayerInState = !Rule;
-			Graph = Node->BoundGraph;
-			if (Rule)
-			{
-				Wire(Rule(), Gives, CastChecked<UAnimationTransitionGraph>(Graph)->MyResultNode, TEXT("bCanEnterTransition"));
-			}
-			return Node;
-		}
-	};
-
 	// A machine of three states under an arm that's raised over it
 	UAnimBlueprint* Drawn(USkeletalMesh* On)
 	{
@@ -197,15 +71,18 @@ namespace
 		return CastChecked<UAnimBlueprint>(Draw.Blueprint);
 	}
 
-	// A sequence of a stride, whose feet are down at two marks
-	UAnimSequence* Stride(const TCHAR* Name, USkeletalMesh* On, int32 Frames, double Swing, float Left, float Right)
+	// A sequence of so many strides, whose feet are down at two marks in each
+	UAnimSequence* Stride(const TCHAR* Name, USkeletalMesh* On, int32 Frames, double Swing, float Left, float Right, int32 Times = 1)
 	{
-		UAnimSequence* Made = Turning(Name, On, Frames, { { TEXT("thigh_l"), FRotator(0, Swing, 0) }, { TEXT("spine_02"), FRotator(0, 0, Swing) } });
-		for (const TPair<const TCHAR*, float>& One : { TPair<const TCHAR*, float>(TEXT("Left"), Left), TPair<const TCHAR*, float>(TEXT("Right"), Right) })
+		UAnimSequence* Made = Turning(Name, On, Frames, { { TEXT("thigh_l"), FRotator(0, Swing, 0) }, { TEXT("spine_02"), FRotator(0, 0, Swing) } }, Times);
+		for (int32 i = 0; i < Times; i++)
 		{
-			FAnimSyncMarker& Its = Made->AuthoredSyncMarkers.AddDefaulted_GetRef();
-			Its.MarkerName = One.Key;
-			Its.Time = One.Value;
+			for (const TPair<const TCHAR*, float>& One : { TPair<const TCHAR*, float>(TEXT("Left"), Left), TPair<const TCHAR*, float>(TEXT("Right"), Right) })
+			{
+				FAnimSyncMarker& Its = Made->AuthoredSyncMarkers.AddDefaulted_GetRef();
+				Its.MarkerName = One.Key;
+				Its.Time = One.Value + Made->GetPlayLength() * i / Times;
+			}
 		}
 		Made->RefreshSyncMarkerDataFromAuthored();
 		return Made;
@@ -253,6 +130,53 @@ namespace
 		Draw.Way(States, Walks, Jogs, 0.4f, [&] { return Draw.Compares(TEXT("Pace"), TEXT("Greater_DoubleDouble"), TEXT("1.5")); });
 		Draw.Way(States, Jogs, Walks, 0.4f, [&] { return Draw.Compares(TEXT("Pace"), TEXT("Less_DoubleDouble"), TEXT("1.5")); });
 		Draw.Way(States, Jogs, Mixes, 0.2f, [&] { return Draw.Compares(TEXT("Pace"), TEXT("Greater_DoubleDouble"), TEXT("2.5")); });
+		Draw.Gives(Whole, Machine);
+		Draw.Compile();
+		return CastChecked<UAnimBlueprint>(Draw.Blueprint);
+	}
+
+	UBlendSpace1D* Blends(const TCHAR* Name, USkeletalMesh* On, TArrayView<UAnimSequence* const> Of)
+	{
+		UBlendSpace1D* Made = NewObject<UBlendSpace1D>(CreatePackage(*(FString(TEXT("/Temp/")) + Name)), Name, RF_Public | RF_Standalone);
+		Made->SetSkeleton(On->GetSkeleton());
+		for (int32 i = 0; i < Of.Num(); i++)
+		{
+			Made->AddSample(Of[i], FVector(100.0 * i / (Of.Num() - 1), 0, 0));
+		}
+		Made->ValidateSampleData();
+		Made->ResampleData();
+		return Made;
+	}
+
+	// The Third Person template's blend space: an idle with no sync markers, a walk of two strides and a run of three. And one
+	// of animations with none
+	UAnimBlueprint* Gaits(USkeletalMesh* On)
+	{
+		UAnimSequence* Idle = Turning(TEXT("Gaiter_Idle"), On, 60, { { TEXT("spine_02"), FRotator(0, 0, 20) } });
+		UBlendSpace1D* Marked = Blends(TEXT("Gaiter_Marked"), On, { Idle, Stride(TEXT("Gaiter_Walk"), On, 48, 30, 0.1f, 0.5f, 2), Stride(TEXT("Gaiter_Run"), On, 45, 60, 0.1f, 0.35f, 3) });
+		UBlendSpace1D* Loose = Blends(TEXT("Gaiter_Loose"), On, { Idle, Turning(TEXT("Gaiter_Step"), On, 24, { { TEXT("thigh_l"), FRotator(0, 40, 0) } }) });
+
+		FAnimDrawing Draw(TEXT("ABP_Gaiter"), On->GetSkeleton());
+		FBlueprintEditorUtils::AddMemberVariable(Draw.Blueprint, TEXT("Speed"), FDrawing::Type(S::PC_Real));
+		FBlueprintEditorUtils::AddMemberVariable(Draw.Blueprint, TEXT("Loose"), FDrawing::Type(S::PC_Boolean));
+		Draw.Compile();
+		UEdGraph* Whole = Draw.Graph;
+		UAnimGraphNode_StateMachine* Machine = nullptr;
+		UAnimationStateMachineGraph* States = Draw.Machine(TEXT("Gaits"), Machine);
+		const auto Goes = [&Draw](UBlendSpace1D* By)
+		{
+			return [&Draw, By]
+			{
+				UAnimGraphNode_BlendSpacePlayer* Node = Draw.Add<UAnimGraphNode_BlendSpacePlayer>([](UAnimGraphNode_BlendSpacePlayer*) {});
+				Node->Node.SetBlendSpace(By);
+				Draw.Wire(Draw.Get(TEXT("Speed")), TEXT("Speed"), Node, TEXT("X"));
+				return Node;
+			};
+		};
+		UAnimStateNode* First = Draw.State(States, TEXT("Marked"), Goes(Marked));
+		UAnimStateNode* Then = Draw.State(States, TEXT("Loose"), Goes(Loose));
+		States->EntryNode->Pins[0]->MakeLinkTo(First->GetInputPin());
+		Draw.Way(States, First, Then, 0.2f, [&Draw] { return Draw.Get(TEXT("Loose")); }, TEXT("Loose"));
 		Draw.Gives(Whole, Machine);
 		Draw.Compile();
 		return CastChecked<UAnimBlueprint>(Draw.Blueprint);
@@ -384,6 +308,13 @@ AStrider::AStrider()
 	Animator = CreateDefaultSubobject<UPurrAnimatorComponent>(TEXT("Animator"));
 }
 
+AGaiter::AGaiter()
+{
+	Mesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Mesh"));
+	SetRootComponent(Mesh);
+	Animator = CreateDefaultSubobject<UPurrAnimatorComponent>(TEXT("Animator"));
+}
+
 AWaver::AWaver()
 {
 	Mesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Mesh"));
@@ -461,6 +392,37 @@ static void CheckInStep(UPurrMatch* Match, UWorld* World, USkeletalMesh* On)
 	Mesh->GetOwner()->Destroy();
 }
 
+// A blend space's pace: that of the animation with sync markers it shows most, or with none, what its animations' blend to
+static void CheckGaits(UPurrMatch* Match, UWorld* World, USkeletalMesh* On)
+{
+	UAnimBlueprint* Drawing = Gaits(On);
+	AGaiter* Gaiter = World->SpawnActor<AGaiter>(AGaiter::StaticClass(), FTransform(FVector(3500, 60000, 0)));
+	Gaiter->Mesh->SetSkeletalMeshAsset(On);
+	Gaiter->Mesh->SetAnimInstanceClass(Drawing->GeneratedClass);
+	Gaiter->DispatchBeginPlay();
+	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("one that walks by a blend space whose animations have other numbers of steps builds"));
+	for (int32 Frame = 0; Frame < 420; Frame++)
+	{
+		Match->Advance(1 / 60.0f);
+	}
+	USkeletalMeshComponent* Mesh = Unreals(World, On, Drawing->GeneratedClass, Gaiter->GetActorTransform());
+	TArray<FVector> Feet, Heads;
+	for (int32 Step = 1; Step <= Gaiter->Feet.Num(); Step++)
+	{
+		UAnimInstance* Runs = Mesh->GetAnimInstance();
+		Set(Runs, TEXT("Speed"), AGaiter::SpeedAt(Step));
+		Set(Runs, TEXT("Loose"), AGaiter::LooseAt(Step));
+		Play(Mesh);
+		Feet.Add(Mesh->GetSocketLocation(TEXT("foot_l")));
+		Heads.Add(Mesh->GetSocketLocation(TEXT("head")));
+	}
+	Check(Same(TEXT("walking foot"), Gaiter->Feet, Feet, 400), TEXT("and its foot goes at the pace Unreal's does, at each speed"));
+	Check(Same(TEXT("walking head"), Gaiter->Heads, Heads, 400), TEXT("the whole body of it"));
+	Match->Stop();
+	Gaiter->Destroy();
+	Mesh->GetOwner()->Destroy();
+}
+
 void CheckAnimators(UPurrMatch* Match, UWorld* World)
 {
 	USkeletalMesh* On = Body();
@@ -522,6 +484,7 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	Fencer->Destroy();
 	Mesh->GetOwner()->Destroy();
 	CheckInStep(Match, World, On);
+	CheckGaits(Match, World, On);
 	CheckFades(Match, World, On);
 
 	// The same from a graph, and a name the Animation Blueprint hasn't

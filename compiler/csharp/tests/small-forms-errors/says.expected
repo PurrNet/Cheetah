@@ -1,0 +1,34 @@
+# What a message advises: `<ID> <text>`, a diagnostic of that id whose message has the text (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Cells.cs raises each.
+
+PCS0156 Add one that takes a `Cell` to `Cell`: `public bool Equals(Cell other) => x == other.x && y == other.y;`
+PCS0156 Add one that takes a `Box` to `Box`, and use `one.Equals(two)`: `public bool Equals(Box other) => size == other.size;`
+PCS0156 Use `n == 3`
+PCS0156 Use `team == other`
+PCS0156 Use `friend == this`
+PCS0103 Use `string.IsNullOrEmpty(title)`
+PCS0103 Use `!string.IsNullOrEmpty(title)`
+PCS0103 Use `""` for no text
+PCS0103 Test for `""` instead
+PCS0103 `n` is an `int`, which is never `null`. To allow no value, make it an `int?`
+PCS0103 `transform.position` is a `Vector3`, which is never `null`
+PCS0566 each `Shot` in it has an AnimationCurve, `curve`. Make `Shot` a ScriptableObject of its own, and list those
+PCS0566 it is a list of AnimationCurve. Put each in a ScriptableObject of its own, and list those
+PCS0503 keep it in a field (`public GameObject prefab;`) and use `Instantiate(prefab)`
+PCS0403 Loop over `bags` and change `bag.gems`: `foreach (var bag in bags) ...`
+PCS0403 `bag` is a copy here, so this change is lost. Loop by index: `for (int i = 0; i < bags.Count; i++)`, and use `bags[i]` instead of `bag`. Test each inside the loop.
+PCS0403 Start it with `var bag = racks[i];` and end it with `racks[i] = bag;`
+
+# Lines.cs
+PCS0533 Make it private or [NonSerialized], and set it as the object spawns: `[On<Events.EarlySpawned>] void OnEarlySpawned() { hinge = GetComponent<PurrHingeJoint>(); }`
+PCS0548 Write `View(() => Application.Quit());`
+PCS0548 Write `View(() => Application.OpenURL("https://purrnet.dev"));`
+PCS0548 Write `View(() => Debug.DrawLine(transform.position, Vector3.zero));`
+PCS0548 Write `View(() => Debug.DrawRay(transform.position, Vector3.up));`
+PCS0542 `Application.isPlaying`, which isn't simulated
+PCS0550 simulated code can't keep in `high`. Keep its items instead with `.ToList()`, or write it in the loop that reads it: `foreach (var score in scores.Where(s => s > 1))`
+PCS0102 Simulated code can't keep a query in `sorted`. Keep its items instead with `.ToList()`
+PCS0550 The result of `scores.Where(s => s > 2)` is never used
+PCS0504 No class implements `IDamageable`, so simulated code can't use it. Add it to a class: `public class Crate : SimulatedIdentity, IDamageable`
+PCS0132 Check first with `if (hit != null)`, then read `hit.isTrigger`
+PCS0588 For match time, call `Burn` from a [Simulate] method

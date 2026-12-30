@@ -10,9 +10,10 @@
 // rows, the game another build and the ticks run again: what is said is what differs from the last asking.
 //
 // An entity is shown as something: the last of the classes it has, and what bytes of that class's value say (which scene
-// it was made from). One that turns into something else goes, and comes again under another slot: a program makes what it
-// shows an entity with once, as it comes, and has nothing to look at after that. So does one that lost its class and has
-// one again, and one that is shown with another by a part of what that is shown with, when that goes or comes.
+// it was made from), and of the parts it has (which of a level's own it is). One that turns into something else goes, and
+// comes again under another slot: a program makes what it shows an entity with once, as it comes, and has nothing to look at
+// after that. So does one that lost its class and has one again, and one that is shown with another by a part of what that
+// is shown with, when that goes or comes.
 
 #include "purr/embed_view.h"
 
@@ -74,7 +75,9 @@ typedef struct purr_shown_class {
     bool refers;      // It holds what shows another entity, so its rows are all said when one came or went
     bool absent;      // An int at `absent_at` that is -1: it shows no entity by this one, as if that hadn't the class
     bool rooted;      // An Entity at `root_at`, whose own shows this one with it (a child of a scene): it comes anew when that does
-    uint8_t as_size;  // How many bytes of its value from `as_at` say what shows the entity. 0: the class alone does
+    // How many bytes of its value from `as_at` say what shows the entity. 0: the class alone does. A part's say it of each
+    // entity that has it, beside its class's
+    uint8_t as_size;
     uint32_t as_at, absent_at, root_at;
 } purr_shown_class;
 
@@ -97,7 +100,7 @@ typedef struct purr_shown_entity {
 typedef struct purr_shown_changes { // Until the next `changes`. Slots in the order of their rows, `gone` in their own
     const purr_shown_entity *shown;     // By slot
     const uint32_t *parents;            // By slot: the slot of what it's under, PURR_PACKET_NONE for nothing that is shown
-    const uint8_t (*as)[PURR_SHOWN_AS]; // By slot: what its class's `as_size` bytes are, zeros after them
+    const uint8_t (*as)[PURR_SHOWN_AS]; // By slot: what its class's `as_size` bytes are, what its parts' are, then zeros
     const uint32_t *roots;              // By slot: that of the entity it is shown with (`rooted`), PURR_PACKET_NONE for none
     const uint32_t *came, *gone, *moved, *owned, *parented; // `owned`: `owner` or `mine`. `parented`: `parents`
     uint32_t came_count, gone_count, moved_count, owned_count, parented_count;

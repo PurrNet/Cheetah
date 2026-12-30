@@ -35,5 +35,8 @@ public partial class DoorHelper : RefCounted
         return all;
     }
 
+    // ...and what a simulated class keeps of it
+    public string Kept() => $"{(int)DoorNote.Reason} {DoorNote.Why}";
+
     void Stopped(DisconnectReason reason, string message) => heard.Add("stopped");
 }

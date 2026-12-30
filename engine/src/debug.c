@@ -3,6 +3,7 @@
 #endif
 
 #include "purr/debug.h"
+#include "purr/endless.h"
 
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -209,6 +210,11 @@ bool purr_debug_missed(const char *text, const char *file, const int line)
     return false;
 }
 
+void purr_debug_error(const char *text, const char *file, const int line)
+{
+    said(PURR_DEBUG_ERROR, text, file, line);
+}
+
 void purr_debug_error_once(const char *key, const char *text)
 {
     if (missed_first((missed_site){key, NULL, 0}, true)) said(PURR_DEBUG_ERROR, text, NULL, 0);
@@ -216,7 +222,7 @@ void purr_debug_error_once(const char *key, const char *text)
 
 void purr_debug_assert(const bool ok, const char *source, const char *file, const int line, const char *message)
 {
-    if (ok) return;
+    if (ok || purr_endless_rounds() != PURR_ENDLESS_ROUNDS) return; // What's left of a tick whose endless code was left: that is the error
     const bool more = message && message[0];
     purr_debug_print("purr: assertion failed at %s:%d: %s\n%s%s%s", file, line, source, more ? "  " : "", more ? message : "", more ? "\n" : "");
     abort();

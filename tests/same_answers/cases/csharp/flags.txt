@@ -1,0 +1,11 @@
+A flags value of two names as a pattern.
+
+### FlagsPattern
+[System.Flags] public enum Trait { None = 0, Knight = 1, Beast = 4, Undead = 8 }
+public class It
+{
+    Trait trait = Trait.Knight | Trait.Undead; Trait alone = Trait.Beast;
+    int Cost(Trait t) => t switch { Trait.Knight | Trait.Undead => 4, Trait.Beast or Trait.Undead => 2, _ => 1 };
+    void Run() { Say($"{Cost(trait)} {Cost(alone)} {Cost(Trait.None)}"); if (trait is (Trait.Knight | Trait.Undead)) Say($"both"); if (alone is not (Trait.Knight | Trait.Undead)) Say($"not both"); }
+}
+

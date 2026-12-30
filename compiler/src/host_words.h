@@ -47,6 +47,14 @@ typedef enum host_word {
     HW_WORKER_ACTS_NOTE,     // ...its note
     HW_WORKER_ROLLS,         // A worker that uses the match's random numbers, itself or through a call: its name
     HW_WORKER_ROLLS_NOTE,    // ...its note
+    HW_LOCAL_EVENT_TAKES,    // A local event's handler using the match, which may not be there: (int, const char *) what of it
+    HW_LOCAL_EVENT_QUERIES,  // ...going through its entities: (int, const char *) the component
+    HW_LOCAL_EVENT_FIELD,    // ...a field of a singleton's: (int, const char *, int, const char *) the field, the singleton
+    HW_LOCAL_EVENT_CALL,     // ...through a function: (int, const char *, int, const char *) it, the singleton
+    HW_LOCAL_EVENT_NOTE,     // ...their note: no arguments
+    HW_AWAITS_ITSELF,        // A task that waits for itself: (int, const char *) its name
+    HW_AWAITS_ITSELF_NOTE,   // ...its note: no arguments
+    HW_CHANGES_MATCH_NOTE,   // Local code that changes the match, its note: no arguments
     // A use of a reference nothing tested, that found nothing (untested.c), said as the game runs
     HW_MISSED,               // (%s, %s, %s, %s) the reference, its class, what the use gave, the fix
     HW_MISSED_OBJECT,        // ...of an object as such, no class of it: the same

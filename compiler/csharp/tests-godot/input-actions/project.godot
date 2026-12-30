@@ -1,0 +1,20 @@
+config_version=5
+
+[input]
+
+fire={
+"deadzone": 0.2,
+"events": []
+}
+"zap wide"={
+"deadzone": 0.5,
+"events": []
+}
+left={
+"deadzone": 0.2,
+"events": []
+}
+right={
+"deadzone": 0.2,
+"events": []
+}

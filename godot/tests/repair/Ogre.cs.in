@@ -1,0 +1,22 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: ogre.gd in C#
+public partial class RepairOgre : SimulatedIdentity
+{
+    [Export] public RepairBurning Burning;
+    [Export] public RepairDazed Dazed;
+    [Export] public int Quenches;
+    public int Ticks;
+    public int Health = 100;
+    public bool Lit;
+
+    [Simulate]
+    void Live()
+    {
+        Ticks++;
+        Lit = Burning != null;
+        if (Burning != null && Quenches > 0 && Burning.Ticks == Quenches) Burning.QueueFree();
+        if (Ticks == 25 && Dazed != null) Dazed.QueueFree();
+    }
+}

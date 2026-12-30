@@ -173,13 +173,15 @@ test('time travel keeps the ticks of a room and pauses on one', {}, async (lay, 
     await Promise.all([a.done(), b.done()]);
 });
 
-test('players hear what others tell them outside the match', {}, async (lay, player) => {
+for (const direct of [false, true]) test('players hear what others tell them outside the match' + (direct ? ', beside the stream' : ''),
+    !direct ? {} : web ? { webrtc: page.answer } : { udp: {} }, async (lay, player) => {
     const steps = ['in', 'players:3', 'talks:40', 'bump', 'bumps:3', 'leave'];
     const a = player('opener', [...mode, '--host'], steps);
     const [, code] = await a.line(/^room (\w{6})/);
     const rest = ['one', 'two'].map(who => player(who, [...mode, '--join', code], steps));
     await Promise.all([a, ...rest].map(p => p.done()));
     check(lay.passed >= 40, `the relay passed ${lay.passed}`);
+    check(direct === lay.loosely > 0, `${lay.loosely} inputs came beside the stream`);
 });
 
 test('a relay from before packets has the game say so', { packets: false }, async (lay, player) => {
@@ -662,9 +664,18 @@ const meet = async (lay, player) => {
 };
 const came = (lay, way, n) => check(lay.over[way] === n && Object.values(lay.over).reduce((a, b) => a + b) === n,
     `they came by ${JSON.stringify(lay.over)}, not ${n} by ${way}`);
+// Every input beside the stream but the first ones, before the relay said it takes them so, and each again with later ones
+const besides = lay => check(lay.loosely > 100 && lay.again > lay.loosely / 3 && lay.inOrder < 20,
+    `${lay.loosely} inputs came beside the stream, ${lay.again} of them again, and ${lay.inOrder} on it`);
 if (web) test('a page meets others over WebRTC', { webrtc: page.answer }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'webrtc', 2);
+    besides(lay);
+});
+if (web) test('a page meets others over WebRTC on a relay that takes nothing beside the stream', { webrtc: page.answer, loose: false }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'webrtc', 2);
+    check(!lay.loosely, `${lay.loosely} inputs came beside it`);
 });
 if (web) test('a page whose relay has no gateway free is on its WebSocket', { webrtc: () => null }, async (lay, player) => {
     await meet(lay, player);
@@ -677,6 +688,12 @@ if (web) test('a page whose offer is never answered is on its WebSocket', { webr
 if (!web) test('players meet over UDP', { udp: {} }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'udp', 2);
+    besides(lay);
+});
+if (!web) test('players meet over UDP on a relay that takes nothing beside the stream', { udp: {}, loose: false }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'udp', 2);
+    check(!lay.loosely, `${lay.loosely} inputs came beside it`);
 });
 if (!web) test('players meet over UDP that loses one packet in ten', { udp: { loss: 0.1 } }, async (lay, player) => {
     await meet(lay, player);

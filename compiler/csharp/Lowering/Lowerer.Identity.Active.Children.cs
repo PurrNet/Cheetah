@@ -131,7 +131,17 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The line after a turn, or after a change of parent, of `entity` (a name: worked out once before)
-        static string SettleLine(string entity) => entity + ".Send(" + SettleEvent + " { of = " + entity + " });";
+        string SettleLine(string entity)
+        {
+            settleSent = true;
+            return entity + ".Send(" + SettleEvent + " { of = " + entity + " });";
+        }
+
+        // Whether any code sends it: code that only asks (`activeSelf`) sends none, and a handler of an event nothing
+        // sends is a warning
+        bool settleSent;
+
+        bool Settles => childrenTurn && settleSent;
 
         // ---- A change of parent ----
 
@@ -334,14 +344,14 @@ namespace PurrNet.Cheetah.CSharp
             return t.ToString();
         }
 
-        string ChildrenDeclarations() => childrenTurn ? SettleDeclarations(EnablingHeard, DisablingHeard, HoldsStarts, OffComponents()) : "";
+        string ChildrenDeclarations() => Settles ? SettleDeclarations(EnablingHeard, DisablingHeard, HoldsStarts, OffComponents()) : "";
 
         // The facts' keys: the build declares the event and writes its handler, with the packages' components an object
         // that is off has (the union of every assembly's)
         string SettleFacts()
         {
             // (the build writes the packages' Off parts from the packages the game has, as the lowering's turns add them)
-            return childrenTurn ? ",\n  \"settles\": true" : "";
+            return Settles ? ",\n  \"settles\": true" : "";
         }
     }
 }

@@ -485,6 +485,8 @@ namespace PurrNet.Cheetah.CSharp
             // `sb.Append(a).AppendLine(b);`: text that grows (Lowerer.Text.cs)
             if (BuilderLine(e) is string grown)
                 return grown;
+            if (BuilderCut(e) is string cut)
+                return cut;
             if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m)
             {
                 // A failable call as a statement: `try F();` or `F()!;`.
@@ -561,8 +563,9 @@ namespace PurrNet.Cheetah.CSharp
             // list otherwise (Lowerer.Arrays.cs)
             if (ArrayLocal(d, v, local, allowMut) is string array)
                 return array;
+            // A local nothing reads: only what its value does, which an empty list or map does nothing of
             if (allowMut && v.Initializer != null && d.Parent is LocalDeclarationStatementSyntax && NeverNamed(v, local))
-                return Strip(v.Initializer.Value) is DefaultExpressionSyntax ? null : "_ = " + Expression(v.Initializer.Value);
+                return Strip(v.Initializer.Value) is DefaultExpressionSyntax || Expression(v.Initializer.Value) is not string unread || unread == "[]" ? null : "_ = " + unread;
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
             if (ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
@@ -647,7 +650,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             IdentifierNameSyntax id => model.GetSymbolInfo(id).Symbol is ILocalSymbol || model.GetSymbolInfo(id).Symbol is IParameterSymbol || model.GetSymbolInfo(id).Symbol is IFieldSymbol,
             MemberAccessExpressionSyntax m => model.GetSymbolInfo(m).Symbol is IFieldSymbol || model.GetSymbolInfo(m).Symbol is IPropertySymbol,
-            ElementAccessExpressionSyntax _ => true,
+            ElementAccessExpressionSyntax el => !(el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression) is RangeExpressionSyntax), // (`all[1..3]` is a new array)
             ParenthesizedExpressionSyntax p => IsPlace(p.Expression),
             _ => false,
         };
