@@ -896,6 +896,20 @@ static void b2Collide( b2StepContext* context )
 	b2TracyCZoneEnd( collide );
 }
 
+// Purr: whether each world's next step damps its bodies first (b2World_DampFirst)
+static bool b2_dampingFirst[B2_MAX_WORLDS];
+
+void b2World_DampFirst( b2WorldId worldId )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	B2_ASSERT( world->locked == false );
+	if ( world->locked )
+	{
+		return;
+	}
+	b2_dampingFirst[world->worldId] = true;
+}
+
 void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 {
 	B2_CHECK_INPUT( b2IsValidFloat( timeStep ) );
@@ -993,6 +1007,9 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 	context.restitutionThreshold = world->restitutionThreshold;
 	context.maxLinearVelocity = world->maxLinearSpeed;
 	context.enableWarmStarting = world->enableWarmStarting;
+	// Purr: this step's alone
+	context.dampFirst = b2_dampingFirst[world->worldId];
+	b2_dampingFirst[world->worldId] = false;
 
 	// Narrow phase : update contacts
 	{

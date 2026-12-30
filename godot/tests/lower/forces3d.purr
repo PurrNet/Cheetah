@@ -12,20 +12,20 @@ component Tug
 }
 
 [Tick]
-system Tug__step(Tug tug, mut Box3D.Body body, Time time, mut World world)
+system Tug__step(Tug tug, mut Box3D.Body body, Time time, mut World world, Box3D.Physics physics)
 {
-    body.impulse += float3(0, 1, 0) * body.mass;
-    body.impulse += float3(10.0, 0.0, 0.0); body.angularImpulse += Math.Cross(float3(0.0, 1.0, 0.0), float3(10.0, 0.0, 0.0));
-    body.impulse += float3(0, 1, 0);
+    body.impulse += (float3(0, 1, 0) * body.mass) * Godot.Kept(body.linearDamping, time.dt);
+    Godot.ImpulseAt(physics, body, float3(10.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), time.dt);
+    Godot.ImpulseAt(physics, body, float3(0, 1, 0), float3(0, 0, 0), time.dt);
     body.impulse += (float3(0, 1, 0) * 4.0) * time.dt;
-    body.impulse += (float3(5.0, 0.0, 0.0)) * time.dt; body.angularImpulse += Math.Cross(float3(0.0, 1.0, 0.0), (float3(5.0, 0.0, 0.0)) * time.dt);
-    body.angularImpulse += float3(0, 1, 0);
+    Godot.PushAt(physics, body, (float3(5.0, 0.0, 0.0)) * time.dt, float3(0.0, 1.0, 0.0));
+    body.angularImpulse += (float3(0, 1, 0)) * Godot.Kept(body.angularDamping, time.dt);
     body.angularImpulse += (float3(0, 1, 0) * 2.0) * time.dt;
     body.mass = 3.0;
     if (world.Exists(tug.other))
     {
         { var given0 = float3(0, 1, 0) * world.Get<Box3D.Body>(tug.other).mass; world.Edit<Box3D.Body>(tug.other, edited) { edited.impulse += (given0) * time.dt; } }
-        world.Edit<Box3D.Body>(tug.other, edited) { edited.angularImpulse += float3(0, 1, 0); }
+        world.Edit<Box3D.Body>(tug.other, edited) { edited.angularImpulse += (float3(0, 1, 0)) * Godot.Kept(edited.angularDamping, time.dt); }
         world.Edit<Box3D.Body>(tug.other, edited) { edited.angularImpulse += (float3(0, 1, 0)) * time.dt; }
         if (Math.Length(world.Get<Box3D.Body>(tug.other).velocity) > 9.0)
         {
@@ -49,6 +49,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)

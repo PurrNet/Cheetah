@@ -80,6 +80,15 @@ where one whose TileSet has two physics layers was two bodies.
 **`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
 wall, as in Godot, where the next body of the floor stopped them before.
 
+**`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
+Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
+
+**A frozen `RigidBody2D` whose Freeze Mode is Kinematic**, moved by its position, now goes there over the step and pushes
+what is in its way, as in Godot and as in 3D.
+
+**Linear and Angular Damp** now slow a body as much as in Godot. With a Linear Damp of 6, a body that's kicked goes 10% less
+far than before, and one a steady force pushes goes 4% faster. With Godot's default damp there's next to no difference.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

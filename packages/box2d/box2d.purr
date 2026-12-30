@@ -306,6 +306,10 @@ singleton Physics
     // Touched, Parted and Hit are sent once for each pair of bodies, whatever colliders they have, not of colliders (for
     // a host whose engine says it so: Godot, whose `body_entered` names a node, and Unreal, whose overlap names an Actor)
     bool touchesPerBody;
+    // Bodies are damped once a step, as Godot's are: the velocity a body has as the step starts times 1 - damping * dt, and
+    // what the step's impulses and gravity add is added whole. Box2D damps in each of its substeps. Kinematic bodies, which
+    // Box2D damps too, then go as fast as they're told
+    bool dampFirst;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `image` is, by all that was ever done to the world: what C's world is told apart by
@@ -1513,7 +1517,7 @@ extern void UseLengthUnits(float units);
 
 [NativeName("b2t_step")]
 extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiffness, float contactDamping, float contactSpeed, float bounceSpeed,
-                      float hitSpeed, bool sleeping);
+                      float hitSpeed, bool sleeping, bool dampFirst);
 
 [NativeName("b2t_image")]
 extern int WriteImage(out List<byte> image);
@@ -2466,7 +2470,7 @@ system DropParts(Part part, World world)
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
-                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping);
+                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst);
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;

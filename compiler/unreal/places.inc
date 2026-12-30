@@ -110,7 +110,7 @@ static void put_place(lowering *l, const loc at, const char *e, const char *type
 
 // It's seen where it is and not on the way there, and its body is there without pushing what's between: Unreal's
 // TeleportPhysics. It keeps its speed. `links`: what it's attached to changes at the tick's end, to `to`, or to nothing
-// where that's NULL
+// where that's NULL, and then its body goes there over the step, as Unreal's DetachFromActor has it
 static void put_jump(lowering *l, const loc at, const char *e, const bool links, const char *to)
 {
     const char *who = e ? e : me(l);
@@ -131,6 +131,18 @@ static void put_jump(lowering *l, const loc at, const char *e, const bool links,
         l->relinks = true;
         reach(l, N_TIME);
         put(l, at, "UnrealRelink(%s, %s, purrTime);", world(l, true), who);
+    }
+    if (l->attaches) {
+        const char *its = e ? text("%s.Get<Transform>(%s)", world(l, false), e) : place(l, false);
+        l->carries = l->uses_rotation = true;
+        put(l, at, "UnrealPutCarried(%s, %s, %s, %s);", world(l, true), who,
+            !links ? text("%s.LocalToWorld(%s)", world(l, false), who)
+                   : !to ? text("UnrealMatrixOf(%s)", its) : text("Math.Mul(%s.LocalToWorld(%s), UnrealMatrixOf(%s))", world(l, false), to, its),
+            links && !to ? "false" : "true");
+    }
+    if (links && !to) {
+        put(l, at, "UnrealSendBody(%s, %s, %s, %s);", world(l, true), who, there, turn);
+        return;
     }
     if (!e && has_body(l->m)) { // Its own row's, which this method has
         put(l, at, "%s.position = %s;", body(l, true), there);
@@ -640,10 +652,45 @@ static void put_attached(lowering *l)
     };
     static const char *const relink[] = {
         "// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the",
-        "// two make a place it's never at, so its body, which is where it's to be, isn't sent there in this tick (UnrealToBody)",
+        "// two make a place it's never at, so its body, which is where it's to be or on its way, isn't sent there in this tick, and",
+        "// neither are those of what it carries (UnrealToBody)",
         "void UnrealRelink(mut World world, Entity e, Time time)",
         "{",
         "    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }",
+        "}",
+        "",
+        "bool UnrealRelinks(World world, Entity e, Time time)",
+        "{",
+        "    for (mut var up = e; up != default; up = world.Parent(up))",
+        "        if (world.TryGet<ASimulatedActor>(up, out var its) && its.Relinked == time.tick) return true;",
+        "    return false;",
+        "}",
+        "",
+    };
+    static const char *const carried[] = {
+        "// Its body, where it has one, goes there over the step, pushing what's in its way",
+        "void UnrealSendBody(mut World world, Entity e, float3 at, quaternion turn)",
+        "{",
+        "    if (world.Has<Box3D.Target>(e)) world.Edit<Box3D.Target>(e, to) { to = Box3D.Target { position = at, rotation = turn, moves = true, turns = true }; }",
+        "}",
+        "",
+        "float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }",
+        "",
+        "// The bodies of what's attached to one that's put `there` go with it, at any depth: `jump`, they're there already, or over the step",
+        "void UnrealPutCarried(mut World world, Entity on, float4x4 there, bool jump)",
+        "{",
+        "    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))",
+        "    {",
+        "        if (!world.TryGet<Transform>(one, out var at)) continue;",
+        "        float4x4 its = Math.Mul(there, UnrealMatrixOf(at));",
+        "        if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)",
+        "        {",
+        "            quaternion turn = Math.Normalize(Math.Mul(UnrealRotationOf(there), at.localRotation));",
+        "            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turn);",
+        "            else UnrealSendBody(world, one, its.c3.xyz, turn);",
+        "        }",
+        "        UnrealPutCarried(world, one, its, jump);",
+        "    }",
         "}",
         "",
     };
@@ -667,6 +714,7 @@ static void put_attached(lowering *l)
     if (l->uses_under) PUT_LINES(l, under);
     if (l->uses_on) PUT_LINES(l, on);
     if (l->uses_attached) PUT_LINES(l, attached);
-    if (l->uses_jump && l->physics) PUT_LINES(l, jump);
+    if ((l->uses_jump || l->carries) && l->physics) PUT_LINES(l, jump);
+    if (l->carries) PUT_LINES(l, carried);
     if (l->relinks) PUT_LINES(l, relink);
 }

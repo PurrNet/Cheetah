@@ -654,6 +654,8 @@ space it gives casts `intersect_ray`, `intersect_shape` and `cast_motion` as the
 
 - **Godot's own physics doesn't move a simulated body.** The runner freezes each `RigidBody3D` it shows and sets its
   place from the match, with the scale the scene gives it.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far, whatever its Linear Damp.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:

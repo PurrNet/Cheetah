@@ -138,6 +138,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it

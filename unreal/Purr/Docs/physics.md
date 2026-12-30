@@ -113,7 +113,8 @@ public:
 - `AddImpulseAtLocation(Impulse, Location)` and `AddForceAtLocation` push at a point of the level and turn the body about
   its center of mass. `GetPhysicsLinearVelocityAtPoint(Point)` says how fast a point that turns with it goes.
 - `GetCenterOfMass()` is where its weight is centered. **Center Of Mass Offset** in the Purr Body's Details moves that, in
-  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less.
+  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less. It and `GetMass()` answer for a
+  body that doesn't simulate too.
 - Each answers from the physics as the last step left it, and the method runs before the step: what it pushes moves in
   this tick's step.
 - In a Blueprint they're nodes of the Purr Body, by the same names.
@@ -652,6 +653,8 @@ public:
 - **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
+- **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far.
 - **An Actor with a Purr Body doesn't have a mesh's triangles.** It needs simple collision, as Unreal's simulated bodies do.
   A simulated Actor with no Purr Body has them, and code may move it, but it doesn't carry what stands on it: a lift needs
   simple collision.

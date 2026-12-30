@@ -644,7 +644,8 @@ public class Barrel : SimulatedIdentity
   `ForceMode`. `rb.GetPointVelocity(point)` and `rb.GetRelativePointVelocity(point)` say how fast a point that turns
   with the body goes; `rb.ClosestPointOnBounds(point)` gives the nearest point of the box around its colliders.
 - `rb.centerOfMass` and `rb.worldCenterOfMass` read where the colliders center the body's weight (or where your code
-  set it), as Unity's do.
+  set it), as Unity's do. A body made kinematic keeps the center it had; one that is kinematic from the start has it at
+  its own position.
 - Each answers from the physics as the last step left it, as a query does, and the method runs before the step: what
   it pushes moves in this tick's step.
 - Another object's body (one found by an overlap, what touched, a field) is pushed as your own is: nothing is
@@ -683,7 +684,8 @@ public:
 - `AddImpulseAtLocation(Impulse, Location)` and `AddForceAtLocation` push at a point of the level and turn the body about
   its center of mass. `GetPhysicsLinearVelocityAtPoint(Point)` says how fast a point that turns with it goes.
 - `GetCenterOfMass()` is where its weight is centered. **Center Of Mass Offset** in the Purr Body's Details moves that, in
-  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less.
+  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less. It and `GetMass()` answer for a
+  body that doesn't simulate too.
 - Each answers from the physics as the last step left it, and the method runs before the step: what it pushes moves in
   this tick's step.
 - In a Blueprint they're nodes of the Purr Body, by the same names.
@@ -3300,6 +3302,8 @@ a script added by code to a child collider's object, a collider's `bounds`, `OnC
 
 - **Godot's own physics doesn't move a simulated body.** The runner freezes each `RigidBody3D` it shows and sets its
   place from the match, with the scale the scene gives it.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far, whatever its Linear Damp.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:
@@ -3370,6 +3374,8 @@ public:
 - **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
+- **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far.
 - **An Actor with a Purr Body doesn't have a mesh's triangles.** It needs simple collision, as Unreal's simulated bodies do.
   A simulated Actor with no Purr Body has them, and code may move it, but it doesn't carry what stands on it: a lift needs
   simple collision.

@@ -5275,9 +5275,11 @@ func _place_2d(n: Dictionary, position: String, angle: String) -> Array:
 	var shapes := _shapes(n)
 	if not shapes.is_empty():
 		out.append_array(shapes[0])   # the first shape of each kind is the body's own; _parts gives the rest
-	if body.get("animatable", false):
+	if body.type == "Kinematic":
 		_helpers_used["Animate2D"] = true
 		out.append("Box2D.Target")
+		if not body.get("animatable", false):   # a frozen RigidBody2D, which has a speed to ask for
+			out.append("Godot.Frozen2D")
 	if body.type == "Character" and n.get("class", "") != "":
 		out.append(_character(n))
 	return out
@@ -6301,7 +6303,7 @@ func _godot_helpers() -> void:
 			var body := ("        if (world.Has<Box3D.Body>(e))\n        {\n            world.Edit<Box3D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" % p[1]) if physics else ""
 			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { t.%s = %s; }\n    }" % [name, p[0], body, p[3] if p.size() > 3 else "", p[2], p[4] if p.size() > 3 else "v"], "", 0)
 	if _helpers_used.has("Impulse"):
-		_emit("    void Impulse(mut World world, Entity e, %s impulse)\n    {\n        Expected(e);\n        if (world.Has<%s.Body>(e)) world.Edit<%s.Body>(e, b) { b.impulse += impulse; }\n    }" % ["float2" if flat else "float3", box(), box()], "", 0)
+		_emit("    void Impulse(mut World world, Entity e, %s impulse, float dt)\n    {\n        Expected(e);\n        if (world.Has<%s.Body>(e)) world.Edit<%s.Body>(e, b) { b.impulse += impulse * Godot.Kept(b.linearDamping, dt); }\n    }" % ["float2" if flat else "float3", box(), box()], "", 0)
 	for key in _extra_helpers:
 		_emit(_extra_helpers[key], "", 0)
 	if _out.size() == opened:   # All it uses is packages/godot's own

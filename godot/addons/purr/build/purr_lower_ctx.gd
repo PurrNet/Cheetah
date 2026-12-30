@@ -5671,8 +5671,9 @@ func _called(e: Dictionary) -> Array:
 				return _hierarchy_call(e, o[0], o[1], "get_child", args)
 			"apply_central_impulse":
 				needs.world = 2
+				needs.time = true
 				lower._helpers_used["Impulse"] = true
-				return ["Godot.Impulse(world, %s, %s)" % [o[0], joined], "void"]
+				return ["Godot.Impulse(world, %s, %s, time.dt)" % [o[0], joined], "void"]
 			"apply_central_force", "apply_torque", "apply_torque_impulse", "apply_impulse", "apply_force":
 				needs.world = 2
 				return _force_2d(asked, name, "edited.", o[0]) if lower.flat else _force_3d(asked, name, "edited.", o[0])
@@ -6525,13 +6526,15 @@ func _hierarchy_call(e: Dictionary, target_expr: String, type: String, name: Str
 
 
 # Godot's forces on a 3D rigid body, whose Body's fields are behind `of` ("body.", or "edited." of another node's). A
-# force is the step's: its impulse over the tick, as Godot's lasts one physics frame. `at` is from the body's middle,
-# in the world's axes.
+# force is the step's: its impulse over the tick, as Godot's lasts one physics frame. The step's damping leaves it whole and
+# takes its share of an impulse (Godot.Kept). `at` is from where the body is, in the world's axes, and there where it isn't
+# given. The push turns the body about its center of mass (packages/godot).
 #
-#     apply_central_impulse(j)          body.impulse += j
-#     apply_impulse(j, at)              body.impulse += j; body.angularImpulse += Math.Cross(at, j)
-#     apply_force(f, at)                ... the same, times time.dt
-#     apply_torque_impulse(t)           body.angularImpulse += t
+#     apply_central_impulse(j)          body.impulse += (j) * Godot.Kept(body.linearDamping, time.dt)
+#     apply_central_force(f)            body.impulse += (f) * time.dt
+#     apply_impulse(j, at)              Godot.ImpulseAt(physics, body, j, at, time.dt)
+#     apply_force(f, at)                Godot.PushAt(physics, body, (f) * time.dt, at)
+#     apply_torque_impulse(t)           body.angularImpulse += (t) * Godot.Kept(body.angularDamping, time.dt)
 const FORCES := {"apply_central_impulse": [1, 1, false], "apply_impulse": [1, 2, false], "apply_central_force": [1, 1, true],
 	"apply_force": [1, 2, true], "apply_torque_impulse": [1, 1, false], "apply_torque": [1, 1, true]}
 
@@ -6539,7 +6542,7 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	var f: Array = FORCES[name]
 	var n: int = e.args.size()
 	if n < f[0] or n > f[1]:
-		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector3 and an offset from the body's center (`%s(Vector3(0, 10, 0), Vector3(1, 0, 0))`)" % name if f[1] == 2 else "a Vector3"])
+		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector3 and an offset from the body's origin (`%s(Vector3(0, 10, 0), Vector3(1, 0, 0))`)" % name if f[1] == 2 else "a Vector3"])
 		return ["", ""]
 	var given := []
 	for v: Array in _pushed(e):
@@ -6549,33 +6552,36 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 			err(e.args[given.size()], "PGD0094", "`%s` needs a Vector3. This is a %s." % [name, v[1]])
 			return ["", ""]
 		given.append(v[0])
-	var step := ""
-	if f[2]:
-		needs.time = true
-		step = " * time.dt"
-	var amount := "(%s)" + step if f[2] else "%s"
-	var change := of + ("angularImpulse += " if "torque" in name else "impulse += ") + amount
+	needs.time = true
+	var change := "%s%s += (%%s) * %s" % [of, "angularImpulse" if "torque" in name else "impulse", _share(f[2], "torque" in name, of)]
 	var values := [given[0]]
-	if n == 2:
-		change += "; %sangularImpulse += Math.Cross(%%s, %s)" % [of, amount]
-		values = [given[0], given[1], given[0]]
+	if f[1] == 2:
+		needs.physics = true
+		lower.physics = true
+		change = ("Godot.PushAt(physics, %s, (%%s) * time.dt, %%s)" if f[2] else "Godot.ImpulseAt(physics, %s, %%s, %%s, time.dt)") % of.trim_suffix(".")
+		values.append(given[1] if n == 2 else "float3(0, 0, 0)")
 	if other != "":
 		return [_edited("Box3D.Body", other, change + ";", values), "void"]
 	return [change % values, "void"]
 
 
+# What a push is times: a force lasts the tick, and an impulse is damped with the body
+func _share(force: bool, torque: bool, of: String) -> String:
+	return "time.dt" if force else "Godot.Kept(%s%s, time.dt)" % [of, "angularDamping" if torque else "linearDamping"]
+
+
 # The same of a 2D rigid body, whose turns are amounts
 #
-#     apply_central_impulse(j)          body.impulse += j
-#     apply_impulse(j, at)              body.impulse += j; body.turn += at.x * j.y - at.y * j.x
-#     apply_force(f, at)                ... the same, times time.dt
-#     apply_torque_impulse(t)           body.turn += t
+#     apply_central_impulse(j)          body.impulse += (j) * Godot.Kept(body.linearDamping, time.dt)
+#     apply_impulse(j, at)              Godot.ImpulseAt(physics, body, j, at, time.dt)
+#     apply_force(f, at)                Godot.PushAt(physics, body, (f) * time.dt, at)
+#     apply_torque_impulse(t)           body.turn += (t) * Godot.Kept(body.angularDamping, time.dt)
 func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	var f: Array = FORCES[name]
 	var n: int = e.args.size()
 	var torque := "torque" in name
 	if n < f[0] or n > f[1]:
-		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's center (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[1] == 2 else ("an amount (float)" if torque else "a Vector2")])
+		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's origin (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[1] == 2 else ("an amount (float)" if torque else "a Vector2")])
 		return ["", ""]
 	var given := _pushed(e)
 	if given.any(func(v: Array) -> bool: return v[0] == ""):
@@ -6585,24 +6591,21 @@ func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 		err(e.args[0], "PGD0094", "`%s` needs %s. This is a %s." % [name, "a float" if torque else "a Vector2", a[1]])
 		return ["", ""]
 	if n == 2 and given[1][1] != "Vector2":
-		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, given[1][1]])
+		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's origin. This is a %s." % [name, given[1][1]])
 		return ["", ""]
-	var amount: String = a[0]
-	if f[2]:
-		needs.time = true
-		amount = "(%s) * time.dt" % amount
-	if torque or n == 1:
-		var field := "turn" if torque else "impulse"
-		return ["%s%s += %s" % [of, field, amount] if other == "" else _edited("Box2D.Body", other, "edited.%s += %%s;" % field, [amount]), "void"]
-	# Its turn: where it pushes across the push (Godot's position is from the body's middle, in the world's axes)
-	if other != "":
-		return [_edited("Box2D.Body", other, "var push = %s; var at = %s; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x;", [amount, given[1][0]]), "void"]
-	var j := "(%s)" % amount
-	return ["%simpulse += %s; %sturn += (%s).x * %s.y - (%s).y * %s.x" % [of, j, of, given[1][0], j, given[1][0], j], "void"]
+	needs.time = true
+	var change := "%s%s += (%%s) * %s" % [of, "turn" if torque else "impulse", _share(f[2], torque, of)]
+	var values := [a[0]]
+	if f[1] == 2:
+		needs.physics = true
+		lower.physics = true
+		change = ("Godot.PushAt(physics, %s, (%%s) * time.dt, %%s)" if f[2] else "Godot.ImpulseAt(physics, %s, %%s, %%s, time.dt)") % of.trim_suffix(".")
+		values.append(given[1][0] if n == 2 else "float2(0, 0)")
+	return [change % values if other == "" else _edited("Box2D.Body", other, change + ";", values), "void"]
 
 
-# What a push is given: itself, and where it pushes if that's said, which the turn it gives reads again. What either
-# calls is called once, the push's first
+# What a push is given: itself, and where it pushes if that's said. What either calls is called once and before the push
+# is made, the push's first
 func _pushed(e: Dictionary) -> Array:
 	var given := _in_turn(e.args, func(i: int) -> Array:
 		var v := expr(e.args[i])

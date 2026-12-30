@@ -31,6 +31,7 @@ event(Spawned) Car__set_up(Car car, mut Box3D.Body body, Vehicles.Vehicle vehicl
 
 [Tick]
 system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle, GodotInput playerInput, mut World world)
+system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle, Time time, Devices devices, mut World world)
 {
     float turn = playerInput.action0;
     Vehicles.SetSteering(vehicle, Math.MoveTowards(vehicle.steering, turn * 0.4, 0.05));
@@ -53,7 +54,7 @@ system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle
     {
         Car_stop(car.front_left);
     }
-    body.impulse += float3(0, 1, 0) * body.mass;
+    body.impulse += (float3(0, 1, 0) * body.mass) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Each]
@@ -121,6 +122,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)

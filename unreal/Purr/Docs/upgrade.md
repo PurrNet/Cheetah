@@ -63,6 +63,10 @@ Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVel
 **`ON(Touched)`, `ON(Parted)` and `ON(Hit)`** now come once for each other Actor, however many components of the two touch,
 where they came for each pair of components before.
 
+**Linear and Angular Damping** now slow a body as much as in Unreal, where they slowed it less before. With a Linear Damping
+of 6, a body that's thrown goes 10% less far and one that falls ends 10% slower. If you raised them to make up for that,
+lower them again. With Unreal's default damping there's next to no difference.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

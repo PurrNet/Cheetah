@@ -1541,7 +1541,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 
 	# Embed local event hooks so Purr delivers lifecycle & [On<T>, Local] events to PurrRunner.
 	var uses_visibility := game_text.contains("Chunks.") or game_text.contains("Visibility")
-	if phys_mode == "2d" and all_bodies.any(func(b: Dictionary) -> bool: return b.get("animatable", false)):
+	if phys_mode == "2d" and all_bodies.any(func(b: Dictionary) -> bool: return b.type == "Kinematic"):
 		out.append(PurrLower.animate_2d())
 	if phys_mode == "3d" and all_bodies.any(func(b: Dictionary) -> bool: return b.type == "Kinematic"):
 		out.append(PurrLower.animate_3d())

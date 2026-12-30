@@ -223,7 +223,9 @@ func _bodies() -> void:
 	_case("a frozen RigidBody2D is static (or kinematic by its freeze mode); an AnimatableBody2D kinematic", _lower(_root([frozen, kinematic, lift])),
 		["Box2D.Body { type = Box2D.BodyType.Static, position = float2(0.0, 0.0) }, Box2D.Circle",
 			"Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0.0, 0.0) }, Box2D.Circle",
-			"Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0.0, 0.0) }, Box2D.Box"])
+			"}, Box2D.Target, Godot.Frozen2D, GodotSource",   # sent where code moves it, and it says how fast
+			"Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0.0, 0.0) }, Box2D.Box",
+			"}, Box2D.Target, GodotSource", "system Godot_Animate2D("])
 	var floor := _body(StaticBody2D)
 	floor.collision_layer = 2
 	floor.collision_mask = 0
@@ -238,7 +240,7 @@ func _bodies() -> void:
 	_shape(world, _rect(Vector2(10, 10)))
 	_case("a 2D game's world: Box2D, told a meter is 100 pixels before each step, Godot's gravity and speeds in pixels", _lower(_root([world])),
 		["[Before(Box2D.PhysicsStages.Step)]\nsystem Godot_Pixels()\n{\n    Box2D.UseLengthUnits(100.0);\n}",
-			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.touchesPerBody = true;\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
+			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.touchesPerBody = true;\n    physics.dampFirst = true;\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
 
 
 # A TileMapLayer's physics layer: its tiles' collision polygons, the full squares merged into boxes

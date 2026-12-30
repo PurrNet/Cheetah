@@ -1,0 +1,37 @@
+// A frozen RigidBody2D whose Freeze Mode is Kinematic, moved by its position or its rotation: it goes there over the step
+// (Box2D.Target), and says how fast it went until the next one, as Godot's does (measured in 4.7.2). Box2D's own is still by
+// then, as Unity's is, so the speed is only said here and moves it no further.
+namespace Godot;
+
+#if PACKAGE_BOX2D
+component Frozen2D { float2 velocity; float spin; }
+
+// What the last step took it by is no speed of its own, for what rides it either
+[FixedStep, Stage(Box2D.PhysicsStages.Step, -2)]
+system Frozen2DStill(mut Box2D.Body body, mut Frozen2D sent)
+{
+    if (sent.velocity == default && sent.spin == 0) return;
+    if (body.velocity == sent.velocity) body.velocity = default;
+    if (body.spin == sent.spin) body.spin = 0;
+    sent = default;
+}
+
+// Where code moved it is a target by now
+[FixedStep, Stage(Box2D.PhysicsStages.Step, 1)]
+system Frozen2DGoes(Box2D.Body body, Box2D.Target target, Time time, mut Frozen2D sent)
+{
+    if (target.moves) sent.velocity = (target.position - body.position) / time.dt;
+    if (target.turns)
+    {
+        float turn = target.angle - body.angle;
+        sent.spin = (turn - Math.PI * 2 * Math.Round(turn / (Math.PI * 2))) / time.dt; // The short way
+    }
+}
+
+[FixedStep, Stage(Box2D.PhysicsStages.Step, 1000)]
+system Frozen2DSays(mut Box2D.Body body, Frozen2D sent)
+{
+    if (sent.velocity != default) body.velocity = sent.velocity;
+    if (sent.spin != 0) body.spin = sent.spin;
+}
+#endif

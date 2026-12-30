@@ -48,14 +48,14 @@ system CrateSystems_second_step(mut Crate c)
 [After(CrateSystems_second_step)]
 system CrateSystems_push_step(with Crate, mut Box3D.Body body, Time time)
 {
-    body.impulse += float3(0, 10.0 * time.delta, 0);
+    body.impulse += (float3(0, 10.0 * time.delta, 0)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Tick]
 [Before(Box3D.PhysicsStages.Step)]
-system CrateSystems_bounce(mut Health h, mut Box3D.Body rb)
+system CrateSystems_bounce(mut Health h, mut Box3D.Body rb, Time time)
 {
-    rb.impulse += float3(0, 10.0, 0);
+    rb.impulse += (float3(0, 10.0, 0)) * Godot.Kept(rb.linearDamping, time.dt);
     h.hp += 10;
 }
 
@@ -67,10 +67,10 @@ system CrateSystems_post_step(mut Crate c)
 }
 
 [Tick(Last)]
-system CrateSystems_tally(mut Crate c, mut Box3D.Body body)
+system CrateSystems_tally(mut Crate c, mut Box3D.Body body, Time time)
 {
     c.tag_len += 2;
-    body.impulse += float3(0, -1, 0);
+    body.impulse += (float3(0, -1, 0)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Tick(Last)]
@@ -79,19 +79,19 @@ system CrateSystems_clamp_score(mut Crate c)
     c.score_sum += 2;
 }
 
-event(Box3D.Touched t) CrateSystems__hit(with Crate, mut Health h, mut Box3D.Body rb)
+event(Box3D.Touched t) CrateSystems__hit(with Crate, mut Health h, mut Box3D.Body rb, Time time)
 {
     h.hp -= 5;
-    rb.impulse += float3(0, 1, 0);
+    rb.impulse += (float3(0, 1, 0)) * Godot.Kept(rb.linearDamping, time.dt);
     Send(Godot.Views.V2 { self = this, line = 47, a0 = h.hp, a1 = rb.velocity });
 }
 
 [Each]
-event(PlayerJoined purrEvent) CrateSystems_joined(Health e, mut Box3D.Body rb)
+event(PlayerJoined purrEvent) CrateSystems_joined(Health e, mut Box3D.Body rb, Time time)
 {
     if (e.hp > 0)
     {
-        rb.impulse += float3(0, 1, 0);
+        rb.impulse += (float3(0, 1, 0)) * Godot.Kept(rb.linearDamping, time.dt);
     }
 }
 
@@ -104,20 +104,20 @@ event(PlayerJoined purrEvent) CrateSystems_returned(mut Health e)
     }
 }
 
-event(Changed<Health.hp> change) CrateSystems_changed(Health h, mut Box3D.Body rb)
+event(Changed<Health.hp> change) CrateSystems_changed(Health h, mut Box3D.Body rb, Time time)
 {
     if (change.value < change.old && h.hp < 50)
     {
-        rb.impulse += float3(0, 1, 0);
+        rb.impulse += (float3(0, 1, 0)) * Godot.Kept(rb.linearDamping, time.dt);
     }
 }
 
 [Tick]
 [Before(Box3D.PhysicsStages.Step)]
-system TugSystems_pull(mut Box3D.Body rb, Time time)
+system TugSystems_pull(mut Box3D.Body rb, Time time, Box3D.Physics physics)
 {
     rb.impulse += (float3(0, 1, 0) * rb.mass) * time.dt;
-    rb.impulse += float3(0, 1, 0); rb.angularImpulse += Math.Cross(float3(1, 0, 0), float3(0, 1, 0));
+    Godot.ImpulseAt(physics, rb, float3(0, 1, 0), float3(1, 0, 0), time.dt);
     rb.angularImpulse += (float3(0, 1, 0)) * time.dt;
 }
 
@@ -125,6 +125,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)

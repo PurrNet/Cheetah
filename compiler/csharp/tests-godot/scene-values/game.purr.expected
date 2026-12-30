@@ -345,7 +345,7 @@ namespace Game
         }
     }
 
-    event(Spawned) Spawner_Under(mut Spawner spawner, mut World world)
+    event(Spawned) Spawner_Under(mut Spawner spawner, Time time, mut World world)
     {
         Entity<Unit> unit = Spawn(spawner.UnitScene);
         world.Edit<Unit>(world.Get<Unit>(unit).Gun, Gun)
@@ -361,7 +361,7 @@ namespace Game
         }
         if (world.Parent(unit) == this) spawner.Seen++;
         Entity<Ball> ball = Spawn(spawner.BallScene);
-        GodotPushOther3D(world, ball, float3(0, 1, 0));
+        GodotPushImpulseOther3D(world, ball, float3(0, 1, 0), time.dt);
     }
 
     event(Spawned) Spawner_KeptFirst(mut Spawner spawner, mut World world)
@@ -534,10 +534,10 @@ float3 GodotPlaceUnder(World world, Entity above, float3 at)
     return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
 }
 
-// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
-void GodotPushOther3D(mut World world, Entity other, float3 push)
+// Godot's ApplyCentralImpulse of another entity's body
+void GodotPushImpulseOther3D(mut World world, Entity other, float3 push, float dt)
 {
-    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push * Godot.Kept(body.linearDamping, dt); }
 }
 
 // C#'s `??` of two PackedScenes

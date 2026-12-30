@@ -20,12 +20,12 @@ system Rocket__step(mut Rocket rocket, mut Box2D.Body body, Time time, Box2D.Phy
     float delta = time.delta;
     if (body.position.y > 500.0)
     {
-        body.impulse += float2(0, -1) * rocket.thrust * delta;
+        body.impulse += (float2(0, -1) * rocket.thrust * delta) * Godot.Kept(body.linearDamping, time.dt);
     }
-    body.impulse += (float2(10.0, 0.0)); body.turn += (float2(0.0, -8.0)).x * (float2(10.0, 0.0)).y - (float2(0.0, -8.0)).y * (float2(10.0, 0.0)).x;
+    Godot.ImpulseAt(physics, body, float2(10.0, 0.0), float2(0.0, -8.0), time.dt);
     body.impulse += (float2(0.0, -rocket.thrust)) * time.dt;
-    body.impulse += ((float2(5.0, 0.0)) * time.dt); body.turn += (float2(0.0, 4.0)).x * ((float2(5.0, 0.0)) * time.dt).y - (float2(0.0, 4.0)).y * ((float2(5.0, 0.0)) * time.dt).x;
-    body.turn += 2.0;
+    Godot.PushAt(physics, body, (float2(5.0, 0.0)) * time.dt, float2(0.0, 4.0));
+    body.turn += (2.0) * Godot.Kept(body.angularDamping, time.dt);
     body.turn += (-1.0) * time.dt;
     if (Math.Length(body.velocity) > 900.0)
     {
@@ -95,6 +95,7 @@ event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
 {
     physics.gravity = float2(0.0, 980.0);
     physics.touchesPerBody = true;
+    physics.dampFirst = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;

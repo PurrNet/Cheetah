@@ -161,8 +161,8 @@ typedef struct physics {
     float hit_speed;
     bool sleeping;
     bool damp_once;
+    bool damp_first;
     bool touches_per_body; // Read by box3d.purr alone, which says it to b3t_touches
-    uint8_t unused[1];
     int32_t bodies;
     int32_t shapes;
     int64_t stamp;
@@ -203,7 +203,7 @@ _Static_assert(sizeof(body) == 200 && sizeof(box) == 60 && sizeof(sphere) == 36 
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 12
                    && offsetof(physics, contact_stiffness) == 16 && offsetof(physics, contact_damping) == 20
                    && offsetof(physics, contact_speed) == 24 && offsetof(physics, bounce_speed) == 28
-                   && offsetof(physics, hit_speed) == 32 && offsetof(physics, sleeping) == 36 && offsetof(physics, damp_once) == 37
+                   && offsetof(physics, hit_speed) == 32 && offsetof(physics, sleeping) == 36 && offsetof(physics, damp_once) == 37 && offsetof(physics, damp_first) == 38
                    && offsetof(physics, bodies) == 40 && offsetof(physics, shapes) == 44 && offsetof(physics, stamp) == 48
                    && offsetof(physics, state) == 56 && offsetof(physics, moved) == 88 && offsetof(physics, gone) == 96
                    && offsetof(physics, owners) == 104 && offsetof(physics, gone_shapes) == 136
@@ -1303,6 +1303,12 @@ static bool sync_body(body *b)
             // where its weight is, whose speed is what's kept
             if (goes_as_sent) b3Body_SetLinearVelocity(id, vec(b->velocity));
             if (turns_as_sent) b3Body_SetAngularVelocity(id, vec(b->angular_velocity));
+            // Box3D centers one that's kinematic on where it is. It says where its weight was (LocalCenterOf), as Unity's
+            // keeps it, whose own is worked out again once it's let go
+            if (b->step_type == b3_dynamicBody && b->type == b3_kinematicBody && b->automatic_center_of_mass) {
+                const b3Vec3 center = b3Body_GetLocalCenter(id);
+                b->center_of_mass = b3IsValidVec3(center) ? float3(center) : (purr_float3){0, 0, 0};
+            }
             b3Body_SetType(id, (b3BodyType)b->type);
             if (goes_as_sent) b->velocity = float3(b3Body_GetLinearVelocity(id));
             if (turns_as_sent) b->angular_velocity = float3(b3Body_GetAngularVelocity(id));
@@ -2029,21 +2035,29 @@ static void note_left(const world *w, const b3BodyEvents events)
     synced_count = 0;
 }
 
+// A body given its impulses. `damps` is the step's length where its bodies are damped before they're pushed
+// (Physics.dampFirst), and 0 where the step damps the impulse with the rest of what a body has.
+static void push(const world *w, const int64_t on, const purr_float3 impulse, const purr_float3 angular, const float damps)
+{
+    const b3BodyId id = body_of(w, on);
+    if (!b3Body_IsValid(id)) return;
+    start_ahead(on, id);
+    if (damps > 0) b3Body_DampFirst(id, damps);
+    if (!none(impulse)) b3Body_ApplyLinearImpulseToCenter(id, vec(impulse), true);
+    if (!none(angular)) b3Body_ApplyAngularImpulse(id, vec(angular), true);
+}
+
 // The impulses code gave the bodies that were there (nudges), given now that
 // the tick has done what it does to what they weigh. Noted with them
 // (sync_body, give_pushes), so nothing is noted here. They're calls the
 // snapshot tracking follows, as the ones Enter makes are.
-void b3t_push_bodies(purr_resident *state)
+void b3t_push_bodies(purr_resident *state, const float damps)
 {
     (void)state;
     const world *w = active;
     for (int32_t i = 0; i < nudge_count; i++) {
         const nudge *n = &nudges[i];
-        const b3BodyId id = body_of(w, n->body);
-        if (!b3Body_IsValid(id)) continue;
-        start_ahead(n->body, id);
-        if (!none(n->impulse)) b3Body_ApplyLinearImpulseToCenter(id, vec(n->impulse), true);
-        if (!none(n->angular_impulse)) b3Body_ApplyAngularImpulse(id, vec(n->angular_impulse), true);
+        push(w, n->body, n->impulse, n->angular_impulse, damps);
     }
     nudge_count = 0;
 }
@@ -2052,16 +2066,11 @@ void b3t_push_bodies(purr_resident *state)
 // their shapes are on them and they weigh something, as those of a body that's
 // there are (PushBodies), after them. In the order the bodies were made, and
 // noted with them (sync_body), so nothing is noted here.
-static void push_new(const world *w)
+static void push_new(const world *w, const float damps)
 {
     for (int32_t i = 0; i < made_count; i++) {
         const new_body *n = &made[i];
-        if (none(n->impulse) && none(n->angular_impulse)) continue;
-        const b3BodyId id = body_of(w, n->body);
-        if (!b3Body_IsValid(id)) continue;
-        start_ahead(n->body, id);
-        if (!none(n->impulse)) b3Body_ApplyLinearImpulseToCenter(id, vec(n->impulse), true);
-        if (!none(n->angular_impulse)) b3Body_ApplyAngularImpulse(id, vec(n->angular_impulse), true);
+        if (!none(n->impulse) || !none(n->angular_impulse)) push(w, n->body, n->impulse, n->angular_impulse, damps);
     }
 }
 
@@ -2093,6 +2102,7 @@ typedef struct tuning {
     float hit_speed;
     bool sleeping;
     bool damp_once;
+    bool damp_first;
 } tuning;
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
@@ -2167,7 +2177,7 @@ void b3t_project(physics *p)
 
 int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_substeps, const purr_float3 asked_gravity, const float contact_stiffness,
                  const float contact_damping, const float contact_speed, const float bounce_speed, const float hit_speed,
-                 const bool sleeping, const bool damp_once)
+                 const bool sleeping, const bool damp_once, const bool damp_first)
 {
     world *w = active;
     lost_count = 0;
@@ -2203,11 +2213,12 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     how.hit_speed = tuned(hit_speed);
     how.sleeping = sleeping;
     how.damp_once = damp_once;
+    how.damp_first = damp_first;
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
     note('s', &how, sizeof how);
-    push_new(w);
+    push_new(w, damp_first ? dt : 0);
     // The world's settings are the match's, every step: each is saved with the world's struct,
     // and the snapshot tracking follows these calls (box3d/CHANGES.md)
     b3World_SetGravity(w->id, vec(gravity));
@@ -2238,7 +2249,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     shared_steps += shared;
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     measure_ask(w, substeps);
-    if (damp_once) b3World_DampOnce(w->id);
+    if (damp_once || damp_first) b3World_DampOnce(w->id, damp_first);
     b3World_Step(w->id, dt, substeps);
     if (measuring) step_ns += purr_time_now_ns() - began;
     find_lost(w);

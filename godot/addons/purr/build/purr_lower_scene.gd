@@ -534,12 +534,13 @@ static func pixels(lower: RefCounted) -> String:
 
 
 ## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
-## once whatever CollisionShapes it has, as `body_entered` is, and in 2D the world's speeds, Box2D's own a meter
+## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, and in 2D the
+## world's speeds, Box2D's own a meter
 static func world(lower: RefCounted, gravity: Variant) -> PackedStringArray:
 	if gravity is Vector3:
-		return ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;"]
+		return ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
-	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
+	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
 		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
 
 

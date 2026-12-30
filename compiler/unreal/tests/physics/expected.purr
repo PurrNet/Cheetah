@@ -70,7 +70,7 @@ system ACrate_Step(mut ACrate self, mut Transform purrPlace, mut Box3D.Body purr
     if (self.Ticks == 60)
     {
         Debug.Log($"at rest {double(purrPlace.position.z):F0} moving {((Math.Length(purrBody.velocity) > 1) ? 1 : 0)}");
-        purrBody.impulse = purrBody.impulse + (float3(0, 0, 500 * purrPhysics.MassOf(purrBody)));
+        purrBody.impulse = purrBody.impulse + (float3(0, 0, 500 * purrPhysics.MassOf(purrBody, true)));
     }
     if (self.Ticks == 61)
     {
@@ -276,6 +276,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
     physics.touchesPerBody = true;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every

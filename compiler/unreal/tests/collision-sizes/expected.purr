@@ -408,6 +408,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -503,10 +504,26 @@ FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut
     return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };
 }
 
-// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going
-float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform at, float dt)
+// Where a capsule touches what it stands on: `arm` in that one's own frame, `at` where code had moved that to, and how far it's
+// to go `ahead` by a speed of its own
+struct UnrealTouched { Entity on; float3 arm; float3 at; float3 ahead; }
+
+// Where code has moved `e` by now, whose Transform is `there`
+float3 UnrealPlaceNow(World world, Entity e, Transform there, Box3D.Body body, Time time, out quaternion turn)
 {
-    if (dt == 0) return float3(0, 0, 0);
+    turn = there.localRotation;
+    return there.localPosition;
+}
+
+// Whether code put it elsewhere since the last step, which queries find it by
+bool UnrealJumped(Box3D.Body body) { return body.position != body.stepPosition || body.rotation.value != body.stepRotation.value; }
+
+// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going. One that's put
+// elsewhere in this tick goes nowhere yet: whoever stands on it is taken there when the methods are through
+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, float3 at, Time time, out UnrealTouched touched)
+{
+    touched = UnrealTouched { };
+    if (!time.stepping || time.dt == 0) return float3(0, 0, 0);
     if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0, 0, 0);
     mut var filter = Box3D.QueryFilter { };
     if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
@@ -515,22 +532,27 @@ float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform
     if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
     // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet
     // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in
-    float3 low = at.localPosition + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
+    float3 low = at + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
     float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));
-    mut bool found = physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition - far, out mut var met, ignore, filter);
+    mut bool found = physics.Cast(capsule, at, quaternion.identity, at - far, out mut var met, ignore, filter);
     if (!found || Math.Distance(met.point, low) > capsule.radius + 4)
     {
         Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };
-        found = physics.Cast(wide, at.localPosition + far, quaternion.identity, at.localPosition - far, out met, ignore, filter);
+        found = physics.Cast(wide, at + far, quaternion.identity, at - far, out met, ignore, filter);
         if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);
     }
     if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);
-    float3 arm = met.point - floor.position;
-    if (world.TryGet<Transform>(met.entity, out var to) && (to.localPosition != floor.position || to.localRotation.value != floor.rotation.value))
+    float3 arm = met.point - floor.stepPosition;
+    touched = UnrealTouched { on = met.entity, arm = Math.Rotate(Math.Inverse(floor.stepRotation), arm), at = met.point };
+    if (UnrealJumped(floor)) return float3(0, 0, 0);
+    if (world.TryGet<Transform>(met.entity, out var there))
     {
-        return to.localPosition + Math.Rotate(to.localRotation, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;
+        float3 to = UnrealPlaceNow(world, met.entity, there, floor, time, out var turn);
+        touched.at = to + Math.Rotate(turn, touched.arm);
+        if (to != floor.position || turn.value != floor.rotation.value) return touched.at - met.point;
     }
-    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;
+    touched.ahead = (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * time.dt;
+    return touched.ahead;
 }
 
 float UnrealCapsuleHalfHeight(World world, Entity e)

@@ -113,9 +113,9 @@ system Seeker__moves(Seeker seeker, mut World world)
 }
 
 [Tick]
-system Seeker__bodies(Seeker seeker, mut World world)
+system Seeker__bodies(Seeker seeker, Time time, mut World world)
 {
-    Godot.Impulse(world, seeker.target, float3(0, 1, 0));
+    Godot.Impulse(world, seeker.target, float3(0, 1, 0), time.dt);
     world.Edit<Box3D.Body>(seeker.spare, edited) { edited.velocity = float3(0, 0, 0); }
 }
 
@@ -302,7 +302,7 @@ system Seeker__helped(mut Seeker seeker, World world)
 }
 
 [Tick]
-system Seeker__tested_places(mut Seeker seeker, mut World world)
+system Seeker__tested_places(mut Seeker seeker, Time time, mut World world)
 {
     if (!world.Exists(seeker.target) || !world.Exists(seeker.plain))
     {
@@ -311,7 +311,7 @@ system Seeker__tested_places(mut Seeker seeker, mut World world)
     Godot.SetPositionOf(world, seeker.target, Godot.PositionOf(world, seeker.plain) + Godot.GlobalBasisOf(world, seeker.target, float3(1.0, 0.0, 0.0)));
     seeker.turn = Godot.RotationOf(world, seeker.plain);
     seeker.at = Godot.WithinOf(world, seeker.plain, Godot.PositionOf(world, seeker.target));
-    Godot.Impulse(world, seeker.target, float3(0, 1, 0));
+    Godot.Impulse(world, seeker.target, float3(0, 1, 0), time.dt);
 }
 
 [Tick]
@@ -362,6 +362,7 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -485,10 +486,10 @@ namespace Godot
         }
         world.Edit<Transform>(e, t) { t.localRotation = v; }
     }
-    void Impulse(mut World world, Entity e, float3 impulse)
+    void Impulse(mut World world, Entity e, float3 impulse, float dt)
     {
         Expected(e);
-        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse; }
+        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse * Godot.Kept(b.linearDamping, dt); }
     }
     void VisSetGroup(mut World world, Entity e, VisibilityGroup g)
     {

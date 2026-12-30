@@ -168,6 +168,10 @@ typedef struct b2StepContext
 
 	int subStepCount;
 
+	// Purr: bodies are damped as this step starts (b2World_DampFirst), and the substep it's at, which says when
+	bool dampFirst;
+	int subStep;
+
 	b2Softness contactSoftness;
 	b2Softness staticSoftness;
 

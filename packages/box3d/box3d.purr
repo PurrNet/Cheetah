@@ -393,10 +393,13 @@ singleton Physics
     float bounceSpeed = 1; // Slower than this, in meters a second, nothing bounces
     float hitSpeed = 1; // Faster than this, two bodies that meet are sent Hit
     bool sleeping = true; // Bodies at rest fall asleep
-    // Bodies are damped once a step, as Unity's are: the velocity a body has, with what the step's forces and gravity
+    // Bodies are damped once a step, as Unity's and Unreal's are: the velocity a body has, with what the step's forces and gravity
     // add, times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it.
     // Kinematic bodies, which Box3D damps too, then go as fast as they're told
     bool dampOnce;
+    // ...or as Godot's are: once a step too, but only the velocity a body has as the step starts, and what its forces and
+    // gravity add is added whole, as an `impulse` is
+    bool dampFirst;
     // Touched, Parted and Hit are sent once for each pair of bodies, whatever colliders they have, not of shapes (for a
     // host whose engine says it so: Godot, whose `body_entered` names a node, and Unreal, whose overlap names an Actor)
     bool touchesPerBody;
@@ -505,19 +508,23 @@ singleton Physics
 
     // Where a body's weight is centered, in its own frame: where code put it (`centerOfMass`, with
     // `automaticCenterOfMass` false), or where Box3D worked it out of its shapes at the last step, which for a body
-    // that was let go since is where they'll have it. The body's origin where Box3D has no such body yet, and of one
-    // no force moves (Unity's Rigidbody.centerOfMass, read)
-    float3 LocalCenterOf(Body body)
+    // that was let go since is where they'll have it. The body's origin where Box3D has no such body yet (Unity's
+    // Rigidbody.centerOfMass, read). Of a kinematic one, which weighs nothing: where its weight was when it was last
+    // let go, and its origin where it never was, as Unity 6000.0 and 6000.3 have it. `kinematic`: where its shapes
+    // center it, as Unreal has it
+    float3 LocalCenterOf(Body body, bool kinematic = false)
     {
         if (!body.automaticCenterOfMass) return body.centerOfMass;
         if (body.id == 0 || !Ready()) return float3(0, 0, 0);
+        if (body.type == BodyType.Kinematic && kinematic) return BodyCenter(stamp, body.id, true);
+        if (body.type == BodyType.Kinematic && body.stepType == BodyType.Kinematic) return body.centerOfMass;
         return BodyCenter(stamp, body.id, FreedSince(body) || (body.weighed & 2) != 0);
     }
 
     // The same in the world, where the body's component has it now (Unity's Rigidbody.worldCenterOfMass)
-    float3 CenterOf(Body body)
+    float3 CenterOf(Body body, bool kinematic = false)
     {
-        return body.position + Math.Rotate(body.rotation, LocalCenterOf(body));
+        return body.position + Math.Rotate(body.rotation, LocalCenterOf(body, kinematic));
     }
 
     // Whether code made a body one forces move since the last step, which Box3D takes in at the next
@@ -527,13 +534,15 @@ singleton Physics
     }
 
     // How heavy a body is: its `mass` where it has one, or what its shapes weighed at the last step. 0 for one no
-    // force moves (kinematic, static), and where its shapes are to say and Box3D has no such body yet
-    float MassOf(Body body)
+    // force moves (kinematic, static), and where its shapes are to say and Box3D has no such body yet. `kinematic`: what
+    // a kinematic one would weigh, as Unreal says it
+    float MassOf(Body body, bool kinematic = false)
     {
-        if (body.type != BodyType.Dynamic) return 0;
+        bool held = kinematic && body.type == BodyType.Kinematic;
+        if (body.type != BodyType.Dynamic && !held) return 0;
         if (body.mass > 0) return Math.Clamp(body.mass, 0.0000001, 1000000000);
         if (body.id == 0 || !Ready()) return 0;
-        return BodyMass(stamp, body.id, FreedSince(body) || (body.weighed & 1) != 0);
+        return BodyMass(stamp, body.id, held || FreedSince(body) || (body.weighed & 1) != 0);
     }
 
     // The box along the world's axes around a body's shapes, its parts' too, where its component has it now: what
@@ -1104,7 +1113,7 @@ extern void UseLengthUnits(float units);
 
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst);
 
 
 [NativeName("b3t_touches")]
@@ -1577,7 +1586,8 @@ system RecordParts(mut Part part, Physics physics)
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
-                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce);
+                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
+                           physics.dampFirst);
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -2734,11 +2744,11 @@ extern system Weigh(mut Body body, mut Physics physics);
 
 // What pushed the bodies this tick, by what each weighs now, and ahead of the wheels, which go by how fast a body is
 [NativeName("b3t_push_bodies")]
-extern void GiveImpulses(mut Resident state);
+extern void GiveImpulses(mut Resident state, float damps);
 [Stage(PhysicsStages.Step, 19)]
-system PushBodies(mut Physics physics)
+system PushBodies(Time time, mut Physics physics)
 {
-    GiveImpulses(physics.state);
+    GiveImpulses(physics.state, physics.dampFirst && time.stepping ? time.dt : 0);
 }
 
 [Stage(PhysicsStages.Step, 0)]

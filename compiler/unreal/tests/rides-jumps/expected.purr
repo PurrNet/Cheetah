@@ -1,0 +1,798 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "rides-jumps"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+    int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)
+}
+
+component USimulatedComponent
+{
+}
+
+struct FCapsuleMove
+{
+    bool bFloor = false;
+    bool bCeiling = false;
+    bool bSide = false;
+    bool bSimulatingPhysics = false;
+}
+
+component APassenger
+{
+    int Lane = 0;
+}
+
+component ARaft
+{
+    Entity Truck;
+    int Way = 0;
+}
+
+component AEarlyRaft
+{
+}
+
+component ALateRaft
+{
+}
+
+event FLanded
+{
+    float Speed = 0;
+}
+
+component UPurrCharacterMovement
+{
+    float MaxWalkSpeed = 600;
+    float MaxAcceleration = 2048;
+    float GroundFriction = 8;
+    float BrakingDecelerationWalking = 2048;
+    float MaxStepHeight = 45;
+    float WalkableFloorAngle = 44.765;
+    float MaxWalkSpeedCrouched = 300;
+    float CrouchedHalfHeight = 40;
+    float JumpZVelocity = 420;
+    int JumpMaxCount = 1;
+    float JumpMaxHoldTime = 0;
+    float GravityScale = 1;
+    float AirControl = 0.05;
+    float FallingLateralFriction = 0;
+    float BrakingDecelerationFalling = 0;
+    bool bOrientRotationToMovement = false;
+    float RotationRate = 360;
+    bool bConstrainToPlane = false;
+    float3 PlaneConstraintNormal = float3(0, 1, 0);
+    bool bEnablePhysicsInteraction = true;
+    float InitialPushForceFactor = 500;
+    float PushForceFactor = 750000;
+    bool bPushForceScaledToMass = false;
+    bool bPushForceUsingZOffset = false;
+    float PushForcePointZOffsetFactor = -0.75;
+    float Mass = 100;
+    float StandingDownwardForceScale = 1;
+    float3 Velocity = float3(0, 0, 0);
+    bool bOnGround = false;
+    int JumpCurrentCount = 0;
+    float3 Told = float3(0, 0, 0);
+    bool bJumps = false;
+    bool bJumpHeld = false;
+    float JumpHoldTime = -1;
+    bool bPushing = false;
+    float3 FloorVelocity = float3(0, 0, 0);
+    bool bWantsToCrouch = false;
+    float StandingHalfHeight = 0;
+}
+
+component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
+
+// A wheel as large as its Actor's scale makes it, from the one it was sized by
+void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
+{
+    float by = Box3D.Rescaled(now.z, its.Size.z);
+    float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), now, its.Size);
+    wheel.radius *= by;
+    wheel.suspensionDistance *= by;
+    wheel.forceAppPointDistance *= by;
+    wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+    its.Scale *= by;
+    its.Size = now;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(with Box3D.FollowsScale, Transform at, mut World world)
+{
+    float3 now = Box3D.ScaleOf(world, this, at, true);
+    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPurrWheelComponent>(e, out mut var its) || its.Size == now) continue;
+        world.Edit<Box3D.Wheel>(e, wheel) { UnrealSizeWheel(wheel, its, now); }
+        world.Edit<UPurrWheelComponent>(e, sized) { sized = its; }
+    }
+}
+
+[Stage(Box3D.PhysicsStages.Step, 0)]
+system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Box3D.Part part, World world)
+{
+    if (!world.TryGet<Transform>(part.of, out var at)) return;
+    float3 now = Box3D.ScaleOf(world, part.of, at, true);
+    if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);
+}
+
+// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
+system UnrealLoose(Box3D.Body body, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic || world.Parent(this) == default) return;
+    if (world.Get<Box3D.Wheel>(Expected(this, "An Actor whose body simulates physics was attached to another. In the match, as in Unreal, it isn't carried, so it was let go of. Call SetSimulatePhysics(false) on its Purr Body before AttachToActor.")).radius > 0) return; // It has none, which says so
+    this.SetParent(default);
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system APassenger_Say(APassenger self, UPurrCharacterMovement self_UPurrCharacterMovement, Transform purrPlace, Time purrTime)
+{
+    int Now = purrTime.tick;
+    if ((Now != 38) && ((Now < 40) || (Now > 42)) && (Now != 60))
+    {
+        return;
+    }
+    float3 At = purrPlace.position;
+    Debug.Log($"{self.Lane}: {double(At.x):F1} {double(At.y):F1} {double(At.z):F1}, {double(Math.Length(self_UPurrCharacterMovement.Velocity.xy)):F0} a second, {(UPurrCharacterMovement_IsMovingOnGround() ? 1 : 0)}");
+}
+
+void ARaft_Jump() given (ARaft self, Entity purrMe, mut Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    int Now = purrTime.tick;
+    if ((Now == 1) && (self.Way == 2))
+    {
+        if (self.Truck != default)
+        {
+            Entity<ARaft>(purrMe).SetParent(Entity<ASimulatedActor>(self.Truck));
+        }
+    }
+    if (Now != 40)
+    {
+        return;
+    }
+    if (self.Way == 0)
+    {
+        purrPlace.position = purrPlace.position + float3(300, 0, 0);
+        purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation));
+        purrMe.Snap();
+        UnrealPutCarried(purrWorld, purrMe, purrWorld.LocalToWorld(purrMe), true);
+        UnrealJumpBody(purrWorld, purrMe, purrPlace.position, Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation));
+    }
+    if (self.Way == 1)
+    {
+        if (purrWorld.Has<ASimulatedActor>(self.Truck))
+        {
+            purrPlace.localPosition = float3(0, 0, 0);
+            purrPlace.localRotation = quaternion.identity;
+            purrPlace.localScale = UnrealOver(purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe), UnrealScaleIn(purrWorld, self.Truck));
+            Entity<ARaft>(purrMe).SetParent(Entity<ASimulatedActor>(self.Truck), false);
+            purrMe.Snap();
+            UnrealRelink(purrWorld, purrMe, purrTime);
+            UnrealPutCarried(purrWorld, purrMe, Math.Mul(purrWorld.LocalToWorld(self.Truck), UnrealMatrixOf(purrPlace)), true);
+            UnrealJumpBody(purrWorld, purrMe, UnrealOn(purrWorld.LocalToWorld(self.Truck), purrPlace.localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.Truck)), purrPlace.localRotation)));
+        }
+    }
+    if (self.Way == 2)
+    {
+        Entity<ARaft>(purrMe).SetParent(default, false);
+        purrMe.Snap();
+        UnrealRelink(purrWorld, purrMe, purrTime);
+        UnrealPutCarried(purrWorld, purrMe, UnrealMatrixOf(purrPlace), false);
+        UnrealSendBody(purrWorld, purrMe, purrPlace.localPosition, purrPlace.localRotation);
+    }
+}
+
+[Tick]
+system AEarlyRaft_Go(with AEarlyRaft)
+{
+    ARaft_Jump();
+}
+
+[Tick(Last)]
+system ALateRaft_Go(with ALateRaft)
+{
+    ARaft_Jump();
+}
+
+bool UPurrCharacterMovement_IsMovingOnGround() given (UPurrCharacterMovement self)
+{
+    return self.bOnGround;
+}
+
+bool UPurrCharacterMovement_IsCrouching() given (UPurrCharacterMovement self)
+{
+    return self.StandingHalfHeight > 0;
+}
+
+[Tick]
+system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    float Delta = purrTime.delta;
+    if (Delta <= 0)
+    {
+        self.Told = float3(0, 0, 0);
+        self.bJumps = false;
+        return;
+    }
+    float3 Across = UPurrCharacterMovement_AcrossPlane();
+    self.Told = UnrealPlaneProject(self.Told, Across);
+    float Length = Math.Length(self.Told);
+    float3 Way = (Length > 1) ? self.Told / Length : self.Told;
+    float3 Acceleration = Way * self.MaxAcceleration;
+    if (self.bWantsToCrouch && self.bOnGround && !UPurrCharacterMovement_IsCrouching())
+    {
+        float Stands = UnrealCapsuleHalfHeight(purrWorld, purrMe);
+        if ((self.CrouchedHalfHeight < Stands) && UnrealSizeCapsule(purrPhysics, purrWorld, purrMe, purrPlace, self.CrouchedHalfHeight))
+        {
+            self.StandingHalfHeight = Stands;
+        }
+    }
+    else
+    {
+        if (!self.bWantsToCrouch && UPurrCharacterMovement_IsCrouching() && UnrealSizeCapsule(purrPhysics, purrWorld, purrMe, purrPlace, self.StandingHalfHeight))
+        {
+            self.StandingHalfHeight = 0;
+        }
+    }
+    float MaxSpeed = ((UPurrCharacterMovement_IsCrouching() && self.bOnGround) ? self.MaxWalkSpeedCrouched : self.MaxWalkSpeed) * (((Length > 0) && (Length < 1)) ? Length : 1.0);
+    if (self.bJumps && !self.bJumpHeld && !UPurrCharacterMovement_IsCrouching())
+    {
+        if (!self.bOnGround && (self.JumpCurrentCount == 0))
+        {
+            self.JumpCurrentCount = 1;
+        }
+        if (self.JumpCurrentCount < self.JumpMaxCount)
+        {
+            self.Velocity.z = Math.Max(self.Velocity.z, self.JumpZVelocity);
+            self.bOnGround = false;
+            self.JumpCurrentCount++;
+            self.JumpHoldTime = 0;
+        }
+    }
+    else
+    {
+        if (self.bJumps && (self.JumpHoldTime >= 0) && !self.bOnGround)
+        {
+            self.JumpHoldTime += Delta;
+            if (self.JumpHoldTime < self.JumpMaxHoldTime)
+            {
+                self.Velocity.z = Math.Max(self.Velocity.z, self.JumpZVelocity);
+            }
+        }
+    }
+    if (!self.bJumps)
+    {
+        self.JumpHoldTime = -1;
+    }
+    self.bJumpHeld = self.bJumps;
+    if (!self.bOnGround)
+    {
+        self.Velocity += self.FloorVelocity;
+        self.FloorVelocity = float3(0, 0, 0);
+    }
+    self.Velocity = UnrealPlaneProject(self.Velocity, Across);
+    self.Told = float3(0, 0, 0);
+    self.bJumps = false;
+    float3 From = purrPlace.position;
+    float3 Flat = float3(self.Velocity.x, self.Velocity.y, 0);
+    if (self.bOnGround)
+    {
+        float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration, MaxSpeed, self.GroundFriction, self.BrakingDecelerationWalking);
+        FCapsuleMove purrMoved1 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, -self.MaxStepHeight), self.MaxStepHeight, self.WalkableFloorAngle, purrTime.delta, Across);
+        mut FCapsuleMove Met = purrMoved1;
+        if (!Met.bFloor)
+        {
+            purrPlace.position = From;
+            FCapsuleMove purrMoved2 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, 0), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+            Met = purrMoved2;
+            self.bOnGround = false;
+        }
+        self.Velocity = Next;
+        float3 Went = (purrPlace.position - From) / Delta;
+        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
+        if (Met.bSide)
+        {
+            self.Velocity = float3(Went.x, Went.y, 0);
+        }
+        if (self.bOnGround)
+        {
+            float3 Rides = UnrealPlaneProject(UnrealRides(purrPhysics, purrWorld, purrMe, purrPlace, purrTime, self.bEnablePhysicsInteraction ? self.Mass * self.StandingDownwardForceScale : 0.0, Across, false), Across);
+            if (purrTime.stepping)
+            {
+                self.FloorVelocity = Rides / purrTime.dt;
+            }
+            if (!(Rides == default))
+            {
+                UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Rides.x, Rides.y, Math.Max(Rides.z, 0.0)), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+                if (Rides.z < 0)
+                {
+                    purrPlace.position = purrPlace.position + (float3(0, 0, Rides.z));
+                }
+            }
+        }
+    }
+    else
+    {
+        float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration * self.AirControl, MaxSpeed, self.FallingLateralFriction, self.BrakingDecelerationFalling);
+        float Fall = Math.Max(self.Velocity.z + purrPhysics.gravity.z * self.GravityScale * Delta, -4000.0);
+        float Falls = (self.Velocity.z + Fall) * 0.5;
+        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, Falls * Delta), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+        FCapsuleMove Met = purrMoved3;
+        float3 Went = (purrPlace.position - From) / Delta;
+        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
+        float3 Off = Went - float3(Next.x, Next.y, Falls);
+        bool bSlides = Met.bSide && !Met.bFloor && ((Fall < 0) ? Off.z > 1 : Off.z < -1);
+        if (bSlides)
+        {
+            self.Velocity = UnrealPlaneProject(float3(Next.x, Next.y, Fall), UnrealSafeNormal(Off, 0.00000001));
+        }
+        else
+        {
+            self.Velocity = Met.bSide ? float3(Went.x, Went.y, Fall) : float3(Next.x, Next.y, Fall);
+        }
+        if (Met.bCeiling && !bSlides && (Fall > 0))
+        {
+            self.Velocity.z = 0;
+        }
+        mut bool bLands = Met.bFloor && (Fall <= 0);
+        if ((Fall > 0) && Met.bSide)
+        {
+            float3 At = purrPlace.position;
+            FCapsuleMove purrMoved4 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(0, 0, -1), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+            bLands = purrMoved4.bFloor;
+            if (bLands)
+            {
+                self.Velocity = Next;
+            }
+            else
+            {
+                purrPlace.position = At;
+            }
+        }
+        if (bLands && purrTime.stepping)
+        {
+            self.bOnGround = true;
+            self.JumpCurrentCount = 0;
+            self.JumpHoldTime = -1;
+            self.FloorVelocity = UnrealPlaneProject(UnrealRides(purrPhysics, purrWorld, purrMe, purrPlace, purrTime, 0, Across, true), Across) / purrTime.dt;
+            self.Velocity = float3(self.Velocity.x - self.FloorVelocity.x, self.Velocity.y - self.FloorVelocity.y, 0);
+            purrMe.Send(FLanded { Speed = Math.Max(-Fall, 0.0) });
+        }
+    }
+    if (self.bOrientRotationToMovement && (Length > 0))
+    {
+        float3 Faces = Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0));
+        float Turn = Math.Degrees(Math.Atan2(Faces.x * Way.y - Faces.y * Way.x, Faces.x * Way.x + Faces.y * Way.y));
+        purrPlace.localRotation = Math.Normalize(Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), Math.Mul(UnrealRotator(float3(0, Math.Clamp(Turn, -self.RotationRate * Delta, self.RotationRate * Delta), 0)), Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation))));
+    }
+}
+
+float3 UPurrCharacterMovement_NextVelocity(float3 Now, float3 Acceleration, float MaxSpeed, float Friction, float Braking) given (Time purrTime)
+{
+    float Delta = purrTime.delta;
+    float Speed = Math.Length(Now);
+    mut float3 Next = Now;
+    if ((Acceleration == default) || (Speed > MaxSpeed * 1.01))
+    {
+        if (Speed > 0)
+        {
+            Next = Now - (Now * (Friction * 2) + Now / Speed * Braking) * Delta;
+            if (!(Acceleration == default) && (Math.Length(Next) < MaxSpeed) && (Math.Dot(Acceleration, Now) > 0))
+            {
+                Next = Now / Speed * MaxSpeed;
+            }
+            if ((Math.Dot(Next, Now) <= 0) || ((Acceleration == default) && (Math.Length(Next) < 10) && (Friction + Braking > 0)))
+            {
+                Next = float3(0, 0, 0);
+            }
+        }
+    }
+    else
+    {
+        Next = Now - (Now - UnrealSafeNormal(Acceleration, 0.00000001) * Speed) * Math.Min(Delta * Friction, 1.0);
+    }
+    if (!(Acceleration == default))
+    {
+        float Most = Math.Max(MaxSpeed, Math.Length(Next));
+        Next += Acceleration * Delta;
+        float Now2 = Math.Length(Next);
+        if (Now2 > Most)
+        {
+            Next = Next / Now2 * Most;
+        }
+    }
+    return Next;
+}
+
+void UPurrCharacterMovement_Push(bool bBody, float3 Speed) given (mut UPurrCharacterMovement self, Entity purrMe, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, World purrWorld)
+{
+    if (!bBody || !self.bEnablePhysicsInteraction)
+    {
+        self.bPushing = false;
+        return;
+    }
+    UnrealPushBeside(purrPhysics, purrWorld, purrMe, purrPlace, UnrealSafeNormal(Speed, 0.00000001), self.bPushing, self.InitialPushForceFactor, self.PushForceFactor, self.bPushForceScaledToMass, self.bPushForceUsingZOffset, self.PushForcePointZOffsetFactor, purrTime.delta);
+    self.bPushing = true;
+}
+
+float3 UPurrCharacterMovement_AcrossPlane() given (UPurrCharacterMovement self)
+{
+    return self.bConstrainToPlane ? UnrealSafeNormal(float3(self.PlaneConstraintNormal.x, self.PlaneConstraintNormal.y, 0), 0.00000001) : float3(0, 0, 0);
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+    physics.dampOnce = true;
+}
+
+// What a character stands on, from its own move to the end of the tick's methods
+component UnrealFloor { UnrealTouched touched; float3 across; bool lands; }
+
+event(EarlySpawned) UnrealStands(with UPurrCharacterMovement) { this.Add(UnrealFloor { }); }
+
+// How far what it stands on goes this tick, as far as that has been moved by now: UnrealCarry has the rest
+float3 UnrealRides(Box3D.Physics physics, mut World world, Entity e, Transform at, Time time, float weight, float3 across, bool lands)
+{
+    float3 goes = UnrealFloorMotion(physics, world, e, Math.Transform(world.ParentToWorld(e), at.localPosition), time, out var touched, weight);
+    if (touched.on != default && world.Has<UnrealFloor>(e)) world.Edit<UnrealFloor>(e, its) { its = UnrealFloor { touched = touched, across = across, lands = lands }; }
+    return goes;
+}
+
+// The rest of the way of what it stands on, which a later method moved. One that just landed has it as that one's speed. What
+// that's put elsewhere takes it along, and gives it none
+void UnrealRide(Box3D.Physics physics, mut World world, Entity e, Time time)
+{
+    UnrealFloor floor = world.Get<UnrealFloor>(e);
+    world.Edit<UnrealFloor>(e, its) { its = UnrealFloor { }; }
+    Entity on = floor.touched.on;
+    if (!world.TryGet<Transform>(on, out var there) || !world.TryGet<Transform>(e, out var at) || !world.TryGet<Box3D.Body>(on, out var body)) return;
+    float3 goes = UnrealPlaceNow(world, on, there, body, time, out var turn) + Math.Rotate(turn, floor.touched.arm) - floor.touched.at;
+    bool jumped = UnrealJumped(body);
+    if (goes == default) return;
+    if (world.TryGet<Box3D.Capsule>(e, out var capsule) && Math.Distance(Math.Transform(world.ParentToWorld(e), at.localPosition), floor.touched.at) > capsule.height) return; // Put elsewhere since
+    var its = world.Get<UPurrCharacterMovement>(e);
+    mut var rides = goes - floor.touched.ahead;
+    rides -= floor.across * Math.Dot(rides, floor.across);
+    if (floor.lands && !jumped)
+    {
+        world.Edit<UPurrCharacterMovement>(e, lands) { lands.FloorVelocity += rides / time.dt; lands.Velocity -= float3(rides.x, rides.y, 0) / time.dt; }
+        return;
+    }
+    world.Edit<Transform>(e, to)
+    {
+        UnrealMoveCapsule(physics, world, e, to, float3(rides.x, rides.y, Math.Max(rides.z, 0)), 0, its.WalkableFloorAngle, time.delta, floor.across);
+        if (rides.z < 0) to.position += float3(0, 0, rides.z);
+    }
+    if (jumped) e.Snap();
+    else world.Edit<UPurrCharacterMovement>(e, rider) { rider.FloorVelocity += rides / time.dt; }
+}
+
+// Every method has moved what it moves by now. What it stands on goes first, where that's carried too
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealCarry(with UnrealFloor, Box3D.Physics physics, Time time, mut World world)
+{
+    while (world.Get<UnrealFloor>(this).touched.on != default)
+    {
+        mut var next = this;
+        for (int under = 0; under < 16; under++)
+        {
+            Entity on = world.Get<UnrealFloor>(next).touched.on;
+            if (!world.TryGet<UnrealFloor>(on, out var its) || its.touched.on == default) break;
+            next = on;
+        }
+        UnrealRide(physics, world, next, time);
+    }
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World world) { UnrealPutBody(body, at, world, this); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at, World world, Entity me)
+{
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, me, at);
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world, Time time)
+{
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    if ((at.position != body.position || turn.value != body.rotation.value) && UnrealRelinks(world, this, time)) return;
+    if (at.position != body.position)
+    {
+        target.position = at.position;
+        target.moves = true;
+    }
+    if (turn.value != body.rotation.value)
+    {
+        target.rotation = turn;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world, Time time)
+{
+    // Its place is on what it's attached to from the tick's end on already
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
+    {
+        if (body.type != Box3D.BodyType.Dynamic) return;
+        at.position = body.position;
+        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
+        return;
+    }
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// A push at a point of a body, which turns it about where its weight is centered
+void UnrealPushAt(mut Box3D.Body body, Box3D.Physics physics, float3 push, float3 at)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(at - physics.CenterOf(body), push);
+}
+
+// A character's push of a body it walks into, and its weight on one it stands on. It's told, and not done, so that a crowd's
+// methods run on all threads: the body has it at the tick's end, for the next step
+event UnrealShoved { float3 push; float3 at; }
+
+event(UnrealShoved heard) UnrealShove(Box3D.Physics physics, mut Box3D.Body body) { UnrealPushAt(body, physics, heard.push, heard.at); }
+
+// What its capsule is beside, that way, pushed there: by `first` where it stands still, and by the force `on` as it goes, or
+// where it was pushed the tick before (`goes`)
+void UnrealPushBeside(Box3D.Physics physics, World world, Entity e, Transform at, float3 way, bool goes, float first, float on, bool mass, bool offset, float height, float dt)
+{
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return;
+    mut var filter = Box3D.QueryFilter { };
+    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+    mut var ignore = Box3D.Body { };
+    if (world.TryGet<Box3D.Body>(e, out var own)) ignore = own;
+    if (!physics.Cast(capsule, Math.Transform(world.ParentToWorld(e), at.localPosition), quaternion.identity, Math.Transform(world.ParentToWorld(e), at.localPosition) + way * 6, out var met, ignore, filter)) return;
+    if (!world.TryGet<Box3D.Body>(met.entity, out var body) || body.type != Box3D.BodyType.Dynamic) return;
+    mut float3 point = met.point;
+    if (offset)
+    {
+        var box = physics.ExtentOf(body);
+        point.z = (box.low.z + box.high.z + (box.high.z - box.low.z) * height) * 0.5;
+    }
+    mut float push = !goes && Math.LengthSq(body.velocity) < 1 ? first : on * dt;
+    if (mass) push *= physics.MassOf(body);
+    met.entity.Send(UnrealShoved { push = met.normal * -push, at = point });
+}
+
+// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there.
+// `across`: the normal of the upright plane it's held to, or none
+FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt, float3 across = float3(0, 0, 0))
+{
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule))
+    {
+        at.position += motion;
+        return default;
+    }
+    mut var filter = Box3D.QueryFilter { };
+    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+    mut var mover = Box3D.CharacterController { slopeLimit = angle, stepOffset = step, skinWidth = 2 };
+    if (world.TryGet<Box3D.Body>(e, out var body)) mover.body = body.id;
+    at.position = physics.Move(mover, capsule, at.position, motion, dt, filter, true, across);
+    return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };
+}
+
+// Where a capsule touches what it stands on: `arm` in that one's own frame, `at` where code had moved that to, and how far it's
+// to go `ahead` by a speed of its own
+struct UnrealTouched { Entity on; float3 arm; float3 at; float3 ahead; }
+
+// Where code has moved `e` by now, whose Transform is `there`
+// One that's attached to something else from the tick's end on isn't where its Transform says until then: its body is, or is sent there
+float3 UnrealPlaceNow(World world, Entity e, Transform there, Box3D.Body body, Time time, out quaternion turn)
+{
+    if (UnrealRelinks(world, e, time))
+    {
+        bool sent = world.TryGet<Box3D.Target>(e, out var to) && to.moves;
+        turn = sent ? to.rotation : body.rotation;
+        return sent ? to.position : body.position;
+    }
+    turn = UnrealTurnOf(world, e, there);
+    return world.LocalToWorld(e).c3.xyz;
+}
+
+// Whether code put it elsewhere since the last step, which queries find it by
+bool UnrealJumped(Box3D.Body body) { return body.position != body.stepPosition || body.rotation.value != body.stepRotation.value; }
+
+// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going. One that's put
+// elsewhere in this tick goes nowhere yet: whoever stands on it is taken there when the methods are through
+// `weight`: how heavy it presses down on a body there
+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, float3 at, Time time, out UnrealTouched touched, float weight = 0)
+{
+    touched = UnrealTouched { };
+    if (!time.stepping || time.dt == 0) return float3(0, 0, 0);
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0, 0, 0);
+    mut var filter = Box3D.QueryFilter { };
+    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+    mut var ignore = Box3D.Body { };
+    if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
+    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet
+    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in
+    float3 low = at + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
+    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));
+    mut bool found = physics.Cast(capsule, at, quaternion.identity, at - far, out mut var met, ignore, filter);
+    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)
+    {
+        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };
+        found = physics.Cast(wide, at + far, quaternion.identity, at - far, out met, ignore, filter);
+        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);
+    }
+    if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);
+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * time.dt), at = met.point });
+    float3 arm = met.point - floor.stepPosition;
+    touched = UnrealTouched { on = met.entity, arm = Math.Rotate(Math.Inverse(floor.stepRotation), arm), at = met.point };
+    if (UnrealJumped(floor)) return float3(0, 0, 0);
+    if (UnrealRelinks(world, met.entity, time)) return float3(0, 0, 0);
+    if (world.TryGet<Transform>(met.entity, out var there))
+    {
+        float3 to = UnrealPlaceNow(world, met.entity, there, floor, time, out var turn);
+        touched.at = to + Math.Rotate(turn, touched.arm);
+        if (to != floor.position || turn.value != floor.rotation.value) return touched.at - met.point;
+    }
+    touched.ahead = (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * time.dt;
+    return touched.ahead;
+}
+
+float UnrealCapsuleHalfHeight(World world, Entity e)
+{
+    return world.TryGet<Box3D.Capsule>(e, out var capsule) ? capsule.height * 0.5 : 0.0;
+}
+
+// Its capsule that tall, its feet where they are. Not where something is in the way of what it grows by
+bool UnrealSizeCapsule(Box3D.Physics physics, mut World world, Entity e, Transform at, float half)
+{
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return false;
+    float height = Math.Max(half, capsule.radius) * 2;
+    float grows = height - capsule.height;
+    if (grows == 0) return true;
+    if (grows > 0)
+    {
+        mut var filter = Box3D.QueryFilter { };
+        if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+        mut var ignore = Box3D.Body { };
+        if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
+        if (physics.Cast(capsule, Math.Transform(world.ParentToWorld(e), at.localPosition), quaternion.identity, Math.Transform(world.ParentToWorld(e), at.localPosition) + float3(0, 0, grows), out _, ignore, filter)) return false;
+    }
+    world.Edit<Box3D.Capsule>(e, sized) { sized.height = height; sized.offset.z += grows * 0.5; }
+    return true;
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+}
+
+// One that's spawned on another has its body there from the start, and isn't brought there over a step
+event(Spawned) UnrealPlaceOn(mut Box3D.Body body, Transform at, World world)
+{
+    if (world.Parent(this) == default) return;
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+// The place in the level that's `at` on what stands there
+float3 UnrealOn(float4x4 on, float3 at) { return on.c3.xyz + on.c0.xyz * at.x + on.c1.xyz * at.y + on.c2.xyz * at.z; }
+
+// Its body, where it has one, there already, so that it isn't sent there over the step
+void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (!world.Has<Box3D.Body>(e)) return;
+    world.Edit<Box3D.Body>(e, body)
+    {
+        body.position = at;
+        body.rotation = turn;
+    }
+}
+
+// Its body, where it has one, goes there over the step, pushing what's in its way
+void UnrealSendBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (world.Has<Box3D.Target>(e)) world.Edit<Box3D.Target>(e, to) { to = Box3D.Target { position = at, rotation = turn, moves = true, turns = true }; }
+}
+
+float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }
+
+// The bodies of what's attached to one that's put `there` go with it, at any depth: `jump`, they're there already, or over the step
+void UnrealPutCarried(mut World world, Entity on, float4x4 there, bool jump)
+{
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+    {
+        if (!world.TryGet<Transform>(one, out var at)) continue;
+        float4x4 its = Math.Mul(there, UnrealMatrixOf(at));
+        if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)
+        {
+            quaternion turn = Math.Normalize(Math.Mul(UnrealRotationOf(there), at.localRotation));
+            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turn);
+            else UnrealSendBody(world, one, its.c3.xyz, turn);
+        }
+        UnrealPutCarried(world, one, its, jump);
+    }
+}
+
+// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the
+// two make a place it's never at, so its body, which is where it's to be or on its way, isn't sent there in this tick, and
+// neither are those of what it carries (UnrealToBody)
+void UnrealRelink(mut World world, Entity e, Time time)
+{
+    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }
+}
+
+bool UnrealRelinks(World world, Entity e, Time time)
+{
+    for (mut var up = e; up != default; up = world.Parent(up))
+        if (world.TryGet<ASimulatedActor>(up, out var its) && its.Relinked == time.tick) return true;
+    return false;
+}
+
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}
+float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
+float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }

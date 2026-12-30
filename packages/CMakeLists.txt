@@ -1050,6 +1050,13 @@ target_include_directories(purr_box3d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box3d_pushes PRIVATE purr_box3d)
 add_test(NAME purr_box3d_pushes COMMAND purr_box3d_pushes)
 
+# Where the weight of a body that no force moves is (box3d/test/held_test.c)
+purr_add_game(purr_box3d_held SOURCES box3d/bridge.c box3d/test/held.purr NAME held PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/held_test.c)
+target_include_directories(purr_box3d_held PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_held PRIVATE purr_box3d)
+add_test(NAME purr_box3d_held COMMAND purr_box3d_held)
+
 # A car moved to another place without its wheels, on each kind of joint (box3d/test/stretched_test.c)
 purr_add_game(purr_box3d_stretched SOURCES box3d/bridge.c box3d/test/stretched.purr NAME stretched PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/stretched_test.c)
@@ -1245,6 +1252,26 @@ purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/tes
 target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
+# ...and rigid bodies pushed at a place, whose shape isn't around where they are
+purr_add_game(purr_godot_pushes SOURCES box2d/bridge.c box3d/bridge.c godot/test/pushes.purr NAME pushes
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/pushes.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/pushes_test.c)
+target_include_directories(purr_godot_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_pushes PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_pushes COMMAND purr_godot_pushes)
+# ...and frozen ones that code moves
+purr_add_game(purr_godot_frozen SOURCES box2d/bridge.c godot/test/frozen.purr NAME frozen PACKAGES Box2D box2d/box2d.purr Godot godot/frozen.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/frozen_test.c)
+target_include_directories(purr_godot_frozen PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_frozen PRIVATE purr_box2d)
+add_test(NAME purr_godot_frozen COMMAND purr_godot_frozen)
+# ...and ones with a Linear and an Angular Damp
+purr_add_game(purr_godot_damping SOURCES box2d/bridge.c box3d/bridge.c godot/test/damping.purr NAME damping
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/pushes.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/damping_test.c)
+target_include_directories(purr_godot_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_damping PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_damping COMMAND purr_godot_damping)
 
 # Where the bodies of a scene code spawns are, in the tick that spawns it and after
 purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes
@@ -1573,6 +1600,30 @@ foreach(made made_uses added_uses part_prefabs)
     target_include_directories(purr_unity_${made} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
     add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
+endforeach()
+# Unreal's bodies on what they're attached to, let go of, and put somewhere with it, characters on what moves, and damping: some
+# of compiler/unreal/tests, as the Purr their C++ becomes (test/unreal_log_test.c)
+foreach(scene attached lets-go rides rides-attached rides-jumps damping)
+    string(REPLACE "-" "_" name "${scene}")
+    set(by_actor 1)
+    if(scene STREQUAL "attached" OR scene STREQUAL "lets-go")
+        set(by_actor 0)
+    endif()
+    set(warnings "")
+    file(STRINGS "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/${scene}/expected.purr" resizes REGEX "^system UnrealResizeWheels")
+    if(resizes) # It gives an Actor another scale, and has no wheels
+        set(warnings WARNINGS "system 'UnrealResizeWheels' never runs" "event handler 'UnrealRescaleWheels' never runs")
+    endif()
+    set(scene_from "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/${scene}")
+    set(scene_to "${CMAKE_CURRENT_BINARY_DIR}/unreal_scenes/${name}")
+    configure_file("${scene_from}/expected.purr" "${scene_to}/game.purr" COPYONLY)
+    configure_file("${scene_from}/rig.purr" "${scene_to}/rig.purr" COPYONLY)
+    purr_add_game(purr_unreal_${name} SOURCES box3d/bridge.c "${scene_to}/game.purr" "${scene_to}/rig.purr"
+        NAME ${name} PACKAGES Box3D box3d/box3d.purr HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unreal_log_test.c ${warnings})
+    target_include_directories(purr_unreal_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_unreal_${name} PRIVATE UNREAL_GAME="${name}.h" UNREAL_LOG="${scene_from}/expected.log" UNREAL_BY_ACTOR=${by_actor})
+    target_link_libraries(purr_unreal_${name} PRIVATE purr_box3d)
+    add_test(NAME purr_unreal_${name} COMMAND purr_unreal_${name})
 endforeach()
 # ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
 foreach(dimension 2 3)
