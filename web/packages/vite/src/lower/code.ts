@@ -2649,6 +2649,7 @@ export class Code {
             purr: kept.code, type: target.type, target: optional || !guard ? target as Target : kept.target,
             ...(kept.element ? { element: kept.element } : {}), ...(optional ? { optional, there: kept.there! } : {}),
         });
+        this.because(node, ANOTHER_NAME);
         return true;
     }
 

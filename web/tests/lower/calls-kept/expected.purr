@@ -13,6 +13,7 @@ component Gate
     int shots;
     int age;
     Pair pair;
+    List<Pair> pairs = [Pair { a = 1, b = 2 }];
     List<int> marks = [1, 2, 3];
     Entity<Gate> other;
 }
@@ -112,6 +113,14 @@ system Gate_order(mut Gate purrSelf, mut World purrWorld)
     {
         purrEdit13.marks[purrSelf.age % 3] = purrSelf.shots;
     }
+}
+
+[Tick]
+system Gate_names(mut Gate purrSelf)
+{
+    purrSelf.pairs[0].a += Gate_bump(1);
+    int purrAt1 = Gate_bump(0);
+    purrSelf.pairs[purrAt1].b += 1;
 }
 
 /// Works out a value where only that it's worked out matters.
