@@ -120,7 +120,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		if goes:
 			_goes(lower, n, parts)
 		lower.carried = lower.carried or goes or takes
-		_beside(lower, says, n, names, parts)
+		_beside(lower, says, n, names, parts, true)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
 		var up: String = names.get(n.get("parent", ""), "")
 		var shown_by: String = says.node_of.call(n)
@@ -344,12 +344,12 @@ static func _at_scale(n: Dictionary, scale: Variant) -> Dictionary:
 
 
 # What a node has beside its place, its classes' components first
-static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array) -> void:
+static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array, placed := false) -> void:
 	parts.append_array(says.values.call(n))
 	for said: String in [_walked(lower, n), lower.navigation.agent(n)]:
 		if said != "":
 			parts.append(said)
-	parts.append_array(owner(lower, n, names))
+	parts.append_array(owner(lower, n, names, placed))
 	if n.has("spawner"):
 		parts.append(PurrLowerSpawner.component(lower, n.spawner))
 	if n.has("ray"):
@@ -367,16 +367,22 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 			parts.append("Animator.Kept { %s }" % n.posed.kept)
 
 
-## The root of the scene each node was placed in (Godot's `owner`), in a game that adds nodes to one: what has none here is added at
-## the top of its scene
-static func owner(lower: RefCounted, n: Dictionary, names: Dictionary) -> Array:
+## The root of the scene each node was placed in (Godot's `owner`), in a game that adds nodes to one or beside one: what has none
+## here is added at the top of its scene. `placed`: the scene is one the match changes to, not one that code makes
+static func owner(lower: RefCounted, n: Dictionary, names: Dictionary, placed := false) -> Array:
 	if not lower.asks_owner or n.get("class", "") == "" and n.get("components", []).is_empty():
 		return []
 	var its := PackedStringArray()
 	if names.has(n.get("owner", "")):
 		its.append("root = " + names[n.owner])
-	if n.get("owns", false) and not n.get("components", []).is_empty():
+	var parts: bool = n.get("owns", false) and not n.get("components", []).is_empty()
+	if parts:
 		its.append("parts = true")
+	if placed and lower.keeps_beside_owner:
+		if n.get("owner", "") == ".":
+			its.append("placed = true")
+		elif parts and n.path == ".":
+			its.append("partsPlaced = true")
 	return [] if its.is_empty() else ["Godot.SceneOwner { %s }" % ", ".join(its)]
 
 

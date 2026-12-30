@@ -34,3 +34,16 @@ func _tree(_delta: float) -> void:
 		get_tree().current_scene.call_deferred("add_child", one)
 	one.hp = 5
 	get_tree().root.add_child(SCENE.instantiate() as SpawnDeferred)
+
+
+#@simulate
+func _by_lambda(_delta: float) -> void:
+	var one := SCENE.instantiate() as SpawnDeferred
+	(func() -> void: add_child(one)).call_deferred()
+	var two := SCENE.instantiate() as SpawnDeferred
+	(func(): target.add_sibling(two)).call_deferred()
+	var three := SCENE.instantiate() as SpawnDeferred
+	(func() -> void:
+		target.add_child(three)
+	).call_deferred()
+	three.hp = 9

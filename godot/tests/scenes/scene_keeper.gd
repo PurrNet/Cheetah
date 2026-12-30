@@ -27,6 +27,10 @@ func _setup() -> void:
 	kept.stays = true
 	kept.position = Vector3(0, 40, 0)
 	get_tree().root.add_child.call_deferred(kept)
+	var beside := mark.instantiate() as SceneMark
+	beside.stays = true
+	beside.position = Vector3(0, 40, 20)
+	owner.add_sibling(beside)
 	reparent(get_tree().root)
 
 

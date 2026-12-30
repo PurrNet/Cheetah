@@ -1201,6 +1201,20 @@ func _owners() -> void:
 	var made := _made("res://room.tscn", false, {"root": nodes[0]})
 	text = bake._emit_scene_purr(game, [], [], [], [made], [], "none")
 	_check("...and in a scene code makes", text.contains("Godot.SceneOwner { parts = true };"), text)
+	var beside := "component GodotSource { int node; }\nvoid A(World world) { Godot.KeepBesideOwner(world, made, this); }\n"
+	text = bake._emit_scene_purr(beside, nodes, [], [], [], [], "none")
+	_check("a game that adds nodes beside one, too: what the scene the match has owns itself is marked", text.count("placed = true") == 2
+		and RegEx.create_from_string("SceneOwner { parts = true, placed = true }.*// Room\n").search(text) != null and RegEx.create_from_string("SceneOwner { placed = true }.*// Loose\n").search(text) != null, text)
+	var top := Node3D.new()
+	top.set_script(script)
+	place.call("Motor", Node.new(), motor, top, top)
+	var tops := []
+	bake._read_scene(top, by_path, {}, [], tops, [], [])
+	top.free()
+	text = bake._emit_scene_purr(beside, tops, [], [], [], [], "none")
+	_check("...its root's own nodes too", text.contains("Godot.SceneOwner { parts = true, partsPlaced = true }"), text)
+	text = bake._emit_scene_purr(beside, [], [], [], [made], [], "none")
+	_check("...and nothing of a scene that code makes", text.contains("Godot.SceneOwner { parts = true };") and not text.to_lower().contains("placed = true"), text)
 	text = bake._emit_scene_purr("component GodotSource { int node; }\n", nodes, [], [], [made], [], "none")
 	_check("...said in no game that adds none to one", not text.contains("SceneOwner"), text)
 

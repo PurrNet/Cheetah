@@ -23,28 +23,32 @@ PURR_TEST(godot_a_node_added_to_the_root_stays)
     const Seen *const s = &w.Seen;
     until(1);
     purr_world_tick(&w);
-    PURR_CHECK(s->step == 2 && s->turrets == 6 && s->marks == 18 && s->extras == 7);
+    PURR_CHECK(s->step == 2 && s->turrets == 12 && s->marks == 36 && s->extras == 7);
     PURR_CHECK(s->joinedTop);
     PURR_CHECK(s->underRoom);
     PURR_CHECK(s->partUnder);
     PURR_CHECK(s->aloneTop);
     PURR_CHECK(fabsf(s->underAt.x - 100) < 0.001f);
+    PURR_CHECK(s->besideUnder && s->besideTop && s->aboveNone);
+    PURR_CHECK(fabsf(s->besideAt.x) < 0.001f && fabsf(s->besideAt.y - 50) < 0.001f);
 
     until(4); // The next scene: what the root has stays, its body too, and the rest goes, with its bodies
     PURR_CHECK(s->step == 4);
     PURR_CHECK(there(s->kept) && there(s->plain));
     PURR_CHECK(!there(s->joined) && !there(s->under) && !there(s->part) && !there(s->alone));
+    PURR_CHECK(there(s->besideRoot) && there(s->besideNone) && there(s->besideParts)); // Beside the scene's root is outside the scene
+    PURR_CHECK(!there(s->beside) && !there(s->besidePart) && !there(s->besideAlone));
     purr_world_tick(&w);
-    PURR_CHECK(s->turrets == 2 && s->marks == 6);
+    PURR_CHECK(s->turrets == 5 && s->marks == 15);
     // A kept body's further shape, the body under a kept node with its own, the body under that, and the one kept from under a node that's freed
     PURR_CHECK(s->extras == 5);
 
     until(6); // The kept node makes one in that scene, which goes with it
     PURR_CHECK(there(s->later));
-    PURR_CHECK(s->turrets == 3 && s->marks == 9);
+    PURR_CHECK(s->turrets == 6 && s->marks == 18);
     until(9);
     PURR_CHECK(there(s->kept) && there(s->plain) && !there(s->later));
     purr_world_tick(&w);
-    PURR_CHECK(s->turrets == 2 && s->marks == 6);
+    PURR_CHECK(s->turrets == 5 && s->marks == 15);
     purr_world_free(&w);
 }
