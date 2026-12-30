@@ -25,6 +25,7 @@ export class Bag extends Simulated {
     last: i32 | null = null;
     any?: i32 | null;
     slot?: Slot;
+    kept: Slot = { n: 1 };
     list: (i32 | null)[] = []; // expect: PTS0001
     byId: Map<i32, i32 | undefined> = new Map(); // expect: PTS0001
 
@@ -33,11 +34,14 @@ export class Bag extends Simulated {
 
     @simulate tick() {
         const a = this.hp ?? 1; // expect: PTS0002 includes: always has a value
-        if (this.hp === undefined) return; // expect: PTS0002 includes: never undefined
+        if (this.hp === undefined) return; // expect: PTS0002 includes: declare it hp?: i32 if
+        if (this.owner === undefined) return; // expect: PTS0002 includes: Use this.owner === noPlayer.
+        if (this.kept !== null) return; // expect: PTS0002 includes: declare it kept: Slot | null if
         this.hp ??= 4; // expect: PTS0002 includes: would never set it
         if (this.best === null) return; // expect: PTS0002
         if (this.last === undefined) return; // expect: PTS0002
         if (this.any === null) return; // expect: PTS0002 includes: Use this.any == null
+        this.hp = this.best || 3; // expect: PTS0002 includes: Use this.best ?? 3, which gives 3 where it has no value.
         this.hp = this.best; // expect: PTS0002 PTS0010
         this.slot = this.other();
         let later; // expect: PTS0002 includes: needs a type

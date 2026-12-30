@@ -367,3 +367,82 @@ export class It extends Simulated {
         this.tell();
     }
 }
+
+### ItemByCall
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    l: i32[] = [0, 6, 7]; names: string[] = ["a", "b", ""]; flags: boolean[] = [true, false]; f: f32[] = [0.5, 2];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.l[this.next()]} ${this.l[this.next()]} ${this.l[this.next()]} ${this.n}`);
+        this.n = -1;
+        this.out.push(`${this.names[this.next()]}|${this.names[this.next()]}|${this.names[this.next()]}|${this.names[this.next()]}`);
+        this.out.push(`${this.flags[Math.min(0, this.n)]} ${this.flags[Math.max(9, this.n)]} ${this.f[Math.trunc(1.5)]} ${String(this.l[Math.trunc(-1.5)])}`);
+        this.n = 0;
+        if (this.l[this.next()] === 6) this.out.push(`six ${this.n}`);
+        if (this.l[this.next()] !== 6) this.out.push(`not six ${this.n}`);
+        if (this.l[this.next()] === 0) this.out.push("never: what isn't there is no 0");
+        if (this.l[Math.trunc(9.5)] !== 0) this.out.push("no 0");
+        this.n = -1;
+        if (this.flags[this.next()]) this.out.push(`yes ${this.n}`);
+        if (!this.flags[this.next()]) this.out.push(`no ${this.n}`);
+        if (!this.flags[this.next()]) this.out.push(`none ${this.n}`);
+        this.n = 0;
+        const it = this.l[this.next()], none = this.l[this.next() + 5];
+        this.out.push(`${it} ${none} ${it === 6} ${none === undefined} ${this.l[this.next() + 5] ?? 4} ${this.n}`);
+    }
+}
+
+### ItemByCallOrder
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [0, 1, 2, 4]; near: f32 = 1; made: i32 = 0;
+    next(): i32 { this.n += 1; return this.n; }
+    grow(): i32 { this.l.push(9); return this.l.length - 1; }
+    make(): i32[] { this.made += 1; return [this.made, this.n]; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.n === this.l[this.next()]} ${this.l[this.next()] === this.n}`);
+        this.out.push(`${this.l[this.next()] === this.next()} ${this.n}`);
+        this.n = 0;
+        this.out.push(`${this.l[this.next()] === this.l[this.next()]} ${this.l[this.next() + 9] === this.l[this.next() + 9]} ${this.l[0] === this.l[this.next() + 9]}`);
+        this.out.push(`${this.l[this.grow()]} ${this.l[this.grow()] === 9} ${this.l.length}`);
+        this.out.push(`${this.make()[0]} ${this.make()[1] === this.n} ${this.make()[this.next()]} ${this.made}`);
+        this.n = 0;
+        this.out.push(`${this.l[this.next()] === this.near} ${this.near === this.l[Math.ceil(0.5)]} ${1 === this.l[Math.ceil(0.5)]}`);
+        this.l = [3, 3, 3, 0];
+        this.n = -1;
+        while (this.l[this.next()] === 3) this.made += 1;
+        this.out.push(`${this.n} ${this.made} ${this.l.filter(x => x > 2)[0]} ${this.l.filter(x => x > 5)[0]} ${this.l.filter(x => x > 5)[0] === undefined}`);
+        this.out.push(`${this.l.some(x => x === this.l[Math.trunc(3.5)])} ${this.l.map(x => `${this.l[Math.trunc(x)]}`)[1]}`);
+    }
+}
+
+### MaybeOrCalls
+export class It extends Simulated {
+    out: string[] = []; armed?: boolean; last: boolean | null = null; ok = false; seen: i32 = 0;
+    see(is: boolean): boolean { this.seen += 1; return is; }
+    tell() {
+        this.ok = this.armed || this.see(true);
+        const last = this.last || this.see(false), both = this.armed || this.last || this.see(true);
+        this.out.push(`${this.ok} ${last} ${both} ${this.seen} ${(this.armed && this.last) || this.see(false)}`);
+    }
+    @on(Events.Spawned) run() {
+        this.tell();
+        this.armed = false; this.last = true;
+        this.tell();
+        this.armed = true; this.last = false;
+        this.tell();
+    }
+}
+
+### ItemByCallKinds
+enum ItMode { Idle, Run }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = -1; modes: ItMode[] = [ItMode.Idle, ItMode.Run]; one: i32 = 1;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.modes[this.next()]} ${this.modes[this.next()]} ${this.modes[this.next()]}`);
+        this.n = 0;
+        this.out.push(`${this.modes[this.next()] === ItMode.Run} ${this.modes[this.next()] === ItMode.Idle} ${this.modes[Math.trunc(1.5)] === this.one} ${this.modes[Math.trunc(1.5)] === 1}`);
+        if (!this.modes[Math.trunc(0.5)]) this.out.push("idle");
+    }
+}

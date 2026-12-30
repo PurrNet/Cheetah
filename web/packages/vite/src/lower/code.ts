@@ -3754,9 +3754,9 @@ export class Code {
     private asText(value: Value, node: ts.Expression): Value {
         if ((value.optional || value.missing) && (value.type.k === "text" || value.type.k === "bool" || isNumber(value.type) || isEnum(value.type))) {
             const none = noneOf(value), { missing } = this.asked(value, node);
-            if (none !== "either" && value.optional && !value.there && missing!.once && !isEnum(value.type)) { // `${this.pick()}`, which runs once
+            if (none !== "either" && value.optional && !value.there && missing!.once) { // `${this.pick()}`, which runs once
                 this.support.add("purrTextOr");
-                return { code: `purrTextOr(${value.code}, "${none}")`, type: TEXT };
+                return { code: `purrTextOr(${isEnum(value.type) ? this.numberOf(value.code, value.type, INT) : value.code}, "${none}")`, type: TEXT };
             }
             if (none === "either" && value.reached) return { code: `(${value.reached} ? ${this.asText({ ...value, optional: "null", reached: undefined }, node).code} : "undefined")`, type: TEXT };
             if (none === "either") throw this.refuse("PTS0002", node, `${node.getText()} may be null or undefined, which the match can't tell apart, so give what to show then with ??.`);
@@ -3880,8 +3880,11 @@ export class Code {
         // `this.items[i] ?? 0`: undefined past the list's ends (one that names nothing says so itself)
         if (namesNone(type) || !this.unsure.has(node) && !this.absentToo(node)) return value;
         if (!this.steadily(node)) {
-            if (this.unsure.has(node)) throw this.inConstFirst(this.steadily(node.expression) ? node.argumentExpression : node.expression);
-            return value;
+            if (!this.unsure.has(node)) return value;
+            // `this.names[this.next()]`, asked for: found once. The place is worked out before what the list has is looked at, as it may change that
+            const alone = this.steadily(node.expression), find = alone ? "purrAt" : "purrAtOf";
+            this.support.add(find);
+            return { ...value, code: `${find}<${purrType(type)}>(${alone ? `${at}, ${list.code}` : `${list.code}, ${at}`})`, optional: true };
         }
         return { ...value, optional: true, there: inList(list.code, at) };
     }
@@ -8293,6 +8296,10 @@ export class Code {
             const side = (e: ts.Expression) => {
                 const value = this.expression(e, BOOL), { type } = value;
                 if (value.optional && (type.k === "bool" || type.k === "text" || isNumber(type) || isEnum(type))) {
+                    if (type.k === "bool" && orElse(e)) return this.truth(e, value, true);
+                    if (op === ts.SyntaxKind.BarBarToken && e === node.left) {
+                        throw this.refuse("PTS0002", node, `${e.getText()} may be ${noneOf(value) === "undefined" ? "undefined" : "null"}. Use ${e.getText()} ?? ${node.right.getText()}, which gives ${node.right.getText()} where it has no value.`);
+                    }
                     throw this.refuse("PTS0002", e, `${e.getText()} may be ${noneOf(value) === "undefined" ? "undefined" : "null"}, and is what this gives then. ` +
                         `Say which is meant: ${e.getText()} ${asks(noneOf(value), false)}, or give what it is then with ??.`);
                 }
@@ -8391,9 +8398,8 @@ export class Code {
                 }
                 if (value.type.k === "struct" && value.type.of.family && isNull(none)) return this.isThere(value, value.type.of, !equal);
                 if (!namesNone(value.type)) {
-                    const text = one.getText();
-                    throw this.refuse("PTS0002", node, `${text} always has a value in the match, so it's never ${asked}. Remove the check, ` +
-                        `or say where the value comes from that it may have none: ${text}?: ${spoken(value.type)}. For one of a list, ask there: this.items[i] === undefined.`);
+                    if (asked === "null") this.refuseNull(one, value.type, equal ? "===" : "!==");
+                    throw this.neverNone(one, value.type, asked, equal ? "===" : "!==");
                 }
                 break;
             }
@@ -8403,7 +8409,9 @@ export class Code {
         if (equality) for (const side of [node.left, node.right]) this.ask(side);
         const left = this.expression(node.left, whole);
         const right = this.expression(node.right, isNumber(left.type) ? whole : left.type);
-        if (equality && (left.missing || right.missing || left.optional || right.optional)) return this.chainsEqual(node, this.asked(left, node.left), this.asked(right, node.right));
+        if (equality && (left.missing || right.missing || left.optional || right.optional)) {
+            return this.equalOnce(node, left, right) ?? this.chainsEqual(node, this.asked(left, node.left), this.asked(right, node.right));
+        }
         if (equality) for (const [e, { type }, other] of [[node.left, left, node.right], [node.right, right, node.left]] as const) {
             // A const of a chain is false or none where the chain found nothing, and undefined is equal to neither false nor null
             if (!this.ofChain(e)) continue;
@@ -8419,6 +8427,17 @@ export class Code {
     private ofChain(node: ts.Expression): boolean {
         const at = skipOuter(node), made = ts.isIdentifier(at) ? this.checker.getSymbolAtLocation(at)?.valueDeclaration : undefined;
         return !!made && ts.isVariableDeclaration(made) && !!made.initializer && ts.isOptionalChain(skipOuter(made.initializer)) && this.maybeUndefined(node);
+    }
+
+    /** What is wrong with `node === undefined` where `node` always has a value, and what to write instead. */
+    private neverNone(node: ts.Expression, type: PType, asked: "null" | "undefined", equal: string): Refused {
+        const at = skipOuter(node), name = ts.isPropertyAccessExpression(at) ? at.name : ts.isIdentifier(at) ? at : null;
+        const made = name && this.checker.getSymbolAtLocation(name)?.valueDeclaration;
+        const declared = made && (ts.isPropertyDeclaration(made) || ts.isPropertySignature(made) || ts.isParameter(made)) && !made.questionToken ? made : null;
+        const as = declared && (declared.type?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(declared)));
+        const instead = type.k === "player" ? `Use ${node.getText()} ${equal} noPlayer.`
+            : declared ? `Remove the check, or declare it ${declared.name.getText()}${asked === "null" ? `: ${as} | null` : `?: ${as}`} if it may have no value.` : "Remove the check.";
+        return this.refuse("PTS0002", node, `${node.getText()} is ${spoken(type)}, which is never ${asked} in simulated code. ${instead}`);
     }
 
     /** Refuses `node === null` where what `node` is can't be null, with what to write instead. */
@@ -8599,6 +8618,39 @@ export class Code {
         const there = (a ?? b)!, late = !this.placed(a ? node.right : node.left);
         const test = equal ? there : not(there), op = equal ? "&&" : "||";
         return late ? joined(is, op, test, BOOL) : joined(test, op, is, BOOL);
+    }
+
+    /**
+     * `this.items[this.next()] === 3`: one that may be missing, where either side has a call in it. Each side is worked out
+     * once and in its turn, and a function of the match's compares what they gave. Null where chainsEqual does.
+     */
+    private equalOnce(node: ts.BinaryExpression, left: Value, right: Value): Value | null {
+        if (left.missing || right.missing || this.steadily(node.left) && this.steadily(node.right)) return null;
+        if (left.optional && right.optional && (noneOf(left) !== noneOf(right) || noneOf(left) === "either")) return null;
+        const whole = (v: Value) => v.type.k === "int" || v.whole !== undefined, number = (v: Value) => isNumber(v.type) || isEnum(v.type);
+        const type = sameType(left.type, right.type) && !(whole(left) && whole(right)) ? left.type
+            : isEnum(left.type) && right.whole !== undefined ? left.type : isEnum(right.type) && left.whole !== undefined ? right.type
+            : number(left) && number(right) ? [left, right].every(v => whole(v) || isEnum(v.type)) ? INT : FLOAT : null;
+        if (!type || !number({ code: "", type }) && !["bool", "text", "player"].includes(type.k)) return null;
+        const given = (v: Value, e: ts.Expression) => !v.optional ? this.coerce(v, type, e) : this.numberOf(v.there ? `(${v.there} ? ${v.code} : null)` : v.code, v.type, type);
+        const [a, b] = [given(left, node.left), given(right, node.right)];
+        // (`default` beside a T? is nothing in Purr, not noPlayer)
+        const one = b === "default" ? [a, b] : a === "default" ? [b, a] : null, same = one ? "purrIs" : "purrSame";
+        this.support.add(same);
+        const is: Value = { code: `${same}<${purrType(type)}>(${(one ?? [a, b]).join(", ")})`, type: BOOL };
+        return [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken].includes(node.operatorToken.kind) ? is : not(is);
+    }
+
+    /** The code of an `of` that may be missing, as an `as` that may be: an enum's number, a whole number as an f32. */
+    private numberOf(code: string, of: PType, as: PType): string {
+        if (isEnum(of) && isNumber(as)) {
+            this.support.add("purrWhole");
+            code = `purrWhole<${purrType(of)}>(${code})`;
+            of = INT;
+        }
+        if (of.k !== "int" || as.k !== "float") return code;
+        this.support.add("purrFloat");
+        return `purrFloat(${code})`;
     }
 
     /** `target?.next === undefined`, `target?.next == null` (`either`): of a chain, with nothing on its other side. */
@@ -8887,6 +8939,15 @@ export class Code {
     }
 }
 
+/** Whether a `||` gives something else where `node` is false or missing: `armed || ready`, and `last` of `armed || last || ready`. */
+function orElse(node: ts.Expression): boolean {
+    while (ts.isParenthesizedExpression(node.parent)) node = node.parent;
+    const up = node.parent;
+    if (!ts.isBinaryExpression(up)) return false;
+    const either = up.operatorToken.kind === ts.SyntaxKind.BarBarToken;
+    return either && up.left === node || (either || up.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) && orElse(up);
+}
+
 /** Whether `list` has an item at `at`. */
 function inList(list: string, at: string): string {
     return /^\d+$/.test(at) ? `(${list}.count > ${at})` : `(${at} >= 0 && ${at} < ${list}.count)`;
@@ -9018,6 +9079,14 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
     // A type's zero where `default` would say there is no value
     purrZero: ["T purrZero<T>() { return default; }"],
     purrTextOr: ['string purrTextOr<T>(T? x, string none) { return x == null ? none : $"{x!}"; }'],
+    // What a list has at a place that takes a call to work out. The place comes first, unless the list takes one too
+    purrAt: ["T? purrAt<T>(int at, List<T> list) { return at >= 0 && at < list.count ? list[at] : null; }"],
+    purrAtOf: ["T? purrAtOf<T>(List<T> list, int at) { return at >= 0 && at < list.count ? list[at] : null; }"],
+    // === of what may be missing: nothing is equal to nothing alone
+    purrSame: ["bool purrSame<T>(T? a, T? b) { return a == null || b == null ? (a == null) == (b == null) : a! == b!; }"],
+    purrIs: ["bool purrIs<T>(T? a, T b) { return a != null && a! == b; }"],
+    purrWhole: ["int? purrWhole<T>(T? x) { return x == null ? null : int(x!); }"],
+    purrFloat: ["float? purrFloat(int? x) { return x == null ? null : float(x!); }"],
     // A number in a condition: 0 is false, and so is NaN, which is equal to nothing
     purrTrue: ["bool purrTrue(float x) { return x != 0.0 && x == x; }"],
     ...WHEEL_SUPPORT,
