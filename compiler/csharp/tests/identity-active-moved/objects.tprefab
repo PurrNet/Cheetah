@@ -1,0 +1,20 @@
+prefab Rig
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Rack { holder = Holder, a = Holder.A, b = Holder.B, c = Holder.C, d = Holder.D };
+    entity Holder
+    {
+        offered Transform { localPosition = float3(0, 5, 0) };
+        UnityEngine.InactiveSelf;
+        UnityEngine.Inactive;
+        UnityEngine.Unawoken;
+        entity A { offered Transform { localPosition = float3(1, 0, 0) }; Round { n = 1 }; UnityEngine.Inactive; UnityEngine.Unawoken; }
+        entity B { offered Transform { localPosition = float3(2, 0, 0) }; Round { n = 2 }; UnityEngine.Inactive; UnityEngine.Unawoken; }
+        entity C { offered Transform { localPosition = float3(3, 0, 0) }; Round { n = 3 }; UnityEngine.Inactive; UnityEngine.Unawoken; }
+        entity D { offered Transform { localPosition = float3(4, 0, 0) }; Round { n = 4 }; UnityEngine.Inactive; UnityEngine.Unawoken; }
+    }
+}
+prefab Start
+{
+    Level { rig = Rig };
+}

@@ -11,8 +11,10 @@
 // No other object is made an entity for a name, and nothing of a name is kept for an object no code finds by it.
 // Where a path is rooted, a scene's own entity, which is no object, has UnityEngine.SceneTop: the objects under it are
 // at the top of the scene, which the lowering asks of the one above an object without reading a Transform, which
-// would keep every Transform of the match. A game whose code finds by no name gets nothing of this, and its bytes are
-// what they were.
+// would keep every Transform of the match. It has it too where some code asks an object's `transform.parent` or `root`
+// (the facts' `"sceneTop": true`), which at the top of a scene are none and the object. An object in a plain GameObject
+// that is no entity, with none above it, isn't at the top: it has UnityEngine.Grouped, as Unity has something above it. A
+// game whose code does none of these gets nothing of this, and its bytes are what they were.
 
 typedef struct name_found {
     char *name; // Unity's: "Muzzle", "Spawn Point"
@@ -31,7 +33,7 @@ static int names_count;
 static path_found *paths_found;
 static int paths_count;
 static bool finds_any;
-static bool finds_rooted; // Some path is from a scene's top: its own entity has UnityEngine.SceneTop
+static bool asks_top; // Some path is from a scene's top, or code asks what is above an object: its own entity has UnityEngine.SceneTop
 
 static int compare_found_names(const void *a, const void *b)
 {
@@ -54,7 +56,7 @@ static void names_reset(void)
     names_found = NULL;
     paths_found = NULL;
     names_count = paths_count = 0;
-    finds_any = finds_rooted = false;
+    finds_any = asks_top = false;
 }
 
 // One assembly's names and paths, after those of the assemblies before it: a name or a path two name is one
@@ -82,7 +84,7 @@ static void names_read(const json *facts)
             const char *part = json_str(parts->items[k]);
             if (part) found.parts[found.count++] = dup(part);
         }
-        finds_rooted = finds_rooted || (found.rooted && found.count == parts->count);
+        asks_top = asks_top || (found.rooted && found.count == parts->count);
         bool known = found.count != parts->count;
         for (int k = 0; k < paths_count && !known; k++) {
             const path_found *other = &paths_found[k];
@@ -98,8 +100,9 @@ static void names_read(const json *facts)
         if (!paths_found) abort();
         paths_found[paths_count++] = found;
     }
-    const json *any = json_get(facts, "findsOfAny");
+    const json *any = json_get(facts, "findsOfAny"), *top = json_get(facts, "sceneTop");
     finds_any = finds_any || (any && any->kind == JSON_TRUE);
+    asks_top = asks_top || (top && top->kind == JSON_TRUE);
 }
 
 static const name_found *name_named(const char *name)
@@ -177,17 +180,32 @@ static bool named_entity(const node *n)
     return false;
 }
 
+static bool emitted_entity(const node *n);
+
+// Whether an object of a scene is in a GameObject that is no entity, with none above that one
+static bool grouped(const emitter *e, const node *n)
+{
+    const node *up = n->parent;
+    if (!e->scene || !up || up == e->root) return false;
+    while (up && up != e->root && !emitted_entity(up)) up = up->parent;
+    return !up || up == e->root;
+}
+
 // An entity's name's component, where the code finds by its object's name. A prefab's own top object is named as
 // Unity names what `Instantiate` makes of it, "Name(Clone)"; a scene's own entity, which is no object, has none, and
-// has UnityEngine.SceneTop where some code finds an object at the top of its scene.
+// has UnityEngine.SceneTop where some code asks for it (and an object in a plain GameObject there UnityEngine.Grouped).
 static void names_write(emitter *e, const node *n, const int depth, const bool object)
 {
     if (!object) {
-        if (finds_rooted) {
+        if (asks_top) {
             indent(&e->out, depth);
             puts_(&e->out, "UnityEngine.SceneTop;\n");
         }
         return;
+    }
+    if (asks_top && grouped(e, n)) {
+        indent(&e->out, depth);
+        puts_(&e->out, "UnityEngine.Grouped;\n");
     }
     if (!names_count) return;
     text clone = {0};
@@ -203,21 +221,25 @@ static void names_write(emitter *e, const node *n, const int depth, const bool o
 }
 
 // What the build declares of the names, once for every assembly, after what is before it: each name's component, in
-// the names' order. `before` where the code finds by no name.
+// the names' order; and SceneTop. `before` where the code asks for neither.
 static char *names_declarations(char *before)
 {
-    if (!names_count) return before;
+    if (!names_count && !asks_top) return before;
     text t = {0};
     puts_(&t, before ? before : "");
     if (before) puts_(&t, "\n");
     free(before);
-    puts_(&t, "// The names the game's C# finds Unity's objects by: an entity has a name's component where its object has the name\n"
-              "namespace UnityEngine.Names\n{\n");
-    for (int i = 0; i < names_count; i++) putf(&t, "    component %s { }\n", names_found[i].id);
-    puts_(&t, "}\n");
-    if (finds_rooted) {
-        puts_(&t, "\n// A scene's own entity, which is no object: the objects under it are at the top of the scene\n"
-                  "namespace UnityEngine\n{\n    component SceneTop { }\n}\n");
+    if (names_count) {
+        puts_(&t, "// The names the game's C# finds Unity's objects by: an entity has a name's component where its object has the name\n"
+                  "namespace UnityEngine.Names\n{\n");
+        for (int i = 0; i < names_count; i++) putf(&t, "    component %s { }\n", names_found[i].id);
+        puts_(&t, "}\n");
+        if (asks_top) puts_(&t, "\n");
+    }
+    if (asks_top) {
+        puts_(&t, "// A scene's own entity, which is no object: the objects under it are at the top of the scene, but for those in a\n"
+                  "// GameObject the match has nothing of (Grouped)\n"
+                  "namespace UnityEngine\n{\n    component SceneTop { }\n    [Sparse] component Grouped { }\n}\n");
     }
     return t.s;
 }

@@ -858,6 +858,24 @@ foreach(file identity-active-children.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_active_children SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_children/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_active_children/objects.tprefab" e2e/identity_active_children_scene.purr)
+# ...and turned by nothing but a change of parent: rounds taken out from under a holder saved off and put back, in a game
+# with no SetActive (compiler/csharp/tests/identity-active-moved), with what Unity's build declares in bake.purr
+foreach(file identity-active-moved.purr.expected bake.purr objects.tprefab)
+    string(REPLACE "identity-active-moved.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-active-moved/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_active_moved SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/objects.tprefab"
+    e2e/identity_active_moved_scene.purr)
+# What is above the objects at the top of a Unity scene, which the match has under the scene's own entity
+# (compiler/csharp/tests/identity-scene-top), with what Unity's build declares: its own, and identity-active-moved's
+foreach(file identity-scene-top.purr.expected bake.purr objects.tprefab)
+    string(REPLACE "identity-scene-top.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-scene-top/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_scene_top SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/objects.tprefab" e2e/identity_scene_top_scene.purr)
 # A game's ScriptableObjects as the build's data: what
 # compiler/csharp/tests/identity-assets lowers to, with its rows.tprefab for what Unity's bake writes of the assets
 foreach(file identity-assets.purr.expected rows.tprefab objects.tprefab)
@@ -2108,6 +2126,7 @@ purr_e2e_test(skinned_asset_references) # Typed current-pack identities preserve
 purr_e2e_test(function_acts) # Functions and methods that send, spawn and change entities, as their callers would
 purr_e2e_test(component_values SOURCES e2e/component_values.purr e2e/component_values.tprefab) # Copied component and payload values
 purr_e2e_test(function_tasks) # ...and start tasks, in their callers' worlds and for their callers' entities
+purr_e2e_test(task_told_to_end) # A task that ends itself goes on to its next wait, and what it awaits to its end; a [Coroutine]'s waits
 purr_e2e_test(task_queries) # A task hands its query to a function: an async function's, an async handler's, before a wait and after
 purr_e2e_test(task_owner) # An entity's tasks counted and ended: all or one function's, from a system, a handler, a function, a task
 add_test(NAME purrc_task_pass_codegen # The pass is handed its tasks and looks at no other; Task.Count in its place
@@ -2906,7 +2925,7 @@ purr_e2e_test(tasks_flow)
 # The games that keep match handles also have each tick the handles' collector skips swept all the same, and stop
 # where that freed something.
 if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
-    foreach(name tasks tasks_flow task_handles function_tasks task_owner task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
+    foreach(name tasks tasks_flow task_handles function_tasks task_owner task_told_to_end task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
             task_for_entity task_query_own intake_fields)
         add_test(NAME purrc_e2e_${name}_checked COMMAND purrc_e2e_${name})
         set_tests_properties(purrc_e2e_${name}_checked PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1")
@@ -4039,7 +4058,8 @@ endforeach()
 # a test of a reference with the read it guards made one look (identity-tested: each form with the entity there,
 # gone, and for a reference that names nothing), and properties whose `get` is a function handed what it reaches
 # (identity-getters: the reference, the Transform, another component, the clock, through a reference, on a row), and
-# later calls and coroutines cancelled and stopped by their names (identity-stops), and LINQ's chains as the loops
+# later calls and coroutines cancelled and stopped by their names (identity-stops), and what each kind of wait takes and
+# how far a coroutine stopped by its own code goes on (identity-waits), and LINQ's chains as the loops
 # they lower to (identity-chains), and .NET's lists, queues, stacks, sets, dictionaries and text
 # (identity-lists), and the small forms a script has (identity-small: a parameter assigned to, a struct's
 # constructor, an infinity kept and worked on, a log line with a format; identity-small-unity: a coroutine's
@@ -4090,7 +4110,7 @@ endforeach()
 # the Purr its test's C# must lower to, so no dotnet is needed, and it runs on every
 # platform the suites do.
 foreach(name IN ITEMS identity_messages identity_clock identity_coroutines identity_properties identity_nulls identity_math
-        identity_joins identity_tested identity_getters identity_stops identity_chains identity_linq_entities identity_lists
+        identity_joins identity_tested identity_getters identity_stops identity_waits identity_chains identity_linq_entities identity_lists
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given

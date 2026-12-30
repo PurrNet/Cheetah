@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://tests/scenes/scene_spawner.gd" id="spawner"]
 [ext_resource type="PackedScene" path="res://tests/scenes/body.tscn" id="body"]
 [ext_resource type="Script" path="res://tests/scenes/scene_strap.gd" id="strap"]
+[ext_resource type="Script" path="res://tests/scenes/scene_radio.gd" id="radio"]
 
 [node name="Level2" type="Node3D"]
 
@@ -23,3 +24,6 @@ body = ExtResource("body")
 [node name="Cone" type="Node3D" parent="."]
 script = ExtResource("strap")
 lid = true
+
+[node name="Radio" type="Node" parent="."]
+script = ExtResource("radio")

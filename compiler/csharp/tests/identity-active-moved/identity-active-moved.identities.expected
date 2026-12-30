@@ -1,0 +1,53 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Level", "class": "Level", "file": "Game.cs", "line": 14, "transform": false,
+      "fields": [
+        { "name": "rig", "key": "rig", "kind": "prefab", "serialized": true, "spawned": { "file": "Game.cs", "line": 18 }, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 18 }, { "purr": "Level_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 18 }],
+      "commands": [] },
+    { "name": "Rack", "class": "Rack", "file": "Rack.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "holder", "key": "holder", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "a", "key": "a", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "b", "key": "b", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "c", "key": "c", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "d", "key": "d", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Rack_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Round", "class": "Round", "file": "Round.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "n", "key": "n", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "awakes", "key": "awakes", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "enables", "key": "enables", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "disables", "key": "disables", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "starts", "key": "starts", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "updates", "key": "updates", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "flown", "key": "flown", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Round_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 11 }, { "purr": "Round_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 11 }, { "purr": "Round_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 12 }, { "purr": "Round_OnEnabled_TurnedOn", "method": "OnEnabled", "kind": "on", "line": 12 }, { "purr": "Round_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 13 }, { "purr": "Round_OnDisabled_TurnedOff", "method": "OnDisabled", "kind": "on", "line": 13 }, { "purr": "Round_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Round_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Round_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Round_OnTick", "method": "OnTick", "kind": "simulate", "line": 22 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "Round" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "active": true,
+  "enabling": true,
+  "disabling": true,
+  "unstarted": true,
+  "settles": true,
+  "childrenOfAny": true,
+  "setsParents": true,
+  "changes": [
+    { "class": "Round", "method": "Fly", "file": "Round.cs", "line": 24 }
+  ] }
