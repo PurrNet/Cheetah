@@ -43,7 +43,7 @@ const GUESSES: ReadonlyMap<string, { readonly purr: NonNullable<SimField["guess"
 const ADDS_UP: ReadonlySet<string> = new Set(["float", "int", "bool", "vec2", "vec3", "int3"]);
 
 /** Where @purrnet/cheetah's own declarations are: what a name of the game's code is checked against. */
-const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|nav-obstacle|avoidance)\.(?:d\.ts|ts)$/;
+const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|nav-obstacle|avoidance|packets)\.(?:d\.ts|ts)$/;
 
 /** Whether `node` is in a file of the game's own. */
 function isGames(node: ts.Node): boolean {

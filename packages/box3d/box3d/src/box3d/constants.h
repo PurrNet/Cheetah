@@ -14,6 +14,14 @@ B3_API void b3SetLengthUnitsPerMeter( float lengthUnits );
 /// Get the current length units per meter.
 B3_API float b3GetLengthUnitsPerMeter( void );
 
+/// Purr: damp the dynamic bodies of every world once a step, as PhysX does, and not in each substep: the velocity a
+/// body has, and what the step's forces and gravity add to it, times 1 - damping * timeStep, 0 at the least. Off by
+/// default.
+B3_API void b3SetDampOnce( bool flag );
+
+/// Purr: whether bodies are damped once a step (b3SetDampOnce)
+B3_API bool b3GetDampOnce( void );
+
 /// Set the threshold for logging stalls.
 B3_API void b3SetStallThreshold( float seconds );
 

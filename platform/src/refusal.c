@@ -10,27 +10,29 @@ typedef struct call_names {
     const char *finish; // What simulated code ends a match with
     const char *server; // What says whether this machine runs the match, NULL where a game has no name for it
     const char *hosting; // What says how its matches meet, and where it's changed
+    const char *send_packet, *connected; // What sends a packet, and what tells of a match this machine is in
 } call_names;
 
 static const call_names calls[PURR_FRONTS] = {
     [PURR_FRONT_PURR] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect", "Session.Leave",
                          "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban", "Match.Finish()",
-                         NULL, "--hosting"},
+                         NULL, "--hosting", "Session.SendPacket", "Session.Connected"},
     [PURR_FRONT_UNITY] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect", "Session.Leave",
                           "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban", "Match.Finish()", NULL,
-                          "Hosting Mode on the PurrRunner"},
+                          "Hosting Mode on the PurrRunner", "Session.SendPacket", "Session.Connected"},
     [PURR_FRONT_GODOT] = {"Session.start", "Session.open", "Session.close", "Session.join", "Session.connect_to", "Session.leave",
                           "Session.end", "Session.kick", "Session.kick_all", "Session.ban", "Session.unban", "Match.finish()", NULL,
-                          "Project Settings > Cheetah > Hosting Mode"},
+                          "Project Settings > Cheetah > Hosting Mode", "Session.send_packet", "Session.connected"},
     [PURR_FRONT_GODOT_CSHARP] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect",
                                  "Session.Leave", "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban",
-                                 "Match.Finish()", NULL, "Project Settings > Cheetah > Hosting Mode"},
+                                 "Match.Finish()", NULL, "Project Settings > Cheetah > Hosting Mode", "Session.SendPacket",
+                                 "Session.Connected"},
     [PURR_FRONT_WEB] = {"Session.start", "Session.open", "Session.close", "Session.join", "Session.join", "Session.leave",
                         "Session.end", "Session.kick", "Session.kickAll", "Session.ban", "Session.unban", "Match.finish()",
-                        "status.server", "Simulation.load's `hosting`"},
+                        "status.server", "Simulation.load's `hosting`", "Session.sendPacket", "Session.onConnected"},
     [PURR_FRONT_UNREAL] = {"Start", "Open", "Close", "Join", "ConnectTo", "Leave", "EndMatch", "KickPlayer", "KickAll",
                            "BanPlayer", "UnbanPlayer", "Match::Finish()", "IsServer",
-                           "Project Settings > Plugins > PurrNet Cheetah > Hosting Mode"},
+                           "Project Settings > Plugins > PurrNet Cheetah > Hosting Mode", "SendPacket", "OnConnected"},
 };
 
 static const char *call_named(const call_names *n, const purr_session_request_kind kind)
@@ -156,6 +158,42 @@ void purr_refusal_text(char out[PURR_REFUSAL_BYTES], const purr_front front, con
     case PURR_REFUSED_FULL:
         SAY("%s: the match this machine runs has no player's place left, so this machine's player can't join it. Try again "
             "once somebody leaves.", call);
+        break;
+    }
+#undef SAY
+}
+
+void purr_packet_refusal(char out[PURR_REFUSAL_BYTES], const purr_front front, const purr_packet_result result, const char *name,
+                         const uint32_t size, const purr_session_state state, const bool watches)
+{
+    const call_names *n = &calls[(uint32_t)front < PURR_FRONTS ? front : PURR_FRONT_PURR];
+#define SAY(...) snprintf(out, PURR_REFUSAL_BYTES, __VA_ARGS__)
+    switch (result) {
+    case PURR_PACKET_SENT:
+        out[0] = '\0';
+        break;
+    case PURR_PACKET_NO_MATCH:
+        if (watches) SAY("%s: this machine runs the match with no player in it, and only players send packets, so %.128s wasn't sent. Send "
+                         "it from a machine that joined, or start the match with a player here.", n->send_packet, name);
+        else if (state == PURR_SESSION_CONNECTING)
+            SAY("%s: this machine isn't in the match yet, so %.128s wasn't sent. Send it after %s.", n->send_packet, name, n->connected);
+        else SAY("%s: this machine is in no match, so %.128s wasn't sent. Send it after %s.", n->send_packet, name, n->connected);
+        break;
+    case PURR_PACKET_TOO_BIG:
+        SAY("%s: %.128s takes %u bytes and a packet holds %u, so it wasn't sent. Make its lists or text shorter, or send it in parts.",
+            n->send_packet, name, (unsigned)size, (unsigned)PURR_PACKET_BYTES);
+        break;
+    case PURR_PACKET_TOO_OFTEN:
+        SAY("%s: a machine sends 60 packets of one type a second, so this %.128s wasn't sent. Put several in one, or send it less "
+            "often.", n->send_packet, name);
+        break;
+    case PURR_PACKET_TOO_MANY:
+        SAY("%s: a machine sends 240 packets of all types a second, so this %.128s wasn't sent. Send some of them less often.",
+            n->send_packet, name);
+        break;
+    case PURR_PACKET_NO_RELAY:
+        SAY("%s: this room's relay is from before packets, so %.128s wasn't sent. Update the relay, or join a room on one that is up "
+            "to date.", n->send_packet, name);
         break;
     }
 #undef SAY

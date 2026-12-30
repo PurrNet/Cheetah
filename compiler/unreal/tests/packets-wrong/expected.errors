@@ -1,0 +1,12 @@
+Wrong.cpp:7:49: error: PUE0002: simulated code can't call UPurrMatch's SendPacket
+    7 | 	GetGameInstance()->GetSubsystem<UPurrMatch>()->SendPacket(Ping);
+      | 	                                               ^
+      = note: every machine runs this code, so each would send one. Match::Send says an event on every machine, and none gets lost. A packet is this machine's own: send it from Tick, BeginPlay or an ON(AShot, Local) method
+Wrong.cpp:13:9: error: PUE0002: simulated code can't call UPurrMatch's SendPacket
+   13 | 	Match->SendPacket(Ping, OwnerId);
+      | 	       ^
+      = note: every machine runs this code, so each would send one. Match::Send says an event on every machine, and none gets lost. A packet is this machine's own: send it from Tick, BeginPlay or an ON(AShot, Local) method
+Wrong.cpp:19:2: error: PUE0005: Match::Send sends an event, a USTRUCT that derives from FMatchEvent
+   19 | 	Match::Send(Ping);
+      | 	^
+      = note: FPing is a packet, which one machine sends others beside the match: SendPacket(Packet) of UPurrMatch, from Tick, BeginPlay or an ON(AShot, Local) method. For what the match does on every machine, derive it from FMatchEvent
