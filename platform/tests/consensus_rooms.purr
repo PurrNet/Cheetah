@@ -93,3 +93,7 @@ view Show(Tally tally)
     Seen(tally.ticks, tally.players, tally.held, tally.bumps, tally.level, tally.began + define(SHOWN, 0), placer);
     if (Bumping() == 1) Bump(1);
 }
+
+extern void There(int region);
+
+view Where(Session session) { There(session.region.length); }

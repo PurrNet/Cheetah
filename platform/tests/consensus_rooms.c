@@ -53,6 +53,7 @@ static bool went_back;  // ...which only ever goes on, or is 0 again outside a m
 static uint32_t voice;  // `talks`: the type of packet it says and hears, from that step on
 static uint32_t said;
 static int heard_said;
+static int there = -1; // How long Session.region is, as the game's view read it: below 0 with a library's (consensus_rebuild.mjs)
 
 void Seen(const int t, const int p, const int h, const int b, const int l, const int began, const int who)
 {
@@ -64,6 +65,11 @@ void Seen(const int t, const int p, const int h, const int b, const int l, const
     players = p;
     held = h;
     bumps = b;
+}
+
+void There(const int region)
+{
+    there = region;
 }
 
 int Bumping(void)
@@ -258,6 +264,12 @@ static bool over(const char *name, const char *value, const bool began, const pu
         printf("room %s player %u server %d ticks %d\n", s->room, (unsigned)s->player, s->server, ticks);
         return true;
     }
+    if (strcmp(name, "region") == 0) { // Where its room is, for the program and for the game's own views
+        if (strcmp(s->region, value) != 0) return false;
+        if (there >= 0 && there != (int)strlen(value))
+            printf("FAIL: the program has the region '%s', and the game's view one of %d letters\n", value, there);
+        return true;
+    }
     if (strcmp(name, "asks-host") == 0) { // What only a machine that runs a match can do, where none does
         const bool asked = purr_embed_request(embed, PURR_REQUEST_END, NULL, 0);
         printf("asked %d: %s\n", asked, purr_embed_refused(embed));
@@ -445,6 +457,7 @@ static int frame(void *user, const float seconds)
     purr_embed_status_of(embed, &s);
     open_in(&s);
     talk(&s, seconds);
+    if (s.region[0] && (s.consensus != 2u || !s.room[0])) printf("FAIL: in no Consensus room, and its region is '%s'\n", s.region);
     if (s.join_progress != 0.0f && s.join_progress < progress) went_back = true;
     progress = s.join_progress;
     if (step < step_count) { // One a frame at most, so what it saw is of the match as that step left it

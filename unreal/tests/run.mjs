@@ -278,7 +278,7 @@ if (code2) process.exitCode = 1;
     const key = "pk_pub_" + "a1".repeat(32), room3File = join(work, "room3.txt"), log3 = join(work, "run3.log"), account = join(work, "rooms-account");
     rmSync(room3File, { force: true });
     rmSync(account, { recursive: true, force: true });
-    const relay = await createConsensus({ projects: [key], registered: [], regions: ["local", "france"] });
+    const relay = await createConsensus({ projects: [key], registered: [], regions: ["local", "france"], hosts: { local: "elsewhere.invalid" } });
     const registry = await startPackagesSite("unreal", relay.registered), registered = registry.builds.asked;
     let left = false, said = "", entered = 1;
     const unreal = run("Unreal in a Consensus room", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", `-Game=${game}`, `-Rooms=${room3File}`, `-ProjectKey=${key}`, ...quiet],

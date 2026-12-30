@@ -26,6 +26,7 @@ namespace PurrNet.Cheetah.Unity
             PurrTold<Session>.Tell = (runner, session) =>
             {
                 session.room = runner.room;
+                session.region = runner.roomRegion;
                 return session;
             };
             global::UnityEngine.Application.quitting -= Forget; // Also as Play stops in the editor

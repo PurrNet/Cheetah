@@ -964,6 +964,7 @@ static void m_status(purr_simulation *self, const void *const *args, void *ret)
         put_bool(&d, "open", s.open != 0);
         put_int(&d, "consensus", s.consensus);
         put_text(&d, "room", s.room, sizeof s.room);
+        put_text(&d, "region", s.region, sizeof s.region);
         put_text(&d, "message", s.message, sizeof s.message);
         put_bool(&d, "quit", s.quit != 0);
         put_int(&d, "disconnects", s.disconnects);

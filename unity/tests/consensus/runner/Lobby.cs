@@ -9,12 +9,18 @@ public struct Main : IScene { }
 public static class LobbyView
 {
     public static int ticks, players;
-    public static string room; // Session's, null until a view says it
+    public static string room, region; // Session's, null until a view says them
 
     public static void Set(int tick, int here)
     {
         ticks = tick;
         players = here;
+    }
+
+    public static void In(string code, string where)
+    {
+        room = code;
+        region = where;
     }
 }
 
@@ -33,7 +39,7 @@ public partial class Lobby : SimulatedIdentity
     }
 
     [View]
-    static void Where(Session session) => LobbyView.room = session.room;
+    static void Where(Session session) => LobbyView.In(session.room, session.region);
 
     [On<Events.PlayerJoined>]
     void Joined(Events.PlayerJoined joined) => players++;

@@ -30,7 +30,7 @@ public partial class RunnerTests
     void Begin(PurrHostingMode mode, string key, bool hosts = false, bool alone = false)
     {
         LobbyView.Set(0, 0);
-        LobbyView.room = null;
+        LobbyView.In(null, null);
         holder = new GameObject("Purr");
         holder.SetActive(false);
         runner = holder.AddComponent<PurrRunner>();
@@ -74,6 +74,8 @@ public partial class RunnerTests
         yield return Until(() => LobbyView.ticks >= 60, "alone");
         Assert.AreEqual(0, runner.status.consensus);
         Assert.AreEqual("", LobbyView.room);
+        Assert.AreEqual("", LobbyView.region);
+        Assert.AreEqual("", runner.roomRegion);
         Session.Open();
         yield return Until(() => runner.status.consensus == 1, "opening");
         Assert.AreEqual(1, runner.status.server, "The match goes on while its room opens");
@@ -81,6 +83,8 @@ public partial class RunnerTests
         Assert.AreEqual(0, runner.status.server, "No machine runs a Consensus match");
         Assert.AreEqual(6, runner.room.Length);
         Assert.AreEqual(runner.room, LobbyView.room);
+        Assert.AreEqual("local", LobbyView.region);
+        Assert.AreEqual("local", runner.roomRegion);
         var code = runner.room;
 
         LogAssert.Expect(LogType.Warning, new Regex(@"Session\.End: no machine runs a Consensus room's match.*Match\.Finish\(\)"));
@@ -88,6 +92,9 @@ public partial class RunnerTests
         Session.Leave();
         yield return Until(() => runner.status.consensus == 0, "left");
         Assert.AreNotEqual(code, runner.room);
+        Assert.AreEqual("", runner.roomRegion);
+        Session.Start();
+        yield return Until(() => LobbyView.region == "", "a match of its own, in no region");
     }
 
     [UnityTest]

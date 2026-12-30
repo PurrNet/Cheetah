@@ -176,6 +176,14 @@ void CheckHost(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 }
 
 // The project's site, relay and account are run.mjs's, and nobody is signed in at first
+// GetRegion as a Blueprint's node calls it, by its name
+static FString RegionInBlueprint(UPurrMatch* Match)
+{
+	struct { FString ReturnValue; } Said;
+	Match->ProcessEvent(Match->FindFunctionChecked(TEXT("GetRegion")), &Said);
+	return Said.ReturnValue;
+}
+
 void CheckRooms(UPurrMatch* Match, const FString& Folder, const FString& RoomFile)
 {
 	UPurrSettings* Settings = GetMutableDefault<UPurrSettings>();
@@ -186,9 +194,10 @@ void CheckRooms(UPurrMatch* Match, const FString& Folder, const FString& RoomFil
 	Check(Match->Start(Folder) && Until(Match, 10, [&] { return Hands(Match) == 1; }) && Match->IsServer(), TEXT("with Consensus the match plays alone at first"));
 	Check(Match->Open() && Until(Match, 30, [&] { return !Listener->Heard.IsEmpty(); }) && Listener->Heard.Last().Value.StartsWith(TEXT("Sign in with Tools > PurrNet")),
 		TEXT("signed out, the room is refused, saying to sign in"));
-	Check(Match->IsServer() && Hands(Match) == 1, TEXT("and the match goes on"));
+	Check(Match->IsServer() && Hands(Match) == 1 && Match->GetRegion().IsEmpty(), TEXT("and the match goes on"));
 	Check(FPurrNetSite::Keep(TEXT("pk_") + FString::ChrN(32, 'x').Replace(TEXT("x"), TEXT("c3"))).IsEmpty() && Match->Open() && Until(Match, 30, [&] { return !Match->GetRoom().IsEmpty() && Hands(Match) == 1; }) && !Match->IsServer(),
 		TEXT("signed in, the editor registers the build, and the room opens with no host in it"));
+	Check(Match->GetRegion() == TEXT("france") && RegionInBlueprint(Match) == TEXT("france"), TEXT("which says its region, in C++ and in Blueprint"));
 	FFileHelper::SaveStringToFile(Match->GetRoom(), *RoomFile);
 	Check(Until(Match, 60, [&] { return Hands(Match) == 2; }), TEXT("another machine joins by its code"));
 	CheckPacketsBetween(Match, Match->GetGameInstance()->GetWorld(), false);

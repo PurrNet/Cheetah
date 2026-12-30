@@ -1117,7 +1117,7 @@ namespace PurrNet.Cheetah.Unity
         internal T Value;
     }
 
-    // What a singleton's struct has that the match doesn't hold, put into the value just read: a Session's room
+    // What a singleton's struct has that the match doesn't hold, put into the value just read: a Session's room and region
     // (PurrCSharpRuntime, which knows the type). Null for any other
     internal static class PurrTold<T>
     {

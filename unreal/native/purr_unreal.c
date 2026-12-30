@@ -56,7 +56,8 @@ static struct {
     bool running;
 } process;
 
-_Static_assert(PURR_NETWORK_ADDRESS_BYTES <= 256 && PURR_MESSAGE_BYTES <= 256, "purr_unreal_status holds a room and a message");
+_Static_assert(PURR_NETWORK_ADDRESS_BYTES <= 256 && PURR_REGION_BYTES <= 64 && PURR_MESSAGE_BYTES <= 256,
+               "purr_unreal_status holds a room, its region and a message");
 
 static void drop_late(purr_unreal_match *m)
 {
@@ -323,6 +324,7 @@ static void status(const purr_unreal_match *m, purr_unreal_status *out)
         .again_rate = s.again_rate, .ahead_ticks = s.ahead_ticks, .join_progress = s.join_progress,
     };
     memcpy(out->room, s.room, sizeof s.room);
+    memcpy(out->region, s.region, sizeof s.region);
     memcpy(out->message, s.message, sizeof s.message);
 }
 

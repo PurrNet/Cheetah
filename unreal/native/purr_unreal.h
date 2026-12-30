@@ -13,9 +13,9 @@ extern "C" {
 
 // The table below as it's written by hand: one more whenever that changes. What tools/embed_api.mjs writes of it changes
 // with the embed's own number, so the whole's version has both
-#define PURR_UNREAL_TABLE 31u
+#define PURR_UNREAL_TABLE 32u
 // <embed_api version>
-#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 71u)
+#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 72u)
 // </embed_api>
 
 typedef struct purr_unreal_match purr_unreal_match;
@@ -41,6 +41,7 @@ typedef struct purr_unreal_status {
     uint8_t start_held;
     uint16_t match; // The match this machine is in or last was, counted: another once one is started, joined or taken over
     char room[256];    // "" for none
+    char region[64];   // Where its Consensus room is, "" for none
     char message[256]; // Why the last match ended, where something was said
     uint32_t delay_ticks;                       // Ticks this machine's input waits before it's used
     uint32_t sent_rate, received_rate, again_rate; // Bytes, bytes and ticks run again a second, of this match

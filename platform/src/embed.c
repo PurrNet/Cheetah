@@ -3445,6 +3445,7 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
     };
     memcpy(out->room, purr_run_room, sizeof out->room);
     out->room[sizeof out->room - 1] = '\0';
+    memcpy(out->region, purr_run_room_region, sizeof out->region);
     if (purr_run_opening.failure[0] && (purr_run_opening.joins ? purr_session_watches(purr_run_session)
                                                                : !s.open && (s.server || c->state == PURR_SESSION_OFFLINE))) {
         out->reason = purr_run_opening.reason;

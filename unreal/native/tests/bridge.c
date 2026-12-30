@@ -67,6 +67,16 @@ static bool counted(const purr_unreal_api *purr, purr_unreal_match *m, purr_unre
     return s->sent_rate && s->received_rate;
 }
 
+// Whether the status says the room's region, which it can know a moment after the room's code
+static bool in_region(const purr_unreal_api *purr, purr_unreal_match *m, const char *region, purr_unreal_status *s)
+{
+    for (int i = 0; i < 1000 && strcmp(s->region, region) != 0; i++) {
+        wait_frame(purr, m, NULL);
+        purr->status(m, s);
+    }
+    return strcmp(s->region, region) == 0;
+}
+
 // `bridge <purr_unreal> <game folder> join <code> <project key>`: the second machine of a match Unreal hosts
 // (unreal/tests/run.mjs). It only dials out: nothing here listens
 static int join(const purr_unreal_api *purr, char **argv)
@@ -195,7 +205,7 @@ static int rooms(const purr_unreal_api *purr, char **argv)
         for (int i = 0; i < 30; i++) wait_frame(purr, m, NULL);
         purr->status(m, &s);
         check(!s.state && !s.start_held && !s.verified_tick, "and is in no match while nothing starts one");
-        check(purr->request(m, PURR_UNREAL_START, NULL, 0) && in_room(purr, m, 0, 1, &s) && s.server, "it plays alone at first");
+        check(purr->request(m, PURR_UNREAL_START, NULL, 0) && in_room(purr, m, 0, 1, &s) && s.server && !s.region[0], "it plays alone at first");
         const uint32_t left = s.disconnects;
         for (int go = 0; go < 2; go++) {
             check(purr->request(m, PURR_UNREAL_OPEN, NULL, 0), "a room can be asked for");
@@ -214,6 +224,7 @@ static int rooms(const purr_unreal_api *purr, char **argv)
     }
     check(in_room(purr, m, 2, opens ? 1 : 2, &s) && s.room[0] && !s.server, "it's in the room, whose match no player runs");
     if (meets) check(strcmp(s.room, argv[4]) == 0, "which has that code");
+    check(in_region(purr, m, "france", &s), "and says its region");
     printf("room %s\n", s.room);
     fflush(stdout);
     if (opens) check(in_room(purr, m, 2, 2, &s), "another machine comes in");

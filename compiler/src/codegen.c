@@ -13380,6 +13380,8 @@ static void gen_header(gen *g)
     sb_put(o, "    char purr_message[PURR_MESSAGE_BYTES]; // Disconnected's message: a kick's, or \"\"\n");
     // PURR_NETWORK_ADDRESS_BYTES (purr/network.h): a room's code, or what a game's own network says
     sb_put(o, "    char purr_room[64]; // Session.room: what the match is joined by (a room's code), or \"\"\n");
+    // PURR_REGION_BYTES (purr/platform.h)
+    sb_put(o, "    char purr_region[64]; // Session.region: where its Consensus room is (purr_local_set_region), or \"\"\n");
     // PURR_INVITE_BYTES (purr/platform.h): what Clipboard.Copy takes whole
     sb_put(o, "    char purr_invite[256]; // Session.invite: what others open to join it (purr_local_set_invite), or \"\"\n");
     if (prog->command_types.count) {
@@ -13570,7 +13572,9 @@ static void gen_header(gen *g)
     sb_put(o, "// Session.invite, after purr_local_set_session (which makes it `room`): what others\n");
     sb_put(o, "// open to join the match (purr_platform_room_invite: on the web, a link to the page\n");
     sb_put(o, "// that joins its room). Up to 255 bytes of printable ASCII; \"\" for anything else.\n");
-    sb_put(o, "void purr_local_set_invite(purr_local *local, const char *invite);\n\n");
+    sb_put(o, "void purr_local_set_invite(purr_local *local, const char *invite);\n");
+    sb_put(o, "// Session.region: where the match's Consensus room is, \"\" (or NULL) for any other match\n");
+    sb_put(o, "void purr_local_set_region(purr_local *local, const char *region);\n\n");
     sb_put(o, "// Send the local events Connected and Disconnected (`reason` is a purr_disconnect_reason,\n");
     sb_put(o, "// and `message` a kick's, or NULL), handled at the end of the next purr_frame.\n");
     sb_put(o, "void purr_local_connected(purr_local *local);\n");
@@ -38177,6 +38181,11 @@ static void gen_game_api(gen *g)
     sb_put(o, "    if (!invite || n == sizeof local->purr_invite || invite[n]) n = 0u;\n");
     sb_put(o, "    memmove(local->purr_invite, n ? invite : \"\", n);\n");
     sb_put(o, "    memset(local->purr_invite + n, 0, sizeof local->purr_invite - n);\n}\n\n");
+    sb_put(o, "void purr_local_set_region(purr_local *local, const char *region)\n{\n");
+    sb_put(o, "    size_t n = region ? strlen(region) : 0u;\n");
+    sb_put(o, "    if (n >= sizeof local->purr_region) n = sizeof local->purr_region - 1u;\n");
+    sb_put(o, "    memcpy(local->purr_region, region ? region : \"\", n);\n");
+    sb_put(o, "    memset(local->purr_region + n, 0, sizeof local->purr_region - n);\n}\n\n");
     const char *connected = type_cname(prog->connected);
     const char *disconnected = type_cname(prog->disconnected);
     sb_printf(o, "void purr_local_connected(purr_local *local)\n{\n    purr_cmd_send_%s(local, (purr_entity){0}, (%s){0});\n}\n\n",

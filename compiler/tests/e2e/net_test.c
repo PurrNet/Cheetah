@@ -1746,9 +1746,21 @@ PURR_TEST(net_local_code_joins_rooms_and_connects_to_addresses)
     purr_local_set_invite(&local, NULL);
     run_views();
     PURR_CHECK(shows(local.Menu.invite, ""));
+    // Session.region is what the host says, "" until then and once it says so again, however long the one before was
+    PURR_CHECK(shows(local.Menu.region, ""));
+    purr_local_set_region(&local, "netherlands");
+    run_views();
+    PURR_CHECK(shows(local.Menu.region, "netherlands"));
+    purr_local_set_region(&local, "ohio");
+    run_views();
+    PURR_CHECK(shows(local.Menu.region, "ohio"));
+    purr_local_set_region(&local, long_link); // Cut to what it holds
+    run_views();
+    PURR_CHECK(purr_text_read(&local.heap, local.Menu.region).bytes == 63);
+    purr_local_set_region(&local, NULL);
     purr_local_set_session(&local, PURR_SESSION_OFFLINE, (purr_player_id){0}, 0, false, false, "");
     run_views();
-    PURR_CHECK(!local.Menu.inRoom && local.Menu.roomLength == 0 && shows(local.Menu.invite, ""));
+    PURR_CHECK(!local.Menu.inRoom && local.Menu.roomLength == 0 && shows(local.Menu.invite, "") && shows(local.Menu.region, ""));
     PURR_CHECK(shows(local.Menu.shown, "Session { state = Offline, player = PlayerID(none), ping = 0, server = false, "
                                        "open = false, room = \"\" }"));
 

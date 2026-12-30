@@ -7899,6 +7899,10 @@ static void list_members(completion *c, const type t, const bool edges, const bo
                  "The room code of the match, like \"K7QF2M\", or \"\" when it isn't in a room. Others join with "
                  "`Session.Join(code)`. On the game's own network, it's whatever text that network uses.",
                  NULL);
+            item(c, "region", CK_FIELD, "string",
+                 "Where the match's Consensus room is, like \"france\", for everyone in it. \"\" in any other match, and in "
+                 "none. After a join it can take a moment to be known.",
+                 NULL);
             item(c, "invite", CK_FIELD, "string",
                  "What others open to join the match, or \"\" when it isn't in a room. On the web it's a link: this "
                  "page with `?join=` and the room code, like \"https://example.com/game/?join=K7QF2M\". Elsewhere "

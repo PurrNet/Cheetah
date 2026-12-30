@@ -573,6 +573,9 @@ static const struct {
     // package's runtime answers). The numbers are purr_session_request_kind's, by PlainCSharp's names.
     {"Session", "The code others use to join the match.",
      "public string room;"},
+    {"Session", "Where the match's Consensus room is, like \"france\", for everyone in it. \"\" in any other match, and in none. "
+                "After a join it can take a moment to be known.",
+     "public string region;"},
     {"Session", "What to send others so they can join: a link on the web, a code elsewhere.", "public string invite;"},
     {"Session", "Leaves the current match and starts a new one on this machine, in `Main`. Others can't join until "
                 "you call `Open`.",
