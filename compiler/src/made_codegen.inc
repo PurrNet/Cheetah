@@ -311,17 +311,23 @@ static void gen_made_component(gen *g, const decl *d)
     sb *o = &g->c;
     const int c = d->index;
     const char *name = type_cname(d), *w = world_type(d->is_local);
-    sb_printf(o, "PURR_HELPER %s *purr_made_at_%s(const %s *w%s, const purr_entity e)\n{\n"
-                 "    purr_command *const c = %smade_spawn(w, e);\n    if (!c) return NULL;\n    switch (c->id) {\n",
-              name, name, w, *made_context(d) ? ", const purr_component_binding *purr_bindings" : "", world_prefix(d->is_local));
+    const bool context = *made_context(d);
+    bool made = false; // Whether a [Made] function runs on any: one spawned without all that takes has none to run
+    sb cases = {0};
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!prog->spawn_target.items[a] || !arch_stores(g, a, c)) continue;
-        sb_printf(o, "    case %d:\n", a);
-        gen_made_by(g, o, d, a);
-        if (comp_sparse(g, c)) sb_printf(o, "        return c->data.spawn%d.values.purr_has_%s ? &c->data.spawn%d.values.%s : NULL;\n", a, name, a, name);
-        else sb_printf(o, "        return &c->data.spawn%d.values.%s;\n", a, name);
+        sb_printf(&cases, "    case %d:\n", a);
+        const size_t before = cases.len;
+        gen_made_by(g, &cases, d, a);
+        made |= cases.len > before;
+        if (comp_sparse(g, c)) sb_printf(&cases, "        return c->data.spawn%d.values.purr_has_%s ? &c->data.spawn%d.values.%s : NULL;\n", a, name, a, name);
+        else sb_printf(&cases, "        return &c->data.spawn%d.values.%s;\n", a, name);
     }
-    sb_put(o, "    default: return NULL;\n    }\n}\n\n");
+    sb_printf(o, "PURR_HELPER %s *purr_made_at_%s(const %s *w%s, const purr_entity e)\n{\n%s"
+                 "    purr_command *const c = %smade_spawn(w, e);\n    if (!c) return NULL;\n    switch (c->id) {\n%s"
+                 "    default: return NULL;\n    }\n}\n\n",
+              name, name, w, context ? ", const purr_component_binding *purr_bindings" : "", context && !made ? "    (void)purr_bindings;\n" : "",
+              world_prefix(d->is_local), cases.data ? cases.data : "");
     sb_printf(o, "PURR_HELPER bool purr_made_has_%s(const %s *w, const purr_entity e)\n{\n"
                  "    const purr_command *const c = %smade_spawn(w, e);\n    if (!c) return false;\n    switch (c->id) {\n",
               name, w, world_prefix(d->is_local));
