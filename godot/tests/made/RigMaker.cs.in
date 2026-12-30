@@ -8,6 +8,7 @@ public partial class RigMaker : SimulatedIdentity
 {
     [Export] public PackedScene Crate;
     [Export] public PackedScene Hero;
+    [Export] public RigGauge Wide;
     public int Ticks;
     public RigCrate Kept;
     public List<RigCrate> Many = new();
@@ -19,6 +20,7 @@ public partial class RigMaker : SimulatedIdentity
     public Vector3 Launched;
     public int Layer;
     public int Gauged;
+    public Vector3 Spread;
 
     [Simulate]
     void Step()
@@ -114,6 +116,11 @@ public partial class RigMaker : SimulatedIdentity
         p.Gauge.Count = 3;
         p.Gauge.Marks.Add(p.Gauge.Count);
         Gauged = p.Gauge.Raise(2) * 10 + p.Gauge.Count + p.Gauge.Marks.Count * 100;
+        // Under one twice as large, and moved on once a line has looked at what's under it
+        var t = GD.Load<PackedScene>("res://tests/made/post.tscn").Instantiate<RigPost>();
+        Wide.AddChild(t);
+        Spread = t.Gauge.GlobalPosition;
+        t.Position = new Vector3(10, 0, 0);
         // A few, put once they're added, each of a scene a method picks
         for (int i = 0; i < 3; i++)
         {
