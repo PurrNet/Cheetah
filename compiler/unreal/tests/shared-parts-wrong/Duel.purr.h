@@ -28,11 +28,11 @@ public:
 	template <typename... T> void Alive(T&&...) const { static_assert(sizeof...(T) > 1000, "Duel.Player.Alive of Duel.purr, line 11, isn't in C++: C++ can't have the method 'Alive'. Share a function that takes the value."); }
 };
 
-// UDuelFunctions: Duel.Functions of Duel.purr, line 14, isn't in C++: C++ calls the namespace's Blueprint nodes UDuelFunctions, as it would this. Rename it.
+// UDuelFunctions: Duel.Functions of Duel.purr, line 14, isn't in C++: C++ calls the Blueprint nodes of the namespace Duel UDuelFunctions, as it would this. Rename it.
 
 // FDuelTwo: Duel.Two of Duel.purr, line 22, isn't in C++: C++ can't have 'One' beside 'one', as Unreal's tools take the two for one. Rename one of them.
 
-// UPurrDuel: Duel of Settings.purr, line 3, isn't in C++: C++ can't have it beside the namespace Duel. Rename one of them.
+// UDuel: Duel of Settings.purr, line 1, isn't in C++: C++ can't have it beside the namespace Duel. Rename one of them.
 
 // The match runs these: call them in simulated code
 namespace Duel

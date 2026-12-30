@@ -4310,7 +4310,7 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
         if (repair_tick == c->frame_ack + 1u && repair_tick <= s->tick && own_run_said != OWN_NONE) {
             // Against its own run, once it's known: it goes to the tick that goes to, so no stream has to catch up with
             // the ticks since. That's where the server was likely to be by now, so it may be a tick or two from there
-            const bool soon = own && (own->to <= s->tick || own->to - s->tick <= s->desc.tick_rate / 4u);
+            const bool soon = own && (s->ended || own->to <= s->tick || own->to - s->tick <= s->desc.tick_rate / 4u);
             if (soon && !c->sending && !c->whole_wanted) {
                 c->repair_pending = own->to;
                 c->repair_pending_stream = false;
@@ -7594,6 +7594,13 @@ void purr_server_update(purr_server *s, const double now)
         // asked again or needs none)
         if (c->repair_pending_own && c->repair_pending
             && (c->said_run->from != c->frame_ack || c->said_run->to != c->repair_pending)) c->repair_pending = 0;
+        // (...and one of a run that goes past the match's last tick, where the server was likely to be by now, would wait
+        // for a tick that never comes: it's put right as of the last one, whole, which its run says nothing about)
+        if (waits && c->repair_pending_own && c->repair_pending > s->tick) {
+            c->repair_pending = s->tick;
+            c->repair_pending_own = false;
+            c->repair_pending_stream = false;
+        }
         if (!c->used || c->welcoming || c->making || c->whole_wanted || !c->repair_pending
             || (c->repair_pending_own && c->repair_pending > s->tick)
             || (c->repair_pending_stream && c->repair_gap > 1u && s->tick - c->repair_streamed < c->repair_gap)) continue;

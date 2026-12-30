@@ -1841,8 +1841,8 @@ PURR_TEST(unity_objects_saved_off)
 // Bodies of objects saved off, where the game's simulated C# turns objects off: out of the physics from the start, as
 // Unity has a Rigidbody or a collider of an object saved off. The
 // package's Off follows the Body of Crate (saved off, a Rigidbody), of Bolt (on itself, under Rack, saved off) and of
-// Plank (saved off, a Rigidbody2D); Floor's static body, on, has none. With no assembly saying so, none of it. Files by
-// hand.
+// Plank (saved off, a Rigidbody2D, whose box is given its Mass of 3 as one that's on is); Floor's static body, on, has none.
+// With no assembly saying so, none of it. Files by hand.
 PURR_TEST(unity_bodies_saved_off)
 {
     static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
@@ -1859,7 +1859,7 @@ PURR_TEST(unity_bodies_saved_off)
         "--- !u!65 &" #id "03\nBoxCollider:\n  m_GameObject: {fileID: " #id "00}\n  m_IsTrigger: 0\n  m_Enabled: 1\n" \
         "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n"
 #define A_RIGIDBODY2D(id) \
-        "--- !u!114 &" #id "02\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: " #id "00}\n  m_BodyType: 0\n  m_Mass: 1\n" \
+        "--- !u!114 &" #id "02\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: " #id "00}\n  m_BodyType: 0\n  m_Mass: 3\n" \
         "  m_GravityScale: 1\n  m_UseAutoMass: 0\n  m_SleepingMode: 1\n  m_CollisionDetection: 0\n  m_Constraints: 0\n"
 #define A_BOX_COLLIDER2D(id) \
         "--- !u!61 &" #id "03\nBoxCollider2D:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n  m_IsTrigger: 0\n" \
@@ -1895,7 +1895,7 @@ PURR_TEST(unity_bodies_saved_off)
     PURR_CHECK(has(crate, body) && strstr(crate, body) < rack);
     const char *under = "            Box3D.Body { angularDamping = 0.05, mass = 1 };\n            Box3D.Off;\n            Box3D.Box;\n";
     PURR_CHECK(has(bolt, under) && strstr(bolt, under) < floor); // On itself, under Rack, which is off
-    PURR_CHECK(has(plank, "        Box2D.Body { angularDamping = 0.05 };\n        Box2D.Off;\n        Box2D.Box"));
+    PURR_CHECK(has(plank, "        Box2D.Body { angularDamping = 0.05 };\n        Box2D.Off;\n        Box2D.Box { density = 3"));
     bool floor_on = true;
     for (const char *c = floor; floor_on && c < plank; c++) floor_on = strncmp(c, ".Off;", 5) != 0;
     PURR_CHECK(floor_on);

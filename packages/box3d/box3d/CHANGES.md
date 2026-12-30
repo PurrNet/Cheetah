@@ -45,6 +45,15 @@ its own place. So two fast bodies that both asked for it went through each other
 What it must keep: all of it is in the step's stack, so no image changes. An update from upstream carries the skip
 (`Skip bullets`) back in.
 
+### Where a mover touches a round shape (2026-12-30)
+
+`b3CollideMoverAndSphere` and `b3CollideMoverAndCapsule` gave the middle of the
+sphere, and the nearest point on the capsule's axis, as the point the mover
+touches. `b3PlaneResult::point` is the closest point on the shape, as the
+hull's and the mesh's are, so they now give it on the surface. `mover.inc`
+looks at the ground there: from inside a rock it found none, and characters
+walked up rocks of any size. `test/rocks_test.c` has it.
+
 ### Damping once a step (2026-12-30)
 
 Box3D damps in each substep, `v = dv + v / (1 + h * c)`. PhysX does it once a

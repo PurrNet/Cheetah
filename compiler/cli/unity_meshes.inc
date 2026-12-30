@@ -35,8 +35,9 @@ typedef struct mesh_export {
     // collider the editor found on it
     bool terrain;
     uint32_t columns, rows, holes, trees;
-    // A scene's TilemapCollider2D's or CompositeCollider2D's shapes as Unity's 2D physics has them (shapes2d_export_of,
-    // unity_physics2d.inc): its guid and id are the scene's and the collider's, and `shapes` the export's text
+    // A TilemapCollider2D's or CompositeCollider2D's shapes as Unity's 2D physics has them (shapes2d_export_of,
+    // unity_physics2d.inc): its guid and id are its scene's or prefab's and the collider's there, and `shapes` the
+    // export's text
     bool shapes2d;
     char *shapes;
 } mesh_export;
@@ -702,17 +703,19 @@ static void terrain_shape(emitter *e, const node *n, const owned *o, const int d
 }
 
 // ---------------------------------------------------------------------------
-// A scene's TilemapCollider2D or CompositeCollider2D: the shapes Unity's 2D physics makes of it as the scene loads,
-// which only the editor can say, exported as MESH_EXPORTS<scene's guid>_<the
-// collider's fileID>.shapes2d, a text: "PURRSHAPES2D 1", then a line a shape, "p" a convex polygon or "e" a chain of
+// A scene's or a prefab's TilemapCollider2D or CompositeCollider2D: the shapes Unity's 2D physics makes of it as it
+// loads, which only the editor can say, exported as MESH_EXPORTS<the file's guid>_<the
+// collider's fileID there>.shapes2d, a text: "PURRSHAPES2D 1", then a line a shape, "p" a convex polygon or "e" a chain of
 // edges, its radius, its points' count and each point's x and y in the collider's object's own space. The bake
 // (unity_physics2d.inc) reads it in place of the component, and lists it with the meshes (meshes_take) for the editor
 // to export.
 
-// The export of the collider `id` of the scene `guid`, read once a bake: MESH_READ with its text, or why not; stale
-// where the scene's file is newer than it
-static const mesh_export *shapes2d_export_of(const char *guid, const int64_t id)
+// The export of the collider of `n` that is `as` in the scene or prefab being baked, read once a bake: MESH_READ with
+// its text, or why not; stale where that file is newer than it, or a prefab the collider came from through instances
+static const mesh_export *shapes2d_export_of(const node *n, const ident *as)
 {
+    const char *guid = as->guid;
+    const int64_t id = as->file_id;
     for (int i = 0; i < meshes.count; i++) {
         if (meshes.items[i].shapes2d && meshes.items[i].id == id && strcmp(meshes.items[i].guid, guid) == 0)
             return &meshes.items[i];
@@ -727,8 +730,11 @@ static const mesh_export *shapes2d_export_of(const char *guid, const int64_t id)
         x->state = strncmp(text, "PURRSHAPES2D 1\n", 15) == 0 || strncmp(text, "PURRSHAPES2D 1\r\n", 16) == 0 ? MESH_READ : MESH_UNREADABLE;
         if (x->state == MESH_READ) x->shapes = text;
         else free(text);
-        const asset *scene = asset_of(meshes.p, guid);
-        if (scene) x->stale = disk_mtime(scene->path) > disk_mtime(path);
+        const int64_t written = disk_mtime(path);
+        for (int i = 0; i < n->id_count && !x->stale; i++) {
+            const asset *file = n->ids[i].what == 3 && n->ids[i].component == as->component ? asset_of(meshes.p, n->ids[i].guid) : NULL;
+            x->stale = file && disk_mtime(file->path) > written;
+        }
     }
     free(path);
     return x;

@@ -1,11 +1,18 @@
-// Eight apart from one another, 20 kg each and with no gravity, and three about a blast: 1 and 3 meters off it, and past it
-event(EarlySpawned) Rig(with Main)
+// Eight apart from one another, 20 kg each and with no gravity, and three about a blast: 1 and 3 meters off it, and past it.
+// Then two that fall, one with a Gravity Scale the editor writes, one that's caught, and one that code moves
+event(EarlySpawned) Rig(with Main, mut World world)
 {
     for (var i = 1; i < 9; i++) Floats(AShoved { Which = i, From = float3(-100, i * 1000, 0) }, float3(0, i * 1000, 0), 20);
     Entity near = Floats(AShoved { Which = 11 }, float3(100, 0, 0), 20);
     Entity far = Floats(AShoved { Which = 12 }, float3(0, -300, 0), 40);
     Entity past = Floats(AShoved { Which = 13 }, float3(0, 0, 500), 20);
     Spawn(ASimulatedActor, ABlast { Near = near, Far = far, Past = past }, Transform);
+    Spawn(ASimulatedActor, AShoved { Which = 9 }, Transform { localPosition = float3(0, 9000, 0) }, Box3D.Body { mass = 20, gravityScale = 0.1 }, Box3D.Target, UnrealGravity { scale = 0.1 },
+          Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+    Spawn(ASimulatedActor, AShoved { Which = 10 }, Transform { localPosition = float3(0, 10000, 0) }, Box3D.Body { mass = 20 }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+    Floats(AShoved { Which = 14 }, float3(0, 14000, 0), 20);
+    Entity moved = Floats(AShoved { Which = 15 }, float3(0, 15000, 0), 20);
+    world.Edit<Box3D.Body>(moved, body) { body.type = Box3D.BodyType.Kinematic; }
 }
 
 Entity Floats(AShoved shoved, float3 at, float mass)

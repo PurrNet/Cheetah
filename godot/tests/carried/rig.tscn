@@ -223,6 +223,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
 [node name="Shape" type="CollisionShape3D" parent="Doomed/Shelf"]
 shape = SubResource("box")
 
+[node name="Beam" type="Node3D" parent="Doomed"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 4, 0)
+
+[node name="Left Pin" type="PinJoint3D" parent="Doomed/Beam"]
+node_a = NodePath("../../../Hung")
+
+[node name="Hung" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 2, -20)
+
+[node name="Shape" type="CollisionShape3D" parent="Hung"]
+shape = SubResource("ball")
+
 [node name="OnShelf" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, -20)
 

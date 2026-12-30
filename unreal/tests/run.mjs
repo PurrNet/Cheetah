@@ -55,16 +55,27 @@ for (const name of ["actions", "animator", "animator-body", "arrays", "attached"
     copy(join(here, "..", "..", "compiler", "unreal", "tests", name), to);
     for (const file of readdirSync(to, { recursive: true })) if (/^(expected\.|rig\.purr)|\.purr\.h$/.test(basename(file))) rmSync(join(to, file));
 }
-// Said another way for an Unreal without a function that C++ calls
 const { MajorVersion: major, MinorVersion: minor } = JSON.parse(readFileSync(join(engine, "Build", "Build.version"), "utf8"));
 const older = (than) => major === 5 && minor < than;
+// The compiler has what this Unreal calls types of its own, or it's an older one, some of whose types are gone
+if (!older(8) && (!share || share.startsWith("1/")) && !args.has("--only") && !args.has("--pressed")) {
+    const names = join(work, "names.log");
+    if (await run("the names' check", process.execPath, [join(here, "..", "..", "tools", "unreal_names.mjs"), dirname(engine), "--check"], names, 300)) {
+        console.error(readFileSync(names, "utf8"));
+        process.exit(1);
+    }
+}
+// Said another way for an Unreal without a function that C++ calls
 const instead = (file, line, by) => {
     const at = join(project, "Source", "PurrTest", file), text = readFileSync(at, "utf8");
     if (!text.includes(line)) throw new Error(`${file} doesn't have ${line} anymore. Change unreal/tests/run.mjs too.`);
     writeFileSync(at, text.replace(line, by));
 };
 if (older(8)) instead("lists/Sorter.cpp", "Seen.SymmetricDifference(Even)", "Seen.Difference(Even).Union(Even.Difference(Seen))");
-if (older(7)) for (const line of ['Say(TEXT("in degrees"), K::Quat_ToRotationVector(Turn));', 'Say(TEXT("of degrees"), K::Quat_MakeFromRotationVector(FVector(10, 20, 30)));']) instead("library/Abacus.cpp", line, "");
+// Before 5.7 a hue below 0 came out another color, and one past 360 a digit less exact
+if (older(7)) instead("colors/Painter.cpp", "for (int32 Hue = -60; Hue < 480; Hue += 45)", "for (int32 Hue = 0; Hue < 360; Hue += 20)");
+if (older(7)) instead("colors/Painter.cpp", "i < 5; i++) Say(TEXT(\"its own\")", "i < 2; i++) Say(TEXT(\"its own\")");
+if (older(7)) for (const line of ['const FQuat Turn = FRotator(10, 200, 30).Quaternion();', 'Say(TEXT("in degrees"), K::Quat_ToRotationVector(Turn));', 'Say(TEXT("of degrees"), K::Quat_MakeFromRotationVector(FVector(10, 20, 30)));']) instead("library/Abacus.cpp", line, "");
 // What the editor leaves a project once it has run on a machine, by which Unreal's build writes the headers of its .purr
 // files before it compiles what includes them. Its own is compared below
 const shared = join(project, "Intermediate", `PurrShared.${windows ? "bat" : "sh"}`);
