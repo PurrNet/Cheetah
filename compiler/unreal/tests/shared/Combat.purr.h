@@ -52,7 +52,15 @@ struct DUEL_API FCombatPair
 	FCombatStats second;
 };
 
-// FCombatMarked: Combat.Marked of Combat.purr, line 30, isn't in C++: C++ can't have a component. Share a struct, which a component can have as its field.
+UCLASS(ClassGroup = (Purr), meta = (BlueprintSpawnableComponent, Purr = "Combat.Marked"))
+class DUEL_API UCombatMarked : public USimulatedComponent
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat")
+	int32 by = 0;
+};
 
 // The match runs these: call them in simulated code
 namespace Combat

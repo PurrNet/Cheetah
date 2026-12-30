@@ -11,12 +11,27 @@ typedef struct cells {
     int count, room;
 } cells;
 
+// The components a run may have added so far: to any entity; and, of a step of a foreach over a query, to its row's own and
+// each to its own by the steps before it (made_adds.inc)
+typedef struct adds_so_far {
+    comp_mask any, own, rows;
+} adds_so_far;
+
 // A piece of code, once for the program: whether its own text spawns, and what it calls
 typedef struct piece {
     decl *code;
     bool spawns;
     VEC(struct piece *) calls;
     int run; // The last run that got to it
+    // The components it may add, and those it asks for after they may have been, itself or in what it calls: of the entity
+    // each of its parameters is, and of any other. `asks_itself`: what its own text asks for (made_adds.inc)
+    comp_mask adds, asks, asks_itself;
+    comp_mask *adds_to, *asks_to;
+    VEC(const expr *) sites; // Its calls of functions
+    // What a run may have added as it starts, and the parameters that are always the row's entity where a step calls it
+    adds_so_far starts;
+    uint64_t starts_row;
+    bool seen; // Gone through since that last changed
 } piece;
 
 typedef struct pieces {
@@ -31,6 +46,8 @@ typedef struct flow {
     decl *code; // Whose text is being gone through
     VEC(decl *) looked; // The components with a [Made] function it looks at
     loc look; // ...and the first call that does
+    bool beneath[2]; // It can put one it made under an entity that has a row, of the match and local
+    bool over[2];    // ...and one that has a row under one it made
     bool changed;
     bool marked;
 } flow;
@@ -131,6 +148,26 @@ static bool made_part(const flow *f, const expr *e)
     return e->field->names_part && e->object && (is_component(e->object) ? of_made(f, e->object) : made(f, e->object));
 }
 
+bool looks_under(const expr *e)
+{
+    static const char *const names[] = {"FirstChild", "NextSibling", "ChildCount", "Child", "NextUnder"};
+    for (size_t i = 0; e->call == CALL_TRANSFORM && i < sizeof names / sizeof names[0]; i++) if (str_eq_c(e->name, names[i])) return true;
+    return false;
+}
+
+bool looks_moved(const expr *e, const bool beneath, const bool over)
+{
+    return ((beneath || over) && looks_under(e)) || (over && e->call == CALL_TRANSFORM && str_eq_c(e->name, "Parent"));
+}
+
+// Whether an entity is one the run made whatever happened: a Spawn, or a local that is only ever one
+static bool surely_made(const expr *e)
+{
+    if (e->kind == E_NAME && e->bind == BIND_LOCAL && e->local && e->local->kind == S_VAR && !e->local->is_mut && !e->local->loop_var && !e->local->out_decl
+        && !e->local->delayed && e->local->value) e = e->local->value;
+    return e->call == CALL_SPAWN || e->call == CALL_LOAD;
+}
+
 static bool any_made(const flow *f, const expr *const *items, const int count)
 {
     for (int i = 0; i < count; i++) if (made(f, items[i])) return true;
@@ -152,6 +189,7 @@ static bool made(const flow *f, const expr *e)
     case E_METHOD:
         if (e->call == CALL_SPAWN || e->call == CALL_LOAD) return true;
         if (e->method) return held(f, returned(e->method));
+        if (f->beneath[e->local_world] && looks_under(e)) return true;
         return made(f, e->object) || any_made(f, (const expr *const *)e->args.items, e->args.count);
     case E_LITERAL: // Its fields hold what it's given
     case E_IS:
@@ -261,6 +299,10 @@ static void flow_expr(const expr *e, void *with)
     for (int i = 0; i < e->inits.count; i++) if (e->inits.items[i].field && made(f, e->inits.items[i].value)) hold(f, e->inits.items[i].field);
     if (e->kind == E_IS && made(f, e->lhs)) hold(f, e->binding);
     if (e->kind != E_CALL && e->kind != E_METHOD) return;
+    if (e->call == CALL_PARENT && !f->beneath[e->local_world] && e->args.items[0]->kind != E_DEFAULT && !surely_made(e->args.items[0]) && made(f, e->object)) {
+        f->beneath[e->local_world] = f->changed = true;
+    }
+    if (e->call == CALL_PARENT && !surely_made(e->object) && made(f, e->args.items[0])) f->over[e->local_world] = true;
     if (e->method) {
         hand(f, e, e->method);
         if (e->method->replaced_by) hand(f, e, runs(e->method));
@@ -318,12 +360,27 @@ static void mark_expr(const expr *e, void *with)
     mark_start(f, e);
     // (Whether an entity is there is known from the table, but for one that must have a component: Exists of an Entity<T>)
     const bool asks = (e->call == CALL_WORLD && !e->world_previous) || e->call == CALL_TRANSFORM || e->call == CALL_SCENE_OF || (e->call == CALL_EXISTS && e->through);
-    if (!asks || !any_made(f, (const expr *const *)e->args.items, e->args.count < 2 || str_eq_c(e->name, "NextUnder") ? e->args.count : 1)) return;
+    if (!asks) return;
+    if (!looks_moved(e, f->beneath[e->local_world], f->over[e->local_world]) && !any_made(f, (const expr *const *)e->args.items, e->args.count < 2 || str_eq_c(e->name, "NextUnder") ? e->args.count : 1)) return;
     ((expr *)(uintptr_t)e)->made = true;
     if (e->type_decl && e->type_decl->kind == DECL_COMPONENT) looks_at(f, e->type_decl, made_by_of(e) != NULL, e->at);
     if (e->through) e->through->made_looked = true; // (One read through an Entity<T> has a T, or is no entity)
     f->code->sees_made = true;
     f->marked = true;
+}
+
+// A change of an entity the run made, through an Entity<T>: whether that has a T is known as the change is asked for, so what
+// the run sees of it after is what comes of it
+static void mark_change(const expr *e, void *with)
+{
+    const flow *f = with;
+    if (e->call != CALL_ADD && e->call != CALL_REMOVE && e->call != CALL_PARENT) return;
+    for (int i = 0; i < 2; i++) {
+        decl *of = i ? e->through_parent : e->through;
+        if (!of || (i && e->call != CALL_PARENT) || !made(f, i ? e->args.items[0] : e->object)) continue;
+        of->made_looked = true;
+        ((expr *)(uintptr_t)e)->made_through |= i ? ADDED_PARENT : ADDED_THROUGH;
+    }
 }
 
 // The run looks at a component whose [Made] function says what it starts as: that runs too, for the made entity
@@ -386,6 +443,20 @@ static bool reach_all(flow *f, const int number)
     return spawns;
 }
 
+// Whoever calls code that looks does too
+static void callers_see(const flow *f)
+{
+    for (bool more = true; more;) {
+        more = false;
+        for (int i = 0; i < f->reach.count; i++) {
+            const piece *p = f->reach.items[i];
+            for (int k = 0; k < p->calls.count && !p->code->sees_made; k++) {
+                if (p->calls.items[k]->code->sees_made) p->code->sees_made = more = true;
+            }
+        }
+    }
+}
+
 static void run(program *prog, pieces *all, decl *code)
 {
     if (!code->body) return;
@@ -410,19 +481,15 @@ static void run(program *prog, pieces *all, decl *code)
         }
     } while (readies(&f, all, number));
     if (!f.marked) return;
+    for (int i = 0; i < f.reach.count; i++) {
+        f.code = f.reach.items[i]->code;
+        each_in_stmt(f.code->body, &(each_in){mark_change, nothing, &f});
+    }
     code->made_run = true;
     prog->sees_made = true;
+    for (int i = 0; i < 2; i++) prog->made_beneath[i] |= f.beneath[i], prog->made_over[i] |= f.over[i];
     for (int i = 0; i < f.reach.count; i++) f.reach.items[i]->code->made_in = true;
-    // Whoever calls code that looks does too
-    for (bool more = true; more;) {
-        more = false;
-        for (int i = 0; i < f.reach.count; i++) {
-            const piece *p = f.reach.items[i];
-            for (int k = 0; k < p->calls.count && !p->code->sees_made; k++) {
-                if (p->calls.items[k]->code->sees_made) p->code->sees_made = more = true;
-            }
-        }
-    }
+    callers_see(&f);
     for (int i = 0; i < f.looked.count; i++) {
         for (int k = 0; k < f.reach.count; k++) if (f.reach.items[k]->code->sees_made) takes(f.reach.items[k]->code, f.looked.items[i]->made_by, f.look);
     }
@@ -485,9 +552,20 @@ static bool looks(const expr *e, const void *with)
     return e->made || (e->method && (e->method->sees_made || (e->method->replaced_by && runs(e->method)->sees_made)));
 }
 
+static bool looks_added(const expr *e, const void *with)
+{
+    (void)with;
+    return e->added || (e->method && (e->method->sees_added || (e->method->replaced_by && runs(e->method)->sees_added)));
+}
+
 const expr *sees_made_in(const decl *code, const stmt *s)
 {
     return code->made_in ? find_in_stmt(s, looks, NULL) : NULL;
+}
+
+const expr *sees_added_in(const decl *code, const stmt *s)
+{
+    return code->made_in ? find_in_stmt(s, looks_added, NULL) : NULL;
 }
 
 static bool names_part(const expr *e, const void *with)
@@ -505,6 +583,19 @@ static void part_fields(const expr *e, void *with)
     }
 }
 
+static void each_run(program *prog, pieces *all, void (*of)(program *, pieces *, decl *))
+{
+    for (int i = 0; i < prog->systems.count; i++) of(prog, all, prog->systems.items[i]);
+    for (int i = 0; i < prog->views.count; i++) of(prog, all, prog->views.items[i]);
+    for (int i = 0; i < prog->handlers.count; i++) of(prog, all, prog->handlers.items[i]);
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        if (d->is_async && (d->kind == DECL_FUNCTION || d->kind == DECL_METHOD)) of(prog, all, d);
+    }
+}
+
+#include "made_adds.inc"
+
 void find_made(program *prog)
 {
     for (int i = 0; i < prog->decls.count; i++) {
@@ -513,11 +604,6 @@ void find_made(program *prog)
     }
     pieces all = {0};
     for (int i = 0; i < prog->components.count; i++) if (prog->components.items[i]->made_by) check_made_by(&all, prog->components.items[i]);
-    for (int i = 0; i < prog->systems.count; i++) run(prog, &all, prog->systems.items[i]);
-    for (int i = 0; i < prog->views.count; i++) run(prog, &all, prog->views.items[i]);
-    for (int i = 0; i < prog->handlers.count; i++) run(prog, &all, prog->handlers.items[i]);
-    for (int i = 0; i < prog->decls.count; i++) {
-        decl *d = prog->decls.items[i];
-        if (d->is_async && (d->kind == DECL_FUNCTION || d->kind == DECL_METHOD)) run(prog, &all, d);
-    }
+    each_run(prog, &all, run);
+    find_added(prog, &all);
 }

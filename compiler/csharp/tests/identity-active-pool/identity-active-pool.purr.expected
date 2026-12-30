@@ -265,10 +265,10 @@ void Gun_Return(Entity obj) given (mut Gun gun, World world)
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
-    [Sparse] component Unstarted { }
+    [Sparse, TickEnd] component Unstarted { }
     event Enabling { }
     event Disabling { }
 }

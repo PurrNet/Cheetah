@@ -1050,6 +1050,11 @@ typedef struct decl {
     bool sees_made;       // ...and it makes such a call, itself or in what it calls
     bool made_started;    // Async functions: one can start for an entity the code that starts it has just spawned (made.h)
     bool made_run;        // Systems, views, handlers and async functions: such a call can find what their runs spawned, so each says where its Spawns start
+    bool added_looked;    // Components: code asks for it of an entity it may have added it to (expr.added)
+    bool added_through;   // ...and one read through an Entity<T> of it
+    bool added_changing;  // ...and one changed through an Entity<T> of it
+    bool sees_added;      // Code: it makes such a call, itself or in what it calls
+    bool tick_end;        // Components: [TickEnd]: the code that adds it has it at the tick's end, as all other code
     bool rows_held;       // Components: some loop's rows are read after code that holds one has changed it. Code: such a loop is in it, or in what it calls (held_rows.inc)
     bool above_read;      // Transform: some code reads where an entity is by the walk up from it, which takes each one's (hierarchy_codegen.inc)
     bool world_edit_used; // Components: world.Edit needs its helper, which finds an active binding or loads the row
@@ -1604,6 +1609,9 @@ typedef enum builtin_call {
 enum { VISIBILITY_RECEIVER = 1, VISIBILITY_MUT = 2, VISIBILITY_WORLD = 4, VISIBILITY_COMPONENT = 8, VISIBILITY_STORAGE = 16,
        VISIBILITY_LOGGED = 32 };
 
+// expr.added: the component the call names, the T of the Entity<T> its entity is, and a SetParent's parent's
+enum { ADDED_NAMED = 1, ADDED_THROUGH = 2, ADDED_PARENT = 4 };
+
 // How a constructor call builds its value.
 typedef enum ctor_form {
     CTOR_SCALAR,         // float(x), int(x)
@@ -1923,6 +1931,12 @@ struct expr {
     // A World call, CALL_TRANSFORM or CALL_SCENE_OF whose entity can be one the run of the code has just spawned: where it has
     // no row yet, the call goes to its Spawn, in the queue (made.h)
     bool made;
+    // ADDED_* bits. Such a call, or a change to an entity: the run of the code may have added what it asks for to the entity
+    // by then, and it goes to the Add, in the queue (made_adds.inc)
+    unsigned char added;
+    // ...of a change (Add, Remove, SetParent): the entity can be one the run of the code has just made, which knows by itself
+    // whether that has the T (made.h)
+    unsigned char made_through;
     bool world_previous;  // CALL_WORLD: world.GetPrevious, TryGetPrevious, HasPrevious: `name` is Get, TryGet or Has, of the tick's start (previous_codegen.inc)
     bool local_world;     // CALL_SPAWN, CALL_ADD, CALL_REMOVE, CALL_DESTROY and CALL_SEND: in the local world
     // A World call's or an entity method's entity is an Entity<T> whose entity isn't known to have T: the T, which
@@ -2168,6 +2182,7 @@ struct stmt {
     // at once (settle_row_loops in check.c; row_loop_why in codegen.c adds what only code generation knows, and
     // is what everything asks). It stays a foreach: nothing that reads `parallel` or S_PARALLEL sees it.
     bool row_loop;
+    bool adds_beyond; // ...and a step can ask for what another step, or the code before the loop, added to an entity (made.h)
     const char *rows_why;
     loc rows_why_at;
     // ...and for one whose steps could: what they change of the code around them (above), in the order found
@@ -2409,6 +2424,9 @@ typedef struct program {
     decl *preparation_order;
     bool uses_prepared;
     bool sees_made;   // Some code looks at an entity it has just spawned (made.h)
+    bool made_beneath[2]; // ...and for what is under one that has a row, where it can have put what it spawned (local_world)
+    bool made_over[2];    // ...or where it can have taken it from, to put it under what it spawned
+    bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
     bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)
     int trees; // The `tree` statements parsed so far: each one's nodes are a constant with its number in its name

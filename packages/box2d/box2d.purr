@@ -159,7 +159,7 @@ component OwnBody { }
 // into it then is gone at the step. A body that's `paused` stays out when its entity is on again, until it isn't. On a
 // Part, its own shapes are out of its body, which goes on without them (TakePartsOff). An entity that's never off pays
 // nothing for it.
-[Sparse]
+[Sparse, TickEnd]
 component Off { }
 
 

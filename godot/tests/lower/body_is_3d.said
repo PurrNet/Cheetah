@@ -1,3 +1,5 @@
 8:13 body is StaticBody3D
 8:13 simulated class
 8:13 plain script
+10:23 body as StaticBody3D
+10:23 leave `as Cargo` out

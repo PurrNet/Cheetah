@@ -1,0 +1,5 @@
+/// Turns by itself.
+component Spin { float speed = 1; }
+
+[Tick]
+system Turning(mut Spin spin) { spin.speed += 1; }

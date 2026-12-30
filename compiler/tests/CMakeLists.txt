@@ -162,7 +162,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_get_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_get_held PRIVATE PURR_GET_HELD_THREADS=1)
 endif()
-purr_e2e_test(world_rows_held) # A loop over a query, whose rows are what the running code has just changed of its own entity's component
+purr_e2e_test(world_rows_held # A loop over a query, whose rows are what the running code has just changed of its own entity's component
+    WARNINGS "system 'Haunts' never runs" "event handler 'Spooked' never runs" "event handler 'Fades' never runs")
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_rows_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_rows_held PRIVATE PURR_ROWS_HELD_THREADS=1)
@@ -248,6 +249,22 @@ purr_test_parallel_work(purrc_e2e_made 1u)
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_made PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_made PRIVATE PURR_MADE_THREADS=1)
+endif()
+# ...and the components it has just added
+purr_e2e_test(added)
+purr_test_parallel_work(purrc_e2e_added 1u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_added PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_added PRIVATE PURR_ADDED_THREADS=1)
+endif()
+# ...in random runs held against a model, and what such runs see above and under what they move
+purr_e2e_test(added_random)
+purr_e2e_test(under_random)
+# ...in loops over a query's rows, which still go at once on the tick's threads
+purr_e2e_test(added_rows)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_added_rows PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_added_rows PRIVATE PURR_ADDED_ROWS_THREADS=1)
 endif()
 # Transform.position reads its entity's ancestors' Transform: the schedule counts it, and the world on threads is one thread's
 purr_e2e_test(position_roots SOURCES e2e/position_roots.purr e2e/position_roots.tprefab)
@@ -523,7 +540,7 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-player-obje
     "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr" COPYONLY)
 purr_e2e_test(identity_player_objects_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_player_objects_run/game.purr")
 # A class given to an entity later, by AddComponent<T>(): its handler of EarlySpawned runs for an entity made with it,
-# not as it is given later (compiler/csharp/tests/identity-added, PCS0512's advice)
+# not as it is given later (compiler/csharp/tests/identity-added)
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-added/identity-added.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_added_run/game.purr" COPYONLY)
 purr_e2e_test(identity_added_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_added_run/game.purr")

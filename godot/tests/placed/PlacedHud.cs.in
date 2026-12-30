@@ -1,0 +1,54 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Authoring;
+using PurrNet.Cheetah.Game.Duel;
+
+// Test-only: hud.gd in C#, which has the C# game's checks too (play.gd's `_wrong`): what each node shows of the match
+public partial class PlacedHud : Label
+{
+    [Export] public DuelPlayer Target;
+
+    public override void _Process(double delta) => Text = $"{Target.health}";
+
+    // What is wrong in the shown tick, "" for nothing
+    public string Wrong()
+    {
+        var scene = GetParent();
+        var knight = scene.GetNode<PlacedKnight>("Knight");
+        var foe = scene.GetNode<DuelPlayer>("Post/Player");
+        var mate = scene.GetNode<DuelPlayer>("Knight/Body");
+        var tank = scene.GetNode<PlacedTank>("Yard/Tank");
+        var bullets = scene.GetChildren().OfType<PlacedBullet>().ToList();
+        int t = knight.Ticks;
+        // A field's numbers glide from one tick to the next, as every float's do
+        bool Near(float now, float first, float aTick) => Mathf.Abs(now - (first + aTick * (t - 0.5f))) <= Mathf.Abs(aTick) * 0.5f + 0.001f;
+        bool Fresh(DuelPlayer p) => p.rounds.Count == 1 && p.rounds[0].armor > 0f && p.rounds[0].inner.small == 6;
+        var checks = new List<(string What, bool Right)>
+        {
+            ("a component's own values", foe.health == 1000 - t && Near(foe.stats.armor, 2f, 0.5f) && foe.stats.inner.small == 6 && foe.team == Team.Blue),
+            ("...set in the Inspector", mate.stats.armor == 3.5f && mate.stats.inner.small == 8),
+            ("...changed by a function of its file", mate.health is 399 or 400 && mate.team == Team.Red),
+            ("a list of structs", Fresh(foe) && Fresh(mate) && Fresh(tank)),
+            ("a node that a component holds", mate.target == foe.Entity && foe.target == knight.Entity && foe.seen.SequenceEqual(new[] { knight.Entity })),
+            ("a component a script holds", knight.Foe == foe && knight.Mate == mate && knight.Facing == (t % 2 == 0 ? mate : foe)),
+            ("...in a list and a dictionary", knight.All.SequenceEqual(new[] { foe, mate }) && knight.ByTeam.Count == 1 && knight.ByTeam[4] == mate),
+            ("what a script reads of one", knight.Living && Near(knight.Armor, 2f, 0.5f) && knight.Count == 3),
+            ("an event's values", knight.HeardBy == foe && knight.HeardArmor > 2f && knight.HeardOf == 2),
+            ("a change's", knight.Turned == foe && knight.TurnedTo == mate || knight.Turned == mate && knight.TurnedTo == foe),
+            ("a change of its own that a script hears", tank.Before == tank.Now + 1 && tank.Now > 0),
+            ("a script that is one and more", tank.Fuel == 3000 - t && tank.health == 600 - t && Near(tank.stats.armor, 7f, 0.5f)),
+            ("a node with no script of its own moves", scene.GetNode<Node3D>("Post").Position.Y > 1f && scene.GetNode<Node3D>("Knight/Arm").GlobalPosition.X == 3f),
+            ("one in a scene that code made", bullets.Count == (t >= 3 ? 1 : 0) && bullets.All(b => b.Shield == b.GetNode<DuelShield>("Shield")
+                && Mathf.Abs(b.Shield.left - 900f + 0.5f * b.Ticks) <= 0.501f)),
+            ("plain C# asks for one", knight.TryGetComponent(out DuelPlayer own) && own == mate && !knight.HasComponent<DuelShield>() && mate.GetComponent<DuelPlayer>() == mate),
+            ("a label that reads one", int.Parse(Text) - foe.health is 0 or 1),
+        };
+        string wrong = string.Join(", ", checks.Where(c => !c.Right).Select(c => c.What));
+        return wrong == "" ? "" : $"{wrong}: foe {foe.health} {foe.stats.armor} {foe.target} {foe.seen.Count}, mate {mate.health} {mate.team} {mate.target}, knight {knight.Facing} "
+            + $"{knight.All.Count} {knight.ByTeam.Count} {knight.Armor} {knight.Count}, heard {knight.HeardBy} {knight.HeardArmor} {knight.HeardOf}, turned {knight.Turned} {knight.TurnedTo}, "
+            + $"tank {tank.Fuel} {tank.health} {tank.stats.armor} {tank.Before} {tank.Now}, hud {Text}, bullets {bullets.Count}";
+    }
+}

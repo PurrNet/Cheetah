@@ -256,6 +256,7 @@ static void put_as(sb *out, shared_api *api, const char *key, const type t)
 static void put_fields(sb *out, lines_of *l, const decl *d, const bool bindings, shared_api *api)
 {
     int count = 0;
+    const shared *s = api ? shared_of(api, d) : NULL;
     for (int part = 0; part < 2; part++) {
         const decl *of = part ? d->local_part : d;
         for (int i = 0; of && i < of->fields.count; i++) {
@@ -272,7 +273,7 @@ static void put_fields(sb *out, lines_of *l, const decl *d, const bool bindings,
             }
             sb_printf(out, ", \"line\": %d", diag_file_loc(f->at).line);
             if (bindings) sb_printf(out, ", \"column\": %d", diag_file_loc(f->at).col);
-            put_as(out, api, "as", f->type);
+            if (s && !s->no.why && shared_has_field(s, f->name)) put_as(out, api, "as", f->type);
             if (part || f->is_local) sb_put(out, ", \"local\": true");
             if (f->native) sb_put(out, ", \"native\": true"); // A C library's state: nothing a game writes
             // It has a default of its own: a command's call may leave it out (the page's types say so)
@@ -372,6 +373,18 @@ static void put_schedule(sb *out, const decl *sys)
     }
 }
 
+// What purrc declares in text of its own (builtins.h: Time.Scale, Storage's events) is in no file anyone can open: "" for it.
+// An engine's copy of a shared file is said as the developer's
+static bool put_file(sb *out, const decl *d)
+{
+    const bool own = strncmp(d->unit->src->path, "<purr", 5) == 0;
+    char *copied = say_copy_of(d->unit->src->path);
+    sb_put(out, ", \"file\": ");
+    put_json_c(out, own ? "" : copied ? copied : d->unit->src->path);
+    free(copied);
+    return own;
+}
+
 void print_outline(const program *prog, sb *out, const bool bindings, const char *helpers, shared_api *api, const shared_text *texts, const int text_count)
 {
     sb_put(out, "{\"declarations\": [");
@@ -393,22 +406,20 @@ void print_outline(const program *prog, sb *out, const bool bindings, const char
         sb_printf(out, "\"kind\": \"%s\", \"name\": ", kind);
         if (bindings) put_json_str(out, d->qualified.len ? d->qualified : d->name);
         else put_name(out, d);
-        sb_put(out, ", \"file\": ");
-        // What purrc declares in text of its own (builtins.h: Time.Scale, Storage's events) is in no file anyone can open,
-        // and an engine's copy of a shared file is said as the developer's
-        const bool own = strncmp(d->unit->src->path, "<purr", 5) == 0;
-        char *copied = say_copy_of(d->unit->src->path);
-        put_json_c(out, own ? "" : copied ? copied : d->unit->src->path);
-        free(copied);
+        const bool own = put_file(out, d);
         sb_printf(out, ", \"line\": %d, \"column\": %d", own ? 0 : diag_file_loc(d->at).line, own ? 0 : diag_file_loc(d->at).col);
         if (bindings && d->unit->src->package) {
             sb_put(out, ", \"package\": ");
             put_json_c(out, d->unit->src->package);
         }
         const shared *s = api ? shared_of(api, d) : NULL;
-        if (s) {
+        if (s && !s->no.why) {
             sb_put(out, ", \"called\": ");
             put_json_c(out, s->called);
+            if (s->node) {
+                sb_put(out, ", \"node\": ");
+                put_json_c(out, s->node);
+            }
         }
         if (bindings && (d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT)) sb_put(out, ", \"generic\": true");
         if (d->is_local) sb_put(out, ", \"local\": true");
@@ -521,6 +532,20 @@ void print_outline(const program *prog, sb *out, const bool bindings, const char
         sb_put(out, "}");
     }
     sb_put(out, count ? "\n]" : "]");
+    shared_lefts without = {0};
+    if (api) shared_left_out(api, &without);
+    for (int i = 0; i < without.count; i++) {
+        const shared_left *left = &without.items[i];
+        sb_put(out, i ? ",\n  {\"name\": " : ", \"without\": [\n  {\"name\": ");
+        put_json_c(out, left->name);
+        sb_put(out, ", \"says\": ");
+        put_json_c(out, left->says);
+        sb_put(out, ", \"fix\": ");
+        put_json_c(out, left->fix);
+        put_file(out, left->d);
+        const loc at = diag_file_loc(left->at);
+        sb_printf(out, ", \"line\": %d, \"column\": %d}%s", at.line, at.col, i + 1 < without.count ? "" : "\n]");
+    }
     if (helpers) {
         sb_put(out, ", \"csharpHelpers\": ");
         put_json_c(out, helpers);
