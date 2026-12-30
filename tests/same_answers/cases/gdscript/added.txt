@@ -1,0 +1,31 @@
+What is added to an array, or put in its place, reads the array as it was before the line: GDScript works it all out first.
+
+### t_added
+var l: Array[int] = [2]
+var a: Array[int] = [1, 1, 2, 3, 3]
+func has_it(x: int) -> bool:
+	return l.has(x)
+func grow(n: int) -> int:
+	l.append(n)
+	return n
+func go() -> void:
+	l.append_array(a.filter(func(x: int) -> bool: return not l.has(x)))
+	print("t_added ", l)
+	l = [2]
+	l.append_array(a.filter(func(x: int) -> bool: return not has_it(x)))
+	print("t_added ", l)
+	l = [2]
+	l.append_array([l.size(), l.size(), grow(3)])
+	print("t_added ", l)
+	l = [2]
+	l.append_array(l)
+	print("t_added ", l)
+	l = [2]
+	l += a.filter(func(x: int) -> bool: return x > l.size())
+	print("t_added ", l)
+	l = [2]
+	l.assign(a.filter(func(x: int) -> bool: return not l.has(x)))
+	print("t_added ", l)
+	l = [2]
+	for i in l.size(): l.append(i)
+	print("t_added ", l)

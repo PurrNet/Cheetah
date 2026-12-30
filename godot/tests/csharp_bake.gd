@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_purr_components()
 	_keeps()
 	_owners()
+	_leaves()
 	_own_levels()
 	_slots()
 	_exported_parents()
@@ -1198,6 +1199,33 @@ func _owners() -> void:
 	_check("...and in a scene code makes", text.contains("Godot.SceneOwner { parts = true };"), text)
 	text = bake._emit_scene_purr("component GodotSource { int node; }\n", nodes, [], [], [made], [], "none")
 	_check("...said in no game that adds none to one", not text.contains("SceneOwner"), text)
+
+
+# A body stands in the world in the match, under nothing: it's freed and kept with the node it's under in Godot, as a
+# GDScript game's is (carried_cases.gd), and says nothing where no code does either to that node
+func _leaves() -> void:
+	var by_path := {"res://gun.cs": {"name": "Gun", "fields": []}}
+	var root := Node3D.new()
+	var gun := Node3D.new()
+	gun.name = "Gun"
+	gun.set_script(_script("res://Gun.cs", "extends Node3D\n"))
+	root.add_child(gun)
+	var ball := RigidBody3D.new()
+	ball.name = "Ball"
+	_shape_3d(ball, SphereShape3D.new())
+	gun.add_child(ball)
+	var bake := PurrBuildCSharp.new()
+	var before := "component GodotSource { int node; }\nsystem Gun_End(with Gun)\n{\n    "
+	for code: Array in [["this.Destroy();", true], ["Scene.Keep(this);\n    Godot.KeepParts(this);", true], ["Debug.Log(\"\");", false]]:
+		var nodes := []
+		var fixed := []
+		var game: String = before + code[0] + "\n}\n"
+		bake._read_scene(root, by_path, {}, [], nodes, fixed, [])
+		bake._settle(nodes, fixed, {}, PurrLowerCarried.moves(game), "main.tscn")
+		var text := bake._emit_scene_purr(game, nodes, fixed, [], [], [], "none")
+		_check("a body under a node of the scene leaves with it (%s)" % code[0].replace("\n    ", " "),
+			text.contains(".Add(Godot.GoesWith { node = ") == code[1] and text.contains(".Add(Godot.TakesAlong { });") == code[1] and text.contains("// it leaves with Gun\n") == code[1], text)
+	root.free()
 
 
 # A node whose C# keeps it when the scene changes (`Reparent(GetTree().Root)`, its identity's `keeps`, or its base's),

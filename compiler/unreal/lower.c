@@ -224,6 +224,7 @@ typedef struct lowering {
     const char *level;
     bool levels_open;             // Its code opens one
     bool names_level;             // ...and asks which the match is in
+    bool keeps;                   // It keeps an Actor when one opens (Match::Keep)
     level_names streams; // What LoadStreamLevel, UnloadStreamLevel and GetStreamingLevel name, the 1st is 1
     VEC(state_machine *) machines;
     VEC(behavior_tree *) trees; // trees.inc
@@ -2903,6 +2904,8 @@ static value keep_call(lowering *l, const expr *call)
     }
     if (l->attaches) put(l, call->at, "Scene.Keep(%s, \"Match::Keep was given an Actor that's attached to another, and goes with it: keep the one it's attached to, or DetachFromActor first\");", who);
     else put(l, call->at, "Scene.Keep(%s);", who);
+    put(l, call->at, "UnrealKeepShapes();");
+    l->keeps = true;
     return made("", &t_void);
 }
 
@@ -7224,6 +7227,16 @@ static const char *short_level(const char *name)
 // anything of the match, from who started it, and later than that only where the room's first tick had no room for them
 static void put_levels(lowering *l)
 {
+    if (l->keeps) {
+        put(l, (loc){0}, "");
+        put(l, (loc){0}, "// ...and what its body has beside its first shape, its wheels too: entities of their own in the level it was placed in");
+        put(l, (loc){0}, "void UnrealKeepShapes()");
+        put(l, (loc){0}, "{");
+        put(l, (loc){0}, "#if PACKAGE_BOX3D");
+        put(l, (loc){0}, "    Box3D.KeepShapes();");
+        put(l, (loc){0}, "#endif");
+        put(l, (loc){0}, "}");
+    }
     if (!l->levels_open) return;
     put(l, (loc){0}, "");
     put(l, (loc){0}, "component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads");
@@ -7644,7 +7657,7 @@ static void pass(lowering *l, const unreal_game *game)
     l->out = l->map = (sb){.line = 1};
     l->names = (sb){0};
     l->mapped = false;
-    l->grew = l->taps_joined = l->taps_left = l->names_level = l->taps_shown = l->taps_hidden = false;
+    l->grew = l->taps_joined = l->taps_left = l->names_level = l->keeps = l->taps_shown = l->taps_hidden = false;
     l->host_migration = game->host_migration;
     l->level = game->level;
     l->levels.count = 0;

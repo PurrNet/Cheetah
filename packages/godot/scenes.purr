@@ -235,6 +235,21 @@ event(PartPut) JointPut2D(mut Box2D.Joint joint, mut PartJoint its, ScenePart pa
 #endif
 #endif
 
+#if PACKAGE_NAMED_GoesWith
+// A body of a scene, or a joint, and the node it's under there: it stands in the world, under nothing, and is freed with that node and
+// kept with it when the scene changes. The node has TakesAlong
+[Sparse] component GoesWith { Entity node; }
+[Sparse] component TakesAlong { }
+
+event(Destroyed) LeavesWith(with TakesAlong, query (GoesWith its) under)
+{
+    foreach (var each in under)
+    {
+        if (each.its.node == this) each.entity.Destroy();
+    }
+}
+#endif
+
 #if PACKAGE_NAMED_KeepMade || PACKAGE_NAMED_KeepParts
 event PartsKept { Entity root; }
 
@@ -245,10 +260,10 @@ void KeepMade(Entity node)
     KeepParts(node);
 }
 
-// ...and what goes with one that is kept and is under nothing in the match: its scene's bodies
+// ...and what goes with one that is kept and is under nothing in the match: the bodies under it, and their further shapes
 void KeepParts(Entity node)
 {
-#if SCENE_PARTS
+#if SCENE_PARTS || PACKAGE_NAMED_GoesWith || PACKAGE_BOX3D || PACKAGE_BOX2D
     Send(PartsKept { root = node });
 #endif
 }
@@ -261,6 +276,41 @@ event(PartsKept kept) KeepsParts(query (ScenePart part) parts, World world)
     {
         if (each.part.root == kept.root && world.Parent(each.entity) == default) Scene.Keep(each.entity);
     }
+}
+#endif
+
+#if PACKAGE_NAMED_GoesWith
+// One may be under another: each that is kept has the next looked at. The one kept is at the top from now on
+event(PartsKept kept) KeepsUnder(query (GoesWith its) under, World world)
+{
+    if (Scene.Of(kept.root) != default) return;
+    if (world.Has<GoesWith>(kept.root)) kept.root.Remove(GoesWith);
+    mut bool more = false;
+    foreach (var each in under)
+    {
+        if (Scene.Of(each.entity) == default || !world.Exists(each.its.node) || Scene.Of(each.its.node) != default) continue;
+        Scene.Keep(each.entity);
+        more = true;
+    }
+    if (more) Send(PartsKept { root = kept.root });
+}
+#endif
+
+#if PACKAGE_BOX3D || PACKAGE_BOX2D
+#if SCENE_PARTS
+[After(KeepsParts)]
+#endif
+#if PACKAGE_NAMED_GoesWith
+[After(KeepsUnder)]
+#endif
+event(PartsKept) KeepsShapes()
+{
+#if PACKAGE_BOX3D
+    Box3D.KeepShapes();
+#endif
+#if PACKAGE_BOX2D
+    Box2D.KeepShapes();
+#endif
 }
 #endif
 #endif
