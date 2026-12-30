@@ -171,4 +171,12 @@ race and winner. When the same winner finishes again after a history cut, both v
 use the same key. Keep the trophy in match state too, so a late joiner can display it without hearing
 the original event. See [Testing](testing.md#continue-from-an-earlier-tick) for a two-page check.
 
-The page hears the match's events through the class's `@on(T) @local` methods, which run on the page.
+The page hears the match's events through the class's `@on(T) @local` methods, which run on the page. Any other code of the
+page, a HUD or a sound player, hears them with `sim.on`, as predicted or once confirmed:
+
+```ts
+sim.on(Hit, (hit, target) => flash(target, hit.damage));                   // each one, with what it was sent to
+sim.on(RoundOver, round => showBanner(round.number), { verified: true });  // once confirmed
+```
+
+It returns a function that stops it.

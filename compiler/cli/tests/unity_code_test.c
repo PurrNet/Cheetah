@@ -801,6 +801,80 @@ PURR_TEST(unity_code_covers_the_declarations)
 #undef SIDES
 }
 
+// What a .purr file's commands are in Unity's C# (the outline's csharpCommands): a method of the component whose entity one is
+// sent to, or of its namespace's class where no entity is sent it. And its events, which PurrEvents hears (IEvent)
+PURR_TEST(unity_code_writes_calls_of_commands)
+{
+#define VALUE(name, type, kind, dim, ref, offset, size, shape) "{\"name\":\"" name "\",\"type\":\"" type "\",\"kind\":\"" kind "\",\"dim\":" dim ",\"ref\":" ref \
+    ",\"offset\":" offset ",\"size\":" size ",\"element\":0,\"shape\":" shape "}"
+#define SHAPE(type, kind, dim, size, ref) "{\"type\":\"" type "\",\"kind\":\"" kind "\",\"dim\":" dim ",\"size\":" size ",\"count\":0,\"ref\":" ref ",\"item\":-1,\"value\":-1}"
+#define TYPE(name, kind, size, defaults, fields) "{\"name\":\"" name "\",\"kind\":\"" kind "\",\"size\":" size ",\"local\":-1,\"defaults\":\"" defaults "\",\"fields\":[" fields "]}"
+    static const char schema[] =
+        "{\"abi\":1,\"game\":\"Duel\",\"typesHash\":\"1\",\"types\":["
+        TYPE("Duel.Player", "component", "4", "64000000", VALUE("health", "int", "int", "1", "-1", "0", "4", "0")) ","
+        TYPE("Duel.Heal", "command", "4", "00000000", VALUE("amount", "int", "int", "1", "-1", "0", "4", "0")) ","
+        TYPE("Duel.Push", "command", "36", "000000000000000000000000000000000100000000000040000000000000000000000000",
+             VALUE("from", "Entity", "entity", "0", "-1", "0", "16", "1") "," VALUE("side", "Duel.Side", "enum", "0", "0", "16", "4", "2") ","
+             VALUE("off", "float3", "float", "3", "-1", "20", "12", "3") "," VALUE("who", "PlayerID", "plain", "0", "-1", "32", "4", "4")) ","
+        TYPE("Duel.Reset", "command", "4", "07000000", VALUE("health", "int", "int", "1", "-1", "0", "4", "0")) ","
+        TYPE("Duel.health", "command", "1", "00", "") ","
+        TYPE("Duel.Restart", "command", "1", "00", "") ","
+        TYPE("Quit", "command", "1", "00", "") ","
+        TYPE("Duel.Hit", "event", "8", "0000000000000000", VALUE("damage", "int", "int", "1", "-1", "0", "4", "0") "," VALUE("by", "PlayerID", "plain", "0", "-1", "4", "4", "4"))
+        "],\"enums\":[{\"name\":\"Duel.Side\",\"size\":4,\"members\":[\"Red\",\"Blue\"],\"values\":[0,1]}],\"scenes\":[],\"prefabs\":[],\"shapes\":["
+        SHAPE("int", "int", "1", "4", "-1") "," SHAPE("Entity", "entity", "0", "16", "-1") "," SHAPE("Duel.Side", "enum", "0", "4", "0") ","
+        SHAPE("float3", "float", "3", "12", "-1") "," SHAPE("PlayerID", "plain", "0", "4", "-1") "]}";
+#undef VALUE
+#undef SHAPE
+#undef TYPE
+    static const char outline[] =
+        "{\"declarations\": [\n"
+        "  {\"kind\": \"component\", \"name\": \"Duel.Player\", \"file\": \"Duel.purr\", \"line\": 1, \"column\": 1},\n"
+        "  {\"kind\": \"command\", \"name\": \"Duel.Heal\", \"file\": \"Duel.purr\", \"line\": 2, \"column\": 1, \"doc\": \"Restores <health>\"},\n"
+        "  {\"kind\": \"event\", \"name\": \"Duel.Hit\", \"file\": \"Duel.purr\", \"line\": 3, \"column\": 1}\n"
+        "], \"csharpCommands\": [\n"
+        "  {\"name\": \"Duel.Heal\", \"called\": \"Heal\", \"on\": \"Duel.Player\", \"needs\": 1},\n"
+        "  {\"name\": \"Duel.Push\", \"called\": \"Push\", \"on\": \"Duel.Player\", \"needs\": 1},\n"
+        "  {\"name\": \"Duel.Reset\", \"called\": \"Reset\", \"on\": \"Duel.Player\", \"needs\": 0},\n"
+        "  {\"name\": \"Duel.health\", \"called\": \"health\", \"on\": \"Duel.Player\", \"needs\": 0},\n"
+        "  {\"name\": \"Duel.Restart\", \"called\": \"Restart\", \"space\": \"Duel\", \"needs\": 0},\n"
+        "  {\"name\": \"Duel.Sort\", \"called\": \"Sort\", \"space\": \"Duel\", \"says\": \"no \\\"Sort\\\" here\"},\n"
+        "  {\"name\": \"Quit\", \"called\": \"Quit\", \"space\": \"\", \"needs\": 0}\n"
+        "]}\n";
+    char dir[1024];
+    temp_folder(dir, sizeof dir, "purr_unity_commands_test");
+    sys_remove_tree(dir);
+    PURR_REQUIRE(sys_mkdirs(dir));
+    PURR_REQUIRE(unity_code_write(dir, schema, outline, NULL, 0));
+    char *player = read_written(dir, "Components/Duel/Player.cs");
+    PURR_CHECK(holds(player, "        /// <summary>\n        /// Restores &lt;health&gt;\n        /// <para>Purr's command Duel.Heal, declared in Assets/Duel.purr.</para>\n        /// </summary>\n"
+                             "        public void Heal(int amount) => base.PurrSend(\"Duel.Heal\", new object[] { amount });\n"));
+    // What a call leaves out: a constant as C#'s own default, and what C# has no constant of by a null in its place
+    PURR_CHECK(holds(player, "        public void Push(global::UnityEngine.GameObject from, global::PurrNet.Cheetah.Game.Duel.Side side = (global::PurrNet.Cheetah.Game.Duel.Side)1, "
+                             "global::UnityEngine.Vector3? off = null, global::PurrNet.PlayerID who = default) => base.PurrSend(\"Duel.Push\", new object[] { from, side, off ?? "));
+    // Unity calls a method Reset itself, in the editor: called the same, it's a property
+    PURR_CHECK(holds(player, "        public delegate void Reset_Command(int health = 7);\n"));
+    PURR_CHECK(holds(player, "        public Reset_Command Reset => (health) => base.PurrSend(\"Duel.Reset\", new object[] { health });\n"));
+    PURR_CHECK(player && !strstr(player, "void Reset("));
+    PURR_CHECK(holds(player, "        // Duel.health: C# can't have it on 'Player', which has a 'health' of its own. Rename one of them.\n"));
+    PURR_CHECK(player && !strstr(player, "Restart"));
+    free(player);
+    char *types = read_written(dir, "PurrGame.cs");
+    PURR_CHECK(holds(types, "namespace PurrNet.Cheetah.Authoring.Duel\n{\n    public static partial class Duel\n    {\n"));
+    PURR_CHECK(holds(types, "        public static void Restart() => global::PurrNet.Cheetah.Commands.Submit(\"Duel.Restart\", null, new object[] { });\n"));
+    PURR_CHECK(holds(types, "        [global::System.Obsolete(\"no \\\"Sort\\\" here\", true)] public static object Sort(params object[] given) => default;\n"));
+    PURR_CHECK(holds(types, "namespace PurrNet.Cheetah.Authoring\n{\n    public static partial class Functions\n    {\n"));
+    PURR_CHECK(holds(types, "    public sealed partial class Hit : global::PurrNet.Cheetah.Unity.PurrEvent, global::PurrNet.Cheetah.IEvent\n"));
+    PURR_CHECK(holds(types, "        public global::PurrNet.PlayerID by;\n"));
+    free(types);
+    // Another command, or one that takes something else, is C# to write again
+    char *more = replaced(outline, "\"on\": \"Duel.Player\", \"needs\": 1},\n  {\"name\": \"Duel.Push\"", "\"on\": \"Duel.Player\", \"needs\": 0},\n  {\"name\": \"Duel.Push\"");
+    PURR_CHECK(unity_code_covers(schema, outline, schema, outline));
+    PURR_CHECK(strcmp(more, outline) != 0 && !unity_code_covers(schema, outline, schema, more));
+    free(more);
+    sys_remove_tree(dir);
+}
+
 // What became of the C# names the last C# had (Library/Purr/renamed.json): a field renamed in its place, a local
 // field, a struct renamed (its fields the same), an enum's member, with where each new one is declared; a field
 // whose type changed too is removed. Renamed again, the record follows it on; a name back again goes from it. A build

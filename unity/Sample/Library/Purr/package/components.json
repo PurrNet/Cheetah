@@ -1,20 +1,19 @@
 {"hash": "7C4E0B9A31D5F862", "components": [
-  {"name": "Owner", "guid": "30c7521d82af2a15bae300235742f92b", "fields": [{"name": "player", "key": "player", "shape": 0}]},
-  {"name": "Spinner", "guid": "eaeb8c45f96631d76614f5569df984f8", "fields": [{"name": "speed", "key": "speed", "shape": 1}, {"name": "badge", "key": "badge", "shape": 2}, {"name": "steps", "key": "steps", "shape": 3}]},
-  {"name": "Ball", "guid": "18e91fa09cbe771fd854a850aca40821", "fields": [{"name": "velocity", "key": "velocity", "shape": 4}, {"name": "color", "key": "color", "shape": 5}, {"name": "seat", "key": "seat", "shape": 6}, {"name": "bounces", "key": "bounces", "shape": 6}, {"name": "trail", "key": "trail", "shape": 7}]},
-  {"name": "Spark", "guid": "5402f7f7e7f651b0987fcb7d95542e9e", "fields": [{"name": "heat", "key": "heat", "shape": 1}, {"name": "label", "key": "label", "shape": 8}, {"name": "beats", "key": "beats", "shape": 9}, {"name": "copied", "key": "copied", "shape": 6}, {"name": "imageSize", "key": "imageSize", "shape": 10}, {"name": "done", "key": "done", "shape": 11}]},
-  {"name": "Flame", "guid": "c3187356c0b55cb5b954730242a1f4d4", "fields": [{"name": "size", "key": "size", "shape": 1}]}
+  {"name": "Owner", "guid": "30c7521d82af2a15bae300235742f92b", "fields": []},
+  {"name": "Spinner", "guid": "eaeb8c45f96631d76614f5569df984f8", "fields": [{"name": "speed", "key": "speed", "shape": 0}, {"name": "badge", "key": "badge", "shape": 1}, {"name": "steps", "key": "steps", "shape": 2}]},
+  {"name": "Ball", "guid": "18e91fa09cbe771fd854a850aca40821", "fields": [{"name": "velocity", "key": "velocity", "shape": 3}, {"name": "color", "key": "color", "shape": 4}, {"name": "seat", "key": "seat", "shape": 5}, {"name": "bounces", "key": "bounces", "shape": 5}, {"name": "trail", "key": "trail", "shape": 6}]},
+  {"name": "Spark", "guid": "5402f7f7e7f651b0987fcb7d95542e9e", "fields": [{"name": "heat", "key": "heat", "shape": 0}, {"name": "label", "key": "label", "shape": 7}, {"name": "beats", "key": "beats", "shape": 8}, {"name": "copied", "key": "copied", "shape": 5}, {"name": "imageSize", "key": "imageSize", "shape": 9}, {"name": "done", "key": "done", "shape": 10}]},
+  {"name": "Flame", "guid": "c3187356c0b55cb5b954730242a1f4d4", "fields": [{"name": "size", "key": "size", "shape": 0}]}
 ], "shapes": [
-  {"form": "number", "type": "PlayerID"},
   {"form": "number", "type": "float"},
   {"form": "char", "type": "char"},
-  {"form": "list", "type": "List<float>", "element": 1},
+  {"form": "list", "type": "List<float>", "element": 0},
   {"form": "float3", "type": "float3"},
   {"form": "color", "type": "Color"},
   {"form": "number", "type": "int"},
-  {"form": "struct", "type": "Trail", "fields": [{"name": "length", "key": "length", "shape": 1}, {"name": "tint", "key": "tint", "shape": 5}]},
+  {"form": "struct", "type": "Trail", "fields": [{"name": "length", "key": "length", "shape": 0}, {"name": "tint", "key": "tint", "shape": 4}]},
   {"form": "string", "type": "string"},
-  {"form": "list", "type": "List<int>", "element": 6},
+  {"form": "list", "type": "List<int>", "element": 5},
   {"form": "int2", "type": "int2"},
   {"form": "bool", "type": "bool"}
 ], "enums": [

@@ -4,17 +4,17 @@
 
 export { Session, Simulation } from "./simulation.js";
 export type { ComponentRows } from "./rows.js";
-export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LateJoiners, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
+export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LateJoiners, ListenOptions, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
 export { AuthenticationResult, MatchAuthenticator } from "./authentication.js";
 export { MatchPacket } from "./packets.js";
 export type { PacketClass } from "./packets.js";
 export { PurrError } from "./errors.js";
 export type { PurrErrorCode } from "./errors.js";
-export type { Command, Component, Entity, Game, GameFile, Rotation, Singleton, Vector2, Vector3, Vector4 } from "./types.js";
+export type { Command, Component, Entity, Game, GameEvent, GameFile, Rotation, Singleton, Vector2, Vector3, Vector4 } from "./types.js";
 export { Quat, Vec2, Vec3 } from "./math.js";
 export type { f32, i32 } from "./math.js";
 export {
-    absolute, accumulate, after, before, command, defineEntity, dontExtrapolate, Events, Input, local, Match, MatchEvent, matchResult, noPlayer, on, onChanged, position, precision, rotation, simulate, Simulated, Stages,
+    absolute, accumulate, after, before, command, defineEntity, dontExtrapolate, Events, Input, local, Match, MatchEvent, matchResult, noPlayer, on, onChanged, position, precision, rotation, SharedComponent, simulate, Simulated, Stages,
     dev, verified, view, View, viewCall, withOwnership, secret, native, worker, Workers, PlayerCamera,
 } from "./authoring.js";
 export type {

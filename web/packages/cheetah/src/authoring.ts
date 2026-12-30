@@ -1043,6 +1043,42 @@ export abstract class Simulated {
 }
 
 /**
+ * A component of the project's .purr files, like `Duel.Player`. The page gets its objects from `sim.entities(Duel.Player)`,
+ * with its fields as of the last frame. A command that takes the component is a method of it: `player.heal(20)`.
+ */
+export abstract class SharedComponent {
+    /** @internal */
+    declare readonly [ENTITY]: object;
+    /** @internal */
+    declare readonly [HOST]: SimulatedHost;
+
+    constructor() {
+        if (!making) {
+            const name = new.target ? nameOf(new.target) : "A component";
+            throw new PurrError("PWB0015", `${name} is a component of the match's, so it can't be made with new. The page gets them from sim.entities(${name}).`);
+        }
+    }
+
+    /** The entity that has it: what `sim.on` gives as an event's target. */
+    get entity(): Entity { return this[HOST].pageValue(this[ENTITY]) as Entity; }
+
+    /** False once its entity is destroyed. */
+    get alive(): boolean { return this[HOST].isAlive(this[ENTITY]); }
+
+    /** The player who owns its entity, or `noPlayer`. */
+    get owner(): PlayerID { return this[HOST].ownerOf(this[ENTITY]) as PlayerID; }
+
+    /** True if this machine's player owns its entity. */
+    get isOwner(): boolean { return this[HOST].isOwner(this[ENTITY]); }
+
+    /** Its entity's world position, as of the last frame. */
+    get position(): Vec3 { return this[HOST].positionOf(this[ENTITY]) ?? Vec3.zero; }
+
+    /** Its entity's world rotation, as of the last frame. */
+    get rotation(): Quat { return this[HOST].rotationOf(this[ENTITY]) ?? Quat.identity; }
+}
+
+/**
  * A simulated or event class's name as its source says it: what the build bound it to, which a minifier leaves alone
  * (`Ball`, where the built page's class is `Y`); an unbound class's own.
  */
@@ -1055,19 +1091,31 @@ function simulatedOnly(what: string, fix = "Send a @command from the page instea
     return onlySimulated(what, fix);
 }
 
-function pageWrites(object: Simulated, field: string): PurrError {
+function pageWrites(object: Simulated | SharedComponent, field: string): PurrError {
     const name = nameOf(object.constructor);
+    if (object instanceof SharedComponent) return new PurrError("PWB0015", `The page can't set ${name}'s ${field}. Change it in a command that the page sends.`);
     return new PurrError("PWB0015", `The page can't set ${name}'s ${field}. Change it in a @command method the page calls.` +
         (/osition|otation|Scale/.test(field) ? " To move only the model, move a child of it." : ""));
 }
 
 /** @internal The class's info, or a refusal that says why it has none. */
 export function simulatedInfo(type: unknown, asking: string): SimulatedInfo | null {
-    if (typeof type !== "function" || !(type.prototype instanceof Simulated)) return null;
+    if (typeof type !== "function" || !(type.prototype instanceof Simulated || type.prototype instanceof SharedComponent)) return null;
     const info = (type as unknown as { [SIMULATED]?: SimulatedInfo })[SIMULATED];
     if (!info) {
         throw new PurrError("PWB0016", `${asking}: ${type.name} isn't part of the built game. Add purr() from @purrnet/vite to vite.config, ` +
             "and include its file in tsconfig.json.");
+    }
+    return info;
+}
+
+/** @internal What the build bound an event class to, or null for anything else. */
+export function eventInfo(type: unknown, asking: string): EventInfo | null {
+    if (typeof type !== "function" || !(type.prototype instanceof MatchEvent)) return null;
+    const info = (type as unknown as { [EVENT]?: EventInfo })[EVENT];
+    if (!info) {
+        throw new PurrError("PWB0016", `${asking}: ${type.name} isn't part of the built game. Add purr() from @purrnet/vite to vite.config, ` +
+            "include its file in tsconfig.json, and send it in simulated code.");
     }
     return info;
 }
@@ -1103,7 +1151,7 @@ export function fieldsAreComponents(type: Function): boolean {
 const ownFields = new WeakMap<Function, boolean>();
 
 /** @internal The object of `type` that stands for `entity` on `host`'s page: made once an entity. */
-export function simulatedObject<T extends Simulated>(type: abstract new () => T, entity: object, host: SimulatedHost): T {
+export function simulatedObject<T extends Simulated | SharedComponent>(type: abstract new () => T, entity: object, host: SimulatedHost): T {
     making = true;
     try {
         const object = new (type as unknown as new () => T)();
@@ -1220,7 +1268,7 @@ export const boundEvents = new Map<string, { readonly type: Function; readonly i
 
 /** @internal What @purrnet/vite's build adds after an event class: binds it to its name in the game. */
 export function bindEvent(type: abstract new () => MatchEvent, info: EventInfo): void {
-    Object.defineProperty(type, EVENT, { value: Object.freeze(info) });
+    Object.defineProperty(type, EVENT, { configurable: true, value: Object.freeze(info) });
     boundEvents.set(info.name, { type, info });
 }
 
@@ -1263,7 +1311,7 @@ function bindField(proto: Record<string, unknown>, field: string, component: Com
     let at: FieldAt | null = null;
     Object.defineProperty(proto, field, {
         configurable: true,
-        get(this: Simulated) {
+        get(this: Simulated | SharedComponent) {
             const host = this[HOST];
             if (host !== of || host.schemaGen !== schema) {
                 at = host.fieldAt(component, purr);
@@ -1272,18 +1320,48 @@ function bindField(proto: Record<string, unknown>, field: string, component: Com
             }
             return host.fieldOf(this[ENTITY], at);
         },
-        set(this: Simulated, _: unknown) { throw pageWrites(this, field); },
+        set(this: Simulated | SharedComponent, _: unknown) { throw pageWrites(this, field); },
     });
+}
+
+/** What a call of a command as a method sends. `asking` names the method in messages, and `named` its values in the order they're passed. */
+function sends(asking: string, command: Command, named: Readonly<Record<string, string>>, more = ""): (host: SimulatedHost, given: readonly unknown[], entity?: object) => void {
+    const values = Object.keys(named), sentAs = Object.values(named);
+    return (host, given, entity) => {
+        if (given.length > values.length) {
+            throw new PurrError("PWB0013", `${asking} takes ${values.length ? values.join(", ") : "nothing"}, not ${given.length} values.${more}`);
+        }
+        const sent: Record<string, unknown> = {};
+        sentAs.forEach((value, i) => { if (given[i] !== undefined) sent[value] = given[i]; });
+        host.sendCommand(command, sent, entity);
+    };
+}
+
+/** @internal A command for no entity, called on its class or its namespace: `Score.add(5)`, `Duel.restart()`. It goes to the page's match. */
+export function sendsToMatch(asking: string, command: Command, named: Readonly<Record<string, string>>, more?: string): (...given: unknown[]) => void {
+    const send = sends(asking, command, named, more);
+    return (...given) => {
+        const running = hosts.filter(h => h.matchesGame(command.game));
+        if (!running.length) throw new PurrError("PWB0013", `${asking} needs a running match. Call it once the match started, and before it's closed.`);
+        if (running.length > 1) {
+            throw new PurrError("PWB0013", `${asking} can't tell which of this page's ${running.length} matches to send to. ` +
+                `Name it: sim.send(${command.name}, { ${Object.values(named).join(", ")} }).`);
+        }
+        send(running[0]!, given);
+    };
 }
 
 /**
  * @internal What @purrnet/vite's build adds after a simulated class: binds it to its component, singleton and commands
- * in the game's module, so the page reads its fields from the match and its commands are sent.
+ * in the game's module, so the page reads its fields from the match and its commands are sent. A .purr component's too.
  */
-export function bindSimulated(type: abstract new () => Simulated, info: SimulatedInfo): void {
-    Object.defineProperty(type, SIMULATED, { value: Object.freeze(info) });
-    boundClasses.push({ type, info });
-    const proto = type.prototype as Record<string, unknown>;
+export function bindSimulated(type: abstract new () => Simulated | SharedComponent, info: SimulatedInfo): void {
+    Object.defineProperty(type, SIMULATED, { configurable: true, value: Object.freeze(info) });
+    classFields.delete(type);
+    ownFields.delete(type);
+    const simulated = type.prototype instanceof Simulated;
+    if (simulated) boundClasses.push({ type: type as abstract new () => Simulated, info });
+    const proto = type.prototype as unknown as Record<string, unknown>;
     for (const [field, purr] of Object.entries(info.fields)) bindField(proto, field, info.component, purr);
     for (const [field, purr] of Object.entries(info.staticFields)) {
         const fallback = (type as unknown as Record<string, unknown>)[field];
@@ -1299,38 +1377,18 @@ export function bindSimulated(type: abstract new () => Simulated, info: Simulate
             },
         });
     }
+    const more = simulated ? " Pass entity references explicitly. Omit physics components, PurrAnimator and the final sender?: Sender. The match supplies them." : "";
     for (const [name, { command, values: named }] of Object.entries(info.commands)) {
-        const values = Object.keys(named), sentAs = Object.values(named);
-        const send = (host: SimulatedHost, given: readonly unknown[], entity?: object): void => {
-            if (given.length > values.length) {
-                throw new PurrError("PWB0013", `${info.name}.${name} takes ${values.length ? values.join(", ") : "nothing"}, not ${given.length} values. ` +
-                    "Pass entity references explicitly. Omit physics components, PurrAnimator and the final sender?: Sender. The match supplies them.");
-            }
-            const sent: Record<string, unknown> = {};
-            sentAs.forEach((value, i) => { if (given[i] !== undefined) sent[value] = given[i]; });
-            host.sendCommand(command, sent, entity);
-        };
         if (!command.perEntity) { // A static one, called on the class: Score.add(5)
-            Object.defineProperty(type, name, {
-                configurable: true,
-                writable: true,
-                value(...given: unknown[]) {
-                    const running = hosts.filter(h => h.matchesGame(info.game));
-                    if (!running.length) throw new PurrError("PWB0013", `${info.name}.${name} needs a running match. Call it once the match started, and before it's closed.`);
-                    if (running.length > 1) {
-                        throw new PurrError("PWB0013", `${info.name}.${name} can't tell which of this page's ${running.length} matches to send to. ` +
-                            `Name it: sim.send(${command.name}, { ${sentAs.join(", ")} }).`);
-                    }
-                    send(running[0]!, given);
-                },
-            });
+            Object.defineProperty(type, name, { configurable: true, writable: true, value: sendsToMatch(`${info.name}.${name}`, command, named, more) });
             continue;
         }
+        const send = sends(`${info.name}.${name}`, command, named, more);
         Object.defineProperty(proto, name, {
             configurable: true,
             writable: true,
-            value(this: Simulated, ...given: unknown[]) {
-                if (!(this instanceof Simulated) || !this[HOST]) {
+            value(this: Simulated | SharedComponent, ...given: unknown[]) {
+                if (!(this instanceof Simulated || this instanceof SharedComponent) || !this[HOST]) {
                     throw new PurrError("PWB0013", `${info.name}.${name} must be called on an entity from sim.entities(${info.name}), not ${described(this)}`);
                 }
                 send(this[HOST], given, this[ENTITY]);

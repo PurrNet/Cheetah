@@ -146,6 +146,8 @@ export default function purr(options: PurrOptions = {}): Plugin {
     let config: ResolvedConfig;
     const modeFor = (command: "build" | "serve") => options.mode ?? (command === "build" ? "distribution" : "debug");
     let out = "";
+    /** Where the page's @purrnet/cheetah is, once asked for: the package's file, or what the dev server bundled of it. */
+    let library: string | undefined;
     /** Where the Purr the TypeScript was lowered to is written, for purr web: node_modules/.purr/game. */
     let generated = "";
     /** What game.js ends with, where the game names an authenticator. */
@@ -260,9 +262,9 @@ export default function purr(options: PurrOptions = {}): Plugin {
             fail(lowered.problems.map(p => saidAt(config.root, "error", p.file, p.line, p.column, p.message, p.code)));
             return { ok: false, rebuilt: false };
         }
-        if (lowered.empty) {
+        if (lowered.empty && !shared.file) {
             fail([{ kind: "error", text: "the project has no simulated classes. Add one, like export class Player extends Simulated { ... }, " +
-                "in a file that tsconfig.json includes." }]);
+                "in a file that tsconfig.json includes, or write the game in .purr files." }]);
             return { ok: false, rebuilt: false };
         }
         writePurr(generated, lowered, settingOrigins(config.configFile));
@@ -472,6 +474,27 @@ export default function purr(options: PurrOptions = {}): Plugin {
         }, 50); // An editor's save that writes several files is one build
     }
 
+    /** Where the module `id` imports the built game's from. */
+    function gameFrom(id: string): string {
+        const module = relative(dirname(id.split("?")[0]!), join(out, "game.js")).split(sep).join("/");
+        return module.startsWith(".") ? module : `./${module}`;
+    }
+
+    /** A file of the project's TypeScript as the page runs it, or null for one it runs as it is. */
+    async function transformed(code: string, id: string): Promise<{ code: string; map: ReturnType<MagicString["generateMap"]> } | null> {
+        const key = pathKey(id);
+        // A file saved since the last lowering (or a new one with a simulated class) is lowered again first, so
+        // its classes are where its code has them
+        const known = texts.get(key);
+        if (known === undefined ? maySimulate(code) : known !== code) await build();
+        const classes = bindings.get(key);
+        if (!classes?.length) return boundPackage(code, id, config.root); // One tsconfig.json leaves out
+        if (texts.get(key) !== code) {
+            throw new Error(prefixed(`${shown(id.split("?")[0]!, config.root)} changed during the build. Save it again.`));
+        }
+        return bound(code, id, classes);
+    }
+
     /**
      * A file's code as the bundle has it: the match's parts left out, each method with Views made into a method of the
      * page's for each lambda (handed what it reads of the match as `__purrV`), and each class bound to the game.
@@ -498,12 +521,10 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 s.overwrite(at, list[0]!.in.end, ")(); }");
             }
         }
-        let module = relative(dirname(id.split("?")[0]!), join(out, "game.js")).split(sep).join("/");
-        if (!module.startsWith(".")) module = `./${module}`;
         const lines = [
             "",
             `import { bindWorkers as __purrBindWorkers, workerHost as __purrWorkerHost, bindNative as __purrNative, bindEntity as __purrBindEntity, bindEvent as __purrBindEvent, bindPlain as __purrBindPlain, bindInput as __purrBindInput, bindSimulated as __purrBind } from "@purrnet/cheetah/binding";`,
-            ...classes.every(c => c.kind === "plain" || c.kind === "packet") ? [] : [`import * as __purrGame from ${JSON.stringify(module)};`],
+            ...classes.every(c => c.kind === "plain" || c.kind === "packet") ? [] : [`import * as __purrGame from ${JSON.stringify(gameFrom(id))};`],
         ];
         for (const file of new Set(classes.flatMap(c => c.plain ?? []))) {
             const from = relative(dirname(id.split("?")[0]!), file).split(sep).join("/");
@@ -637,21 +658,18 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 if (building) await building;
                 const families = Object.keys(lowered?.families ?? {}).length ? 'import { bindFamilies as __purrBindFamilies } from "@purrnet/cheetah/binding";\n' +
                     `__purrBindFamilies(game, ${JSON.stringify(lowered!.families)});\n` : "";
-                return authenticator || families ? `${code}\n${families}${authenticator}` : null;
+                const added = `${families}${shared?.page() ?? ""}${authenticator}`;
+                return added ? `${code}\n${added}` : null;
             }
-            if (!/\.(m|c)?tsx?(\?|$)/.test(id) || /[\\/]node_modules[\\/]/.test(id)) return boundPackage(code, id, config.root);
+            if (/[\\/]node_modules[\\/]/.test(id) || !/\.(m|c)?[jt]sx?(\?|$)/.test(id)) return boundPackage(code, id, config.root);
             if (building) await building;
-            const key = pathKey(id);
-            // A file saved since the last lowering (or a new one with a simulated class) is lowered again first, so
-            // its classes are where its code has them
-            const known = texts.get(key);
-            if (known === undefined ? maySimulate(code) : known !== code) await build();
-            const classes = bindings.get(key);
-            if (!classes?.length) return boundPackage(code, id, config.root); // One tsconfig.json leaves out
-            if (texts.get(key) !== code) {
-                throw new Error(prefixed(`${shown(id.split("?")[0]!, config.root)} changed during the build. Save it again.`));
-            }
-            return bound(code, id, classes);
+            const own = /\.(m|c)?tsx?(\?|$)/.test(id) ? await transformed(code, id) : boundPackage(code, id, config.root);
+            // A module that names what the .purr files have runs after the one that gives the page them: imports go first
+            if (!shared?.named(code) || /[?&](raw|url)\b/.test(id)) return own;
+            // That one runs after Cheetah's own, which may only say such a name in a comment
+            library ??= (await this.resolve("@purrnet/cheetah/binding", join(out, "game.js")))?.id ?? "";
+            if (library && inside(id.split("?")[0]!, dirname(library))) return own;
+            return { map: null, ...own, code: `${own?.code ?? code}\nimport ${JSON.stringify(gameFrom(id))};\n` };
         },
 
         async handleHotUpdate(ctx) {

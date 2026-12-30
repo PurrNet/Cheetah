@@ -1213,7 +1213,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 		Whole.InsertAt(Whole.Len() - !How.IsEmpty(), How);
 		return bActor || bPart ? On(Node) + Whole : Whole;
 	}
-	if (bShared || (bOwn && Function->HasAnyFunctionFlags(FUNC_Static)))
+	if ((bShared || bOwn) && Function->HasAnyFunctionFlags(FUNC_Static))
 	{
 		if (Of->ClassGeneratedBy) // A Blueprint library's
 		{
@@ -1228,6 +1228,9 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	if (!bBody)
 	{
 		NameOf(Of);
+	}
+	if (!bBody && !bShared) // (A .purr file's command, which its component has as a method, is all in its header)
+	{
 		Owner.Need(Of, Name, Node);
 	}
 	return On(Node) + Purr::CodeName(Name.ToString()) + TEXT("(") + FString::Join(Takes, TEXT(", ")) + TEXT(")");

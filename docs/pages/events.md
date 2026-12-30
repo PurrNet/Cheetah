@@ -824,7 +824,15 @@ public partial class Hud : Control
 :::
 
 :::web
-The page hears the match's events through the class's `@on(T) @local` methods, which run on the page.
+The page hears the match's events through the class's `@on(T) @local` methods, which run on the page. Any other code of the
+page, a HUD or a sound player, hears them with `sim.on`, as predicted or once confirmed:
+
+```ts web fragment
+sim.on(Hit, (hit, target) => flash(target, hit.damage));                   // each one, with what it was sent to
+sim.on(RoundOver, round => showBanner(round.number), { verified: true });  // once confirmed
+```
+
+It returns a function that stops it.
 :::
 
 :::godot-csharp

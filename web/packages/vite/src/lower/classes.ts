@@ -1708,11 +1708,28 @@ export class Classes {
         if (!symbol) return undefined;
         if (symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
         for (const d of symbol.declarations ?? []) {
-            const cls = ts.isClassDeclaration(d) ? this.byNode.get(d) : undefined;
+            const cls = ts.isClassDeclaration(d) ? this.byNode.get(d) ?? this.sharedEvent(d, symbol) : undefined;
             if (cls) return cls;
         }
         return undefined;
     }
+
+    /** An event of the project's .purr files, as the class purr.generated.d.ts has of it: none of the game's own classes. */
+    private sharedEvent(node: ts.ClassDeclaration, symbol: ts.Symbol): SimClass | undefined {
+        const name = this.shared.name(this.checker, symbol), fields = this.shared.events.get(name);
+        if (!fields) return undefined;
+        let cls = this.sharedEvents.get(name);
+        if (cls) return cls;
+        const written = new Map(node.members.filter(ts.isPropertyDeclaration).map(m => [m.name.getText(), m]));
+        cls = {
+            name, kind: "event", node, file: node.getSourceFile(), doc: "", statics: [], behaviorTrees: [], locals: [], methods: [],
+            staticsName: "", base: null, isAbstract: false,
+            fields: fields.map(([field, type]) => ({ name: field, purr: purrWord(field), type, node: written.get(field)!, doc: "", isStatic: false, correction: undefined })),
+        };
+        this.sharedEvents.set(name, cls);
+        return cls;
+    }
+    private readonly sharedEvents = new Map<string, SimClass>();
 
     private compiled(decorator: ts.Decorator): boolean {
         const expression = decorator.expression;

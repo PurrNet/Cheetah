@@ -97,7 +97,8 @@ fields and functions keep the names the library gives them.
 :::
 
 Call these helpers from simulation code. Views can read the results. For a library that travels between
-engines, use named namespaces, structs with plain fields, enums and free functions taking values.
+engines, use named namespaces, structs with plain fields, enums, components, events, commands and free functions
+taking values.
 Fields and parameters can be numbers, booleans, text, vectors, quaternions, players, your own structs and enums, and
 lists and maps of those. A parameter can have a default, which a call may leave out. A namespace can be in another,
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
@@ -112,6 +113,37 @@ Only what's in a namespace is shared, apart from components, which all are.
 If your language can't use something in a library, the rest still works.
 The line that uses it gets an error that says why and what to change.
 
+:::unity
+## Put a component on a GameObject
+
+A library's component goes on any GameObject. Press **Add Component** and look under **PurrNet Cheetah**: `Player` in the
+namespace `Duel` is in **Duel > Player**. Its fields are in the Inspector, starting at the library's defaults, and a
+`MonoBehaviour` can read them:
+
+```csharp unity fragment
+using PurrNet.Cheetah.Authoring.Duel;
+using UnityEngine;
+
+public class HealthLabel : MonoBehaviour
+{
+    public Player target;
+
+    void OnGUI() => GUILayout.Label($"{target.health}");
+}
+```
+:::
+:::web
+## Use a component on the page
+
+A library's component is a class on the page. `sim.entities` has every one in the match:
+
+```ts web fragment
+const player = sim.entities(Duel.Player).find(p => p.isOwner);
+healthLabel.textContent = `${player?.health}`;
+```
+
+Each has `entity`, `alive`, `owner`, `isOwner`, `position` and `rotation` too.
+:::
 :::godot godot-csharp
 ## Put a component on a node
 
@@ -197,6 +229,123 @@ Your class can derive from `UDuelPlayer` to add to it.
 A component in no namespace, such as `Spin`, is `USpin` in a header of its own, `Spin.purr.h`. If Unreal already has a class with
 the same name, yours gets `Purr` in front: `Player` is `UPurrPlayer`.
 :::
+
+## Hear events and send commands
+
+A library's events and commands work like your own. Suppose `Duel` has the component `Player`, a `Hit` event that's sent to
+a player, a `RoundOver` event for the whole match, and a `Heal` command for the player's owner:
+
+```csharp unity fragment
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Authoring.Duel;
+using UnityEngine;
+
+public class Hud : MonoBehaviour
+{
+    public Player target;
+
+    void OnEnable()
+    {
+        target.Subscribe<Hit>(Flash);                                // what is sent to target
+        PurrEvents.Subscribe<RoundOver>(ShowBanner, verified: true); // the whole match's
+    }
+
+    void OnDisable()
+    {
+        target.Unsubscribe<Hit>(Flash);
+        PurrEvents.Unsubscribe<RoundOver>(ShowBanner, verified: true);
+    }
+
+    public void OnHealClicked() => target.Heal(20);                  // asks the match
+
+    void Flash(Hit hit) { }
+    void ShowBanner(RoundOver round) { }
+}
+```
+
+```gdscript godot fragment
+extends Control
+
+@export var target: Duel.Player
+
+
+func _ready() -> void:
+	Simulated.local(target.hit, _flash)             # what is sent to target
+	Simulated.verified(Duel.round_over, _banner)    # the whole match's
+
+
+func _on_heal_pressed() -> void:
+	Simulated.send_command(target.heal, [20])       # asks the match
+
+
+func _flash(_damage: int) -> void:
+	pass
+
+
+func _banner(_number: int) -> void:
+	pass
+```
+
+```csharp godot-csharp fragment
+using Godot;
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Game.Duel;
+
+public partial class Hud : Control
+{
+    [Export] public DuelPlayer Target;
+
+    public override void _EnterTree()
+    {
+        Target.Subscribe<Hit>(Flash);                                // what is sent to Target
+        PurrEvents.Subscribe<RoundOver>(ShowBanner, verified: true); // the whole match's
+    }
+
+    public override void _ExitTree()
+    {
+        Target.Unsubscribe<Hit>(Flash);
+        PurrEvents.Unsubscribe<RoundOver>(ShowBanner, verified: true);
+    }
+
+    public void OnHealClicked() => Target.Heal(20);                  // asks the match
+
+    void Flash(Hit hit) { }
+    void ShowBanner(RoundOver round) { }
+}
+```
+
+```ts web fragment
+sim.on(Duel.Hit, (hit, target) => flash(target, hit.damage));                   // each one, with what it was sent to
+sim.on(Duel.RoundOver, round => showBanner(round.number), { verified: true });
+healButton.onclick = () => player?.heal(20);                                    // asks the match
+```
+
+```cpp unreal fragment
+#include "Duel.purr.h"
+
+UCLASS()
+class ADuelist : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	ADuelist() { Player = CreateDefaultSubobject<UDuelPlayer>(TEXT("Player")); }
+
+	UPROPERTY(VisibleAnywhere) UDuelPlayer* Player;
+
+	ON(DuelHit, Local) UFUNCTION() void Flash(const FDuelHit& Hit) {}                          // what is sent to this Actor
+	ON(DuelRoundOver, Local, Verified) UFUNCTION() void ShowBanner(const FDuelRoundOver& Round) {} // the whole match's
+
+	UFUNCTION() void OnHealClicked() { Player->SendCommand<&UDuelPlayer::Heal>(20); }           // asks the match
+};
+```
+
+:::unreal
+In a Blueprint, the events are **On Duel Hit** and **On Duel Round Over**, and **Heal** is a node of the component.
+:::
+
+A command that runs on a component is a method of it, and any other is a function of its namespace. Simulated code can send
+both too. See [Commands and ownership](commands.md) and [Events](events.md).
 
 ## Get completions and errors
 

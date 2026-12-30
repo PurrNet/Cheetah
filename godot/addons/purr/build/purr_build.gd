@@ -418,7 +418,7 @@ func bake(full: bool, release := false, server := "", system := "") -> Dictionar
 		_debug_inputs.clear()
 	var lower: PurrLower = null
 	if cs_build != null:
-		if not cs_build.bake(RELEASE_OUT if release else OUT, SOURCE):
+		if not cs_build.bake(RELEASE_OUT if release else OUT, SOURCE, shared.shown_with({})):
 			diagnostics.append_array(cs_build.diagnostics)
 			return {"ok": false}
 		diagnostics.append_array(cs_build.diagnostics.filter(func(d: Dictionary) -> bool: return d.severity == "warning"))
@@ -563,6 +563,7 @@ func lower_project() -> PurrLower:
 	lower.shared_types = shared.types
 	lower.shared_helpers = shared.helpers
 	lower.shared_components = shared.components
+	lower.shared_events = shared.events
 	lower.shared_without = shared.without
 	var actions := _input_actions()
 	var title: String = ProjectSettings.get_setting("application/config/name", "Game")
@@ -636,7 +637,7 @@ func lower_project() -> PurrLower:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
 	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views, "here": lower.here,
-		"data": lower.data.shown(lower.nobody), "screen": lower.screen_sampler(), "pixels": PurrLower.pixels(lower.flat_places)}, "  "))
+		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "pixels": PurrLower.pixels(lower.flat_places)}, "  "))
 	return lower
 
 

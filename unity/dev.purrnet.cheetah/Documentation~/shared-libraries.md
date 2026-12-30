@@ -35,7 +35,8 @@ stats.health -= Combat.CalculateDamage(10, stats.armor);
 ```
 
 Call these helpers from simulation code. Views can read the results. For a library that travels between
-engines, use named namespaces, structs with plain fields, enums and free functions taking values.
+engines, use named namespaces, structs with plain fields, enums, components, events, commands and free functions
+taking values.
 Fields and parameters can be numbers, booleans, text, vectors, quaternions, players, your own structs and enums, and
 lists and maps of those. A parameter can have a default, which a call may leave out. A namespace can be in another,
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
@@ -44,6 +45,60 @@ game so its declarations can be generated before the game compiles.
 Only what's in a namespace is shared.
 If your language can't use something in a library, the rest still works.
 The line that uses it gets an error that says why and what to change.
+
+## Put a component on a GameObject
+
+A library's component goes on any GameObject. Press **Add Component** and look under **PurrNet Cheetah**: `Player` in the
+namespace `Duel` is in **Duel > Player**. Its fields are in the Inspector, starting at the library's defaults, and a
+`MonoBehaviour` can read them:
+
+```csharp
+using PurrNet.Cheetah.Authoring.Duel;
+using UnityEngine;
+
+public class HealthLabel : MonoBehaviour
+{
+    public Player target;
+
+    void OnGUI() => GUILayout.Label($"{target.health}");
+}
+```
+
+## Hear events and send commands
+
+A library's events and commands work like your own. Suppose `Duel` has the component `Player`, a `Hit` event that's sent to
+a player, a `RoundOver` event for the whole match, and a `Heal` command for the player's owner:
+
+```csharp
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Authoring.Duel;
+using UnityEngine;
+
+public class Hud : MonoBehaviour
+{
+    public Player target;
+
+    void OnEnable()
+    {
+        target.Subscribe<Hit>(Flash);                                // what is sent to target
+        PurrEvents.Subscribe<RoundOver>(ShowBanner, verified: true); // the whole match's
+    }
+
+    void OnDisable()
+    {
+        target.Unsubscribe<Hit>(Flash);
+        PurrEvents.Unsubscribe<RoundOver>(ShowBanner, verified: true);
+    }
+
+    public void OnHealClicked() => target.Heal(20);                  // asks the match
+
+    void Flash(Hit hit) { }
+    void ShowBanner(RoundOver round) { }
+}
+```
+
+A command that runs on a component is a method of it, and any other is a function of its namespace. Simulated code can send
+both too. See [Commands and ownership](commands.md) and [Events](events.md).
 
 ## Get completions and errors
 

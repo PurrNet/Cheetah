@@ -96,6 +96,13 @@ const cases = [
     ["enum Kind { value__ }", "Kind", { GDScript: null, TypeScript: null, "C#": "has 'value__' for itself" }, "rename it"],
     ["int Combat() { return 1; }", "Combat", { GDScript: null, TypeScript: null, "C#": "can't have it beside the namespace Combat" }, "rename one of them"],
     ["struct Stats { int hp = Math.Max(1, 2); }", "Stats", { GDScript: "can't have the default of 'hp'", TypeScript: null, "C#": null }, "write it as a number"],
+    ["event Hit { long at; }", "Hit", { GDScript: "can't have the value 'at', a long", TypeScript: "can't have the field 'at', a long", "C#": null }, "use bool, int, float"],
+    ["component Player { int hp; } command(long by) Heal(mut Player player, with ownership) { player.hp += 1; }", "Heal", scripts("can't have the value 'by', a long"), "use bool, int, float"],
+    ["component Player { int heal; } command(int by) Heal(mut Player player, with ownership) { player.heal += by; }", "Heal",
+        { ...scripts("can't have it on Combat.Player beside its field"), "C#": null }, "rename one of them"],
+    ["component Player { int hp; } command() Heal(mut Player player, PlayerID sender) { player.hp += 1; } command() heal(mut Player player, PlayerID sender) { player.hp += 2; }", "heal",
+        { ...scripts("can't have it on Combat.Player beside the command Combat.Heal"), "C#": null }, "rename one of them"],
+    ["component Player { int owner; }", "Player", { GDScript: "has 'owner' for itself", TypeScript: "has 'owner' on every component", "C#": null }, "rename it"],
 ];
 async function refused(at) {
     const [text, whole, why, fix] = cases[at], folder = join(work, "refused", String(at));

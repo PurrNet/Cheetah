@@ -62,6 +62,22 @@ namespace PurrNet.Cheetah.Game.Combat
         public int by;
     }
 }
+namespace PurrNet.Cheetah.Game.Combat
+{
+    /// <summary>
+    /// A blow landed.
+    /// <para>Purr's event Combat.Struck, declared in Combat.purr.</para>
+    /// </summary>
+    public partial struct Struck : global::PurrNet.Cheetah.IEvent
+    {
+        /// <summary>A blow landed.</summary>
+        public int damage;
+        /// <summary>A blow landed.</summary>
+        public global::PurrNet.Cheetah.Game.Combat.Stance how;
+        /// <summary>A blow landed.</summary>
+        public global::PurrNet.Cheetah.PlayerID by;
+    }
+}
 namespace PurrNet.Cheetah.Game.Combat.Rules
 {
     /// <summary>
@@ -88,6 +104,8 @@ namespace PurrNet.Cheetah.Game.Combat
 {
     public static partial class Combat
     {
+        /// <summary>Starts over.</summary>
+        public static void Restart(int round = 2) => global::PurrNet.Cheetah.Commands.Submit("Combat.Restart", null, new object[] { round });
         /// <summary>Fresh ones, of that much health.</summary>
         public static global::PurrNet.Cheetah.Game.Combat.Stats CreateStats(int health, float speed = 2.5f, global::Godot.Vector3 at = default, global::PurrNet.Cheetah.Game.Combat.Stance stance = global::PurrNet.Cheetah.Game.Combat.Stance.Strike, global::System.Collections.Generic.List<int> hits = default) => throw global::PurrNet.Cheetah.PlainCSharp.Simulated("Combat.CreateStats");
         public static void Say(global::PurrNet.Cheetah.PlayerID to, string what = "hi") => throw global::PurrNet.Cheetah.PlainCSharp.Simulated("Combat.Say");

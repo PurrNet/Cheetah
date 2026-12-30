@@ -35,7 +35,8 @@ stats.health -= Combat.CalculateDamage(10, stats.armor);
 ```
 
 Call these helpers from simulation code. Views can read the results. For a library that travels between
-engines, use named namespaces, structs with plain fields, enums and free functions taking values.
+engines, use named namespaces, structs with plain fields, enums, components, events, commands and free functions
+taking values.
 Fields and parameters can be numbers, booleans, text, vectors, quaternions, players, your own structs and enums, and
 lists and maps of those. A parameter can have a default, which a call may leave out. A namespace can be in another,
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
@@ -71,6 +72,42 @@ functions. A function that takes a `mut` component changes the node's values in 
 
 Your class can extend `DuelPlayer` to add to it.
 Cheetah writes each component's script to `res://purr.generated`. Commit that folder, because your scenes use it.
+
+## Hear events and send commands
+
+A library's events and commands work like your own. Suppose `Duel` has the component `Player`, a `Hit` event that's sent to
+a player, a `RoundOver` event for the whole match, and a `Heal` command for the player's owner:
+
+```csharp
+using Godot;
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Game.Duel;
+
+public partial class Hud : Control
+{
+    [Export] public DuelPlayer Target;
+
+    public override void _EnterTree()
+    {
+        Target.Subscribe<Hit>(Flash);                                // what is sent to Target
+        PurrEvents.Subscribe<RoundOver>(ShowBanner, verified: true); // the whole match's
+    }
+
+    public override void _ExitTree()
+    {
+        Target.Unsubscribe<Hit>(Flash);
+        PurrEvents.Unsubscribe<RoundOver>(ShowBanner, verified: true);
+    }
+
+    public void OnHealClicked() => Target.Heal(20);                  // asks the match
+
+    void Flash(Hit hit) { }
+    void ShowBanner(RoundOver round) { }
+}
+```
+
+A command that runs on a component is a method of it, and any other is a function of its namespace. Simulated code can send
+both too. See [Commands and ownership](commands.md) and [Events](events.md).
 
 ## Get completions and errors
 

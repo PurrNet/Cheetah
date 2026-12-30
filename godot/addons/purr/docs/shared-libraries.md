@@ -35,7 +35,8 @@ func _tick(_delta: float) -> void:
 ```
 
 Call these helpers from simulation code. Views can read the results. For a library that travels between
-engines, use named namespaces, structs with plain fields, enums and free functions taking values.
+engines, use named namespaces, structs with plain fields, enums, components, events, commands and free functions
+taking values.
 Fields and parameters can be numbers, booleans, text, vectors, quaternions, players, your own structs and enums, and
 lists and maps of those. A parameter can have a default, which a call may leave out. A namespace can be in another,
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
@@ -66,6 +67,37 @@ library's functions. A function that takes a `mut` component changes the node's 
 
 Your script can extend `DuelPlayer` to add to it.
 Cheetah writes each component's script to `res://purr.generated`. Commit that folder, because your scenes use it.
+
+## Hear events and send commands
+
+A library's events and commands work like your own. Suppose `Duel` has the component `Player`, a `Hit` event that's sent to
+a player, a `RoundOver` event for the whole match, and a `Heal` command for the player's owner:
+
+```gdscript
+extends Control
+
+@export var target: Duel.Player
+
+
+func _ready() -> void:
+	Simulated.local(target.hit, _flash)             # what is sent to target
+	Simulated.verified(Duel.round_over, _banner)    # the whole match's
+
+
+func _on_heal_pressed() -> void:
+	Simulated.send_command(target.heal, [20])       # asks the match
+
+
+func _flash(_damage: int) -> void:
+	pass
+
+
+func _banner(_number: int) -> void:
+	pass
+```
+
+A command that runs on a component is a method of it, and any other is a function of its namespace. Simulated code can send
+both too. See [Commands and ownership](commands.md) and [Events](events.md).
 
 ## Get completions and errors
 

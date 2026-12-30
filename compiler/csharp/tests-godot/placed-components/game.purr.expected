@@ -9,6 +9,18 @@ system Boss_Tick(mut Boss boss, mut Duel.Player duelPlayer)
     if (duelPlayer.health < 50) boss.Rage++;
     Duel.Harden(duelPlayer, 1.0);
     duelPlayer.stats.inner.small = boss.Rage;
+    if (boss.Rage == 9) this.Duel.Mend(more: 1, by: 4);
+}
+
+event(Duel.Hit hit) Boss_OnHit(mut Boss boss)
+{
+    boss.Rage += hit.damage;
+}
+
+[Each]
+event(Duel.RoundOver round) Boss_OnOver(query (with Duel.Player) everyDuelPlayer, with Boss)
+{
+    foreach (var other in everyDuelPlayer) other.entity.Duel.Mend(round.number);
 }
 
 component Hunter
@@ -114,6 +126,16 @@ system Hunter_Fight(mut Hunter hunter, query (Boss boss) everyBoss, mut World wo
         }
     }
     if (hunter.Left == 100) Spawn(Boss, Duel.Player { health = 3 }, Hunter, Spin { speed = 2.0 });
+}
+
+[Tick]
+system Hunter_Say(Hunter hunter, World world)
+{
+    if (!world.Has<Duel.Player>(hunter.Target) || hunter.Left != 7) return;
+    hunter.Target.Send(Duel.Hit { damage = 3, by = this, worn = world.Get<Duel.Player>(hunter.Target).stats });
+    Send(Duel.RoundOver { number = hunter.Left, scores = [1, 2] });
+    hunter.Target.Duel.Mend(3);
+    Duel.Ring(hunter.Left, Duel.Stats { armor = 2.0 });
 }
 
 [Tick]

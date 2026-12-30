@@ -188,7 +188,8 @@ func _compiler_result(res: Dictionary, cmd: String) -> bool:
 	return true
 
 
-func bake(out_dir: String, src_dir: String) -> bool:
+# `data`: the objects that GDScript is given of the match's values, by the .purr files' types (PurrData)
+func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 	var game_purr := src_dir.path_join("game.purr")
 	var scene_purr := src_dir.path_join("scene.purr")
 	var manifest_path := out_dir.path_join("godot_csharp.json")
@@ -231,6 +232,8 @@ func bake(out_dir: String, src_dir: String) -> bool:
 	if manifest.has("screen"):
 		godot_json["screen"] = manifest["screen"]
 
+	if not data.is_empty():
+		godot_json["data"] = data
 	return _write_out(out_dir.path_join("godot.json"), JSON.stringify(godot_json, "  "))
 
 

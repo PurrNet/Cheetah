@@ -236,6 +236,7 @@ static const type *try_type(parser *p)
             d = cpp_find(p->prog, (str){whole.ptr, whole.len - 6});
             if (d && d->kind != D_ENUM) d = NULL;
         }
+        if (d && d->space) d = NULL; // A .purr file's namespace, which a value may be called as: Ring(10)
         type *t = NEW(type);
         t->name = whole;
         t->of = d;
@@ -1163,10 +1164,10 @@ static const char *purr_named(const tok *t)
 }
 
 // Combat.CreateStats($0, out $1): a call of a function `d`, a shared namespace, has
-static const char *shared_call(const decl *d, const method *m)
+static const char *shared_call(const char *of, const str name, const method *m)
 {
     sb form = {0};
-    sb_printf(&form, "%s." STR_FMT "(", d->purr, STR_ARG(m->name));
+    sb_printf(&form, "%s." STR_FMT "(", of, STR_ARG(name));
     for (int i = 0; i < m->params.count; i++)
         sb_printf(&form, "%s%s$%d", i ? ", " : "", m->params.items[i].changes && !m->params.items[i].reads ? "out " : "", i);
     sb_put(&form, ")");
@@ -1754,7 +1755,7 @@ static void parse_decl(program *prog, decl *d)
             }
             if (d->space) {
                 m->is_static = true;
-                m->purr = shared_call(d, m);
+                m->purr = shared_call(d->purr, m->name, m);
             }
             for (const tok *q = p.t; q < end; q++) {
                 if (tok_is(q, "override") || tok_is(q, "final")) m->is_virtual = true;
@@ -1764,6 +1765,11 @@ static void parse_decl(program *prog, decl *d)
                     m->from = q;
                     break;
                 }
+            }
+            for (const tok *q = m->from; d->shared && !d->space && q && q < end && !m->purr; q++) { // A component's: { Purr::SendShared(this, TEXT("Duel.Heal"), amount); }
+                if (q->kind != T_STRING) continue;
+                m->purr = shared_call("$s", q->s, m);
+                m->constant = true; // It's queued, and changes nothing here
             }
             const bool whole = with_its_body(d, m);
             const method *same = whole ? NULL : cpp_method(d, m->name);

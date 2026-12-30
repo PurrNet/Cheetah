@@ -33,6 +33,12 @@ static bool check_name(const shared_api *a, shared *s, const str name)
     return shared_name_fits(a, s, s->d->at, name);
 }
 
+// Whether C++ calls it: a function, or a command
+static bool is_called(const decl *d)
+{
+    return shared_is_function(d) || shared_is_command(d);
+}
+
 // ---------------------------------------------------------------------------
 // Defaults: a field's and a parameter's, as the C++ of the same value
 
@@ -157,8 +163,7 @@ static bool put_enum(const shared_api *a, sb *out, shared *s)
     const decl *d = s->d;
     const bool blueprints = fits_byte(d);
     sb text = {0};
-    const char *whole = outline_doc(d->unit->src, d->at, false);
-    put_doc(&text, "", whole);
+    put_doc(&text, "", outline_doc(d->unit->src, d->at, false));
     sb_printf(&text, "UENUM(%smeta = (Purr = \"%s\"))\nenum class %s : %s\n{\n", blueprints ? "BlueprintType, " : "", shared_whole_name(d), shared_type_name(a, d), blueprints ? "uint8" : "int32");
     for (int i = 0; i < d->members.count; i++) {
         const enum_member *m = &d->members.items[i];
@@ -167,8 +172,7 @@ static bool put_enum(const shared_api *a, sb *out, shared *s)
         }
         if (m->number != (int32_t)m->number) return without(s, "C++ can't have an enum with a number past an int's", "give its members smaller ones");
         if (!check_name(a, s, m->name)) return false;
-        const char *doc = outline_doc(d->unit->src, m->at, true); // One line's is the enum's own
-        if (!whole || !doc || strcmp(doc, whole) != 0) put_doc(&text, "\t", doc);
+        put_doc(&text, "\t", outline_member_doc(d, m->at));
         sb_printf(&text, "\t" STR_FMT " = %lld,\n", STR_ARG(m->name), (long long)m->number);
     }
     sb_putn(out, text.data, text.len);
@@ -199,7 +203,8 @@ static bool put_struct(shared_api *a, sb *out, shared *s)
     if (s->no.why) return false;
     sb text = {0};
     put_doc(&text, "", outline_doc(d->unit->src, d->at, false));
-    sb_printf(&text, "USTRUCT(BlueprintType, meta = (Purr = \"%s\"))\nstruct " UNREAL_API_MACRO " %s\n{\n\tGENERATED_BODY()\n", shared_whole_name(d), shared_type_name(a, d));
+    sb_printf(&text, "USTRUCT(BlueprintType, meta = (Purr = \"%s\"))\nstruct " UNREAL_API_MACRO " %s%s\n{\n\tGENERATED_BODY()\n", shared_whole_name(d), shared_type_name(a, d),
+        shared_is_event(d) ? " : public FMatchEvent" : "");
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (f->hidden || f->is_local) continue;
@@ -210,7 +215,7 @@ static bool put_struct(shared_api *a, sb *out, shared *s)
         if (twin) return shared_refuse(s, f->at, cased_twin(f, twin), "rename one of them");
         if (!check_name(a, s, f->name) || !default_of(a, s, f->name, f->default_value, f->type, &value)) return false;
         sb_put(&text, "\n");
-        put_doc(&text, "\t", outline_doc(d->unit->src, f->at, true));
+        put_doc(&text, "\t", outline_member_doc(d, f->at));
         if (in_blueprints(f->type)) sb_printf(&text, "\tUPROPERTY(EditAnywhere, BlueprintReadWrite, Category = \"%s\")\n", space_name(&a->spaces.items[s->space], "|"));
         else sb_put(&text, "\tUPROPERTY(EditAnywhere)\n");
         sb_printf(&text, "\t%s " STR_FMT "%s%s;\n", cpp, STR_ARG(f->name), value.len ? " = " : "", value.len ? value.data : "");
@@ -242,8 +247,7 @@ static void put_member(shared_api *a, sb *out, shared *s, const field *f, const 
         shared_leave_out(s, str_to_cstr(f->name), (shared_no){shared_format("C++ can't have the default of '" STR_FMT "'", STR_ARG(f->name)), SHARED_DEFAULT_FIX, f->at, false});
         return;
     }
-    const char *whole = outline_doc(s->d->unit->src, s->d->at, false), *doc = outline_doc(s->d->unit->src, f->at, true);
-    if (doc && whole && strcmp(doc, whole) == 0) doc = NULL; // One line's is the component's own
+    const char *doc = outline_member_doc(s->d, f->at);
     sb_put(out, "\n");
     put_doc(out, "\t", local ? shared_format("%s%sThis machine's alone: the match and the other players don't have it.", doc ? doc : "", doc ? "\n" : "") : doc);
     const bool blueprints = in_blueprints(f->type);
@@ -252,8 +256,83 @@ static void put_member(shared_api *a, sb *out, shared *s, const field *f, const 
     sb_printf(out, "\t%s " STR_FMT "%s%s;\n", cpp, STR_ARG(f->name), start.len ? " = " : "", start.len ? start.data : "");
 }
 
-// A component, as the class of what an Actor has in the editor: its fields, and why it goes without each that C++ can't have
-static void put_component(shared_api *a, sb *out, shared *s)
+// By value, or as C++ passes what isn't a number
+static const char *passed(const type t, const char *cpp)
+{
+    switch (t.kind) {
+    case TY_STRING: case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4: case TY_QUATERNION: case TY_COLOR: case TY_STRUCT: case TY_LIST: case TY_SET: case TY_MAP:
+        return shared_format("const %s& ", cpp);
+    default:
+        return shared_format("%s ", cpp);
+    }
+}
+
+// What a command is given, as the parameters of a method of the component `on`, or (NULL) of a function of its namespace, in
+// the header of the namespace `from`. `node`: as a Blueprint's, by value, with a default only where Unreal's header tool can
+// read each
+static bool put_values(shared_api *a, sb *out, shared *s, const shared *on, const int from, const bool node, const bool defaults)
+{
+    const decl *d = s->d;
+    const int needed = shared_values_needed(a, d);
+    for (int i = 0, given = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i], *twin = shared_cased_twin(d, i);
+        if (f->hidden) continue;
+        const char *cpp = shared_type(a, from, f->type), *beside = on ? shared_unreal_beside(on->d, f->name) : NULL;
+        if (!cpp) return shared_refuse_type(a, s, f->at, shared_format("the value '" STR_FMT "'", STR_ARG(f->name)), f->type);
+        if (twin) return shared_refuse(s, f->at, cased_twin(f, twin), "rename one of them");
+        if (!check_name(a, s, f->name)) return false;
+        sb_put(out, given++ ? ", " : "");
+        if (node && beside) sb_printf(out, "UPARAM(DisplayName = \"%s\") ", shared_title(f->name));
+        sb_printf(out, "%s%s", node ? shared_format("%s ", cpp) : passed(f->type, cpp), beside ? beside : str_to_cstr(f->name));
+        sb value = {0};
+        if (i < needed || (node && !defaults)) continue;
+        if (!default_of(a, s, f->name, f->default_value, f->type, &value)) return false;
+        sb_printf(out, " = %s", value.len ? value.data : "{}");
+    }
+    return true;
+}
+
+// A command, as the method that sends it to the entity of the component `on`, or (NULL) the function that sends it to the
+// match, which `node` is the Blueprint's of. A Blueprint has a component's own, or one beside it that the header tool can read
+static bool put_command(shared_api *a, sb *out, shared *s, const shared *on, const int from, const bool node)
+{
+    const decl *d = s->d;
+    const char *name = str_to_cstr(d->name), *doc = outline_doc(d->unit->src, d->at, false);
+    const int needed = shared_values_needed(a, d);
+    bool blueprints = true, defaults = true;
+    sb given = {0}, code = {0}, drawn = {0};
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (f->hidden) continue;
+        const char *beside = on ? shared_unreal_beside(on->d, f->name) : NULL;
+        blueprints &= in_blueprints(f->type);
+        defaults &= i < needed || in_node(f->type);
+        sb_printf(&given, ", %s", beside ? beside : str_to_cstr(f->name));
+    }
+    if (!put_values(a, &code, s, on, from, false, true) || !put_values(a, &drawn, s, on, from, true, defaults)) return false;
+    if (node && !blueprints) return true;
+    const char *takes = code.len ? code.data : "", *its = drawn.len ? drawn.data : "", *values = given.len ? given.data : "";
+    const char *sends = shared_format("Purr::SendShared(%s, TEXT(\"%s\")%s);", on ? "this" : "nullptr", shared_whole_name(d), values);
+    const char *marked = shared_format("UFUNCTION(BlueprintCallable, Category = \"%s\"", space_name(&a->spaces.items[from], "|"));
+    const bool one = on && blueprints && defaults;
+    sb_put(out, "\n");
+    put_doc(out, "\t", doc);
+    if (node) {
+        sb_printf(out, "\t%s)\n\tstatic void %s(%s) { %s::%s(%s); }\n", marked, name, its, space_name(&a->spaces.items[s->space], "::"), name, *values ? values + 2 : "");
+        return true;
+    }
+    if (one) sb_printf(out, "\t%s)\n", marked);
+    sb_printf(out, "\t%svoid %s(%s) { %s }\n", on ? "" : "inline ", name, one ? its : takes, sends);
+    if (!on || !blueprints || one) return true;
+    sb_put(out, "\n");
+    put_doc(out, "\t", doc);
+    sb_printf(out, "\t%s, meta = (DisplayName = \"%s\"))\n\tvoid K2_%s(%s) { %s }\n", marked, shared_title(d->name), name, its, sends);
+    return true;
+}
+
+// A component, as the class of what an Actor has in the editor: its fields, a method for each command its entity is sent, and
+// why it goes without each that C++ can't have. False where that is new of a command, which others may have too
+static bool put_component(shared_api *a, sb *out, shared *s)
 {
     const decl *d = s->d;
     const shared_space *in = &a->spaces.items[s->space];
@@ -273,28 +352,25 @@ static void put_component(shared_api *a, sb *out, shared *s)
     }
     const int fields = s->without.count;
     shared_leave_methods(a, s);
+    shared_find_members(a, s);
+    if (s->members.count) sb_printf(out, "\n\tusing FPurrShared = %s; // SendCommand<&%s::%s>(...) calls it\n", type, type, s->members.items[0].called);
+    for (int i = 0; i < s->members.count; i++) {
+        shared *of = shared_of(a, s->members.items[i].of->d);
+        if (!put_command(a, out, of, s, s->space, false)) return false;
+    }
     for (int i = 0; i < s->without.count; i++) {
         const shared_part *part = &s->without.items[i];
-        const char *why = isnt_there(d, shared_format("%s.%s", shared_whole_name(d), part->called), part->no.at, &part->no);
+        const char *whole = part->of ? shared_whole_name(part->of) : shared_format("%s.%s", shared_whole_name(d), part->called);
+        const char *why = isnt_there(part->of ? part->of : d, whole, part->no.at, &part->no);
         if (i < fields) sb_printf(out, "\n\t// %s::%s: %s\n", type, part->called, why); // As compiler/unreal finds it
         else if (shared_name_free(a, s, str_from(part->called))) {
             sb_printf(out, "\n\ttemplate <typename... T> void %s(T&&...) const { static_assert(sizeof...(T) > 1000, \"", part->called);
             put_said(out, why);
             sb_put(out, "\"); }\n");
-        }
+        } else sb_printf(out, "\n\t// %s::%s: %s\n", type, part->called, why);
     }
     sb_put(out, "};\n\n");
-}
-
-// By value, or as C++ passes what isn't a number
-static const char *passed(const type t, const char *cpp)
-{
-    switch (t.kind) {
-    case TY_STRING: case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4: case TY_QUATERNION: case TY_COLOR: case TY_STRUCT: case TY_LIST: case TY_SET: case TY_MAP:
-        return shared_format("const %s& ", cpp);
-    default:
-        return shared_format("%s ", cpp);
-    }
+    return true;
 }
 
 // `node`: as the static of the library Blueprints call it from, which calls the other
@@ -358,8 +434,9 @@ static bool put_shared(shared_api *a, shared *s, sb *types, sb *functions, sb *n
 {
     if (s->no.why) return true;
     if (s->d->kind == DECL_ENUM) return put_enum(a, types, s);
-    if (s->d->kind == DECL_STRUCT) return put_struct(a, types, s);
-    if (s->d->kind == DECL_COMPONENT) return put_component(a, types, s), true;
+    if (s->d->kind == DECL_STRUCT || shared_is_event(s->d)) return put_struct(a, types, s);
+    if (s->d->kind == DECL_COMPONENT) return put_component(a, types, s);
+    if (shared_is_command(s->d)) return put_command(a, functions, s, NULL, s->space, false) && put_command(a, nodes, s, NULL, s->space, true);
     return put_function(a, functions, s, false) && put_function(a, nodes, s, true);
 }
 
@@ -369,10 +446,10 @@ static void put_without(const shared_api *a, sb *types, sb *functions, const sha
 {
     const decl *d = s->d;
     const char *why = isnt_there(d, shared_whole_name(d), d->at, &s->no);
-    const bool function = shared_is_function(d);
+    const bool function = is_called(d);
     for (int i = 0; function && &a->all.items[i] != s; i++) { // One of the name says it for both
         const shared *other = &a->all.items[i];
-        if (other->space == s->space && other->no.why && shared_is_function(other->d) && str_eq(other->d->name, d->name)) return;
+        if (other->space == s->space && other->no.why && is_called(other->d) && str_eq(other->d->name, d->name)) return;
     }
     if (!function || !shared_name_free(a, s, d->name)) {
         sb_printf(types, "// %s: %s\n\n", function ? s->called : shared_type_name(a, d), why); // As compiler/unreal finds it
@@ -391,7 +468,7 @@ static bool find(shared_api *a, const program *prog)
         const shared *s = &a->all.items[i];
         for (int k = 0; k < i; k++) {
             const shared *other = &a->all.items[k];
-            if (s->no.why || other->no.why || shared_is_function(s->d) || shared_is_function(other->d) || !shared_unreal_same(shared_type_name(a, s->d), shared_type_name(a, other->d))) continue;
+            if (s->no.why || other->no.why || is_called(s->d) || is_called(other->d) || !shared_unreal_same(shared_type_name(a, s->d), shared_type_name(a, other->d))) continue;
             const char *name = shared_type_name(a, s->d), *its = shared_type_name(a, other->d);
             if (strcmp(name, its) == 0) diag_error(s->d->at, "%s: C++'s name of it, %s, is %s's too", shared_whole_name(s->d), name, shared_whole_name(other->d));
             else diag_error(s->d->at, "%s: Unreal takes C++'s name of it, %s, for that of %s, %s", shared_whole_name(s->d), name, shared_whole_name(other->d), its);
@@ -410,15 +487,34 @@ static bool find(shared_api *a, const program *prog)
     return true;
 }
 
+// Whether a command gives a component of a namespace that is in a circle a type of another's
+static bool crosses(const shared_api *a, const shared *s)
+{
+    for (int i = 0; !s->no.why && i < s->on.count; i++) {
+        const int at = shared_of(a, s->on.items[i])->space;
+        for (int k = 0; at >= 0 && a->spaces.items[at].seen == 1 && k < s->d->fields.count * 2; k++) {
+            const type t = s->d->fields.items[k / 2].type, in = shared_contains(t) ? shared_item(t, t.kind == TY_MAP ? k % 2 : 0) : t;
+            const shared *held = in.decl ? shared_of(a, in.decl) : NULL;
+            if (held && held->space != at) return true;
+        }
+    }
+    return false;
+}
+
 // Whether headers would include each other in a circle, of which C++ reads one before what it needs: it goes without the
-// namespace that closes one
+// commands that close one, or else the namespace that does
 static bool circles(shared_api *a, const int at)
 {
     shared_space *s = &a->spaces.items[at];
     if (s->seen == 2) return false;
     if (s->seen == 1) {
-        for (int i = 0; i < a->all.count; i++)
-            if (a->all.items[i].space == at) shared_refuse(&a->all.items[i], a->all.items[i].d->at, "C++ can't have two namespaces that each hold the other's types", "put those types in one namespace");
+        bool command = false;
+        for (int i = 0; i < a->all.count; i++) command |= crosses(a, &a->all.items[i]);
+        for (int i = 0; i < a->all.count; i++) {
+            shared *one = &a->all.items[i];
+            if (command ? crosses(a, one) : one->space == at)
+                shared_refuse(one, one->d->at, "C++ can't have two namespaces that each hold the other's types", "put those types in one namespace");
+        }
         return true;
     }
     s->seen = 1;
@@ -436,7 +532,7 @@ static void put_no_spaces(const shared_api *a, const char *name, const bool alon
     for (int i = 0; i < a->all.count; i++) {
         const shared *s = &a->all.items[i];
         const char *ns = str_to_cstr(s->d->unit->ns);
-        if (!*ns || s->space >= 0 || (strcmp(ns, name) != 0 && !shared_same_file(SHARED_CPP, ns, name)) || (said && strcmp(said, ns) == 0)) continue;
+        if (!*ns || s->space >= 0 || s->on.count || (strcmp(ns, name) != 0 && !shared_same_file(SHARED_CPP, ns, name)) || (said && strcmp(said, ns) == 0)) continue;
         said = ns;
         const char *why = shared_format("namespace %s isn't in C++: %s. %c%s.", ns, s->no.why, (char)(s->no.fix[0] & ~0x20), s->no.fix + 1);
         sb_printf(out, alone ? "#error \"%s\"\n" : "// %s\n", why);
@@ -456,6 +552,7 @@ void unreal_api_print(const program *prog, sb *out)
         again = false;
         texts.count = 0;
         for (int i = 0; i < a.all.count; i++) a.all.items[i].written = false;
+        while (!shared_values_fit(&a)) {}
         for (int n = 0; n < a.spaces.count; n++) {
             shared_space *in = &a.spaces.items[n];
             in->uses.count = in->points.count = 0;
@@ -463,7 +560,7 @@ void unreal_api_print(const program *prog, sb *out)
             for (int kind = 0; kind < 4; kind++) // Enums, structs, components, then functions, each of which may take those before it
                 for (int i = 0; i < a.all.count; i++) {
                     shared *s = &a.all.items[i];
-                    const int is = s->d->kind == DECL_ENUM ? 0 : s->d->kind == DECL_STRUCT ? 1 : s->d->kind == DECL_COMPONENT ? 2 : 3;
+                    const int is = s->d->kind == DECL_ENUM ? 0 : s->d->kind == DECL_STRUCT || shared_is_event(s->d) ? 1 : s->d->kind == DECL_COMPONENT ? 2 : 3;
                     if (s->space == n && is == kind) again |= !put_shared(&a, s, &its.types, &its.functions, &its.nodes);
                 }
             in->reflects = its.types.len || its.nodes.len;
@@ -489,7 +586,14 @@ void unreal_api_print(const program *prog, sb *out)
             if (a.all.items[i].space == n && a.all.items[i].no.why) put_without(&a, &its->types, &its->functions, &a.all.items[i]);
         sb *text = &its->types;
         put_no_spaces(&a, s->name, false, text);
-        if (its->functions.len) sb_printf(text, "// The match runs these: call them in simulated code\nnamespace %s\n{%s}\n\n", space_name(s, "::"), its->functions.data);
+        bool plain = false, commands = false;
+        for (int i = 0; i < a.all.count; i++) {
+            const shared *one = &a.all.items[i];
+            if (one->space != n || !is_called(one->d)) continue;
+            *(shared_is_command(one->d) ? &commands : &plain) = true;
+        }
+        const char *from = !commands ? "call them in simulated code" : plain ? "call them in simulated code, and the commands, which SendShared sends, anywhere" : "they're commands, for you to call anywhere";
+        if (its->functions.len) sb_printf(text, "// The match runs these: %s\nnamespace %s\n{%s}\n\n", from, space_name(s, "::"), its->functions.data);
         if (its->nodes.len)
             sb_printf(text, "/** The same, as Blueprint nodes. */\nUCLASS(meta = (Purr = \"%s\"))\nclass " UNREAL_API_MACRO " %s : public UBlueprintFunctionLibrary\n{\n\tGENERATED_BODY()\n\npublic:%s};\n\n",
                 s->name, shared_nodes_class(s), its->nodes.data);

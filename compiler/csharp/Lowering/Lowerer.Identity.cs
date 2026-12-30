@@ -201,7 +201,9 @@ namespace PurrNet.Cheetah.CSharp
         // What one is, and what to write where the simulation's code would reach it: it is the game's, never
         // "Unity's own". (A ScriptableObject of the game's is none: the simulation reads it, Lowerer.ScriptableObjects.cs.)
         static string GamesObjectAdvice(INamedTypeSymbol type) =>
-            NoNodeOf(type) is string engines
+            PurrComponentName(type) is string component
+                ? $"`{type.Name}` is the component `{component}` as Unity's scenes and plain C# have it, so simulated code can't use it. Use the match's own through its object: `public GameObject target;` and `target.GetComponent<PurrNet.Cheetah.Game.{component}>()`."
+            : NoNodeOf(type) is string engines
                 ? $"`{type.Name}` is {An(engines)}, so simulated code can't use it. Put the values it needs in fields of the node, such as `[Export] public int Damage;`, or use `{type.Name}` from plain C#."
                 : $"`{type.Name}` isn't a SimulatedIdentity, so simulated code can't use it. Derive `{type.Name}` from SimulatedIdentity, or use it from plain C#.";
 
