@@ -539,6 +539,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 			_escape_locals(holder, texts[c.name])
 	data = PurrLowerData.new()
 	var stateless := parsed.filter(func(c): return c.extends in ["SimulatedInput", "SimulatedSystem"])
+	_find_written(parsed)
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
 		return false
 	var ordered := []
@@ -1242,7 +1243,7 @@ func _emit_enums(ordered: Array, system_scripts: Array) -> void:
 			var info: Dictionary = _enums[key]
 			var items := PackedStringArray()
 			for m in info.order:
-				items.append("%s = %d" % [word(m.name), int(m.value)])
+				items.append("%s = %s" % [word(m.name), _whole(int(m.value))])
 			if not emitted:
 				_emit("", c.file, en.line)
 				emitted = true
@@ -5673,7 +5674,7 @@ func _shown_value(v: Variant, t: String, cls: String, name: String, said := true
 		return "-1" if name.ends_with("]") else ""   # (a field alone is -1 by itself)
 	var ek := resolve_enum(t, cls)
 	if ek != "":
-		return "%s(%d)" % [_enums[ek].purr, int(v)] if typeof(v) == TYPE_INT else ""
+		return "%s(%s)" % [_enums[ek].purr, _whole(v)] if typeof(v) == TYPE_INT else ""
 	if t == "PlayerID":
 		if typeof(v) != TYPE_INT:
 			return ""
@@ -5709,7 +5710,7 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 # What a scene has in a field of the type, one of the lowering's own: "" for what it can't say, which starts as its class has it
 func _scene_value(type: String, v: Variant) -> String:
 	if type.begins_with("Enum:"):
-		return "%s(%d)" % [_enums[type.substr(5)].purr, v] if v is int else ""
+		return "%s(%s)" % [_enums[type.substr(5)].purr, _whole(v)] if v is int else ""
 	if type == "PlayerID":
 		return ("PlayerID(%d)" % (v - 1) if v > 0 else "default") if v is int else ""
 	var of := parse_generic(type)
@@ -6260,17 +6261,23 @@ func _godot_helpers() -> void:
 	_emit("}", "", 0)
 
 
+## A whole number as a Purr literal: the lowest int and the lowest long are their bits, as `-2147483648` is a long made
+## negative, which no int takes
+static func _whole(v: int) -> String:
+	return "0x80000000" if v == -2147483648 else "0x8000000000000000" if v == -9223372036854775807 - 1 else str(v)
+
+
 ## A Godot value as a Purr literal
 static func _value(v) -> String:
 	match typeof(v):
 		TYPE_BOOL: return "true" if v else "false"
-		TYPE_INT: return str(v)
+		TYPE_INT: return _whole(v)
 		TYPE_FLOAT: return _float(v)
 		TYPE_STRING: return "\"%s\"" % _escape_str(v)
 		TYPE_VECTOR2: return "float2(%s, %s)" % [_float(v.x), _float(v.y)]
 		TYPE_VECTOR3: return _float3(v)
-		TYPE_VECTOR2I: return "int2(%d, %d)" % [v.x, v.y]
-		TYPE_VECTOR3I: return "int3(%d, %d, %d)" % [v.x, v.y, v.z]
+		TYPE_VECTOR2I: return "int2(%s, %s)" % [_whole(v.x), _whole(v.y)]
+		TYPE_VECTOR3I: return "int3(%s, %s, %s)" % [_whole(v.x), _whole(v.y), _whole(v.z)]
 		TYPE_VECTOR4: return "float4(%s, %s, %s, %s)" % [_float(v.x), _float(v.y), _float(v.z), _float(v.w)]
 		TYPE_QUATERNION: return _quat(v)
 		TYPE_COLOR: return "Color(%s, %s, %s, %s)" % [_float(v.r), _float(v.g), _float(v.b), _float(v.a)]
@@ -6336,12 +6343,13 @@ static func tick_rate() -> int:
 
 ## A float as Purr reads it back to the same 32-bit value
 ## (GDScript's float is 64-bit: it's rounded to the 32-bit value the match holds, and written as the shortest text
-## that reads back to it)
+## that reads back to it). Infinity is the largest float, as `Mathf.Inf` is in a C# game's code
 static func _float(f: float) -> String:
-	var s := var_to_str(PackedFloat32Array([f])[0])
-	if not ("." in s or "e" in s or "inf" in s or "nan" in s):
-		s += ".0"
-	return s
+	f = PackedFloat32Array([f])[0]
+	if not is_finite(f):
+		return "0.0" if is_nan(f) else "3.4028235E+38" if f > 0 else "-3.4028235E+38"
+	var s := var_to_str(f)
+	return s if "." in s or "e" in s else s + ".0"
 
 
 # ---------------------------------------------------------------------------

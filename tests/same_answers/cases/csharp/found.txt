@@ -1,0 +1,934 @@
+What an element found, a list in a list, or a copy of one still is where it is kept: named, changed through its name, and read after something else has changed it.
+
+### FindGem
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindGemUp
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; g.Up(3); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FirstGem
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.First(x => x.id == 2).gem; g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindGemLine
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; bag.Find(x => x.id == 2).gem.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindTags
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var t = bag.Find(x => x.id == 2).tags; t.Add(3); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindGems
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gems[0]; g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindGemsNamed
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gems; g[0].v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindGemReadCall
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Bump() { bag[1].gem.v += 1; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; Bump(); Say($"{g.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindGemBefore
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; Say($"{g.v}"); bag[1].gem.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FindGemMoved: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; bag.RemoveAt(0); Say($"{g.v}"); g.v += 1;  bag.Add(new ItSlot()); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### CallGem
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    ItSlot Second() { return bag[1]; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = Second().gem; g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### CallGemRead
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Bump() { bag[1].gem.v += 1; }
+    ItSlot Second() { return bag[1]; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = Second().gem; Bump(); Say($"{g.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### MapFirstGem: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = by.Values.First(x => x.id == 4).gem; g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernaryGem
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = (bag.Count > 2 ? bag[1] : bag[0]).gem; g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TagsReadCall
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Fill() { bag[1].tags.Add(8); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var t = bag.Find(x => x.id == 2).tags; Fill(); Say($"{t.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### KeyMoves
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; bag[0].id = 2; g.v += 1; Say($"{g.v} {bag[0].gem.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### KeyMovesTagsAdd
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).tags; bag[0].id = 2; g.Add(9); Say($"{g.Count} {bag[0].tags.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### Taken: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; bag.RemoveAt(1); g.v += 1; Say($"{g.v}");  Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### Deep
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gems.Find(q => q.v == 1); g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### DeepRead
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gems.Find(q => q.v == 1); bag[1].gems[0].v += 1; Say($"{g.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### HandedLine
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Raise(ItGem g) { g.v += 5; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; Raise(bag.Find(x => x.id == 2).gem); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TagsHandedLine: refused PCS0015
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void FillIt(List<int> t) { t.Add(8); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; FillIt(bag.Find(x => x.id == 2).tags); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### InLoop
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; for (int i = 1; i < 3; i++) { var g = bag.Find(x => x.id == i).gem; g.v += i; } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### SameNames
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Find(x => x.id == 2).gem; var h = bag.Find(x => x.id == 2).gem; g.v += 1; h.v += 2; Say($"{g.v} {h.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernaryRead
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = (bag.Count > 2 ? bag[1] : bag[0]).gem; bag[1].gem.v += 1; Say($"{g.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernaryTags
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = (bag.Count > 2 ? bag[1] : bag[0]).tags; g.Add(1); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernaryLine
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; (bag.Count > 2 ? bag[1] : bag[0]).gem.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### CallTagsRead
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    ItSlot Second() { return bag[1]; }
+    void Fill() { bag[1].tags.Add(8); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = Second().tags; Fill(); Say($"{g.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### CallKey
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Bump() { bag[1].gem.v += 1; }
+    ItSlot Get(int i) { return bag[i]; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = Get(1).gem; Bump(); Say($"{g.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ValuesLine: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; by.Values.First(x => x.id == 4).gem.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ValuesRead: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = by.Values.First(x => x.id == 4).gem; by[4].gem.v += 1; Say($"{g.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ValuesBefore
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = by.Values.First(x => x.id == 4).gem; Say($"{g.v}"); by[4].gem.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ToListIdx: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Where(x => x.id > 1).ToList()[0].gem; g.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### Whole
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); bag[1].count += 1; Say($"{s.count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### WholeCall
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Bump() { bag[1].gem.v += 1; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); Bump(); Say($"{s.gem.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### WholeSort
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.OrderBy(x => x.count).Last(); bag[2].count += 1; Say($"{s.count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### WholeMoved: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); bag.RemoveAt(0); bag[0].count += 1; Say($"{s.count}"); bag.Add(new ItSlot()); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### WholeMovedOnly
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); bag.RemoveAt(0); Say($"{s.count}"); bag.Add(new ItSlot()); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### WholeRemoved
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); bag.Remove(s); Say($"{s.count}"); bag.Add(new ItSlot()); bag[1].gems.Add(new ItGem()); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### WholeLoop
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); foreach (var o in bag) { o.count += 1; Say($"{s.count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### WholeLoopBack
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); for (int i = 0; i < 2; i++) { Say($"{s.count}"); bag[1].count += 1; } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernWhole
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Count > 2 ? bag[1] : bag[0]; s.count += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernWholeRead
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Count > 2 ? bag[1] : bag[0]; bag[1].count += 1; Say($"{s.count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernWholeOnly
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Count > 2 ? bag[1] : bag[0]; Say($"{s.count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### SingleW
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Single(x => x.id == 2); s.count += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### SkipFirst: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Skip(1).First(); s.count += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### SkipFirstRead: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Skip(1).First(); bag[1].count += 1; Say($"{s.count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### SelectGemRead: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var some = bag.Select(x => x.gem).ToList(); bag[1].gem.v += 1; Say($"{some[1].v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ValuesWholeRead: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = by.Values.First(x => x.id == 4); by[4].count += 1; Say($"{s.count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ValuesWholeCount: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = by.Values.First(x => x.id == 4); s.count += 1; Say($"{by[4].count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernGemArg
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Raise(ItGem g) { g.v += 5; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; Raise((bag.Count > 2 ? bag[1] : bag[0]).gem); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernTagsArg: refused PCS0015
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void FillIt(List<int> t) { t.Add(8); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; FillIt((bag.Count > 2 ? bag[1] : bag[0]).tags); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ValuesReassign: refused PCS0534
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = by.Values.First(); s = by.Values.Last(); s.count += 1; Say($"{by[4].count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### AliasTagsLoop
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; foreach (var s in bag) { var t = s.tags; t.Add(1); } Say($"{bag[0].tags.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### AliasListMoves: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var b = bag; var s = bag[1]; b.RemoveAt(0); s.count += 1; Say($"{s.count}"); b.Add(new ItSlot()); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### AliasElem
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var b = bag; b[1].count += 1; var s = bag[1]; b[1].count += 1; Say($"{s.count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### AliasFoundTags
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var s = bag.Find(x => x.id == 2); var t = bag[1].tags; t.Add(1); Say($"{s.tags.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoop
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); foreach (var r in rows) r.Add(1); Say($"{rows[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopBlock
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); rows.Add(new List<int> { 4 }); foreach (var r in rows) { if (r.Count == 0) continue; r.Add(1); r[0] += 1; } Say($"{rows[0].Count} {rows[1][0]}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopNested
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; cube.Add(new List<List<int>> { new List<int>() }); foreach (var p in cube) foreach (var r in p) r.Add(1); Say($"{cube[0][0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopIn
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; foreach (var s in bag) foreach (var r in s.lists) r.Add(1); Say($"{bag[0].lists.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopOne
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int> { 3 }); foreach (var r in rows) { var q = r; q.Add(1); } Say($"{rows[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopArray
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; foreach (var r in jag) r[0] += 1; Say($"{jag[0][0]}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopSets
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; sets.Add(new HashSet<int>()); foreach (var r in sets) r.Add(3); Say($"{sets[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopHanded: refused PCS0015
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void FillIt(List<int> t) { t.Add(8); }
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); foreach (var r in rows) FillIt(r); Say($"{rows[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopFresh: refused PCS0403
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    List<List<int>> MakeRows() { return new List<List<int>> { new List<int>(), new List<int> { 2 } }; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; foreach (var r in MakeRows()) { r.Add(1); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopWhere: refused PCS0403
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); foreach (var r in rows.Where(q => q.Count == 0)) r.Add(1); Say($"{rows[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLoopCallRead
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void RowAdd() { rows[0].Add(9); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); foreach (var r in rows) { RowAdd(); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### LoopRowStale
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); foreach (var r in rows) { rows[0].Add(1); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### LoopTagsStale: refused PCS0403
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; foreach (var g in bag.Select(x => x.tags)) { bag[1].tags.Add(1); Say($"{g.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsSelectLoop: refused PCS0403
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; foreach (var one in bag.Select(x => x.tags)) one.Add(1); Say($"{bag[0].tags.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ValuesCall
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void MapAdd() { byRow[1].Add(9); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; byRow[1] = new List<int>(); foreach (var r in byRow.Values) { MapAdd(); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### LoopRowValues
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; byRow[1] = new List<int>(); foreach (var r in byRow.Values) { byRow[1].Add(1); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsOutStale
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; byRow[1] = new List<int>(); if (byRow.TryGetValue(1, out var r)) { byRow[1].Add(1); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### OutMapCall
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void MapAdd() { byRow[1].Add(9); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; byRow[1] = new List<int>(); if (byRow.TryGetValue(1, out var r)) { MapAdd(); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### OutMapGone
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; byRow[1] = new List<int> { 4 }; if (byRow.TryGetValue(1, out var r)) { byRow.Remove(1); Say($"{r.Count}"); } Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernGone
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int> { 3 }); rows.Add(new List<int>()); var r = rows.Count > 1 ? rows[0] : rows[1]; rows.RemoveAt(1); Say($"{r.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### TernPlain: refused PCS0403
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void More() { nums.Add(9); }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; nums.Add(2); var r = nums.Count > 0 ? nums : more; More(); Say($"{r.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsTernStale: refused PCS0403
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); rows.Add(new List<int>()); var r = rows.Count > 1 ? rows[1] : rows[0]; rows[1].Add(1); Say($"{r.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsAdd: refused PCS0402
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<int>> Rows() { return rows; }
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); var r = Rows()[0]; r.Add(1); Say($"{rows[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsStale: refused PCS0402
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<int>> Rows() { return rows; }
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); var r = Rows()[0]; rows[0].Add(1); Say($"{r.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### RowsLine: refused PCS0403
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<int>> Rows() { return rows; }
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; rows.Add(new List<int>()); Rows()[0].Add(1); Say($"{rows[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ListIdxTags: refused PCS0402
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Where(x => x.id > 1).ToList()[0].tags; g.Add(1); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ListIdxTagsStale: refused PCS0402
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Where(x => x.id > 1).ToList()[0].tags; bag[1].tags.Add(1); Say($"{g.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ListIdxCount
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Where(x => x.id > 1).ToList()[0].tags; Say($"{g.Count}"); bag[1].tags.Add(1); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ListIdxRead
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = bag.Where(x => x.id > 1).ToList()[0].gem; Say($"{g.v}"); bag[1].gem.v += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FreshIdx
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    List<ItSlot> Fresh() { return new List<ItSlot> { new ItSlot { count = 7 } }; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = Fresh()[0].gem; g.v += 1; Say($"{g.v}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### FreshTags
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    List<ItSlot> Fresh() { return new List<ItSlot> { new ItSlot { count = 7 } }; }
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = Fresh()[0].tags; g.Add(1); Say($"{g.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ArgAlias: refused PCS0015
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void FillIt(List<int> t) { t.Add(8); }
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var t = bag[1].tags; FillIt(t); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### ArgKept
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    void FillIt(List<int> t) { t.Add(8); }
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var t = kept2.tags; FillIt(t); Say($"{kept2.tags.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### DictToListStale: refused PCS0536
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var d = bag.ToDictionary(x => x.id); bag[1].count += 1; Say($"{d[2].count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}
+
+### DictOnly
+public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
+public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); Dictionary<int, ItSlot> by = new Dictionary<int, ItSlot>(); ItGem kept = new ItGem();
+    List<List<int>> rows = new List<List<int>>(); List<int> nums = new List<int>(); Dictionary<int, List<int>> byRow = new Dictionary<int, List<int>>();
+    List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
+    void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var d = bag.ToDictionary(x => x.id); Say($"{d[2].count}"); bag[1].count += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
+}

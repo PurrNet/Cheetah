@@ -36,8 +36,8 @@ static const unreal_sum sums[] = {
     {"#", "MIN_dbl", "", NULL, 'd', "2.2250738585072014e-308d"},
     {"#", "LOWEST_dbl", "", NULL, 'd', "-1.7976931348623157e308d"},
     {"#", "MAX_int32", "", NULL, 'i', "2147483647"},
-    {"#", "MIN_int32", "", NULL, 'i', "-2147483648"},
-    {"#", "LOWEST_int32", "", NULL, 'i', "-2147483648"},
+    {"#", "MIN_int32", "", NULL, 'i', "0x80000000"}, // (`-2147483648` is the long 2147483648 made negative)
+    {"#", "LOWEST_int32", "", NULL, 'i', "0x80000000"},
     {"#", "MAX_int8", "", NULL, 'i', "127"},
     {"#", "MAX_int16", "", NULL, 'i', "32767"},
     {"#", "MAX_uint16", "", NULL, 'i', "65535"},
