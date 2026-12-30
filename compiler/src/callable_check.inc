@@ -205,8 +205,8 @@ static type check_callable_value(checker *c, expr *e, const type want)
         str name;
         if (!qualified_text(e, &name)) return T_VOID_;
         const expr *root = chain_root(e);
-        if (root->kind == E_NAME && (find_local(c, root->name) || find_param(c, root->name) || field_in_scope(c, root->name)))
-            return T_VOID_;
+        if (root->kind == E_NAME && (find_local(c, root->name) || find_param(c, root->name) || field_in_scope(c, root->name)
+            || own_method(c, root->name))) return T_VOID_;
         decl *first = find_named(c, name, e->at, NAME_FUNCTION);
         if (!first) return T_VOID_;
         decl_list choices = {0};

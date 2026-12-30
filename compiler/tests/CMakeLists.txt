@@ -2550,6 +2550,7 @@ purr_e2e_test(switch_values)
 purr_e2e_test(input_bounds)
 purr_e2e_test(structs)
 purr_e2e_test(methods)
+purr_e2e_test(method_names) # What a name in a type's method means where something outside the type has it too
 purr_e2e_test(overloads) # Default values, named arguments, and functions, methods and systems that share a name
 purr_e2e_test(overloads_extern SOURCES e2e/overloads_extern.purr e2e/overloads_extern_c.c) # ...and C functions, which have neither
 purr_e2e_test(overload_picks SOURCES e2e/overload_picks.purr e2e/overload_picks_c.c) # Which of them a call means, as C# picks

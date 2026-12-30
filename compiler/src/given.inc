@@ -492,6 +492,19 @@ static void given_sort_picks(program *prog)
 
 static given_code *given_version(checker *c, given_code *generic, const char *made);
 
+// Whether the code is a method's, which has its type's own by their names
+static bool given_type_code(const decl *code) { return code->owner && !code->is_operator && !code->is_interpolate; }
+
+// A Func the type keeps, which its methods call by its name
+static bool given_func_field(const decl *owner, const str name)
+{
+    for (int i = 0; i < owner->fields.count; i++) {
+        const field *f = &owner->fields.items[i];
+        if (str_eq(f->name, name)) return f->type_ref && str_eq_c(f->type_ref->name, "Func");
+    }
+    return false;
+}
+
 // The function a call names: the one the check before this found it to mean, or the only one of its name that takes as many
 // arguments. NULL for a call of anything else, a local, a method, a built-in, an extern, and where it may be of several,
 // which `may` gets
@@ -506,7 +519,7 @@ static given_code *given_callee(checker *c, const given_code *from, const expr *
         sb full = {0};
         sb_printf(&full, STR_FMT "." STR_FMT, STR_ARG(left), STR_ARG(e->name));
         text = (str){full.data, (int)full.len};
-    } else if (given_named(from, e->name) || (!own->is_operator && !own->is_interpolate && find_method(own->owner, e->name))) {
+    } else if (given_named(from, e->name) || (given_type_code(own) && (find_method(own->owner, e->name) || given_func_field(own->owner, e->name)))) {
         return NULL; // (In a method, its type's come before the functions: check_call)
     }
     decl *other;
@@ -537,6 +550,8 @@ static given_code *given_callee(checker *c, const given_code *from, const expr *
 static void given_function_value(given_walk *w, const expr *e)
 {
     if (w->mode == GIVEN_SCAN || (w->mode == GIVEN_WRITE && !w->code->valued) || given_named(w->code, e->name)) return;
+    const decl *own = w->code->code;
+    if (given_type_code(own) && (field_named(own->owner, e->name) || find_property(own->owner, e->name) || find_method(own->owner, e->name))) return;
     decl *other;
     const decl *fn = lookup(w->c->prog, w->code->code->unit, e->name, NAME_FUNCTION, &other);
     if (w->mode == GIVEN_COLLECT) {

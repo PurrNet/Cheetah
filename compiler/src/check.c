@@ -997,6 +997,14 @@ static decl *find_method(const decl *d, const str name)
     return NULL;
 }
 
+// The method that a bare name means in the code being checked, which comes before any function of that name, as in C#: its own
+// type's. A lambda written in a method is that type's code too, though it has nothing to call one on (refuse_lambda_method)
+static decl *own_method(const checker *c, const str name)
+{
+    const decl *code = c->method && c->method->written_in ? c->method->written_in : c->method;
+    return code && !code->is_operator && !code->is_interpolate ? find_method(code->owner, name) : NULL;
+}
+
 static property *find_property(const decl *d, const str name)
 {
     if (d && d->placement_of) d = d->placement_of;
@@ -6688,6 +6696,19 @@ static type resolve_instance(const checker *c, const type_ref *r, const type_pla
     return d ? (type){TY_STRUCT, d} : T_ERR;
 }
 
+// Whether a name where nothing is called is something else here before it's a function: a local, a parameter, a field or a property
+// of the type or the scene the code is of, what a command was called with, a constant, an asset
+static bool names_value(const checker *c, const str name)
+{
+    if (find_local(c, name) || find_param(c, name) || field_in_scope(c, name)) return true;
+    const decl *of = c->method ? c->method->owner : c->system ? c->system->preparation_owner : NULL;
+    if (of && (field_named(of, name) || find_property(of, name) || owned_tweak(of, name))) return true;
+    const param *payload = command_payload(c);
+    if (payload && field_named(payload->type.decl, name)) return true;
+    decl *other;
+    return lookup(c->prog, c->unit, name, NAME_CONST, &other) || lookup(c->prog, c->unit, name, NAME_ASSET, &other);
+}
+
 static decl *check_overloaded_args(checker *c, expr *e, decl *first)
 {
     decl_list same = {0};
@@ -6700,7 +6721,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         str function_name;
         const expr *function_root = chain_root(arg);
         if ((arg->kind == E_NAME || arg->kind == E_MEMBER) && qualified_text(arg, &function_name)
-            && function_root->kind == E_NAME && !find_local(c, function_root->name) && !find_param(c, function_root->name)
+            && function_root->kind == E_NAME && !names_value(c, function_root->name) && !own_method(c, function_root->name)
             && find_named(c, function_name, arg->at, NAME_FUNCTION)) arg->callable_reference = true;
         if (arg->is_out) { // In scope from here, whichever is picked
             begin_out_arg(c, arg);
@@ -7545,6 +7566,27 @@ static type check_entity_of(checker *c, expr *e)
     return target;
 }
 
+// A call of a method that was refused, though a function outside the type has the name too: that isn't the one it means
+static void note_hidden_function(const checker *c, const expr *e, const decl *own)
+{
+    decl *other;
+    if (!lookup(c->prog, c->unit, e->name, NAME_FUNCTION, &other)) return;
+    for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->type.kind == TY_ERROR) return; // (What's wrong is in there)
+    diag_note("'" STR_FMT "' is " STR_FMT "'s own method here, not the function of that name outside it. Give one of them another "
+              "name to call both", STR_ARG(e->name), STR_ARG(own->owner->name));
+}
+
+// Big(v) in a lambda written in a method of the type whose Big it is: said, whatever else has the name
+static type refuse_lambda_method(checker *c, const expr *e, const decl *own)
+{
+    for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
+    diag_error(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', and a lambda has none to call it on: it only keeps copies of what "
+               "it reads", STR_ARG(e->name), STR_ARG(own->owner->name));
+    diag_note("make '" STR_FMT "' a function outside '" STR_FMT "' that takes what it reads, under a name no method of it has",
+              STR_ARG(e->name), STR_ARG(own->owner->name));
+    return T_ERR;
+}
+
 static type check_call(checker *c, expr *e)
 {
     const type define_want = c->define_want; // A define(NAME, default)'s, if this is one: no call checked after it
@@ -7565,10 +7607,14 @@ static type check_call(checker *c, expr *e)
     param *const block = find_local(c, e->name) ? NULL : find_param(c, e->name);
     if (block && block->type.kind == TY_ACTION) return check_block_call(c, e, block);
 
-    decl *const own = c->method && !c->method->is_operator && !c->method->is_interpolate ? find_method(c->method->owner, e->name) : NULL;
+    decl *const own = own_method(c, e->name);
+    if (own && c->method->written_in) return refuse_lambda_method(c, e, own);
     if (own) {
         dev_used(c, own, e->name, e->at);
-        return check_self_call(c, e, own);
+        const int errors = diag_error_count();
+        const type t = check_self_call(c, e, own);
+        if (diag_error_count() > errors) note_hidden_function(c, e, own);
+        return t;
     }
     if (c->method && c->method->owner && dev_left_out(c, c->method->owner, e->name, e->at)) { // Its type's dev method
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
@@ -12566,6 +12612,12 @@ static type check_name(checker *c, expr *e)
     if (k) return use_constant(c, e, k);
     k = find_named(c, e->name, e->at, NAME_ASSET);
     if (k) return use_asset(c, e, k);
+    const decl *own = own_method(c, e->name);
+    if (own) {
+        diag_error(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', so its name alone isn't a value", STR_ARG(e->name), STR_ARG(own->owner->name));
+        diag_note("a Func can hold a function: write it outside '" STR_FMT "', under a name no method of it has", STR_ARG(own->owner->name));
+        return T_ERR;
+    }
     decl *function = find_named(c, e->name, e->at, NAME_FUNCTION);
     if (function && function->kind == DECL_GENERIC) {
         diag_error(e->at, "'" STR_FMT "' is generic, so its name alone isn't a value", STR_ARG(e->name));
