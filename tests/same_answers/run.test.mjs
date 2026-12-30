@@ -142,6 +142,8 @@ test("a place whose program throws has no answer, and those after it have theirs
     const answers = await table.both({ host: run(true), match: run(false) }, list);
     assert.deepEqual(answers.map(c => c.answers), [["1", "2"], [], ["1", "2"]]);
     assert.deepEqual(answers.map(c => judge({ ...c, mixed: true }, c.answers, c.plays)), [null, null, null]);
+    assert.equal(judge({ generated: true }, ["1", "throws Exception"], ["1", "2"]), null);
+    assert.equal(judge({}, ["1", "throws Exception"], ["1", "2"]), "the match gives another answer");
 });
 
 test("what purrc says of Purr written wrong is the error's own words", () => {

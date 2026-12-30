@@ -132,7 +132,14 @@ export default function gdscript(options) {
             for (const [name, said] of Object.entries(lowered.said)) answers.set(name, said);
             left = left.filter(c => !(c.name in lowered.said));
             if (!left.length) return answers;
-            if (lowered.together) throw Error("lowered alone they are right, and together they aren't: " + lowered.together.join("; "));
+            // One that is right alone, and refused beside the others: a function of theirs has the name of one of its own
+            const beside = (lowered.together ?? []).map(e => /^res:\/\/(\w+)\.gd:\d+ (P\w+) (.*)$/s.exec(e));
+            if (beside.some(e => !e || !left.some(c => c.name === e[1]))) throw Error("lowered alone they are right, and together they aren't: " + lowered.together.join("; "));
+            if (beside.length) {
+                for (const [, name, code, message] of beside) answers.set(name, { refused: [{ code, message: "beside the others: " + message }] });
+                left = left.filter(c => !answers.has(c.name));
+                continue;
+            }
             writeFileSync(join(game, "game.purr"), lowered.purr);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
             const run = await limited(options.purr, ["run", game, "--frames", String(left.length + 5)], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });

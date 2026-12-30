@@ -61,6 +61,7 @@ export function judge(want, host, match) {
     if (want.mixed && host && !(host.length > 0)) return null; // No program of the language, or one that stops there
     if (match.crash) return `the front end stopped: ${match.crash}`;
     if (match.leak) return `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
+    if (want.generated && !want.every && host?.some?.(line => line.startsWith("throws "))) return null; // ...with an exception, where the match goes on
     if (want.refused) {
         if (!match.refused) return `it should be refused by ${want.refused}, and it is accepted`;
         return match.refused.some(e => e.code === want.refused) ? null : `it should be refused by ${want.refused}, and is by ${said(match.refused)}`;
