@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Console.h"
 #include "Engine/Engine.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
 #include "HAL/IConsoleManager.h"
@@ -24,9 +25,11 @@
 #include "PurrMirror.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
+#include "PurrPackets.h"
 #include "PurrResult.h"
 #include "PurrSettings.h"
 #include "PurrStarts.h"
+#include "PurrTelemetry.h"
 #include "PurrWheel.h"
 #include "Serialization/MemoryReader.h"
 #include "Simulated.h"
@@ -169,6 +172,10 @@ bool UPurrMatch::Load(const FString& Folder)
 		return false;
 	}
 	Said.Reset();
+	if (Packets)
+	{
+		Packets->Begin(Match);
+	}
 #if !UE_BUILD_SHIPPING
 	ConsoleFolder = Place;
 #endif
@@ -525,6 +532,10 @@ void UPurrMatch::RegisterConsole()
 		Native().console(Match, TCHAR_TO_UTF8(*Saved), 10);
 		IndexShortcuts(UTF8_TO_TCHAR(Native().console(Match, "", 9)));
 	}
+	// A shortcut can't be on a key that opens Unreal's console (Project Settings > Engine > Input > Console Keys)
+	FString Openers;
+	for (const FKey& Key : GetDefault<UInputSettings>()->ConsoleKeys) Openers += Key.ToString() + TEXT(" ");
+	Native().console(Match, TCHAR_TO_UTF8(*Openers), 14);
 	Lines.Insert(TEXT(""), 0);
 	// Use Unreal's history, input focus and completion. Register each short name as well as the free-form command.
 	for (const FString& Line : Lines)
@@ -538,7 +549,16 @@ void UPurrMatch::RegisterConsole()
 		{
 			if (!Match) return;
 			FString Request = Verb;
-			for (const FString& Arg : Args)
+			TArray<FString> Words = Args;
+			// Before 5.8 Unreal ends an argument at every space, one between quotes too, and leaves the quotes on
+			if (Args.ContainsByPredicate([](const FString& Arg) { return Arg.StartsWith(TEXT("\"")); }))
+			{
+				Words.Reset();
+				const FString Typed = FString::Join(Args, TEXT(" "));
+				const TCHAR* At = *Typed;
+				for (FString Word; FParse::Token(At, Word, false);) Words.Add(Word);
+			}
+			for (const FString& Arg : Words)
 			{
 				if (!Request.IsEmpty()) Request += TEXT(" ");
 				if (Arg.IsEmpty() || Arg.Contains(TEXT(" ")) || Arg.Contains(TEXT("\"")) || Arg.Contains(TEXT("\\")))
@@ -593,11 +613,16 @@ void UPurrMatch::Stop()
 			Edits->Ended(*this);
 		}
 		bEdits = false;
+		if (Packets)
+		{
+			Packets->End();
+		}
 		Native().close(Match);
 		Given.Reset(); // They may point at that match's Actors
 	}
 	Match = nullptr;
 	bStepping = false;
+	bCounted = false;
 	Owed = 0;
 	Opening.Reset();
 	Authenticator = nullptr;
@@ -644,6 +669,7 @@ FString UPurrMatch::StagedName(const FString& Level)
 void UPurrMatch::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	Packets = MakeShared<FPurrPackets>(*this);
 	FWorldDelegates::OnWorldInitializedActors.AddWeakLambda(this, [this](const FActorsInitializedParams& Ready)
 	{
 		if (Ready.World && Ready.World->IsGameWorld() && Ready.World->GetGameInstance() == GetGameInstance())
@@ -1129,6 +1155,39 @@ void UPurrMatch::ShowFrame(bool bRead, double Began)
 	{
 		Authenticate();
 	}
+	if (const TSharedPtr<FPurrPackets> Its = Packets) // After who is there was told
+	{
+		Its->Frame();
+	}
+}
+
+bool UPurrMatch::SendPacketOf(const UScriptStruct& Struct, const void* Packet, const TConstArrayView<FPlayerID>* Players)
+{
+	return Packets && Packets->Send(Struct, Packet, Players);
+}
+
+void UPurrMatch::HearPackets(const UScriptStruct& Struct, const TSharedRef<Purr::FPacketHearer>& Hearer)
+{
+	if (Packets)
+	{
+		Packets->Hear(Struct, Hearer);
+	}
+}
+
+void UPurrMatch::ForgetPackets(const UScriptStruct& Struct, const UObject* Object, const ANSICHAR* Kind, const void* Method)
+{
+	if (Packets)
+	{
+		Packets->Forget(Struct, Object, Kind, Method);
+	}
+}
+
+void UPurrMatch::PointAt(const FProperty& Property, void* To, const FPurrEntity& Entity) const
+{
+	if (Mirror)
+	{
+		Mirror->PointAt(Property, To, Entity);
+	}
 }
 
 // What became of the session since the last frame
@@ -1141,10 +1200,22 @@ void UPurrMatch::HearSession(const purr_unreal_api& Api)
 		const FString Text = UTF8_TO_TCHAR(Told.text);
 		switch (Told.kind)
 		{
-		case PURR_UNREAL_CONNECTED: OnConnected.Broadcast(); break;
-		case PURR_UNREAL_DISCONNECTED: OnDisconnected.Broadcast(Reason, Text); break;
-		case PURR_UNREAL_ROOM: OnRoomChanged.Broadcast(Text); break;
-		case PURR_UNREAL_JOINED: OnPlayerJoined.Broadcast(FPlayerID{ int32(Told.number) }); break;
+		case PURR_UNREAL_CONNECTED:
+			CountMatch();
+			OnConnected.Broadcast();
+			break;
+		case PURR_UNREAL_DISCONNECTED:
+			bCounted &= Told.ok != 0; // An open was refused, and the match goes on with who is in it
+			OnDisconnected.Broadcast(Reason, Text);
+			break;
+		case PURR_UNREAL_ROOM:
+			CountMatch();
+			OnRoomChanged.Broadcast(Text);
+			break;
+		case PURR_UNREAL_JOINED:
+			CountMatch();
+			OnPlayerJoined.Broadcast(FPlayerID{ int32(Told.number) });
+			break;
 		case PURR_UNREAL_LEFT: OnPlayerLeft.Broadcast(FPlayerID{ int32(Told.number) }); break;
 		case PURR_UNREAL_HOST: OnHostChanged.Broadcast(Told.number != 0); break;
 		case PURR_UNREAL_ASKED:
@@ -1161,6 +1232,23 @@ void UPurrMatch::HearSession(const purr_unreal_api& Api)
 			Done.ExecuteIfBound(FPurrSessionResult{ Told.ok != 0, Reason, Text, UTF8_TO_TCHAR(Told.room) });
 			break;
 		}
+	}
+}
+
+// Tells the telemetry of a match once, from when it has a room or others in it
+void UPurrMatch::CountMatch()
+{
+	if (bCounted)
+	{
+		return;
+	}
+	const purr_unreal_status Now = StatusNow();
+	const int32 Players = GetPlayers().Num();
+	const FString Transport = FPurrTelemetry::TransportOf(int32(Now.consensus), Now.server != 0, Players, UTF8_TO_TCHAR(Now.room));
+	if (!Transport.IsEmpty())
+	{
+		bCounted = true;
+		FPurrTelemetry::Connection(Transport, Players);
 	}
 }
 

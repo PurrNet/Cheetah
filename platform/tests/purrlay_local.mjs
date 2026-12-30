@@ -52,8 +52,9 @@ const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', re
 // latencyMs: how late what the relay's connections send reaches it, in order (a relay far away);
 // webrtc: what each offer gets, a function: 'answer' (the gateway's), 'full' (503), or 'silent' (nothing); undefined for no
 // WebRTC;
+// away: by region, how many ms its ping takes: those are listed before `local`, and have no room to give;
 // silence: how long a host someone wants to take over from may say nothing (PurrLay's HOST_SILENCE_SECONDS, in ms)
-export async function createPurrLay({ projects = {}, takenJoins = 0, takenAllocations = 0, latencyMs = 0, silence = 15000, webrtc } = {}) {
+export async function createPurrLay({ projects = {}, takenJoins = 0, takenAllocations = 0, latencyMs = 0, silence = 15000, away = {}, webrtc } = {}) {
     const asked = [];
     const hellos = [];
     const rooms = new Map();
@@ -120,8 +121,10 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
         asked.push({ path, headers: { ...request.headers } });
         const h = request.headers;
         if (path === '/servers') {
-            answer(response, 200, { servers: [{ apiEndpoint: url, instanceId: 'local', deploymentId: 'local', draining: false,
-                host: '127.0.0.1', udpPort: 0, udpPortV2: 0, webSocketsPort: relayPort, region: 'local' }] });
+            answer(response, 200, { servers: [...Object.keys(away), 'local'].map(region => ({ apiEndpoint: region === 'local' ? url : `${url}/at/${region}`,
+                instanceId: region, deploymentId: region, draining: false, host: '127.0.0.1', udpPort: 0, udpPortV2: 0, webSocketsPort: relayPort, region })) });
+        } else if (/^\/at\/[^/]+\/ping$/.test(path)) {
+            setTimeout(answer, away[path.split('/')[2]], response, 200, { ok: true });
         } else if (path === '/ping') {
             answer(response, 200, { ok: true });
         } else if (path === '/allocate_ws') {

@@ -331,11 +331,22 @@ PURR_TEST(view_corrections_reset_when_resync_lacks_the_presented_history)
 
 PURR_TEST(view_corrections_keep_reconstructed_endpoints_when_a_burst_confirms_past_them)
 {
+    const correction_result disabled = correction_run(false, false, true, false, false, true);
     const correction_result result = correction_run(true, true, true, false, false, true);
     PURR_CHECK(result.catchups > 0u);
     PURR_CHECK(result.corrections > 10u);
     PURR_CHECK(result.resets == 1u);
     PURR_CHECK(result.borrowed_freed == result.corrections * 2u);
+    PURR_CHECK(result.copies == disabled.copies);
+}
+
+PURR_TEST(view_corrections_avoid_extra_world_copies_on_replay)
+{
+    const correction_result disabled = correction_run(false, false, true, false, false, false);
+    const correction_result presented = correction_run(true, true, true, false, false, false);
+    PURR_CHECK(presented.corrections > 10u);
+    PURR_CHECK(presented.borrowed_freed == presented.corrections * 2u);
+    PURR_CHECK(presented.copies == disabled.copies);
 }
 
 static void correction_observe_reset(void *user, const purr_view_correction *correction)
@@ -452,6 +463,58 @@ PURR_TEST(client_keeps_its_world_that_differed_to_compare_with_the_servers)
     PURR_CHECK(memcmp(&mine, &theirs, sizeof mine) == 0);
 
     PURR_CHECK(difference_run(false, &found, &mine, &theirs) == 0u);
+}
+
+// A build whose world has more in it
+#define CORRECTION_WIDER 4096u
+static void correction_copy_wider(void *to, const void *from)
+{
+    correction_copy(to, from);
+    memcpy((uint8_t *)to + sizeof(correction_world), (const uint8_t *)from + sizeof(correction_world), CORRECTION_WIDER);
+}
+
+static bool correction_widen(void *user, const void *from, void *to)
+{
+    (void)user;
+    correction_copy(to, from);
+    return true;
+}
+
+// The worlds kept of a difference are the build's: they go as another layout comes in, and the next is kept in its size
+PURR_TEST(client_keeps_differences_in_the_layout_of_the_build_that_came_in)
+{
+    purr_game wider = correction_game;
+    wider.hash++;
+    wider.world_size += CORRECTION_WIDER;
+    wider.copy_world = correction_copy_wider;
+    correction_bad_hash = NULL;
+    purr_loopback *net = purr_loopback_create(5519);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.035});
+    purr_session *host = purr_session_create(&(purr_session_desc){.game = &correction_game, .sample = correction_sample_zero});
+    purr_session *remote = purr_session_create(&(purr_session_desc){.game = &correction_game, .sample = correction_sample_zero});
+    purr_session_keep_differences(remote, true);
+    purr_session_start(host, NULL, 0);
+    PURR_REQUIRE(purr_session_open(host, purr_loopback_endpoint(net, 1)));
+    purr_session_join(remote, purr_loopback_endpoint(net, 2), purr_loopback_address(1), 0);
+    uint32_t before = 0, after = 0;
+    for (uint32_t frame = 1; frame <= 800u; frame++) {
+        const double now = (double)frame * 0.009;
+        purr_loopback_set_time(net, now);
+        if (frame == 400u) {
+            PURR_REQUIRE(purr_session_migrate(host, &wider, correction_widen, NULL));
+            PURR_REQUIRE(purr_session_migrate(remote, &wider, correction_widen, NULL));
+        }
+        correction_drift = (frame >= 150u && frame < 154u) || (frame >= 600u && frame < 604u);
+        purr_session_update(remote, now);
+        correction_drift = false;
+        if (purr_session_difference_of(remote, NULL)) *(frame < 400u ? &before : &after) += 1u;
+        purr_session_update(host, now);
+    }
+    PURR_CHECK(before == 1u && after == 1u);
+    PURR_CHECK(purr_session_status_of(remote).client.state == PURR_SESSION_CONNECTED);
+    purr_session_destroy(remote);
+    purr_session_destroy(host);
+    purr_loopback_destroy(net);
 }
 
 PURR_TEST(view_corrections_session_replacement_resets_and_read_accessors_do_not_mark)
@@ -644,4 +707,224 @@ PURR_TEST(view_corrections_ease_out_by_how_far_ahead_the_client_runs)
     PURR_CHECK(ease_at(0.005, 60u, &ahead) < 0.04f);
     PURR_CHECK(ease_at(0.005, 20u, &ahead) < 0.04f);
     PURR_CHECK(ease_at(0.15, 60u, &ahead) == 0.075f); // Never longer, however late the network
+}
+
+typedef struct scripted_observer {
+    purr_client *client;
+    bool marked;
+    bool has_previous;
+    correction_world before, previous;
+    uint32_t tick;
+    float alpha;
+    uint32_t corrections, resets, inplace_skipped_cur;
+    uint64_t digest;
+} scripted_observer;
+
+static uint64_t world_digest(const void *w)
+{
+    return w ? purr_hash(w, sizeof(correction_world)) : 0ull;
+}
+
+static void scripted_observe(void *user, const purr_view_correction *c)
+{
+    scripted_observer *o = user;
+    uint32_t alpha_bits = 0;
+    memcpy(&alpha_bits, &c->alpha, sizeof alpha_bits);
+    const uint64_t rec[7] = {
+        c->reset ? 1ull : 0ull,
+        c->tick,
+        alpha_bits,
+        world_digest(c->before),
+        world_digest(c->before_previous),
+        world_digest(c->after),
+        world_digest(c->after_previous),
+    };
+    o->digest = purr_hash_more(o->digest, rec, sizeof rec);
+    if (c->reset) {
+        o->resets++;
+        return;
+    }
+    o->corrections++;
+    PURR_REQUIRE(o->marked);
+    PURR_CHECK(c->tick == o->tick);
+    PURR_CHECK(c->alpha == o->alpha);
+    const correction_world *before = c->before;
+    const correction_world *after = c->after;
+    PURR_REQUIRE(before && after);
+    PURR_CHECK(before->magic == CORRECTION_MAGIC && after->magic == CORRECTION_MAGIC);
+    PURR_CHECK(before->tick == o->tick && after->tick == o->tick);
+    PURR_CHECK(memcmp(before, &o->before, sizeof *before) == 0);
+    PURR_CHECK((c->before_previous != NULL) == o->has_previous);
+    PURR_CHECK((c->after_previous != NULL) == o->has_previous);
+    o->before = *after;
+    if (o->has_previous) {
+        const correction_world *was = c->before_previous;
+        const correction_world *now = c->after_previous;
+        PURR_REQUIRE(was && now);
+        PURR_CHECK(was->magic == CORRECTION_MAGIC && now->magic == CORRECTION_MAGIC);
+        PURR_CHECK(was->tick + 1u == o->tick && now->tick + 1u == o->tick);
+        PURR_CHECK(memcmp(was, &o->previous, sizeof *was) == 0);
+        if (before == after && memcmp(was, now, sizeof *was) != 0) o->inplace_skipped_cur++;
+        o->previous = *now;
+    }
+    PURR_CHECK(!correction_borrowed[0] && !correction_borrowed[1]);
+    correction_borrowed[0] = c->before;
+    correction_borrowed[1] = c->before_previous;
+}
+
+static uint32_t repair_bad_tick;
+static bool repair_client_side;
+
+static uint8_t *repair_client_state(const void *world, purr_player_id player, uint32_t *size)
+{
+    (void)player;
+    *size = sizeof(correction_world);
+    uint8_t *bytes = malloc(*size);
+    if (bytes) memcpy(bytes, world, *size);
+    return bytes;
+}
+
+static bool repair_load_client_state(void *world, const uint8_t *bytes, uint32_t size)
+{
+    if (size != sizeof(correction_world)) return false;
+    memcpy(world, bytes, size);
+    return ((correction_world *)world)->magic == CORRECTION_MAGIC;
+}
+
+static uint64_t repair_client_hash(const void *world, purr_player_id player)
+{
+    (void)player;
+    const correction_world *w = world;
+    uint64_t h = purr_hash(w, sizeof *w);
+    if (repair_client_side && w->tick == repair_bad_tick) {
+        repair_bad_tick = 0u;
+        return ~h;
+    }
+    return h;
+}
+
+static void repair_client_hashes(const void *world, const purr_player_id *players, uint32_t count,
+                                 uint64_t *out, const uint64_t *world_hash)
+{
+    (void)world_hash;
+    for (uint32_t i = 0; i < count; i++) out[i] = repair_client_hash(world, players[i]);
+}
+
+PURR_TEST(view_corrections_match_base_across_inplace_loss_bursts_growth_and_repairs)
+{
+    // Part 1: scripted session hitting in-place reruns that skip an untaken presented endpoint
+    // (multiple updates between presents), packet loss, burst catch-up, and ring growth.
+    correction_copies = correction_frees = correction_borrowed_freed = 0;
+    correction_bad_hash = NULL;
+    memset(correction_borrowed, 0, sizeof correction_borrowed);
+    scripted_observer obs = {.digest = PURR_HASH_START};
+    purr_loopback *net = purr_loopback_create(44219);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.035});
+    purr_server *server = purr_server_create(&(purr_server_desc){.game = &correction_game,
+        .transports = {purr_loopback_endpoint(net, 1)}}, 0);
+    purr_client *client = purr_client_create(&(purr_client_desc){.game = &correction_game,
+        .transport = purr_loopback_endpoint(net, 2), .server = purr_loopback_address(1),
+        .sample = correction_sample_zero, .lead = 4, .user = &obs,
+        .correct_views = scripted_observe}, 0);
+    obs.client = client;
+    uint32_t stop_at = 2000u;
+    purr_client *other = purr_client_create(&(purr_client_desc){.game = &correction_game,
+        .transport = purr_loopback_endpoint(net, 3), .server = purr_loopback_address(1),
+        .sample = pace_sample_changing, .lead = 4, .user = &stop_at}, 0);
+
+    for (uint32_t frame = 1; frame <= 620u; frame++) {
+        const double now = (double)frame / 60.0;
+        if (frame == 260u) purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.04, .loss = 0.08});
+        if (frame == 360u) purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.035, .loss = 0.0});
+        if (frame == 460u) purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.18, .loss = 0.0});
+        purr_loopback_set_time(net, now);
+        const bool burst_gap = (frame > 370u && frame < 392u) || (frame > 392u && frame < 425u);
+        if (!burst_gap) purr_client_update(client, now);
+        PURR_CHECK(!correction_borrowed[0] && !correction_borrowed[1]);
+        purr_client_update(other, now);
+        purr_server_update(server, now);
+        // Present every 12th frame during 61..260 so verified walks right across P - 1 while
+        // ahead is well past P + 1, exercising in-place skipping of an untaken P itself.
+        const bool present_now = frame > 60u && !burst_gap && (frame >= 260u || frame % 12u == 0u);
+        if (present_now) {
+            const purr_view_worlds view = purr_client_view(client);
+            if (view.current) {
+                obs.marked = true;
+                obs.before = *(const correction_world *)view.current;
+                obs.has_previous = view.previous != NULL;
+                if (view.previous) obs.previous = *(const correction_world *)view.previous;
+                obs.tick = obs.before.tick;
+                obs.alpha = view.alpha;
+                purr_client_mark_presented(client);
+            }
+        }
+    }
+    const uint64_t scripted_digest = purr_hash_end(obs.digest);
+    PURR_CHECK(obs.corrections > 20u);
+    PURR_CHECK(obs.inplace_skipped_cur > 0u);
+    PURR_CHECK(correction_borrowed_freed == obs.corrections * 2u);
+    purr_client_destroy(client);
+    purr_client_destroy(other);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+
+    // Part 2: repair landing on a presented tick while from + 1 is not a presented tick
+    purr_game repair_game = correction_game;
+    repair_game.client_state = repair_client_state;
+    repair_game.load_client_state = repair_load_client_state;
+    repair_game.client_hash = repair_client_hash;
+    repair_game.client_hashes = repair_client_hashes;
+    correction_borrowed_freed = 0;
+    memset(correction_borrowed, 0, sizeof correction_borrowed);
+    scripted_observer robs = {.digest = PURR_HASH_START};
+    purr_loopback *rnet = purr_loopback_create(55107);
+    purr_loopback_set_conditions(rnet, (purr_net_conditions){.latency = 0.035});
+    purr_server *rserver = purr_server_create(&(purr_server_desc){.game = &repair_game,
+        .transports = {purr_loopback_endpoint(rnet, 1)}}, 0);
+    purr_client *rclient = purr_client_create(&(purr_client_desc){.game = &repair_game,
+        .transport = purr_loopback_endpoint(rnet, 2), .server = purr_loopback_address(1),
+        .sample = correction_sample_zero, .lead = 4, .user = &robs,
+        .correct_views = scripted_observe}, 0);
+    robs.client = rclient;
+    purr_client *rother = purr_client_create(&(purr_client_desc){.game = &repair_game,
+        .transport = purr_loopback_endpoint(rnet, 3), .server = purr_loopback_address(1),
+        .sample = pace_sample_changing, .lead = 4, .user = &stop_at}, 0);
+    repair_bad_tick = 0u;
+    for (uint32_t frame = 1; frame <= 260u; frame++) {
+        const double now = (double)frame / 60.0;
+        purr_loopback_set_time(rnet, now);
+        if (frame == 120u) repair_bad_tick = purr_client_status_of(rclient).verified_tick + 1u;
+        repair_client_side = true;
+        purr_client_update(rclient, now);
+        repair_client_side = false;
+        PURR_CHECK(!correction_borrowed[0] && !correction_borrowed[1]);
+        purr_client_update(rother, now);
+        purr_server_update(rserver, now);
+        if (frame > 60u) {
+            const purr_view_worlds view = purr_client_view(rclient);
+            if (view.current) {
+                robs.marked = true;
+                robs.before = *(const correction_world *)view.current;
+                robs.has_previous = view.previous != NULL;
+                if (view.previous) robs.previous = *(const correction_world *)view.previous;
+                robs.tick = robs.before.tick;
+                robs.alpha = view.alpha;
+                purr_client_mark_presented(rclient);
+            }
+        }
+    }
+    const uint64_t repair_digest = purr_hash_end(robs.digest);
+    const purr_client_status rst = purr_client_status_of(rclient);
+    PURR_CHECK(rst.repairs > 0u);
+    PURR_CHECK(robs.corrections > 10u);
+    PURR_CHECK(correction_borrowed_freed == robs.corrections * 2u);
+    purr_client_destroy(rclient);
+    purr_client_destroy(rother);
+    purr_server_destroy(rserver);
+    purr_loopback_destroy(rnet);
+
+    // Exact correction sequences (before, before_previous, after, after_previous hashes, tick, alpha, reset)
+    // match the reference implementation that copies endpoints eagerly.
+    PURR_CHECK(scripted_digest == UINT64_C(0x8fee4764415d5607));
+    PURR_CHECK(repair_digest == UINT64_C(0x8a26b93fc616937e));
 }

@@ -51,8 +51,8 @@ func _arrived() -> void:
 
 
 #@on(agent.waypoint_reached)
-func _passed(position_: Vector3) -> void:
-	corner = position_
+func _passed(details: Dictionary) -> void:
+	corner = details.position
 
 
 #@on(agent.target_reached) @local

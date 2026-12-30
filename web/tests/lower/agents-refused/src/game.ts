@@ -18,7 +18,6 @@ export class Dog extends Simulated {
         agent.avoidancePriority = this.goal.y; // expect: PTS0005 includes: Use Math.trunc(this.goal.y)
         agent.obstacleAvoidanceType = ObstacleAvoidanceType.High; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: ObstacleAvoidanceType has no High. Use NoObstacleAvoidance, LowQualityObstacleAvoidance, MedQualityObstacleAvoidance, GoodQualityObstacleAvoidance or HighQ
         agent.obstacleAvoidanceType = "high"; // expect: PTS0010 PTS0001 // expect: PTS0001 includes: Expected one of ObstacleAvoidanceType's names (NoObstacleAvoidance, LowQ
-        agent.autoRepath = true; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: its path is always found again when the ground changes. Remove this line
         switch (agent.obstacleAvoidanceType) {
             case agent.obstacleAvoidanceType: break; // expect: PTS0002 includes: A case must be one of ObstacleAvoidanceType's names
         }
@@ -28,7 +27,8 @@ export class Dog extends Simulated {
         this.goal = agent.warp; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: warp is a method. Call it: agent.warp(newPosition)
         agent.destination += this.goal; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: += only works on numbers
         agent.velocity.x = 2; // expect: PTS0010 PTS0002
-        const way = Navigation.path(this.goal, this.goal); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Navigation has no path. Use setGround, findPath, nearest or raycast
+        const way = Navigation.path(this.goal, this.goal); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Navigation has no path. Use setGround, setObstacle, removeObstacle, findPath, nearest or raycast
+        Navigation.removeObstacle(this); // expect: PTS0004 includes: Navigation.removeObstacle takes nothing away: nothing in the match has an obstacle
     }
 
     @simulate twice(a: PurrNavMeshAgent, b: PurrNavMeshAgent) {} // expect: PTS0008 includes: takes PurrNavMeshAgent twice

@@ -126,6 +126,8 @@ var _authentication := PurrAuthentication.new()
 var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(self)
 ## ...and a PurrNavigationAgent3D
 var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
+## The packets of Session.send_packet and Session.subscribe, GDScript's and C#'s
+var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
 var _asked := {}        # Each request made with ask() that isn't over yet, by its number: what hears how it went
 var _asked_early: Array[Array] = []   # ...and those made before the game runs (_too_early): [kind, text, number, told]
@@ -181,16 +183,31 @@ const REGION_SETTING := "cheetah/region"
 ## Project Settings > Cheetah > Debug > Desync Check: each tick run again in a debug run, a tick that comes out otherwise
 ## said as an error with the fields where it differs; off in exported release builds
 const DESYNC_CHECK_SETTING := "cheetah/debug/desync_check"
+## Project Settings > Cheetah > Debug > Console Key: Godot's number of the key that opens the dev console, KEY_NONE for none
+const CONSOLE_KEY_SETTING := "cheetah/debug/console_key"
+const CONSOLE_KEY_DEFAULT := KEY_QUOTELEFT
 ## Project Settings > Cheetah > Correction Smoothing, which an exported game carries
 const CORRECTION_SMOOTHING_SETTING := "cheetah/correction_smoothing"
 ## Project Settings > Cheetah > Separate Thread, which an exported game carries
 const SEPARATE_THREAD_SETTING := "cheetah/separate_thread"
 const TIME_TRAVEL_SETTING := "cheetah/debug/time_travel_seconds"
+const Telemetry := preload("purr_telemetry.gd")
 
 
 ## The linked project's public key, or "" when none is linked.
 static func project_key() -> String:
 	return str(ProjectSettings.get_setting(PROJECT_KEY_SETTING, "")).strip_edges()
+
+
+## The key that opens the dev console, KEY_NONE for none and in a release export, which has no console
+static func console_key() -> int:
+	if not OS.is_debug_build():
+		return KEY_NONE
+	var key: Variant = ProjectSettings.get_setting(CONSOLE_KEY_SETTING, CONSOLE_KEY_DEFAULT)
+	if key is int:
+		return key
+	push_error("Purr: %s in project.godot is %s, which isn't a key's number, so the console opens with backquote. Pick a key in Project Settings > Cheetah > Debug > Console Key, or write its number in Godot's Key enum (%d is F10, 0 is no key)." % [CONSOLE_KEY_SETTING, var_to_str(key), KEY_F10])
+	return CONSOLE_KEY_DEFAULT
 
 
 ## The Hosting Mode of a game with this runner's: its own, or the project's
@@ -244,6 +261,10 @@ func _after_build_frame() -> void:
 
 
 func _open_match() -> void:
+	var autoload := get_node_or_null(^"/root/Purr") as PurrRunner
+	if autoload != null and autoload != self and autoload.simulation != null and autoload.simulation.is_running():
+		_fail("Purr: the `Purr` autoload already runs the match. Delete the PurrRunner node from your scene (%s)." % get_path())
+		return
 	_animators.next_game()
 	_agents.next_game()
 	var copies := other_copies()
@@ -289,6 +310,7 @@ func _open_match() -> void:
 		_fail(simulation.last_error())
 		_drain_log()
 		return
+	_packets.begin()
 	var schema_text: String = simulation.schema()
 	if schema_text != "":
 		schema = PurrSchema.parse(schema_text)
@@ -455,7 +477,7 @@ var _parents: Array[int] = []
 ## Each one's place in _nodes, by its GodotSource.node (a number the build gives its path)
 var _index := {}
 ## The scenes simulated code instantiates, by GodotScene.scene: {path, class, packed, parts (the nodes under its root
-## the match has, by GodotPart.node: {path, class, parent}), components ([{path, class, part_node}])}
+## the match has, by Godot.ScenePart.node: {path, class, parent}), components ([{path, class, part_node}])}
 var _scenes: Array = []
 ## Main scene SimulatedComponent children, keyed by parent _nodes index: [{node: Node, class: String}]
 var _node_components := {}
@@ -600,13 +622,14 @@ var _levels: Array = []
 var _level := 0
 var _level_key := ""
 var _level_match := 0
+var _saved_loaded := false   # a saved match was loaded, and isn't shown yet
 ## The match's scenes changed to by this machine's own code (get_tree().change_scene_to_file outside the match), each
 ## said once
 var _hand_changed := {}
 var _scene_seen := 0     # the current scene's instance id, last frame
 var _built_for := ""   # the main scene the game was built for (godot.json's `scene`)
 
-const CORE_WANTED := ["GodotSource", "GodotScene", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel", "Animator.Kept",
+const CORE_WANTED := ["GodotSource", "GodotScene", "Godot.ScenePart", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel", "Animator.Kept",
 	"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden",
 	"Box3D.Touched", "Box3D.Parted", "Box3D.JointBroke", "Box2D.Touched", "Box2D.Parted"]
 
@@ -1585,7 +1608,7 @@ func _bind_script(s: int, node: Node) -> void:
 			components.append(String(c))
 			components.append(0 if child.has_method(&"_PurrSetField") else child.get_instance_id())
 	# A collision shape's fields are its Shape's too, which _show_shape knows; a plain node's come with the C# nodes' (_register_views)
-	var apart := node.has_method(&"_PurrSetField") or (_of_csharp and _turns and node.get_script() == null) or node is CollisionShape3D or node is CollisionShape2D
+	var apart := node.has_method(&"_PurrSetField") or (_of_csharp and (_turns or _is_ground(node)) and node.get_script() == null) or node is CollisionShape3D or node is CollisionShape2D
 	simulation._bind_script(s, 0 if apart else node.get_instance_id(), components)
 
 
@@ -1594,8 +1617,8 @@ func _bind_script(s: int, node: Node) -> void:
 func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 	var script := node.get_script() as Script
 	# A collision shape code can reach has no script, and its `disabled` comes with the C# nodes' fields. So does the
-	# `process_mode` of any node, where the match turns them
-	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D))
+	# `process_mode` of any node, where the match turns them, and what it has of an obstacle and a region
+	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D or _is_ground(node)))
 	var has_gd := script != null and not has_cs
 	var has_views := node.has_method(&"_PurrDispatchViews")
 	var comps = _slot_comp_nodes[s]
@@ -2530,7 +2553,7 @@ func _write_changes(changes: Array) -> void:
 					_write_field(cnode as Node, fname, val)
 			else:
 				var raw = _slot_node[s]
-				if raw != null and is_instance_valid(raw):
+				if raw != null and is_instance_valid(raw) and (comp_name != &"Godot.NavigationObstacle" or raw is NavigationObstacle3D):   # (one that code gave another node)
 					_write_field(raw as Node, fname, val)
 
 
@@ -2694,19 +2717,29 @@ func _move_survivors(old: Node, root: Node) -> void:
 			_slot_home_parent[survivors[node]] = root
 
 
+# Whether this machine's code left the scene the match's nodes are in, for one of its own (a menu)
+func _left_the_level() -> bool:
+	return not is_instance_valid(_scene_shown) or not _scene_shown.is_inside_tree() \
+		or _scene_shown.is_queued_for_deletion() or _scene_shown != _scene_root
+
+
 # The match has a scene it didn't (get_tree().change_scene_to_file of simulated code, a reload, or a rollback past
-# one): a fresh copy of that level comes into Godot's tree, the old one goes, and a node of the old one that still stands
-# for an entity (one made in no scene's code) is kept, moved out from under it. The first copy is the scene Godot
-# started in. Another match (one joined, or started again) in the level already shown is shown in that copy: its plain
-# nodes stay as they are, and its own nodes show the new match.
+# one): the old level goes, a fresh copy of the new one comes into Godot's tree, and a node of the old one that still
+# stands for an entity (one made in no scene's code) is kept, moved out from under it. As where Godot changes the scene,
+# the old nodes are gone before the new ones wake: a node that asks in `_ready` whether there is another of it finds none.
+# The first copy is the scene Godot started in. Another match (one joined, or started again) in the level already shown is
+# shown in that copy: its plain nodes stay as they are, and its own nodes show the new match. One that this machine's code
+# left for a menu is shown no more: its next match, or a saved one, takes the menu's place.
 func _show_level(level: int, key: String) -> void:
 	var of_match := int(status.get("match", 0))
-	var another := _level_key == "" or of_match != _level_match
+	var another := _level_key == "" or of_match != _level_match or _saved_loaded
+	_saved_loaded = false
 	if (key == _level_key and not another) or level < 0 or level >= _levels.size():
 		return
+	var left := _level_key != "" and _left_the_level()   # (The first is where Godot started, whatever scene that is)
 	_level_key = key
 	_level_match = of_match
-	if another and level == _level and is_instance_valid(_scene_root):
+	if another and level == _level and is_instance_valid(_scene_root) and not left:
 		return
 	var path: String = _levels[level].get("path", "")
 	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
@@ -2714,14 +2747,17 @@ func _show_level(level: int, key: String) -> void:
 		push_error("Purr: can't load %s, the scene the match changed to. Build the game again after moving or renaming a scene." % path)
 		return
 	var tree := get_tree()
-	var old := _scene_root
-	if old != null and is_instance_valid(old):
-		_move_survivors(old, tree.root)
+	var old: Node = tree.current_scene if left else _scene_root
 	var fresh := packed.instantiate()
+	if old != null and is_instance_valid(old) and old.is_inside_tree():
+		_move_survivors(old, tree.root)
+		if old.is_ancestor_of(self):
+			old.queue_free()   # with this runner, which is in the middle of a frame
+		else:
+			old.free()
+	# The current scene is the new one for its nodes' own `_ready`, as Godot has it (which takes one that is in the tree)
+	fresh.tree_entered.connect(func() -> void: tree.current_scene = fresh, CONNECT_ONE_SHOT)
 	tree.root.add_child(fresh)
-	tree.current_scene = fresh
-	if old != null and is_instance_valid(old) and old != fresh:
-		old.queue_free()
 	_level = level
 	_nested_local.clear()
 	_nested_order.clear()
@@ -3152,8 +3188,8 @@ func _raise_step(events: Array) -> void:
 		var args := []
 		if AGENT_SIGNALS.has(ename):   # Its agent sends it, and a static function hears it by its node
 			sig = AGENT_SIGNALS[ename]
-			if fields.has("position"):
-				args.append(_convert_val(fields.position))
+			if fields.has("position"):   # (waypoint_reached's `details`, as Godot has them)
+				args.append({"position": _convert_val(fields.position)})
 			if _system_signals.has("PurrNavigationAgent3D." + sig):
 				_hear_systems("PurrNavigationAgent3D." + sig, node, args, predicted, verified)
 			var agent := _agent_of(node)
@@ -3437,6 +3473,14 @@ func _node_of_ids(birth: int, lineage: int) -> Node:
 	return node if node != null and is_instance_valid(node) else null
 
 
+# The entity a node shows, {} for one that isn't in the match
+func _entity_of_node(node: Node) -> Dictionary:
+	if "entity" in node and typeof(node.entity) == TYPE_DICTIONARY:
+		return node.entity
+	var key: Variant = _by_entity.find_key(node)   # C#'s
+	return {} if key == null else {"birth": key.get_slice(":", 0).to_int(), "lineage": key.get_slice(":", 1).to_int()}
+
+
 func _node_of(e) -> Node:
 	if typeof(e) != TYPE_DICTIONARY or not e.has("birth"):
 		return null
@@ -3502,7 +3546,24 @@ func _show_shape(node: Node, fname: StringName, v) -> void:
 		node.shape.set(fname, v)
 
 
+# What the match has of an obstacle (Godot.NavigationObstacle) or a region that code switches (Godot.NavigationRegion), on the
+# node's own members. C#'s come here too (PurrGodotBridge.Ground)
+func _show_ground(node: Node, fname: StringName, v) -> void:
+	var its: Dictionary = _convert_val(v) if fname == &"shape" else {fname: v} if fname in [&"enabled", &"navigation_layers", &"process_mode"] else {}
+	for name in its:
+		var value = PackedVector3Array(its[name]) if name == "vertices" else its[name] & 0xFFFFFFFF if its[name] is int else its[name]
+		if node.get(name) != value:
+			node.set(name, value)
+
+
+static func _is_ground(node: Object) -> bool:
+	return node is NavigationObstacle3D or node is NavigationRegion3D
+
+
 func _write_field(node: Object, fname: StringName, v) -> void:
+	if _is_ground(node):
+		_show_ground(node, fname, v)
+		return
 	if (node is CollisionShape3D or node is CollisionShape2D) and node.get_script() == null:
 		_show_shape(node, fname, v)
 		return
@@ -4017,6 +4078,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 	_agents.next_frame()
 	if step.is_empty() or not bool(step[0]):
 		_fail(simulation.last_error())
+		_packets.end()
 		simulation.close()
 		_jobs._drop_work()
 		_end_asked()
@@ -4044,6 +4106,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 				request(one[0], one[1], one[2])
 	if step[23]:
 		_hear_session()
+	_packets.frame()
 	_hear_safe()
 	for slot in _frame_views:
 		for view in _frame_views[slot]:
@@ -4064,10 +4127,19 @@ func _hear_session() -> void:
 		if told.is_empty():
 			return
 		match int(told[0]):
-			_Told.CONNECTED: connected.emit()
-			_Told.DISCONNECTED: disconnected.emit(told[1], told[2])
-			_Told.ROOM: room_changed.emit(told[2])
-			_Told.JOINED: player_joined.emit(told[1])
+			_Told.CONNECTED:
+				_count_match()
+				connected.emit()
+			_Told.DISCONNECTED:
+				if not told[4]:   # Else an open was refused, and the match goes on with who is in it
+					_match_counted = false
+				disconnected.emit(told[1], told[2])
+			_Told.ROOM:
+				_count_match()
+				room_changed.emit(told[2])
+			_Told.JOINED:
+				_count_match()
+				player_joined.emit(told[1])
 			_Told.LEFT: player_left.emit(told[1])
 			_Told.HOST: host_changed.emit(told[1] != 0)
 			_Told.ASKED:
@@ -4075,6 +4147,22 @@ func _hear_session() -> void:
 				_asked.erase(told[3])
 				if heard.is_valid():
 					heard.call(told[4], told[1], told[2], told[5])
+
+
+# The match this machine is in was told to the telemetry
+var _match_counted := false
+
+
+# Once a match, from when it has a room or others in it
+func _count_match() -> void:
+	if _match_counted:
+		return
+	var here := players.size()
+	var transport := Telemetry.transport_of(godot_network, int(status.get("consensus", 0)), bool(status.get("server", false)), here, str(status.get("room", "")))
+	if transport == "":
+		return
+	_match_counted = true
+	Telemetry.connection(self, transport, here)
 
 
 # The game stopped: what still waits for a request hears that
@@ -4146,6 +4234,13 @@ func held_keys() -> Array:
 
 
 var _console: Variant
+var _console_key := console_key()
+var _console_opening := false   # The press that opened the console isn't let go yet: its repeats aren't typed
+
+
+# A key the console types or edits with only opens it, and Esc closes it then
+static func _closes_console(key: int) -> bool:
+	return key in [KEY_QUOTELEFT, KEY_INSERT, KEY_PAGEUP, KEY_PAGEDOWN] or (key >= KEY_F1 and key <= KEY_F35)
 
 
 func _input(event: InputEvent) -> void:
@@ -4153,17 +4248,24 @@ func _input(event: InputEvent) -> void:
 		return
 	if OS.is_debug_build() and event is InputEventKey:
 		var stroke := event as InputEventKey
-		var toggle := stroke.physical_keycode == KEY_QUOTELEFT and stroke.pressed and not stroke.echo
+		var opener := _console_key != KEY_NONE and stroke.physical_keycode == _console_key
+		if opener and _console_opening:
+			_console_opening = stroke.echo
+			if stroke.echo:
+				get_viewport().set_input_as_handled()
+				return
+		var toggle: bool = opener and stroke.pressed and not stroke.echo and (not _console or not _console.opened or _closes_console(_console_key))
 		var shortcut := stroke.physical_keycode >= KEY_F1 and stroke.physical_keycode <= KEY_F12 and stroke.pressed
 		if not _console and (toggle or (shortcut and FileAccess.file_exists("user://cheetah-console-v1.txt"))):
 			_console = load("res://addons/purr/runtime/dev_console.gd").new()
 			add_child(_console)
-			_console.setup(simulation)
-		if shortcut and _console and not _console.opened and _console.shortcut(stroke):
+			_console.setup(simulation, _console_key)
+		if shortcut and not opener and _console and not _console.opened and _console.shortcut(stroke):
 			get_viewport().set_input_as_handled()
 			return
 		if toggle:
 			_console.toggle()
+			_console_opening = _console.opened
 			for held: Array in _keys_down:
 				simulation.input_key(held[0], held[1], false)
 			_keys_down.clear()
@@ -4218,6 +4320,7 @@ func _notification(what: int) -> void:
 			if _csharp_batch:
 				_csharp_globals.call(&"_PurrClearSlots")
 			_csharp_globals.call(&"_PurrDrainFinalizers")
+		_packets.free()
 		_restore_authored_nodes()
 		if EngineDebugger.has_profiler(PurrProfile.NAME):
 			EngineDebugger.unregister_profiler(PurrProfile.NAME)
@@ -4340,7 +4443,9 @@ func load_checkpoint(bytes: PackedByteArray) -> bool:
 	if simulation == null:
 		return false
 	var loaded: bool = simulation.load_checkpoint(bytes)
-	if not loaded:
+	if loaded:
+		_saved_loaded = true
+	else:
 		push_warning(simulation.last_error())
 	return loaded
 

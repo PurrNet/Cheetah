@@ -25,7 +25,7 @@ func _step(delta: float) -> void:
 			posts += 1
 			steep = c.get_angle()
 	var end := get_last_slide_collision()
-	if end and end.get_normal().x < -0.9:
+	if posts > 0 and end and end.get_normal().y > 0.9: # At the Post the ground is met last, as in Godot
 		real = get_real_velocity().x
 		last = get_last_motion().x
 	else:

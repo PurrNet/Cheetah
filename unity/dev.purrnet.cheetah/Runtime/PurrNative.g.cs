@@ -51,6 +51,9 @@ namespace PurrNet.Cheetah.Unity
         Local = 11,
         ClearLocals = 12,
         LocalOk = 13,
+        // The keys that open the host's console, by name with a space between: a shortcut can't be on one, as it would
+        // never run. Names that aren't F1 to F12 change nothing, and "" is none. The host says it again of each program
+        Keys = 14,
     }
 
     // purr_embed_work_state (purr/embed.h)
@@ -332,7 +335,7 @@ namespace PurrNet.Cheetah.Unity
         // room the match this machine runs is being opened in, or left for with a pass: a new match in the scenes this one
         // has now
         public byte startHeld;
-        // The match the session is in or last was, counted (purr_session_data_generation, wrapping): it changes as
+        // The match the session is in or last was, counted (purr_session_generation, wrapping): it changes as
         // another is started, joined, or taken over, so the other program tells a match that ended and another began
         // from one that went on, even across a frame where it was in both
         public ushort match;
@@ -514,6 +517,14 @@ namespace PurrNet.Cheetah.Unity
         public const uint Event = 40;
         public const uint EventAgain = 4;
         public const uint None = 4294967295u;
+        public const uint Bytes = 512;
+        public const uint Types = 32;
+        public const uint Sent = 0;
+        public const uint NoMatch = 1;
+        public const uint TooBig = 2;
+        public const uint TooOften = 3;
+        public const uint TooMany = 4;
+        public const uint NoRelay = 5;
         public const uint InMatch = 1;
         public const uint EntityOwnedByMe = 1;
         public const uint EntityOwned = 2;

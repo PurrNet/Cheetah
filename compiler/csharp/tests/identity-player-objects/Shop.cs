@@ -10,6 +10,7 @@ public class Shop : SimulatedIdentity
     public int order;      // Their numbers, as digits, the oldest first
     public int richest;
     public Player last;    // Who bought last
+    public int handed;     // Whose objects there were right after one changed hands
 
     [Command]
     public void Buy(int price, [Sender] Player buyer = null)
@@ -34,7 +35,24 @@ public class Shop : SimulatedIdentity
         taker.coins += coins;
     }
 
-    // An object's owner is asked where it is looked for: it is the new owner's from the next tick
+    // An object that changes hands is the new owner's at once, in what the same code asks next, itself or in a method
+    [Command]
+    public void Swap(PlayerID to, [Sender] Player mine = null)
+    {
+        if (mine == null) return;
+        mine.GiveOwnership(to);
+        handed = Theirs();
+        if (Player.TryGetPlayer(to, out var theirs)) handed = handed * 10 + theirs.number;
+    }
+
+    int Theirs()
+    {
+        var numbers = 0;
+        foreach (var player in Player.allPlayers) numbers = numbers * 10 + player.number;
+        return numbers;
+    }
+
+    // ...and in what any other code asks from the next tick
     [Command]
     public void Trade(PlayerID to, [Sender] Player mine = null)
     {

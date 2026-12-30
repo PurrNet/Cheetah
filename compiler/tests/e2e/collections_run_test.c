@@ -6,7 +6,8 @@
 // ConvertAll, CopyTo), a dictionary (TryAdd and how many, Remove with the value, ContainsValue, Keys, Values) and a
 // set (RemoveWhere and how many, Overlaps, IsSubsetOf, SetEquals, SymmetricExceptWith, IntersectWith, TryGetValue, a
 // list of it and a set of a list), and a dictionary of lists, each got with TryGetValue or added where it is missing
-// and then added to (the list is the dictionary's own, as in C#). No number here is worked out by hand: collections_run_csharp.h is the fixture's
+// and then added to (the list is the dictionary's own, as in C#), and one made from another with more in its braces.
+// No number here is worked out by hand: collections_run_csharp.h is the fixture's
 // own collections-run.csharp.expected, which purr-cs writes by compiling the same C# files as plain C#, calling each
 // [Simulate] method in the order it is declared and writing every field down after each tick, and which its tests
 // hold to the C# (compiler/csharp/Cli/PlainRun.cs). Each answer is also worked out a second time in the same tick by
@@ -92,6 +93,15 @@ PURR_TEST(collections_are_what_csharp_gives_tick_by_tick)
         TWINS(grouped, groupedByHand);
         TWINS(groupsMade, groupsMadeByHand);
         TWINS(tallied, talliedByHand);
+        // One made from another with more in its braces
+        TWINS(both, bothByHand);
+        TWINS(answered, answeredByHand);
+        TWINS(placed, placedByHand);
+        TWINS(bothSeen, bothSeenByHand);
+        TWINS(bothItems, bothItemsByHand);
+        TWINS(bothPrices, bothPricesByHand);
+        TWINS(pathHash, pathHashByHand);
+        TWINS(stayed, stayedByHand);
     }
     purr_world_free(&world);
 }

@@ -55,6 +55,10 @@ enum b2BodyFlags
 
 	b2_bodyEnableContactRecycling = 0x00001000,
 
+	// Purr: this step left the body with a velocity or a motion that isn't a number (see ../CHANGES.md). Only on
+	// b2BodySim, and only until b2ClearUnstableBodies has seen it, so no image has it.
+	b2_isUnstable = 0x00002000,
+
 	// All lock flags
 	b2_allLocks = b2_lockAngularZ | b2_lockLinearX | b2_lockLinearY,
 

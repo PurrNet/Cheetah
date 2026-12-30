@@ -16,15 +16,23 @@ func _initialize() -> void:
 	_one_of_two()
 	_inherits()
 	_broken()
+	_apart()
 	_their_own_way()
 	_under_a_body()
 	_freed()
+	_leaves()
+	_kept()
+	_made_leaves()
 	_grows()
 	_by_a_field()
 	_deep_under()
 	_heights()
 	_flat_ones()
 	_made()
+	_made_larger()
+	_made_larger_2d()
+	_named_apart()
+	_plain_between()
 	_many()
 	print("%d of %d scenes of bodies under nodes as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
@@ -68,6 +76,26 @@ func _broken() -> void:
 		[apart, _node(Node.new(), "Folder", {}, [_wall()])])]), [s]), [], [], ["GodotCarried"])
 
 
+func _apart() -> void:
+	var s := _script(MOVES)
+	var wall := _wall()
+	var pivot := _node(Node3D.new(), "Pivot", s, [wall])
+	pivot.position = Vector3(100, 0, 0)
+	wall.position = Vector3(1, 2, 0)
+	wall.top_level = true
+	_case("Top Level under a node that's elsewhere: it starts where its own place says", _lower(_root([pivot]), [s]), ["position = float3(1.0, 2.0, 0.0)"])
+	s = _script(MOVES.replace("SimulatedIdentity", "SimulatedIdentity2D"))
+	var shape := _shape2d("Shape", RectangleShape2D.new())
+	var post := _node(StaticBody2D.new(), "Post", {}, [shape])
+	pivot = _node(Node2D.new(), "Pivot", s, [post])
+	pivot.position = Vector2(100, 0)
+	post.position = Vector2(1, 2)
+	shape.position = Vector2(5, 0)
+	for one: Node2D in [post, shape]:   # (a shape's place is from its body either way)
+		one.top_level = true
+	_case("...and in 2D", _lower(_root([pivot], true), [s]), ["position = float2(1.0, 2.0)", "offset = float2(5.0, 0.0)"])
+
+
 func _their_own_way() -> void:
 	var s := _script(MOVES)
 	var walks := _script("extends SimulatedCharacterBody3D" + TICKS + "\tmove_and_slide()\n")
@@ -86,6 +114,61 @@ func _under_a_body() -> void:
 func _freed() -> void:
 	var s := _script("extends SimulatedIdentity" + TICKS + "\tqueue_free()\n")
 	_case("a wall under a node that's freed goes too", _lower(_root([_node(Node3D.new(), "Pivot", s, [_wall()])]), [s]), ["// it goes with Pivot"])
+
+
+# What stands in the world in the match leaves it with the node it's under in Godot, and with no other
+func _leaves() -> void:
+	var frees := _script("extends SimulatedIdentity" + TICKS + "\tqueue_free()\n")
+	var ball := func(name: String) -> Node: return _node(RigidBody3D.new(), name, {}, [_shape("Shape", SphereShape3D.new())])
+	var goes := _script(MOVES)
+	var pin := func() -> Node:
+		var joint := PinJoint3D.new()
+		joint.name = "Pin"
+		joint.node_a = NodePath("..")
+		return joint
+	_case("a body, one under that and its joint leave with a node that's freed, and none with one that only moves", _lower(_root([
+		_node(Node3D.new(), "Pivot", frees, [_node(ball.call("Ball"), "Ball", {}, [ball.call("Egg"), pin.call()])]),
+		_node(Node3D.new(), "Lift", goes, [ball.call("Load")])]), [frees, goes]), [
+		"node_0.Add(Godot.TakesAlong { });\n", ".Add(Godot.GoesWith { node = node_0 }); // it leaves with Pivot\n", "// it leaves with Pivot/Ball\n",
+		"    joint_3.Add(Godot.GoesWith { node = body_1 });", "    world_3.Add(Godot.GoesWith { node = body_1 });"], [], ["it leaves with Lift"])
+	var others := _script("extends SimulatedIdentity\n\n@export var post: Node3D" + TICKS + "\tpost.queue_free()\n")
+	var root := _root([_node(Node3D.new(), "Post", {}, [ball.call("Ball")]), _node(Node3D.new(), "Lever", others, [])])
+	root.get_node("Lever").set("post", root.get_node("Post"))
+	_case("...with one another's code frees", _lower(root, [others]), ["// it leaves with Post\n"])
+	var flat := _script("extends SimulatedIdentity2D" + TICKS + "\tqueue_free()\n")
+	_case("...in 2D", _lower(_root([_node(Node2D.new(), "Pivot", flat, [
+		_node(RigidBody2D.new(), "Ball", {}, [_shape2d("Shape", CircleShape2D.new())])])], true), [flat]), ["// it leaves with Pivot\n"])
+	var heights := HeightMapShape3D.new()
+	heights.map_width = 3
+	heights.map_depth = 3
+	root = _root([_node(StaticBody3D.new(), "Post", {}, [_shape("Top", heights)]), _node(Node3D.new(), "Lever", others, [])])
+	root.get_node("Lever").set("post", root.get_node("Post"))
+	_case("a height map leaves with its body", _lower(root, [others]),
+		["var heights_0_0 = Spawn(", "heights_0_0.Add(Godot.GoesWith { node = node_0 }); // it leaves with Post\n"], [], ["GodotCarried"])
+
+
+# ...and is kept with it when the scene changes
+func _kept() -> void:
+	var s := _script("extends SimulatedIdentity\n\n@export var next: PackedScene\n")
+	var path := "res://tests/case_next%d.tscn" % cases
+	_saved(_node(Node3D.new(), "Next", {}, [_wall()]), path)
+	var keeper := _node(Node3D.new(), "Keeper", s, [_node(RigidBody3D.new(), "Ball", {}, [_shape("Shape", SphereShape3D.new())])])
+	keeper.set("next", load(path))
+	s.text += TICKS + "\treparent(get_tree().root)\n\tget_tree().change_scene_to_packed(next)\n"
+	_case("a body under a node that's kept when the scene changes is kept too", _lower(_root([keeper]), [s]),
+		["Godot.KeepParts(this);", "// it leaves with Keeper\n"])
+
+
+# ...in a scene that code makes, with the node there that it's under
+func _made_leaves() -> void:
+	var rig := _script("class_name CaseFreeRig\nextends SimulatedIdentity\n")
+	var arm := _script("extends SimulatedIdentity" + TICKS + "\tqueue_free()\n")
+	var ball := func() -> Node: return _node(RigidBody3D.new(), "Ball", {}, [_shape("Shape", SphereShape3D.new()), _shape("Other", SphereShape3D.new())])
+	var path := "res://tests/case_free_rig.tscn"
+	_saved(_node(Node3D.new(), "CaseFreeRig", rig, [_node(Node3D.new(), "Arm", arm, [ball.call()])]), path)
+	var by := _makes("CaseFreeRig", [path])
+	_case("a body in a scene code makes leaves with the node there that it's under", _lower(_root([by[0]]), [rig, arm, by[1]]), [
+		"Godot.SceneHolds;", "holder = part_0 };", "holder = part_1 };", "event(Destroyed) Godot_HeldGo("])
 
 
 func _grows() -> void:
@@ -157,7 +240,129 @@ func _made() -> void:
 	maker.set("cart", load(path))
 	s.text += TICKS + "\tvar one := cart.instantiate() as CaseCart\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a wall in a scene code makes goes with its root", _lower(_root([maker]), [cart, s]),
-		["GodotCarried, GodotPart { root = root, node = ", "part_0.SetParent(root, false);"])
+		["    entity part_0 // Tray\n", "GodotCarried;\n            Godot.ScenePart { root = this.root, node = ", "Godot.BodyStands;"])
+
+
+# A scene in a file, all of it, and a node with it in its `scene`, which code makes as a `cls`
+func _saved(made: Node, path: String) -> void:
+	for under in made.find_children("*", "", true, false):
+		under.owner = made
+	var packed := PackedScene.new()
+	packed.pack(made)
+	ResourceSaver.save(packed, path)
+	made.free()
+
+
+func _makes(cls: String, paths: Array) -> Array:
+	var text := "extends SimulatedIdentity\n"
+	for i in paths.size():
+		text += "\n@export var scene%d: PackedScene" % i
+	var s := _script(text + "\n")
+	var maker := _node(Node3D.new(), "Maker", s, [])
+	s.text = text + TICKS
+	for i in paths.size():
+		maker.set("scene%d" % i, load(paths[i]))
+		s.text += "\tvar one%d := scene%d.instantiate() as %s\n\tadd_child(one%d)\n" % [i, i, cls, i]
+	return [maker, s]
+
+
+# A scene code makes whose root is twice as large: what stands in the world is as far from the root as where that isn't, as the
+# root's scale is code's to change, and a joint of it goes along
+func _made_larger() -> void:
+	var tower := _script("class_name CaseTower\nextends SimulatedIdentity\n")
+	var lamp := _script("extends SimulatedIdentity\n")
+	var side := _wall("Side")
+	side.position = Vector3(3, 0, 0)
+	side.scale = Vector3(1, 3, 1)
+	var ball := _node(RigidBody3D.new(), "Ball", {}, [_shape("Shape", SphereShape3D.new()), _node(Node3D.new(), "Lamp", lamp, [])])
+	ball.position = Vector3(0, 5, 0)
+	ball.scale = Vector3(3, 3, 3)
+	ball.get_node("Lamp").position = Vector3(0, 1, 0)
+	var pin := PinJoint3D.new()
+	pin.position = Vector3(0, 6, 0)
+	pin.node_a = NodePath("../Ball")
+	var knot := PinJoint3D.new()   # (one under a node goes with that)
+	knot.node_a = NodePath("../../Ball")
+	var made := _node(Node3D.new(), "CaseTower", tower, [side, ball, _node(pin, "Pin", {}, []), _node(Node3D.new(), "Brace", lamp, [_node(knot, "Knot", {}, [])])])
+	made.scale = Vector3(2, 2, 2)
+	var path := "res://tests/case_tower.tscn"
+	_saved(made, path)
+	var by := _makes("CaseTower", [path])
+	_case("a scene with a larger root: its bodies from where a root of no scale has them, and its joints", _lower(_root([by[0]]), [tower, lamp, by[1]]), [
+		"localScale = float3(2.0, 2.0, 2.0) };", "localPosition = float3(3.0, 0.0, 0.0)", "Godot.BodyStands { scale = float3(3.0, 3.0, 3.0) };",
+		"Transform { localPosition = float3(0.0, 1.0, 0.0)", "position = float3(0.0, 5.0, 0.0)", "position = float3(0.0, 6.0, 0.0)",
+		"anchorA = float3(0.0, 1.0, 0.0)", "Godot.PartJoint;", "Godot.HoldsBodies { first = part_0 };", "Godot.HeldBody { next = joint_",
+		"\n        loose entity joint_3 // Pin\n", "\n            entity joint_5 // Brace/Knot\n", "next = part_4.joint_5 }"], [], ["float3(6.0, 0.0, 0.0)", "float3(0.0, 10.0, 0.0)"])
+
+
+func _made_larger_2d() -> void:
+	var tower := _script("class_name CaseTower2D\nextends SimulatedIdentity2D\n")
+	var ball := _node(RigidBody2D.new(), "Ball", {}, [_shape2d("Shape", CircleShape2D.new())])
+	ball.position = Vector2(0, 50)
+	var pin := PinJoint2D.new()
+	pin.position = Vector2(0, 60)
+	pin.node_a = NodePath("../Ball")
+	var made := _node(Node2D.new(), "CaseTower2D", tower, [ball, _node(pin, "Pin", {}, [])])
+	made.scale = Vector2(2, 2)
+	var path := "res://tests/case_tower2d.tscn"
+	_saved(made, path)
+	var by := _makes("CaseTower2D", [path])
+	_case("...and in 2D", _lower(_root([by[0]]), [tower, by[1]]), ["localScale = float3(2.0, 2.0, 1.0) };", "position = float2(0.0, 50.0)", "position = float2(0.0, 60.0)",
+		"anchorA = float2(0.0, 10.0)", "Godot.PartJoint;", "Godot.HoldsBodies { first = part_0 };"], [], ["float2(0.0, 100.0)"])
+
+
+# Two files never make prefabs of one name
+func _named_apart() -> void:
+	var names := {"res://tests/made/post.tscn": "Scene_tests__made__post", "res://tests__made__post.tscn": "Scene_tests_x5f__x5f_made_x5f__x5f_post",
+		"res://coin-2.tscn": "Scene_coin_x2d_2", "res://coin_2.tscn": "Scene_coin_2", "res://a_x2d.tscn": "Scene_a_x5f_x2d", "res://player_x.tscn": "Scene_player_x",
+		"res://unit.scn": "Scene_unit_x2e_scn", "res://_unit.tscn": "Scene__x5f_unit",
+		"res://_%s/%s.tscn" % [char(0xe9), char(0x1d11e)]: "Scene__x5f__xe9____x1d11e_"}
+	for path: String in names:
+		cases += 1
+		if PurrLowerScene.prefab_of(path) == names[path]:
+			print("ok   %s's prefab" % path)
+			continue
+		failed += 1
+		printerr("FAIL the prefab of %s is %s, wanted %s" % [path, PurrLowerScene.prefab_of(path), names[path]])
+	var post := _script("class_name CasePost\nextends SimulatedIdentity\n")
+	var part := _script("extends SimulatedIdentity\n")
+	var paths := ["res://tests/case_post.tscn", "res://tests__case_post.tscn"]
+	for path: String in paths:
+		_saved(_node(Node3D.new(), "CasePost", post, [_node(Node3D.new(), "Part", part, [])]), path)
+	var by := _makes("CasePost", paths)
+	_case("two scenes whose files differ by a folder", _lower(_root([by[0]]), [post, part, by[1]]), ["prefab Scene_tests__case_post", "prefab Scene_tests_x5f__x5f_case_post"])
+	DirAccess.remove_absolute(paths[1])
+
+
+# What a plain Node keeps where it is in Godot goes along in the match, and the build says so: once a plain Node, and of a
+# scene the match opens where what's above it moves
+func _plain_between() -> void:
+	var rig := _script("class_name CaseRig\nextends SimulatedIdentity\n")
+	var part := _script("extends SimulatedIdentity\n")
+	var alone := _node(Node3D.new(), "Alone", part, []) as Node3D
+	alone.top_level = true
+	var path := "res://tests/case_rig.tscn"
+	_saved(_node(Node3D.new(), "CaseRig", rig, [_node(Node.new(), "Folder", {}, [_node(Node3D.new(), "One", part, []), _wall("Two")]), alone,
+		_node(Node3D.new(), "Arm", part, [_node(Node3D.new(), "Hand", part, [])])]), path)
+	var by := _makes("CaseRig", [path])
+	_warned("a scene code makes with a plain Node in it", _lower(_root([by[0]]), [rig, part, by[1]]), [
+		"In Godot, what's under Folder doesn't move with the scene's root, as Folder is a plain Node. In the match it does. Make Folder a Node3D."])   # (Alone's Top Level is said as the scene is read: pointed_cases.gd)
+	var goes := _script(MOVES)
+	var stays := _script(STAYS)
+	var under := func(script: Dictionary, name: String) -> Node:
+		return _node(Node3D.new(), name, script, [_node(Node.new(), "Folder", {}, [_node(Node3D.new(), "One", part, [])])])
+	_warned("one the match opens, with nodes that move and that stay", _lower(_root([under.call(goes, "Lift"), under.call(stays, "Post")]), [goes, stays, part]), [
+		"In Godot, what's under Lift/Folder doesn't move with Lift, as Lift/Folder is a plain Node. In the match it does. Make Lift/Folder a Node3D."])
+
+
+func _warned(name: String, lower: PurrLower, wanted: Array) -> void:
+	cases += 1
+	var said := lower.warnings.map(func(w: Dictionary) -> String: return w.message)
+	if lower.errors.is_empty() and said == wanted:
+		print("ok   %s" % name)
+		return
+	failed += 1
+	printerr("FAIL %s: it's warned %s, wanted %s; %s" % [name, said, wanted, lower.errors])
 
 
 # Every body asks whether a component is right under what it's in. Looked for again by each, two thousand walls under one

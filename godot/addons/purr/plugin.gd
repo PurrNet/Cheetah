@@ -97,6 +97,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrBuild.PREDICTION, 0)
 	ProjectSettings.set_as_basic(PurrBuild.PREDICTION, true)
 	ProjectSettings.add_property_info({"name": PurrBuild.PREDICTION, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": ",".join(PurrLower.PREDICTIONS)})
+	if not ProjectSettings.has_setting(PurrBuild.EARLY_INPUTS):
+		ProjectSettings.set_setting(PurrBuild.EARLY_INPUTS, true)
+	ProjectSettings.set_initial_value(PurrBuild.EARLY_INPUTS, true)
+	ProjectSettings.set_as_basic(PurrBuild.EARLY_INPUTS, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.EARLY_INPUTS, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING):
 		ProjectSettings.set_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
 	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
@@ -130,11 +135,21 @@ func _enter_tree() -> void:
 		ProjectSettings.set_setting(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.set_initial_value(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.add_property_info({"name": PurrRunner.DESYNC_CHECK_SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(PurrRunner.CONSOLE_KEY_SETTING):
+		ProjectSettings.set_setting(PurrRunner.CONSOLE_KEY_SETTING, PurrRunner.CONSOLE_KEY_DEFAULT)
+	ProjectSettings.set_initial_value(PurrRunner.CONSOLE_KEY_SETTING, PurrRunner.CONSOLE_KEY_DEFAULT)
+	ProjectSettings.set_as_basic(PurrRunner.CONSOLE_KEY_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.CONSOLE_KEY_SETTING, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": _console_keys()})
 	if not ProjectSettings.has_setting(Resume.SETTING):
 		ProjectSettings.set_setting(Resume.SETTING, false)
 	ProjectSettings.set_initial_value(Resume.SETTING, false)
 	ProjectSettings.set_as_basic(Resume.SETTING, true)
 	ProjectSettings.add_property_info({"name": Resume.SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(PurrRunner.Telemetry.SETTING):
+		ProjectSettings.set_setting(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.set_initial_value(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.set_as_basic(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.Telemetry.SETTING, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
 		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)   # which saves the settings
 		PurrBuild.allow_signals()
@@ -273,11 +288,26 @@ func _settle() -> bool:
 	_settled = true
 	_run_queued()   # what was saved meanwhile
 	_dock.add_project_link()
+	_say_started()
 	if PurrBuild.named_purr()[0] == "":
 		var own: PurrToolchain = PurrToolchain.the()
 		own.begin()
 		_watching = own.phase == PurrToolchain.Phase.FAILED # At once: the extension isn't there to fetch it
 	return true
+
+
+# Once for each time the editor is opened, the plugin turned off and on again or not
+func _say_started() -> void:
+	const TOLD := "cheetah/telemetry_notice"
+	if Engine.has_meta(&"purr_telemetry_started") or not PurrRunner.Telemetry.on():
+		return
+	Engine.set_meta(&"purr_telemetry_started", true)
+	var settings := EditorInterface.get_editor_settings()
+	if not settings.has_setting(TOLD):
+		settings.set_setting(TOLD, true)
+		print("PurrNet Cheetah sends anonymous usage data, such as its version and how many players a match has. "
+			+ "Turn it off in Project Settings > Cheetah > Privacy. What is sent: https://purrnet.dev/docs/cheetah/telemetry")
+	PurrRunner.Telemetry.started(self)
 
 
 func _exit_tree() -> void:
@@ -528,6 +558,18 @@ func _scene_saved(_path: String) -> void:
 # Late Join Limit is Checked's: with another it does nothing, and isn't shown
 func _show_late_join_limit() -> void:
 	ProjectSettings.set_as_internal(PurrBuild.LATE_JOIN_LIMIT, int(ProjectSettings.get_setting(PurrBuild.LATE_JOINERS, 0)) != 0)
+
+
+# What Console Key can be: each key the match's devices have, under the name they have for it
+static func _console_keys() -> String:
+	var out := PackedStringArray(["None:0"])
+	var keys: Dictionary = PurrLowerInputs.table().key
+	for key: int in keys:
+		var name: String = keys[key][0]
+		if keys[key].size() == 2:   # One of two, which are one key to Godot
+			name = name.trim_prefix("left")
+		out.append("%s:%d" % [name.capitalize().replace("F ", "F"), key])   # (Godot's capitalize makes "F 10" of f10)
+	return ",".join(out)
 
 
 func _settings_changed() -> void:

@@ -36,6 +36,11 @@ void ASums::Work()
 		Numbers.Add(FMath::InterpEaseOut(1.0f, 3.0f, Alpha, 2.0f));
 		Numbers.Add(FMath::InterpEaseInOut(1.0f, 3.0f, Alpha, 2.0f));
 		Numbers.Add(FMath::InvSqrt(X + 4));
+		const uint8 Few = static_cast<uint8>(i), Many = 250; // As the editor writes a graph's sums of Bytes
+		Wholes.Add(static_cast<uint8>((Few - 6)));
+		Wholes.Add(static_cast<uint8>((Few + Many)));
+		Wholes.Add(static_cast<uint8>((Few * Many)));
+		Wholes.Add(static_cast<uint8>((5 - 14)));
 		Vectors(X);
 		Turns(X);
 	}
@@ -79,6 +84,24 @@ void ASums::Vectors(float X)
 	Wholes.Add(A.Equals(FVector(1, 0, 0), 0.6f) ? 1 : 0);
 	Wholes.Add(A.IsNearlyZero(1.6f) ? 1 : 0);
 	Wholes.Add(A.GetSafeNormal().IsNormalized() ? 1 : 0);
+	// With a tolerance, which some of these are shorter than and some just as long as
+	const FVector2D Short(X, 2);
+	const FVector2D Unit = Short.GetSafeNormal(5.0f);
+	FVector2D Made = Short;
+	Wholes.Add(Made.Normalize(5.0f) ? 1 : 0);
+	FVector Kept = A;
+	Wholes.Add(Kept.Normalize(1.5f) ? 1 : 0);
+	FQuat Turn(0.5f * X, 0, 0, 1);
+	Places.Add(A.GetSafeNormal(1.5f));
+	Places.Add(A.GetSafeNormal2D(5.0f));
+	Places.Add(FVector(Unit.X, Unit.Y, Made.X));
+	Places.Add(Kept);
+	Places.Add(Turn.GetNormalized(2.0f).RotateVector(FVector(0, 1, 0)));
+	Turn.Normalize(2.0f);
+	Places.Add(Turn.RotateVector(FVector(0, 0, 1)));
+	Places.Add(FQuat(0.00001f * X, 0, 0, 0).GetNormalized().RotateVector(FVector(0, 1, 0))); // (too short with no tolerance said, too)
+	Places.Add(FQuat::FindBetweenVectors(FVector(0.005f, 0, 0), FVector(0, 0.005f, 0)).RotateVector(FVector(1, 0, 0)));
+	Places.Add(FMath::GetReflectionVector(A, FVector(0, 0, 0.00005f)));
 }
 
 void ASums::Angles(const FRotator& R)

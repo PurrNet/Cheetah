@@ -29,7 +29,7 @@ int32_t b2t_shared_steps(void);
 #define DT (1.0f / 60.0f)
 
 // The match after its 240 ticks, on every platform and in every configuration
-#define ONE_WAY_HASH UINT64_C(0x870b63ae5af5a5c7)
+#define ONE_WAY_HASH UINT64_C(0xd029cea766f0134f)
 
 enum { TICKS = 240, INSIDE = 48 }; // INSIDE: a tick the second jumper is in its platform, the first through its own
 

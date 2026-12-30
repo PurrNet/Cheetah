@@ -1,0 +1,350 @@
+// A value with lists in it kept somewhere has lists of its own, wherever they are in it: in an array's elements, in a
+// T?, in what a list, an array or a map written out holds. What it came from can change after, or it can, and the other
+// stays as it was; a swap by hand puts each in the other's place; and a task has its own over its waits, text too.
+
+struct Bag { List<int> cards; }
+struct Hand { Bag[2] bags; List<int>[2] piles; string name; }
+
+component Table
+{
+    Bag[2] bags;
+    List<int>[2] piles;
+    List<int>[2][2] grid;
+    Hand hand;
+    List<Bag[2]> rows;
+    Map<int, Bag[2]> by;
+    Bag[2]? best;
+    List<int> plain;
+    Bag single;
+    string[2] names;
+    // Where kept ones go
+    Bag[2] third;
+    Hand held;
+}
+
+component Loose { Bag[2] bags; Bag[2]? best; }
+
+singleton Results
+{
+    int checks;
+    List<int> wrong; // Which weren't, the first 1
+    int borrowed;    // The scratch memory that reading alone took
+    int ticks;
+    int waited;      // The tasks that came to their end
+}
+
+scene Main { }
+
+extern int ScratchMark();
+
+event(EarlySpawned) Setup(with Main) { Spawn(Table { }); }
+
+void Is(mut Results r, int got, int want)
+{
+    r.checks++;
+    if (got != want) r.wrong.Add(r.checks);
+}
+
+// Longer than a text kept in its value
+string Long(int n) { return $"{n}: a text too long to be kept inside of its own value"; }
+int Card(Bag[2] bags) { return bags[1].cards.count * 100 + bags[1].cards[0]; }
+Bag[2] Two(int n) { return [Bag { cards = [n, 0] }, Bag { cards = [n, 1, 2] }]; }
+
+void Fill(mut Table t)
+{
+    t.bags = Two(1);
+    t.piles = [[2], [1, 5, 6]];
+    t.grid = [[[], []], [[], [1, 5, 6]]];
+    t.hand = Hand { bags = Two(1), piles = [[], [1, 5, 6]], name = "mine" };
+    t.rows.Clear();
+    t.rows.Add(Two(1));
+    t.rows.Add(Two(2));
+    t.by.Clear();
+    t.by[3] = Two(1);
+    t.best = Two(1);
+    t.plain = [1, 5, 6];
+    t.single = Bag { cards = [1, 5, 6] };
+    t.names = ["", Long(1)];
+}
+
+Bag[2] Kept(in Table t) { var bags = t.bags; return bags; }
+Bag[2]? Found(in Table t) { mut Bag[2]? found = null; if (t.rows.count > 0) found = t.bags; return found; }
+Bag[2]? Same(Bag[2]? bags) { return bags; }
+Bag[2] Turned(Bag[2] bags) { return [bags[1], bags[0]]; }
+int ReadAfter(Bag[2] bags, mut Table t) { t.bags[1].cards[0] = 9; return Card(bags); }
+int ReadMaybeAfter(Bag[2]? bags, mut Table t) { t.bags[1].cards[0] = 9; return Card(bags ?? default); }
+void Change(mut Table t) { t.hand.bags[1].cards.Clear(); t.hand.piles[1][0] = 9; }
+
+// Where nothing changes what a value came from, it reads the lists where they are
+int Read(in Table t)
+{
+    var bags = t.bags;
+    var hand = t.hand;
+    mut var all = Card(bags) + hand.piles[1][0];
+    foreach (var row in t.rows) all += Card(row);
+    foreach (var one in t.bags) all += one.cards.count;
+    foreach (var one in t.by) all += Card(one.value);
+    return all;
+}
+
+// What a value came from changes: the value is as it was
+void KeptFromChanges(mut Table t, mut Results r)
+{
+    Fill(t);
+    var bags = t.bags;
+    var pile = t.piles;
+    var grid = t.grid;
+    var hand = t.hand;
+    var row = t.rows[0];
+    var rows = t.rows;
+    t.bags[1].cards[0] = 9;
+    t.piles[1].Clear();
+    t.grid[1][1].RemoveAt(0);
+    Change(t);
+    t.rows[0][1].cards[0] = 9;
+    Is(r, Card(bags), 301);
+    Is(r, pile[1].count, 3);
+    Is(r, grid[1][1][0], 1);
+    Is(r, Card(hand.bags), 301);
+    Is(r, hand.piles[1][0], 1);
+    Is(r, Card(row), 301);
+    Is(r, Card(rows[0]), 301);
+
+    // What its memory held is gone, and other lists are there now
+    Fill(t);
+    var whole = t.bags;
+    t.bags = Two(7);
+    t.third = Two(8);
+    Is(r, Card(whole), 301);
+
+    // A call reads what it was handed, whatever it changes
+    Fill(t);
+    Is(r, ReadAfter(t.bags, t), 301);
+    Fill(t);
+    Is(r, ReadMaybeAfter(t.bags, t), 301);
+
+    // What functions give
+    Fill(t);
+    var given = Kept(t);
+    var maybe = Found(t);
+    var same = Same(t.bags);
+    t.bags[1].cards[0] = 9;
+    Is(r, Card(given), 301);
+    Is(r, Card(maybe ?? default), 301);
+    Is(r, Card(same ?? default), 301);
+
+    // A loop's element, in the loop and kept past it
+    Fill(t);
+    mut Bag[2] last = default;
+    foreach (var one in t.rows)
+    {
+        t.rows[0][1].cards[0] = 9;
+        last = one;
+        break;
+    }
+    Is(r, Card(last), 301);
+    foreach (var one in t.rows)
+    {
+        t.rows.Clear();
+        Is(r, Card(one), 309);
+    }
+    foreach (var one in t.by)
+    {
+        t.by[3][1].cards[0] = 9;
+        Is(r, Card(one.value), 301);
+    }
+}
+
+// The value changes: what it came from is as it was
+void Changed(mut Table t, mut Results r)
+{
+    Fill(t);
+    mut var bags = t.bags;
+    mut var hand = t.hand;
+    mut var rows = t.rows;
+    mut var by = t.by;
+    bags[1].cards[0] = 9;
+    hand.bags[1].cards.Clear();
+    hand.piles[1][0] = 9;
+    rows[0][1].cards[0] = 9;
+    by[3][1].cards[0] = 9;
+    Is(r, Card(t.bags), 301);
+    Is(r, Card(t.hand.bags), 301);
+    Is(r, t.hand.piles[1][0], 1);
+    Is(r, Card(t.rows[0]), 301);
+    Is(r, Card(t.by[3]), 301);
+    Is(r, Card(bags) + Card(rows[0]) + Card(by[3]) + hand.bags[1].cards.count, 309 * 3);
+
+    // What a list, an array or a map written out holds
+    mut List<List<int>> lists = [t.plain, t.piles[1]];
+    mut List<int>[2] pair = [t.plain, t.plain];
+    mut Map<int, List<int>> map = [4: t.plain];
+    mut Bag[2] two = [t.single, t.single];
+    mut List<Bag[2]> twos = [t.bags];
+    lists[0][0] = 9;
+    lists[1].Clear();
+    pair[1][0] = 9;
+    map[4][0] = 9;
+    two[0].cards[0] = 9;
+    twos[0][1].cards[0] = 9;
+    Is(r, t.plain[0], 1);
+    Is(r, t.piles[1].count, 3);
+    Is(r, pair[0][0], 1);
+    Is(r, t.single.cards[0], 1);
+    Is(r, two[1].cards[0], 1);
+    Is(r, Card(t.bags), 301);
+    Is(r, map[4][0] + lists[0][0] + twos[0][1].cards[0], 27);
+}
+
+// In a T?
+void Maybes(mut Table t, mut Results r)
+{
+    Fill(t);
+    Bag[2]? kept = t.bags;
+    mut Bag[2]? later = null;
+    later = t.bags;
+    var got = t.by.Get(3);
+    var first = t.rows.First(row) { return row[1].cards.count == 3; };
+    t.by.TryGet(3, out var tried);
+    t.bags[1].cards[0] = 9;
+    t.by[3][1].cards[0] = 9;
+    t.rows[0][1].cards[0] = 9;
+    Is(r, Card(kept ?? default), 301);
+    Is(r, Card(later ?? default), 301);
+    Is(r, Card(got ?? default), 301);
+    Is(r, Card(first ?? default), 301);
+    Is(r, Card(tried), 301);
+
+    if (t.best is Bag[2] best)
+    {
+        t.best = Two(7);
+        Is(r, Card(best), 301);
+        mut var mine = best;
+        mine[1].cards[0] = 9;
+        Is(r, Card(best) + Card(mine), 610);
+    }
+    Fill(t);
+    List<int>? one = t.plain;
+    mut List<int>? two = null;
+    two = t.plain;
+    t.plain[0] = 9;
+    Is(r, (one ?? [])[0] + (two ?? [])[0], 2);
+}
+
+// Kept in the component: swapped, turned, given itself, and out of another part of it
+void Stored(mut Table t, mut Results r)
+{
+    Fill(t);
+    t.bags = [t.bags[1], t.bags[0]];
+    Is(r, t.bags[0].cards.count * 10 + t.bags[1].cards.count, 32);
+    t.bags = Turned(t.bags);
+    Is(r, t.bags[0].cards.count * 10 + t.bags[1].cards.count, 23);
+    t.bags = t.bags;
+    t.hand = t.hand;
+    t.piles[1] = t.piles[1];
+    Is(r, Card(t.bags) + Card(t.hand.bags) + t.piles[1].count, 605);
+    var old = t.rows[0];
+    t.rows[0] = t.rows[1];
+    t.rows[1] = old;
+    Is(r, Card(t.rows[0]) * 1000 + Card(t.rows[1]), 302301);
+    t.third = t.bags;
+    t.held = t.hand;
+    t.best = t.bags;
+    t.bags[1].cards[0] = 9;
+    Change(t);
+    Is(r, Card(t.third) + Card(t.held.bags) + Card(t.best ?? default) + t.held.piles[1][0], 904);
+    t.third[1].cards.Clear();
+    Is(r, Card(t.bags), 309);
+}
+
+system Run(mut Table t, mut Results r)
+{
+    if (r.ticks++ > 0) return;
+    Fill(t);
+    var before = ScratchMark();
+    var read = Read(t);
+    r.borrowed = ScratchMark() - before;
+    Is(r, read, 301 + 1 + 301 + 302 + 5 + 301);
+    KeptFromChanges(t, r);
+    Changed(t, r);
+    Maybes(t, r);
+    Stored(t, r);
+}
+
+// Out of a World look, whole and a part
+system Looked(Table t, mut World world, mut Results r)
+{
+    if (r.ticks != 1) return;
+    var whole = world.Get<Table>(this);
+    var bags = world.Get<Table>(this).third;
+    var held = world.Get<Table>(this).held;
+    world.Edit<Table>(this, mine)
+    {
+        Fill(mine);
+        mine.held.bags[1].cards[0] = 4;
+        mine.third = Two(5);
+    }
+    Is(r, Card(whole.held.bags), 301);
+    Is(r, bags[1].cards.count, 0);
+    Is(r, Card(held.bags), 301);
+    Is(r, Card(world.Get<Table>(this).held.bags) + Card(t.third) - Card(world.Get<Table>(this).third), 304);
+    var set = world.Get<Table>(this).bags;
+    world.Set<Table>(this, Table { bags = [set[1], set[0]], names = ["", Long(1)] });
+    Is(r, Card(set), 301);
+    Is(r, world.Get<Table>(this).bags[0].cards[0], 1);
+
+    // Of an entity just spawned, before it has its row
+    mut var kept = Loose { bags = Two(1), best = Two(1) };
+    var made = Spawn(kept);
+    kept.bags[1].cards[0] = 9;
+    Is(r, Card(world.Get<Loose>(made).bags), 301);
+    world.Set<Loose>(made, kept);
+    kept.bags[1].cards[0] = 8;
+    var now = world.Get<Loose>(made);
+    world.Edit<Loose>(made, mine) { mine.bags[1].cards[0] = 7; }
+    Is(r, Card(now.bags) + Card(now.best ?? default), 610);
+    Is(r, Card(world.Get<Loose>(made).bags), 307);
+}
+
+system Spawned(Loose loose, mut Results r)
+{
+    if (r.ticks == 2) Is(r, Card(loose.bags) + Card(loose.best ?? default), 608);
+}
+
+// Over a task's waits, while what it was handed changes at every tick
+async Bag[2] Later(Bag[2] bags) { await Wait.Ticks(1); var mine = bags; await Wait.Ticks(1); return mine; }
+async void Waits(Bag[2] bags, Bag[2]? maybe, List<int>[2] piles, string[2] names, Hand hand) given (mut Results r)
+{
+    var mine = bags;
+    mut var own = bags;
+    var made = Two(6);
+    string[2] texts = [names[1], Long(2)];
+    List<Bag[2]> rows = [bags, made];
+    foreach (var pile in piles)
+    {
+        await Wait.Ticks(1);
+        if (pile.count == 3) Is(r, pile[0], 1);
+    }
+    own[1].cards[0] = 9;
+    await Wait.Ticks(2);
+    Is(r, Card(bags) + Card(mine) + Card(own), 301 + 301 + 309);
+    Is(r, Card(made) + Card(rows[0]) + Card(rows[1]), 306 + 301 + 306);
+    Is(r, Card(maybe ?? default), 301);
+    Is(r, Card(hand.bags) + hand.piles[1][0], 302);
+    Is(r, names[1] == Long(1) && texts[0] == Long(1) && texts[1] == Long(2) && hand.name == "mine" ? 1 : 0, 1);
+    var later = await Later(bags);
+    await Wait.Ticks(1);
+    Is(r, Card(later), 301);
+    r.waited++;
+}
+
+system Start(mut Table t, mut Results r)
+{
+    if (r.ticks < 2) return;
+    Fill(t);
+    if (r.ticks == 2) Waits(t.bags, t.bags, t.piles, t.names, t.hand);
+    t.bags[1].cards[0] = 9;
+    t.piles[1].Clear();
+    t.names[1] = Long(9);
+    t.hand = Hand { bags = Two(9), name = Long(9) };
+}

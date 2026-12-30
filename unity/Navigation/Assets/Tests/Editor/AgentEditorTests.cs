@@ -35,8 +35,34 @@ public class AgentEditorTests
         agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
         agent.avoidancePriority = 20;
         agent.areaMask = 1 | 1 << 3;
+        agent.autoRepath = false;
         agent.enabled = false;
         return agent;
+    }
+
+    // Added to an object, it has the size Unity's has there
+    [TestCase(PrimitiveType.Capsule)]
+    [TestCase(PrimitiveType.Cube)]
+    [TestCase(PrimitiveType.Quad)]
+    public void OneAddedFitsItsObject(PrimitiveType type)
+    {
+        GameObject one = GameObject.CreatePrimitive(type), other = GameObject.CreatePrimitive(type);
+        one.transform.localScale = other.transform.localScale = new Vector3(1, 2, 1);
+        var unitys = one.AddComponent<NavMeshAgent>();
+        var made = other.AddComponent<PurrNavMeshAgent>();
+        Assert.AreEqual(unitys.baseOffset, made.baseOffset, 0.001f);
+        Assert.AreEqual(unitys.height, made.height, 0.001f);
+        Assert.AreEqual(unitys.radius, made.radius, 0.001f);
+        Object.DestroyImmediate(one);
+        Object.DestroyImmediate(other);
+    }
+
+    [Test]
+    public void OneAddedToAnObjectThatIsntDrawnHasUnitysDefaults()
+    {
+        var made = new GameObject().AddComponent<PurrNavMeshAgent>();
+        Assert.AreEqual((0f, 2f, 0.5f), (made.baseOffset, made.height, made.radius));
+        Object.DestroyImmediate(made.gameObject);
     }
 
     static void Same(PurrNavMeshAgent made)
@@ -53,6 +79,7 @@ public class AgentEditorTests
         Assert.AreEqual(ObstacleAvoidanceType.MedQualityObstacleAvoidance, made.obstacleAvoidanceType);
         Assert.AreEqual(20, made.avoidancePriority);
         Assert.AreEqual(1 | 1 << 3, made.areaMask);
+        Assert.IsFalse(made.autoRepath);
         Assert.IsFalse(made.enabled);
     }
 
@@ -89,17 +116,15 @@ public class AgentEditorTests
         }
     }
 
-    // Two boxes the package's has none of. Unticked, they asked for something the match's agents don't do
+    // A box the package's has none of. Unticked, it asked for something the match's agents don't do
     [Test]
     public void WhatTheMatchsAgentsDontDoIsSaid()
     {
         var agent = Unitys("Enemy");
-        agent.autoRepath = false;
         agent.autoTraverseOffMeshLink = false;
         var on = agent.gameObject;
         try
         {
-            LogAssert.Expect(LogType.Warning, new Regex("Enemy's Auto Repath was off"));
             LogAssert.Expect(LogType.Warning, new Regex("Enemy's Auto Traverse Off Mesh Link was off"));
             Same((PurrNavMeshAgent)PurrAgentMenu.MakeSimulated(agent, false));
         }
@@ -152,6 +177,7 @@ public class AgentEditorTests
                 s.FindProperty("m_ObstacleAvoidanceType").intValue = (int)ObstacleAvoidanceType.LowQualityObstacleAvoidance;
                 s.FindProperty("m_AvoidancePriority").intValue = 7;
                 s.FindProperty("m_WalkableMask").intValue = ~(1 << 3);
+                s.FindProperty("m_AutoRepath").boolValue = false;
             });
             yield return Frames(2);
             Assert.AreEqual(9, agent.speed, "the match's speed");
@@ -160,6 +186,7 @@ public class AgentEditorTests
             Assert.AreEqual(ObstacleAvoidanceType.LowQualityObstacleAvoidance, agent.obstacleAvoidanceType);
             Assert.AreEqual(7, agent.avoidancePriority);
             Assert.AreEqual(~(1 << 3), agent.areaMask);
+            Assert.IsFalse(agent.autoRepath);
 
             // What the object was left with is the match's again as it's looked at
             var stale = new SerializedObject(agent);

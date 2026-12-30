@@ -26,6 +26,11 @@
             "define": "PURR_UNITY_PHYSICS2D"
         },
         {
+            "name": "com.unity.modules.ai",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_AI"
+        },
+        {
             "name": "com.unity.modules.animation",
             "expression": "1.0.0",
             "define": "PURR_UNITY_ANIMATION"

@@ -79,6 +79,24 @@ PURR_TEST(made_is_read_and_changed_by_the_code_that_made_it)
     purr_world_free(&w);
 }
 
+PURR_TEST(made_is_under_what_was_there_at_once)
+{
+    static purr_world w;
+    start(&w);
+    purr_world_tick(&w);
+    for (uint32_t i = 0; i < w.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w.entities, i);
+        if (!purr_has_Nest(&w, e)) continue;
+        const Nest nest = purr_get_Nest(&w, e);
+        PURR_CHECK(nest.step == 2 && nest.count == 41 && nest.named && nest.under);
+        PURR_CHECK(nest.beside == ((1 * 7 + 2) * 7 + 3) * 7 + 7 && nest.besideAfter == nest.beside);
+        PURR_CHECK(nest.walked != 0 && nest.walkedAfter == nest.walked);
+        purr_world_free(&w);
+        return;
+    }
+    PURR_CHECK(false);
+}
+
 PURR_TEST(made_is_no_other_runs_until_the_tick_ends)
 {
     static purr_world w;
@@ -109,6 +127,7 @@ PURR_TEST(made_with_what_its_fields_name)
     static purr_world w;
     start(&w);
     PURR_CHECK(w.Board.squeezed == 36051);
+    PURR_CHECK(w.Board.held == 405040);
     Hand hand = purr_get_Hand(&w, w.Board.glove);
     PURR_CHECK(purr_get_Hot(&w, hand.thumb).hp == 36 && hand.held == 5 && hand.first == 5 && hand.ended == 0);
     for (int i = 0; i < 3; i++) purr_world_tick(&w);

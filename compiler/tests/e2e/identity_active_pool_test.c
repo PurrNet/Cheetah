@@ -40,6 +40,15 @@ static int shots(purr_entity out[4])
     return n;
 }
 
+static purr_entity shot_of_speed(const int speed)
+{
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (purr_entity_alive(&world.entities, e) && purr_has_Shot(&world, e) && purr_get_Shot(&world, e).speed == speed) return e;
+    }
+    return (purr_entity){0};
+}
+
 static bool off(const purr_entity e)
 {
     return purr_has_UnityEngine_InactiveSelf(&world, e) && purr_has_UnityEngine_Inactive(&world, e) && purr_has_Box3D_Off(&world, e)
@@ -128,5 +137,13 @@ PURR_TEST(identity_active_pool_made_off_with_its_sets_and_its_start_held)
     purr_world_tick(&world);
     PURR_CHECK(gun_ticks() == 14 && purr_has_UnityEngine_Inactive(&world, s[0]) && heard(s[0], 1, 3, 3, 1));
     PURR_CHECK(heard(s[1], 1, 2, 2, 1) && heard(s[2], 1, 1, 1, 0) && heard(s[3], 1, 1, 1, 0));
+    // The fifteenth makes one from a prefab saved off and turns it on at once: it wakes, is enabled and starts, each once
+    purr_world_tick(&world);
+    const purr_entity sleeper = shot_of_speed(9);
+    PURR_REQUIRE(purr_entity_alive(&world.entities, sleeper));
+    PURR_CHECK(gun_ticks() == 15 && !purr_has_UnityEngine_Inactive(&world, sleeper) && heard(sleeper, 1, 1, 0, 1));
+    purr_world_tick(&world);
+    purr_world_tick(&world);
+    PURR_CHECK(heard(sleeper, 1, 1, 0, 1) && purr_get_Shot(&world, sleeper).updates == 2);
     purr_world_free(&world);
 }

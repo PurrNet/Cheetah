@@ -63,7 +63,9 @@ namespace PurrNet.Cheetah.CSharp
             // A property's `get` that is a function is handed what it reaches, as a method is
             else if (GetterAt(node) is IMethodSymbol getter && IsFunctionProperty((IPropertySymbol)getter.AssociatedSymbol))
             {
+                Unview();
                 code = Known(getter);
+                Viewed(code);
                 lowered.Add(getter.OriginalDefinition);
             }
             // ...and so is a constructor that makes a value (Lowerer.Small.cs)
@@ -244,6 +246,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (code != null && code.Each)
                         Line(0, "[Each]");
+                    CoroutineMark(syntax, method);
                     Line(0, head + " " + TurningName(ViewName(method)) + "(" + string.Join(", ", list) + ")");
                     Body(syntax, 0);
                 }
@@ -313,7 +316,7 @@ namespace PurrNet.Cheetah.CSharp
                 return touch;
             if (own && IsEntityObject(type))
                 return $"Remove `{type.Name} {p.Name}`. Use `{(type.Name == "Transform" ? "transform" : "gameObject")}` inside the method.";
-            if (own && (IsUnityJoint(type) || IsJoint2D(type) || IsAnyCollider(type) || IsEffector2D(type)))
+            if (own && (IsAnyJoint(type) || IsAnyCollider(type) || IsEffector2D(type)))
                 return $"Replace parameter `{p.Name}` with `var {p.Name} = GetComponent<{type.Name}>();` inside the method. Check for null.";
             if (type is INamedTypeSymbol u && IsUnity(u) && compilation.GetTypeByMetadataName("PurrNet.Cheetah.Builtins." + u.MetadataName) != null)
                 return $"Replace `UnityEngine.{u.Name}` with `PurrNet.Cheetah.Builtins.{u.Name}`.";
@@ -560,6 +563,7 @@ namespace PurrNet.Cheetah.CSharp
                     Report(syntax.Identifier, "PCS0499", $"[Native] method '{method.Name}' needs simulation state. Pass the values it reads as arguments.");
                 Line(0, "[Native]");
             }
+            CoroutineMark(syntax, method);
             Line(0, Signature(method, syntax));
             Body(syntax, 0);
         }
@@ -703,8 +707,11 @@ namespace PurrNet.Cheetah.CSharp
             copiedParameters = new List<IParameterSymbol>();
             foreach (var p in copied)
             {
-                string local = ChainName(p.Name, syntax);
-                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
+                // (a `set`'s `value` is its own word there, which no local has)
+                // (...nor where the set is a method of its own, which named it already: Property)
+                bool handed = renamed.TryGetValue(p, out var given);
+                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
+                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (handed ? given : p.Name) + ";");
                 renamed[p] = local;
             }
             BodyOf(syntax, depth);
@@ -729,12 +736,12 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth + 1, count);
                     Statements(method.Body.Statements, depth + 1);
                     break;
-                // A property's `get`, as a function: its `=>`, or its accessor
+                // A property's `get` or `set`: its `=>`, or its accessor
                 case ArrowExpressionClauseSyntax arrow:
                     ExpressionBody(arrow.Expression, true, depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.ExpressionBody != null:
-                    ExpressionBody(accessor.ExpressionBody.Expression, true, depth + 1);
+                    ExpressionBody(accessor.ExpressionBody.Expression, accessor.IsKind(SyntaxKind.GetAccessorDeclaration), depth + 1);
                     break;
                 case AccessorDeclarationSyntax accessor when accessor.Body != null:
                     Statements(accessor.Body.Statements, depth + 1);
@@ -767,7 +774,7 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth, read);
                 Line(depth, returned);
             }
-            else if (!ShownStatement(expression, depth) && !RaiseStatement(expression, depth) && !(code != null && registries.Count > 0 && IsRegistryKeeping(expression))
+            else if (!GodotSpawnBody(expression, depth) && !ShownStatement(expression, depth) && !RaiseStatement(expression, depth) && !(code != null && registries.Count > 0 && IsRegistryKeeping(expression))
                 && !(expression.Parent?.Parent is MethodDeclarationSyntax && KeepsAcrossScenes(expression, depth))
                 && !LastSiblingBody(expression, depth)) // `=> transform.SetAsLastSibling()`, as the statements it is (Identity.Names)
                 ExpressionStatement(expression, depth);
@@ -806,10 +813,14 @@ namespace PurrNet.Cheetah.CSharp
             DataBody(body);
             // A list handed, made where it is handed, to a method that changes it (Lowerer.Collections.Methods.cs)
             CollectionArguments(body);
+            WorkedOutAfter(body); // (Lowerer.Data.Order.cs)
             NamedRefused(body);
             // One list with two names, and what is changed of a copy (Lowerer.Collections.Shared.cs)
             SharedStores(body);
             ChangedCopies(body);
+            CopiedRows(body);
+            HandedStructs(body);
+            HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is
@@ -871,6 +882,9 @@ namespace PurrNet.Cheetah.CSharp
                     if (RootOf(access.Expression) is ILocalSymbol under)
                         mutableLocals.Add(under);
                 }
+                else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
+                    && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
+                    Report(call, "PCS0015", $"`{text.Name}` is read-only here. Take it as `ref StringBuilder {text.Name}`, and give it with `ref`, to add to the caller's text.");
             }
         }
 

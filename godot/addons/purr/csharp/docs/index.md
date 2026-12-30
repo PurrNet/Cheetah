@@ -22,6 +22,10 @@ joining. Then read [Simulated scripts](scripts.md).
 |---|---|
 | [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
 
+| Page | What it answers |
+|---|---|
+| [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
+
 ## Simulated code
 
 | Page | What it answers |
@@ -95,3 +99,7 @@ joining. Then read [Simulated scripts](scripts.md).
 | Page | What it answers |
 |---|---|
 | [Testing your game](testing.md) | Tests that start a match and press keys, the desync check, checkpoints, replays |
+
+| Page | What it answers |
+|---|---|
+| [Sharing a Windows build](windows-build.md) | The error `0xc0e90002`, and signing a game so Windows runs it |

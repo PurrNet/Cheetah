@@ -260,6 +260,17 @@ static partial class Program
                 if (workers.Count > 0)
                     failed++;
             }
+            // Packets between players' machines (PacketsTest.cs)
+            if (first)
+            {
+                var packets = PacketsTest.Problems();
+                run++;
+                Console.WriteLine((packets.Count == 0 ? "ok     " : "FAILED ") + "packets");
+                foreach (var problem in packets)
+                    Console.Error.WriteLine("  " + problem);
+                if (packets.Count > 0)
+                    failed++;
+            }
             // The analyzer the package ships, handed the last build's schedule as an IDE's project hands it
             // (AnalyzerTest.cs)
             if (first && analyzer != null)
@@ -392,6 +403,10 @@ static partial class Program
                         testArgs.AddRange(new[] { "--reference", line.Substring(0, line.IndexOf('=') + 1) + Path.Combine(dir, line.Substring(line.IndexOf('=') + 1)) });
                 if (args.Contains("--apply-forms"))
                     testArgs.AddRange(new[] { "--apply-forms", "--update" });
+                // project.txt: lowered as an assembly of a Unity project is, whose build declares what every assembly
+                // shares and bakes the scenes: the test's purr.txt names a file of what it would
+                if (File.Exists(Path.Combine(dir, "project.txt")))
+                    testArgs.AddRange(new[] { "--project", dir });
                 if (expected != null)
                 {
                     testArgs.AddRange(new[] { "--expect", expected });
@@ -533,7 +548,7 @@ static partial class Program
         var purrSources = new List<string>();
         string packages = null, output = null, expect = null, purrc = null, assetRoot = null, expectIdentities = null, twin = null, spelling = null, expectThreads = null, expectPurrc = null;
         string expectHints = null;
-        string expectShown = null, expectHarness = null, shownOut = null, expectWithout = null, expectCSharp = null, expectScreen = null;
+        string expectShown = null, expectHarness = null, shownOut = null, expectWithout = null, expectCSharp = null, expectScreen = null, expectManifest = null;
         string godotManifestOut = null, lineMapOut = null;
         string assembly = "Game", project = null, home = null;
         bool expectErrors = false, update = false, applyForms = false;
@@ -596,6 +611,8 @@ static partial class Program
                 spelling = args[++i];
             else if (args[i] == "--expect-screen" && i + 1 < args.Length)
                 expectScreen = args[++i];
+            else if (args[i] == "--expect-manifest" && i + 1 < args.Length)
+                expectManifest = args[++i];
             else if (args[i] == "--expect-shown" && i + 1 < args.Length)
                 expectShown = args[++i];
             else if (args[i] == "--expect-harness" && i + 1 < args.Length)
@@ -709,13 +726,14 @@ static partial class Program
         // What Unity's side needs of each identity, with the C# files' paths as from the folder first named (or the
         // first file's); or, for a Unity project's assembly, from the project's folder, a file outside it by its whole
         // path (PurrAnalyzer's)
-        string identities = result.Identities(path =>
+        string shownPath(string path)
         {
             string full = Path.GetFullPath(path).Replace('\\', '/');
             if (project == null)
                 return Path.GetRelativePath(home, full).Replace('\\', '/');
             return full.StartsWith(project, StringComparison.OrdinalIgnoreCase) ? full.Substring(project.Length) : full;
-        });
+        }
+        string identities = result.Identities(shownPath);
         if (output != null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
@@ -727,14 +745,17 @@ static partial class Program
         else if (expect == null && expectPurrc == null)
             Console.Out.Write(result.Purr);
 
+        string manifest = null;
+        if (godotManifestOut != null || expectManifest != null)
+        {
+            string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
+            manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": []")
+                + (identities != null ? ",\n  \"identities\": " + identities : "")
+                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
+        }
         if (godotManifestOut != null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(godotManifestOut)));
-            string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
-            string scenesJson = "[" + string.Join(", ", result.GodotScenes.Select(s => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")) + "]";
-            string manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  \"scenes\": " + scenesJson
-                + (identities != null ? ",\n  \"identities\": " + identities : "")
-                + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
             File.WriteAllText(godotManifestOut, manifest);
         }
         if (lineMapOut != null)
@@ -818,6 +839,13 @@ static partial class Program
             if (update)
                 File.WriteAllText(expectScreen, sampler);
             else if (!SameText(File.ReadAllText(expectScreen), sampler, "the C# written for what the code asks of the camera and the screen", expectScreen))
+                return 1;
+        }
+        if (expectManifest != null)
+        {
+            if (update)
+                File.WriteAllText(expectManifest, manifest);
+            else if (!SameText(File.ReadAllText(expectManifest), manifest, "what the Godot addon is told of the game", expectManifest))
                 return 1;
         }
         if (expectHarness != null)
@@ -1235,6 +1263,10 @@ static partial class Program
                 testArgs.AddRange(new[] { "--expect", expected });
                 if (compiler != null)
                     testArgs.AddRange(new[] { "--purrc", compiler });
+                // <name>.manifest.expected: what the addon's half of the build is told of the game, as --godot-manifest writes it
+                var manifestFile = Directory.GetFiles(dir, "*.manifest.expected").FirstOrDefault();
+                if (manifestFile != null)
+                    testArgs.AddRange(new[] { "--expect-manifest", manifestFile });
             }
             var purrFile = Path.Combine(dir, "purr.txt");
             if (File.Exists(purrFile))
@@ -1975,6 +2007,9 @@ public partial class Dog : SimulatedIdentity
             if (assetRoot != null)
                 source = placed = Path.Combine(Path.GetFullPath(assetRoot), ".purr-cs-" + Guid.NewGuid().ToString("N") + ".purr");
             File.WriteAllText(source, result.Purr);
+            // (whose Purr it is, and no line of it: what is wrong is said at the Purr's, and again at the C#'s below)
+            if (godotHost && assetRoot == null)
+                File.WriteAllText(source + ".map", "host\t" + HostId + "\n");
             // The game's other assemblies (--reference), each one's Purr a file beside this one's
             var others = new List<string>();
             foreach (var (name, text) in referencedPurr)

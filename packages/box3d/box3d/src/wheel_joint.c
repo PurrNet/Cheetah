@@ -648,6 +648,16 @@ void b3SolveWheelJoint( b3JointSim* base, b3StepContext* context, bool useBias )
 
 	float translation = b3Dot( matrixA.cx, d );
 
+	// Purr: with the wheel this far off, the mass the step began with is soon another, and what it gives is ever more too
+	// much. A fresh one, as the prismatic joint always has
+	float suspensionMass = joint->suspensionMass;
+	float meter = b3GetLengthUnitsPerMeter();
+	if ( b3LengthSquared( d ) > meter * meter )
+	{
+		float k = mA + mB + b3Dot( sAx, b3MulMV( iA, sAx ) ) + b3Dot( sBx, b3MulMV( iB, sBx ) );
+		suspensionMass = k > 0.0f ? 1.0f / k : 0.0f;
+	}
+
 	// Steering param ib = cz_b, ia = cz_a, ja = -cy_a
 	float cs = b3Dot( matrixB.cz, matrixA.cz );
 	float ss = -b3Dot( matrixB.cz, matrixA.cy );
@@ -681,7 +691,7 @@ void b3SolveWheelJoint( b3JointSim* base, b3StepContext* context, bool useBias )
 		float impulseScale = joint->suspensionSoftness.impulseScale;
 
 		float cdot = b3Dot( matrixA.cx, b3Sub( vB, vA ) ) + b3Dot( sBx, wB ) - b3Dot( sAx, wA );
-		float impulse = -massScale * joint->suspensionMass * ( cdot + bias ) - impulseScale * joint->suspensionSpringImpulse;
+		float impulse = -massScale * suspensionMass * ( cdot + bias ) - impulseScale * joint->suspensionSpringImpulse;
 		joint->suspensionSpringImpulse += impulse;
 
 		b3Vec3 linearImpulse = b3MulSV( impulse, matrixA.cx );
@@ -806,7 +816,7 @@ void b3SolveWheelJoint( b3JointSim* base, b3StepContext* context, bool useBias )
 			}
 
 			float cdot = b3Dot( matrixA.cx, b3Sub( vB, vA ) ) + b3Dot( sBx, wB ) - b3Dot( sAx, wA );
-			float impulse = -massScale * joint->suspensionMass * ( cdot + bias ) - impulseScale * joint->lowerSuspensionImpulse;
+			float impulse = -massScale * suspensionMass * ( cdot + bias ) - impulseScale * joint->lowerSuspensionImpulse;
 			float oldImpulse = joint->lowerSuspensionImpulse;
 			joint->lowerSuspensionImpulse = b3MaxFloat( oldImpulse + impulse, 0.0f );
 			impulse = joint->lowerSuspensionImpulse - oldImpulse;
@@ -845,7 +855,7 @@ void b3SolveWheelJoint( b3JointSim* base, b3StepContext* context, bool useBias )
 
 			// sign flipped on cdot
 			float cdot = b3Dot( matrixA.cx, b3Sub( vA, vB ) ) + b3Dot( sAx, wA ) - b3Dot( sBx, wB );
-			float impulse = -massScale * joint->suspensionMass * ( cdot + bias ) - impulseScale * joint->upperSuspensionImpulse;
+			float impulse = -massScale * suspensionMass * ( cdot + bias ) - impulseScale * joint->upperSuspensionImpulse;
 			float oldImpulse = joint->upperSuspensionImpulse;
 			joint->upperSuspensionImpulse = b3MaxFloat( oldImpulse + impulse, 0.0f );
 			impulse = joint->upperSuspensionImpulse - oldImpulse;

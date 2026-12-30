@@ -1,0 +1,238 @@
+// Cached functions that go through a query's rows: each gives what it gave before while those rows are as they were.
+// Every one below is asked beside a loop that works the same out anew, by the code that changes the rows, by every
+// asker (on threads), and tick by tick. kept_rows_test.c gives the orders and checks how often a result was kept.
+
+component Unit
+{
+    int number;
+    int hp;
+}
+component Crate { int weight; }      // Some units have one: a second table of the same queries
+[Sparse] component Rare { int worth; } // ...and one that comes and goes where the entity's row is
+component Asker { int wrong; long sum; int work; }
+
+// What the test asks for, written from C between ticks
+singleton Orders
+{
+    int spawn;    // Units that come this tick, every third with a crate
+    int destroy;  // Units whose number is `phase` modulo this go; 0 none
+    int hurt;     // ...and modulo this, lose hp; 0 none
+    int give;     // ...and modulo this, go to another player; 0 none
+    int rare;     // ...and modulo this, get a Rare or lose it; 0 none
+    int phase;
+    int turns;    // Units of each 20 that change themselves and ask at once, in one system's run
+}
+
+singleton Probe
+{
+    int made;
+    int asked;    // Results looked at
+    int elements; // ...and what was in the lists
+    int wrong;
+    long sum;
+}
+
+scene Main { }
+
+cached List<Entity> Everyone(query (with Unit) rows)
+{
+    mut List<Entity> found = [];
+    foreach (var row in rows) found.Add(row.entity);
+    return found;
+}
+
+// The first unit of each player
+cached List<Entity<Unit>> Leaders(query (Owner owner, with Unit) rows)
+{
+    mut List<Entity<Unit>> found = [];
+    mut Set<PlayerID> seen = [];
+    foreach (var row in rows)
+    {
+        if (row.owner.player != default && seen.Add(row.owner.player)) found.Add(row.entity);
+    }
+    return found;
+}
+
+cached int Count(query (with Unit, without Rare) rows)
+{
+    mut var n = 0;
+    foreach (var row in rows) n += 1;
+    return n;
+}
+
+cached long Worth(query (Unit unit, Rare rare) rows)
+{
+    mut long sum = 0;
+    foreach (var row in rows) sum = sum * 31 + row.unit.hp * 7 + row.rare.worth;
+    return sum;
+}
+
+cached int Health(query (Unit other, Owner has) rows)
+{
+    mut var sum = 0;
+    foreach (var row in rows) sum += row.other.hp;
+    return sum;
+}
+
+// A number of two queries
+cached float Balance(query (Unit unit) units, query (Crate crate) crates)
+{
+    mut var sum = 0.0f;
+    foreach (var row in units) sum += float(row.unit.hp);
+    foreach (var row in crates) sum -= float(row.crate.weight) * 0.5f;
+    return sum;
+}
+
+// Everything above beside the plain way: how many differ, and a number of what was seen
+int Differ(query (Owner owner, with Unit) owned, query (with Unit) all, query (with Unit, without Rare) common,
+    query (Unit unit, Rare rare) rares, query (Unit unit) units, query (Crate crate) crates, out long sum, out int elements)
+{
+    mut var wrong = 0;
+    mut long h = 0;
+
+    mut var everyone = Everyone(all);
+    mut var i = 0;
+    foreach (var row in all)
+    {
+        if (i >= everyone.count || everyone[i] != row.entity) wrong += 1;
+        i += 1;
+        h = h * 31 + i;
+    }
+    if (i != everyone.count) wrong += 1;
+    everyone.Clear(); // The list is the caller's own, to change
+
+    var leaders = Leaders(owned);
+    mut var players = 0;
+    for (var p = 0; p < 8; p++)
+    {
+        foreach (var row in owned)
+        {
+            if (row.owner.player != PlayerID(p)) continue;
+            if (!leaders.Contains(row.entity)) wrong += 1;
+            players += 1;
+            h = h * 31 + p;
+            break;
+        }
+    }
+    if (players != leaders.count) wrong += 1;
+
+    mut var n = 0;
+    foreach (var row in common) n += 1;
+    if (n != Count(common)) wrong += 1;
+
+    mut long worth = 0;
+    foreach (var row in rares) worth = worth * 31 + row.unit.hp * 7 + row.rare.worth;
+    if (worth != Worth(rares)) wrong += 1;
+
+    mut var balance = 0.0f;
+    foreach (var row in units) balance += float(row.unit.hp);
+    foreach (var row in crates) balance -= float(row.crate.weight) * 0.5f;
+    if (balance != Balance(units, crates)) wrong += 1;
+
+    sum = h * 31 + worth + n + int(balance);
+    elements = i + leaders.count;
+    return wrong;
+}
+
+system Arrive(mut Probe probe, Orders orders)
+{
+    if (probe.made == 0) for (var i = 0; i < 64; i++) Spawn(Asker { });
+    for (var i = 0; i < orders.spawn; i++)
+    {
+        var n = probe.made;
+        probe.made += 1;
+        if (n % 3 == 2) Spawn(Unit { number = n, hp = n % 50 }, Owner { player = PlayerID(n % 5) }, Crate { weight = n });
+        else if (n % 7 == 3) Spawn(Unit { number = n, hp = n % 50 });
+        else Spawn(Unit { number = n, hp = n % 50 }, Owner { player = PlayerID(n % 7) });
+    }
+}
+
+system Churn(mut Unit unit, Orders orders, World world)
+{
+    var n = unit.number;
+    if (orders.destroy > 0 && n % orders.destroy == orders.phase)
+    {
+        this.Destroy();
+        return;
+    }
+    if (orders.hurt > 0 && n % orders.hurt == orders.phase) unit.hp -= 1;
+    if (orders.rare > 0 && n % orders.rare == orders.phase)
+    {
+        if (world.Has<Rare>(this)) this.Remove(Rare);
+        else this.Add(Rare { worth = n });
+    }
+}
+
+system Give(mut Owner owner, Unit unit, Orders orders)
+{
+    if (orders.give > 0 && unit.number % orders.give == orders.phase) owner.player = PlayerID((unit.number + orders.phase * 3) % 8);
+}
+
+// The rows changed by the code that asks, a unit at a time in one run: past what a site keeps in one
+system Turns(mut Unit unit, mut Owner owner, mut Probe probe, Orders orders, query (Unit other, Owner has) units,
+    query (Owner has, with Unit) owned)
+{
+    if (unit.number % 20 >= orders.turns) return;
+    for (var t = 0; t < 2; t++)
+    {
+        unit.hp += 3;
+        if (t == 1) owner.player = PlayerID((unit.number * 5 + 1) % 8);
+        mut var sum = 0;
+        mut var leading = 0;
+        mut Set<PlayerID> seen = [];
+        foreach (var row in units)
+        {
+            sum += row.other.hp;
+            if (row.has.player != default && seen.Add(row.has.player)) leading = leading * 31 + row.other.number;
+        }
+        if (sum != Health(units)) probe.wrong += 1;
+        if (sum != Health(units)) probe.wrong += 1;
+        mut var given = 0;
+        foreach (var leader in Leaders(owned)) given = given * 31 + NumberOf(units, leader);
+        if (given != leading) probe.wrong += 1;
+        probe.asked += 3;
+    }
+}
+
+// ...and asked before the row's own change: what the rows before it wrote is there
+system Drain(mut Unit unit, mut Probe probe, Orders orders, query (Unit other, Owner has) units)
+{
+    if (orders.turns == 0 || unit.number % 9 != orders.phase) return;
+    mut var sum = 0;
+    foreach (var row in units) sum += row.other.hp;
+    if (sum != Health(units)) probe.wrong += 1;
+    probe.asked += 1;
+    unit.hp = unit.hp / 2 + sum % 5;
+}
+
+int NumberOf(query (Unit other, Owner has) units, Entity of)
+{
+    foreach (var row in units) if (row.entity == of) return row.other.number;
+    return -1;
+}
+
+system Look(mut Probe probe, query (Owner owner, with Unit) owned, query (with Unit) all, query (with Unit, without Rare) common,
+    query (Unit unit, Rare rare) rares, query (Unit unit) units, query (Crate crate) crates)
+{
+    probe.wrong += Differ(owned, all, common, rares, units, crates, out var sum, out var elements);
+    probe.sum = probe.sum * 31 + sum;
+    probe.elements += elements;
+    probe.asked += 5;
+}
+
+// Every asker, on threads
+system Ask(mut Asker asker, query (Owner owner, with Unit) owned, query (with Unit) all, query (with Unit, without Rare) common,
+    query (Unit unit, Rare rare) rares, query (Unit unit) units, query (Crate crate) crates)
+{
+    asker.wrong += Differ(owned, all, common, rares, units, crates, out var sum, out var elements);
+    asker.sum = asker.sum * 31 + sum + elements;
+    mut var h = asker.work;
+    for (var i = 0; i < 4096; i++) h = (h * 17 + i) % 65521; // Work enough for the tick to take threads
+    asker.work = h;
+}
+
+system Tally(mut Probe probe, Asker asker)
+{
+    probe.wrong += asker.wrong;
+    probe.sum = probe.sum * 31 + asker.sum;
+}

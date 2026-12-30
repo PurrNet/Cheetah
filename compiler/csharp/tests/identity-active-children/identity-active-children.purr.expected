@@ -23,6 +23,7 @@ component Driver
     Entity g1;
     Entity h;
     Prefab crate;
+    Prefab sleeper;
     Entity made;
     int ticks;
     bool a1Here;
@@ -121,6 +122,26 @@ system Driver_OnTick(mut Driver driver, World world, without UnityEngine.Inactiv
         driver.a2.Remove(UnityEngine.InactiveSelf);
         driver.a2.Send(UnityEngine.Settle { of = driver.a2 });
     }
+    if (driver.ticks == 16)
+    {
+        var woken = Spawn(driver.sleeper);
+        woken.Remove(UnityEngine.InactiveSelf);
+        woken.Send(UnityEngine.Settle { of = woken });
+    }
+    if (driver.ticks == 17)
+    {
+        var turned = UnityPlaced(Spawn(driver.sleeper), this, false);
+        turned.Remove(UnityEngine.InactiveSelf);
+        turned.Send(UnityEngine.Settle { of = turned });
+    }
+    if (driver.ticks == 18)
+    {
+        var box = Spawn(driver.crate, UnityEngine.Unstarted);
+        box.Add(UnityEngine.InactiveSelf);
+        box.Send(UnityEngine.Settle { of = box });
+        box.Remove(UnityEngine.InactiveSelf);
+        box.Send(UnityEngine.Settle { of = box });
+    }
 }
 
 scene Main { }
@@ -192,14 +213,19 @@ event(UnityEngine.Disabling) Node_OnDisabled_TurnedOff(mut Node node, mut NodeSt
 }
 
 event Node_Started { }
+[Sparse, TickEnd] component Node_StartSent { }
 
 [After(Node_OnEarlySpawned_TurnedOn, Node_OnEnabled_TurnedOn)]
 event(UnityEngine.Enabling) Node_Starts_TurnedOn(with Node, World world)
 {
-    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Node_Started { });
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this))
+    {
+        this.Add(Node_StartSent);
+        this.Send(Node_Started { });
+    }
 }
 
-event(Spawned) Node_OnSpawned(mut Node node, mut NodeStatics nodeStatics, without UnityEngine.Unstarted, World world)
+event(Spawned) Node_OnSpawned(mut Node node, mut NodeStatics nodeStatics, without Node_StartSent, without UnityEngine.Unstarted, World world)
 {
     if (world.Has<UnityEngine.InactiveSelf>(this) || UnityEngine.AboveOff(world, this))
     {
@@ -239,15 +265,23 @@ singleton NodeStatics
     List<int> said = [];
 }
 
+// Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.
+Entity UnityPlaced(Entity made, Entity parent, bool worldPositionStays)
+{
+    made.SetParent(parent, worldPositionStays);
+    made.Send(UnityEngine.Settle { of = made });
+    return made;
+}
+
 // Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
 // `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
-    [Sparse] component Unstarted { }
+    [Sparse, TickEnd] component Unstarted { }
     event Enabling { }
     event Disabling { }
 

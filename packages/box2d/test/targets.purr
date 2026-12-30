@@ -22,6 +22,7 @@ singleton Targets
     Entity swinger;  // Dynamic with no gravity, its box a meter off its place, turned an eighth at tick 30: about its
                      // centre, as Unity's 2D turns one
     Entity late;     // Kinematic, sent 1 m along +x by a system after the step of tick 45: the step of tick 46 takes it
+    Entity slow;     // Kinematic, sent half a millimeter along +x every tick (3 cm/s), which Box2D would have asleep
     int tick;
 }
 
@@ -32,6 +33,7 @@ component Lifts { }
 component Spins { }
 component Swings { }
 component Late { }
+component Creeps { }
 
 event(EarlySpawned) Setup(with Main, mut Targets targets)
 {
@@ -49,6 +51,7 @@ event(EarlySpawned) Setup(with Main, mut Targets targets)
     targets.swinger = Spawn(Body { position = float2(-10, 8), gravityScale = 0 }, Box { size = float2(0.5, 0.5), offset = float2(1, 0) },
         Target, Swings);
     targets.late = Spawn(Body { type = BodyType.Kinematic, position = float2(15, 2) }, Box, Target, Late);
+    targets.slow = Spawn(Body { type = BodyType.Kinematic, position = float2(0, 20) }, Box, Target, Creeps);
 }
 
 [Before(PhysicsStages.Step)]
@@ -128,6 +131,13 @@ system Swing(Targets targets, mut Target target, with Swings)
         target.angle = Math.PI * 0.125;
         target.turns = true;
     }
+}
+
+[Before(PhysicsStages.Step)]
+system Creep(Body body, mut Target target, with Creeps)
+{
+    target.position = body.position + float2(0.0005, 0);
+    target.moves = true;
 }
 
 // After the step, as a game's systems are unless they say: the target it sets is the next tick's step's, and a

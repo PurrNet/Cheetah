@@ -14,6 +14,11 @@ var place := Vector3.UP
 var cell := Vector2i(3, 4)
 var mood := Mood.CHASE
 var tags: Array[int] = [5, 6]
+var hand := Hand.new()
+
+
+class Hand:
+	var cards: Array[int] = [3, 1, 2]
 
 
 #@simulate
@@ -25,6 +30,9 @@ func _step(_delta: float) -> void:
 	reads()
 	order()
 	ranges()
+	lasts()
+	matched()
+	handed()
 
 
 func add(yes: bool) -> void:
@@ -34,6 +42,25 @@ func add(yes: bool) -> void:
 func hurt() -> int:
 	hp += 1
 	return hp
+
+
+func grown() -> Array[int]:
+	hp += 1
+	return tags
+
+
+func longer() -> int:
+	tags.append(9)
+	return 0
+
+
+func replaced() -> int:
+	tags = [7, 8]
+	return 0
+
+
+func beside(a: int, b: int) -> int:
+	return a * 10 + b
 
 
 func finds() -> void:
@@ -130,3 +157,215 @@ func ranges() -> void:
 	said.append(hp)
 	add(hp in range(4) and hp in range(hurt(), 9))
 	said.append(hp)
+
+# The last of a list a call gives: the list is asked for once, after what stands left of it, and by a guard only where its
+# pattern takes the value
+func lasts() -> void:
+	hp = 2
+	tags = [1, 2, 3, 4, 5]
+	said.append(tags.pop_front() * 10 + tags.slice(0, 2).back())
+	said.append(beside(tags.pop_front(), tags.slice(0, 2).back()))
+	said.append({tags.pop_front(): tags.slice(0, 1).back()}[3])
+	match [hp * 10, grown().back()]:
+		[20, 5]:
+			add(true)
+		_:
+			add(false)
+	match hp:
+		1 when grown().back() > 0:
+			add(false)
+		2, 3 when grown().back() > 9:
+			add(false)
+		4 when hp > 0 or grown().back() > 0:
+			said.append(hp)
+	for i in 3:
+		match i:
+			1 when grown().back() > 9:
+				add(false)
+	said.append(hp)
+	said.append([tags, [7, 8]][hurt() % 2].back())
+	said.append(hp)
+	match hp:
+		1 when hp > 9 or hp > 0:
+			add(false)
+		2 when true if hp > 9 else hp > 0:
+			add(false)
+		_:
+			add(true)
+
+
+# A `when` may change the list that's matched. `match` has the list itself: what's put in it counts for the patterns below,
+# and another list the field is given instead doesn't
+func matched() -> void:
+	tags = [1, 2, 3]
+	match tags:
+		[1, ..] when longer() > 0:
+			said.append(1)
+		[_, _, _, _]:
+			said.append(2)
+		_:
+			said.append(3)
+	tags = [1, 2, 3]
+	match tags:
+		[1, ..] when replaced() > 0:
+			said.append(4)
+		[_, _, _]:
+			said.append(5)
+		_:
+			said.append(6)
+
+
+# A list handed beside what changes it meanwhile is one that both have: what's taken from it is gone for both. Another that
+# the field is given instead is not
+func handed() -> void:
+	var list: Array[int] = [3, 1, 2]
+	said.append(sizes(list, sorted(drawn(list))))
+	said.append(sizes(hand.cards, sorted(drawn(hand.cards))))
+	hand.cards.append(5)
+	said.append(sizes(hand.cards, sorted(dealt())))
+	hand.cards = [1, 2, 3]
+	said.append(sizes(hand.cards, sorted(list.filter(func(card: int) -> bool: return card + dealt().size() > 1))))
+	said.append(hand.cards.size())
+	inside()
+
+
+func sizes(a: Array[int], b: Array[int]) -> int:
+	return a.size() * 10 + b.size()
+
+
+func sorted(list: Array[int]) -> Array[int]:
+	list.sort()
+	return list
+
+
+func drawn(list: Array[int]) -> Array[int]:
+	return [list.pop_back(), list.pop_back()]
+
+
+func dealt() -> Array[int]:
+	hand.cards = [4, 6, 5, 7]
+	return [8]
+
+
+var hands: Array[Hand] = []
+
+
+# One in another's element, one an `if else` picks and one a function gives back are still the same there. What a function
+# makes comes in its turn
+func inside() -> void:
+	hands = [Hand.new(), Hand.new()]
+	hands[0].cards.append(4)
+	tags = [1, 2, 3, 4, 5, 6]
+	said.append(sizes(hands[0].cards, sorted(popped())))
+	said.append(sizes(hands[0].cards if hp > 0 else tags, sorted(popped())))
+	for one in hands:
+		said.append(sizes(one.cards, sorted(popped())))
+	said.append(sizes(held(), sorted(dropped())))
+	said.append(firsts(drawn(tags), sorted(drawn(tags))))
+	said.append(sizes(tags.duplicate(), sorted(drawn(tags))))
+	var near: Dictionary[int, Node] = {}
+	near.merge({1: self})
+	near.merge({2: self, 3: self} if hp > 0 else {})
+	said.append(near.size())
+	piled()
+
+
+func held() -> Array[int]:
+	return hand.cards
+
+
+func popped() -> Array[int]:
+	return [hands[0].cards.pop_back()]
+
+
+func dropped() -> Array[int]:
+	return [hand.cards.pop_back()]
+
+
+func firsts(a: Array[int], b: Array[int]) -> int:
+	return a[0] * 10 + b[0]
+
+
+var pile := Pile.new()
+var rows: Dictionary[int, PackedInt32Array] = {1: PackedInt32Array([1, 2, 3])}
+var left: Array[int] = [1, 2]
+var right: Array[int] = [3]
+var turn := 0
+var last: Array[int] = []
+
+
+# An object's own field alone, in a function of its class, is read once what's beside it has run
+class Pile:
+	var count := 1
+	var cards: Array[int] = [1, 2, 3]
+
+	func counted() -> int:
+		return count + tidy(more()).size() * 10
+
+	func handed() -> int:
+		return pair(count, tidy(more()))
+
+	func left() -> int:
+		return pair(cards.size(), tidy(fresh())) * 1000 + both(cards, tidy(fresh()))
+
+	# ...but in its turn by another name
+	func named() -> int:
+		var me := self
+		return pair(me.count, tidy(more()))
+
+	func more() -> Array[int]:
+		count += 1
+		return [2, 1]
+
+	func fresh() -> Array[int]:
+		cards = [5]
+		return [2, 1]
+
+	static func tidy(list: Array[int]) -> Array[int]:
+		list.sort()
+		return list
+
+	static func pair(n: int, list: Array[int]) -> int:
+		return n * 100 + list.size()
+
+	static func both(a: Array[int], b: Array[int]) -> int:
+		return a.size() * 100 + b.size()
+
+
+# A list that a dictionary holds is still the same in a function's hands. One written there is of the type it's handed as
+func piled() -> void:
+	said.append(pile.counted())
+	said.append(pile.handed())
+	said.append(pile.left())
+	said.append(packed(rows[1], sorted(cut())))
+	said.append(packed(rows.get(1), sorted(cut())))
+	hand.cards = [1, 2, 3]
+	said.append(floats([1, hp * 2], sorted(dropped())))
+	said.append(pile.named())
+	said.append(sizes(hand_of(0), sorted(draw())))
+	last = [turn, sorted(draw())[0]]
+	said.append(beside(last[0], last[1]))
+
+
+func cut() -> Array[int]:
+	rows[1].append(4)
+	return [8]
+
+
+func packed(a: PackedInt32Array, b: Array[int]) -> int:
+	return a.size() * 10 + b.size()
+
+
+func floats(a: Array[float], b: Array[int]) -> int:
+	return int((a[0] + a[1]) * 10.0) * 10 + b.size()
+
+
+# One of the fields' own, not a list made here
+func hand_of(side: int) -> Array[int]:
+	return [left, right][side]
+
+
+func draw() -> Array[int]:
+	left.append(8)
+	turn += 1
+	return [2, 1]

@@ -19,8 +19,8 @@ namespace PurrNet.Cheetah
     {
         /// <summary>Its path changed: it was given somewhere to go, or strayed from the way there. In simulated code: <c>[On&lt;Events.PathChanged&gt;]</c>.</summary>
         [Signal] public delegate void PathChangedEventHandler();
-        /// <summary>It came near enough to a corner of its path to go for the next. In simulated code: <c>[On&lt;Events.WaypointReached&gt;]</c>.</summary>
-        [Signal] public delegate void WaypointReachedEventHandler(Vector3 position);
+        /// <summary>It came near enough to a corner of its path to go for the next: <c>details["position"]</c>, on the ground. In simulated code: <c>[On&lt;Events.WaypointReached&gt;]</c>.</summary>
+        [Signal] public delegate void WaypointReachedEventHandler(Godot.Collections.Dictionary details);
         /// <summary>It came as near to its target as <see cref="TargetDesiredDistance"/>. In simulated code: <c>[On&lt;Events.TargetReached&gt;]</c>.</summary>
         [Signal] public delegate void TargetReachedEventHandler();
         /// <summary>It came to the target, or as near as can be walked. In simulated code: <c>[On&lt;Events.NavigationFinished&gt;]</c>.</summary>
@@ -105,6 +105,12 @@ namespace PurrNet.Cheetah
             get { shownHorizon = Setting("sight.horizon", horizon); return shownHorizon; }
             set { if (!Kept("set TimeHorizonAgents")) horizon = value; }
         }
+        /// <summary>...at the <see cref="NavigationObstacle3D"/>s that have corners. At 0, it goes along one only when it touches it.</summary>
+        [Export(PropertyHint.Range, "0,10,0.01,or_greater,suffix:s")] public float TimeHorizonObstacles
+        {
+            get { shownObstacles = Setting("sight.obstacles", obstacles); return shownObstacles; }
+            set { if (!Kept("set TimeHorizonObstacles")) obstacles = value; }
+        }
         /// <summary>The fastest it goes to get around others.</summary>
         [Export(PropertyHint.Range, "0.01,10000,0.01,or_greater,suffix:m/s")] public float MaxSpeed
         {
@@ -145,6 +151,7 @@ namespace PurrNet.Cheetah
         bool avoids, volume, keepsHeight = true;
         bool shownAvoids = false, shownVolume = false, shownKeepsHeight = true;
         float height = 1f, radius = 0.5f, neighborDistance = 50f, horizon = 1f, maxSpeed = 10f, priority = 1f;
+        float obstacles, shownObstacles = 0f;
         float shownHeight = 1f, shownRadius = 0.5f, shownNeighborDistance = 50f, shownHorizon = 1f, shownMaxSpeed = 10f, shownPriority = 1f;
         int maxNeighbors = 10, shownMaxNeighbors = 10;
         uint avoidanceLayers = 1, avoidanceMask = 1, shownAvoidanceLayers = 1, shownAvoidanceMask = 1;

@@ -51,6 +51,7 @@ typedef struct fetch {
     uint8_t *send;
     size_t send_size;
     int status;     // The answer's, for a request
+    uint64_t began, ended; // By purr_time_now_ns
     uint64_t deadline; // When a request's time limit passes, by purr_time_now_ns; 0 for none
     bool direct;    // Its answer is the first one's, wherever that redirects to
     bool done;      // The thread is finished with it
@@ -153,6 +154,7 @@ static void *fetch_thread(void *arg)
     const purr_io_error error = get(f);
     lock();
     f->error = error;
+    f->ended = purr_time_now_ns();
     f->done = true;
     const bool gone = f->forgotten;
     if (gone) {
@@ -221,6 +223,7 @@ static uint32_t start(fetch *f)
     do { fetches.next_ticket++; }
     while (!fetches.next_ticket || fetches.next_ticket == PURR_FETCH_INVALID_URL || fetches.next_ticket == PURR_REQUEST_INVALID);
     f->ticket = fetches.next_ticket;
+    f->began = f->ended = purr_time_now_ns();
     f->next = fetches.list;
     fetches.list = f;
     unlock();
@@ -246,6 +249,17 @@ bool purr_fetch_poll(const uint32_t ticket, purr_io_error *error, uint8_t **data
 {
     int32_t status;
     return purr_request_poll(ticket, error, &status, data, size);
+}
+
+double purr_request_took(const uint32_t ticket)
+{
+    double took = 0.0;
+    lock();
+    for (const fetch *f = fetches.list; f; f = f->next) {
+        if (f->ticket == ticket) took = (double)(f->ended - f->began) * 1e-9;
+    }
+    unlock();
+    return took;
 }
 
 bool purr_request_poll(const uint32_t ticket, purr_io_error *error, int32_t *status, uint8_t **data, uint32_t *size)

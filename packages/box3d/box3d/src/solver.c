@@ -75,6 +75,11 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	b3Vec3 gravity = context->world->gravity;
 	float h = context->h;
 
+	// Purr: damped once a step (b3World_DampOnce)
+	bool dampOnce = context->dampOnce;
+	bool dampNow = context->subStep == 0;
+	float dt = context->dt;
+
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
 		b3BodySim* sim = sims + i;
@@ -97,9 +102,22 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 		float gravityScale = sim->invMass > 0.0f ? sim->gravityScale : 0.0f;
 
 		b3Vec3 linearVelocityDelta = b3Blend2( h * sim->invMass, sim->force, h * gravityScale, gravity );
-		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
-
 		b3Vec3 angularVelocityDelta = b3MulSV( h, b3MulMV( sim->invInertiaWorld, sim->torque ) );
+
+		// Purr: what the body had is damped for the whole step in its first substep, and what each substep adds as it
+		// does, so the step ends at (v + dt * a) * (1 - c * dt). A kinematic body goes as fast as it's told.
+		if ( dampOnce )
+		{
+			bool damped = sim->invMass > 0.0f;
+			float linearKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->linearDamping ) : 1.0f;
+			float angularKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->angularDamping ) : 1.0f;
+			linearVelocityDelta = b3MulSV( linearKept, linearVelocityDelta );
+			angularVelocityDelta = b3MulSV( angularKept, angularVelocityDelta );
+			linearDamping = dampNow ? linearKept : 1.0f;
+			angularDamping = dampNow ? angularKept : 1.0f;
+		}
+
+		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
 		w = b3MulAdd( angularVelocityDelta, angularDamping, w );
 
 		// Gyroscopic torque by solving this nonlinear equation using Newton-Raphson.
@@ -199,18 +217,21 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		w.z = ( state->flags & b3_lockAngularZ ) ? 0.0f : w.z;
 
 		// Clamp to max linear speed
-		if ( b3Dot( v, v ) > maxLinearSpeedSquared )
+		// Purr: written so that a speed that isn't a number is caught too. Such a body stops, where the step would have asserted
+		if ( !( b3Dot( v, v ) <= maxLinearSpeedSquared ) )
 		{
 			float ratio = maxLinearSpeed / b3Length( v );
 			v = b3MulSV( ratio, v );
+			v = b3IsValidVec3( v ) ? v : b3Vec3_zero;
 			state->flags |= b3_isSpeedCapped;
 		}
 
 		// Clamp to max angular speed
-		if ( b3Dot( w, w ) > maxAngularSpeedSquared && ( state->flags & b3_allowFastRotation ) == 0 )
+		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) && ( ( state->flags & b3_allowFastRotation ) == 0 || !b3IsValidVec3( w ) ) )
 		{
 			float ratio = maxAngularSpeed / b3Length( w );
 			w = b3MulSV( ratio, w );
+			w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
 			state->flags |= b3_isSpeedCapped;
 		}
 
@@ -823,6 +844,85 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext* 
 }
 
 // Implements b3ParallelForCallback
+// Purr: whether the solver left the body numbers to move by. A number less itself is 0, and infinity or what isn't a
+// number less itself isn't, so all of them are one comparison.
+static inline bool b3IsStateFinite( const b3BodyState* state )
+{
+	b3Vec3 v = state->linearVelocity;
+	b3Vec3 w = state->angularVelocity;
+	b3Vec3 dp = state->deltaPosition;
+	b3Quat dq = state->deltaRotation;
+	float zero = ( v.x - v.x ) + ( v.y - v.y ) + ( v.z - v.z ) + ( w.x - w.x ) + ( w.y - w.y ) + ( w.z - w.z );
+	zero += ( dp.x - dp.x ) + ( dp.y - dp.y ) + ( dp.z - dp.z );
+	zero += ( dq.v.x - dq.v.x ) + ( dq.v.y - dq.v.y ) + ( dq.v.z - dq.v.z ) + ( dq.s - dq.s );
+	return zero == 0.0f;
+}
+
+// Purr: what holds or touches a body that came out of the step without numbers has impulses of the same kind, and the
+// next step would start from them. They're 0 again here, on one thread, before anything reads them (see ../CHANGES.md).
+static void b3ClearUnstableBodies( b3World* world )
+{
+	int unstableCount = 0;
+	for ( int i = 0; i < world->workerCount; ++i )
+	{
+		unstableCount += world->taskContexts.data[i].unstableCount;
+	}
+
+	b3TaskContext* total = world->taskContexts.data;
+	total->unstableCount = unstableCount;
+	if ( unstableCount == 0 )
+	{
+		return;
+	}
+
+	total->unstableBodyId = B3_NULL_INDEX;
+	b3SolverSet* awakeSet = b3Array_Get( world->solverSets, b3_awakeSet );
+	for ( int i = 0; i < awakeSet->bodySims.count; ++i )
+	{
+		b3BodySim* sim = awakeSet->bodySims.data + i;
+		if ( ( sim->flags & b3_isUnstable ) == 0 )
+		{
+			continue;
+		}
+		sim->flags &= ~b3_isUnstable;
+
+		if ( total->unstableBodyId == B3_NULL_INDEX )
+		{
+			total->unstableBodyId = sim->bodyId;
+		}
+
+		b3Body* body = b3Array_Get( world->bodies, sim->bodyId );
+		int contactKey = body->headContactKey;
+		while ( contactKey != B3_NULL_INDEX )
+		{
+			b3Contact* contact = b3Array_Get( world->contacts, contactKey >> 1 );
+			for ( int j = 0; j < contact->manifoldCount; ++j )
+			{
+				b3Manifold* manifold = contact->manifolds + j;
+				manifold->twistImpulse = 0.0f;
+				manifold->frictionImpulse = b3Vec3_zero;
+				manifold->rollingImpulse = b3Vec3_zero;
+				for ( int k = 0; k < manifold->pointCount; ++k )
+				{
+					b3ManifoldPoint* mp = manifold->points + k;
+					mp->normalImpulse = 0.0f;
+					mp->totalNormalImpulse = 0.0f;
+					mp->normalVelocity = 0.0f;
+				}
+			}
+			contactKey = contact->edges[contactKey & 1].nextKey;
+		}
+
+		int jointKey = body->headJointKey;
+		while ( jointKey != B3_NULL_INDEX )
+		{
+			b3Joint* joint = b3Array_Get( world->joints, jointKey >> 1 );
+			b3ClearJointImpulses( b3GetJointSim( world, joint ) );
+			jointKey = joint->edges[jointKey & 1].nextKey;
+		}
+	}
+}
+
 static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex, void* context )
 {
 	b3TracyCZoneNC( finalize_bodies, "Finalize", b3_colorMediumSeaGreen, true );
@@ -854,19 +954,22 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 		b3BodyState* state = states + simIndex;
 		b3BodySim* sim = sims + simIndex;
 
+		// Purr: a body with no numbers to move by stays where the step found it, at rest. Upstream stops here on an
+		// assertion, which closes the game, and without assertions the body is nowhere from then on.
+		if ( b3IsStateFinite( state ) == false )
+		{
+			state->linearVelocity = b3Vec3_zero;
+			state->angularVelocity = b3Vec3_zero;
+			state->deltaPosition = b3Vec3_zero;
+			state->deltaRotation = b3Quat_identity;
+			sim->flags |= b3_isUnstable;
+			taskContext->unstableCount += 1;
+		}
+
 		b3Vec3 v = state->linearVelocity;
 		b3Vec3 w = state->angularVelocity;
 		b3Vec3 localOmega = b3InvRotateVector( sim->transform.q, w );
 		b3Vec3 localDeltaRotation = b3InvRotateVector( sim->transform.q, state->deltaRotation.v );
-
-		if ( b3IsValidVec3( v ) == false || b3IsValidVec3( w ) == false )
-		{
-			const char* name = b3FindNameWithDefault( &world->names, bodies[sim->bodyId].nameId, "NULL" );
-			b3Log( "unstable: %s", name );
-		}
-
-		B3_ASSERT( b3IsValidVec3( v ) );
-		B3_ASSERT( b3IsValidVec3( w ) );
 
 		sim->center = b3OffsetPos( sim->center, state->deltaPosition );
 		sim->transform.q = b3NormalizeQuat( b3MulQuat( state->deltaRotation, sim->transform.q ) );
@@ -1398,6 +1501,9 @@ static void b3SolverTask( void* taskContext )
 			// stageIndex restarted each iteration
 			// syncBits still increases monotonically because the upper bits increase each iteration
 			int iterationStageIndex = stageIndex;
+
+			// Purr: no stage runs here, so no worker reads it meanwhile
+			context->subStep = subStepIndex;
 
 			// Integrate velocities
 			syncBits = ( bodySyncIndex << 16 ) | iterationStageIndex;
@@ -2174,6 +2280,7 @@ void b3Solve( b3World* world, b3StepContext* stepContext )
 
 		// Finalize bodies. Must happen after the constraint solver and after island splitting.
 		b3ParallelFor( world, &b3FinalizeBodiesTask, awakeBodyCount, 16, stepContext, "ccd" );
+		b3ClearUnstableBodies( world );
 
 		// Free in reverse order
 		b3StackFree( &world->stack, graphBlocks );

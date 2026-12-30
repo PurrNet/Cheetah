@@ -113,7 +113,7 @@ Entity FirstOfTaggedEnemy(query (with UnityEngine.Tags.Enemy) rows)
 namespace UnityEngine.Tags
 {
     component Boss { }
-    [Sparse] component Dead { }
+    [Sparse, TickEnd] component Dead { }
     component Enemy { }
     component Player { }
 }

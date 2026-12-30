@@ -199,6 +199,38 @@ static func unban(player: int) -> bool:
 	return _ask(PurrRunner.Request.UNBAN, "", player)
 
 
+## Sends a packet, an object of your own class that extends MatchPacket, to other players' machines: to everyone else, to
+## one player, or to an array of them (an empty one is nobody). Returns false, with a warning, if it couldn't be sent.
+##   Session.send_packet(frame)
+##   Session.send_packet(frame, teammates)
+## Packets aren't part of the match: one can be lost, arrive twice or arrive late, and nothing sends it again. You can send 60
+## of each class a second, of 512 bytes each. This machine doesn't hear its own.
+static func send_packet(packet: MatchPacket, to: Variant = &"everyone") -> bool:
+	var runner: Variant = _runner()
+	if runner == null:
+		push_error("Purr: Session.send_packet can't send anything, as " + _Only.no_runner())
+		return false
+	return runner._packets.send(packet, to)
+
+
+## Calls `handler` with each packet of the class `type` another player's machine sends this one, and who sent it. It stays
+## subscribed from one match to the next. A machine is only sent what it subscribes to.
+##   Session.subscribe(VoiceFrame, _heard)   # func _heard(sender: int, frame: VoiceFrame) -> void:
+static func subscribe(type: Script, handler: Callable) -> void:
+	var runner: Variant = _runner()
+	if runner == null:
+		push_error("Purr: Session.subscribe can't hear anything, as " + _Only.no_runner())
+		return
+	runner._packets.subscribe(type, handler)
+
+
+## Stops calling `handler` for packets of the class `type`. A freed node's handlers stop by themselves.
+static func unsubscribe(type: Script, handler: Callable) -> void:
+	var runner: Variant = _runner()
+	if runner != null:
+		runner._packets.unsubscribe(type, handler)
+
+
 ## Keeps the last `seconds` of ticks for time travel and recording. 0 turns it off.
 static func set_time_travel(seconds: float) -> void:
 	var runner: Variant = _runner()

@@ -48,7 +48,7 @@ PURR_TEST(identity_clock_a_coroutine_waits_as_each_yield_says)
     PURR_CHECK(fuse.afterNull == 13);   // yield return null
     PURR_CHECK(fuse.afterFixed == 14);  // new WaitForFixedUpdate()
     PURR_CHECK(fuse.afterUntil == 20);  // new WaitUntil(() => ready): in the tick whose Update set it
-    PURR_CHECK(fuse.afterTrue == 20);   // ...and one that is true already waits for nothing
+    PURR_CHECK(fuse.afterTrue == 21);   // ...and one that is true already goes on a tick later, as Unity's does a frame later
     PURR_CHECK(fuse.afterWhile == 23);  // new WaitWhile(() => age < 23)
     PURR_CHECK(fuse.afterInner == 25);  // yield return Pause(2): the other coroutine to its end
     PURR_CHECK(fuse.ended == 0);        // yield break

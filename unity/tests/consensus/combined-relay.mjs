@@ -24,7 +24,7 @@ async function ports(udp) {
 }
 
 export async function combinedRelay({ site, gateway, binary, rooms = 8, seats = 32, mib = 384,
-    capacityProbe }) {
+    capacityProbe, early }) {
     assert.ok(process.env.PURR_HIDDEN === "1" && !process.env.PURR_EXTERNAL_DIRS && !process.env.FLY_APP_NAME);
     const dir = mkdtempSync(join(tmpdir(), "combined-relay-"));
     const secret = randomBytes(32).toString("hex");
@@ -120,6 +120,7 @@ export async function combinedRelay({ site, gateway, binary, rooms = 8, seats = 
                 HOST_REGION: "france", HOST_SSL: "false", PORT: port, SECRET: secret, BALANCER_URL: registry,
                 RELAY_CONSENSUS_INTEGRATED: "1", RELAY_LISTEN_LOOPBACK: "true", RELAY_DEPLOYMENT_ID: deploymentId,
                 RELAY_CONSENSUS_ROOMS: rooms, RELAY_CONSENSUS_SEATS: seats, RELAY_CONSENSUS_MIB: mib,
+                ...(early !== undefined && { RELAY_CONSENSUS_EARLY_SENDS: early }),
                 ...(capacityProbe && { RELAY_CPU_SOURCE: "process" }),
                 WEBSOCKETS_PORT: webSocketsPort, UDP_PORT: v1, UDP_PORT_V2: udpPortV2, WEBRTC_UDP_PORT: ice,
                 WEBRTC_BIND_ADDRESS: ip, WEBRTC_ENABLED: gateway ? "true" : "false",

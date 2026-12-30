@@ -1,0 +1,8 @@
+// expect: 'Off' is given what it needs by the code that calls it, so it can't be kept or passed as a value
+scene Main { }
+component Unit { int hp; }
+local singleton Seen { float v; }
+float Off(float a) { return a; }
+float Off(float2 a) given (World world) { return a.x; }
+float Run(Func<float2, float> f) { return f(float2(1, 2)); }
+view Show(with Unit, mut Seen seen) { seen.v = Run(Off); }

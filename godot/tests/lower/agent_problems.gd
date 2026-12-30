@@ -8,7 +8,7 @@ var seen := 0.0
 
 #@simulate
 func _walk(_delta: float) -> void:
-	agent.time_horizon_obstacles = 1.0
+	agent.get_rid()
 	agent.pathfinding_algorithm = 0
 	agent.set_path_max_distance(2.0)
 	agent.set_navigation_map(1)
@@ -35,3 +35,17 @@ func _corner() -> void:
 #@on_changed(agent)
 func _new_agent() -> void:
 	seen += 1.0
+
+
+#@on(agent.waypoint_reached)
+func _met(details: Dictionary) -> void:
+	seen = details.position.x
+	if details.owner == null:
+		seen = details["type"]
+	details.position = Vector3.ZERO
+	print(details)
+
+
+#@on(agent.waypoint_reached)
+func _older(at: Vector3) -> void:
+	seen = at.x

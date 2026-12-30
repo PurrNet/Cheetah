@@ -6,7 +6,7 @@
 #include "Simulated.h"
 #include "Duel.purr.generated.h"
 
-class UPurrSpin;
+class USpin;
 
 /** What a fighter has on. */
 USTRUCT(BlueprintType, meta = (Purr = "Duel.Stats"))
@@ -66,7 +66,7 @@ namespace Duel
 	/** Half of `over` on what it had. */
 	inline FLinearColor Painted(UDuelPlayer* player, const FLinearColor& over) { return Purr::Outside<FLinearColor>(TEXT("Duel::Painted")); }
 
-	inline float Turned(const UPurrSpin* spin, const UDuelPlayer* by) { return Purr::Outside<float>(TEXT("Duel::Turned")); }
+	inline float Turned(const USpin* spin, const UDuelPlayer* by) { return Purr::Outside<float>(TEXT("Duel::Turned")); }
 }
 
 /** The same, as Blueprint nodes. */
@@ -92,5 +92,5 @@ public:
 	static FLinearColor Painted(UDuelPlayer* player, FLinearColor over) { return Duel::Painted(player, over); }
 
 	UFUNCTION(BlueprintPure, Category = "Duel")
-	static float Turned(const UPurrSpin* spin, const UDuelPlayer* by) { return Duel::Turned(spin, by); }
+	static float Turned(const USpin* spin, const UDuelPlayer* by) { return Duel::Turned(spin, by); }
 };

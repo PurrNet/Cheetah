@@ -210,6 +210,45 @@ void purr_table_scatter_raw(purr_table *t, const purr_columns *c, const uint32_t
     }
 }
 
+typedef uint32_t four_lanes __attribute__((vector_size(16)));
+
+static inline four_lanes four_of(const uint8_t *at)
+{
+    four_lanes v;
+    memcpy(&v, at, sizeof v);
+    return v;
+}
+
+void purr_lanes_scatter_rows(uint8_t *const *restrict lanes, const uint32_t row, const void *restrict rows, const uint32_t n, const uint32_t size,
+                             uint64_t some)
+{
+    const size_t at = (size_t)row * 4u;
+    while (some) {
+        const uint32_t k = (uint32_t)__builtin_ctzll(some);
+        const uint8_t *from = (const uint8_t *)rows + k * 4u;
+        if ((some >> k & 15u) != 15u) { // A lane alone
+            some &= some - 1u;
+            uint8_t *const to = lanes[k] + at;
+            for (uint32_t i = 0; i < n; i++, from += size) memcpy(to + (size_t)i * 4u, from, 4);
+            continue;
+        }
+        some &= ~(UINT64_C(15) << k);
+        uint8_t *const to[4] = {lanes[k] + at, lanes[k + 1u] + at, lanes[k + 2u] + at, lanes[k + 3u] + at};
+        uint32_t i = 0;
+        for (; i + 4u <= n; i += 4u, from += (size_t)size * 4u) { // Four rows of four lanes, turned
+            const four_lanes a = four_of(from), b = four_of(from + size), c = four_of(from + (size_t)size * 2u), d = four_of(from + (size_t)size * 3u);
+            const four_lanes ab = __builtin_shufflevector(a, b, 0, 4, 1, 5), cd = __builtin_shufflevector(c, d, 0, 4, 1, 5);
+            const four_lanes ab_on = __builtin_shufflevector(a, b, 2, 6, 3, 7), cd_on = __builtin_shufflevector(c, d, 2, 6, 3, 7);
+            const four_lanes turned[4] = {__builtin_shufflevector(ab, cd, 0, 1, 4, 5), __builtin_shufflevector(ab, cd, 2, 3, 6, 7),
+                                          __builtin_shufflevector(ab_on, cd_on, 0, 1, 4, 5), __builtin_shufflevector(ab_on, cd_on, 2, 3, 6, 7)};
+            for (uint32_t j = 0; j < 4u; j++) memcpy(to[j] + (size_t)i * 4u, &turned[j], 16);
+        }
+        for (; i < n; i++, from += size) {
+            for (uint32_t j = 0; j < 4u; j++) memcpy(to[j] + (size_t)i * 4u, from + j * 4u, 4);
+        }
+    }
+}
+
 // In pieces: the page a lane is written into is in the table from the start,
 // where every piece finds it, and says which page it's read from (purr_page.was).
 
@@ -384,19 +423,33 @@ uint32_t purr_table_move(purr_table *from, const purr_columns *from_columns, con
 void purr_table_copy_pages(purr_table *to, const purr_table *from, const purr_columns *c)
 {
     if (to == from) return;
-    // Skip atomic refcount traffic for identical page pointers (safe because `from` holds its own refs).
+    // Skip refcount traffic for identical page pointers (safe because `from` holds its own refs).
     const uint32_t pages = from->chunks * c->count;
     const uint32_t had = to->chunks * c->count;
     const uint32_t shared = pages < had ? pages : had;
+    const bool fits = from->chunks <= to->room;
+    purr_page *drop[64];
+    uint32_t dropped = 0;
     for (uint32_t i = 0; i < shared; i++) {
-        if (to->pages[i] == from->pages[i]) continue;
-        purr_page_retain(from->pages[i]);
-        purr_page_release(to->pages[i], 1);
+        purr_page *const src = from->pages[i], *const dst = to->pages[i];
+        if (dst == src) continue;
+        purr_page_retain(src);
+        if (fits) to->pages[i] = src;
+        if (dropped == 64u) {
+            purr_page_release_many(drop, dropped);
+            dropped = 0;
+        }
+        drop[dropped++] = dst;
     }
+    if (dropped) purr_page_release_many(drop, dropped);
     for (uint32_t i = shared; i < pages; i++) purr_page_retain(from->pages[i]);
-    for (uint32_t i = shared; i < had; i++) purr_page_release(to->pages[i], 1);
-    make_room(to, c, from->chunks);
-    if (pages) memcpy(to->pages, from->pages, pages * sizeof *to->pages);
+    if (had > shared) purr_page_release_many(to->pages + shared, had - shared);
+    if (!fits) {
+        make_room(to, c, from->chunks);
+        if (pages) memcpy(to->pages, from->pages, pages * sizeof *to->pages);
+    } else if (pages > shared) {
+        memcpy(to->pages + shared, from->pages + shared, (pages - shared) * sizeof *to->pages);
+    }
     if (from->chunks) memcpy(to->chunk_holes, from->chunk_holes, from->chunks * sizeof *to->chunk_holes);
     to->holes = from->holes;
     to->hole_from = from->hole_from;
@@ -428,7 +481,7 @@ void purr_table_stale(const purr_table *t, const purr_columns *c, purr_stale_pag
 
 void purr_table_free(purr_table *t, const purr_columns *c)
 {
-    for (uint32_t i = 0; i < t->chunks * c->count; i++) purr_page_release(t->pages[i], 1);
+    if (t->chunks) purr_page_release_many(t->pages, t->chunks * c->count);
     free(t->pages);
     free(t->chunk_holes);
     memset(t, 0, sizeof *t);
@@ -436,10 +489,7 @@ void purr_table_free(purr_table *t, const purr_columns *c)
 
 void purr_table_unkeep(purr_table *to, const purr_columns *c, const bool all)
 {
-    const size_t pages = (size_t)to->chunks * c->count;
-    for (size_t i = 0; i < pages; i++) {
-        if (to->pages[i]) purr_page_release(to->pages[i], 1);
-    }
+    if (to->chunks) purr_page_release_many(to->pages, to->chunks * c->count);
     to->count = to->chunks = to->last_room = to->holes = to->hole_from = 0;
     if (!all) return;
     free(to->pages);

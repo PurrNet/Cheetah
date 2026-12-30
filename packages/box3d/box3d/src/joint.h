@@ -390,6 +390,9 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias );
 
 void b3GetJointReaction( b3World* world, b3JointSim* sim, float invTimeStep, float* force, float* torque );
 
+// Purr: a joint's impulses are 0 again, as a new joint's are (b3ClearUnstableBodies in solver.c)
+void b3ClearJointImpulses( b3JointSim* sim );
+
 // Purr: a measured joint's force and torque, after a substep's relax solve, added to its slot (b3World_MeasureJoints)
 void b3MeasureJoint( b3World* world, b3JointSim* sim, const b3JointMeasures* measures );
 

@@ -18,7 +18,7 @@ var safe: Array[Vector3] = []   # what `meets` was said to go by, each frame
 func _ready() -> void:
 	var agent := walker.get_node("PurrNavigationAgent3D") as PurrNavigationAgent3D
 	agent.path_changed.connect(func() -> void: heard[0] += 1)
-	agent.waypoint_reached.connect(func(at: Vector3) -> void: heard[1] += 1 if at != Vector3.ZERO else 100)
+	agent.waypoint_reached.connect(func(details: Dictionary) -> void: heard[1] += 1 if details.position != Vector3.ZERO else 100)
 	agent.target_reached.connect(func() -> void: heard[2] += 1)
 	agent.navigation_finished.connect(func() -> void: heard[3] += 1)
 	(meets.get_node("PurrNavigationAgent3D") as PurrNavigationAgent3D).velocity_computed.connect(func(at: Vector3) -> void: safe.append(at))

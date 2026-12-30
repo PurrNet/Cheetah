@@ -31,7 +31,7 @@ int32_t b3t_places_left(int32_t of);
 
 // The ticks wheels_snapshot_replay hashes, from the 4th
 #define WHEELS_HASH UINT64_C(0xdbc1162c48c39d89)
-#define WHEELS_KINDS_HASH UINT64_C(0x516a590d9f2f22ba)
+#define WHEELS_KINDS_HASH UINT64_C(0x98e0652eef268da4)
 
 // Unity's fixed step
 static const float DT = 0.02f;

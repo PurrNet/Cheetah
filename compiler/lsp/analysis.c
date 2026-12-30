@@ -1931,9 +1931,9 @@ static bool game_names(const str word, const void *context)
     return false;
 }
 
-void analysis_run(const analysis_file *given, const int given_count)
+// `picks`: which functions the program's calls mean, where a check of it before this one had to find that out (compile.c)
+static void analysis_run_with(const analysis_file *given, const int given_count, const call_picks *picks)
 {
-    arena_reset();
     memset(&A, 0, sizeof A);
     // Web.Request's types are Purr's own code, a file of the game's for as long as the game names them
     const analysis_file *files = given;
@@ -1993,6 +1993,7 @@ void analysis_run(const analysis_file *given, const int given_count)
     A.file_count = given_count; // The game's own: Web.Request's file is behind them, for what its declarations point to
     A.files = arena_alloc(sizeof(afile) * (size_t)(count > 0 ? count : 1));
     A.prog = program_new();
+    A.prog->picks = picks;
     A.prog->game_folder = asset_roots.game_folder; // The checker keeps the assets' hashes and fetched URLs there
     A.prog->asset_metadata_only = true; // Checked model names never need geometry, side buffers or a network request.
     // The symbols #if lines read, as `purr run` has them: DEBUG, and the game's packages. What a
@@ -2085,7 +2086,10 @@ void analysis_run(const analysis_file *given, const int given_count)
         }
     }
     tweaks_read(A.prog, &tweaks_folder, tweaks_folder ? 1 : 0, asset_roots.game_folder != NULL);
-    check(A.prog);
+    if (!check(A.prog) && A.prog->finds_picks) {
+        analysis_run_with(given, given_count, &A.prog->found);
+        return;
+    }
     diag_set_sink(NULL, NULL);
     diag_set_suggestion_sink(NULL, NULL);
 
@@ -2093,6 +2097,12 @@ void analysis_run(const analysis_file *given, const int given_count)
     index_program();
     collect_assets();
     check_assets();
+}
+
+void analysis_run(const analysis_file *given, const int given_count)
+{
+    arena_reset();
+    analysis_run_with(given, given_count, NULL);
 }
 
 bool analysis_select(const char *uri)
@@ -4468,6 +4478,8 @@ static void describe(const occurrence *o, sb *out)
                                "Use it for angles that wrap and values that jump."},
             {"Made", "[Made]", "Says what the one component this function changes starts as in a new entity. Its EarlySpawned handler calls "
                                "it, and code that has just spawned the entity has it run before it reads or changes that component."},
+            {"TickEnd", "[TickEnd]", "Code that adds this component to an entity has it at the tick's end, as all other code does. Without it, "
+                                     "the code that adds a component finds it there for the rest of its run."},
             {"Kind", "[Kind(\"Hunt\", \"Wander\")]",
                      "For a struct's int field that says what the struct is one of. Where it isn't what it was a tick ago, views see the "
                      "struct's fields as they are, and one kind's values aren't blended into another's. The names are those of 1, 2 and "
@@ -7352,6 +7364,8 @@ static void out_locals(const expr *e, local_list *found)
 {
     if (!e) return;
     if (e->is_out && e->out_local && !e->out_local->discard) vec_push(*found, e->out_local);
+    if (e->kind == E_BLOCK) // A call at an entity
+        for (int i = 0; i < e->block->given_outs.count; i++) vec_push(*found, e->block->given_outs.items[i]);
     out_locals(e->object, found);
     out_locals(e->cond, found);
     out_locals(e->lhs, found);
@@ -7385,6 +7399,8 @@ static void collect_stmt_outs(const stmt *s, const loc at, scope *sc)
         collect_stmt_outs(s->step, at, sc);
         return;
     }
+    for (int i = 0; i < s->given_outs.count; i++) // ...and a call's at an entity
+        if (loc_cmp(s->given_outs.items[i]->name_at, at) < 0) vec_push(sc->locals, s->given_outs.items[i]);
     collect_outs(s->cond, at, sc);
     collect_outs(s->target, at, sc);
     collect_outs(s->value, at, sc);
@@ -10392,6 +10408,8 @@ void analysis_completion(const int line, const int character, jbuf *out)
                  "The function says what the component it changes starts as in a new entity, also for the code that has just "
                  "spawned it. Call it in an EarlySpawned handler.",
                  "Made");
+            item(&c, "TickEnd", CK_FUNCTION, "[TickEnd]",
+                 "Code that adds this component to an entity has it at the tick's end, as all other code does.", "TickEnd");
             item(&c, "Unordered", CK_FUNCTION, "[Unordered]",
                  "The command has no order. It runs once, in the tick it arrives, before or after commands sent "
                  "earlier.",

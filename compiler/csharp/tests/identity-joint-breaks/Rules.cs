@@ -7,7 +7,8 @@
 // - a lamp at x 0, a Break Force of 5;
 // - a lamp at x 3, a Break Force of 100, which never breaks;
 // - a sign at x 6, a Break Force of 5;
-// - a chime at x 9, a Break Force of 5, which rings on this machine alone.
+// - a chime at x 9, a Break Force of 5, which rings on this machine alone;
+// - a hook at x 12, which makes its own, a Break Force of 5, and asks at every tick whether it's there.
 
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Game.Box3D;
@@ -27,6 +28,7 @@ public static class Rules
         Hang(Spawn(new Lamp(), new Body { position = new float3(3, 10, 0), mass = 1 }, new Box()), 3, 100);
         Hang(Spawn(new Sign(), new Body { position = new float3(6, 10, 0), mass = 1 }, new Box()), 6, 5);
         Hang(Spawn(new Chime(), new Body { position = new float3(9, 10, 0), mass = 1 }, new Box()), 9, 5);
+        Spawn(new Hook(), new Body { position = new float3(12, 10, 0), mass = 1 }, new Box());
     }
 
     // A weld from a static body half a meter over the box's middle to the box's top

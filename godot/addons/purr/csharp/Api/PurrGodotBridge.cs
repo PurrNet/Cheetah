@@ -50,7 +50,7 @@ namespace PurrNet.Cheetah
 
     internal static partial class PurrGodotBridge
     {
-        static Node Runner()
+        internal static Node Runner()
         {
             var tree = Engine.GetMainLoop() as SceneTree;
             return tree?.Root?.GetNodeOrNull(RunnerPath);
@@ -128,7 +128,7 @@ namespace PurrNet.Cheetah
 
         // Why there's no runner, and what to do: GDScript's Simulated says it for both languages (the plugin off, or no
         // autoload in a project set up without the editor)
-        static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
+        internal static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
 
         internal static bool SessionRequest(int kind, string text = "", int number = 0)
         {
@@ -823,6 +823,16 @@ namespace PurrNet.Cheetah
         // Nor is any other node with no script, such as a RigidBody3D: it's shown its `ProcessMode` alone
         static readonly NodeDispatchInfo Plain = new NodeDispatchInfo { Setters = { ["process_mode"] = TurnNode } };
 
+        // ...and an obstacle or a region of the ground what the match has of it, by the runner
+        static readonly NodeDispatchInfo Ground = new NodeDispatchInfo
+        {
+            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
+        };
+
+        const string Obstacle = "Godot.NavigationObstacle"; // The component
+
+        static Setter ShowGround(string field) => (node, value, presentation) => Runner()?.Call("_show_ground", node, field, value);
+
         static bool IsShape(Node node) => node is CollisionShape3D or CollisionShape2D or CollisionPolygon2D;
 
         static void SwitchShape(Node node, Variant value, Presentation presentation)
@@ -1024,7 +1034,7 @@ namespace PurrNet.Cheetah
                         cnodes[i] = compNodes[i].AsGodotObject() as Node;
                 }
 
-                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : Plain;
+                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D ? Ground : Plain;
                 ulong ub = unchecked((ulong)birth);
                 ulong ul = unchecked((ulong)lineage);
                 Slots[slot] = new SlotEntry
@@ -1108,6 +1118,7 @@ namespace PurrNet.Cheetah
                     NodeDispatchInfo info = entry.NodeInfo;
                     if (entry.CompsByName != null && entry.CompsByName.TryGetValue(field.Component, out var comp))
                         (node, info) = comp;
+                    if (info != Ground && field.Component == Obstacle) continue; // (one that code gave another node)
                     if (info == null || !GodotObject.IsInstanceValid(node)) continue;
                     try
                     {
@@ -1178,6 +1189,7 @@ namespace PurrNet.Cheetah
                     using var vField = changes[i + 2];
                     string fname = vField.AsString();
                     if (string.IsNullOrEmpty(fname)) continue;
+                    if (info != Ground && fname == "shape" && changes[i + 1].AsString() == Obstacle) continue;
                     using var val = changes[i + 3];
                     try { SetField(info, target, fname, val, this); }
                     catch (Exception ex) { GD.PushError($"Purr: could not set {target.GetType().Name}.{fname}: {ex}"); }
@@ -1665,7 +1677,10 @@ namespace PurrNet.Cheetah
 
         static object HydrateStruct(Type structType, Godot.Collections.Dictionary fields, Presentation presentation = null)
         {
-            var inst = Activator.CreateInstance(structType);
+            // (a class whose constructor takes something is made without it: every field is set from the match)
+            var inst = structType.IsValueType || structType.GetConstructor(Type.EmptyTypes) != null
+                ? Activator.CreateInstance(structType)
+                : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(structType);
             if (fields == null) return inst;
             var sinfo = StructInfoFor(structType);
             for (int i = 0; i < sinfo.Fields.Length; i++)
@@ -1917,6 +1932,10 @@ namespace PurrNet.Cheetah
                     return HydrateStruct(target, srcStruct, presentation);
                 return Activator.CreateInstance(target);
             }
+            // A plain class of the game's, which comes field by field as a struct does
+            if (target.IsClass && !target.IsAbstract && !target.IsInstanceOfType(v.Obj) && v.Obj is Godot.Collections.Dictionary srcObject
+                && !typeof(System.Collections.IEnumerable).IsAssignableFrom(target))
+                return HydrateStruct(target, srcObject, presentation);
             return v.Obj;
         }
 

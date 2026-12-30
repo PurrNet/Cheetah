@@ -310,7 +310,10 @@ static void refused(lay_room *r, const char *doing, const int32_t status, const 
 {
     char said[256] = "", why[400];
     if (text) rtc_json_string(rtc_json_get(rtc_json_of(text, strlen(text)), "error"), said, sizeof said);
-    if (status == 0) {
+    const char *insecure = status == 0 && strncmp(r->balancer, "https://", 8) == 0 ? rtc_tls_missing() : NULL;
+    if (insecure) {
+        snprintf(why, sizeof why, "Online rooms need a secure connection. %s", insecure);
+    } else if (status == 0) {
         snprintf(why, sizeof why, "PurrLay's balancer at %s didn't answer while %s. Check the connection and try again",
                  r->balancer, doing);
     } else {
@@ -405,6 +408,7 @@ static void advance(lay_room *r)
     const double now = rtc_now();
     int32_t status = 0;
     char *text = NULL;
+    double quickest = 0.0; // The seconds the region picked took to answer
     switch (r->stage) {
     case SERVERS:
         if (!answer(r->ask, &status, &text)) return;
@@ -453,11 +457,15 @@ static void advance(lay_room *r)
         r->stage = REGIONS;
         break;
     case REGIONS:
-        for (int i = 0; i < r->region_count && r->region < 0; i++) {
+        for (int i = 0; i < r->region_count; i++) { // The quickest of what a long frame let answer
             region *g = &r->regions[i];
+            const double took = g->ping ? purr_request_took(g->ping) : 0.0;
             if (!g->ping || !answer(g->ping, &status, &text)) continue;
             g->ping = 0;
-            if (status == 200) r->region = i;
+            if (status == 200 && (r->region < 0 || took < quickest)) {
+                r->region = i;
+                quickest = took;
+            }
             free(text);
             text = NULL;
         }

@@ -1,0 +1,59 @@
+added: 7 systems each tick, 4 stages deep; 7 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Reads  (per entity)
+         writes Unit
+         reads Shield of entities with Unit, through World
+         alongside Guards, After, Functions, Others, Gives, Before
+stage 1  Guards  (once)
+         reads Shield of entities with Unit, through World
+         alongside Reads, After, Functions, Others, Gives, Before
+stage 1  After  (once)
+         writes Board
+         reads any entity's Unit, through queries
+         reads Shield of entities with Unit, through World
+         alongside Reads, Guards, Gives
+stage 1  Gives  (once)
+         reads any entity's Shield, through World
+         reads any entity's Unit, through queries
+         alongside Reads, Guards, After, Functions, Others, Before
+
+stage 2  Functions  (once)
+         writes Board
+         reads any entity's Shield, through World
+         reads any entity's Unit, through queries
+         after After: both write Board
+         alongside Reads, Guards, Gives
+
+stage 3  Others  (once)
+         writes Board
+         reads any entity's Shield, through World
+         reads any entity's Unit, through queries
+         after After: both write Board (and through Functions)
+         after Functions: both write Board
+         alongside Reads, Guards, Gives
+
+stage 4  Before  (once)
+         writes Board
+         reads any entity's Unit, through queries
+         reads Shield of entities with Unit, through World
+         after After: both write Board (and through Functions)
+         after Functions: both write Board (and through Others)
+         after Others: both write Board
+         alongside Reads, Guards, Gives
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Loops that skip rows, and whether an index finds the rest:
+         Guards, line 22: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Gives, line 56: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+
+Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
+         Guards, line 22: at once from 1409 steps in a tick that's on the threads, 28170 in one that isn't (a step costs about 71)
+         After, line 27: at once from 1299 steps in a tick that's on the threads, 25975 in one that isn't (a step costs about 77)
+         Functions, line 36: at once from 457 steps in a tick that's on the threads, 9133 in one that isn't (a step costs about 219)
+         Others, line 47: in order: its steps look at components the code has just added, which wait in its own thread's queue (line 47)
+         Gives, line 56: in order: its steps look at components the code has just added, which wait in its own thread's queue (line 56)
+         Before, line 62: at once from 1370 steps in a tick that's on the threads, 27398 in one that isn't (a step costs about 73)
+         Before, line 63: in order: its steps look at components the code has just added, which wait in its own thread's queue (line 63)

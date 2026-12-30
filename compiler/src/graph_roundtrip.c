@@ -80,6 +80,8 @@ static bool same_expr(rt *r, const expr *a, const expr *b)
     SAME(a->is_out == b->is_out, a->at, "'out' on one and not the other");
     SAME(a->placement_local == b->placement_local, a->at, "'local' before a call");
     SAME(a->lambda == b->lambda, a->at, "a lambda");
+    SAME((a->given == NULL) == (b->given == NULL), a->at, "whose components a call is given");
+    if (a->given && (!same_expr(r, a->given->entity, b->given->entity) || !same_expr(r, a->given->held, b->given->held))) return false;
     switch (a->kind) {
     case E_INT:
     case E_FLOAT:
@@ -300,7 +302,7 @@ static bool same_params(rt *r, const param *a, const int an, const param *b, con
         SAME(x->mode == y->mode, x->at, "a parameter's mode");
         SAME(same_str(x->name, y->name), x->at, "a parameter's name");
         SAME(same_str(x->type_name, y->type_name), x->at, "a parameter's type");
-        SAME(x->is_out == y->is_out && x->verified == y->verified && x->previous == y->previous && x->ownership == y->ownership
+        SAME(x->is_out == y->is_out && x->itself == y->itself && x->verified == y->verified && x->previous == y->previous && x->ownership == y->ownership
                  && x->scene == y->scene && x->placement_local == y->placement_local && x->changed == y->changed,
              x->at, "a word before a parameter");
         if (!same_expr(r, x->default_value, y->default_value)) return false;
@@ -343,7 +345,7 @@ static bool same_prefab(rt *r, const prefab_node *a, const prefab_node *b, const
         SAME(a == b, at, "a prefab's entity");
         return true;
     }
-    SAME(same_str(a->name, b->name) && same_str(a->base, b->base), a->at, "a prefab's entity");
+    SAME(same_str(a->name, b->name) && same_str(a->base, b->base) && a->loose == b->loose, a->at, "a prefab's entity");
     if (!same_exprs(r, a->components.items, a->components.count, b->components.items, b->components.count, a->at)) return false;
     for (int i = 0; i < a->components.count; i++) {
         SAME(a->components.items[i]->offered == b->components.items[i]->offered, a->components.items[i]->at, "a prefab's offered Transform");
@@ -384,6 +386,12 @@ static bool same_decl(rt *r, const decl *a, const decl *b)
     }
     if (!same_attributes(r, a->attributes.items, a->attributes.count, b->attributes.items, b->attributes.count, a->at)) return false;
     if (!same_params(r, a->params.items, a->params.count, b->params.items, b->params.count, a->at)) return false;
+    if (!same_params(r, a->givens.items, a->givens.count, b->givens.items, b->givens.count, a->at)) return false;
+    SAME(a->dispatch.count == b->dispatch.count, a->at, "a dispatch's functions");
+    for (int i = 0; i < a->dispatch.count; i++) {
+        SAME(same_str(a->dispatch.items[i].component, b->dispatch.items[i].component), a->at, "a dispatch's component");
+        if (!same_expr(r, a->dispatch.items[i].function, b->dispatch.items[i].function)) return false;
+    }
     if (!same_fields(r, a->fields.items, a->fields.count, b->fields.items, b->fields.count, a->at)) return false;
     SAME(a->properties.count == b->properties.count, a->at, "properties");
     for (int i = 0; i < a->properties.count; i++) {

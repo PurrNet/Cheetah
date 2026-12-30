@@ -11,6 +11,7 @@ component Gun
 {
     Prefab<Shot> shotPrefab;
     Prefab flashPrefab;
+    Prefab sleeperPrefab;
     List<Entity> pool = [];
     List<Entity<Shot>> shots = [];
     int ticks;
@@ -21,13 +22,18 @@ component Gun
 }
 
 event Gun_Started { }
+[Sparse, TickEnd] component Gun_StartSent { }
 
 event(UnityEngine.Enabling) Gun_Starts_TurnedOn(with Gun, World world)
 {
-    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Gun_Started { });
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this))
+    {
+        this.Add(Gun_StartSent);
+        this.Send(Gun_Started { });
+    }
 }
 
-event(Spawned) Gun_OnSpawned(mut Gun gun, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+event(Spawned) Gun_OnSpawned(mut Gun gun, without Gun_StartSent, without UnityEngine.Inactive, without UnityEngine.Unstarted)
 {
     for (int i = 0; i < 3; i++)
     {
@@ -174,6 +180,12 @@ system Gun_OnTick(mut Gun gun, World world, without UnityEngine.Inactive)
             o2.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
         }
     }
+    if (gun.ticks == 15)
+    {
+        var woken = Spawn(gun.sleeperPrefab);
+        woken.Send(UnityEngine.Enabling { });
+        woken.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, UnityEngine.Unstarted, Box3D.Off);
+    }
     if (gun.ticks != 5) return;
     foreach (var shot in gun.shots)
     {
@@ -229,14 +241,19 @@ event(UnityEngine.Disabling) Shot_OnDisabled_TurnedOff(mut Shot shot, without Un
 }
 
 event Shot_Started { }
+[Sparse, TickEnd] component Shot_StartSent { }
 
 [After(Shot_OnEarlySpawned_TurnedOn, Shot_OnEnabled_TurnedOn)]
 event(UnityEngine.Enabling) Shot_Starts_TurnedOn(with Shot, World world)
 {
-    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Shot_Started { });
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this))
+    {
+        this.Add(Shot_StartSent);
+        this.Send(Shot_Started { });
+    }
 }
 
-event(Spawned) Shot_OnSpawned(mut Shot shot, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+event(Spawned) Shot_OnSpawned(mut Shot shot, without Shot_StartSent, without UnityEngine.Inactive, without UnityEngine.Unstarted)
 {
     shot.starts += 1;
 }
@@ -265,10 +282,10 @@ void Gun_Return(Entity obj) given (mut Gun gun, World world)
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
-    [Sparse] component Unstarted { }
+    [Sparse, TickEnd] component Unstarted { }
     event Enabling { }
     event Disabling { }
 }

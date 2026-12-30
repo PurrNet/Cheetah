@@ -45,8 +45,8 @@ static const char *const hints_becomes[PHYSICS_KINDS] = {
     [PHYSICS_SLIDER_2D] = "a joint that slides along its angle",
     [PHYSICS_WHEEL_2D] = "a wheel on a suspension",
     [PHYSICS_FRICTION_2D] = "a joint that slows two bodies against each other",
-    [PHYSICS_TILEMAP_2D] = "its tiles' shapes, exported by the editor in scenes: static polygons, or merged by its CompositeCollider2D",
-    [PHYSICS_COMPOSITE_2D] = "its merged shapes, exported by the editor in scenes: static polygons or edges, by its Geometry Type",
+    [PHYSICS_TILEMAP_2D] = "its tiles' shapes, exported by the editor: static polygons, or merged by its CompositeCollider2D",
+    [PHYSICS_COMPOSITE_2D] = "its merged shapes, exported by the editor: static polygons or edges, by its Geometry Type",
 };
 
 // What a kind of component is to the hint
@@ -73,6 +73,8 @@ static const hint_kind hints_named[] = {
     {"PurrEntity", "simulated", "puts the object in the match, with the components it lists", NULL, NULL, false, false},
     {"UnityOnlyPhysics", "unity", "keeps Unity's own physics for this object and everything under it", NULL, NULL, false, true},
     {"PlatformEffector2D", "simulated", "a one-way platform made of the colliders with Used By Effector", NULL, NULL, false, false},
+    {"PurrNavMeshAgent", "simulated", "walks the match's NavMeshes to where simulated code sends it", NULL, NULL, false, false},
+    {"NavMeshObstacle", "simulated", "in the way of the match's agents, where simulated code walks a NavMesh", NULL, NULL, false, false},
 };
 static const hint_kind hints_editorial[] = {
     {"NavMeshAgent", "left", NULL,
@@ -368,6 +370,8 @@ static void hints_object(const emitter *e, const node *n, const bool reached, co
     if (identity) hints_list_item(&hints_out, &count, "class");
     if (physics_entity(n)) hints_list_item(&hints_out, &count, "body");
     if (physics2d_entity(n)) hints_list_item(&hints_out, &count, "body2d");
+    if (purr_extra_owned(n, &agent_component)) hints_list_item(&hints_out, &count, "agent");
+    if (obstacle_entity(n)) hints_list_item(&hints_out, &count, "obstacle");
     if (children_entity(n)) hints_list_item(&hints_out, &count, "children");
     if (named_entity(n)) hints_list_item(&hints_out, &count, "named");
     if (n->referenced) hints_list_item(&hints_out, &count, "referenced");

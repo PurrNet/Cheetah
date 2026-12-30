@@ -25,6 +25,8 @@ func _step(_delta: float) -> void:
 	branches()
 	calls()
 	values()
+	nulls()
+	deeper()
 
 
 func loops() -> void:
@@ -197,3 +199,61 @@ func changed_copy(list: Array[int]) -> int:
 	list = list.duplicate()
 	list.append(1)
 	return list.size()
+
+
+# null is false in a condition, on either side of an `if else`
+func nulls() -> void:
+	var some := 5
+	var word := "five"
+	said.append(1 if (some if living else null) else 2)
+	said.append(1 if (null if living else some) else 2)
+	said.append(1 if not (some if not living else null) else 2)
+	said.append(1 if living and (word if some > 4 or hp == 0 else null) else 2)
+	if tags if not living else null:
+		some += 1
+	elif (tags.pop_back() if living else null):
+		some += 10
+	while some - 12 if living else null:
+		some -= 1
+	said.append(some)
+	said.append(tags.size())
+
+
+# ...and so it is further down, in a guard, in a lambda and in a `while`. What a function gives is worked out in its turn
+func deeper() -> void:
+	var some := 5
+	var word := "five"
+	for many in [1, 3]:
+		for k in 2:
+			hp = k
+			said.append(1 if ((some if living else null) if many > 2 else many) else 0)
+			said.append(1 if (many if many > 2 else (some if living else null)) else 0)
+			said.append(1 if not ((word if living else null) if many > 2 else (null if living else word)) else 0)
+	tags = [0, 1, 2, 3]
+	said.append(tags.filter(func(i: int): return i if living else null).size())
+	said.append(1 if tags.any(func(i: int): return word if i > 2 else null) else 0)
+	said.append(1 if tags.all(func(i: int): return null if i > 2 else word) else 0)
+	while (some > 3 if living else null):
+		some -= 1
+	match some:
+		var n when n - 3:
+			said.append(500)
+		3 when (word if living else null):
+			said.append(501)
+	for k in 2:
+		hp = k
+		said.append(told(1) * 10 + (grown([told(2)]) if living else told(9)))
+		said.append(told(3) - int(grown([1]) > 1 and living) - told(4))
+	hp = 3
+	said.append(hp * 2 + grown([healed()]))
+	said.append(hp + grown([1, healed()]) * hp)
+
+
+func told(n: int) -> int:
+	said.append(n)
+	return n
+
+
+func healed() -> int:
+	hp += 1
+	return hp

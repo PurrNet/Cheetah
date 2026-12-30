@@ -1,0 +1,215 @@
+// A task told to end by code it runs itself: it goes on to where it next waits and ends there. By its handle's Cancel(),
+// and by Task.CancelAll of its function. In a [Coroutine] that is its own next wait: what it awaits goes on to its end. And
+// a [Coroutine]'s every await takes a tick at least. What each says is tick * 10 + a word, and task_told_to_end_test.c has
+// what that must be.
+
+component Lamp
+{
+    int way;
+    Task own;
+    List<int> said;
+}
+
+component Round
+{
+    int nothing;  // Rounds of a loop around an await of a function that never waits
+    int inside;   // ...of one that awaits such a one
+    int done;     // ...of a task that is done
+    int waits;    // ...of a function that waits a tick
+    int plain;    // ...and an await of one that never waits, in a function that is no [Coroutine]
+    Task ended;
+}
+
+void Say(int word) given (mut Lamp lamp, Time time) { lamp.said.Add(time.tick * 10 + word); }
+
+async void Itself() given (mut Lamp lamp, Time time)
+{
+    await Wait.Ticks(1);
+    Say(1);
+    lamp.own.Cancel();
+    Say(2);
+    if (lamp.own.isRunning) Say(8);
+    await Wait.Ticks(1);
+    Say(9);
+}
+
+[Coroutine]
+async void ItselfThenAnother() given (mut Lamp lamp, Time time)
+{
+    await Wait.Ticks(1);
+    lamp.own.Cancel();
+    Say(1);
+    await Two();
+    Say(9);
+}
+
+async void Two() given (mut Lamp lamp, Time time)
+{
+    Say(6);
+    await Wait.Ticks(1);
+    Say(7);
+}
+
+async void Ends() given (mut Lamp lamp, Time time, Entity entity)
+{
+    await Wait.Ticks(1);
+    if (lamp.way == 5 || lamp.way == 15) Task.CancelAll(entity, Outer);
+    else if (lamp.way == 11) Task.CancelAll(entity, OuterByName);
+    else if (lamp.way == 14) { Task.CancelAll(entity, Ends); Task.CancelAll(entity, Outer); }
+    else if (lamp.way == 6) Task.CancelAll(entity);
+    else lamp.own.Cancel();
+    Say(2);
+    if (lamp.way == 7) return;
+    await Wait.Ticks(1);
+    Say(3);
+    await Wait.Ticks(2);
+    Say(4);
+}
+
+[Coroutine]
+async void Outer() given (mut Lamp lamp, Time time, Entity entity)
+{
+    Say(1);
+    if (lamp.way == 4) await Middle();
+    else await Ends();
+    Say(9);
+    await Wait.Ticks(1);
+    Say(9);
+}
+
+[Coroutine]
+async void Middle() given (mut Lamp lamp, Time time, Entity entity)
+{
+    await Ends();
+    Say(5);
+    await Wait.Ticks(1);
+    Say(6);
+}
+
+async void PlainOuter() given (mut Lamp lamp, Time time, Entity entity)
+{
+    Say(1);
+    await Ends();
+    Say(9);
+}
+
+async void NamesItself() given (mut Lamp lamp, Time time, Entity entity)
+{
+    await Wait.Ticks(1);
+    Task.CancelAll(entity, NamedByName);
+    Say(1);
+    await Wait.Ticks(1);
+    Say(9);
+}
+
+// Each is what it awaits, by another name
+async void ItselfByName() given (mut Lamp lamp, Time time) { await Itself(); }
+async void OuterByName() given (mut Lamp lamp, Time time, Entity entity) { await Outer(); }
+async void NamedByName() given (mut Lamp lamp, Time time, Entity entity) { await NamesItself(); }
+
+async void Nothing(int none) { }
+
+async void NothingInside(int none) { await Nothing(none); }
+
+async void ATick(int none) { await Wait.Ticks(1); }
+
+[Coroutine]
+async void Nothings() given (mut Round round) { while (true) { await Nothing(0); round.nothing += 1; } }
+
+[Coroutine]
+async void Insides() given (mut Round round) { while (true) { await NothingInside(0); round.inside += 1; } }
+
+[Coroutine]
+async void Dones() given (mut Round round) { while (true) { await round.ended; round.done += 1; } }
+
+[Coroutine]
+async void Waits() given (mut Round round) { while (true) { await ATick(0); round.waits += 1; } }
+
+async void Plain() given (mut Round round)
+{
+    for (int i = 0; i < 100; i++) { await Nothing(0); round.plain += 1; }
+}
+
+system Light(mut Lamp lamp, Time time)
+{
+    if (time.tick == 1)
+    {
+        if (lamp.way == 1) lamp.own = Itself();
+        else if (lamp.way == 2) lamp.own = ItselfThenAnother();
+        else if (lamp.way == 9) lamp.own = ItselfByName();
+        else if (lamp.way == 10 || lamp.way == 11) lamp.own = OuterByName();
+        else if (lamp.way == 12) lamp.own = PlainOuter();
+        else if (lamp.way == 13) lamp.own = NamedByName();
+        else lamp.own = Outer();
+    }
+    // Told again while what it awaits goes on: it has ended already. Naming that one too ends it now
+    if (time.tick == 4 && lamp.way == 8) lamp.own.Cancel();
+    if (time.tick == 4 && lamp.way == 5) Task.CancelAll(this, Outer);
+    if (time.tick == 4 && lamp.way == 15) { Task.CancelAll(this, Outer); Task.CancelAll(this, Ends); }
+}
+
+system Turn(mut Round round, Time time)
+{
+    if (time.tick != 1) return;
+    round.ended = Nothing(0);
+    Nothings();
+    Insides();
+    Dones();
+    Waits();
+    Plain();
+}
+
+scene Main { }
+
+event(EarlySpawned) Lamps(with Main)
+{
+    for (int i = 1; i <= 15; i++) Spawn(Lamp { way = i });
+    Spawn(Round);
+}
+
+// ---- This machine's ----
+
+local singleton Views
+{
+    int frame;
+    LocalTask own;
+    List<int> said;
+    int rounds;
+    int waits;
+}
+
+async void NoFrame(int none) { }
+
+[Coroutine]
+async void Frames(mut Views views) { while (true) { await NoFrame(0); views.rounds += 1; } }
+
+async void AFrame(int none) { await Wait.Frames(1); }
+
+[Coroutine]
+async void FramesWaited(mut Views views) { while (true) { await AFrame(0); views.waits += 1; } }
+
+async void LocalInner(mut Views views)
+{
+    await Wait.Frames(1);
+    views.own.Cancel();
+    views.said.Add(views.frame * 10 + 2);
+    await Wait.Frames(1);
+    views.said.Add(views.frame * 10 + 3);
+}
+
+[Coroutine]
+async void LocalOuter(mut Views views)
+{
+    views.said.Add(views.frame * 10 + 1);
+    await LocalInner(views);
+    views.said.Add(views.frame * 10 + 9);
+}
+
+view Watch(mut Views views)
+{
+    views.frame += 1;
+    if (views.frame != 1) return;
+    Frames(views);
+    FramesWaited(views);
+    views.own = LocalOuter(views);
+}

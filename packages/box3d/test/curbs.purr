@@ -1,0 +1,44 @@
+using Box3D;
+
+// Characters that walk along +x at what they step on or don't (curbs_test.c), each in a lane of its own: capsules 1 m wide and
+// 2 m tall, whose step offset is each lane's, a skin of 0.08 and a slope limit of 45 degrees.
+scene Main { }
+
+struct Curb
+{
+    float height; // Its face is at x 2, or its ramp begins there
+    float step;
+    bool ramp; // It rises at 30 degrees to 1 m, and goes on level
+}
+
+singleton Curbs { List<Entity> walkers; }
+
+component Walker { float fall; }
+
+event(EarlySpawned) Setup(with Main, mut Curbs curbs)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 30) }, Box { size = float3(100, 1, 200) });
+    List<Curb> lanes = [Curb { height = 0.1 }, Curb { height = 0.2, step = 0.1 }, Curb { height = 0.05 }, Curb { height = 0.1, step = 0.3 },
+                        Curb { height = 1, ramp = true }];
+    for (var i = 0; i < lanes.count; i++)
+    {
+        Curb lane = lanes[i];
+        float z = float(i) * 10;
+        float from = lane.ramp ? 2 + lane.height * Math.Sqrt(3.0) : 2.0;
+        Spawn(Body { type = BodyType.Static, position = float3(from + 5, lane.height / 2, z) }, Box { size = float3(10, lane.height, 6) });
+        if (lane.ramp)
+            Spawn(Body { type = BodyType.Static, position = float3(2 + Math.Sqrt(3.0) / 2 + 0.25, 0.5 - Math.Sqrt(3.0) / 4, z), rotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(30)) },
+                  Box { size = float3(2, 1, 6) });
+        curbs.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 1.08, z) }, Capsule,
+                                CharacterController { stepOffset = lane.step }, Target, Walker));
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Walk(Physics physics, Time time, mut Walker walker, mut CharacterController controller, Capsule capsule, Body body, mut Target target)
+{
+    if ((controller.collisionFlags & 4) != 0) walker.fall = 0;
+    walker.fall -= 9.81 * time.dt;
+    target.position = physics.Move(controller, capsule, body.position, float3(3, walker.fall, 0) * time.dt, time.dt);
+    target.moves = true;
+}

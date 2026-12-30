@@ -94,8 +94,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "Godot." + (type.Name == "KinematicCollision3D" ? "Collision3D" : "Collision2D");
             if (type.Name == "Key" || type.Name == "MouseButton" || IsGodotProcessEnum(type))
                 return "int";
-            if (type.Name == "PackedScene")
-                return "int";
+            if (type.Name == "PackedScene")   // (a name code instantiates says the class at its root: Godot.Prefabs)
+                return "Prefab";
             if (GodotPlaceOf(type) is string place)
             {
                 Report(at, "PCS0300", $"The match has a node's place and nothing else of `Godot.{type.Name}`. Use `{place}` here for its place, and keep `{type.Name}` in `[View]`, `[On<T>, Local]` or `View(() => ...)`.");
@@ -202,6 +202,35 @@ namespace PurrNet.Cheetah.CSharp
             return Refused(m, $"`Godot.{type}.{name}` isn't supported in simulated code. Use `PurrNet.Cheetah.Math`, or move this to `[View]` or `View(() => ...)`.");
         }
 
+        // What GD's prints log: what Godot has before the values and between them (the addon's PRINTS for GDScript). null for any other
+        string GodotPrinted(InvocationExpressionSyntax call, string name)
+        {
+            var (before, between) = name switch
+            {
+                "Print" or "PrintRich" => ("", ""),
+                "PrintS" => ("", " "),
+                "PrintT" => ("", "\\t"),
+                "PrintErr" or "PushError" => ("Error: ", ""),
+                "PushWarning" => ("Warning: ", ""),
+                _ => (null, null),
+            };
+            if (before == null)
+                return null;
+            var parts = new List<string>();
+            if (before.Length > 0)
+                parts.Add("\"" + before + "\"");
+            var values = call.ArgumentList.Arguments.Select(a => Strip(a.Expression)).ToList();
+            foreach (var value in values)
+            {
+                if (between.Length > 0 && value != values[0])
+                    parts.Add("\"" + between + "\"");
+                string text = Expression(value);
+                bool isText = model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_String;
+                parts.Add(!isText ? Logged(value, text) : values.Count == 1 && before.Length == 0 || value is InterpolatedStringExpressionSyntax ? text : Operand(value, text));
+            }
+            return "Debug.Log(" + (parts.Count == 0 ? "\"\"" : string.Join(" + ", parts)) + ")";
+        }
+
         string GodotCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             string type = method.ContainingType.Name;
@@ -211,11 +240,11 @@ namespace PurrNet.Cheetah.CSharp
 
             if (type == "GD")
             {
+                if (GodotPrinted(call, name) is string line)
+                    return line;
                 var args = call.ArgumentList.Arguments.Select(a => Expression(a.Expression)).ToList();
                 switch (name)
                 {
-                    case "Print":
-                        return "Debug.Log(" + string.Join(" + ", args) + ")";
                     case "Randf":
                         return "Random.NextFloat()";
                     case "Randi":
@@ -389,8 +418,17 @@ namespace PurrNet.Cheetah.CSharp
             if ((type == "PhysicsDirectSpaceState2D" || type == "PhysicsDirectSpaceState3D") && (name == "IntersectRay" || name == "IntersectShape"))
                 return Refused(call, $"Store the result first: `var hits = space.{name}(query);`. Then read `.Count`, `[\"position\"]` or `[\"collider\"]` on the next line.");
 
-            if (name == "AddSibling" || name == "AddChild")
-                return GodotUnfinishedSpawn(call, name);
+            if (GodotAddsBy(call, method) is string adds)
+                return GodotUnfinishedSpawn(call, adds);
+
+            if (name is "GetNode" or "GetNodeOrNull" && type == "Node" && method.TypeArguments.Length == 1 && method.TypeArguments[0] is INamedTypeSymbol asked && (IsIdentity(asked) || IsGodotEntityNode(asked) || IsAgent(asked) || IsPurrAnimator(asked)))
+            {
+                var on = ReceiverOf(call);
+                string held = new string(((ArgumentFor(call, method, "path") is ExpressionSyntax path && model.GetConstantValue(path) is { HasValue: true, Value: string text } ? text : "").Split('/').Last()).Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+                if (held == "" || char.IsDigit(held[0]))
+                    held = asked.Name;
+                return Refused(call, $"Simulated code can't find a node by its path. Give {(on == null || SelfEntity(on, code) ? "this class" : $"`{model.GetTypeInfo(on).Type?.Name}`")} a field for it, `[Export] public {asked.Name} {held};`, set it in the scene, and use `{(on == null ? "" : on + ".")}{held}` here.");
+            }
 
             if (IsUnityObject(method.ContainingType))
                 return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. {GodotObjectAdvice(call, method)}");
@@ -478,6 +516,7 @@ namespace PurrNet.Cheetah.CSharp
         string GodotCreation(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type)
         {
             if (!IsGodot(type)) return null;
+            if (IsGodotGround(type)) return GodotGroundCreated(creation, type); // (Godot.Obstacles)
             var args = creation.ArgumentList?.Arguments ?? default;
             var given = args.Select(a => Expression(a.Expression)).ToList();
             switch (type.Name)

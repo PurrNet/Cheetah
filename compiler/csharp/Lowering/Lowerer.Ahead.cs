@@ -48,6 +48,9 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // What a Godot node says of the nodes around it
+        static readonly HashSet<string> GodotTreeReads = new HashSet<string>(StringComparer.Ordinal) { "GetParent", "GetChild", "GetChildCount", "GetNode", "GetNodeOrNull", "GetTree", "IsInGroup", "IsInsideTree" };
+
         // Whether nothing in a statement can change what it reads through the World: its calls only read, and it
         // assigns at its top alone.
         bool OnlyReads(SyntaxNode root)
@@ -76,6 +79,8 @@ namespace PurrNet.Cheetah.CSharp
                             break;
                         if (IsUnity(method.ContainingType) && method.ContainingType.Name == "Transform" && !TransformWrites.Contains(method.Name))
                             break;
+                        if (IsGodot(method.ContainingType) && method.ContainingType.Name == "Node" && GodotTreeReads.Contains(method.Name))
+                            break;
                         // A log writes nothing the simulation reads
                         if (method.ContainingType.Name == "Debug" && method.Name.StartsWith("Log", StringComparison.Ordinal)
                             && (IsUnity(method.ContainingType) || IsApiSpace(method.ContainingType.ContainingNamespace)))
@@ -85,7 +90,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original) || !(Known(original) is Facts callee))
                             return false;
                         if (callee.World == Access.Write || callee.Transform == Access.Write || callee.Self != null && callee.Self.Use == Access.Write
-                            || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity)
+                            || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity || callee.Looks)
                             return false;
                         break;
                     }

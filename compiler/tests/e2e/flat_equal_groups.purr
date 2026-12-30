@@ -1,0 +1,101 @@
+// Flat loop views group equal-length lists by shared simple index variables (lv_build_equal_groups in codegen.c).
+
+struct Actor { int x; int z; int hp; int tag; }
+struct Shot { int x; int z; int life; int owner; }
+
+singleton Out
+{
+    int grouped;
+    int twoGroups;
+    int mismatched;
+}
+
+scene Main { }
+
+// {actors, next, pushX, pushZ} share index `i`/`other` and group together; `grid` has a different length (256 != 64)
+int GroupedAndGrid(List<Actor> actors, List<int> grid, List<int> next, mut List<int> pushX, mut List<int> pushZ)
+{
+    for (var i = 0; i < actors.count; i++)
+    {
+        mut var bx = 0;
+        mut var bz = 0;
+        var cell = (actors[i].x & 15) + (actors[i].z & 15) * 16;
+        for (var other = grid[cell]; other >= 0; other = next[other])
+        {
+            if (other != i)
+            {
+                bx = bx + actors[other].x - actors[i].x;
+                bz = bz + actors[other].z - actors[i].z;
+            }
+        }
+        pushX[i] = bx;
+        pushZ[i] = bz;
+    }
+    mut var h = 0;
+    for (var i = 0; i < actors.count; i++) h = h * 31 + pushX[i] + pushZ[i];
+    return h;
+}
+
+// Two independent equal-length groups in one loop: {shots, victims} on `s` (len 192) and {actors, next} on `other` (len 64)
+int TwoGroups(List<Actor> actors, List<Shot> shots, List<int> grid, List<int> next, mut List<int> victims)
+{
+    for (var s = 0; s < shots.count; s++)
+    {
+        victims[s] = -1;
+        var sh = shots[s];
+        if (sh.life <= 0) continue;
+        var cell = (sh.x & 15) + (sh.z & 15) * 16;
+        mut var best = 999999;
+        for (var other = grid[cell]; other >= 0; other = next[other])
+        {
+            if (other < best && actors[other].hp > 0) best = other;
+        }
+        if (best != 999999) victims[s] = best;
+    }
+    mut var h = 0;
+    for (var s = 0; s < shots.count; s++) h = h * 31 + victims[s];
+    return h;
+}
+
+// Mismatched lengths on a shared index `i`: fallback preserves OOB zeros
+int MismatchedLengths(List<int> a, mut List<int> b)
+{
+    mut var h = 0;
+    for (var i = 0; i < a.count; i++)
+    {
+        b[i] = a[i] * 2 + 1;
+        h = h * 31 + a[i] + b[i];
+    }
+    return h;
+}
+
+event(EarlySpawned) Run(with Main, mut Out o)
+{
+    mut List<Actor> actors = []; actors.Resize(64);
+    mut List<int> grid = []; grid.Resize(256);
+    mut List<int> next = []; next.Resize(64);
+    mut List<int> pushX = []; pushX.Resize(64);
+    mut List<int> pushZ = []; pushZ.Resize(64);
+    for (var c = 0; c < 256; c++) grid[c] = -1;
+    for (var i = 0; i < 64; i++)
+    {
+        actors[i] = Actor { x = i * 3 + 1, z = i * 5 + 2, hp = i % 7 == 0 ? 0 : 100, tag = i };
+        var cell = (actors[i].x & 15) + (actors[i].z & 15) * 16;
+        next[i] = grid[cell];
+        grid[cell] = i;
+    }
+    o.grouped = GroupedAndGrid(actors, grid, next, pushX, pushZ);
+
+    mut List<Shot> shots = []; shots.Resize(192);
+    mut List<int> victims = []; victims.Resize(192);
+    for (var s = 0; s < 192; s++)
+    {
+        shots[s] = Shot { x = (s * 3 + 1) & 31, z = (s * 5 + 2) & 31, life = s % 3, owner = s % 64 };
+    }
+    o.twoGroups = TwoGroups(actors, shots, grid, next, victims);
+
+    mut List<int> big = []; big.Resize(64);
+    mut List<int> small = []; small.Resize(20);
+    for (var i = 0; i < 64; i++) big[i] = i + 5;
+    o.mismatched = MismatchedLengths(big, small);
+}

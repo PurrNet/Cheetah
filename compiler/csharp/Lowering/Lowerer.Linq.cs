@@ -302,6 +302,11 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- Whether the loop may stand before its statement ----
 
+        // Whether an assignment gives a new object one of its own fields, which changes nothing that was there:
+        // `new Row { score = s }`, `new Dictionary<int, int> { [s] = 1 }` (and no property whose `set` runs code)
+        bool SetsNew(AssignmentExpressionSyntax set) => set.Parent is InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax _ }
+            && model.GetSymbolInfo(set.Left).Symbol is ISymbol given && (given is IFieldSymbol || given is IPropertySymbol property && (IsAutoProperty(property) || property.DeclaringSyntaxReferences.Length == 0));
+
         // Whether a lambda only works a value out: no assignment, no call that changes or rolls, no lambda of its own.
         bool ChainQuiet(SyntaxNode body, bool lambdas = false)
         {
@@ -310,7 +315,7 @@ namespace PurrNet.Cheetah.CSharp
                 switch (node)
                 {
                     case AnonymousFunctionExpressionSyntax _ when !lambdas:
-                    case AssignmentExpressionSyntax _:
+                    case AssignmentExpressionSyntax set when !SetsNew(set):
                     case AwaitExpressionSyntax _:
                     case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
                     case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
@@ -343,7 +348,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (Known(original) is Facts callee)
                         {
                             if (callee.World == Access.Write || callee.Transform == Access.Write || callee.Self != null && callee.Self.Use == Access.Write
-                                || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity)
+                                || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity || callee.Looks)
                                 return false;
                             break;
                         }
@@ -505,7 +510,7 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 switch (node)
                 {
-                    case AssignmentExpressionSyntax _:
+                    case AssignmentExpressionSyntax set when !SetsNew(set):
                     case AwaitExpressionSyntax _:
                     case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
                     case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
@@ -851,11 +856,23 @@ namespace PurrNet.Cheetah.CSharp
             if (selects < 0 && chain.End != null && LambdaOf(chain.End) is LambdaExpressionSyntax last && ParameterOf(last, model) is IParameterSymbol ended)
                 parameters.Add(ended);
             string first = parameters.FirstOrDefault(p => !(p is ILocalSymbol))?.Name;
+            // The source's own element, by the first lambda's name. Where a Select after it gives what `wanted` names,
+            // and each before that a value of its own, one name is one local (`all.Select(p => p % 2).GroupBy(p => p)`)
+            var held = new HashSet<string>(StringComparer.Ordinal);
+            if (selects >= 0 && wanted != null)
+                held.Add(wanted);
+            string sourced(string other)
+            {
+                string name = ElementName(selects < 0 && wanted != null ? wanted : first ?? other, at, parameters, body);
+                name = held.Contains(name) ? ChainName(name, at) : name;
+                held.Add(name);
+                return name;
+            }
             if (chain.GroupRows != null)
             {
                 // The groups a GroupBy made, each by its place: its rows' list there, its key there (Lowerer.Linq.Group.cs)
                 source = null;
-                group = ElementName(selects < 0 && wanted != null ? wanted : first ?? "group", at, parameters, body);
+                group = sourced("group");
                 element.Name = chain.GroupRows + "[" + group + "]";
                 groupKeyText[element.Name] = chain.GroupKeys + "[" + group + "]";
             }
@@ -863,12 +880,12 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // The sorted list a step before made (Lowerer.Linq.Query.cs, `Staged`)
                 source = chain.Made;
-                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? "item", at, parameters, body);
+                element.Name = sourced("item");
             }
             else if (rows != null)
             {
                 var type = (model.GetSymbolInfo(rows).Symbol as IMethodSymbol)?.TypeArguments[0] as INamedTypeSymbol;
-                var query = type == null ? null : code.Queries.FirstOrDefault(q => q.Tag == null && Same(q.Type, type) && q.Inactive == FindsInactive(rows, model));
+                var query = type == null ? null : code.Queries.FirstOrDefault(q => q.Tag == null && Same(q.Type, type) && q.Inactive == FindsInactive(rows, model) && !q.Owned);
                 if (query == null)
                 {
                     RefuseAt(rows, "PCS0525", $"`FindAll<{type?.Name}>()` needs a class that derives from SimulatedIdentity, and `{type?.Name}` doesn't.");
@@ -883,7 +900,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (model.GetSymbolInfo(rows).Symbol is IMethodSymbol searched && SearchOf(searched) == Search.All)
                     SearchCost(rows, searched, false, type.Name, chained: true);
                 string camelName = char.ToLowerInvariant(type.Name[0]) + type.Name.Substring(1);
-                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? camelName, at, parameters, body);
+                element.Name = sourced(camelName);
                 // A `foreach` over the chain that waits goes over the entities kept as it starts (Identity.Entities,
                 // `KeptLoop`); its steps are still each row's own, tested when the loop comes to it, as LINQ's are
                 if (body != null && WaitsInside(body))
@@ -912,8 +929,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (!ChainSource(chain.Source, sourceType))
                     return null;
                 // (`Enumerable.Range(a, n)` is a `for` of its own, ChainHeader)
-                source = RangeOf(chain.Source) != null ? null : Expression(chain.Source);
-                element.Name = ElementName(selects < 0 && wanted != null ? wanted : first ?? "item", at, parameters, body);
+                source = RangeOf(chain.Source) != null ? null : Listed(chain.Source);
+                element.Name = sourced("item");
             }
             foreach (var parameter in parameters)
                 renamed[parameter] = element.Name;
@@ -968,9 +985,11 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 var next = steps.Skip(i + 1).Select(later => StepParameter(later)).FirstOrDefault(p => p != null)
                     ?? (lastSelect && chain.End != null && LambdaOf(chain.End) is LambdaExpressionSyntax endLambda ? ParameterOf(endLambda, model) : null);
-                string selected = lastSelect && wanted != null ? wanted
-                    : ChainName(next?.Name ?? LastName(StepBody(step)) ?? "value", step, own: next != null);
-                lines.Add("    var " + selected + " = " + value + ";");
+                string after = next?.Name ?? LastName(StepBody(step)) ?? "value";
+                string selected = lastSelect && wanted != null ? wanted : ChainName(after, step, own: next != null && !held.Contains(after));
+                held.Add(selected);
+                // (a new collection, `[s: s * 2]`, doesn't say what it is)
+                lines.Add("    " + (value.StartsWith("[", StringComparison.Ordinal) ? TypeName(model.GetTypeInfo(StepBody(step)).Type, step) : "var") + " " + selected + " = " + value + ";");
                 element = new Element { Name = selected };
             }
             opened = loop;
