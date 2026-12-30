@@ -582,6 +582,16 @@ namespace PurrNet.Cheetah.CSharp
             return set;
         }
 
+        // ...and whether the line that declares it gives it one: `PackedScene bomb = GD.Load<PackedScene>("res://bomb.tscn");`
+        bool GodotSceneDeclared(ISymbol symbol) => symbol.DeclaringSyntaxReferences.Any(reference =>
+        {
+            var syntax = reference.GetSyntax();
+            var given = new List<(ExpressionSyntax Value, CachedModel Model)>();
+            if (((syntax as VariableDeclaratorSyntax)?.Initializer ?? (syntax as PropertyDeclarationSyntax)?.Initializer)?.Value is ExpressionSyntax first)
+                GodotGivenIn(first, ModelOf(reference.SyntaxTree), given);
+            return given.Any(one => !IsNull(one.Value) && !Strip(one.Value).IsKind(SyntaxKind.DefaultLiteralExpression) && !(Strip(one.Value) is DefaultExpressionSyntax));
+        });
+
         readonly Dictionary<ISymbol, bool> godotSceneSet = new Dictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
 
         // Whether a node is added to the scene in the tick that makes it, or goes where the code may add it. The match has it from
@@ -851,13 +861,14 @@ namespace PurrNet.Cheetah.CSharp
         // ---- What the addon's half of the build is told ----
 
         // The manifest's `"prefabFields"` and `"loaded"`: each field that holds scenes the match instantiates, by its class's and its
-        // own name, with the class each has at its root (`of`, "" for any), how it holds them, whether simulated code gives it a
-        // scene itself, and a line that instantiates it; and every path code names, with the class it's instantiated as
+        // own name, with the class each has at its root (`of`, "" for any), how it holds them, whether code gives it a scene
+        // itself, and a line that instantiates it; and every path code names, with the class it's instantiated as. A tuple's
+        // element is no field a node can have one in
         string GodotPrefabsFile(Func<string, string> path)
         {
             var json = new StringBuilder("\"prefabFields\": [");
             bool first = true;
-            foreach (var field in prefabs.Where(s => (s is IFieldSymbol || s is IPropertySymbol property && IsAutoProperty(property)) && IsGodotPackedScene(PrefabOf(TypeHeld(s))))
+            foreach (var field in prefabs.Where(s => (s is IFieldSymbol { ContainingType: { IsTupleType: false } } || s is IPropertySymbol property && IsAutoProperty(property)) && IsGodotPackedScene(PrefabOf(TypeHeld(s))))
                 .OrderBy(s => Qualified(s.ContainingType), StringComparer.Ordinal).ThenBy(s => s.Locations[0].SourceSpan.Start))
             {
                 var type = TypeHeld(field);
@@ -865,7 +876,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(first ? "\n" : ",\n").Append("    { \"class\": ").Append(Json(Qualified(field.ContainingType))).Append(", \"field\": ").Append(Json(field.Name))
                     .Append(", \"of\": ").Append(Json(prefabClass.TryGetValue(field, out var root) ? Qualified(root) : "")).Append(", \"shape\": ").Append(Json(shape));
                 first = false;
-                if (GodotSceneSet(field))
+                if (GodotSceneSet(field) || GodotSceneDeclared(field))
                     json.Append(", \"set\": true");
                 // (one that instantiates it and nothing else, where there is one)
                 if (godotInstantiations.Where(made => made.From.Contains(field, SymbolEqualityComparer.Default)).OrderBy(made => made.From.Count).FirstOrDefault() is GodotInstantiation one)

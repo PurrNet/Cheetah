@@ -1,0 +1,146 @@
+{
+  "host": "godot-csharp",
+  "physics": "3d",
+  "prefabFields": [
+    { "class": "Game.Drop", "field": "What", "of": "Game.Unit", "shape": "one", "set": true, "made": "drop.What.Instantiate<Unit>()", "file": "Picker.cs", "line": 76 },
+    { "class": "Game.Picker", "field": "A", "of": "Game.Unit", "shape": "one", "made": "A.Instantiate<Unit>()", "file": "Picker.cs", "line": 88 },
+    { "class": "Game.Picker", "field": "B", "of": "Game.Unit", "shape": "one", "made": "B.Instantiate<Unit>()", "file": "Picker.cs", "line": 116 },
+    { "class": "Game.Picker", "field": "C", "of": "Game.Unit", "shape": "one", "made": "C.Instantiate<Unit>()", "file": "Picker.cs", "line": 121 },
+    { "class": "Game.Picker", "field": "CrateScene", "of": "", "shape": "one", "made": "CrateScene.Instantiate<Node>()", "file": "Picker.cs", "line": 130 },
+    { "class": "Game.Picker", "field": "Coin", "of": "Game.Unit", "shape": "one", "set": true, "made": "Coin.Instantiate<Unit>()", "file": "Picker.cs", "line": 44 },
+    { "class": "Game.Picker", "field": "Waves", "of": "Game.Unit", "shape": "list", "made": "Waves[GD.RandRange(0, Waves.Length - 1)].Instantiate<Unit>()", "file": "Picker.cs", "line": 86 },
+    { "class": "Game.Picker", "field": "Next", "of": "Game.Unit", "shape": "one", "set": true, "made": "Next.Instantiate<Unit>()", "file": "Picker.cs", "line": 41 },
+    { "class": "Game.Picker", "field": "First", "of": "", "shape": "one", "made": "First.Instantiate<Unit>()", "file": "Picker.cs", "line": 50 },
+    { "class": "Game.Picker", "field": "Second", "of": "", "shape": "one", "made": "Second.Instantiate<Unit>()", "file": "Picker.cs", "line": 51 },
+    { "class": "Game.Picker", "field": "Line", "of": "Game.Unit", "shape": "list", "set": true, "made": "Line.Dequeue().Instantiate<Unit>()", "file": "Picker.cs", "line": 64 },
+    { "class": "Game.Picker", "field": "Names", "of": "Game.Unit", "shape": "map", "set": true, "made": "pair.Value.Instantiate<Unit>()", "file": "Picker.cs", "line": 66 },
+    { "class": "Game.Spawner", "field": "UnitScene", "of": "Game.Unit", "shape": "one", "made": "Other.UnitScene.Instantiate<Unit>()", "file": "Spawner.cs", "line": 37 },
+    { "class": "Game.Spawner", "field": "RareScene", "of": "Game.Unit", "shape": "one", "made": "RareScene.Instantiate<Unit>()", "file": "Spawner.cs", "line": 41 },
+    { "class": "Game.Spawner", "field": "BallScene", "of": "Game.Ball", "shape": "one", "made": "BallScene.Instantiate<Ball>()", "file": "Spawner.cs", "line": 129 },
+    { "class": "Game.Spawner", "field": "AnyScene", "of": "", "shape": "one", "made": "AnyScene.Instantiate<Node3D>()", "file": "Spawner.cs", "line": 176 },
+    { "class": "Game.Spawner", "field": "Waves", "of": "Game.Unit", "shape": "list", "made": "Waves[i].Instantiate<Unit>()", "file": "Spawner.cs", "line": 75 },
+    { "class": "Game.Spawner", "field": "Next", "of": "Game.Unit", "shape": "one", "set": true, "made": "Next.Instantiate<Unit>()", "file": "Spawner.cs", "line": 91 },
+    { "class": "Game.Spawner", "field": "Queue", "of": "Game.Unit", "shape": "list", "set": true },
+    { "class": "Game.Spawner", "field": "ByLevel", "of": "Game.Unit", "shape": "map", "set": true },
+    { "class": "Game.Unit", "field": "Drops", "of": "Game.Unit", "shape": "one", "set": true, "made": "held.Drops.Instantiate<Unit>()", "file": "Spawner.cs", "line": 185 },
+    { "class": "Game.Wave", "field": "What", "of": "Game.Unit", "shape": "one", "set": true, "made": "Current.What.Instantiate<Unit>()", "file": "Spawner.cs", "line": 81 }
+  ],
+  "loaded": ["res://ball.tscn", "res://pickups/coin-2.tscn"],
+  "loadedAs": { "res://pickups/coin-2.tscn": "Game.Unit" },
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Ball", "class": "Game.Ball", "file": "Ball.cs", "line": 6, "body": true, "transform": false,
+      "fields": [
+        { "name": "Bounces", "key": "Bounces", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Boss", "class": "Game.Boss", "base": "Game.Unit", "file": "Boss.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "Rage", "key": "Rage", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Game.Unit"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Crate", "class": "Game.Crate", "file": "Crate.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "Hp", "key": "Hp", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": [],
+      "interfaces": ["Game.IHurt"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Picker", "class": "Game.Picker", "file": "Picker.cs", "line": 16, "transform": false,
+      "fields": [
+        { "name": "A", "key": "A", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 88 }, "shape": 1 },
+        { "name": "B", "key": "B", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 116 }, "shape": 1 },
+        { "name": "C", "key": "<C>k__BackingField", "kind": "prefab", "serialized": false, "spawned": { "file": "Picker.cs", "line": 121 }, "shape": 1 },
+        { "name": "CrateScene", "key": "CrateScene", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 130 }, "shape": 2 },
+        { "name": "Coin", "key": "Coin", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 44 }, "shape": 1, "default": "GodotScenes.Scene_pickups__coin_x2d_2" },
+        { "name": "Waves", "key": "Waves", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 86 }, "shape": 3, "default": "[default, default, default]" },
+        { "name": "Muzzle", "key": "Muzzle", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "Next", "key": "Next", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 41 }, "shape": 1 },
+        { "name": "First", "key": "First", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 50 }, "shape": 2 },
+        { "name": "Second", "key": "Second", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 51 }, "shape": 2 },
+        { "name": "Line", "key": "Line", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 64 }, "shape": 5, "default": "Queue<Prefab<Unit>> { }" },
+        { "name": "Names", "key": "Names", "kind": "prefab", "serialized": true, "spawned": { "file": "Picker.cs", "line": 66 }, "shape": 6, "default": "[]" },
+        { "name": "Drops", "key": "Drops", "kind": "state", "serialized": true, "shape": 8, "default": "[]" },
+        { "name": "Level", "key": "Level", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Picker_Switches", "method": "Switches", "kind": "on", "line": 33 }, { "purr": "Game.Picker_Listed", "method": "Listed", "kind": "on", "line": 61 }, { "purr": "Game.Picker_Tuples", "method": "Tuples", "kind": "on", "line": 97 }, { "purr": "Game.Picker_Kinds", "method": "Kinds", "kind": "simulate", "line": 128 }, { "purr": "Game.Picker_Statics", "method": "Statics", "kind": "simulate", "line": 150 }],
+      "commands": [{ "purr": "Game.Picker_Buy", "method": "Buy", "payload": [0], "line": 112 }] },
+    { "name": "Game.Spawner", "class": "Game.Spawner", "file": "Spawner.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "UnitScene", "key": "UnitScene", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 37 }, "shape": 1 },
+        { "name": "RareScene", "key": "RareScene", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 40 }, "shape": 1 },
+        { "name": "BallScene", "key": "BallScene", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 129 }, "shape": 9 },
+        { "name": "AnyScene", "key": "AnyScene", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 176 }, "shape": 2 },
+        { "name": "ShownScene", "key": "ShownScene", "kind": "unity", "serialized": true },
+        { "name": "Waves", "key": "Waves", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 75 }, "shape": 3 },
+        { "name": "Other", "key": "Other", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "Next", "key": "Next", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 91 }, "shape": 1 },
+        { "name": "Queue", "key": "Queue", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 71 }, "shape": 3, "default": "[]" },
+        { "name": "ByLevel", "key": "ByLevel", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 77 }, "shape": 11, "default": "[]" },
+        { "name": "Current", "key": "Current", "kind": "state", "serialized": true, "shape": 12 },
+        { "name": "Kept", "key": "Kept", "kind": "state", "serialized": true, "shape": 13 },
+        { "name": "Held", "key": "Held", "kind": "state", "serialized": true, "shape": 14, "default": "[]" },
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "Lucky", "key": "Lucky", "kind": "state", "serialized": true, "shape": 15 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Spawner_FromOther", "method": "FromOther", "kind": "on", "line": 34 }, { "purr": "Game.Spawner_ByName", "method": "ByName", "kind": "on", "line": 47 }, { "purr": "Game.Spawner_Collected", "method": "Collected", "kind": "on", "line": 67 }, { "purr": "Game.Spawner_Turns", "method": "Turns", "kind": "simulate", "line": 86 }, { "purr": "Game.Spawner_Named", "method": "Named", "kind": "on", "line": 102 }, { "purr": "Game.Spawner_Under", "method": "Under", "kind": "on", "line": 120 }, { "purr": "Game.Spawner_KeptFirst", "method": "KeptFirst", "kind": "on", "line": 136 }, { "purr": "Game.Spawner_AsOthers", "method": "AsOthers", "kind": "on", "line": 169 }, { "purr": "Game.Spawner_InOrder", "method": "InOrder", "kind": "on", "line": 192 }, { "purr": "Game.Spawner_Dropped", "method": "Dropped", "kind": "on", "line": 205 }, { "purr": "Game.Spawner_Drawn", "method": "Drawn", "kind": "simulate", "line": 209 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Drawn", "line": 211, "lines": 1, "event": "PurrShown_Game", "id": 273515853, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ],
+      "views": [{ "method": "Shows", "kind": "view", "takes": [], "line": 219 }] },
+    { "name": "Game.Unit", "class": "Game.Unit", "file": "Unit.cs", "line": 7, "transform": true,
+      "fields": [
+        { "name": "Gun", "key": "Gun", "kind": "state", "serialized": true, "shape": 13 },
+        { "name": "Drops", "key": "Drops", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 185 }, "shape": 1 },
+        { "name": "Hp", "key": "Hp", "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "Target", "key": "Target", "kind": "state", "serialized": true, "shape": 13 }
+      ],
+      "requires": [],
+      "place": { "file": "Picker.cs", "line": 92 },
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab<Game.Unit>", "of": "Game.Unit" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "list", "type": "List<Prefab<Game.Unit>>", "element": 1 },
+    { "form": "entity", "type": "Entity" },
+    { "form": "literal", "type": "Queue<Prefab<Unit>>", "cs": "System.Collections.Generic.Queue<Godot.PackedScene>" },
+    { "form": "literal", "type": "Map<string, Prefab<Unit>>", "cs": "System.Collections.Generic.Dictionary<string, Godot.PackedScene>" },
+    { "form": "struct", "type": "Game.Drop", "fields": [{ "name": "What", "key": "What", "shape": 1 }, { "name": "Weight", "key": "Weight", "shape": 0 }] },
+    { "form": "list", "type": "List<Game.Drop>", "element": 7 },
+    { "form": "prefab", "type": "Prefab<Game.Ball>", "of": "Game.Ball" },
+    { "form": "entity", "type": "Entity", "of": "Game.Spawner" },
+    { "form": "literal", "type": "Map<int, Prefab<Unit>>", "cs": "System.Collections.Generic.Dictionary<int, Godot.PackedScene>" },
+    { "form": "struct", "type": "Game.Wave", "fields": [{ "name": "What", "key": "What", "shape": 1 }, { "name": "Count", "key": "Count", "shape": 0 }] },
+    { "form": "entity", "type": "Entity", "of": "Game.Unit" },
+    { "form": "list", "type": "List<Entity>", "element": 13 },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "childrenOfAny": true,
+  "changes": [
+    { "class": "Game.Boss", "method": "Hurt", "file": "Unit.cs", "line": 14 },
+    { "class": "Game.Crate", "method": "Hurt", "file": "Crate.cs", "line": 11 },
+    { "class": "Game.Picker", "method": "Buy", "file": "Picker.cs", "line": 112, "sent": true },
+    { "class": "Game.Picker", "method": "Buy_Give", "file": "Picker.cs", "line": 151 },
+    { "class": "Game.Spawner", "method": "Drop", "file": "Spawner.cs", "line": 202 },
+    { "class": "Game.Spawner", "method": "Make", "file": "Spawner.cs", "line": 57 },
+    { "class": "Game.Spawner", "method": "Roll", "file": "Spawner.cs", "line": 189 },
+    { "class": "Game.Spawner", "method": "Setup", "file": "Spawner.cs", "line": 161 },
+    { "class": "Game.Unit", "method": "Hurt", "file": "Unit.cs", "line": 14 }
+  ],
+  "classes": [
+    { "name": "Setup", "class": "Setup", "file": "Setup.cs", "line": 9, "methods": [{ "purr": "Setup_Begin", "method": "Begin", "kind": "on", "line": 12 }], "commands": [] }
+  ] }
+
+}

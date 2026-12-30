@@ -1732,7 +1732,7 @@ namespace PurrNet.Cheetah.CSharp
                     // ...and its own data classes, which Unity saves as it does a struct
                     bool data = IsDataClass(named);
                     bool own = (named.TypeKind == TypeKind.Enum || named.TypeKind == TypeKind.Struct || data) && named.DeclaringSyntaxReferences.Length > 0;
-                    shape.Type = own ? SavedName(named) : SilentTypeName(type, IsCollection(named, "Dictionary") ? prefab : null);
+                    shape.Type = own ? SavedName(named) : SilentTypeName(type, IsCollection(named, "Dictionary") || IsQueue(named) || IsStack(named) ? prefab : null);
                     string cs = own ? MetadataName(named) : named.ToDisplayString();
                     shape.Cs = cs == shape.Type || IsPurrApi(named) ? null : cs;
                     switch (named.SpecialType)
