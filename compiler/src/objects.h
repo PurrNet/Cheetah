@@ -41,8 +41,9 @@ bool object_class(const program *prog, const decl *d);
 bool objects_unit(const program *prog, const unit *u);
 
 // The structs that are plain values in the language a file was written in, which its front end says on the file's last
-// line, `// plain values: Row,Cell`; NULL where it says nothing, and the file is Purr
-const char *objects_said(const char *text, size_t len);
+// line, `// plain values: Row,Cell`, and `length` is then what's before it; NULL where it says nothing, and the file is
+// Purr
+const char *objects_said(const char *text, size_t *length);
 
 // Puts them in the order object_marked looks them up in. Each place is there once
 void object_marks_sort(object_marks *marks);

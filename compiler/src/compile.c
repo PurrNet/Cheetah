@@ -574,13 +574,13 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         if (graph_is_path(src->path) && !graph_lower(src)) return false;
         // Content an engine's editor authored, as the rows it is (bake.h)
         if (bake_is_path(src->path) && !bake_lower(src, true)) return false;
-        web |= web_prelude_wanted(src->text, src->len);
-        stored |= storage_prelude_wanted(src->text, src->len);
-        scenes |= scene_loads_wanted(src->text, src->len);
-        timed |= time_prelude_wanted(src->text, src->len);
         texts[i] = src->text;
         lens[i] = src->len;
-        const char *said = objects_said(src->text, src->len);
+        const char *said = objects_said(src->text, &lens[i]); // (A type that line lists isn't one the game names)
+        web |= web_prelude_wanted(src->text, lens[i]);
+        stored |= storage_prelude_wanted(src->text, lens[i]);
+        scenes |= scene_loads_wanted(src->text, lens[i]);
+        timed |= time_prelude_wanted(src->text, lens[i]);
         src->objects = said != NULL;
         prog->objects_said |= said != NULL;
         if (said && *said) sb_printf(&plain, "%s%s", plain.len ? "," : "", said);
@@ -621,7 +621,8 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         if (!toks || !parse_file(prog, src, toks, false)) return false;
     }
     prog->plain_values = plain.data;
-    const bool writes = !opts->declarations_only && !opts->csharp_data && !opts->bindings; // C, whose lists and classes are places or numbers
+    const bool tells = schedule && (opts->unreal_api || opts->outline || opts->local_uses); // The game's types as they're written
+    const bool writes = !opts->declarations_only && !opts->csharp_data && !opts->bindings && !tells; // C, whose lists and classes are places or numbers
     if (prog->objects_said && writes && !opts->objects && !opts->sharing && !opts->again) prog->objects_proved = true;
     prog->of_objects |= prog->objects_said;
     if (prog->objects) {

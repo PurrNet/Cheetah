@@ -16,13 +16,15 @@ static int mark_order(const void *a, const void *b)
     return path ? path : x->part < y->part ? -1 : x->part > y->part;
 }
 
-const char *objects_said(const char *text, size_t len)
+const char *objects_said(const char *text, size_t *length)
 {
     static const char says[] = "// plain values:";
+    size_t len = *length;
     while (len && (text[len - 1] == '\n' || text[len - 1] == '\r' || text[len - 1] == ' ')) len--;
     size_t at = len;
     while (at && text[at - 1] != '\n') at--;
     if (len - at < sizeof says - 1 || memcmp(text + at, says, sizeof says - 1) != 0) return NULL;
+    *length = at;
     at += sizeof says - 1;
     while (at < len && text[at] == ' ') at++;
     char *names = arena_alloc(len - at + 1);
