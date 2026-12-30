@@ -1,0 +1,129 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "calls-in-turn";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Gate
+{
+    int shots;
+    float3 way;
+}
+
+component GateEntity { }
+
+int Gate_bump(int by) given (mut Gate purrSelf)
+{
+    purrSelf.shots = purrSelf.shots * 10 + by;
+    return by;
+}
+
+string Gate_say(int by)
+{
+    Gate_bump(by);
+    return "Idle";
+}
+
+float3 Gate_side(int by)
+{
+    Gate_bump(by);
+    return float3(by, 0.0, 0.0);
+}
+
+int Gate_layer() given (Gate purrSelf)
+{
+    return purrSelf.shots;
+}
+
+event(EarlySpawned) Gate_begin(with Main)
+{
+    Spawn(GateEntity, Gate, Body, Box, Animator.Animated { controller = Animator.Controller.K_Moves });
+}
+
+[Tick]
+system Gate_looks(mut Gate purrSelf, Body purrBody, Physics purrPhysics)
+{
+    var purrOnce1 = Gate_side(1);
+    var purrOnce2 = Gate_side(2);
+    if (purrSweep3D(purrPhysics, purrBodyAt3D(purrBody, purrOnce2), purrOnce1, false, false).entity != default)
+    {
+        purrSelf.shots = 0;
+    }
+    var purrOnce3 = purrSelf.way;
+    var purrOnce4 = Gate_bump(1) > 0;
+    _ = purrSweepAll3D(purrPhysics, purrBodyAt3D(purrBody, purrSelf.way), purrOnce3, false, purrOnce4);
+    var purrOnce5 = purrSelf.way;
+    var purrOnce6 = Gate_side(1);
+    var purrOnce7 = Gate_bump(2);
+    var purrOnce8 = Gate_bump(3);
+    RayHit hit = purrRaycast3D(purrPhysics, purrOnce5, purrOnce6, default, false, QueryFilter { category = long(purrOnce8), mask = long(purrOnce7) });
+    if (hit.entity != default)
+    {
+        purrSelf.shots = 1;
+    }
+}
+
+[Tick]
+system Gate_plays(mut Gate purrSelf, mut Animator.Animated animator)
+{
+    var purrOnce1 = Gate_say(1);
+    var purrOnce2 = Gate_bump(2);
+    Animator.Play(animator, Animator.StateIndex(animator.controller, purrOnce1, purrOnce2), purrOnce2, (0.0 / 0.0));
+    var purrOnce3 = Gate_say(1);
+    var purrOnce4 = Gate_bump(2);
+    var purrOnce5 = Gate_bump(3);
+    Animator.CrossFade(animator, Animator.StateIndex(animator.controller, purrOnce3, purrOnce5), purrOnce4, false, purrOnce5, (0.0 / 0.0));
+    Animator.Play(animator, Animator.StateOfHash(animator.controller, 2081823275, Gate_layer()), Gate_layer(), (0.0 / 0.0));
+    var purrOnce6 = Gate_bump(1);
+    var purrOnce7 = Gate_say(2);
+    if ((Animator.StateIndex(animator.controller, purrOnce7, purrOnce6) >= 0))
+    {
+        purrSelf.shots = 0;
+    }
+    if (purrSelf.shots > 1 && (Animator.StateOfHash(animator.controller, 2081823275, Gate_layer()) >= 0))
+    {
+        purrSelf.shots = 0;
+    }
+}
+
+[Tick]
+system Gate_leaves(mut Gate purrSelf, Animator.Animated animator)
+{
+    _ = (Animator.Value(animator, Animator.ParameterIndex(animator.controller, Gate_say(1))) != 0.0);
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    var purrOnce1 = Gate_bump(1);
+    var purrOnce2 = Gate_bump(2);
+    var purrOnce3 = float2(Gate_bump(3), 4.0);
+    mesh.AddGrid(float3(0.0, 0.0, 0.0), purrOnce3, int2(purrOnce1, purrOnce2), default);
+    purrSelf.shots = mesh.TriangleCount();
+}
+
+Body purrBodyAt3D(Body body, float3 position)
+{
+    mut var there = body;
+    there.position = position;
+    return there;
+}
+
+RayHit purrRaycast3D(Physics physics, float3 from, float3 to, Body ignore, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Raycast(from, to, out var hit, ignore, includeSensors, filter)) return hit;
+    return default;
+}
+
+RayHit purrSweep3D(Physics physics, Body body, float3 way, bool includeSensors, bool includeStart)
+{
+    if (physics.Cast(body, way, out RayHit hit, includeSensors, includeStart)) return hit;
+    return default;
+}
+
+List<RayHit> purrSweepAll3D(Physics physics, Body body, float3 way, bool includeSensors, bool includeStart)
+{
+    if (physics.CastAll(body, way, out List<RayHit> hits, includeSensors, includeStart)) return hits;
+    return [];
+}

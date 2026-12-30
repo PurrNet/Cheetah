@@ -513,6 +513,8 @@ export class Code {
     private readonly taken = new Map<string, string>();
     /** The calls that were done before their statement, and what each gave: an expression may be asked twice. */
     private readonly done = new Map<ts.Node, Value>();
+    /** What each expression was last made into: inTurn. */
+    private readonly made = new Map<ts.Node, Value>();
 
     constructor(
         private readonly ctx: Context,
@@ -1915,9 +1917,10 @@ export class Code {
         {
             this.statementCall = e;
             this.edits = [];
+            const acts = this.givenCall(e) && e.arguments.some(a => this.acts(a));
             let value: Value;
             try {
-                value = this.call(e);
+                value = this.inTurn(e);
             } finally {
                 this.statementCall = null;
             }
@@ -1928,7 +1931,8 @@ export class Code {
                     : `${name}(...) only gives a value, and this line leaves it. Store what it gives, or remove the line.`);
             }
             if (!this.edits.length) {
-                this.out.line(indent, `${value.code};`, node);
+                // `animator.getBool(this.next());`: what it's given does something, and nothing takes what it gives
+                this.out.line(indent, `${acts && !["void", "entity", "defined"].includes(value.type.k) ? "_ = " : ""}${value.code};`, node);
                 return;
             }
             // Another entity's method that changes it: run where it's edited
@@ -3475,10 +3479,10 @@ export class Code {
     }
 
     private expression(node: ts.Expression, want?: PType): Value {
-        if (!this.worker) return this.effect(node, () => this.expressionOf(node, want));
         // What a statement reached before this (an assignment's target) is the statement's to say
-        const before = this.needs.reached();
+        const before = !this.worker || this.needs.reached();
         const value = this.effect(node, () => this.expressionOf(node, want));
+        if (!this.done.has(node)) this.made.set(node, value);
         if (!before) this.alone(node);
         return value;
     }
@@ -3560,7 +3564,7 @@ export class Code {
         }
         if (ts.isCallExpression(node)) {
             this.askOnce(node);
-            return this.chained(node, this.call(node, want));
+            return this.chained(node, this.inTurn(node, want));
         }
         if (ts.isNewExpression(node)) return this.construct(node, want);
         if (ts.isBinaryExpression(node)) return this.binary(node, want);
@@ -5343,6 +5347,86 @@ export class Code {
         if (plain) return plain;
         const cls = this.classes.classOf(this.checker.getSymbolAtLocation(node));
         return cls?.kind === "simulated" ? cls : undefined;
+    }
+
+    /**
+     * A call, with what the engine's own members are given worked out as TypeScript does: once, and in the order it's written.
+     * The Purr one becomes may have it twice (`animator.play(name, layer)`), or in another order (`Physics3D.sweep(body, by,
+     * { from })`), so where a call in it changes something, all up to that is worked out on lines before.
+     */
+    private inTurn(node: ts.CallExpression, want?: PType): Value {
+        const { temps, edits } = this, wrote = this.out.lines.length, had = edits.length;
+        const value = this.call(node, want);
+        if (!this.givenCall(node) || this.out.lines.length > wrote) return value;
+        const parts = this.partsOf(node).filter(p => this.made.has(p) && (this.acts(p) || readsState(p)));
+        const last = parts.map(p => this.changesMatch(p)).lastIndexOf(true);
+        if (last < 0) return value;
+        // The same call again, with a name in the place of each
+        const again = (keep: (part: ts.Expression, i: number) => string): Value => {
+            parts.forEach((part, i) => {
+                const code = keep(part, i);
+                if (code) this.done.set(part, { ...this.made.get(part)!, code, strength: undefined });
+            });
+            edits.length = had;
+            return this.call(node, want);
+        };
+        const shape = again((_, i) => `purrPart${i}_`).code, places = parts.map((_, i) => shape.split(`purrPart${i}_`).length - 1);
+        for (const part of parts) this.done.delete(part);
+        this.temps = temps;
+        const twice = parts.findIndex((p, i) => places[i]! > 1 && this.changesMatch(p));
+        const late = parts.findIndex((p, i) => parts.slice(i + 1).some((next, j) => places[i] && places[i + 1 + j] && (this.changesMatch(p) || this.changesMatch(next))
+            && shape.indexOf(`purrPart${i + 1 + j}_`) < shape.lastIndexOf(`purrPart${i}_`)));
+        if (twice < 0 && late < 0) return value;
+        const wrong = parts[twice < 0 ? late : twice]!;
+        if (this.statementCall !== node && !this.first(node)) {
+            throw this.refuse("PTS0002", wrong, `TypeScript works out ${wrong.getText()} once here, before what is written after it, and the match wouldn't. ` +
+                `Keep it in a variable on a line before, like const kept = ${wrong.getText()};`);
+        }
+        const { node: line, indent } = this.line!;
+        return again((part, i) => {
+            if (i > last) return "";
+            const name = `purrOnce${++this.temps}`;
+            this.out.line(indent, `var ${name} = ${this.made.get(part)!.code};`, line);
+            return name;
+        });
+    }
+
+    /** What a call of the engine's is given, in the order it's written: what it's called on, where that is a value, each argument, and each of an object's and a list's own. */
+    private partsOf(node: ts.CallExpression): ts.Expression[] {
+        const parts: ts.Expression[] = [];
+        const add = (e: ts.Expression): void => {
+            const at = skipOuter(e);
+            if (ts.isObjectLiteralExpression(at)) at.properties.forEach(p => { if (ts.isPropertyAssignment(p)) add(p.initializer); });
+            else if (ts.isArrayLiteralExpression(at)) at.elements.forEach(add);
+            else if (!ts.isFunctionLike(at) && !ts.isSpreadElement(at)) parts.push(at);
+        };
+        const callee = skipOuter(node.expression);
+        if (ts.isPropertyAccessExpression(callee)) {
+            const on = this.made.get(skipOuter(callee.expression))?.type.k;
+            if (on && ["int", "float", "bool", "text", "vec2", "vec3", "quat", "player", "entity"].includes(on)) add(callee.expression);
+        }
+        node.arguments.forEach(add);
+        return parts;
+    }
+
+    /** Whether something in `node` that is still to be worked out changes anything but its own variables: a method of the game's that only reads doesn't. */
+    private changesMatch(node: ts.Node, seen = new Set<ts.Node>()): boolean {
+        if (this.done.has(node)) return false;
+        if (isEffect(node) && !this.onlyAsks(node)) {
+            if (ts.isAwaitExpression(node)) return true;
+            if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+                const runs = this.ctx.helpers.callees(node);
+                if (!runs.length) return true;
+                for (const run of runs.filter(r => !seen.has(r))) {
+                    seen.add(run);
+                    if (this.changesMatch(run, seen)) return true;
+                }
+            } else {
+                const place = skipOuter(ts.isBinaryExpression(node) ? node.left : (node as ts.PrefixUnaryExpression).operand);
+                if (!ts.isIdentifier(place) || !seen.size) return true;
+            }
+        }
+        return !!ts.forEachChild(node, n => this.changesMatch(n, seen) || undefined);
     }
 
     private entityAt(node: ts.Expression): SimEntity | undefined {
