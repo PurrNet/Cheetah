@@ -217,18 +217,21 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		w.z = ( state->flags & b3_lockAngularZ ) ? 0.0f : w.z;
 
 		// Clamp to max linear speed
-		if ( b3Dot( v, v ) > maxLinearSpeedSquared )
+		// Purr: written so that a speed that isn't a number is caught too. Such a body stops, where the step would have asserted
+		if ( !( b3Dot( v, v ) <= maxLinearSpeedSquared ) )
 		{
 			float ratio = maxLinearSpeed / b3Length( v );
 			v = b3MulSV( ratio, v );
+			v = b3IsValidVec3( v ) ? v : b3Vec3_zero;
 			state->flags |= b3_isSpeedCapped;
 		}
 
 		// Clamp to max angular speed
-		if ( b3Dot( w, w ) > maxAngularSpeedSquared && ( state->flags & b3_allowFastRotation ) == 0 )
+		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) && ( ( state->flags & b3_allowFastRotation ) == 0 || !b3IsValidVec3( w ) ) )
 		{
 			float ratio = maxAngularSpeed / b3Length( w );
 			w = b3MulSV( ratio, w );
+			w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
 			state->flags |= b3_isSpeedCapped;
 		}
 

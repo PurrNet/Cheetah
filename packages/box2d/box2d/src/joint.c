@@ -1491,6 +1491,55 @@ float b2Joint_GetTorqueThreshold( b2JointId jointId )
 	return base->torqueThreshold;
 }
 
+// Purr: how far a joint's two sides are from where it holds them, as the step begins
+static float b2GetJointTear( const b2JointSim* joint )
+{
+	b2Vec2 d;
+	switch ( joint->type )
+	{
+		case b2_revoluteJoint:
+			d = b2Add( joint->revoluteJoint.deltaCenter, b2Sub( joint->revoluteJoint.frameB.p, joint->revoluteJoint.frameA.p ) );
+			return b2Length( d );
+		case b2_weldJoint:
+			d = b2Add( joint->weldJoint.deltaCenter, b2Sub( joint->weldJoint.frameB.p, joint->weldJoint.frameA.p ) );
+			return b2Length( d );
+
+		case b2_prismaticJoint:
+		{
+			const b2PrismaticJoint* j = &joint->prismaticJoint;
+			b2Vec2 d = b2Add( j->deltaCenter, b2Sub( j->frameB.p, j->frameA.p ) );
+			float along = b2Dot( b2RotateVector( j->frameA.q, (b2Vec2){ 1.0f, 0.0f } ), d );
+			float beside = sqrtf( b2MaxFloat( b2LengthSquared( d ) - along * along, 0.0f ) );
+			float beyond = j->enableLimit ? b2MaxFloat( j->lowerTranslation - along, along - j->upperTranslation ) : 0.0f;
+			return b2MaxFloat( beside, beyond );
+		}
+		case b2_wheelJoint:
+		{
+			const b2WheelJoint* j = &joint->wheelJoint;
+			b2Vec2 d = b2Add( j->deltaCenter, b2Sub( j->frameB.p, j->frameA.p ) );
+			float along = b2Dot( b2RotateVector( j->frameA.q, (b2Vec2){ 1.0f, 0.0f } ), d );
+			float beside = sqrtf( b2MaxFloat( b2LengthSquared( d ) - along * along, 0.0f ) );
+			float beyond = j->enableLimit ? b2MaxFloat( j->lowerTranslation - along, along - j->upperTranslation ) : 0.0f;
+			return b2MaxFloat( beside, beyond );
+		}
+
+		case b2_distanceJoint:
+		{
+			const b2DistanceJoint* j = &joint->distanceJoint;
+			float length = b2Length( b2Add( j->deltaCenter, b2Sub( j->anchorB, j->anchorA ) ) );
+			bool springs = j->enableSpring && ( j->minLength < j->maxLength || j->enableLimit == false );
+			if ( springs )
+			{
+				return j->enableLimit ? b2MaxFloat( j->minLength - length, length - j->maxLength ) : 0.0f;
+			}
+			return b2AbsFloat( length - j->length );
+		}
+
+		default:
+			return 0.0f;
+	}
+}
+
 void b2PrepareJoint( b2JointSim* joint, b2StepContext* context )
 {
 	// Clamp joint hertz based on the time step to reduce jitter.
@@ -1536,6 +1585,31 @@ void b2PrepareJoint( b2JointSim* joint, b2StepContext* context )
 
 		default:
 			B2_ASSERT( false );
+	}
+
+	// Purr: a joint pulls its sides together the faster the further they are apart, which for ones that code moved far from each
+	// other is so fast that what they're on is thrown away. Past half a meter it's no faster than at half a one
+	float tear = b2GetJointTear( joint );
+	float most = 0.5f * b2_lengthUnitsPerMeter;
+	if ( tear > most )
+	{
+		joint->constraintSoftness.biasRate *= most / tear;
+		if ( joint->type == b2_wheelJoint )
+		{
+			joint->wheelJoint.springSoftness.biasRate *= most / tear;
+		}
+		if ( joint->type == b2_weldJoint )
+		{
+			// (It has its own copies)
+			if ( joint->weldJoint.linearHertz == 0.0f )
+			{
+				joint->weldJoint.linearSpring = joint->constraintSoftness;
+			}
+			if ( joint->weldJoint.angularHertz == 0.0f )
+			{
+				joint->weldJoint.angularSpring = joint->constraintSoftness;
+			}
+		}
 	}
 }
 
