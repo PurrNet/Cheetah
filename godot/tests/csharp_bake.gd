@@ -560,6 +560,11 @@ func _bodies_2d() -> void:
 	var deck := AnimatableBody2D.new()
 	_shape(deck, Vector2(120, 10))
 	_has("an animatable deck moves through the step", deck, ["Box2D.BodyType.Kinematic", "Box2D.Target"])
+	var held := RigidBody2D.new()
+	held.name = "Held"
+	held.freeze = true
+	held.freeze_mode = RigidBody2D.FREEZE_MODE_KINEMATIC
+	_has("a frozen body whose Freeze Mode is Kinematic does too, and says how fast", held, ["Box2D.BodyType.Kinematic", "Box2D.Target", "Godot.Frozen2D"])
 	var crate := RigidBody2D.new()
 	crate.mass = 4.0
 	crate.linear_velocity = Vector2(30, -560)

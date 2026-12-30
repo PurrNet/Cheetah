@@ -1220,6 +1220,12 @@ purr_add_game(purr_godot_pushes SOURCES box2d/bridge.c box3d/bridge.c godot/test
 target_include_directories(purr_godot_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_godot_pushes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_pushes COMMAND purr_godot_pushes)
+# ...and frozen ones that code moves
+purr_add_game(purr_godot_frozen SOURCES box2d/bridge.c godot/test/frozen.purr NAME frozen PACKAGES Box2D box2d/box2d.purr Godot godot/frozen.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/frozen_test.c)
+target_include_directories(purr_godot_frozen PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_frozen PRIVATE purr_box2d)
+add_test(NAME purr_godot_frozen COMMAND purr_godot_frozen)
 
 # Where the bodies of a scene code spawns are, in the tick that spawns it and after
 purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes

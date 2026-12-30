@@ -252,6 +252,9 @@ Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVel
 :::godot godot-csharp
 **`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
 Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
+
+**A frozen `RigidBody2D` whose Freeze Mode is Kinematic**, moved by its position, now goes there over the step and pushes
+what is in its way, as in Godot and as in 3D.
 :::
 
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a

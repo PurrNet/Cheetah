@@ -222,7 +222,9 @@ func _bodies() -> void:
 	_case("a frozen RigidBody2D is static (or kinematic by its freeze mode); an AnimatableBody2D kinematic", _lower(_root([frozen, kinematic, lift])),
 		["Box2D.Body { type = Box2D.BodyType.Static, position = float2(0.0, 0.0) }, Box2D.Circle",
 			"Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0.0, 0.0) }, Box2D.Circle",
-			"Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0.0, 0.0) }, Box2D.Box"])
+			"}, Box2D.Target, Godot.Frozen2D, GodotSource",   # sent where code moves it, and it says how fast
+			"Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0.0, 0.0) }, Box2D.Box",
+			"}, Box2D.Target, GodotSource", "system Godot_Animate2D("])
 	var floor := _body(StaticBody2D)
 	floor.collision_layer = 2
 	floor.collision_mask = 0
