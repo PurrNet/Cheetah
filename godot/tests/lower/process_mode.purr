@@ -39,7 +39,7 @@ system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) 
         mut int made__mode = -1;
         made__mode = 4;
         var made__ent = GodotScenes.SpawnLantern(0, made__position, made__rotation, made, false, default);
-        Godot.PutUnder(world, made__ent, this); Godot.ProcessMoved(made__ent);
+        Godot.PutUnder(world, made__ent, this);
         if (made__mode >= 0) { made__ent.Add(Godot.ProcessMode { process_mode = made__mode }); made__ent.Send(Godot.ProcessChanged { of = made__ent }); }
     }
     foreach (var one in everyLantern)

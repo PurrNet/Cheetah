@@ -309,6 +309,28 @@ static void gen_prefab_given(gen *g, sb *o, const expr *spawn, const char *at)
     }
 }
 
+// Whether a component says where an entity is: its Transform, or its body in a physics package's world
+static bool says_place(const program *prog, const decl *comp)
+{
+    return comp == prog->transform || str_eq_c(comp->qualified, "Box3D.Body") || str_eq_c(comp->qualified, "Box2D.Body");
+}
+
+// Whether override `j`, of a component the prefab's root hasn't, is a place that another of them says too: a front end
+// that can't tell what the prefab is says it both ways (a Godot scene made as a Node3D, which a body is too), and the one
+// the root has takes it. Of a root that has neither, the first is the one said to be missing
+static bool place_taken(const program *prog, const expr *spawn, const prefab_instance *p, const int j)
+{
+    if (!says_place(prog, p->overrides.items[j]->type_decl)) return false;
+    for (int i = 0; i < p->overrides.count; i++) {
+        const decl *other = p->overrides.items[i]->type_decl;
+        if (i == j || !says_place(prog, other)) continue;
+        if (i < j) return true;
+        for (int k = 0; k < spawn->args.count; k++)
+            if (spawn->args.items[k]->type_decl == other) return true;
+    }
+    return false;
+}
+
 // Records entity `n` from its row, a C expression: what no constant can be is given to its command there, and what
 // the site gives the root, before the world takes its own copy of its text
 static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const int n, const bool local, const char *row)
@@ -330,10 +352,12 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
             // (a release says C#'s alone)
             const diag_host host = diag_host_of(value->at);
             if (host == DIAG_HOST_PURR || (g->opts->strip_names && host != DIAG_HOST_UNITY && host != DIAG_HOST_GODOT_CSHARP)) continue;
-            char type[128];
+            if (place_taken(g->prog, spawn, p, j)) continue;
+            char type[128], from[256];
             host_type_name(value->at, str_to_cstr(comp->qualified), type, sizeof type);
             sb text = {0};
-            sb_printf(&text, host_text(value->at, HW_MISSED_MADE), str_to_cstr(p->declaration->name), type, type);
+            sb_printf(&text, host_text(value->at, HW_MISSED_MADE), host_prefab_name(value->at, str_to_cstr(p->declaration->name), from, sizeof from),
+                      type, type);
             expr said = *value;
             said.expected = str_from(text.data);
             sb_put(o, "    ");

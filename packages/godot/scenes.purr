@@ -7,6 +7,9 @@
 #if PACKAGE_NAMED_PutUnder || PACKAGE_NAMED_PutBeside
 #define PUT_UNDER
 #endif
+#if PACKAGE_NAMED_ProcessMode || PACKAGE_NAMED_ProcessOff || PACKAGE_NAMED_SetProcessMode
+#define PROCESS_ASKED // (as process.purr has it)
+#endif
 namespace Godot;
 
 #if SCENE_PARTS
@@ -144,6 +147,7 @@ event(PartPut) PartPutStands(mut Transform transform, BodyStands stands, World w
 // it goes where that has it
 void PutUnder(mut World world, Entity node, Entity above)
 {
+    Expected(above);
 #if PACKAGE_NAMED_BodyRoot && PACKAGE_BOX3D
     if (world.TryGet<Box3D.Body>(node, out var body))
     {
@@ -173,6 +177,9 @@ void PutUnder(mut World world, Entity node, Entity above)
     }
 #endif
     node.SetParent(above, false);
+#if PROCESS_ASKED
+    ProcessMoved(node); // What it's under now says whether it's off
+#endif
 #if SCENE_PARTS && PACKAGE_NAMED_HoldsBodies
     if (!world.TryGet<HoldsBodies>(node, out var holds)) return;
     mut Entity at = holds.first;
@@ -189,11 +196,20 @@ void PutUnder(mut World world, Entity node, Entity above)
 }
 
 #if PACKAGE_NAMED_PutBeside
-// ...beside another (`add_sibling`): one at the top of the scene has none above it to be under
+// ...beside another (`add_sibling`): one at the top of the scene has none above it to be under, but may be under a node the
+// match has nothing of
 void PutBeside(mut World world, Entity node, Entity beside)
 {
+    Expected(beside);
     var above = world.Parent(beside);
     if (above != default) PutUnder(world, node, above);
+#if PROCESS_ASKED
+    else if (world.TryGet<ProcessBetween>(beside, out var between))
+    {
+        node.Add(between);
+        node.Send(ProcessChanged { of = node });
+    }
+#endif
 }
 #endif
 #endif

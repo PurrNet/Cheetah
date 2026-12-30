@@ -55,6 +55,11 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
+        // `GetParent()`, `GetParent<Course>()`, of a node the match has. null for any other expression
+        InvocationExpressionSyntax GodotParentAsked(ExpressionSyntax e) =>
+            e != null && Uncast(e) is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "GetParent" } method && IsGodotHierarchyCall(method)
+                && (SelfEntity(ReceiverOf(call), code) || IsGodotEntityValue(ReceiverOf(call))) ? call : null;
+
         // The node one a scene is made into goes to in the match: `AddChild` puts it under the node it's called on,
         // `AddSibling` beside it, under what that node is under. null for the world: a physics body is under nothing there, and
         // nothing is under one. A SimulatedComponent has its node's entity, so what is beside it isn't what that is under.

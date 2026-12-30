@@ -26,7 +26,10 @@
     { "class": "Game.Wave", "field": "What", "of": "Game.Unit", "shape": "one", "set": true, "made": "Current.What.Instantiate<Unit>()", "file": "Spawner.cs", "line": 81 }
   ],
   "loaded": ["res://ball.tscn", "res://pickups/coin-2.tscn"],
-  "loadedAs": { "res://pickups/coin-2.tscn": "Game.Unit" },
+  "loadedAs": [
+    { "path": "res://ball.tscn", "of": "Game.Ball", "made": "Fast.Instantiate<Ball>()", "file": "Picker.cs", "line": 43 },
+    { "path": "res://pickups/coin-2.tscn", "of": "Game.Unit", "made": "Coin.Instantiate<Unit>()", "file": "Spawner.cs", "line": 104 }
+  ],
   "identities": { "version": 1, "assembly": "Game",
   "identities": [
     { "name": "Game.Ball", "class": "Game.Ball", "file": "Ball.cs", "line": 6, "body": true, "transform": false,

@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://tests/made/gdscript/post.gd" id="post"]
-[ext_resource type="Script" path="res://tests/made/gdscript/gauge.gd" id="gauge"]
+[ext_resource type="Script" path="res://tests/made/post.gd" id="post"]
+[ext_resource type="Script" path="res://tests/made/gauge.gd" id="gauge"]
 
 [node name="Post" type="Node3D" node_paths=PackedStringArray("gauge")]
 script = ExtResource("post")

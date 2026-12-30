@@ -734,7 +734,7 @@ static partial class Program
         if (godotManifestOut != null || expectManifest != null)
         {
             string phys = result.GodotUsesPhysics ? (result.GodotIs2D ? "2d" : "3d") : "none";
-            manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": {}")
+            manifest = "{\n  \"host\": \"godot-csharp\",\n  \"physics\": \"" + phys + "\",\n  " + (result.GodotPrefabs(shownPath) ?? "\"prefabFields\": [],\n  \"loaded\": [],\n  \"loadedAs\": []")
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
                 + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
         }
@@ -1992,6 +1992,9 @@ public partial class Dog : SimulatedIdentity
             if (assetRoot != null)
                 source = placed = Path.Combine(Path.GetFullPath(assetRoot), ".purr-cs-" + Guid.NewGuid().ToString("N") + ".purr");
             File.WriteAllText(source, result.Purr);
+            // (whose Purr it is, and no line of it: what is wrong is said at the Purr's, and again at the C#'s below)
+            if (godotHost && assetRoot == null)
+                File.WriteAllText(source + ".map", "host\t" + HostId + "\n");
             // The game's other assemblies (--reference), each one's Purr a file beside this one's
             var others = new List<string>();
             foreach (var (name, text) in referencedPurr)

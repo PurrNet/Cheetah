@@ -58,7 +58,7 @@ event(Spawned) Maker_Places(Maker maker, mut World world)
     Entity<Box> beside = Spawn(maker.BoxScene);
     Godot.PutBeside(world, beside, this);
     Entity<Box> above = Spawn(maker.BoxScene);
-    Godot.PutUnder(world, above, world.Parent(this));
+    Godot.PutBeside(world, above, this);
     if (!world.Has<Box>(maker.Other)) return;
     Entity<Box> others = Spawn(maker.BoxScene);
     Godot.PutUnder(world, others, maker.Other);

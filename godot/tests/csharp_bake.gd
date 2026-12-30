@@ -1259,6 +1259,12 @@ func _values_of_scenes() -> void:
 	_check("...with nothing to say of one code assigns, and of a class no node has", bake.diagnostics.is_empty(), str(bake.diagnostics))
 	bake._check_made([{"class": "Maker", "field": "Spare", "of": "Ball", "made": "Spare.Instantiate()", "file": "Maker.cs", "line": 7}, {"class": "Maker", "field": "More", "of": "Ball", "made": "More[i].Instantiate()"}], holds, [ball, crate], none)
 	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s:%d %s" % [d.file, d.line, d.message])
+	bake.diagnostics.clear()
+	bake._check_loaded([{"path": "res://tests/ball.tscn", "of": "Ball", "made": "Loaded.Instantiate<Ball>()", "file": "Maker.cs", "line": 9},
+		{"path": "res://tests/crate-2.tscn", "of": "Ball", "made": "Loaded.Instantiate<Ball>()", "file": "Maker.cs", "line": 10}], [ball, crate])
+	var loaded := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s:%d %s" % [d.file, d.line, d.message])
+	_check("a scene loaded by its path whose root is another class", loaded.size() == 1
+		and loaded[0].begins_with("res://Maker.cs:10 Purr: the root of res://tests/crate-2.tscn isn't a Ball, which `Loaded.Instantiate<Ball>()` asks for."), "\n    ".join(loaded))
 	_check("an empty field, and a scene whose root is another class", said.size() == 2 and said[0].begins_with("res://Maker.cs:7 Purr: `Spare.Instantiate()` has no scene: the Spare field is empty on Maker in ")
 		and said[1].contains("More on Maker holds res://tests/crate-2.tscn, whose root isn't a Ball, which `More[i].Instantiate()` asks for."), "\n    ".join(said))
 	root.free()

@@ -2832,7 +2832,9 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     }
     decl *held = of.decl->placement_of ? of.decl->placement_of : of.decl;
     const type made = {TY_ENUM, prefab_values(c->prog), held};
-    bool any = !builds(c->prog); // (A package looked at alone has no game's prefabs)
+    // (A package looked at alone has no game's prefabs. In Godot's C# an empty field is the bake's to say, of the nodes that
+    // have one; where none does, its code never runs)
+    bool any = !builds(c->prog) || diag_host_of(arg->at) == DIAG_HOST_GODOT_CSHARP;
     for (int i = 0; !any && i < c->prog->prefab_valued.count; i++) any = prefab_value_names(c->prog, made, c->prog->prefab_valued.items[i]);
     if (!any && diag_from_csharp(arg->at)) {
         // A field typed by a simulated class (`public Mover playerPrefab;`) or by a component of a package's

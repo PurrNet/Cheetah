@@ -146,12 +146,10 @@ namespace Game
         {
             if (wave == default || !world.Exists(picker.Muzzle)) continue;
             Entity unitParent = world.Parent(this);
-            float3 unitPlace = world.LocalToWorld(picker.Muzzle).c3.xyz;
-            float3 unitTurn = Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(picker.Muzzle)), world.Get<Transform>(picker.Muzzle).localRotation));
-            float3 unitPosition = GodotPlaceUnder(world, unitParent, unitPlace);
-            quaternion unitRotation = GodotTurnUnder(world, unitParent, quaternion.Euler(unitTurn));
+            float3 unitPosition = GodotPlaceUnder(world, unitParent, world.LocalToWorld(picker.Muzzle).c3.xyz);
+            quaternion unitRotation = GodotTurnUnder(world, unitParent, quaternion.Euler(Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(picker.Muzzle)), world.Get<Transform>(picker.Muzzle).localRotation))));
             Entity<Unit> unit = Spawn(wave, Unit { Hp = 4 }, ifPresent: Transform { localPosition = unitPosition, localRotation = unitRotation }, ifPresent: Box3D.Body { position = unitPosition, rotation = unitRotation });
-            Godot.PutUnder(world, unit, unitParent);
+            Godot.PutBeside(world, unit, this);
         }
         Entity<Unit> made8 = Spawn(picker.Waves[Godot.RandRangeInt(0, picker.Waves.count - 1)]);
         Godot.PutUnder(world, made8, this);

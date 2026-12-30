@@ -207,6 +207,8 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
     [HW_MISSED_MADE] = {
         [DIAG_HOST_PURR] = "The prefab '%s' has no %s, so setting it on the new entity did nothing. Add %s to it, or remove the line that sets it.",
         [HOST_ANY] = "The prefab '%s' has no %s, so setting it on the new object did nothing. Add a %s to it, or remove the line that sets it.",
+        [DIAG_HOST_GODOT] = "The scene %s has no %s on its root, so setting it on the new node did nothing. Give its root a %s, or remove the line that sets it.",
+        [DIAG_HOST_GODOT_CSHARP] = "The scene %s has no %s on its root, so setting it on the new node did nothing. Give its root a %s, or remove the line that sets it.",
     },
     [HW_MISSED_NOUN] = {
         [DIAG_HOST_PURR] = "entity",
@@ -571,6 +573,29 @@ bool host_type_of(const diag_host host, const char *qualified, char *out, const 
         }
     }
     return false;
+}
+
+const char *host_prefab_name(const loc at, const char *name, char *out, const size_t room)
+{
+    const diag_host host = diag_host_of(at);
+    if ((host != DIAG_HOST_GODOT && host != DIAG_HOST_GODOT_CSHARP) || strncmp(name, "Scene_", 6) != 0) {
+        snprintf(out, room, "%s", name);
+        return out;
+    }
+    size_t n = 0;
+    for (const char *p = name + 6; *p && n + 1 < room; p++) {
+        unsigned code = 0;
+        int end = 0;
+        if (p[0] == '_' && p[1] == '_') {
+            out[n++] = '/';
+            p++;
+        } else if (sscanf(p, "_x%x_%n", &code, &end) == 1 && end > 0 && code < 128) {
+            out[n++] = (char)code;
+            p += end - 1;
+        } else out[n++] = *p;
+    }
+    out[n] = 0;
+    return out;
 }
 
 const char *host_method_name(const loc at, const char *name, char *out, const size_t room)

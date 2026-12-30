@@ -1285,6 +1285,13 @@ namespace PurrNet.Cheetah.CSharp
             var method = (IMethodSymbol)model.GetSymbolInfo(call).Symbol;
             bool beside = method.Name == "AddSibling";
             string to = GodotAddedTo(call, method, made);
+            // `GetParent().AddChild(node)`: beside this one, whose parent may be a node the match has nothing of
+            if (to != null && !beside && GodotParentAsked(receiver) is InvocationExpressionSyntax parent)
+            {
+                beside = true;
+                receiver = ReceiverOf(parent);
+                to = GodotHierarchyEntity(call, receiver, false);
+            }
             return to == null ? null : new GodotMadeWith { At = at, Name = beside ? "sibling" : "parent", Text = to, Type = () => "Entity", Steady = SelfEntity(receiver, code), Does = receiver != null && GodotDoes(receiver), Beside = beside };
         }
 

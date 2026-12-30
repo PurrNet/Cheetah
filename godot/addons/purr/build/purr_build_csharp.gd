@@ -545,6 +545,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				"parts": parts,
 				"components": _scene_components(sdesc),
 			})
+	_check_loaded(manifest.get("loadedAs", []), resolved_scenes)
 	_check_made(manifest.get("prefabFields", []), holds, resolved_scenes, func() -> String:
 		return PurrBuild.outside_match(_level_scenes(by_path, by_name), main_path, level_scenes_read.keys(), CHANGE))
 
@@ -690,20 +691,40 @@ func _scenes_held(root: Node, nodes: Array, export_scenes: Dictionary, made: Dic
 			made[spawns] = true
 
 
+# The classes each scene code makes has at its root, by the scene's path
+static func _roots_of(resolved: Array) -> Dictionary:
+	var roots := {}
+	for s: Dictionary in resolved:
+		roots[s.path] = _all_chain_comps(s.root).map(func(cc: Dictionary) -> String: return cc["class"])
+	return roots
+
+
+# Where purr-cs has a line of the game's: {file, line, made (the line that makes a scene)}
+static func _said_at(its: Dictionary) -> Dictionary:
+	var file := str(its.get("file", ""))
+	return {"file": "res://" + file.replace("\\", "/").trim_prefix("/") if file != "" else "", "line": int(its.get("line", 0)) if file != "" else 0, "col": 0,
+		"severity": "error", "code": "", "notes": []}
+
+
+# What is wrong with the scenes code loads by a path (`loaded`: {path, of (the class it's made as), made, file, line}): one
+# whose root isn't of the class
+func _check_loaded(loaded: Array, resolved: Array) -> void:
+	var roots := _roots_of(resolved)
+	for its: Dictionary in loaded:
+		if roots.has(its.path) and not its.of in roots[its.path]:
+			diagnostics.append(_said_at(its).merged({"message": "Purr: the root of %s isn't a %s, which `%s` asks for. Attach the %s script to that scene's root, or load a scene whose root has it." % [
+				its.path, its.of, its.made, its.of]}))
+
+
 # What is wrong with the fields code makes scenes from (`fields`, purr-cs's: {class, field, of (the class it asks of the
 # scene's root, "" for any), set (whether code assigns it), made (a line that makes one), file, line}): one that no node has a scene
 # in, and a scene whose root isn't of the class
 func _check_made(fields: Array, holds: Dictionary, resolved: Array, outside: Callable) -> void:
-	var roots := {}
-	for s: Dictionary in resolved:
-		roots[s.path] = _all_chain_comps(s.root).map(func(cc: Dictionary) -> String: return cc["class"])
+	var roots := _roots_of(resolved)
 	var elsewhere: Variant = null
 	for its: Dictionary in fields:
 		var held: Array = holds.get("%s.%s" % [its["class"], its.field], [])
-		var says := {"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "notes": []}
-		if its.get("file", "") != "":
-			says.file = "res://" + str(its.file).replace("\\", "/").trim_prefix("/")
-			says.line = int(its.get("line", 0))
+		var says := _said_at(its)
 		if held.all(func(h: Array) -> bool: return h[2].is_empty()) and not its.get("set", false):
 			# Code instantiates a scene no node gives it: the match would spawn nothing
 			if held.is_empty() and elsewhere == null:

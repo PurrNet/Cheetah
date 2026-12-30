@@ -860,9 +860,16 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- What the addon's half of the build is told ----
 
+        // ...the line that instantiates one
+        static string GodotMadeAt(SyntaxNode call, Func<string, string> path)
+        {
+            var at = call.GetLocation().GetLineSpan();
+            return ", \"made\": " + Json(Short(call)) + ", \"file\": " + Json(path(at.Path)) + ", \"line\": " + (at.StartLinePosition.Line + 1);
+        }
+
         // The manifest's `"prefabFields"` and `"loaded"`: each field that holds scenes the match instantiates, by its class's and its
         // own name, with the class each has at its root (`of`, "" for any), how it holds them, whether code gives it a scene
-        // itself, and a line that instantiates it; and every path code names, with the class it's instantiated as. A tuple's
+        // itself, and a line that instantiates it; and every path code names, and each class one is instantiated as. A tuple's
         // element is no field a node can have one in
         string GodotPrefabsFile(Func<string, string> path)
         {
@@ -880,21 +887,18 @@ namespace PurrNet.Cheetah.CSharp
                     json.Append(", \"set\": true");
                 // (one that instantiates it and nothing else, where there is one)
                 if (godotInstantiations.Where(made => made.From.Contains(field, SymbolEqualityComparer.Default)).OrderBy(made => made.From.Count).FirstOrDefault() is GodotInstantiation one)
-                {
-                    var at = one.Call.GetLocation().GetLineSpan();
-                    json.Append(", \"made\": ").Append(Json(Short(one.Call))).Append(", \"file\": ").Append(Json(path(at.Path))).Append(", \"line\": ").Append(at.StartLinePosition.Line + 1);
-                }
+                    json.Append(GodotMadeAt(one.Call, path));
                 json.Append(" }");
             }
-            json.Append(first ? "],\n" : "\n  ],\n").Append("  \"loaded\": [").Append(string.Join(", ", godotLoaded.Select(Json))).Append("],\n  \"loadedAs\": {");
+            json.Append(first ? "],\n" : "\n  ],\n").Append("  \"loaded\": [").Append(string.Join(", ", godotLoaded.Select(Json))).Append("],\n  \"loadedAs\": [");
             first = true;
-            foreach (var loaded in godotInstantiations.Where(made => made.Path != null).GroupBy(made => made.Path).OrderBy(of => of.Key, StringComparer.Ordinal))
-                if (loaded.Select(made => made.Asked).Aggregate(InCommon) is INamedTypeSymbol asked)
-                {
-                    json.Append(first ? " " : ", ").Append(Json(loaded.Key)).Append(": ").Append(Json(Qualified(asked)));
-                    first = false;
-                }
-            return json.Append(first ? "}" : " }").ToString();
+            foreach (var loaded in godotInstantiations.Where(made => made.Path != null && made.Asked != null).GroupBy(made => (made.Path, Of: Qualified(made.Asked)))
+                .OrderBy(of => of.Key.Path, StringComparer.Ordinal).ThenBy(of => of.Key.Of, StringComparer.Ordinal))
+            {
+                json.Append(first ? "\n" : ",\n").Append("    { \"path\": ").Append(Json(loaded.Key.Path)).Append(", \"of\": ").Append(Json(loaded.Key.Of)).Append(GodotMadeAt(loaded.First().Call, path)).Append(" }");
+                first = false;
+            }
+            return json.Append(first ? "]" : "\n  ]").ToString();
         }
     }
 }

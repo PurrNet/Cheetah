@@ -191,8 +191,8 @@ static func added_late(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: Stri
 static func _put_under(ctx: RefCounted, node: String, above: String) -> String:
 	ctx.needs.world = 2
 	if above.begins_with("world.Parent("):   # (PurrLowerCtx._added_under: `add_sibling`)
-		return "Godot.PutBeside(world, %s, %s);%s" % [node, above.trim_prefix("world.Parent(").trim_suffix(")"), PurrLowerOff.moved(node)]
-	return "Godot.PutUnder(world, %s, %s);%s" % [node, above, PurrLowerOff.moved(node)]
+		return "Godot.PutBeside(world, %s, %s);" % [node, above.trim_prefix("world.Parent(").trim_suffix(")")]
+	return "Godot.PutUnder(world, %s, %s);" % [node, above]
 
 
 ## After a line is lowered: the Spawn that takes what it said
