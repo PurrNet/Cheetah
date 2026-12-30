@@ -26,3 +26,7 @@ if(PURR_UNITY_EDITORS) # The first of them: known.txt is one version's list
     purr_engine_against_match(unity --unity "${editor}")
     set_tests_properties(purr_engine_against_match_unity PROPERTIES TIMEOUT 3600)
 endif()
+if(PURR_UNREAL) # Its plugin loads the purr_unreal target's library
+    purr_engine_against_match(unreal --unreal "${PURR_UNREAL}" --library "$<TARGET_FILE:purr_unreal>")
+    set_tests_properties(purr_engine_against_match_unreal PROPERTIES TIMEOUT 5400 RUN_SERIAL TRUE)
+endif()

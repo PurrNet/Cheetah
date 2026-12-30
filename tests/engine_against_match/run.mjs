@@ -4,7 +4,7 @@
 // other tick by tick (judge.mjs). Nobody writes what should come out: that's the engine's own run.
 // tests/same_answers does the same for what plain code means.
 //
-//   node tests/engine_against_match/run.mjs --engine <godot|unity> --work <folder> [--only <scenario or a part with *>,...]
+//   node tests/engine_against_match/run.mjs --engine <godot|unity|unreal> --work <folder> [--only <scenario or a part with *>,...]
 //        [--show known] [--traces <folder>] [what the engine needs: the top of its hosts/<engine>.mjs]
 //
 //   --only     These scenarios, the others not built. Their lines of known.txt alone are held to be true
