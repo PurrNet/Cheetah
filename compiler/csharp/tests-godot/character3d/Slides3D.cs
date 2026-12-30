@@ -39,8 +39,8 @@ public partial class Slides3D : SimulatedCharacterBody3D
             }
         }
         Met = GetSlideCollisionCount();
-        KinematicCollision3D last = GetLastSlideCollision();
-        if (last != null && last.GetNormal().X < -0.9f)
+        KinematicCollision3D last = GetLastSlideCollision(); // The ground, as in Godot: what is ahead of it comes first
+        if (last != null && last.GetNormal().Y > 0.9f)
         {
             Real = GetRealVelocity().X;
             Last = GetLastMotion().X;
