@@ -347,7 +347,7 @@ system AliasChanged(Links links, mut Told told, mut World world)
     told.aliasChanged = cards.count * 10 + row.cells.count;
     Fill(world, links.mine);
 }
-system Mapped(Links links, mut Told told, mut World world) // What a map gives has the lists the map has
+system Mapped(Links links, mut Told told, mut World world) // What a map gives has lists of its own
 {
     var bag = world.Get<Bag>(links.mine);
     if (bag.by.Get(3) is Row row)

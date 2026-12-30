@@ -10,7 +10,7 @@ typedef struct looked {
     const expr *look;
     VEC(const stmt *) names; // The local, and the ones made of a part of it, which have its lists too
     bool changed;            // Something may have changed the component by here
-    bool late;               // A list of it is read after that, or as it happens; or is kept where this can't follow it
+    bool late;               // A list of it is read after that, or as it happens
 } looked;
 
 static bool holds_list(const type t, const int depth)
@@ -63,6 +63,12 @@ static void name_seen(const expr *e, void *with)
 static void no_stmt(const stmt *s, void *with)
 {
     (void)s;
+    (void)with;
+}
+
+static void no_expr(const expr *e, void *with)
+{
+    (void)e;
     (void)with;
 }
 
@@ -133,43 +139,6 @@ static bool changes_inside_stmt(const expr *look, const stmt *s)
 // ---------------------------------------------------------------------------
 // What else has its lists
 
-// Whether a type has a T? with a list in it, which a function can give as it was handed it
-static bool holds_loose(const type t, const int depth)
-{
-    if (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE) return holds_list(t, depth);
-    if (depth > 16) return true;
-    if (!holds_list(t, depth)) return false;
-    for (int i = 0; t.decl && i < t.decl->fields.count; i++) if (holds_loose(t.decl->fields.items[i].type, depth + 1)) return true;
-    return false;
-}
-
-static bool of_the_game(const expr *e)
-{
-    return (e->kind == E_CALL || e->kind == E_METHOD) && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method;
-}
-
-// Whether a value has a list of it as it is, with no copy made where the value is kept: what a map's Get gives, or a
-// list's First. (A name, or a part of what one holds, is copied there: is_fresh in codegen.c.)
-static bool as_it_is(const looked *l, const expr *e)
-{
-    if (!e || !holds_list(e->type, 0) || list_reads(l, e) == 0) return false;
-    switch (e->kind) {
-    case E_NAME: case E_INDEX: case E_COALESCE:
-        return false;
-    case E_MEMBER:
-        return e->property && holds_loose(e->type, 0);
-    case E_CONDITIONAL:
-        return as_it_is(l, e->lhs) || as_it_is(l, e->rhs);
-    case E_LITERAL:
-        for (int i = 0; i < e->inits.count; i++) if (as_it_is(l, e->inits.items[i].value)) return true;
-        return false;
-    case E_BLOCK: // A list method's loop, whose statements are gone through themselves, and the local it leaves its value in
-        return list_reads(l, e->lhs) > 0;
-    default:
-        return !of_the_game(e) || holds_loose(e->type, 0);
-    }
-}
-
 static bool part_of_it(const looked *l, const expr *e)
 {
     while ((e->kind == E_MEMBER && !e->property) || e->kind == E_INDEX) e = e->object;
@@ -182,44 +151,14 @@ static void named_too(looked *l, const stmt *local)
     vec_push(l->names, local);
 }
 
-// A read-only local made of it, whose reads are then its own, and any other place one of its lists goes as it is
-static void kept_expr(const expr *e, void *with)
-{
-    looked *l = with;
-    if (e->kind == E_IS && e->binding && holds_list(e->binding->type, 0) && list_reads(l, e->lhs) > 0) named_too(l, e->binding);
-    if (e->kind != E_CALL && e->kind != E_METHOD) return;
-    for (int i = 0; i < e->args.count; i++) {
-        const expr *arg = e->args.items[i];
-        if (!arg->is_out && !(i < 32 && (e->arg_out >> i & 1u))) {
-            if (!of_the_game(e) && as_it_is(l, arg)) l->late = true; // `rows.Add(pile.by.Get(3))`
-        } else if (holds_list(arg->type, 0) && list_reads(l, e) > 0 && (!of_the_game(e) || holds_loose(arg->type, 0))) {
-            if (arg->out_local && !arg->out_local->is_mut) named_too(l, arg->out_local);
-            else l->late = true;
-        }
-    }
-}
-
+// A read-only local made of a part of it, or a foreach's element, whose reads are then its own. (Anything else that takes
+// one of its lists has a copy: is_fresh and gen_value_of in codegen.c. Whether such a local has one too isn't asked:
+// local_borrows)
 static void kept_stmt(const stmt *s, void *with)
 {
     looked *l = with;
-    switch (s->kind) {
-    case S_VAR: // (Whether a read-only one made of a part has its own copy isn't asked: local_borrows)
-        if (as_it_is(l, s->value) && s->is_mut) l->late = true;
-        else if (!s->is_mut && s->value && holds_list(s->type, 0) && (as_it_is(l, s->value) || part_of_it(l, s->value))) named_too(l, s);
-        return;
-    case S_FOREACH:
-        if (holds_list(s->type, 0) && list_reads(l, s->value) > 0) named_too(l, s);
-        return;
-    case S_ASSIGN: // (A T? written whole takes the lists of what it's given)
-        l->late |= as_it_is(l, s->value) || (s->target->type.kind == TY_OPTIONAL && s->value && holds_list(s->value->type, 0) && list_reads(l, s->value) > 0);
-        return;
-    case S_RETURN:
-    case S_FAIL:
-        l->late |= as_it_is(l, s->value);
-        return;
-    default:
-        return;
-    }
+    if (s->kind == S_VAR && !s->is_mut && s->value && holds_list(s->type, 0) && part_of_it(l, s->value)) named_too(l, s);
+    if (s->kind == S_FOREACH && holds_list(s->type, 0) && list_reads(l, s->value) > 0) named_too(l, s);
 }
 
 // ---------------------------------------------------------------------------
@@ -247,7 +186,7 @@ static void look_expr(looked *l, const expr *e)
     while (last && (last->kind == E_UNARY || (last->kind == E_MEMBER && !last->property)) && !last->method) last = last->kind == E_UNARY ? last->lhs : last->object;
     const bool inside = changes_inside(l, e, last), itself = changes_itself(l, last);
     if (list_reads(l, e) > 0) {
-        each_in_expr(e, &(each_in){kept_expr, kept_stmt, l});
+        each_in_expr(e, &(each_in){no_expr, kept_stmt, l});
         if (l->changed || inside || (itself && handed_list(l, last))) l->late = true;
     }
     l->changed |= inside || itself;
@@ -258,7 +197,7 @@ static void look_whole(looked *l, const stmt *s)
 {
     const bool changes = changes_inside_stmt(l->look, s);
     if (reads_in_stmt(l, s)) {
-        each_in_stmt(s, &(each_in){kept_expr, kept_stmt, l});
+        each_in_stmt(s, &(each_in){no_expr, kept_stmt, l});
         l->late |= l->changed || changes;
     }
     l->changed |= changes;
@@ -337,8 +276,5 @@ bool looked_lists_stay(const expr *look, const stmt *local, stmt *const *run, co
 
 bool looked_unchanged(const expr *look, const stmt *loop)
 {
-    looked l = {.look = look};
-    vec_push(l.names, loop);
-    each_in_stmt(loop->then_stmt, &(each_in){kept_expr, kept_stmt, &l});
-    return !l.late && !changes_inside_stmt(look, loop->then_stmt);
+    return !changes_inside_stmt(look, loop->then_stmt);
 }

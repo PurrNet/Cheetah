@@ -13,6 +13,6 @@
 // expression as one. `look` is the Get, or a TryGet which makes the local in the first of them.
 bool looked_lists_stay(const expr *look, const stmt *local, stmt *const *run, int count);
 
-// Whether nothing in a foreach's body changes the component `look` gives, a list of which it goes through, nor keeps a
-// list of an element past its round
+// Whether nothing in a foreach's body changes the component `look` gives, a list of which it goes through. (What the
+// body keeps of an element past its round is a copy)
 bool looked_unchanged(const expr *look, const stmt *loop);

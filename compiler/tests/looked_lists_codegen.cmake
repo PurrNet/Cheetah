@@ -25,7 +25,7 @@ function(copies text name out)
 endfunction()
 
 set(none Twice Lists Both Argued Asked Said Kept Part Tried TriedTwice Before TriedBefore Each Shown Handed Blocks Numbers Elsewhere
-    ReadFirst Left Aliased Again)
+    ReadFirst Left Aliased Again Mapped MappedOut) # (A map's Get and TryGet copy the one value they give)
 foreach(name IN LISTS none)
     copies("${merged}" ${name} count)
     if(NOT count EQUAL 0)
@@ -33,7 +33,7 @@ foreach(name IN LISTS none)
     endif()
 endforeach()
 # ...and one where something may, which is needed: more are what the value goes into next
-set(needed Changed Far Called Argument Looped EachChanged RowsChanged RowChanged TriedChanged Gone Own AliasChanged Mapped MappedOut First
+set(needed Changed Far Called Argument Looped EachChanged RowsChanged RowChanged TriedChanged Gone Own AliasChanged First
     Mutable Switched Best BestOfAll Inside)
 foreach(name IN LISTS needed)
     copies("${merged}" ${name} count)

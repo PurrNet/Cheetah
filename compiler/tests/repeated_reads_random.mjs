@@ -44,7 +44,7 @@ function used(scope, outer, lines, depth) {
         if (scope.moving.includes(it) || !has(lines.filter(line => !line.includes(`Entity<A> ${it} = `)), it)) uses.push(scope.own ? told(scope, `(HasA(world, ${it}) ? 1 : 0)`, depth) : `${pad(depth)}_ = HasA(world, ${it});`);
     }
     for (const look of scope.looks.slice(outer.looks.length)) {
-        if (chance(0.5) || !has(lines.filter(line => !line.includes(`var ${look.name} = `)), look.name)) uses.push(scope.own ? told(scope, ofLook(look), depth) : `${pad(depth)}_ = ${ofLook(look)};`);
+        if (chance(0.5) || !has(lines.filter(line => !line.includes(` ${look.name} = `)), look.name)) uses.push(scope.own ? told(scope, ofLook(look), depth) : `${pad(depth)}_ = ${ofLook(look)};`);
     }
     return [...lines, ...uses];
 }
@@ -60,26 +60,30 @@ const add = (of, what) => `if (${of}.count < ${LONGEST}) ${of}.Add(${what});`;
 // A number out of an L, one of its lists or one of its rows, `of` being how the code says it
 function ofLists(kind, of) {
     if (kind === "ys") return pick(`${of}.count`, `${of}[${upTo(0, 3)}]`, `Total(${of})`);
+    if (kind === "two") return ofLists("row", `${of}[${upTo(0, 1)}]`);
+    if (kind === "maybe") return ofLists("row", `(${of} ?? default)`);
     if (kind === "row") return pick(`${of}.k`, `${of}.ks.count`, `${of}.ks[${upTo(0, 2)}]`, `Total(${of}.ks)`, `${of}.Size`);
-    return pick(`${of}.c`, `${of}.c`, ofLists("ys", `${of}.ys`), ofLists("ys", `${of}.ys`), ofLists("row", `${of}.rs[${upTo(0, 1)}]`), `Whole(${of})`, `${of}.Size`);
+    return pick(`${of}.c`, `${of}.c`, ofLists("ys", `${of}.ys`), ofLists("ys", `${of}.ys`), ofLists("row", `${of}.rs[${upTo(0, 1)}]`), ofLists("two", `${of}.two`), `Whole(${of})`, `${of}.Size`);
 }
 const ofLook = look => ofLists(look.kind, look.name);
 
-// A read-only local of one, or of a part of another such local
+// A local of one, or of a part of another such local: most can't change, and one that can is changed at once
 function keepLook(scope, depth) {
-    const it = {name: name("l"), kind: pick("L", "L", "L", "ys", "row")}, part = {L: "", ys: ".ys", row: `.rs[${upTo(0, 1)}]`}[it.kind];
-    const from = scope.looks.filter(look => look.kind === "L"), mut = chance(0.12) ? "mut " : "";
+    const it = {name: name("l"), kind: pick("L", "L", "L", "ys", "row", "two", "maybe")};
+    const row = pick(`.rs[${upTo(0, 1)}]`, `.two[${upTo(0, 1)}]`), part = {L: "", ys: ".ys", row, two: ".two", maybe: row}[it.kind];
+    const from = scope.looks.filter(look => look.kind === "L"), mut = it.kind !== "maybe" && chance(0.12) ? "mut " : "";
     const of = from.length && chance(0.4) ? pick(...from).name : `world.Get${chance(0.08) ? "Previous" : ""}<L>(${entity(scope)})`;
     scope.looks.push(it);
-    const lines = [`${pad(depth)}${mut}var ${it.name} = ${of}${part};`];
-    if (mut) lines.push(pad(depth) + add(it.name + {L: ".ys", ys: "", row: ".ks"}[it.kind], "1"));
+    const lines = [`${pad(depth)}${mut}${it.kind === "maybe" ? "Row?" : "var"} ${it.name} = ${of}${part};`];
+    if (mut) lines.push(pad(depth) + add(it.name + {L: pick(".ys", ".two[1].ks"), ys: "", row: ".ks", two: `[${upTo(0, 1)}].ks`}[it.kind], "1"));
     return lines;
 }
 
 // What an Edit does to the L it names `it`
 function changeLists(scope, it) {
-    const of = pick(`${it}.ys`, `${it}.ys`, `${it}.rs[${upTo(0, 1)}].ks`), from = scope.looks.filter(look => look.kind === "L");
-    if (from.length && chance(0.15)) return pick(`${it}.ys = ${pick(...from).name}.ys;`, `${it}.rs = ${pick(...from).name}.rs;`);
+    const of = pick(`${it}.ys`, `${it}.ys`, `${it}.rs[${upTo(0, 1)}].ks`, `${it}.two[${upTo(0, 1)}].ks`), from = scope.looks.filter(look => look.kind === "L");
+    if (from.length && chance(0.15)) return pick(`${it}.ys = ${pick(...from).name}.ys;`, `${it}.rs = ${pick(...from).name}.rs;`, `${it}.two = ${pick(...from).name}.two;`);
+    if (chance(0.06)) return pick(`${it}.two = [${it}.two[1], ${it}.two[0]];`, `${it}.two[${upTo(0, 1)}] = ${it}.rs[${upTo(0, 1)}];`);
     return pick(add(of, value(scope, 2)), add(of, value(scope, 2)), `${of}[${upTo(0, 1)}] = ${value(scope, 2)};`, `if (${of}.count > 3) ${of}.RemoveAt(${upTo(0, 1)});`,
         `${it}.c += ${value(scope, 2)};`, `if (${of}.count > 4) ${of}.Clear();`, `${it}.rs[${upTo(0, 1)}].k = ${value(scope, 2)};`);
 }
@@ -388,7 +392,7 @@ component B { int p; int q; }
 component C { int n; Entity<A> t; Entity<A> u; int a; int b; int[3] xs; int told; }
 component D { int p; int q; Entity<A> t; } // Nothing changes it once it's linked
 struct Row { List<int> ks; int k; int Size { get { return ks.count + k; } } }
-component L { List<int> ys; List<Row> rs; int c; int Size { get { return ys.count * 7 + c; } } }
+component L { List<int> ys; List<Row> rs; Row[2] two; int c; int Size { get { return ys.count * 7 + c; } } }
 singleton All { List<Entity<A>> all; }
 scene Main { }
 
@@ -411,6 +415,7 @@ system Lists(mut L l, Time time)
     if (time.tick > 1) return;
     l.ys = [l.c, 2, 3];
     l.rs = [Row { ks = [l.c % 5, 1], k = 4 }, Row { ks = [7], k = l.c }];
+    l.two = [Row { ks = [3, l.c % 7], k = l.c }, Row { ks = [l.c % 3], k = 2 }];
 }
 system Link(mut A a, mut D d, All all, Time time)
 {
@@ -432,7 +437,7 @@ bool HasB(World world, Entity<A> e) { return world.Has<B>(e); }
 int Hit(mut World world, Entity<A> e, int by) { world.Edit<A>(e, a) { a.a += by; } return world.Get<A>(e).a; }
 int Put(mut World world, Entity<A> e, int by) { world.Edit<L>(e, l) { ${add("l.ys", "by")} l.ys[0] = by; ${add("l.rs[0].ks", "by")} l.c += 1; } return world.Get<L>(e).ys.count; }
 int Total(List<int> all) { mut int sum = 0; foreach (var one in all) sum = sum * 3 + one; return sum; }
-int Whole(L l) { return l.ys.count * 100 + l.rs[0].ks.count * 10 + l.c; }
+int Whole(L l) { return l.ys.count * 100 + l.rs[0].ks.count * 10 + l.two[1].ks.count * 5 + l.c; }
 int Seen(int by) given (A a) { return a.a + by * a.b; }
 void Hurt(int by) given (mut A a) { a.b -= by; a.a += a.b; }
 `];
