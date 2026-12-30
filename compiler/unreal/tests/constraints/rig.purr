@@ -43,14 +43,22 @@ event(EarlySpawned) Rig(with Main, mut World world)
     Spawn(ASimulatedActor, AJoiner, Transform { localPosition = float3(0, 1000, 110) }); // It spawns the door
     Spawn(Class_AElevator, Transform { localPosition = float3(0, 2000, 500) });
     Spawn(Class_AGazer, Transform { localPosition = float3(0, 3000, 500) });
-    Entity frame = Spawn(ASimulatedActor, ACargo, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, 3700, 500) });
-    Entity sash = Spawn(Class_ASash, Transform { localPosition = float3(0, 4000, 500) });
-    world.Edit<ASash>(sash, its) { its.Frame = frame; }
-    Entity hook = Spawn(ASimulatedActor, ACargo, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, 6000, 1200) });
-    Entity lantern = Spawn(ASimulatedActor, ACargo, ALantern, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, 6000, 1000) });
-    Entity rope = Spawn(Class_ARope, Transform { localPosition = float3(0, 6000, 1100) });
-    world.Edit<ARope>(rope, its) { its.Hook = hook; its.Crate = lantern; }
+    for (var i = 0; i < 2; i++)
+    {
+        Entity frame = Still(float3(-300, 4000 + i * 1000, 500));
+        Entity sash = Spawn(Class_ASash, Transform { localPosition = float3(0, 4000 + i * 1000, 500) });
+        world.Edit<ASash>(sash, its) { its.Frame = frame; its.bOpens = i == 1; }
+        Entity hook = Still(float3(0, 6000 + i * 1000, 1200));
+        Entity lantern = Spawn(ASimulatedActor, ACargo, ALantern, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, 6000 + i * 1000, 1000) });
+        Entity rope = Spawn(Class_ARope, Transform { localPosition = float3(0, 6000 + i * 1000, 1100) });
+        world.Edit<ARope>(rope, its) { its.Hook = hook; its.Crate = lantern; its.bAgain = i == 1; }
+    }
     Entity crate = Spawn(ASimulatedActor, ACargo, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, 0, 50) });
     Spawn(PurrWheels0, ASimulatedActor, AWinch { Crate = crate }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(50, 50, 50), density = 0.001 },
         Transform { localPosition = float3(0, 0, 150) });
+}
+
+Entity Still(float3 at)
+{
+    return Spawn(ASimulatedActor, ACargo, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = at });
 }

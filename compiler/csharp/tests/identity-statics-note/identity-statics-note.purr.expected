@@ -169,7 +169,7 @@ singleton HauntStatics
 }
 
 // How many entities have a Creep: what counting a list every Creep adds itself to gives
-int CountOfCreep(query (with Creep) rows)
+cached int CountOfCreep(query (with Creep) rows)
 {
     mut var count = 0;
     foreach (var row in rows)
@@ -178,7 +178,7 @@ int CountOfCreep(query (with Creep) rows)
 }
 
 // How many entities have a Ghost: what counting a list every Ghost adds itself to gives
-int CountOfGhost(query (with Ghost) rows)
+cached int CountOfGhost(query (with Ghost) rows)
 {
     mut var count = 0;
     foreach (var row in rows)

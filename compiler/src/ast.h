@@ -1291,6 +1291,9 @@ typedef struct decl {
     // ...or that, but that it also reads other entities through a World it's handed and can't change (infer_looks): it
     // gives the same again until something it reads there is changed
     bool looks;
+    // ...or that, but that it goes through the rows of the queries it's handed, and takes nothing else, in a `cached`
+    // function: it gives the same again until one of those rows is changed (kept_codegen.inc)
+    bool keeps;
     unsigned char ends;   // Whether it's pure and always ends soon (gather_ends): 0 not asked yet, 1 yes, 2 no, or being asked
     int inline_candidate; // Index + 1 in the split helper pass, or zero
     bool inline_code; // Small pure helper kept static inline in calling split partitions (bounded fanout)
@@ -2486,6 +2489,9 @@ typedef struct program {
     mask_list archetypes;      // Component masks (the components that aren't sparse), in derivation order.
     mask_list possible;        // Per archetype: the sparse components its entities can have (stored with a presence byte each)
     comp_mask sparse_mask;     // The sparse components (decl.is_sparse)
+    // Per component, as bits, (MAX_ARCHETYPES + 63) / 64 words each: the archetypes whose entities have it, or can
+    // have it where it's sparse (parallel.c, settle_holders). NULL where the archetypes are more than can be told
+    const uint64_t *holders;
     VEC(bool) archetype_local; // Per archetype: in the local world rather than the match
     VEC(bool) spawn_target;    // Per archetype: does some Spawn create it directly?
     mask_list idle_prefabs;    // What the prefabs have that no Spawn the game can come to makes (prefab_reached.inc)

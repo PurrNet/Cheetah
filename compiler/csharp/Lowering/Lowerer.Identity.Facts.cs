@@ -2027,7 +2027,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
             foreach (var query in callee.Queries.Where(q => !f.Queries.Any(mine => SameQuery(mine, q))).ToList())
             {
-                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named });
+                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named, Owned = query.Owned });
                 changed = true;
             }
             return changed;

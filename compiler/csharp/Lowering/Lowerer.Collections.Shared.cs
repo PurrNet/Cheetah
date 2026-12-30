@@ -546,14 +546,14 @@ namespace PurrNet.Cheetah.CSharp
         void HandedStructs(SyntaxNode body)
         {
             foreach (var parameter in (model.GetDeclaredSymbol(body) as IMethodSymbol)?.Parameters.AsEnumerable() ?? Enumerable.Empty<IParameterSymbol>())
-                if (CopiedParameter(parameter, body) && HandedChange(parameter) is ExpressionSyntax list && !HandsBackWhole(parameter))
+                if (CopiedParameter(parameter, body) && !IsWaiting((IMethodSymbol)parameter.ContainingSymbol) && HandedChange(parameter) is ExpressionSyntax list && !HandsBackWhole(parameter))
                     RefuseAt(Writing(list), "PCS0401", $"`{parameter.Name}` is a copy, so this change to `{list}` is lost. {TakeByRef(parameter, list)}");
             foreach (var call in body.Under<InvocationExpressionSyntax>())
             {
-                if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || method.DeclaringSyntaxReferences.Length == 0 || method.ReturnsVoid)
+                if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || method.DeclaringSyntaxReferences.Length == 0 || method.ReturnsVoid || IsWaiting(method))
                     continue;
                 foreach (var parameter in (method.ReducedFrom ?? method).OriginalDefinition.Parameters)
-                    if (HandedChange(parameter) is ExpressionSyntax list && HandsBackWhole(parameter) && HandedTo(call, method, parameter) is ExpressionSyntax handed && IsPlace(handed) && !GoesBack(body, call, handed))
+                    if (parameter.Type.TypeKind == TypeKind.Struct && HandedChange(parameter) is ExpressionSyntax list && HandsBackWhole(parameter) && HandedTo(call, method, parameter) is ExpressionSyntax handed && IsPlace(handed) && !GoesBack(body, call, handed))
                         RefuseAt(handed, "PCS0401", $"`{method.Name}` gets a copy of `{handed}`, so its change to `{list}` is lost here. Store what it returns: `{handed} = {Short(call)};`, or {TakeByRef(parameter, list, false)}");
             }
         }
@@ -563,11 +563,12 @@ namespace PurrNet.Cheetah.CSharp
 
         readonly Dictionary<ISymbol, ExpressionSyntax> handedChanges = new Dictionary<ISymbol, ExpressionSyntax>(SymbolEqualityComparer.Default);
 
-        // The first list in a struct a method is handed that the method changes, as the method names it: null for none.
+        // The first list a method is handed, or one in a struct it is handed, that the method changes, as the method names it:
+        // null for none.
         ExpressionSyntax HandedChange(IParameterSymbol parameter)
         {
             parameter = parameter.OriginalDefinition;
-            if (parameter.RefKind != RefKind.None || parameter.Type.TypeKind != TypeKind.Struct || !Shares(parameter.Type))
+            if (parameter.RefKind != RefKind.None || !Shares(parameter.Type))
                 return null;
             if (handedChanges.TryGetValue(parameter, out var known))
                 return known;
