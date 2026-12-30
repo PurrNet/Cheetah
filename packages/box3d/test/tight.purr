@@ -12,6 +12,8 @@ struct Place
     float aside; // How far from the middle it walks
     float turn; // How much it heads aside as it goes
     bool curb; // One 0.2 m high in the way
+    float step; // Its step offset, or 0 for the usual one
+    float tall; // Or 0 for 2 m
 }
 
 singleton Tight { List<Entity> walkers; int tick; }
@@ -27,11 +29,15 @@ event(EarlySpawned) Setup(with Main, mut Tight tight)
         Place { width = 1.1, radius = 0.5, turn = 0.3 }, Place { width = 1.02, radius = 0.5, curb = true }, Place { width = 0.9, radius = 0.4 },
         Place { height = 2.02, radius = 0.5 }, Place { height = 2.1, radius = 0.5 }, Place { height = 2.14, radius = 0.5 },
         Place { height = 2.16, radius = 0.5 }, Place { width = 1.04, height = 2.05, radius = 0.5 },
-        Place { width = 0.98, radius = 0.5 }, Place { height = 1.98, radius = 0.5 }];
+        Place { width = 0.98, radius = 0.5 }, Place { height = 1.98, radius = 0.5 },
+        Place { height = 2.44, radius = 0.5, step = 0.45 }, Place { height = 2.3, radius = 0.5, step = 0.45 },
+        Place { height = 2.2, radius = 0.5, step = 0.45 }, Place { height = 2.04, radius = 0.5, step = 0.45 },
+        Place { height = 0.98, radius = 0.34, step = 0.45, tall = 0.8 }, Place { height = 2.4, radius = 0.5, step = 0.45, curb = true }];
     for (var i = 0; i < places.count; i++)
     {
         Place place = places[i];
         float z = float(i) * 20;
+        float tall = place.tall > 0 ? place.tall : 2;
         if (place.width > 0)
         {
             Spawn(Body { type = BodyType.Static, position = float3(5, 2, z + place.width / 2 + 1) }, Box { size = float3(4, 6, 2) });
@@ -41,7 +47,8 @@ event(EarlySpawned) Setup(with Main, mut Tight tight)
         if (place.curb) Spawn(Body { type = BodyType.Static, position = float3(6, 0.1, z) }, Box { size = float3(2, 0.2, 4) });
         Spawn(Body { type = BodyType.Static, position = float3(12.5, 2, z) }, Box { size = float3(1, 6, 10) });
         tight.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, z + place.aside) },
-                                Capsule { radius = place.radius, offset = float3(0, 1, 0) }, CharacterController, Target,
+                                Capsule { radius = place.radius, height = tall, offset = float3(0, tall / 2, 0) },
+                                CharacterController { stepOffset = place.step > 0 ? place.step : 0.3 }, Target,
                                 Walker { heading = float3(1, 0, place.turn) }));
     }
 }

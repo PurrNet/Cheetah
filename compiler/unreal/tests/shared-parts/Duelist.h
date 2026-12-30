@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Duel.purr.h"
+#include "Rules/Pawn.purr.h"
 #include "Rules/Spin.purr.h"
 #include "Simulated.h"
 #include "Duelist.generated.h"
@@ -29,7 +30,8 @@ public:
 	ADuelist();
 
 	UPROPERTY(VisibleAnywhere) UDuelPlayer* Player;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrSpin> Spin;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USpin> Spin;
+	UPROPERTY(VisibleAnywhere) UPurrPawn* Pawn;
 	UPROPERTY() ADuelist* Rival = nullptr;
 	UPROPERTY() int32 Ticks = 0;
 

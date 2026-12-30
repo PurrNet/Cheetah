@@ -23,3 +23,5 @@ uint32_t purr_request_begin(const char *method, const char *url, const char *hea
 // A GET that goes nowhere but `url`: a redirect is its answer, for one whose headers are nobody else's to read
 uint32_t purr_request_direct_begin(const char *url, const char *headers, float timeout);
 bool purr_request_poll(uint32_t ticket, purr_io_error *error, int32_t *status, uint8_t **data, uint32_t *size);
+// How many seconds the one that's done took, however late its poll is: asked before the poll that lets the ticket go
+double purr_request_took(uint32_t ticket);

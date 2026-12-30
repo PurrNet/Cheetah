@@ -14,6 +14,7 @@ typedef struct lay_socket lay_socket;
 uint32_t lay_get(const char *url, const char *headers, float seconds);
 // True once it's answered: `status` 0 for no answer, `text` its body, which the caller frees
 bool lay_got(uint32_t ticket, int32_t *status, char **text);
+double lay_took(uint32_t ticket); // The seconds that took: asked before lay_got
 void lay_forget(uint32_t ticket);
 enum { LAY_CONNECTING, LAY_OPEN, LAY_CLOSED };
 lay_socket *lay_socket_open(const char *url);
