@@ -1,0 +1,54 @@
+Duelist.h:18:2: error: PUE0004: Duel.Odd of Duel.purr, line 71, isn't in C++: C++ can't have the field 'spare', an int?. Use bool, int, long, byte, float, double, string, float2, float3, float4, int2, int3, quaternion, Color, PlayerID, Entity, a shared struct or enum, or a List, Set or Map of them.
+   18 | 	ON(DuelOdd) void Struck() { Rounds += 1; }
+      | 	^
+Duelist.h:19:2: error: PUE0003: there's no event 'DuelNone' to hear
+   19 | 	ON(DuelNone) void Missed() { Rounds += 1; }
+      | 	^
+      = note: hear Spawned, EarlySpawned, Destroyed, PlayerJoined, PlayerLeft, ChunkLoading, ChunkUnloading, or a USTRUCT of your own that derives from FMatchEvent
+Duelist.h:20:25: error: PUE0003: ON(DuelHit) hears FDuelHit: write const FDuelHit& Event
+   20 | 	ON(DuelHit) void Wrong(const FDuelRoundOver& Round) { Rounds += 1; }
+      | 	                       ^
+Duelist.h:25:11: error: PUE0005: it takes 1 value, not 0
+   25 | 		Player->Heal();
+      | 		        ^
+      = note: Heal(int32 amount)
+Duelist.h:26:11: error: PUE0005: it takes 1 value, not 2
+   26 | 		Player->Heal(1, 2);
+      | 		        ^
+      = note: Heal(int32 amount)
+Duelist.h:27:11: error: PUE0007: Duel.Maybe of Duel.purr, line 66, isn't in C++: C++ can't have the value 'spare', an int?. Use bool, int, long, byte, float, double, string, float2, float3, float4, int2, int3, quaternion, Color, PlayerID, Entity, a shared struct or enum, or a List, Set or Map of them.
+   27 | 		Player->Maybe(1);
+      | 		        ^
+Duelist.h:28:11: error: PUE0007: Duel.Marks of Duel.purr, line 68, isn't in C++: C++ can't have it on Duel.Player beside its field, as 'Marks' is what it calls both. Rename one of them.
+   28 | 		Player->Marks(1);
+      | 		        ^
+Duelist.h:29:11: error: PUE0004: Duel.Activate of Duel.purr, line 69, isn't in C++: every component of Unreal's has 'Activate'. Rename it.
+   29 | 		Player->Activate(1);
+      | 		        ^
+Duelist.h:30:11: error: PUE0002: simulated code can't call Nothing here
+   30 | 		Player->Nothing(1);
+      | 		        ^
+      = note: what Unreal alone has is reached from Tick, which runs every frame on this machine
+Duelist.h:31:10: error: PUE0005: it returns nothing to set
+   31 | 		Rounds = Player->Heal(1);
+      | 		       ^
+Duelist.h:32:11: error: PUE0002: simulated code can't call SendCommand, which every machine would send
+   32 | 		Player->SendCommand<&UDuelPlayer::Heal>(1);
+      | 		        ^
+      = note: call the command's method itself, like Hero->Restart(5). To send it from this machine alone, do it in Tick or an ON(..., Local) method
+Duelist.h:33:3: error: PUE0007: Duel.Later of Duel.purr, line 67, isn't in C++: C++ can't have the value 'spare', an int?. Use bool, int, long, byte, float, double, string, float2, float3, float4, int2, int3, quaternion, Color, PlayerID, Entity, a shared struct or enum, or a List, Set or Map of them.
+   33 | 		Duel::Later(1);
+      | 		^
+Duelist.h:34:3: error: PUE0007: Duel.Nobody of Duel.purr, line 70, isn't in C++: C++ can't say which entity the command is for, as it takes no component of a .purr file. Have it take one that its entity has, or say `with` one.
+   34 | 		Duel::Nobody(1);
+      | 		^
+Duelist.h:35:3: error: PUE0005: it takes 0 values, not 1
+   35 | 		Duel::Restart(1);
+      | 		^
+      = note: Restart()
+Duelist.h:17:2: error: PUE0004: Duel.Odd of Duel.purr, line 71, isn't in C++: C++ can't have the field 'spare', an int?. Use bool, int, long, byte, float, double, string, float2, float3, float4, int2, int3, quaternion, Color, PlayerID, Entity, a shared struct or enum, or a List, Set or Map of them.
+   17 | 	ON(DuelOdd, Local) UFUNCTION() void Flash();
+      | 	^
+Duelist.h:21:46: error: PUE0003: ON(DuelHit) hears FDuelHit: write const FDuelHit& Event
+   21 | 	ON(DuelHit, Local) UFUNCTION() void Wronged(const FDuelRoundOver& Round);
+      | 	                                            ^

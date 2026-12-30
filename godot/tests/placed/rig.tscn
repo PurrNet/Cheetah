@@ -9,11 +9,12 @@
 
 [node name="World" type="Node3D"]
 
-[node name="Knight" type="Node3D" parent="." node_paths=PackedStringArray("foe", "mate")]
+[node name="Knight" type="Node3D" parent="." node_paths=PackedStringArray("foe", "mate", "tank")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
 script = ExtResource("knight")
 foe = NodePath("../Post/Player")
 mate = NodePath("Body")
+tank = NodePath("../Yard/Tank")
 bullet = ExtResource("bullet")
 
 [node name="Body" type="Node" parent="Knight" node_paths=PackedStringArray("target")]

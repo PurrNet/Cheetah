@@ -199,6 +199,8 @@ export function generatedBy(copy, purr) {
     const was = existsSync(record) ? readFileSync(record, "utf8") : null;
     if (existsSync(generated) && was !== now) {
         rmSync(generated, { recursive: true, force: true });
+        // ...and how its components are saved, which purr reads again only for another version of itself
+        rmSync(join(copy, "Library", "Purr", "package", "components.json"), { force: true });
         say(`the copy's ${join("Packages", "dev.purrnet.cheetah.generated")} was written by ${was ? "another purr" : "a purr no record names"}: it goes, and ${purr} writes it again as it builds the game`);
     }
     if (was !== now) {

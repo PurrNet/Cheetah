@@ -73,6 +73,9 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**`PurrEvents.Subscribe`** now hears every one of the event sent in the match, as in Unity, where it heard only those sent to
+no node. For one node's, use `node.Subscribe<T>`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

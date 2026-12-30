@@ -175,6 +175,8 @@ namespace PurrNet.Cheetah.Unity
 
             internal override int EventOf<T>(out uint size)
             {
+                size = 0;
+                if (typeof(PurrEvent).IsAssignableFrom(typeof(T))) return Runner != null ? Runner.EventOf(typeof(T), out size) : -1;
                 var schema = Runner != null ? Runner.schema : null;
                 var index = PurrValue<T>.Index(schema);
                 if (index < 0 || schema.types[index].kind != "event")
@@ -186,7 +188,24 @@ namespace PurrNet.Cheetah.Unity
                 return index;
             }
 
-            internal override HeardReader<T> HeardOf<T>() => new Hears<T>(this);
+            internal override HeardReader<T> HeardOf<T>() =>
+                typeof(PurrEvent).IsAssignableFrom(typeof(T)) ? new HearsClass<T>(this) : (HeardReader<T>)new Hears<T>(this);
+
+            // A .purr file's event as an object of the class PurrNet.Cheetah.Authoring has of it, with its tick and its target
+            sealed class HearsClass<T> : HeardReader<T>
+            {
+                readonly Host host;
+
+                internal HearsClass(Host host) => this.host = host;
+
+                internal override T Read(IntPtr bytes, uint size)
+                {
+                    var type = Runner != null ? Runner.EventOf(typeof(T), out _) : -1;
+                    return type >= 0 ? (T)(object)Runner.EventOf(type, bytes, PurrViews.HeardAs) : default;
+                }
+
+                PurrRunner Runner => host.Runner;
+            }
 
             // An event laid out in C# as in the game is its bytes; any other is read a field at a time
             sealed class Hears<T> : HeardReader<T>
@@ -1094,6 +1113,13 @@ namespace PurrNet.Cheetah.Unity
                 IdentityEvents.Clear(one);
             }
             found.Clear();
+            Unsubscribe(view);
+        }
+
+        // What plain C# subscribed to on the Purr components of an object that shows its entity no more
+        static void Unsubscribe(PurrEntity view)
+        {
+            for (var i = 0; i < view.LiveCount; i++) IdentityEvents.Clear(view.LiveAt(i));
         }
 
         // The runner destroys the GameObject that showed an entity, and its classes aren't told (their OnDisable and
@@ -1102,6 +1128,7 @@ namespace PurrNet.Cheetah.Unity
         static void Destroyed(PurrEntity view)
         {
             host.WheelsAt = 0;
+            Unsubscribe(view);
             if (!(view.Identities is SimulatedIdentity[] beside)) return;
             for (var i = 0; i < beside.Length; i++)
             {

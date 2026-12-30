@@ -682,6 +682,9 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_views_script = null
 	for ev in data.get("events", []):
 		_hear_also(ev)
+	for space: String in SharedEvents.made():
+		_shared_spaces[space] = SharedEvents.made()[space]
+		_wants_shared(_shared_spaces[space])
 	_index_level(scene, data)
 	if changing_level:
 		_index_survivors(old_classes, old_parents, old_components)
@@ -705,8 +708,10 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 			push_error("Purr: fix the script errors in %s to run %s." % [plan.path, plan.fn])
 			continue
 		plan.callable = Callable(script, plan.fn)
-		if plan.signal.begins_with("Changed<") and not _extra_events.has(plan.signal):
+		if (plan.signal.begins_with("Changed<") or plan.has("space")) and not _extra_events.has(plan.signal):
 			_extra_events.append(plan.signal)
+		if plan.get("space", "") != "":
+			_space_signals(plan.space)
 		if plan.world and plan.types.is_empty():
 			if not _system_signals.has(plan.signal):
 				_system_signals[plan.signal] = {}
@@ -725,6 +730,9 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_data.key = _convert_val
 	_data.component = _component_of
 	_data.read(data.get("data", {}))
+	for event: String in _shared_heard:
+		if not _system_signals.has(event):
+			_system_signals[event] = {}
 	for sig: String in _data.signals():   # the extension emits every signal but those named here itself, and its values are the match's
 		if not _system_signals.has(sig):
 			_system_signals[sig] = {}
@@ -795,6 +803,8 @@ func _signal_here(body: Node, node: Node, one: Dictionary) -> Signal:
 	if one.has("agent"):   # ...or its PurrNavigationAgent3D's
 		var agent := _agent_of(body)
 		return Signal(agent, one.on) if agent != null else Signal()
+	if one.has("space"):   # ...or each of a .purr file's events
+		return Signal(_space_signals(one.space), one.on)
 	match one.of:
 		"":
 			var on := node if node.has_signal(one.on) else body
@@ -1228,11 +1238,91 @@ func _add_script_chain(script: Script) -> void:
 		s = s.get_base_script()
 
 
-func want_event(event_name: String) -> void:
+# `everyone`: C#'s PurrEvents hears it, sent to a node as well
+func want_event(event_name: String, everyone := false) -> void:
 	if event_name == "":
 		return
+	_csharp_match = _csharp_match or everyone
 	_hear_also(event_name)
 	_sync_view_want()
+
+
+var _csharp_match := false
+
+
+const SharedEvents = preload("res://addons/purr/runtime/shared_events.gd")
+var _shared_signals := {}   # a script: the events of .purr files it has signals for, by their names in the match
+var _shared_heard := {}     # those that some script hears, which the extension leaves to _raise_step (_system_signals has them)
+var _shared_spaces := {}    # a namespace of theirs that some script hears the match's events of: the object with its signals
+
+
+# The .purr events an object has a signal for, a component's node or a namespace's events: {"Duel.Hit": "hit"}
+func _shared_on(on: Object) -> Dictionary:
+	var script := on.get_script() as Script
+	if not _shared_signals.has(script):
+		var its := {}
+		var at := script
+		while at != null and its.is_empty():
+			its = at.get_script_constant_map().get("_PURR_EVENTS", {})
+			at = at.get_base_script()
+		_shared_signals[script] = its
+	return _shared_signals[script]
+
+
+# Has the match say the .purr events an object has signals for. Whether one is new
+func _wants_shared(on: Object) -> bool:
+	var new := false
+	for event: String in _shared_on(on):
+		if not _shared_heard.has(event):
+			_shared_heard[event] = true
+			new = true
+		if not _system_signals.has(event):
+			_system_signals[event] = {}
+		if not _extra_events.has(event):
+			_extra_events.append(event)
+	return new
+
+
+# The object with the signals of a namespace's events, which `Duel.hit` gives
+func _space_signals(space: String) -> Object:
+	var at := load("res://%s.purr.gd" % space.get_slice(".", 0)) as Script
+	for part in space.split(".").slice(1):
+		at = at.get_script_constant_map()[part]
+	var on := SharedEvents.of(space, at.get_script_constant_map()["_PurrEvents"])
+	_shared_spaces[space] = on
+	_wants_shared(on)
+	return on
+
+
+func _hear_shared(space: String, on: Object) -> void:
+	_shared_spaces[space] = on
+	if _wants_shared(on):
+		_sync_view_want()
+
+
+# An event of a .purr file, on the signal that its namespace has for every one of the match: `Duel.hit`
+func _emit_shared(ename: String, fields: Dictionary, predicted: bool, verified: bool) -> void:
+	var all: Object = _shared_spaces.get(ename.substr(0, maxi(ename.rfind("."), 0)))
+	if all != null and _shared_on(all).has(ename):
+		var sig: String = _shared_on(all)[ename]
+		var args := _signal_args(all, sig, fields, ename)
+		_emit_on(all, sig, args, predicted, verified)
+		if _system_signals.has(ename):
+			_hear_systems(ename, null, args, predicted, verified)
+
+
+# ...and on the .purr components' nodes of the one it's sent to
+func _emit_shared_to(node: Node, comps: Array, ename: String, fields: Dictionary, predicted: bool, verified: bool) -> void:
+	var args: Variant = null
+	for on: Variant in comps:
+		if on == null or not is_instance_valid(on) or not _shared_on(on).has(ename):
+			continue
+		var sig: String = _shared_on(on)[ename]
+		if args == null:
+			args = _signal_args(on, sig, fields, ename)
+		_emit_on(on, sig, args, predicted, verified)
+	if args != null and _system_signals.has(ename):
+		_hear_systems(ename, node, args, predicted, verified)
 
 
 # An event some class hears, by the match's own name for it: C# says Events.Hit2D by its type's
@@ -1601,6 +1691,8 @@ func _bind_slot_components(s: int, comp_entries: Array, birth: int, lineage: int
 			if not _watched_set.has(c):
 				_watched_set[c] = true
 				need_sync = true
+		if _wants_shared(cnode):
+			need_sync = true
 	_slot_components[s] = comp_map if not comp_map.is_empty() else null
 	_slot_comp_nodes[s] = comp_nodes if not comp_nodes.is_empty() else null
 	return need_sync
@@ -3311,6 +3403,8 @@ func _raise_step(events: Array) -> void:
 				_emit_heard(Simulated._World.hub(), WORLD_SIGNALS[ename], who, predicted, verified)
 				_dispatch_csharp_global(ename, fields, predicted, verified)
 			continue
+		if not _shared_spaces.is_empty():
+			_emit_shared(ename, fields, predicted, verified)
 		if birth == 0 and lineage == 0:
 			# A destroyed body's side of Parted has no target. Contacts only go to their bodies.
 			if CSHARP_CONTACTS.has(ename):
@@ -3335,6 +3429,8 @@ func _raise_step(events: Array) -> void:
 						_emit_heard(bus, world_sig, _signal_args(bus, world_sig, fields), predicted, verified)
 			_dispatch_csharp_global(ename, fields, predicted, verified)
 			continue
+		if _csharp_match and not CSHARP_CONTACTS.has(ename) and not CSHARP_AGENT.has(ename) and _csharp() != null:
+			_csharp().call(&"_PurrDispatchMatchEvent", ename, fields, predicted, verified)
 		var heard = null
 		if target_slot >= 0:
 			if target_slot < _slot_node.size() and _slot_node[target_slot] != null:
@@ -3411,6 +3507,8 @@ func _raise_step(events: Array) -> void:
 					continue
 				args = [other]
 		if sig == "":
+			if comps != null:
+				_emit_shared_to(node, comps, ename, fields, predicted, verified)
 			continue
 		if node.has_signal(sig):
 			_emit_heard(node, sig, args, predicted, verified)
@@ -3538,11 +3636,11 @@ func _heard_value(held: Dictionary, at: int, v: Variant) -> Variant:
 
 
 # An event's values as the parameters of `on`'s signal. A handler's `Array[int]` takes no plain Array, and an event's list
-# comes with no type, so it is given the one the signal declares.
-func _signal_args(on: Object, sig: String, fields: Dictionary) -> Array:
+# comes with no type, so it is given the one the signal declares. `of`: what `_data` knows the event as
+func _signal_args(on: Object, sig: String, fields: Dictionary, of := sig) -> Array:
 	var args := []
 	var types = null
-	var held := _data.signalled(sig)
+	var held := _data.signalled(of)
 	for v in fields.values():
 		var value = _heard_value(held, args.size(), v)
 		if value is Array or value is Dictionary:
@@ -3949,20 +4047,39 @@ func command(node: Node, method: StringName, values: Array = []) -> bool:
 	if not ("entity" in node) or node.entity.is_empty():
 		push_error("Purr: can't send %s's `%s`. The node isn't in the match yet." % [node.name, method])
 		return false
-	# The script's own command, or the nearest one it inherits (`extends Enemy`)
+	# The script's own command, or the nearest one it inherits (`extends Enemy`), or a .purr component's
 	var script := node.get_script() as Script
 	var cls: String = script.get_global_name() if script else ""
 	var cmd_name := ""
 	while script and cmd_name == "":
 		var cname := PurrSchema.class_of(script)
-		var candidate := "%s_%s" % [cname, method]
-		var type := schema.type_named(candidate)
-		if type >= 0 and schema.type_at(type).get("kind", "") == "command":
-			cmd_name = candidate
+		var shared: Dictionary = script.get_script_constant_map().get("_PURR_COMMANDS", {})
+		var of := PurrSchema.node_component(script.resource_path)
+		for candidate: String in ["%s_%s" % [cname, method], str(shared.get(String(method), "")), (of.get_basename() + "." if of.contains(".") else "") + method if of != "" else ""]:
+			var type := schema.type_named(candidate) if candidate != "" else -1
+			if type >= 0 and schema.type_at(type).get("kind", "") == "command":
+				cmd_name = candidate
+				break
 		script = script.get_base_script()
 	if cmd_name == "":
 		push_error("Purr: %s has no command `%s`. Write `#@command @with_ownership` (its owner sends it) or `#@command @sender` (anyone does) on the line above it, then build again." % [cls, method])
 		return false
+	return _send(cmd_name, node.entity, _filled(node.get_script(), method, values), cls, method)
+
+
+## Sends a command of a .purr file that no entity is sent, `Duel.restart`, by its namespace's class
+func shared_command(space: Script, method: StringName, values: Array = []) -> bool:
+	var cmd_name: String = space.get_script_constant_map().get("_PURR_COMMANDS", {}).get(String(method), "")
+	if cmd_name == "":
+		push_error("Purr: `%s` isn't a command. Simulated.send_command needs one: a function with #@command above it, or one of a .purr file's." % method)
+		return false
+	if simulation == null or schema == null:
+		push_error("Purr: can't send `%s`. The game isn't running: %s" % [cmd_name, error if error != "" else "it hasn't started yet"])
+		return false
+	return _send(cmd_name, {"birth": 0, "lineage": 0}, _filled(space, method, values), cmd_name.get_basename(), method)
+
+
+func _send(cmd_name: String, to: Dictionary, values: Array, cls: String, method: StringName) -> bool:
 	var encoded_values := []
 	encoded_values.resize(values.size())
 	for i in values.size():
@@ -3972,10 +4089,19 @@ func command(node: Node, method: StringName, values: Array = []) -> bool:
 			return false
 		encoded_values[i] = enc
 	encoded_values = schema.with_nobody(schema.type_at(schema.type_named(cmd_name)), encoded_values)
-	if not simulation.send_command(cmd_name, node.entity.birth, node.entity.lineage, encoded_values):
+	if not simulation.send_command(cmd_name, to.birth, to.lineage, encoded_values):
 		push_error(simulation.last_error())
 		return false
 	return true
+
+
+# The values of a call, with what its function says of those left out at the end
+static func _filled(script: Script, method: StringName, values: Array) -> Array:
+	for m: Dictionary in script.get_script_method_list():
+		if m.name == method:
+			var least: int = m.args.size() - m.default_args.size()
+			return values + m.default_args.slice(values.size() - least) if values.size() >= least and values.size() < m.args.size() else values
+	return values
 
 
 func _encode_cmd_val(v, cls: String, method: StringName):
@@ -3993,6 +4119,15 @@ func _encode_cmd_val(v, cls: String, method: StringName):
 				return item
 			out[j] = item
 		return out
+	if v is RefCounted and v.get_script() is GDScript:   # an object of a .purr struct, or of a data class
+		var fields := {}
+		for p: Dictionary in v.get_script().get_script_property_list():
+			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				var item = _encode_cmd_val(v.get(p.name), cls, method)
+				if item is Dictionary and item.has("_purr_err"):
+					return item
+				fields[p.name] = item
+		return fields
 	return v
 
 
