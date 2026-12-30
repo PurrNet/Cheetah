@@ -762,6 +762,7 @@ static void know(world *w, const int32_t index, const uint8_t kind)
 static void touch_wrong(purr_rows *rows, const physics *p);
 
 #include "kept.inc"
+static b2MassData shapes_weight(b2BodyId id, bool *solid); // weights.inc
 static void starts_open(void); // starts.inc
 static void start_of(int64_t body);
 static void keep_starts(const world *w);
@@ -1996,11 +1997,12 @@ void b2t_leave(purr_rows *rows, const physics *p)
                                && f.step_spin[i] == 0;
             const bool there = f.x[i] == f.step_x[i] && f.y[i] == f.step_y[i] && f.angle[i] == f.step_angle[i];
             // A paused body that's out keeps the speeds its component has, which Box2D has none of (off.inc): it's
-            // at rest where it's where it was left at the speeds it was left at
+            // at rest where it's where it was left at the speeds it was left at. One that's off keeps a speed code
+            // wrote in this tick for one tick, as it's in the next with it if it was turned on in this one too
             bool kept = false;
             if (!(still && there) && b2Body_IsValid(asked) && !b2Body_IsEnabled(asked)) {
                 if (!more) more = purr_rows_ints(rows, 0, MORE_FLAGS);
-                kept = flags_paused(more[i]);
+                kept = flags_paused(more[i]) || f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i];
             }
             const bool same = kept && there && f.vx[i] == f.step_vx[i] && f.vy[i] == f.step_vy[i] && f.spin[i] == f.step_spin[i];
             placed = !(still && there) && !same && b2Body_IsValid(asked);
@@ -2321,15 +2323,17 @@ static int by_shapes(const void *a, const void *b)
 // Where Box2D centers a body's weight, in its own frame, in the world asked
 // (b2t_seek), as the last step left it (box2d.purr, Physics.LocalCenterOf):
 // what its shapes' densities and areas make it, and a kinematic or static
-// body's place. The place where there's no such body, or its entity was
-// destroyed since the step (b2t_hide).
-purr_float2 b2t_body_center(const int64_t body)
+// body's place. `freed`: code has it as one forces move, so its shapes' where
+// Box2D doesn't have it so yet. The place where there's no such body, or its
+// entity was destroyed since the step (b2t_hide).
+purr_float2 b2t_body_center(const int64_t body, const bool freed)
 {
     const purr_float2 place = {0, 0};
     if (!asked || body == 0 || hidden(body, 0)) return place;
     const b2BodyId id = body_of(asked, body);
     if (!b2Body_IsValid(id)) return place;
-    const b2Vec2 center = b2Body_GetLocalCenter(id);
+    bool solid;
+    const b2Vec2 center = freed && b2Body_GetType(id) != b2_dynamicBody ? shapes_weight(id, &solid).center : b2Body_GetLocalCenter(id);
     return b2IsValidVec2(center) ? (purr_float2){center.x, center.y} : place;
 }
 

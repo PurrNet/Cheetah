@@ -1057,7 +1057,7 @@ target_link_libraries(purr_box3d_heap_writers PRIVATE purr_box3d)
 add_test(NAME purr_box3d_heap_writers COMMAND purr_box3d_heap_writers)
 set_tests_properties(purr_box3d_heap_writers PROPERTIES TIMEOUT 120)
 
-# Bodies sent to a place over a step (Target): a kinematic one there to the bit and still, carrying what rides it and
+# Bodies sent to a place over a step (Target): a kinematic one there to the bit and no further, carrying what rides it and
 # pushing what's in its way, a dynamic one put there, and a match set back to a snapshot, one whose target the next
 # step takes among them, the same tick by tick; and the same game joined, while its bodies are being sent
 purr_add_game(purr_box3d_targets SOURCES box3d/bridge.c box3d/test/targets.purr NAME targets PACKAGES Box3D box3d/box3d.purr
@@ -1071,6 +1071,18 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_targets COMMAND purr_box3d_targets)
 set_tests_properties(purr_box3d_targets PROPERTIES TIMEOUT 120)
+
+# ...and how fast one says it goes there, which it goes on at when it's let go of, and is still by itself
+purr_add_game(purr_box3d_sent SOURCES box3d/bridge.c box3d/test/sent.purr NAME sent PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/sent_test.c)
+target_include_directories(purr_box3d_sent PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_sent PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_sent PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_sent PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_sent COMMAND purr_box3d_sent)
+set_tests_properties(purr_box3d_sent PROPERTIES TIMEOUT 120)
 
 # How fast two bodies came together (Physics.TouchVelocity, Unity's Collision.relativeVelocity): dynamic ones with what
 # code wrote and pushed in the step that finds them touching, kinematic ones by how fast they were sent, and a match

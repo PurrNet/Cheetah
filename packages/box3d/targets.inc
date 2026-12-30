@@ -4,10 +4,12 @@
 // Box3D's b3Body_SetTargetTransform gives a kinematic body the speeds that take it from where it is to the place over
 // a step of the length it's told. The step integrates them, over its substeps, to a hair of the place: the turn most,
 // as a quaternion integrated in parts isn't the one it was aimed at. So after the step each is put at the place, to the
-// bit, and stilled, as Unity leaves one, and Leave is told so (land_targets): what the step's move event says of it is
-// from before that. A body that's still has nothing that moves it in the next step but what code writes.
+// bit, and Box3D's body stilled, so that nothing moves it in the next step but what code writes. What it's told Leave of
+// it (land_targets) is that place and how fast the step took it there, as every engine says of a kinematic body it moves:
+// its component has those speeds until the next step, which leaves its own, marked as speeds Box3D doesn't have (SENT).
+// Let go of before then, it goes on at them (sync_body), as in Unity (6000.0.85f2), Godot and Unreal.
 
-// A Target, as box3d.purr has it, but for the speeds a game may have after it (Physics.TouchVelocity)
+// A Target, as box3d.purr has it
 typedef struct target {
     purr_float3 position;
     purr_quaternion rotation;
@@ -30,10 +32,10 @@ void b3t_place_targets(purr_rows *rows)
         body b;
         purr_rows_get(rows, 0, i, &b);
         if (b.type == (int32_t)b3_kinematicBody) continue;
-        struct { target to; purr_float3 sent[2]; } t; // With its speeds, in a game that asks for them
-        purr_rows_get(rows, 1, i, &t);
-        if (t.to.moves) b.position = t.to.position;
-        if (t.to.turns) b.rotation = t.to.rotation;
+        target to;
+        purr_rows_get(rows, 1, i, &to);
+        if (to.moves) b.position = to.position;
+        if (to.turns) b.rotation = to.rotation;
         purr_rows_set(rows, 0, i, &b);
     }
 }
@@ -41,6 +43,7 @@ void b3t_place_targets(purr_rows *rows)
 typedef struct aim {
     int64_t body;
     b3WorldTransform target;
+    b3Vec3 velocity, spin; // How fast the step takes it there
 } aim;
 
 // The bodies sent this tick, in the order MoveTargets sent them (its rows', on one thread), for the step to land
@@ -54,6 +57,17 @@ static int32_t aims_taken(void)
     const int32_t count = aim_count;
     aim_count = 0;
     return count;
+}
+
+// How fast a turn from one rotation to another is around each axis, over a time, the short way: its angle by the time,
+// as the engines have it. The speed Box3D steps it by (b3Body_SetTargetTransform) is less the farther it turns
+static b3Vec3 turning(const b3Quat from, const b3Quat to, const float dt)
+{
+    b3Quat by = b3MulQuat(to, b3Conjugate(from));
+    if (by.s < 0) by = b3NegateQuat(by);
+    const float half = b3Length(by.v); // The sine of half the angle
+    if (!(half > 0)) return (b3Vec3){0, 0, 0};
+    return b3MulSV(2.0f * purr_atan2_f(half, by.s) / (half * dt), by.v);
 }
 
 // The system MoveTargets, for one kinematic body whose target is set: given its speeds now, after Enter has it where
@@ -81,14 +95,16 @@ void b3t_move_to(const purr_entity entity, const int64_t on, const purr_float3 p
     note('M', &dt, sizeof dt);
     wake_moved(id);
     start_ahead(on, id);
+    const b3Vec3 spin = same_turn(turn(b3Body_GetRotation(id)), rotation) ? (b3Vec3){0, 0, 0} : turning(b3Body_GetRotation(id), target.q, dt);
     b3Body_SetTargetTransform(id, target, dt, true);
     aims = grown(aims, aim_count, &aim_room, sizeof *aims);
-    aims[aim_count++] = (aim){on, target};
+    aims[aim_count++] = (aim){on, target, b3Body_GetLinearVelocity(id), spin};
 }
 
 // After the step: each body sent in it at its place and still, in the order they were sent, and noted for Leave with
-// that place and no speed. It follows from what b3t_move_to noted. One the step left asleep, which it can only have
-// been sent where it was, is left as it is, and noted for Leave to ask about, as the step's own are.
+// that place and how fast it went there. It follows from what b3t_move_to noted. One that's sent so slowly that Box3D
+// put it to sleep (under 5 cm a second for half a second) is on its way still, and awake. One that was sent where it was
+// and is asleep is left as it is, and noted for Leave to ask about, as the step's own are.
 static void land_targets(const world *w, const int32_t count)
 {
     static const b3Vec3 stilled = {0, 0, 0};
@@ -98,6 +114,8 @@ static void land_targets(const world *w, const int32_t count)
         if (!b3Body_IsValid(id) || b3Body_GetType(id) != b3_kinematicBody) continue;
         left *l = left_at((uint32_t)a->body);
         l->id = a->body;
+        l->sent = !(none(float3(a->velocity)) && none(float3(a->spin)));
+        if (l->sent) wake(id);
         l->awake = b3Body_IsAwake(id);
         if (!l->awake) continue;
         const b3WorldTransform at = b3Body_GetTransform(id);
@@ -105,7 +123,7 @@ static void land_targets(const world *w, const int32_t count)
             b3Body_SetTransform(id, a->target.p, a->target.q);
         if (!none(float3(b3Body_GetLinearVelocity(id)))) b3Body_SetLinearVelocity(id, stilled);
         if (!none(float3(b3Body_GetAngularVelocity(id)))) b3Body_SetAngularVelocity(id, stilled);
-        place_of(l->place, a->target.p, a->target.q, stilled, stilled);
+        place_of(l->place, a->target.p, a->target.q, a->velocity, a->spin);
     }
 }
 

@@ -25,7 +25,7 @@ void b2t_share_from(int32_t bodies);
 int32_t b2t_shared_steps(void);
 
 // The ticks off_snapshot_replay hashes, from the 4th
-#define OFF_HASH UINT64_C(0x33d90ef0de6501d2)
+#define OFF_HASH UINT64_C(0xb608b19b4c75d161)
 
 static void start(purr_world *w)
 {
@@ -65,7 +65,8 @@ static void say(const char *what, const Box2D_Body b)
 }
 
 // A ball going 3 m/s with no gravity: out from tick 11 to 20, where it was and saying no speed; put at (0, 5) and sent
-// 2 m/s up at tick 15 while out, there and saying no speed after the step; back at 21 from there, awake and still
+// 2 m/s up at tick 15 while out, there and saying that speed for a tick, which it would come back with if tick 15 had
+// turned it on, and then none; back at 21 from there, awake and still
 PURR_TEST(box2d_off_out_and_back_still)
 {
     purr_world w = {0};
@@ -82,7 +83,9 @@ PURR_TEST(box2d_off_out_and_back_still)
     tick_to(&w, 15);
     say("the ball put and sped while out", body(&w, w.Offs.ball));
     PURR_CHECK(!in(&w, w.Offs.ball) && body(&w, w.Offs.ball).position.x == 0 && body(&w, w.Offs.ball).position.y == 5);
-    PURR_CHECK(still(body(&w, w.Offs.ball)));
+    PURR_CHECK(body(&w, w.Offs.ball).velocity.x == 0 && body(&w, w.Offs.ball).velocity.y == 2);
+    tick_to(&w, 16);
+    PURR_CHECK(!in(&w, w.Offs.ball) && still(body(&w, w.Offs.ball)));
     tick_to(&w, 20);
     PURR_CHECK(!in(&w, w.Offs.ball) && body(&w, w.Offs.ball).position.x == 0 && body(&w, w.Offs.ball).position.y == 5);
     tick_to(&w, 21);

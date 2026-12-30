@@ -30,7 +30,7 @@ void b2t_share_from(int32_t bodies);
 int32_t b2t_shared_steps(void);
 
 // The ticks targets_snapshot_replay hashes, from the 4th
-#define TARGETS_HASH UINT64_C(0xbc1ce0f9239fb879)
+#define TARGETS_HASH UINT64_C(0x283875597f6595e9)
 
 static void start(purr_world *w)
 {
@@ -172,6 +172,21 @@ PURR_TEST(box2d_targets_push_glide_and_lift)
     PURR_CHECK(wall > 9.49f && wall < 9.51f);
     PURR_CHECK(box > wall + 0.3f); // Ahead of it, pushed: not gone through
     PURR_CHECK(still(&w, w.Targets.pusher));
+    purr_world_free(&w);
+}
+
+// One sent so slowly that Box2D would have it asleep after half a second gets there each tick all the same
+PURR_TEST(box2d_targets_slowly)
+{
+    purr_world w = {0};
+    start(&w);
+    for (int tick = 1; tick <= 100; tick++) {
+        tick_to(&w, tick);
+        const Box2D_Body b = body(&w, w.Targets.slow);
+        const bool right = purr_abs_f(b.position.x - 0.0005f * (float)tick) < 1e-6f && b.position.y == 20 && b.velocity.x == 0 && !b.asleep;
+        if (!right) printf("    tick %d: at (%g, %g)%s\n", tick, (double)b.position.x, (double)b.position.y, b.asleep ? ", asleep" : "");
+        PURR_REQUIRE(right);
+    }
     purr_world_free(&w);
 }
 

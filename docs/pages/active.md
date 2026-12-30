@@ -63,8 +63,9 @@ If only this machine should see something go, use `visible` in a view and leave 
 ## Physics
 
 A body that is off, or under a node that is off, leaves the physics: nothing touches it and it doesn't fall. On again, it
-is where it was. A 3D body goes on at the speed it had, and a 2D body starts still. To keep a body solid while its node is
-off, set its **Disable Mode** in the Inspector to anything but Remove.
+is where it was. A 3D body goes on at the speed it had, and a 2D body starts still, unless your code pushes it or sets its
+velocity in the tick that turns it on. To keep a body solid while its node is off, set its **Disable Mode** in the Inspector
+to anything but Remove.
 
 A `RayCast3D` or `RayCast2D` that is off stops looking and keeps what it last met.
 
@@ -508,6 +509,9 @@ move, the place forgotten. `FindObjectsOfType<PurrRigidbody>()` leaves it out, a
 
 Both hear the enter again as it comes back touching. An object saved off in a scene or prefab is out of the physics until
 your code turns it on.
+
+Turn an object on and push it in the same method (`shot.SetActive(true);`, then `AddForce` or a velocity on its body), and
+it comes back with that push. A push on an object that stays off does nothing.
 
 A child with a collider and no `PurrRigidbody` of its own is part of the body above it. Turned off, or under an object
 turned off, its collider is out of that body until it is on again, and the body goes on without it.

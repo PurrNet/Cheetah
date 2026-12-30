@@ -14,7 +14,8 @@
 // has, which is what the component always said the next step starts from: an entity's that was off says none, as Leave
 // writes what Box2D has of a body that's out into its component, no speed, which is what Unity's 2D physics does too
 // (6000.0.85f2: a body that's off reads no speed there, a speed set while it's off is lost, and it
-// comes back still); a paused body's says what it kept, as Leave keeps its speeds, and a speed written while it's
+// comes back still). Unity turns an object on at once and Off goes at the tick's end, so a speed code wrote in the last
+// tick the entity was off is left in its component for that tick, which it comes back with. A paused body's says what it kept, as Leave keeps its speeds, and a speed written while it's
 // paused sets them, which is what Unity's does with `simulated` false.
 //
 // What it costs: an entity that's off, a call a tick (TurnOff's) and a bit; a body that's paused, a bit a tick and its
