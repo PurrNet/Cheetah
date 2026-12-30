@@ -38,7 +38,7 @@ struct FPair
 	int32 Hit(int32 K)
 	{
 		static const int32 Tens[] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000};
-		Trace += Tens[K - 1];
+		Trace += Tens[FMath::Abs(K % 9)];
 		N++;
 		return K;
 	}
@@ -129,7 +129,7 @@ const places = {
         "(R = #int)", "(R += #int)", "(Row[#int % 3] = #int)", "Row[#int % 3]++", "++List[#int % 3]", "(List[#int % 3] += #int)", "#gate->Age++",
         "#gate->Age", "#gate->Raise(#int)", "#gate->Raise(#int, #int)", "#gate->Marks[#int % 3]", "#gate->Marks.Num()", "#gate->Pair.A", "#pair.A", "#pair.Sum(#int)", "FPair(#int, #int).Sum(#int)", "FPair{#int, #int}.B", "(#pair + #pair).A", "(*#gate).Age", "Row[#int % 3 == 0 ? 1 : 2]",
         "#text.Len()", "#text.Find(#text)", "FCString::Atoi(*FString::Printf(TEXT(\"4%d\"), #int))", "static_cast<int32>(#kind)", "(int32)#vector.X", "(int32)(#vector + #vector).X", "(int32)FVector(#int, #int, #int).Y", "(int32)FVector::DotProduct(#vector, #vector)",
-        "FMath::Max(#int, #int)", "FMath::Min(#int, #int)", "FMath::Abs(#int)", "FMath::Clamp(#int, #int, #int + 9)", "FMath::RoundToInt(#float)", "FMath::Square(#int)", "FMath::Sign(#int)", "FMath::Max3(#int, #int, #int)",
+        "FMath::Max(#int, #int)", "FMath::Min(#int, #int)", "FMath::Abs(#int)", "FMath::Clamp(#int, #int % 9, #int % 9 + 20)", "FMath::RoundToInt(#float)", "FMath::Square(#int)", "FMath::Sign(#int)", "FMath::Max3(#int, #int, #int)",
         "List.Find(#int)", "List.Add(#int)", "List.AddUnique(#int)", "List.IndexOfByPredicate([&](int32 X) { return X > #int; })", "List.IndexOfByKey(#int)", "List.FilterByPredicate([&](int32 X) { return X > #int; }).Num()", "(List.Pop() + #int)", "List.Last(#int % 3)", "List.Remove(#int)", "List.Insert(#int, #int % 3)", "List.RemoveAll([&](int32 X) { return X > #int + 4; })", "Map.Remove(#int)", "(Map.Num() + #int)",
         "[&](int32 X) { return X + #int; }(#int)", "TArray<int32>{#int, #int}.Num()", "TArray<int32>{#int, #int}[1]",
     ],
@@ -141,7 +141,7 @@ const places = {
         "#text + #text", "FString::Printf(TEXT(\"%d\"), #int)", "FString::Printf(TEXT(\"%d-%s\"), #int, *#text)", "FString::FromInt(#int)", "#text.Mid(#int % 2)", "#text.Left(#int)", "#text.Right(#int)", "#text.RightChop(#int % 2)", "#text.ToUpper()", "#text.Replace(TEXT(\"n\"), *#text)", "(#bool ? #text : #text)", "FString(TEXT(\"a\")) + #text", "#text.LeftPad(#int)", "#text.TrimStartAndEnd()", "(S = #text)", "(S += #text)",
     ],
     kind: ["static_cast<EKind>(#int % 4)", "(#bool ? #kind : #kind)", "(EKind)(#int % 4)"],
-    float: ["(#float + #float)", "#float * #int", "-#float", "FMath::Sqrt(#float * 0)", "FMath::Lerp(#float, #float, #float)", "FMath::Clamp(#float, #float, 9.f)", "(float)#vector.Y", "FMath::FInterpTo(#float, #float, 0.f, #float)", "(float)#int", "FMath::Max(#float, #float)", "(float)#vector.Size() * 0"],
+    float: ["(#float + #float)", "#float * #int", "-#float", "FMath::Sqrt(#float * 0)", "FMath::Lerp(#float, #float, #float)", "FMath::Clamp(#float, -9.f, #float * #float)", "(float)#vector.Y", "FMath::FInterpTo(#float, #float, 0.f, #float)", "(float)#int", "FMath::Max(#float, #float)", "(float)#vector.Size() * 0"],
     pair: ["FPair(#int, #int)", "FPair{#int, #int}", "#pair + #pair", "(#bool ? #pair : #pair)", "#gate->Pair", "(Pair = #pair)"],
     vector: ["FVector(#float, #float, #float)", "(#vector + #vector)", "-#vector", "#vector * #float", "(#bool ? #vector : #vector)", "#gate->At", "FVector(#int, 0, 0)", "FVector::CrossProduct(#vector, #vector)", "FMath::Lerp(#vector, #vector, #float)", "FVector(#float)"],
     gate: ["(#bool ? #gate : #gate)", "#gate->Pick(#int)"],

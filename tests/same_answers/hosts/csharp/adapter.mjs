@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
+import { limited, MOST_MEMORY } from "../../limited.mjs";
 import { purrcSaid } from "../../purrc_said.mjs";
 import effects from "./effects.mjs";
 import * as handed from "./handed.mjs";
@@ -190,13 +191,15 @@ export function csharp(options, { engine, print }) {
         rmSync(folder, { recursive: true, force: true });
         mkdirSync(folder, { recursive: true });
     };
-    // name -> its lines, of what a run said. Every one that ran says its name alone first
+    // name -> its lines, of what a run said. Every one that ran says its name alone first: the last is the one a run that
+    // ends badly stopped at
     const heard = (said, answers) => {
         for (const [, name, line] of said.matchAll(/^@@(\w+)(?:\|(.*))?$/gm)) {
             if (line === undefined) answers.set(name, []);
             else answers.get(name).push(line);
         }
     };
+    const stoppedAt = run => (run.status !== 0 || run.over ? [...run.said.matchAll(/^@@(\w+)$/gm)].pop()?.[1] : undefined);
 
     async function host(list) {
         const answers = new Map();
@@ -210,11 +213,14 @@ export function csharp(options, { engine, print }) {
                 + left.map(c => `        One("${c.name}", () => Part.Made(${made(c)}).Run());\n`).join("") + "    }\n}\n");
             const built = start(dotnet, ["build", plain, "-c", "Release", "--nologo", "-v", "q", "-clp:NoSummary"]);
             if (built.status === 0) {
-                const run = start(dotnet, [join(plain, "bin/Release/net8.0/Plain.dll")]);
+                const run = await limited(dotnet, [join(plain, "bin/Release/net8.0/Plain.dll")]), at = stoppedAt(run);
                 // The match writes -0 as 0 (docs/pages/text.md)
                 heard(run.said.replace(/(?<![\w.])-0(?![\w.])/g, "0"), answers);
-                if (run.status !== 0) throw Error(`the plain C# (${plain}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
-                return answers;
+                if (run.status === 0 && !run.over) return answers;
+                if (!at) throw Error(`the plain C# (${plain}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+                answers.set(at, run.over ? { over: run.over } : { error: `it ended with ${run.status}: ${run.said.slice(-300)}` });
+                left = left.filter(c => c.name !== at);
+                continue;
             }
             const before = left.length;
             for (const [, name, message] of built.said.matchAll(/(\w+)\.cs\(\d+,\d+\): error (.*?)(?: \[.*)?$/gm))
@@ -253,7 +259,7 @@ export function csharp(options, { engine, print }) {
         // (What purr built of the last game stays: the engine, which is the same for each)
         mkdirSync(game, { recursive: true });
         for (const name of readdirSync(game)) if (name !== ".purr") rmSync(join(game, name), { recursive: true, force: true });
-        return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")]);
+        return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")], { env: { DOTNET_GCHeapHardLimit: MOST_MEMORY.toString(16) } });
     }
 
     // Those purr-cs itself stops at: each half, down to one
@@ -292,7 +298,7 @@ export function csharp(options, { engine, print }) {
                 without(stoppers(left));
                 continue;
             }
-            const run = start(options.purr, ["run", game, "--frames", "8"]);
+            const run = await limited(options.purr, ["run", game, "--frames", "8"], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
             // purrc's errors, at the line of the C# the Purr is of, or of the Purr
             const at = readFileSync(join(game, "game.purr.map"), "utf8").split("\n").map(l => l.split("\t")).filter(l => l.length > 2)
                 .map(l => [Number(l[0]), of.get(basename(l[1], ".cs"))]);
@@ -307,9 +313,13 @@ export function csharp(options, { engine, print }) {
                 without([...leaks]);
                 continue;
             }
-            const said = new Map();
+            const said = new Map(), stopped = stoppedAt(run);
             heard(run.said, said);
-            if (run.status !== 0 || !said.size) throw Error(`the game (${game}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+            if (stopped) {
+                without([[stopped, run.over ? { over: run.over } : { crash: `the game ended with ${run.status}: ${run.said.slice(-300)}` }]]);
+                continue;
+            }
+            if (run.status !== 0 || run.over || !said.size) throw Error(`the game (${game}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
             for (const [name, lines] of said) answers.set(name, lines);
             return answers;
         }

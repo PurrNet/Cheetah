@@ -124,7 +124,7 @@ const shows = {
 
 const places = {
     int: [
-        "#int + #int", "#int - #int * #int", "-#int", "~#int", "#int / #int", "#int << #int % 4", "(#int)", "int(#int * 0.5)", "int(#float)", "#int ** 2",
+        "#int + #int", "#int - #int * #int", "-#int", "~#int", "#int / #int", "#int << (#int & 3)", "(#int)", "int(#int * 0.5)", "int(#float)", "#int ** 2",
         "#int if #bool else #int", "mix(#int, #int)", "mix(#int, #int, #int)", "self.mix(#int, #int)", "list[#int % 3]", "map[#int % 3 + 1]", "map.get(#int, #int)",
         "#gate.age", "#gate.raise(#int)", "#gate.raise(#int, #int)", "#gate.wide", "#gate.marks[#int % 3]", "#gate.marks.size()", "#gate.cell.a", "cell.sum(#int)", "#gate.cell.sum(#int)", "#gate.spot.x",
         "int(#vector.x)", "int(Vector3(#int, #int, #int).y)", "Vector2i(#int, #int).y", "int((#vector + #vector).x)", "int(#vector.dot(#vector))", "int(#vector.lerp(#vector, #float).x)", "int(#vector.distance_squared_to(#vector))",

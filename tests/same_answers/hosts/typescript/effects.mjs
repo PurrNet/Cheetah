@@ -77,14 +77,14 @@ const shows = {
 
 const places = {
     int: [
-        "#int + #int", "#int - #int * #int", "-#int", "~#int", "Math.trunc(#int / #int)", "(#int << (#int % 4))", "(#int)", "Math.trunc(#int * 0.5)", "?(#int, #int)", "+#int",
+        "#int + #int", "#int - #int * #int", "-#int", "~#int", "Math.trunc(#int / (#int | 1))", "(#int << (#int % 4))", "(#int)", "Math.trunc(#int * 0.5)", "?(#int, #int)", "+#int",
         "(#bool ? #int : #int)", "this.mix(#int, #int, #int)", "this.list[#int % 3]!", "?(this.list[#int] ?? #int)", "?this.list.at(-#int)!", "this.map.get(#int % 3 + 1)!", "(this.map.get(#int) ?? #int)",
         "?(this.r = #int)", "?(this.r += #int)", "?(this.list[#int % 3] = #int)", "?this.list[#int % 3]!++", "?#gate.age++", "?--#gate.age", "?(#gate.age += #int)",
         "#gate.age", "#gate.raise(#int)", "#gate.marks[#int % 3]!", "#gate.marks.length", "#gate.cell.a", "this.cell.sum(#int)", "#gate.cell.sum(#int)", "#gate.pair.a",
         "#pair.a", "?({ a: #int, b: #int }).b", "?({ ...#pair, a: #int }).a", "Math.trunc(#vector.x)", "Math.trunc(new Vec3(#int, #int, #int).y)", "Math.trunc(#vector.add(#vector).x)", "Math.trunc(#vector.scale(#float).x)",
         "(#found?.age ?? #int)", "(#found?.raise(#int) ?? #int)", "?(#found ?? #gate).age", "?(#found?.marks[#int % 3] ?? 1)", "(#found?.pair.a ?? 1)", "(#found?.marks.length ?? 1)", "(#found?.cell.sum(#int) ?? #int)", "?(#found ?? this).age",
         "#text.length", "#text.indexOf(#text)", "?Number.parseInt(\"4\" + #int)", "(#kind as i32)", "Math.max(#int, #int)", "?Math.min(#int, #int, #int)", "Math.abs(#int)", "Math.sign(#int)", "Math.round(#float)", "Math.floor(#float)", "?Math.imul(#int, #int)",
-        "[#int, #int].length", "[#int, #int][1]!", "?new Array<i32>(#int).length", "this.list.indexOf(#int)", "?this.list.indexOf(#int, #int % 2)", "this.list.filter(x => x > #int).length", "this.list.map(x => x + #int)[0]!", "this.list.reduce((x, y) => x + y, #int)", "this.list.reduce((x, y) => x + y * #int, 0)", "this.list.findIndex(x => x > #int)", "(this.list.find(x => x > #int) ?? 1)", "?this.list.slice(#int % 3).length", "?this.list.push(#int)", "?(this.list.pop() ?? #int)", "?((this.list.shift() ?? 0) + #int)", "?this.list.unshift(#int)", "?this.list.splice(#int % 3, #int).length",
+        "[#int, #int].length", "[#int, #int][1]!", "?new Array<i32>(#int & 7).length", "this.list.indexOf(#int)", "?this.list.indexOf(#int, #int % 2)", "this.list.filter(x => x > #int).length", "this.list.map(x => x + #int)[0]!", "this.list.reduce((x, y) => x + y, #int)", "this.list.reduce((x, y) => x + y * #int, 0)", "this.list.findIndex(x => x > #int)", "(this.list.find(x => x > #int) ?? 1)", "?this.list.slice(#int % 3).length", "?this.list.push(#int)", "?(this.list.pop() ?? #int)", "?((this.list.shift() ?? 0) + #int)", "?this.list.unshift(#int)", "?this.list.splice(#int % 3, #int).length",
         "[...#gate.marks, #int].length", "(#int as i32)", "?(void #int, 3)", "?\"abc\".charCodeAt(#int % 3)", "(this.map.size + #int)", "?((x: i32): i32 => x + #int)(#int)",
     ],
     bool: [
@@ -125,4 +125,4 @@ const places = {
     ],
 };
 
-export default effects({ places, calls, nothing, shows, source });
+export default effects({ places, calls, nothing, shows, source, declares: /^(?:const|let|class|function) / });

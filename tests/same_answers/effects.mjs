@@ -4,7 +4,8 @@
 // answer, whatever became of the call's value.
 //
 // Where a call can stand is what each language has of its own: hosts/<host>/effects.mjs has a table of its places, and
-// this file puts calls into them (E1, E2, ...), and places into places (M1, M2, ... as many as --count).
+// this file puts calls into them (E1, E2, ...), and places into places (M1, M2, ... as many as --count). Two places may
+// not go together in the language, or divide by nothing: such a one of the M's, which says nothing there, is left out.
 //
 //   places     { line: [place, ...], int: [place, ...], ... }: statements, and the expressions of each type. A place is
 //              its source, where #int is a hole for an expression of that type. A line may be [members, line], with
@@ -19,6 +20,7 @@
 //              says lines that each begin with its name and a space
 //   changes    What an expression that changes what others read matches, for a language that gives the parts of one no order:
 //              such a one is in no other, as the language itself may then answer either way
+//   declares   What a line that declares a name begins with, where the language has none under an `if` without braces of its own
 //   comment    What starts a comment. Every line of a place has its name in one, as errors are told apart by it
 import { randomOf } from "./generate.mjs";
 
@@ -30,7 +32,7 @@ const holes = place => parts(place).flatMap(text => [...text.matchAll(HOLE)].map
 const loose = place => /[ +]/.test(place.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\]|"[^"]*"/g, ""));
 const alone = (part, from, to) => /(?:[(\[]|, |[^=!<>]= |\breturn )$/.test(part.slice(0, from)) && /^(?:[)\],;\n]|$)/.test(part.slice(to));
 
-export function effects({ places, calls, nothing = {}, shows, source, changes, comment = "//" }) {
+export function effects({ places, calls, nothing = {}, shows, source, changes, declares, comment = "//" }) {
     const refused = new Set(); // Of the table's places, those marked with ?
     const unmarked = place => {
         if (parts(place)[0][0] !== "?" && place[0] !== "?") return place;
@@ -64,7 +66,7 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, c
             const node = depth => type => (depth && inner[type]?.length && pick(10) < 6 ? filled(taken(inner[type]), node(depth - 1)) : filled(one(leaves[type]), node(0)));
             return filled(taken([...places.line, ...Object.values(shows)]), node(2));
         });
-        return [...every.map((body, i) => ({ name: "E" + (i + 1), body, every: true })), ...mixed.map((body, i) => ({ name: "M" + (i + 1), body }))];
+        return [...every.map((body, i) => ({ name: "E" + (i + 1), body, every: true })), ...mixed.map((body, i) => ({ name: "M" + (i + 1), body, mixed: true }))];
     }
 
     // A place with its holes filled, each call with the next number from 1 to 9
@@ -76,7 +78,7 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, c
             return before === tabs ? inner.replaceAll("\n", "\n" + tabs) : ("\n" + inner).replaceAll("\n", "\n\t" + tabs);
         };
         const text = (part, of) => part.replace(HOLE, (hole, type, at) => {
-            const node = of.shift(), inner = text(node.place, [...node.of]);
+            const node = of.shift(), said = text(node.place, [...node.of]), inner = type === "line" && declares?.test(said) ? `{ ${said} }` : said;
             if (inner.includes("\n")) return under(part, at, inner);
             return type !== "line" && loose(node.place) && !alone(part, at, at + hole.length) ? `(${inner})` : inner;
         }).replace(/@/g, () => String(number++ % 9 + 1));
@@ -107,7 +109,11 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, c
             for (const { name, list } of asked) {
                 const answer = said.get(name) ?? {};
                 if (Array.isArray(answer)) {
-                    for (const c of list) found.set(c.name, answer.filter(line => line.startsWith(c.name + " ")).map(line => line.slice(c.name.length + 1)));
+                    for (const c of list) {
+                        const its = answer.filter(line => line.startsWith(c.name + " ")).map(line => line.slice(c.name.length + 1));
+                        // One that stops with an exception takes those after it along: each is tried alone
+                        if (its.length || list.length === 1) found.set(c.name, its); else groups.push([c]);
+                    }
                     continue;
                 }
                 // Whose line an error is at. Where that says nothing, each is tried alone

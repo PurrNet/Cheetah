@@ -178,4 +178,4 @@ const places = {
     ],
 };
 
-export default effects({ places, calls, nothing, shows, source });
+export default effects({ places, calls, nothing, shows, source, declares: /^(?:const |using |var |ref |\([^()]*\) \w+ = |(?:[A-Z]\w*(?:<[^>]*>)?|int|bool)(?:\[,?\]|\?)? \w+(?: =|;|\())/ });

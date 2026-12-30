@@ -16,6 +16,7 @@ import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import { limited } from "../limited.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./unreal/effects.mjs";
 
@@ -150,12 +151,12 @@ export default function unreal(options) {
         const exe = main + (windows ? ".exe" : "");
         // Unreal is built with -fwrapv, or MSVC's same
         const made = await run(clang, ["-std=c++20", "-fwrapv", "-ffp-contract=off", "-w", "-O0", "-I", join(here, "unreal"), "-I", plain, main + ".cpp", "-o", exe]);
-        const ran = made.code === 0 ? await run(exe, [], 20) : null;
-        if (ran?.code === 0) {
+        const ran = made.code === 0 ? await limited(exe, [], { env }) : null;
+        if (ran?.status === 0 && !ran.over) {
             for (const c of list) answers.set(c.name, []);
             answersIn(ran.said, answers);
         } else if (list.length > 1) for (const c of list) await together([c], answers);
-        else answers.set(list[0].name, { error: made.code === 0 ? `it stops with ${ran.code}: ${ran.said.trim().split("\n").at(-1)}` : /error: .*/.exec(made.said)?.[0] ?? made.said });
+        else answers.set(list[0].name, ran?.over ? { over: ran.over } : { error: made.code === 0 ? `it stops with ${ran.status}: ${ran.said.trim().split("\n").at(-1)}` : /error: .*/.exec(made.said)?.[0] ?? made.said });
     }
 
     async function host(list) {
@@ -202,7 +203,7 @@ export default function unreal(options) {
             if (lowered.code !== 0) throw Error(`purr unreal ended with ${lowered.code}:\n${lowered.said.slice(-3000)}`);
             writeFileSync(join(game, "rig.purr"), "event(EarlySpawned) Rig(with Main)\n{\n" + left.map(c => `    Spawn(ASimulatedActor, A${c.name}, Transform { });\n`).join("") + "}\n\n"
                 + "prefab Class_ASimulatedActor { ASimulatedActor; Transform; }\n" + left.map(c => `prefab Class_A${c.name} { ASimulatedActor; A${c.name}; Transform; }\n`).join(""));
-            const played = await run(options.purr, ["run", game, "--frames", "4"], 300);
+            const played = await limited(options.purr, ["run", game, "--frames", "4"], { begins: "purr: starting game", env });
             const leaks = new Map();
             for (const [, path, line, other, message] of purrcSaid(played.said).matchAll(/^(.+?)(?:\((\d+),\d+\)|:(\d+):\d+): error: (.*)$/gm)) {
                 const name = basename(path.replaceAll("\\", "/"), ".cpp");
@@ -216,7 +217,7 @@ export default function unreal(options) {
             }
             for (const c of left) answers.set(c.name, []);
             answersIn(played.said, answers);
-            if (played.code === 0) return answers;
+            if (played.status === 0 && !played.over) return answers;
             // The last one that said something is the one it stopped at, or the one after it, which said nothing
             const at = left.findLastIndex(c => answers.get(c.name).length);
             const stopped = [left[at], left[at + 1]].filter(Boolean);
@@ -227,7 +228,7 @@ export default function unreal(options) {
                 for (const [name, said] of await match(alone.filter(c => !stopped.includes(c)))) answers.set(name, said);
                 return answers;
             }
-            for (const c of left) answers.set(c.name, { crash: `the match ended with ${played.code}: ${played.said.trim().split("\n").slice(-3).join("; ")}` });
+            for (const c of left) answers.set(c.name, played.over ? { over: played.over } : { crash: `the match ended with ${played.status}: ${played.said.trim().split("\n").slice(-3).join("; ")}` });
             return answers;
         }
         if (left.length) throw Error(`still refused after ${ROUNDS} rounds: ${left.length} programs`);

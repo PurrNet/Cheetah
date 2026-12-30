@@ -25,6 +25,7 @@
 //   traits            What its programs may have (generate.mjs: wraps, ordered, shifts, hides)
 //   source(body)      A generated program as this language's source, in the form its cases are written in
 //   async host(list)  [{name, source}] => Map name -> [line, ...], or {error} where the language doesn't take it
+//                     Every run of them, here and in match, is limited.mjs's: {over: what} where one takes too much
 //   async match(list) ...the same as the match: name -> [line, ...], {refused: [{code, message, at}]}, {leak: message,
 //                     leaks: [{message, at}]} for purrc's errors, or {crash: message}. `at` is the text of the line an
 //                     error is at. One that is refused must not take the others with it.
@@ -54,7 +55,9 @@ export function readCases(text, file) {
 
 // What is wrong with a program, or null. `want` is what the case says of itself
 export function judge(want, host, match) {
+    if (host?.over) return `run by its own language it goes over ${host.over}`;
     if (match === undefined) return "the match says nothing of it";
+    if (match.over) return `the match goes over ${match.over}`;
     if (match.crash) return `the front end stopped: ${match.crash}`;
     if (match.leak) return `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
     if (want.refused) {
@@ -62,6 +65,7 @@ export function judge(want, host, match) {
         return match.refused.some(e => e.code === want.refused) ? null : `it should be refused by ${want.refused}, and is by ${said(match.refused)}`;
     }
     if (host === undefined) return "the language says nothing of it";
+    if (want.mixed && !(host.length > 0)) return null;
     if (host.error) return `the language doesn't take it: ${host.error}`;
     if (want.body?.refused) return match.refused ? null : "it is marked as refused with a ?, and is accepted: leave the mark out";
     if (match.refused) return want.generated && !want.every ? null : `it is refused: ${said(match.refused)}`;
@@ -153,16 +157,16 @@ async function main() {
     // The first few of the generated, each made small. The rest are likely the same faults again
     const bad = wrong.filter(c => c.generated);
     for (const c of bad.slice(0, 3)) {
-        const small = opts.least === "no" ? c : await least(adapter, c);
+        const small = opts.least === "no" || c.answers?.over || c.plays?.over ? c : await least(adapter, c); // (each try of one that never ends takes all the time there is)
         console.log(`FAIL ${c.name} of seed ${seed}: ${small.why}`);
         show(c.name, small.source, small.answers, small.plays);
     }
     if (bad.length > 3) console.log(`...and ${bad.length - 3} more generated:\n${bad.slice(3).map(c => `    ${c.name}: ${c.why}`).join("\n")}`);
     const ran = results.filter(c => c.generated), refused = ran.filter(c => c.plays?.refused);
     for (const by of kinds) {
-        const free = ran.filter(c => c.by === by && !c.every), no = free.filter(c => c.plays?.refused), most = by.refusable ?? MOST_REFUSED;
+        const free = ran.filter(c => c.by === by && !c.every), no = free.filter(c => c.plays?.refused || !(c.answers?.length > 0)), most = by.refusable ?? MOST_REFUSED;
         if (free.length < 50 || no.length <= free.length * most) continue;
-        console.log(`FAIL ${no.length} of ${free.length} generated programs are refused, more than ${most * 100} in a hundred: the test holds too little. The first, ${no[0].name}: ${said(no[0].plays.refused)}`);
+        console.log(`FAIL ${no.length} of ${free.length} generated programs are refused or not the language, more than ${most * 100} in a hundred: the test holds too little. The first, ${no[0].name}: ${no[0].plays?.refused ? said(no[0].plays.refused) : no[0].answers?.error ?? "it says nothing"}`);
         wrong.push(no[0]);
     }
     console.log(`${opts.host}: ${results.length} programs (${results.length - ran.length} written, ${ran.length} made of seed ${seed}, ${refused.length} of those refused), ${wrong.length} wrong`);

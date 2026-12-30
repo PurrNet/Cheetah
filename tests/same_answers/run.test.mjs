@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FIELDS, generate, smaller, writer } from "./generate.mjs";
+import { limited } from "./limited.mjs";
 import { purrcSaid } from "./purrc_said.mjs";
 import { judge, readCases } from "./run.mjs";
 
@@ -93,11 +94,24 @@ test("what is judged", () => {
     assert.match(judge(plain, ["1"], { refused: [{ code: "PCS1", message: "m" }] }), /is refused/);
     assert.match(judge(plain, ["1"], { leak: "bad" }), /purrc/);
     assert.match(judge(plain, [], []), /neither/);
+    assert.match(judge(plain, { over: "20 seconds" }, ["1"]), /its own language.*20 seconds/);
+    assert.match(judge({ ...plain, mixed: true }, ["1"], { over: "1 GB of memory" }), /the match goes over 1 GB/);
+    assert.equal(judge({ ...plain, mixed: true }, { error: "no" }, ["1"]), null);
     assert.equal(judge(refused, ["1"], { refused: [{ code: "PCS0300", message: "" }] }), null);
     assert.match(judge(refused, ["1"], ["1"]), /accepted/);
     assert.equal(judge(differs, ["1"], ["2"]), null);
     assert.match(judge(differs, ["1"], ["1"]), /no longer/);
     assert.throws(() => readCases("### A: maybe\nx", "f.txt"), /f\.txt/);
+});
+
+test("a program that takes more and more memory, or never ends, is stopped with what it started", async () => {
+    const node = (code, more) => limited(process.execPath, ["-e", code], more);
+    const eats = "const all = []; for (;;) all.push(Buffer.alloc(1 << 24, 1));";
+    const [right, late, big] = await Promise.all([node("console.log('hi')"), node("console.log('a'); for (;;);", { begins: "a", seconds: 1 }),
+        node(`require("node:child_process").spawnSync(process.execPath, ["-e", ${JSON.stringify(eats)}])`)]);
+    assert.deepEqual(right, { status: 0, said: "hi\n", over: null });
+    assert.equal(late.over, "1 seconds");
+    assert.equal(big.over, "1 GB of memory");
 });
 
 test("what purrc says of Purr written wrong is the error's own words", () => {
