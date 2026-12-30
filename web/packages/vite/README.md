@@ -42,6 +42,7 @@ export default defineConfig({
 | `hostMigration` | `false` | Moves the match to another player when the host leaves. Needs PurrLay or a relay, and can't be used with hidden state (`Visibility`, `Chunks`) |
 | `propagateOwnership` | `true` | Gives an entity's owner to its children too, and takes it from them with it |
 | `authenticator` | none: anyone may join | The module that checks who joins, like `"./src/auth.ts"`, exporting a class that extends `MatchAuthenticator` ([Who may join a match](https://purrnet.github.io/Cheetah/who-joins.html?engine=web)). Dedicated servers use the same one |
+| `telemetry` | `true` | Sends PurrNet anonymous usage data, from the dev server and the built game ([what is sent](https://purrnet.github.io/Cheetah/telemetry.html?engine=web)) |
 | `out` | `"src/game"` | Folder for the generated module the page imports, relative to the project root |
 | `purr` | this package's own | Path to a `purr` to build with, in place of the one this package fetches |
 

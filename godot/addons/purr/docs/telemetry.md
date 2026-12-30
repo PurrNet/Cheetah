@@ -28,4 +28,5 @@ so it's off for everyone who works on it.
 - By a game or editor with no window, which includes dedicated servers
 - Where the `CI` environment variable is `true`
 - In web builds
+
 - For a match you play alone, unless you open a room for it
