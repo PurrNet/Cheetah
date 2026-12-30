@@ -299,9 +299,10 @@ namespace
 			return Is ? *Is : Name;
 		}
 
+		// A double's has the `d` of its literal: without one it's read as a float
 		FString Number(double Value, bool bDouble) const
 		{
-			return !FMath::IsFinite(Value) ? FString(TEXT("0")) : bDouble ? FString::Printf(TEXT("%.17g"), Value) : FString::Printf(TEXT("%.9g"), Value);
+			return !FMath::IsFinite(Value) ? FString(TEXT("0")) : bDouble ? FString::Printf(TEXT("%.17gd"), Value) : FString::Printf(TEXT("%.9g"), Value);
 		}
 
 		FString Vector(const FVector& V) const
