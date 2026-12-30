@@ -6,6 +6,9 @@
 [ext_resource type="Script" path="res://tests/agents/raft.gd" id="4_a3inn"]
 [ext_resource type="PackedScene" path="res://tests/agents/crew.tscn" id="5_rh3g3"]
 [ext_resource type="Script" path="res://tests/agents/rider.gd" id="6_x3dpr"]
+[ext_resource type="Script" path="res://tests/agents/passer.gd" id="7_76u2v"]
+[ext_resource type="Script" path="res://tests/agents/flyer.gd" id="8_433th"]
+[ext_resource type="Script" path="res://tests/agents/stroller.gd" id="9_id7t4"]
 [ext_resource type="Script" path="res://tests/agents/watch.gd" id="7_nawlk"]
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_38337"]
@@ -33,6 +36,8 @@ size = Vector3(40, 1, 40)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_7mkwx"]
 size = Vector3(8, 1, 8)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ennvf"]
 
 [node name="Rig" type="Node3D"]
 
@@ -134,6 +139,123 @@ script = ExtResource("2_a7mx6")
 path_desired_distance = 0.2
 target_desired_distance = 0.2
 
-[node name="Watch" type="Node" parent="." node_paths=PackedStringArray("walker")]
+[node name="Meets0" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 194, 0, 0)
+script = ExtResource("7_76u2v")
+to = Vector3(206, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Meets0"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+radius = 0.75
+neighbor_distance = 10.0
+max_neighbors = 3
+time_horizon_agents = 2.0
+
+[node name="Through0" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 294, 0, 0)
+script = ExtResource("7_76u2v")
+to = Vector3(306, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Through0"]
+script = ExtResource("2_a7mx6")
+
+[node name="Keeps" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 394, 0, 0)
+script = ExtResource("7_76u2v")
+to = Vector3(406, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Keeps"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+
+[node name="Unseen0" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 494, 0, 0)
+script = ExtResource("7_76u2v")
+to = Vector3(506, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Unseen0"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+avoidance_layers = 2
+avoidance_mask = 4
+
+[node name="Flyer0" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 594, 10, 0)
+script = ExtResource("8_433th")
+to = Vector3(606, 10, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Flyer0"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+use_3d_avoidance = true
+keep_y_velocity = false
+
+[node name="Meets1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 206, 0, 0.1)
+script = ExtResource("7_76u2v")
+to = Vector3(194, 0, 0.1)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Meets1"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+radius = 0.75
+neighbor_distance = 10.0
+max_neighbors = 3
+time_horizon_agents = 2.0
+
+[node name="Through1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 306, 0, 0)
+script = ExtResource("7_76u2v")
+to = Vector3(294, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Through1"]
+script = ExtResource("2_a7mx6")
+
+[node name="Yields" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 406, 0, 0.1)
+script = ExtResource("7_76u2v")
+to = Vector3(394, 0, 0.1)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Yields"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+avoidance_priority = 0.5
+
+[node name="Unseen1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 506, 0, 0)
+script = ExtResource("7_76u2v")
+to = Vector3(494, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Unseen1"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+avoidance_layers = 2
+avoidance_mask = 4
+
+[node name="Flyer1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 606, 10.1, 0)
+script = ExtResource("8_433th")
+to = Vector3(594, 10, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Flyer1"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+use_3d_avoidance = true
+keep_y_velocity = false
+
+[node name="Stroller" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 700, 0, 0)
+script = ExtResource("9_id7t4")
+
+[node name="Shape" type="CollisionShape3D" parent="Stroller"]
+shape = SubResource("CapsuleShape3D_ennvf")
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Stroller"]
+script = ExtResource("2_a7mx6")
+avoidance_enabled = true
+
+[node name="Watch" type="Node" parent="." node_paths=PackedStringArray("walker", "meets")]
 script = ExtResource("7_nawlk")
 walker = NodePath("../Fine")
+meets = NodePath("../Meets0")

@@ -209,7 +209,7 @@ system AThrower_Throw(mut AThrower self, mut World purrWorld)
         Entity Same = (purrWorld.Has<APuck>(Fourth) ? Fourth : default);
         APuck_Launch(float3(0, 0, 60)) at Same;
         Entity Its8 = Fourth;
-        int Struck = UnrealIs_IStruck(purrWorld, Its8) ? (APuck_Struck(2) at Its8) : 0;
+        int Struck = UnrealIs_IStrikeable(purrWorld, Its8) ? (APuck_Struck(2) at Its8) : 0;
         APuck_Rings() at Fourth;
         Debug.Log($"{purrWorld.Get<APuck>(Fourth).Number} was struck {Struck} times, going {double((APuck_Speed() at Fourth)):F0}");
         for (mut int I = 0; I < 2; I++)
@@ -1061,5 +1061,5 @@ system UnrealLifeSpans(UnrealLifeSpan life, Time time)
     if (life.due > 0 && life.due <= time.ticks + 0.001) this.DestroyAlone<ASimulatedActor>();
 }
 
-bool UnrealIs_IStruck(World world, Entity e) { return world.Has<APuck>(e); }
+bool UnrealIs_IStrikeable(World world, Entity e) { return world.Has<APuck>(e); }
 

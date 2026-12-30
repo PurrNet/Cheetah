@@ -2,7 +2,7 @@
 #include "Simulated.h"
 #include "Twins.generated.h"
 
-// Two .cpp files with a function and a constant of one name each, of their own (Unreal compiles them apart: bUseUnity = false)
+// Two .cpp files with a function, a constant and a type of one name each, of their own (Unreal compiles them apart: bUseUnity = false)
 inline constexpr int32 Most = 1;
 
 UCLASS()

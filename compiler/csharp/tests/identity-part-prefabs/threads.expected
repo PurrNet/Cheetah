@@ -117,9 +117,16 @@ Box3D.TurnOn (once)
 Box3D.Weigh (per entity, in C)
 Box3D.WriteWheelParts (per entity, in C)
 Box3D.WriteWheels (per entity, in C)
+Navigation.LoseAvoided (per entity): across threads
 Navigation.PlaceAgentBodies (per entity): on one thread: it changes Box3D.Body and reads other entities' through its World or a query
 Navigation.PlaceAgents (per entity): on one thread: it changes Transform and reads other entities' through its World or a query
+Navigation.SeeAgents (per entity): across threads
+Navigation.SeeAvoiders (per entity): across threads
+Navigation.SeeNewAgents (per entity): across threads
+Navigation.SeeNewAvoiders (per entity): across threads
+Navigation.SeeWidest (once)
 Navigation.SendAgentBodies (per entity): on one thread: it changes Box3D.Body and reads other entities' through its World or a query
+Navigation.StandAgents (per entity): across threads
 Navigation.WalkAgents (per entity): across threads
 Rink_Count (per entity): across threads
 Rink_Pick (per entity): across threads

@@ -694,7 +694,22 @@ namespace
 	// No ground, or none of an agent's
 	void Missing(UWorld* World)
 	{
-		Check(FPurrBuild::Build(World), TEXT("a level with nobody who walks needs no ground, whatever the project's C++ asks"));
+		const TCHAR* const Spawned = TEXT("Chaser has a Purr Path Following that walks a baked NavMesh, and the match has none");
+		auto Build = [World, Spawned](const bool bBuilds, const TCHAR* What)
+		{
+			FListens Listens;
+			const bool bBuilt = FPurrBuild::Build(World);
+			Check(bBuilt == bBuilds && Listens.Said.Contains(Spawned) != bBuilds, *FString::Printf(TEXT("%s: %s"), What, *Listens.Said.Left(400).Replace(TEXT("\n"), TEXT(" "))));
+		};
+		Build(true, TEXT("a level with nobody who walks needs no ground, whatever the project's C++ asks and spawns"));
+		ANest* Nest = World->SpawnActor<ANest>();
+		Build(true, TEXT("nor one with a spawner that's given no class"));
+		Nest->Kind = AChaser::StaticClass();
+		Build(false, TEXT("one with a spawner of walkers doesn't build"));
+		Nest->Destroy();
+		ABurrow* Burrow = World->SpawnActor<ABurrow>();
+		Build(false, TEXT("nor one with a spawner that names their class in its C++"));
+		Burrow->Destroy();
 		AScout* Scout = World->SpawnActor<AScout>();
 		FString Said;
 		{

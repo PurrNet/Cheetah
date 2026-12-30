@@ -115,7 +115,8 @@ void UPurrCharacterMovement::Move()
 	const FVector Flat = FVector(Velocity.X, Velocity.Y, 0);
 	if (bOnGround)
 	{
-		const FVector Next = NextVelocity(Flat, Acceleration, MaxSpeed, GroundFriction, BrakingDecelerationWalking);
+		// As UCharacterMovementComponent::CalcAvoidanceVelocity: past those it would meet, and never faster than it was going to
+		const FVector Next = Purr::GoAround(NextVelocity(Flat, Acceleration, MaxSpeed, GroundFriction, BrakingDecelerationWalking), Across, bUseRVOAvoidance ? AvoidanceWeight : 1.0f);
 		// Down as far as a step, so that it keeps to ground that falls away
 		FCapsuleMove Met = Match::MoveCapsule(FVector(Next.X * Delta, Next.Y * Delta, -MaxStepHeight), MaxStepHeight, WalkableFloorAngle, Across);
 		if (!Met.bFloor) // Off a ledge

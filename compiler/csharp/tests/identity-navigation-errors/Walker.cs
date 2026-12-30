@@ -46,6 +46,14 @@ public class Walker : SimulatedIdentity
         if (GetComponent<NavMeshObstacle>().carving) near = 3; // expect: PCS0510
     }
 
+    // How all of Unity's agents work, which isn't the match's to change
+    [Simulate]
+    void Works()
+    {
+        NavMesh.avoidancePredictionTime = 3f; // expect: PCS0510
+        NavMesh.pathfindingIterationsPerFrame = 500; // expect: PCS0510
+    }
+
     // The agent moved from this machine's code: each machine would move its own copy
     [Simulate]
     void Shown()

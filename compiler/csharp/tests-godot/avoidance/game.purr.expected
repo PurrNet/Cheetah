@@ -1,0 +1,166 @@
+settings
+{
+    title = "GodotCSharpAvoidance";
+    tickRate = 60;
+}
+
+component Bird
+{
+    float3 Goal;
+    float Flown;
+    int Told;
+}
+
+[Before(Crowd_Fly)]
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Bird_Count(mut Bird bird, Navigation.Follower purrNavigationAgent3D)
+{
+    if (!Navigation.Computed(purrNavigationAgent3D)) return;
+    bird.Told++;
+}
+
+[Tick]
+system Crowd_Wander(Transform transform, Bird bird, mut Navigation.Follower agent)
+{
+    Navigation.SetVelocity(agent, bird.Goal - transform.localPosition);
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Crowd_Fly(mut Transform transform, Navigation.Follower purrNavigationAgent3D, Time time, with Bird)
+{
+    if (!Navigation.Computed(purrNavigationAgent3D)) return;
+    Navigation.VelocityComputed e = Navigation.VelocityComputed { safeVelocity = purrNavigationAgent3D.safe };
+    transform.localPosition += e.safeVelocity * time.delta;
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Crowd_Tire(mut Bird bird, Navigation.Follower agent)
+{
+    if (!Navigation.Computed(agent)) return;
+    Navigation.VelocityComputed safe = Navigation.VelocityComputed { safeVelocity = agent.safe };
+    bird.Flown += Math.Length(safe.safeVelocity) / agent.maxSpeed;
+}
+
+component Marker
+{
+    int Reached;
+}
+
+component Patrol { }
+
+event(Spawned) Patrol_Begin(mut Navigation.Follower agent, with Patrol)
+{
+    Navigation.SetAvoids(agent, true);
+    agent.radius = 0.6;
+    agent.height *= 1.8;
+    agent.maxSpeed = 6.0;
+    agent.sight.range = 12.0;
+    agent.sight.most = 4;
+    agent.sight.most++;
+    agent.sight.horizon = 1.5;
+    agent.layers = 1 | 1 << 2;
+    agent.sight.mask = agent.sight.mask | (4);
+    agent.sight.mask = agent.sight.mask & (int(~2));
+    agent.priority = 0.5;
+    agent.volume = false;
+    agent.keepsHeight = !agent.keepsHeight;
+    agent.layers = Navigation.WithLayer(agent.layers, 2, true);
+    agent.sight.mask = Navigation.WithLayer(agent.sight.mask, 3, Navigation.HasLayer(agent.sight.mask, 2) || Navigation.HasLayer(agent.layers, 1));
+    if ((agent.layers & 4) != 0) agent.layers = int(agent.sight.mask);
+}
+
+[Tick]
+system Patrol_Walk(mut Box3D.Body body, mut Godot.Character3D character, mut Navigation.Follower agent, with Patrol)
+{
+    var wanted = Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * 4.0;
+    if (agent.avoids) Navigation.SetVelocity(agent, wanted);
+    else Patrol_Go(wanted);
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Patrol_Safe(mut Box3D.Body body, mut Godot.Character3D character, Navigation.Follower purrNavigationAgent3D, with Patrol)
+{
+    if (!Navigation.Computed(purrNavigationAgent3D)) return;
+    Navigation.VelocityComputed e = Navigation.VelocityComputed { safeVelocity = purrNavigationAgent3D.safe };
+    Patrol_Go(e.safeVelocity);
+}
+
+[Tick]
+system Patrol_Slow(mut Navigation.Follower agent, with Patrol)
+{
+    Navigation.SetVelocity(agent, agent.velocity * 0.5);
+    if (Math.Length(agent.velocity) < 0.1) Navigation.SetAvoids(agent, false);
+}
+
+component Runner
+{
+    int Bumps;
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Runner_Safe(mut Box3D.Body body, mut Godot.Character3D character, mut Runner runner, mut Navigation.Follower agent, with Walker)
+{
+    if (!Navigation.Computed(agent)) return;
+    Navigation.VelocityComputed e = Navigation.VelocityComputed { safeVelocity = agent.safe };
+    Walker_Safe_base(e);
+    if (!character.onWall) return;
+    runner.Bumps++;
+    Navigation.ForceVelocity(agent, float3(0, 0, 0));
+}
+
+scene Main { }
+
+component Walker
+{
+    Entity<Marker> Goal;
+    float Speed = 4.0;
+    float Furthest;
+}
+
+[Tick]
+system Walker_Walk(Box3D.Body body, Walker walker, mut Navigation.Follower agent, World world)
+{
+    if (world.Has<Marker>(walker.Goal)) Navigation.SetTarget(agent, world.Get<Transform>(walker.Goal).localPosition);
+    Navigation.SetVelocity(agent, Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * walker.Speed);
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Walker_Safe(mut Box3D.Body body, mut Godot.Character3D character, Navigation.Follower purrNavigationAgent3D, Time time, Box3D.Physics physics, with Walker, without Runner)
+{
+    if (!Navigation.Computed(purrNavigationAgent3D)) return;
+    Navigation.VelocityComputed e = Navigation.VelocityComputed { safeVelocity = purrNavigationAgent3D.safe };
+    character.velocity = e.safeVelocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+[After(Walker_Safe, Runner_Safe)]
+[Tick]
+system Walker_Measure(Box3D.Body body, mut Walker walker)
+{
+    walker.Furthest = Math.Max(walker.Furthest, Math.Length(body.position));
+}
+
+void Patrol_Go(float3 velocity) given (mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    character.velocity = velocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+// `Walker.Safe` as a function, for `base.Safe(...)` in an override
+void Walker_Safe_base(Navigation.VelocityComputed e) given (mut Box3D.Body body, mut Godot.Character3D character, Navigation.Follower purrNavigationAgent3D, Time time, Box3D.Physics physics)
+{
+    character.velocity = e.safeVelocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}

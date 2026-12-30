@@ -1,7 +1,7 @@
 ## Plays the rig of who simulated code tells the way (rig.tscn, the main scene of purr_godot_agents' copy of the demo, its
 ## scripts GDScript's or C#'s), then has Godot's own NavigationAgent3D walk the same scene by the same code, and holds each
 ## walk of the match to that one: how long, along what, and what each said on its way. This machine's own code asks one too
-## (watch.gd).
+## (watch.gd). Then who meets whom (passer.gd, flyer.gd): round each other, or through.
 extends SceneTree
 
 const TICK := 1.0 / 60.0
@@ -116,6 +116,7 @@ func _process(_delta: float) -> bool:
 		stage = 3
 		_asked(watch)
 		_bodies()
+		_meetings(watch)
 		var beside := Node3D.new()
 		current_scene.add_child(beside)
 		for name: String in walks:
@@ -197,6 +198,37 @@ func _bodies() -> void:
 	_check(riders.size() == 2, "there are %d riders" % riders.size())
 	for one: Node in riders:
 		_check(_of(one, "arrivals") >= 18 and _of(one, "off") < 0.01, "%s was there %d times, and up to %.3f m off the deck" % [one.name, _of(one, "arrivals"), _of(one, "off")])
+
+
+# Two that go straight at each other pass as far apart as both are wide where they avoid others, the one that matters more
+# without turning, and straight through each other by the same code where they don't, or are on no layer the other minds
+func _meetings(watch: Node) -> void:
+	for pair: Array in [["Meets0", "Meets1", 1.5], ["Through0", "Through1", 0.0], ["Keeps", "Yields", 1.0], ["Unseen0", "Unseen1", 0.0], ["Flyer0", "Flyer1", 1.0]]:
+		var nodes := pair.slice(0, 2).map(func(name: String) -> Node: return current_scene.get_node(name))
+		var trails := nodes.map(func(one: Node) -> Array: return _of(one, "trail"))
+		var nearest := INF
+		for i in mini(trails[0].size(), trails[1].size()):
+			nearest = minf(nearest, trails[0][i].distance_to(trails[1][i]))
+		var asides := trails.map(func(trail: Array) -> float: return trail.reduce(func(most: float, at: Vector3) -> float:
+			return maxf(most, Vector2(at.y - trail[0].y, at.z - trail[0].z).length()), 0.0))
+		print("%s and %s came within %.3f m, %.3f m and %.3f m aside" % [pair[0], pair[1], nearest, asides[0], asides[1]])
+		_check(nearest > pair[2] - 0.05 and (pair[2] > 0 or nearest < 0.1 and asides == [0.0, 0.0]), "%s and %s came within %s m of each other, %s m aside" % [pair[0], pair[1], nearest, asides])
+		if pair[0] == "Meets0":
+			_check(asides.min() > 0.2, "%s went %s m aside, and both make way" % [pair.slice(0, 2), asides])
+		if pair[0] == "Keeps":
+			_check(asides[0] < 0.001 and asides[1] > 0.8, "Keeps went %s m aside, and Yields %s m" % asides)
+		for one: Node in nodes:
+			_check(one.position.distance_to(_of(one, "to")) < 0.05, "%s is at %s, and went to %s" % [one.name, one.position, _of(one, "to")])
+			if pair[2] == 0:
+				_check(_of(one, "late") == 0, "%s was handed another tick's velocity in %s ticks" % [one.name, _of(one, "late")])
+	# By Godot's docs' own pattern a node moves once a tick, whether it avoids others or not, and as it's told to or not to
+	var stroller := current_scene.get_node("Stroller")
+	var ticks: int = _of(stroller, "ticks")
+	_check(ticks > 2000 and _of(stroller, "moves") == ticks and absf(stroller.position.x - 700 - ticks * TICK) < 0.05, "Stroller moved %d times in %d ticks, to %s" % [_of(stroller, "moves"), ticks, stroller.position])
+	# This machine's code hears of each frame's
+	var safe: Array = _of(watch, "safe")
+	_check(safe.size() > 1000 and safe.any(func(one: Vector3) -> bool: return one.z != 0) and safe.all(func(one: Vector3) -> bool: return one.length() < 10.001),
+		"a plain script heard %d times how Meets0 goes: %s" % [safe.size(), safe.slice(300, 310)])
 
 
 func _done(why := "") -> bool:

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AI/Navigation/NavAreaBase.h"
+#include "AI/Navigation/NavigationAvoidanceTypes.h"
 #include "CollisionQueryParams.h"
 #include "Engine/HitResult.h"
 #include "GameFramework/Actor.h"
@@ -663,6 +664,7 @@ namespace Purr
 		else if constexpr (std::is_same_v<T, FQuat>) To.Add(FQuat4f(Value));
 		else if constexpr (std::is_same_v<T, FRotator>) To.Add(FVector3f(Value.Pitch, Value.Yaw, Value.Roll));
 		else if constexpr (std::is_same_v<T, FPlayerID>) To.Add(Value.Number);
+		else if constexpr (std::is_same_v<T, FNavAvoidanceMask>) To.Add(Value.Packed);
 		else if constexpr (std::is_same_v<T, FString> || std::is_same_v<T, FName>) PackText(To, Value);
 		else if constexpr (requires { typename T::InterfaceType; }) PackInterface(To, Value.GetObject());
 		else if constexpr (requires { typename std::remove_pointer_t<T>::UClassType; Value->_getUObject(); }) PackInterface(To, Value ? Value->_getUObject() : nullptr);
@@ -671,7 +673,7 @@ namespace Purr
 		{
 			static_assert(!std::is_same_v<FItem, FString> && !std::is_same_v<FItem, FName>, "A command can't take a TArray of FString or FName. Send one, or a command for each");
 			if constexpr (bUnreals<FItem>) PackStructs(To, *TBaseStructure<FItem>::Get(), Value.GetData(), Value.Num(), sizeof(FItem));
-			else if constexpr (!std::is_same_v<FItem, FPlayerID> && !bCurve<FItem> && requires { FItem::StaticStruct(); })
+			else if constexpr (!std::is_same_v<FItem, FPlayerID> && !std::is_same_v<FItem, FNavAvoidanceMask> && !bCurve<FItem> && requires { FItem::StaticStruct(); })
 			{
 				PackStructs(To, *FItem::StaticStruct(), Value.GetData(), Value.Num(), sizeof(FItem));
 			}
@@ -777,6 +779,15 @@ namespace Purr
 	inline FVector CapsuleOf(const AActor* Actor) { return Outside<FVector>(TEXT("Purr::CapsuleOf")); }
 	/** Says why a UPurrPathFollowing has no way: the match's ground, and how far off it stands. */
 	inline void SayNoWay(FName Agent, int32 AreaMask, const FVector& Feet, const FVector& To) { OnlySimulated(TEXT("Purr::SayNoWay")); }
+	/** What a character that goes at Velocity goes at to pass by the others: UPurrCharacterMovement's. Across: the normal of the plane it's held to, or zero. Weight: how much it leaves to the others, all of it with 1. */
+	inline FVector GoAround(const FVector& Velocity, const FVector& Across, float Weight) { return Outside<FVector>(TEXT("Purr::GoAround")); }
+	/** The avoidance groups of a UPurrCharacterMovement, a bit each. */
+	inline FNavAvoidanceMask Groups(int32 Packed)
+	{
+		FNavAvoidanceMask Its;
+		Its.Packed = Packed;
+		return Its;
+	}
 	/** Pushes the body this Actor's capsule is beside, that way: UPurrCharacterMovement's, whose push factors it takes. bGoes: it did the tick before. */
 	inline void PushBeside(const FVector& Way, bool bGoes, float Initial, float Force, bool bScaledToMass, bool bUsingZOffset, float PointZOffsetFactor) { OnlySimulated(TEXT("Purr::PushBeside")); }
 }

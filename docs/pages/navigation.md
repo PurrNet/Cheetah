@@ -384,6 +384,9 @@ public:
 
 :::unity
 - **Agent Type** is whose NavMesh it walks, by its name in the Navigation window.
+- **Agents go around each other.** `agent.avoidancePriority = enraged ? 0 : 50;` sends an angry boss straight through the
+  crowd: 0 matters most, and others step aside for it. It's **Priority** in the Inspector. **Quality**
+  (`obstacleAvoidanceType`) is how many others an agent minds at once, and with **None** it goes straight on.
 - **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
   after `var wolf = Instantiate(wolfPrefab);`, and so does everything else of the agent.
 :::
@@ -391,18 +394,23 @@ public:
 :::web
 - **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`. What that
   returns has its `agent` at once too: `wolf.agent.setDestination(this.den);`.
+- **They go around each other.** The one with the lower `avoidancePriority` goes first and the others step aside. It's 50
+  unless you set it, from 0 to 99: `agent.avoidancePriority = this.enraged ? 0 : 50;`. How well one does it is its
+  `obstacleAvoidanceType`: `ObstacleAvoidanceType.HighQualityObstacleAvoidance` unless you set a lower one.
 :::
 
 :::godot
 - **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
-- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed` and
-  `waypoint_reached`, whose handler takes the `position`.
+- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed`,
+  `waypoint_reached`, whose handler takes the `position`, and `velocity_computed`, by which agents
+  [go around each other](#going-around-each-other).
 :::
 
 :::godot-csharp
 - **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
-- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged` and
-  `Events.WaypointReached`, with its `Position`.
+- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged`,
+  `Events.WaypointReached`, with its `Position`, and `Events.VelocityComputed`, by which agents
+  [go around each other](#going-around-each-other).
 :::
 
 :::unreal
@@ -418,10 +426,129 @@ public:
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
 - **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 :::unity godot godot-csharp unreal
 - **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+:::
+
+:::unreal
+### Going around each other
+
+Tick **Use RVOAvoidance** on the Purr Character Movement of each, as on Unreal's own. It's off at first. Two that meet each
+make half the way, and one with an **Avoidance Weight** of 1 goes straight on while the others go around it: a player's.
+
+```cpp unreal project=crowd file=Zombie.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/CapsuleComponent.h"
+#include "PurrCharacterMovement.h"
+#include "Zombie.generated.h"
+
+UCLASS()
+class AZombie : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCharacterMovement> Movement;
+	UPROPERTY() bool bCharges = false;
+
+	AZombie()
+	{
+		RootComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+		Movement = CreateDefaultSubobject<UPurrCharacterMovement>(TEXT("Movement"));
+		Movement->bUseRVOAvoidance = true;
+		Movement->AvoidanceConsiderationRadius = 250;
+	}
+
+	SIMULATE() void Walk()
+	{
+		Movement->SetAvoidanceEnabled(!bCharges);
+		Movement->AddMovementInput(GetActorForwardVector());
+	}
+};
+```
+
+- **It needs no Purr Path Following.** With one, they stay on the walkable ground as they go around.
+- **It steers on the ground alone**, and never one that stands still: the others go around it.
+- **Groups say who goes around whom**: Avoidance Group, Groups To Avoid and Groups To Ignore, under Advanced.
+- **In a Blueprint** the settings are variables of the component, and Set Avoidance Enabled is a node.
+:::
+
+:::godot godot-csharp
+### Going around each other
+
+Tick **Avoidance Enabled** on the agents, as on Godot's own. It's off at first. Your code sets the velocity each wants, gets
+back one that takes it around the others, and moves the body by that:
+:::
+
+:::godot
+```gdscript godot project=crowd file=guest.gd
+class_name Guest
+extends SimulatedCharacterBody3D
+
+@export var seat := Vector3(8.0, 0.0, 8.0)
+@export var speed := 3.0
+
+@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+
+
+#@simulate
+func _walk(_delta: float) -> void:
+	agent.target_position = seat
+	agent.velocity = position.direction_to(agent.get_next_path_position()) * speed
+
+
+#@on(agent.velocity_computed)
+func _on_velocity_computed(safe_velocity: Vector3) -> void:
+	velocity = safe_velocity
+	move_and_slide()
+```
+
+- **The second function runs in the same tick**, and can do all that a `#@simulate` one can. With Avoidance Enabled off it runs
+  too, with the velocity you set, so ticking it or not changes no code.
+- **`avoidance_priority`**, from 0 to 1, is how much one matters. It goes around those that matter as much or more, and
+  straight on past the others.
+- **Use 3D Avoidance** is for what flies. Agents with it and agents without it don't mind each other.
+- **Where other code moves a node** (a knockback, a dash), `agent.set_velocity_forced(velocity)` tells the other agents how it
+  goes.
+:::
+
+:::godot-csharp
+```csharp godot-csharp project=crowd file=Guest.cs
+public partial class Guest : SimulatedCharacterBody3D
+{
+    [Export] public Vector3 Seat = new Vector3(8f, 0f, 8f);
+    [Export] public float Speed = 3f;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Walk()
+    {
+        agent.TargetPosition = Seat;
+        agent.Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+    }
+
+    [On<Events.VelocityComputed>]
+    void Safe(Events.VelocityComputed e)
+    {
+        Velocity = e.SafeVelocity;
+        MoveAndSlide();
+    }
+}
+```
+
+- **The second method runs in the same tick**, and can do all that a `[Simulate]` one can. With Avoidance Enabled off it runs
+  too, with the velocity you set, so ticking it or not changes no code.
+- **`AvoidancePriority`**, from 0 to 1, is how much one matters. It goes around those that matter as much or more, and
+  straight on past the others.
+- **Use 3D Avoidance** is for what flies. Agents with it and agents without it don't mind each other.
+- **Where other code moves a node** (a knockback, a dash), `agent.SetVelocityForced(velocity)` tells the other agents how it
+  goes.
 :::
 
 ## Ground your code gives

@@ -1707,7 +1707,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A property whose uint is the bits of layers: a body's, or an agent's
         static bool IsGodotLayers(ISymbol symbol) => symbol is IPropertySymbol layers
-            && (layers.Name is "CollisionLayer" or "CollisionMask" && IsGodot(layers.ContainingType) || layers.Name == "NavigationLayers" && IsAgent(layers.ContainingType));
+            && (layers.Name is "CollisionLayer" or "CollisionMask" && IsGodot(layers.ContainingType) || layers.Name is "NavigationLayers" or "AvoidanceLayers" or "AvoidanceMask" && IsAgent(layers.ContainingType));
 
         // Layers, and layers kept, added, flipped or left out by their bits: the same bits as an int's
         bool IsGodotLayerBits(ExpressionSyntax value) => Strip(value) switch

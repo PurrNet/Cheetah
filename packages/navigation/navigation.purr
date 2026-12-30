@@ -48,6 +48,12 @@ struct NavMesh
     int gridRows;
     List<int> bucketStart;
     List<int> bucketItems;
+#if PACKAGE_NAMED_Agent || (PACKAGE_NAMED_Walker && PACKAGE_NAMED_Avoider) || PACKAGE_DECLARED
+    // built: the edges with nothing across them, or another area, in the same buckets (edge i of triangle t is t * 3 + i): what
+    // may be an edge of the ground near a point is found by them (Edges). One baked in an engine's editor has none
+    List<int> rimStart;
+    List<int> rimItems;
+#endif
     bool built;
 
     int TriangleCount() { return indices.count / 3; }
@@ -91,6 +97,9 @@ struct NavMesh
             }
         }
         Bucket();
+#if PACKAGE_NAMED_Agent || (PACKAGE_NAMED_Walker && PACKAGE_NAMED_Avoider) || PACKAGE_DECLARED
+        Rim();
+#endif
         built = true;
         return true;
     }
@@ -212,6 +221,49 @@ struct NavMesh
             bucketStart[b] = bucketStart[b - 1];
         bucketStart[0] = 0;
     }
+
+#if PACKAGE_NAMED_Agent || (PACKAGE_NAMED_Walker && PACKAGE_NAMED_Avoider) || PACKAGE_DECLARED
+    mut void Rim()
+    {
+        rimStart.Clear();
+        rimItems.Clear();
+        rimStart.Resize(gridCols * gridRows + 1);
+        mut List<int> rims = default;
+        for (var i = 0; i < indices.count; i++)
+            if (neighbors[i] < 0 || AreaOf(neighbors[i]) != AreaOf(i / 3)) rims.Add(i);
+        // A bucket's are counted and then put in by the start of the one after it, which is where they end once all are in
+        for (var pass = 0; pass < 2; pass++)
+        {
+            foreach (var rim in rims)
+            {
+                float3 a = vertices[indices[rim]];
+                float3 b = vertices[indices[rim - rim % 3 + (rim + 1) % 3]];
+                int x1 = BucketX(Math.Max(a.x, b.x));
+                int z1 = BucketZ(Math.Max(a.z, b.z));
+                for (var z = BucketZ(Math.Min(a.z, b.z)); z <= z1; z++)
+                    for (var x = BucketX(Math.Min(a.x, b.x)); x <= x1; x++)
+                    {
+                        int k = z * gridCols + x + 1;
+                        if (pass == 0) rimStart[k] += 1;
+                        else
+                        {
+                            rimItems[rimStart[k]] = rim;
+                            rimStart[k] += 1;
+                        }
+                    }
+            }
+            if (pass == 1) return;
+            mut int sum = 0;
+            for (var k = 1; k <= gridCols * gridRows; k++)
+            {
+                int many = rimStart[k];
+                rimStart[k] = sum;
+                sum += many;
+            }
+            rimItems.Resize(sum);
+        }
+    }
+#endif
 
     int BucketX(float x) { return int(Math.Clamp(Math.Floor((x - gridX) / gridCell), 0, float(gridCols - 1))); }
     int BucketZ(float z) { return int(Math.Clamp(Math.Floor((z - gridZ) / gridCell), 0, float(gridRows - 1))); }
@@ -1230,6 +1282,16 @@ struct NavMesh
         return float3(p.x, y, p.y);
     }
 }
+
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Walker || PACKAGE_DECLARED
+// NavMesh.Inside and OnTriangle for a triangle whose corners are at hand
+bool Holds(float3 a, float3 b, float3 c, float3 p) { return Side(a, b, p) >= 0 && Side(b, c, p) >= 0 && Side(c, a, p) >= 0; }
+float3 OnPlane(float3 a, float3 b, float3 c, float2 p)
+{
+    float3 n = Math.Cross(b - a, c - a);
+    return float3(p.x, Math.Abs(n.y) > 0 ? a.y - (n.x * (p.x - a.x) + n.z * (p.y - a.z)) / n.y : a.y, p.y);
+}
+#endif
 
 // Twice the area of a, b, c seen from above, above 0 for a triangle facing up (cross(b - a, c - a).y > 0): c is on
 // the right of a to b, walking on the surface
