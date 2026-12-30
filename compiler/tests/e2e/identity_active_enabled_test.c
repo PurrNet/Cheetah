@@ -1,5 +1,5 @@
 // Unity's `enabled` of a script the simulation turns off and on, as the C# front end lowers it
-// (compiler/csharp/tests/identity-active-enabled, whose expected Purr this game is, with the two scripts saved disabled
+// (compiler/csharp/tests/identity-active-enabled, whose expected Purr this game is, with the three scripts saved disabled
 // the bake would add, e2e/identity_active_enabled_baked.purr): its Update left out while it is off and its object's
 // other script not, `OnDisable` and `OnEnable` once a turn that changes something, its coroutine kept, a script
 // saved off woken with its object and started as it is first enabled, and one that turns itself off as it wakes.
@@ -10,18 +10,18 @@
 
 static purr_world world;
 
-// The Glow with each mark: 1 to 3 and 6 made by the Setup, 4 and 5 saved disabled
-static purr_entity GLOW[7];
+// The Glow with each mark: 1 to 3 and 6 made by the Setup, 4, 5 and 7 saved disabled
+static purr_entity GLOW[8];
 
 static void start(void)
 {
     purr_world_init(&world, 1.0f / 30.0f);
-    for (int i = 0; i < 7; i++) GLOW[i] = (purr_entity){0};
+    for (int i = 0; i < 8; i++) GLOW[i] = (purr_entity){0};
     for (uint32_t slot = 1; slot < 16; slot++) {
         const purr_entity e = purr_entity_in_slot(&world.entities, slot);
         if (!purr_entity_alive(&world.entities, e) || !purr_has_Glow(&world, e)) continue;
         const int mark = purr_get_Glow(&world, e).mark;
-        if (mark >= 1 && mark <= 6) GLOW[mark] = e;
+        if (mark >= 1 && mark <= 7) GLOW[mark] = e;
     }
 }
 
@@ -183,8 +183,8 @@ PURR_TEST(identity_active_enabled_in_a_snapshot)
 }
 
 // Turned off by itself as it wakes (in its own EarlySpawned): it hears its Awake, then OnEnable and OnDisable, and
-// never Start, its Update or its coroutine. Unity's would hear none of OnEnable, OnDisable and Start until it is
-// enabled.
+// neither Start, its Update nor its coroutine until it is enabled, in tick 16. Unity's would hear none of OnEnable and
+// OnDisable until then either.
 PURR_TEST(identity_active_enabled_off_as_it_wakes)
 {
     start();
@@ -196,4 +196,27 @@ PURR_TEST(identity_active_enabled_off_as_it_wakes)
     ticks(3);
     f = glow(6);
     PURR_CHECK(f.updates == 0 && f.pulses == 0 && f.starts == 0 && body(6) == 3);
+    ticks(12);
+    PURR_CHECK(glow(6).starts == 0 && glow(6).updates == 0);
+    ticks(1);
+    f = glow(6);
+    PURR_CHECK(f.awakes == 1 && f.enables == 2 && f.starts == 1 && f.enabledAt < f.startedAt);
+    ticks(2);
+    f = glow(6);
+    PURR_CHECK(f.starts == 1 && f.updates == 2 && f.pulses == 3);
+}
+
+// Saved disabled, and enabled by itself as it wakes, before what the engine sends an entity as it is made has come:
+// each of its messages once.
+PURR_TEST(identity_active_enabled_on_as_it_wakes)
+{
+    start();
+    PURR_REQUIRE(purr_entity_alive(&world.entities, GLOW[7]));
+    Glow g = glow(7);
+    PURR_CHECK(g.awakes == 1 && g.enables == 1 && g.disables == 0 && g.starts == 1);
+    PURR_CHECK(g.awakeAt < g.enabledAt && g.enabledAt < g.startedAt);
+    PURR_CHECK(!purr_has_Glow_Disabled(&world, GLOW[7]) && !purr_has_Glow_Unstarted(&world, GLOW[7]));
+    ticks(3);
+    g = glow(7);
+    PURR_CHECK(g.starts == 1 && g.updates == 3);
 }

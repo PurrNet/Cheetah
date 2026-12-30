@@ -355,7 +355,8 @@ as its `OnDestroy`.
 - **Off**: `Disabled` comes, and every coroutine its scripts started stops, as `StopAllCoroutines` would. A call
   `Invoke` or `InvokeRepeating` put off still runs later, as in Unity.
 - **On**: `Enabled` comes. An object that was never on (saved off in a scene or a prefab, or made off) gets
-  `EarlySpawned`, `Enabled` and then `Spawned` the first time it comes on, and none of them before.
+  `EarlySpawned`, `Enabled` and then `Spawned` the first time it comes on, each once, and none of them before. That is
+  so too for a copy of a prefab saved off that you turn on right after its `Instantiate`.
 - **Destroyed**: `Disabled` comes only if the object was on, and `Destroyed` only if it was ever woken.
 
 ```csharp unity
@@ -581,9 +582,8 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
   method. An object that only shows, such as a UI panel, is yours to turn there. So are a prefab and a copy your plain
   C# made of one, which aren't in the match.
 - **A script turned off is turned at the end of the tick too**: `enabled` reads `true` for the rest of that tick.
-- **A `Spawned` already on its way still comes**: an object turned off, or a script disabled, in the tick it was made
-  still gets its `Spawned` (and a script that disables itself as it hears `EarlySpawned` gets `Enabled` and `Spawned`
-  that tick). Unity's gets neither `OnEnable` nor `Start`.
+- **A script that disables itself as it hears `EarlySpawned`** still gets its `Enabled`, and then its `Disabled`.
+  Unity's gets neither. Its `Spawned` waits until it is enabled, as Unity's `Start` does.
 - **Unity's own script follows `enabled`**: in the frame that shows the turn, Unity's script is disabled or enabled as
   the match has it, so its `[View]` methods and its plain `Update` stop and go on with it. Plain C# that
   turns it turns it on this machine alone, until the match next does.
@@ -592,9 +592,6 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
 - **An object turned off in its `Update` still runs its own `LateUpdate` that tick**, as the turn is at the end of the
   tick.
 - **With 2D physics, the exit and the enter come a tick later than Unity's.**
-- **A pooled object's `Spawned` waits only where the `SetActive(false)` surely runs in the same block as its
-  `Instantiate`**, with nothing between them but the lines that set it and keep it in a list (`pool.Add(b);`): turned
-  off under an `if`, in another block, or after a line that hands it to a method, it gets its `Spawned` as it is made.
 - **A child destroyed in the tick its parent is turned off**, before or after: the child hears its `Disabled` and
   `Destroyed` as your code destroys it, and the parent its `Disabled` after. Unity's child is still there until the
   frame ends: it hears its `OnDisable` as the parent goes off, before the parent's, and its `OnDestroy` at the frame's
@@ -627,7 +624,6 @@ goes in a `View` (PCS0548).
 
 ## Not yet
 
-- `Instantiate` of a prefab saved off is made off and waits for your code to turn it on, but no test runs one yet.
 - One assembly turning off another assembly's objects: put the code that turns objects off in the same assembly as
   their classes.
 :::

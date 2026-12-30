@@ -165,9 +165,11 @@ namespace PurrNet.Cheetah.CSharp
         // that is, and hold themselves back as one made off at once does (Identity.Active.Pool): a turn on sends it again.
         bool ChildrenHoldStarts => childrenTurn && turnsOff;
 
-        bool StartHeld(SyntaxNode syntax) =>
-            ChildrenHoldStarts && HoldsStarts && (turning == Turning.None || turning == Turning.StartOn) && code?.Identity != null && code.Method != null && Has(code.Method, "On")
-            && MessageOf(code.Method) == "Start" && syntax is MethodDeclarationSyntax declared && Same(model.GetDeclaredSymbol(declared), code.Method);
+        bool StartHeld(SyntaxNode syntax) => ChildrenHoldStarts && HoldsStarts && WritesStart(syntax);
+
+        // Whether the code being written is a class's own Start, or its copy for a turn
+        bool WritesStart() => (turning == Turning.None || turning == Turning.StartOn) && code?.Identity != null && code.Method != null && Has(code.Method, "On") && MessageOf(code.Method) == "Start";
+        bool WritesStart(SyntaxNode syntax) => WritesStart() && syntax is MethodDeclarationSyntax declared && Same(model.GetDeclaredSymbol(declared), code.Method);
 
         void StartHeldPrelude(SyntaxNode syntax, int depth)
         {
@@ -182,9 +184,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...with the World, where the method has none of its own
-        bool StartHeldWorld(string kind) =>
-            kind == "event" && ChildrenHoldStarts && HoldsStarts && (turning == Turning.None || turning == Turning.StartOn) && code?.Identity != null && code.Method != null
-            && Has(code.Method, "On") && MessageOf(code.Method) == "Start" && code.World == Access.None;
+        bool StartHeldWorld(string kind) => kind == "event" && ChildrenHoldStarts && HoldsStarts && WritesStart() && code.World == Access.None;
 
         // ---- What is declared ----
 

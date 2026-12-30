@@ -348,7 +348,7 @@ namespace PurrNet.Cheetah.CSharp
                 yield return filter;
             if (kind == "event" && (turning == Turning.AwakeOn || turning == Turning.EnableOn || turning == Turning.ScriptOn) && code.World == Access.None)
                 yield return "World " + code.WorldName;
-            if (StartHeldWorld(kind)) // ...and a Start that asks whether it is off (Identity.Active.Children)
+            if (StartHeldWorld(kind) || ScriptStartWorld(kind)) // ...and a Start that asks whether it is off (Identity.Active.Children, Identity.Enabled)
                 yield return "World " + code.WorldName;
         }
 
@@ -469,6 +469,7 @@ namespace PurrNet.Cheetah.CSharp
         void ActivePrelude(SyntaxNode syntax, int depth)
         {
             StartHeldPrelude(syntax, depth); // A Start of an object off as it would start (Identity.Active.Children)
+            ScriptStartPrelude(syntax, depth); // ...and of a script that is (Identity.Enabled)
             if (!turningPrelude)
                 return;
             turningPrelude = false;
@@ -485,16 +486,20 @@ namespace PurrNet.Cheetah.CSharp
         // it has its class's Unstarted, which an object turned on gives one off that was never woken. Where a `Start`
         // held back asks in its first line whether the object is off (Identity.Active.Children, StartHeld), it asks
         // that in place of the filter: a turn of an object above it can come between its making and its `Spawned`, and
-        // one the filter left out would have nothing to say it never started.
+        // one the filter left out would have nothing to say it never started. And not for one a turn started before its
+        // `Spawned` came: saved off, and turned on as it was made.
         IEnumerable<string> StartsFilters(INamedTypeSymbol type)
         {
+            if (StartTurns(type))
+                yield return "without " + StartSentMark(type);
             if (switchable && !(ChildrenHoldStarts && HoldsStarts))
                 yield return "without " + InactiveComponent;
             if (HearsNoTurns)
                 yield return "without " + DormantComponent;
             if (HoldsStarts)
                 yield return "without " + UnstartedComponent;
-            if (SwitchedRoot(type) is INamedTypeSymbol root)
+            // (one that can be enabled again asks in its first lines: Identity.Enabled, ScriptStartPrelude)
+            if (SwitchedRoot(type) is INamedTypeSymbol root && !scriptsOn.Contains(root))
                 yield return "without " + ScriptWord(root, "Disabled");
         }
 
@@ -504,6 +509,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             const string world = "world";
             var root = SwitchedRoot(type);
+            string mark = "this.Add(" + StartSentMark(type) + ");", send = "this.Send(" + started + " { });";
             if (switchable && EnablingHeard)
             {
                 string name = sender + "_TurnedOn";
@@ -513,7 +519,13 @@ namespace PurrNet.Cheetah.CSharp
                 Line(0, "event(" + EnablingEvent + ") " + name + "(with " + ComponentName(type) + filters + ", World " + world + ")");
                 Line(0, "{");
                 if (root == null)
-                    Line(1, "if (" + NeverStarted(world) + ") this.Send(" + started + " { });");
+                {
+                    Line(1, "if (" + NeverStarted(world) + ")");
+                    Line(1, "{");
+                    Line(2, mark);
+                    Line(2, send);
+                    Line(1, "}");
+                }
                 else
                 {
                     string disabled = ScriptWord(root, "Disabled"), unstarted = ScriptWord(root, "Unstarted");
@@ -524,7 +536,8 @@ namespace PurrNet.Cheetah.CSharp
                     Line(1, "else if (" + NeverStarted(world) + " || " + world + ".Has<" + unstarted + ">(this))");
                     Line(1, "{");
                     Line(2, "this.Remove(" + unstarted + ");");
-                    Line(2, "this.Send(" + started + " { });");
+                    Line(2, mark);
+                    Line(2, send);
                     Line(1, "}");
                 }
                 Line(0, "}");
@@ -542,7 +555,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(1, "if (" + world + ".Has<" + unstarted + ">(this))");
                 Line(1, "{");
                 Line(2, "this.Remove(" + unstarted + ");");
-                Line(2, "this.Send(" + started + " { });");
+                Line(2, mark);
+                Line(2, send);
                 Line(1, "}");
                 Line(0, "}");
                 output.Append('\n');
