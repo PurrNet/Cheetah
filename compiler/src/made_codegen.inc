@@ -404,10 +404,10 @@ static void gen_made_hierarchy(gen *g, const decl *transform, const int side)
     sb_printf(o, "PURR_HELPER purr_entity %smade_parent(const %s *w, const purr_entity e, const bool place)\n{\n"
                  "    purr_queue_place at;\n    purr_entity parent = {0};\n"
                  "    const purr_made_run *const run = %smade_run_of(w, e, &at);\n"
-                 "    if (!run) return parent;\n"
+                 "    if (!run) return %sparent_of(w, e);\n"
                  "    for (const purr_command *c; (c = purr_queue_next(run->queue, &at));) {\n"
                  "        if (c->kind == PURR_CMD_PARENT && purr_entity_equal(c->entity, e) && !(place && c->data.parent.keep)) parent = c->data.parent.parent;\n"
-                 "    }\n    return %smade_spawn(w, e) || %smade_spawn(w, parent) ? parent : %sparent_of(w, e);\n}\n\n", p, w, p, p, p, p);
+                 "    }\n    return %smade_spawn(w, e) || %smade_spawn(w, parent) ? parent : %sparent_of(w, e);\n}\n\n", p, w, p, p, p, p, p);
     sb_printf(o, "// The made entities' Transforms from `e` up, multiplied, and the first entity above them that has a row\n"
                  "PURR_HELPER purr_entity %smade_above(const %s *w%s, const purr_entity e, const bool own, purr_float4x4 *matrix, bool *any)\n{\n"
                  "    *matrix = purr_identity_f4x4();\n"
