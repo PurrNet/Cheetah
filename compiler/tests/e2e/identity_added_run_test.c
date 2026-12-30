@@ -3,7 +3,7 @@
 // without; in its first tick the second gives itself one of heat 7, which it has from the tick's end, and sends itself
 // a Lit after the add. Burning's [On<T>] handler of EarlySpawned runs for the first, made with it, and not for the second:
 // the moments are the entity's. Its handler of Lit runs at the tick's end with it there. Each
-// Burning counts the ticks it has been there for: the second's from the tick after. What PCS0512's advice says.
+// Burning counts the ticks it has been there for: the second's from the tick after.
 
 #include "game.h"
 #include "purr_test.h"

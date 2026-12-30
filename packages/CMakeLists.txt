@@ -1346,9 +1346,10 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_made_csharp PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_made_csharp COMMAND purr_box${dimension}d_unity_made_csharp)
 endforeach()
-# ...and two more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
-# identity-made-uses), and one whose prefabs are held by a body, a collider or an agent of theirs (identity-part-prefabs)
-foreach(made made_uses part_prefabs)
+# ...and three more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
+# identity-made-uses), one that does so with a component it has just added (identity-added-uses), and one whose prefabs
+# are held by a body, a collider or an agent of theirs (identity-part-prefabs)
+foreach(made made_uses added_uses part_prefabs)
     string(REPLACE "_" "-" made_csharp "identity-${made}")
     set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
     set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/${made}")

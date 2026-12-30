@@ -48,7 +48,7 @@ static void put_interfaces(lowering *l)
             sb is = {0};
             for (int k = 0; k < l->prog.decls.count; k++) {
                 const decl *d = l->prog.decls.items[k];
-                if (first_to(d, face, (by)who)) sb_printf(&is, "%sworld.Has<" STR_FMT ">(e)", is.len ? " || " : "", STR_ARG(d->name));
+                if (first_to(d, face, (by)who)) sb_printf(&is, "%sworld.Has<%s>(e)", is.len ? " || " : "", part_name(d));
             }
             put(l, (loc){0}, "bool Unreal%sIs_" STR_FMT "(World world, Entity e) { return %s; }", by_names[who], STR_ARG(face->name), is.data);
             if (face->asked & 8u << who) put(l, (loc){0}, "Entity Unreal%sAs_" STR_FMT "(World world, Entity e) { return %s ? e : default; }", by_names[who], STR_ARG(face->name), is.data);
@@ -106,7 +106,7 @@ static value face_cast(lowering *l, const loc at, const value v, decl *to)
     const char *const e = named_once(l, v, at);
     const by other = to->component ? BY_ACTORS : BY_PARTS;
     if (is_a(to, from) || !any_to(l, from, other)) return seen_as(l, e, to);
-    return none_or(text("(%s && %s.Has<" STR_FMT ">(%s) ? %s : default)", implements(l, from, e, kind_of(to), false), world(l, false), STR_ARG(to->name), e, e), to); // It may be the other's, of the same entity
+    return none_or(text("(%s && %s.Has<%s>(%s) ? %s : default)", implements(l, from, e, kind_of(to), false), world(l, false), part_name(to), e, e), to); // It may be the other's, of the same entity
 }
 
 // UDamageable::StaticClass(): its IDamageable. NULL once an error is said

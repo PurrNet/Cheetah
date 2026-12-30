@@ -552,11 +552,10 @@ public class Sticky : SimulatedIdentity
 }
 ```
 
-The joint is made at the end of the tick, as a spawned object is, so the tick never sees it half made: from the next
-tick `GetComponent<PurrFixedJoint>()` finds it. A line further down that sets it in the same tick is refused, with
-where to move it. `Destroy(joint)` takes it away at the end of the tick. A joint kept in a field (`PurrHingeJoint
-door;`, private or `[NonSerialized]`) is the match's like any field: a snapshot, a rollback and a player who joins have
-it.
+The code that adds a joint can use it at once: any later line can read it, set it, or find it with
+`GetComponent<PurrFixedJoint>()`. The rest of the match has it from the end of the tick, when it starts to hold.
+`Destroy(joint)` takes it away at the end of the tick. A joint kept in a field (`PurrHingeJoint door;`, private or
+`[NonSerialized]`) is the match's like any field: a snapshot, a rollback and a player who joins have it.
 
 | Member | In the simulation |
 |---|---|

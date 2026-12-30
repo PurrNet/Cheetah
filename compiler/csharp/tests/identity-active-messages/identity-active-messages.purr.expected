@@ -227,8 +227,8 @@ async event(Lit_Tick_Repeated invoked) Lit_Tick_Repeat(with Lit)
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
     event Enabling { }
     event Disabling { }

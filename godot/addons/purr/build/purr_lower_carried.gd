@@ -30,7 +30,7 @@ static func holder(root: Node, node: Node, simulated: Dictionary, pointed: Dicti
 		var fixed := not scenery and (at is StaticBody3D or at is StaticBody2D) and not (at is AnimatableBody3D or at is AnimatableBody2D)
 		if (at is PhysicsBody3D or at is PhysicsBody2D) and not fixed or pointed.has(at) or _simulated(at, simulated, true):
 			return str(root.get_path_to(at))
-		if at is Node3D and _has_component(at, simulated):
+		if _has_component(at, simulated):
 			return str(root.get_path_to(at))
 	return ""
 

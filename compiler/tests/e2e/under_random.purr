@@ -1,0 +1,158 @@
+// SetParents in one run, as numbers drawn from Board.seed say, and all that the run sees above and under each entity held
+// against a model: plain lists of what each was put under, and in what order. Entities 0 to 4 have rows as the run starts,
+// 5 to 8 are made in it. One put under a made one is there at once, and any other that has a row when the tick is done.
+// under_random_test.c gives the seeds.
+component Item { int id; }
+singleton Board
+{
+    int seed;
+    int step;
+    int checks;
+    int bad;            // The checks that didn't hold, and the first of them: the entity and its look
+    int firstWhat;
+    List<Entity> on;
+    List<int> row;      // The parent each has as the run starts, or -1
+    List<int> kids;     // The rows' children as it starts, in order: child numbers, each under its row[]
+    List<int> last;     // The parent given last in the run (-1 none), or -2 for never
+    List<int> moves;    // The entities as they were given a parent, in order
+    int above;          // Those with rows can be moved too
+}
+scene Main { }
+int Next(mut Board board, int below)
+{
+    board.seed = (board.seed * 1103515245 + 12345) & 2147483647;
+    return (board.seed >> 8) % below;
+}
+void Check(mut Board board, bool held, int what)
+{
+    board.checks++;
+    if (held) return;
+    if (board.bad == 0) board.firstWhat = what;
+    board.bad++;
+}
+bool Made(int e) { return e >= 5; }
+// What the run sees above it
+int Above(Board board, int e)
+{
+    if (board.last[e] != -2 && (Made(e) || (board.last[e] >= 0 && Made(board.last[e])))) return board.last[e];
+    return Made(e) ? -1 : board.row[e];
+}
+int Ends(Board board, int e) { return board.last[e] != -2 ? board.last[e] : Made(e) ? -1 : board.row[e]; }
+List<int> Under(Board board, int p)
+{
+    mut List<int> all = [];
+    if (!Made(p)) foreach (var kid in board.kids) if (board.row[kid] == p && Above(board, kid) == p) all.Add(kid);
+    for (var i = 0; i < board.moves.count; i++)
+    {
+        var e = board.moves[i];
+        mut var again = false;
+        for (var k = i + 1; k < board.moves.count; k++) if (board.moves[k] == e) again = true;
+        if (again || board.last[e] != p || (!Made(e) && !Made(p))) continue;
+        all.Add(e);
+    }
+    return all;
+}
+bool Cyclic(Board board)
+{
+    for (var e = 0; e < 9; e++)
+    {
+        mut var at = Above(board, e);
+        for (var i = 0; i < 12 && at >= 0; i++) at = Above(board, at);
+        if (at >= 0) return true;
+        at = Ends(board, e);
+        for (var i = 0; i < 12 && at >= 0; i++) at = Ends(board, at);
+        if (at >= 0) return true;
+    }
+    return false;
+}
+int NumberOf(Board board, Entity e)
+{
+    if (e == default) return -1;
+    for (var i = 0; i < board.on.count; i++) if (board.on[i] == e) return i;
+    return -9;
+}
+void Deep(Board board, int p, mut List<int> all)
+{
+    mut List<int> todo = [];
+    todo.Add(p);
+    while (todo.count > 0)
+    {
+        var at = todo[todo.count - 1];
+        todo.RemoveAt(todo.count - 1);
+        if (at != p) all.Add(at);
+        var kids = Under(board, at);
+        for (var i = kids.count - 1; i >= 0; i--) todo.Add(kids[i]);
+    }
+}
+void Look(mut Board board, World world, int p)
+{
+    var on = board.on[p];
+    var want = Under(board, p);
+    Check(board, NumberOf(board, world.Parent(on)) == Above(board, p), p * 100 + 1);
+    Check(board, world.ChildCount(on) == want.count, p * 100 + 2);
+    mut var at = world.FirstChild(on);
+    for (var i = 0; i < want.count; i++)
+    {
+        Check(board, NumberOf(board, at) == want[i], p * 100 + 10 + i);
+        Check(board, NumberOf(board, world.Child(on, i)) == want[i], p * 100 + 30 + i);
+        at = world.NextSibling(at);
+    }
+    Check(board, at == default, p * 100 + 3);
+    Check(board, world.Child(on, want.count) == default, p * 100 + 4);
+    mut List<int> deep = [];
+    Deep(board, p, deep);
+    at = world.NextUnder(on, on, true);
+    for (var i = 0; i < deep.count; i++)
+    {
+        Check(board, NumberOf(board, at) == deep[i], p * 100 + 50 + i);
+        at = world.NextUnder(on, at, true);
+    }
+    Check(board, at == default, p * 100 + 5);
+}
+[Tick]
+system Play(mut Board board, World world, with Main)
+{
+    board.step++;
+    if (board.step == 1)
+    {
+        for (var i = 0; i < 5; i++) { board.on.Add(Spawn(Item { id = i })); board.row.Add(-1); }
+        // Under those before it, in a random order of being given
+        for (var n = 0; n < 5; n++)
+        {
+            var e = Next(board, 5);
+            if (e == 0 || board.kids.Contains(e) || Next(board, 4) == 0) continue;
+            var p = Next(board, e);
+            board.on[e].SetParent(board.on[p], false);
+            board.row[e] = p;
+            board.kids.Add(e);
+        }
+        for (var i = 0; i < 9; i++) board.last.Add(-2);
+        return;
+    }
+    if (board.step == 2)
+    {
+        for (var i = 5; i < 9; i++) { board.on.Add(Spawn(Item { id = i })); board.row.Add(-1); }
+        for (var i = 0; i < 9; i++) Look(board, world, i);
+        var ops = Next(board, 14);
+        for (var n = 0; n < ops; n++)
+        {
+            var e = board.above == 1 ? Next(board, 9) : 5 + Next(board, 4);
+            var p = Next(board, 10) - 1;
+            if (p == e) continue;
+            var was = board.last[e];
+            board.last[e] = p;
+            if (Cyclic(board)) { board.last[e] = was; continue; }
+            if (p < 0) board.on[e].SetParent(default, false);
+            else board.on[e].SetParent(board.on[p], false);
+            board.last[e] = p;
+            board.moves.Add(e);
+            if (Next(board, 2) == 0) Look(board, world, Next(board, 9));
+        }
+        for (var i = 0; i < 9; i++) Look(board, world, i);
+        return;
+    }
+    if (board.step == 3)
+    {
+        for (var i = 0; i < 9; i++) Check(board, NumberOf(board, world.Parent(board.on[i])) == Ends(board, i), 9000 + i);
+    }
+}

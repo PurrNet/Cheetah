@@ -140,8 +140,9 @@ namespace PurrNet.Cheetah.CSharp
             // Where a class above it goes (an argument, a field, a list of them), the entity said to be of that class:
             // a `Harvester` is a `Unit` (Identity.Inherit)
             if (info.ConvertedType is INamedTypeSymbol above && IsAbove(above, type))
-                return SaidToBe(e, above, EntityText(e));
-            return SaidToBe(e, type, EntityText(e));
+                type = above;
+            string entity = EntityText(e);
+            return AsItIs(e, type, entity) ?? SaidToBe(e, type, entity);
         }
 
         // An expression as it is written, whatever its type.
@@ -547,6 +548,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsUnityTime(symbol.ContainingType))
                     return UnityTimeMember(id, symbol.Name);
             }
+            if (InspectorsOwn(symbol) is string set)
+                return RefuseAt(id, "PCS0945", InspectorsWords(symbol, set));
             if (code != null && symbol != null && IdentityName(id, symbol) is string own)
                 return own;
             if (ChangingStatic(id, symbol) is string changing)
@@ -621,6 +624,8 @@ namespace PurrNet.Cheetah.CSharp
                 Report(m, "PCS0138", $"`{m}` is ambiguous or doesn't exist.");
                 return "default";
             }
+            if (InspectorsOwn(symbol) is string set) // (Lowerer.Godot.Components.cs)
+                return RefuseAt(m.Name, "PCS0945", InspectorsWords(symbol, set));
             // How many entities have a T: `FindAll<T>().Count` (Lowerer.Linq.cs)
             if (FoundCount(m) is string counted)
                 return counted;
@@ -958,7 +963,7 @@ namespace PurrNet.Cheetah.CSharp
         List<string> HandedArguments(SeparatedSyntaxList<ArgumentSyntax> arguments, IMethodSymbol method, IParameterSymbol spread = null, Dispatcher through = null)
         {
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
-            bool own = original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original);
+            bool own = IsWritten(original);
             var list = new List<string>();
             foreach (var argument in arguments)
             {

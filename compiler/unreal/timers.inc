@@ -216,8 +216,8 @@ static void put_timer_named(lowering *l, const loc at, const value v, const char
         const decl *d = l->prog.decls.items[i];
         if (!d->times) continue;
         const char *not_own = d == first ? text("%s.on != %s && ", handle, me(l)) : "";
-        put(l, at, "if (%s%s.list == %d && %s.Has<" STR_FMT ">(%s.on)) %s.Edit<" STR_FMT ">(%s.on, purrTimed) { purrTimed.purrTimers.%s; }", not_own, handle, d->times,
-            world(l, false), STR_ARG(d->name), handle, world(l, true), STR_ARG(d->name), handle, does);
+        put(l, at, "if (%s%s.list == %d && %s.Has<%s>(%s.on)) %s.Edit<%s>(%s.on, purrTimed) { purrTimed.purrTimers.%s; }", not_own, handle, d->times,
+            world(l, false), part_name(d), handle, world(l, true), part_name(d), handle, does);
     }
 }
 
@@ -588,7 +588,7 @@ static void put_timers(lowering *l)
     put(l, (loc){0}, "{");
     for (int i = 0; i < l->prog.decls.count; i++) {
         const decl *d = l->prog.decls.items[i];
-        if (d->times) put(l, (loc){0}, "    if (handle.list == %d && world.Has<" STR_FMT ">(handle.on)) return world.Get<" STR_FMT ">(handle.on).purrTimers.Of(handle.id);", d->times, STR_ARG(d->name), STR_ARG(d->name));
+        if (d->times) put(l, (loc){0}, "    if (handle.list == %d && world.Has<%s>(handle.on)) return world.Get<%s>(handle.on).purrTimers.Of(handle.id);", d->times, part_name(d), part_name(d));
     }
     put(l, (loc){0}, "    return default;");
     put(l, (loc){0}, "}");

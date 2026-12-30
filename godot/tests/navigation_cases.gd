@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_refused()
 	_agents()
 	_agents_elsewhere()
+	_agents_spawned()
 	_agents_apart()
 	_ground_of_code()
 	print("%d of %d scenes of baked ground as they should be" % [cases - failed, cases])
@@ -73,7 +74,7 @@ func _case(name: String, lower: PurrLower, want: Array, problems := [], unwanted
 	written = {}
 	var its := "%s/%02d" % [out, cases]
 	DirAccess.make_dir_recursive_absolute(its)
-	var unwritten: String = build._navigation.write(its, "godot", lower.navigation_asks, lower.classes_met)
+	var unwritten: String = build._navigation.write(its, "godot", lower.navigation_asks, lower.met.classes, lower.met.scenes)
 	if unwritten != "":
 		wrong.append(unwritten)
 	if FileAccess.file_exists(its + "/navmeshes.purrbake"):
@@ -366,6 +367,34 @@ func _agents_apart() -> void:
 		["PGD0206 Guard/PurrNavigationAgent3D has Avoidance Enabled, and no simulated code says how it goes, so it goes around nobody"])
 	s = _script(ASKS_WAY + "\tagent.set_velocity_forced(Vector3.UP)\n")
 	_case("...and for one that other code moves", _lower(guard.call(s, {"avoidance_enabled": true}), [s]), ["Navigation.ForceVelocity(pathAgent, "])
+
+
+# An agent in a scene that code makes is held to the match's ground where a node of the match has that code
+func _agents_spawned() -> void:
+	var idles := _script(IDLES)
+	var walks := _script("class_name CaseNavStray\n" + ASKS_WAY.replace(TICKS, "\nvar seen := 0" + TICKS) + "\tseen = int(Navigation.nearest(position).found)\n")
+	var path := _save("Stray", _node(Node3D.new(), "Stray", walks, [_agent()]))
+	var makes := "\tif seen == 1:\n\t\tvar one := preload(\"%s\").instantiate() as CaseNavStray\n\t\tget_parent().add_child(one)\n" % path
+	var nest := _script(IDLES)
+	var nests := _root([_region("Ground"), _node(Node3D.new(), "Nest", nest, [])])
+	nest.text += makes   # (which names a class that Godot has not seen yet, for the lowering alone)
+	var way := func(anyone: bool) -> bool: return written.asks.any(func(ask: Dictionary) -> bool: return ask.get("walks", false) and ask.anyone == anyone)
+	_case("an agent that a script on no node spawns", _lower(_root([_node(Node3D.new(), "Idler", idles, [])]), [idles, nest, walks]), [])
+	_held("...needs no ground, nor does what its own code asks", written.asks.is_empty(), written)
+	_case("one that a node's spawns", _lower(nests, [idles, nest, walks]), [])
+	_held("...does, as its code does", written.asks.size() == 2 and written.asks.all(func(ask: Dictionary) -> bool: return not ask.anyone), written)
+	var queen := _script("class_name CaseNavQueen\n" + IDLES)
+	var hive := _save("Queen", _node(Node3D.new(), "Queen", queen, []))
+	queen.text += makes
+	var keeper := _script("extends SimulatedIdentity\n\n@export var hives: Array[PackedScene]\nvar seen := 0\n")
+	var keeps := _node(Node3D.new(), "Keeper", keeper, [])
+	var hives: Array[PackedScene] = [load(hive)]
+	keeps.set("hives", hives)
+	_case("one that a scene a node names spawns", _lower(_root([_region("Ground"), keeps]), [idles, keeper, queen, walks]), [])
+	_held("...does too", way.call(false), written)
+	var helps := _script(IDLES + "\n\nstatic func hatch(under: Node3D) -> void:\n\tvar one := preload(\"%s\").instantiate() as CaseNavStray\n\tunder.add_child(one)\n" % path)
+	_case("one that a static function spawns", _lower(_root([_node(Node3D.new(), "Idler", idles, [])]), [idles, helps, walks]), [])
+	_held("...may be there, whatever nodes there are", way.call(true) and not way.call(false), written)
 
 
 func _ground_of_code() -> void:

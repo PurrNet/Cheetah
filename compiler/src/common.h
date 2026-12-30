@@ -180,8 +180,6 @@ bool diag_front_end_own(loc at);
 // Whether `at` is in Purr lowered from a file of a package or an addon of the project's, not of the game's own
 // (lines_path_packaged): Unity's PlayerSpawner, in a game with none
 bool diag_from_package(loc at);
-// ...and whether it's an Unreal project's C++ (compiler/unreal), whose words are Unreal's: an Actor, a level.
-bool diag_from_cpp(loc at);
 // The C# method (`Walker.Walk`, the class by its own name) the lowering named `purr` (a system's or a command's name),
 // by the <assembly>.identities.json beside the lowered Purr `at` is in, into `out`. False where it's none of them.
 bool diag_csharp_method(loc at, str purr, char *out, size_t room);

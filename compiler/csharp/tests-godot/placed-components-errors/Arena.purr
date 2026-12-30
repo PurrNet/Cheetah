@@ -1,0 +1,13 @@
+// The match's types: purr writes a C# class for its component (ArenaFighter.cs beside this)
+namespace Arena;
+
+struct Kit { float armor = 2; List<int> sizes; }
+
+component Fighter
+{
+    int health = 100;
+    Kit kit;
+    Entity target;
+    PlayerID by;
+    Map<string, int> points;
+}

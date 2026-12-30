@@ -726,7 +726,8 @@ static const map_tag *tag_named(const project *p, const char *tag)
 // same for its one text): each tag's component, and for a tag code gives an object the function that gives it, which
 // takes every other tag off the entity, as a GameObject has one. A tag code gives is [Sparse], kept in the entity's
 // row: code gives it to whatever entity it is handed, so as a component that moves its entity each such tag would
-// double the archetypes the game is compiled for. In the
+// double the archetypes the game is compiled for. It is [TickEnd]: the tag an object is given and those it loses for it
+// turn together, for the code that gives it too. In the
 // tags' order, which is the same wherever the project is built. NULL where the code names none. malloc'd.
 static char *tag_declarations(const project *p)
 {
@@ -736,7 +737,7 @@ static char *tag_declarations(const project *p)
               "namespace UnityEngine.Tags\n{\n");
     bool set = false;
     for (int i = 0; i < p->tag_count; i++) {
-        putf(&t, "    %scomponent %s { }\n", p->tags[i].set ? "[Sparse] " : "", p->tags[i].name);
+        putf(&t, "    %scomponent %s { }\n", p->tags[i].set ? "[Sparse, TickEnd] " : "", p->tags[i].name);
         set = set || p->tags[i].set;
     }
     puts_(&t, "}\n");

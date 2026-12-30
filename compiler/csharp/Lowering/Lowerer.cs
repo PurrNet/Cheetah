@@ -490,6 +490,8 @@ namespace PurrNet.Cheetah.CSharp
                 return CarDriveEnum;
             if (IsPurrApi(symbol))
                 return symbol.Name;
+            if (NodeOf(symbol) is string component) // (Lowerer.Godot.Components.cs)
+                return component;
             symbol = Import(symbol);
             var of = SpaceOf(symbol);
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
@@ -561,7 +563,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Types `purr unity` generated from `.purr` files: Purr declares them already.
         static bool IsGenerated(ISymbol symbol) =>
-            NamespaceUnder(symbol.ContainingNamespace, "PurrNet.Cheetah.Game");
+            NamespaceUnder(symbol.ContainingNamespace, "PurrNet.Cheetah.Game") || NodeOf(symbol as INamedTypeSymbol ?? symbol.ContainingType) != null;
 
         // Where each line came from: the C# being lowered when it was written, by namespace and line in it.
         Location here;

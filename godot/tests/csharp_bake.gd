@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_floating_character()
 	_levels()
 	_components()
+	_purr_components()
 	_keeps()
 	_slots()
 	_exported_parents()
@@ -1012,10 +1013,10 @@ func _has(what: String, body: Node2D, wanted: Array, parts: Array = []) -> void:
 
 
 # A SimulatedComponent child (a plain Node with a simulated class's script) is no entity of its own: its component, with
-# what the Inspector set on it, is on its parent's. A plain Node3D with one is an entity where it is, with no class's
-# component, as a GDScript game's; one under a node the match has no entity for (a plain Node, a plain Node2D) is said,
-# as PurrBuild._stray_component says a GDScript game's. The scripts here stand for C# ones (a script is found by its
-# path, as purr-cs's manifest names its file)
+# what the Inspector set on it, is on its parent's. A plain Node3D or Node2D with one is an entity where it is, with no
+# class's component, as a GDScript game's; one under a node the match has no entity for (a plain Node) is said, as
+# PurrBuild._stray_component says a GDScript game's. The scripts here stand for C# ones (a script is found by its path,
+# as purr-cs's manifest names its file)
 func _components() -> void:
 	var guard := _script("res://Guard.cs", "extends Node3D\nvar Strength := 1\nvar Clue: Node\n")
 	var stun := _script("res://Stunnable.cs", "extends Node\nvar Hits := 1\n")
@@ -1040,29 +1041,81 @@ func _components() -> void:
 	var flat := Node2D.new()
 	flat.name = "Flat"
 	root.add_child(flat)
-	_stun(flat, "Lost", stun, 1)
+	flat.position = Vector2(40, 50)
+	_stun(flat, "Stun", stun, 1)
 	var build := PurrBuildCSharp.new()
 	var nodes := []
 	build._read_scene(root, by_path, {}, [], nodes, [], [])
 	var written := build._emit_scene_purr("", nodes, [], [], [], [], "3d")
 	_check("a SimulatedComponent child: its component, with its Inspector's value, on its parent's entity",
-		nodes.size() == 2 and written.contains("Guard { Strength = 3 }, Stunnable { Hits = 4 }") and nodes[0].components[0].path == "Guard/Stun", written)
+		nodes.size() == 3 and written.contains("Guard { Strength = 3 }, Stunnable { Hits = 4 }") and nodes[0].components[0].path == "Guard/Stun", written)
 	_check("a plain Node3D with a SimulatedComponent child: an entity where it is, with only the component",
-		nodes.size() == 2 and written.contains("    Spawn(Transform { localPosition = float3(1.0, 2.0, 3.0), localRotation = quaternion(0.0, 0.0, 0.0, 1.0), localScale = float3(1.0, 1.0, 1.0) }, Stunnable { Hits = 6 }, GodotSource { ")
+		nodes.size() == 3 and written.contains("    Spawn(Transform { localPosition = float3(1.0, 2.0, 3.0), localRotation = quaternion(0.0, 0.0, 0.0, 1.0), localScale = float3(1.0, 1.0, 1.0) }, Stunnable { Hits = 6 }, GodotSource { ")
 			and nodes[1]["class"] == "" and nodes[1].get("parent", "") == "", written)
 	var said := build.diagnostics.map(func(d): return d.message)
 	var wanted := "Purr: %s (Stunnable.cs, a SimulatedComponent) isn't right under a simulated node, whose entity its fields go on. Move it under the simulated node or body it belongs to, in "
-	_check("a SimulatedComponent under a plain Node or a plain Node2D: said, with where it goes, as a GDScript game's",
-		said.size() == 2 and said[0].begins_with(wanted % "Holder/Lost") and said[1].begins_with(wanted % "Flat/Lost"), str(said))
+	_check("a plain Node2D with one: an entity where it is, with only the component",
+		nodes.size() == 3 and written.contains("localScale = float3(1.0, 1.0, 1.0) }, Stunnable { Hits = 1 }, GodotSource { ") and nodes[2]["class"] == "" and nodes[2].flat, written)
+	_check("a SimulatedComponent under a plain Node: said, with where it goes, as a GDScript game's",
+		said.size() == 1 and said[0].begins_with(wanted % "Holder/Lost"), str(said))
+	# In a scene that code makes, a root whose field holds a SimulatedComponent child: both are on the root's entity
 	g.set("Clue", g.get_node("Stun"))
 	by_path["res://guard.cs"].fields.append({"name": "Clue", "kind": "state", "shape": -1})
 	var prefab := PurrBuildCSharp.new()
+	prefab._link_types = {"Guard": {"Clue": "Entity<Stunnable>"}}
 	var parts := []
 	prefab._read_scene(g, by_path, {}, [], parts, [], [])
-	prefab._root_component_links(g, {"path": "res://guard.tscn", "root": parts[0]})
-	_check("a spawned root exporting its component names the script, scene and field",
-		prefab.diagnostics.size() == 1 and prefab.diagnostics[0].file == "res://Guard.cs"
-			and prefab.diagnostics[0].message.contains("res://guard.tscn exports Guard.Clue"), str(prefab.diagnostics))
+	var made := "\n".join(prefab._prefab(0, _made("res://guard.tscn", false, {"class": "Guard", "root": parts[0]})))
+	_check("a spawned root's field that holds its own component is its entity",
+		prefab.diagnostics.is_empty() and made.contains("Clue = this.root }") and made.contains("    Stunnable { Hits = 4 };"), str(prefab.diagnostics) + made)
+	root.free()
+
+
+# A .purr component's node in a C# game: the component by its .purr name, with each kind of value the Inspector sets, a
+# struct's by its fields' own properties
+func _purr_components() -> void:
+	var player := _script(PurrSchema.NODES.path_join("Duel/DuelPlayer.cs"), """extends Node
+var health := 7
+var owned_ := 2
+var nobody_ := 0
+var at := Vector2i(1, 2)
+var cell := Vector3i(3, 4, 5)
+var weights := Vector4(1, 2, 3, 4)
+var tint := Color(1, 0.5, 0)
+var hits_: Array = [1, 2]
+var none_: Array = []
+var worth_ := {2: 0.5}
+var stats__armor := 3.5
+var stats__inner__small := 8
+var spare_ := 5
+var stats__own := 6
+""")
+	var shapes := [{"form": "struct", "type": "Duel.Stats", "fields": [{"name": "armor", "shape": -1}, {"name": "inner", "shape": 1}, {"name": "own", "shape": -1}]},
+		{"form": "struct", "type": "Duel.Inner", "fields": [{"name": "small", "shape": -1}]}, {"form": "enum", "type": "Duel.Team"},
+		{"form": "list", "element": -1}, {"form": "map", "key": 2, "element": -1}, {"form": "value", "type": "PlayerID"}]
+	var fields := []
+	for f in [["health", -1], ["owned", 5], ["nobody", 5], ["at", -1], ["cell", -1], ["weights", -1], ["tint", -1], ["hits", 3], ["none", 3], ["worth", 4], ["stats", 0],
+			["spare", -1], ["spare_", -1], ["stats__own", -1]]:   # (its own by the names the Inspector's have)
+		fields.append({"name": f[0], "kind": "state", "shape": f[1]})
+	var file := PurrSchema.NODES.trim_prefix("res://").path_join("Duel/DuelPlayer.cs")
+	var by_path := {("res://" + file).to_lower(): {"name": "Duel.Player", "file": file, "component": true, "fields": fields}}
+	var root := Node3D.new()
+	var post := Node3D.new()
+	post.name = "Post"
+	root.add_child(post)
+	var own := Node.new()
+	own.name = "Player"
+	own.set_script(player)
+	post.add_child(own)
+	var build := PurrBuildCSharp.new()
+	var nodes := []
+	build._read_scene(root, by_path, {}, shapes, nodes, [], [])
+	var written := build._emit_scene_purr("", nodes, [], [], [], [], "3d")
+	var wanted := "Duel.Player { health = 7, owned = PlayerID(1), nobody = default, at = int2(1, 2), cell = int3(3, 4, 5), " \
+		+ "weights = float4(1.0, 2.0, 3.0, 4.0), tint = Color(1.0, 0.5, 0.0, 1.0), hits = [1, 2], none = [], " \
+		+ "worth = [Duel.Team(2): 0.5], stats = Duel.Stats { armor = 3.5, inner = Duel.Inner { small = 8 } }, spare_ = 5, stats__own = 6 }"
+	_check("a .purr component's node in a C# game: its component, with every kind of value the Inspector set",
+		build.diagnostics.is_empty() and nodes.size() == 1 and written.contains(wanted), str(build.diagnostics) + written)
 	root.free()
 
 
