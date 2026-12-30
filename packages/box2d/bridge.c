@@ -138,7 +138,8 @@ typedef struct physics {
     float bounce_speed;
     float hit_speed;
     bool sleeping;
-    uint8_t unused0[3];
+    bool damp_first;
+    uint8_t unused0[2];
     int32_t bodies;
     int32_t shapes;
     uint8_t unused1[4];
@@ -181,7 +182,7 @@ _Static_assert(sizeof(body) == 104 && offsetof(body, sleep_speed) == 60 && offse
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 8
                    && offsetof(physics, contact_stiffness) == 12 && offsetof(physics, contact_damping) == 16
                    && offsetof(physics, contact_speed) == 20 && offsetof(physics, bounce_speed) == 24
-                   && offsetof(physics, hit_speed) == 28 && offsetof(physics, sleeping) == 32
+                   && offsetof(physics, hit_speed) == 28 && offsetof(physics, sleeping) == 32 && offsetof(physics, damp_first) == 33
                    && offsetof(physics, bodies) == 36 && offsetof(physics, shapes) == 40
                    && offsetof(physics, stamp) == 48 && offsetof(physics, size) == 56
                    && offsetof(physics, moved) == 60 && offsetof(physics, dropped) == 64
@@ -1480,18 +1481,25 @@ static void note_left(const world *w)
     }
 }
 
+// A body given its impulses. `damps` is the step's length where its bodies are damped before they're pushed
+// (Physics.dampFirst), and 0 where the step damps the impulse with the rest of what a body has.
+static void push(const world *w, const int64_t on, const purr_float2 impulse, const float turn, const float damps)
+{
+    const bool pushed = impulse.x != 0 || impulse.y != 0;
+    if (!pushed && turn == 0) return;
+    const b2BodyId id = body_of(w, on);
+    if (!b2Body_IsValid(id)) return;
+    if (damps > 0) b2Body_DampFirst(id, damps);
+    if (pushed) b2Body_ApplyLinearImpulseToCenter(id, (b2Vec2){impulse.x, impulse.y}, true);
+    if (turn != 0) b2Body_ApplyAngularImpulse(id, turn, true);
+}
+
 // The impulses code gave the bodies that were there (nudges), given now that
 // the tick has done what it does to what they weigh. Noted with them
 // (sync_body), so nothing is noted here.
-static void push_old(const world *w)
+static void push_old(const world *w, const float damps)
 {
-    for (int32_t i = 0; i < nudge_count; i++) {
-        const nudge *n = &nudges[i];
-        const b2BodyId id = body_of(w, n->body);
-        if (!b2Body_IsValid(id)) continue;
-        if (n->impulse.x != 0 || n->impulse.y != 0) b2Body_ApplyLinearImpulseToCenter(id, (b2Vec2){n->impulse.x, n->impulse.y}, true);
-        if (n->turn != 0) b2Body_ApplyAngularImpulse(id, n->turn, true);
-    }
+    for (int32_t i = 0; i < nudge_count; i++) push(w, nudges[i].body, nudges[i].impulse, nudges[i].turn, damps);
     nudge_count = 0;
 }
 
@@ -1499,17 +1507,9 @@ static void push_old(const world *w)
 // their shapes are on them and they weigh something, as those of a body that's
 // there are (push_old), after them. In the order the bodies were made, and
 // noted with them (sync_body), so nothing is noted here.
-static void push_new(const world *w)
+static void push_new(const world *w, const float damps)
 {
-    for (int32_t i = 0; i < made_count; i++) {
-        const new_body *n = &made[i];
-        const bool pushed = n->impulse.x != 0 || n->impulse.y != 0;
-        if (!pushed && n->turn == 0) continue;
-        const b2BodyId id = body_of(w, n->body);
-        if (!b2Body_IsValid(id)) continue;
-        if (pushed) b2Body_ApplyLinearImpulseToCenter(id, (b2Vec2){n->impulse.x, n->impulse.y}, true);
-        if (n->turn != 0) b2Body_ApplyAngularImpulse(id, n->turn, true);
-    }
+    for (int32_t i = 0; i < made_count; i++) push(w, made[i].body, made[i].impulse, made[i].turn, damps);
 }
 
 // The bodies code put to sleep this tick go to sleep, now that everything else
@@ -1619,7 +1619,7 @@ void b2t_length_units(const float units)
 }
 
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
-                 const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping)
+                 const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first)
 {
     world *w = active;
     lost_count = 0;
@@ -1646,8 +1646,9 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
-    push_old(w);
-    push_new(w);
+    if (damp_first) note('D', &damp_first, sizeof damp_first);
+    push_old(w, damp_first ? dt : 0);
+    push_new(w, damp_first ? dt : 0);
     b2World_SetGravity(w->id, (b2Vec2){gravity.x, gravity.y});
     if (turned) {
         // Everything is awake to feel it: a body at rest would stay where the old gravity left it. Box2D
@@ -1673,6 +1674,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     shared = w->workers > 1 && b2World_GetAwakeBodyCount(w->id) >= share_from;
     shared_steps += shared;
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
+    if (damp_first) b2World_DampFirst(w->id);
     b2World_Step(w->id, dt, substeps);
     ignored_count = 0; // The pairs were this step's (ignored.inc)
     layer_rows_on = false; // ...and so was the layer matrix (layers.inc)

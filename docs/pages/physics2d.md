@@ -1705,8 +1705,8 @@ added by code to a child collider's object.
   the lift's path between position writes. Test the load separately from a character riding the lift.
 - **Friction and bounce mix another way**: friction as the square root of the two multiplied (Godot's takes the
   lesser), bounce as the greater (Godot's adds them, up to 1).
-- **Damping** slows a body by `v / (1 + c dt)` where Godot's slows it by `v (1 - c dt)`, and the physics takes four
-  steps a tick.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 pixels less far, whatever its Linear Damp.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.
 - **A `TileMapLayer`'s tiles are one surface only where a tile's one polygon is its whole square**, in a square TileSet;
   slopes and isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row.

@@ -5627,8 +5627,9 @@ func _called(e: Dictionary) -> Array:
 				return _hierarchy_call(e, o[0], "get_child", args)
 			"apply_central_impulse":
 				needs.world = 2
+				needs.time = true
 				lower._helpers_used["Impulse"] = true
-				return ["Godot.Impulse(world, %s, %s)" % [o[0], joined], "void"]
+				return ["Godot.Impulse(world, %s, %s, time.dt)" % [o[0], joined], "void"]
 			"apply_central_force", "apply_torque", "apply_torque_impulse", "apply_impulse", "apply_force":
 				needs.world = 2
 				return _force_2d(asked, name, "edited.", o[0]) if lower.flat else _force_3d(asked, name, "edited.", o[0])
@@ -6450,13 +6451,15 @@ func _hierarchy_call(e: Dictionary, target_expr: String, name: String, pre_args 
 
 
 # Godot's forces on a 3D rigid body, whose Body's fields are behind `of` ("body.", or "edited." of another node's). A
-# force is the step's: its impulse over the tick, as Godot's lasts one physics frame. `at` is from where the body is, in the
-# world's axes, and there where it isn't given. The push turns the body about its center of mass (packages/godot).
+# force is the step's: its impulse over the tick, as Godot's lasts one physics frame. The step's damping leaves it whole and
+# takes its share of an impulse (Godot.Kept). `at` is from where the body is, in the world's axes, and there where it isn't
+# given. The push turns the body about its center of mass (packages/godot).
 #
-#     apply_central_impulse(j)          body.impulse += j
-#     apply_impulse(j, at)              Godot.PushAt(physics, body, j, at)
-#     apply_force(f, at)                ... the same, times time.dt
-#     apply_torque_impulse(t)           body.angularImpulse += t
+#     apply_central_impulse(j)          body.impulse += (j) * Godot.Kept(body.linearDamping, time.dt)
+#     apply_central_force(f)            body.impulse += (f) * time.dt
+#     apply_impulse(j, at)              Godot.ImpulseAt(physics, body, j, at, time.dt)
+#     apply_force(f, at)                Godot.PushAt(physics, body, (f) * time.dt, at)
+#     apply_torque_impulse(t)           body.angularImpulse += (t) * Godot.Kept(body.angularDamping, time.dt)
 const FORCES := {"apply_central_impulse": [1, 1, false], "apply_impulse": [1, 2, false], "apply_central_force": [1, 1, true],
 	"apply_force": [1, 2, true], "apply_torque_impulse": [1, 1, false], "apply_torque": [1, 1, true]}
 
@@ -6474,29 +6477,30 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 			err(e.args[given.size()], "PGD0094", "`%s` needs a Vector3. This is a %s." % [name, v[1]])
 			return ["", ""]
 		given.append(v[0])
-	var step := ""
-	if f[2]:
-		needs.time = true
-		step = " * time.dt"
-	var amount := "(%s)" + step if f[2] else "%s"
-	var change := of + ("angularImpulse += " if "torque" in name else "impulse += ") + amount
+	needs.time = true
+	var change := "%s%s += (%%s) * %s" % [of, "angularImpulse" if "torque" in name else "impulse", _share(f[2], "torque" in name, of)]
 	var values := [given[0]]
 	if f[1] == 2:
 		needs.physics = true
 		lower.physics = true
-		change = "Godot.PushAt(physics, %s, %s, %%s)" % [of.trim_suffix("."), amount]
+		change = ("Godot.PushAt(physics, %s, (%%s) * time.dt, %%s)" if f[2] else "Godot.ImpulseAt(physics, %s, %%s, %%s, time.dt)") % of.trim_suffix(".")
 		values.append(given[1] if n == 2 else "float3(0, 0, 0)")
 	if other != "":
 		return [_edited("Box3D.Body", other, change + ";", values), "void"]
 	return [change % values, "void"]
 
 
+# What a push is times: a force lasts the tick, and an impulse is damped with the body
+func _share(force: bool, torque: bool, of: String) -> String:
+	return "time.dt" if force else "Godot.Kept(%s%s, time.dt)" % [of, "angularDamping" if torque else "linearDamping"]
+
+
 # The same of a 2D rigid body, whose turns are amounts
 #
-#     apply_central_impulse(j)          body.impulse += j
-#     apply_impulse(j, at)              Godot.PushAt(physics, body, j, at)
-#     apply_force(f, at)                ... the same, times time.dt
-#     apply_torque_impulse(t)           body.turn += t
+#     apply_central_impulse(j)          body.impulse += (j) * Godot.Kept(body.linearDamping, time.dt)
+#     apply_impulse(j, at)              Godot.ImpulseAt(physics, body, j, at, time.dt)
+#     apply_force(f, at)                Godot.PushAt(physics, body, (f) * time.dt, at)
+#     apply_torque_impulse(t)           body.turn += (t) * Godot.Kept(body.angularDamping, time.dt)
 func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	var f: Array = FORCES[name]
 	var n: int = e.args.size()
@@ -6514,19 +6518,15 @@ func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	if n == 2 and given[1][1] != "Vector2":
 		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's origin. This is a %s." % [name, given[1][1]])
 		return ["", ""]
-	var amount: String = a[0]
-	if f[2]:
-		needs.time = true
-		amount = "(%s) * time.dt" % amount
-	if f[1] == 1:
-		var field := "turn" if torque else "impulse"
-		return ["%s%s += %s" % [of, field, amount] if other == "" else _edited("Box2D.Body", other, "edited.%s += %%s;" % field, [amount]), "void"]
-	needs.physics = true
-	lower.physics = true
-	var values := [amount, given[1][0] if n == 2 else "float2(0, 0)"]
-	if other != "":
-		return [_edited("Box2D.Body", other, "Godot.PushAt(physics, edited, %s, %s);", values), "void"]
-	return ["Godot.PushAt(physics, %s, %s, %s)" % [of.trim_suffix("."), values[0], values[1]], "void"]
+	needs.time = true
+	var change := "%s%s += (%%s) * %s" % [of, "turn" if torque else "impulse", _share(f[2], torque, of)]
+	var values := [a[0]]
+	if f[1] == 2:
+		needs.physics = true
+		lower.physics = true
+		change = ("Godot.PushAt(physics, %s, (%%s) * time.dt, %%s)" if f[2] else "Godot.ImpulseAt(physics, %s, %%s, %%s, time.dt)") % of.trim_suffix(".")
+		values.append(given[1][0] if n == 2 else "float2(0, 0)")
+	return [change % values if other == "" else _edited("Box2D.Body", other, change + ";", values), "void"]
 
 
 # What a push is given: itself, and where it pushes if that's said. What either calls is called once and before the push

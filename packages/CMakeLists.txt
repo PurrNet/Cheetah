@@ -1233,6 +1233,13 @@ purr_add_game(purr_godot_frozen SOURCES box2d/bridge.c godot/test/frozen.purr NA
 target_include_directories(purr_godot_frozen PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_godot_frozen PRIVATE purr_box2d)
 add_test(NAME purr_godot_frozen COMMAND purr_godot_frozen)
+# ...and ones with a Linear and an Angular Damp
+purr_add_game(purr_godot_damping SOURCES box2d/bridge.c box3d/bridge.c godot/test/damping.purr NAME damping
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/pushes.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/damping_test.c)
+target_include_directories(purr_godot_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_damping PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_damping COMMAND purr_godot_damping)
 
 # Where the bodies of a scene code spawns are, in the tick that spawns it and after
 purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes

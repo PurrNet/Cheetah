@@ -155,9 +155,9 @@ component Pusher
 }
 
 [Tick]
-system Pusher_Push(Pusher pusher, mut World world)
+system Pusher_Push(Pusher pusher, Time time, mut World world)
 {
-    GodotPushOther3D(world, pusher.Other, float3(0, 1, 0));
+    GodotPushImpulseOther3D(world, pusher.Other, float3(0, 1, 0), time.dt);
 }
 
 [Tick]
@@ -247,10 +247,10 @@ void Sitter_Steer() given (Godot.Character3D character, mut Sitter sitter)
     sitter.Down = character.onFloor;
 }
 
-// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
-void GodotPushOther3D(mut World world, Entity other, float3 push)
+// Godot's ApplyCentralImpulse of another entity's body
+void GodotPushImpulseOther3D(mut World world, Entity other, float3 push, float dt)
 {
-    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push * Godot.Kept(body.linearDamping, dt); }
 }
 
 // The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation

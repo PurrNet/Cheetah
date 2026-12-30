@@ -35,18 +35,19 @@ event(Box3D.Parted t) Pad__exited(with Pad, mut World world)
 }
 
 [Tick]
-system Pad__step(Pad pad, mut World world)
+system Pad__step(Pad pad, Time time, mut World world)
 {
     if (world.Exists(pad.ball) && world.Get<Box3D.Body>(pad.ball).velocity.y > 9.0)
     {
         world.Edit<Box3D.Body>(pad.ball, edited) { edited.velocity.y = 9.0; }
-        Godot.Impulse(world, pad.ball, float3(0, -1, 0));
+        Godot.Impulse(world, pad.ball, float3(0, -1, 0), time.dt);
     }
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -69,9 +70,9 @@ namespace Godot
 {
     component RigidBody { }
     component CharacterBody { }
-    void Impulse(mut World world, Entity e, float3 impulse)
+    void Impulse(mut World world, Entity e, float3 impulse, float dt)
     {
         Expected(e);
-        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse; }
+        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse * Godot.Kept(b.linearDamping, dt); }
     }
 }

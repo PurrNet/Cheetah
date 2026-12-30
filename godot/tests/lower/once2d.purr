@@ -15,21 +15,21 @@ component Coin
 system Coin__step(mut Coin coin, mut Box2D.Body body, Time time, mut World world, Box2D.Physics physics)
 {
     mut float2 push__18_23 = Godot.PopFront_float2(coin.pushes);
-    Godot.PushAt(physics, body, push__18_23, float2(0, 1));
+    Godot.ImpulseAt(physics, body, push__18_23, float2(0, 1), time.dt);
     float2 before__19_14 = Coin_next_push();
     mut float2 at__19_27 = Coin_next_push();
     Godot.PushAt(physics, body, (before__19_14) * time.dt, at__19_27);
     mut float2 at__20_23 = Coin_next_push();
-    Godot.PushAt(physics, body, coin.power, at__20_23);
-    Godot.PushAt(physics, body, coin.power, float2(0, 1));
+    Godot.ImpulseAt(physics, body, coin.power, at__20_23, time.dt);
+    Godot.ImpulseAt(physics, body, coin.power, float2(0, 1), time.dt);
     float2 before__22_22 = coin.power * 2.0;
     mut float2 at__22_29 = Coin_next_push();
-    Godot.PushAt(physics, body, before__22_22, at__22_29);
+    Godot.ImpulseAt(physics, body, before__22_22, at__22_29, time.dt);
     float2 before__23_20 = coin.pushes[0];
     mut float2 at__23_32 = Godot.PopFront_float2(coin.pushes);
     Godot.PushAt(physics, body, (before__23_20) * time.dt, at__23_32);
     mut float2 push__24_23 = Coin_next_push();
-    world.Edit<Box2D.Body>(coin.friend, edited) { Godot.PushAt(physics, edited, push__24_23, float2(0, 1)); }
+    world.Edit<Box2D.Body>(coin.friend, edited) { Godot.ImpulseAt(physics, edited, push__24_23, float2(0, 1), time.dt); }
     mut float2 given__25_17 = Godot.PickRandom_float2(coin.pushes);
     body.angle = Math.Atan2((given__25_17 - body.position).y, (given__25_17 - body.position).x);
 }
@@ -96,6 +96,7 @@ system Godot_Pixels()
 event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
 {
     physics.gravity = float2(0.0, 980.0);
+    physics.dampFirst = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;

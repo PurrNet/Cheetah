@@ -395,6 +395,9 @@ singleton Physics
     // add, times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it.
     // Kinematic bodies, which Box3D damps too, then go as fast as they're told
     bool dampOnce;
+    // ...or as Godot's are: once a step too, but only the velocity a body has as the step starts, and what its forces and
+    // gravity add is added whole, as an `impulse` is
+    bool dampFirst;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `state` is, by all that was ever done to the world: what C's world is told apart by
@@ -1105,7 +1108,7 @@ extern void UseLengthUnits(float units);
 
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst);
 
 
 [NativeName("b3t_touches")]
@@ -1578,7 +1581,8 @@ system RecordParts(mut Part part, Physics physics)
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
-                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce);
+                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
+                           physics.dampFirst);
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -2735,11 +2739,11 @@ extern system Weigh(mut Body body, mut Physics physics);
 
 // What pushed the bodies this tick, by what each weighs now, and ahead of the wheels, which go by how fast a body is
 [NativeName("b3t_push_bodies")]
-extern void GiveImpulses(mut Resident state);
+extern void GiveImpulses(mut Resident state, float damps);
 [Stage(PhysicsStages.Step, 19)]
-system PushBodies(mut Physics physics)
+system PushBodies(Time time, mut Physics physics)
 {
-    GiveImpulses(physics.state);
+    GiveImpulses(physics.state, physics.dampFirst && time.stepping ? time.dt : 0);
 }
 
 [Stage(PhysicsStages.Step, 0)]

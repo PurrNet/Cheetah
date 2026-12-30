@@ -611,3 +611,21 @@ polygon. Upstream (3fb7f9d too) uses `b2ShapeDistance` only, and for a box the d
 a box is on a diagonal. Rounding puts the point about 2e-8 from the diagonal, and `b2SolveSimplex3` can then round the
 side of the diagonal to 0. The simplex keeps two vertices, so the result is the distance to the diagonal and not 0. The
 physics step and the snapshots do not change. The test is `purr_box2d_box_centre`.
+
+## Damping as a step starts (2026-12-30)
+
+Box2D damps in each substep, `v = dv + v / (1 + h * c)`. Godot does it once a step and first, `v = v * (1 - dt * c) + dt * a`
+(measured in 4.7.2), and a Godot game's Linear Damp is a number for that: with one of 6, a body that falls ends 2.5% faster
+in Box2D.
+
+- **`b2World_DampFirst( worldId )`** (`box2d.h`, `physics_world.c`) says it of a world's next step, and of no other: none of
+  the world's state, and no image has it. Box3D's `b3World_DampOnce` is the same.
+- **`b2IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for the whole step in the first substep. Kinematic
+  bodies aren't damped, as Godot's aren't.
+- `b2StepContext.dampFirst` and `subStep` carry it to the solver's tasks.
+- **`b2Body_DampFirst( bodyId, timeStep )`** (`box2d.h`, `body.c`) damps one body ahead of that step, which passes it by, so
+  that an impulse given after it is whole, as a force of the step is. The body's state says so (`b2_dampedFirst`, one of
+  `b2_bodyTransientFlags`) until the step is over.
+
+A step that isn't told gives the same results (every pinned test passed untouched). `purr_godot_damping` holds it to what
+Godot did.

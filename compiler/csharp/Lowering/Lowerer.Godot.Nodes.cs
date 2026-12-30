@@ -496,8 +496,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (method.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal)) Raise(ref f.Physics2D, Access.Read);
                     else Raise(ref f.Physics, Access.Read);
                 }
-                bool needsTime = method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque";
-                if (needsTime) f.Time = true;
+                f.Time = true; // A force lasts a tick, and an impulse is damped by its length
                 if (self && nodeType != null)
                 {
                     if (IsGodot3DBody(nodeType)) f.GodotBody3D = Access.Write;
@@ -1849,42 +1848,39 @@ namespace PurrNet.Cheetah.CSharp
             // A push that isn't central is where the body is if no place is given
             bool placed = method.Name is "ApplyImpulse" or "ApplyForce";
             string push = Given(0), at = !placed ? null : Given(1) ?? (is2d ? "float2(0, 0)" : "float3(0, 0, 0)");
-            if (method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque") // A tick's worth of it, at once
-                push = "(" + push + ") * " + (code?.TimeName ?? "time") + ".dt";
+            string dt = (code?.TimeName ?? "time") + ".dt";
+            // A force is a tick's worth of it, at once, which the step's damping leaves whole. It takes its share of an impulse
+            bool force = method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque";
+            if (force) push = "(" + push + ") * " + dt;
             if (self)
-                return at != null ? "Godot.PushAt(" + (is2d ? code.Physics2DName : code.PhysicsName) + ", body, " + push + ", " + at + ")"
-                    : "body." + (!turns ? "impulse" : is2d ? "turn" : "angularImpulse") + " += " + push;
+                return at != null ? "Godot." + (force ? "PushAt" : "ImpulseAt") + "(" + (is2d ? code.Physics2DName : code.PhysicsName) + ", body, " + push + ", " + at + (force ? "" : ", " + dt) + ")"
+                    : "body." + (!turns ? "impulse" : is2d ? "turn" : "angularImpulse") + " += " + (force ? push : "(" + push + ") * " + GodotKept(turns, dt));
             if (ParallelEditRefused(call, is2d ? "Box2D.Body" : "Box3D.Body"))
                 return "";
-            string helper = at != null ? GodotPushOtherAt(is2d) : turns ? GodotTurnOther(is2d) : GodotPushOther(is2d);
-            return helper + "(" + (at != null ? (is2d ? code.Physics2DName : code.PhysicsName) + ", " : "") + TheWorld(call) + ", " + EntityText(receiver) + ", " + push + (at != null ? ", " + at : "") + ")";
+            string helper = at != null ? GodotPushOtherAt(is2d, force) : GodotPushOther(is2d, turns, force);
+            return helper + "(" + (at != null ? (is2d ? code.Physics2DName : code.PhysicsName) + ", " : "") + TheWorld(call) + ", " + EntityText(receiver) + ", " + push + (at != null ? ", " + at : "") + (force ? "" : ", " + dt) + ")";
         }
 
-        string GodotPushOtherAt(bool is2d)
+        // What Godot's damping leaves of an impulse given to `body` (packages/godot)
+        static string GodotKept(bool turns, string dt) => "Godot.Kept(body." + (turns ? "angularDamping" : "linearDamping") + ", " + dt + ")";
+
+        string GodotPushOtherAt(bool is2d, bool force)
         {
-            string d = is2d ? "2" : "3";
-            return Use("GodotPushOtherAt" + d + "D",
-                $"// Godot's ApplyImpulse (ApplyForce: a tick's worth) of another entity's body\n" +
-                $"void GodotPushOtherAt{d}D(Box{d}D.Physics physics, mut World world, Entity other, float{d} push, float{d} at)\n" +
-                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ Godot.PushAt(physics, body, push, at); }}\n}}\n");
+            string d = is2d ? "2" : "3", name = "Godot" + (force ? "Push" : "Impulse") + "OtherAt" + d + "D";
+            return Use(name,
+                $"// Godot's {(force ? "ApplyForce (a tick's worth)" : "ApplyImpulse")} of another entity's body\n" +
+                $"void {name}(Box{d}D.Physics physics, mut World world, Entity other, float{d} push, float{d} at{(force ? "" : ", float dt")})\n" +
+                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ Godot.{(force ? "PushAt(physics, body, push, at)" : "ImpulseAt(physics, body, push, at, dt)")}; }}\n}}\n");
         }
 
-        string GodotPushOther(bool is2d)
+        string GodotPushOther(bool is2d, bool turns, bool force)
         {
-            string d = is2d ? "2" : "3";
-            return Use("GodotPushOther" + d + "D",
-                $"// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body\n" +
-                $"void GodotPushOther{d}D(mut World world, Entity other, float{d} push)\n" +
-                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ body.impulse += push; }}\n}}\n");
-        }
-
-        string GodotTurnOther(bool is2d)
-        {
-            string d = is2d ? "2" : "3";
-            return Use("GodotTurnOther" + d + "D",
-                $"// Godot's ApplyTorqueImpulse (ApplyTorque: a tick's worth) of another entity's body\n" +
-                $"void GodotTurnOther{d}D(mut World world, Entity other, {(is2d ? "float" : "float3")} push)\n" +
-                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ body.{(is2d ? "turn" : "angularImpulse")} += push; }}\n}}\n");
+            string d = is2d ? "2" : "3", what = turns ? "Torque" : "Central", kind = turns && force ? "" : force ? "Force" : "Impulse";
+            string name = "Godot" + (turns ? "Turn" : "Push") + (force ? "" : "Impulse") + "Other" + d + "D";
+            return Use(name,
+                $"// Godot's Apply{what}{kind}{(force ? " (a tick's worth)" : "")} of another entity's body\n" +
+                $"void {name}(mut World world, Entity other, {(turns && is2d ? "float" : "float" + d)} push{(force ? "" : ", float dt")})\n" +
+                $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ body.{(!turns ? "impulse" : is2d ? "turn" : "angularImpulse")} += push{(force ? "" : " * " + GodotKept(turns, "dt"))}; }}\n}}\n");
         }
 
         // A statement GodotWritten writes its own way, in an Edit or as several lines: another node's place,

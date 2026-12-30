@@ -41,6 +41,7 @@ system Template3D__step(with Template3D, mut Box3D.Body body, mut Godot.Characte
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)

@@ -31,6 +31,7 @@ system Godot_Pixels()
 event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
 {
     physics.gravity = float2(0.0, 980.0);
+    physics.dampFirst = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;

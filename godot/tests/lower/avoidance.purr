@@ -178,6 +178,7 @@ void Walker__on_velocity_computed_Super(float3 safe_velocity) given (mut Box3D.B
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)

@@ -52,6 +52,7 @@ system Slides3D__step(mut Slides3D slides3D, mut Box3D.Body body, mut Godot.Char
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)

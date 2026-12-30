@@ -239,7 +239,7 @@ func _bodies() -> void:
 	_shape(world, _rect(Vector2(10, 10)))
 	_case("a 2D game's world: Box2D, told a meter is 100 pixels before each step, Godot's gravity and speeds in pixels", _lower(_root([world])),
 		["[Before(Box2D.PhysicsStages.Step)]\nsystem Godot_Pixels()\n{\n    Box2D.UseLengthUnits(100.0);\n}",
-			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
+			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.dampFirst = true;\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
 
 
 # A TileMapLayer's physics layer: its tiles' collision polygons, the full squares merged into boxes
