@@ -36,6 +36,8 @@ namespace PurrNet.Cheetah.CSharp
             attaches = false;
             bool names(ExpressionSyntax e) => e != null && Same(m.GetSymbolInfo(Strip(e)).Symbol, local);
             var said = (line as ExpressionStatementSyntax)?.Expression;
+            if (GodotAddsCall(said) is InvocationExpressionSyntax sure && GodotSure(sure, m)) // (`GetParent()?.AddChild(node);`)
+                said = sure;
             if (said is AssignmentExpressionSyntax assign && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
                 && Strip(assign.Left) is MemberAccessExpressionSyntax set && names(set.Expression))
                 return IsGodotChanged(m.GetSymbolInfo(set).Symbol) || ReferencesLocal(assign.Right, local, m) ? null : assign.Left;
@@ -43,10 +45,60 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             var arguments = call.ArgumentList.Arguments;
             if (method.Name == "GiveOwnership" && arguments.Count == 1 && names(ReceiverOf(call)) && !ReferencesLocal(arguments[0], local, m)
-                || method.Name == "Attach" && IsChunksType(method.ContainingType) && arguments.Count == 2 && names(arguments[0].Expression) && !ReferencesLocal(arguments[1], local, m))
+                || method.Name == "Attach" && IsChunksType(method.ContainingType) && arguments.Count == 2 && names(ArgumentFor(call, method, 0)) && !ReferencesLocal(ArgumentFor(call, method, 1), local, m))
                 return call;
-            attaches = method.Name is "AddSibling" or "AddChild" && IsGodot(method.ContainingType) && arguments.Count >= 1 && names(arguments[0].Expression);
+            attaches = GodotAddedNode(call, method) is ExpressionSyntax node && names(node);
             return attaches ? call : null;
+        }
+
+        // The node that `AddChild(node)` or `AddSibling(node)` adds, whatever the order its arguments are in. null for another call
+        static ExpressionSyntax GodotAddedNode(InvocationExpressionSyntax call, IMethodSymbol method) =>
+            method.Name is "AddSibling" or "AddChild" && IsGodot(method.ContainingType) && method.Parameters.Length > 0 ? ArgumentFor(call, method, 0) : null;
+
+        // The call a line is, or that it makes where what's before its `?.` is there: `other?.AddChild(node);`
+        static InvocationExpressionSyntax GodotAddsCall(ExpressionSyntax line) => (line is ConditionalAccessExpressionSyntax maybe ? LastAsked(maybe).WhenNotNull : line) as InvocationExpressionSyntax;
+
+        // ...whether it always does: `GetParent()?.`, as every node of the match has a parent in Godot
+        static bool GodotSure(InvocationExpressionSyntax call, CachedModel m) => !(call.Expression is MemberBindingExpressionSyntax asked) || call.Parent is ConditionalAccessExpressionSyntax { Parent: not ConditionalAccessExpressionSyntax }
+            && Uncast(AskedOf(asked)) is InvocationExpressionSyntax parent && (ReceiverOf(parent) == null || ReceiverOf(parent) is ThisExpressionSyntax) && IsGodotGetParent(parent, m);
+
+        static bool IsGodotGetParent(ExpressionSyntax e, CachedModel m) =>
+            Uncast(e) is InvocationExpressionSyntax call && CalledName(call) == "GetParent" && m.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "GetParent" } method && IsGodotHierarchyCall(method);
+
+        ExpressionSyntax GodotAddedNode(InvocationExpressionSyntax call) => model.GetSymbolInfo(call).Symbol is IMethodSymbol method ? GodotAddedNode(call, method) : null;
+
+        // Whether what a value is worked out from may be another thing once a node is under its parent: a parent, a child or how
+        // many there are, a search, or a method of the game's that asks for one. After `AddChild(node);` it waits for that
+        bool GodotSeesTree(SyntaxNode value, CachedModel m, HashSet<ISymbol> asked = null)
+        {
+            foreach (var at in value.DescendantNodesAndSelf())
+            {
+                if (!(at is InvocationExpressionSyntax || at is SimpleNameSyntax || at is ObjectCreationExpressionSyntax))
+                    continue;
+                var symbol = m.GetSymbolInfo(at).Symbol;
+                if (symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: 0 } } called)
+                {
+                    if (IsGodot(called.ContainingType) ? called.ContainingType.Name is "Node" or "SceneTree" && called.Name != "IsInGroup"
+                        : ApiOf(called) == Api.FindAll || IsPurr(called.ContainingType, "World") || called.MethodKind == MethodKind.DelegateInvoke)
+                        return true;
+                }
+                else if ((symbol is IMethodSymbol || symbol is IPropertySymbol property && !IsAutoProperty(property)) && (asked ??= new HashSet<ISymbol>(SymbolEqualityComparer.Default)).Add(symbol.OriginalDefinition)
+                    && (symbol.IsAbstract || symbol.IsVirtual || symbol.IsOverride || symbol.OriginalDefinition.DeclaringSyntaxReferences.Any(r => GodotSeesTree(r.GetSyntax(), ModelOf(r.SyntaxTree), asked))))
+                    return true;
+            }
+            return false;
+        }
+
+        // Whether a value names another node that is being made and that nothing has needed or added yet, so isn't in the match
+        bool GodotNamesNew(SyntaxNode value, ISymbol made, CachedModel m)
+        {
+            foreach (var id in value.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+                if (m.GetSymbolInfo(id).Symbol is ILocalSymbol other && !Same(other, made) && other.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Parent: { Parent: LocalDeclarationStatementSyntax decl } }
+                    && IsGodotInstantiateDecl(decl, m) && decl.Parent != null
+                    && !decl.Parent.DescendantNodes().OfType<IdentifierNameSyntax>().Any(used => used.SpanStart > decl.Span.End && used.Span.End < value.SpanStart && used.Identifier.ValueText == other.Name
+                        && Same(m.GetSymbolInfo(used).Symbol, other) && used.FirstAncestorOrSelf<StatementSyntax>() is StatementSyntax line && (GodotSpawnPart(line, other, m, out bool adds) == null || adds)))
+                    return true;
+            return false;
         }
 
         // A member of a node that is changed in a line of its own, whoever's node it is, and isn't among what one is made with: a
@@ -74,6 +126,7 @@ namespace PurrNet.Cheetah.CSharp
             public readonly List<ExpressionSyntax> Parts = new List<ExpressionSyntax>();        // The part of each line it's made with (GodotSpawnPart)
             public readonly List<ExpressionSyntax> Under = new List<ExpressionSyntax>();        // ...of which these are said once it's added
             public StatementSyntax Left;                                                        // The first of Before that a way on from leaves it out
+            public IParameterSymbol LeftBy;                                                     // ...and the method's parameter whose ways are why (Godot.Added)
         }
 
         // The lines of a block, of a `case`, or of a branch that is one line
@@ -102,17 +155,18 @@ namespace PurrNet.Cheetah.CSharp
 
         // `node.QueueFree();` of one that isn't added
         static bool GodotFrees(StatementSyntax line, ISymbol local, CachedModel m) =>
-            line is ExpressionStatementSyntax { Expression: InvocationExpressionSyntax call } && m.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "QueueFree" or "Free" } method
-            && IsGodot(method.ContainingType) && ReceiverOf(call) is ExpressionSyntax of && Same(m.GetSymbolInfo(Strip(of)).Symbol, local);
+            line is ExpressionStatementSyntax { Expression: var said } && ((said as ConditionalAccessExpressionSyntax)?.WhenNotNull ?? said) is InvocationExpressionSyntax call
+            && m.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "QueueFree" or "Free" } method && IsGodot(method.ContainingType)
+            && ((said as ConditionalAccessExpressionSyntax)?.Expression ?? ReceiverOf(call)) is ExpressionSyntax of && Same(m.GetSymbolInfo(Strip(of)).Symbol, local);
 
-        static GodotSpawn GodotSpawnLines(IReadOnlyList<StatementSyntax> lines, int index, ILocalSymbol local, CachedModel m)
+        GodotSpawn GodotSpawnLines(IReadOnlyList<StatementSyntax> lines, int index, ILocalSymbol local, CachedModel m)
         {
             var spawn = new GodotSpawn();
             GodotPlan(spawn, lines, index + 1, local, m);
             return spawn;
         }
 
-        static void GodotPlan(GodotSpawn spawn, IReadOnlyList<StatementSyntax> lines, int from, ILocalSymbol local, CachedModel m)
+        void GodotPlan(GodotSpawn spawn, IReadOnlyList<StatementSyntax> lines, int from, ILocalSymbol local, CachedModel m)
         {
             bool used(StatementSyntax line) => ReferencesLocal(line, local, m);
             for (int j = from; j < lines.Count; j++)
@@ -131,13 +185,16 @@ namespace PurrNet.Cheetah.CSharp
                     int k = j + 1;
                     for (; k < lines.Count; k++)
                     {
-                        if (lines[k] is LocalDeclarationStatementSyntax plain && !IsGodotInstantiateDecl(plain, m) && !used(plain))
+                        bool plain = lines[k] is LocalDeclarationStatementSyntax declared && !IsGodotInstantiateDecl(declared, m) && !used(declared);
+                        var said = plain ? null : GodotSpawnPart(lines[k], local, m, out bool again) is ExpressionSyntax its && !again ? its : null;
+                        // (what may see the node there, or names one that isn't there yet, is a line as any other)
+                        if (!plain && said == null || GodotSeesTree(lines[k], m) || GodotNamesNew(lines[k], local, m))
+                            break;
+                        if (plain)
                         {
-                            between.Add(plain);
+                            between.Add(lines[k]);
                             continue;
                         }
-                        if (!(GodotSpawnPart(lines[k], local, m, out bool again) is ExpressionSyntax said) || again)
-                            break;
                         with.AddRange(between);
                         between.Clear();
                         with.Add(lines[k]);
@@ -156,8 +213,8 @@ namespace PurrNet.Cheetah.CSharp
                     spawn.Freed.Add(lines[j]);
                     return;
                 }
-                // Branches that add it, with nothing that uses it past them: each has a Spawn of its own
-                if (BranchesOf(lines[j]) is List<IReadOnlyList<StatementSyntax>> branches && GodotAddsIn(lines[j], local, m) && !lines.Skip(j + 1).Any(used)
+                // Branches that use it, with nothing that does past them: each has a Spawn of its own, or none
+                if (BranchesOf(lines[j]) is List<IReadOnlyList<StatementSyntax>> branches && !lines.Skip(j + 1).Any(used)
                     && !lines[j].DescendantNodes().OfType<IdentifierNameSyntax>().Any(id => id.Identifier.ValueText == local.Name && Same(m.GetSymbolInfo(id).Symbol, local)
                         && !branches.Any(branch => branch.Any(line => line.Span.Contains(id.Span)))))
                 {
@@ -170,60 +227,17 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var add in rest.SelectMany(line => line.DescendantNodesAndSelf()).OfType<ExpressionStatementSyntax>().Where(line => GodotAdds(line, local, m)))
                 {
                     spawn.Adds[add] = new List<StatementSyntax>();
-                    spawn.Parts.Add(add.Expression);
-                    if (GodotLeftOut(rest, local, m))
-                        spawn.Left ??= lines[j];
+                    spawn.Parts.Add(GodotAddsCall(add.Expression));
+                }
+                var ways = GodotWaysOf(rest, local, m);
+                if (ways.Placed && ways.Left && spawn.Left == null)
+                {
+                    spawn.Left = lines[j];
+                    spawn.LeftBy = ways.By;
                 }
                 return;
             }
         }
-
-        // Whether a way through these lines leaves a node that is in the match out of the scene: it's neither added nor freed there,
-        // or only once the code has waited
-        static bool GodotLeftOut(IReadOnlyList<StatementSyntax> lines, ISymbol local, CachedModel m)
-        {
-            bool left = false;
-            // Whether a way through goes on past the lines without it (`open`)
-            bool walk(IReadOnlyList<StatementSyntax> of, bool open, List<bool> broken)
-            {
-                foreach (var line in of)
-                {
-                    if (!open) return false;
-                    if (GodotAdds(line, local, m) || GodotFrees(line, local, m)) return false;
-                    switch (line)
-                    {
-                        case BlockSyntax block:
-                            open = walk(block.Statements, true, broken);
-                            continue;
-                        case IfStatementSyntax test:
-                            left |= GodotWaits(test.Condition);
-                            bool then = walk(StatementsOf(test.Statement), true, broken), otherwise = test.Else == null || walk(StatementsOf(test.Else.Statement), true, broken);
-                            open = then || otherwise;
-                            continue;
-                        case SwitchStatementSyntax by:
-                            var broke = new List<bool>();
-                            bool past = !by.Sections.Any(section => section.Labels.Any(label => label is DefaultSwitchLabelSyntax));
-                            foreach (var section in by.Sections)
-                                past |= walk(section.Statements, true, broke);
-                            open = past || broke.Count > 0;
-                            continue;
-                        case BreakStatementSyntax when broken != null:
-                            broken.Add(true);
-                            return false;
-                    }
-                    // (given another, it is no name of this one)
-                    left |= line is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax other } && Same(m.GetSymbolInfo(Strip(other.Left)).Symbol, local);
-                    left |= GodotWaits(line) || line is ReturnStatementSyntax or BreakStatementSyntax or ContinueStatementSyntax or GotoStatementSyntax or ThrowStatementSyntax
-                        || line.DescendantNodes(at => !(at is AnonymousFunctionExpressionSyntax || at is LocalFunctionStatementSyntax)).Any(at => at is ReturnStatementSyntax or GotoStatementSyntax)
-                        || GodotAddsIn(line, local, m);   // (a loop may add it more than once, or not at all)
-                }
-                return open;
-            }
-            return walk(lines, true, null) || left;
-        }
-
-        static bool GodotWaits(SyntaxNode node) =>
-            node.DescendantNodesAndSelf(at => !(at is AnonymousFunctionExpressionSyntax || at is LocalFunctionStatementSyntax)).Any(at => at is AwaitExpressionSyntax or YieldStatementSyntax);
 
         void GodotLearnSpawns(Facts f)
         {
@@ -242,6 +256,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (!IsGodotInstantiateDecl(decl, m) || !(m.GetDeclaredSymbol(decl.Declaration.Variables[0]) is ILocalSymbol local)) continue;
                     var spawn = GodotSpawnLines(stmts, i, local, m);
                     f.SetInSpawn.UnionWith(spawn.Parts);
+                    f.SetInSpawn.UnionWith(spawn.Freed.Select(line => ((ExpressionStatementSyntax)line).Expression).Where(freed => freed is ConditionalAccessExpressionSyntax)); // (nothing is asked of the match)
                 }
             }
             model = saved;
@@ -1123,6 +1138,22 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || code == null) return false;
             var said = (line as ExpressionStatementSyntax)?.Expression;
+            var makings = godotMaking.Values.Where(of => of.From.SpanStart < line.SpanStart && FollowsIn(line, of.From)).ToList();
+            if (makings.Any(making => making.Taken.Contains(line)))
+                return true;
+            // A node the line needs is there before it, whatever else the line says: `first.Target = second;`
+            foreach (var making in makings)
+                if (making.Lines.Before.Contains(line) && !making.Refused && !making.There.Contains(line))
+                {
+                    GodotSettle(line, making, depth);
+                    if (making.Lines.Left == line && making.Lines.LeftBy != null)
+                        GodotSayHanded(making.Lines.LeftBy);
+                    else if (making.Lines.Left == line)
+                        GodotSayLeft(line, making.Local);
+                    if (making.Lines.Left == line && line is ExpressionStatementSyntax && GodotMayAdd(line, making.Local, model) != null)
+                        return true;
+                    GodotMake(making, line, true, depth);
+                }
             if (line is LocalDeclarationStatementSyntax decl && IsGodotInstantiateDecl(decl, model)
                 && model.GetDeclaredSymbol(decl.Declaration.Variables[0]) is ILocalSymbol local)
             {
@@ -1130,7 +1161,7 @@ namespace PurrNet.Cheetah.CSharp
                 GodotInstantiates(value, model, out var spawned);
                 if (!IsGodotSpawned(spawned)) return false;
                 GodotSettle(line, null, depth);
-                godotMaking[decl] = GodotBegin(decl, decl, local, value, spawned);
+                godotMaking[decl] = GodotBegin(decl, decl, local, value, spawned, depth);
                 return true;
             }
             if (GodotAddsNew(said, out _, out _) != null)
@@ -1138,24 +1169,22 @@ namespace PurrNet.Cheetah.CSharp
                 GodotSettle(line, null, depth);
                 return GodotSpawnBody(said, depth);
             }
-            foreach (var making in godotMaking.Values.Where(of => of.From.SpanStart < line.SpanStart && FollowsIn(line, of.From)).ToList())
+            foreach (var making in makings)
             {
                 var lines = making.Lines;
-                if (making.Taken.Contains(line) || lines.Freed.Contains(line))
+                if (lines.Freed.Contains(line))
+                {
+                    GodotSettle(line, making, depth);
+                    if (!making.Refused)
+                        GodotDrop(making, line, depth);
                     return true;
+                }
                 if (lines.With.Contains(line))
                 {
                     if (making.Refused) return true;
                     GodotSettle(line, making, depth);
-                    GodotSay(making, line, false);
+                    GodotSay(making, line, false, depth);
                     return true;
-                }
-                if (lines.Before.Contains(line) && !making.Refused && !making.There.Contains(line))
-                {
-                    GodotSettle(line, making, depth);
-                    if (lines.Left == line)
-                        GodotSayLeft(line, making.Local);
-                    GodotMake(making, line, true, depth);
                 }
                 if (!lines.Adds.TryGetValue(line, out var with))
                     continue;
@@ -1165,35 +1194,88 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 }
                 GodotSettle(line, making, depth);
-                var above = GodotAbove((InvocationExpressionSyntax)said, making.Type, line);
                 if (making.There.Any(there => FollowsIn(line, there)))
                 {
-                    if (above != null)
-                        Line(depth, GodotPut(above, Word(making.Local.Name), line));
+                    GodotPutThere(GodotAddsCall(said), making.Type, depth);
                     return true;
                 }
-                if (above != null)
-                    making.Said.Add(above);
+                GodotAdding(making, GodotAddsCall(said), line, depth, null);
                 foreach (var after in with)
                 {
-                    if (after is LocalDeclarationStatementSyntax)
-                        Statement(after, depth); // (before it is taken: it's written once, here)
+                    if (after is LocalDeclarationStatementSyntax plain)
+                    {
+                        // (it's written here, once, so before that what the lines above it say)
+                        if (plain.Declaration.Variables.Any(v => v.Initializer != null && GodotDoes(v.Initializer.Value)))
+                            GodotKeepAll(making, after, depth);
+                        Statement(after, depth);
+                    }
                     else
-                        GodotSay(making, after, true);
+                    {
+                        GodotSay(making, after, true, depth);
+                    }
                     making.Taken.Add(after);
                 }
                 GodotMake(making, line, lines.Kept.Contains(line), depth);
                 return true;
             }
             GodotSettle(line, null, depth);
-            return GodotAddsMade(said, depth);
+            return GodotAsksFirst(said, depth) || GodotAddsMade(said, depth);
+        }
+
+        // `other?.AddChild(node);`: the call, and nothing of it where `other` is null, as C# works its arguments out only then
+        bool GodotAsksFirst(ExpressionSyntax line, int depth)
+        {
+            if (!(line is ConditionalAccessExpressionSyntax maybe && GodotAddsCall(line) is InvocationExpressionSyntax call && GodotAddedNode(call) is ExpressionSyntax node)
+                || !GodotIsMade(node, model) && !SelfEntity(node, code) && !IsGodotEntityValue(node))
+                return false;
+            var before = new List<string>();
+            string there = WithAhead(line, before, () => GodotAsked(maybe));
+            if (there == null)
+                return false;
+            foreach (var first in before)
+                Line(depth, first);
+            int within = there == "" ? depth : depth + 1;
+            if (there != "")
+            {
+                Line(depth, "if (" + there + ")");
+                Line(depth, "{");
+            }
+            if (!GodotSpawnBody(call, within))
+            {
+                before.Clear();
+                string text = WithAhead(call, before, () => Expression(call));
+                foreach (var first in before)
+                    Line(within, first);
+                Line(within, text + ";");
+            }
+            if (there != "")
+                Line(depth, "}");
+            return true;
+        }
+
+        // The test that each node before a `?.` is there, asked from the left. "" for one that always is, null for what has no test
+        string GodotAsked(ConditionalAccessExpressionSyntax maybe)
+        {
+            var tests = new List<string>();
+            for (SyntaxNode at = maybe; at is ConditionalAccessExpressionSyntax one; at = one.WhenNotNull)
+            {
+                if (IsGodotGetParent(one.Expression, model))
+                    continue;
+                if (!(Named(one.Expression) is Maybe there) || there.Read != null)
+                    return null;
+                if (there.There != null)
+                    tests.Add(there.There);
+            }
+            return string.Join(" && ", tests);
         }
 
         // A line that needs a node in the match which isn't sure to be added
         void GodotSayLeft(StatementSyntax line, ILocalSymbol local)
         {
             string node = local.Name;
-            if (line is ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or CommonForEachStatementSyntax && GodotAddsIn(line, local, model))
+            if (GodotMayAdd(line, local, model) is ConditionalAccessExpressionSyntax maybe)
+                GodotSayMayAdd(maybe, node);
+            else if (line is ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or CommonForEachStatementSyntax && GodotAddsIn(line, local, model))
                 RefuseAt(line, "PGC0003", $"`{node}` is one node, and this loop adds it each time it runs. Move `var {node} = ...Instantiate<{local.Type.Name}>();` into the loop, for a node each time.");
             else
                 RefuseAt(line, "PGC0003", $"`{Short(line is ExpressionStatementSyntax said ? said.Expression : (SyntaxNode)line)}` needs `{node}` in the match, and not every way on from there adds it to the scene. Move this line below the one that adds `{node}`, or have each way call `AddChild({node})` or `{node}.QueueFree()`, with no return or wait before that.");
@@ -1203,9 +1285,8 @@ namespace PurrNet.Cheetah.CSharp
         ExpressionSyntax GodotAddsNew(ExpressionSyntax line, out InvocationExpressionSyntax call, out INamedTypeSymbol type)
         {
             type = null;
-            call = line as InvocationExpressionSyntax;
-            return call != null && call.ArgumentList.Arguments.Count > 0 && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "AddChild" or "AddSibling" } adds && IsGodot(adds.ContainingType)
-                && call.ArgumentList.Arguments[0].Expression is var node && GodotInstantiates(node, model, out type) && IsGodotSpawned(type) ? node : null;
+            call = GodotAddsCall(line);
+            return call != null && GodotAddedNode(call) is ExpressionSyntax node && GodotInstantiates(node, model, out type) && IsGodotSpawned(type) ? node : null;
         }
 
         // ...written, as a line or as the whole of a method: `void Drop() => AddChild(Scene.Instantiate<T>());`
@@ -1213,14 +1294,15 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || code == null)
                 return false;
+            if (GodotAsksFirst(line, depth))
+                return true;
             if (!(GodotAddsNew(line, out var call, out var type) is ExpressionSyntax node))
                 return GodotAddsMade(line, depth);
-            var making = GodotBegin(line, null, null, node, type);
-            if (making.Refused)
-                return true;
-            if (GodotAbove(call, type, line) is GodotMadeWith above)
-                making.Said.Add(above);
-            GodotMake(making, line, false, depth);
+            // (what it's called on is worked out before the node: `Nearest().AddChild(Pick().Instantiate<Unit>());`)
+            var making = new GodotMaking { Type = type };
+            GodotAdding(making, call, line, depth, () => GodotSayScene(making, line, node, depth));
+            if (!making.Refused)
+                GodotMake(making, line, false, depth);
             return true;
         }
 
@@ -1235,13 +1317,54 @@ namespace PurrNet.Cheetah.CSharp
         {
             foreach (var making in godotMaking.Values)
             {
-                if (making == but || making.Refused || making.From.SpanStart >= line.SpanStart || !FollowsIn(line, making.From) || making.There.Any(there => FollowsIn(line, there))
-                    || making.Lines.Adds.Count == 0 && making.Lines.Before.Count == 0)
+                if (making == but || making.Refused || making.From.SpanStart >= line.SpanStart || !FollowsIn(line, making.From) || making.There.Any(there => FollowsIn(line, there)))
                     continue;
-                foreach (var said in making.Said.Where(said => !said.Steady && FollowsIn(line, said.At)))
-                    GodotKeep(making, said, depth);
+                if (making.Lines.Adds.Count == 0 && making.Lines.Before.Count == 0)
+                    GodotDrop(making, line, depth);
+                else
+                    GodotKeepAll(making, line, depth);
             }
         }
+
+        // What a node is made with so far, each in a local where a later line may change what it reads
+        void GodotKeepAll(GodotMaking making, SyntaxNode line, int depth)
+        {
+            foreach (var said in making.Said.Where(said => !said.Steady && FollowsIn(line, said.At)).ToList())
+                // (one that a later line says again: `node.Hp = Next(); node.Hp = 3;`)
+                if (said.Name == "" || GodotSaidAgain(making, said, line))
+                {
+                    if (said.Does)
+                        Line(depth, GodotDone(said));
+                    making.Said.Remove(said);
+                }
+                else
+                {
+                    GodotKeep(making, said, depth);
+                }
+        }
+
+        // Whether what a line says a node is made with is said again before its Spawn, by one that surely runs
+        bool GodotSaidAgain(GodotMaking making, GodotMadeWith said, SyntaxNode line)
+        {
+            string what(SyntaxNode at) => !(at is ExpressionStatementSyntax { Expression: var one }) ? null
+                : model.GetSymbolInfo(one is AssignmentExpressionSyntax set ? Strip(set.Left) : one).Symbol is not ISymbol symbol ? null
+                : !IsGodot(symbol.ContainingType) ? symbol.Name : symbol.Name is "GlobalPosition" ? "Position" : symbol.Name is "GlobalRotation" or "Quaternion" ? "Rotation" : symbol.Name;
+            return making.From != null && what(said.At) is string its && making.Lines.With.Concat(making.Lines.Adds.Where(add => add.Key.Parent == making.From.Parent).SelectMany(add => add.Value))
+                .Any(later => later.Parent == making.From.Parent && later.SpanStart > said.At.SpanStart && !making.There.Contains(later) && what(later) == its);
+        }
+
+        // One that is freed and never added is no node of the match, but what the code works out for it still runs
+        void GodotDrop(GodotMaking making, StatementSyntax line, int depth)
+        {
+            foreach (var said in making.Said.Where(said => said.Does && !said.Steady && FollowsIn(line, said.At)).ToList())
+            {
+                Line(depth, GodotDone(said));
+                said.Steady = true;
+            }
+        }
+
+        // A value whose working out does something, and which goes nowhere. (A scene's name is one only where a Prefab is asked for)
+        string GodotDone(GodotMadeWith said) => "_ = " + (said.Text.Contains("GodotScenes.") ? GodotPicked(said.Text, null) : said.Text) + ";";
 
         // What a node is made with, in a local of its own from here on
         void GodotKeep(GodotMaking making, GodotMadeWith said, int depth)
@@ -1271,12 +1394,57 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether working a value out may do more than read: its place among the others counts then
         bool GodotDoes(ExpressionSyntax value) =>
-            !OnlyReads(value) || value.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } method && method.DeclaringSyntaxReferences.Length > 0);
+            NamedByTest(Strip(value)) != null ? false : // (worked out already, by the test of its `?.`)
+            GodotLoaded(value, model) != null ? GodotLoadedDoes(value) : !OnlyReads(value) || value.DescendantNodesAndSelf().Any(at => at switch
+            {
+                AssignmentExpressionSyntax _ => true,
+                PrefixUnaryExpressionSyntax step => step.IsKind(SyntaxKind.PreIncrementExpression) || step.IsKind(SyntaxKind.PreDecrementExpression),
+                PostfixUnaryExpressionSyntax step => step.IsKind(SyntaxKind.PostIncrementExpression) || step.IsKind(SyntaxKind.PostDecrementExpression),
+                InvocationExpressionSyntax _ => model.GetSymbolInfo(at).Symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction } called && called.DeclaringSyntaxReferences.Length > 0,
+                SimpleNameSyntax _ => model.GetSymbolInfo(at).Symbol is IPropertySymbol property && (property.DeclaringSyntaxReferences.Length > 0 ? !IsAutoProperty(property) : property.IsStatic && property.ContainingType.Name == "Random"),
+                _ => false,
+            });
 
         // A value short enough to be written twice: a name, a field, a number, a vector of numbers
         static bool GodotShort(string text) =>
             text.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '@' or '-') || text.StartsWith("float", StringComparison.Ordinal) && text.IndexOf('(') is 6 && text.EndsWith(")", StringComparison.Ordinal)
                 && text.Substring(7, text.Length - 8).All(c => char.IsDigit(c) || c is '.' or '-' or ',' or ' ' or 'f');
+
+        // What `AddChild(node, ...)` works out, in the order C# has them: what the node goes under, or beside, then the node itself
+        // (`node`, where the call makes it), and any other argument that does something
+        void GodotAdding(GodotMaking making, InvocationExpressionSyntax call, SyntaxNode at, int depth, Action node)
+        {
+            void done(ExpressionSyntax value, Func<string> text) => making.Said.Add(new GodotMadeWith { At = at, Name = "", Text = GodotValue(making, at, value, depth, text), Does = true });
+            var receiver = ReceiverOf(call);
+            GodotMadeWith above = null;
+            if (receiver == null)
+                above = GodotAbove(call, making.Type, at);
+            else
+                GodotValue(making, at, receiver, depth, () => (above = GodotAbove(call, making.Type, at))?.Text);
+            if (above != null)
+                making.Said.Add(above);
+            else if (receiver != null && GodotDoes(receiver)) // (a body goes under nothing in the match)
+                done(receiver, () => EntityText(receiver));
+            var added = GodotAddedNode(call);
+            foreach (var argument in call.ArgumentList.Arguments)
+                if (argument.Expression == added)
+                    node?.Invoke();
+                else if (GodotDoes(argument.Expression))
+                    done(argument.Expression, () => Expression(argument.Expression));
+        }
+
+        // A value's text, once the lines it needs before it are written (Lowerer.Ahead.cs), and before those what the node is made
+        // with so far, where the order can be seen
+        string GodotValue(GodotMaking making, SyntaxNode at, ExpressionSyntax value, int depth, Func<string> text)
+        {
+            var before = new List<string>();
+            string written = WithAhead(value, before, text);
+            if (before.Count > 0 && (GodotDoes(value) || making.Said.Any(one => one.Does)))
+                GodotKeepAll(making, at, depth);
+            foreach (var line in before)
+                Line(depth, line);
+            return written;
+        }
 
         // What the node a line adds goes under, or beside, null for nothing (GodotAddedTo)
         GodotMadeWith GodotAbove(InvocationExpressionSyntax call, INamedTypeSymbol made, SyntaxNode at)
@@ -1292,14 +1460,46 @@ namespace PurrNet.Cheetah.CSharp
                 receiver = ReceiverOf(parent);
                 to = GodotHierarchyEntity(call, receiver, false);
             }
-            return to == null ? null : new GodotMadeWith { At = at, Name = beside ? "sibling" : "parent", Text = to, Type = () => "Entity", Steady = SelfEntity(receiver, code), Does = receiver != null && GodotDoes(receiver), Beside = beside };
+            return to == null ? null : new GodotMadeWith { At = at, Name = beside ? "sibling" : "parent", Text = to, Type = () => "Entity", Steady = SelfEntity(receiver, code) || IsGodotSteadyName(receiver), Does = receiver != null && GodotDoes(receiver), Beside = beside };
         }
 
         // The line that puts a made node there (packages/godot/scenes.purr). A node at the top of the scene is under nothing, and
         // so is what is beside it
         string GodotPut(GodotMadeWith above, string node, SyntaxNode at) => $"Godot.{(above.Beside ? "PutBeside" : "PutUnder")}({TheWorld(at)}, {node}, {above.Text});";
 
-        GodotMaking GodotBegin(SyntaxNode at, LocalDeclarationStatementSyntax decl, ILocalSymbol local, ExpressionSyntax instantiated, INamedTypeSymbol spawned)
+        // A local or a parameter, which only the method's own lines change
+        bool IsGodotSteadyName(ExpressionSyntax e) => e != null && NamedByTest(Strip(e)) != null || e != null && model.GetSymbolInfo(Strip(e)).Symbol is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None };
+
+        // `AddChild(node, ...)` of a node that is in the match already
+        void GodotPutThere(InvocationExpressionSyntax call, INamedTypeSymbol type, int depth)
+        {
+            var node = GodotAddedNode(call);
+            var made = new GodotMadeWith { At = call, Name = "node", Type = () => IsIdentity(type) ? "Entity<" + ComponentName(type) + ">" : "Entity", Steady = IsGodotSteadyName(node), Does = GodotDoes(node) };
+            var making = new GodotMaking { Type = type };
+            GodotAdding(making, call, call, depth, () =>
+            {
+                made.Text = GodotValue(making, call, node, depth, () => EntityText(node));
+                making.Said.Add(made);
+            });
+            var said = making.Said;
+            var above = said.FirstOrDefault(one => one.Name is "parent" or "sibling");
+            // Each is worked out once, in the order they're written, where one may change what another reads
+            var last = said.LastOrDefault(one => one.Does);
+            foreach (var one in said)
+                if (one.Name == "" || one == made && above == null)
+                {
+                    if (one.Does)
+                        Line(depth, one == made && Uncast(node) is InvocationExpressionSyntax ? one.Text + ";" : GodotDone(one));
+                }
+                else if (!one.Steady && last != null && (one == made ? said.IndexOf(one) < said.IndexOf(last) : one != last || !made.Steady))
+                {
+                    GodotKeep(making, one, depth);
+                }
+            if (above != null)
+                Line(depth, GodotPut(above, made.Text, call));
+        }
+
+        GodotMaking GodotBegin(SyntaxNode at, LocalDeclarationStatementSyntax decl, ILocalSymbol local, ExpressionSyntax instantiated, INamedTypeSymbol spawned, int depth)
         {
             var making = new GodotMaking { From = decl, Local = local, Type = spawned };
             if (decl != null)
@@ -1313,22 +1513,25 @@ namespace PurrNet.Cheetah.CSharp
                     return making;
                 }
             }
-            string scene = GodotSceneText(instantiated, IsIdentity(spawned) ? spawned : null, out making.Root);
-            making.Refused = scene == null;
-            if (scene != null)
-            {
-                var root = making.Root;
-                making.Said.Add(new GodotMadeWith { At = at, Name = "scene", Text = scene, Type = () => GodotPrefabOf(root), Steady = GodotSceneSteady(instantiated), Does = GodotScenesOf(instantiated).Any(GodotDoes) });
-            }
+            GodotSayScene(making, at, instantiated, depth);
             return making;
         }
 
+        // The scene a node is made from: the first thing it's made with, but for what `AddChild` of a new one is called on
+        void GodotSayScene(GodotMaking making, SyntaxNode at, ExpressionSyntax instantiated, int depth)
+        {
+            string scene = GodotValue(making, at, instantiated, depth, () => GodotSceneText(instantiated, IsIdentity(making.Type) ? making.Type : null, out making.Root));
+            making.Refused = scene == null;
+            if (scene != null)
+                making.Said.Add(new GodotMadeWith { At = at, Name = "scene", Text = scene, Type = () => GodotPrefabOf(making.Root), Steady = GodotSceneSteady(instantiated), Does = GodotScenesOf(instantiated).Any(GodotDoes) });
+        }
+
         // One line that says what a node is made with. `added`: it's in the scene by then
-        void GodotSay(GodotMaking making, StatementSyntax line, bool added)
+        void GodotSay(GodotMaking making, StatementSyntax line, bool added, int depth)
         {
             var said = ((ExpressionStatementSyntax)line).Expression;
             void say(string name, ExpressionSyntax value, ITypeSymbol type, Func<string, string> with = null, INamedTypeSymbol of = null, ISymbol symbol = null) =>
-                making.Said.Add(new GodotMadeWith { At = line, Of = of, Name = name, Text = Expression(value), Type = () => TypeOf(symbol, type, line), As = with, Steady = IsSteady(value), Does = GodotDoes(value) });
+                making.Said.Add(new GodotMadeWith { At = line, Of = of, Name = name, Text = GodotValue(making, line, value, depth, () => Expression(value)), Type = () => TypeOf(symbol, type, line), As = with, Steady = IsSteady(value), Does = GodotDoes(value) });
             if (said is AssignmentExpressionSyntax set)
             {
                 var member = (MemberAccessExpressionSyntax)Strip(set.Left);
@@ -1374,7 +1577,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             var call = (InvocationExpressionSyntax)said;
             bool owned = model.GetSymbolInfo(call).Symbol.Name == "GiveOwnership";
-            var given = call.ArgumentList.Arguments[owned ? 0 : 1].Expression;
+            var given = ArgumentFor(call, (IMethodSymbol)model.GetSymbolInfo(call).Symbol, owned ? 0 : 1);
             say(owned ? "owner" : "chunk", given, model.GetTypeInfo(given).Type);
         }
 
@@ -1420,7 +1623,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (order.Contains(one))
                         GodotKeep(making, one, depth);
                     else if (one.Does)
-                        Line(depth, "_ = " + one.Text + ";");
+                        Line(depth, GodotDone(one));
                 }
             if (twiceAbove && !GodotShort(above.Text))
                 GodotKeep(making, above, depth);
