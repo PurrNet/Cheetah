@@ -231,7 +231,10 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			if _more(lower, says, one, names, of) and of != ROOT:
 				_holds(lower, one)
 	if not root_body and not bodies.is_empty():
-		top.parts.append("Godot.HoldsBodies")
+		var held: Array = bodies.keys()
+		top.parts.append("Godot.HoldsBodies { first = %s }" % bodies[held[0]].name)
+		for i in held.size() - 1:
+			there[held[i]].parts.append("Godot.HeldBody { next = %s }" % bodies[held[i + 1]].name)
 	for n: Dictionary in [root.node] + nodes:
 		if not n.has("joint") and there.has(n.path):
 			for given: Array in says.links.call(n, names):

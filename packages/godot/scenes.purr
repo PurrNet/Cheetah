@@ -82,33 +82,6 @@ void PartStands(World world, Entity entity, Transform its, out float3 at, out qu
     at = over.c3.xyz;
     turn = quaternion.LookRotation(over.c2.xyz * way, over.c1.xyz * way);
 }
-
-#if PACKAGE_NAMED_HoldsBodies
-// A scene whose root is no body and that has some under it. Put under a node after its spawn, they go where that has it
-[Sparse] component HoldsBodies { }
-event PartsPut { Entity root; }
-
-event(PartsPut put) PartsPutUnder(mut World world, query (ScenePart part) parts)
-{
-    for (int pass = 0; pass < 2; pass++) // What is under a body goes after it
-    {
-        foreach (var p in parts)
-        {
-            bool nested = world.Parent(p.entity) != default;
-            if (p.part.root != put.root || nested != (pass == 1)) continue;
-#if PACKAGE_BOX3D
-            if (world.TryGet<Box3D.Body>(p.entity, out var had) && had.id == 0) world.Edit<Box3D.Body>(p.entity, body) { PartBody3D(body, p.part, world, p.entity); }
-#endif
-#if PACKAGE_BOX2D
-            if (world.TryGet<Box2D.Body>(p.entity, out var flat) && flat.id == 0) world.Edit<Box2D.Body>(p.entity, body) { PartBody2D(body, p.part, world, p.entity); }
-#endif
-#if PACKAGE_NAMED_BodyStands
-            if (world.TryGet<BodyStands>(p.entity, out var stands)) world.Edit<Transform>(p.entity, transform) { StandAtBody(transform, stands, world, p.entity); }
-#endif
-        }
-    }
-}
-#endif
 #endif
 
 #if PACKAGE_NAMED_BodyStands
@@ -136,6 +109,24 @@ event(PartsPut put) PartsPutUnder(mut World world, query (ScenePart part) parts)
 
 // (after PartPlaced3D and PartPlaced2D, which say where the body is)
 event(EarlySpawned) StoodAtBody(mut Transform transform, BodyStands stands, World world) { StandAtBody(transform, stands, world, this); }
+#endif
+
+#if SCENE_PARTS && PACKAGE_NAMED_HoldsBodies
+// A scene whose root is no body and that has some under it: the first of them, and of each the one after it, in the tree's
+// order. Put under a node after its spawn, they go where that has it, each told so
+[Sparse] component HoldsBodies { Entity first; }
+[Sparse] component HeldBody { Entity next; }
+event PartPut { }
+
+#if PACKAGE_BOX3D
+event(PartPut) PartPut3D(mut Box3D.Body body, ScenePart part, World world) { PartBody3D(body, part, world, this); }
+#endif
+#if PACKAGE_BOX2D
+event(PartPut) PartPut2D(mut Box2D.Body body, ScenePart part, World world) { PartBody2D(body, part, world, this); }
+#endif
+#if PACKAGE_NAMED_BodyStands
+event(PartPut) PartPutStands(mut Transform transform, BodyStands stands, World world) { StandAtBody(transform, stands, world, this); }
+#endif
 #endif
 
 #if PACKAGE_NAMED_PutUnder
@@ -173,7 +164,17 @@ void PutUnder(mut World world, Entity node, Entity above)
 #endif
     node.SetParent(above, false);
 #if SCENE_PARTS && PACKAGE_NAMED_HoldsBodies
-    if (world.Has<HoldsBodies>(node)) node.Send(PartsPut { root = node });
+    if (!world.TryGet<HoldsBodies>(node, out var holds)) return;
+    mut Entity at = holds.first;
+    while (at != default)
+    {
+        at.Send(PartPut { });
+#if PACKAGE_NAMED_HeldBody
+        at = world.TryGet<HeldBody>(at, out var its) ? its.next : default;
+#else
+        at = default;
+#endif
+    }
 #endif
 }
 #endif

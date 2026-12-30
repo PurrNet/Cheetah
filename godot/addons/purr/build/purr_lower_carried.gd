@@ -205,9 +205,12 @@ static func sized(lower: RefCounted, n: Dictionary, body := "") -> Array:
 
 ## The Purr that takes them along, once in a game that has one. In the tick's order: code moves what it moves, what a body
 ## carries is put where that has the body, each carried one goes along, and then characters ride and the step runs
-## `carries`: whether a body has something under it, or only nodes that are none do
-static func glue(flat: bool, carries: bool) -> String:
+## `carries`: whether a body has something under it, or only nodes that are none do. `parted`: whether scenes code makes have
+## nodes under their roots, whose bodies' `stepPosition` is where those had them from the spawn on (Godot.PartBody3D)
+static func glue(flat: bool, carries: bool, parted: bool) -> String:
 	var code := (GLUE_2D if flat else GLUE_3D).replace("\r", "")
+	if parted:
+		code = code.replace("body.id == 0 ?", "body.id == 0 && !world.Has<Godot.ScenePart>(this) ?")
 	if carries:
 		return code
 	var from := code.find("// What carries them")

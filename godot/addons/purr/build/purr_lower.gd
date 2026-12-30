@@ -677,7 +677,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if _carries:
 		_emit(follow_body(flat, carried), "", 0)
 	if carried:
-		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
+		_emit(PurrLowerCarried.glue(flat, _carries, _parted), "", 0)
 	if _parted:
 		_emit(parts_code(parts_hold), "", 0)
 	if _helpers_used.has("Animate2D"):
@@ -4558,7 +4558,7 @@ func _held(n: Dictionary, scene := "") -> bool:
 
 # The components of a node's own class and its bases'
 func _own_values(n: Dictionary) -> Array:
-	return [] if n.get("class", "") == "" else _chain_values(n["class"], n.fields, n.get("animator", {}))
+	return [] if n.get("class", "") == "" else _chain_values(n["class"], n, n.get("animator", {}))
 
 
 # The names of the simulated classes a node has: its own, its SimulatedComponent children's, and their bases'
@@ -4582,7 +4582,7 @@ func _component_values(n: Dictionary, shown: Array, whose: Dictionary) -> Array:
 	for comp in n.get("components", []):
 		var cls: String = comp.get("class", "")
 		if _classes.has(cls):
-			out.append_array(_chain_values(cls, comp.get("fields", {})))
+			out.append_array(_chain_values(cls, comp))
 			shown.append({"path": comp.path, "class": cls}.merged(whose))
 	return out
 
@@ -5511,12 +5511,12 @@ func _shapes(n: Dictionary) -> Array:
 	return [own] + extra
 
 
-## The components of a node of `cls`, each of its chain's with the node's values of that class's fields: `Enemy { hp
-## = 3 }, Boss { rage = 1.0 }`
-func _chain_values(cls: String, values: Dictionary, anim_desc := {}) -> Array:
+## The components of a node of `cls`, each of its chain's with the values `holder` (the node, or a component of it) has for
+## that class's fields: `Enemy { hp = 3 }, Boss { rage = 1.0 }`
+func _chain_values(cls: String, holder: Dictionary, anim_desc := {}) -> Array:
 	var out := []
 	for c in _classes[cls].chain:
-		out.append("%s { %s }" % [c, ", ".join(_field_values(c, values))])
+		out.append(_class_values(c, holder))
 	if _animator_classes.has(cls) or not anim_desc.is_empty():
 		out.append(_animated(cls, anim_desc))
 	return out
@@ -5592,6 +5592,15 @@ func _shown_value(v: Variant, t: String, cls: String, name: String, said := true
 			_scene_nobody("field:%s.%s" % [cls, name], "%s.%s" % [cls, name.get_slice("[", 0)], int(v))
 		return "PlayerID(%d)" % (int(v) - 1) if int(v) > 0 else "default"
 	return _value(v) if TYPES.has(t) or PACKED_ARRAYS.has(t) else ""
+
+
+# A component with the values `holder` has for its fields, but for those that hold nodes, which its links say
+func _class_values(cls: String, holder: Dictionary) -> String:
+	var values: Dictionary = holder.get("fields", {}).duplicate()
+	for name: String in holder.get("links", {}):
+		if _links_in(cls, name):
+			values.erase(name)
+	return "%s { %s }" % [cls, ", ".join(_field_values(cls, values))]
 
 
 func _field_values(cls: String, values: Dictionary) -> Array:
@@ -5751,7 +5760,7 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	var root: String = info["class"]
 	var parts := _place(info, at, turn)
 	for c in _classes[root].chain:
-		parts.append(given[c] if given.has(c) else "%s { %s }" % [c, ", ".join(_field_values(c, info.get("fields", {})))])
+		parts.append(given[c] if given.has(c) else _class_values(c, info))
 	var anim_desc: Dictionary = info.get("animator", {})
 	if _animator_classes.has(root) or not anim_desc.is_empty():
 		parts.append(_animated(root, anim_desc))

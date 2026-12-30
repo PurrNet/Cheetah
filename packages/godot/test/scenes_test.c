@@ -46,6 +46,8 @@ PURR_TEST(godot_scenes_bodies_are_where_the_root_is)
     PURR_CHECK(is_at("the plate that goes with it", s->plateAfter, 20, 5, 0));
     PURR_CHECK(is_at("the camp's turret", s->campAfter, 0, 0, 46));
     PURR_CHECK(is_at("the turret of a camp under a node", s->underAfter, 110, 0, -4));
+    PURR_CHECK(is_at("the sail on the mast of that one", s->sailAfter, 116, 1, 0));
+    PURR_CHECK(is_at("the sail of one whose turret is gone", s->lonelyAfter, 106, 1, 0));
     PURR_CHECK(is_at_2d("the flat turret", s->flatAfter, 0, 10));
     PURR_CHECK(is_at("the turret's last step", s->stepAt, 20, 5, 1));
     PURR_CHECK(s->apart);

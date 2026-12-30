@@ -1442,14 +1442,15 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("}")
 		out.append("")
 	out.append_array(_links.link_handlers())
-	if "\n".join(out).contains("Godot.ScenePart {"):
+	var parted := "\n".join(out).contains("Godot.ScenePart {")
+	if parted:
 		out.append(PurrLower.parts_code(_parts_hold))
 		out.append("")
 	if carried:
 		out.append(PurrLower.follow_body(phys_mode == "2d", _takes))
 		out.append("")
 	if _takes:
-		out.append(PurrLowerCarried.glue(phys_mode == "2d", carried))
+		out.append(PurrLowerCarried.glue(phys_mode == "2d", carried, parted))
 		out.append("")
 
 	var wheeled := func(s: Dictionary) -> bool: return s.nodes.any(func(n: Dictionary) -> bool: return n.has("wheel"))

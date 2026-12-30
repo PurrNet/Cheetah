@@ -1,5 +1,5 @@
 // Scenes as the addon writes them (purr_lower_scene.gd): a tank whose turret and shield are bodies in the world, with a
-// light under the turret and a plate that goes with it, and a camp whose root is no body
+// light under the turret and a plate that goes with it, and a camp whose root is no body, with a sail on its mast
 prefab Tank
 {
     Unit { turret = Turret, plate = Turret.Plate, light = Turret.Light, flag = Flag };
@@ -24,10 +24,19 @@ prefab Tank
 }
 prefab Camp
 {
-    Unit { turret = Turret, plate = Turret, light = Light };
+    Unit { turret = Turret, plate = Mast.Sail, light = Light };
     Transform;
-    Godot.HoldsBodies;
-    loose entity Turret { Box3D.Body { position = float3(4, 0, 0) }; Godot.ScenePart { root = this.root, node = 1, holder = this.root }; }
+    Godot.HoldsBodies { first = Turret };
+    loose entity Turret { Box3D.Body { position = float3(4, 0, 0) }; Godot.ScenePart { root = this.root, node = 1, holder = this.root }; Godot.HeldBody { next = Mast }; }
+    loose entity Mast
+    {
+        Transform;
+        Godot.BodyStands;
+        Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 0, 6) };
+        Godot.ScenePart { root = this.root, node = 3, holder = this.root };
+        Godot.HeldBody { next = Mast.Sail };
+        entity Sail { Transform { localPosition = float3(0, 1, 0) }; Box3D.Body { type = Box3D.BodyType.Static }; Godot.ScenePart { root = this.root, node = 4 }; }
+    }
     entity Light { Transform { localPosition = float3(0, 1, 0) }; Godot.ScenePart { root = this.root, node = 2 }; Lit; }
 }
 prefab Flat

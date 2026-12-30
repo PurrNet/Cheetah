@@ -129,5 +129,5 @@ event(Spawned) ProcessMade(ProcessMode process)
 }
 
 // One under a node that the match has nothing of
-event(Spawned) ProcessMadeBetween(ProcessBetween between) { this.Send(ProcessChanged { of = this }); }
+event(Spawned) ProcessMadeBetween(with ProcessBetween) { this.Send(ProcessChanged { of = this }); }
 #endif

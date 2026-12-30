@@ -103,6 +103,10 @@ function(godot what limit)
         list(GET erred 0 first)
         message(FATAL_ERROR "${what}: a script erred as it ran (${first}), though the step itself passed")
     endif()
+    # ...but no test breaks one of the addon's, without which the editor plugin isn't there
+    if("${out}${err}" MATCHES "SCRIPT ERROR: (Parse Error: [^\n]*)\n[^\n]*(res://addons/purr/[^\n)]*)")
+        message(FATAL_ERROR "${what}: ${CMAKE_MATCH_2} doesn't compile: ${CMAKE_MATCH_1}")
+    endif()
     # ...and so may a test's script that said what is wrong, where its last frame ended before its exit code was set
     if("\n${out}${err}" MATCHES "\nFAIL[: ][^\n]*")
         message(FATAL_ERROR "${what}: it said ${CMAKE_MATCH_0}\nthough its exit code says it passed")
