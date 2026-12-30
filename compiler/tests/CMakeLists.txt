@@ -2555,6 +2555,7 @@ foreach(fixture crossplatform nested tasks)
 endforeach()
 
 purr_e2e_test(evaluation_order SOURCES e2e/evaluation_order.purr e2e/evaluation_order_c.c) # Left to right, whatever order C would pick
+purr_e2e_test(spawn_sometimes) # A Spawn in a side of ?:, after &&, || and ??, and in a loop's condition: made only when that side runs
 purr_e2e_test(prototype_codegen) # Nested foreach receivers, stored vector writes and numeric literals widened into a struct for C
 purr_e2e_test(increments) # ++i and i++ as values, in their turn
 purr_e2e_test(random) # Random's state in the world, and the match's seed: the same bits on every platform

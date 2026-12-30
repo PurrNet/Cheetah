@@ -7725,19 +7725,6 @@ static type check_call(checker *c, expr *e)
 
     if (str_eq_c(e->name, "Spawn")) {
         if (refuse_act(c, e->at, "spawn entities", "a system")) return T_ERR;
-        // Expressions evaluate left to right, so codegen runs a statement's spawns
-        // first, in order. On the right of && or ||, or in a side of ?:, that would
-        // spawn even when that part is skipped.
-        if (c->loop_header > 0) {
-            diag_error(e->at, "Spawn can't be in a loop's condition or a for's step");
-            diag_note("spawn in the loop's body instead");
-        } else if (c->branch_depth > 0) {
-            diag_error(e->at, "Spawn can't be inside '?:'");
-            diag_note("use an if/else instead");
-        } else if (c->short_circuit_depth > 0) {
-            diag_error(e->at, "Spawn can't be %s", c->short_circuit_side);
-            diag_note("spawn into a local before the condition");
-        }
         decl *prefab = e->args.count ? prefab_named(c, e->args.items[0]) : NULL;
         if (prefab) return check_prefab_spawn(c, e, prefab, false, false);
         // Spawn(value, ...): the prefab a Prefab or a Prefab<T> names (check_prefab_choice), in a game that has one.
@@ -8579,7 +8566,7 @@ static type check_scene_call(checker *c, expr *e)
                        "{ group = group })'", loads, loads);
             return T_ERR;
         }
-        // Like Spawn, it creates an entity, so it runs first in its statement (see Evaluation order).
+        // It creates an entity, and is written where it runs each time the code comes there
         if (c->loop_header > 0) {
             diag_error(e->at, "%s can't be in a loop's condition or a for's step", loads);
             diag_note("load in the loop's body instead");
