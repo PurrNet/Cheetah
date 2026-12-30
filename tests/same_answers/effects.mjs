@@ -12,6 +12,8 @@
 //              the front end, which must stay so: one that is taken now has its mark left out.
 //   calls      { int: [call, ...], ... }: what fills a hole where no place does, with @ for its number. The first is a
 //              plain call, which each place is tried with once
+//   nothing    { found: call, ... }: a call that gives none of what it looks for. Each place with a hole of the type is
+//              tried with it too, as most languages then leave out what comes after it in the line
 //   shows      { int: line, ... }: the statement that an expression of a type is tried in
 //   source     [{ name, members, lines }, ...] => a program that runs each of these by itself, from the same start, and
 //              says lines that each begin with its name and a space
@@ -26,7 +28,7 @@ const holes = place => parts(place).flatMap(text => [...text.matchAll(HOLE)].map
 const loose = place => /[ +]/.test(place.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\]|"[^"]*"/g, ""));
 const alone = (part, from, to) => /(?:[(\[]|, |[^=!<>]= |\breturn )$/.test(part.slice(0, from)) && /^(?:[)\],;\n]|$)/.test(part.slice(to));
 
-export function effects({ places, calls, shows, source, comment = "//" }) {
+export function effects({ places, calls, nothing = {}, shows, source, comment = "//" }) {
     const refused = new Set(); // Of the table's places, those marked with ?
     const unmarked = place => {
         if (parts(place)[0][0] !== "?" && place[0] !== "?") return place;
@@ -42,15 +44,20 @@ export function effects({ places, calls, shows, source, comment = "//" }) {
     const filled = (place, fill = call) => ({ place, of: holes(place).map(fill) });
     const shown = (type, node) => (type === "line" ? node : { place: shows[type], of: holes(shows[type]).map((of, i) => (i ? call(of) : node)) });
 
+    const inner = Object.fromEntries(Object.entries(places).map(([type, list]) => [type, list.filter(place => !Array.isArray(place))]));
+
     function made(seed, count) {
         const every = [...Object.entries(places).flatMap(([type, list]) => list.map(place => ({ ...shown(type, filled(place)), refused: refused.has(place) }))),
-            ...Object.entries(calls).flatMap(([type, list]) => list.slice(1).map(place => shown(type, filled(place))))];
+            ...Object.entries(calls).flatMap(([type, list]) => list.slice(1).map(place => shown(type, filled(place)))),
+            ...Object.entries(places).flatMap(([type, list]) => list.filter(place => holes(place).some(of => nothing[of])).map(place =>
+                ({ ...shown(type, filled(place, of => (nothing[of] ? { place: nothing[of], of: [] } : call(of)))), refused: refused.has(place) })))];
         const mixed = Array.from({ length: count }, (_, i) => {
             const pick = randomOf((Math.imul(seed, 0x9E3779B1) ^ Math.imul(i + 1, 0x27D4EB2F)) >>> 0);
             const one = list => list[pick(list.length)];
             // Mostly of what is taken, or nearly every one would be refused
             const taken = list => { const place = one(list); return refused.has(place) && pick(8) ? taken(list) : place; };
-            const node = depth => type => (depth && places[type]?.length && pick(10) < 6 ? filled(taken(places[type]), node(depth - 1)) : filled(one(calls[type]), node(0)));
+            // (a place in another has no members of its own)
+            const node = depth => type => (depth && inner[type]?.length && pick(10) < 6 ? filled(taken(inner[type]), node(depth - 1)) : filled(one(calls[type]), node(0)));
             return filled(taken([...places.line, ...Object.values(shows)]), node(2));
         });
         return [...every.map((body, i) => ({ name: "E" + (i + 1), body, every: true })), ...mixed.map((body, i) => ({ name: "M" + (i + 1), body }))];
@@ -61,7 +68,7 @@ export function effects({ places, calls, shows, source, comment = "//" }) {
         let number = 0;
         const text = (part, of) => part.replace(HOLE, (hole, type, at) => {
             const node = of.shift(), inner = text(node.place, [...node.of]);
-            return loose(node.place) && !alone(part, at, at + hole.length) ? `(${inner})` : inner;
+            return type !== "line" && loose(node.place) && !alone(part, at, at + hole.length) ? `(${inner})` : inner;
         }).replace(/@/g, () => String(number++ % 9 + 1));
         const of = [...body.of];
         const [members, lines] = parts(body.place).map(part => text(part, of).replace(/(?<=\w)~/g, name).replace(/(?<=.)$/gm, ` ${comment} ${name}`));

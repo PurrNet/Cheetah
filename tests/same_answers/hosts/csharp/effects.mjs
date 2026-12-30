@@ -100,6 +100,8 @@ const calls = {
     line: ["Bump(@);", "n++;", "r = Bump(@);"],
 };
 
+const nothing = { found: "Found(@ * 2)" };
+
 const shows = {
     int: "r = #int;",
     bool: "b = #bool;",
@@ -157,9 +159,9 @@ const places = {
         "pair = #pair;", "pair.a = #int;", "pair.Raise(#int);", "(pair.a, pair.b) = (#int, #int);", "?(array[#int % 3], array[#int % 3]) = (#int, #int);", "var (x, y) = (#int, #int); r = x - y;", "(int x, _) = (#int, #int); r = x;", "(int a, int b) t = (#int, #int); r = t.a - t.b;",
         "if (#bool) r = 1; else r = 2;", "if (#bool) { }", "if (#bool) { } else { }", "if (#bool) { } else r = #int;", "if (#bool) #line else #line", "if (#bool) r = 1; else if (#bool) r = 2; else #line",
         "?if (#int is var q && q > #int) r = q;", "if (#found is { } g) g.Raise(#int); else #line", "if (#maybe is int m) r = m + #int; else r = #int;", "?if (!(#maybe is int m)) return #int; r = m;",
-        "while (n < 4 && #bool) r++;", "while (#bool) { r++; if (r > 1) break; }", "do { r++; } while (r < 3 && #bool);", "do #line while (n < 4);", "while (n++ < 3) #line",
-        "for (int i = #int; i < #int + 4; i += #int) r += i;", "for (int i = 0; i < 2; i++) r += #int;", "for (; n < 3; Bump(#int)) r++;", "for (int i = 0; i < 3; i++) { if (#bool) continue; #line }", "for (int i = 0, j = #int; i < j; i++, j--) r += j;",
-        "foreach (var x in #gate.marks) r += x;", "foreach (var x in #gate.marks) { }", "foreach (var x in new[] { #int, #int }) r = r * 2 + x;", "foreach (var x in list) r += x * #int;", "?foreach (var x in list.Where(x => x > #int)) r += x;", "foreach (var x in new List<int> { #int }) #line", "foreach (var x in Enumerable.Range(#int, #int)) r += x;", "foreach (var c in #text) r += c;", "foreach (var (k, v) in map) r += k * v + #int;",
+        "while (n < 4 && #bool) n++;", "while (#bool) { r++; n++; if (r > 1 || n > 20) break; }", "do { n++; } while (n < 3 && #bool);", "do #line while (n++ < 4);", "while (n++ < 3) #line",
+        "for (int i = #int % 5; i < #int % 4 + 5; i += System.Math.Max(1, #int)) r += i;", "for (int i = 0; i < 2; i++) r += #int;", "for (; n < 3; Bump(#int)) r++;", "for (int i = 0; i < 3; i++) { if (#bool) continue; #line }", "for (int i = 0, j = #int % 9; i < j; i++, j--) r += j;",
+        "foreach (var x in #gate.marks) r += x;", "foreach (var x in #gate.marks) { }", "foreach (var x in new[] { #int, #int }) r = r * 2 + x;", "foreach (var x in gate.marks) r += x * #int;", "?foreach (var x in list.Where(x => x > #int)) r += x;", "foreach (var x in new List<int> { #int }) #line", "foreach (var x in Enumerable.Range(#int, #int % 5)) r += x;", "foreach (var c in #text) r += c;", "foreach (var (k, v) in map) r += k * v + #int;",
         "switch (#int) { case 1: r = #int; break; default: r = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (r) { case 0 when #bool: r = 5; break; default: r = 6; break; }",
         "switch (r) { case 1 when #bool: case var _: r = #int; break; }", "switch (r) { case var _ when #bool: r = 1; break; case 0: r = 2; break; }", "switch (r) { case 0 when #bool: case 1 when #bool: r = 3; break; default: #line break; }", "switch (r) { case 1 when #bool: r = 4; break; case var _: r = #int; break; }",
         "switch (n) { case var _: #line break; default: break; }", "switch (#kind) { case ItKind.One: case ItKind.Two: #line break; }", "switch (#text) { case \"n1\": r = 1; break; case \"n2\": r = 2; break; }", "switch (#pair) { case { a: 1 }: #line break; case var q when q.b > #int: r = 2; break; }", "?switch (#gate) { case { age: 2 } g when #bool: r = g.age; break; case null: r = 1; break; }", "switch (r) { case > 5 when #bool: r = 1; break; case < 0: r = 3; break; }",
@@ -172,8 +174,8 @@ const places = {
         "int F(int x) => x + #int; r = F(#int) + F(1);", "int F(int x) { r += x; return #int; } F(#int); F(1);", "Func<int, int> f = x => x + #int; r = f(#int) + f(2);", "Func<int> f = () => #int; r = f() + f();", "Func<int> f = () => #int; list = new List<int>(f());", "Action f = () => Bump(#int); f(); f();", "Action<int> f = x => { r += x; #line }; f(#int);", "Func<int, int> f = Bump; r = f(#int);",
         "?if (#bool) goto done; r = 5; done: n++;", "r = 0; if (r > 1) #line", "var t = (first: #int, second: #int); r = t.second;", "?using (null) #line",
         ["?int Half~ => #int;", "r = Half~ + Half~;"], ["?int Half~ { get { n++; return #int; } set { r = value + #int; } }", "Half~ = #int; Half~ += #int;"], ["int Once~(int x) => x * #int;", "r = Once~(#int) + Once~(#int);"], ["void Do~() => Bump(#int);", "Do~(); Do~();"], ["void Do~() { if (#bool) return; #line }", "Do~(); Do~();"],
-        ["bool Ask~() => #bool && #bool;", "while (n < 5 && Ask~()) r++;"], ["int Many~(params int[] of) => of.Length;", "r = Many~(#int, #int);"], ["int Deep~(int x) { if (x == 0) return #int; return Deep~(x - 1) + #int; }", "r = Deep~(2);"], ["ItPair Both~() => new ItPair(#int, #int);", "r = Both~().a;"], ["void Tell~(string what) { s = what; }", "Tell~($\"{#int}{#text}\");"], ["static int Twice~(int x) => x + x;", "r = Twice~(#int);"], ["T Same~<T>(T x) => x;", "r = Same~(#int);"], ["?IEnumerable<int> Each~() { yield return #int; yield return #int; }", "foreach (var x in Each~()) r += x;"], ["?int this[int x] => x + #int;", "r = this[#int];"], ["int Opt~(int x, int y = 5) => x - y;", "r = Opt~(y: #int, x: #int) + Opt~(#int);"],
+        ["bool Ask~() => #bool && #bool;", "while (n < 5 && Ask~()) n++;"], ["int Many~(params int[] of) => of.Length;", "r = Many~(#int, #int);"], ["int Deep~(int x) { if (x == 0) return #int; return Deep~(x - 1) + #int; }", "r = Deep~(2);"], ["ItPair Both~() => new ItPair(#int, #int);", "r = Both~().a;"], ["void Tell~(string what) { s = what; }", "Tell~($\"{#int}{#text}\");"], ["static int Twice~(int x) => x + x;", "r = Twice~(#int);"], ["T Same~<T>(T x) => x;", "r = Same~(#int);"], ["?IEnumerable<int> Each~() { yield return #int; yield return #int; }", "foreach (var x in Each~()) r += x;"], ["?int this[int x] => x + #int;", "r = this[#int];"], ["int Opt~(int x, int y = 5) => x - y;", "r = Opt~(y: #int, x: #int) + Opt~(#int);"],
     ],
 };
 
-export default effects({ places, calls, shows, source });
+export default effects({ places, calls, nothing, shows, source });

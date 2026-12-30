@@ -108,6 +108,8 @@ const calls = {
     line: ["Hit(@);", "N++;", "R = Hit(@);"],
 };
 
+const nothing = { found: "Found(@ * 2)" };
+
 const shows = {
     int: "R = #int;",
     bool: "bB = #bool;",
@@ -152,9 +154,9 @@ const places = {
         "if (AIt* It = #found) R = It->Age; else R = #int;", "if (AIt* It = #found; It && #bool) R = 1;", "AIt* It = #found; if (It) It->Raise(#int);", "if (int32* V = Map.Find(#int)) R = *V; else #line", "if (const int32 V = #int) R = V;", "if (#found) R = 1; else R = #int;",
         "Pair = #pair;", "Pair.A = #int;", "Pair.Raise(#int);", "Pair = {#int, #int};", "?auto [X, Y] = #pair; R = X - Y;",
         "if (#bool) R = 1; else R = 2;", "if (#bool) { }", "if (#bool) { } else { }", "if (#bool) { } else R = #int;", "if (#bool) #line else #line", "if (#bool) R = 1; else if (#bool) R = 2; else #line", "?#bool && Fire(#int);", "?#bool ? Hit(#int) : Hit(#int);", "if (#int) R = 1;",
-        "while (N < 4 && #bool) R++;", "while (#bool) { R++; if (R > 1) break; }", "do { R++; } while (R < 3 && #bool);", "do #line while (N < 4);", "while (N++ < 3) #line",
-        "for (int32 I = #int; I < #int + 4; I += #int) R += I;", "for (int32 I = 0; I < 2; I++) R += #int;", "?for (; N < 3; Hit(#int)) R++;", "for (int32 I = 0; I < 3; I++) { if (#bool) continue; #line }", "?for (int32 I = 0, J = #int; I < J; I++, J--) R += J;",
-        "for (int32 X : #gate->Marks) R += X;", "for (int32 X : #gate->Marks) { }", "for (int32 X : List) R += X * #int;", "for (int32& X : List) X += #int;", "for (int32 X : {#int, #int}) R = R * 2 + X;", "for (auto& P : Map) R += P.Key * P.Value + #int;", "for (int32 X : TArray<int32>{#int, #int}) R += X;", "for (int32 X : List.FilterByPredicate([&](int32 Y) { return Y > #int; })) R += X;",
+        "while (N < 4 && #bool) N++;", "while (#bool) { R++; N++; if (R > 1 || N > 20) break; }", "do { N++; } while (N < 3 && #bool);", "do #line while (N++ < 4);", "while (N++ < 3) #line",
+        "for (int32 I = #int % 5; I < #int % 4 + 5; I += FMath::Max(1, #int)) R += I;", "for (int32 I = 0; I < 2; I++) R += #int;", "?for (; N < 3; Hit(#int)) R++;", "for (int32 I = 0; I < 3; I++) { if (#bool) continue; #line }", "?for (int32 I = 0, J = #int % 9; I < J; I++, J--) R += J;",
+        "for (int32 X : #gate->Marks) R += X;", "for (int32 X : #gate->Marks) { }", "for (int32 X : Marks) R += X * #int;", "for (int32& X : Marks) X += #int;", "for (int32 X : {#int, #int}) R = R * 2 + X;", "for (auto& P : Map) R += P.Key * P.Value + #int;", "for (int32 X : TArray<int32>{#int, #int}) R += X;", "for (int32 X : List.FilterByPredicate([&](int32 Y) { return Y > #int; })) R += X;",
         "switch (#int) { case 1: R = #int; break; default: R = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#kind) { case EKind::One: case EKind::Two: #line break; default: break; }", "switch (N) { case 0: #line case 1: #line break; default: R = 9; }", "?switch (int32 V = #int) { case 1: R = V; break; default: R = V + #int; }", "switch (R) { case 1 + 0: R = 2; break; default: #line }",
         "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (int32 I = 0; I < 3; I++) if (#bool) return #int;",
         "Take(#int, R);", "int32 X; Take(#int, X); R = X + #int;", "Grow(R, #int);", "Grow(Row[#int % 3], #int);", "Grow(Pair.A, #int);", "Grow(#gate->Age, #int);",
@@ -163,9 +165,9 @@ const places = {
         ";", "int32 Late; Late = #int; R = Late;", "int32 Never = #int;", "bool bKept = #bool; if (bKept) R = 1;", "Hit(#int); Hit(#int);", "{ int32 X = #int; R = X; } { int32 X = #int; R += X; }", "?check(#bool || true);", "?if (!ensure(#bool)) R = #int;", "UE_LOG(LogTemp, Display, TEXT(\"%d\"), #int);", "?verify(#bool || true);",
         "auto Do = [&](int32 X) { return X + #int; }; R = Do(#int) + Do(2);", "auto Do = [&]() { return #int; }; R = Do() + Do();", "auto Do = [&]() { return #int; }; List.Reserve(Do());", "auto Do = [&]() { return #int; }; Row[Do() % 3] = Do();", "auto Do = [&]() { Hit(#int); }; Do(); Do();", "auto Do = [this](int32 X) { R += X; #line }; Do(#int);", "auto Do = [&](int32 X) { if (#bool) return #int; return X; }; R = Do(#int);", "?auto Do = [&, X = #int]() { return X; }; R = Do() + Do();",
         "if (R > 1) #line", "?R = N, Hit(#int);", "?goto Done; Done: #line",
-        ["	int32 Half~() const { return Shots; }", "R = Half~() + #int;"], ["	int32 Once~(int32 X) { return X * #int; }", "R = Once~(#int) + Once~(#int);"], ["	void Do~() { if (#bool) return; #line }", "Do~(); Do~();"], ["	void Go~Void() { return Do~(#int); }\n	void Do~(int32 X) { Hit(X); }", "Go~Void();"], ["	bool Ask~() { return #bool && #bool; }", "while (N < 5 && Ask~()) R++;"],
+        ["	int32 Half~() const { return Shots; }", "R = Half~() + #int;"], ["	int32 Once~(int32 X) { return X * #int; }", "R = Once~(#int) + Once~(#int);"], ["	void Do~() { if (#bool) return; #line }", "Do~(); Do~();"], ["	void Go~Void() { return Do~(#int); }\n	void Do~(int32 X) { Hit(X); }", "Go~Void();"], ["	bool Ask~() { return #bool && #bool; }", "while (N < 5 && Ask~()) N++;"],
         ["	int32 Opt~(int32 X, int32 Y = 5) { return X - Y; }", "R = Opt~(#int) + Opt~(#int, #int);"], ["	int32 Deep~(int32 X) { if (X == 0) return #int; return Deep~(X - 1) + #int; }", "R = Deep~(2);"], ["	FPair Both~() { return FPair(#int, #int); }", "R = Both~().B;"], ["	FPair Both~() { return {#int, #int}; }", "R = Both~().B;"], ["	static int32 Twice~(int32 X) { return X + X; }", "R = Twice~(#int);"], ["	TArray<int32> Some~() { return {#int, #int}; }", "R = Some~()[1];"], ["	void None~(int32 X) { }", "None~(#int);"], ["	int32 Own~(const TArray<int32>& Of) { return Of.Num(); }", "R = Own~({#int, #int});"], ["	void Say~(const FString& What) { S = What; }", "Say~(FString::Printf(TEXT(\"%d%s\"), #int, *#text));"], ["	int32& Ref~(int32 I) { return Row[I % 3]; }", "Ref~(#int) += #int;"], ["	UPROPERTY() int32 Late~ = 0;\n	void Set~(int32 To = 4) { Late~ = To; }", "Set~(#int); Set~(); R = Late~;"],
     ],
 };
 
-export default effects({ places, calls, shows, source });
+export default effects({ places, calls, nothing, shows, source });
