@@ -355,7 +355,8 @@ static bool physics2d_tiles(const owned *o, const char *path);
 // MeshCollider's mesh kept in the instance's own file (`file`), as that file's
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file)
 {
-    if (physics2d_tiles(o, path)) set_flat(o, PHYSICS_TILED, file);
+    const char *was = get_flat(o, path);
+    if (physics2d_tiles(o, path) && !(was && strcmp(was, value) == 0)) set_flat(o, PHYSICS_TILED, file);
     char guid[33];
     const int64_t id = yaml_reference(reference, guid);
     if (!id && !guid[0]) {

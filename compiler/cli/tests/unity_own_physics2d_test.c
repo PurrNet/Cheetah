@@ -1985,9 +1985,10 @@ PURR_TEST(unity_own_physics2d_tilemaps_in_prefabs)
 #define A_TILED_BOX(id, object, offset, size, border, pivot, sprite, drawn, mode) \
     "--- !u!61 &" #id "\nBoxCollider2D:\n  m_GameObject: {fileID: " #object "}\n  m_Enabled: 1\n  m_Density: 1\n" \
     "  m_Offset: " offset "\n" AUTO_TILING(border, pivot, sprite, drawn, mode) "  m_Size: " size "\n  m_EdgeRadius: 0\n"
-#define AUTO_TILING(border, pivot, sprite, drawn, mode) \
+#define AUTO_TILING(border, pivot, sprite, drawn, mode) DRAWN_AS(border, pivot, sprite, drawn, mode) "  m_AutoTiling: 1\n"
+#define DRAWN_AS(border, pivot, sprite, drawn, mode) \
     "  m_SpriteTilingProperty:\n    border: " border "\n    pivot: " pivot "\n    oldSize: " sprite "\n    newSize: " drawn "\n" \
-    "    adaptiveTilingThreshold: 0.5\n    drawMode: " mode "\n    adaptiveTiling: 0\n  m_AutoTiling: 1\n"
+    "    adaptiveTilingThreshold: 0.5\n    drawMode: " mode "\n    adaptiveTiling: 0\n"
 #define NO_BORDER "{x: 0, y: 0, z: 0, w: 0}"
 // An instance in a scene of the prefab `guid`, whose object `of` has another `path` there
 #define A_CHANGED(id, guid, of, path, value) \
@@ -2029,8 +2030,13 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
         A_CHANGED(9002, "7e570000000000000000000000000d04", 102, DRAWN_WIDE, "2.5")
         A_CHANGED(9003, "7e570000000000000000000000000d05", 102, DRAWN_WIDE, "3")
         A_CHANGED(9004, "7e570000000000000000000000000d05", 102, "m_IsTrigger", "1");
-    static char scene[sizeof first + sizeof second + sizeof third];
-    snprintf(scene, sizeof scene, "%s%s%s", first, second, third);
+    static const char fourth[] =
+        A_CHANGED(9005, "7e570000000000000000000000000d05", 102, DRAWN_WIDE, "2")
+        A_CHANGED(9006, "7e570000000000000000000000000d02", 102, "m_Size.x", "0.5")
+        A_CHANGED(9007, "7e570000000000000000000000000d02", 102, "m_Offset.x", "0.25")
+        A_CHANGED(9008, "7e570000000000000000000000000d07", 102, "m_AutoTiling", "1");
+    static char scene[sizeof first + sizeof second + sizeof third + sizeof fourth];
+    snprintf(scene, sizeof scene, "%s%s%s%s", first, second, third, fourth);
     put(root, "Assets/Level.unity", scene);
     put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d01\n");
     put(root, "Assets/Plank.prefab",
@@ -2049,6 +2055,13 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
         A_POLYGON(102, 100, "    - - {x: 0, y: 0}\n      - {x: 1, y: 0}\n      - {x: 0, y: 1}\n")
         AUTO_TILING(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 2, y: 1}", "2"));
     put(root, "Assets/Thorn.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d05\n");
+    put(root, "Assets/Beam.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Beam", "  - component: {fileID: 102}\n", " []", "0", "0")
+        "--- !u!61 &102\nBoxCollider2D:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Density: 1\n  m_Offset: {x: 0, y: 0}\n"
+        DRAWN_AS(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 4, y: 1}", "2")
+        "  m_AutoTiling: 0\n  m_Size: {x: 0.8, y: 1}\n  m_EdgeRadius: 0\n");
+    put(root, "Assets/Beam.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000d07\n");
     char *assets = path_join(root, "Assets");
     unity_sources s;
     static char said[8192];
@@ -2082,12 +2095,17 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
     // Side's sprite drawn to a width below zero is mirrored about its pivot: (-7.5, -0.5)..(2.5, 0.5)
     PURR_CHECK(has(strstr(level, "entity Mirrored"), "position = float2(160, 0) };\n"
                                                      "        Box2D.Box { size = float2(10, 1), offset = float2(-2.5, 0), friction = 0.4 };\n"));
-    // An instance whose sprite is drawn wider than its prefab's is said of where it is so: not one that's as its prefab
+    // An instance whose sprite is drawn wider than its prefab's is said of where it is so: not one that's as its prefab, or
+    // that says the prefab's own value again
     PURR_CHECK(has(strstr(level, "entity Step"), "Box2D.Box { size = float2(2.3499999, 0.800000012), offset = float2(0.075000003, 0), "));
     PURR_CHECK(has(said, "Assets/Level.unity: warning: Step (\"Step\") has a BoxCollider2D with Auto Tiling that covers only part "));
     PURR_CHECK(has(said, "Assets/Thorn.prefab: warning: Thorn (\"\") has a PolygonCollider2D with Auto Tiling, "));
     PURR_CHECK(times(said, "Assets/Level.unity: warning: Thorn (\"Thorn\") has a PolygonCollider2D with Auto Tiling, ") == 1);
-    PURR_CHECK(times(said, "warning") == 5);
+    // ...and so is one whose box is smaller there, or beside its sprite's middle, or tiled where its prefab's isn't
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Plank (\"Plank#1\") has a BoxCollider2D with Auto Tiling that covers only part "));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Plank (\"Plank#2\") has a BoxCollider2D with Auto Tiling that covers only part "));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Beam (\"Beam\") has a BoxCollider2D with Auto Tiling that covers only part "));
+    PURR_CHECK(times(said, "warning") == 8);
     PURR_CHECK(lacks(said, "error"));
     // A prefab of 4 meters, 8 where the scene's own is: (-4, -0.5)..(4, 0.5)
     PURR_CHECK(has(text_of(&s, "Assets/Plank.prefab"), "    Box2D.Box { size = float2(4, 1), friction = 0.4 };\n"));

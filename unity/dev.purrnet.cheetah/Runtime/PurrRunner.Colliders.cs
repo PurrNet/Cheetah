@@ -194,11 +194,12 @@ namespace PurrNet.Cheetah.Unity
                 for (var k = 0; k < count; k++)
                 {
                     var has = MirrorAt(of, (int)entities[k], ref counted, out var i);
-                    if (has == null || has.Tiled[i]) continue;
+                    if (has == null) continue;
                     var size = default(PurrSized);
                     foreach (var (at, to, floats) in kind.Members)
                         for (var f = 0; f < floats; f++)
                             ((int*)&size)[to + f] = ((int*)(values + k * (long)stride + at))[f];
+                    if (has.Tiled[i]) (size.size.x, size.size.y) = (has.Size[i].size.x, has.Size[i].size.y); // (its Edge Radius alone)
                     if (!size.Equals(has.Size[i])) MirrorSize(has, i, size);
                 }
             }
@@ -365,7 +366,8 @@ namespace PurrNet.Cheetah.Unity
         static bool MirrorTiled(Component one)
         {
 #if PURR_UNITY_PHYSICS2D
-            return one is BoxCollider2D box && box.autoTiling && !(box.TryGetComponent(out SpriteRenderer drawn) && drawn.drawMode == SpriteDrawMode.Simple);
+            return one is BoxCollider2D box && box.autoTiling && box.TryGetComponent(out SpriteRenderer drawn) && drawn.sprite != null
+                && drawn.drawMode != SpriteDrawMode.Simple;
 #else
             return false;
 #endif

@@ -1673,7 +1673,8 @@ them, as in 3D ([What Unity sees of the simulation's objects](physics.md#what-un
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, on it or above it, has none of its colliders
 touched. Under Off, colliders turned off stay off when the game ends, and scenery your simulated code turns off
 stays on for Unity. With the mirror on, a collider your simulated code turns off, makes a trigger, resizes or moves by
-its `offset` is so for Unity too, so a plain query finds what the simulation's does; a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
+its `offset` is so for Unity too, so a plain query finds what the simulation's does (a box with Auto Tiling keeps its
+size and offset); a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
 resting on one isn't woken or carried along as it moves; and a plain `Physics2D.Raycast` meets the collider of a body
 that isn't `simulated`, where the simulation's queries don't.
 
