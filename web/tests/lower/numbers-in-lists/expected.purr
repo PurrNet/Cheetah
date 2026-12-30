@@ -1,0 +1,61 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "numbers-in-lists";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Tron
+{
+    List<Cycle> cycles;
+    int full = 10;
+    Dir dir = Dir.Up;
+    string title = "one";
+}
+
+/// Tron's statics: one value of each for the match
+singleton TronStatics
+{
+    int most = 9;
+}
+
+event(EarlySpawned) Tron_start(with Main)
+{
+    Spawn(Tron, Transform);
+}
+
+event(Spawned) Tron_deal(mut Tron purrSelf, Transform purrTransform, TronStatics purrTronStatics)
+{
+    purrSelf.cycles.Add(Cycle { x = purrTransform.localPosition.x, hp = purrSelf.full, dir = purrSelf.dir, name = purrSelf.title });
+    purrSelf.cycles.Add(Cycle { x = 0.0, hp = purrTronStatics.most, dir = Dir.Down, name = "two" });
+    purrSelf.cycles.Add(Cycle { x = purrSelf.cycles[0].x, hp = purrSelf.full + 1, dir = purrSelf.cycles[0].dir, name = purrSelf.title + "!" });
+}
+
+[Tick]
+system Tron_step(mut Tron purrSelf)
+{
+    for (mut int purrAt1 = 0; purrAt1 < purrSelf.cycles.count; purrAt1++)
+    {
+        purrSelf.cycles[purrAt1].hp -= 1;
+        purrSelf.cycles[purrAt1].x += 1.0;
+        purrSelf.cycles[purrAt1].dir = Dir.Up;
+        purrSelf.cycles[purrAt1].name += ".";
+    }
+}
+
+enum Dir
+{
+    Up = 0,
+    Down = 1
+}
+
+struct Cycle
+{
+    float x;
+    int hp;
+    Dir dir;
+    string name;
+}
