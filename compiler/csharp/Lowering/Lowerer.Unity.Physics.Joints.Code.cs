@@ -163,9 +163,9 @@ namespace PurrNet.Cheetah.CSharp
             if (!left && !right || !b.IsKind(SyntaxKind.EqualsExpression) && !b.IsKind(SyntaxKind.NotEqualsExpression))
                 return null;
             bool equal = b.IsKind(SyntaxKind.EqualsExpression);
-            if (IsNull(b.Left) || IsNull(b.Right))
+            if (NamesNone(b.Left) || NamesNone(b.Right))
             {
-                string there = JointThere(Expression(IsNull(b.Left) ? b.Right : b.Left), b);
+                string there = JointThere(Expression(NamesNone(b.Left) ? b.Right : b.Left), b);
                 return equal ? "!" + there : there;
             }
             return Expression(b.Left) + " " + b.OperatorToken.Text + " " + Expression(b.Right);
@@ -623,7 +623,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!IsUnityJoint(type))
                 return null;
             if (report && member is IFieldSymbol field && Serialized(field, null))
-                Report(member.Locations[0], "PCS0533", $"`{member.Name}` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it in `Awake`: `{member.Name} = GetComponent<{type.Name}>();`.");
+                Report(member.Locations[0], "PCS0533", $"`{member.Name}` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it as the object spawns: `[On<Events.EarlySpawned>] void OnEarlySpawned() {{ {member.Name} = GetComponent<{type.Name}>(); }}`.");
             return IsLocalMember(member) ? "local" : "state";
         }
 

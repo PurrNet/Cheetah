@@ -43,7 +43,11 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var node in member.DescendantNodes())
             {
                 var changes = new List<Rewrite>();
-                if (node is CommonForEachStatementSyntax loop && MapLoop(loop, changes) == null || node is InvocationExpressionSyntax call && MapTried(call, changes) == null)
+                if (node is ForEachStatementSyntax rows)
+                    RowLoop(rows, changes);
+                if (node is ForEachStatementSyntax parts && changes.Count == 0)
+                    PartLoop(parts, changes);
+                if (changes.Count > 0 || node is CommonForEachStatementSyntax loop && MapLoop(loop, changes) == null || node is InvocationExpressionSyntax call && MapTried(call, changes) == null)
                     foreach (var r in changes)
                         change(r);
             }
@@ -63,6 +67,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether an event may change what a dictionary keeps, for the code that names it `each`: the object, a list there
         // through its name, or an object in one.
+        // (A list of values changed there by the dictionary's own name: ListsChanged)
         bool MayChangeValue(DataEvent e, ITypeSymbol value, ILocalSymbol each) =>
             value is INamedTypeSymbol data && IsDataClass(data) ? MayChange(e, data.OriginalDefinition)
                 : e.Through.Contains(each, SymbolEqualityComparer.Default) || DataIn(value).Any(inner => IsChanged(inner) && e.Of.Any(changed => WithinData(inner, changed)));
@@ -100,8 +105,8 @@ namespace PurrNet.Cheetah.CSharp
             bool values = over is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Values" } } } && model.GetSymbolInfo(over).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary");
             var map = values ? Strip(((MemberAccessExpressionSyntax)over).Expression) : over;
             var value = MapValue(map);
-            bool list = IsShared(value);
-            if (value == null || !list && MapOf(map) == null)
+            bool list = IsShared(value), holds = !list && IsHolder(value);
+            if (value == null || !list && !holds && MapOf(map) == null)
                 return NotMapped;
             var member = loop.Ancestors().OfType<MemberDeclarationSyntax>().First();
             ILocalSymbol each = null, key = null;
@@ -116,8 +121,10 @@ namespace PurrNet.Cheetah.CSharp
                 each = model.GetDeclaredSymbol(second) as ILocalSymbol;
                 key = parts[0] is SingleVariableDesignationSyntax first ? model.GetDeclaredSymbol(first) as ILocalSymbol : null;
             }
+            if (holds && (each == null || !PartChanged(loop.Statement, each)))
+                return NotMapped;
             // (An object taken apart from its key, `var (name, stock)`, is no name for a copy where it is only read either)
-            if (each == null || (loop is ForEachStatementSyntax || list) && !DataEvents(loop.Statement).Any(e => MayChangeValue(e, value, each)))
+            if (each == null || (loop is ForEachStatementSyntax || list) && !holds && !DataEvents(loop.Statement).Any(e => MayChangeValue(e, value, each)) && !(list && (ListsChanged(loop, map) || PartChanged(loop.Statement, each))) || GivenOther(loop, map) != null) // (LoopOverOld's)
                 return NotMapped;
             if (!IsNamedMap(map))
                 return $"Store `{Brief(map)}` in a field first, and loop over that.";
@@ -146,7 +153,7 @@ namespace PurrNet.Cheetah.CSharp
             else
                 changes.Add(new Rewrite(new TextSpan(loop.Expression.Span.End, 0), ".Keys"));
             // (A local of a list is a list of its own: the place is said wherever it is named)
-            if (pair || list)
+            if (pair || list || holds)
             {
                 mapped[each] = new Mapped { Map = source, Key = number, Pair = pair };
                 foreach (var id in uses)
@@ -155,6 +162,93 @@ namespace PurrNet.Cheetah.CSharp
             }
             NameEach(loop, "var " + each.Name + " = " + source + "[" + number + "];", changes);
             return null;
+        }
+
+        // Whether a loop's body may change a collection in the one it goes through, by that one's own name.
+        bool ListsChanged(CommonForEachStatementSyntax loop, ExpressionSyntax source) =>
+            IsPlace(source) && KeptAt(source) is ({ } of, _) && CollectionChangedIn(loop.Statement, of, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+
+        // ---- `foreach (var row in rows) row.Add(1);` ----
+
+        // (...or changes one of a list in one, in a loop of its own)
+        bool RowChanged(ForEachStatementSyntax loop, ExpressionSyntax source, ILocalSymbol each) =>
+            ListsChanged(loop, source) || CollectionChangedIn(loop.Statement, each, new HashSet<ISymbol>(SymbolEqualityComparer.Default)) || ChangedPlaces(loop.Statement).Any(change => ReachOf(change.Place, change.Set, each) >= 0)
+                || loop.Statement.DescendantNodesAndSelf().OfType<ForEachStatementSyntax>().Any(inner => IsPlace(Strip(inner.Expression)) && Same(model.GetSymbolInfo(Chain(inner.Expression).Last()).Symbol, each)
+                    && IsShared(model.GetTypeInfo(inner.Expression).Type) && model.GetDeclaredSymbol(inner) is ILocalSymbol within && IsShared(within.Type) && RowChanged(inner, Strip(inner.Expression), within));
+
+        // A loop over a list of lists whose body changes one: by number, each named as the place it is at.
+        void RowLoop(ForEachStatementSyntax loop, List<Rewrite> changes)
+        {
+            var source = Strip(loop.Expression);
+            var type = model.GetTypeInfo(source).Type;
+            if (!(IsCollection(type, "List") || type is IArrayTypeSymbol { Rank: 1 }) || !IsShared(ElementOf(type)) || !IsNamedMap(source) || !(model.GetDeclaredSymbol(loop) is ILocalSymbol each)
+                || !RowChanged(loop, source, each) || GivenOther(loop, source) != null) // (LoopOverOld's)
+                return;
+            string number = FoundName(loop, "i"), list = Said(source); // (What an error says of `rows[i]` can be written so)
+            NumberLoop(loop, type, number, changes);
+            NameEach(loop, "var " + each.Name + " = " + list + "[" + number + "];", changes);
+        }
+
+        // A loop's head by number, over the list as it is written there (a loop around this one may name its element in it).
+        static void NumberLoop(ForEachStatementSyntax loop, ITypeSymbol type, string number, List<Rewrite> changes)
+        {
+            changes.Add(new Rewrite(TextSpan.FromBounds(loop.SpanStart, loop.Expression.SpanStart), "for (int " + number + " = 0; " + number + " < "));
+            changes.Add(new Rewrite(TextSpan.FromBounds(loop.Expression.Span.End, loop.CloseParenToken.Span.End), (type is IArrayTypeSymbol ? ".Length; " : ".Count; ") + number + "++)"));
+        }
+
+        // ---- `foreach (var bag in bags) bag.gems.Add(7);` ----
+
+        // A struct of the game's that has a list, an array, a dictionary: a copy of one has the same ones, in C#.
+        static bool IsHolder(ITypeSymbol type) => !IsShared(type) && Shares(type);
+
+        // Whether a loop's body changes what a struct it goes through has: by its name, by a local's of it, or by a loop's.
+        bool PartChanged(SyntaxNode body, ILocalSymbol each) =>
+            ChangedPlaces(body).Any(change => ReachOf(change.Place, change.Set, each) >= 0)
+                || body.DescendantNodesAndSelf().OfType<ForEachStatementSyntax>().Any(inner => IsPlace(Strip(inner.Expression)) && Same(model.GetSymbolInfo(ChainThrough(Strip(inner.Expression)).Last()).Symbol, each)
+                    && model.GetDeclaredSymbol(inner) is ILocalSymbol within && (IsShared(within.Type) ? RowChanged(inner, Strip(inner.Expression), within) : IsHolder(within.Type) && PartChanged(inner.Statement, within)));
+
+        // A loop over structs whose body changes a list one has: C#'s `bag` is a copy that has the very `gems` of the one
+        // in `bags`. By number, `bag` read as the place it is at, whose other fields are the copy's while the loop runs:
+        // a List can't be given an element then, and an array whose elements it sets is left to be said (PartsRefused).
+        void PartLoop(ForEachStatementSyntax loop, List<Rewrite> changes)
+        {
+            var source = Strip(loop.Expression);
+            var type = model.GetTypeInfo(source).Type;
+            if (!(IsCollection(type, "List") || type is IArrayTypeSymbol { Rank: 1 }) || !(model.GetDeclaredSymbol(loop) is ILocalSymbol each) || !IsHolder(each.Type) || !IsNamedMap(source)
+                || !PartChanged(loop.Statement, each) || GivenOther(loop, source) != null
+                || type is IArrayTypeSymbol && ChangedPlaces(loop.Statement).Any(change => Chain(change.Place).Any(part => part is ElementAccessExpressionSyntax && Same(model.GetTypeInfo(part).Type, each.Type))))
+                return;
+            var uses = NamesOf(each, loop);
+            // (`bag.Take()`, the struct's own method that changes it, changes the copy)
+            if (uses.Any(id => id.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } on && on.Expression == id && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && Changes(method, id)))
+                return;
+            // (`Fill(bag.gems)`: a method is handed no list in another, to change)
+            if (ChangedPlaces(loop.Statement).Any(change => IsHanded(change.Place) && ReachOf(change.Place, change.Set, each) >= 0))
+                return;
+            string number = FoundName(loop, "i"), list = Said(source);
+            NumberLoop(loop, type, number, changes);
+            mapped[each] = new Mapped { Map = list, Key = number };
+            foreach (var id in uses)
+                changes.Add(new Rewrite(id.Span).Write(SaidAs(id).Text, id.Span));
+        }
+
+        // ...and one that can't be read so, with the loop to write
+        void PartsRefused(SyntaxNode body)
+        {
+            foreach (var loop in body.Under<ForEachStatementSyntax>())
+            {
+                if (!(model.GetDeclaredSymbol(loop) is ILocalSymbol each) || !IsHolder(each.Type) || !PartChanged(loop.Statement, each) || GivenOther(loop, LoopStart(loop)) != null) // (LoopOverOld says)
+                    continue;
+                var found = ChangedPlaces(loop.Statement).FirstOrDefault(change => ReachOf(change.Place, change.Set, each) >= 0);
+                var start = LoopStart(loop);
+                var type = model.GetTypeInfo(start).Type;
+                bool listed = IsPlace(start) && (IsCollection(type, "List") || type is IArrayTypeSymbol { Rank: 1 });
+                string from = listed ? start.ToString() : "list";
+                string head = $"`{each.Name}` is a copy here, so this change is lost. Loop by index{(listed ? "" : " over the list it is kept in")}: `for (int i = 0; i < {from}.{(type is IArrayTypeSymbol ? "Length" : "Count")}; i++)`";
+                RefuseAt(found.Node ?? loop.Expression, "PCS0403", found.Place != null && IsHanded(found.Place)
+                    ? $"{head}. Start it with `var {each.Name} = {from}[i];` and end it with `{from}[i] = {each.Name};`."
+                    : $"{head}, and use `{from}[i]` instead of `{each.Name}`.{(Strip(loop.Expression) == start ? "" : " Test each inside the loop.")}");
+            }
         }
 
         // A loop's body begun with the line that names its element.

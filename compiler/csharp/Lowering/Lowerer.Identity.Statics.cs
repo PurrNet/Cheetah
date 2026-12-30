@@ -725,7 +725,7 @@ namespace PurrNet.Cheetah.CSharp
                 // The class adding and removing itself asks for nothing: the entity is in the query while it has the class
                 bool keeping = at?.Parent is MemberAccessExpressionSyntax through && through.Expression == at && through.Parent is InvocationExpressionSyntax
                     && (through.Name.Identifier.ValueText == "Add" || through.Name.Identifier.ValueText == "Remove");
-                if (!keeping && !f.Queries.Any(q => Same(q.Type, registry.Of) && !q.Inactive))
+                if (!keeping && !f.Queries.Any(q => Same(q.Type, registry.Of) && !q.Inactive && !q.Owned))
                     f.Queries.Add(new FoundQuery { Type = registry.Of });
                 return true;
             }
@@ -764,7 +764,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!(Counted(loop, f.Model, out var index) is ISymbol list) || !registries.TryGetValue(list, out var registry))
                 return;
-            var query = f.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive);
+            var query = f.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive && !q.Owned);
             if (query == null)
                 f.Queries.Add(query = new FoundQuery { Type = registry.Of });
             var declaration = RowAlias(loop, list, index, f.Model, out var alias);
@@ -792,7 +792,7 @@ namespace PurrNet.Cheetah.CSharp
             f.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal).Select(owner => (f.Statics[owner] == Access.Write ? "mut " : "") + StaticsType(owner) + " " + f.StaticsNames[owner]);
 
         string QueryParameter(FoundQuery query) =>
-            "query (" + (query.Read ? (query.Changed ? "mut " : "") + QueryComponent(query) + " " + query.Binding : "with " + QueryComponent(query))
+            "query (" + (query.Owned ? "Owner owner, " : "") + (query.Read ? (query.Changed ? "mut " : "") + QueryComponent(query) + " " + query.Binding : "with " + QueryComponent(query))
             + (IsRigidbody(query.Type) ? ", without Box3D.CharacterController" : "") // (a character's own body is no PurrRigidbody: Unity.Physics.OwnBody)
             + InactiveQueryFilter(query) + ") " + query.Name;
 
@@ -857,12 +857,12 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (code == null || m.Name.Identifier.ValueText != "Count" || !(RegistryOf(m.Expression, model) is Registry registry))
                 return null;
-            var query = code.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive);
+            var query = code.Queries.FirstOrDefault(q => Same(q.Type, registry.Of) && !q.Inactive && !q.Owned);
             if (query == null)
                 return null;
             string type = registry.Of.Name, name = "CountOf" + Qualified(registry.Of).Replace(".", "");
             helpers[name] = "// How many entities have a " + type + ": what counting a list every " + type + " adds itself to gives\n" +
-                $"int {name}(query (with {Qualified(registry.Of)}) rows)\n" +
+                $"cached int {name}(query (with {Qualified(registry.Of)}) rows)\n" +
                 "{\n" +
                 "    mut var count = 0;\n" +
                 "    foreach (var row in rows)\n" +
@@ -905,16 +905,14 @@ namespace PurrNet.Cheetah.CSharp
 
         // `Reparent(GetTree().Root)` (or `this.`'s, and `GetTree()` as `this.GetTree()`), with keepGlobalTransform or not:
         // the node's own entity leaves its scene, as Unity's DontDestroyOnLoad
-        static bool KeepsGodotNode(InvocationExpressionSyntax call, CachedModel m)
+        bool KeepsGodotNode(InvocationExpressionSyntax call, CachedModel m)
         {
             var args = call.ArgumentList.Arguments;
             if (args.Count < 1 || args.Count > 2 || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !IsGodot(method.ContainingType))
                 return false;
             if (call.Expression is MemberAccessExpressionSyntax own && !(own.Expression is ThisExpressionSyntax))
                 return false;
-            return Strip(args[0].Expression) is MemberAccessExpressionSyntax root && root.Name.Identifier.ValueText == "Root"
-                && Strip(root.Expression) is InvocationExpressionSyntax tree && m.GetSymbolInfo(tree).Symbol is IMethodSymbol get
-                && get.Name == "GetTree" && IsGodot(get.ContainingType);
+            return GodotTreeOf(args[0].Expression, m, out _) == GodotTree.Root;
         }
 
         // What the match says, once, of an object kept that is under another (Scene.Keep's words): the class, where its
@@ -955,6 +953,8 @@ namespace PurrNet.Cheetah.CSharp
             if (!(KeptLine(line) is string kept))
                 return false;
             Line(depth, kept);
+            if (KeptParts(line) is string parts)
+                Line(depth, parts);
             return true;
         }
 
@@ -966,6 +966,9 @@ namespace PurrNet.Cheetah.CSharp
             sceneChanges = true;
             return "Scene.Keep(" + OwnEntity(line) + ", " + Quote(KeepWords(line)) + ");";
         }
+
+        // ...then what goes with a node of Godot's and is under nothing in the match: its scene's bodies. null where none can
+        string KeptParts(ExpressionSyntax line) => IsGodotHost && GodotChangesScene ? "Godot.KeepParts(" + OwnEntity(line) + ");" : null;
 
         // An [On<T>] method that does nothing but keep a registry (`[On<Events.Destroyed>] void Gone() { All.Remove(this); }`):
         // nothing is left of it, so no handler is written for it to run each time.

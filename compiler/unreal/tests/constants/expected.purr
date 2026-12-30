@@ -67,7 +67,17 @@ FWare Wares_At(int at)
 const int Wares_Num = 3;
 const List<float3> Places = [float3(1, 0, 0), Up, float3(0, 2, 0)];
 const List<FSpot> Spots = [FSpot { Row = 1, Height = 2.5 }, FSpot { Row = 3, Height = 4 }];
+const int Low = 2;
+const int Top = Math.Max(Low, 5);
+const List<int> Odds = [1, 3];
+const int Even = 4;
 const float Reach = 2.5;
+const float Slow = 1.5;
+const float Fast = 3;
+const int Slots = 100;
+const int Next = Slots + 1;
+const int Downhill_Slots = 200;
+const int Downhill_Next = Downhill_Slots - 1;
 struct FWare
 {
     string Name;
@@ -82,7 +92,23 @@ struct FSpot
     float Height = 0;
 }
 
+struct FSpan
+{
+    int From = 3;
+    int To = 8;
+    int Step = 2;
+    string First = "a, b";
+    string Last;
+}
+
 const int AShop_Slots = 4;
+const int AShop_Twice = AShop_Slots * 2;
+const int AShop_Reach = 30;
+const int AShop_Half = AShop_Reach / 2;
+const int AShop_Wide = 7;
+const int AShop_High = 6;
+const float3 AShop_Near = float3(1, 2, 3);
+const float3 AShop_Far = float3(4, 5, 6);
 const List<int> AShop_Costs = [10, 20];
 const float3 AShop_Door = float3(7, 8, 9);
 const string AShop_Title = "shop";
@@ -98,6 +124,10 @@ component AShop
 const int Most = 9;
 const string purrKept_Own = "own";
 const List<int> purrKept_Steps = [7, 8];
+const int purrKept_Left = 1;
+const int purrKept_Right = 2;
+const int purrKept_Next = 5;
+const int purrKept_After = purrKept_Next + AShop_Slots;
 string purrFn_Listed(List<int> All)
 {
     mut string Line = "";
@@ -136,6 +166,8 @@ void AShop_Work()
     AShop_Texts();
     AShop_Changes();
     AShop_Numbers();
+    AShop_Several();
+    AShop_Chained();
 }
 
 void AShop_Constants() given (AShop self)
@@ -302,8 +334,21 @@ void AShop_Numbers() given (mut AShop self)
     }
     AShop_Say($"least {double(Least):F1}, most {double(Most):F1}, first {First}, ordered {Order[0]} {Order[1]}");
     AShop_Say($"pi {double(3.1415927):F4}, half {double(1.5707964):F4}, two {double(6.2831855):F4}, double {3.141592653589793d:F6}, near {((Math.Abs(0.00001) < 0.0001) ? 1 : 0)}");
-    AShop_Say($"ints {2147483647} {(-2147483648)}, bytes {255}, lowest {((-3.4028235e38 < -3.4e38) ? 1 : 0)}");
+    AShop_Say($"ints {2147483647} {0x80000000}, bytes {255}, lowest {((-3.4028235e38 < -3.4e38) ? 1 : 0)}");
     AShop_Say($"slanted {double(Slanted.x):F3} {double(Slanted.y):F0} {double(Slanted.z):F0}, ahead {double(Ahead.x):F0}");
+}
+
+void AShop_Several()
+{
+    FSpan Span = FSpan { };
+    AShop_Say($"wide {AShop_Wide}, high {AShop_High}, near {double(AShop_Near.y):F0}, far {double(AShop_Far.z):F0}, slow {double(Slow):F1}, fast {double(Fast):F1}");
+    AShop_Say($"low {Low}, top {Top}, odds {Odds[0]} {Odds[1]}, even {Even}, left {purrKept_Left}, right {purrKept_Right}");
+    AShop_Say($"from {Span.From}, to {Span.To}, step {Span.Step}, first {Span.First}, last {Span.Last.length}");
+}
+
+void AShop_Chained()
+{
+    AShop_Say($"twice {AShop_Twice}, half {AShop_Half}, up {Next}, down {Downhill_Next}, after {purrKept_After}");
 }
 
 void AShop_Say(string What) given (mut AShop self)

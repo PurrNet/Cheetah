@@ -158,14 +158,6 @@ namespace PurrNet.Cheetah.CSharp
             bool held = places.Count > 0 && assigns.Count > 1 && assigns.Select((x, i) => (x, i)).Any(p =>
                 p.x.Value != null && (p.i > 0 && !Calm(p.x.Value) || Mentions(p.x.Value, roots)));
             if (held)
-            {
-                // ...and a place's own index must be what it was before any value was worked out
-                foreach (var place in places)
-                    if (PlaceIndexes(place.Place).Any() && assigns.Any(x => x.Value != null && !Calm(x.Value)))
-                    {
-                        RefuseAt(place.Place, "PCS0133", $"The index in `{place.Place}` could change while this line runs. Assign the parts one at a time.");
-                        return true;
-                    }
                 foreach (var x in assigns.Where(x => x.Value != null && !(x.Target.Discard && Calm(x.Value))))
                 {
                     string kept = FormLocal(x.Target.At, (x.Target.Name.ValueText is string n && n.Length > 0 ? n : LastName(x.Target.Place) ?? "value") + "Next");
@@ -173,11 +165,14 @@ namespace PurrNet.Cheetah.CSharp
                     x.Text = kept;
                     x.Value = null;
                 }
-            }
+            // ...and finds every place before the first value: `(got, slots[next]) = Take();`, where Take changes `next`
+            var indexes = IndexesFirst(places.Select(p => p.Place), a.Right, depth);
             foreach (var line in before)
                 Line(depth, line);
             foreach (var x in assigns)
                 TupleAssigned(x, depth);
+            foreach (var index in indexes)
+                chainKept.Remove(index);
             return true;
         }
 
@@ -188,7 +183,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (e is MemberAccessExpressionSyntax m)
                 {
-                    if (m.Expression is ThisExpressionSyntax)
+                    if (IsThisOrBase(m.Expression))
                         return model.GetSymbolInfo(m).Symbol;
                     e = Strip(m.Expression);
                 }
@@ -199,8 +194,10 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // `i` and `order[j]` of `rows[i].slots[order[j]]`: what finds a place, from the left as C# works it out
         static IEnumerable<ExpressionSyntax> PlaceIndexes(ExpressionSyntax place) =>
-            Strip(place).DescendantNodesAndSelf().OfType<ElementAccessExpressionSyntax>().SelectMany(el => el.ArgumentList.Arguments.Select(a => a.Expression));
+            Strip(place).DescendantNodesAndSelf(n => !(n is BracketedArgumentListSyntax)).OfType<ElementAccessExpressionSyntax>()
+                .SelectMany(el => el.ArgumentList.Arguments.Select(a => a.Expression)).OrderBy(index => index.SpanStart);
 
         static bool IsWholePlace(ExpressionSyntax place) =>
             Strip(place) is IdentifierNameSyntax || Strip(place) is MemberAccessExpressionSyntax m && m.Expression is ThisExpressionSyntax;
@@ -389,7 +386,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A field of the class's own is assigned as any line assigns it, where it is the simulation's to keep.
         string OwnFieldRefused(IFieldSymbol field, ExpressionSyntax place) =>
-            code?.Identity != null && FieldKind(field) is string kind && kind != "unity" && kind != "prefab" ? null
+            code?.Identity != null && FieldKind(field) is string kind && kind != "unity" && (kind != "prefab" || IsGodotHost) ? null
                 : $"`{place}` can't be assigned in a deconstruction. Use its own statement: `{place} = ...;`";
 
         // `foreach (var (key, value) in map)`: `foreach (var entry in map) { var key = entry.key; var value = entry.value; ... }`.
@@ -404,11 +401,28 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
             bool entries = element is INamedTypeSymbol pair && pair.Name == "KeyValuePair";
-            string name = FormLocal(fv, entries ? "entry" : "item");
+            // (a queue, a stack, a dictionary's keys: Lowerer.Collections.cs)
+            string head = CollectionLoop(fv, out string each);
+            if (head != null && each == null)
+                return;
+            string name = each ?? FormLocal(fv, entries ? "entry" : "item");
             var before = new List<string>();
             var assigns = new List<TupleAssign>();
             if (target.Parts == null || !Deconstructed(target, null, name, element, fv, new HashSet<ISymbol>(SymbolEqualityComparer.Default), before, assigns))
                 return;
+            void First(int inside)
+            {
+                foreach (var line in before)
+                    Line(inside, line);
+                foreach (var x in assigns)
+                    TupleAssigned(x, inside);
+            }
+            // (`foreach (var (a, b) in pairs.OrderBy(p => p.a))`: the chain's own loop, Lowerer.Linq.cs)
+            if (ChainOf(fv.Expression, model) is LinqChain chain && ChainLooped(chain))
+            {
+                ChainForeach(fv, chain, depth, name, First);
+                return;
+            }
             // A list made where the loop reads it is a local first, which gives `[...]` its type
             var made = fv.Expression;
             while (made is ParenthesizedExpressionSyntax parenthesized)
@@ -424,13 +438,10 @@ namespace PurrNet.Cheetah.CSharp
                 inner = depth + 1;
             }
             else
-                source = Expression(fv.Expression);
-            Line(inner, "foreach (var " + name + " in " + source + ")");
+                source = head == null ? Expression(fv.Expression) : null;
+            Line(inner, head ?? "foreach (var " + name + " in " + source + ")");
             Line(inner, "{");
-            foreach (var line in before)
-                Line(inner + 1, line);
-            foreach (var x in assigns)
-                TupleAssigned(x, inner + 1);
+            First(inner + 1);
             if (fv.Statement is BlockSyntax block)
                 Statements(block.Statements, inner + 1);
             else

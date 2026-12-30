@@ -41,6 +41,11 @@ system Avatar_Follow(mut Transform transform, mut Avatar avatar, Rig rig, Time t
     if (rig.Move.x > 0) avatar.Kept = TrackedTransform { position = rig.LeftHand.position, rotation = rig.LeftHand.rotation };
 }
 
+command(TrackedTransform at) Avatar_PutDown(mut Avatar avatar, with ownership)
+{
+    avatar.Kept = at;
+}
+
 float3 Avatar_InWorld(TrackedTransform hand) given (Transform transform)
 {
     return transform.localPosition + Math.Rotate(transform.localRotation, hand.position);

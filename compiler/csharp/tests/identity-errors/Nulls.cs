@@ -12,8 +12,6 @@ public class Nulls : SimulatedIdentity
     public int seen;
     public float far;
     public int? best;
-    public Vector3? aim;
-    public Vector3? goal;
     public List<int> list;
     public string label;
     public Action Done;
@@ -136,14 +134,6 @@ public class Nulls : SimulatedIdentity
     // ...under a cast, which is said once: a cast lowers what it holds once
     [Simulate]
     void Casts() => far = (float)(best?.CompareTo(3) ?? 0); // expect: PCS0132
-
-    // Unity's own `==` of a value that may be missing
-
-    [Simulate]
-    void Meets()
-    {
-        if (aim == goal) seen += 1; // expect: PCS0132
-    }
 
     // Unity's own through a `?.` (a Transform through one is the entity it is of: tests/identity-joins)
     [Simulate]

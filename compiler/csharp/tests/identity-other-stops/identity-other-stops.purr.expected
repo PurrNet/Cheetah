@@ -161,14 +161,17 @@ system Target_OnTick(mut Target target)
     if (target.mode == 9 && target.age == 3) Target_StopAllCoroutines(target);
 }
 
+[Coroutine]
 async void Nest_Outer() given (mut Nest nest)
 {
     var stops = nest.outerStops;
+    if (nest.outerStops != stops) return;
     await Nest_Inner();
     if (nest.outerStops != stops) return;
     nest.outerDone = nest.age;
 }
 
+[Coroutine]
 async void Nest_Holder() given (mut Nest nest)
 {
     var stops = nest.holderStops;

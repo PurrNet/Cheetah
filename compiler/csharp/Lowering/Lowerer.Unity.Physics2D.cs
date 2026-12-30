@@ -200,7 +200,7 @@ namespace PurrNet.Cheetah.CSharp
             // a scale is the same of either
             if (Rigidbody2DDegrees.TryGetValue(property.Name, out var radians))
             {
-                if (!(a.Parent is ExpressionStatementSyntax || IsChainLine(a)))
+                if (!IsStatementOfItsOwn(a))
                     return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
                 string field = body + "." + radians;
                 string value = Expression(a.Right);
@@ -221,7 +221,7 @@ namespace PurrNet.Cheetah.CSharp
             // `|=`, `&=` and `^=` of what it has
             if (property.Name == "constraints")
             {
-                if (!(a.Parent is ExpressionStatementSyntax || IsChainLine(a)))
+                if (!IsStatementOfItsOwn(a))
                     return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
                 string value = Expression(a.Right);
                 switch (a.Kind())
@@ -244,15 +244,15 @@ namespace PurrNet.Cheetah.CSharp
                     BodyType2DSet(a.Right); // (Unity.Physics.OwnBody)
                     return body + ".type = " + Expression(a.Right);
                 case "isKinematic":
-                    if (!(a.Parent is ExpressionStatementSyntax || IsChainLine(a)))
+                    if (!IsStatementOfItsOwn(a))
                         return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
                     return body + ".type = " + UnityKinematic2D() + "(" + Expression(a.Right) + ")";
                 case "simulated":
-                    if (!(a.Parent is ExpressionStatementSyntax || IsChainLine(a)))
+                    if (!IsStatementOfItsOwn(a))
                         return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
                     return body + ".paused = !(" + Expression(a.Right) + ")";
             }
-            if (!(a.Parent is ExpressionStatementSyntax || IsChainLine(a)))
+            if (!IsStatementOfItsOwn(a))
                 return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
             // A mode: a constant where it's set, as what the Body keeps of it is settled when the code is compiled
             var said = model.GetConstantValue(Strip(a.Right));
@@ -423,6 +423,9 @@ namespace PurrNet.Cheetah.CSharp
         // package's BodyType has in another order (Lowerer.Types.cs). Its name in code otherwise
         string RigidbodyType2DName(INamedTypeSymbol type, SyntaxNode at) =>
             namingField ? TypeRefused(type, at, "A RigidbodyType2D field isn't supported yet. Use a `bool` like `public bool kinematic;` and set `rb.bodyType` from it.") : "Box2D.BodyType";
+
+        // Unity's 0, `default(RigidbodyType2D)`, which is the package's Static
+        const string NoType2D = "Box2D.BodyType.Dynamic";
 
         // ---- Helpers, written once into the output ----
 

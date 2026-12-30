@@ -563,9 +563,10 @@ void purr_hosting_update(purr_hosting *h, const double now)
         host_match *m = &h->matches[i];
         if (!m->id) continue;
         purr_server_update(m->server, now);
+        if (h->desc.game->endless) (void)h->desc.game->endless(true); // It has ended by its own: no other match here is to
         if (purr_server_player_count(m->server)) m->empty_since = now;
         if ((!m->kept && now - m->empty_since >= h->desc.idle_seconds)
-            || (h->desc.game->ended && h->desc.game->ended(purr_server_world(m->server))))
+            || purr_server_over(m->server))
             (void)purr_hosting_stop(h, m->id);
     }
     for (uint32_t i = 0; i < h->desc.max_connections; i++) {
@@ -733,9 +734,10 @@ static void client_take(purr_hosting_client *c, const uint8_t kind, purr_reader 
         // A delayed PENDING must not undo an accepted/refused decision.
         if (c->result > PURR_HOSTING_ACCEPTED || (c->result == PURR_HOSTING_ACCEPTED
             && (result == PURR_HOSTING_PENDING || id != c->route))) return;
+        // (A match it's in that is over says goodbye first, which can come after this: from the same match still)
+        if (c->result != PURR_HOSTING_ACCEPTED) c->match = match;
         c->result = (purr_hosting_result)result;
         if (result == PURR_HOSTING_PENDING) c->began = c->now; // It's there, and deciding
-        c->match = match;
         c->route = id;
         if (result != PURR_HOSTING_PENDING) memset(c->request, 0, sizeof c->request);
     } else if (kind == HOST_DATA) {
@@ -762,7 +764,8 @@ void purr_hosting_client_update(purr_hosting_client *c, const double now)
         const double arrived = t->arrived ? t->arrived(t->self) : now;
         for (uint32_t i = 0; i < l->count; i++) {
             purr_hosting_client *m = l->members[i];
-            if (kind == HOST_REPLY ? route == m->desc.nonce : kind == HOST_DATA && m->result == PURR_HOSTING_ACCEPTED && route == m->route) {
+            const bool in = m->result == PURR_HOSTING_ACCEPTED || (m->result == PURR_HOSTING_NOT_FOUND && m->match); // ...or was
+            if (kind == HOST_REPLY ? route == m->desc.nonce : kind == HOST_DATA && in && route == m->route) {
                 client_take(m, kind, &r, arrived);
                 break;
             }

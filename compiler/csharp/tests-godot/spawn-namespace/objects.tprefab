@@ -1,0 +1,8 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_projectile   // res://projectile.tscn
+    {
+        Transform; Game.Projectile; GodotScene { scene = 0 };
+    }
+}

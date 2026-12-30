@@ -1,0 +1,196 @@
+Lines that most games with an array of objects have. What moves an object, or only reads a copy, is Godot's own answer; one
+object in two places is refused.
+
+### stack_add
+class Slot:
+	var item := 0
+	var count := 0
+var bag: Array[Slot] = []
+func add(item: int, n: int) -> void:
+	for s in bag:
+		if s.item == item:
+			s.count += n
+			return
+	var made := Slot.new()
+	made.item = item
+	made.count = n
+	bag.append(made)
+func go() -> void:
+	add(1, 2)
+	add(1, 3)
+	add(2, 1)
+	print("stack_add ", bag.size(), " ", bag[0].count)
+
+### move_to_chest
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	var s: Slot = bag.pop_front()
+	chest.append(s)
+	chest[0].count += 1
+	print("move_to_chest ", bag.size(), " ", chest[0].count)
+
+### equip_from_bag: refused PGD0124
+class Sword:
+	var id := 1
+	var wear := 9
+var bag: Array[Sword] = [Sword.new()]
+var equipped: Sword = null
+func go() -> void:
+	equipped = bag[0]
+	equipped.wear -= 1
+	print("equip_from_bag ", bag[0].wear)
+
+### draw_card
+class Card:
+	var id := 1
+	var cost := 3
+var deck: Array[Card] = [Card.new(), Card.new()]
+var hand: Array[Card] = []
+func go() -> void:
+	hand.append(deck.pop_back())
+	hand[0].cost -= 1
+	print("draw_card ", deck.size(), " ", hand[0].cost)
+
+### kept_target: refused PGD0124
+class Foe:
+	var hp := 5
+var foes: Array[Foe] = [Foe.new(), Foe.new()]
+var target: Foe = null
+func go() -> void:
+	for f in foes:
+		if f.hp < 8:
+			target = f
+	if target != null:
+		target.hp -= 2
+	print("kept_target ", foes[1].hp)
+
+### buffs_tick
+class Buff:
+	var left := 2
+	var power := 3
+var buffs: Array[Buff] = [Buff.new(), Buff.new()]
+func go() -> void:
+	buffs[0].left = 1
+	for b in buffs:
+		b.left -= 1
+	buffs = buffs.filter(func(b): return b.left > 0)
+	print("buffs_tick ", buffs.size(), " ", buffs[0].left)
+
+### active_quests: refused PGD0124
+class Quest:
+	var done := false
+	var steps := 0
+var quests: Array[Quest] = [Quest.new(), Quest.new()]
+var active: Array[Quest] = []
+func go() -> void:
+	quests[0].done = true
+	active = quests.filter(func(q): return not q.done)
+	active[0].steps += 1
+	print("active_quests ", quests[1].steps)
+
+### grid_cells
+class Cell:
+	var wall := false
+	var heat := 2
+var cells: Array[Cell] = [Cell.new(), Cell.new(), Cell.new()]
+func go() -> void:
+	var c := cells[1]
+	c.wall = true
+	c.heat += cells[0].heat
+	print("grid_cells ", cells[1].heat, " ", cells[1].wall)
+
+### path_parent: refused PGD0123
+class PathNode:
+	var x := 0
+	var from: PathNode = null
+func go() -> void:
+	var a := PathNode.new()
+	var b := PathNode.new()
+	b.from = a
+	print("path_parent ", b.from.x)
+
+### leaderboard
+class Score:
+	var who := 1
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	scores[1].points = 8
+	scores[1].who = 2
+	var top := scores.duplicate()
+	top.sort_custom(func(a: Score, b: Score) -> bool: return a.points > b.points)
+	print("leaderboard ", top[0].who)
+	scores[0].points += 9
+
+### buy_from_shop: refused PGD0124
+class Offer:
+	var id := 7
+	var stock := 3
+var shop: Array[Offer] = [Offer.new()]
+var cart: Array[Offer] = []
+func go() -> void:
+	var o := shop[0]
+	cart.append(o)
+	o.stock -= 1
+	print("buy_from_shop ", shop[0].stock, " ", cart.size())
+
+### turn_order: refused PGD0124
+class Fighter:
+	var speed := 1
+	var hp := 9
+var units: Array[Fighter] = [Fighter.new(), Fighter.new()]
+var order: Array[Fighter] = []
+func go() -> void:
+	units[1].speed = 5
+	order = units.duplicate()
+	order.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.speed > b.speed)
+	order[0].hp -= 3
+	print("turn_order ", units[1].hp)
+
+### current_wave: refused PGD0124
+class Wave:
+	var left := 5
+var waves: Array[Wave] = [Wave.new(), Wave.new()]
+var current: Wave = null
+func go() -> void:
+	current = waves[1]
+	current.left -= 1
+	print("current_wave ", current.left)
+
+### list_and_map: refused PGD0124
+class Item:
+	var id := 3
+	var count := 1
+var items: Array[Item] = []
+var by_id: Dictionary[int, Item] = {}
+func go() -> void:
+	var made := Item.new()
+	items.append(made)
+	by_id[3] = made
+	by_id[3].count += 1
+	print("list_and_map ", items[0].count)
+
+### last_hand
+var hand: Array[int] = [1, 2]
+var last: Array[int] = []
+func go() -> void:
+	last = hand
+	hand = []
+	hand.append(5)
+	print("last_hand ", last.size(), " ", hand.size())
+
+### same_thing: refused PGD0126
+class Slot:
+	var item := 1
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	var a := bag[0]
+	var n := 0
+	for s in bag:
+		if s != a:
+			n += 1
+	print("same_thing ", n)

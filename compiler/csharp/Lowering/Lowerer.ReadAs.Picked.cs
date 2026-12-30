@@ -33,14 +33,18 @@ namespace PurrNet.Cheetah.CSharp
 
         // A pass over the simulation's methods, each asked for its changes; of a game with data classes (`data`),
         // whose code changes one (`changed`).
-        static SentMessages DataPass(Reading reading, Func<SyntaxNode, bool> candidate, Action<Lowerer, MethodDeclarationSyntax, Action<Rewrite>> plan, bool data = true, bool changed = true, Action<Lowerer, PropertyDeclarationSyntax, Action<Rewrite>> properties = null)
+        static SentMessages DataPass(Reading reading, Func<SyntaxNode, bool> candidate, Action<Lowerer, MethodDeclarationSyntax, Action<Rewrite>> plan, bool data = true, bool changed = true, bool either = false, Action<Lowerer, PropertyDeclarationSyntax, Action<Rewrite>> properties = null)
         {
             var (compilation, cancel) = (reading.Compilation, reading.Cancel);
-            // (`data` false: what holds of a dictionary of lists too)
-            if (!data && !compilation.SyntaxTrees.Any(tree => !IsShownTree(tree) && MayHave(tree, "Dictionary") && tree.All<GenericNameSyntax>().Any(n => n.Identifier.ValueText == "Dictionary")))
+            // (`data` false: what holds of a dictionary of lists too, of a list of lists, and of structs that have one. `either`: and of any game with data classes)
+            static bool nested(TypeSyntax of) => of is GenericNameSyntax || of is ArrayTypeSyntax;
+            var planner = reading.Planner();
+            if (!data && !(either && planner.AnyData()) && !compilation.SyntaxTrees.Any(tree => !IsShownTree(tree) && (MayHave(tree, "Dictionary") || MayHave(tree, "List")) && tree.All<GenericNameSyntax>().Any(n => n.Identifier.ValueText == "Dictionary"
+                    || n.Identifier.ValueText == "List" && nested(n.TypeArgumentList.Arguments.FirstOrDefault()) || n.Parent is ArrayTypeSyntax)
+                || !IsShownTree(tree) && tree.All<ArrayTypeSyntax>().Any(array => array.RankSpecifiers.Count > 1)
+                || MayHave(tree, "struct") && tree.All<StructDeclarationSyntax>().Any(made => made.Members.OfType<FieldDeclarationSyntax>().Any(f => nested(f.Declaration.Type)))))
                 return null;
             var rewrites = new Dictionary<SyntaxTree, List<Rewrite>>();
-            var planner = reading.Planner();
             if (data && !planner.AnyData())
                 return null;
             foreach (var tree in compilation.SyntaxTrees)
@@ -144,7 +148,8 @@ namespace PurrNet.Cheetah.CSharp
         // A local list that holds elements of a stored one, with what is read in its place. Null for any other local.
         Pick PickOf(ILocalSymbol local, VariableDeclaratorSyntax v, HashSet<SyntaxNode> done = null)
         {
-            if (v.Initializer == null || PickedOf(local.Type) == null || !(v.Parent is VariableDeclarationSyntax { Variables: { Count: 1 }, Parent: LocalDeclarationStatementSyntax } declared))
+            // (One whose list has given them up holds its own: IsTakenOut)
+            if (v.Initializer == null || PickedOf(local.Type) == null || IsTakenOut(local) || !(v.Parent is VariableDeclarationSyntax { Variables: { Count: 1 }, Parent: LocalDeclarationStatementSyntax } declared))
                 return null;
             var value = Strip(v.Initializer.Value);
             var pick = new Pick();
@@ -392,6 +397,9 @@ namespace PurrNet.Cheetah.CSharp
                 // Put in the place of the list they are of: the elements at those places
                 case AssignmentExpressionSyntax set when set.Right == at && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && set.Parent is ExpressionStatementSyntax && pick.Key == null && SamePlace(set.Left, pick.Source):
                 {
+                    // (`kept.Add(item); kept.Add(item); items = kept;`: one object by two places of the list)
+                    if (WithNames(() => HasTwice((ILocalSymbol)model.GetSymbolInfo(id).Symbol, pick.Source, set)))
+                        return false;
                     string kept = FreshPick(id, "at");
                     pick.Changes.Add(new Rewrite(at.Span).Write(id + ".Select(" + kept + " => " + source + "[" + kept + "])." + (IsArray(pick.Source) ? "ToArray()" : "ToList()"), at.Span));
                     return true;
@@ -547,13 +555,18 @@ namespace PurrNet.Cheetah.CSharp
         {
             foreach (var v in body.Under<VariableDeclaratorSyntax>())
             {
-                if (!(model.GetDeclaredSymbol(v) is ILocalSymbol local) || v.Initializer == null || !HoldsChanged(local.Type) || !IsShared(local.Type) || !(Strip(v.Initializer.Value) is InvocationExpressionSyntax || Strip(v.Initializer.Value) is QueryExpressionSyntax || Strip(v.Initializer.Value) is BaseObjectCreationExpressionSyntax))
+                if (!(model.GetDeclaredSymbol(v) is ILocalSymbol local) || v.Initializer == null || !HoldsChanged(local.Type) || !IsShared(local.Type) || IsTakenOut(local) || !(Strip(v.Initializer.Value) is InvocationExpressionSyntax || Strip(v.Initializer.Value) is QueryExpressionSyntax || Strip(v.Initializer.Value) is BaseObjectCreationExpressionSyntax))
                     continue;
                 var pick = PickOf(local, v);
                 if (pick != null && !pick.Gathered && pick.Source != null)
                 {
                     if (!PickNeeded(pick, v, out bool definite) || !definite)
+                    {
+                        // (A list of copies, then: by a method this calls, one can be out of date where it is read)
+                        if ((pick.Refused != null || PickMoved(pick, v) != null) && PickStale(local, v) is (IdentifierNameSyntax read, DataEvent change))
+                            RefuseAt(read, "PCS0536", $"`{local.Name}` holds copies of the `{DataIn(local.Type).First(IsChanged).Name}` objects of `{pick.Source}` in simulated code, and `{Brief(change.Node)}` can change them before this line. Make the list again after that call.");
                         continue;
+                    }
                     if (pick.Refused == null && PickMoved(pick, v) is (SyntaxNode at, string text))
                         RefuseAt(at, "PCS0536", text);
                     else if (pick.Refused != null)
@@ -585,6 +598,17 @@ namespace PurrNet.Cheetah.CSharp
                     ? $"This would change a copy. Store what you find in a local first: `{given.Name} found = {Brief(found)};`"
                     : $"This would change a copy. Store the list in a local first: `var found = {Brief(found)};`");
             }
+        }
+
+        // Where a list of copies is read after a call that changes what they are copies of.
+        (IdentifierNameSyntax, DataEvent)? PickStale(ILocalSymbol local, VariableDeclaratorSyntax v)
+        {
+            var type = PickedOf(local.Type);
+            var uses = NamesOf(local, v).Where(use => !Counted(use)).ToList();
+            foreach (var e in DataEvents(v.Ancestors().OfType<MemberDeclarationSyntax>().First()))
+                if (e.Calls != null && KnownOf(e) is DataEvent known && known.Of.Any(changed => WithinData(type, changed)) && uses.FirstOrDefault(use => MayComeBefore(e.Node, v, use)) is IdentifierNameSyntax read)
+                    return (read, e);
+            return null;
         }
 
         static ExpressionSyntax PickTarget(SyntaxNode node) => node switch

@@ -104,7 +104,7 @@ static void sample(void *user, const uint32_t tick, void *input)
 
 typedef struct counts {
     int frames, stale; // ...and those whose predicted world had an older value than is drawn
-    int kept, marked;
+    int marked, level; // ...and frames with no tick past the last one confirmed
 } counts;
 
 // The frame's rows of what's far against the confirmed world's packet
@@ -171,16 +171,16 @@ static void write_packet(purr_packet *p, const purr_view_worlds *v, const purr_l
     purr_game_embed.view(v->current, v->previous, v->alpha, local, 0u, p);
 }
 
-PURR_TEST(embed_far_rows_are_the_confirmed_worlds)
+static void play(const purr_net_conditions conditions, const uint32_t lead, counts *out)
 {
     double now = 0.0;
     purr_loopback *net = purr_loopback_create(17);
-    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.1, .jitter = 0.02, .loss = 0.02});
+    purr_loopback_set_conditions(net, conditions);
     purr_server *server = purr_server_create(
         &(purr_server_desc){.game = &purr_game_api, .tick_rate = 60, .transports = {purr_loopback_endpoint(net, 1)}}, now);
     static int moves;
     purr_client *client = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 2),
-        .server = purr_loopback_address(1), .sample = sample, .user = &moves, .lead = 2}, now);
+        .server = purr_loopback_address(1), .sample = sample, .user = &moves, .lead = lead, .lead_frame = lead < 2u}, now);
     static purr_local local;
     static purr_views views;
     purr_local_init(&local);
@@ -207,7 +207,9 @@ PURR_TEST(embed_far_rows_are_the_confirmed_worlds)
         const uint32_t tick = u32_at(confirmed.bytes, 24);
         if (tick < 60u || tick >= RUN_FROM - 5u) continue; // Then some of them are near
         write_packet(&plain, &v, &local, false);
-        PURR_REQUIRE(far_rows_confirmed(&kept, &confirmed, &n));
+        const purr_client_status s = purr_client_status_of(client);
+        n.level += s.predicted_tick == s.verified_tick;
+        PURR_CHECK(far_rows_confirmed(&kept, &confirmed, &n));
         const int32_t ticks = ticks_of(&confirmed, 7);
         PURR_CHECK(local.Drawn.counter == ticks && local.Drawn.pack == ticks && local.Drawn.asked == ticks);
         PURR_CHECK(local.Drawn.second == 14 && local.Drawn.askedSecond == 14 && local.Drawn.label == 6);
@@ -215,9 +217,8 @@ PURR_TEST(embed_far_rows_are_the_confirmed_worlds)
         n.frames++;
         if (ticks_of(&plain, 7) < ticks) n.stale++;
     }
-    printf("%d frames, %d with an older one predicted, %d marked\n", n.frames, n.stale, n.marked);
+    printf("%d frames, %d with an older one predicted, %d with none predicted, %d marked\n", n.frames, n.stale, n.level, n.marked);
     PURR_CHECK(n.frames > 200);
-    PURR_CHECK(n.stale > n.frames / 4); // What was drawn before, and what this is for
     PURR_CHECK(n.marked > 0);
     purr_packet_free(&kept);
     purr_packet_free(&confirmed);
@@ -226,4 +227,21 @@ PURR_TEST(embed_far_rows_are_the_confirmed_worlds)
     purr_client_destroy(client);
     purr_server_destroy(server);
     purr_loopback_destroy(net);
+    *out = n;
+}
+
+PURR_TEST(embed_far_rows_are_the_confirmed_worlds)
+{
+    counts n = {0};
+    play((purr_net_conditions){.latency = 0.1, .jitter = 0.02, .loss = 0.02}, 2u, &n);
+    PURR_CHECK(n.stale > n.frames / 4); // What was drawn before, and what this is for
+}
+
+// A client less than a tick ahead has frames with no tick predicted, whose world is the confirmed one: what's far is drawn
+// from the same moment in them as in the others, not from that world's own
+PURR_TEST(embed_far_rows_stay_the_confirmed_worlds_at_a_low_ping)
+{
+    counts n = {0};
+    play((purr_net_conditions){0}, 1u, &n);
+    PURR_CHECK(n.level > n.frames / 50 && n.level < n.frames / 2); // One now and then, between the others
 }

@@ -7,7 +7,7 @@ PCS0587 isOwner >> [View]
 PCS0588 differs between machines >> Match.DeltaTime
 PCS0553 `Match.Finish()` ends the match for everyone, which a [View] can't do >> [Simulate]
 PCS0506 Score >> simulation state
-PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 59), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
+PCS0506 `AsAButton` changes simulation state (`Score = 0`, BadNode.cs line 68), and `_ExitTree` runs only on this machine. Make `AsAButton` a command: `[Command] void AsAButton(..., [Sender] PlayerID sender = default)`.
 PCS0506 `_PhysicsProcess` runs only on this machine >> [Simulate] void Tick()
 PCS0586 OwnerId.Id >> OwnerId == default
 PCS0553 Match.TimeScale >> Engine.TimeScale
@@ -15,6 +15,8 @@ PCS0017 `SimulatedRigidBody3D` is a base type. Use your simulated node subclass 
 PCS0553 body.ApplyCentralImpulse >> [Simulate]
 PCS0553 Godot [View] cannot bind >> concrete simulated node
 PCS0506 `Session.Disconnected` is for plain C#, such as a menu. In simulated code, write `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`.
+PCS0506 `Session.SendPacket` is for plain C#, such as a menu. In simulated code, send an event for what the match must know, and send packets from a [View] method.
+PCS0506 `Session.Subscribe` is for plain C#, such as a menu. In simulated code, no packet arrives: hear them in this class's `_EnterTree`.
 PGC0008 `Shoot` is private or protected >> Make `Shoot` internal or public
 PCS0526 Move `Stray` from BadFiles.cs to its own file, `Stray.cs`. Godot attaches a script to a node by its file, whose class has the file's name.
 PCS0531 Send the entity an event (`Entity.Send(new Seated());`)
@@ -22,18 +24,16 @@ PCS0200 Set the shape of `bare` >> `bare.Shape = new SphereShape3D
 PCS0200 Store the result first: `var cast = space.CastMotion(query);` >> `cast[0]`
 PCS0200 A cast's result has two fractions >> `cast[0]`
 PCS0597 `Hidden` is private or protected, so its calls can't start it on a worker thread >> Make `Hidden` internal or public
-PCS0200 `AddSibling(crate)` can't be matched to the `Instantiate` that makes the node >> in the same block
 PGC0010 IsOnFloor >> after MoveAndSlide()
 PGC0010 LinearVelocity >> simulated field
 PCS0300 `ulong` >> Use `long`
-PGC0003 PackedScene field directly >> each branch >> `var node = Scene.Instantiate<T>();` >> `AddSibling(node);` >> `AddChild(node);`
 PCS0506 `Position` is the match's, and `_Process`, which runs on this machine only, can't change it >> move a child node of `this`
 PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
 PGC0003 `Scale` of a physics body >> give it a collision shape of each size
 PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that
 PGC0003 `Under = made` needs `made` in the match, and not every way on from there adds it to the scene >> `AddChild(made)` or `made.QueueFree()`
-PGC0003 `made` is one node, and this loop adds it each time it runs >> into the loop
-PGC0003 `made` is never added to the scene. Call `AddChild(made);` or `AddSibling(made);`.
+PGC0003 `AddChild(made)` adds one node each time its loop runs >> Instantiate the scene in the loop
+PGC0003 `made` is never added to the scene in the tick that makes it. Call `AddChild(made);` or `AddSibling(made);` after it, with no wait before that.
 PCS0200 A simulated query's shape is a BoxShape3D, SphereShape3D or CapsuleShape3D >> `Shape = new SphereShape3D
 PCS0200 always hits bodies >> Remove `CollideWithBodies`
 PCS0200 can only pass this body by >> `CollisionMask` leaves out
@@ -43,8 +43,6 @@ PCS0200 Set `HitFromInside` to `true` or `false` directly
 PCS0200 Make this query in the method that casts it >> A method that only makes one works too
 PCS0200 The build chooses the cast by the query's `Shape` >> Set it where the query is made, or make a query for each
 PCS0200 The build chooses the cast by the query's `Exclude`
-PCS0524 The nodes under `made` spawn with it at the end of the tick, so `made.Under` can't be used here yet >> [On<Events.EarlySpawned>]
-PCS0524 so `made.GetChild<BadAdded>` can't be used here yet
 PCS0902 `made` was spawned here, so if that's too slow, keep what it was given in a local and use that.
 PCS0553 `QueueFree()` destroys this node, which a [View] can't do >> [Simulate]
 PCS0553 `Other?.QueueFree()` destroys `Other`, a `BadEnds`, which a [View] can't do
@@ -85,3 +83,14 @@ PCS0200 `Godot.Node2D.MoveLocalX()` >> Write `Position += Vector2.Right.Rotated(
 PCS0200 `Godot.Node2D.MoveLocalX()` >> `Position += Vector2.Right.Rotated(Rotation) * Scale.X * delta;`
 PCS0200 `Godot.Node2D.MoveLocalY()` >> `Position += Vector2.Down.Rotated(Rotation) * Scale.Y * delta;`
 PCS0200 `Godot.Node2D.MoveLocalY()` >> Write `Position += Vector2.Down.Rotated(Rotation) * delta;`.
+PCS0200 `Vector3[...]` can't use an index in simulated code. Use named components like `.X` or `.R`
+PCS0200 Wrap each part on its own, like `Mathf.PosMod(Speed.X, 2f)`
+PCS0200 Wrap each part on its own, like `Mathf.PosMod(Flat.X, 2f)`
+PCS0200 only where that is a constant, like `new Color("ff8800")`. Use `new Color(r, g, b)`
+PCS0200 `oringe` isn't a color
+PCS0200 can't use a whole `Transform3D` here. To move a point by it, write its parts: `position + rotation * point`
+PCS0130 an `AnimatableBody3D`. Give those nodes a script, like `class Lift : SimulatedAnimatableBody3D`, and test for that: `Touched is Lift lift`
+PCS0130 a `MeshInstance3D`. Give those nodes a script, like `class Lift : SimulatedIdentity`
+PCS0550 simulated code can't keep in `high`. Keep its items instead with `.ToList()`, or write it in the loop that reads it: `foreach (var score in Scores.Where(s => s > 1))`
+PCS0504 No class implements `IDamageable`, so simulated code can't use it. Add it to a class: `public partial class Crate : SimulatedIdentity, IDamageable`
+PCS0548 Write `View(() => OS.ShellOpen("https://purrnet.dev"));`

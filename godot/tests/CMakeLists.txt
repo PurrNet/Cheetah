@@ -4,7 +4,8 @@
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
 #     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, pointed_cases.gd, rays_cases.gd, navigation_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
-#     runs (workers_plain.gd), and what the packages say to a script outside simulated code (plain_calls.gd)
+#     runs (workers_plain.gd), what the packages say to a script outside simulated code (plain_calls.gd), and the packets of
+#     Session.send_packet as bytes and back (packets_cases.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
 #     fetches its purr, with no crash and no script error (first_open.mjs)
 #   purr_godot_fetch: the addon's fetch of its own purr against every fault of C10_fetch_faults, a build that waits for it, and
@@ -70,7 +71,8 @@
 #   purr_godot_aim: simulated code's camera rays (aim/): two machines with no window, each pointing at a pixel of its
 #     own, each player's Aimer holding its owner's camera ray on both
 #   purr_godot_scenes: simulated code's scene changes (scenes/): two machines with no window, the level again and then
-#     the next level, each player's body made again in each fresh copy, the client's hashes the host's
+#     the next level, each player's body made again in each fresh copy, the client's hashes the host's.
+#     Then one machine: a level's old nodes are gone before the next one's wake, and a saved match takes a menu's place
 #   purr_godot_physics2d: a rig of Godot's 2D physics nodes (physics2d/) in the match, held to the same scene on
 #     Godot's own 2D physics (twin2d.gd): rest on a floor and a TileMapLayer, a pin's swing, a character's run
 #   purr_godot_shapes, purr_godot_shapes2d, purr_godot_csharp_shapes, purr_godot_csharp_shapes2d: collision shapes simulated code turns off and on (shapes/): what stood on one

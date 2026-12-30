@@ -1,0 +1,2 @@
+class_name SpawnCrate
+extends SimulatedRigidBody3D

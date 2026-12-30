@@ -63,6 +63,7 @@ run(packages, process.execPath, [tsc, '-b', 'packages/cheetah', 'packages/three'
 run('view_want + view_again filtering (tests/view_want.mjs)', process.execPath, [join(web, 'tests', 'view_want.mjs')]);
 run("the packages' functions outside simulated code (tests/plain_calls.mjs)", process.execPath, [join(web, 'tests', 'plain_calls.mjs')]);
 run("the game's values on the page (tests/values.mjs)", process.execPath, [join(web, 'tests', 'values.mjs')]);
+run("the packets a page sends others' (tests/packets.mjs)", process.execPath, [join(web, 'tests', 'packets.mjs')]);
 run('models of any renderer, and of PixiJS (tests/models.mjs)', process.execPath, [join(web, 'tests', 'models.mjs')]);
 run('a kind of entity drawn by one InstancedMesh (tests/instances.mjs)', process.execPath, [join(web, 'tests', 'instances.mjs')]);
 if (browser) for (const [version, page] of [['', 'instances_draw'], [' of the oldest version', 'instances_draw_oldest']]) {
@@ -87,6 +88,7 @@ if (browser) run("...and drawn by PixiJS 3D's renderers, with a 2D HUD over them
     '--routes', join(web, 'tests', 'routes.mjs'), '--seconds', '60',
 ]);
 run('the oldest version of each renderer (tests/oldest.mjs)', process.execPath, [join(web, 'tests', 'oldest.mjs')]);
+run('what the packages count, and where they send nothing (tests/telemetry.mjs)', process.execPath, [join(web, 'tests', 'telemetry.mjs')]);
 run('taps shorter than a frame (tests/input.mjs)', process.execPath, [join(web, 'tests', 'input.mjs')]);
 run('a page that never says its camera (tests/camera_missing.mjs)', process.execPath, [join(web, 'tests', 'camera_missing.mjs')]);
 run("purr-relay's copy of the relay (tests/relay_copy.mjs)", process.execPath, [join(web, 'tests', 'relay_copy.mjs')]);

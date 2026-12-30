@@ -8,7 +8,9 @@
 
 import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { createConsensus } from './consensus_local.mjs';
 import { openPlayers } from './consensus_page.mjs';
@@ -29,9 +31,10 @@ function check(is, what) {
     if (!is) throw new Error(what);
 }
 
-// Several cases at once: each has a PurrLay of its own
-const cases = [];
-const test = (name, options, run) => (!only || name.includes(only)) && cases.push(async () => {
+// Several cases at once: each has a PurrLay of its own. One with a player who holds up their program is by itself on the
+// web, after the others (`alone`): it would hold up all of the page
+const cases = [], last = [];
+const test = (name, { alone, ...options }, run) => (!only || name.includes(only)) && (web && alone ? last : cases).push(async () => {
     const lay = await createConsensus({ projects: [KEY], ...options });
     const log = [], players = [];
     const player = (who, args, steps, env = {}) => {
@@ -116,9 +119,21 @@ for (const beside of web ? [false] : [false, true]) test('two players meet, a th
     }
     check(lay.farewells === 3 && lay.rooms.size === 0, `the relay heard ${lay.farewells} players leave, ${lay.rooms.size} rooms are left`);
     check(lay.batched > 0, 'no frame sent its messages as one');
+    check(lay.told > 0 && lay.leftOut > 0 && lay.guessed > 0 && lay.hellos.join() === '1,1,1',
+        `${lay.told} inputs told before their ticks, ${lay.leftOut} left out of them, ${lay.guessed} guessed right, by hellos of ${lay.hellos}`);
     const grants = lay.asked.filter(x => x.path.startsWith('/consensus/'));
     check(grants.length === 3 && grants[0].headers.region === 'local', 'not the region that answered');
     check(lay.asked.filter(x => !x.path.startsWith('/consensus/')).every(x => !('project_key' in x.headers)), 'a ping had the project key');
+});
+
+test('a relay that tells no inputs before their ticks has the same rooms', { early: false }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'held:60', 'release', 'players:3', 'bump', 'bumps:3', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'hold', 'held:60', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await b.line(/^did held/);
+    const c = player('late', [...mode, '--join', code], ['in', 'held:60', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await Promise.all([a.done(), b.done(), c.done()]);
+    check(!lay.told && !lay.guessed && lay.hellos.join() === '1,1,1', `${lay.told} told, ${lay.guessed} guessed, by hellos of ${lay.hellos}`);
 });
 
 // An engine that says nothing of hosting has Consensus rooms, as every engine of ours has; so does one whose word is no mode
@@ -156,6 +171,24 @@ test('time travel keeps the ticks of a room and pauses on one', {}, async (lay, 
     const [, code] = await a.line(/^room (\w{6})/);
     const b = player('joiner', mode, ['keeps', 'join:' + code, 'in', 'players:2', 'travels:60', 'bumps:1', 'leave']);
     await Promise.all([a.done(), b.done()]);
+});
+
+for (const direct of [false, true]) test('players hear what others tell them outside the match' + (direct ? ', beside the stream' : ''),
+    !direct ? {} : web ? { webrtc: page.answer } : { udp: {} }, async (lay, player) => {
+    const steps = ['in', 'players:3', 'talks:40', 'bump', 'bumps:3', 'leave'];
+    const a = player('opener', [...mode, '--host'], steps);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const rest = ['one', 'two'].map(who => player(who, [...mode, '--join', code], steps));
+    await Promise.all([a, ...rest].map(p => p.done()));
+    check(lay.passed >= 40, `the relay passed ${lay.passed}`);
+    check(direct === lay.loosely > 0, `${lay.loosely} inputs came beside the stream`);
+});
+
+test('a relay from before packets has the game say so', { packets: false }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'ticks:10', 'unheard', 'leave']);
+    await a.done();
+    const [sent] = a.lines.filter(l => l.startsWith('sent '));
+    check(/^sent 0: .*relay/.test(sent), sent);
 });
 
 test('a relay that takes no batches gets each message', { batches: false }, async (lay, player) => {
@@ -430,6 +463,15 @@ for (const says of [false, true]) test(`the next nearest region${says ? ', from 
         check(!paths(lay).some(p => p.startsWith('/relay/')), 'a relay was asked through the balancer');
     });
 
+// Both have answered by the next frame, the one listed first after the other. One frame can take longer than they have to answer
+for (const [how, ms, wait] of [['is busy', 600, 1500], ['stands still', 5500, 6000]]) test(`the nearest region for a program that ${how}`,
+    { regions: ['far', 'near'], away: { far: 250, near: 20 }, alone: true }, async (lay, player) => {
+    const a = player('opener', mode, [`frames:${ms}`, 'open', `wait:${wait}`, 'frames:0', 'in', 'leave']);
+    await a.done();
+    const asked = lay.asked.filter(x => x.path === '/consensus/allocate').map(x => x.headers.region);
+    check(asked.join() === 'near', 'regions ' + asked);
+});
+
 const refusal = (name, options, args, env, steps, pattern, asks) => test(name, options, async (lay, player) => {
     const p = player('player', args, [...steps, 'gone'], env);
     const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
@@ -476,6 +518,22 @@ if (!web) test('a port said is Player Hosted', {}, async (lay, player) => {
 const nowhere = { PURR_RELAY: 'http://127.0.0.1:9' };
 const unreachable = /PurrLay's balancer at http:\/\/127\.0\.0\.1:9 didn't answer .*Check the connection/;
 if (!web) refusal('a Player Hosted room that cannot be reached', {}, hosts, nowhere, ['join:ABCDEF'], unreachable, 0);
+
+// A Linux with no OpenSSL that loads (platform/tests/get_purr.mjs): the network isn't what is said to be wrong
+if (!web && process.platform === 'linux') for (const [who, args] of [['Consensus', mode], ['Player Hosted', hosts]]) {
+    test(`a ${who} room with no OpenSSL`, {}, async (lay, player) => {
+        const folder = mkdtempSync(join(tmpdir(), 'consensus-rooms-'));
+        try {
+            for (const name of ['libssl.so.4', 'libssl.so.3', 'libssl.so.1.1']) writeFileSync(join(folder, name), 'no library');
+            const p = player('player', args, ['join:FRXDAY', 'gone'], { PURR_RELAY: lay.url.replace('http:', 'https:'), LD_LIBRARY_PATH: folder });
+            const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
+            check(/^Online rooms need a secure connection\. This system has no OpenSSL .* Install its openssl package/.test(why), `it said "${why}"`);
+            await p.done();
+        } finally {
+            rmSync(folder, { recursive: true });
+        }
+    });
+}
 if (!web) test('a Player Hosted match with no port to be on either', {}, async (lay, player) => {
     const taken = createSocket('udp4').on('error', () => {}); // By another program already: as good
     await new Promise(resolve => taken.on('error', resolve).bind(7777, '127.0.0.1', resolve)); // Where a hidden host listens
@@ -493,6 +551,16 @@ if (!web) test('a Player Hosted match on its port alone says why it has no room'
     const [, why] = await p.line(/^no room: (.*)/);
     check(unreachable.test(why), `it said "${why}"`);
     await p.done();
+});
+
+// A LAN game with no internet: the relay's address can't even be looked up, which Purr's own relay tries again for as long as
+// the match goes on
+if (!web) test('a match on a port opens at once where the relay cannot be reached', {}, async (lay, player) => {
+    const p = player('host', hosts, [`openport:${ports + 2}`, 'stay'], { PURR_RELAY: 'ws://256.256.256.256' });
+    await p.line(/^did openport/);
+    const from = Date.now();
+    const [, how] = await p.line(/^told: asked \d+: (.*)/, 30), took = (Date.now() - from) / 1000;
+    check(/^ok : .*can't reach the relay at ws:\/\/256/.test(how) && took < 3, `after ${took} s it said "${how}"`);
 });
 
 test('a room that is opening is let go by what comes next', { slow: ['local'] }, async (lay, player) => {
@@ -596,9 +664,18 @@ const meet = async (lay, player) => {
 };
 const came = (lay, way, n) => check(lay.over[way] === n && Object.values(lay.over).reduce((a, b) => a + b) === n,
     `they came by ${JSON.stringify(lay.over)}, not ${n} by ${way}`);
+// Every input beside the stream but the first ones, before the relay said it takes them so, and each again with later ones
+const besides = lay => check(lay.loosely > 100 && lay.again > lay.loosely / 3 && lay.inOrder < 20,
+    `${lay.loosely} inputs came beside the stream, ${lay.again} of them again, and ${lay.inOrder} on it`);
 if (web) test('a page meets others over WebRTC', { webrtc: page.answer }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'webrtc', 2);
+    besides(lay);
+});
+if (web) test('a page meets others over WebRTC on a relay that takes nothing beside the stream', { webrtc: page.answer, loose: false }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'webrtc', 2);
+    check(!lay.loosely, `${lay.loosely} inputs came beside it`);
 });
 if (web) test('a page whose relay has no gateway free is on its WebSocket', { webrtc: () => null }, async (lay, player) => {
     await meet(lay, player);
@@ -611,6 +688,12 @@ if (web) test('a page whose offer is never answered is on its WebSocket', { webr
 if (!web) test('players meet over UDP', { udp: {} }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'udp', 2);
+    besides(lay);
+});
+if (!web) test('players meet over UDP on a relay that takes nothing beside the stream', { udp: {}, loose: false }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'udp', 2);
+    check(!lay.loosely, `${lay.loosely} inputs came beside it`);
 });
 if (!web) test('players meet over UDP that loses one packet in ten', { udp: { loss: 0.1 } }, async (lay, player) => {
     await meet(lay, player);
@@ -741,6 +824,7 @@ const queue = cases.slice();
 await Promise.all(Array.from({ length: 6 }, async () => {
     for (let run; (run = queue.shift());) results.push(await run());
 }));
+for (const run of last) results.push(await run());
 if (page) results.push(await page.close());
 console.log(results.every(Boolean) ? 'ok: Consensus rooms' : 'FAILED');
 process.exit(results.every(Boolean) ? 0 : 1);

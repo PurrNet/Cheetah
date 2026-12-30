@@ -53,6 +53,9 @@ they share.
 |---|---|
 | [Making your scripts simulated](porting.md) | **Make Simulated** (or `purr port`): a `MonoBehaviour` changed into a simulated class |
 | [What the simulation takes of an object](hints.md) | The **S** on a simulated component's header and the dot in the Hierarchy |
+
+| Page | What it answers |
+|---|---|
 | [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
 
 ## Simulated code
@@ -127,6 +130,10 @@ they share.
 | Page | What it answers |
 |---|---|
 | [Testing your game](testing.md) | Tests that start a match and press keys, the desync check, checkpoints, replays |
+
+| Page | What it answers |
+|---|---|
+| [Sharing a Windows build](windows-build.md) | The error `0xc0e90002`, and signing a game so Windows runs it |
 
 | Page | What it answers |
 |---|---|

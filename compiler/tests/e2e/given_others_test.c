@@ -17,8 +17,9 @@ PURR_TEST(a_call_at_another_entity_takes_its_turn_in_the_line)
         43, // Kept
         77, 0, -1, -1, // Lists
         34, // Holds
-        202, 303, 4, 3, 1, // Passes
+        202, 303, 4, 48, 3, 1, // Passes
         31, // Asking
+        1000, -200, // Both
     };
     const int count = (int)(sizeof all / sizeof all[0]), had = (int)purr_list_count(world.Said.all);
     for (int i = 0; i < had || i < count; i++) {

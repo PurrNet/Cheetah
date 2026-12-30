@@ -7,6 +7,7 @@
 #include "Engine/HitResult.h"
 #include "GameFramework/Actor.h"
 #include "InputCoreTypes.h"
+#include "NavAreas/NavArea_Null.h"
 #include <coroutine>
 #include <tuple>
 #include <utility>
@@ -81,6 +82,22 @@ struct FPlayerID
 /** What an event of the match derives from. */
 USTRUCT()
 struct FMatchEvent
+{
+	GENERATED_BODY()
+};
+
+/**
+ * What a packet derives from: what one player's machine tells others' outside the match, as a voice chat's sound. It may be
+ * lost, so nothing in the match may hang on it. Its UPROPERTYs are sent, but for Transient ones: 512 bytes at most.
+ *
+ * USTRUCT(BlueprintType) struct FVoiceFrame : public FMatchPacket { GENERATED_BODY()  UPROPERTY() TArray<uint8> Data; };
+ * Match->Subscribe<FVoiceFrame>(this, &UVoice::Heard);     // In BeginPlay: void Heard(FPlayerID Sender, const FVoiceFrame& Frame)
+ * Match->SendPacket(Frame);                                // To everyone else, or to a player or a TArray of them
+ *
+ * Match is this machine's own: GetGameInstance()->GetSubsystem<UPurrMatch>() (PurrMatch.h). Simulated code sends events.
+ */
+USTRUCT(BlueprintType)
+struct FMatchPacket
 {
 	GENERATED_BODY()
 };
@@ -391,6 +408,38 @@ struct FMatchNavAgent
 	bool Raycast(const FVector& From, const FVector& To, FVector& Hit, int32 AreaMask = -1) const { return Purr::Outside<bool>(TEXT("FMatchNavigation::Raycast")); }
 };
 
+/** What an FMatchNavObstacle is like. */
+UENUM(BlueprintType)
+enum class EMatchNavShape : uint8
+{
+	Box,
+	Sphere,
+	Capsule
+};
+
+/**
+ * What an Actor blocks of the ground from code, in the Actor's own space: FMatchNavObstacle Crate; Crate.BoxExtent = FVector(60, 60, 50);
+ * FMatchNavigation::SetObstacle(this, Crate). A component does the same with its Dynamic Obstacle setting or a Nav Modifier beside it.
+ */
+USTRUCT(BlueprintType)
+struct FMatchNavObstacle
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") EMatchNavShape Shape = EMatchNavShape::Box;
+	/** Half of a Box's size. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Box")) FVector BoxExtent = FVector(32);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Sphere")) float SphereRadius = 32;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Capsule")) float CapsuleRadius = 22;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Capsule")) float CapsuleHalfHeight = 44;
+	/** Its middle, from where the Actor is. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FVector Center = FVector::ZeroVector;
+	/** What the ground is there: UNavArea_Null is a hole that every path goes round, UNavArea_Obstacle is crossed where there's no other way, and any other costs what that does. With none it blocks nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") TSubclassOf<UNavArea> AreaClass = UNavArea_Null::StaticClass();
+	/** Whether the ground under it is blocked too, where those who walk there are too tall for it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") bool bIncludeAgentHeight = true;
+};
+
 /**
  * Paths over the ground that the level's Nav Mesh Bounds Volumes have made in the editor: FMatchNavigation::FindPath(From, To, Corners). There's nothing
  * to add to the level, and every machine gets the same path, to the bit. An AreaMask has a bit for each area it may walk, and -1 is every one.
@@ -410,8 +459,16 @@ struct FMatchNavigation
 	/**
 	 * Gives an Actor ground made in simulated code, in the Actor's own space, from the next tick on: FMatchNavigation::SetGround(this, FMatchNavMesh::FromMesh(Floor)).
 	 * It goes where the Actor does and with it, and a Purr Path Following and the calls above walk it as they do the level's. An empty one takes away what it had.
+	 * Radius is of those who walk it: what blocks the ground there is passed by that far.
 	 */
-	static void SetGround(ASimulatedActor* Actor, const FMatchNavMesh& Ground) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetGround")); }
+	static void SetGround(ASimulatedActor* Actor, const FMatchNavMesh& Ground, float Radius = 50) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetGround")); }
+	/**
+	 * Blocks the ground where an Actor is, as long as it's there: a crate set down, a wall just built. Every path goes round it, and it goes where the Actor does.
+	 * An Actor has one, and another takes its place. The level's NavMesh needs its Runtime Generation set to Dynamic Modifiers Only or Dynamic.
+	 */
+	static void SetObstacle(ASimulatedActor* Actor, const FMatchNavObstacle& Obstacle) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetObstacle")); }
+	/** Takes away what SetObstacle gave it. */
+	static void RemoveObstacle(ASimulatedActor* Actor) { Purr::OnlySimulated(TEXT("FMatchNavigation::RemoveObstacle")); }
 };
 
 /** The path of an FPurrWay: in the space of the ground it's on, in meters and with Y up. */
@@ -439,6 +496,7 @@ struct FPurrWay
 	void WalksFor(FName Agent, float Radius, float Height) { Purr::OnlySimulated(TEXT("FPurrWay::WalksFor")); }
 	void WalksOver(int32 AreaMask) { Purr::OnlySimulated(TEXT("FPurrWay::WalksOver")); }
 	void Sends(const FVector& To) { Purr::OnlySimulated(TEXT("FPurrWay::Sends")); }
+	void SetsOff(bool bAnew) { Purr::OnlySimulated(TEXT("FPurrWay::SetsOff")); }
 	/** Takes it on from where its Actor's feet are: false where there's no ground under it, or no way. */
 	bool Heads(const FVector& Feet, float Height, float Near) { return Purr::Outside<bool>(TEXT("FPurrWay::Heads")); }
 	FVector NextPoint() const { return Purr::Outside<FVector>(TEXT("FPurrWay::NextPoint")); }
@@ -579,13 +637,13 @@ struct FCapsuleMove
 {
 	GENERATED_BODY()
 
-	/** It ended on something, going down. */
+	/** It ended on ground it can stand on, going down. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bFloor = false;
 	/** Something over it stopped it, going up. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bCeiling = false;
-	/** Something beside it stopped it or turned it. */
+	/** Something beside it stopped it or turned it, or ground too steep to stand on. */
 	UPROPERTY(BlueprintReadOnly, Category = "Capsule Move")
 	bool bSide = false;
 	/** ...and that is a body the physics moves, which a push would move. */
@@ -810,6 +868,8 @@ public:
 	/** In Play, what the match wouldn't take from Details is greyed there. */
 	virtual bool CanEditChange(const FProperty* InProperty) const override;
 	virtual bool CanEditChangeComponent(const UActorComponent* Component, const FProperty* InProperty) const override;
+	/** What the match blocks the ground with by itself isn't built into the level's NavMesh. */
+	virtual bool IsComponentRelevantForNavigation(UActorComponent* Component) const override;
 #endif
 
 	/** Whose it is. FPlayerID() for nobody's. */
@@ -1195,7 +1255,7 @@ namespace Match
 	inline FMatchTask Wait(float Seconds) { return Purr::Outside<FMatchTask>(TEXT("Match::Wait")); }
 	/** co_await Match::NextTick(): goes on in the next tick. */
 	inline FMatchTask NextTick() { return Purr::Outside<FMatchTask>(TEXT("Match::NextTick")); }
-	/** co_await Match::WaitUntil([this] { return bReady; }): goes on once it says yes, asked at once and then each tick. */
+	/** co_await Match::WaitUntil([this] { return bReady; }): goes on once it says yes, asked at once and then each tick, and a tick later at the soonest. */
 	inline FMatchTask WaitUntil(TFunctionRef<bool()> Ready) { return Purr::Outside<FMatchTask>(TEXT("Match::WaitUntil")); }
 	/** ...and once it says no. */
 	inline FMatchTask WaitWhile(TFunctionRef<bool()> Busy) { return Purr::Outside<FMatchTask>(TEXT("Match::WaitWhile")); }

@@ -41,7 +41,31 @@ lists and maps of those. A parameter can have a default, which a call may leave 
 as `Combat.Rules`. Give functions unique names even after casing changes. Keep the library independent of the host
 game so its declarations can be generated before the game compiles.
 
-If a library has something your language can't use, the error names it and says what to change.
+Only what's in a namespace is shared, apart from components, which all are.
+If your language can't use something in a library, the rest still works.
+The line that uses it gets an error that says why and what to change.
+
+## Put a component on a node
+
+A library's component can go on any `Node3D` or `Node2D` in your scenes, with no script on that node. Select the node, choose
+**Add Child Node** and pick the component. `Player` in the namespace `Duel` is listed as `DuelPlayer`. Its fields are in the
+Inspector, starting at the library's defaults.
+In a script, name it `Duel.Player` and drag the node in:
+
+```gdscript
+extends Label
+
+@export var target: Duel.Player
+
+func _process(_delta: float) -> void:
+    text = "%d" % target.health
+```
+
+Simulated code can also change its fields, look for every one with `Simulated.find_all(Duel.Player)`, and pass it to the
+library's functions. A function that takes a `mut` component changes the node's values in place.
+
+Your script can extend `DuelPlayer` to add to it.
+Cheetah writes each component's script to `res://purr.generated`. Commit that folder, because your scenes use it.
 
 ## Get completions and errors
 

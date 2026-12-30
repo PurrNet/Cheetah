@@ -78,7 +78,7 @@ typedef struct body {
     bool rewind;
     bool settings_applied;
     bool automatic_center_of_mass;
-    uint8_t weighed; // What Box3D has of the two below, from Weigh (WEIGHED_MASS, WEIGHED_CENTER)
+    uint8_t weighed; // What Box3D has of the two below, from Weigh (WEIGHED_MASS, WEIGHED_CENTER), and SENT
     float mass;
     purr_float3 center_of_mass;
     float step_sleep_time;
@@ -160,7 +160,8 @@ typedef struct physics {
     float bounce_speed;
     float hit_speed;
     bool sleeping;
-    uint8_t unused[3];
+    bool damp_once;
+    uint8_t unused[2];
     int32_t bodies;
     int32_t shapes;
     int64_t stamp;
@@ -201,7 +202,7 @@ _Static_assert(sizeof(body) == 200 && sizeof(box) == 60 && sizeof(sphere) == 36 
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 12
                    && offsetof(physics, contact_stiffness) == 16 && offsetof(physics, contact_damping) == 20
                    && offsetof(physics, contact_speed) == 24 && offsetof(physics, bounce_speed) == 28
-                   && offsetof(physics, hit_speed) == 32 && offsetof(physics, sleeping) == 36
+                   && offsetof(physics, hit_speed) == 32 && offsetof(physics, sleeping) == 36 && offsetof(physics, damp_once) == 37
                    && offsetof(physics, bodies) == 40 && offsetof(physics, shapes) == 44 && offsetof(physics, stamp) == 48
                    && offsetof(physics, state) == 56 && offsetof(physics, moved) == 88 && offsetof(physics, gone) == 96
                    && offsetof(physics, owners) == 104 && offsetof(physics, gone_shapes) == 136
@@ -244,6 +245,11 @@ _Static_assert(offsetof(body, step_position) - SET == SETTINGS * sizeof(float) &
 #define WEIGHT offsetof(body, rewind)
 #define WEIGHT_BYTES 20
 enum { WEIGHED_MASS = 1, WEIGHED_CENTER = 2 };
+
+// ...and in the same byte, of a kinematic body, that the last step took it to a place it was sent to (targets.inc):
+// its speeds say how fast it went there, as every engine's do, and Box3D's own body is still, so that it goes nowhere
+// by itself in the next step. They're Box3D's only once the body is let go, which it then goes on at.
+enum { SENT = 4 };
 
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
                    && offsetof(body, weighed) == WEIGHT + 3 && offsetof(body, mass) == WEIGHT + 4
@@ -309,6 +315,40 @@ static new_body *made;
 static int32_t made_count;
 static int32_t made_room;
 static int32_t made_taken;
+
+// The impulses code gave bodies Box3D had (sync_body), in the order Enter came to them. PushBodies gives each right
+// before its wheels are looked at, after everything the tick does that changes what a body weighs: its type,
+// its shapes coming, going or changing, and its own mass (Weigh). Unity's divides a push by the mass the body has when
+// it's pushed, which the code's own mass set comes before
+typedef struct nudge {
+    int64_t body;
+    purr_float3 impulse;
+    purr_float3 angular_impulse;
+} nudge;
+static nudge *nudges;
+static int32_t nudge_count;
+static int32_t nudge_room;
+
+// The bodies Enter found pushed while they're out of the world (off.inc). Each keeps its push until it's known whether it's back in
+// this tick's step (give_pushes): one is back a tick after its entity's Off was taken away, which is often the tick it's
+// pushed in too, as a pool turns a bullet on and fires it
+typedef struct waiter {
+    int64_t body;
+    bool off; // Its entity is off this tick
+} waiter;
+static waiter *waiters;
+static int32_t waiter_count;
+static int32_t waiter_room;
+
+static void push_waits(const int64_t on)
+{
+    if (waiter_count == waiter_room) {
+        const int32_t room = waiter_room ? waiter_room * 2 : 64;
+        waiters = purr_realloc(waiters, (size_t)waiter_room * sizeof *waiters, (size_t)room * sizeof *waiters);
+        waiter_room = room;
+    }
+    waiters[waiter_count++] = (waiter){on, false};
+}
 
 // The bodies code put to sleep this tick (sync_body), in the order Enter came
 // to them. The step puts each to sleep right before it steps (put_to_sleep),
@@ -378,6 +418,7 @@ typedef struct left {
     float place[PLACE]; // Its place and speeds, as its component keeps them, if it's awake
     float sleep_time;   // How long Box3D has seen it still, if it's awake
     bool awake;         // Still awake after the step
+    bool sent;          // Its speeds are the ones it was sent at (SENT)
 } left;
 
 static left *lefts;
@@ -597,6 +638,9 @@ static void load_struct(void)
     if (always) b3World_SetSnapshotAwakeShare(live.id, 1);
 }
 
+static bool faults_stop; // numbers.inc
+static int fault(const char *condition, const char *file, int line);
+
 // A fresh world in an empty arena
 static void make(const int workers)
 {
@@ -605,6 +649,7 @@ static void make(const int workers)
     def.workerCount = (uint32_t)workers;
     def.enqueueTask = enqueue;
     def.finishTask = finish;
+    if (!faults_stop) b3SetAssertFcn(fault);
     live.id = b3CreateWorld(&def);
     if (narrow) b3World_EnableSSE2Fallback(live.id, true);
     if (always) b3World_SetSnapshotAwakeShare(live.id, 1);
@@ -733,8 +778,16 @@ static purr_quaternion turn(const b3Quat q)
 static b3Quat quat(const purr_quaternion q)
 {
     const b3Quat as_written = {{q.value.x, q.value.y, q.value.z}, q.value.w};
-    return b3IsValidQuat(as_written) ? as_written : b3NormalizeQuat(as_written);
+    if (b3IsValidQuat(as_written)) return as_written;
+    const float size = b3DotQuat(as_written, as_written);
+    if (size - size == 0) return b3NormalizeQuat(as_written);
+    // Its size is past a float's: a turn even so, unless a number in it isn't one
+    const b3Quat less = {{q.value.x * 1e-20f, q.value.y * 1e-20f, q.value.z * 1e-20f}, q.value.w * 1e-20f};
+    const float lesser = b3DotQuat(less, less);
+    return lesser - lesser == 0 ? b3NormalizeQuat(less) : b3Quat_identity;
 }
+
+#include "numbers.inc"
 
 // A shape that isn't turned, as a box and a capsule are by default: made as it
 // was before a shape could be turned, to the bit. A rotation of nothing adds
@@ -780,6 +833,8 @@ bool b3t_open(purr_resident *state)
     }
     made_count = made_taken = 0;
     sleep_count = 0;
+    nudge_count = 0;
+    waiter_count = 0;
     synced_count = 0;
     parted_count = 0;
     touch_count = 0;
@@ -851,6 +906,12 @@ void b3t_gone(const int64_t *bodies, const int32_t count)
 int64_t b3t_copy(const int64_t id, const body *b)
 {
     world *w = active;
+    body mended;
+    if (!numbers_good(b)) { // What its own shard's Enter refuses, and says, in the same tick
+        mended = *b;
+        mend_numbers(&mended, NULL);
+        b = &mended;
+    }
     const b3BodyType type = b->type == b3_staticBody ? b3_staticBody : b->type == b3_kinematicBody ? b3_kinematicBody : b3_dynamicBody;
     if (id == 0) {
         b3BodyDef def = b3DefaultBodyDef();
@@ -930,6 +991,8 @@ void b3t_forget(void)
     active = NULL;
     made_count = made_taken = 0;
     sleep_count = 0;
+    nudge_count = 0;
+    waiter_count = 0;
     slept = false;
     synced_count = 0;
     parted_count = 0;
@@ -1162,6 +1225,16 @@ static void wake_moved(const b3BodyId id)
     }
 }
 
+static void push_later(const body *b)
+{
+    if (nudge_count == nudge_room) {
+        const int32_t room = nudge_room ? nudge_room * 2 : 64;
+        nudges = purr_realloc(nudges, (size_t)nudge_room * sizeof *nudges, (size_t)room * sizeof *nudges);
+        nudge_room = room;
+    }
+    nudges[nudge_count++] = (nudge){b->id, b->impulse, b->angular_impulse};
+}
+
 // A body's component into Box3D: made, if it's new, or else what code wrote
 // into it since the last step. Whether it was made.
 static bool sync_body(body *b)
@@ -1171,13 +1244,17 @@ static bool sync_body(body *b)
     const body was = *b;
     uint16_t did = 0; // What was done, a bit each
     b3BodyId id;
+    // The speeds that are only how fast it was sent (SENT), and that code didn't write another over since
+    const bool sent = (b->weighed & SENT) != 0;
+    const bool goes_as_sent = sent && same(b->velocity, b->step_velocity);
+    const bool turns_as_sent = sent && same(b->angular_velocity, b->step_angular_velocity);
     if (b->id == 0) {
         b3BodyDef def = b3DefaultBodyDef();
         def.type = (b3BodyType)b->type;
         def.position = b3ToPos(vec(b->position));
         def.rotation = quat(b->rotation);
-        def.linearVelocity = vec(b->velocity);
-        def.angularVelocity = vec(b->angular_velocity);
+        if (!goes_as_sent || b->type != b3_kinematicBody) def.linearVelocity = vec(b->velocity);
+        if (!turns_as_sent || b->type != b3_kinematicBody) def.angularVelocity = vec(b->angular_velocity);
         def.linearDamping = b->linear_damping;
         def.angularDamping = b->angular_damping;
         def.gravityScale = b->gravity_scale;
@@ -1214,20 +1291,29 @@ static bool sync_body(body *b)
             }
         }
         if (b->type != b->step_type) {
+            // One let go of goes on as fast as it was sent, which Box3D has of it now, and turns from then on about
+            // where its weight is, whose speed is what's kept
+            if (goes_as_sent) b3Body_SetLinearVelocity(id, vec(b->velocity));
+            if (turns_as_sent) b3Body_SetAngularVelocity(id, vec(b->angular_velocity));
             b3Body_SetType(id, (b3BodyType)b->type);
+            if (goes_as_sent) b->velocity = float3(b3Body_GetLinearVelocity(id));
+            if (turns_as_sent) b->angular_velocity = float3(b3Body_GetAngularVelocity(id));
+            b->weighed &= (uint8_t)~SENT;
             retyped = true;
             did |= 64u;
         }
+        const bool own_speed = !goes_as_sent || !(b->weighed & SENT);
+        const bool own_turn = !turns_as_sent || !(b->weighed & SENT);
         if (!same(float3(b3ToVec3(b3Body_GetPosition(id))), b->position) || !same_turn(turn(b3Body_GetRotation(id)), b->rotation)) {
             b3Body_SetTransform(id, b3ToPos(vec(b->position)), quat(b->rotation));
             wake_moved(id);
             did |= 2u;
         }
-        if (!same(float3(b3Body_GetLinearVelocity(id)), b->velocity)) {
+        if (own_speed && !same(float3(b3Body_GetLinearVelocity(id)), b->velocity)) {
             b3Body_SetLinearVelocity(id, vec(b->velocity));
             did |= 4u;
         }
-        if (!same(float3(b3Body_GetAngularVelocity(id)), b->angular_velocity)) {
+        if (own_turn && !same(float3(b3Body_GetAngularVelocity(id)), b->angular_velocity)) {
             b3Body_SetAngularVelocity(id, vec(b->angular_velocity));
             did |= 8u;
         }
@@ -1283,17 +1369,19 @@ static bool sync_body(body *b)
     b->step_angular_damping = b->angular_damping;
     b->step_bullet = b->bullet;
     // A body that was just made has no shape yet, so no weight, and an impulse would do nothing to it: the
-    // ones it was spawned with wait for the step, which gives them once its shapes are on it (push_new).
-    // Either way they're given once, and noted here
+    // ones it was spawned with wait for the step, which gives them once its shapes are on it (push_new). Those
+    // of one that's there wait for what the tick does to its weight (PushBodies). Either way they're
+    // given once, and noted here. One that's out of the world keeps its own for now (give_pushes)
     const bool is_new = did & 1u;
-    if (!is_new && !(none(b->impulse) && none(b->angular_impulse))) start_ahead(b->id, id);
-    if (!none(b->impulse)) {
-        if (!is_new) b3Body_ApplyLinearImpulseToCenter(id, vec(b->impulse), true);
+    const bool pushed = !(none(b->impulse) && none(b->angular_impulse));
+    const bool out = pushed && !is_new && !b3Body_IsEnabled(id);
+    if (out) push_waits(b->id);
+    else if (pushed && !is_new) push_later(b);
+    if (!out && !none(b->impulse)) {
         b->impulse = (purr_float3){0, 0, 0};
         did |= 16u;
     }
-    if (!none(b->angular_impulse)) {
-        if (!is_new) b3Body_ApplyAngularImpulse(id, vec(b->angular_impulse), true);
+    if (!out && !none(b->angular_impulse)) {
         b->angular_impulse = (purr_float3){0, 0, 0};
         did |= 32u;
     }
@@ -1470,6 +1558,10 @@ void b3t_enter(purr_rows *rows, physics *p)
         nothing = false;
         body b;
         purr_rows_get(rows, 0, i, &b);
+        if (!numbers_good(&b)) {
+            tick_entities = rows->entities;
+            mend_numbers(&b, &entities[i]);
+        }
         const purr_float3 impulse = b.impulse;
         const purr_float3 angular_impulse = b.angular_impulse;
         if (sync_body(&b)) {
@@ -1905,6 +1997,7 @@ static void note_left(const world *w, const b3BodyEvents events)
         const b3BodyMoveEvent *event = &events.moveEvents[i];
         left *l = left_at((uint32_t)event->bodyId.index1);
         l->id = handle(event->bodyId.index1, event->bodyId.generation);
+        l->sent = false;
         l->awake = !event->fellAsleep;
         if (!l->awake) {
             l->sleep_time = 0.0f;
@@ -1923,15 +2016,34 @@ static void note_left(const world *w, const b3BodyEvents events)
         l->id = id;
         l->sleep_time = 0.0f;
         l->awake = false;
+        l->sent = false;
     }
     synced_count = 0;
 }
 
+// The impulses code gave the bodies that were there (nudges), given now that
+// the tick has done what it does to what they weigh. Noted with them
+// (sync_body, give_pushes), so nothing is noted here. They're calls the
+// snapshot tracking follows, as the ones Enter makes are.
+void b3t_push_bodies(purr_resident *state)
+{
+    (void)state;
+    const world *w = active;
+    for (int32_t i = 0; i < nudge_count; i++) {
+        const nudge *n = &nudges[i];
+        const b3BodyId id = body_of(w, n->body);
+        if (!b3Body_IsValid(id)) continue;
+        start_ahead(n->body, id);
+        if (!none(n->impulse)) b3Body_ApplyLinearImpulseToCenter(id, vec(n->impulse), true);
+        if (!none(n->angular_impulse)) b3Body_ApplyAngularImpulse(id, vec(n->angular_impulse), true);
+    }
+    nudge_count = 0;
+}
+
 // The impulses the bodies made this tick were spawned with, given now that
-// their shapes are on them and they weigh something: as an impulse written
-// into a body that's there is, a tick sooner. In the order the bodies were
-// made, and noted with them (sync_body), so nothing is noted here. They're
-// calls the snapshot tracking follows, as the ones Enter makes are.
+// their shapes are on them and they weigh something, as those of a body that's
+// there are (PushBodies), after them. In the order the bodies were made, and
+// noted with them (sync_body), so nothing is noted here.
 static void push_new(const world *w)
 {
     for (int32_t i = 0; i < made_count; i++) {
@@ -1972,6 +2084,7 @@ typedef struct tuning {
     float bounce_speed;
     float hit_speed;
     bool sleeping;
+    bool damp_once;
 } tuning;
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
@@ -2044,11 +2157,14 @@ void b3t_project(physics *p)
     commit(&p->state);
 }
 
-int64_t b3t_step(purr_resident *state, const float dt, const int32_t substeps, const purr_float3 gravity, const float contact_stiffness,
+int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_substeps, const purr_float3 asked_gravity, const float contact_stiffness,
                  const float contact_damping, const float contact_speed, const float bounce_speed, const float hit_speed,
-                 const bool sleeping)
+                 const bool sleeping, const bool damp_once)
 {
     world *w = active;
+    lost_count = 0;
+    const purr_float3 gravity = gravity_good(asked_gravity, float3(b3World_GetGravity(w->id)));
+    const int32_t substeps = substeps_good(asked_substeps);
     // Gravity that isn't what the world's last step had: the world's own is in its resident state, so it's the
     // last step's wherever the world came from
     const bool turned = !same(float3(b3World_GetGravity(w->id)), gravity);
@@ -2070,25 +2186,26 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t substeps, c
         measure_drop();
         return w->stamp;
     }
-    tuning tuned;
-    memset(&tuned, 0, sizeof tuned); // With the bytes between its fields, as it's noted whole
-    tuned.contact_stiffness = contact_stiffness;
-    tuned.contact_damping = contact_damping;
-    tuned.contact_speed = contact_speed;
-    tuned.bounce_speed = bounce_speed;
-    tuned.hit_speed = hit_speed;
-    tuned.sleeping = sleeping;
+    tuning how;
+    memset(&how, 0, sizeof how); // With the bytes between its fields, as it's noted whole
+    how.contact_stiffness = tuned(contact_stiffness);
+    how.contact_damping = tuned(contact_damping);
+    how.contact_speed = tuned(contact_speed);
+    how.bounce_speed = tuned(bounce_speed);
+    how.hit_speed = tuned(hit_speed);
+    how.sleeping = sleeping;
+    how.damp_once = damp_once;
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
-    note('s', &tuned, sizeof tuned);
+    note('s', &how, sizeof how);
     push_new(w);
     // The world's settings are the match's, every step: each is saved with the world's struct,
     // and the snapshot tracking follows these calls (box3d/CHANGES.md)
     b3World_SetGravity(w->id, vec(gravity));
-    b3World_SetContactTuning(w->id, contact_stiffness, contact_damping, contact_speed);
-    b3World_SetRestitutionThreshold(w->id, bounce_speed);
-    b3World_SetHitEventThreshold(w->id, hit_speed);
+    b3World_SetContactTuning(w->id, how.contact_stiffness, how.contact_damping, how.contact_speed);
+    b3World_SetRestitutionThreshold(w->id, how.bounce_speed);
+    b3World_SetHitEventThreshold(w->id, how.hit_speed);
     // Everything is awake to feel a gravity that changed: a body at rest would stay where the old one
     // left it. Box3D wakes every body when sleeping is turned off, and has no other call for it. It
     // follows from the gravity, which every step notes. The sparse tracking doesn't follow turning sleeping
@@ -2113,8 +2230,10 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t substeps, c
     shared_steps += shared;
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     measure_ask(w, substeps);
+    if (damp_once) b3World_DampOnce(w->id);
     b3World_Step(w->id, dt, substeps);
     if (measuring) step_ns += purr_time_now_ns() - began;
+    find_lost(w);
     note_left(w, b3World_GetBodyEvents(w->id));
     land_targets(w, aimed);
 
@@ -2197,6 +2316,17 @@ static body_places places_of(purr_rows *rows)
     return to;
 }
 
+// For Leave: whether a kinematic body's speeds are the ones it was sent at (SENT), from here on, written where its
+// component doesn't say so. Whether it did say another
+static bool sent_as(purr_rows *rows, const uint32_t row, const bool sent)
+{
+    const uint32_t flags = (uint32_t)purr_rows_ints(rows, 0, WEIGHT)[row];
+    const uint32_t bit = (uint32_t)SENT << 24; // `weighed` is the last of the four bytes
+    if (((flags & bit) != 0) == sent) return false;
+    purr_rows_ints_mut(rows, 0, WEIGHT)[row] = (int32_t)(flags ^ bit);
+    return true;
+}
+
 // The system Leave: where the step left each body, into its component, for the
 // bodies the step says something of (note_left). Of any other, a field is read
 // to find that out, and nothing else: a world with little moving costs it
@@ -2224,6 +2354,7 @@ static body_places places_of(purr_rows *rows)
 void b3t_leave(purr_rows *rows, const physics *p)
 {
     if (!p->moved) return; // Nothing stepped: every body is where its component says
+    if (lost_count > 0) say_lost(rows);
     const uint32_t count = purr_rows_count(rows);
     // Which body each is: all that's read of most. Nothing here writes these, so they stay where they are
     const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
@@ -2280,8 +2411,18 @@ void b3t_leave(purr_rows *rows, const physics *p)
             want_sleep = l->sleep_time;
         } else {
             const b3BodyId body_id = body_of(active, id);
-            // One that's out of the world is as its component says (sync_body)
-            if (!b3Body_IsValid(body_id) || !b3Body_IsEnabled(body_id)) continue;
+            if (!b3Body_IsValid(body_id)) continue;
+            // One that's out of the world is as its component says (sync_body), but one that was sent somewhere as it
+            // went out, which is still now
+            if (!b3Body_IsEnabled(body_id)) {
+                if (types[i] != b3_kinematicBody || !sent_as(rows, i, false)) continue;
+                if (!writing) {
+                    to = places_of(rows);
+                    writing = true;
+                }
+                for (int k = STILL; k < PLACE; k++) to.now[k][i] = to.step[k][i] = 0;
+                continue;
+            }
             asleep = b3Body_GetType(body_id) != b3_staticBody && !b3Body_IsAwake(body_id);
             if (!l && !asleep) continue; // Awake, and the step would have said so
             // Its fields as they are now, the ones this run wrote to among them: asked for here, as it's rare
@@ -2317,6 +2458,7 @@ void b3t_leave(purr_rows *rows, const physics *p)
             writing = true;
         }
         for (int k = 0; k < PLACE; k++) to.now[k][i] = to.step[k][i] = where[k];
+        if (types[i] == b3_kinematicBody) (void)sent_as(rows, i, l && l->awake && l->sent);
     }
 }
 

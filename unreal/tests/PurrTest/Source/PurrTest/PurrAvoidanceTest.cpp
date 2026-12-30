@@ -227,7 +227,7 @@ namespace
 		Pass(Match, Its, 120);
 		const APasser* One = CastChecked<APasser>(Its[0]);
 		Check(One->bThere && CastChecked<APasser>(Its[1])->bThere && One->Nearest > 68 && One->Fastest < 601, *FString::Printf(TEXT("two of C++'s pass, %.0f cm apart at the nearest and %.0f a second at most"), One->Nearest, One->Fastest));
-		Check(Grouped->Kept.Packed == 32 && Grouped->Movement->AvoidanceGroup.Packed == 6, *FString::Printf(TEXT("and this machine sees the groups C++ says: %d, and %d kept"), Grouped->Movement->AvoidanceGroup.Packed, Grouped->Kept.Packed));
+		Check(Grouped->Kept.Packed == (MIN_int32 | 4) && Grouped->Movement->AvoidanceGroup.Packed == 6, *FString::Printf(TEXT("and this machine sees the groups C++ says: %d, and %d kept"), Grouped->Movement->AvoidanceGroup.Packed, Grouped->Kept.Packed));
 		Its.Add(Grouped);
 		End(Match, Its);
 	}

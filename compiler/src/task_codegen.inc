@@ -97,9 +97,9 @@ static void gen_task_slots_by_start(gen *g, const char *store, const char *slot)
 static void gen_task_store_helpers(gen *g)
 {
     sb *o = &g->c;
-    // A running task asks at each of its statements whether its handle was cancelled, and a handle is cancelled by
-    // code on the thread that has its store: so a task that was not cancelled when its step began asks the store
-    // again only once this thread has cancelled something since (purr_task_stopping)
+    // A running task asks around what it awaits whether its handle was cancelled (task_told_to_end), and a handle is
+    // cancelled by code on the thread that has its store: so a task that was not cancelled when its step began asks the
+    // store again only once this thread has cancelled something since (purr_task_stopping)
     if (g->prog->task_slots[0] || g->prog->task_slots[1])
         sb_put(o, "static _Thread_local uint32_t purr_task_cancels; // Times this thread cancelled a task through its handle\n");
     for (int side = 0; side < 2; side++) {
@@ -172,6 +172,7 @@ static void gen_task_store_helpers(gen *g)
         sb_put(o, "typedef struct purr_task_running {\n"
                   "    const purr_world *match; const purr_local *local; int64_t id; int32_t slot;\n"
                   "    uint32_t cancels; // purr_task_cancels as its step began, when its handle was not cancelled\n"
+                  "    const void *frame; // Its own, which none of a function it awaits is\n"
                   "} purr_task_running;\n"
                   "static _Thread_local purr_task_running purr_task_running_now;\n"
                   "PURR_HELPER bool purr_task_stopping(void)\n{\n"
@@ -183,13 +184,49 @@ static void gen_task_store_helpers(gen *g)
     }
 }
 
-static void gen_task_running_enter(gen *g, const decl *fn, const bool local, const char *frame, const char *pad)
+// The async function a task's own code is, and in `frame` (where the task's is, or NULL) that one's frame. A function that
+// does nothing but await another (`async void ByName() { await Flash(); }`) is that other one by another name: what is
+// said of its task is said of the one it awaits.
+static const task_info *task_own(const gen *g, const task_info *ti, sb *frame)
 {
+    for (;;) {
+        const decl *fn = ti->fn;
+        if (fn->kind != DECL_FUNCTION || fn->waits_each || !fn->body || fn->body->stmts.count != 1) return ti;
+        const stmt *only = fn->body->stmts.items[0];
+        const expr *call = only->kind == S_EXPR && only->value && only->value->kind == E_AWAIT ? only->value->lhs : NULL;
+        if (!call || (call->kind != E_CALL && call->kind != E_METHOD) || call->call != CALL_FUNCTION || !call->method || !call->method->is_async
+            || call->method->is_worker || (call->type.kind == TY_STRUCT && call->type.decl->task_handle)) return ti;
+        const task_info *next = task_of((gen *)g, call->method);
+        if (!next) return ti;
+        ti = next;
+        if (frame) sb_printf(frame, ".purr_await_%s", task_id(ti->fn));
+    }
+}
+
+// "its state isn't below zero && ", where a [Coroutine] told to end may first go on to the end of what it awaits
+// (task_told_to_end). Nothing for any other task: it ends where it next waits.
+static const char *task_ends_where_it_waits(const gen *g, const task_info *ti, const char *frame)
+{
+    sb own = {0};
+    sb_put(&own, frame);
+    if (!task_own(g, ti, &own)->fn->waits_each) return "";
+    sb_put(&own, ".purr_state >= 0 && ");
+    return own.data;
+}
+
+static void gen_task_running_enter(gen *g, const task_info *ti, const bool local, const char *frame, const char *pad)
+{
+    const decl *fn = ti->fn;
     if (!g->prog->task_slots[0] && !g->prog->task_slots[1]) return;
     sb_printf(&g->c, "%sconst purr_task_running purr_running_saved = purr_task_running_now;\n"
                     "%spurr_task_running_now = (purr_task_running){.%s = %s",
               pad, pad, local ? "local" : "match", local ? "purr_l" : "purr_w");
-    if (fn->handles_tasks) sb_printf(&g->c, ", .id = %s.purr_handle_id, .slot = %s.purr_handle_slot, .cancels = purr_task_cancels", frame, frame);
+    if (fn->handles_tasks) {
+        sb own = {0};
+        sb_put(&own, frame);
+        task_own(g, ti, &own);
+        sb_printf(&g->c, ", .id = %s.purr_handle_id, .slot = %s.purr_handle_slot, .cancels = purr_task_cancels, .frame = &%s", frame, frame, own.data);
+    }
     sb_put(&g->c, "};\n");
 }
 
@@ -350,6 +387,8 @@ static void gen_task_handle_await(gen *g, expr *e, const char *name)
     sb_put(o, ";\n");
     task_declare(g, value, e->lhs->type);
     const int k = ++g->task->points;
+    const bool tick = g->task->info->fn->waits_each;
+    if (tick) line(g, o, "bool purr_at_once%d = true;", k);
     line(g, o, "purr_task_handle_resume%d:;", k);
     line(g, o, "purr_f->purr_waiting_id = %s.purr_id;", value);
     line(g, o, "purr_f->purr_waiting_slot = %s.purr_slot;", value);
@@ -373,10 +412,20 @@ static void gen_task_handle_await(gen *g, expr *e, const char *name)
     line(g, o, "purr_resume%d:;", k);
     g->indent++;
     gen_reload_live(g);
+    if (tick) line(g, o, "purr_at_once%d = false;", k);
     line(g, o, "goto purr_task_handle_resume%d;", k);
     g->indent--;
     line(g, o, "}");
     task_pop(g, mark);
+    if (tick) { // Done before this waited for it
+        const int after = ++g->task->points;
+        line(g, o, "if (purr_at_once%d) {", k);
+        g->indent++;
+        gen_wait_a_tick(g, after);
+        g->indent--;
+        line(g, o, "}");
+        gen_waited_a_tick(g, after);
+    }
     e->hoisted = e->type.kind == TY_VOID ? "0" : name;
     if (e->type.kind != TY_VOID) task_declare(g, name, e->type);
 }

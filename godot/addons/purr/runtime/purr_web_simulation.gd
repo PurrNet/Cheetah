@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 70
+const EMBED_ABI := 71
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -200,6 +200,7 @@ var _schema: PurrSchema = null
 var _bone_names := {}   # an animator's controller: its bones' names, as one Array each frame (the extension's anim_bones_of)
 var _schema_text := ""
 var _watched_names := PackedStringArray()
+var _removed_names := PackedStringArray()   # (_watch_removed)
 var _wanted_names := PackedStringArray()
 var _want_all := true
 var _want_dirty := false
@@ -243,6 +244,8 @@ func _host(call: String) -> Variant:
 
 
 static func _bytes(value: PackedByteArray) -> String:
+	if value.is_empty():
+		return "new Uint8Array(0)" # Godot's base64 of nothing is an error
 	return "window.__purrGodot.bytes('%s')" % Marshalls.raw_to_base64(value)
 
 
@@ -476,6 +479,11 @@ func take_log() -> Array:
 	return []
 
 
+## The components that are told of as an entity has none any more (view_step's [29])
+func _watch_removed(names: PackedStringArray) -> void:
+	_removed_names = names
+
+
 func view_want(bits: PackedInt64Array) -> bool:
 	var had: Variant = _host("viewWant(0, null)" if bits.is_empty()
 			else "viewWant(%d, %s)" % [_schema.types.size() if _schema != null else bits.size() * 64, _bytes(bits.to_byte_array())])
@@ -646,7 +654,8 @@ func _read_of(use: int, tname: String, own := false, shows := [], parts := [], p
 	for i in parts.size():
 		read.encode_u32(32 + i * 8, int(fields[parts[i]].offset))
 		read.encode_u32(36 + i * 8, int(fields[parts[i]].size))
-	_reads.append([use, StringName(tname) if use == FIELDS else tname, t.get("fields", []), fields.keys(), node - start])
+	_reads.append([use, StringName(tname) if use == FIELDS else tname, t.get("fields", []), fields.keys(), node - start,
+			use == FIELDS and not own and _removed_names.has(tname)])
 	return read
 
 
@@ -658,7 +667,7 @@ func _follow() -> int:
 	var reads := PackedByteArray()
 	reads.append_array(_read_of(SCENE, "GodotScene", false, [&"scene"]))
 	reads.append_array(_read_of(SOURCE, "GodotSource", false, [&"node"]))
-	reads.append_array(_read_of(PART, "GodotPart", false, [&"node", &"root"]))
+	reads.append_array(_read_of(PART, "Godot.ScenePart" if _schema.type_named("Godot.ScenePart") >= 0 else "GodotPart", false, [&"node", &"root"]))   # (GodotPart: a match's code from before it)
 	reads.append_array(_read_of(SCENE_OF, "GodotScene"))
 	reads.append_array(_read_of(BODY_3D, "Box3D.Body", false, [], [&"position", &"rotation"], 1))
 	reads.append_array(_read_of(BODY_2D, "Box2D.Body", false, [], [&"position", &"angle"], 1))
@@ -701,10 +710,10 @@ func _node_slot(slot: int) -> int:
 	return -1 if _held.get(slot, true) else slot
 
 
-# As the extension's (its m_view_step says what each of the 29 is): what changed since the last one
+# As the extension's (its m_view_step says what each of the 30 is): what changed since the last one
 func view_step() -> Array:
 	var out: Array = []
-	out.resize(29)
+	out.resize(30)
 	out[0] = _running and not _failed
 	_asked = null
 	_asked_ids.clear()
@@ -775,6 +784,7 @@ func view_step() -> Array:
 	var fields: Array = []
 	var statics: Array = []
 	var poses: Array = []
+	var removed: Array = []
 	for k in step.decode_u32(44):
 		var read := _reads[step.decode_u32(at)]
 		var count := step.decode_u32(at + 4)
@@ -783,7 +793,10 @@ func view_step() -> Array:
 		var slots_at := at + _ROWS
 		var masks := slots_at + count * 4
 		var values := masks + count * words * 4
-		at = values + (count * stride + 3 & ~3) + step.decode_u32(at + 16) * 4
+		var lost_at := values + (count * stride + 3 & ~3)
+		at = lost_at + step.decode_u32(at + 16) * 4
+		if read[5]:
+			removed.append_array([read[1], step.slice(lost_at, at).to_int32_array(), step.slice(slots_at, masks).to_int32_array()])
 		match int(read[0]):
 			SCENE_OF:
 				for i in count:
@@ -853,7 +866,7 @@ func view_step() -> Array:
 	for slot in leaving:
 		_held.erase(slot)
 
-	for said: Array in [[8, gone], [9, spawned], [16, owners], [17, fields], [18, heard], [20, statics], [21, poses], [22, parents]]:
+	for said: Array in [[8, gone], [9, spawned], [16, owners], [17, fields], [18, heard], [20, statics], [21, poses], [22, parents], [29, removed]]:
 		if not said[1].is_empty():
 			out[said[0]] = said[1]
 	return out
@@ -941,6 +954,31 @@ func session_next() -> Array:
 	return [told.decode_u32(_SessionEventAt.KIND), told.decode_u32(_SessionEventAt.NUMBER),
 		told.slice(_SessionEventAt.TEXT, _SessionEventAt.SIZE).get_string_from_utf8(), told.decode_u32(_SessionEventAt.REQUEST),
 		told[_SessionEventAt.OK] != 0, told.slice(_SessionEventAt.ROOM, _SessionEventAt.TEXT).get_string_from_utf8()]
+
+
+# Packets between players' machines, as the extension's. The page says why one wasn't sent in the browser's console
+func packet_type(type_name: String, shape: String) -> int:
+	var type: Variant = _host("packetType(%s, %s)" % [JSON.stringify(type_name), JSON.stringify(shape)])
+	if type:
+		return int(type)
+	_error = "Purr: " + _text_of("refused()")
+	return 0
+
+
+func hear_packets(types: PackedInt32Array) -> bool:
+	if _host("hearPackets(%s)" % _bytes(types.to_byte_array())) == 1:
+		return true
+	_error = "Purr: " + _text_of("refused()")
+	return false
+
+
+func send_packet(type: int, everyone: bool, players: PackedInt32Array, bytes: PackedByteArray) -> bool:
+	return _host("sendPacket(%d, %s, %s)" % [type, "null" if everyone else _bytes(players.to_byte_array()), _bytes(bytes)]) == 1
+
+
+func packet_next() -> Array:
+	var next := _bytes_of("packetNext()")
+	return [next.decode_u32(0), next.decode_u32(4), next.slice(8)] if next.size() >= 8 else []
 
 
 func command(type_id: int, birth: int, lineage: int, value: PackedByteArray) -> bool:

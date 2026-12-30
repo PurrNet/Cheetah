@@ -17,13 +17,12 @@ namespace PurrNet.Cheetah.Editor
         static readonly string[] Same =
         {
             "m_AgentTypeID", "m_BaseOffset", "m_Speed", "m_AngularSpeed", "m_Acceleration", "m_StoppingDistance", "m_AutoBraking",
-            "m_Radius", "m_Height", "m_ObstacleAvoidanceType", "m_WalkableMask", "m_Enabled",
+            "m_Radius", "m_Height", "m_ObstacleAvoidanceType", "m_AutoRepath", "m_WalkableMask", "m_Enabled",
         };
 
         // ...and what Unity's has besides, on unless it was turned off: what's said of one that was
         static readonly (string field, string says)[] Unitys =
         {
-            ("m_AutoRepath", "Auto Repath was off, but the match's agents always find a new path when the ground changes. To have one stop instead, call ResetPath."),
             ("m_AutoTraverseOffMeshLink", "Auto Traverse Off Mesh Link was off, but the match's agents don't cross links yet. To take one over a gap, call Warp with a point on the other side."),
         };
 
@@ -51,10 +50,12 @@ namespace PurrNet.Cheetah.Editor
             var made = agent.TryGetComponent(twin, out var had) ? had : undo ? Undo.AddComponent(agent.gameObject, twin) : agent.gameObject.AddComponent(twin);
             var from = new SerializedObject(agent);
             var to = new SerializedObject(made);
+            var fields = new System.Collections.Generic.List<(string, string)>();
             void Copy(string name, string its)
             {
                 SerializedProperty old = from.FindProperty(name), now = to.FindProperty(its);
                 if (old == null || now == null) return;
+                fields.Add((name, its));
                 if (now.propertyType == SerializedPropertyType.Float) now.floatValue = old.floatValue;
                 else if (now.propertyType == SerializedPropertyType.Boolean) now.boolValue = old.boolValue;
                 else now.longValue = old.longValue;
@@ -67,6 +68,7 @@ namespace PurrNet.Cheetah.Editor
                 if (from.FindProperty(field)?.boolValue == false) Debug.LogWarning($"Purr: {agent.name}'s {says}", made);
             }
             var blocking = RequiredBy(agent);
+            using var going = PurrOverrides.Replacing(new[] { PurrOverrides.Of(agent, made, fields, blocking != null) });
             if (blocking != null)
             {
                 if (undo) Undo.RecordObject(agent, "Make Simulated (PurrNavMeshAgent)");

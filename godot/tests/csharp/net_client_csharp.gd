@@ -1,6 +1,7 @@
 ## Client process for net_csharp.gd (live 2-process Godot 4 .NET multiplayer on DemoCSharp).
 extends SceneTree
 
+const Kit := preload("res://tests/test_kit.gd")
 const RESULT := "user://net_cs_client.json"
 const READY := "user://net_cs_client_ready"
 const LIMIT_MS := 45000
@@ -16,6 +17,8 @@ var found: Array[String] = []
 var holding_since := -1
 var confirmed_at_hold := 0
 var helper: Node
+var talk: Node
+var numbers: Array[int] = []   # Of GDScript's packets, that came back
 
 
 func _initialize() -> void:
@@ -26,6 +29,8 @@ func _initialize() -> void:
 		helper = Node.new()
 		helper.set_script(hscript)
 		root.add_child(helper)
+	talk = load("res://tests/csharp/PacketsTalk.cs").new()
+	root.add_child(talk)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 
 
@@ -70,13 +75,27 @@ func _process(_delta: float) -> bool:
 		var room := str(helper.call("JoinedRoom"))
 		if room != joined_address:
 			return _write(["guest joined '%s' but read room '%s'" % [joined_address, room]], runner)
-		runner.simulation.input_key(KEY_D, 0, true)
+		Kit.press(KEY_D, true)
 		holding_since = Time.get_ticks_msec()
 		confirmed_at_hold = verified
+		talk.call("HearAsClient")
+		Session.subscribe(NetPacket, func(_sender: int, packet: NetPacket) -> void: numbers.append(packet.number if packet.body == mine else -1))
+	if holding_since >= 0 and ready_at < 0:
+		talk.call("Say", mine)
+		var packet := NetPacket.new()
+		packet.number = 7
+		packet.body = mine
+		Session.send_packet(packet)
 
 	if holding_since >= 0 and not migrate:
 		helper.call("SendTally", current_scene.get_node("Arena"), true)
 
+	if holding_since >= 0 and ready_at < 0 and verified > confirmed_at_hold + 30 and Time.get_ticks_msec() - holding_since > 1500:
+		var talked := str(talk.call("Failure"))
+		if talked != "":
+			return _write([talked], runner)
+		if numbers.is_empty() or numbers.any(func(number: int) -> bool: return number != 7):
+			return _write(["GDScript's packets came back as %s" % [numbers]], runner)
 	if holding_since >= 0 and verified > confirmed_at_hold + 30:
 		if not migrate:
 			var arena := current_scene.get_node_or_null("Arena")

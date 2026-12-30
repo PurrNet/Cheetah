@@ -1,6 +1,6 @@
 TypeScript has one object wherever it is named, and the match a copy in each place: where that shows it is refused, and where it can't it isn't.
 
-### FindThenChange: refused PTS0002
+### FindThenChange
 type ItCell = { hp: i32 };
 export class It extends Simulated {
     out: string[] = []; cells: ItCell[] = [{ hp: 3 }];
@@ -11,7 +11,7 @@ export class It extends Simulated {
     }
 }
 
-### GetThenChange: refused PTS0002
+### GetThenChange
 type ItCell = { hp: i32 };
 export class It extends Simulated {
     out: string[] = []; cells: Map<i32, ItCell> = new Map();
@@ -35,7 +35,7 @@ export class It extends Simulated {
     }
 }
 
-### LoopThenChange: refused PTS0002
+### LoopThenChange
 type ItCell = { hp: i32 };
 export class It extends Simulated {
     out: string[] = []; cells: ItCell[] = [{ hp: 3 }];

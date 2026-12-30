@@ -27,7 +27,10 @@ namespace PurrNet.Cheetah.CSharp
         // ...where the code is a [View, Native], which is this machine's already but compiled with the simulation
         string PlainInstead => code?.Method is IMethodSymbol method && Has(method, "View") && Has(method, "Native")
             ? $"`{method.Name}` is [View, Native], so use it in a plain [View] method instead."
-            : PlainWords;
+            // ...and a static [On<T>, Local] one, which has no plain form: it hears what no object does (Events.Disconnected)
+            : code != null && code.Local && !code.Match && code.Method.IsStatic
+                ? "Keep what it needs in a [Local] static field, and use it in a [View] method or a plain script that reads it."
+                : PlainWords;
 
         // The game's plain class a type is or holds (`Shape`, `Queue<Shape>`, `Shape[]`): a class that is no data the
         // simulation keeps as a value (Lowerer.Data.cs says why of each), or an interface, and no object of Unity's. A
@@ -186,7 +189,7 @@ namespace PurrNet.Cheetah.CSharp
             if (OwnBodyRefused(symbol) is string mayBeAnothers)
                 return RefuseAt(m, "PCS0533", mayBeAnothers);
             // A prefab is no entity: nothing of it is read (Identity.Prefabs)
-            if (prefabs.Count > 0 && IsPrefabValue(m.Expression, model))
+            if (HasPrefabs && IsPrefabValue(m.Expression, model))
                 return NotAnEntity(m, m.Expression);
             // A property through an interface classes of the simulation implement: the entity's class's (Identity.Interfaces)
             if (symbol is IPropertySymbol through && IsSimulatedInterface(owner))
@@ -454,7 +457,7 @@ namespace PurrNet.Cheetah.CSharp
             if (PlayerCall(call, method) is string player) // (Identity.Players)
                 return player;
             // A prefab is no entity: nothing is asked of it (Identity.Prefabs); what is made from one is
-            if (prefabs.Count > 0 && receiver != null && IsPrefabValue(receiver, model))
+            if (HasPrefabs && receiver != null && !IsGodotInstantiate(method) && IsPrefabValue(receiver, model))
                 return NotAnEntity(call, receiver);
             if (IsMaking(method) && MadeAs(call) is string made) // Made under a test of the maker's (Identity.Entities)
                 return made;
@@ -633,13 +636,15 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (GamesObject(type) is INamedTypeSymbol games)
                 return RefuseAt(at, "PCS0510", GamesObjectAdvice(games));
-            if (TwinJoint2DWords(type) is string joint2D)
-                return RefuseAt(at, "PCS0510", joint2D);
+            if (TwinJointWords(type) is string joint)
+                return RefuseAt(at, "PCS0510", joint);
             // Unity's own body or joint, which the match has none of (Unity.Physics.Own)
             if (UnitysOwn(type) is INamedTypeSymbol unitys)
                 return OwnRefused(at, "PCS0510", UnitysOwnWords(unitys));
             if (IsUnityObject(type) && !IsIdentity(type) && !IsIdentityBase(type))
                 return RefuseAt(at, "PCS0510", NavigationWords(type, $"`{type.Name}`") ?? InputActionWords(type, $"`{type.Name}` is part of") ?? $"`{type.Name}` is a {(IsGodotHost ? "Godot" : "Unity")} component and isn't available in simulated code. {PlainInstead}");
+            if (InterfaceAdvice(type as INamedTypeSymbol) is string face)
+                return RefuseAt(at, "PCS0504", face);
             return RefuseAt(at, "PCS0504", $"`{call}<{type.Name}>()` needs a specific component, like `{call}<Health>()`. `{type.Name}` is {(type.TypeKind == TypeKind.Interface ? "an interface" : IsIdentityBase(type) || type.IsAbstract ? "a base class" : "not a component")}.");
         }
 
@@ -743,6 +748,9 @@ namespace PurrNet.Cheetah.CSharp
                         return InParent(call, method);
                     if ((name.Contains("Children") || name.Contains("Parent")) && ComponentsAround(call, method) is string around) // Identity.Children
                         return around;
+                    // (a joint isn't taken in a field the Inspector shows, nor found under an object)
+                    if (name == "GetComponents" && method.TypeArguments.Length == 1 && IsAnyJoint(method.TypeArguments[0]) && method.TypeArguments[0].Name is string joint)
+                        return RefuseAt(call, "PCS0504", $"`GetComponents<{joint}>()` isn't supported for joints. `GetComponent<{joint}>()` finds the first one. Once you destroy that, it finds the next one a tick later.");
                     if (name == "GetComponents" && method.TypeArguments.Length == 1 && method.TypeArguments[0] is INamedTypeSymbol asks)
                         return RefuseAt(call, "PCS0504", $"`GetComponents<{asks.Name}>()` isn't supported in simulated code. Give each its own field (`public {asks.Name} first, second;`) and set them in the Inspector, or use `GetComponentsInChildren<{asks.Name}>()`, which finds this object's and its children's.");
                     // What is left of them asks by a `Type`, or for every one of a kind on the entity itself

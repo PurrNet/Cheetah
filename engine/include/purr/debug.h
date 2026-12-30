@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
 // Debug.Log and Debug.Assert, as generated code calls them.
 //
@@ -34,11 +35,21 @@ void purr_debug_log_to(void (*heard)(int kind, const char *text, const char *fil
 // the first time this site misses and never again while the library is loaded: a site is its text, file and line. Any thread. Always false, for a generated expression to go on with.
 bool purr_debug_missed(const char *text, const char *file, int line);
 
+// An error that is said each time: `text`, and where in the game's code (`file` NULL for nowhere). Any thread.
+void purr_debug_error(const char *text, const char *file, int line);
+
 // An error of the game's that a package ran past (a shape Box3D can't make, a joint it can't hold), said the first time
 // `key` comes and never again while the library is loaded: what makes two of them the same, which is the reason and what
 // kind of entity it is, not which one, so a thousand of a kind spawned are one line. `text` is what's said. Neither has
 // to outlive the call. Any thread.
 void purr_debug_error_once(const char *key, const char *text);
+
+// Prints to stderr, or `size` bytes of `text` to stdout, each whole. The players of `purr run --players` are processes that
+// share both, and their lines would come out in pieces of each other: a C runtime writes what's longer than a stream's buffer
+// in parts, and the one games have on Windows writes what isn't buffered a letter at a time. (On macOS another process's can
+// still land in one that's longer than a pipe takes at once.)
+void purr_debug_print(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void purr_debug_answer(const char *text, size_t size);
 
 // Nothing when `ok`. Otherwise ends the program, naming the Purr file and
 // line, the source line (`source`), and `message` when it isn't empty.

@@ -30,6 +30,8 @@ the scene that was loaded:
 - **Its objects are made again**, as the scene file has them, and hear `EarlySpawned` and `Spawned` as at the start.
 - **What the old scene had goes with it**, including the objects spawned in it, such as the players' bodies. Their
   `Destroyed` handlers run.
+- **The old scene's plain objects are gone before the new ones wake**, as when the engine loads a scene. A HUD or a
+  music player that allows only one of itself finds none from the old scene.
 - **Every player joins again.** The new scene's objects hear `PlayerJoined` once for each player in the match, in
   player order, at the start of the next tick, with `e.Rejoined` false, since nobody left. So the spawner that gave
   each player a body when they joined gives them one in the new scene, and nothing else needs writing. An object that isn't in the new scene, such as one kept
@@ -73,6 +75,10 @@ another, or the scene's root, which goes with its scene, stops the build, naming
 under and the line: keep that one, or make the node a child of the scene's root. Where the build can't know (a node
 made under another as the game runs), the Output shows the same words as an error, and the node stays in its scene.
 Moving a node under any other node means what it did before.
+
+A new node is kept from the start where you add it to the root: `GetTree().Root.AddChild(made)`. One that a kept node adds with
+`AddChild` or `AddSibling` stays too. To have it go with the scene the match has now, write
+`GetTree().CurrentScene.AddChild(made)`.
 
 ## Scenes beside each other
 
@@ -119,8 +125,9 @@ each player joining it at the start of the next tick.
 ## Naming a scene
 
 A scene is named by its path (`"res://level_2.tscn"`) or given as a `PackedScene` (an `[Export]` field set in the
-Inspector, or `GD.Load<PackedScene>("res://level_2.tscn")`). A path written in the code that isn't a scene of the
-project stops the build. A path worked out as the game runs is one of the project's scenes with a simulated node in it
+Inspector, or `GD.Load<PackedScene>("res://level_2.tscn")`). Each node changes to the scene in its own field, so two portals
+can lead to two levels, and it's a value like any other: `ChangeSceneToPacked(Levels[i])`, `ChangeSceneToPacked(won ? Next : Shop)`.
+A path written in the code that isn't a scene of the project stops the build. A path worked out as the game runs is one of the project's scenes with a simulated node in it
 (not one whose root is a simulated node, which is a scene code instantiates); one that names no such scene prints an
 error and changes nothing. `ReloadCurrentScene()` loads the scene the match last changed to, at first the main scene.
 
@@ -148,8 +155,8 @@ public partial class Waves : SimulatedIdentity
 }
 ```
 
-The scene's nodes as this machine holds them, `CurrentScene` itself, its children and its other members, are an
-error in simulated code that says what to write: find a scene's nodes with `FindAll<T>()`.
+Add a node to the scene with `GetTree().CurrentScene.AddChild(made)`, and find its nodes with `FindAll<T>()`. The scene's children
+as this machine holds them, and its other members, are an error in simulated code that says what to write.
 
 In a view or test, Godot can give the new root a generated name such as `@Node2D@2` during a reload.
 To check a reload of the same file, save the old root's instance ID first. Wait with a timeout for a

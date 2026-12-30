@@ -238,8 +238,8 @@ bool Unit_Fallen() given (World world, Entity self)
     return world.Has<UnityEngine.Tags.Dead>(self);
 }
 
-// Every entity that has the tag Dead, in the order the simulation keeps its entities: a list made where it is asked for
-List<Entity> AllOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
+// Every entity that has the tag Dead, in the order the simulation keeps its entities: one list, kept until they change
+cached List<Entity> AllOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
 {
     mut List<Entity> found = [];
     foreach (var row in rows)
@@ -247,8 +247,8 @@ List<Entity> AllOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
     return found;
 }
 
-// Every entity that has Unit, in the order the simulation keeps its entities: a list made where it is asked for
-List<Entity<Unit>> AllOfUnit(query (with Unit) rows)
+// Every entity that has Unit, in the order the simulation keeps its entities: one list, kept until they change
+cached List<Entity<Unit>> AllOfUnit(query (with Unit) rows)
 {
     mut List<Entity<Unit>> found = [];
     foreach (var row in rows)
@@ -257,7 +257,7 @@ List<Entity<Unit>> AllOfUnit(query (with Unit) rows)
 }
 
 // How many entities have the tag Dead
-int CountOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
+cached int CountOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
 {
     mut var count = 0;
     foreach (var row in rows)
@@ -266,7 +266,7 @@ int CountOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
 }
 
 // How many entities have the tag Player
-int CountOfTaggedPlayer(query (with UnityEngine.Tags.Player) rows)
+cached int CountOfTaggedPlayer(query (with UnityEngine.Tags.Player) rows)
 {
     mut var count = 0;
     foreach (var row in rows)

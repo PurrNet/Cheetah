@@ -3,6 +3,7 @@
 // a sum that is known whole as its value, and one that stays unsigned is refused as a `uint` written out is (PCS0300).
 // And the steps of what is a number only in C#: `phase++` of an enum, `letter += (char)2`.
 
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -62,7 +63,8 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsGodotHost && literal.Ancestors().OfType<ArgumentSyntax>().FirstOrDefault()?.Parent?.Parent is ExpressionSyntax call && IsGodot(model.GetSymbolInfo(call).Symbol?.ContainingType))
                 return text;
-            TypeRefused(info.Type, literal, value <= int.MaxValue ? $"Write it as an `int`: `{text}`."
+            // (a `1UL` is a long's however small: `1 << 40` is an int's 256)
+            TypeRefused(info.Type, literal, value <= int.MaxValue && info.Type.SpecialType != SpecialType.System_UInt64 ? $"Write it as an `int`: `{text}`."
                 : value <= long.MaxValue ? $"Write it as a `long`: `{text}L`." : "Use a `long`, which goes up to 9223372036854775807.");
             return "0";
         }
@@ -71,21 +73,49 @@ namespace PurrNet.Cheetah.CSharp
         string DefaultOf(DefaultExpressionSyntax e)
         {
             var type = model.GetTypeInfo(e.Type).Type;
-            switch (type?.SpecialType)
-            {
-                case SpecialType.System_Int32: return "0";
-                case SpecialType.System_Int64: return "0L";
-                case SpecialType.System_Single: return "0.0";
-                case SpecialType.System_Double: return "0.0d";
-                case SpecialType.System_Boolean: return "false";
-                case SpecialType.System_Byte: return "byte(0)";
-                case SpecialType.System_Char: return "char(0)";
-            }
+            if (ZeroNumber(type) is string number)
+                return number;
             // (`default(Foo).Sum()`: nothing but the expression says the type of what the member is read from)
             ExpressionSyntax whole = e;
             while (whole.Parent is ParenthesizedExpressionSyntax around)
                 whole = around;
             return ZeroOf(type, e) ?? (whole.Parent is MemberAccessExpressionSyntax read && read.Expression == whole && StartsInConstructor(type as INamedTypeSymbol) ? TypeName(type, e) + " { }" : "default");
+        }
+
+        static string ZeroNumber(ITypeSymbol type) => type?.SpecialType switch
+        {
+            SpecialType.System_Int32 => "0",
+            SpecialType.System_Int64 => "0L",
+            SpecialType.System_Single => "0.0",
+            SpecialType.System_Double => "0.0d",
+            SpecialType.System_Boolean => "false",
+            SpecialType.System_Byte => "byte(0)",
+            SpecialType.System_Char => "char(0)",
+            _ => null,
+        };
+
+        // How many numbers each type of several is made of, by the name Purr makes one with
+        static readonly Dictionary<string, int> NumbersOf = new Dictionary<string, int>
+        {
+            ["float2"] = 2, ["float3"] = 3, ["float4"] = 4, ["int2"] = 2, ["int3"] = 3, ["int4"] = 4, ["double2"] = 2, ["double3"] = 3, ["double4"] = 4,
+            ["quaternion"] = 4, ["Color"] = 4, ["Rect"] = 4, ["float2x2"] = 4, ["float3x3"] = 9, ["float4x4"] = 16, ["double2x2"] = 4, ["double3x3"] = 9, ["double4x4"] = 16,
+        };
+
+        // `new Vector3()`, `new int()`: zeros, with their type, which a `default` in the middle of a sum has none of
+        // (`new Vector3() + step`). Null for any other type: a struct of the game's is made by its fields.
+        string MadeOfNothing(INamedTypeSymbol type, SyntaxNode at)
+        {
+            if (ZeroNumber(type) is string number)
+                return number;
+            if (IsRigidbodyType2D(type))
+                return NoType2D;
+            if (type.TypeKind == TypeKind.Enum)
+                return TypeName(type, at) + "(0)";
+            // (Godot's quaternion is written as no turn: GodotCreation)
+            string name = IsMathematics(type) ? type.Name : null;
+            if (IsUnity(type) && UnityTypes.TryGetValue(type.Name, out var unity) || IsGodot(type) && type.Name != "Quaternion" && GodotValueTypes.TryGetValue(type.Name, out unity))
+                name = unity;
+            return name != null && NumbersOf.TryGetValue(name, out int count) ? name + "(" + string.Join(", ", Enumerable.Repeat("0", count)) + ")" : null;
         }
 
         // `phase++`, `phase += 2` of an enum, and any sum a char is given: Purr's only takes an int's, so it is the int it is

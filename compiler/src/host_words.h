@@ -47,6 +47,14 @@ typedef enum host_word {
     HW_WORKER_ACTS_NOTE,     // ...its note
     HW_WORKER_ROLLS,         // A worker that uses the match's random numbers, itself or through a call: its name
     HW_WORKER_ROLLS_NOTE,    // ...its note
+    HW_LOCAL_EVENT_TAKES,    // A local event's handler using the match, which may not be there: (int, const char *) what of it
+    HW_LOCAL_EVENT_QUERIES,  // ...going through its entities: (int, const char *) the component
+    HW_LOCAL_EVENT_FIELD,    // ...a field of a singleton's: (int, const char *, int, const char *) the field, the singleton
+    HW_LOCAL_EVENT_CALL,     // ...through a function: (int, const char *, int, const char *) it, the singleton
+    HW_LOCAL_EVENT_NOTE,     // ...their note: no arguments
+    HW_AWAITS_ITSELF,        // A task that waits for itself: (int, const char *) its name
+    HW_AWAITS_ITSELF_NOTE,   // ...its note: no arguments
+    HW_CHANGES_MATCH_NOTE,   // Local code that changes the match, its note: no arguments
     // A use of a reference nothing tested, that found nothing (untested.c), said as the game runs
     HW_MISSED,               // (%s, %s, %s, %s) the reference, its class, what the use gave, the fix
     HW_MISSED_OBJECT,        // ...of an object as such, no class of it: the same
@@ -77,6 +85,9 @@ void diag_note_host(loc at, int w, ...); // Nothing where the host's text is ""
 const char *host_type_name(loc at, const char *qualified, char *out, size_t room);
 // ...as `host` does, into `out`: false where the table has no name for it
 bool host_type_of(diag_host host, const char *qualified, char *out, size_t room);
+// A prefab as `at`'s host names it, by its name in Purr: in Godot it is a scene, `Scene_pickups__coin_x2d_2` for
+// res://pickups/coin-2.tscn (PurrLowerScene.prefab_of). Its own name in any other. Into `out`, which it returns
+const char *host_prefab_name(loc at, const char *name, char *out, size_t room);
 // `w`'s text for `host`, as host_text gives it for a place's
 const char *host_text_in(diag_host host, host_word w);
 

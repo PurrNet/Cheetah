@@ -19,7 +19,7 @@ public partial class RigWatch : Node
     {
         agent = Walker.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
         agent.PathChanged += () => Heard[0]++;
-        agent.WaypointReached += at => Heard[1] += at != Vector3.Zero ? 1 : 100;
+        agent.WaypointReached += details => Heard[1] += (Vector3)details["position"] != Vector3.Zero ? 1 : 100;
         agent.TargetReached += () => Heard[2]++;
         agent.NavigationFinished += () => Heard[3]++;
         Meets.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").VelocityComputed += safe => Safe.Add(safe);

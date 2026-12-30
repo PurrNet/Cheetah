@@ -763,7 +763,7 @@ static int prec_of(const graph_json *n)
     }
     if (str_eq_c(k, "is") || str_eq_c(k, "has")) return P_REL;
     if (str_eq_c(k, "switchExpr")) return P_SWITCH;
-    if (str_eq_c(k, "unary") || str_eq_c(k, "try") || str_eq_c(k, "await")) return P_UNARY;
+    if (str_eq_c(k, "unary") || str_eq_c(k, "try") || str_eq_c(k, "await") || str_eq_c(k, "at")) return P_UNARY;
     if (str_eq_c(k, "step")) return jbool(n, "postfix") ? P_POSTFIX : P_UNARY;
     if (str_eq_c(k, "member") || str_eq_c(k, "call") || str_eq_c(k, "method") || str_eq_c(k, "index")
         || str_eq_c(k, "defaulted")) {
@@ -971,6 +971,24 @@ static void expr_node(lw *w, const graph_json *n, const int id)
             stmt_body(w, n, "block");
         } else if (jbool(n, "withBlock")) {
             put(w, " { }");
+        }
+    } else if (str_eq_c(k, "at")) {
+        input(w, n, "call", P_POSTFIX);
+        const int entity = jwire(n, "entity");
+        const str with = jstr(n, "with");
+        if (entity || !with.len) {
+            // A call's own `with` would be read as its, and what starts with none of a name, `this` and '(' as no entity
+            const graph_json *e = entity ? table_get(&w->nodes, past_knots(w, entity)) : NULL;
+            const bool plain = e && (kind_is(e, "name") || kind_is(e, "local") || kind_is(e, "this") || kind_is(e, "index")
+                                     || (kind_is(e, "member") && !jbool(e, "shorthand")));
+            put(w, " at ");
+            if (!plain) put(w, "(");
+            input(w, n, "entity", plain ? P_POSTFIX : P_LAMBDA);
+            if (!plain) put(w, ")");
+        }
+        if (with.len) {
+            put(w, " with ");
+            put_str(w, with);
         }
     } else if (str_eq_c(k, "outVar")) {
         put(w, "out ");
@@ -1759,7 +1777,37 @@ static void put_fails(lw *w, const graph_json *v)
     put_str(w, fails);
 }
 
-// The shape a function, a method and the like share: [mut] Ret Name<T>(params) fails E where ... { body }
+// given (Weapon weapon, Time time): what a function's own text names of its caller
+static void put_given(lw *w, const graph_json *v)
+{
+    const graph_json *given = jarr(v, "given");
+    if (!given || !given->count) return;
+    put(w, " given ");
+    put_params(w, v, "given");
+}
+
+// = Aura: Aura_power, Weapon_power;: which function runs, by what its entity has
+static void put_dispatch(lw *w, const graph_json *v, const graph_json *cases)
+{
+    put(w, " = ");
+    for (int i = 0; i < cases->count; i++) {
+        const graph_json *one = cases->items[i];
+        if (i) put(w, ", ");
+        const str component = jstr(one, "component");
+        if (component.len) {
+            put_str(w, component);
+            put(w, ": ");
+        } else if (i + 1 < cases->count) {
+            gerror(w, v, "only the last function of a dispatch runs for the entities none of the others do: the ones before it "
+                         "need a component");
+        }
+        put_required(w, one, "function", "a dispatch's function");
+    }
+    put(w, ";");
+}
+
+// The shape a function, a method and the like share:
+// [mut] Ret Name<T>(params) given (params) fails E where ... { body }
 static void put_routine(lw *w, const graph_json *v)
 {
     if (jbool(v, "mut")) put(w, "mut ");
@@ -1768,10 +1816,16 @@ static void put_routine(lw *w, const graph_json *v)
     put_decl_name(w, v);
     put_type_params(w, v);
     put_params(w, v, "params");
+    put_given(w, v);
     put_fails(w, v);
     put_where(w, v);
     if (jbool(v, "extern")) {
         put(w, ";");
+        return;
+    }
+    const graph_json *cases = jarr(v, "dispatch");
+    if (cases && cases->count) {
+        put_dispatch(w, v, cases);
         return;
     }
     body(w, v, "body");
@@ -1840,6 +1894,7 @@ static void member(lw *w, const graph_json *m)
         put(w, " operator ");
         put_required(w, m, "op", "an operator");
         put_params(w, m, "params");
+        put_given(w, m);
         put_fails(w, m);
         body(w, m, "body");
     } else if (str_eq_c(k, "tweak")) {
@@ -1901,6 +1956,7 @@ static void prefab_node(lw *w, const graph_json *p, const bool root)
     const graph_json *children = jarr(p, "children");
     for (int i = 0; children && i < children->count; i++) {
         line(w);
+        if (jbool(children->items[i], "loose")) put(w, "loose ");
         prefab_node(w, children->items[i], false);
     }
     w->indent--;

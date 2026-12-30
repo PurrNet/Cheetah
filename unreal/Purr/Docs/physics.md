@@ -34,10 +34,10 @@ public:
 
 	ACrate()
 	{
-		UBoxComponent* Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
+		UBoxComponent* Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));   // #include "Components/BoxComponent.h"
 		Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		RootComponent = Box;
-		Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
+		Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));   // #include "PurrBody.h"
 	}
 
 	SIMULATE() void Jump()
@@ -71,13 +71,14 @@ Collision > Add Box Simplified Collision), and a Purr Body with no collision.
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
 weighs), `SetPhysicsLinearVelocity`, `GetPhysicsLinearVelocity`, `GetMass`, `SetMassOverrideInKg`, `SetEnableGravity`,
-`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic), `WakeAllRigidBodies` and the rest;
-[a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are Unreal's:
-centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
+`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and
+the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are
+Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
-way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. `SetActorEnableCollision(false)` takes a
-body out of the match until it's true again: nothing meets it and no trace finds it.
+way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. Let go with `SetSimulatePhysics(true)`, it
+flies on at the speed it was moved at. `SetActorEnableCollision(false)` takes a body out of the match until it's true
+again: nothing meets it and no trace finds it.
 
 ## A blast
 
@@ -189,6 +190,9 @@ public:
 	COMMAND(WithOwnership) void Drop() { Rope->BreakConstraint(); }
 };
 ```
+
+A `nullptr` in place of either is the one it had, as in Unreal, or the world once that's destroyed. An Actor is there until
+the tick that destroys it ends, so the code that destroys a hook ties its load to the world in the next one.
 
 Limits (`SetAngularSwing1Limit(ACM_Limited, 45)`), motors (`SetAngularVelocityTarget`, `SetAngularDriveParams`) and what
 it breaks at change the same way, and `GetCurrentSwing1`, `GetConstraintForce` and `IsBroken` read it, with Unreal's
@@ -557,7 +561,8 @@ Add > Purr Character Movement, and its nodes.
 
 For a movement of your own, derive from it and override `NextVelocity` or `Move`, or call what it walks by:
 `Match::MoveCapsule(Motion, 45, 45)` takes the Actor's capsule as far along `Motion` as it can go, up steps of 45 cm and
-slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`).
+slopes of 45 degrees, and says what it met (`bFloor`, `bCeiling`, `bSide`). Steeper ground is a side and no floor: it
+slides down it, as `ACharacter` does.
 
 It pushes the bodies it walks into and presses down on the one it stands on, as `ACharacter` does and by its settings
 (**Physics Interaction** in its Details: Push Force Factor, Initial Push Force Factor, Push Force Scaled To Mass, Mass,

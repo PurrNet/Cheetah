@@ -52,10 +52,7 @@ namespace PurrNet.Cheetah.CSharp
         // Godot physics state detected across the compilation
         bool godotHas3D;
         bool godotHas2D;
-        bool godotHasLayers, godotQueriesPick, godotAddsUnder;
-        readonly List<string> godotScenes = new List<string>();
-        readonly Dictionary<string, int> godotSceneIds = new Dictionary<string, int>(StringComparer.Ordinal);
-        readonly SortedSet<string> godotActions = new SortedSet<string>(StringComparer.Ordinal);
+        bool godotHasLayers, godotQueriesPick;
 
         public static SimulationHost DetectHost(Compilation compilation)
         {
@@ -140,7 +137,7 @@ namespace PurrNet.Cheetah.CSharp
         // Godot's own nodes that stand for an entity, and the simulated ones the game's classes derive from
         static bool IsGodotEntityNode(ITypeSymbol type) =>
             IsGodotNodeBase(type) || type is INamedTypeSymbol n && IsGodot(n)
-            && (n.Name is "GodotObject" or "Node3D" or "Node2D" or "Node" or "Marker3D" or "Marker2D" or "RayCast3D" or "RayCast2D" or "CollisionObject3D" or "PhysicsBody3D" or "RigidBody3D" or "VehicleBody3D" or "VehicleWheel3D"
+            && (n.Name is "GodotObject" or "Node3D" or "Node2D" or "Node" or "Marker3D" or "Marker2D" or "RayCast3D" or "RayCast2D" or GodotObstacle or GodotRegion or "CollisionObject3D" or "PhysicsBody3D" or "RigidBody3D" or "VehicleBody3D" or "VehicleWheel3D"
                 or "CollisionShape3D" or "CollisionShape2D" or "CollisionPolygon2D" or "AnimatableBody3D" or "StaticBody3D" or "CharacterBody3D" or "Area3D" or "CollisionObject2D" or "PhysicsBody2D"
                 or "RigidBody2D" or "AnimatableBody2D" or "StaticBody2D" or "CharacterBody2D" or "Area2D");
 
@@ -360,36 +357,21 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        int GodotSceneIndex(string key)
-        {
-            if (godotSceneIds.TryGetValue(key, out int idx)) return idx;
-            idx = godotScenes.Count;
-            godotScenes.Add(key);
-            godotSceneIds[key] = idx;
-            return idx;
-        }
-
         // Emits Godot-side helper components & functions referenced by lowered Godot C# code (GodotScene,
         // GodotActions, etc.).
         void GodotEmitSupport()
         {
             if (!IsGodotHost) return;
-            if (godotScenes.Count > 0)
+            // (each prefab the build makes of a scene has it at its root: Godot.Prefabs)
+            if (prefabs.Count > 0 || godotLoaded.Count > 0)
             {
                 helpers["godot component GodotScene"] =
                     "// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)\n" +
                     "component GodotScene { int scene; }\n";
             }
-            if (godotAddsUnder) // The bake reads it as the scene is made, before the root's SetParent is done (purr_build_csharp.gd, _put_under)
-                helpers["godot component GodotUnder"] =
-                    "// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's\n" +
-                    "component GodotUnder { Entity node; }\n";
             if (godotQueriesPick) // The bake reads the line (purr_build_csharp.gd, _layers_in_code)
                 helpers["godot layers"] = "// A query's mask may leave layer 1 out, so every body has its layer\n// @layers masks\n";
-            foreach (var action in godotActions)
-            {
-                EmitGodotActionHelper(action);
-            }
+            GodotEmitGround();
         }
     }
 }

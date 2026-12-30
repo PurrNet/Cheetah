@@ -42,18 +42,10 @@ namespace PurrNet.Cheetah.CSharp
             return IsIdentity(type) || IsGodotEntityNode(type);
         }
 
-        // Of a local that holds `scene.Instantiate()`: what AddChild of it spawns (Godot.Nodes), not a node moved.
-        bool IsInstantiatedLocal(ExpressionSyntax e)
-        {
-            if (!(model.GetSymbolInfo(Strip(e)).Symbol is ILocalSymbol local))
-                return false;
-            foreach (var reference in local.DeclaringSyntaxReferences)
-                if (reference.GetSyntax() is VariableDeclaratorSyntax v && v.Initializer != null
-                    && v.Initializer.Value.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                        .Any(c => model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsGodotPackedScene(m.ContainingType) && m.Name == "Instantiate"))
-                    return true;
-            return false;
-        }
+        // Of a local declared with `scene.Instantiate()`: what AddChild of it spawns (Godot.Nodes), not a node moved.
+        bool IsInstantiatedLocal(ExpressionSyntax e) =>
+            model.GetSymbolInfo(Strip(e)).Symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Parent: { Parent: LocalDeclarationStatementSyntax decl } }
+            && IsGodotInstantiateDecl(decl, model);
 
         static bool IsGodotComponent(ITypeSymbol type)
         {
@@ -63,41 +55,79 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
-        // The node one a scene is made into goes under in the match: `AddChild` puts it under the node it's called on,
-        // `AddSibling` under what that node is under. null for the world: a physics body is under nothing there, and
+        // The class of the SimulatedComponent a call is on, null for any other node. In Godot it's a node of its own under
+        // the one it adds to, and in the match a part of that one's entity: what asks for its parent has that entity, and
+        // what frees it takes that part off. As GDScript's (PurrLowerCtx._component_class)
+        INamedTypeSymbol GodotPartOf(ExpressionSyntax receiver)
+        {
+            var on = receiver == null ? null : Strip(receiver);
+            var type = on == null || on is ThisExpressionSyntax || on is BaseExpressionSyntax ? code?.Self?.Type ?? code?.Identity : model.GetTypeInfo(receiver).Type;
+            return IsGodotComponent(type) ? type as INamedTypeSymbol : null;
+        }
+
+        string GodotPartFreed(InvocationExpressionSyntax call, ExpressionSyntax receiver, string entity, INamedTypeSymbol part) =>
+            part.Name == "SimulatedComponent" && IsGodotNodeBase(part)
+                ? RefuseAt(call, "PCS0512", $"`{receiver}` is a SimulatedComponent, so which component to remove isn't known. Use its own class: `if ({receiver} is Burning burning) burning.QueueFree();`. To remove the node it's on, use `{receiver}.GetParent().QueueFree()`.")
+                : entity + ".Remove(" + ComponentName(part) + RemovedWith(part) + ")";
+
+        // `GetParent()`, `GetParent<Course>()`, of a node the match has. null for any other expression
+        InvocationExpressionSyntax GodotParentAsked(ExpressionSyntax e) =>
+            e != null && IsGodotGetParent(e, model) && Uncast(e) is InvocationExpressionSyntax call
+                && (SelfEntity(ReceiverOf(call), code) || IsGodotEntityValue(ReceiverOf(call))) ? call : null;
+
+        // The node one a scene is made into goes to in the match: `AddChild` puts it under the node it's called on,
+        // `AddSibling` beside it, under what that node is under. null for the world: a physics body is under nothing there, and
         // nothing is under one. A SimulatedComponent has its node's entity, so what is beside it isn't what that is under.
         // As GDScript's (PurrLowerCtx._added_under)
-        string GodotAddedUnder(InvocationExpressionSyntax call, IMethodSymbol method, INamedTypeSymbol made)
+        string GodotAddedTo(InvocationExpressionSyntax call, IMethodSymbol method, INamedTypeSymbol made)
         {
             var receiver = ReceiverOf(call);
             bool self = SelfEntity(receiver, code);
             var type = self ? (ITypeSymbol)code.Identity : model.GetTypeInfo(receiver).Type;
-            if (IsGodotBodyNode(made) || type == null || IsGodotBodyNode(type) || method.Name == "AddSibling" && IsGodotComponent(type) || !(self ? IsIdentity(type) : IsGodotEntityValue(receiver)))
+            if (IsGodotBodyNode(made) || type == null || IsGodotBodyNode(type) || GodotAddsBy(call, method) == "AddSibling" && IsGodotComponent(type) || !(self ? IsIdentity(type) : IsGodotEntityValue(receiver)))
                 return null;
-            string node = GodotHierarchyEntity(call, receiver, false);
-            return method.Name == "AddSibling" ? TheWorld(call) + ".Parent(" + node + ")" : node;
+            return GodotHierarchyEntity(call, receiver, false);
         }
 
         // The facts of a hierarchy call: the code's own entity is named (it is moved, or what is above or under it is
         // asked of the World); another's is asked of the World.
         void GodotLearnHierarchy(Facts f, InvocationExpressionSyntax call, IMethodSymbol method, bool self)
         {
-            if (method.Name == "AddSibling")   // (GodotAddedUnder)
+            string adds = GodotAddsBy(call, method);
+            if (GodotAddedNode(call, method) is ExpressionSyntax node)   // (GodotAddedTo)
             {
-                var made = call.ArgumentList.Arguments.Count > 0 ? f.Model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type : null;
-                var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
-                if (IsGodotBodyNode(made) || IsGodotBodyNode(of) || IsGodotComponent(of))
+                if (GodotTreeOf(ReceiverOf(call), f.Model, out var owned) is var tree && tree != GodotTree.None)   // (GodotAboveTree)
+                {
+                    if (tree == GodotTree.Owner)
+                    {
+                        f.World = Access.Write;
+                        f.Entity |= SelfEntity(owned, f);
+                    }
+                    return;
+                }
+                var made = GodotInstantiates(node, f.Model, out var its) ? its : f.Model.GetTypeInfo(node).Type;
+                var of = self ? f.Identity : ReceiverOf(call) is ExpressionSyntax on ? f.Model.GetTypeInfo(on).Type
+                    : f.Model.GetEnclosingSymbol(call.SpanStart)?.ContainingType;   // (a plain node class's own, which code here may call)
+                bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(adds == "AddSibling" && IsGodotComponent(of));
+                if (under && GodotIsMade(node, f.Model) != GodotMade.Never)   // (Godot.PutUnder, Godot.PutBeside)
+                {
+                    f.World = Access.Write;
+                    f.Entity |= self;
+                }
+                else if (adds == "AddSibling")
                     return;
             }
-            if (method.Name is "Reparent" or "AddChild")
+            if (method.Name == "Reparent" || adds == "AddChild")
             {
                 if (self)
                     f.Entity = true;
-                if (method.Name == "AddChild" && call.ArgumentList.Arguments.Count > 0 && SelfEntity(call.ArgumentList.Arguments[0].Expression, f))
+                if (adds == "AddChild" && GodotAddedNode(call, method) is ExpressionSyntax added && SelfEntity(added, f))
                     f.Entity = true;
                 return;
             }
-            if (self)
+            if (method.Name == "GetParent" && IsGodotComponent(ReceiverOf(call) is ExpressionSyntax whose && !(Strip(whose) is ThisExpressionSyntax) ? f.Model.GetTypeInfo(whose).Type : f.Identity))
+                f.Entity |= self; // (GodotPartOf: the node it's on is its own entity)
+            else if (self)
                 Asks(f, Access.Read);
             else
                 f.World = Max(f.World, Access.Read);
@@ -139,6 +169,8 @@ namespace PurrNet.Cheetah.CSharp
             if (code == null || !IsGodotHierarchyCall(method))
                 return null;
             var receiver = ReceiverOf(call);
+            if (method.Name == "AddChild" && GodotTreeOf(receiver, model, out _) != GodotTree.None) // (what a scene is made into goes there: Godot.Tree)
+                return GodotUnfinishedSpawn(call, method.Name);
             bool self = SelfEntity(receiver, code);
             if (!self && !IsGodotEntityValue(receiver))
                 return null;
@@ -146,11 +178,17 @@ namespace PurrNet.Cheetah.CSharp
             var inner = ArgumentFor(call, method, "includeInternal");
             if (inner != null && !Strip(inner).IsKind(SyntaxKind.FalseLiteralExpression))
                 return RefuseAt(inner, "PGC0003", $"`{method.Name}` can't include internal children in simulated code. Remove `includeInternal`.");
+            var part = GodotPartOf(receiver);
+            string on = receiver == null ? "" : receiver + ".";
+            if (part != null && method.Name is "GetChildCount" or "GetChild")
+                return RefuseAt(call, "PGC0003", $"`{call}` asks for what is under `{part.Name}`, a SimulatedComponent, and the match has no nodes there. For what is under the node it's on, write `{on}GetParent().{call.Expression.ToString().Split('.').Last()}{call.ArgumentList}`.");
+            if (part != null && method.Name == "Reparent")
+                return RefuseAt(call, "PGC0007", $"`{part.Name}` is a SimulatedComponent, which stays on its node in the match. To move that node, write `{on}GetParent().Reparent{call.ArgumentList}`.");
             switch (method.Name)
             {
                 case "GetParent":
                 {
-                    string above = TheWorld(call) + ".Parent(" + GodotHierarchyEntity(call, receiver, false) + ")";
+                    string above = part != null ? GodotHierarchyEntity(call, receiver, false) : TheWorld(call) + ".Parent(" + GodotHierarchyEntity(call, receiver, false) + ")";
                     // `GetParent<Seat>()`: a reference that says its class, as a field of that type is
                     var typed = method.IsGenericMethod ? method.TypeArguments[0] : null;
                     return typed != null && IsIdentity(typed) ? "Entity<" + ComponentName(typed) + ">(" + above + ")" : above;
@@ -191,8 +229,27 @@ namespace PurrNet.Cheetah.CSharp
                         return GodotBodyMoved(call, call.ToString(), $"moves `{node}`", nodeType);
                     if (IsGodotBodyNode(receiverType))
                         return GodotBodyMoved(call, call.ToString(), $"puts `{node}` under a body", receiverType);
-                    string moved = SelfEntity(node, code) ? GodotHierarchyEntity(node, null, true) : EntityText(node);
-                    return moved + ".SetParent(" + GodotHierarchyEntity(call, receiver, false) + ", false)";
+                    // C# works out what it's called on first, then the node, then any other argument. SetParent is on the node, so
+                    // each is kept on a line before where one may change what another reads
+                    string under = GodotHierarchyEntity(call, receiver, false);
+                    bool own = SelfEntity(node, code), steady = own || IsGodotSteadyName(node);
+                    var more = call.ArgumentList.Arguments.Select(one => one.Expression).Where(one => one != node && GodotDoes(one)).ToList();
+                    if (!self && !IsGodotSteadyName(receiver) && (GodotDoes(node) || more.Count > 0 || GodotDoes(receiver) && !steady))
+                    {
+                        string kept = FormLocal(receiver, "parent");
+                        ahead.Add("Entity " + kept + " = " + under + ";");
+                        under = kept;
+                    }
+                    string moved = own ? GodotHierarchyEntity(node, null, true) : EntityText(node);
+                    if (!steady && more.Count > 0)
+                    {
+                        string kept = FormLocal(node, "child");
+                        ahead.Add("var " + kept + " = " + moved + ";");
+                        moved = kept;
+                    }
+                    foreach (var one in more)
+                        ahead.Add("_ = " + Expression(one) + ";");
+                    return moved + ".SetParent(" + under + ", false)";
                 }
             }
             return null;

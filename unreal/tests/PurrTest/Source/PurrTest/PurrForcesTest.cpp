@@ -136,11 +136,27 @@ void CheckForces(UPurrMatch* Match, UWorld* World)
 			Drawn.Wire(Is, TEXT("ReturnValue"), Drawn.Do(Drawn.Set(One.Value)), One.Value);
 		}
 	});
+	// Two that fall slowly, of which one turns its gravity off and on again
+	const auto Slow = [](UPurrBodyComponent* Body) { Body->GravityScale = 0.25f; };
+	UClass* Feather = WithBody(TEXT("BP_Feather"), Slow, [](FFlowDrawing&) {});
+	UClass* Balloon = WithBody(TEXT("BP_Balloon"), Slow, [](FFlowDrawing& Drawn)
+	{
+		Drawn.Compile();
+		Drawn.From(Drawn.Event(TEXT("SimulatedTick")));
+		for (const TCHAR* On : { TEXT("false"), TEXT("true") })
+		{
+			UEdGraphNode* Turn = Drawn.Do(Drawn.Call(UPurrBodyComponent::StaticClass(), TEXT("SetEnableGravity")));
+			Drawn.Wire(Drawn.Get(TEXT("Body")), TEXT("Body"), Turn, TEXT("self"));
+			Drawn.Say(Turn, TEXT("bGravityEnabled"), On);
+		}
+	});
 	const FVector Beside(0, 1000, 0);
 	ASimulatedActor* Men[] = { World->SpawnActor<ASimulatedActor>(Pusher(TEXT("BP_PushesLow"), true), PusherAt, FRotator::ZeroRotator),
 		World->SpawnActor<ASimulatedActor>(Pusher(TEXT("BP_Pushes"), false), PusherAt + Beside, FRotator::ZeroRotator) };
 	ASimulatedActor* Crates[] = { World->SpawnActor<ASimulatedActor>(Heavy, PushedAt, FRotator::ZeroRotator), World->SpawnActor<ASimulatedActor>(Heavy, PushedAt + Beside, FRotator::ZeroRotator) };
 	ASimulatedActor* Pushed = World->SpawnActor<ASimulatedActor>(Barrel, FVector(100, 3000, 500), FRotator::ZeroRotator);
+	const FVector High(0, -2000, 6000);
+	ASimulatedActor* Falling[] = { World->SpawnActor<ASimulatedActor>(Feather, High, FRotator::ZeroRotator), World->SpawnActor<ASimulatedActor>(Balloon, High - Beside, FRotator::ZeroRotator) };
 	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level with a character and what it pushes builds"));
 	for (int32 Frame = 0; Frame < 400 && Match->GetTick() < PushedFor; Frame++)
 	{
@@ -158,6 +174,9 @@ void CheckForces(UPurrMatch* Match, UWorld* World)
 	Check(Is(TEXT("Goes")).X > 80 && Is(TEXT("Goes")).Z < -5, TEXT("a Blueprint's body is pushed away from a point, from where its Details center its weight"));
 	const double Under = Pushed->GetActorLocation().Z - Is(TEXT("Middle")).Z;
 	Check(FMath::IsNearlyEqual(Under, 20.0, 1.0), TEXT("which its graph reads"));
+	const double Fell[] = { High.Z - Falling[0]->GetActorLocation().Z, High.Z - Falling[1]->GetActorLocation().Z };
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      with a quarter of the gravity one falls %.0f cm, and %.0f where its graph turns it off and on"), Fell[0], Fell[1]);
+	Check(Fell[0] > 50 && FMath::IsNearlyEqual(Fell[0], Fell[1], 1.0), TEXT("gravity turned on again pulls as hard as its Details say"));
 	Match->Stop();
-	for (AActor* One : TArray<AActor*>{ Men[0], Men[1], Crates[0], Crates[1], Pushed, Floor }) One->Destroy();
+	for (AActor* One : TArray<AActor*>{ Men[0], Men[1], Crates[0], Crates[1], Pushed, Falling[0], Falling[1], Floor }) One->Destroy();
 }

@@ -74,7 +74,12 @@ async void Burner_Burn(int times) given (mut Burner burner, mut World world)
 
 async void Burner_Watch() given (mut Burner burner, World world)
 {
-    while (!(world.Get<Foe>(burner.target).hp < 88)) await Wait.Ticks(1);
+    if (world.Get<Foe>(burner.target).hp < 88) await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (world.Get<Foe>(burner.target).hp < 88) break;
+    }
     burner.watchedAt = burner.age;
 }
 

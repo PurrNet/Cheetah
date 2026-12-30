@@ -1,7 +1,7 @@
 using Godot;
 using PurrNet.Cheetah;
 
-// The nodes under one code added are in the match from the end of the tick, and can't be used before then
+// A node code makes is in the match from its `Instantiate` on, so each way on from there adds it in the tick that makes it
 public partial class BadAdded : SimulatedIdentity
 {
     [Export] public PackedScene Scene;
@@ -16,8 +16,6 @@ public partial class BadAdded : SimulatedIdentity
         AddChild(made);
         made.Where = Vector3.Up;
         Where = made.Position;
-        Where = made.Under.Where; // expect: PCS0524
-        Where = made.GetChild<BadAdded>(0).Where; // expect: PCS0524
         made.Under = this;
         Where = made.Under.Where;
     }
@@ -62,8 +60,8 @@ public partial class BadAdded : SimulatedIdentity
     void Looped()
     {
         var made = Scene.Instantiate<BadAdded>();
-        for (int i = 0; i < 3; i++) // expect: PGC0003
-            AddChild(made);
+        for (int i = 0; i < 3; i++)
+            AddChild(made); // expect: PGC0003
     }
 
     public void Move(float by)

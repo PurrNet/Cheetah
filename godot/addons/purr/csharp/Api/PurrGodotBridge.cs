@@ -50,7 +50,7 @@ namespace PurrNet.Cheetah
 
     internal static partial class PurrGodotBridge
     {
-        static Node Runner()
+        internal static Node Runner()
         {
             var tree = Engine.GetMainLoop() as SceneTree;
             return tree?.Root?.GetNodeOrNull(RunnerPath);
@@ -128,7 +128,7 @@ namespace PurrNet.Cheetah
 
         // Why there's no runner, and what to do: GDScript's Simulated says it for both languages (the plugin off, or no
         // autoload in a project set up without the editor)
-        static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
+        internal static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
 
         internal static bool SessionRequest(int kind, string text = "", int number = 0)
         {
@@ -823,6 +823,16 @@ namespace PurrNet.Cheetah
         // Nor is any other node with no script, such as a RigidBody3D: it's shown its `ProcessMode` alone
         static readonly NodeDispatchInfo Plain = new NodeDispatchInfo { Setters = { ["process_mode"] = TurnNode } };
 
+        // ...and an obstacle or a region of the ground what the match has of it, by the runner
+        static readonly NodeDispatchInfo Ground = new NodeDispatchInfo
+        {
+            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
+        };
+
+        const string Obstacle = "Godot.NavigationObstacle"; // The component
+
+        static Setter ShowGround(string field) => (node, value, presentation) => Runner()?.Call("_show_ground", node, field, value);
+
         static bool IsShape(Node node) => node is CollisionShape3D or CollisionShape2D or CollisionPolygon2D;
 
         static void SwitchShape(Node node, Variant value, Presentation presentation)
@@ -867,7 +877,7 @@ namespace PurrNet.Cheetah
             info.Props.TryGetValue(name, out var prop);
             Type type = field?.FieldType ?? prop?.PropertyType;
             if (type == null && name == "process_mode") return TurnNode;
-            if (type == null || typeof(Resource).IsAssignableFrom(type)) return Ignore;
+            if (type == null || typeof(Resource).IsAssignableFrom(type) || Unmade(type)) return Ignore;
             if (RuntimeFeature.IsDynamicCodeSupported && field?.IsInitOnly != true)
             {
                 // Keep scalar writes unboxed. The shared conversion handles collections and references.
@@ -903,6 +913,28 @@ namespace PurrNet.Cheetah
                 else prop.SetValue(node, converted);
             };
         }
+
+        // What there is no way to make of the match's value yet: one of a family of classes (a state, whose class the match's
+        // value names by a number), a queue, a stack, a grid, and a collection of them. Such a field keeps what it was made
+        // with, as Unity's does, and the build says so where plain code reads it (PCS0601:
+        // compiler/csharp/Lowering/Lowerer.Identity.Unshown.cs).
+        static bool Unmade(Type type)
+        {
+            if (type.IsArray) return type.GetArrayRank() > 1 || Unmade(type.GetElementType());
+            if (type.IsValueType || type == typeof(string) || type.Assembly == typeof(GodotObject).Assembly || typeof(GodotObject).IsAssignableFrom(type)) return false;
+            var generic = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
+            if (generic == typeof(List<>) || generic == typeof(HashSet<>) || generic == typeof(Dictionary<,>)) return Array.Exists(type.GetGenericArguments(), Unmade);
+            if (!UnmadeClasses.TryGetValue(type, out bool unmade))
+                UnmadeClasses[type] = unmade = type.Assembly == typeof(object).Assembly || typeof(System.Collections.IEnumerable).IsAssignableFrom(type) || IsOfFamily(type);
+            return unmade;
+        }
+
+        static readonly Dictionary<Type, bool> UnmadeClasses = new Dictionary<Type, bool>();
+
+        // Whether a class of the game's shares a base class or an interface of the game's with others, or could
+        static bool IsOfFamily(Type type) =>
+            type.IsAbstract || type.BaseType != typeof(object) || Array.Exists(type.GetInterfaces(), i => i.Assembly == type.Assembly)
+            || Array.Exists(type.Assembly.GetTypes(), other => other.BaseType == type);
 
         static void SetField(NodeDispatchInfo info, Node node, string name, Variant value, Presentation presentation)
         {
@@ -1024,7 +1056,7 @@ namespace PurrNet.Cheetah
                         cnodes[i] = compNodes[i].AsGodotObject() as Node;
                 }
 
-                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : Plain;
+                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D ? Ground : Plain;
                 ulong ub = unchecked((ulong)birth);
                 ulong ul = unchecked((ulong)lineage);
                 Slots[slot] = new SlotEntry
@@ -1108,6 +1140,7 @@ namespace PurrNet.Cheetah
                     NodeDispatchInfo info = entry.NodeInfo;
                     if (entry.CompsByName != null && entry.CompsByName.TryGetValue(field.Component, out var comp))
                         (node, info) = comp;
+                    if (info != Ground && field.Component == Obstacle) continue; // (one that code gave another node)
                     if (info == null || !GodotObject.IsInstanceValid(node)) continue;
                     try
                     {
@@ -1178,6 +1211,7 @@ namespace PurrNet.Cheetah
                     using var vField = changes[i + 2];
                     string fname = vField.AsString();
                     if (string.IsNullOrEmpty(fname)) continue;
+                    if (info != Ground && fname == "shape" && changes[i + 1].AsString() == Obstacle) continue;
                     using var val = changes[i + 3];
                     try { SetField(info, target, fname, val, this); }
                     catch (Exception ex) { GD.PushError($"Purr: could not set {target.GetType().Name}.{fname}: {ex}"); }
@@ -1665,7 +1699,10 @@ namespace PurrNet.Cheetah
 
         static object HydrateStruct(Type structType, Godot.Collections.Dictionary fields, Presentation presentation = null)
         {
-            var inst = Activator.CreateInstance(structType);
+            // (a class whose constructor takes something is made without it: every field is set from the match)
+            var inst = structType.IsValueType || structType.GetConstructor(Type.EmptyTypes) != null
+                ? Activator.CreateInstance(structType)
+                : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(structType);
             if (fields == null) return inst;
             var sinfo = StructInfoFor(structType);
             for (int i = 0; i < sinfo.Fields.Length; i++)
@@ -1863,6 +1900,7 @@ namespace PurrNet.Cheetah
                 return default(LocalEntity);
             }
             if (target.IsEnum) return Enum.ToObject(target, v.AsInt32());
+            if (Unmade(target)) return null;
             if (v.VariantType >= Variant.Type.PackedByteArray && v.VariantType < Variant.Type.Max) return FromPacked((Array)v.Obj, target, presentation);
             if (target.IsArray && v.Obj is Godot.Collections.Array srcArr)
             {
@@ -1917,7 +1955,10 @@ namespace PurrNet.Cheetah
                     return HydrateStruct(target, srcStruct, presentation);
                 return Activator.CreateInstance(target);
             }
-            return v.Obj;
+            // A plain class of the game's, which comes field by field as a struct does
+            if (v.Obj is Godot.Collections.Dictionary srcObject && !target.IsInstanceOfType(v.Obj))
+                return HydrateStruct(target, srcObject, presentation);
+            return target.IsInstanceOfType(v.Obj) ? v.Obj : null;
         }
 
         // A field's or a worker's list of numbers, vectors or colors, which comes whole: the array itself, or a List of it.

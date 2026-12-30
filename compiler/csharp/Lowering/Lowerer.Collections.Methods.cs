@@ -277,6 +277,33 @@ namespace PurrNet.Cheetah.CSharp
             "    return keys;\n" +
             "}\n";
 
+        const string ListAndCode =
+            "// A List made from another and from what its braces list (`new List<T>(other) { a, b }`): the other's, then those.\n" +
+            "List<T> ListAnd<T>(List<T> from, List<T> more)\n" +
+            "{\n" +
+            "    mut List<T> all = from;\n" +
+            "    foreach (var item in more) all.Add(item);\n" +
+            "    return all;\n" +
+            "}\n";
+
+        const string SetAndCode =
+            "// A HashSet made from another and from what its braces list (`new HashSet<T>(other) { a, b }`).\n" +
+            "Set<T> SetAnd<T>(Set<T> from, List<T> more)\n" +
+            "{\n" +
+            "    mut Set<T> all = from;\n" +
+            "    foreach (var item in more) all.Add(item);\n" +
+            "    return all;\n" +
+            "}\n";
+
+        const string MapAndCode =
+            "// A Dictionary made from another and from what its braces list (`new Dictionary<K, V>(other) { [key] = value }`).\n" +
+            "Map<K, V> MapAnd<K, V>(Map<K, V> from, Map<K, V> more)\n" +
+            "{\n" +
+            "    mut Map<K, V> all = from;\n" +
+            "    foreach (var entry in more) all[entry.key] = entry.value;\n" +
+            "    return all;\n" +
+            "}\n";
+
         const string SetTryGetCode =
             "// .NET's HashSet.TryGetValue: whether `item` is there, and the key it equals (itself), or the type's zero.\n" +
             "bool SetTryGet<T>(Set<T> set, T item, out T actual)\n" +
@@ -669,7 +696,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (args.FirstOrDefault(a => IsComparer(model.GetTypeInfo(a.Expression).Type)) is ArgumentSyntax comparer)
                 return RefuseAt(comparer, "PCS0143", $"A {CollectionKind(type)} can't take a comparer in simulated code. Use `new {type.Name}<...>({(args.Count > 1 ? Short(args[0].Expression) : "")})`.");
-            if (args.Count != 1 || creation.Initializer != null && creation.Initializer.Expressions.Count > 0)
+            if (args.Count != 1)
                 return null;
             var from = Strip(args[0].Expression);
             var fromType = model.GetTypeInfo(from).Type;
@@ -697,7 +724,26 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(from, "PCS0143", $"A {CollectionKind(type)} can't be made from `{Short(from)}`, which is {Described(fromType)}. Create it empty and add each item in a loop.");
             if (items == null)
                 return null;
-            return toSet ? Use("ListSet", ListSetCode) + "(" + items + ")" : items;
+            return toSet ? Use("ListSet", ListSetCode) + HeldTypes(type, creation) + "(" + items + ")" : items;
+        }
+
+        // `new List<int>(party) { 7 }`: `from`, what the other gives, with what the braces add to it. (Purr's `[...]` lists
+        // what a collection has, and a copy is all of the other's: a function puts the two together.)
+        string CollectionAnd(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type, string from)
+        {
+            if (creation.Initializer == null || creation.Initializer.Expressions.Count == 0)
+                return from;
+            if (inDefault) // (a constant, which calls nothing)
+                return RefuseAt(creation, "PCS0143", $"A field's starting value can't copy `{Short(creation.ArgumentList.Arguments[0].Expression)}` and add to it. List every item in the braces.");
+            string with = IsCollection(type, "Dictionary") ? Use("MapAnd", MapAndCode) : IsCollection(type, "HashSet") ? Use("SetAnd", SetAndCode) : Use("ListAnd", ListAndCode);
+            return with + HeldTypes(type, creation) + "(" + from + ", " + CollectionOf(creation, type) + ")";
+        }
+
+        // `<int>`, `<Entity<Beast>>`, `<int, float3>`: what a collection holds, for a call whose arguments may not say it
+        string HeldTypes(INamedTypeSymbol type, SyntaxNode at)
+        {
+            string whole = TypeName(type, at);
+            return whole.Substring(whole.IndexOf('<'));
         }
 
         string SetList(ExpressionSyntax set)
@@ -1045,20 +1091,13 @@ namespace PurrNet.Cheetah.CSharp
                 string each = Strip(value) is ConditionalExpressionSyntax two && IsPlace(Strip(two.WhenTrue)) && IsPlace(Strip(two.WhenFalse))
                     ? $"if ({two.Condition}) Fill({Strip(two.WhenTrue)}); else Fill({Strip(two.WhenFalse)});"
                     : "if (...) Fill(a); else Fill(b);";
-                RefuseAt(at, "PCS0403", $"`{name}` is a copy of {which}, so this change is lost.{(fix.Length > 0 ? fix : $" Pass the original to a method that changes it: `{each}`")}");
+                RefuseAt(at, "PCS0403", $"`{name}` is a copy of {which}, so this change is lost.{(fix.Length > 0 ? fix : PutThereFirst(value, name) is string there ? " " + there : $" Pass the original to a method that changes it: `{each}`")}");
                 return true;
             }
             // A place it may be, changed while the local is still read after
             foreach (var place in places)
             {
-                var symbol = model.GetSymbolInfo(place).Symbol;
-                if (symbol == null)
-                    continue;
-                var change = CollectionChanges(scope, symbol).FirstOrDefault(c => c.SpanStart >= at.Span.End);
-                if (change == null)
-                    continue;
-                var read = scope.Under<IdentifierNameSyntax>().FirstOrDefault(id => id.SpanStart > change.Span.End && Same(model.GetSymbolInfo(id).Symbol, local));
-                if (read == null)
+                if (ChangedIn(scope, at, KeptAt(place), scope.Under<IdentifierNameSyntax>().Where(id => id.SpanStart > at.Span.End && Same(model.GetSymbolInfo(id).Symbol, local)).ToList()) == null)
                     continue;
                 RefuseAt(at, "PCS0403", $"`{name}` is a copy of {which}, so it misses the change to `{place}`. Assign `{name}` after that change.");
                 return true;
@@ -1225,6 +1264,9 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 var call = (InvocationExpressionSyntax)argument.Parent.Parent;
                 var handed = Strip(argument.Expression);
+                // (`var tags = slots[0].tags; Fill(tags);`: the place it names)
+                while (handed is IdentifierNameSyntax && model.GetSymbolInfo(handed).Symbol is ILocalSymbol by && !Reassigned(by) && NamesPlace(by) is ExpressionSyntax under)
+                    handed = under;
                 var type = model.GetTypeInfo(argument.Expression).Type;
                 // The list picked for the call holds copies, which the method would change
                 if (!IsPlace(handed) && !IsMade(handed) && handed is InvocationExpressionSyntax && !MakesNew(handed) && HandedChanges(argument.Expression).FirstOrDefault() is INamedTypeSymbol lost)
@@ -1254,6 +1296,14 @@ namespace PurrNet.Cheetah.CSharp
             var handed = arguments.Where(a => a.RefKindKeyword.IsKind(SyntaxKind.None) && !CollectionArgumentChanged(a)).Select(a => a.Expression).ToList();
             if (method.ReducedFrom is IMethodSymbol extended && call.Expression is MemberAccessExpressionSyntax on && !CollectionParameterChanged(extended.Parameters[0]))
                 handed.Insert(0, on.Expression);
+            // (...and copies of the game's objects, one of which what is worked out after them changes)
+            foreach (var copies in handed)
+                if (PickedOf(model.GetTypeInfo(copies).Type) is INamedTypeSymbol data && (!IsMade(copies) || CopiesList(Strip(copies)))
+                    && arguments.FirstOrDefault(a => a.SpanStart > copies.SpanStart && DataEvents(a).Any(e => MayChange(e, data))) is ArgumentSyntax changing)
+                {
+                    RefuseAt(changing, "PCS0528", $"`{Short(changing.Expression)}` can change the `{data.Name}` objects in `{Short(copies)}`, and `{NameSaid(method)}` would get them from before that. Put it on its own line first: `var kept = {Short(changing.Expression)};`, and pass `kept`.");
+                    return;
+                }
             foreach (var place in handed)
             {
                 if (!IsShared(model.GetTypeInfo(place).Type) || !IsPlace(Strip(place)) || !(model.GetSymbolInfo(Strip(place)).Symbol is ISymbol named))
@@ -1308,7 +1358,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (InElement(place) != null)
                     return true;
-                if (!(model.GetSymbolInfo(Chain(place).Last()).Symbol is ILocalSymbol local) || !IsDataClass(local.Type))
+                if (!(model.GetSymbolInfo(Chain(place).Last()).Symbol is ILocalSymbol local) || !IsDataClass(local.Type) && !IsShared(local.Type))
                     return false;
                 if (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ForEachStatementSyntax || FoundList(local, model) != null)
                     return true;
@@ -1472,9 +1522,14 @@ namespace PurrNet.Cheetah.CSharp
             if (collection == null)
                 return;
             // (A change of an object or a list the collection holds changes that, and C#'s collection is as it was)
-            bool ofElement(SyntaxNode node) => (node is AssignmentExpressionSyntax a ? Chain(a.Left).Skip(1) : node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } ? Chain(on.Expression)
-                    : node is PrefixUnaryExpressionSyntax pre ? Chain(pre.Operand).Skip(1) : node is PostfixUnaryExpressionSyntax post ? Chain(post.Operand).Skip(1) : Enumerable.Empty<ExpressionSyntax>())
-                .Any(part => part is ElementAccessExpressionSyntax && model.GetTypeInfo(part).Type is ITypeSymbol held && (IsDataClass(held) || IsShared(held)));
+            bool ofElement(SyntaxNode node)
+            {
+                var parts = (node is AssignmentExpressionSyntax a ? Chain(a.Left).Skip(1) : node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } ? Chain(on.Expression)
+                    : node is PrefixUnaryExpressionSyntax pre ? Chain(pre.Operand).Skip(1) : node is PostfixUnaryExpressionSyntax post ? Chain(post.Operand).Skip(1) : Enumerable.Empty<ExpressionSyntax>()).ToList();
+                // (...as is a list in a struct it holds: `bags[key].gems.Add(1)`)
+                return parts.Where((part, at) => part is ElementAccessExpressionSyntax && model.GetTypeInfo(part).Type is ITypeSymbol held
+                    && (IsDataClass(held) || IsShared(held) || parts.Take(at).Any(inner => IsShared(model.GetTypeInfo(inner).Type)))).Any();
+            }
             var change = CollectionChanges(loop.Statement, collection).FirstOrDefault(node => !ofElement(node) && LoopEnds(node, loop) == null); // (`list.Remove(item); break;` ends it)
             if (change == null)
                 return;

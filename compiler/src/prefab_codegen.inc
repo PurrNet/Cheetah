@@ -190,6 +190,14 @@ static void share_prefab_recorders(gen *g)
     }
 }
 
+// Whether any of the entities `p` makes, or with NULL those any prefab does, is under nothing (`loose entity`)
+static bool prefab_loose(const program *prog, const prefab_instance *p)
+{
+    for (int i = 1; p && i < p->entities.count; i++) if (p->entities.items[i].parent < 0) return true;
+    for (int s = 0; !p && s < prog->prefab_sites.count; s++) if (prefab_loose(prog, prog->prefab_sites.items[s]->prefab)) return true;
+    return false;
+}
+
 // What records an entity of a tree from the row it starts with. The rows are constants and this is one function, so
 // a prefab is data to the C compiler, with code for what a constant can't be alone: a handle, an asset, text.
 static void gen_prefab_push(gen *g, const bool local)
@@ -212,6 +220,10 @@ static void gen_prefab_push(gen *g, const bool local)
                  "    c->prefab_pending = 1;\n    memcpy((uint8_t *)c + row->at, row->values, row->bytes);\n    c->data.scene = scene;\n    return c;\n}\n\n",
               p, world_type(local), p);
     if (!below) return;
+    if (!local && prefabs_own_loose(prog))
+        sb_put(o, "PURR_HELPER void purr_own_loose(purr_world *w, const purr_entity e, const purr_entity root)\n{\n"
+                  "    purr_command *const c = purr_cmd_push(w, PURR_CMD_OWN_LOOSE, 0, e, PURR_COMMAND_SIZE(parent));\n"
+                  "    memset(&c->data.parent, 0, sizeof c->data.parent);\n    c->data.parent.parent = root;\n}\n\n");
     sb_printf(o, "// The rows from `from` to `to` of a tree, each as it's written\n"
                  "PURR_HELPER __attribute__((noinline)) void %sprefab_rows(%s *w, const purr_entity scene, const purr_entity *nodes, const purr_prefab_row *rows, const uint32_t from, const uint32_t to)\n{\n"
                  "    for (uint32_t i = from; i < to; i++) {\n        purr_command *const c = %sprefab_push(w, scene, nodes[i], &rows[i]);\n        (void)c;\n", p, world_type(local), p);
@@ -226,10 +238,20 @@ static void gen_prefab_push(gen *g, const bool local)
     sb_put(o, "    }\n}\n\n");
     sb_printf(o, "// ...then what each is under, and then that each is there, the root first\n"
                  "PURR_HELPER __attribute__((noinline)) void %sprefab_ready(%s *w, const purr_entity *nodes, const purr_prefab_row *rows, const uint32_t count, const uint32_t root)\n{\n"
-                 "    for (uint32_t i = 1; i < count; i++) %scmd_parent(w, nodes[i], nodes[rows[i].parent], false);\n"
+                 "    for (uint32_t i = 1; i < count; i++) %s%scmd_parent(w, nodes[i], nodes[rows[i].parent], false);\n%s"
                  "    %scmd_push(w, PURR_CMD_PREFAB_READY, root, nodes[0], PURR_COMMAND_HEAD);\n"
                  "    for (uint32_t i = 1; i < count; i++) %scmd_push(w, PURR_CMD_PREFAB_READY, rows[i].kind, nodes[i], PURR_COMMAND_HEAD);\n}\n\n",
-              p, world_type(local), p, p, p);
+              p, world_type(local), prefab_loose(prog, NULL) ? "if (rows[i].parent != UINT32_MAX) " : "", p,
+              !local && prefabs_own_loose(prog) ? "    for (uint32_t i = 1; i < count; i++) if (rows[i].parent == UINT32_MAX) purr_own_loose(w, nodes[i], nodes[0]);\n" : "", p, p);
+}
+
+// The place a row says what it's under has of an entity of `p`
+static const char *prefab_under(const prefab_instance *p, const int n)
+{
+    static char under[16];
+    if (n && p->entities.items[n].parent < 0) return "UINT32_MAX";
+    snprintf(under, sizeof under, "%d", n ? p->entities.items[n].parent : 0);
+    return under;
 }
 
 // A component's value as a constant, without the fields that aren't one: those are given after (gen_prefab_given)
@@ -287,6 +309,28 @@ static void gen_prefab_given(gen *g, sb *o, const expr *spawn, const char *at)
     }
 }
 
+// Whether a component says where an entity is: its Transform, or its body in a physics package's world
+static bool says_place(const program *prog, const decl *comp)
+{
+    return comp == prog->transform || str_eq_c(comp->qualified, "Box3D.Body") || str_eq_c(comp->qualified, "Box2D.Body");
+}
+
+// Whether override `j`, of a component the prefab's root hasn't, is a place that another of them says too: a front end
+// that can't tell what the prefab is says it both ways (a Godot scene made as a Node3D, which a body is too), and the one
+// the root has takes it. Of a root that has neither, the first is the one said to be missing
+static bool place_taken(const program *prog, const expr *spawn, const prefab_instance *p, const int j)
+{
+    if (!says_place(prog, p->overrides.items[j]->type_decl)) return false;
+    for (int i = 0; i < p->overrides.count; i++) {
+        const decl *other = p->overrides.items[i]->type_decl;
+        if (i == j || !says_place(prog, other)) continue;
+        if (i < j) return true;
+        for (int k = 0; k < spawn->args.count; k++)
+            if (spawn->args.items[k]->type_decl == other) return true;
+    }
+    return false;
+}
+
 // Records entity `n` from its row, a C expression: what no constant can be is given to its command there, and what
 // the site gives the root, before the world takes its own copy of its text
 static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const int n, const bool local, const char *row)
@@ -308,10 +352,12 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
             // (a release says C#'s alone)
             const diag_host host = diag_host_of(value->at);
             if (host == DIAG_HOST_PURR || (g->opts->strip_names && host != DIAG_HOST_UNITY && host != DIAG_HOST_GODOT_CSHARP)) continue;
-            char type[128];
+            if (place_taken(g->prog, spawn, p, j)) continue;
+            char type[128], from[256];
             host_type_name(value->at, str_to_cstr(comp->qualified), type, sizeof type);
             sb text = {0};
-            sb_printf(&text, host_text(value->at, HW_MISSED_MADE), str_to_cstr(p->declaration->name), type, type);
+            sb_printf(&text, host_text(value->at, HW_MISSED_MADE), host_prefab_name(value->at, str_to_cstr(p->declaration->name), from, sizeof from),
+                      type, type);
             expr said = *value;
             said.expected = str_from(text.data);
             sb_put(o, "    ");
@@ -338,7 +384,7 @@ static void gen_prefab_entity(gen *g, sb *o, const prefab_instance *p, const int
     const int a = spawn->spawn_archetype;
     sb_printf(o, "    static const purr_spawn%d values%d = ", a, n);
     gen_prefab_row(g, o, spawn);
-    sb_printf(o, ";\n    static const purr_prefab_row row%d = PURR_PREFAB_ROW(%d, %d, &values%d);\n", n, a, n ? p->entities.items[n].parent : 0, n);
+    sb_printf(o, ";\n    static const purr_prefab_row row%d = PURR_PREFAB_ROW(%d, %s, &values%d);\n", n, a, prefab_under(p, n), n);
     char row[32];
     snprintf(row, sizeof row, "&row%d", n);
     gen_prefab_command(g, o, p, n, local, row);
@@ -533,10 +579,14 @@ static void gen_prefab_table(gen *g, const prefab_instance *p, const bool local,
     }
     for (int k = 0; k * PREFAB_BATCH < table->dynamic; k++)
         sb_printf(body, "        case %d: %s_batch%d(w, scene, purr_nodes, i); break;\n", -1 - k, name.data, k);
+    sb own = {0};
+    sb_put(&own, "");
+    if (!local && p->owns_below && prefab_loose(g->prog, p))
+        sb_printf(&own, "    for (int i = 1; i < %d; i++) if (layout[i].parent < 0) purr_own_loose(w, purr_nodes[i], purr_nodes[0]);\n", count);
     sb_printf(body, "        }\n    }\n"
-                    "    for (int i = 1; i < %d; i++) %scmd_parent(w, purr_nodes[i], purr_nodes[layout[i].parent], false);\n"
+                    "    for (int i = 1; i < %d; i++) %s%scmd_parent(w, purr_nodes[i], purr_nodes[layout[i].parent], false);\n%s"
                     "    for (int i = 0; i < %d; i++) %scmd_push(w, PURR_CMD_PREFAB_READY, i ? (uint32_t)layout[i].kind : root, purr_nodes[i], PURR_COMMAND_HEAD);\n",
-              count, prefix, count, prefix);
+              count, prefab_loose(g->prog, p) ? "if (layout[i].parent >= 0) " : "", prefix, own.data, count, prefix);
 }
 
 // The rows of a tree below its root, what each is under and that each is there: <recorder>_rows
@@ -575,7 +625,7 @@ static void gen_prefab_below(gen *g, const prefab_instance *p, const bool local,
     sb_put(o, "    static const purr_prefab_row rows[] = {\n        {0},\n");
     for (int i = 1; i < count; i++) {
         const int a = p->entities.items[i].spawn->spawn_archetype;
-        sb_printf(o, "        PURR_PREFAB_ROW(%d, %d, &values%d[%d]),\n", a, p->entities.items[i].parent, a, place[i]);
+        sb_printf(o, "        PURR_PREFAB_ROW(%d, %s, &values%d[%d]),\n", a, prefab_under(p, i), a, place[i]);
     }
     sb_put(o, "    };\n");
     for (int i = 1; i < count;) {

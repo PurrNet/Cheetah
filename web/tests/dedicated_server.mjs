@@ -107,7 +107,7 @@ try {
             import purr from "@purrnet/vite";
             export default ({ command, mode }) => ({
                 plugins: [command === "build" && mode === "production" && Promise.resolve([purr({
-                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, lateJoinLimit: 60, maxRewind: 0.5, predictionRange: 40, hostMigration: true, propagateOwnership: false,
+                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, lateJoinLimit: 60, maxRewind: 0.5, predictionRange: 40, earlyInputs: false, hostMigration: true, propagateOwnership: false,
                     authenticator: "./auth.mjs"
                 })])]
             });
@@ -126,14 +126,17 @@ try {
         await assert.rejects(buildDedicatedServer({ ...options, timeout: 1 }), /timeout must be a whole number of seconds from 2 to 3600/);
         assert.match(text, /maxRewind = 0\.5;/);
         assert.match(text, /predictionRange = 40;/);
+        assert.match(text, /earlyInputs = false;/);
         assert.match(text, /hostMigration = true;/);
         assert.match(text, /propagateOwnership = false;/);
-        const changed = await buildDedicatedServer({ ...options, authenticator: false, maxRewind: 0, hostMigration: false, propagateOwnership: true });
+        const changed = await buildDedicatedServer({ ...options, authenticator: false, maxRewind: 0, hostMigration: false, propagateOwnership: true, earlyInputs: true });
         assert.equal(changed.authenticator, "");
         const updated = readFileSync(changed.purrFile, "utf8");
         assert.match(updated, /tickRate = 30;/);
-        assert.doesNotMatch(updated, /maxRewind =|prediction =|hostMigration =|propagateOwnership =/);
+        assert.doesNotMatch(updated, /maxRewind =|prediction =|hostMigration =|propagateOwnership =|earlyInputs =/);
         await assert.rejects(buildDedicatedServer({ ...options, prediction: "owned" }), /predictionRange needs prediction: "rollback"/);
+        await assert.rejects(buildDedicatedServer({ ...options, earlyInputs: "yes" }), /earlyInputs must be true or false/);
+        await assert.rejects(buildDedicatedServer({ root: project, outDir: join(tmp, "early"), dryRun: true, predictionRange: undefined, prediction: "delay", earlyInputs: true }), /needs prediction: "rollback"/);
         await assert.rejects(buildDedicatedServer({ ...options, prediction: "Owned" }), /prediction must be "rollback", "delay" or "owned"/);
         for (const range of [0, -1, NaN, 1e-60, 1e60, "40"]) {
             await assert.rejects(buildDedicatedServer({ ...options, predictionRange: range }), /predictionRange must be a number above 0/);

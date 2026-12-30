@@ -70,8 +70,13 @@ script, `PurrBodies.MakeSimulated(gameObject)`. What it leaves, each said in the
 `UnityOnlyPhysics` keeps, and a `Rigidbody` another component on the object requires (Unity's `ConstantForce`, a
 script with `[RequireComponent(typeof(Rigidbody))]`), which stays beside the `PurrRigidbody` until that component is
 gone or names the `PurrRigidbody`. It follows no field of a script: a `public Rigidbody target;` that named a body it
-replaced is left empty, and is written `public PurrRigidbody target;`. It reads objects, so a prefab is opened first,
-or converted from an editor script.
+replaced is left empty, and is written `public PurrRigidbody target;`.
+
+**For a prefab**, open it first, or convert it from an editor script. Its variants, the prefabs that contain it and the
+ones placed in your scenes keep the values they changed: a `Truck` you gave a mass of 2 in one level still has 2. This
+happens as the prefab is saved, in closed scenes too, and the Console lists the files it changed. A scene that is open
+only needs a save. A joint or a wheel that a variant or a scene added itself stays Unity's, and the Console says where:
+open it and use Make Bodies Simulated there too.
 
 **A `Rigidbody` of Unity's own is Unity's physics'.** Its object and everything under it stay Unity's: the match has
 no body for it and none of those colliders, and Unity's physics moves it as in any Unity project. Use it for what
@@ -301,7 +306,11 @@ public class Platform : SimulatedIdentity
 ```
 
 - **A kinematic body goes there over the tick's step**, as fast as that takes, so what rides it goes with it and what
-  is in its way is pushed. After the step it is exactly where it was sent, with no velocity, as Unity leaves one.
+  is in its way is pushed. After the step it is exactly where it was sent.
+- **Its `linearVelocity` and `angularVelocity` say how fast it went there**, as Unity's do, so a player on a platform can
+  add the platform's. After a tick that sends it nowhere they are 0.
+- **Let go (`isKinematic = false`), it flies on at that speed**, as Unity's does: what a hand carries is thrown as fast as
+  the hand moved.
 - **A dynamic body is put there as the step starts**, as Unity puts one, keeping its velocity.
 - A `MovePosition` and a `MoveRotation` in one tick are one move; the last of each wins.
 - The method runs before the step, as `FixedUpdate` runs before PhysX's, so the body is there after this tick.
@@ -594,7 +603,9 @@ and `PurrSpringJoint` carry Unity's numbers of its spring.
 A `PurrConfigurableJoint`'s drives and their targets are reached from code (above); its other members and
 `AddComponent<PurrConfigurableJoint>()` aren't yet: its motions are baked as the game is built. Set them in the
 Inspector, or on a prefab that's spawned. A joint in a field the Inspector shows isn't taken yet either: keep it
-private and give it in code (`door = GetComponent<PurrHingeJoint>();`). The build says each, with what to write.
+private and set it as the object spawns
+(`[On<Events.EarlySpawned>] void OnEarlySpawned() { door = GetComponent<PurrHingeJoint>(); }`). The build says each,
+with what to write.
 
 ## Queries
 
@@ -1073,7 +1084,8 @@ to use where plain C# (a HUD, a landing sound, a `[View]`) reads `isGrounded`, `
 is off while the match moves the object, and tells plain C# it never touches the ground.
 
 `Move` moves it at the call: the next line reads the new `transform.position` and `isGrounded`. It climbs ground up to
-Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches.
+Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches,
+closer only where it fits no other way, as in a narrow corridor or a low door.
 `SimpleMove`, `velocity`, `collisionFlags` and the settings are read and set as in Unity. Off (`enabled = false`, or
 unticked in the Inspector), a `Move` doesn't move it and everything passes through it; `detectCollisions = false` lets
 bodies through while its own moves still meet them. A body that comes at it is stopped by it, and none pushes it. It
@@ -1150,6 +1162,8 @@ world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var w
   **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
   bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
 - **A cast stops within 5 millimeters of the touch**: a sphere or a capsule that far into what it meets, a box that far
   short (Box3D's tolerance), where PhysX stops at the touch. A `SweepTest` is such a cast too. Along a way that grazes

@@ -14,6 +14,7 @@ func _start() -> void:
 	agent.neighbor_distance = 12.0
 	agent.max_neighbors = 4
 	agent.time_horizon_agents = 1.5
+	agent.time_horizon_obstacles = 0.25
 	agent.avoidance_layers = 1 | 1 << 2
 	agent.avoidance_mask |= 4
 	agent.avoidance_priority = 0.5

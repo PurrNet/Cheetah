@@ -15,16 +15,20 @@ const KEY = /^[0-9a-f]{64}$/;
 const SIGN_IN_SECONDS = 600;
 
 /** purrnet.dev, or a test's own. */
-function site(): string {
+export function site(): string {
     return (process.env.PURRNET_API || "https://purrnet.dev/api").replace(/\/+$/, "").replace(/\/api$/, "");
 }
 
-/** Where the account's key is kept: PurrNet's folder in this user's config folder, outside every project. */
-export function accountFile(): string {
-    const folder = process.env.PURRNET_CONFIG || join(process.platform === "win32" ? process.env.APPDATA || join(homedir(), "AppData", "Roaming")
+/** PurrNet's folder in this user's config folder, outside every project. */
+export function configFolder(): string {
+    return process.env.PURRNET_CONFIG || join(process.platform === "win32" ? process.env.APPDATA || join(homedir(), "AppData", "Roaming")
         : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
         : process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "PurrNet");
-    return join(folder, "web-account.json");
+}
+
+/** Where the account's key is kept. */
+export function accountFile(): string {
+    return join(configFolder(), "web-account.json");
 }
 
 /** The account's key, "" when signed out. */
@@ -48,7 +52,7 @@ function keep(key: string): void {
     chmodSync(file, 0o600); // One written before keeps its mode
 }
 
-/** What `purr register` answers: a word of its own list and what to do, or "" once the build is registered, and what it warns of. */
+/** What `purr register` answers: "" and "" once the build is registered, or a word of its own list and what to do. */
 export interface Answer {
     readonly word: string;
     readonly why: string;
@@ -62,7 +66,7 @@ export interface Answer {
 export async function register(purr: string, what: readonly string[], root: string, publisher = false): Promise<Answer> {
     const { code, messages } = await runPurr(purr, ["register", ...what, ...(publisher ? [] : ["--token-stdin"])], root,
         publisher ? "" : account() + "\n");
-    if (code === 0) return { word: "", why: messages.map(m => m.words ?? m.text).join("\n") };
+    if (code === 0) return { word: "", why: "" };
     const said = messages.find(m => m.kind === "error")!;
     return said.code ? { word: said.code, why: SETTINGS[said.code] ?? said.words! } : { word: "purr", why: said.text };
 }

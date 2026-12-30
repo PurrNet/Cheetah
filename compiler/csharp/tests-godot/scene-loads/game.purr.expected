@@ -8,6 +8,7 @@ scene Main { }
 
 component Arena
 {
+    Prefab NextLevel;
     int Joined;
 }
 
@@ -32,9 +33,9 @@ command(string path) Arena_Go(PlayerID sender, with Arena)
     Godot.Levels.Named(path);
 }
 
-command() Arena_GoPacked(PlayerID sender, with Arena)
+command() Arena_GoPacked(Arena arena, PlayerID sender)
 {
-    Godot.Levels.FieldScene("NextLevel");
+    Godot.Levels.Packed(arena.NextLevel);
 }
 
 command() Arena_Home(PlayerID sender, with Arena)
@@ -46,3 +47,6 @@ event(EarlySpawned) Arena_Setup(with Main)
 {
     Spawn(Arena);
 }
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

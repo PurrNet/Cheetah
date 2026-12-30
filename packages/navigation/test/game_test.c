@@ -326,6 +326,23 @@ PURR_TEST(navigation_tiles_of_a_grid_meet_where_their_corners_do)
     PURR_CHECK(fabsf(corner(2).x - 4.2f) < 1e-3f && fabsf(corner(2).z - 5.6f) < 1e-3f);
 }
 
+#ifndef NAVIGATION_CALLS // (the package as it was)
+PURR_TEST(navigation_a_ray_through_a_corner_is_free_where_a_path_is)
+{
+    run(17); // one tile of nine left out: the same whichever way it's mirrored
+    PURR_REQUIRE(purr_list_count(w.Fixture.ends) == 8 * 12 * 2);
+    int free_ones = 0;
+    for (int i = 0; i < 8 * 12; i++) {
+        const int hit = *(const int32_t *)purr_list_at(w.Fixture.ends, i * 2, sizeof(int32_t));
+        const int bent = *(const int32_t *)purr_list_at(w.Fixture.ends, i * 2 + 1, sizeof(int32_t));
+        if (hit != bent) printf("    left out %d, way %d: the ray %s, the path %s\n", i / 12, i % 12, hit ? "stops" : "goes", bent ? "bends" : "goes straight");
+        PURR_CHECK(hit == bent);
+        free_ones += !hit;
+    }
+    PURR_CHECK(free_ones == 8 * 12 - 4); // all but the four into the tile that's left out
+}
+#endif
+
 PURR_TEST(navigation_a_broken_mesh_finds_nothing)
 {
     run(9);

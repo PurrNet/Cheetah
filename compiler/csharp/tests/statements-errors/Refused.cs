@@ -107,7 +107,6 @@ public static class Game
         var (px, py) = new Point(); // expect: PCS0133
         if ((box.at, 1) == (Vector3.zero, 1)) box.total++; // expect: PCS0133
         (i, box.items[i]) = (1, 2); // expect: PCS0133
-        (box.items[i], box.total) = (1, Next(ref i)); // expect: PCS0133
         (Level, a) = (1, 2); // expect: PCS0133
         var made = ((a, i) = (1, 2)); // expect: PCS0133
         box.total += px + py + made.Item1;
@@ -143,6 +142,7 @@ public static class Game
         box.total ^= new Point { x = 1 }.GetHashCode(); // expect: PCS0200
         box.total ^= unchecked((int)(Unity.Mathematics.math.hash(box.at) + 1u)); // expect: PCS0200
         box.total ^= (int)Unity.Mathematics.math.hash(new Unity.Mathematics.bool2(true, false)); // expect: PCS0200
+        if (((ulong)box.total & 1UL << 40) != 0) box.total++; // expect: PCS0300
     }
 
     // Assignments whose value is taken in the middle of a line, and a chain whose place depends on another of its own

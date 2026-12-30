@@ -1239,9 +1239,71 @@ uint64_t purr_hash_wide(const void *data, const size_t size)
 {
     return wide_has_avx2() ? wide_avx2(data, size) : purr_hash_wide_baseline(data, size);
 }
+
+typedef float diff_f8 __attribute__((vector_size(32)));
+
+__attribute__((target("avx2"))) static uint64_t diff_copy_u32_avx2(const uint8_t *now, uint8_t *was,
+                                                                   const uint32_t had, const uint32_t rows)
+{
+    uint64_t differ = 0;
+    uint32_t i = 0;
+    for (; i + 8u <= had; i += 8u) {
+        wide_i8 a, b;
+        memcpy(&a, now + (size_t)i * 4u, 32u);
+        memcpy(&b, was + (size_t)i * 4u, 32u);
+        const wide_i8 eq = (a == b);
+        const uint32_t mask = (uint32_t)__builtin_ia32_movmskps256((diff_f8)eq);
+        differ |= (uint64_t)(~mask & 0xFFu) << i;
+    }
+    for (; i < had; i++) {
+        uint32_t a, b;
+        memcpy(&a, now + (size_t)i * 4u, 4u);
+        memcpy(&b, was + (size_t)i * 4u, 4u);
+        differ |= (uint64_t)(a != b) << i;
+    }
+    if (differ) memcpy(was, now, (size_t)rows * 4u);
+    else if (rows > had) memcpy(was + (size_t)had * 4u, now + (size_t)had * 4u, (size_t)(rows - had) * 4u);
+    return differ;
+}
+
+uint64_t purr_diff_copy_u32(const uint8_t *now, uint8_t *was, const uint32_t had, const uint32_t rows)
+{
+    return wide_has_avx2() ? diff_copy_u32_avx2(now, was, had, rows) : purr_diff_copy_u32_baseline(now, was, had, rows);
+}
 #else
 uint64_t purr_hash_wide(const void *data, const size_t size)
 {
     return purr_hash_wide_baseline(data, size);
 }
+
+uint64_t purr_diff_copy_u32(const uint8_t *now, uint8_t *was, const uint32_t had, const uint32_t rows)
+{
+    return purr_diff_copy_u32_baseline(now, was, had, rows);
+}
 #endif
+
+uint64_t purr_diff_copy_u32_baseline(const uint8_t *now, uint8_t *was, const uint32_t had, const uint32_t rows)
+{
+    if (!had || memcmp(now, was, (size_t)had * 4u) == 0) {
+        if (rows > had) memcpy(was + (size_t)had * 4u, now + (size_t)had * 4u, (size_t)(rows - had) * 4u);
+        return 0;
+    }
+    uint64_t differ = 0;
+    uint32_t i = 0;
+    for (; i + 2u <= had; i += 2u) {
+        uint64_t a, b;
+        memcpy(&a, now + (size_t)i * 4u, 8u);
+        memcpy(&b, was + (size_t)i * 4u, 8u);
+        const uint64_t d = a ^ b;
+        differ |= (uint64_t)((uint32_t)d != 0u) << i;
+        differ |= (uint64_t)((d >> 32) != 0u) << (i + 1u);
+    }
+    if (i < had) {
+        uint32_t a, b;
+        memcpy(&a, now + (size_t)i * 4u, 4u);
+        memcpy(&b, was + (size_t)i * 4u, 4u);
+        differ |= (uint64_t)(a != b) << i;
+    }
+    memcpy(was, now, (size_t)rows * 4u);
+    return differ;
+}

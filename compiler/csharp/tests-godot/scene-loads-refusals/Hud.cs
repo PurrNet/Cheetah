@@ -37,6 +37,7 @@ public partial class Hud : SimulatedIdentity
         Score = GetTree().CurrentScene.GetChildCount(); // expect: PGC0009
         var owner = GetTree().CurrentScene.Owner; // expect: PGC0009
         var window = GetTree().Root; // expect: PCS0548
+        Score = scene.GetChildCount() + window.GetChildCount(); // expect: PCS0542
     }
 
     [On<Events.EarlySpawned>, With<Main>]

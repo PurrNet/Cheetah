@@ -131,20 +131,29 @@ namespace PurrNet.Cheetah.Editor
             foreach (var wheel in wheels) replaced[wheel] = Replacement(wheel, undo, true);
             foreach (var joint in joints) replaced[joint] = Replacement(joint, undo, false);
             var made = 0;
+            var swaps = new List<PurrReplaced.Swap>();
             foreach (var pair in replaced)
             {
                 if (pair.Value == null) continue;
-                Copy((Component)pair.Key, pair.Value, replaced);
+                var fields = Copy((Component)pair.Key, pair.Value, replaced);
+                swaps.Add(PurrOverrides.Of((Component)pair.Key, pair.Value, fields, HoldsAComposite((Component)pair.Key)));
                 // A Rigidbody's own Inertia Tensor is the one value the package's has no field for
                 var tensor = new SerializedObject(pair.Key).FindProperty("m_ImplicitTensor");
                 if (tensor != null && tensor.propertyType == SerializedPropertyType.Boolean && !tensor.boolValue)
                     Debug.LogWarning($"Purr: {pair.Key.name}'s Rigidbody had a custom Inertia Tensor, which isn't supported. Its PurrRigidbody computes it from its colliders. " +
                                      "Change the colliders to adjust it.", pair.Value.gameObject);
             }
+            // A prefab's variants, and those of it placed in scenes, keep what they changed on each
+            using var going = PurrOverrides.Replacing(swaps);
             // The joints go before the bodies they require
             foreach (var old in joints.Concat(wheels).Concat(bodies))
             {
                 if (replaced[old] == null) continue;
+                if (KeptForAComposite(old, undo))
+                {
+                    made++;
+                    continue;
+                }
                 var blocking = RequiredBy(old);
                 if (blocking != null)
                 {
@@ -166,18 +175,43 @@ namespace PurrNet.Cheetah.Editor
             return type.Namespace == "UnityEngine" && Array.IndexOf(kinds, type.Name) >= 0 && TwinOf(type) != null;
         }
 
+        // Whether a type of the name is one of Unity's bodies, or joints or wheels: of a component that is only in a file
+        internal static bool IsBody(string type) => Array.IndexOf(Bodies, type) >= 0;
+        internal static bool IsJointOrWheel(string type) => Array.IndexOf(Joints, type) >= 0 || Array.IndexOf(Wheels, type) >= 0;
+        internal static bool IsJoint(Component c) => Is(c, Joints);
+
+        // The package's component of a body's kind on its object, or null
+        internal static Component TwinOn(Component body) => TwinOf(body.GetType()) is Type twin && body.TryGetComponent(twin, out var on) ? on : null;
+
         // Whether a UnityOnlyPhysics on its object or above it keeps it Unity's
         static bool Kept(Component c) => c.GetComponentInParent<UnityOnlyPhysics>(true) != null;
 
         /// <summary>
-        /// Whether a component is a Static Rigidbody2D beside a CompositeCollider2D: Unity requires it of the composite
-        /// and it moves nothing, so the object is the simulation's static scenery as it is, with no body of the
-        /// package's (physics_unitys_own, compiler/cli/unity_physics.inc).
+        /// Whether a component is a Rigidbody2D that is only there because Unity requires one beside a
+        /// CompositeCollider2D: a Static one, whose object is the simulation's scenery, or one beside a PurrRigidbody2D,
+        /// whose object is that one's. It keeps nothing Unity's (PurrRunner.HoldsAComposite).
         /// </summary>
         internal static bool HoldsAComposite(Component c)
         {
 #if PURR_UNITY_PHYSICS2D
-            return c is Rigidbody2D body && body.bodyType == RigidbodyType2D.Static && body.TryGetComponent<CompositeCollider2D>(out _);
+            return c is Rigidbody2D body && PurrRunner.HoldsAComposite(body);
+#else
+            return false;
+#endif
+        }
+
+        // A Rigidbody2D whose object has its PurrRigidbody2D now, but which a CompositeCollider2D requires, so Unity
+        // won't remove it: it stays, where it moves nothing by itself any more. Whether it is one
+        static bool KeptForAComposite(Component old, bool undo)
+        {
+#if PURR_UNITY_PHYSICS2D
+            if (!(old is Rigidbody2D body) || !PurrRunner.HoldsAComposite(body)) return false;
+            if (body.bodyType != RigidbodyType2D.Dynamic) return true;
+            if (undo) Undo.RecordObject(body, "Make Simulated");
+            body.bodyType = RigidbodyType2D.Kinematic;
+            EditorUtility.SetDirty(body);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(body);
+            return true;
 #else
             return false;
 #endif
@@ -195,7 +229,7 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // The body a joint of Unity's holds its own to (its Connected Body; a 2D joint's Connected Rigid Body), or null
-        static Component Connected(Component joint)
+        internal static Component Connected(Component joint)
         {
             var read = new SerializedObject(joint);
             return (read.FindProperty("m_ConnectedBody") ?? read.FindProperty("m_ConnectedRigidBody"))?.objectReferenceValue as Component;
@@ -328,11 +362,13 @@ namespace PurrNet.Cheetah.Editor
             return null;
         }
 
-        // Each value of `from` that `to` saves under the same name, as the package's components save Unity's
-        static void Copy(Component from, Component to, Dictionary<UnityEngine.Object, Component> replaced)
+        // Each value of `from` that `to` saves under the same name, as the package's components save Unity's. Returns the
+        // fields' names, Unity's and the package's
+        static List<(string, string)> Copy(Component from, Component to, Dictionary<UnityEngine.Object, Component> replaced)
         {
             var source = new SerializedObject(from);
             var target = new SerializedObject(to);
+            var fields = new List<(string, string)>();
             var p = source.GetIterator();
             for (var enter = true; p.Next(enter); enter = p.propertyType == SerializedPropertyType.Generic && !p.isArray)
             {
@@ -346,6 +382,7 @@ namespace PurrNet.Cheetah.Editor
                     var other => other,
                 });
                 if (q == null) continue;
+                fields.Add((p.propertyPath, q.propertyPath));
                 switch (p.propertyType)
                 {
                     case SerializedPropertyType.Float when q.propertyType == SerializedPropertyType.Float: q.doubleValue = p.doubleValue; break;
@@ -377,6 +414,7 @@ namespace PurrNet.Cheetah.Editor
             target.ApplyModifiedPropertiesWithoutUndo();
             // (Unity's wheel is a collider, which has its own enabled)
             if (to is Behaviour now && source.FindProperty("m_Enabled") is SerializedProperty on) now.enabled = on.boolValue;
+            return fields;
         }
 
         static bool Whole(SerializedProperty p) =>

@@ -11,6 +11,7 @@ const MAIN := "|"
 
 var build: PurrBuild
 var written := {}   # the last case's file, as purr reads it
+var last := {}   # the last script made
 
 
 func _initialize() -> void:
@@ -35,6 +36,12 @@ func _initialize() -> void:
 	_agents_spawned()
 	_agents_apart()
 	_ground_of_code()
+	_obstacle_nodes()
+	_obstacles_of_code()
+	_obstacles_for_nothing()
+	_baked_around()
+	_switched()
+	_of_two_sizes()
 	print("%d of %d scenes of baked ground as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -57,11 +64,16 @@ func _lower(root: Node, scripts: Array) -> PurrLower:
 	return lower
 
 
+func _script(text: String) -> Dictionary:
+	last = super(text)
+	return last
+
+
 # `problems`: the lowering's and the regions', each as `<code> <what it says>`
 func _case(name: String, lower: PurrLower, want: Array, problems := [], unwanted := []) -> void:
 	cases += 1
 	var wrong := PackedStringArray()
-	var found: Array = build._navigation.problems(false)
+	var found: Array = build._navigation.problems(false, lower.met.get("scenes"))
 	var said := (lower.errors + found).map(func(e: Dictionary) -> String: return "%s %s" % [e.code, e.message])
 	if said.size() != problems.size() or not range(problems.size()).all(func(i: int) -> bool: return said[i].begins_with(problems[i])):
 		wrong.append("wanted the problems %s, and got %s" % [problems, said])
@@ -205,7 +217,7 @@ func _made_scene() -> void:
 	# (what names a class that Godot has not seen yet, for the lowering alone)
 	s.text = ASKS.replace("var seen", "@export var island: PackedScene\nvar seen") + "\tif seen == 0:\n\t\tvar made := island.instantiate() as CaseNavRaft\n\t\tget_parent().add_child(made)\n"
 	_case("one in a scene code makes is on its root, a body with its Transform", _lower(_root([asker]), [s, body]),
-		[_row(path + "|made|."), "localPosition = position", "Godot_FollowBody"], [], ["this.Add(Navigation.Surfaces"])
+		[_row(path + "|made|."), "Godot.BodyStands;", "Godot_FollowBody"], [], ["this.Add(Navigation.Surfaces"])
 
 
 func _level() -> void:
@@ -286,7 +298,7 @@ func _refused() -> void:
 	_case("a path with nowhere to put its corners", _lower(_root([]), [s]), [],
 		["PGD0022 `Navigation.find_path(from, to, corners[, mask])` takes 3 or 4 arguments."])
 	s = _script("extends SimulatedIdentity" + TICKS + "\tNavigation.bake()\n")
-	_case("what it doesn't have", _lower(_root([]), [s]), [], ["PGD0022 `Navigation` has no method `bake`. Use `find_path`, `raycast`, `nearest` or `set_ground`"])
+	_case("what it doesn't have", _lower(_root([]), [s]), [], ["PGD0022 `Navigation` has no method `bake`. Use `find_path`, `raycast`, `nearest`, `set_ground`, `set_obstacle` or `remove_obstacle`"])
 
 
 func _agent(settings := {}, name := "PurrNavigationAgent3D") -> Node:
@@ -409,6 +421,196 @@ func _ground_of_code() -> void:
 	_case("ground of a script the match has no node of", _lower(_root([_region("Ground"), _node(Node3D.new(), "Asker", asks, [])]), [makes, asks]), [])
 	_held("...is none", written.asks.size() == 1 and not written.has("ground"), written)
 	s = _script("extends SimulatedIdentity" + TICKS + "\tNavigation.set_ground(self)\n")
-	_case("ground with no mesh", _lower(_root([]), [s]), [], ["PGD0022 `Navigation.set_ground(node, mesh)` takes a simulated node and a `Navigation.NavMesh`"])
+	_case("ground with no mesh", _lower(_root([]), [s]), [], ["PGD0022 `Navigation.set_ground(node, mesh[, radius])` takes a simulated node, a `Navigation.NavMesh` and how wide those are who walk it"])
 	s = _script("extends SimulatedIdentity2D" + TICKS + "\tNavigation.set_ground(self, Navigation.NavMesh.from_mesh(Geometry.MeshData.new()))\n")
 	_case("ground of a 2D node", _lower(_root([], true), [s]), [], ["PGD0022 `Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up."])
+
+
+func _obstacle(settings := {}, name := "NavigationObstacle3D", at := Vector3.ZERO) -> NavigationObstacle3D:
+	var obstacle := NavigationObstacle3D.new()
+	for setting: String in settings:
+		obstacle.set(setting, settings[setting])
+	obstacle.position = at
+	return _node(obstacle, name, {}, []) as NavigationObstacle3D
+
+
+const DOOR := "extends SimulatedIdentity\n\n@onready var door: NavigationObstacle3D = $NavigationObstacle3D\nvar open := false" + TICKS
+const CUTS := {"radius": 1.5, "affect_navigation_mesh": true, "avoidance_enabled": false}
+
+
+# NavigationObstacle3D nodes, as the scenes have them
+func _obstacle_nodes() -> void:
+	var asks := _script(ASKS)
+	var asker := func() -> Node: return _node(Node3D.new(), "Asker", asks, [])
+	var crate := _obstacle({"radius": 0.75, "height": 2.0, "velocity": Vector3(0, 0, 1), "avoidance_layers": 0x80000002, "affect_navigation_mesh": true, "carve_navigation_mesh": true}, "Crate", Vector3(1, 0, 3))
+	_case("an obstacle that no code names is there all the same", _lower(_root([_region("Ground"), crate, asker.call()]), [asks]),
+		["Transform { localPosition = float3(1.0, 0.0, 3.0)", "Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 0.75, height = 2.0, velocity = float3(0.0, 0.0, 1.0), avoidance_layers = -2147483646, affect_navigation_mesh = true, carve_navigation_mesh = true } }"])
+	var walls := _obstacle({"vertices": PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 1)]), "use_3d_avoidance": true, "affect_navigation_mesh": true}, "Walls")
+	_case("...with its Vertices", _lower(_root([_region("Ground"), walls, asker.call()]), [asks]),
+		["shape = Godot.Obstacle { vertices = [float3(0.0, 0.0, 0.0), float3(2.0, 0.0, 0.0), float3(2.0, 0.0, 1.0)], use_3d_avoidance = true, affect_navigation_mesh = true }"])
+	var moves := _script(IDLES.replace("SimulatedIdentity", "SimulatedAnimatableBody3D") + "\tposition.x += 0.1\n")
+	var cart := _node(AnimatableBody3D.new(), "Cart", moves, [_shape("Shape", BoxShape3D.new()), _node(Node3D.new(), "Back", {}, [_obstacle(CUTS, "Load", Vector3(0, 0, 2))])])
+	_case("one on what moves goes with it", _lower(_root([_region("Ground"), cart, asker.call()]), [asks, moves]),
+		["Transform { localPosition = float3(0.0, 0.0, 2.0)", "Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 1.5, avoidance_enabled = false, affect_navigation_mesh = true } }", ".SetParent("])
+	var guard := _script(ASKS_WAY)
+	_case("one that agents go around, with how far ahead they look for it", _lower(_root([_region("Ground"), _obstacle({"radius": 1.0}), _node(Node3D.new(), "Guard", _script(ASKS_WAY.replace("position = agent.get_next_path_position()\n", "agent.velocity = agent.get_next_path_position() - position\n")
+		+ "\n\n#@on(agent.velocity_computed)\nfunc _safe(safe_velocity: Vector3) -> void:\n\tposition += safe_velocity\n"), [_agent({"avoidance_enabled": true, "time_horizon_obstacles": 0.5})])]), [last]),
+		["Godot.Obstacle { radius = 1.0 }", "horizon = 1.0, edges = 0.0, obstacles = 0.5 }"])
+	_case("a game that asks nothing has none", _lower(_root([_region("Ground"), _obstacle(CUTS), _node(Node3D.new(), "Idler", _script(IDLES), [])]), [last]), [], [], ["NavigationObstacle", "GodotWalks"])
+	_case("...nor has one whose agents avoid nobody, of one that only they'd go around", _lower(_root([_region("Ground"), _obstacle({"radius": 1.0, "avoidance_enabled": false}), _node(Node3D.new(), "Guard", guard, [_agent()])]), [guard]), [], [], ["NavigationObstacle"])
+	var made := _script("class_name CaseNavBarrel\n" + IDLES)
+	var path := _save("Barrel", _node(Node3D.new(), "Barrel", made, [_obstacle(CUTS)]))
+	var maker := _script("extends SimulatedIdentity\n\n@export var barrel: PackedScene\nvar seen := 0\n")
+	var by := _node(Node3D.new(), "Maker", maker, [])
+	by.set("barrel", load(path))
+	maker.text = ASKS.replace("var seen", "@export var barrel: PackedScene\nvar seen") + "\tif seen == 1:\n\t\tvar one := barrel.instantiate() as CaseNavBarrel\n\t\tget_parent().add_child(one)\n"
+	_case("one of a scene code makes, under its root", _lower(_root([_region("Ground"), by]), [maker, made]), ["Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 1.5,"])
+
+
+# What simulated code does with one, and `Navigation.set_obstacle`
+func _obstacles_of_code() -> void:
+	var its := func(code: String, more := []) -> Array:
+		var s := _script(DOOR + code)
+		return [_lower(_root([_region("Ground"), _node(Node3D.new(), "Gate", s, [_obstacle({"radius": 1.0, "avoidance_enabled": false})] + more), _node(Node3D.new(), "Asker", _script(ASKS), [])]), [s, last])]
+	_case("a door that code shuts", its.call("\topen = not open\n\tdoor.affect_navigation_mesh = not open\n")[0],
+		["world.Edit<Godot.NavigationObstacle>(", "edited.shape.affect_navigation_mesh = !", "Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 1.0, avoidance_enabled = false } }", "const int GodotWalks"])
+	_case("each of its members, read and set", its.call("\tdoor.radius += 0.5\n\tdoor.height = door.radius * 2\n\tdoor.velocity.x = 2\n\tdoor.velocity = Vector3.ONE * door.height\n\tdoor.vertices = [Vector3.ZERO, Vector3.RIGHT, Vector3.ONE]\n\tdoor.vertices[1].z = door.vertices[0].x\n"
+		+ "\tdoor.avoidance_enabled = not door.use_3d_avoidance\n\tdoor.use_3d_avoidance = false\n\tdoor.carve_navigation_mesh = door.affect_navigation_mesh\n\tdoor.avoidance_layers |= 4\n\tdoor.set_avoidance_layer_value(3, not door.get_avoidance_layer_value(1))\n\tdoor.global_position.y = door.position.x\n")[0],
+		["edited.shape.radius += 0.5;", "edited.shape.velocity.x = 2;", "edited.shape.vertices[1].z = ", "edited.shape.avoidance_layers |= 4;", "Godot.SetAvoidanceLayer(world, ", "Godot.OnAvoidanceLayer(world, ", "Godot.ObstacleOf(world, "])
+	var where := _script("extends SimulatedIdentity" + TICKS + "\t$NavigationObstacle3D.velocity = Vector3.RIGHT\n\t%Bar.affect_navigation_mesh = $NavigationObstacle3D.radius > 1.0\n")
+	var bar := _obstacle(CUTS, "Bar")
+	bar.unique_name_in_owner = true
+	_case("...by its path, where it's used", _lower(_root([_region("Ground"), _node(Node3D.new(), "Gate", where, [_obstacle(CUTS), bar]), _node(Node3D.new(), "Asker", _script(ASKS), [])]), [where, last]), ["edited.shape.velocity = ", "edited.shape.affect_navigation_mesh = "])
+	var gives := _script("class_name CaseNavCrate\nextends SimulatedIdentity\n\nvar seen := 0" + TICKS + "\tseen += 1\n\tif seen == 1:\n\t\tvar shape := Navigation.Obstacle.new()\n\t\tshape.radius = 1.0\n\t\tshape.affect_navigation_mesh = true\n\t\tshape.height *= 2\n\t\tNavigation.set_obstacle(self, shape)\n\telif seen == 9:\n\t\tNavigation.remove_obstacle(self)\n")
+	_case("one that code gives a node", _lower(_root([_region("Ground"), _node(Node3D.new(), "Crate", gives, []), _node(Node3D.new(), "Asker", _script(ASKS), [])]), [gives, last]),
+		["Godot.Obstacle shape = Godot.Obstacle { };", "shape.radius = 1.0;", "shape.height *= 2;", "Godot.SetObstacle(this, shape);", "Godot.RemoveObstacle(this);"])
+	var refused := func(line: String, says: String) -> void: _case("`%s`" % line.strip_edges(), its.call("\t%s\n" % line)[0], [], [says])
+	refused.call("door.radius = Vector3.ONE", "PGD0206 `radius` is a float. This is a Vector3.")
+	refused.call("open = door.get_rid().is_valid()", "PGD0206 `get_rid()` of a NavigationObstacle3D isn't part of the match. The match has no maps and no RIDs: each obstacle is in the way on every ground it stands on.")
+	refused.call("door.set_navigation_map(RID())", "PGD0206 `set_navigation_map()` of a NavigationObstacle3D isn't part of the match. The match has no maps")
+	refused.call("door.set_radius()", "PGD0206 `set_radius()` of a NavigationObstacle3D takes one value. Write `door.radius = ...`.")
+	refused.call("var made := NavigationObstacle3D.new()", "PGD0206 `NavigationObstacle3D.new()` makes a node that the match hasn't got. For an obstacle that code makes, write `Navigation.set_obstacle(self, shape)`")
+	refused.call("Navigation.set_obstacle(self, 1.0)", "PGD0022 `Navigation.set_obstacle(node, shape)` takes a simulated node and a `Navigation.Obstacle`")
+	refused.call("Navigation.remove_obstacle()", "PGD0022 `Navigation.remove_obstacle(node)` takes the node that")
+	var none := _script(DOOR + "\topen = door.avoidance_enabled\n")
+	_case("a path that names none", _lower(_root([_region("Ground"), _obstacle(CUTS, "Wall"), _node(Node3D.new(), "Gate", none, []), _node(Node3D.new(), "Asker", _script(ASKS), [])]), [none, last]), [],
+		["PGD0206 `$NavigationObstacle3D` names no NavigationObstacle3D in"])
+	var early := _script(DOOR.replace(TICKS, "\n\n\n#@on(early_spawned)\nfunc _made() -> void:\n") + "\tdoor.radius = 2.0\n")
+	_case("one used before it's there", _lower(_root([_region("Ground"), _node(Node3D.new(), "Gate", early, [_obstacle(CUTS)]), _node(Node3D.new(), "Asker", _script(ASKS), [])]), [early, last]), [],
+		["PGD0206 The NavigationObstacle3D nodes code reaches are made after `early_spawned`, so `_made` would have none of them."])
+
+
+# What's said of one that does nothing here, or not all it says
+func _obstacles_for_nothing() -> void:
+	var asks := _script(ASKS)
+	var walks := _script(ASKS_WAY)
+	var apart := _script(ASKS_WAY.replace("position = agent.get_next_path_position()\n", "agent.velocity = agent.get_next_path_position() - position\n") + "\n\n#@on(agent.velocity_computed)\nfunc _safe(safe_velocity: Vector3) -> void:\n\tposition += safe_velocity\n")
+	var of := func(name: String, settings: Dictionary, problems: Array, script := asks, agent := {}) -> void:
+		_case(name, _lower(_root([_region("Ground"), _obstacle(settings, "Crate"), _node(Node3D.new(), "Other", script, [] if script == asks else [_agent(agent)])]), [script]), [], problems)
+	of.call("an obstacle of no size", {"affect_navigation_mesh": true}, ["PGD0206 Crate has no Radius and no three Vertices, so it's in nobody's way. Give it a Radius, or Vertices that go round something."])
+	of.call("a hole that isn't cut", {"radius": 1.0, "carve_navigation_mesh": true, "avoidance_enabled": false}, ["PGD0206 Crate has Carve Navigation Mesh, which only says how the hole of Affect Navigation Mesh is cut, and that is off."])
+	of.call("one to avoid, where code only asks for paths", {"radius": 1.0}, ["PGD0206 Nobody goes around Crate: paths that code asks for go round holes in the ground alone. Turn on its Affect Navigation Mesh, which cuts one."])
+	of.call("...where no agent avoids", {"radius": 1.0}, ["PGD0206 Nobody goes around Crate: no agent of the match has Avoidance Enabled."], walks)
+	of.call("...in 3D, where agents avoid level", {"radius": 1.0, "use_3d_avoidance": true}, ["PGD0206 Nobody goes around Crate: it has Use 3D Avoidance on, and every agent that avoids has it off. Give both the same"], apart, {"avoidance_enabled": true})
+	of.call("...on a layer nobody minds", {"radius": 1.0, "avoidance_layers": 4}, ["PGD0206 Nobody goes around Crate: no agent has one of its Avoidance Layers in its Avoidance Mask. Give them one"], apart, {"avoidance_enabled": true})
+	of.call("Vertices in 3D", {"vertices": PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 1)]), "use_3d_avoidance": true},
+		["PGD0206 Crate has Vertices and Use 3D Avoidance, and only a Radius is gone around in 3D. Turn Use 3D Avoidance off, or give it a Radius."], apart, {"avoidance_enabled": true, "use_3d_avoidance": true})
+	of.call("one that does something is not spoken of", {"radius": 1.0}, [], apart, {"avoidance_enabled": true})
+	of.call("...nor one that's all off", {"radius": 1.0, "avoidance_enabled": false}, [])
+	# One that goes with an agent's own node, whose hole is then under that
+	var carries := func(name: String, settings: Dictionary, problems: Array, at := Vector3.ZERO, script := walks, agent := {}) -> void:
+		_case(name, _lower(_root([_region("Ground"), _node(Node3D.new(), "Boss", script, [_agent(agent), _node(Node3D.new(), "Shell", {}, [_obstacle(CUTS.merged(settings, true), "Hull", at)])])]), [script]), [], problems)
+	var own := "PGD0206 Boss/Shell/Hull cuts its hole in the ground that Boss stands on, so the paths of the agent there start at the edge of that hole and lead around it. Turn its Affect Navigation Mesh off%s: agents that avoid go around it then, and its own doesn't. Or turn it on in simulated code while Boss stands still."
+	carries.call("a hole under its own agent", {}, [own % " and its Avoidance Enabled on"])
+	carries.call("...of one that's gone around too", {"avoidance_enabled": true}, [own % ""])
+	carries.call("...as far off as those who walk are wide", {"radius": 1.0}, [own % " and its Avoidance Enabled on"], Vector3(0, 0, 1.4))
+	carries.call("...further off", {"radius": 1.0}, [], Vector3(0, 0, 1.6))
+	carries.call("...above its head", {}, [], Vector3(0, 2, 0))
+	carries.call("...in ground that others walk", {}, [], Vector3.ZERO, walks, {"navigation_layers": 2})
+	carries.call("...no hole", {"affect_navigation_mesh": false, "avoidance_enabled": true}, [], Vector3.ZERO, apart, {"avoidance_enabled": true})
+	var stops := _script(ASKS_WAY.replace(TICKS, "\n@onready var hull: NavigationObstacle3D = $Shell/Hull" + TICKS + "\thull.affect_navigation_mesh = agent.is_navigation_finished()\n"))
+	carries.call("...that code turns on", {}, [], Vector3.ZERO, stops)
+	# ...nor one of a scene that nothing here spawns, as it's there for another scene's agents
+	var crate := _script("class_name CaseNavBox\n" + IDLES)
+	var path := _save("Box", _node(Node3D.new(), "Box", crate, [_obstacle({"radius": 1.0})]))
+	var makes := _script(IDLES + "\tif seen == 1:\n\t\tvar one := preload(\"%s\").instantiate() as CaseNavBox\n\t\tget_parent().add_child(one)\n" % path)
+	var idles := _script(IDLES)
+	for there: bool in [false, true]:
+		_case("...nor one of a scene that nothing here spawns" if not there else "one of a scene that a node here spawns", _lower(_root([_region("Ground"),
+			_node(Node3D.new(), "Nest", idles, []), _node(Node3D.new(), "Asker", asks, [])]), [idles, asks, crate, makes] if not there else [idles.merged({"text": makes.text}, true), asks, crate]),
+			[], [] if not there else ["PGD0206 Nobody goes around NavigationObstacle3D: paths that code asks for go round holes in the ground alone."])
+
+
+# An obstacle that was there as its region was baked, whose hole that has for good
+func _baked_around() -> void:
+	var asks := _script(ASKS)
+	var opens := _script(DOOR + "\topen = not open\n\tdoor.affect_navigation_mesh = not open\n")
+	var stays := _script(DOOR + "\topen = door.affect_navigation_mesh\n")
+	var goes := _script(IDLES + "\tif seen > 9:\n\t\tqueue_free()\n")
+	var of := func(name: String, script: Dictionary, problems: Array, baked := true, under := true) -> void:
+		var region := _floor_with_hole("Ground", 2.0) if baked else _region("Ground", Vector3(-4, 0, -4), 8.0)
+		var gate := _node(Node3D.new(), "Gate", script, [_obstacle(CUTS.merged({"radius": 1.0}, true))])
+		if under:
+			region.add_child(gate)
+		_case(name, _lower(_root([region, _node(Node3D.new(), "Asker", asks, [])] + ([] if under else [gate])), [script, asks]), [], problems)
+	var says := "PGD0206 Ground/Gate/NavigationObstacle3D was there when Ground was baked, so the hole it cut is part of that ground, and stays when %s. The match cuts the hole itself: turn its Affect Navigation Mesh off, bake Ground again and turn it back on."
+	of.call("a door that opens, whose hole was baked", opens, [says % "code changes the obstacle"])
+	of.call("...one on what goes", goes, [says % "Ground/Gate moves or goes"])
+	of.call("...one that stays as it is", stays, [])
+	of.call("a door that opens, in ground that was baked without it", opens, [], false)
+	of.call("...or by a region that doesn't read it", opens, [], true, false)
+
+
+# Ground of 8 by 8 around the middle, with nothing in the `hole` wide middle of it, as Godot bakes it
+func _floor_with_hole(name: String, hole: float) -> NavigationRegion3D:
+	var region := _region(name)
+	var far := 4.0
+	var near := hole * 0.5 + 0.5
+	region.navigation_mesh.clear_polygons()
+	region.navigation_mesh.vertices = PackedVector3Array([Vector3(-far, 0, -far), Vector3(far, 0, -far), Vector3(far, 0, far), Vector3(-far, 0, far),
+		Vector3(-near, 0, -near), Vector3(near, 0, -near), Vector3(near, 0, near), Vector3(-near, 0, near)])
+	for i in 4:
+		region.navigation_mesh.add_polygon(PackedInt32Array([i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i]))
+	return region
+
+
+# NavigationRegion3Ds that code turns on and off
+func _switched() -> void:
+	var opens := _script("extends SimulatedIdentity\n\n@onready var way: NavigationRegion3D = $\"../Bridge\"\n@export var other: NavigationRegion3D\nvar seen := 0" + TICKS
+		+ "\tvar corners: Array[Vector3] = []\n\tseen = int(Navigation.find_path(Vector3.ZERO, position, corners))\n\tway.enabled = not way.enabled\n\tother.navigation_layers = 6\n\tother.set_navigation_layer_value(1, way.get_navigation_layer_value(2))\n")
+	var bridge := _region("Bridge", Vector3(2, 0, 0))
+	bridge.enabled = false
+	var far := _region("Far", Vector3(4, 0, 0))
+	far.navigation_layers = 3
+	var lever := _node(Node3D.new(), "Lever", opens, [])
+	lever.set("other", far)
+	_case("regions that code switches", _lower(_root([_region("Ground"), bridge, far, lever]), [opens]),
+		["Godot.NavigationRegion { enabled = false, navigation_layers = 1, on = this, index = 0, area = 1 }", "Godot.NavigationRegion { navigation_layers = 3, on = this, index = 0, area = 2 }",
+		"edited.enabled = ", "edited.navigation_layers = 6;", "Godot.SetNavigationLayer(world, ", "Godot.OnNavigationLayer(world, ", "SetLayers"])
+	_held("...are areas of their own, one that starts off closed", written.meshes.size() == 1 and written.meshes[0].layers == [1.0, 0.0, 3.0] and written.meshes[0].areas == [0.0, 0.0, 1.0, 1.0, 2.0, 2.0], written)
+	var raft := _script("class_name CaseNavRaft\nextends SimulatedIdentity\n\n@onready var deck: NavigationRegion3D = $Deck" + TICKS + "\tdeck.enabled = not deck.enabled\n")
+	var path := _save("Raft", _node(Node3D.new(), "Raft", raft, [_region("Deck")]))
+	var maker := _script("extends SimulatedIdentity\n\n@export var raft: PackedScene\nvar seen := 0\n")
+	var by := _node(Node3D.new(), "Maker", maker, [])
+	by.set("raft", load(path))
+	maker.text = ASKS.replace("var seen", "@export var raft: PackedScene\nvar seen") + "\tif seen == 1:\n\t\tvar one := raft.instantiate() as CaseNavRaft\n\t\tget_parent().add_child(one)\n"
+	_case("one of a scene code makes, which has its ground itself, as it can move in there", _lower(_root([_region("Ground"), by]), [maker, raft]),
+		["CaseNavRaft { deck = part_0 };", "Godot.NavigationRegion { navigation_layers = 1, index = 0, area = 0 };"])
+	var mesh := _script("extends SimulatedIdentity" + TICKS + "\t$\"../Bridge\".bake_navigation_mesh()\n")
+	_case("baking in the match", _lower(_root([_region("Bridge"), _node(Node3D.new(), "Lever", mesh, [])]), [mesh]), [],
+		["PGD0206 `bake_navigation_mesh()` of a NavigationRegion3D isn't part of the match. The match has the region as it was baked in the editor, and code can set its `enabled` and `navigation_layers`. For ground that code makes, write `Navigation.set_ground("])
+
+
+# Ground for walkers of two sizes: what's in the way of each is as much wider as they are
+func _of_two_sizes() -> void:
+	var asks := _script(ASKS)
+	var big := func() -> NavigationRegion3D:
+		var region := _region("Big")
+		region.navigation_mesh.agent_radius = 1.5
+		region.navigation_layers = 2
+		return region
+	_case("ground baked for two sizes of agent, in a game with an obstacle", _lower(_root([_region("Ground"), big.call(), _obstacle(CUTS), _node(Node3D.new(), "Asker", asks, [])]), [asks]),
+		["Navigation.Surface { baked = Navigation.Baked.%s }, Navigation.Surface { baked = Navigation.Baked.%s }" % [PurrBuildNavigation._name(PurrLower.main_scene_path() + MAIN), PurrBuildNavigation._name(PurrLower.main_scene_path() + MAIN, 1)]])
+	_held("...is two, each with who walks it", written.meshes.map(func(m: Dictionary) -> float: return m.radius) == [0.5, 1.5], written)
+	_case("...and in one with none", _lower(_root([_region("Ground"), big.call(), _node(Node3D.new(), "Asker", asks, [])]), [asks]), [_row()])
+	_held("...is one", written.meshes.size() == 1, written)

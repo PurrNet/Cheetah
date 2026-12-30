@@ -1,0 +1,424 @@
+// The nodes under the root of a scene code spawns, for both of Godot's languages: which each is, and where its bodies are.
+// The scene is a prefab, whose bodies, wheels, joints and further shapes are `loose` entities: Godot's physics has a
+// body in the world, wherever its node is
+#if PACKAGE_NAMED_ScenePart
+#define SCENE_PARTS
+#endif
+#if PACKAGE_NAMED_PutUnder || PACKAGE_NAMED_PutBeside || PACKAGE_NAMED_PutOwned
+#define PUT_UNDER
+#endif
+#if PACKAGE_NAMED_ProcessMode || PACKAGE_NAMED_ProcessOff || PACKAGE_NAMED_SetProcessMode
+#define PROCESS_ASKED // (as process.purr has it)
+#endif
+#if SCENE_PARTS || PACKAGE_NAMED_BodyRoot
+#define PLACES_APART
+#endif
+namespace Godot;
+
+#if PLACES_APART
+// A place in the world as Godot takes a basis apart: a mirrored one's scale is below 0 all round
+void PartStands(float4x4 over, out float3 at, out quaternion turn, out float3 grown)
+{
+    float way = Math.Dot(Math.Cross(over.c0.xyz, over.c1.xyz), over.c2.xyz) < 0.0 ? -1.0 : 1.0;
+    at = over.c3.xyz;
+    turn = quaternion.LookRotation(over.c2.xyz * way, over.c1.xyz * way);
+    grown = float3(Math.Length(over.c0.xyz), Math.Length(over.c1.xyz), Math.Length(over.c2.xyz)) * way - 1.0;
+    if (Math.LengthSq(grown) < 0.0000001) grown = float3(0.0, 0.0, 0.0);
+}
+
+// A place in the world as Godot takes a Transform2D apart: a mirrored one's scale is below 0 along y
+void PartStands2D(float4x4 over, out float2 at, out float turn, out float2 grown)
+{
+    float way = over.c0.x * over.c1.y - over.c0.y * over.c1.x < 0.0 ? -1.0 : 1.0;
+    at = over.c3.xy;
+    turn = Math.Atan2(over.c0.y, over.c0.x);
+    grown = float2(Math.Length(over.c0.xy), Math.Length(over.c1.xy) * way) - 1.0;
+    if (Math.LengthSq(grown) < 0.0000001) grown = float2(0.0, 0.0);
+}
+#endif
+
+#if SCENE_PARTS
+
+// Which node under a spawned scene's root an entity stands for (-1: none shown). `holder`: what it goes with, where that
+// isn't its parent
+component ScenePart { Entity root; int node; Entity holder; }
+[Sparse] component SceneHolds { } // One under a scene's root that others go with, wherever code puts it
+
+// A body's text says where it is from the scene's root. Until the queue that spawns it has run, it goes where the root is
+// each time it's looked at, from where the root last had it (`stepPosition` and the like, which are the step's from its first
+// on: `stepVelocity` is how much larger than its scene's the root's place is, 0 for as large), so what code puts elsewhere
+// stays there. One under a node is where that has its Transform instead
+#if PACKAGE_BOX3D
+[Made] void PartBody3D(mut Box3D.Body body, ScenePart part, World world, Entity entity)
+{
+    if (body.id != 0) return;
+    bool nested = world.Parent(entity) != default;
+    PartPose3D(world, nested ? entity : part.root, nested, out var at, out var turn, out var grown);
+    if (at == body.stepPosition && turn.value == body.stepRotation.value && grown == body.stepVelocity) return;
+    quaternion by = turn * Math.Inverse(body.stepRotation);
+    float3 from = body.position - body.stepPosition;
+    body.position = at + (grown == body.stepVelocity ? by * from
+        : turn * (Math.Inverse(body.stepRotation) * from * (1.0 + grown) / (1.0 + body.stepVelocity)));
+    body.rotation = by * body.rotation;
+    body.stepPosition = at;
+    body.stepRotation = turn;
+    body.stepVelocity = grown;
+}
+
+// Where the root of a scene has what is under it, and how much larger (or a nested part's own Transform)
+void PartPose3D(World world, Entity entity, bool nested, out float3 at, out quaternion turn, out float3 grown)
+{
+    at = float3(0.0, 0.0, 0.0);
+    turn = quaternion.identity;
+    grown = float3(0.0, 0.0, 0.0);
+    if (!nested && world.TryGet<Box3D.Body>(entity, out var its))
+    {
+        at = its.position;
+        turn = its.rotation;
+        if (its.id == 0) grown = its.stepVelocity;
+        return;
+    }
+    if (!world.TryGet<Transform>(entity, out var stands)) return;
+    if (world.Parent(entity) == default && stands.localScale == float3(1.0, 1.0, 1.0)) // Exactly what it says
+    {
+        at = stands.localPosition;
+        turn = stands.localRotation;
+        return;
+    }
+    PartStands(world.LocalToWorld(entity), out at, out turn, out grown);
+    if (nested) grown = float3(0.0, 0.0, 0.0);
+}
+
+event(EarlySpawned) PartPlaced3D(mut Box3D.Body body, ScenePart part, World world) { PartBody3D(body, part, world, this); }
+#endif
+
+#if PACKAGE_BOX2D
+[Made] void PartBody2D(mut Box2D.Body body, ScenePart part, World world, Entity entity)
+{
+    if (body.id != 0) return;
+    bool nested = world.Parent(entity) != default;
+    PartPose2D(world, nested ? entity : part.root, nested, out var at, out var turn, out var grown);
+    if (at == body.stepPosition && turn == body.stepAngle && grown == body.stepVelocity) return;
+    float2 from = body.position - body.stepPosition;
+    if (grown == body.stepVelocity)
+    {
+        body.position = at + Turned2D(from, turn - body.stepAngle);
+        body.angle += turn - body.stepAngle;
+    }
+    else // What it is from the root, made larger, or mirrored
+    {
+        float2 by = (1.0 + grown) / (1.0 + body.stepVelocity);
+        float2 faces = Turned2D(float2(1.0, 0.0), body.angle - body.stepAngle) * by;
+        body.position = at + Turned2D(Turned2D(from, -body.stepAngle) * by, turn);
+        body.angle = turn + Math.Atan2(faces.y, faces.x);
+    }
+    body.stepPosition = at;
+    body.stepAngle = turn;
+    body.stepVelocity = grown;
+}
+
+float2 Turned2D(float2 way, float angle)
+{
+    var across = float2(Math.Cos(angle), Math.Sin(angle));
+    return across * way.x + float2(-across.y, across.x) * way.y;
+}
+
+void PartPose2D(World world, Entity entity, bool nested, out float2 at, out float turn, out float2 grown)
+{
+    at = float2(0.0, 0.0);
+    turn = 0.0;
+    grown = float2(0.0, 0.0);
+    if (!nested && world.TryGet<Box2D.Body>(entity, out var its))
+    {
+        at = its.position;
+        turn = its.angle;
+        if (its.id == 0) grown = its.stepVelocity;
+        return;
+    }
+    if (!world.TryGet<Transform>(entity, out var stands)) return;
+    if (world.Parent(entity) == default && stands.localScale.xy == float2(1.0, 1.0)) // Exactly what it says
+    {
+        at = stands.localPosition.xy;
+        turn = 2.0 * Math.Atan2(stands.localRotation.value.z, stands.localRotation.value.w);
+        return;
+    }
+    PartStands2D(world.LocalToWorld(entity), out at, out turn, out grown);
+    if (nested) grown = float2(0.0, 0.0);
+}
+
+event(EarlySpawned) PartPlaced2D(mut Box2D.Body body, ScenePart part, World world) { PartBody2D(body, part, world, this); }
+#endif
+
+#if PACKAGE_NAMED_PartJoint
+// A joint of a spawned scene, whose anchors are as far from its bodies as those are apart: how much larger they are by now
+[Sparse] component PartJoint { float3 grown; }
+
+#if PACKAGE_BOX3D
+void JointGrown3D(mut Box3D.Joint joint, mut PartJoint its, ScenePart part, World world)
+{
+    PartPose3D(world, part.root, false, out _, out _, out var grown);
+    if (joint.id != 0 || grown == its.grown) return;
+    float3 by = (1.0 + grown) / (1.0 + its.grown);
+    joint.anchorA *= by;
+    joint.anchorB *= by;
+    its.grown = grown;
+}
+event(EarlySpawned) JointPlaced3D(mut Box3D.Joint joint, mut PartJoint its, ScenePart part, World world) { JointGrown3D(joint, its, part, world); }
+#endif
+#if PACKAGE_BOX2D
+void JointGrown2D(mut Box2D.Joint joint, mut PartJoint its, ScenePart part, World world)
+{
+    PartPose2D(world, part.root, false, out _, out _, out var grown);
+    if (joint.id != 0 || grown == its.grown.xy) return;
+    float2 by = (1.0 + grown) / (1.0 + its.grown.xy);
+    joint.anchorA *= by;
+    joint.anchorB *= by;
+    its.grown = float3(grown.x, grown.y, 0.0);
+}
+event(EarlySpawned) JointPlaced2D(mut Box2D.Joint joint, mut PartJoint its, ScenePart part, World world) { JointGrown2D(joint, its, part, world); }
+#endif
+#endif
+#endif
+
+#if PACKAGE_NAMED_BodyStands
+// A body of a spawned scene, its root too, that nodes are under: they go by its Transform, which is where the body is from
+// the line that spawns it on. `scale`: what it has from the scene's root
+[Sparse] component BodyStands { float3 scale = float3(1.0, 1.0, 1.0); }
+
+[Made] void StandAtBody(mut Transform transform, BodyStands stands, World world, Entity entity)
+{
+#if PACKAGE_BOX3D
+    if (world.TryGet<Box3D.Body>(entity, out var body))
+    {
+        transform.localPosition = body.position;
+        transform.localRotation = body.rotation;
+        if (body.id == 0) transform.localScale = stands.scale * (1.0 + body.stepVelocity);
+    }
+#endif
+#if PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(entity, out var flat))
+    {
+        transform.localPosition = float3(flat.position.x, flat.position.y, 0.0);
+        transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), flat.angle);
+        if (flat.id == 0) transform.localScale = stands.scale * float3(1.0 + flat.stepVelocity.x, 1.0 + flat.stepVelocity.y, 1.0);
+    }
+#endif
+}
+
+// (after PartPlaced3D and PartPlaced2D, which say where the body is)
+event(EarlySpawned) StoodAtBody(mut Transform transform, BodyStands stands, World world) { StandAtBody(transform, stands, world, this); }
+#endif
+
+#if SCENE_PARTS && PACKAGE_NAMED_HoldsBodies
+// A scene whose root is no body and that has some under it: the first of them, and of each the one after it, in the tree's
+// order, and then its joints. Put under a node after its spawn, they go where that has it, each told so
+[Sparse] component HoldsBodies { Entity first; }
+[Sparse] component HeldBody { Entity next; }
+event PartPut { }
+
+#if PACKAGE_BOX3D
+event(PartPut) PartPut3D(mut Box3D.Body body, ScenePart part, World world) { PartBody3D(body, part, world, this); }
+#endif
+#if PACKAGE_BOX2D
+event(PartPut) PartPut2D(mut Box2D.Body body, ScenePart part, World world) { PartBody2D(body, part, world, this); }
+#endif
+#if PACKAGE_NAMED_BodyStands
+event(PartPut) PartPutStands(mut Transform transform, BodyStands stands, World world) { StandAtBody(transform, stands, world, this); }
+#endif
+#if PACKAGE_NAMED_PartJoint
+#if PACKAGE_BOX3D
+event(PartPut) JointPut3D(mut Box3D.Joint joint, mut PartJoint its, ScenePart part, World world) { JointGrown3D(joint, its, part, world); }
+#endif
+#if PACKAGE_BOX2D
+event(PartPut) JointPut2D(mut Box2D.Joint joint, mut PartJoint its, ScenePart part, World world) { JointGrown2D(joint, its, part, world); }
+#endif
+#endif
+#endif
+
+#if PACKAGE_NAMED_GoesWith
+// A body of a scene, or a joint, and the node it's under there: it stands in the world, under nothing, and is freed with that node and
+// kept with it when the scene changes. The node has TakesAlong
+[Sparse] component GoesWith { Entity node; }
+[Sparse] component TakesAlong { }
+
+event(Destroyed) LeavesWith(with TakesAlong, query (GoesWith its) under)
+{
+    foreach (var each in under)
+    {
+        if (each.its.node == this) each.entity.Destroy();
+    }
+}
+#endif
+
+#if PACKAGE_NAMED_KeepMade || PACKAGE_NAMED_KeepParts
+event PartsKept { Entity root; }
+
+// Keeps a node code has just made when the scene changes (`get_tree().root.add_child`)
+void KeepMade(Entity node)
+{
+    Scene.Keep(node);
+    KeepParts(node);
+}
+
+// ...and what goes with one that is kept and is under nothing in the match: the bodies under it, and their further shapes
+void KeepParts(Entity node)
+{
+#if SCENE_PARTS || PACKAGE_NAMED_GoesWith || PACKAGE_BOX3D || PACKAGE_BOX2D
+    Send(PartsKept { root = node });
+#endif
+}
+
+#if SCENE_PARTS
+event(PartsKept kept) KeepsParts(query (ScenePart part) parts, World world)
+{
+    if (Scene.Of(kept.root) != default) return; // It is under another node, which it stays with
+    foreach (var each in parts)
+    {
+        if (each.part.root == kept.root && world.Parent(each.entity) == default) Scene.Keep(each.entity);
+    }
+}
+#endif
+
+#if PACKAGE_NAMED_GoesWith
+// One may be under another: each that is kept has the next looked at. The one kept is at the top from now on
+event(PartsKept kept) KeepsUnder(query (GoesWith its) under, World world)
+{
+    if (Scene.Of(kept.root) != default) return;
+    if (world.Has<GoesWith>(kept.root)) kept.root.Remove(GoesWith);
+    mut bool more = false;
+    foreach (var each in under)
+    {
+        if (Scene.Of(each.entity) == default || !world.Exists(each.its.node) || Scene.Of(each.its.node) != default) continue;
+        Scene.Keep(each.entity);
+        more = true;
+    }
+    if (more) Send(PartsKept { root = kept.root });
+}
+#endif
+
+#if PACKAGE_BOX3D || PACKAGE_BOX2D
+#if SCENE_PARTS
+[After(KeepsParts)]
+#endif
+#if PACKAGE_NAMED_GoesWith
+[After(KeepsUnder)]
+#endif
+event(PartsKept) KeepsShapes()
+{
+#if PACKAGE_BOX3D
+    Box3D.KeepShapes();
+#endif
+#if PACKAGE_BOX2D
+    Box2D.KeepShapes();
+#endif
+}
+#endif
+#endif
+
+#if PACKAGE_NAMED_OwnerOf || PACKAGE_NAMED_PutOwned
+// A node's `owner`: the root of the scene it was placed in, where the match has that. `parts`: that is itself for the components
+// under it
+[Sparse] component SceneOwner { Entity root; bool parts; }
+
+Entity OwnerOf(World world, Entity node, bool parts = false)
+{
+    if (!world.TryGet<SceneOwner>(node, out var its)) return default;
+    return parts && its.parts ? node : its.root;
+}
+#endif
+
+#if PUT_UNDER
+
+#if PACKAGE_NAMED_BodyRoot
+// The root of a scene that is a body though its class isn't one's. Only a game with one has PutUnder change bodies, which keeps
+// what calls it from running beside what reads them
+[Sparse] component BodyRoot { }
+#endif
+
+// Puts the root of a scene code has just spawned under a node, where it is from that (`add_child`). A body is under nothing:
+// it goes where that has it
+void PutUnder(mut World world, Entity node, Entity above)
+{
+    Expected(above);
+#if PACKAGE_NAMED_BodyRoot && PACKAGE_BOX3D
+    if (world.TryGet<Box3D.Body>(node, out var body))
+    {
+        if (!world.Has<Transform>(above)) return;
+        var over = world.LocalToWorld(above);
+        PartStands(over, out _, out var turn, out var grown);
+        world.Edit<Box3D.Body>(node, its)
+        {
+            its.position = over.c0.xyz * body.position.x + over.c1.xyz * body.position.y + over.c2.xyz * body.position.z + over.c3.xyz;
+            its.rotation = turn * body.rotation;
+            its.stepVelocity = grown; // (for what goes by it: PartPose3D)
+        }
+        return;
+    }
+#endif
+#if PACKAGE_NAMED_BodyRoot && PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(node, out var flat))
+    {
+        if (!world.Has<Transform>(above)) return;
+        var over = world.LocalToWorld(above);
+        float2 across = over.c0.xy * Math.Cos(flat.angle) + over.c1.xy * Math.Sin(flat.angle);
+        PartStands2D(over, out _, out _, out var grown);
+        world.Edit<Box2D.Body>(node, its)
+        {
+            its.position = over.c0.xy * flat.position.x + over.c1.xy * flat.position.y + over.c3.xy;
+            its.angle = Math.Atan2(across.y, across.x);
+            its.stepVelocity = grown;
+        }
+        return;
+    }
+#endif
+    node.SetParent(above, false);
+#if PROCESS_ASKED
+    ProcessMoved(node); // What it's under now says whether it's off
+#endif
+#if SCENE_PARTS && PACKAGE_NAMED_HoldsBodies
+    if (!world.TryGet<HoldsBodies>(node, out var holds)) return;
+    mut Entity at = holds.first;
+    while (at != default)
+    {
+        at.Send(PartPut { });
+#if PACKAGE_NAMED_HeldBody
+        at = world.TryGet<HeldBody>(at, out var its) ? its.next : default;
+#else
+        at = default;
+#endif
+    }
+#endif
+}
+
+#if PACKAGE_NAMED_PutOwned
+// ...under the `owner` of another. One the match has nothing of is the top of the scene, as is a body
+void PutOwned(mut World world, Entity node, Entity of, bool parts = false)
+{
+    var above = OwnerOf(world, of, parts);
+    if (above == default) return;
+#if PACKAGE_BOX3D
+    if (world.Has<Box3D.Body>(above)) return;
+#endif
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(above)) return;
+#endif
+    PutUnder(world, node, above);
+}
+#endif
+
+#if PACKAGE_NAMED_PutBeside
+// ...beside another (`add_sibling`): one at the top of the scene has none above it to be under, and there may be a node above
+// both that the match has nothing of
+void PutBeside(mut World world, Entity node, Entity beside)
+{
+    Expected(beside);
+    var above = world.Parent(beside);
+    if (above != default) PutUnder(world, node, above);
+#if PROCESS_ASKED
+    if (!world.TryGet<ProcessBetween>(beside, out var between)) return;
+    node.Add(between);
+    node.Send(ProcessChanged { of = node });
+#endif
+}
+#endif
+#endif

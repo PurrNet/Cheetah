@@ -49,10 +49,10 @@ to 1), `Random.NextInt()` (any non-negative `int`), `Random.Range(min, max)` of 
 round. Write
 `PurrNet.Cheetah.Random` in full where the file has `using System;`, whose `Random` is another class.
 
-`GD.Seed` and `GD.Randomize` are refused in simulated code, as is any other `GD` call that isn't `GD.Print`, with the
-calls to use instead: the match seeds its rolls as it starts, and a roll depends on the tick, the object and the
-method it's in, so the order machines run things in can't change it. A generator of your own (an xorshift in a field)
-works too, but there's no need.
+`GD.Seed` and `GD.Randomize` are refused in simulated code, as is any other `GD` call that neither rolls, hashes nor
+prints, with the calls to use instead: the match seeds its rolls as it starts, and a roll depends on the tick, the
+object and the method it's in, so the order machines run things in can't change it. A generator of your own (an
+xorshift in a field) works too, but there's no need.
 
 ## A number from a position
 

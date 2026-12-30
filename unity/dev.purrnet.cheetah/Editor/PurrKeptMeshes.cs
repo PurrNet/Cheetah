@@ -57,7 +57,7 @@ namespace PurrNet.Cheetah.Editor
             foreach (var pair in wanted)
             {
                 var path = AssetDatabase.GUIDToAssetPath(pair.Key);
-                if (string.IsNullOrEmpty(path) || !IsScene(path)) continue;
+                if (string.IsNullOrEmpty(path) || !IsScene(path) || !File.Exists(path)) continue; // (deleted since the build: the next one names it no more)
                 var scene = SceneManager.GetSceneByPath(path);
                 var loaded = scene.IsValid() && scene.isLoaded;
                 var from = From(path) + (loaded && scene.isDirty ? PurrMeshes.Unsaved : "");
@@ -145,6 +145,12 @@ namespace PurrNet.Cheetah.Editor
         {
             var global = GlobalObjectId.GetGlobalObjectIdSlow(o);
             if (global.identifierType == 2 && global.targetPrefabId == 0 && global.targetObjectId != 0) return unchecked((long)global.targetObjectId);
+            return NumberInFile(o);
+        }
+
+        // ...as the Inspector's Debug mode shows it, which an object of a prefab open in Prefab Mode has too
+        internal static long NumberInFile(UnityEngine.Object o)
+        {
             if (inspectorMode == null) return 0;
             using var serialized = new SerializedObject(o);
             inspectorMode.SetValue(serialized, InspectorMode.Debug);

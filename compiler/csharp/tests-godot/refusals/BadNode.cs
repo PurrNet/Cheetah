@@ -11,8 +11,15 @@ public struct Pressed : IInput
     public bool Fire;
 }
 
+public struct Wave : IPacket
+{
+    public byte[] Sound;
+}
+
 public partial class BadNode : SimulatedIdentity
 {
+    static void Waved(PlayerID sender, Wave wave) => GD.Print(wave.Sound.Length);
+
     public int Score;
     public double Clock;
     [Export] Label scoreLabel;
@@ -41,6 +48,8 @@ public partial class BadNode : SimulatedIdentity
         scoreLabel.Text = "hi"; // expect: PCS0548
         if (OwnerId.Id == 0) Score += 1; // expect: PCS0586
         Session.Disconnected += Left; // expect: PCS0506
+        Session.SendPacket(new Wave()); // expect: PCS0506
+        Session.Subscribe<Wave>(Waved); // expect: PCS0506
         Session.SetInput(new Pressed()); // expect: PCS0506
         PlayerID guess = new PlayerID(1); // expect: PCS0586
         if (OwnerId == guess) Score += 1;

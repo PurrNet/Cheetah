@@ -486,7 +486,7 @@ typedef struct event_kind {
     bool told;         // Its fields were told to C#
 } event_kind;
 
-// What names an entity's node: GodotScene, GodotSource or GodotPart, the last of them that it has
+// What names an entity's node: GodotScene, GodotSource or Godot.ScenePart, the last of them that it has
 enum { SHOWN_SCENE, SHOWN_SOURCE, SHOWN_PART, SHOWN_COUNT };
 
 // A controller's bones as GDScript has them: one Array of names, given with every pose of the controller's
@@ -544,6 +544,8 @@ typedef struct purr_simulation {
     // Watched script-component names (preserved across hot reload) and resolved type IDs
     char **watched_names;
     uint32_t watched_name_count;
+    char **removed_names; // The components it's said of when an entity has none any more (_watch_removed)
+    uint32_t removed_name_count;
     uint32_t *watched_types;
     uint32_t watched_count;
     uint32_t *watched_singletons;
@@ -553,7 +555,7 @@ typedef struct purr_simulation {
     i32_vec v_gone;
     bool pack_fields;
     i32_vec field_words, event_words;
-    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents;
+    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents, v_has, v_lost;
     f32_vec v_b3_v, v_b2_v, v_tr_v, v_wheel_v, v_kept_v;
 
     // Nodes placed and written here (_show_here): each slot's, and this frame's rows until their turn
@@ -1182,6 +1184,83 @@ static void m_session_next(purr_simulation *self, const void *const *args, void 
     gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&out);
 }
 
+// Packets between players' machines (purr_embed_send_packet). A type's number, by its name and its fields: 0 where it can't
+// have one, last_error() saying why
+static void m_packet_type(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (!running(self, "packet_type()")) {
+        set_int(ret, 0);
+        return;
+    }
+    char *name = variant_text(args[0]), *shape = variant_text(args[1]);
+    const uint32_t type = process.api.packet_type(self->embed, name, shape);
+    if (!type) say(self, "Purr: %s", process.api.refused(self->embed));
+    free(name);
+    free(shape);
+    set_int(ret, type);
+}
+
+// The types this machine hears from now on
+static void m_hear_packets(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (!running(self, "hear_packets()")) {
+        set_bool(ret, false);
+        return;
+    }
+    gd_packed types;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&types, (GDExtensionVariantPtr)args[0]);
+    const int64_t count = packed_size(gd.int32s_size, &types);
+    const bool ok = process.api.hear_packets(self->embed, count > 0 ? (const uint32_t *)gd.int32s_at_const(&types, 0) : NULL,
+                                             (uint32_t)count);
+    if (!ok) say(self, "Purr: %s", process.api.refused(self->embed));
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&types);
+    set_bool(ret, ok);
+}
+
+// To everyone else in the match, or to `players`, none of them being nobody. False where it wasn't sent: the embed says why
+// among what take_log gives, once in a while
+static void m_send_packet(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (!running(self, "send_packet()")) {
+        set_bool(ret, false);
+        return;
+    }
+    static const uint32_t nobody = 0;
+    gd_packed players, value;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&players, (GDExtensionVariantPtr)args[2]);
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&value, (GDExtensionVariantPtr)args[3]);
+    const int64_t count = packed_size(gd.int32s_size, &players), size = packed_size(gd.bytes_size, &value);
+    const uint32_t *to = variant_bool(args[1]) ? NULL : count > 0 ? (const uint32_t *)gd.int32s_at_const(&players, 0) : &nobody;
+    const bool ok = process.api.send_packet(self->embed, (uint32_t)variant_int(args[0]), to, to ? (uint32_t)count : 0u,
+                                            size > 0 ? gd.bytes_at_const(&value, 0) : NULL,
+                                            size < UINT32_MAX ? (uint32_t)size : UINT32_MAX);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](&value);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&players);
+    set_bool(ret, ok);
+}
+
+// The next that came, as [who sent it, its type, its bytes]; empty for no more
+static void m_packet_next(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    gd_ref out;
+    gd.new_array(&out, NULL);
+    uint32_t sender, type, size;
+    const uint8_t *bytes = self->embed ? process.api.packet_next(self->embed, &sender, &type, &size) : NULL;
+    if (bytes) {
+        array_resize_to(&out, 3);
+        gd_variant v;
+        set_int(&v, sender);
+        array_put(&out, 0, &v);
+        set_int(&v, type);
+        array_put(&out, 1, &v);
+        set_bytes(&v, bytes, size);
+        array_put(&out, 2, &v);
+    }
+    gd.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &out);
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&out);
+}
+
 // ---------------------------------------------------------------------------
 // Shared C view-packet schema, frame diff, view_want, and command encoder (purr/embed_view.h)
 
@@ -1293,7 +1372,8 @@ static void cache_schema_types(purr_simulation *self)
         self->t_godot_scene = t->id;
         self->f_scene_id = find_field_offset(t, "scene");
     }
-    if ((t = purr_view_schema_find_type(self->schema, "GodotPart")) != NULL) {
+    if ((t = purr_view_schema_find_type(self->schema, "Godot.ScenePart")) != NULL
+        || (t = purr_view_schema_find_type(self->schema, "GodotPart")) != NULL) { // A match's code from before Godot.ScenePart
         self->t_godot_part = t->id;
         self->f_part_root = find_field_offset(t, "root");
         self->f_part_node = find_field_offset(t, "node");
@@ -1393,6 +1473,14 @@ static bool refresh_schema(purr_simulation *self)
     return true;
 }
 
+static void forget_names(char ***names, uint32_t *count)
+{
+    for (uint32_t i = 0; i < *count; i++) free((*names)[i]);
+    free(*names);
+    *names = NULL;
+    *count = 0;
+}
+
 static void close_view_state(purr_simulation *self)
 {
     purr_shown_free(self->showing);
@@ -1408,10 +1496,8 @@ static void close_view_state(purr_simulation *self)
     purr_view_schema_free(self->schema);
     self->schema = NULL;
     self->schema_hash = 0;
-    for (uint32_t i = 0; i < self->watched_name_count; i++) free(self->watched_names[i]);
-    free(self->watched_names);
-    self->watched_names = NULL;
-    self->watched_name_count = 0;
+    forget_names(&self->watched_names, &self->watched_name_count);
+    forget_names(&self->removed_names, &self->removed_name_count);
     free(self->watched_types);
     self->watched_types = NULL;
     self->pack_fields = false;
@@ -1439,6 +1525,8 @@ static void free_view_scratch(purr_simulation *self)
     free(self->v_kept_s.data);
     free(self->v_kept_v.data);
     free(self->v_own.data);
+    free(self->v_has.data);
+    free(self->v_lost.data);
     free(self->field_words.data);
     free(self->event_words.data);
     free(self->held);
@@ -3736,6 +3824,51 @@ static void m_view_want(purr_simulation *self, const void *const *args, void *re
     set_bool(ret, true);
 }
 
+static void keep_names(const void *arg, char ***names, uint32_t *count)
+{
+    gd_packed given;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&given, (GDExtensionVariantPtr)arg);
+    forget_names(names, count);
+    const int64_t size = packed_size(gd.strings_size, &given);
+    if (size > 0) *names = calloc((size_t)size, sizeof **names);
+    for (int64_t i = 0; *names && i < size; i++) {
+        char *name = string_text(gd.strings_at(&given, i));
+        if (name && name[0]) (*names)[(*count)++] = name;
+        else free(name);
+    }
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&given);
+}
+
+// The components that are told of as an entity has none any more (view_step's [29])
+static void m_watch_removed(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    keep_names(args[0], &self->removed_names, &self->removed_name_count);
+}
+
+// [class, the slots whose entity hasn't it now, those whose entity has it again or for the first time, ...]
+static void collect_removed(purr_simulation *self, variant_vec *out)
+{
+    for (uint32_t i = 0; i < self->removed_name_count; i++) {
+        const purr_view_type *t = purr_view_schema_find_type(self->schema, self->removed_names[i]);
+        if (!t) continue;
+        i32_vec *has = &self->v_has, *lost = &self->v_lost;
+        has->count = lost->count = 0;
+        purr_shown_values rows;
+        purr_shown_values_of(self->showing, t->id, &rows);
+        for (uint32_t k = 0; k < rows.count; k++)
+            if (!rows.before[k]) i32_vec_push(has, (int32_t)rows.slots[k]);
+        const uint32_t *slots;
+        const uint32_t count = purr_shown_lost(self->showing, t->id, &slots);
+        for (uint32_t k = 0; k < count; k++) i32_vec_push(lost, (int32_t)slots[k]);
+        if (!has->count && !lost->count) continue;
+        if (!variant_vec_reserve(out, 3u)) return;
+        set_string_name(&out->data[out->count++], t->name);
+        set_int32s(&out->data[out->count++], lost->data, lost->count);
+        set_int32s(&out->data[out->count++], has->data, has->count);
+    }
+}
+
 // Configures watched script-component names and purr_embed_view_want from schema names (plus all Godot.Signals.* events).
 static void m_configure_view(purr_simulation *self, const void *const *args, void *ret)
 {
@@ -3744,27 +3877,12 @@ static void m_configure_view(purr_simulation *self, const void *const *args, voi
         return;
     }
     refresh_schema(self);
-    gd_packed wanted, watched;
+    gd_packed wanted;
     gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&wanted, (GDExtensionVariantPtr)args[0]);
-    gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&watched, (GDExtensionVariantPtr)args[1]);
     const bool want_all = variant_bool(args[2]);
 
     // Store watched component names so hot reloads re-resolve them automatically.
-    for (uint32_t i = 0; i < self->watched_name_count; i++) free(self->watched_names[i]);
-    free(self->watched_names);
-    self->watched_names = NULL;
-    self->watched_name_count = 0;
-    const int64_t wcount = packed_size(gd.strings_size, &watched);
-    if (wcount > 0) {
-        self->watched_names = calloc((size_t)wcount, sizeof *self->watched_names);
-        if (self->watched_names) {
-            for (int64_t i = 0; i < wcount; i++) {
-                char *name = string_text(gd.strings_at(&watched, i));
-                if (name && name[0]) self->watched_names[self->watched_name_count++] = name;
-                else free(name);
-            }
-        }
-    }
+    keep_names(args[1], &self->watched_names, &self->watched_name_count);
     resolve_watched_types(self);
 
     if (want_all || !self->schema || self->schema->type_count == 0) {
@@ -3814,7 +3932,6 @@ static void m_configure_view(purr_simulation *self, const void *const *args, voi
 process.api.view_again(self->embed);
 
     gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&wanted);
-    gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](&watched);
     set_bool(ret, true);
 }
 
@@ -3969,7 +4086,7 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
     return true;
 }
 
-// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 29-element Array of
+// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 30-element Array of
 // only that (nil in slots that had no changes, avoiding empty container allocations in steady state):
 //   [0] ok, [1] has_packet, [2] tick, [3] verified_tick, [4] alpha, [5] in_match, [6] player, [7] quit,
 //   [8] gone_slots (PackedInt32Array|null), [9] spawned (PackedInt64Array stride 8|null),
@@ -3986,7 +4103,9 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
 //   [25] wheel_slots (PackedInt32Array|null), [26] wheel_vals (PackedFloat32Array stride 7|null: a VehicleWheel3D's
 //        position and rotation on its body),
 //   [27] kept_slots (PackedInt32Array|null), [28] kept_vals (PackedFloat32Array stride 11|null: where a node is on the bone
-//        it's kept on, its position, rotation and scale, and 1 where code put it there)
+//        it's kept on, its position, rotation and scale, and 1 where code put it there),
+//   [29] removed (Array stride 3|null: [class, slots whose entity hasn't it now, slots whose entity has it, or has it again],
+//        of the classes _watch_removed was given)
 // With _show_here on, [10] to [15] and the changed fields the extension keeps are nil: _place and _write_fields have them.
 static void m_view_step(purr_simulation *self, const void *const *args, void *ret)
 {
@@ -3995,7 +4114,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->own_fields_new = false;
     gd_ref out;
     gd.new_array(&out, NULL);
-    array_resize_to(&out, 29);
+    array_resize_to(&out, 30);
 
     if (!self->embed) {
         gd_variant v;
@@ -4155,6 +4274,8 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         collect_watched_rows(self, cpkt, tid, t, pack, &field_cursor, &fields_out);
         if (t->local_type >= 0) collect_watched_rows(self, cpkt, (uint32_t)t->local_type, t, pack, &field_cursor, &fields_out);
     }
+    variant_vec removed_out = {0};
+    collect_removed(self, &removed_out);
     variant_vec singletons_out = {0};
     for (uint32_t i = 0; i < self->watched_singleton_count; i++) {
         const uint32_t sid = self->watched_singletons[i];
@@ -4238,6 +4359,11 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         gd_variant v; variant_vec_to_array(&events_out, &v); array_put(&out, 18, &v);
     } else {
         free(events_out.data);
+    }
+    if (removed_out.count > 0) {
+        gd_variant v; variant_vec_to_array(&removed_out, &v); array_put(&out, 29, &v);
+    } else {
+        free(removed_out.data);
     }
     if (singletons_out.count > 0) {
         gd_variant v; variant_vec_to_array(&singletons_out, &v); array_put(&out, 20, &v);
@@ -5895,6 +6021,7 @@ static const method methods[] = {
     {"_frames_shown", m_frames_shown, T(INT), 0, {0}, {0}},
     {"_shown_field", m_shown_field, T(ARRAY), 4, {T(INT), T(INT), T(INT), T(STRING)}, {"birth", "lineage", "type", "field"}},
     {"view_want", m_view_want, T(BOOL), 1, {T(PACKED_INT64_ARRAY)}, {"bits"}},
+    {"_watch_removed", m_watch_removed, T(NIL), 1, {T(PACKED_STRING_ARRAY)}, {"names"}},
     {"configure_view", m_configure_view, T(BOOL), 3, {T(PACKED_STRING_ARRAY), T(PACKED_STRING_ARRAY), T(BOOL)},
      {"wanted_names", "watched_names", "want_all"}},
     {"_pack_fields", m_pack_fields, T(ARRAY), 1, {T(BOOL)}, {"enabled"}},
@@ -5919,6 +6046,11 @@ static const method methods[] = {
     {"take_log", m_take_log, T(ARRAY), 0, {0}, {0}},
     {"_error_at", m_error_at, T(NIL), 3, {T(STRING), T(STRING), T(INT)}, {"text", "file", "line"}},
     {"session_next", m_session_next, T(ARRAY), 0, {0}, {0}},
+    {"packet_type", m_packet_type, T(INT), 2, {T(STRING), T(STRING)}, {"name", "shape"}},
+    {"hear_packets", m_hear_packets, T(BOOL), 1, {T(PACKED_INT32_ARRAY)}, {"types"}},
+    {"send_packet", m_send_packet, T(BOOL), 4, {T(INT), T(BOOL), T(PACKED_INT32_ARRAY), T(PACKED_BYTE_ARRAY)},
+     {"type", "everyone", "players", "bytes"}},
+    {"packet_next", m_packet_next, T(ARRAY), 0, {0}, {0}},
     {"request", m_request, T(INT), 3, {T(INT), T(STRING), T(INT)}, {"kind", "text", "number"}},
     {"command", m_command, T(BOOL), 4, {T(INT), T(INT), T(INT), T(PACKED_BYTE_ARRAY)}, {"type", "birth", "lineage", "value"}},
     {"send_command", m_send_command, T(BOOL), 4, {T(STRING), T(INT), T(INT), T(ARRAY)},

@@ -1,7 +1,7 @@
 import { command, Input, onChanged, simulate, Simulated, View, type Devices, type i32, type Sender } from "@purrnet/cheetah";
 import type {
     Acts, Both, Box, Cell, Crowd, Derived, Egg, Either, Hen, Holder as HolderData, Holds, Indexed, Keyed, Link, Mode as ModeData, Named, Nothing,
-    Optional, Point, Seed, Tagged, Transform as Place, Tree, Twice, Words, component,
+    Optional, Point, Seed, Size, Stance, Tagged, Transform as Place, Tree, Twice, Words, component,
 } from "./types.js";
 
 export enum Mode { Idle, Busy }
@@ -40,6 +40,9 @@ export class Uses extends Simulated {
 
     // What isn't one struct is said where it is named
     either: Either = { x: 0, y: 0 }; // expect: PTS0001
+    stance: Stance = "idle"; // expect: PTS0001 includes: Use an enum: enum Stance { Idle, WallRun }, and Stance.Idle for a value
+    size: Size = 1; // expect: PTS0001 includes: Use i32, or an enum
+    gait: "walk" | "run" = "walk"; // expect: PTS0001 includes: Use an enum: enum Mode { Walk, Run }
     both: Both = { x: 0, y: 0, name: "", at: { x: 0, y: 0 } }; // expect: PTS0001
     boxed: Box<i32> = { value: 0 }; // expect: PTS0001
     seed: Seed = 0; // expect: PTS0001
@@ -79,16 +82,16 @@ export class Uses extends Simulated {
 
     @simulate shares() {
         const a: Cell = { x: 1, y: 2 };
-        const b: Cell = a; // expect: PTS0002
-        this.home = a; // expect: PTS0002
+        const b: Cell = a;
+        this.home = a;
         this.cells.push(a); // expect: PTS0002
         this.cells.splice(0, 0, a); // expect: PTS0002
         this.cells = [a]; // expect: PTS0002
         this.byId.set(1, a); // expect: PTS0002
         this.names.push({ name: "a", at: a }); // expect: PTS0002
-        const first: Cell = this.cells[0]!; // expect: PTS0002
-        const picked: Cell = this.total > 0 ? { ...a } : this.home; // expect: PTS0002
-        const found: Cell = this.byId.get(1) ?? this.home; // expect: PTS0002
+        const first: Cell = this.cells[0]!;
+        const picked: Cell = this.total > 0 ? { ...a } : this.home;
+        const found: Cell = this.byId.get(1) ?? this.home;
         this.total += b.x + first.x + picked.x + found.x;
     }
 
@@ -118,31 +121,31 @@ export class Uses extends Simulated {
     }
 
     @simulate elements() {
-        // An element is changed one plain field at a time, and a Map's value by setting it
-        this.names[0]!.name = "x"; // expect: PTS0002
+        // An element and a Map's value are changed where they are
+        this.names[0]!.name = "x";
         this.names[0]!.at.x = 1;
-        this.tagged[0]!.tags.push(1); // expect: PTS0002
-        this.tagged[0]!.tags[0] = 2; // expect: PTS0002
-        this.tagged[0]!.tags = [3]; // expect: PTS0002
+        this.tagged[0]!.tags.push(1);
+        this.tagged[0]!.tags[0] = 2;
+        this.tagged[0]!.tags = [3];
         this.tagged[0]!.at = { x: 1, y: 2 };
-        this.byId.get(1)!.x = 2; // expect: PTS0002
+        this.byId.get(1)!.x = 2;
         Uses.origin().x = 3; // expect: PTS0002
     }
 
     @simulate mapValues() {
-        // A variable may name a Map's value, to read it: it is the Map's own in TypeScript and a copy in the match
+        // A variable may name a Map's value, to read it and to change it, and nothing else may have it too
         const held: Cell = this.byId.get(1)!;
-        held.x = 2; // expect: PTS0002
+        held.x = 2;
         this.total += this.byId.get(1).x; // expect: PTS0010 PTS0002
         const maybe = this.byId.get(2);
-        if (maybe) maybe.y = 3; // expect: PTS0002
-        const either: Cell = this.byId.get(3) ?? { x: 0, y: 0 };
-        either.x += 1; // expect: PTS0002
-        this.home = this.byId.get(1)!; // expect: PTS0002
+        if (maybe) maybe.y = 3;
+        const either: Cell = this.byId.get(3) ?? { x: 0, y: 0 }; // expect: PTS0002 includes: or give either one of its own: { ...(this.byId.get(3) ?? { x: 0, y: 0 }) }
+        either.x += 1;
+        this.home = this.byId.get(1)!; // expect: PTS0002 includes: this.home gets a copy of this.byId.get(1) here, where TypeScript has one Cell in both
         this.home = this.byId.get(1) ?? { x: 0, y: 0 }; // expect: PTS0002
         this.cells.push(this.byId.get(1)!); // expect: PTS0002
-        this.byId.set(4, held); // expect: PTS0002
-        this.total += held.x + either.y;
+        this.byId.set(4, held); // expect: PTS0002 includes: Keep its key and use this.byId.get(key)!
+        this.total += held.x + either.y; // expect: PTS0002 includes: held is the Cell in this.byId itself in TypeScript, and line 147 may move it or take it out
     }
 
     @simulate shown() {

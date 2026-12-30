@@ -19,7 +19,7 @@ static body_settings configure_body(body b, body_settings s)
     const bool in = s.enabled && !held_off(id);
     if (!s.enabled) kept_out(id);
     if (in != b3Body_IsEnabled(id)) {
-        if (in) bring_in(id, b.id, b.velocity, b.angular_velocity); else b3Body_Disable(id);
+        if (in) bring_in(id, b.id, b.velocity, b.angular_velocity); else put_out(id, b.id);
         changed = true;
     }
     if (s.sleeping != b3Body_IsSleepEnabled(id)) { b3Body_EnableSleep(id, s.sleeping); changed = true; }
@@ -271,19 +271,19 @@ void b3t_weigh(purr_rows *rows, physics *p)
     const b3World *world = b3GetWorldFromId(active->id);
     bool did = false;
     for (uint32_t i = 0; i < count; i++) {
-        if (masses[i] == 0 && (flags[i] & 0xffff0000u) == 0x00010000u) continue;
+        const uint32_t has = flags[i] & 0xffff0000u & ~((uint32_t)SENT << 24); // How it was sent is nothing to its weight
+        if (masses[i] == 0 && has == 0x00010000u) continue;
         // ...and one whose mass is its own, and nothing else, has it in Box3D already in most ticks (`weigh`)
-        if ((flags[i] & 0xffff0000u) == (0x00010000u | (uint32_t)WEIGHED_MASS << 24) && masses[i] >= LIGHTEST && masses[i] <= HEAVIEST
+        if (has == (0x00010000u | (uint32_t)WEIGHED_MASS << 24) && masses[i] >= LIGHTEST && masses[i] <= HEAVIEST
             && has_mass(world, (int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32), masses[i])) continue;
         body b;
         purr_rows_get(rows, 0, i, &b);
         const b3BodyId id = body_of(active, b.id);
         if (!b3Body_IsValid(id)) continue;
-        const uint8_t weighed = weigh(id, &b, &did);
-        if (weighed != b.weighed) {
-            b.weighed = weighed;
-            purr_rows_set(rows, 0, i, &b);
-        }
+        const uint8_t sent = b.weighed & SENT, before = b.weighed;
+        b.weighed &= (uint8_t)~SENT;
+        b.weighed = (uint8_t)(weigh(id, &b, &did) | sent);
+        if (b.weighed != before) purr_rows_set(rows, 0, i, &b);
     }
     if (!did) kept_add(key);
 }

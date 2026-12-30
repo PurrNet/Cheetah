@@ -169,6 +169,7 @@ namespace PurrNet.Cheetah
             Alive = alive;
             OwnerId = new PlayerID(unchecked((ulong)ownerId));
             IsOwner = isOwner;
+            PurrGodotBridge.OwnersAt++;
         }
         public void _PurrSetField(string name, Variant value) => PurrGodotBridge.SetNodeField(this, name, value);
         public void _PurrSetEntityField(string name, long birth, long lineage, GodotObject target) => PurrGodotBridge.SetNodeEntityField(this, name, birth, lineage, target);

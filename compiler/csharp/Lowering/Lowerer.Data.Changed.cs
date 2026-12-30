@@ -38,18 +38,27 @@ namespace PurrNet.Cheetah.CSharp
         readonly HashSet<ISymbol> dataReplaced = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
         // The members a place names, from the last to the first: `a.b[i].c` gives `a.b[i].c`, `a.b[i]`, `a.b`, `a`.
-        static IEnumerable<ExpressionSyntax> Chain(ExpressionSyntax e)
+        IEnumerable<ExpressionSyntax> Chain(ExpressionSyntax e)
         {
-            for (e = Strip(e); e != null;)
+            for (e = ObjectOf(e); e != null;)
             {
                 yield return e;
                 e = e switch
                 {
-                    MemberAccessExpressionSyntax member => Strip(member.Expression),
-                    ElementAccessExpressionSyntax element => Strip(element.Expression),
+                    MemberAccessExpressionSyntax member => ObjectOf(member.Expression),
+                    ElementAccessExpressionSyntax element => ObjectOf(element.Expression),
                     _ => null,
                 };
             }
+        }
+
+        // An expression without its parentheses, and without a cast to one of the game's data classes: `((Axe)tool)` is
+        // the object `tool` is, and what is changed through it is changed there
+        ExpressionSyntax ObjectOf(ExpressionSyntax e)
+        {
+            for (e = Strip(e); e is CastExpressionSyntax cast && ModelOf(cast.SyntaxTree).GetTypeInfo(cast.Type).Type is INamedTypeSymbol to && IsDataClass(to);)
+                e = Strip(cast.Expression);
+            return e;
         }
 
         // A list's or a map's change that moves its elements or takes one away: every one but an Add at the end.
@@ -313,7 +322,7 @@ namespace PurrNet.Cheetah.CSharp
             if (node.Ancestors().Any(loop => IsLoop(loop) && loop.Span.Contains(use.Span) && (from == null || !loop.Span.Contains(from.Span))))
                 return true;
             if (node.SpanStart >= (from?.Span.End ?? 0) && node.SpanStart < use.SpanStart)
-                return true;
+                return from == null || !NeverAfter(use, node, from);
             return Unit(use).Span.Contains(node.Span) && (from == null || node.SpanStart >= from.Span.End);
         }
 
@@ -327,12 +336,31 @@ namespace PurrNet.Cheetah.CSharp
             public readonly List<ISymbol> Grown = new List<ISymbol>();              // A list added to
             public readonly List<ISymbol> Through = new List<ISymbol>();            // The locals the place written is named by
             public readonly List<INamedTypeSymbol> Of = new List<INamedTypeSymbol>();   // The data classes it changes
+            public readonly HashSet<ISymbol> Fields = new HashSet<ISymbol>(SymbolEqualityComparer.Default);   // ...the fields of theirs
+            public bool AnyField;                                                   // ...any field of theirs: it is handed to a method that changes it
             public ISymbol Root;                                                    // What the place written is reached from
             public bool Reaches;                                                    // Code that can reach any entity's fields; a wait
             public IMethodSymbol Calls;                                             // ...the method it runs, where that is known (RunsOf)
         }
 
-        readonly Dictionary<SyntaxNode, List<DataEvent>> dataEvents = new Dictionary<SyntaxNode, List<DataEvent>>();
+        Dictionary<SyntaxNode, List<DataEvent>> dataEvents = new Dictionary<SyntaxNode, List<DataEvent>>(), dataEventsNamed = new Dictionary<SyntaxNode, List<DataEvent>>();
+        bool dataNamed; // Read with every local that is declared with a place as a name for it, until which are not is known (Lowerer.Data.GivenUp.cs)
+
+        T WithNames<T>(System.Func<T> read)
+        {
+            if (dataNamed)
+                return read();
+            var (events, runs) = (dataEvents, dataRuns);
+            (dataNamed, dataEvents, dataRuns) = (true, dataEventsNamed, dataRunsNamed);
+            try
+            {
+                return read();
+            }
+            finally
+            {
+                (dataNamed, dataEvents, dataRuns) = (false, events, runs);
+            }
+        }
 
         List<DataEvent> DataEvents(SyntaxNode scope)
         {
@@ -348,15 +376,22 @@ namespace PurrNet.Cheetah.CSharp
                 if (self && model.GetTypeInfo(target).Type is INamedTypeSymbol changed && IsDataClass(changed))
                     noted.Of.Add(changed.OriginalDefinition);
                 if (IsHanded(target))
-                    noted.Of.AddRange(HandedChanges(target));
-                foreach (var e in Chain(target))
                 {
+                    noted.Of.AddRange(HandedChanges(target));
+                    noted.AnyField = true;
+                }
+                var parts = new Queue<ExpressionSyntax>(Chain(target));
+                for (int guard = 0; parts.Count > 0 && guard < 256; guard++)
+                {
+                    var e = parts.Dequeue();
                     if (e is ElementAccessExpressionSyntax)
                     {
                         element = last && whole;
                         last = false;
                         continue;
                     }
+                    // (`var kept = bag.items; kept.Add(1);`: `kept`, and what it names)
+                    var under = parts.Count == 0 && !(last && whole && !self) && model.GetSymbolInfo(e).Symbol is ILocalSymbol named && !Reassigned(named) ? NamesPlace(named) : null;
                     if (model.GetSymbolInfo(e).Symbol is ISymbol symbol && (symbol is IFieldSymbol || symbol is IPropertySymbol || symbol is ILocalSymbol || symbol is IParameterSymbol))
                     {
                         if (last && whole && !self)
@@ -366,9 +401,15 @@ namespace PurrNet.Cheetah.CSharp
                         else if (last && self && IsShared(model.GetTypeInfo(e).Type))
                             noted.Grown.Add(symbol);
                         if ((symbol is IFieldSymbol || symbol is IPropertySymbol) && !symbol.IsStatic && symbol.ContainingType is INamedTypeSymbol owner && IsDataClass(owner))
+                        {
                             noted.Of.Add(owner.OriginalDefinition);
+                            noted.Fields.Add(symbol.OriginalDefinition);
+                        }
                     }
-                    last = element = false;
+                    if (under != null)
+                        parts = new Queue<ExpressionSyntax>(Chain(under));
+                    else
+                        last = element = false;
                 }
                 events.Add(noted);
             }
@@ -420,7 +461,7 @@ namespace PurrNet.Cheetah.CSharp
         bool MayMove(DataEvent e, HashSet<ISymbol> holders, HashSet<ISymbol> counts, HashSet<ISymbol> lengths, bool reachable) =>
             (e.Reaches || e.Calls != null ? RunsOf(e.Calls) : e) is not DataEvent known ? reachable : known.Whole.Any(s => holders.Contains(s) || counts.Contains(s)) || known.Grown.Any(lengths.Contains);
 
-        readonly Dictionary<IMethodSymbol, DataEvent> dataRuns = new Dictionary<IMethodSymbol, DataEvent>(SymbolEqualityComparer.Default);
+        Dictionary<IMethodSymbol, DataEvent> dataRuns = new Dictionary<IMethodSymbol, DataEvent>(SymbolEqualityComparer.Default), dataRunsNamed = new Dictionary<IMethodSymbol, DataEvent>(SymbolEqualityComparer.Default);
 
         // What a method of the game's changes, with all it calls. Null where that can't be told: a delegate, a method
         // another class may override, a wait, a list changed by a name of the method's own.
@@ -461,6 +502,8 @@ namespace PurrNet.Cheetah.CSharp
                         all.Replaced.AddRange(e.Replaced);
                         all.Grown.AddRange(e.Grown);
                         all.Of.AddRange(e.Of);
+                        all.Fields.UnionWith(e.Fields);
+                        all.AnyField |= e.AnyField;
                     }
                 }
             }
@@ -608,7 +651,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (bound == null)
                     return null;
                 if (IsMade(bound))
-                    return local;
+                    return CopiesList(bound) ? null : local;
                 e = bound;
             }
             return null;
@@ -618,7 +661,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The place a local names in C#, where it is declared with one and is the object or the list kept there.
         ExpressionSyntax NamesPlace(ILocalSymbol local) =>
-            BoundTo(local) is ExpressionSyntax bound && (IsDataClass(local.Type) || IsShared(local.Type)) && IsPlace(bound) && !IsTakenOut(local) ? bound : null;
+            BoundTo(local) is ExpressionSyntax bound && (IsDataClass(local.Type) || IsShared(local.Type)) && IsPlace(bound) && (dataNamed || !IsTakenOut(local)) ? bound : null;
 
         // The place a write through a local of a data class is a write of, for the study, which reads a method
         // before any of it is written: what the local is declared with where that is a place, or the list a loop
@@ -711,7 +754,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (!IsPlace(value))
             {
-                RefuseAt(value, "PCS0536", $"`{local.Name}` would be a copy, so changes to it would be lost. " + (value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GetValueOrDefault" } } } from } asked
+                RefuseAt(value, "PCS0536", $"`{local.Name}` would be a copy: a change to it, or to the one it's of, wouldn't show in the other. " + (PutThereFirst(value, local.Name) is string there ? there : value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GetValueOrDefault" } } } from } asked
                     ? $"Ask for it by its key: `if ({from.Expression}.TryGetValue({asked.ArgumentList.Arguments[0]}, out var {local.Name}))`."
                     : $"Initialize it from one place: `{type} {local.Name} = list[i];`"));
                 return "";
@@ -727,6 +770,14 @@ namespace PurrNet.Cheetah.CSharp
             // Nothing changes one while the local is used: the value it has here is all the code can see of it
             if (!events.Any(e => MayChange(e, of) && (e.Through.Contains(local, SymbolEqualityComparer.Default) || uses.Any(use => MayComeBefore(e.Node, v, use)))))
                 return null;
+            // `Rows()[0].gem`, `bag.Where(...).ToList()[0].gem`: in no place that can be named
+            if (Chain(value).Last() is ExpressionSyntax start && !(start is IdentifierNameSyntax || start is InstanceExpressionSyntax || model.GetSymbolInfo(start).Symbol is INamedTypeSymbol))
+            {
+                if (IsMade(start))
+                    return null;
+                RefuseAt(start, "PCS0536", $"`{local.Name}` would be a copy: a change to it, or to the one it's of, wouldn't show in the other. Store what it is in first: `var {(IsDataClass(model.GetTypeInfo(start).Type) ? "from" : "list")} = {Short(start)};`");
+                return "";
+            }
             dataAliases[local] = value;
             AliasSteady(local, uses, v, value, events);
             return "";
@@ -880,6 +931,9 @@ namespace PurrNet.Cheetah.CSharp
             var source = LoopedPlace(loop, model, tests);
             if (!IsPlace(source) || !IsCollection(model.GetTypeInfo(source).Type, "List") && !IsArray(source))
             {
+                // (`foreach (var s in byId.Values) { s.count++; byId = new ...; }`: said by LoopOverOld)
+                if (source is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Values" } } } values && MapOf(values.Expression) != null && GivenOther(loop, Strip(values.Expression)) != null)
+                    return false;
                 RefuseAt(loop.Expression, "PCS0536", $"To change `{element.Name}` values in a loop, loop over the stored list directly: `foreach ({element.Name} {each.Name} in list)`.");
                 return true;
             }
@@ -892,6 +946,13 @@ namespace PurrNet.Cheetah.CSharp
             if (shifted != null && !(LoopEnds(shifted.Node, loop) is BlockSyntax ended && !NamesOf(each, loop).Any(use => use.SpanStart > shifted.Node.Span.End && ended.Span.Contains(use.Span))))
             {
                 RefuseAt(shifted.Node, "PCS0536", $"`{Brief(shifted.Node)}` changes the list while `foreach` is looping over it. Use `for (int i = {source}.Count - 1; i >= 0; i--)` instead.");
+                return true;
+            }
+            // ...and a method that does, with the element read after it
+            if (Unthis(source) is IdentifierNameSyntax kept && loop.Statement.Under<InvocationExpressionSyntax>().FirstOrDefault(call => MovesOwn(call, model.GetSymbolInfo(kept).Symbol, new HashSet<ISymbol>(SymbolEqualityComparer.Default))
+                && NamesOf(each, loop).Any(use => MayComeBefore(call, loop.Expression, use))) is InvocationExpressionSyntax takes)
+            {
+                RefuseAt(takes, "PCS0536", $"`{Brief(takes)}` changes `{source}` while `foreach` is looping over it, so `{each.Name}` may be another after it. Read what you need of `{each.Name}` before that line.");
                 return true;
             }
             string number = FreshName(loop, each.Name + "At"), list = Listed(source);
@@ -1339,6 +1400,9 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a statement is written with an element taken out: more than a line.
         bool DataTakes(StatementSyntax s) => LentIn(s).Count > 0 || AnyKept() && !dataTaking.Contains(s) && TakePlan(TakenIn(s)) != null && !Elsewhere(TakenIn(s));
 
+        // Whether a statement declares a local the ones after it may read: `out int dealt`.
+        static bool NamesOut(StatementSyntax s) => s.Under<DeclarationExpressionSyntax>().Any(d => !(d.Designation is DiscardDesignationSyntax));
+
         // What changes another entity's is written in the Edit that changes it, and its element taken out there.
         bool Elsewhere(ExpressionSyntax e) => code != null && IsReferenceWrite(e);
 
@@ -1360,7 +1424,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 switch (s)
                 {
-                    case ExpressionStatementSyntax _:
+                    case ExpressionStatementSyntax _ when !NamesOut(s):
                     {
                         Line(depth, "{");
                         var undo = Take(plan, depth + 1, s, true, back);
@@ -1371,7 +1435,9 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, "}");
                         return true;
                     }
-                    // The local outlives the statement: the element's local has a name of the method's own
+                    // The local outlives the statement (`units[0].Hurt(3, out int dealt);` too): the element's local has a name
+                    // of the method's own
+                    case ExpressionStatementSyntax _:
                     case LocalDeclarationStatementSyntax _:
                     {
                         var undo = Take(plan, depth, s, false, back);
@@ -1496,7 +1562,8 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (CodeArgumentChanged(argument))
                 return true;
-            dataHanding ??= new HashSet<string>(DataTakers().Select(taker => taker.Method.Name), StringComparer.Ordinal);
+            dataHanding ??= new HashSet<string>(DataTakers().Select(taker => taker.Method.Name)
+                .Concat(GameTrees().SelectMany(tree => tree.All<LocalFunctionStatementSyntax>()).Where(f => f.ParameterList.Parameters.Count > 0).Select(f => f.Identifier.ValueText)), StringComparer.Ordinal);
             if (dataHanding.Count == 0 || CalledName((InvocationExpressionSyntax)argument.Parent.Parent) is string called && !dataHanding.Contains(called))
                 return false;
             if (dataArguments.TryGetValue(argument, out var known))
@@ -1568,6 +1635,38 @@ namespace PurrNet.Cheetah.CSharp
             return (method.ReducedFrom ?? method).OriginalDefinition.Parameters.FirstOrDefault(p => p.Name == found.Name);
         }
 
+        // A list a method only reads is a copy of its caller's: one that something else may change an element of before the
+        // method reads it there is refused at that line, as for an object it is handed.
+        void ListParameters(SyntaxNode body, IMethodSymbol method)
+        {
+            foreach (var p in method.Parameters.Where(p => p.RefKind == RefKind.None && !CollectionParameterChanged(p)))
+            {
+                var type = PickedOf(p.Type) ?? (IsCollection(p.Type, "Dictionary") && ((INamedTypeSymbol)p.Type).TypeArguments[1] is INamedTypeSymbol kept && IsChanged(kept) ? kept.OriginalDefinition : null);
+                if (type == null)
+                    continue;
+                var changes = DataEvents(body).Where(e => MayChange(e, type)).ToList();
+                if (changes.Count == 0)
+                    continue;
+                foreach (var read in body.Under<ExpressionSyntax>().Where(e => ReadsOf(e, p)))
+                    if (changes.FirstOrDefault(e => MayComeBefore(e.Node, null, read) && (!(read is MemberAccessExpressionSyntax field) || ChangesRead(e, new[] { model.GetSymbolInfo(field).Symbol.OriginalDefinition }, model.GetTypeInfo(field).Type))) is DataEvent before)
+                    {
+                        RefuseAt(read, "PCS0536", $"`{Brief(before.Node)}` may change what is in `{p.Name}` before this line reads it, and `{p.Name}` is a copy in simulated code. Read what you need from it first, or read the stored list here instead.");
+                        break;
+                    }
+            }
+        }
+
+        // Whether an expression reads the elements of the list a parameter holds: a field of one, or, as a whole, what is
+        // handed on or asked of it.
+        bool ReadsOf(ExpressionSyntax e, IParameterSymbol p)
+        {
+            if (e is MemberAccessExpressionSyntax field)
+                return model.GetSymbolInfo(field).Symbol is IFieldSymbol or IPropertySymbol && IsDataClass(model.GetTypeInfo(field.Expression).Type) && Same(RootOf(field.Expression)?.OriginalDefinition, p.OriginalDefinition);
+            if (!(e is IdentifierNameSyntax || e is ElementAccessExpressionSyntax) || e.Parent is MemberAccessExpressionSyntax named && named.Name == e || !HoldsChanged(model.GetTypeInfo(e).Type))
+                return false;
+            return (e.Parent is ArgumentSyntax { Parent: ArgumentListSyntax _ } || e.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax _ } on && on.Expression == e) && Same(RootOf(e)?.OriginalDefinition, p.OriginalDefinition);
+        }
+
         // What a method that is handed a changed class may do with it, said once where the method is written. One
         // that changes it has no other way to the class: C# would change the one object through both, and here each
         // is a value of its own. One that only reads it reads it before anything else changes one.
@@ -1637,9 +1736,17 @@ namespace PurrNet.Cheetah.CSharp
             if (model.GetDeclaredSymbol(body) is IMethodSymbol method)
             {
                 DataParameters(body, method);
+                ListParameters(body, method);
                 DataReplaced(body, method); // (Lowerer.Data.Replaced.cs)
             }
+            foreach (var within in body.Under<LocalFunctionStatementSyntax>())
+                if (model.GetDeclaredSymbol(within) is IMethodSymbol local)
+                {
+                    DataParameters(within, local);
+                    ListParameters(within, local);
+                }
             PickRefused(body);
+            CopiesRefused(body); // (Lowerer.Data.Copies.cs)
             // What a loop over a dictionary or a TryGetValue names can't be: its names say no more of it
             var said = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             foreach (var node in body.DescendantNodes().Where(n => (n is CommonForEachStatementSyntax || n is InvocationExpressionSyntax) && MapRefused(n)))
@@ -1677,7 +1784,7 @@ namespace PurrNet.Cheetah.CSharp
                             DataHanded(argument, constructor);
                         break;
                     case BaseObjectCreationExpressionSyntax copy when copy.ArgumentList?.Arguments.Count == 1 && model.GetTypeInfo(copy).Type is ITypeSymbol copied && IsShared(copied) && HoldsChanged(copied)
-                        && model.GetTypeInfo(copy.ArgumentList.Arguments[0].Expression).Type is ITypeSymbol from && IsShared(from) && !HandedOver(copy):
+                        && model.GetTypeInfo(copy.ArgumentList.Arguments[0].Expression).Type is ITypeSymbol from && IsShared(from) && !HandedOver(copy) && !ReadsCopy(copy):
                     {
                         string name = DataIn(copied).First(IsChanged).Name;
                         RefuseAt(copy, "PCS0534", $"Both lists would share the same `{name}` objects, which isn't supported in simulated code. Store indexes (`List<int>`), or create new `{name}` objects.");
@@ -1691,7 +1798,7 @@ namespace PurrNet.Cheetah.CSharp
                         DataReturned(arrow.Expression);
                         break;
                     case SingleVariableDesignationSyntax named when model.GetDeclaredSymbol(named) is ILocalSymbol local && IsChanged(local.Type) && !IsTakenOut(local):
-                        RefuseAt(named, "PCS0536", $"`{local.Name}` would be a copy, so changes to it would be lost. Find its index, then use `{local.Type.Name} {local.Name} = list[index];`.");
+                        RefuseAt(named, "PCS0536", $"`{local.Name}` would be a copy: a change to it, or to the one it's of, wouldn't show in the other. Find its index, then use `{local.Type.Name} {local.Name} = list[index];`.");
                         break;
                 }
             }
@@ -1760,7 +1867,9 @@ namespace PurrNet.Cheetah.CSharp
                 bool same(IdentifierNameSyntax use) => model.GetSymbolInfo(use).Symbol is ISymbol named && (named is ILocalSymbol || named is IParameterSymbol) && (Same(named, made) || Same(OwnedLocal(use), made));
                 var later = UsedAfterStored(id, made);
                 if (later != null)
-                    RefuseAt(later, "PCS0534", $"`{later.Identifier.ValueText}` was already stored in {where} on line {id.GetLocation().GetLineSpan().StartLinePosition.Line + 1}. Set its fields before storing it, or change the stored one.");
+                    RefuseAt(later, "PCS0534", model.GetSymbolInfo(later).Symbol is ILocalSymbol part && IsPartOf(part, made)
+                        ? $"`{part.Name}` is in `{made.Name}`, which was stored in {where} on line {id.GetLocation().GetLineSpan().StartLinePosition.Line + 1}. Simulated code would have a copy in `{part.Name}`. Finish using it before that line, or use the stored one."
+                        : $"`{later.Identifier.ValueText}` was already stored in {where} on line {id.GetLocation().GetLineSpan().StartLinePosition.Line + 1}. Set its fields before storing it, or change the stored one.");
                 else if (from.Under<IdentifierNameSyntax>().Count(use => same(use) && (use == id || !ReadOnly(use))) > 1 && dataSaid.Add(from))
                     RefuseAt(value, "PCS0534", $"`{made.Name}` is stored twice in this statement. Create a separate `{name}` for each place.");
                 return;
@@ -1779,15 +1888,22 @@ namespace PurrNet.Cheetah.CSharp
         {
             var scope = id.Ancestors().OfType<MemberDeclarationSyntax>().First();
             var from = (SyntaxNode)id.Ancestors().OfType<StatementSyntax>().FirstOrDefault() ?? id;
-            var after = scope.Under<IdentifierNameSyntax>().Where(use => use.SpanStart > from.Span.End && model.GetSymbolInfo(use).Symbol is ISymbol named && (named is ILocalSymbol || named is IParameterSymbol) && (Same(named, made) || Same(OwnedLocal(use), made)) && !RunsApart(from, use)).ToList();
+            var after = scope.Under<IdentifierNameSyntax>().Where(use => use.SpanStart > from.Span.End && model.GetSymbolInfo(use).Symbol is ISymbol named && (named is ILocalSymbol || named is IParameterSymbol) && (Same(named, made) || Same(OwnedLocal(use), made)) && !RunsApart(from, use) && !AskedApart(from, use)).ToList();
             var type = (made as ILocalSymbol)?.Type ?? ((IParameterSymbol)made).Type;
             // (The method it is handed to may change the one it stored)
             if (after.Count > 0 && id.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } } argument && ParameterStored(ParameterOf(argument)) != null
                 && (RunsOf(model.GetSymbolInfo(call).Symbol as IMethodSymbol) is not DataEvent runs || runs.Of.Any(changed => WithinData(((INamedTypeSymbol)type).OriginalDefinition, changed))))
                 return after[0];
             var events = after.Count == 0 || !IsDataClass(type) ? null : DataEvents(scope).Where(e => MayChange(e, ((INamedTypeSymbol)type).OriginalDefinition) && !e.Node.Span.Contains(from.Span) && !from.Span.Contains(e.Node.Span)).ToList();
-            return after.FirstOrDefault(use => events == null || !ReadOnly(use) || events.Any(e => MayComeBefore(e.Node, from, use)));
+            return after.FirstOrDefault(use => events == null || !ReadOnly(use) || events.Any(e => MayComeBefore(e.Node, from, use)))
+                // ...and one that names a part of it: `var lead = team.lead; teams.Add(team); lead.hp--;`
+                ?? scope.Under<IdentifierNameSyntax>().FirstOrDefault(use => use.SpanStart > from.Span.End && model.GetSymbolInfo(use).Symbol is ILocalSymbol part && IsPartOf(part, made) && !RunsApart(from, use)
+                    && (!ReadOnly(use) || DataEvents(scope).Any(e => MayChange(e, ((INamedTypeSymbol)part.Type).OriginalDefinition) && !e.Node.Span.Contains(from.Span) && MayComeBefore(e.Node, from, use))));
         }
+
+        // Whether a local names an object in what `made` is: `var lead = team.lead;`, `var first = dead[0];`
+        bool IsPartOf(ILocalSymbol part, ISymbol made) =>
+            IsChanged(part.Type) && BoundTo(part) is ExpressionSyntax bound && !(Strip(bound) is IdentifierNameSyntax) && IsPlace(bound) && !IsTakenOut(part) && Same(RootOf(bound), made);
 
         // Whether a name is only read for a value of it: `made.id`, `made.name.Length`, no list or object of it handed on.
         bool ReadOnly(IdentifierNameSyntax use)

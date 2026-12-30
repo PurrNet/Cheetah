@@ -7,6 +7,7 @@ class FPreviewScene;
 class FPurrAnimBake;
 class FPurrWhole;
 class UBodySetup;
+class UActorComponent;
 class UPrimitiveComponent;
 class UPurrWheelComponent;
 class USceneComponent;
@@ -22,7 +23,7 @@ public:
 	/** A wheel, a constraint or a component simulated code names, of an Actor's: a child of its Actor's entity in the match, as a prefab has one. */
 	struct FChild
 	{
-		const USceneComponent* Is = nullptr;
+		const UActorComponent* Is = nullptr;
 		FString Name; // The child's
 		FString Text; // `entity PurrWheel0 { ... }`
 		bool bPlace = false; // It's where the component is, and its collision: a wheel and a constraint are another child too
@@ -66,6 +67,11 @@ public:
 	/** Of the Actor asked for next, a component that a UPROPERTY simulated code names holds, and that UPROPERTY's class. None before the first. */
 	void Ask(const USceneComponent* One, const UClass* As);
 	void AskNone();
+	/** Whether one is held as a collision component there, which code may change so. */
+	bool Names(const UPrimitiveComponent* One) const { return Met.Contains(One); }
+
+	/** One whose place an obstacle goes by (PurrObstacles.h), which so is a child too. After those code names. */
+	void Goes(const USceneComponent* One) { Cutting.Add(One); }
 
 	/** Where code moves components, what meets something on one it may move, whose shapes go where it does. Once all are asked for, and before Of. */
 	void NameUnder();
@@ -89,6 +95,14 @@ public:
 
 	/** The classes whose code centers a body's weight, by UPurrBodyComponent::SetCenterOfMass. */
 	TSet<FString> Centers;
+
+	/** The classes whose code turns a body's gravity off and on, by UPurrBodyComponent::SetEnableGravity. */
+	TSet<FString> Floats;
+
+	/** Whether an Actor's class is one of those, or a component's of it. */
+	static bool IsOf(const AActor* Actor, const TSet<FString>& Classes);
+	/** The wheel a component goes up and down with. */
+	static const UPurrWheelComponent* WheelOver(const USceneComponent* Of);
 
 	/** Whether one of those asked for so far has its weight centered elsewhere than its shapes put it, by code or in its Details. */
 	bool bCentered = false;
@@ -130,8 +144,7 @@ private:
 	TSet<const UPrimitiveComponent*> Met;     // ...and of them, those held as a collision component
 	TSet<const UPrimitiveComponent*> Named;   // Those turned off and on, sized or moved by themselves, whose shapes each say whose they are
 	TSet<const UPrimitiveComponent*> Carried; // ...only as what they're on may be moved (NameUnder), so one with no shape is nothing to warn of
-	/** The wheel a component goes up and down with. */
-	static const UPurrWheelComponent* WheelOver(const USceneComponent* Of);
+	TSet<const USceneComponent*> Cutting;     // ...and those an obstacle goes by
 	bool Stays(const USceneComponent* One, bool bPhysics) const;
 	static FVector ScaleOnActor(const USceneComponent* One);
 	FString Asset(const TCHAR* Kind, const TCHAR* Ending, TArray<uint8>&& Bytes) const;
@@ -175,8 +188,6 @@ private:
 	/** Of a body of it. Bone: the match's number of the one it goes with, where an animator plays that. */
 	void Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, const FTransform& At, const FTransform& In, int32 Bone, TArray<FShape>& Out, bool bStatic) const;
 	void Put(const TArray<FShape>& Shapes, TArray<FString>& Out);
-	/** Whether its class is one of those, or a component's of it. */
-	static bool IsOf(const AActor* Actor, const TSet<FString>& Classes);
 	/** Of its components that the match has, each a child, in the order of their names. */
 	void Placed(const AActor* Actor, bool bPhysics, TArray<FChild>& Out) const;
 	static void Roll(const AActor* Actor, bool bBody, int64 Category, TArray<FChild>& Out);

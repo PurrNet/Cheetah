@@ -20,6 +20,7 @@
 #include "PurrMakeSimulated.h"
 #include "PurrMessages.h"
 #include "PurrModule.h"
+#include "PurrObstacles.h"
 #include "PurrOptimizedPlay.h"
 #include "PurrPackage.h"
 #include "PurrPlayerSpawner.h"
@@ -27,6 +28,7 @@
 #include "PurrResume.h"
 #include "PurrShared.h"
 #include "PurrStyle.h"
+#include "PurrTelemetry.h"
 #include "PurrToolchain.h"
 #include "PurrMatch.h"
 #include "SPurrProfiler.h"
@@ -67,10 +69,12 @@ public:
 		{
 			FPurrConsensus::Register(Project, Build, Players, MoveTemp(Then));
 		};
+		FPurrModule::SayAt = &FPurrPlaces::Say;
 		UPurrMatch::BuildLevel = [this](const FString& Level) { return Builds(Level); };
 		UPurrMatch::Starting = [this](UPurrMatch& Match, bool bAlone) { Starts(Match, bAlone); };
 		UPurrMatch::LocalServer = IsRunningCommandlet() ? nullptr : &LocalServer;
 		FEditorDelegates::PrePIEEnded.AddRaw(this, &FPurrEditorModule::Ending);
+		Edited = FCoreUObjectDelegates::OnObjectPropertyChanged.AddStatic(&FPurrObstacles::Edited);
 		Reload.OnBuilt = [this] { Built(); };
 		UPurrMatch::Edits = IsRunningCommandlet() ? nullptr : &Edits;
 		if (!IsRunningCommandlet())
@@ -98,6 +102,7 @@ public:
 		}
 		Messages.End();
 		UPurrMatch::Register = nullptr;
+		FPurrModule::SayAt = nullptr;
 		UPurrMatch::BuildLevel = nullptr;
 		UPurrMatch::Starting = nullptr;
 		FEditorDelegates::PrePIEEnded.RemoveAll(this);
@@ -114,6 +119,7 @@ public:
 				FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(Tab);
 			}
 		}
+		FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(Edited);
 		FCoreUObjectDelegates::OnObjectPropertyChanged.RemoveAll(this);
 		USelection::SelectionChangedEvent.RemoveAll(this);
 		FTSTicker::RemoveTicker(Greys);
@@ -391,6 +397,7 @@ private:
 			Placed.RegisterPlacementCategory(FPlacementCategoryInfo(LOCTEXT("Placed", "PurrNet Cheetah"), FSlateIcon("PurrStyle", "ClassIcon.SimulatedActor"), Category, TEXT("PMPurrNetCheetah"), 45));
 			Placed.RegisterPlaceableItem(Category, MakeShared<FPlaceableItem>(static_cast<UActorFactory*>(nullptr), FAssetData(APurrPlayerSpawner::StaticClass())));
 		}
+		SayStarted();
 		// Whoever chose a purr of their own needs no other
 		if (FPurrToolchain::IsNamed())
 		{
@@ -399,6 +406,24 @@ private:
 		bBegan = true;
 		FPurrToolchain::The().Begin();
 		Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FPurrEditorModule::FollowFetch), 0.2f);
+	}
+
+	static void SayStarted()
+	{
+		if (!FPurrTelemetry::IsOn())
+		{
+			return;
+		}
+		const TCHAR* const Section = TEXT("PurrNetCheetah");
+		const TCHAR* const Told = TEXT("TelemetryNotice");
+		bool bTold = false;
+		if (!GConfig->GetBool(Section, Told, bTold, GEditorPerProjectIni) || !bTold)
+		{
+			GConfig->SetBool(Section, Told, true, GEditorPerProjectIni);
+			UE_LOG(LogPurr, Display, TEXT("PurrNet Cheetah sends anonymous usage data, such as its version and how many players a match has. "
+				"Turn it off in Project Settings > Plugins > PurrNet Cheetah > Privacy. What is sent: https://purrnet.dev/docs/cheetah/telemetry"));
+		}
+		FPurrTelemetry::Started();
 	}
 
 	bool FollowFetch(float)
@@ -429,6 +454,7 @@ private:
 
 	const FName Category = "PurrNetCheetah"; // Of Place Actors
 	FTSTicker::FDelegateHandle Ticker, Greys;
+	FDelegateHandle Edited;
 	int32 Greyed = 0; // As FollowGreyed last found it
 	FProgressNotificationHandle Bar;
 	bool bBegan = false;

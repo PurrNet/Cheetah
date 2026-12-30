@@ -1,5 +1,7 @@
+using System.Linq;
 using PurrNet.Cheetah;
 using UnityEngine;
+using static PurrNet.Cheetah.Match;
 
 // What a tag and a search of Unity's scene can't say in the simulation (tests/identity-tags has what they can). A tag
 // is known when the code is compiled, as a component is, and is never text: one worked out while the game runs, read
@@ -56,7 +58,7 @@ public class Tags : SimulatedIdentity
         // ...and text nobody can know when the code is compiled, which the words say how to pick among tags by
         enemyTag = seen.ToString(); // expect: PCS0538
         // Set inside a larger expression: its value there would be the tag's name
-        if ((other.tag = "Dead") != null) seen++; // expect: PCS0538
+        if ((other.tag = "Dead") != "") seen++; // expect: PCS0538
     }
 
     [Simulate]
@@ -71,4 +73,17 @@ public class Tags : SimulatedIdentity
         foreach (Wobble wobble in FindObjectsOfType<Wobble>()) seen++; // expect: PCS0510
         seen += FindObjectsOfType<Wobble>().Length; // expect: PCS0510
     }
+
+    // A method that asks about an object it's handed, or sets its tag, is the simulation's, also through what it calls: none
+    // of plain C#'s, and none in a query's test
+    static bool Fell(Tags one) { one.tag = "Dead"; return true; }
+    static bool Falls(Tags one) => Fell(one);
+    [Simulate] void Felled() => Falls(other.GetComponent<Tags>());
+    void Update() => Falls(other.GetComponent<Tags>()); // expect: PCS0506
+    [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each)); // expect: PCS0550
+
+    static bool Ends(Tags one) { if (one.CompareTag("Dead")) return false; Destroy(one.gameObject); return true; }
+    [Simulate] void Ended() => Ends(other.GetComponent<Tags>());
+    void LateUpdate() => Ends(other.GetComponent<Tags>()); // expect: PCS0506
+    [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each)); // expect: PCS0550
 }

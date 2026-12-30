@@ -176,6 +176,45 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_PURR] = "pass a seed as a parameter, and make a Random of it",
         [HOST_ANY] = "pass a seed as a parameter, and work its numbers out from that",
     },
+    [HW_LOCAL_EVENT_TAKES] = {
+        [DIAG_HOST_PURR] = "a local event's handler can't take '%.*s', which is match state",
+        [HOST_ANY] = "this event comes to one machine, in a match or not, so its handler can't use '%.*s', which is the match's",
+    },
+    [HW_LOCAL_EVENT_QUERIES] = {
+        [DIAG_HOST_PURR] = "a local event's handler can't query '%.*s', which is match state",
+        [HOST_ANY] = "this event comes to one machine, in a match or not, so its handler can't go through each '%.*s' of the match",
+    },
+    [HW_LOCAL_EVENT_FIELD] = {
+        [DIAG_HOST_PURR] = "'%.*s' is a match field of '%.*s', and a local event's handler only has its local ones",
+        [HOST_ANY] = "'%.*s' is the match's, and this event comes to one machine, in a match or not, so its handler can't use it",
+    },
+    [HW_LOCAL_EVENT_CALL] = {
+        [DIAG_HOST_PURR] = "'%.*s' uses match fields of its '%.*s', and a local event's handler only has the local ones",
+        [HOST_ANY] = "'%.*s' uses the match, and this event comes to one machine, in a match or not, so its handler can't call it",
+    },
+    [HW_LOCAL_EVENT_NOTE] = {
+        [DIAG_HOST_PURR] = "read it in a view, or keep a copy in a local field while there's a match",
+        [HOST_ANY] = "keep a copy of it on this machine while there's a match, and use that",
+        [DIAG_HOST_UNITY] = "read it in a [View] method, or keep a copy in a [Local] static field while there's a match",
+        [DIAG_HOST_GODOT_CSHARP] = "read it in a [View] method, or keep a copy in a [Local] static field while there's a match",
+    },
+    [HW_AWAITS_ITSELF] = {
+        [DIAG_HOST_PURR] = "'%.*s' can't await itself",
+        [HOST_ANY] = "'%.*s' can't wait for itself in simulated code",
+    },
+    [HW_AWAITS_ITSELF_NOTE] = {
+        [DIAG_HOST_PURR] = "use a loop, or start it without 'await'",
+        [HOST_ANY] = "use a loop, or start it without waiting for it: the call with no 'await'",
+        [DIAG_HOST_UNITY] = "use a loop, or start it without waiting for it: 'StartCoroutine(...);' in place of 'yield return ...;', "
+                            "or the call with no 'await'",
+        [DIAG_HOST_UNREAL] = "use a loop, or start it without waiting for it: the call with no 'co_await'",
+    },
+    [HW_CHANGES_MATCH_NOTE] = {
+        [DIAG_HOST_PURR] = "put the request in the input, and change the match in a system",
+        [HOST_ANY] = "ask for it in the input or with a command, and change the match in simulated code",
+        [DIAG_HOST_UNITY] = "ask for it in the input or with a command, and change the match in a [Simulate] or [Command] method",
+        [DIAG_HOST_GODOT_CSHARP] = "ask for it in the input or with a command, and change the match in a [Simulate] or [Command] method",
+    },
     [HW_MISSED] = {
         [DIAG_HOST_PURR] = "%s names no %s here: it was never set, it was spawned this tick (it is there once the tick ends), its "
                            "entity was destroyed, or it lost the component, so %s. %s",
@@ -207,6 +246,8 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
     [HW_MISSED_MADE] = {
         [DIAG_HOST_PURR] = "The prefab '%s' has no %s, so setting it on the new entity did nothing. Add %s to it, or remove the line that sets it.",
         [HOST_ANY] = "The prefab '%s' has no %s, so setting it on the new object did nothing. Add a %s to it, or remove the line that sets it.",
+        [DIAG_HOST_GODOT] = "The scene %s has no %s on its root, so setting it on the new node did nothing. Give its root a %s, or remove the line that sets it.",
+        [DIAG_HOST_GODOT_CSHARP] = "The scene %s has no %s on its root, so setting it on the new node did nothing. Give its root a %s, or remove the line that sets it.",
     },
     [HW_MISSED_NOUN] = {
         [DIAG_HOST_PURR] = "entity",
@@ -304,6 +345,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Box2D.MotorJoint", "PurrFrictionJoint2D"},
     {DIAG_HOST_UNITY, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_UNITY, "Navigation.Agent", "PurrNavMeshAgent"},
+    {DIAG_HOST_UNITY, "Navigation.Obstacle", "NavMeshObstacle"},
     // Godot's: a body's node type (the lowering's components for them, by name in whatever namespace it puts them)
     {DIAG_HOST_GODOT, "Godot.Character3D", "SimulatedCharacterBody3D"},
     {DIAG_HOST_GODOT, "Godot.Character2D", "SimulatedCharacterBody2D"},
@@ -329,6 +371,7 @@ static const struct {
     {DIAG_HOST_WEB, "Box3D.Car", "Physics3D.Car"},
     {DIAG_HOST_WEB, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_WEB, "Navigation.Agent", "PurrNavMeshAgent"},
+    {DIAG_HOST_WEB, "Navigation.Obstacle", "PurrNavMeshObstacle"},
     {DIAG_HOST_UNREAL, "Box3D.Body", "UPurrBodyComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Wheel", "UPurrWheelComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Car", "UPurrCarComponent"},
@@ -571,6 +614,29 @@ bool host_type_of(const diag_host host, const char *qualified, char *out, const 
         }
     }
     return false;
+}
+
+const char *host_prefab_name(const loc at, const char *name, char *out, const size_t room)
+{
+    const diag_host host = diag_host_of(at);
+    if ((host != DIAG_HOST_GODOT && host != DIAG_HOST_GODOT_CSHARP) || strncmp(name, "Scene_", 6) != 0) {
+        snprintf(out, room, "%s", name);
+        return out;
+    }
+    size_t n = 0;
+    for (const char *p = name + 6; *p && n + 1 < room; p++) {
+        unsigned code = 0;
+        int end = 0;
+        if (p[0] == '_' && p[1] == '_') {
+            out[n++] = '/';
+            p++;
+        } else if (sscanf(p, "_x%x_%n", &code, &end) == 1 && end > 0 && code < 128) {
+            out[n++] = (char)code;
+            p += end - 1;
+        } else out[n++] = *p;
+    }
+    out[n] = 0;
+    return out;
 }
 
 const char *host_method_name(const loc at, const char *name, char *out, const size_t room)

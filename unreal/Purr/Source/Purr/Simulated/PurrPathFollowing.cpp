@@ -34,6 +34,7 @@ EMoveRequestResult UPurrPathFollowing::Request(AActor* To, FVector At, float Rad
 	const FVector Own = Purr::CapsuleOf(GetOwner());
 	Way.WalksFor(Agent, Own.X, Movement->StandingOf(Own.Y) * 2);
 	Way.Sends(At);
+	Way.SetsOff(!bSame);
 	const FVector Feet = FeetOf(GetOwner());
 	if (!Head(Feet))
 	{

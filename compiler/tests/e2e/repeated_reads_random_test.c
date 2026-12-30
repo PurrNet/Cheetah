@@ -2,12 +2,15 @@
 #include <stdio.h>
 
 #include "game.h"
+#include "memory_limit.h"
 #include "purr/jobs.h"
 #include "purr_test.h"
 
 // A random game (repeated_reads_random.mjs) on one thread and on a pool whose second thread always goes first, which
 // must give one world, tick by tick. What it prints is the same for a build with every read and change as it's written
-// (purrc_repeated_reads_random_same).
+// (purrc_repeated_reads_random_same). Nobody has read the game: one that grows without end stops at a memory it's never
+// near, some 20 MB for both worlds, and repeated_reads_random.mjs stops one that takes too long.
+#define MOST_MEMORY ((size_t)1 << 30)
 
 static purr_world world, threaded;
 static uint32_t rounds;
@@ -22,6 +25,7 @@ static void second_first(void *self, void (*work)(void *context, uint32_t thread
 
 PURR_TEST(a_random_game_is_one_world_on_any_threads)
 {
+    PURR_CHECK(purr_test_limit_memory(MOST_MEMORY));
     const purr_jobs pool = {.threads = 8u, .run = second_first};
     purr_world_init(&world, 1.0f / 30.0f);
     purr_world_init(&threaded, 1.0f / 30.0f);

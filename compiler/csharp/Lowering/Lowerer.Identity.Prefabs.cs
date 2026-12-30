@@ -14,6 +14,8 @@
 // what the lines right after set of the new object is what it is made with (Identity.Entities), over what the prefab
 // has. A prefab is no entity: nothing of it is read or changed (PCS0529), and what names no prefab the simulation
 // keeps makes none (PCS0523).
+//
+// Godot's PackedScene is one too, by what `Scene.Instantiate<T>()` is called on (Godot.Prefabs).
 
 using System;
 using System.Collections.Generic;
@@ -47,12 +49,13 @@ namespace PurrNet.Cheetah.CSharp
         // ---- What holds a prefab ----
 
         // What a prefab is held as: a simulated class (the one its root has), a GameObject, a Transform, or a part.
-        static bool IsPrefabType(ITypeSymbol type) => type is INamedTypeSymbol named && (IsIdentity(named) || IsEntityObject(named) || IsPrefabPart(named));
+        // (...or Godot's PackedScene, which says nothing of its root)
+        static bool IsPrefabType(ITypeSymbol type) => type is INamedTypeSymbol named && (IsIdentity(named) || IsEntityObject(named) || IsPrefabPart(named) || IsGodotPackedScene(named));
 
         // ...a component of the packages' on its root (`public PurrRigidbody puckPrefab;`): Unity makes the whole prefab
         // from it, and gives the new object's. A body, an agent, an animator and their like are a component in Purr too
         // (`Prefab<Box3D.Body>`); a collider and a joint are named by their entity
-        static bool IsPrefabPart(ITypeSymbol type) => IsPrefabComponent(type) || IsColliderPart(type) || IsUnityJoint(type) || IsJoint2D(type);
+        static bool IsPrefabPart(ITypeSymbol type) => IsPrefabComponent(type) || IsColliderPart(type) || IsAnyJoint(type);
 
         static bool IsPrefabComponent(ITypeSymbol type) => IsKeptBody(type) || IsPurrMeshCollider(type) || IsPurrChunkViewer(type);
 
@@ -70,6 +73,8 @@ namespace PurrNet.Cheetah.CSharp
                         return named.TypeArguments[0];
                     if (IsCollection(named, "Dictionary") && IsPrefabType(named.TypeArguments[1]))
                         return named.TypeArguments[1];
+                    if ((IsQueue(named) || IsStack(named)) && IsGodotPackedScene(named.TypeArguments[0]))
+                        return named.TypeArguments[0];
                     break;
             }
             return null;
@@ -99,7 +104,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IFieldSymbol field:
                     return !field.IsStatic && !field.IsConst && KeepsPrefabs(field.ContainingType) && PrefabOf(field.Type) != null;
                 case IPropertySymbol property:
-                    return IsAutoProperty(property) && KeepsPrefabs(property.ContainingType) && PrefabOf(property.Type) != null;
+                    return (IsAutoProperty(property) || IsGodotPackedScene(property.Type) && !property.IsStatic && GetterOf(property) != null) && KeepsPrefabs(property.ContainingType) && PrefabOf(property.Type) != null;
                 case ILocalSymbol local:
                     return PrefabOf(local.Type) != null;
                 // (`this` is the entity the code runs on; what a system or a handler is handed is that entity's.)
@@ -107,7 +112,8 @@ namespace PurrNet.Cheetah.CSharp
                     return !parameter.IsThis && PrefabOf(parameter.Type) != null && parameter.ContainingSymbol is IMethodSymbol of && of.DeclaringSyntaxReferences.Length > 0
                         && !IsGenerated(of) && !Has(of, "Simulate") && !Has(of, "On") && !Has(of, "View");
                 case IMethodSymbol method:
-                    return PrefabOf(method.ReturnType) != null && method.MethodKind == MethodKind.Ordinary && method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method);
+                    return PrefabOf(method.ReturnType) != null && (method.MethodKind == MethodKind.Ordinary || method.MethodKind == MethodKind.LocalFunction && IsGodotPackedScene(PrefabOf(method.ReturnType)))
+                        && method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method);
             }
             return false;
         }
@@ -130,6 +136,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             Effects(); // What makes an effect makes no prefab of its field (Identity.Effects)
             var work = new Queue<ISymbol>();
+            GodotScenes(work); // What `Scene.Instantiate<T>()` is called on (Godot.Prefabs)
             foreach (var tree in GameTrees("Instantiate", "Spawn"))
             {
                 CachedModel m = null;
@@ -162,6 +169,8 @@ namespace PurrNet.Cheetah.CSharp
                     prefabRefused[handed.Value] = handed.To;
             }
             Classes();
+            GodotSceneClasses();
+            GodotLearnHanded();
         }
 
         // Whether a line is the simulation's: in a method it can reach, and in no class that is plain C#'s (a
@@ -230,6 +239,25 @@ namespace PurrNet.Cheetah.CSharp
                 case ElementAccessExpressionSyntax element:
                     Sources(element.Expression, m, found);
                     return;
+                case ConditionalAccessExpressionSyntax maybe: // (`other?.prefab`)
+                    Sources(LastAsked(maybe).WhenNotNull, m, found);
+                    return;
+                case SwitchExpressionSyntax picks when IsGodotHost:
+                    foreach (var arm in picks.Arms)
+                        Sources(arm.Expression, m, found);
+                    return;
+                // `TryPick(out var scene)`
+                case DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax given } when IsGodotHost:
+                    if (m.GetDeclaredSymbol(given) is ILocalSymbol filled && MayHold(filled) && !prefabNever.Contains(filled))
+                        found.Add(filled);
+                    return;
+            }
+            if (GodotLoaded(e, m) != null)
+                return; // (a scene named by its path, whatever name keeps it: Godot.Prefabs)
+            if (GodotTakenFrom(e, m) is ExpressionSyntax held)
+            {
+                Sources(held, m, found);
+                return;
             }
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is IPropertySymbol through && (IsUnity(through.ContainingType) && (through.Name == "gameObject" || through.Name == "transform")
@@ -251,6 +279,9 @@ namespace PurrNet.Cheetah.CSharp
             if (value == null)
                 return true;
             var e = Strip(value);
+            if (IsGodotHost && e is BaseObjectCreationExpressionSyntax { Initializer: { } scenes })
+                foreach (var scene in GodotWritten(scenes))
+                    Given(scene, m, at, to, work);
             if (IsNull(e) || e is DefaultExpressionSyntax || e.IsKind(SyntaxKind.DefaultLiteralExpression) || e is BaseObjectCreationExpressionSyntax)
                 return true;
             // An array written with its elements (`Unit[] pair = { soldierPrefab, first.prefab };`, `new[] { a, b }`,
@@ -266,6 +297,15 @@ namespace PurrNet.Cheetah.CSharp
             var from = Sources(e, m);
             foreach (var symbol in from)
                 Holds(symbol, at, work);
+            if (godotLoads)
+                foreach (var one in GodotSides(e))
+                    if (GodotLoaded(one, m) is string path)
+                        godotNamedTo.Add((path, to));
+            bool untold = IsGodotHost && GodotPicks(e, one => IsGodotTupleScene(one, m));
+            if (untold)
+                godotUntold.Add(Definition(to));
+            if (from.Count == 0 && (untold || GodotNamesLoaded(e, m)))
+                return true;
             prefabHanded.Add((e, m, to));
             return from.Count > 0;
         }
@@ -283,7 +323,7 @@ namespace PurrNet.Cheetah.CSharp
                     var symbol = work.Dequeue();
                     round.Add(symbol);
                     names.Add(symbol.Name);
-                    if (symbol is IParameterSymbol parameter && parameter.ContainingSymbol is IMethodSymbol of && of.MethodKind == MethodKind.Ordinary)
+                    if (symbol is IParameterSymbol parameter && parameter.ContainingSymbol is IMethodSymbol of && (of.MethodKind == MethodKind.Ordinary || IsGodotHost && of.MethodKind == MethodKind.LocalFunction))
                     {
                         if (!called.TryGetValue(of, out var list))
                             called[of] = list = new List<IParameterSymbol>();
@@ -321,9 +361,13 @@ namespace PurrNet.Cheetah.CSharp
 
         static InvocationExpressionSyntax CallOf(SimpleNameSyntax name)
         {
-            SyntaxNode callee = name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (SyntaxNode)through : name;
+            var callee = WithReceiver(name);
             return callee.Parent is InvocationExpressionSyntax call && call.Expression == callee ? call : null;
         }
+
+        // A name with what it is read from: `prefab`, `other.prefab`, and the `.prefab` of `other?.prefab`
+        static ExpressionSyntax WithReceiver(SimpleNameSyntax name) =>
+            name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? through : name.Parent is MemberBindingExpressionSyntax asked ? asked : (ExpressionSyntax)name;
 
         // What a name that holds a prefab is given where it is declared: a local's first value, the list a loop's
         // variable is read from, the map a `TryGetValue` takes it out of, what a method returns.
@@ -347,29 +391,63 @@ namespace PurrNet.Cheetah.CSharp
                             Never(symbol);
                         break;
                     case SingleVariableDesignationSyntax taken when taken.Parent is DeclarationExpressionSyntax && taken.Parent.Parent is ArgumentSyntax argument
-                        && argument.Parent?.Parent is InvocationExpressionSyntax asked && asked.Expression is MemberAccessExpressionSyntax of && of.Name.Identifier.ValueText == "TryGetValue":
+                        && argument.Parent?.Parent is InvocationExpressionSyntax asked && asked.Expression is MemberAccessExpressionSyntax of && of.Name.Identifier.ValueText is "TryGetValue" or "TryDequeue" or "TryPop" or "TryPeek":
                         if (!Given(of.Expression, m, asked, symbol, work))
+                            Never(symbol);
+                        break;
+                    // `foreach (var (name, scene) in Scenes)`
+                    case SingleVariableDesignationSyntax { Parent: ParenthesizedVariableDesignationSyntax { Parent: DeclarationExpressionSyntax { Parent: ForEachVariableStatementSyntax over } } } when IsGodotHost && IsCollection(m.GetTypeInfo(over.Expression).Type, "Dictionary"):
+                        if (!Given(over.Expression, m, over, symbol, work))
+                            Never(symbol);
+                        break;
+                    // `TryPick(out var scene)`: the method's own parameter gives it
+                    case SingleVariableDesignationSyntax { Parent: DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax fills } } filled } }
+                        when IsGodotHost && m.GetSymbolInfo(fills).Symbol is IMethodSymbol filler && Definition(ParameterOf(filled, filler)) is IParameterSymbol into && MayHold(into):
+                        Holds(into, fills, work);
+                        prefabTaken.Add((symbol, into));
+                        break;
+                    // `var (scene, weight) = option;`
+                    case SingleVariableDesignationSyntax { Parent: ParenthesizedVariableDesignationSyntax _ } when IsGodotPackedScene(TypeHeld(symbol)):
+                    case SingleVariableDesignationSyntax { Parent: DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax _ } } } when IsGodotPackedScene(TypeHeld(symbol)):
+                        godotUntold.Add(symbol);
+                        break;
+                    // `Rare is PackedScene scene`, `Rare is { } scene`
+                    case SingleVariableDesignationSyntax tested when IsGodotHost && tested.FirstAncestorOrSelf<IsPatternExpressionSyntax>() is IsPatternExpressionSyntax test && GodotIsScene(test, m, out _, out var its) && its == tested:
+                        if (!Given(test.Expression, m, test, symbol, work))
                             Never(symbol);
                         break;
                     // `TryGetComponent(out Enemy found)`, `x is Enemy found`
                     case SingleVariableDesignationSyntax _ when symbol is ILocalSymbol:
                         Never(symbol);
                         break;
-                    case MethodDeclarationSyntax method when symbol is IMethodSymbol:
-                        foreach (var returned in Returned(method))
+                    case MethodDeclarationSyntax _ when symbol is IMethodSymbol:
+                    case LocalFunctionStatementSyntax _ when symbol is IMethodSymbol:
+                        foreach (var returned in Returned(syntax))
+                            Given(returned, m, returned, symbol, work);
+                        break;
+                    case PropertyDeclarationSyntax _ when symbol is IPropertySymbol read && !IsAutoProperty(read):
+                        foreach (var returned in Returned(GetterOf(read)))
                             Given(returned, m, returned, symbol, work);
                         break;
                 }
             }
         }
 
-        static IEnumerable<ExpressionSyntax> Returned(MethodDeclarationSyntax method)
+        // What a method, a function in one or a property's `get` returns
+        static IEnumerable<ExpressionSyntax> Returned(SyntaxNode of)
         {
-            if (method.ExpressionBody != null)
-                return new[] { method.ExpressionBody.Expression };
-            if (method.Body == null)
+            var (arrow, body) = of switch
+            {
+                BaseMethodDeclarationSyntax method => (method.ExpressionBody, method.Body),
+                LocalFunctionStatementSyntax local => (local.ExpressionBody, local.Body),
+                AccessorDeclarationSyntax accessor => (accessor.ExpressionBody, accessor.Body),
+                _ => (of as ArrowExpressionClauseSyntax, null),
+            };
+            if (arrow != null)
+                return new[] { arrow.Expression };
+            if (body == null)
                 return Enumerable.Empty<ExpressionSyntax>();
-            return method.Body.DescendantNodes(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>()
+            return body.DescendantNodes(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>()
                 .Where(r => r.Expression != null).Select(r => r.Expression);
         }
 
@@ -406,6 +484,19 @@ namespace PurrNet.Cheetah.CSharp
                         several = false;
                         value = element;
                         continue;
+                    case ConditionalAccessExpressionSyntax maybe when maybe.WhenNotNull == value:
+                        value = maybe;
+                        continue;
+                    case SwitchExpressionArmSyntax arm when IsGodotHost && arm.Expression == value && arm.Parent is SwitchExpressionSyntax picks:
+                        foreach (var side in picks.Arms)
+                            if (side != arm)
+                                other?.Invoke(side.Expression);
+                        value = picks;
+                        continue;
+                    case MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax taken } when several && GodotTakenFrom(taken, m) == value:
+                        several = false;
+                        value = taken;
+                        continue;
                     case MemberAccessExpressionSyntax member when member.Expression == value:
                         if (several ? member.Name.Identifier.ValueText == "Values"
                             : m.GetSymbolInfo(member).Symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"))
@@ -422,21 +513,31 @@ namespace PurrNet.Cheetah.CSharp
         // Where a use of a name that holds a prefab hands the value on.
         void Used(SimpleNameSyntax name, ISymbol symbol, CachedModel m, Queue<ISymbol> work)
         {
-            ExpressionSyntax value = name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (ExpressionSyntax)through : name;
+            ExpressionSyntax value = WithReceiver(name);
             if (symbol is IMethodSymbol)
             {
                 if (!(value.Parent is InvocationExpressionSyntax result) || result.Expression != value)
                     return;
                 value = result;
             }
-            bool several = !IsPrefabType(TypeHeld(symbol));
+            Used(value, !IsPrefabType(TypeHeld(symbol)), name, symbol, m, work);
+        }
+
+        void Used(ExpressionSyntax value, bool several, SimpleNameSyntax name, ISymbol symbol, CachedModel m, Queue<ISymbol> work)
+        {
             value = PrefabReach(value, m, ref several, other => Given(other, m, name, symbol, work));
+            // `new List<PackedScene> { Usual, Rare }`: the name the list is given to
+            if (IsGodotHost && !several && GodotWrittenIn(value) is ExpressionSyntax list)
+            {
+                Holds(GodotGoesTo(list, m), name, work);
+                return;
+            }
             switch (value.Parent)
             {
                 case EqualsValueClauseSyntax first when first.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ISymbol declared:
                     Holds(declared, name, work);
                     break;
-                case AssignmentExpressionSyntax set when set.IsKind(SyntaxKind.SimpleAssignmentExpression):
+                case AssignmentExpressionSyntax set when set.IsKind(SyntaxKind.SimpleAssignmentExpression) || IsGodotHost && set.IsKind(SyntaxKind.CoalesceAssignmentExpression):
                     if (set.Right == value)
                         foreach (var to in Sources(set.Left, m))
                             Holds(to, name, work);
@@ -456,30 +557,48 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var within = value.Ancestors().FirstOrDefault(n => n is MethodDeclarationSyntax || n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax
                         || n is BasePropertyDeclarationSyntax || n is AccessorDeclarationSyntax);
-                    if (within is MethodDeclarationSyntax method && m.GetDeclaredSymbol(method) is IMethodSymbol gives)
+                    if ((within is MethodDeclarationSyntax || IsGodotHost && within is LocalFunctionStatementSyntax) && m.GetDeclaredSymbol(within) is IMethodSymbol gives)
                         Holds(gives, name, work);
+                    else if (IsGodotHost && within?.FirstAncestorOrSelf<PropertyDeclarationSyntax>() is PropertyDeclarationSyntax property)
+                        Holds(m.GetDeclaredSymbol(property), name, work);
                     break;
                 }
+                case IsPatternExpressionSyntax test when IsGodotHost && !several && GodotIsScene(test, m, out _, out var tested) && tested != null:
+                    Holds(m.GetDeclaredSymbol(tested), name, work);
+                    break;
                 case BinaryExpressionSyntax same when (same.IsKind(SyntaxKind.EqualsExpression) || same.IsKind(SyntaxKind.NotEqualsExpression)) && !several:
                     Given(same.Left == value ? same.Right : same.Left, m, name, symbol, work);
                     break;
                 case ForEachStatementSyntax loop when several && loop.Expression == value && m.GetDeclaredSymbol(loop) is ILocalSymbol each:
                     Holds(each, name, work);
+                    // (a map's entry gives its scene as its `Value`)
+                    if (IsGodotHost && IsCollection(each.Type, "KeyValuePair"))
+                        foreach (var id in loop.Statement.Under<IdentifierNameSyntax>())
+                            if (id.Identifier.ValueText == each.Name && id.Parent is MemberAccessExpressionSyntax entry && Same(m.GetSymbolInfo(id).Symbol, each) && GodotTakenFrom(entry, m) != null)
+                                Used(entry, false, name, symbol, m, work);
+                    break;
+                // `foreach (var (name, scene) in Scenes)`
+                case ForEachVariableStatementSyntax { Variable: DeclarationExpressionSyntax { Designation: ParenthesizedVariableDesignationSyntax parts } } loop when IsGodotHost && several && loop.Expression == value:
+                    if (parts.Variables.LastOrDefault() is SingleVariableDesignationSyntax its)
+                        Holds(m.GetDeclaredSymbol(its), name, work);
                     break;
                 // `prefabs.Add(x)`, `prefabs.Insert(0, x)`, `byName.Add(key, x)`, `byName.TryGetValue(key, out var x)`
                 case MemberAccessExpressionSyntax member when several && member.Expression == value && member.Parent is InvocationExpressionSyntax asked && asked.Expression == member
                     && asked.ArgumentList.Arguments.LastOrDefault()?.Expression is ExpressionSyntax last:
                     switch (member.Name.Identifier.ValueText)
                     {
-                        case "Add": case "Insert": case "Contains": case "Remove": case "IndexOf":
+                        case "Add": case "Insert": case "Contains": case "Remove": case "IndexOf": case "Enqueue": case "Push":
                             Given(last, m, name, symbol, work);
                             break;
-                        case "TryGetValue":
+                        case "TryGetValue": case "TryDequeue": case "TryPop": case "TryPeek":
                             if (last is DeclarationExpressionSyntax taken && taken.Designation is SingleVariableDesignationSyntax single && m.GetDeclaredSymbol(single) is ISymbol got)
                                 Holds(got, name, work);
                             else
                                 foreach (var to in Sources(last, m))
+                                {
                                     Holds(to, name, work);
+                                    prefabTaken.Add((to, symbol));
+                                }
                             break;
                     }
                     break;
@@ -531,7 +650,7 @@ namespace PurrNet.Cheetah.CSharp
         INamedTypeSymbol AskedOfMade(SimpleNameSyntax name, ISymbol symbol, CachedModel m, out bool nothing)
         {
             nothing = false;
-            ExpressionSyntax value = name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (ExpressionSyntax)through : name;
+            ExpressionSyntax value = WithReceiver(name);
             bool several = !IsPrefabType(TypeHeld(symbol));
             bool either = false;
             value = PrefabReach(value, m, ref several, _ => either = true);
@@ -642,12 +761,17 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- A prefab in the Purr written ----
 
+        // Whether any value of the simulation's code is a prefab
+        bool HasPrefabs => prefabs.Count > 0 || godotLoads;
+
         // Whether an expression is a prefab: one of the names above, or read from one.
         bool IsPrefabValue(ExpressionSyntax e, CachedModel m)
         {
-            if (prefabs.Count == 0 || e == null)
+            if (!HasPrefabs || e == null)
                 return false;
             e = Strip(e);
+            if (GodotLoaded(e, m) != null)
+                return true;
             switch (e)
             {
                 case CastExpressionSyntax cast:
@@ -656,11 +780,21 @@ namespace PurrNet.Cheetah.CSharp
                     return IsPrefabValue(b.Left, m);
                 case ConditionalExpressionSyntax either:
                     return IsPrefabValue(either.WhenTrue, m) || IsPrefabValue(either.WhenFalse, m);
+                case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.CoalesceExpression):
+                    return IsPrefabValue(b.Left, m);
                 case ElementAccessExpressionSyntax element:
                     return HoldsPrefabs(element.Expression, m);
+                case ConditionalAccessExpressionSyntax maybe:
+                    return IsPrefabValue(LastAsked(maybe).WhenNotNull, m);
+                case SwitchExpressionSyntax picks when IsGodotHost:
+                    return picks.Arms.Any(arm => IsPrefabValue(arm.Expression, m));
             }
             if (!IsPrefabType(m.GetTypeInfo(e).Type))
                 return false;
+            if (GodotTakenFrom(e, m) is ExpressionSyntax held)
+                return HoldsPrefabs(held, m);
+            if (IsGodotTupleScene(e, m))
+                return true;
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"))
                 return ReceiverOf(e) is ExpressionSyntax receiver && IsPrefabValue(receiver, m);
@@ -674,6 +808,8 @@ namespace PurrNet.Cheetah.CSharp
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is IPropertySymbol values && values.Name == "Values" && IsCollection(values.ContainingType, "Dictionary"))
                 return ReceiverOf(e) is ExpressionSyntax receiver && HoldsPrefabs(receiver, m);
+            if (GodotEntryOf(symbol) is ExpressionSyntax map)
+                return HoldsPrefabs(map, m);
             return symbol != null && !(symbol is INamedTypeSymbol) && prefabs.Contains(Definition(symbol)) && !IsPrefabType(TypeHeld(Definition(symbol)));
         }
 
@@ -687,9 +823,21 @@ namespace PurrNet.Cheetah.CSharp
                     return PrefabClassOf(cast.Expression, m);
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression):
                     return PrefabClassOf(b.Left, m);
+                case ConditionalAccessExpressionSyntax maybe:
+                    return PrefabClassOf(LastAsked(maybe).WhenNotNull, m);
                 case ConditionalExpressionSyntax either:
                     return PrefabClassOf(either.WhenTrue, m) is INamedTypeSymbol one && Same(one, PrefabClassOf(either.WhenFalse, m)) ? one : null;
+                case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.CoalesceExpression):
+                    return PrefabClassOf(b.Left, m) is INamedTypeSymbol first && Same(first, PrefabClassOf(b.Right, m)) ? first : null;
+                case SwitchExpressionSyntax picks when IsGodotHost:
+                {
+                    var arms = picks.Arms.Where(arm => !IsNull(arm.Expression)).Select(arm => PrefabClassOf(arm.Expression, m)).ToList();
+                    return arms.Count > 0 && arms.All(of => of != null && Same(of, arms[0])) ? arms[0] : null;
+                }
             }
+            e = GodotTakenFrom(e, m) ?? e;
+            if (IsGodotHost && IsGodotTupleScene(e, m)) // (a tuple's type says no class)
+                return null;
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"))
                 return ReceiverOf(e) is ExpressionSyntax receiver ? PrefabClassOf(receiver, m) : null;
@@ -697,6 +845,8 @@ namespace PurrNet.Cheetah.CSharp
                 return type;
             if (e is ElementAccessExpressionSyntax element)
                 symbol = m.GetSymbolInfo(Strip(element.Expression)).Symbol;
+            if (IsGodotHost)
+                symbol = Definition(symbol);
             return symbol != null && prefabClass.TryGetValue(symbol, out var asked) ? asked : null;
         }
 
@@ -713,12 +863,14 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (IsIdentity(named) || IsPrefabComponent(named))
                     return "Prefab<" + ComponentName(named) + ">";
-                if (IsEntityObject(named) || IsPrefabPart(named))
+                if (IsEntityObject(named) || IsPrefabPart(named) || IsGodotPackedScene(named))
                     return symbol != null && prefabClass.TryGetValue(symbol, out var asked) ? "Prefab<" + ComponentName(asked) + ">" : "Prefab";
                 if (IsCollection(named, "List"))
                     return "List<" + PrefabType(named.TypeArguments[0], symbol, at) + ">";
                 if (IsCollection(named, "Dictionary"))
                     return "Map<" + KeyName(named.TypeArguments[0], at) + ", " + PrefabType(named.TypeArguments[1], symbol, at) + ">";
+                if (IsQueue(named) || IsStack(named))
+                    return QueueOrStackOf(named, PrefabType(named.TypeArguments[0], symbol, at));
             }
             return TypeName(type, at);
         }
@@ -731,7 +883,7 @@ namespace PurrNet.Cheetah.CSharp
                 return kept;
             if (prefabs.Count == 0 || symbol == null)
                 return TypeName(type, at);
-            symbol = Definition(symbol);
+            symbol = Definition(symbol is IMethodSymbol { AssociatedSymbol: IPropertySymbol read } ? read : symbol); // (a property's `get`)
             return prefabs.Contains(symbol) ? PrefabType(type, symbol, at) : TypeName(type, at);
         }
 
@@ -739,12 +891,13 @@ namespace PurrNet.Cheetah.CSharp
         // wanted (`if (enemyPrefab)`). Null for anything else.
         string PrefabValue(ExpressionSyntax e)
         {
-            if (prefabs.Count == 0)
+            if (!HasPrefabs)
                 return null;
             if (prefabRefused.Count > 0 && prefabRefused.TryGetValue(e, out var kept))
                 return NoPrefab(e, e, kept);
             if (!(e is IdentifierNameSyntax || e is MemberAccessExpressionSyntax || e is ElementAccessExpressionSyntax || e is InvocationExpressionSyntax || e is CastExpressionSyntax
-                  || e is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.AsExpression)) || !IsPrefabValue(e, model))
+                  || e is ConditionalAccessExpressionSyntax || e is MemberBindingExpressionSyntax
+                  || IsGodotHost && e is SwitchExpressionSyntax || e is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.AsExpression) || IsGodotHost && b.IsKind(SyntaxKind.CoalesceExpression))) || !IsPrefabValue(e, model))
                 return null;
             string text = PrefabText(e);
             return model.GetTypeInfo(e).ConvertedType?.SpecialType == SpecialType.System_Boolean ? "(" + text + " != default)" : text;
@@ -753,8 +906,13 @@ namespace PurrNet.Cheetah.CSharp
         string PrefabText(ExpressionSyntax e)
         {
             e = Strip(e);
+            if (GodotLoaded(e, model) is string path)
+                return GodotLoadedText(e, path);
             switch (e)
             {
+                // `Rare ?? Usual`, whose left side is a name (Godot.Prefabs)
+                case BinaryExpressionSyntax either when IsGodotHost && either.IsKind(SyntaxKind.CoalesceExpression):
+                    return GodotSceneOr(either);
                 case CastExpressionSyntax cast:
                     return PrefabText(cast.Expression);
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression):
@@ -764,6 +922,17 @@ namespace PurrNet.Cheetah.CSharp
                     return PrefabText(member.Expression);
             }
             return Plain(e);
+        }
+
+        // A side of a comparison of two prefabs, or of one with null. A Godot scene's name is compared as it is with a value of
+        // some type, and any other place it is in here asks for no type (Godot.Prefabs)
+        string PrefabSide(ExpressionSyntax e, ExpressionSyntax other)
+        {
+            if (IsNull(e))
+                return "default";
+            if (!IsGodotHost || !GodotNamesLoaded(e, model) || GodotLoaded(e, model) != null && !GodotLoadedDoes(e) && other != null && !IsNull(other) && !GodotNamesLoaded(other, model))
+                return e.Parent is IsPatternExpressionSyntax && !(e is ParenthesizedExpressionSyntax) ? PrefabText(e) : Expression(e); // (`(rare ? a : b) is null`)
+            return GodotPicked(PrefabText(e), GodotPickedClass(e, other == null ? null : PrefabClassOf(other, model)));
         }
 
         // ---- Instantiate, and Spawn of a prefab ----
@@ -953,6 +1122,8 @@ namespace PurrNet.Cheetah.CSharp
         // What is handed to `Instantiate` or `Spawn`, or kept where a prefab is, and is no prefab the simulation keeps.
         string NoPrefab(SyntaxNode at, ExpressionSyntax given, ISymbol kept)
         {
+            if (IsGodotHost && GodotNoScene(at, given, kept) is string noScene) // (Godot.Prefabs)
+                return noScene;
             string what = given == null ? "This" : "`" + given + "`";
             var type = given == null ? null : model.GetTypeInfo(given).Type;
             string holds = kept == null ? "" : $"`{kept.Name}` holds a prefab{SpawnedAt(kept)}, so it can't hold an entity too. ";
@@ -994,6 +1165,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             var holds = Sources(prefab, model).FirstOrDefault(prefabs.Contains);
             string name = holds?.Name ?? prefab.ToString();
+            if (IsGodotHost && IsGodotPackedScene(model.GetTypeInfo(prefab).Type))
+                return RefuseAt(at, "PCS0529", $"`{Short(prefab)}` is a scene{SpawnedAt(holds)}, not a node, and simulated code can only instantiate it: `{Short(prefab)}.Instantiate<T>()`. Read and set the node that gives.");
             return RefuseAt(at, "PCS0529", $"`{name}` holds a prefab{SpawnedAt(holds)}, not an entity, so it can't be read or changed here. Keep the entity that `Instantiate` returns in a separate field.");
         }
     }

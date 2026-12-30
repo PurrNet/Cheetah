@@ -1,0 +1,1315 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "obstacles-doors"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+enum ECollisionEnabled { NoCollision, QueryOnly, PhysicsOnly, QueryAndPhysics }
+struct FCapsuleMove
+{
+    bool bFloor = false;
+    bool bCeiling = false;
+    bool bSide = false;
+    bool bSimulatingPhysics = false;
+}
+
+component ADoorway
+{
+    Entity Leaf;
+    List<int> Turns;
+    bool bOpen = false;
+}
+
+component APallet
+{
+}
+
+component AVisitor
+{
+    int Lane = 0;
+    float3 Goal = float3(0);
+    Entity Load;
+    float Nearest = 100000;
+    int Went = 0;
+    int CameAt = 0;
+    float Farthest = -100000;
+}
+
+component ALump
+{
+    Entity Post;
+    float3 Beside = float3(0);
+}
+
+component ADowser
+{
+    int Across = 0;
+    int Down = 0;
+    List<int> Found;
+}
+
+event FLanded
+{
+    float Speed = 0;
+}
+
+component UPurrCharacterMovement
+{
+    float MaxWalkSpeed = 600;
+    float MaxAcceleration = 2048;
+    float GroundFriction = 8;
+    float BrakingDecelerationWalking = 2048;
+    float MaxStepHeight = 45;
+    float WalkableFloorAngle = 44.765;
+    float MaxWalkSpeedCrouched = 300;
+    float CrouchedHalfHeight = 40;
+    float JumpZVelocity = 420;
+    int JumpMaxCount = 1;
+    float JumpMaxHoldTime = 0;
+    float GravityScale = 1;
+    float AirControl = 0.05;
+    float FallingLateralFriction = 0;
+    float BrakingDecelerationFalling = 0;
+    bool bOrientRotationToMovement = false;
+    float RotationRate = 360;
+    bool bConstrainToPlane = false;
+    float3 PlaneConstraintNormal = float3(0, 1, 0);
+    bool bEnablePhysicsInteraction = true;
+    float InitialPushForceFactor = 500;
+    float PushForceFactor = 750000;
+    bool bPushForceScaledToMass = false;
+    bool bPushForceUsingZOffset = false;
+    float PushForcePointZOffsetFactor = -0.75;
+    float Mass = 100;
+    float StandingDownwardForceScale = 1;
+    bool bUseRVOAvoidance = false;
+    float AvoidanceConsiderationRadius = 500;
+    float AvoidanceWeight = 0.5;
+    int AvoidanceGroup = 1;
+    int GroupsToAvoid = -1;
+    int GroupsToIgnore;
+    float3 Velocity = float3(0, 0, 0);
+    bool bOnGround = false;
+    int JumpCurrentCount = 0;
+    float3 Told = float3(0, 0, 0);
+    bool bJumps = false;
+    bool bJumpHeld = false;
+    float JumpHoldTime = -1;
+    bool bPushing = false;
+    float3 FloorVelocity = float3(0, 0, 0);
+    bool bWantsToCrouch = false;
+    float StandingHalfHeight = 0;
+}
+
+enum EMoveResult { Success, Blocked, Aborted, Invalid }
+enum EMoveRequestResult { Failed, AlreadyAtGoal, RequestSuccessful }
+enum EMoveStatus { Idle, Paused, Moving }
+event FMoveCompleted
+{
+    EMoveResult Result = EMoveResult.Success;
+}
+
+component UPurrPathFollowing
+{
+    float AcceptanceRadius = 5;
+    bool bAllowPartialPath = true;
+    string Agent;
+    int AreaMask = -1;
+    bool bUseBlockDetection = true;
+    float BlockDetectionDistance = 10;
+    float BlockDetectionTime = 5;
+    Entity GoalActor;
+    float3 GoalLocation = float3(0, 0, 0);
+    Navigation.Walker Way;
+    EMoveStatus Status = EMoveStatus.Idle;
+    float3 Next = float3(0, 0, 0);
+    float Near = 0;
+    bool bOverlaps = true;
+    bool bFindsPath = true;
+    bool bPartial = false;
+    bool bReachedGoal = false;
+    int AskedAt = -2;
+    EMoveResult Last = EMoveResult.Aborted;
+    float3 StoodAt = float3(0, 0, 0);
+    float StoodFor = 0;
+}
+
+// On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
+// place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
+// box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
+// once what it's of changed, which a tick does before the NavMeshes are cut
+[Before(Navigation.ObstacleStages.Cut)]
+component UnrealCut { Entity Of; float3 At; quaternion Turn = quaternion.identity; Entity By; int Form; bool Fits; float3 Size; }
+
+// ...and on one of what's solid, which cuts while it blocks a Pawn or a Vehicle: which of the two it does
+[Before(Navigation.ObstacleStages.Cut)]
+component UnrealSolid { long Blocks; }
+
+// In meters with y up, by half of it as Unreal has that, and no thinner than a centimeter
+float3 UnrealCutSides(float3 half) { return Math.Max(half.xzy, float3(0.5)) / 50; }
+
+// Round a capsule, a Nav Modifier's box is as high as twice what's straight of it
+float3 UnrealCutHalf(int kind, float3 size, bool boxed)
+{
+    if (kind == 1) return size;
+    return float3(size.x, size.x, kind == 2 ? size.x : boxed ? (size.z - size.x) * 2 : size.z);
+}
+
+// One as its component is now. One that just spawned doesn't fit yet, as its Actor's first lines ran before it was there
+[Stage(Navigation.ObstacleStages.Cut, -1)]
+system UnrealFitCut(mut UnrealCut cut, mut Navigation.Obstacle obstacle, mut Transform place, World world)
+{
+    // (Its size is compared: one who crouches looks for obstacles on its way in the same system, so that may change none)
+    bool grows = world.TryGet<UPrimitiveComponent>(cut.Of, out var sized);
+    if (cut.Fits && (!grows || sized.Size == cut.Size)) return;
+    cut.Size = sized.Size;
+    cut.Fits = true;
+    if (world.Has<USceneComponent>(cut.Of))
+    {
+        var spot = UnrealOnActor(world, cut.Of);
+        mut float3 scale = spot.scale;
+        if (obstacle.shape == Navigation.ObstacleShape.Ball) // As big as its shortest axis has it
+        {
+            float3 whole = UnrealStandsAt(world, world.Parent(this), UnrealStands { }).scale;
+            float3 by = Math.Abs(whole * scale);
+            scale = UnrealBy(float3(Math.Min(by.x, Math.Min(by.y, by.z))), whole);
+        }
+        place.localPosition = spot.at + Math.Rotate(spot.turn, spot.scale * cut.At);
+        place.localRotation = Math.Normalize(Math.Mul(spot.turn, cut.Turn));
+        place.localScale = scale;
+    }
+    if (world.TryGet<UnrealSized>(cut.Of, out var how) && how.kind != 0 && grows)
+    {
+        float3 sides = UnrealCutSides(UnrealCutHalf(how.kind, sized.Size, cut.Form == 1));
+        obstacle.size = sides;
+        obstacle.radius = sides.x * 0.5;
+        obstacle.height = sides.y;
+    }
+}
+
+// Each that an Actor has
+void UnrealFitCuts(mut World world, Entity on)
+{
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+        if (world.Has<UnrealCut>(one)) world.Edit<UnrealCut>(one, its) { its.Fits = false; }
+}
+
+// What's solid is gone round while queries find it and it blocks who walks, as Unreal asks of a component. One that's a Dynamic
+// Obstacle is that alone
+[Stage(Navigation.ObstacleStages.Cut, -1)]
+system UnrealCutSolid(UnrealCut cut, UnrealSolid solid, mut Navigation.Obstacle obstacle, World world)
+{
+    mut bool cuts = solid.Blocks != 0;
+    if (world.TryGet<UPrimitiveComponent>(cut.Of, out var its)) cuts = cuts && its.Enabled % 2 != 0;
+    if (obstacle.enabled != cuts) obstacle.enabled = cuts;
+}
+
+component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
+
+[Tick]
+system ADoorway_Turn(mut ADoorway self, Time purrTime, mut World purrWorld)
+{
+    if (!self.Turns.Contains(purrTime.tick))
+    {
+        return;
+    }
+    self.bOpen = !self.bOpen;
+    UnrealPutAt(purrWorld, self.Leaf, float3(0, 0, self.bOpen ? 400 : 100));
+    UnrealSizeBox(purrWorld, self.Leaf, float3(20, 120, self.bOpen ? 90 : 100));
+}
+
+[Tick]
+system AVisitor_Think(mut AVisitor self, Transform purrPlace, Time purrTime, World purrWorld)
+{
+    float3 At = purrPlace.position;
+    self.Farthest = Math.Max(self.Farthest, At.x);
+    if (purrWorld.Has<APallet>(self.Load))
+    {
+        self.Nearest = Math.Min(self.Nearest, UnrealDist2D(At, purrWorld.LocalToWorld(self.Load).c3.xyz));
+    }
+    if ((self.CameAt != 0) || (UPurrPathFollowing_GetMoveStatus() != EMoveStatus.Idle) || ((purrTime.tick % 10) != 0))
+    {
+        return;
+    }
+    mut List<float3> Corners = default;
+    if (UnrealBakedPath(default, At, self.Goal, Corners, -1) != Navigation.PathStatus.Complete)
+    {
+        return;
+    }
+    self.Went++;
+    UPurrPathFollowing_MoveToLocation(self.Goal, -1, true, true);
+    AVisitor_Say("sets off");
+}
+
+event(FMoveCompleted Move) AVisitor_Arrived(mut AVisitor self, Time purrTime, World purrWorld)
+{
+    if (UPurrPathFollowing_DidMoveReachGoal())
+    {
+        self.CameAt = purrTime.tick;
+    }
+    AVisitor_Say(!(self.CameAt != 0) ? "can't get on" : purrWorld.Has<APallet>(self.Load) ? $"went round it, {double(self.Nearest):F0} cm off, and is there" : "is there");
+}
+
+void AVisitor_Say(string What) given (AVisitor self, Transform purrPlace, Time purrTime)
+{
+    float3 At = purrPlace.localPosition;
+    Debug.Log($"{self.Lane} {What} at {double(At.x):F0} {double(At.y):F0}, tick {purrTime.tick}");
+}
+
+[Tick]
+system ALump_Look(mut ALump self, World purrWorld)
+{
+    if (purrWorld.Has<ASimulatedActor>(self.Post))
+    {
+        self.Beside = purrWorld.LocalToWorld(self.Post).c3.xyz;
+    }
+}
+
+[Tick]
+system ADowser_Feel(mut ADowser self, Transform purrPlace, Time purrTime)
+{
+    int Row = purrTime.tick - 20;
+    if ((Row < 0) || (Row >= self.Down))
+    {
+        return;
+    }
+    for (mut int i = 0; i < self.Across; i++)
+    {
+        float3 At = purrPlace.position + float3(i * 10, Row * 10, 0);
+        mut float3 On = default;
+        bool bAny = UnrealBakedNearest(default, At, On, -1) && (UnrealDist2D(At, On) < 5);
+        bool bPlain = bAny && UnrealBakedNearest(default, At, On, UnrealNavArea_UNavArea_Default) && (UnrealDist2D(At, On) < 5);
+        self.Found.Add(bPlain ? 2 : bAny ? 1 : 0);
+    }
+}
+
+void UPurrCharacterMovement_AddMovementInput(float3 Direction, float Scale) given (mut UPurrCharacterMovement self)
+{
+    self.Told += float3(Direction.x, Direction.y, 0) * Scale;
+}
+
+bool UPurrCharacterMovement_IsMovingOnGround() given (UPurrCharacterMovement self)
+{
+    return self.bOnGround;
+}
+
+bool UPurrCharacterMovement_IsCrouching() given (UPurrCharacterMovement self)
+{
+    return self.StandingHalfHeight > 0;
+}
+
+float UPurrCharacterMovement_StandingOf(float HalfHeight) given (UPurrCharacterMovement self)
+{
+    return UPurrCharacterMovement_IsCrouching() ? self.StandingHalfHeight : HalfHeight;
+}
+
+[Tick]
+system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    float Delta = purrTime.delta;
+    if (Delta <= 0)
+    {
+        self.Told = float3(0, 0, 0);
+        self.bJumps = false;
+        return;
+    }
+    float3 Across = UPurrCharacterMovement_AcrossPlane();
+    self.Told = UnrealPlaneProject(self.Told, Across);
+    float Length = Math.Length(self.Told);
+    float3 Way = (Length > 1) ? self.Told / Length : self.Told;
+    float3 Acceleration = Way * self.MaxAcceleration;
+    if (self.bWantsToCrouch && self.bOnGround && !UPurrCharacterMovement_IsCrouching())
+    {
+        float Stands = UnrealCapsuleHalfHeight(purrWorld, purrMe);
+        if ((self.CrouchedHalfHeight < Stands) && UnrealSizeCapsule(purrPhysics, purrWorld, purrMe, purrPlace, self.CrouchedHalfHeight))
+        {
+            self.StandingHalfHeight = Stands;
+        }
+    }
+    else
+    {
+        if (!self.bWantsToCrouch && UPurrCharacterMovement_IsCrouching() && UnrealSizeCapsule(purrPhysics, purrWorld, purrMe, purrPlace, self.StandingHalfHeight))
+        {
+            self.StandingHalfHeight = 0;
+        }
+    }
+    float MaxSpeed = ((UPurrCharacterMovement_IsCrouching() && self.bOnGround) ? self.MaxWalkSpeedCrouched : self.MaxWalkSpeed) * (((Length > 0) && (Length < 1)) ? Length : 1.0);
+    if (self.bJumps && !self.bJumpHeld && !UPurrCharacterMovement_IsCrouching())
+    {
+        if (!self.bOnGround && (self.JumpCurrentCount == 0))
+        {
+            self.JumpCurrentCount = 1;
+        }
+        if (self.JumpCurrentCount < self.JumpMaxCount)
+        {
+            self.Velocity.z = Math.Max(self.Velocity.z, self.JumpZVelocity);
+            self.bOnGround = false;
+            self.JumpCurrentCount++;
+            self.JumpHoldTime = 0;
+        }
+    }
+    else
+    {
+        if (self.bJumps && (self.JumpHoldTime >= 0) && !self.bOnGround)
+        {
+            self.JumpHoldTime += Delta;
+            if (self.JumpHoldTime < self.JumpMaxHoldTime)
+            {
+                self.Velocity.z = Math.Max(self.Velocity.z, self.JumpZVelocity);
+            }
+        }
+    }
+    if (!self.bJumps)
+    {
+        self.JumpHoldTime = -1;
+    }
+    self.bJumpHeld = self.bJumps;
+    if (!self.bOnGround)
+    {
+        self.Velocity += self.FloorVelocity;
+        self.FloorVelocity = float3(0, 0, 0);
+    }
+    self.Velocity = UnrealPlaneProject(self.Velocity, Across);
+    self.Told = float3(0, 0, 0);
+    self.bJumps = false;
+    float3 From = purrPlace.position;
+    float3 Flat = float3(self.Velocity.x, self.Velocity.y, 0);
+    if (self.bOnGround)
+    {
+        float3 Next = UnrealGoAround(purrWorld, purrMe, UPurrCharacterMovement_NextVelocity(Flat, Acceleration, MaxSpeed, self.GroundFriction, self.BrakingDecelerationWalking), Across, self.bUseRVOAvoidance ? self.AvoidanceWeight : 1.0, purrTime.delta);
+        FCapsuleMove purrMoved1 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, -self.MaxStepHeight), self.MaxStepHeight, self.WalkableFloorAngle, purrTime.delta, Across);
+        mut FCapsuleMove Met = purrMoved1;
+        if (!Met.bFloor)
+        {
+            purrPlace.position = From;
+            FCapsuleMove purrMoved2 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, 0), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+            Met = purrMoved2;
+            self.bOnGround = false;
+        }
+        self.Velocity = Next;
+        float3 Went = (purrPlace.position - From) / Delta;
+        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
+        if (Met.bSide)
+        {
+            self.Velocity = float3(Went.x, Went.y, 0);
+        }
+        if (self.bOnGround)
+        {
+            float3 Rides = UnrealPlaneProject(UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0, self.bEnablePhysicsInteraction ? self.Mass * self.StandingDownwardForceScale : 0.0), Across);
+            if (purrTime.stepping)
+            {
+                self.FloorVelocity = Rides / purrTime.dt;
+            }
+            if (!(Rides == default))
+            {
+                UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Rides.x, Rides.y, Math.Max(Rides.z, 0.0)), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+                if (Rides.z < 0)
+                {
+                    purrPlace.position = purrPlace.position + (float3(0, 0, Rides.z));
+                }
+            }
+        }
+    }
+    else
+    {
+        float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration * self.AirControl, MaxSpeed, self.FallingLateralFriction, self.BrakingDecelerationFalling);
+        float Fall = Math.Max(self.Velocity.z + purrPhysics.gravity.z * self.GravityScale * Delta, -4000.0);
+        float Falls = (self.Velocity.z + Fall) * 0.5;
+        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, Falls * Delta), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+        FCapsuleMove Met = purrMoved3;
+        float3 Went = (purrPlace.position - From) / Delta;
+        UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
+        float3 Off = Went - float3(Next.x, Next.y, Falls);
+        bool bSlides = Met.bSide && !Met.bFloor && ((Fall < 0) ? Off.z > 1 : Off.z < -1);
+        if (bSlides)
+        {
+            self.Velocity = UnrealPlaneProject(float3(Next.x, Next.y, Fall), UnrealSafeNormal(Off, 0.00000001));
+        }
+        else
+        {
+            self.Velocity = Met.bSide ? float3(Went.x, Went.y, Fall) : float3(Next.x, Next.y, Fall);
+        }
+        if (Met.bCeiling && !bSlides && (Fall > 0))
+        {
+            self.Velocity.z = 0;
+        }
+        mut bool bLands = Met.bFloor && (Fall <= 0);
+        if ((Fall > 0) && Met.bSide)
+        {
+            float3 At = purrPlace.position;
+            FCapsuleMove purrMoved4 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(0, 0, -1), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+            bLands = purrMoved4.bFloor;
+            if (bLands)
+            {
+                self.Velocity = Next;
+            }
+            else
+            {
+                purrPlace.position = At;
+            }
+        }
+        if (bLands && purrTime.stepping)
+        {
+            self.bOnGround = true;
+            self.JumpCurrentCount = 0;
+            self.JumpHoldTime = -1;
+            self.FloorVelocity = UnrealPlaneProject(UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0), Across) / purrTime.dt;
+            self.Velocity = float3(self.Velocity.x - self.FloorVelocity.x, self.Velocity.y - self.FloorVelocity.y, 0);
+            purrMe.Send(FLanded { Speed = Math.Max(-Fall, 0.0) });
+        }
+    }
+    if (self.bOrientRotationToMovement && (Length > 0))
+    {
+        float3 Faces = Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0));
+        float Turn = Math.Degrees(Math.Atan2(Faces.x * Way.y - Faces.y * Way.x, Faces.x * Way.x + Faces.y * Way.y));
+        purrPlace.localRotation = Math.Normalize(Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), Math.Mul(UnrealRotator(float3(0, Math.Clamp(Turn, -self.RotationRate * Delta, self.RotationRate * Delta), 0)), Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation))));
+    }
+}
+
+float3 UPurrCharacterMovement_NextVelocity(float3 Now, float3 Acceleration, float MaxSpeed, float Friction, float Braking) given (Time purrTime)
+{
+    float Delta = purrTime.delta;
+    float Speed = Math.Length(Now);
+    mut float3 Next = Now;
+    if ((Acceleration == default) || (Speed > MaxSpeed * 1.01))
+    {
+        if (Speed > 0)
+        {
+            Next = Now - (Now * (Friction * 2) + Now / Speed * Braking) * Delta;
+            if (!(Acceleration == default) && (Math.Length(Next) < MaxSpeed) && (Math.Dot(Acceleration, Now) > 0))
+            {
+                Next = Now / Speed * MaxSpeed;
+            }
+            if ((Math.Dot(Next, Now) <= 0) || ((Acceleration == default) && (Math.Length(Next) < 10) && (Friction + Braking > 0)))
+            {
+                Next = float3(0, 0, 0);
+            }
+        }
+    }
+    else
+    {
+        Next = Now - (Now - UnrealSafeNormal(Acceleration, 0.00000001) * Speed) * Math.Min(Delta * Friction, 1.0);
+    }
+    if (!(Acceleration == default))
+    {
+        float Most = Math.Max(MaxSpeed, Math.Length(Next));
+        Next += Acceleration * Delta;
+        float Now2 = Math.Length(Next);
+        if (Now2 > Most)
+        {
+            Next = Next / Now2 * Most;
+        }
+    }
+    return Next;
+}
+
+void UPurrCharacterMovement_Push(bool bBody, float3 Speed) given (mut UPurrCharacterMovement self, Entity purrMe, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, World purrWorld)
+{
+    if (!bBody || !self.bEnablePhysicsInteraction)
+    {
+        self.bPushing = false;
+        return;
+    }
+    UnrealPushBeside(purrPhysics, purrWorld, purrMe, purrPlace, UnrealSafeNormal(Speed, 0.00000001), self.bPushing, self.InitialPushForceFactor, self.PushForceFactor, self.bPushForceScaledToMass, self.bPushForceUsingZOffset, self.PushForcePointZOffsetFactor, purrTime.delta);
+    self.bPushing = true;
+}
+
+float3 UPurrCharacterMovement_AcrossPlane() given (UPurrCharacterMovement self)
+{
+    return self.bConstrainToPlane ? UnrealSafeNormal(float3(self.PlaneConstraintNormal.x, self.PlaneConstraintNormal.y, 0), 0.00000001) : float3(0, 0, 0);
+}
+
+EMoveRequestResult UPurrPathFollowing_MoveToLocation(float3 Dest, float Radius, bool bStopOnOverlap, bool bUsePathfinding)
+{
+    return UPurrPathFollowing_Request(default, Dest, Radius, bStopOnOverlap, bUsePathfinding);
+}
+
+EMoveStatus UPurrPathFollowing_GetMoveStatus() given (UPurrPathFollowing self)
+{
+    return self.Status;
+}
+
+bool UPurrPathFollowing_DidMoveReachGoal() given (UPurrPathFollowing self)
+{
+    return (self.Status == EMoveStatus.Idle) && self.bReachedGoal;
+}
+
+[Tick]
+[Before(UPurrCharacterMovement_Move)]
+system UPurrPathFollowing_Follow(mut UPurrPathFollowing self, Time purrTime, World purrWorld)
+{
+    Entity purrMe = this;
+    float Delta = purrTime.delta;
+    if ((self.Status != EMoveStatus.Moving) || (Delta <= 0))
+    {
+        return;
+    }
+    if (purrWorld.Has<ASimulatedActor>(self.GoalActor))
+    {
+        self.GoalLocation = UPurrPathFollowing_FeetOf(self.GoalActor);
+        UnrealSends(self.Way, self.GoalLocation);
+    }
+    float3 Feet = UPurrPathFollowing_FeetOf(purrMe);
+    bool bWalks = UPurrCharacterMovement_IsMovingOnGround();
+    if (bWalks && !UPurrPathFollowing_Head(Feet))
+    {
+        UPurrPathFollowing_Finish(EMoveResult.Invalid, true);
+        return;
+    }
+    if (UPurrPathFollowing_HasReached(Feet))
+    {
+        UPurrPathFollowing_Finish(EMoveResult.Success, true);
+        return;
+    }
+    float3 At = self.bFindsPath ? (self.Way.at.xzy * 100) : Feet;
+    if (!bWalks || (Math.LengthSq((At) - (self.StoodAt)) > self.BlockDetectionDistance * self.BlockDetectionDistance))
+    {
+        self.StoodAt = At;
+        self.StoodFor = 0;
+    }
+    else
+    {
+        self.StoodFor += Delta;
+    }
+    if (self.bUseBlockDetection && (self.StoodFor >= self.BlockDetectionTime))
+    {
+        UPurrPathFollowing_Finish(EMoveResult.Blocked, true);
+        return;
+    }
+    float3 To = float3(self.Next.x - Feet.x, self.Next.y - Feet.y, 0);
+    float Far = Math.Length(To);
+    float Step = UPurrPathFollowing_StepOf();
+    bool bLast = !self.bFindsPath || ((Navigation.Beyond(self.Way) * 100) <= 0);
+    if (Far > 0)
+    {
+        UPurrCharacterMovement_AddMovementInput(To / Far, (bLast && (Far < Step)) ? Far / Step : 1.0);
+    }
+}
+
+EMoveRequestResult UPurrPathFollowing_Request(Entity To, float3 At, float Radius, bool bStopOnOverlap, bool bUsePathfinding) given (mut UPurrPathFollowing self, Entity purrMe, Time purrTime, World purrWorld)
+{
+    bool bSame = (To == self.GoalActor) && ((purrWorld.Has<ASimulatedActor>(To)) || (At == self.GoalLocation)) && ((self.Status != EMoveStatus.Idle) || (self.AskedAt >= purrTime.tick - 1));
+    self.AskedAt = purrTime.tick;
+    if (!bSame && (self.Status != EMoveStatus.Idle))
+    {
+        UPurrPathFollowing_Finish(EMoveResult.Aborted, false);
+    }
+    self.GoalActor = To;
+    self.GoalLocation = At;
+    self.Near = (Radius < 0) ? self.AcceptanceRadius : Radius;
+    self.bOverlaps = bStopOnOverlap;
+    self.bFindsPath = bUsePathfinding;
+    if (self.Status != EMoveStatus.Idle)
+    {
+        return EMoveRequestResult.RequestSuccessful;
+    }
+    self.bReachedGoal = false;
+    self.bPartial = false;
+    self.StoodFor = 0;
+    float3 Own = UnrealCapsuleOf(purrWorld, purrMe);
+    Navigation.SetType(self.Way, UnrealAgentFor(Navigation.AgentType { name = self.Agent }, Own.x, UPurrCharacterMovement_StandingOf(Own.y) * 2));
+    UnrealSends(self.Way, At);
+    UnrealSetsOff(self.Way, !bSame);
+    float3 Feet = UPurrPathFollowing_FeetOf(purrMe);
+    if (!UPurrPathFollowing_Head(Feet))
+    {
+        if (!bSame || (self.Last != EMoveResult.Invalid))
+        {
+            if (!self.bPartial)
+            {
+                UnrealSayNoWay(purrMe, Navigation.AgentType { name = self.Way.type }, self.AreaMask, Feet, At);
+            }
+            UPurrPathFollowing_Finish(EMoveResult.Invalid, false);
+        }
+        return EMoveRequestResult.Failed;
+    }
+    if (UPurrPathFollowing_HasReached(Feet))
+    {
+        if (!bSame || (self.Last != EMoveResult.Success))
+        {
+            UPurrPathFollowing_Finish(EMoveResult.Success, false);
+        }
+        self.bReachedGoal = !self.bPartial;
+        return EMoveRequestResult.AlreadyAtGoal;
+    }
+    self.Status = EMoveStatus.Moving;
+    return EMoveRequestResult.RequestSuccessful;
+}
+
+bool UPurrPathFollowing_Head(float3 Feet) given (mut UPurrPathFollowing self, Entity purrMe, World purrWorld)
+{
+    if (!self.bFindsPath)
+    {
+        self.Next = self.GoalLocation;
+        return true;
+    }
+    float3 Own = UnrealCapsuleOf(purrWorld, purrMe);
+    Navigation.SetMask(self.Way, self.AreaMask);
+    if (!UnrealHeads(self.Way, Feet, Own.y * 2, Own.x))
+    {
+        return false;
+    }
+    self.Next = (Navigation.NextCorner(self.Way).xzy * 100);
+    self.bPartial = (self.Way.route.status != Navigation.PathStatus.Complete) || !UPurrPathFollowing_IsWithin((Navigation.LastCorner(self.Way).xzy * 100), (self.Way.destination.xzy * 100), self.Near, true);
+    return !self.bPartial || self.bAllowPartialPath;
+}
+
+bool UPurrPathFollowing_HasReached(float3 Feet) given (UPurrPathFollowing self)
+{
+    if (!self.bFindsPath)
+    {
+        return UPurrPathFollowing_IsWithin(Feet, self.GoalLocation, self.Near, true);
+    }
+    if (!self.bPartial)
+    {
+        return ((Navigation.Beyond(self.Way) * 100) <= self.Near) && UPurrPathFollowing_IsWithin(Feet, (self.Way.destination.xzy * 100), self.Near, true);
+    }
+    float3 End = (Navigation.LastCorner(self.Way).xzy * 100);
+    float Rest = Math.Max(self.Near - Math.Distance(End, (self.Way.destination.xzy * 100)), self.AcceptanceRadius);
+    return ((Navigation.Beyond(self.Way) * 100) <= Rest) && UPurrPathFollowing_IsWithin(Feet, End, Rest, false);
+}
+
+bool UPurrPathFollowing_IsWithin(float3 Feet, float3 Of, float Radius, bool bGoal) given (UPurrPathFollowing self, Entity purrMe, World purrWorld)
+{
+    float3 Own = UnrealCapsuleOf(purrWorld, purrMe);
+    float3 Its = (bGoal && purrWorld.Has<ASimulatedActor>(self.GoalActor)) ? UnrealCapsuleOf(purrWorld, self.GoalActor) : float3(0, 0, 0);
+    float Reach = Math.Max(Radius + (self.bOverlaps ? Own.x * 1.1 : 0.0) + Its.x, UPurrPathFollowing_StepOf() * 0.5);
+    return (UnrealDistSquared2D(Feet, Of) <= Reach * Reach) && (Math.Abs(Feet.z - Of.z) <= Its.y + Own.y * 1.05);
+}
+
+void UPurrPathFollowing_Finish(EMoveResult Result, bool bStops) given (mut UPurrPathFollowing self, mut UPurrCharacterMovement self_UPurrCharacterMovement, Entity purrMe)
+{
+    self.Status = EMoveStatus.Idle;
+    self.Last = Result;
+    self.bReachedGoal = (Result == EMoveResult.Success) && !self.bPartial;
+    if (bStops)
+    {
+        self_UPurrCharacterMovement.Velocity = float3(0, 0, self_UPurrCharacterMovement.Velocity.z);
+    }
+    purrMe.Send(FMoveCompleted { Result = Result });
+}
+
+float3 UPurrPathFollowing_FeetOf(Entity Actor) given (World purrWorld)
+{
+    return purrWorld.LocalToWorld(Actor).c3.xyz - float3(0, 0, UnrealCapsuleOf(purrWorld, Actor).z);
+}
+
+float UPurrPathFollowing_StepOf() given (UPurrCharacterMovement self_UPurrCharacterMovement, Entity purrMe, Time purrTime)
+{
+    return (UPurrCharacterMovement_IsCrouching() ? self_UPurrCharacterMovement.MaxWalkSpeedCrouched : self_UPurrCharacterMovement.MaxWalkSpeed) * purrTime.delta;
+}
+
+// A component of an Actor's the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
+// its place on the one it's attached to, none for its Actor's root. `Kept` says why its place isn't code's to set: 1 it's the
+// root itself, 2 it carries what stays where it is.
+component USceneComponent { long Which; Entity On; float3 At; quaternion Turn = quaternion.identity; float3 Scale = float3(1, 1, 1); int Kept; }
+
+struct UnrealSpot { float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+// One's place on the Actor, whose own scale isn't in it
+UnrealSpot UnrealOnActor(World world, Entity e)
+{
+    var its = world.Get<USceneComponent>(e);
+    mut var on = UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale };
+    mut Entity up = its.On;
+    while (world.TryGet<USceneComponent>(up, out var above))
+    {
+        on.at = above.At + Math.Rotate(above.Turn, above.Scale * on.at);
+        on.turn = Math.Mul(above.Turn, on.turn);
+        on.scale = above.Scale * on.scale;
+        up = above.On;
+    }
+    return on;
+}
+
+// ...and in the level
+UnrealSpot UnrealSpotOf(World world, Entity e, UnrealStands self)
+{
+    _ = world.Get<USceneComponent>(Expected(e, "A component's place was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    var by = UnrealStandsAt(world, world.Parent(e), self);
+    var on = UnrealOnActor(world, e);
+    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(Math.Mul(by.turn, on.turn)), scale = by.scale * on.scale };
+}
+
+Entity UnrealPlaced(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept == 1 ? default : e; }
+
+// ...and on what it's attached to
+UnrealSpot UnrealPlaceOf(World world, Entity e)
+{
+    var its = world.Get<USceneComponent>(Expected(UnrealPlaced(world, e), "Where a component is on what it's attached to was asked of one that has no such place in the match: a null one, or its Actor's root (GetActorLocation says where that is)."));
+    return UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale };
+}
+
+Entity UnrealMovable(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept != 0 ? default : e; }
+
+bool UnrealIsPlace(float3 v) { return Math.Abs(v.x) < 1000000000 && Math.Abs(v.y) < 1000000000 && Math.Abs(v.z) < 1000000000; } // And no number is not
+
+void UnrealPutOn(mut World world, Entity e, UnrealSpot to)
+{
+    var was = world.Get<USceneComponent>(Expected(UnrealMovable(world, e), "A component was moved that the match can't move: a null one, its Actor's root (SetActorLocation and SetActorRotation move that), or one that is or carries a Skeletal Mesh that a Purr Animator plays or that has collision on its bones, a Purr Wheel or a Physics Constraint, which stay where they are on the Actor."));
+    if (!UnrealIsPlace(to.at) || !UnrealIsPlace(to.scale) || !UnrealIsPlace(to.turn.value.xyz) || !(Math.Abs(to.turn.value.w) < 1000000000)) return;
+    if (was.At == to.at && was.Turn.value == to.turn.value && was.Scale == to.scale) return;
+    world.Edit<USceneComponent>(e, now)
+    {
+        now.At = to.at;
+        now.Turn = to.turn;
+        now.Scale = to.scale;
+    }
+    UnrealCarry(world, e);
+    UnrealFitCuts(world, world.Parent(e));
+}
+
+UnrealSpot UnrealWas(World world, Entity e)
+{
+    return world.TryGet<USceneComponent>(e, out var its) ? UnrealSpot { at = its.At, turn = its.Turn, scale = its.Scale } : UnrealSpot { };
+}
+
+// What it's attached to, in the level
+UnrealSpot UnrealAbove(World world, Entity e, UnrealStands self)
+{
+    if (world.TryGet<USceneComponent>(e, out var its) && its.On != default) return UnrealSpotOf(world, its.On, self);
+    var by = UnrealStandsAt(world, world.Parent(e), self);
+    return UnrealSpot { at = by.at, turn = by.turn, scale = by.scale };
+}
+
+float3 UnrealBy(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+void UnrealPutAt(mut World world, Entity e, float3 at) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = at, turn = was.turn, scale = was.scale }); }
+void UnrealPutTurn(mut World world, Entity e, quaternion turn) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = was.at, turn = Math.Normalize(turn), scale = was.scale }); }
+void UnrealPutScale(mut World world, Entity e, float3 scale) { var was = UnrealWas(world, e); UnrealPutOn(world, e, UnrealSpot { at = was.at, turn = was.turn, scale = scale }); }
+void UnrealAddAt(mut World world, Entity e, float3 by) { UnrealPutAt(world, e, UnrealWas(world, e).at + by); }
+void UnrealAddTurn(mut World world, Entity e, quaternion by) { UnrealPutTurn(world, e, Math.Mul(by, UnrealWas(world, e).turn)); }
+void UnrealAddLocalAt(mut World world, Entity e, float3 by) { var was = UnrealWas(world, e); UnrealPutAt(world, e, was.at + Math.Rotate(was.turn, by)); }
+void UnrealAddLocalTurn(mut World world, Entity e, quaternion by) { UnrealPutTurn(world, e, Math.Mul(UnrealWas(world, e).turn, by)); }
+
+void UnrealPutWorldAt(mut World world, Entity e, UnrealStands self, float3 at)
+{
+    var above = UnrealAbove(world, e, self);
+    UnrealPutAt(world, e, UnrealBy(Math.Rotate(Math.Inverse(above.turn), at - above.at), above.scale));
+}
+
+void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn) { UnrealPutTurn(world, e, Math.Mul(Math.Inverse(UnrealAbove(world, e, self).turn), turn)); }
+void UnrealPutWorldScale(mut World world, Entity e, UnrealStands self, float3 scale) { UnrealPutScale(world, e, UnrealBy(scale, UnrealAbove(world, e, self).scale)); }
+void UnrealAddWorldAt(mut World world, Entity e, UnrealStands self, float3 by) { UnrealPutWorldAt(world, e, self, UnrealSpotOf(world, e, self).at + by); }
+void UnrealAddWorldTurn(mut World world, Entity e, UnrealStands self, quaternion by) { UnrealPutWorldTurn(world, e, self, Math.Mul(by, UnrealSpotOf(world, e, self).turn)); }
+
+// Its shapes, and those of what's attached to it, go where it does: each is put by its rest place on its component (UnrealPiece),
+// so however often one moves nothing drifts
+void UnrealCarry(mut World world, Entity e)
+{
+    Entity on = world.Parent(e);
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+    {
+        if (!world.TryGet<UPrimitiveComponent>(one, out var its) || !world.Has<USceneComponent>(one)) continue;
+        mut Entity up = one;
+        while (up != e && world.TryGet<USceneComponent>(up, out var above)) up = above.On;
+        if (up != e) continue;
+        var spot = UnrealOnActor(world, one);
+        UnrealCarryShape(world, on, on, its.Which, spot);
+        if (!world.TryGet<UnrealShapes>(on, out var more)) continue;
+        foreach (var shape in more.all) UnrealCarryShape(world, shape, on, its.Which, spot);
+    }
+}
+
+void UnrealCarryShape(mut World world, Entity shape, Entity actor, long which, UnrealSpot on)
+{
+    if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;
+    float3 whole = world.TryGet<Transform>(actor, out var stands) ? stands.localScale : float3(1, 1, 1);
+    float3 at = whole * on.at + Math.Rotate(on.turn, whole * on.scale * piece.at);
+    quaternion turn = Math.Normalize(Math.Mul(on.turn, piece.turn));
+    if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
+    {
+        box.offset = at;
+        box.rotation = turn;
+    }
+    if (world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, ball)
+    {
+        ball.offset = at;
+    }
+    if (world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, pill)
+    {
+        pill.offset = at;
+        pill.rotation = turn;
+    }
+    if (world.Has<Box3D.HullCollider>(shape)) world.Edit<Box3D.HullCollider>(shape, hull)
+    {
+        hull.moveOffset = at;
+        hull.moveRotation = turn;
+    }
+    if (world.Has<Box3D.MeshCollider>(shape)) world.Edit<Box3D.MeshCollider>(shape, mesh)
+    {
+        mesh.offset = at / mesh.moveScale;
+        mesh.rotation = turn;
+    }
+}
+
+// Where an Actor stands: the one whose method asks, as that has left it so far
+struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
+{
+    if (e != default && e == self.who) return self;
+    if (!world.Has<Transform>(e)) return UnrealStands { };
+    float4x4 on = world.LocalToWorld(e);
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at) { UnrealPutBody(body, at); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// The shapes of a body past its first, each on a Part. PurrAddParts adds them where the match changes what the body meets
+component UnrealShapes { List<Entity> all; }
+
+// On a shape that is only asked for (Query Only), which stops nothing whatever it answers, and the kinds of object it blocks
+component UnrealAsks { long kinds; }
+// ...or that only stops (Physics Only), which no trace finds and nothing hears of coming into
+component UnrealStops { }
+
+// A push at a point of a body, which turns it about where its weight is centered
+void UnrealPushAt(mut Box3D.Body body, Box3D.Physics physics, float3 push, float3 at)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(at - physics.CenterOf(body), push);
+}
+
+// A character's push of a body it walks into, and its weight on one it stands on. It's told, and not done, so that a crowd's
+// methods run on all threads: the body has it at the tick's end, for the next step
+event UnrealShoved { float3 push; float3 at; }
+
+event(UnrealShoved heard) UnrealShove(Box3D.Physics physics, mut Box3D.Body body) { UnrealPushAt(body, physics, heard.push, heard.at); }
+
+// What its capsule is beside, that way, pushed there: by `first` where it stands still, and by the force `on` as it goes, or
+// where it was pushed the tick before (`goes`)
+void UnrealPushBeside(Box3D.Physics physics, World world, Entity e, Transform at, float3 way, bool goes, float first, float on, bool mass, bool offset, float height, float dt)
+{
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return;
+    mut var filter = Box3D.QueryFilter { };
+    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+    mut var ignore = Box3D.Body { };
+    if (world.TryGet<Box3D.Body>(e, out var own)) ignore = own;
+    if (!physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition + way * 6, out var met, ignore, filter)) return;
+    if (!world.TryGet<Box3D.Body>(met.entity, out var body) || body.type != Box3D.BodyType.Dynamic) return;
+    mut float3 point = met.point;
+    if (offset)
+    {
+        var box = physics.ExtentOf(body);
+        point.z = (box.low.z + box.high.z + (box.high.z - box.low.z) * height) * 0.5;
+    }
+    mut float push = !goes && Math.LengthSq(body.velocity) < 1 ? first : on * dt;
+    if (mass) push *= physics.MassOf(body);
+    met.entity.Send(UnrealShoved { push = met.normal * -push, at = point });
+}
+
+// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there.
+// `across`: the normal of the upright plane it's held to, or none
+FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt, float3 across = float3(0, 0, 0))
+{
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule))
+    {
+        at.localPosition += motion;
+        return default;
+    }
+    mut var filter = Box3D.QueryFilter { };
+    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+    if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;
+    mut var mover = Box3D.CharacterController { slopeLimit = angle, stepOffset = step, skinWidth = 2 };
+    if (world.TryGet<Box3D.Body>(e, out var body)) mover.body = body.id;
+    at.localPosition = physics.Move(mover, capsule, at.localPosition, motion, dt, filter, true, across);
+    return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };
+}
+
+// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going
+// `weight`: how heavy it presses down on a body there
+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform at, float dt, float weight = 0)
+{
+    if (dt == 0) return float3(0, 0, 0);
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0, 0, 0);
+    mut var filter = Box3D.QueryFilter { };
+    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+    if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;
+    mut var ignore = Box3D.Body { };
+    if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
+    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet
+    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in
+    float3 low = at.localPosition + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
+    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));
+    mut bool found = physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition - far, out mut var met, ignore, filter);
+    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)
+    {
+        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };
+        found = physics.Cast(wide, at.localPosition + far, quaternion.identity, at.localPosition - far, out met, ignore, filter);
+        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);
+    }
+    if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);
+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });
+    float3 arm = met.point - floor.position;
+    if (world.TryGet<Transform>(met.entity, out var to) && (to.localPosition != floor.position || to.localRotation.value != floor.rotation.value))
+    {
+        return to.localPosition + Math.Rotate(to.localRotation, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;
+    }
+    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;
+}
+
+float UnrealCapsuleHalfHeight(World world, Entity e)
+{
+    return world.TryGet<Box3D.Capsule>(e, out var capsule) ? capsule.height * 0.5 : 0.0;
+}
+
+// Its capsule that tall, its feet where they are. Not where something is in the way of what it grows by
+bool UnrealSizeCapsule(Box3D.Physics physics, mut World world, Entity e, Transform at, float half)
+{
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return false;
+    float height = Math.Max(half, capsule.radius) * 2;
+    float grows = height - capsule.height;
+    if (grows == 0) return true;
+    if (grows > 0)
+    {
+        mut var filter = Box3D.QueryFilter { };
+        if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
+        if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;
+        mut var ignore = Box3D.Body { };
+        if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
+        if (physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition + float3(0, 0, grows), out _, ignore, filter)) return false;
+    }
+    world.Edit<Box3D.Capsule>(e, sized) { sized.height = height; sized.offset.z += grows * 0.5; }
+    UnrealSaidTall(world, e, half);
+    return true;
+}
+
+// A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
+// its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks
+// ...with how big it is: a box's half sides, a sphere's radius in x, a capsule's in x and half its height in z
+component UPrimitiveComponent { long Which; int Enabled = 3; float3 Size; }
+
+// On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on
+// ...and where on it: its place and its turn there, at a scale of 1, and the scale on its Actor it was sized by
+component UnrealPiece { long Which; int enabled = 3; long mask; float density; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+void UnrealSwitch(mut World world, Entity shape, bool off, float density)
+{
+    if (world.TryGet<Box3D.Box>(shape, out var box) && (box.off != off || box.density != density)) world.Edit<Box3D.Box>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.Sphere>(shape, out var ball) && (ball.off != off || ball.density != density)) world.Edit<Box3D.Sphere>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.Capsule>(shape, out var pill) && (pill.off != off || pill.density != density)) world.Edit<Box3D.Capsule>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.HullCollider>(shape, out var hull) && (hull.off != off || hull.density != density)) world.Edit<Box3D.HullCollider>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.MeshCollider>(shape, out var mesh) && mesh.off != off) world.Edit<Box3D.MeshCollider>(shape, its) { its.off = off; }
+}
+
+// One shape as its component is now
+void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
+{
+    bool asked = its.enabled % 2 != 0;
+    bool solid = its.enabled >= 2;
+    mut long stops = its.mask & 0x3FFFFFFFL;
+    mut long sees = (its.mask >> 32) & 0x3FFFFFFFL;
+    if (!asked) sees = 0;
+    if (!asked) stops = stops & 231L;
+    long kinds = solid ? 0 : stops & 231L; // Asked for by those kinds' channels, and stopping none (UnrealAnswersTo)
+    if (!solid) stops = stops & ~231L;
+    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
+    UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);
+    world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }
+}
+
+void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)
+{
+    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled == enabled) return;
+    world.Edit<UnrealPiece>(shape, its) { its.enabled = enabled; }
+    UnrealFitPiece(world, shape, world.Get<UnrealPiece>(shape));
+}
+
+// Each of a component's shapes, on its Actor's body and on that body's Parts
+void UnrealSetPieces(mut World world, Entity on, long which, int enabled)
+{
+    UnrealSetPiece(world, on, which, enabled);
+    if (!world.TryGet<UnrealShapes>(on, out var more)) return;
+    foreach (var shape in more.all) UnrealSetPiece(world, shape, which, enabled);
+}
+
+void UnrealSetCollision(mut World world, Entity e, int enabled)
+{
+    var its = world.Get<UPrimitiveComponent>(Expected(e, "SetCollisionEnabled was called on a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    if (its.Enabled == enabled) return;
+    world.Edit<UPrimitiveComponent>(e, now) { now.Enabled = enabled; }
+    UnrealSetPieces(world, world.Parent(e), its.Which, enabled);
+}
+
+// As Unreal's: none while its whole Actor has none (SetActorEnableCollision)
+int UnrealCollisionOf(World world, Entity e)
+{
+    var its = world.Get<UPrimitiveComponent>(Expected(e, "A component's collision was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    return world.Has<Box3D.Off>(world.Parent(e)) ? 0 : its.Enabled;
+}
+
+// The Parts of an Actor that just spawned are there after its first lines ran, which may have turned one off
+event(EarlySpawned) UnrealFitPart(UnrealPiece its, Box3D.Part part, mut World world)
+{
+    for (var e = world.FirstChild(part.of); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPrimitiveComponent>(e, out var now) || now.Which != its.Which) continue;
+        UnrealSetPiece(world, this, its.Which, now.Enabled);
+        if (world.TryGet<UnrealSized>(e, out var how) && how.kind != 0) UnrealFitSize(world, this, now.Which, how.kind, now.Size, UnrealGrownThen(world, e, how), how.scale);
+        if (world.Has<USceneComponent>(e)) UnrealCarryShape(world, this, part.of, now.Which, UnrealOnActor(world, e));
+    }
+}
+
+// What a component's size makes its shapes with: what it is (1 a box, 2 a sphere, 3 a capsule, 0 any other), its own scale in
+// the level as it was made, and its Actor's then
+component UnrealSized
+{
+    int kind;
+    float3 grown = float3(1, 1, 1);
+    float3 scale = float3(1, 1, 1);
+}
+
+// The scale it would have at the one its Actor was made at
+float3 UnrealGrownThen(World world, Entity e, UnrealSized how) { return world.Has<USceneComponent>(e) ? how.scale * UnrealOnActor(world, e).scale : how.grown; }
+
+Entity UnrealSizedAs(World world, Entity e, int kind) { return world.TryGet<UnrealSized>(e, out var how) && how.kind == kind ? e : default; }
+
+float3 UnrealSizeOf(World world, Entity e)
+{
+    return world.Get<UPrimitiveComponent>(Expected(e, "A component's size was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor.")).Size;
+}
+
+// The scale it has in the level now
+float3 UnrealGrown(World world, Entity e)
+{
+    if (!world.TryGet<UnrealSized>(e, out var how)) return float3(1, 1, 1);
+    return UnrealGrownThen(world, e, how);
+}
+
+// A sphere's: its shortest axis', as Unreal's GetShapeScale
+float UnrealShapeScale(float3 grown)
+{
+    float3 by = Math.Abs(grown);
+    return Math.Min(by.x, Math.Min(by.y, by.z));
+}
+
+float UnrealStraight(float3 pill) { return pill.z - pill.x; }
+float3 UnrealWithout(float3 pill) { return float3(pill.x, 0, pill.z - pill.x); }
+
+float3 UnrealPillOf(World world, Entity e)
+{
+    float3 size = UnrealSizeOf(world, e);
+    float3 by = UnrealGrown(world, e);
+    return float3(size.x * Math.Min(by.x, by.y), 0, size.z * by.z);
+}
+
+bool UnrealIsSize(float size) { return size > -1000000000 && size < 1000000000; } // And no number is not
+
+void UnrealSize(mut World world, Entity e, float3 size)
+{
+    var was = world.Get<UPrimitiveComponent>(Expected(e, "A component's size was set by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    if (!UnrealIsSize(size.x) || !UnrealIsSize(size.y) || !UnrealIsSize(size.z) || was.Size == size || !world.TryGet<UnrealSized>(e, out var how)) return;
+    world.Edit<UPrimitiveComponent>(e, now) { now.Size = size; }
+    Entity on = world.Parent(e);
+    float3 grown = UnrealGrownThen(world, e, how);
+    UnrealFitSize(world, on, was.Which, how.kind, size, grown, how.scale);
+    if (!world.TryGet<UnrealShapes>(on, out var more)) return;
+    foreach (var shape in more.all) UnrealFitSize(world, shape, was.Which, how.kind, size, grown, how.scale);
+}
+
+void UnrealSizeBox(mut World world, Entity e, float3 extent) { UnrealSize(world, e, extent); }
+void UnrealSizeSphere(mut World world, Entity e, float radius) { UnrealSize(world, e, float3(radius, 0, 0)); }
+// A capsule is as tall as it's wide at least
+void UnrealSizePill(mut World world, Entity e, float radius, float half) { UnrealSize(world, e, float3(Math.Max(radius, 0), 0, Math.Max(Math.Max(half, radius), 0))); }
+void UnrealSizeRound(mut World world, Entity e, float radius) { UnrealSizePill(world, e, radius, UnrealSizeOf(world, e).z); }
+void UnrealSizeTall(mut World world, Entity e, float half) { UnrealSizePill(world, e, UnrealSizeOf(world, e).x, half); }
+
+float UnrealSide(float extent) { return Math.Max(extent < 0.0001 ? 1 : extent, 0.05) * 2; } // As Unreal has one of no size
+
+// One of its shapes, sized as Unreal sizes it (FKBoxElem and the others' GetFinalScaled)
+void UnrealFitSize(mut World world, Entity shape, long which, int kind, float3 size, float3 grown, float3 scale)
+{
+    if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;
+    float3 by = Math.Abs(grown);
+    if (kind == 1 && world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
+    {
+        box.size = float3(UnrealSide(size.x), UnrealSide(size.y), UnrealSide(size.z)) * by;
+    }
+    if (kind == 2 && world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, ball)
+    {
+        ball.radius = (size.x < 0.0001 ? 0.1 : size.x) * UnrealShapeScale(by);
+    }
+    if (kind == 3 && world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, pill)
+    {
+        float half = Math.Max(size.z * by.z, 0.1);
+        pill.radius = Math.Min(Math.Max(size.x * Math.Max(by.x, by.y), 0.1), half);
+        pill.height = Math.Max((half - pill.radius) * 2, 0.1) + pill.radius * 2;
+    }
+}
+
+// How tall Match::SetCapsuleHalfHeight made an Actor's own capsule
+void UnrealSaidTall(mut World world, Entity on, float half)
+{
+    if (!world.TryGet<UnrealPiece>(on, out var piece)) return;
+    for (var e = world.FirstChild(on); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPrimitiveComponent>(e, out var its) || its.Which != piece.Which) continue;
+        float tall = Math.Max(half / Math.Max(Math.Abs(UnrealGrown(world, e).z), 0.001), its.Size.x);
+        world.Edit<UPrimitiveComponent>(e, now) { now.Size.z = tall; }
+    }
+}
+
+// What a Purr Character Movement is to the others: in meters, with y up. Its capsule keeps 2 centimeters off what it walks beside,
+// so that's how wide it is. One that stands or falls steps aside for nobody
+Navigation.Avoider UnrealAvoiderOf(UPurrCharacterMovement its, World world, Entity e)
+{
+    float3 size = UnrealCapsuleOf(world, e);
+    float3 feet = world.LocalToWorld(e).c3.xyz - float3(0, 0, size.z);
+    bool goes = its.bOnGround && its.Velocity != default;
+    mut var avoider = Navigation.Avoider { enabled = its.bUseRVOAvoidance };
+    avoider.seen = Navigation.Presence { at = feet.xzy / 100, velocity = float3(its.Velocity.x, 0, its.Velocity.y) / 100, radius = (size.x + 2) / 100, height = size.y / 50 };
+    avoider.seen.layers = its.AvoidanceGroup;
+    avoider.seen.weight = goes ? Math.Clamp(its.AvoidanceWeight, 0, 1) : 1;
+    // As far ahead as Unreal's own looks, half a second
+    avoider.sight = Navigation.Sight { mask = its.GroupsToAvoid, ignored = its.GroupsToIgnore, range = Math.Max(its.AvoidanceConsiderationRadius, 0) / 100, horizon = 0.5 };
+    return avoider;
+}
+
+event(EarlySpawned) UnrealAvoider(UPurrCharacterMovement its, World world)
+{
+    var avoider = UnrealAvoiderOf(its, world, this);
+    this.Add(avoider);
+    if (avoider.enabled) this.Add(Navigation.Avoided { seen = avoider.seen }); // The others see it from its first tick on
+}
+
+[Stage(Navigation.AvoidanceStages.See, -1)]
+system UnrealToAvoider(UPurrCharacterMovement its, mut Navigation.Avoider avoider, World world)
+{
+    if (its.bUseRVOAvoidance || avoider.enabled) avoider = UnrealAvoiderOf(its, world, this);
+}
+
+// What it goes at to pass by the others, where it was to go at `speed`: no faster, and in the plane it's held to
+float3 UnrealGoAround(World world, Entity e, float3 speed, float3 across, float weight, float dt)
+{
+    if (weight >= 1 || speed == default) return speed;
+    mut var avoider = world.Get<Navigation.Avoider>(e);
+    avoider.seen.weight = Math.Max(weight, 0);
+    avoider.speed = Math.Length(speed) / 100;
+    float3 wish = speed.xzy / 100;
+    var path = world.TryGet<UPurrPathFollowing>(e, out var follows) ? follows : default;
+    if (path.Status == EMoveStatus.Moving) avoider.sight.goal = path.GoalActor;
+    // On a path it keeps to its ground too
+    float3 goes = path.Status == EMoveStatus.Moving && path.bFindsPath ? Navigation.Around(avoider, path.Way, e, wish, dt) : Navigation.Around(avoider, e, wish, dt);
+    if (Math.LengthSq(goes - wish) < 0.0000001) return speed; // With nobody in its way, to the bit
+    return (goes.xzy - across * Math.Dot(goes.xzy, across)) * 100;
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float UnrealDistSquared2D(float3 a, float3 b) { return Math.LengthSq(a.xy - b.xy); }
+float UnrealDist2D(float3 a, float3 b) { return Math.Distance(a.xy, b.xy); }
+float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
+float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
+string UnrealAgentNamed(Navigation.AgentType agent)
+{
+    string name = agent.name.ToLower();
+    return name == "none" ? "" : name;
+}
+Navigation.PathStatus UnrealBakedPath(Navigation.AgentType agent, float3 from, float3 to, mut List<float3> corners, int mask)
+{
+    Navigation.PathStatus status = Navigation.BakedPath(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;
+    return status;
+}
+bool UnrealBakedNearest(Navigation.AgentType agent, float3 at, mut float3 ground, int mask)
+{
+    bool any = Navigation.BakedNearest(UnrealAgentNamed(agent), at.xzy / 100, mask, out var found);
+    ground = any ? found.xzy * 100 : at;
+    return any;
+}
+string UnrealAgentFor(Navigation.AgentType agent, float radius, float height)
+{
+    string name = UnrealAgentNamed(agent);
+    return name.length > 0 ? name : Navigation.AgentThatFits(radius / 100, height / 100);
+}
+void UnrealSends(mut Navigation.Walker way, float3 to) { Navigation.Sends(way, to.xzy / 100); }
+void UnrealSetsOff(mut Navigation.Walker way, bool anew)
+{
+    if (anew) way.route = default;
+}
+bool UnrealHeads(mut Navigation.Walker way, float3 feet, float height, float near) { return Navigation.Heads(way, feet.xzy / 100, height / 100, near / 100); }
+float3 UnrealCapsuleOf(World world, Entity e)
+{
+    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0);
+    return float3(capsule.radius, capsule.height * 0.5, capsule.height * 0.5 - capsule.offset.z);
+}
+void UnrealSayNoWay(Entity e, Navigation.AgentType agent, int mask, float3 feet, float3 to)
+{
+    string name = UnrealAgentNamed(agent);
+    string whose = name.length > 0 ? $" for the agent {agent.name}" : "";
+    var ground = Navigation.NearestSurface(name, feet.xzy / 100, mask);
+    if (!Navigation.Finite(to))
+        Debug.Log($"Error: the Purr Path Following of entity {e} was sent to {to}, which is no place. It stays where it is");
+    else if (ground.found)
+        Debug.Log($"Error: the Purr Path Following of entity {e} has no way to {to}: its feet are at {feet}, and the nearest ground{whose} is at {ground.point.xzy * 100}. Put the Actor on the ground");
+    else
+        Debug.Log($"Error: the Purr Path Following of entity {e} has no way to {to}: the match has no ground{whose}. Add a Nav Mesh Bounds Volume to the level, choose Build > Build Paths and save, or give an Actor ground made in code with FMatchNavigation::SetGround");
+}

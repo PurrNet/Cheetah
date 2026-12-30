@@ -2459,22 +2459,24 @@ PURR_TEST(unity_match_settings_page)
     char *root = scratch("match");
     put(root, "Assets/Game.purr", "scene Main { }\n");
     static const char all[] = MATCH_HEAD "  maxPlayers: 8\n  timeout: 10\n  hostMigration: 1\n  propagateOwnership: 0\n"
-                              "  maxRewind: 0.25\n  prediction: 0\n  predictionRange: 40.5\n  authenticator: SteamAuth\n";
+                              "  maxRewind: 0.25\n  prediction: 0\n  predictionRange: 40.5\n  earlyInputs: 0\n"
+                              "  authenticator: SteamAuth\n";
     // No Unity project: the page isn't one
     PURR_CHECK(match_gives(root, all, NULL, ""));
     put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
     PURR_CHECK(match_gives(root, all, "settings {\n\n\n\n\n\n maxPlayers = 8;\n timeout = 10;\n hostMigration = true;\n"
-                                      " propagateOwnership = false;\n maxRewind = 0.25;\n\n predictionRange = 40.5;\n\n}\n", ""));
+                                      " propagateOwnership = false;\n maxRewind = 0.25;\n\n predictionRange = 40.5;\n"
+                                      " earlyInputs = false;\n\n}\n", ""));
     // As Windows' line ends have it, which a checkout may give the file
     PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 8\r\n  hostMigration: 0\r\n",
                            "settings {\n\n\n\n\n\n maxPlayers = 8;\n\n}\n", ""));
     // The defaults, and the authenticator alone, which is no setting of the simulation's
     PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  timeout: 5\n  hostMigration: 0\n  propagateOwnership: 1\n"
-                                 "  maxRewind: 0\n  prediction: 0\n  predictionRange: 0\n  lateJoiners: 0\n  lateJoinLimit: 20\n  authenticator: \n", NULL, ""));
+                                 "  maxRewind: 0\n  prediction: 0\n  predictionRange: 0\n  earlyInputs: 1\n  lateJoiners: 0\n  lateJoinLimit: 20\n  authenticator: \n", NULL, ""));
     PURR_CHECK(match_gives(root, MATCH_HEAD "  maxPlayers: 16\n  authenticator: Game.SteamAuth\n", NULL, ""));
-    // The range is Rollback's: the page greys it out with the others
-    PURR_CHECK(match_gives(root, MATCH_HEAD "  prediction: 2\n  predictionRange: 40\n",
-                           "settings {\n\n\n\n\n\n prediction = Prediction.Owned;\n\n}\n", ""));
+    // The range and early inputs are Rollback's: the page greys them out with the others
+    PURR_CHECK(match_gives(root, MATCH_HEAD "  prediction: 2\n  predictionRange: 40\n  earlyInputs: 0\n",
+                           "settings {\n\n\n\n\n\n prediction = Prediction.Owned;\n\n\n}\n", ""));
     // ...as the limit is Checked's
     PURR_CHECK(match_gives(root, MATCH_HEAD "  lateJoiners: 0\n  lateJoinLimit: 60\n",
                            "settings {\n\n\n\n\n\n\n lateJoinLimit = 60;\n}\n", ""));
@@ -2544,6 +2546,7 @@ PURR_TEST(unity_own_physics_box3d_without_a_line)
 
     char *root = scratch("packages");
     put(root, "installed/box3d/" PACKAGES_FILE, "package Box3D\n");
+    put(root, "installed/box2d/" PACKAGES_FILE, "package Box2D\n");
     put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
     put(root, "Assets/Game.purr", "scene Main { }\n");
     char *installed = path_join(root, "installed");
@@ -2559,6 +2562,11 @@ PURR_TEST(unity_own_physics_box3d_without_a_line)
     put(root, UNITY_CSHARP_FOLDER "Game.purr", "system Push(mut Box3D.Body body) { }\n");
     PURR_CHECK(packages_resolve(assets, &g, NULL, report, NULL));
     PURR_CHECK(g.count == 1 && strcmp(g.items[0].name, "Box3D") == 0);
+    packages_free(&g);
+    // ...and that of one whose code alone is about 2D colliders (Physics2D.IgnoreLayerCollision), before any scene has one
+    put(root, UNITY_CSHARP_FOLDER "Game.purr", "void Meet(mut UnityEngine.Physics2DStatics statics) { }\n");
+    PURR_CHECK(packages_resolve(assets, &g, NULL, report, NULL));
+    PURR_CHECK(g.count == 1 && strcmp(g.items[0].name, "Box2D") == 0);
     packages_free(&g);
     // ...or a scene's Rigidbody asks for it, whose Purr isn't made yet
     remove(lowered);

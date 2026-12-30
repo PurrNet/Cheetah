@@ -170,11 +170,12 @@ typedef struct physics {
     purr_map copies;     // Other shards' bodies near this one's border, by entity...
     purr_map copy_of;    // ...and whose each copy is
     purr_map copied_parts; // ...and the parts whose shapes are on one
+    purr_map pieces;       // Each collider of several shapes, by its entity
 } physics;
 
 _Static_assert(sizeof(body) == 104 && offsetof(body, sleep_speed) == 60 && offsetof(body, fixed_rotation) == 88 && offsetof(body, step_sleep_time) == 96 && sizeof(box) == 32
                    && sizeof(circle) == 28 && sizeof(touch) == 40 && sizeof(blow) == 56 && sizeof(met) == 40
-                   && sizeof(physics) == 440 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
+                   && sizeof(physics) == 472 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
                "box2d.purr's types changed: these are theirs");
 
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 8
@@ -447,6 +448,27 @@ typedef struct nudge {
 static nudge *nudges;
 static int32_t nudge_count;
 static int32_t nudge_room;
+
+// The bodies Enter found pushed while they're out of the world (off.inc). Each keeps its push until it's known whether it's back in
+// this tick's step (give_pushes): one is back a tick after its entity's Off was taken away, which is often the tick it's
+// pushed in too, as a pool turns a bullet on and fires it
+typedef struct waiter {
+    int64_t body;
+    bool off; // Its entity is off this tick
+} waiter;
+static waiter *waiters;
+static int32_t waiter_count;
+static int32_t waiter_room;
+
+static void push_waits(const int64_t on)
+{
+    if (waiter_count == waiter_room) {
+        const int32_t room = waiter_room ? waiter_room * 2 : 64;
+        waiters = purr_realloc(waiters, (size_t)waiter_room * sizeof *waiters, (size_t)room * sizeof *waiters);
+        waiter_room = room;
+    }
+    waiters[waiter_count++] = (waiter){on, false};
+}
 // The running tick's step put bodies to sleep that way. Box2D takes the bodies
 // that touch one with it, and says nothing of which those were: b2t_leave then
 // asks, of each body that was awake and that the step says nothing of.
@@ -647,6 +669,9 @@ static bool one_way_hit(b2ShapeId a, b2ShapeId b, b2Pos point, b2Vec2 normal, vo
     return one_way_meets(a, normal, &friction, &restitution) && one_way_meets(b, b2Neg(normal), &friction, &restitution);
 }
 
+static bool faults_stop; // numbers.inc
+static int fault(const char *condition, const char *file, int line);
+
 static void make(world *w, const int workers)
 {
 #ifdef __wasm__
@@ -658,6 +683,7 @@ static void make(world *w, const int workers)
     def.workerCount = workers;
     def.enqueueTask = enqueue;
     def.finishTask = finish;
+    if (!faults_stop) b2SetAssertFcn(fault);
     w->id = b2CreateWorld(&def);
     if (always) b2World_SetSnapshotAwakeShare(w->id, 1);
     w->made = true;
@@ -736,6 +762,7 @@ static void know(world *w, const int32_t index, const uint8_t kind)
 static void touch_wrong(purr_rows *rows, const physics *p);
 
 #include "kept.inc"
+static b2MassData shapes_weight(b2BodyId id, bool *solid); // weights.inc
 static void starts_open(void); // starts.inc
 static void start_of(int64_t body);
 static void keep_starts(const world *w);
@@ -771,6 +798,7 @@ bool b2t_open(const int64_t stamp)
     entered = false;
     lull_count = 0;
     nudge_count = 0;
+    waiter_count = 0;
     shed_count = 0;
     remade_count = 0;
     said_count = -1;
@@ -884,6 +912,7 @@ void b2t_forget(void)
     entered = false;
     lull_count = 0;
     nudge_count = 0;
+    waiter_count = 0;
     slept = false;
     shed_count = 0;
     remade_count = 0;
@@ -1031,11 +1060,25 @@ static bool turned_other(const b2BodyId id, const float angle)
     return q.c != wanted.c || q.s != wanted.s;
 }
 
+static void push_later(const body *b)
+{
+    if (nudge_count == nudge_room) {
+        const int32_t room = nudge_room ? nudge_room * 2 : 64;
+        nudges = purr_realloc(nudges, (size_t)nudge_room * sizeof *nudges, (size_t)room * sizeof *nudges);
+        nudge_room = room;
+    }
+    nudges[nudge_count++] = (nudge){b->id, b->impulse, b->turn};
+}
+
+static float gravity_of(float v); // numbers.inc
+static float damping_of(float v);
+
 // A body's component into Box2D: made, if it's new, or else what code wrote
 // into it since the last step. Whether it was made.
 static bool sync_body(body *b)
 {
     world *w = active;
+    if (b->step_sleep_time < 0) b->step_sleep_time = 0; // Its first step: it isn't new again where the match is loaded
     const body was = *b;
     uint8_t did = 0; // What was done, a bit each
     b2BodyId id;
@@ -1046,10 +1089,10 @@ static bool sync_body(body *b)
         def.rotation = rot_of(b->angle);
         def.linearVelocity = (b2Vec2){b->velocity.x, b->velocity.y};
         def.angularVelocity = b->spin;
-        def.linearDamping = b->linear_damping;
-        def.angularDamping = b->angular_damping;
-        def.gravityScale = b->gravity_scale;
-        def.sleepThreshold = b->sleep_speed >= 0 ? b->sleep_speed : 0; // And 0 for what's no number
+        def.linearDamping = damping_of(b->linear_damping);
+        def.angularDamping = damping_of(b->angular_damping);
+        def.gravityScale = gravity_of(b->gravity_scale);
+        def.sleepThreshold = damping_of(b->sleep_speed); // And 0 for what's no number
         def.motionLocks.angularZ = b->fixed_rotation;
         def.motionLocks.linearX = b->lock_x;
         def.motionLocks.linearY = b->lock_y;
@@ -1130,20 +1173,16 @@ static bool sync_body(body *b)
     // A body that was just made has no shape yet, so no weight, and an impulse would do nothing to it: the
     // ones it was spawned with wait for the step, which gives them once its shapes are on it (push_new). Those
     // of one that's there wait for it too, for what the tick does to its weight (push_old). Either way they're
-    // given once, and noted here
-    if (!is_new && (b->impulse.x != 0 || b->impulse.y != 0 || b->turn != 0)) {
-        if (nudge_count == nudge_room) {
-            const int32_t room = nudge_room ? nudge_room * 2 : 64;
-            nudges = purr_realloc(nudges, (size_t)nudge_room * sizeof *nudges, (size_t)room * sizeof *nudges);
-            nudge_room = room;
-        }
-        nudges[nudge_count++] = (nudge){b->id, b->impulse, b->turn};
-    }
-    if (b->impulse.x != 0 || b->impulse.y != 0) {
+    // given once, and noted here. One that's out of the world keeps its own for now (give_pushes)
+    const bool pushed = b->impulse.x != 0 || b->impulse.y != 0 || b->turn != 0;
+    const bool out = pushed && !is_new && !b2Body_IsEnabled(id);
+    if (out) push_waits(b->id);
+    else if (pushed && !is_new) push_later(b);
+    if (!out && (b->impulse.x != 0 || b->impulse.y != 0)) {
         b->impulse = (purr_float2){0, 0};
         did |= 16u;
     }
-    if (b->turn != 0) {
+    if (!out && b->turn != 0) {
         b->turn = 0;
         did |= 32u;
     }
@@ -1203,6 +1242,8 @@ static body_fields fields_of(const purr_rows *rows)
         .flags = purr_rows_ints(rows, 0, FLAGS),
     };
 }
+
+#include "numbers.inc"
 
 // Whether a body's component says it's another kind than Box2D has it as:
 // code wrote its `type`. There's no field for what it was: Box2D is asked. It's
@@ -1277,6 +1318,10 @@ void b2t_enter(purr_rows *rows, physics *p)
         nothing = false;
         body b;
         purr_rows_get(rows, 0, i, &b);
+        if (!numbers_good(&b)) {
+            tick_entities = rows->entities;
+            mend_numbers(&b, &entities[i]);
+        }
         const purr_float2 impulse = b.impulse;
         const float turn = b.turn;
         if (sync_body(&b)) {
@@ -1573,15 +1618,18 @@ void b2t_length_units(const float units)
     b2SetLengthUnitsPerMeter(units);
 }
 
-int64_t b2t_step(const float dt, const int32_t substeps, const purr_float2 gravity, const float stiffness, const float damping,
+int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
                  const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping)
 {
     world *w = active;
+    lost_count = 0;
     const int32_t aimed = aims_taken();
     tune(w, stiffness, damping, push_speed, bounce_speed, hit_speed, sleeping);
     // Gravity that isn't what the world's last step had: the world's own is in its image, so it's the
     // last step's wherever the world came from
     const b2Vec2 pulled = b2World_GetGravity(w->id);
+    const purr_float2 gravity = gravity_good(asked_gravity, pulled);
+    const int32_t substeps = substeps_good(asked_substeps);
     const bool turned = pulled.x != gravity.x || pulled.y != gravity.y;
     // Nothing awake, nothing done to the world since its last step, and what pulls on it as it was: a
     // step would leave it as it is. The stamp stays, which says so.
@@ -1630,6 +1678,7 @@ int64_t b2t_step(const float dt, const int32_t substeps, const purr_float2 gravi
     layer_rows_on = false; // ...and so was the layer matrix (layers.inc)
     shared = false;
     if (measuring) step_ns += purr_time_now_ns() - began;
+    find_lost(w);
     note_left(w);
     land_targets(w, aimed);
 
@@ -1877,6 +1926,7 @@ static body_places places_of(purr_rows *rows)
 void b2t_leave(purr_rows *rows, const physics *p)
 {
     if (!p->moved) return; // Nothing stepped: every body is where its component says
+    if (lost_count > 0) say_lost(rows);
     const uint32_t count = purr_rows_count(rows);
     // A run whose every body is where its component says it was left, with no speed, is kept by what its bodies'
     // fields hold (kept.inc): a body of such a run that the step says nothing of has nothing to be asked or
@@ -1924,6 +1974,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
         const int32_t flags = looked ? f.flags[i] : 0;
         bool asleep = l ? !l->awake : flags_step_asleep(flags);
         bool placed = true; // Its place and speeds are to be written
+        bool sent = false;  // Its speeds are code's, while its entity is off
         float x = 0;
         float y = 0;
         float angle = 0;
@@ -1947,16 +1998,19 @@ void b2t_leave(purr_rows *rows, const physics *p)
                                && f.step_spin[i] == 0;
             const bool there = f.x[i] == f.step_x[i] && f.y[i] == f.step_y[i] && f.angle[i] == f.step_angle[i];
             // A paused body that's out keeps the speeds its component has, which Box2D has none of (off.inc): it's
-            // at rest where it's where it was left at the speeds it was left at
+            // at rest where it's where it was left at the speeds it was left at. One whose entity is off keeps those
+            // written this tick, for the next, which it may be on again in
             bool kept = false;
             if (!(still && there) && b2Body_IsValid(asked) && !b2Body_IsEnabled(asked)) {
                 if (!more) more = purr_rows_ints(rows, 0, MORE_FLAGS);
                 kept = flags_paused(more[i]);
+                sent = !kept && (f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i]);
             }
             const bool same = kept && there && f.vx[i] == f.step_vx[i] && f.vy[i] == f.step_vy[i] && f.spin[i] == f.step_spin[i];
             placed = !(still && there) && !same && b2Body_IsValid(asked);
             if (!(still && there) && !same) all_rest = false;
             if (placed) {
+                kept |= sent;
                 const b2Pos at = b2Body_GetPosition(asked);
                 const b2Vec2 velocity = b2Body_GetLinearVelocity(asked);
                 x = (float)at.x;
@@ -2002,9 +2056,12 @@ void b2t_leave(purr_rows *rows, const physics *p)
         to.x[i] = to.step_x[i] = x;
         to.y[i] = to.step_y[i] = y;
         to.angle[i] = to.step_angle[i] = angle;
-        to.vx[i] = to.step_vx[i] = vx;
-        to.vy[i] = to.step_vy[i] = vy;
-        to.spin[i] = to.step_spin[i] = spin;
+        to.vx[i] = vx;
+        to.vy[i] = vy;
+        to.spin[i] = spin;
+        to.step_vx[i] = sent ? 0 : vx; // Not what the step left it at: DropPushes tells it by that
+        to.step_vy[i] = sent ? 0 : vy;
+        to.step_spin[i] = sent ? 0 : spin;
     }
     if (all_rest && !rest) kept_add(key);
 }
@@ -2272,15 +2329,17 @@ static int by_shapes(const void *a, const void *b)
 // Where Box2D centers a body's weight, in its own frame, in the world asked
 // (b2t_seek), as the last step left it (box2d.purr, Physics.LocalCenterOf):
 // what its shapes' densities and areas make it, and a kinematic or static
-// body's place. The place where there's no such body, or its entity was
-// destroyed since the step (b2t_hide).
-purr_float2 b2t_body_center(const int64_t body)
+// body's place. `freed`: code has it as one forces move, so its shapes' where
+// Box2D doesn't have it so yet. The place where there's no such body, or its
+// entity was destroyed since the step (b2t_hide).
+purr_float2 b2t_body_center(const int64_t body, const bool freed)
 {
     const purr_float2 place = {0, 0};
     if (!asked || body == 0 || hidden(body, 0)) return place;
     const b2BodyId id = body_of(asked, body);
     if (!b2Body_IsValid(id)) return place;
-    const b2Vec2 center = b2Body_GetLocalCenter(id);
+    bool solid;
+    const b2Vec2 center = freed && b2Body_GetType(id) != b2_dynamicBody ? shapes_weight(id, &solid).center : b2Body_GetLocalCenter(id);
     return b2IsValidVec2(center) ? (purr_float2){center.x, center.y} : place;
 }
 
@@ -2531,12 +2590,27 @@ static void shapes_asked(shape_set *set, const int64_t body, const int64_t *give
     if (set->count > 1) qsort(set->items, (size_t)set->count, sizeof *set->items, by_shape_handle);
 }
 
+// The same, without the disabled shapes. A disabled shape (its `off` is true) stays
+// on its body, with a filter that meets nothing (fixture_def). Unity skips a
+// disabled collider in these questions too.
+static void enabled_shapes(shape_set *set, const int64_t body, const int64_t *given, const int32_t count)
+{
+    shapes_asked(set, body, given, count);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < set->count; i++) {
+        const b2Filter filter = b2Shape_GetFilter(set->items[i]);
+        if (filter.categoryBits == 0 && filter.maskBits == 0 && filter.groupIndex <= 0) continue;
+        set->items[kept++] = set->items[i];
+    }
+    set->count = kept;
+}
+
 // Whether a point is in any of the shapes, or on an edge: Box2D's own test of
 // each, with no skin (as Unity's 2D OverlapPoint has none).
 bool b2t_point_in(const int64_t body, const int64_t *given, const int32_t count, const purr_float2 point)
 {
     if (!real2(point)) return false;
-    shapes_asked(&first_shapes, body, given, count);
+    enabled_shapes(&first_shapes, body, given, count);
     const b2Pos at = b2ToPos((b2Vec2){point.x, point.y});
     for (int32_t i = 0; i < first_shapes.count; i++)
         if (b2Shape_TestPoint(first_shapes.items[i], at)) return true;
@@ -2629,7 +2703,7 @@ static b2DistanceOutput gap(const b2ShapeProxy *a, const b2ShapeProxy *b)
 purr_float2 b2t_nearest_to(const int64_t body, const int64_t *given, const int32_t count, const purr_float2 point, const float skin)
 {
     if (!real2(point)) return point;
-    shapes_asked(&first_shapes, body, given, count);
+    enabled_shapes(&first_shapes, body, given, count);
     const b2Vec2 at = {point.x, point.y};
     const b2ShapeProxy target = b2MakeProxy(&at, 1, 0.0f);
     purr_float2 nearest = point;
@@ -2684,7 +2758,7 @@ void b2t_overlaps_of(purr_list_out *out, const int64_t body, const int64_t *give
     purr_list_out_count(out, 0);
     touches.count = 0;
     if (!real(skin) || skin < 0.0f) return;
-    shapes_asked(&first_shapes, body, given, count);
+    enabled_shapes(&first_shapes, body, given, count);
     const b2QueryFilter every = {UINT64_MAX, UINT64_MAX};
     for (int32_t i = 0; i < first_shapes.count; i++) {
         const worldly w = worldly_of(first_shapes.items[i], skin);
@@ -2859,8 +2933,8 @@ static separation nearest_pair(const b2Transform *placed, const float skin)
 separation b2t_apart(const int64_t body_a, const int64_t *given_a, const int32_t count_a, const int64_t body_b, const int64_t *given_b,
                      const int32_t count_b, const float skin)
 {
-    shapes_asked(&first_shapes, body_a, given_a, count_a);
-    shapes_asked(&second_shapes, body_b, given_b, count_b);
+    enabled_shapes(&first_shapes, body_a, given_a, count_a);
+    enabled_shapes(&second_shapes, body_b, given_b, count_b);
     return nearest_pair(NULL, skin);
 }
 
@@ -2869,8 +2943,8 @@ separation b2t_apart_from(const int64_t body, const purr_float2 at, const float 
                           const float skin)
 {
     if (!real2(at) || !real(angle)) return (separation){0};
-    shapes_asked(&first_shapes, body, NULL, 0);
-    shapes_asked(&second_shapes, 0, given, count);
+    enabled_shapes(&first_shapes, body, NULL, 0);
+    enabled_shapes(&second_shapes, 0, given, count);
     const b2Transform placed = {{at.x, at.y}, rot_of(angle)};
     return nearest_pair(&placed, skin);
 }
@@ -2962,6 +3036,10 @@ static worldly worldly_cast(const b2ShapeProxy *shape, const b2Vec2 at, const fl
     if (shape->count == 1) {
         w.kind = 0;
         w.circle = (b2Circle){shape->points[0], shape->radius};
+    } else if (shape->count == 2 && b2DistanceSquared(shape->points[0], shape->points[1]) <= 0.005f * 0.005f) {
+        // One whose ends are in one place is a circle, as such a collider is (b2t_sync_capsule)
+        w.kind = 0;
+        w.circle = (b2Circle){b2Lerp(shape->points[0], shape->points[1], 0.5f), shape->radius > 0.0f ? shape->radius : skin};
     } else if (shape->count == 2) {
         w.kind = 1;
         w.capsule = (b2Capsule){shape->points[0], shape->points[1], shape->radius > 0.0f ? shape->radius : skin};
@@ -3074,7 +3152,7 @@ void b2t_cast_shapes(purr_list_out *out, const int64_t body, const int64_t *give
     shape_hits *hits = &shape_found;
     hits->count = 0;
     if (!asked || !real2(way) || !real(skin)) return;
-    shapes_asked(&second_shapes, body, given, count);
+    enabled_shapes(&second_shapes, body, given, count);
     hits->own = &second_shapes;
     hits->include_sensors = include_sensors;
     hits->skin = skin;
@@ -3095,6 +3173,16 @@ void b2t_cast_shapes(purr_list_out *out, const int64_t body, const int64_t *give
         b2World_CastShape(asked->id, b2ToPos(from), &proxy, (b2Vec2){way.x, way.y}, query_filter, collect_shape_hit, hits);
     }
     give_shape_hits(out);
+}
+
+// Which of the cast shapes met each of what the last cast on this thread gave (b2t_cast_shapes, b2t_sweep), in its order
+void b2t_casters(purr_list_out *out)
+{
+    const shape_hits *hits = &shape_found;
+    int64_t *room = hits->count > 0 ? purr_list_out_room(out, (uint32_t)hits->count) : NULL;
+    if (hits->count > 0 && !room) purr_out_of_memory();
+    for (int32_t i = 0; i < hits->count; i++) room[i] = shape_handle(hits->own->items[hits->items[i].caster]);
+    purr_list_out_count(out, (uint32_t)hits->count);
 }
 
 // Every shape a ray from one place to another meets (Unity's
@@ -3608,8 +3696,8 @@ typedef struct collider {
     purr_float2 points[8];
     int32_t count;
     float radius;
-    bool sensor;
-    uint8_t padding[3];
+    bool sensor, several;
+    uint8_t padding[2];
     int32_t kind;
     int64_t category, mask;
     int32_t group;
@@ -3978,6 +4066,12 @@ scene_bounds b2t_circle_bounds(const circle *shape, const float rotation, const 
 int64_t b2t_copy(const int64_t id, const body *b)
 {
     world *w = active;
+    body mended;
+    if (!numbers_good(b)) { // What its own shard's Enter refuses, and says, in the same tick
+        mended = *b;
+        mend_numbers(&mended, NULL);
+        b = &mended;
+    }
     const b2BodyType type = type_of(b->type); // A dynamic one as heavy as the body (b3t_copy says why)
     if (id == 0) {
         b2BodyDef def = b2DefaultBodyDef();
@@ -3989,9 +4083,9 @@ int64_t b2t_copy(const int64_t id, const body *b)
             def.angularVelocity = b->spin;
         }
         if (type == b2_dynamicBody) {
-            def.gravityScale = b->gravity_scale;
-            def.linearDamping = b->linear_damping;
-            def.angularDamping = b->angular_damping;
+            def.gravityScale = gravity_of(b->gravity_scale);
+            def.linearDamping = damping_of(b->linear_damping);
+            def.angularDamping = damping_of(b->angular_damping);
             def.motionLocks.angularZ = b->fixed_rotation;
             def.motionLocks.linearX = b->lock_x;
             def.motionLocks.linearY = b->lock_y;
@@ -4135,10 +4229,10 @@ void b2t_configure_bodies(purr_rows *rows, physics *p)
     for (uint32_t i = 0; i < count; i++) {
         body_controls desired = {0};
         desired.id = (int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32);
-        desired.gravity_scale = geometry_float(gravity[i]) ? gravity[i] : 1;
-        desired.linear_damping = geometry_float(linear[i]) && linear[i] >= 0 ? linear[i] : 0;
-        desired.angular_damping = geometry_float(angular[i]) && angular[i] >= 0 ? angular[i] : 0;
-        desired.sleep_speed = geometry_float(sleep[i]) && sleep[i] >= 0 ? sleep[i] : 0;
+        desired.gravity_scale = gravity_of(gravity[i]);
+        desired.linear_damping = damping_of(linear[i]);
+        desired.angular_damping = damping_of(angular[i]);
+        desired.sleep_speed = damping_of(sleep[i]);
         desired.fixed_rotation = (f.flags[i] & 0xff) != 0;
         desired.bullet = ((uint32_t)f.flags[i] >> 8 & 0xff) != 0;
         desired.lock_x = ((uint32_t)more[i] >> 8 & 0xff) != 0;

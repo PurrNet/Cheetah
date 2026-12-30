@@ -1,0 +1,6 @@
+PGC0003 `GetChildCount()` asks for what is under `Burning`, a SimulatedComponent, and the match has no nodes there >> `GetParent().GetChildCount()`
+PGC0003 `GetChild(0)` asks >> `GetParent().GetChild(0)`
+PGC0007 `Burning` is a SimulatedComponent, which stays on its node in the match >> `GetParent().Reparent(GetParent().GetParent())`
+PGC0003 `Burning.GetChildCount()` asks >> `Burning.GetParent().GetChildCount()`
+PGC0007 `Burning.GetParent().Reparent(this)`
+PCS0512 `Any` is a SimulatedComponent, so which component to remove isn't known >> `if (Any is Burning burning) burning.QueueFree();` >> `Any.GetParent().QueueFree()`

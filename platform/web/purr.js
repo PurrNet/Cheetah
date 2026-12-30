@@ -427,6 +427,36 @@
                 const x = program();
                 return x && given(x, x.purr_page_session_next(), SIZE.session_event);
             },
+
+            // Packets between players' machines (purr_embed_send_packet). A type's number, by its name and its fields
+            packetType(name, shape) {
+                const x = program();
+                if (!x) return 0;
+                const named = encoder.encode(`${name}\0`), at = put(x, encoder.encode(`${name}\0${shape}`));
+                return at ? x.purr_page_packet_type(at, at + named.length) >>> 0 : 0;
+            },
+            // The types this machine hears from now on, as bytes of a uint32_t each
+            hearPackets(types) {
+                const x = program();
+                const at = x && put(x, types);
+                return at ? x.purr_page_hear_packets(at, types.length >>> 2) : 0;
+            },
+            // To the players of `players`, bytes of a uint32_t each, none of them being nobody, or to everyone else with null
+            sendPacket(type, players, value) {
+                const x = program();
+                if (!x) return 0;
+                const named = players ? players.length : 0, both = new Uint8Array(named + value.length);
+                if (named) both.set(players);
+                both.set(value, named);
+                const at = put(x, both);
+                return at ? x.purr_page_send_packet(type, players ? at : 0, named >>> 2, at + named, value.length) : 0;
+            },
+            // The next that came: its sender and its type, a uint32_t each, then its bytes. null for no more
+            packetNext() {
+                const x = program();
+                const at = x && x.purr_page_packet_next();
+                return at ? given(x, at, x.purr_page_packet_size()) : null;
+            },
             // A setting: one said before the program is there is given with its first frame, the last said of each
             keep(name, ...values) {
                 const x = program();
@@ -799,13 +829,13 @@
     function addSocket(ws) {
         ws.binaryType = 'arraybuffer';
         const s = { ws, inbox: [], at: 0 };
-        ws.onmessage = event => { if (event.data instanceof ArrayBuffer) s.inbox.push(new Uint8Array(event.data)); };
+        ws.onmessage = ws.ondatagram = event => { if (event.data instanceof ArrayBuffer) s.inbox.push(new Uint8Array(event.data)); };
         sockets.set(++nextSocket, s);
         return nextSocket;
     }
     // PurrLay's relay over WebRTC, as much of a WebSocket as is used here. Its gateway wants the four channels PurrNet's
-    // transport has, named by their kinds of delivery. Two are used: a Consensus room's messages are all on the reliable,
-    // ordered one, and so is what another room says to its relay, whose datagrams are on the last, which is like UDP.
+    // transport has, named by their kinds of delivery. Two are used: the reliable, ordered one has a Consensus room's
+    // messages and what another room says to its relay, and the last, which is like UDP, the datagrams of either.
     //
     // The gateway keeps 16 datagrams of a page's for its relay, and throws the oldest away for more. A host's frame, one
     // for every player, or a world's parts, are often more: so DATAGRAMS_AT_ONCE go at once, and the rest DATAGRAMS_APART
@@ -847,6 +877,7 @@
             ondatagram: null,
             onclose: null,
             get bufferedAmount() { return datagrams.bufferedAmount + held; },
+            get waiting() { return main.bufferedAmount; },
             sendDatagram(bytes) {
                 if (link.readyState !== 1 || datagrams.readyState !== 'open') return;
                 const now = performance.now();
@@ -2099,10 +2130,12 @@
     // and the calls it came through. `ended`: the exit code of a program that wasn't stopped by an `error`.
     function why(error, ended) {
         const stack = String(error && error.stack || error);
-        // The runtime's own words are its last line, "purr: ...", with the lines indented under it
+        // The runtime's own words are its last line, "purr: ...", with the lines indented under it. Where the browser is
+        // what stopped it, that line is of something else before: a warning, and no reason
+        const browsers = !ended && error && (error.name === 'RangeError' || error.name === 'InternalError' || error.name === 'RuntimeError' && !/unreachable/i.test(error.message));
         let from = printed.length, reason;
         while (from > 0 && /^\s/.test(printed[from - 1])) from--;
-        if (from > 0 && printed[from - 1].startsWith('purr: ')) {
+        if (!browsers && from > 0 && printed[from - 1].startsWith('purr: ')) {
             from--;
             reason = [printed[from].slice(6), ...printed.slice(from + 1)].join('\n');
         } else {
@@ -2349,7 +2382,7 @@
     function startFetch(url, init, timeout) {
         do { nextFetch = (nextFetch + 1) >>> 0; } while (!nextFetch || nextFetch >= 0xFFFFFFFE || fetchTickets.has(nextFetch));
         const ticket = nextFetch, control = new AbortController();
-        const entry = { done: false, error: 0, status: 0, bytes: null, control, late: false, timer: 0 };
+        const entry = { done: false, error: 0, status: 0, bytes: null, control, late: false, timer: 0, url, began: performance.now(), took: 0 };
         fetchTickets.set(ticket, entry);
         if (timeout > 0) {
             entry.timer = setTimeout(() => {
@@ -2363,6 +2396,7 @@
             try {
                 const response = await fetch(url, { ...(init || {}), signal: control.signal });
                 entry.status = response.status;
+                entry.took = performance.now() - entry.began;
                 if (!init && response.status === 404) { entry.error = ioError.notFound; return; }
                 if (!init && !response.ok) { entry.error = ioError.failed; return; }
                 if (Number(response.headers.get('content-length')) > fetchLimit) {
@@ -2708,6 +2742,14 @@
             const s = sockets.get(number);
             if (s && s.ws.readyState === 1) s.ws.send(u8().slice(data, data + size));
         },
+        socket_loose(number) { return Boolean(sockets.get(number)?.ws.sendDatagram); },
+        socket_send_loose(number, data, size) {
+            const s = sockets.get(number);
+            if (!s?.ws.sendDatagram || s.ws.readyState !== 1) return false;
+            s.ws.sendDatagram(u8().slice(data, data + size));
+            return true;
+        },
+        socket_waiting(number) { return sockets.get(number)?.ws.waiting ?? 0; },
         socket_receive(number, out, capacity) {
             const s = sockets.get(number);
             while (s && s.at < s.inbox.length) {
@@ -2737,6 +2779,14 @@
         io_request_status(ticket) {
             const entry = fetchTickets.get(ticket);
             return entry && entry.done ? entry.status : 0;
+        },
+        // The browser's own record, which a page too busy to hear the answer doesn't lengthen; it keeps the first 250 of a page
+        io_request_took(ticket) {
+            const entry = fetchTickets.get(ticket);
+            if (!entry) return 0;
+            const record = performance.getEntriesByName(new URL(entry.url, document.baseURI).href, 'resource')
+                .find(r => r.startTime >= entry.began - 1);
+            return (record && record.duration > 0 ? Math.min(record.duration, entry.took) : entry.took) / 1000;
         },
         io_fetch_poll(ticket, size) {
             const entry = fetchTickets.get(ticket);

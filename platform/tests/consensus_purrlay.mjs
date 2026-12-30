@@ -2,12 +2,13 @@
 // and a relay built from its repository, everything on 127.0.0.1. For a machine that has them; no test runs it. Each
 // player's WebSocket goes through a proxy here, which reads what was said both ways and can lose a connection.
 //
-//   node consensus_purrlay.mjs <purrnet-website> <purr_platform_consensus_rooms> [--links | --udp]
+//   node consensus_purrlay.mjs <purrnet-website> <purr_platform_consensus_rooms> [--links | --udp | --web <browser> <gateway>]
 //
 // With --links it plays rooms of two instead, all at once, whose guest is on a slow, uneven or lossy link: the proxy holds
 // what they say and hear. It prints how many of each guest's inputs the relay had too late, and fails where most
 // still are at the end, or where one too far to play isn't told so. With --udp the tickets name the relay's UDP port, and
-// two players meet, leave and come back over that, with nothing said on a WebSocket.
+// two players meet, leave and come back over that, with nothing said on a WebSocket. With --web they do so over WebRTC, as
+// pages in that Chrome or Edge, the program being the web's (.html), on the relay's own gateway (built with Go).
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -15,29 +16,37 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { connect, createServer as createTcp } from 'node:net';
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 import { combinedRelay } from '../../unity/tests/consensus/combined-relay.mjs';
+import { openPlayers } from './consensus_page.mjs';
 
-const [site, program, mode] = process.argv.slice(2), links = mode === '--links', udp = mode === '--udp';
+const [site, program, mode, browser, gateway] = process.argv.slice(2), links = mode === '--links', udp = mode === '--udp', web = mode === '--web';
 const { handleConsensus } = await import(pathToFileURL(resolve(site, 'src/lib/server/relay-balancer/consensus.ts')));
 const project = 'pk_pub_' + randomBytes(32).toString('hex'), rooms = new Set();
 const children = [], servers = [];
 let relay;
+const page = web ? await openPlayers(browser, program, join(tmpdir(), 'purrlay-players')) : null;
 const deadline = setTimeout(() => { console.log('FAILED: it took over a minute and a half'); stop(1); }, 90000);
 
 async function stop(code) {
     clearTimeout(deadline);
     for (const child of children) child.kill();
+    await page?.close();
     await relay?.close();
     for (const server of servers) server.close();
     process.exit(code);
 }
 
 async function serve(answer) {
-    const server = createServer(answer);
+    const server = createServer((request, response) => {
+        // A page asks from another address than this one's
+        if (web) response.setHeader('access-control-allow-origin', '*').setHeader('access-control-allow-headers', '*');
+        return request.method === 'OPTIONS' ? response.end() : answer(request, response);
+    });
     servers.push(server);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -45,7 +54,8 @@ async function serve(answer) {
 }
 
 function player(name, url, args, steps, quiet) {
-    const child = spawn(program, ['--hosting', 'consensus', ...args, '--', ...steps],
+    args = ['--hosting', 'consensus', ...args, '--', ...steps];
+    const child = page ? page.player(args, url, project) : spawn(program, args,
         { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PURR_RELAY: url, PURR_PROJECT_KEY: project } });
     children.push(child);
     const lines = [], waiting = [];
@@ -95,7 +105,7 @@ function messages(heard) {
     };
 }
 
-relay = await combinedRelay({ site, seats: links ? 1024 : 128, rooms: 16, mib: links ? 1024 : 384 }); // A room of the game takes 64 seats
+relay = await combinedRelay({ site, gateway, seats: links ? 1024 : 128, rooms: 16, mib: links ? 1024 : 384 }); // A room of the game takes 64 seats
 const secret = relay.secret;
 const connections = []; // In the order the players connected: what each said, what it heard, and how to lose it
 const proxy = createTcp(player => {
@@ -115,8 +125,15 @@ proxy.listen(0, '127.0.0.1');
 await once(proxy, 'listening');
 const server = { apiEndpoint: relay.control, host: '127.0.0.1', region: 'france', consensusPort: proxy.address().port,
     consensusProtocol: 3, draining: false };
-let lookups = 0; // The first finds no such build: the opener registers it, and asks again
+let offers = 0, lookups = 0; // The first finds no such build: the opener registers it, and asks again
 const url = await serve(async (request, response) => {
+    if (request.method === 'POST') { // A page's offer, for the relay's gateway
+        const said = [];
+        for await (const part of request) said.push(part);
+        const reply = await fetch(relay.webRtcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: Buffer.concat(said) });
+        offers++;
+        return response.writeHead(reply.status).end(await reply.text());
+    }
     if (request.url === '/servers') {
         return response.end(JSON.stringify({ servers: ['elsewhere', 'france'].map(region => ({ region, host: '127.0.0.1',
             webSocketsPort: region === 'france' ? proxy.address().port : 9, apiEndpoint: `http://${request.headers.host}/at/${region}` })) }));
@@ -132,7 +149,8 @@ const url = await serve(async (request, response) => {
         roomServer: async name => rooms.has(name) ? server : null,
         countTenant: async () => {},
         control: () => ({ secret, send: fetch, player: { host: '127.0.0.1', webSocketsPort: proxy.address().port,
-            ...(udp && { udpPortV2: relay.udpPortV2 }) } }),
+            ...(udp && { udpPortV2: relay.udpPortV2 }),
+            ...(web && { webRtcUrl: `http://${request.headers.host}/relay/${'ab'.repeat(16)}/webrtc/offer` }) } }),
     });
     if (request.url === '/consensus/allocate' && reply.status === 200) rooms.add('p:trial:' + request.headers.name);
     console.log(`balancer: ${request.url} ${request.headers.region ?? ''} ${reply.status}`);
@@ -175,11 +193,14 @@ function pump() {
     setImmediate(pump);
 }
 
+// A closed tick, with how early the player's own input came after its kind (0x8a, and 0x92 where inputs are told early)
+const closed = m => [0x82, 0x8a, 0x92].includes(m[0]);
+
 // Of the ticks the guest heard live, whether its own input was late, in order
 function lateOf(c) {
     const slot = c.heard.find(m => m[0] === 0x80)[2];
-    return c.heard.filter(m => m[0] === 0x82 || m[0] === 0x8a).map(m => {
-        let at = m[0] === 0x8a ? 2 : 1;
+    return c.heard.filter(closed).map(m => {
+        let at = m[0] === 0x82 ? 1 : 2;
         while (m[at++] & 0x80) {}
         const flags = m[at++];
         if (flags & 1) at += 1 + 2 * m[at];
@@ -213,16 +234,17 @@ async function playLinks() {
     await stop(failed ? 1 : 0);
 }
 if (links) await playLinks();
-if (udp) {
-    const opener = player('opener', url, [], ['open', 'in', 'players:2', 'bump', 'bumps:2', 'players:1', 'players:2', 'players:1', 'leave']);
+if (udp || web) {
+    const opener = player('opener', url, [], ['open', 'in', 'players:2', 'talks:40', 'bump', 'bumps:2', 'players:1', 'players:2', 'players:1', 'leave']);
     const [, code] = await opener(/^room (\w{6})/);
-    const joiner = player('joiner', url, ['--join', code], ['in', 'players:2', 'bump', 'hold', 'held:340', 'leave', 'join:' + code, 'in',
+    const joiner = player('joiner', url, ['--join', code], ['in', 'players:2', 'talks:40', 'bump', 'hold', 'held:340', 'leave', 'join:' + code, 'in',
         'players:2', 'bumps:2', 'leave']);
     await Promise.all([opener(/^done/), joiner(/^done/)]);
     const numbers = joiner.lines.filter(line => line.startsWith('room ')).map(line => line.split(' ')[3]);
     assert.ok(numbers.length === 2 && numbers[0] === numbers[1], 'The joiner came back as another player: ' + numbers);
     assert.ok(connections.every(c => !c.said.length), 'A player was on a WebSocket');
-    console.log('ok: Consensus rooms on PurrLay over UDP');
+    if (web) assert.ok(offers >= 3, `${offers} offers were made of 3 players`);
+    console.log('ok: Consensus rooms on PurrLay over ' + (web ? 'WebRTC' : 'UDP'));
     await stop(0);
 }
 
@@ -237,7 +259,8 @@ const late = player('late', url, [], ['join:' + code, 'in', 'held:120', 'players
 await Promise.all([host(/^done/), joiner(/^done/), late(/^done/)]);
 const numbers = joiner.lines.filter(line => line.startsWith('room ')).map(line => line.split(' ')[3]);
 assert.ok(numbers.length === 3 && new Set(numbers).size === 1, 'The joiner came back as another player: ' + numbers);
-// Back from the lost connection, the joiner said the world it had at tick 300, and started from it with none sent.
+// Back from the lost connection, the joiner said the world it had at tick 300, and started from it: the relay welcomes it
+// again for that, and sends none after. A piece of the relay's own copy may have gone before it heard of the joiner's.
 // Its connections are the ones of its seat's token.
 const seat = c => c.heard.find(m => m[0] === 0x84)?.subarray(1, 33).toString('hex');
 const [opener, first] = connections.map(seat), mine = connections.filter(c => seat(c) === first);
@@ -253,21 +276,45 @@ assert.ok(welcomes.at(-1)?.readUInt32LE(52) >= 300 && !back.heard.slice(back.hea
 assert.ok(late_.heard.some(m => m[0] === 0x86) && connections.some(c => c.heard.some(m => m[0] === 0x85 && [17, 21].includes(m.length))),
     "The late player wasn't given the world the two had agreed on");
 assert.ok(!again.said.some(m => m[0] === 0x1a), 'The joiner left and still came back with a world');
-// Every player advertised "omit":1 in Hello, received compact confirmation (trailing 1 in Welcome),
+// Every player advertised "omit":1 and "early":1 in Hello, received the confirmation of both (trailing 3 in Welcome),
 // and the relay actually emitted compact decisions with same_mask set alongside whole/changed inputs.
 for (const c of connections) {
     const hello = JSON.parse(c.said[0].toString('utf8'));
     assert.equal(hello.omit, 1, 'Hello did not advertise omit: 1');
+    assert.equal(hello.early, 1, 'Hello did not advertise early: 1');
     const welcome = c.heard.find(m => m[0] === 0x80);
-    assert.ok(welcome && welcome.at(-1) === 1, 'Welcome did not confirm compact decisions');
+    assert.ok(welcome && welcome.at(-1) === 3, 'Welcome did not confirm compact decisions and early inputs');
 }
-const compactFlags = connections[0].heard.filter(m => m[0] === 0x82 || m[0] === 0x8a).map(m => {
-    let at = m[0] === 0x8a ? 2 : 1;
+const flags = c => c.heard.filter(closed).map(m => {
+    let at = m[0] === 0x82 ? 1 : 2;
     while (m[at++] & 0x80) {}
     return m[at];
 });
+const compactFlags = flags(connections[0]);
 assert.ok(compactFlags.some(f => (f & 4) !== 0), 'No compact decision omitted unchanged inputs (same_mask)');
 assert.ok(compactFlags.some(f => (f & 4) === 0), 'No compact decision carried full/changed inputs without same_mask');
+assert.ok(connections.some(c => c.said.some(m => m[0] === 0x1d || m[0] === 0x1e)), 'No player said that an input is what the others guess');
+
+// Four players who press and let go every few frames. The relay tells their inputs before their ticks, behind a closed
+// tick or on their own (0x93), and those ticks then leave out what was told where that's worth its mask
+const taps = [...Array.from({ length: 60 }, (_, i) => ['hold', 'wait:20', 'release', 'wait:20']).flat(), 'leave'];
+const taps1 = player('taps 1', url, [], ['open', 'in', 'players:4', ...taps], true);
+const [, tapped] = await taps1(/^room (\w{6})/);
+await Promise.all([taps1(/^did leave/), ...[2, 3, 4].map(n => player('taps ' + n, url, ['--join', tapped], ['in', 'players:4', ...taps], true)(/^did leave/))]);
+const tapping = connections.slice(-4);
+assert.ok(tapping.every(c => c.heard.some(m => m[0] === 0x93) || flags(c).some(f => (f & 32) !== 0)), 'No input was told before its tick');
+assert.ok(tapping.some(c => flags(c).some(f => (f & 16) !== 0)), 'No closed tick left out an input that was told before it');
+
+// What they tell each other outside the match (0x20), which comes from the relay as 0x94, after a late player's seat too
+const talks = ['in', 'players:3', 'talks:40', 'bump', 'bumps:3', 'leave'];
+const talks1 = player('talks 1', url, [], ['open', ...talks]);
+const [, talked] = await talks1(/^room (\w{6})/);
+await Promise.all([talks1(/^did leave/), ...[2, 3].map(n => player('talks ' + n, url, ['--join', talked], talks)(/^did leave/))]);
+for (const c of connections.slice(-3)) {
+    assert.equal(JSON.parse(c.said[0].toString('utf8')).packets, 1, 'Hello did not say it takes packets');
+    assert.equal(c.heard[0][0], 0x84, 'Something came before the seat');
+    assert.ok(c.heard.filter(m => m[0] === 0x94 && m.length === 126).length >= 40, 'The packets did not come through the relay');
+}
 
 // How each says it joins a match under way: with one player there, all but "never" run its ticks themselves, and with
 // more, "always" still does. Past tick 300, where players say the first world others can start from

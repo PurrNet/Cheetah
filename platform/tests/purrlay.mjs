@@ -129,6 +129,14 @@ test('two desktop players meet in a room, every byte through the relay', {}, asy
     if (!room.bytesIn || !room.bytesOut) throw new Error(`the relay counted ${room.bytesIn} bytes in, ${room.bytesOut} out`);
 }, ALL_WAYS);
 
+// Both regions have answered by its next frame, the one listed first after the other
+test('a busy host is in the nearest region', { away: { far: 150 } }, async purrlay => {
+    const host = player(['host'], 'host', { PURR_RELAY: purrlay.url, PURR_TEST_NAP: '500' });
+    await within(host.line(/^room /), 15, 'hosting');
+    const regions = purrlay.asked.filter(a => a.path === '/allocate_ws').map(a => a.headers.region).join();
+    if (regions !== 'local') throw new Error(`asked for a room in ${regions}`);
+}, ['WebSocket']);
+
 test("a project's room is the project's", { projects: { pk_test_1: 'proj1' } }, async purrlay => {
     const code = await meet({ PURR_RELAY: purrlay.url, PURR_PROJECT_KEY: 'pk_test_1' });
     const room = purrlay.rooms.get(`p:proj1:${code}`);

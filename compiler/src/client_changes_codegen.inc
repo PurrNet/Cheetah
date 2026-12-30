@@ -426,13 +426,15 @@ static void gen_client_changes(gen *g)
     sb_put(o, "}\n\n");
     // The plan: how many bytes a name has, the records in runs of one archetype, had or new, and those that left. An
     // entity both machines have goes by its name, as few of its bytes as tell it from every other of `of` entities (but
-    // once in 65,536 repairs, which the recipient refuses, and has its world again); a new one by its identity
+    // once in 65,536 repairs, which the recipient refuses, and has its world again); a new one by its identity. `of` is
+    // what the recipient said it has: this machine's own count has those hidden from it in it, and a name's length
+    // would tell of them
     sb_put(o, "PURR_HELPER void purr_client_put_name(purr_writer *out, const purr_entity e, const uint32_t bytes)\n{\n"
               "    const uint64_t name = purr_client_name(e);\n"
               "    for (uint32_t i = 0; i < bytes; i++) purr_write_u8(out, (uint8_t)(name >> (8u * i)));\n}\n\n"
               "PURR_HELPER void purr_client_put_plan(purr_writer *plan, const purr_client_compared *c, const uint64_t of)\n{\n"
               "    uint32_t bytes = 3u;\n    const uint64_t named = (uint64_t)c->had + c->gone;\n"
-              "    while (bytes < 8u && (named * of) >> (8u * bytes - 16u)) bytes++;\n"
+              "    while (bytes < 8u && named && of > ((UINT64_C(1) << (8u * bytes - 16u)) - 1u) / named) bytes++;\n"
               "    purr_write_u8(plan, (uint8_t)(0x50u | bytes));\n    purr_write_varint(plan, c->records);\n"
               "    uint64_t birth = 0;\n"
               "    // Changed (`kind == 1`) records first so they align one-for-one with `was`, then newly visible (`kind == 2`).\n"
@@ -452,11 +454,12 @@ static void gen_client_changes(gen *g)
               "            i = end;\n        }\n    }\n"
               "    purr_write_varint(plan, c->gone);\n"
               "    for (uint32_t i = 0; i < c->was.count; i++) if (!c->left[i]) purr_client_put_name(plan, c->was.items[i].e, bytes);\n}\n\n");
-    sb_put(o, "PURR_HELPER uint64_t purr_client_rows_of(const purr_world *w)\n{\n    uint64_t rows = 1u;\n    (void)w;\n");
+    // The recipient's side: how many entities it has, for the server to name them by
+    sb_put(o, "static uint64_t purr_game_client_rows(const void *world)\n{\n    const purr_world *w = world;\n    uint64_t rows = 1u;\n    (void)w;\n");
     for (int a = 0; a < prog->archetypes.count; a++) if (!arch_local(g, a)) sb_printf(o, "    rows += w->%s.count;\n", arch_name(g, a));
     sb_put(o, "    return rows;\n}\n\n");
     sb_put(o, "static bool purr_client_changes_work(const void *world, const void *before, const void *lineage, const purr_player_id recipient,\n"
-              "                                     const purr_client_sums *own, uint8_t *apart, purr_writer *plan_out, purr_writer *now_out,\n"
+              "                                     const uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan_out, purr_writer *now_out,\n"
               "                                     purr_writer *was_out, uint32_t *changed_size, purr_writer *ends_out, const bool walk, bool *found)\n{\n"
               "    const purr_world *w = world, *b = before;\n    purr_client_compared c;\n    *found = false;\n"
               "    if (own && (!own->count || own->count > PURR_CLIENT_GROUPS_MOST || (own->count & (own->count - 1u)))) return false;\n"
@@ -473,7 +476,7 @@ static void gen_client_changes(gen *g)
               "    purr_writer en = ends_out ? *ends_out : (purr_writer){0};\n"
               "    plan.size = nw.size = ws.size = en.size = 0;\n    plan.overflow = nw.overflow = ws.overflow = en.overflow = false;\n"
               "    plan.grows = nw.grows = ws.grows = en.grows = true;\n"
-              "    purr_client_put_plan(&plan, &c, purr_client_rows_of(b));\n"
+              "    purr_client_put_plan(&plan, &c, rows);\n"
               "    if (ends_out) purr_write_u32(&en, c.records);\n"
               "    uint32_t changed = 0;\n");
     if (handles) sb_put(o, "    purr_client_handles noted = {0}, had = {0};\n    purr_client_noting = &noted;\n");
@@ -515,17 +518,17 @@ static void gen_client_changes(gen *g)
     // PURR_CLIENT_SPANS_CHECK works a repair from the rows written down out again from every row, and stops the program
     // where a byte differs, as it does a tick's hashes
     sb_put(o, "static bool purr_game_client_changes(const void *world, const void *before, const void *lineage, const purr_player_id recipient,\n"
-              "                                     const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,\n"
+              "                                     const uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan, purr_writer *now,\n"
               "                                     purr_writer *was, uint32_t *changed_size, purr_writer *ends)\n{\n"
               "    bool found = false;\n"
-              "    const bool made = purr_client_changes_work(world, before, lineage, recipient, own, apart, plan, now, was, changed_size, ends, false, &found);\n"
+              "    const bool made = purr_client_changes_work(world, before, lineage, recipient, rows, own, apart, plan, now, was, changed_size, ends, false, &found);\n"
               "#ifdef PURR_CLIENT_COUNTS\n    if (made) __atomic_add_fetch(&purr_client_counts[found ? 24 : 25], 1u, __ATOMIC_RELAXED);\n#endif\n"
               "#ifdef PURR_CLIENT_CHANGES_STATS\n    if (made) __atomic_add_fetch(&purr_client_changes_stats[found ? 0 : 1], 1u, __ATOMIC_RELAXED);\n#endif\n"
               "#ifdef PURR_CLIENT_SPANS_CHECK\n"
               "    if (made && found) {\n"
               "        uint32_t changed_all = 0;\n        purr_writer plan_all = {0}, now_all = {0}, was_all = {0};\n        bool again = false;\n"
               "        uint8_t apart_all[PURR_CLIENT_GROUPS_MOST / 8u];\n"
-              "        const bool all = purr_client_changes_work(world, before, lineage, recipient, own, apart_all, &plan_all, &now_all, &was_all,\n"
+              "        const bool all = purr_client_changes_work(world, before, lineage, recipient, rows, own, apart_all, &plan_all, &now_all, &was_all,\n"
               "                                                  &changed_all, NULL, true, &again);\n"
               "        if (!all || plan_all.size != plan->size || memcmp(plan_all.data, plan->data, plan->size) != 0 || now_all.size != now->size\n"
               "            || memcmp(now_all.data, now->data, now->size) != 0 || was_all.size != was->size\n"
@@ -763,6 +766,20 @@ static void gen_client_changes(gen *g)
               "    return purr_client_take_changes(world, plan, plan_size, now, now_size, was, was_size, true);\n}\n\n");
     // Its own run's waits: some can be of what didn't happen (an event a tick sent that came out otherwise)
     if (match_waits(g)) {
+        const bool own_only = match_waits_own_only(g);
+        if (own_only) sb_put(o, "// Whether an entity came out of this machine's own run of the ticks as the server has it\n"
+                  "PURR_HELPER bool purr_client_ran_right(const purr_world *w, const purr_world *own, const purr_entity e, const purr_player_id recipient)\n{\n"
+                  "    if (!purr_entity_alive(&w->entities, e) || !purr_entity_alive(&own->entities, e)) return false;\n"
+                  "    const purr_location is = purr_entity_location(&w->entities, e), was = purr_entity_location(&own->entities, e);\n"
+                  "    if (is.archetype != was.archetype) return false;\n"
+                  "    purr_writer now = {.grows = true}, ran = {.grows = true};\n"
+                  "    purr_text_use((purr_heaps *)&own->heap, NULL);\n"
+                  "    purr_client_put_record(&ran, own, e, was.archetype, was.row, recipient);\n"
+                  "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
+                  "    purr_client_put_record(&now, w, e, is.archetype, is.row, recipient);\n"
+                  "    if (now.overflow || ran.overflow) purr_out_of_memory();\n"
+                  "    const bool same = now.size == ran.size && (!now.size || memcmp(now.data, ran.data, now.size) == 0);\n"
+                  "    free(now.data);\n    free(ran.data);\n    return same;\n}\n\n");
         sb_put(o, "// A wait, by where it started, and how many of its goes came out otherwise\n"
                   "typedef struct purr_client_doubt {\n    int64_t born, path;\n    uint32_t times;\n} purr_client_doubt;\n\n"
                   "PURR_HELPER int purr_client_doubt_order(const void *a, const void *b)\n{\n"
@@ -771,8 +788,13 @@ static void gen_client_changes(gen *g)
                   "// `w` is this machine's own run of the ticks after `b`, the first of which came out otherwise than the server's.\n"
                   "// A wait that went on since, or started, may be one the server doesn't have. One that did in three such ticks,\n"
                   "// and in none that came out the same between them, ends here: a wait of nothing that goes on and on would have\n"
-                  "// every tick it does put right again. (One the server does have is made good by a repair where it goes on)\n"
-                  "static void purr_client_doubt_waits(purr_world *w, const purr_world *b)\n{\n"
+                  "// every tick it does put right again. (One the server does have is made good by a repair where it goes on, and\n"
+                  "// one in a part of the world that came out the same is no doubt: what was repaired was something else)\n"
+                  "// No sum has a wait the player isn't told of. One of those that changes nothing but its own entity is asked of\n"
+                  "// once `w` is put right: it's no doubt where that entity came out of `ran`, the run as it was, as it is there\n"
+                  "static void purr_client_doubt_waits(purr_world *w, const purr_world *b, const purr_player_id recipient, const uint8_t *apart,\n"
+                  "                                    const uint32_t groups, const purr_world *ran)\n{\n"
+                  "    (void)recipient; (void)apart; (void)groups; (void)ran;\n"
                   "    purr_text_use(&w->heap, NULL);\n    uint32_t count = 0, room = 0;\n    purr_client_doubt *had = NULL;\n");
         for (int i = 0; i < g->tasks.count; i++) {
             if (!task_waits(g->tasks.items[i].fn)) continue;
@@ -795,6 +817,12 @@ static void gen_client_changes(gen *g)
             if (prog->task_slots[0]) // One that waits for another task looks at every tick, and hasn't gone on
                 sb_printf(&looks, "        int64_t other;\n        int32_t slot;\n        if (purr_task_waiting_%s(&at->frame, &other, &slot)) continue;\n",
                           type_cname(g->tasks.items[i].frame));
+            if (g->tasks.items[i].fn->changes_own_only) {
+                if (wait_kind_told(g, &g->tasks.items[i])) sb_printf(&looks, "        if (purr_client_wait_told(w, %du, row, recipient) == (ran != NULL)) continue;\n", i);
+                else sb_put(&looks, "        if (!ran) continue;\n");
+                sb_put(&looks, "        if (ran && purr_client_ran_right(w, ran, t->owner, recipient)) continue;\n");
+            } else if (own_only) sb_put(&looks, "        if (ran) continue;\n");
+            if (waits) sb_printf(&looks, "        if (!ran && purr_client_waits_agreed(&purr_client_wait_game_of, w, %du, row, recipient, apart, groups)) continue;\n", i);
             sb_printf(o, "    for (uint32_t row = 0; row < w->purr_tasks_%s.count; row++) {\n"
                          "        const purr_task_%s *at = purr_table_get(&w->purr_tasks_%s, &purr_columns_tasks_%s, row, 0);\n"
                          "        const purr_task *t = &at->task;\n"
@@ -808,6 +836,8 @@ static void gen_client_changes(gen *g)
                          "        mine->went = mine->went / PURR_TASK_DOUBTS * PURR_TASK_DOUBTS + times;\n    }\n", id, id, id, id, looks.data ? looks.data : "", i, id, id);
         }
         sb_put(o, "    free(had);\n}\n\n");
+        if (own_only) sb_put(o, "static void purr_game_client_doubt_waits(void *world, const void *own, const void *before, const purr_player_id recipient)\n{\n"
+                                "    purr_client_doubt_waits(world, before, recipient, NULL, 0, own);\n}\n\n");
     }
     // A player's machine saying what its own run of the ticks after the world it confirmed came to, and putting back the
     // parts of it that came out otherwise. A player's worlds share one memo of what's hashed (its key: gen_client_hashes)
@@ -832,7 +862,7 @@ static void gen_client_changes(gen *g)
               "    if (!purr_client_compare(b, w, memo_of, recipient, false, &found, &c)) return false;\n"
               "    purr_client_compared_keep(&c, apart, groups);\n");
     if (waits) sb_put(o, "    purr_client_waits_keep_told(&c.waits);\n");
-    if (match_waits(g)) sb_put(o, "    purr_client_doubt_waits(w, b);\n");
+    if (match_waits(g)) sb_put(o, "    purr_client_doubt_waits(w, b, recipient, apart, groups, NULL);\n");
     if (handles) sb_put(o, "    purr_client_handles noted = {0};\n    purr_client_noting = &noted;\n");
     sb_put(o, "    purr_writer plan = {.grows = true}, now = {.grows = true}, was = {.grows = true};\n"
               "    purr_client_put_plan(&plan, &c, UINT32_MAX); // (Read here, so its names can be long)\n"

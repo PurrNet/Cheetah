@@ -194,7 +194,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaycastHit(type))
                 return UnityRaycastHit() + " { }";
             if (args.Count != 2)
-                return "default";
+                return UnityRayType() + " { }";
             return UnityRayType() + " { origin = " + Expression(args[0].Expression) + ", direction = " + UnityNormalized("Vector3") + "(" + Expression(args[1].Expression) + ") }";
         }
 
@@ -214,7 +214,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaycastHit(type))
                 return Operand(e) + ".entity";
             if (IsCollider(type) && !(model.GetSymbolInfo(e).Symbol is ITypeSymbol))
-                return ColliderObject(Expression(e));
+                return ColliderObject(NamedByTest(e) ?? Expression(e));
             return CollisionEntityText(e);
         }
 
@@ -277,7 +277,7 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         case ForEachStatementSyntax loop when loop.SyntaxTree == e.SyntaxTree:
                             return IsPhysicsAnswer(loop.Expression, m);
-                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree:
+                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree && made.Span.End <= e.SpanStart:
                             return IsPhysicsAnswer(made.Initializer.Value, m);
                     }
                     return !AskedOfUnity(local);
@@ -297,7 +297,7 @@ namespace PurrNet.Cheetah.CSharp
                 return joint2D;
             if (!IsColliderPart(model.GetTypeInfo(b.Left).Type) && !IsColliderPart(model.GetTypeInfo(b.Right).Type))
                 return null;
-            string side(ExpressionSyntax e) => IsNull(e) ? "default"
+            string side(ExpressionSyntax e) => NamesNone(e) ? "default"
                 : IsColliderPart(model.GetTypeInfo(e).Type) && !(model.GetSymbolInfo(Strip(e)).Symbol is ITypeSymbol) ? Expression(e)
                 : IsColliderPart(model.GetTypeInfo(e).Type) || IsEntityObject(model.GetTypeInfo(e).Type) ? EntityText(e) : null;
             string left = side(b.Left), right = side(b.Right);
@@ -307,6 +307,15 @@ namespace PurrNet.Cheetah.CSharp
             if (NamesNone(b.Left) != NamesNone(b.Right) && code != null)
                 return ObjectThere(NamesNone(b.Right) ? b.Left : b.Right, NamesNone(b.Right) ? left : right, b.IsKind(SyntaxKind.NotEqualsExpression));
             return left + " " + b.OperatorToken.Text + " " + right;
+        }
+
+        // Whether a joint or a collider is there, for `hinge is null` and `ground is not null`. Null for anything else
+        string PhysicsThere(ExpressionSyntax e, bool there)
+        {
+            var type = model.GetTypeInfo(e).Type;
+            if (IsAnyJoint(type))
+                return (there ? "" : "!") + (IsJoint2D(type) ? Joint2DThere(Expression(e), e) : JointThere(Expression(e), e));
+            return code != null && IsColliderPart(type) ? ObjectThere(e, Expression(e), there) : null;
         }
 
         // A collider where a bool goes, by Unity's object's own conversion. (What is in parentheses is tested inside them)
