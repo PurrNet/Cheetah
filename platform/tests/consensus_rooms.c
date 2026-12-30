@@ -310,17 +310,19 @@ static bool over(const char *name, const char *value, const bool began, const pu
     }
     if (strcmp(name, "travels") == 0) { // `value` ticks of the match kept one after another, and as many more behind a pause
         static bool live, paused;
-        static uint32_t first, held_at;
+        static uint32_t first, held_at, starts;
         const uint32_t many = (uint32_t)atoi(value);
         purr_embed_travel t;
         purr_embed_travel_of(embed, &t);
-        if (began) live = paused = false, held_at = 0;
+        if (began) live = paused = false, held_at = starts = 0;
         if (!live) {
             live = t.state == PURR_TRAVEL_LIVE;
             first = t.first;
             return false;
         }
         if (live && !paused && held_at) return t.state == PURR_TRAVEL_LIVE && t.last > held_at + many / 2u; // It went on meanwhile
+        // A machine held up past the worlds its client keeps starts over from the latest: twice at most, while it's live
+        if (!paused && t.state == PURR_TRAVEL_LIVE && t.first > first && t.first <= t.last && starts < 2u) first = t.first, starts++;
         const uint32_t can = PURR_TRAVEL_CAN_PAUSE | PURR_TRAVEL_CAN_CONTINUE | PURR_TRAVEL_CAN_SAVE;
         if (t.state != (paused ? PURR_TRAVEL_PAUSED : PURR_TRAVEL_LIVE) || t.first != first || t.followed != 1u
             || (t.can & can) != PURR_TRAVEL_CAN_PAUSE || (paused && t.shown != held_at)) {
