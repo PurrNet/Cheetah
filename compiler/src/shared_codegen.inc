@@ -193,6 +193,15 @@ static bool confirms_objects(const gen *g)
     return predicts_near(g);
 }
 
+// The stores a frame's code reads objects in: the shown world's, for the functions it calls (purr_stores), and the confirmed
+// one's
+static void gen_frame_stores(gen *g, const char *pad)
+{
+    if (!g->prog->uses_shared) return;
+    sb_printf(&g->c, "%spurr_stores_use(w ? (purr_store *)(uintptr_t)w->purr_stores : purr_no_stores);\n", pad);
+    if (confirms_objects(g)) sb_printf(&g->c, "%spurr_stores_use_confirmed(verified ? verified->purr_stores : w ? w->purr_stores : NULL);\n", pad);
+}
+
 // purr_sfar_<Type>_<field>: where the field of an object no place of the shown world has is to read, one of the confirmed
 // world's (PURR_STORE_CONFIRMED) or none. What the field has in that world's heap or stores says it's that world's too
 static void gen_confirmed_field(sb *o, const decl *d, const int fi)

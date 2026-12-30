@@ -911,6 +911,7 @@ static bool makes_objects(const expr *e)
 
 static void gen_store_ptr(const gen *g, sb *o, int sidx);
 static bool confirms_objects(const gen *g);
+static void gen_frame_stores(gen *g, const char *pad);
 static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
 
 // The fields of objects in a store that a statement or a call changes, each by its address (stored_place)
@@ -17479,8 +17480,9 @@ static void gen_stored(gen *g)
         }
         sb_put(o, "    return false;\n}\n\n");
         // Asked again in the order the tasks started, as they'd have asked
-        sb_put(o, "static void purr_game_stored_again(void *world)\n{\n"
-                  "    purr_world *w = world;\n    purr_text_use(&w->heap, NULL);\n    uint32_t purr_n = 0;\n");
+        sb_printf(o, "static void purr_game_stored_again(void *world)\n{\n"
+                     "    purr_world *w = world;\n    purr_text_use(&w->heap, NULL);\n%s    uint32_t purr_n = 0;\n",
+                  prog->uses_shared ? "    purr_stores_use(w->purr_stores);\n" : "");
         for (int i = 0; i < g->tasks.count; i++) {
             const task_info *ti = &g->tasks.items[i];
             if (task_is_completion(ti->fn) || !task_table_in(ti->fn, false) || !task_awaits_store(ti->fn, 0)) continue;
@@ -17525,6 +17527,7 @@ static void gen_stored(gen *g)
               "    if (!purr_stored_read(data, size, &answer)) return false;\n"
               "    const uint64_t mark = purr_scratch_mark();\n    purr_text_use(&w->heap, NULL);\n"
               "    bool sent = false;\n");
+    if (prog->uses_shared) sb_put(o, "    purr_stores_use(w->purr_stores);\n");
     if (tasks) sb_put(o, "    if (answer.to == PURR_STORAGE_TO_TASK) sent = purr_stored_give(w, &answer);\n");
     if (loaded) {
         const char *name = type_cname(loaded);
@@ -34775,6 +34778,7 @@ static void gen_api(gen *g)
     } else {
         sb_put(o, "void purr_show_dev_views(const uint8_t *shown)\n{\n    (void)shown;\n}\n\n");
     }
+    if (prog->uses_shared) sb_printf(o, "static purr_store purr_no_stores[%d]; // What code run with no match finds: no objects\n\n", prog->shared_structs.count);
     sb_put(o, "void purr_frame(const purr_world *w, const purr_world *previous, float alpha, const purr_world *verified,\n"
               "                const purr_world *verified_previous, float verified_alpha,\n"
               "                purr_local *local, purr_views *views)\n{\n");
@@ -34801,7 +34805,7 @@ static void gen_api(gen *g)
         if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
         sb_put(o, "    purr_text_use(NULL, &local->heap); // The match holds no text or lists\n");
     }
-    if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(verified ? verified->purr_stores : w ? w->purr_stores : NULL);\n");
+    gen_frame_stores(g, "    ");
     if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache); // The frame, for the loops' indexes\n");
     // What the match sent since the last frame, first: its local handlers
     // still find the local fields of an entity that's gone since
@@ -34914,7 +34918,7 @@ static void gen_api(gen *g)
             if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
             sb_put(o, "    purr_text_use(NULL, &local->heap);\n");
         }
-        if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(verified ? verified->purr_stores : w ? w->purr_stores : NULL);\n");
+        gen_frame_stores(g, "    ");
         if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache);\n");
         if (predicts_near(g)) sb_put(o, far_home);
         if (!is_late) sb_put(o, "    switch (pass) {\n");
@@ -37053,6 +37057,7 @@ static void gen_commands_api(gen *g)
     if (prog->visibility_state || host_only) sb_put(o, "    }\n");
     if (text) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&w->heap, NULL);\n");
+    if (prog->uses_shared) sb_put(o, "    purr_stores_use(w->purr_stores);\n");
     sb_printf(o, "    const bool ok = %spurr_game_push_command(w, sender, purr_causal_mix(purr_causal_mix(purr_causal_mix(UINT64_C(0x434f4d4d414e44), sender.id), channel), sequence), data, size);\n"
                  "    if (ok%s) {\n", prog->visibility_state ? "!ran || " : "", prog->visibility_state ? " && !theirs" : host_only ? " && played" : "");
     if (unordered) sb_put(o, "        if (channel == PURR_COMMAND_UNORDERED) purr_game_command_note(w, purr_player_index(sender), sequence);\n        else\n");
