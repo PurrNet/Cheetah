@@ -165,37 +165,59 @@ static func may_name(script: Script, node: Node) -> bool:
 	return false
 
 
-## Fills each field that names its ray by where the node is (the parser's `rays`), and leaves out of `nodes`, a scene's,
-## those that no field names. `root`: what they're under, where it isn't one of them
+## What code names by where its node is: what the build has a node of it as, by the types of a field that holds one
+const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"]}
+
+
+## Which of those a node of a scene is; "" for any other
+static func kind_of(n: Dictionary) -> String:
+	for kind: String in KINDS:
+		if n.has(kind):
+			return kind
+	return ""
+
+
+## Fills each field that names its ray, its obstacle or its region by where the node is (the parser's `rays` and `navs`), and
+## leaves out of `nodes`, a scene's, those that no field names. `root`: what they're under, where it isn't one of them
 static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> void:
-	var at := {}   # a ray's path: its node
+	var at := {}   # its kind: {its path: its node}
+	for kind: String in KINDS:
+		at[kind] = {}
 	for n: Dictionary in nodes:
-		if n.has("ray"):
-			at[n.path] = n
+		if kind_of(n) != "":
+			at[kind_of(n)][n.path] = n
 	var named := {}
 	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
 		for holder: Dictionary in [n] + n.get("components", []):
 			for c: String in lower._classes.get(holder.get("class", ""), {}).get("chain", []):
 				var fields: Dictionary = lower._classes[c].fields
 				for name: String in fields:
-					if fields[name].has("rays"):
+					if fields[name].has("rays") or fields[name].has("navs"):
 						_fill(lower, at, holder, fields[name], name, c, file)
 		for path: String in lower._linked(n):
 			named[path] = true
-	settle(nodes, named, func(problem: Dictionary) -> void: lower.errors.append(problem))
+	settle(nodes, named, func(problem: Dictionary) -> void: lower.errors.append(problem), lower.navigation, file)
 	if nodes.any(func(n: Dictionary) -> bool: return n.has("ray")):
 		lower.physics = true
 
 
-## Leaves out of a scene's nodes the rays that are there only as code might name them, where it doesn't: what was under one
-## is under what that was. `say`: takes what's wrong with where one is, of those that stay
-static func settle(nodes: Array, named: Dictionary, say: Callable) -> void:
+## Leaves out of a scene's nodes the rays and the regions that are there only as code might name them, where it doesn't, and the
+## obstacles that are in nobody's way in this match (PurrBuildNavigation.takes) either: what was under one is under what that
+## was. `say`: takes what's wrong with where one is, of those that stay. `path`: the scene's
+static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String) -> void:
 	for n: Dictionary in nodes.duplicate():
-		if not n.has("ray") or not n.ray.has("asked"):
+		var kind := kind_of(n)
+		if kind == "":
+			continue
+		if kind != "ray":
+			navigation.met(path, n, named.has(n.path))
+		if not n[kind].has("asked"):
 			continue
 		if named.has(n.path):
-			if n.ray.has("moved"):
-				say.call(n.ray.moved)
+			if n[kind].has("moved"):
+				say.call(n[kind].moved)
+			continue
+		if kind == "obstacle" and navigation.takes(n):
 			continue
 		nodes.erase(n)
 		for other: Dictionary in nodes:
@@ -206,12 +228,15 @@ static func settle(nodes: Array, named: Dictionary, say: Callable) -> void:
 
 static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: Dictionary, name: String, cls: String, file: String) -> void:
 	var found := []
-	for path: String in field.rays:
-		var to := find(at, holder.get("path", "."), path)
+	var type: String = field.type.trim_prefix("Array[").trim_suffix("]")
+	var kind: String = KINDS.keys().filter(func(one: String) -> bool: return type in KINDS[one])[0]
+	for path: String in field.get("rays", field.get("navs", [])):
+		var to := find(at[kind], holder.get("path", "."), path)
 		if to == "":
 			var was: String = lower._file
 			lower._file = lower._classes[cls].file
-			lower._error(field.line, field.col, "PGD0130", not_found(at.keys(), holder.get("path", "."), path if path.begins_with("%") else "$" + path, file))
+			lower._error(field.line, field.col, "PGD0130" if kind == "ray" else PurrLowerAgent.CODE,
+				not_found(at[kind].keys(), holder.get("path", "."), path if path.begins_with("%") else "$" + path, file, type))
 			lower._file = was
 			return
 		found.append(to)
@@ -220,20 +245,23 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 	holder.links[name] = found if field.type.begins_with("Array") else found[0]
 
 
-## The path in the scene of the ray that `path` names from the node at `from`, "" for none. `at`: each ray's node by its path
+## The path in the scene of the ray (or another of KINDS) that `path` names from the node at `from`, "" for none. `at`: each ray's node by its path
 static func find(at: Dictionary, from: String, path: String) -> String:
 	var to := ""
 	if not path.begins_with("%"):
 		to = (from + "/" + path).simplify_path().trim_prefix("./")
 		return to if at.has(to) else ""
 	for p: String in at:   # The scene's own first, a unique name being unique in the scene it was saved in
-		if at[p].ray.unique and p.get_file() == path.substr(1):
+		if at[p][kind_of(at[p])].unique and p.get_file() == path.substr(1):
 			to = p if to == "" or p.begins_with(from + "/") else to
 	return to
 
 
-## What's said of a path that names no ray of `there`, the scene's
-static func not_found(there: Array, from: String, asked: String, file: String) -> String:
+## What's said of a path that names no ray of `there`, the scene's, or none of another `type`
+static func not_found(there: Array, from: String, asked: String, file: String, type := "RayCast") -> String:
+	if type.begins_with("Navigation"):
+		return "`%s` names no %s in %s from %s. %s" % [asked, type, file, "its root" if from == "." else from,
+			"Add one there." if there.is_empty() else "The scene has %s. Name one by its path from there." % ", ".join(PackedStringArray(there))]
 	return "`%s` names no RayCast in %s from %s. %s" % [asked, file, "its root" if from == "." else from,
 		"Add a RayCast3D or a RayCast2D there." if there.is_empty()
 		else "The scene's rays are %s. Name one by its path from there." % ", ".join(PackedStringArray(there))]

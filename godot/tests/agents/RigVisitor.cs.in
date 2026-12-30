@@ -1,0 +1,33 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// visitor.gd in C#: goes across a gate and back, a region of its own that it opens and shuts itself
+public partial class RigVisitor : SimulatedIdentity
+{
+    [Export] public NavigationRegion3D Gate;
+    [Export] public Vector3 To;
+    public int Ticks;
+    public Vector3 Home;
+    public List<Vector3> Stood = new List<Vector3>();
+
+    public Godot.Collections.Array Listed(string name)
+    {
+        var all = new Godot.Collections.Array();
+        foreach (var one in Stood) all.Add(one);
+        return all;
+    }
+
+    [Simulate]
+    void Visit(PurrNavigationAgent3D agent)
+    {
+        Ticks++;
+        if (Ticks == 1) Home = Position;
+        if (Ticks % 500 == 0 && Ticks <= 2000) Stood.Add(Position);
+        if (Ticks == 500) Gate.Enabled = true;
+        if (Ticks == 1000) Gate.NavigationLayers = 1 << 5;
+        if (Ticks == 1500) Gate.SetNavigationLayerValue(1, true);
+        agent.TargetPosition = Ticks <= 1000 ? To : Home;
+        if (!agent.IsNavigationFinished()) Position = Position.MoveToward(agent.GetNextPathPosition(), 4 * Match.DeltaTime);
+    }
+}

@@ -24,24 +24,24 @@ namespace PurrNet.Cheetah.CSharp
             type is IArrayTypeSymbol array ? HoldsGodotShape(array.ElementType)
             : IsGodotShape(type) || type is INamedTypeSymbol named && named.TypeArguments.Any(HoldsGodotShape);
 
-        // A shape, or a ray (Lowerer.Godot.Rays.cs), found by its node's path from the class's own:
+        // A shape, a ray (Lowerer.Godot.Rays.cs), or an obstacle or a region (Lowerer.Godot.Obstacles.cs), found by its node's path from the class's own:
         // `GetNode<CollisionShape3D>("Door")`. The class's component has a field for each path, which the build fills with
         // the scene's (purr_build_csharp.gd)
         sealed class GodotShapePath
         {
             public INamedTypeSymbol Of;
-            public string Path, Field;
-            public bool Ray;
+            public string Path, Field, Kind; // "shape", "ray", or the obstacle's or the region's type
             public SyntaxNode At;
+            public bool Readied; // (`Field` is one of the class's own, which its _Ready sets to this)
         }
 
         List<GodotShapePath> godotShapePaths;
         bool godotShapesNamed;
 
-        // Whether the call finds a shape or a ray by its path: `GetNode<T>` of one
+        // Whether the call finds one of those by its path: `GetNode<T>` of one
         static bool IsGodotShapeSearch(IMethodSymbol method) =>
             method != null && method.Name is "GetNode" or "GetNodeOrNull" && IsGodot(method.ContainingType)
-            && method.TypeArguments.Length == 1 && (IsGodotShape(method.TypeArguments[0]) || IsGodotRay(method.TypeArguments[0]));
+            && method.TypeArguments.Length == 1 && (IsGodotShape(method.TypeArguments[0]) || IsGodotRay(method.TypeArguments[0]) || IsGodotGround(method.TypeArguments[0]));
 
         static bool GodotFlatShape(ITypeSymbol type) => type.Name.EndsWith("2D", StringComparison.Ordinal);
 
@@ -51,7 +51,7 @@ namespace PurrNet.Cheetah.CSharp
             if (godotShapePaths != null)
                 return godotShapePaths;
             godotShapePaths = new List<GodotShapePath>();
-            var spelled = new[] { "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "RayCast3D", "RayCast2D" };
+            var spelled = new[] { "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "RayCast3D", "RayCast2D", GodotObstacle, GodotRegion };
             foreach (var tree in GameTrees(new HashSet<string>(spelled, StringComparer.Ordinal)))
             {
                 CachedModel m = null;
@@ -62,19 +62,40 @@ namespace PurrNet.Cheetah.CSharp
                     m ??= ModelOf(tree);
                     var call = name.Parent as InvocationExpressionSyntax ?? name.Parent?.Parent as InvocationExpressionSyntax;
                     if (call == null || !IsGodotShapeSearch(m.GetSymbolInfo(call).Symbol as IMethodSymbol) || !GodotOwnSearch(call)
-                        || GodotShapePathOf(call, m) is not string path || UnreachedMethod(name, m, ReachedOnce()))
+                        || GodotShapePathOf(call, m) is not string path)
+                        continue;
+                    if (GodotReadied(call, m) is IFieldSymbol held)
+                    {
+                        if (!godotShapePaths.Any(p => p.Readied && Same(p.Of, held.ContainingType) && p.Field == held.Name))
+                            godotShapePaths.Add(new GodotShapePath { Of = held.ContainingType, Path = path, At = call, Kind = GodotFinds(call, m), Field = held.Name, Readied = true });
+                        continue;
+                    }
+                    if (UnreachedMethod(name, m, ReachedOnce()))
                         continue;
                     var type = call.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
                     if (type == null || !(m.GetDeclaredSymbol(type) is INamedTypeSymbol of) || !IsIdentity(of))
                         continue;
-                    bool ray = FindsGodotRay(call, m);
-                    if (!godotShapePaths.Any(p => Same(p.Of, of) && p.Path == path && p.Ray == ray))
-                        godotShapePaths.Add(new GodotShapePath { Of = of, Path = path, At = call, Ray = ray,
-                            Field = (ray ? "godot_ray_" : "godot_shape_") + godotShapePaths.Count(p => Same(p.Of, of) && p.Ray == ray) });
+                    string kind = GodotFinds(call, m), named = kind is GodotObstacle ? "obstacle" : kind is GodotRegion ? "region" : kind;
+                    if (!godotShapePaths.Any(p => !p.Readied && Same(p.Of, of) && p.Path == path && p.Kind == kind))
+                        godotShapePaths.Add(new GodotShapePath { Of = of, Path = path, At = call, Kind = kind,
+                            Field = "godot_" + named + "_" + godotShapePaths.Count(p => !p.Readied && Same(p.Of, of) && p.Kind == kind) });
                 }
             }
             return godotShapePaths;
         }
+
+        // `wall = GetNode<NavigationObstacle3D>("Wall");` in the class's _Ready, as Godot's own code has it: the field the match
+        // has it in from the start. Not one the Inspector sets
+        static IFieldSymbol GodotReadied(InvocationExpressionSyntax call, CachedModel m) =>
+            call.Parent is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } set && set.Right == call
+            && (set.Parent is ArrowExpressionClauseSyntax arrow ? arrow.Parent : set.Parent is ExpressionStatementSyntax line ? line.Parent?.Parent : null)
+                is MethodDeclarationSyntax { Identifier: { ValueText: "_Ready" }, ParameterList: { Parameters: { Count: 0 } } } ready
+            && m.GetSymbolInfo(Strip(set.Left)).Symbol is IFieldSymbol { IsStatic: false } field && !IsExported(field) && IsIdentity(field.ContainingType)
+            && m.GetDeclaredSymbol(ready) is IMethodSymbol of && Same(of.ContainingType, field.ContainingType) ? field : null;
+
+        // Whether what's written there is such a field, by that line
+        bool GodotReadies(ExpressionSyntax target) =>
+            IsGodotHost && target.Parent is AssignmentExpressionSyntax set && set.Left == target && GodotShapePaths().Any(p => p.Readied && p.At == set.Right);
 
         // `GetNode<T>(...)` of the code's own node, not another's
         static bool GodotOwnSearch(InvocationExpressionSyntax call) =>
@@ -83,13 +104,13 @@ namespace PurrNet.Cheetah.CSharp
         static string GodotShapePathOf(InvocationExpressionSyntax call, CachedModel m) =>
             call.ArgumentList.Arguments.Count == 1 && m.GetConstantValue(call.ArgumentList.Arguments[0].Expression) is { HasValue: true, Value: string path } ? path : null;
 
-        static bool FindsGodotRay(InvocationExpressionSyntax call, CachedModel m) =>
-            m.GetSymbolInfo(call).Symbol is IMethodSymbol { TypeArguments: { Length: 1 } found } && IsGodotRay(found[0]);
+        static string GodotFinds(InvocationExpressionSyntax call, CachedModel m) =>
+            !(m.GetSymbolInfo(call).Symbol is IMethodSymbol { TypeArguments: { Length: 1 } found }) ? "shape" : IsGodotRay(found[0]) ? "ray" : IsGodotGround(found[0]) ? found[0].Name : "shape";
 
-        // The fields of a class's component that hold the shapes and the rays it finds by their paths
+        // The fields of a class's component that hold those it finds by their paths
         List<string> GodotShapeFields(INamedTypeSymbol type) =>
             !IsGodotHost ? new List<string>()
-            : GodotShapePaths().Where(p => Same(p.Of, type)).Select(p => "Entity " + p.Field + "; // " + p.Path).ToList();
+            : GodotShapePaths().Where(p => !p.Readied && Same(p.Of, type)).Select(p => "Entity " + p.Field + "; // " + p.Path).ToList();
 
         // ...and what the build is told of them, to fill each: its path from the node, and the line that has it
         string GodotShapesKey(INamedTypeSymbol type, Func<string, string> path) =>
@@ -99,18 +120,19 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost)
                 return "";
-            var its = GodotShapePaths().Where(p => p.Ray == ray && Same(p.Of, type)).ToList();
+            var its = GodotShapePaths().Where(p => p.Kind == "shape" != ray && Same(p.Of, type)).ToList();
             return its.Count == 0 ? "" : "      \"" + key + "\": [" + string.Join(", ", its.Select(p =>
             {
                 var at = p.At.GetLocation().GetLineSpan();
-                return "{ \"name\": " + Json(p.Field) + ", \"path\": " + Json(p.Path) + ", \"file\": " + Json(path(at.Path)) + ", \"line\": " + (at.StartLinePosition.Line + 1) + " }";
+                return "{ \"name\": " + Json(p.Field) + ", \"path\": " + Json(p.Path) + ", \"file\": " + Json(path(at.Path)) + ", \"line\": " + (at.StartLinePosition.Line + 1)
+                    + (p.Kind is GodotObstacle or GodotRegion ? ", \"type\": " + Json(p.Kind) : "") + " }";
             })) + "],\n";
         }
 
         // Whether simulated code can reach a shape: the match keeps whether each such one is disabled, and a character
         // can have none on
         bool GodotShapesReached() =>
-            godotShapesNamed || GodotShapePaths().Any(p => !p.Ray)
+            godotShapesNamed || GodotShapePaths().Any(p => p.Kind == "shape")
             || objectFields.Any(f => HoldsGodotShape(f is IFieldSymbol field ? field.Type : (f as IPropertySymbol)?.Type));
 
         // The facts of a shape's member named, or a method of one called. False for any other
@@ -138,14 +160,14 @@ namespace PurrNet.Cheetah.CSharp
             if (!GodotOwnSearch(call) || !(GodotShapePathOf(call, m) is string path)
                 || !(call.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault() is ClassDeclarationSyntax type) || !(m.GetDeclaredSymbol(type) is INamedTypeSymbol of))
                 return null;
-            bool ray = FindsGodotRay(call, m);
-            return GodotShapePaths().FirstOrDefault(p => Same(p.Of, of) && p.Path == path && p.Ray == ray);
+            string kind = GodotFinds(call, m);
+            return GodotShapePaths().FirstOrDefault(p => !p.Readied && Same(p.Of, of) && p.Path == path && p.Kind == kind);
         }
 
         string GodotShapeSearch(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             string shape = method.TypeArguments[0].Name;
-            var (id, named) = FindsGodotRay(call, model) ? ("PGC0013", "Ground") : ("PGC0012", "Door");
+            var (id, named) = GodotFinds(call, model) switch { "ray" => ("PGC0013", "Ground"), GodotObstacle => ("PGC0097", "Wall"), GodotRegion => ("PGC0097", "Way"), _ => ("PGC0012", "Door") };
             if (!GodotOwnSearch(call))
                 return RefuseAt(call, id, $"`{method.Name}` finds a {shape} under this script's own node only. Give the other node's class a `[Export] public {shape}` field and read that, or a method that sets it.");
             if (GodotShapePathOf(call, model) == null)

@@ -1585,7 +1585,7 @@ func _bind_script(s: int, node: Node) -> void:
 			components.append(String(c))
 			components.append(0 if child.has_method(&"_PurrSetField") else child.get_instance_id())
 	# A collision shape's fields are its Shape's too, which _show_shape knows; a plain node's come with the C# nodes' (_register_views)
-	var apart := node.has_method(&"_PurrSetField") or (_of_csharp and _turns and node.get_script() == null) or node is CollisionShape3D or node is CollisionShape2D
+	var apart := node.has_method(&"_PurrSetField") or (_of_csharp and (_turns or _is_ground(node)) and node.get_script() == null) or node is CollisionShape3D or node is CollisionShape2D
 	simulation._bind_script(s, 0 if apart else node.get_instance_id(), components)
 
 
@@ -1594,8 +1594,8 @@ func _bind_script(s: int, node: Node) -> void:
 func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 	var script := node.get_script() as Script
 	# A collision shape code can reach has no script, and its `disabled` comes with the C# nodes' fields. So does the
-	# `process_mode` of any node, where the match turns them
-	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D))
+	# `process_mode` of any node, where the match turns them, and what it has of an obstacle and a region
+	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D or _is_ground(node)))
 	var has_gd := script != null and not has_cs
 	var has_views := node.has_method(&"_PurrDispatchViews")
 	var comps = _slot_comp_nodes[s]
@@ -2530,7 +2530,7 @@ func _write_changes(changes: Array) -> void:
 					_write_field(cnode as Node, fname, val)
 			else:
 				var raw = _slot_node[s]
-				if raw != null and is_instance_valid(raw):
+				if raw != null and is_instance_valid(raw) and (comp_name != &"Godot.NavigationObstacle" or raw is NavigationObstacle3D):   # (one that code gave another node)
 					_write_field(raw as Node, fname, val)
 
 
@@ -3152,8 +3152,8 @@ func _raise_step(events: Array) -> void:
 		var args := []
 		if AGENT_SIGNALS.has(ename):   # Its agent sends it, and a static function hears it by its node
 			sig = AGENT_SIGNALS[ename]
-			if fields.has("position"):
-				args.append(_convert_val(fields.position))
+			if fields.has("position"):   # (waypoint_reached's `details`, as Godot has them)
+				args.append({"position": _convert_val(fields.position)})
 			if _system_signals.has("PurrNavigationAgent3D." + sig):
 				_hear_systems("PurrNavigationAgent3D." + sig, node, args, predicted, verified)
 			var agent := _agent_of(node)
@@ -3502,7 +3502,24 @@ func _show_shape(node: Node, fname: StringName, v) -> void:
 		node.shape.set(fname, v)
 
 
+# What the match has of an obstacle (Godot.NavigationObstacle) or a region that code switches (Godot.NavigationRegion), on the
+# node's own members. C#'s come here too (PurrGodotBridge.Ground)
+func _show_ground(node: Node, fname: StringName, v) -> void:
+	var its: Dictionary = _convert_val(v) if fname == &"shape" else {fname: v} if fname in [&"enabled", &"navigation_layers", &"process_mode"] else {}
+	for name in its:
+		var value = PackedVector3Array(its[name]) if name == "vertices" else its[name] & 0xFFFFFFFF if its[name] is int else its[name]
+		if node.get(name) != value:
+			node.set(name, value)
+
+
+static func _is_ground(node: Object) -> bool:
+	return node is NavigationObstacle3D or node is NavigationRegion3D
+
+
 func _write_field(node: Object, fname: StringName, v) -> void:
+	if _is_ground(node):
+		_show_ground(node, fname, v)
+		return
 	if (node is CollisionShape3D or node is CollisionShape2D) and node.get_script() == null:
 		_show_shape(node, fname, v)
 		return

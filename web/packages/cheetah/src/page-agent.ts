@@ -1,6 +1,6 @@
 // The match's agent as the page has it (`dog.agent`, a @view's parameter): a PurrNavMeshAgent whose members are the last
 // frame's. How far it has to go and where its path's corners are is worked out as the package's functions do
-// (packages/navigation/agent.purr: Remaining, StatusOf, CornersOf, Destination). What changes it is the match's
+// (packages/navigation/agent.purr: Remaining, StatusOf, CornersOf, SteeringTarget, Destination). What changes it is the match's
 // (nav-agent.ts).
 
 import type { SimulatedHost } from "./authoring.js";
@@ -17,13 +17,15 @@ interface PageAgent extends PurrNavMeshAgent {
     readonly [OF]: { readonly host: SimulatedHost; readonly entity: object };
 }
 
-/** agent.purr's Agent, and walker.purr's Walker and Route in it: the fields read here. */
+/** agent.purr's Agent, and walker.purr's Walker and Route in it: the fields read here. Those with a ? are there in a game with obstacles. */
 interface Route {
     readonly any: boolean; readonly status: PathStatus; readonly corners: readonly Vec3[]; readonly next: number; readonly goal: Vec3;
+    readonly stale: boolean; readonly beyond?: number;
 }
 interface Walker {
     readonly mask: number; readonly wants: boolean; readonly destination: Vec3; readonly route: Route; readonly placed: boolean;
     readonly at: Vec3; readonly position: Vec3; readonly groundPosition: Vec3; readonly groundRotation: Quat;
+    readonly repaths: boolean; readonly out?: boolean; readonly exit?: Vec3;
 }
 interface Row {
     readonly way: Walker; readonly speed: number; readonly angularSpeed: number; readonly acceleration: number; readonly stoppingDistance: number;
@@ -71,7 +73,8 @@ function pathEnd(agent: PageAgent, row: Row): Vec3 {
 function remaining({ way }: Row): number {
     const path = pathOf(way);
     if (!path) return way.placed && !way.wants ? 0 : ENDLESS;
-    let left = path.corners[path.next]!.sub(way.at).length();
+    const from = way.out ? way.exit! : way.at; // (Out of the hole that was cut around it first)
+    let left = way.at.distance(from) + path.corners[path.next]!.distance(from) + (path.beyond ?? 0);
     for (let i = path.next + 1; i < path.corners.length; i++) left += path.corners[i]!.sub(path.corners[i - 1]!).length();
     return left;
 }
@@ -83,6 +86,7 @@ const READS: Readonly<Record<string, readonly [(row: Row, agent: PageAgent) => u
     acceleration: [row => row.acceleration, 8],
     stoppingDistance: [row => row.stoppingDistance, 0],
     autoBraking: [row => row.autoBraking, true],
+    autoRepath: [row => row.way.repaths, true],
     baseOffset: [row => row.baseOffset, 0],
     radius: [row => row.radius, 0.5],
     height: [row => row.height, 2],
@@ -102,17 +106,24 @@ const READS: Readonly<Record<string, readonly [(row: Row, agent: PageAgent) => u
     nextPosition: [(row, agent) => row.way.placed ? row.way.position.add(lift(agent, row)) : entityAt(agent), Vec3.zero],
     desiredVelocity: [row => row.desired, Vec3.zero],
     hasPath: [row => row.way.route.any, false],
-    pathPending: [() => false, false],
+    pathPending: [({ way }) => way.route.stale && way.repaths, false],
+    isPathStale: [row => row.way.route.stale, false],
     pathStatus: [row => row.way.route.any && row.way.placed ? row.way.route.status
         : row.way.placed && !row.way.wants ? PathStatus.Complete : PathStatus.Invalid, PathStatus.Invalid],
     remainingDistance: [remaining, 0],
     corners: [({ way }) => {
         const path = pathOf(way);
         if (!path) return way.placed ? Object.freeze([way.position]) : NO_CORNERS;
-        return Object.freeze([way.position, ...path.corners.slice(path.next).map(p => outOf(way, p))]);
+        const corners = [way.position];
+        for (const corner of path.corners.slice(path.next)) {
+            const p = outOf(way, corner);
+            if (corners[corners.length - 1]!.sub(p).lengthSq() >= 1e-12) corners.push(p); // (Not the one it stands on)
+        }
+        return Object.freeze(corners);
     }, NO_CORNERS],
     isOnNavMesh: [row => row.way.placed, false],
     steeringTarget: [(row, agent) => {
+        if (row.way.out) return outOf(row.way, row.way.exit!);
         const path = pathOf(row.way);
         return path ? outOf(row.way, path.corners[path.next]!) : stands(agent, row);
     }, Vec3.zero],

@@ -18,18 +18,18 @@ static bool is_scene(const type *t)
     return t->kind == K_OBJECT && t->of && t->of->scene;
 }
 
-// A component's that the match has where its code names it: one of these, or a collision component
+// A component's that the match has where its code names it: one of these, a collision component or a Nav Modifier
 static bool holds_placed(const type *t)
 {
     if (t->kind == K_MAP && holds_placed(t->key)) return true;
     if (t->kind == K_LIST || t->kind == K_MAP || t->kind == K_SET) return holds_placed(t->item);
-    return is_scene(t) || is_collider(t);
+    return is_scene(t) || is_collider(t) || is_modifier(t);
 }
 
 // What it's called in what's said of it
 static const char *placed_kind(const type *t)
 {
-    return holds_collider(t) ? "collision component" : "component";
+    return holds_modifier(t) ? "Nav Modifier" : holds_collider(t) ? "collision component" : "component";
 }
 
 static void use_scenes(lowering *l)
@@ -41,7 +41,7 @@ static void use_scenes(lowering *l)
 // A UPROPERTY the match's code names
 static void asks_scene(lowering *l, const field *f)
 {
-    if (!holds_placed(f->type) || holds_collider(f->type)) return;
+    if (!holds_placed(f->type) || holds_collider(f->type) || holds_modifier(f->type)) return;
     use_scenes(l);
     l->grew |= !f->asked;
     ((field *)(uintptr_t)f)->asked = true;
@@ -321,6 +321,7 @@ static void put_scenes(lowering *l)
         "        now.Scale = to.scale;",
         "    }",
         "#    UnrealCarry(world, e);",
+        "*    UnrealFitCuts(world, world.Parent(e));",
         "}",
         "",
         "UnrealSpot UnrealWas(World world, Entity e)",

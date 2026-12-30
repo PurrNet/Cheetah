@@ -582,3 +582,252 @@ PURR_TEST(unity_agents_nobody_sends)
     unity_sources_free(&s);
     sys_remove_tree(SCRATCH);
 }
+
+// ---- What's in their way ----
+
+// Unity's NavMeshObstacle, `fields` being what isn't as it starts. Its file has half of its size
+#define OBSTACLE(id, n, enabled, fields) \
+    "--- !u!208 &" #id "0" #n "\nNavMeshObstacle:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: " enabled "\n" fields
+#define UNITY_BODY(id, n, kinematic) \
+    "--- !u!54 &" #id "0" #n "\nRigidbody:\n  m_GameObject: {fileID: " #id "00}\n  m_Mass: 1\n  m_UseGravity: 1\n  m_IsKinematic: " kinematic "\n"
+#define WALKED OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR))
+#define OBSTACLES(more) AGENTS(", \"navigation_obstacles\": true" more)
+
+// A NavMeshObstacle is the package's Obstacle where it stands, on scenery the match has nothing else of too, with what isn't
+// as that starts
+PURR_TEST(unity_obstacles_carried)
+{
+    static const char *const scene[] = {
+        WALKED,
+        OBJECT(11, "Plain") OBSTACLE(11, 2, "1", "  serializedVersion: 3\n  m_Shape: 1\n  m_Extents: {x: 0.5, y: 0.5, z: 0.5}\n  m_MoveThreshold: 0.1\n"
+                                     "  m_Carve: 0\n  m_CarveOnlyStationary: 1\n  m_Center: {x: 0, y: 0, z: 0}\n  m_TimeToStationary: 0.5\n"),
+        NODE(12, "Crate", "1", "{x: 5, y: 0, z: 2}", 0, " []")
+            OBSTACLE(12, 2, "1", "  m_Shape: 1\n  m_Extents: {x: 1, y: 0.75, z: 0.25}\n  m_Carve: 1\n  m_Center: {x: 0, y: 0.75, z: -1}\n") BOX(12, 3),
+        OBJECT(13, "Pillar") OBSTACLE(13, 2, "1", "  m_Shape: 0\n  m_Extents: {x: 0.75, y: 1, z: 0.75}\n  m_MoveThreshold: 0.25\n  m_Carve: 1\n"
+                                                  "  m_CarveOnlyStationary: 0\n  m_TimeToStationary: 2\n"),
+        OBJECT(14, "Door") SIMULATED(14, 2) OBSTACLE(14, 3, "1", "  m_Carve: 1\n"),
+        // Under scenery, where that puts it
+        NODE(15, "Yard", "1", "{x: 10, y: 0, z: 0}", 0, "\n  - {fileID: 1601}"),
+        NODE(16, "Cart", "1", "{x: 0, y: 0, z: 3}", 1501, " []") OBSTACLE(16, 2, "1", ""),
+        NULL,
+    };
+    make_project(scene, AGENTS(""));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(times(text, "        Navigation.Obstacle;\n") == 2 && times(text, "Navigation.Obstacle") == 5 + 1);
+    PURR_CHECK(has(text, "        Navigation.Obstacle { center = float3(0, 0.75, -1), size = float3(2, 1.5, 0.5), radius = 1, height = 1.5, carves = true };\n"));
+    PURR_CHECK(has(text, "        Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, size = float3(1.5, 2, 1.5), radius = 0.75, height = 2, carves = true, "
+                         "onlyStationary = false, moveThreshold = 0.25, timeToStationary = 2 };\n"));
+    PURR_CHECK(has(text, "        Navigation.Obstacle { carves = true };\n"));
+    PURR_CHECK(has(text, "localPosition = float3(5, 0, 2)") && has(text, "localPosition = float3(10, 0, 3)"));
+    unity_sources_free(&s);
+}
+
+// As a prefab has it, one inside another, and as a scene changes it where it places the prefab
+PURR_TEST(unity_obstacles_of_prefabs)
+{
+#define YARD "aaf1000000000000000000000000dead" // Yard.prefab, which has Island.prefab in it
+    static const char crate[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(1, "Crate", "1", ZERO, 0, " []")
+        OBSTACLE(1, 2, "1", "  m_Extents: {x: 1, y: 0.5, z: 1}\n  m_Carve: 1\n");
+    static const char yard[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(2, "Yard", "1", ZERO, 0, " []") SIMULATED(2, 2)
+        "--- !u!1001 &300\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 201}\n    m_Modifications:\n"
+        "    - target: {fileID: 102, guid: " PREFAB ", type: 3}\n      propertyPath: m_TimeToStationary\n      value: 3\n      objectReference: {fileID: 0}\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " PREFAB ", type: 3}\n";
+#define CHANGED(path, value) "\n    - target: {fileID: 102, guid: " PREFAB ", type: 3}\n      propertyPath: " path "\n      value: " value "\n      objectReference: {fileID: 0}"
+    static const char *const scene[] = {
+        WALKED, ISLAND(500, " []"), ISLAND(501, CHANGED("m_Extents.z", "2") CHANGED("m_Shape", "0") CHANGED("m_CarveOnlyStationary", "0")),
+        ISLAND(502, CHANGED("m_Enabled", "0")),
+        "--- !u!1001 &503\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications: []\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " YARD ", type: 3}\n",
+        "--- !u!1001 &504\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications: []\n"
+        "    m_RemovedComponents:\n    - {fileID: 102, guid: " PREFAB ", type: 3}\n  m_SourcePrefab: {fileID: 100100000, guid: " PREFAB ", type: 3}\n",
+        NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    for (int turned = 0; turned < 2; turned++) {
+        make_project(scene, turned ? OBSTACLES("") : AGENTS(""));
+        write_asset("Island.prefab", PREFAB, crate);
+        write_asset("Yard.prefab", YARD, yard);
+        PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+        const char *text = text_of(&s, "Assets/Level.unity");
+        PURR_CHECK(has(text, "Navigation.Obstacle { size = float3(2, 1, 2), radius = 1, carves = true };\n"));
+        PURR_CHECK(has(text, "Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, size = float3(2, 1, 4), radius = 1, carves = true, onlyStationary = false };\n"));
+        PURR_CHECK(has(text, "Navigation.Obstacle { size = float3(2, 1, 2), radius = 1, carves = true, timeToStationary = 3 };\n"));
+        // One that's off is only of the match where its code could turn it on
+        PURR_CHECK((times(text, "Navigation.Obstacle { enabled = false, size = float3(2, 1, 2), radius = 1, carves = true };\n") == 1) == (turned == 1));
+        PURR_CHECK(times(text, "Navigation.Obstacle {") == 3 + turned);
+        PURR_CHECK(has(text_of(&s, "Assets/Island.prefab"), "    Navigation.Obstacle { size = float3(2, 1, 2), radius = 1, carves = true };\n"));
+        PURR_CHECK(has(text_of(&s, "Assets/Yard.prefab"), "Navigation.Obstacle { size = float3(2, 1, 2), radius = 1, carves = true, timeToStationary = 3 };\n"));
+        unity_sources_free(&s);
+    }
+}
+
+// One on an object saved off is in nobody's way until it's on
+PURR_TEST(unity_obstacles_of_an_object_thats_off)
+{
+    static const char *const off[] = {WALKED, NODE(11, "Late", "0", ZERO, 0, " []") SIMULATED(11, 2) OBSTACLE(11, 3, "1", ""), NULL};
+    make_project(off, AGENTS(", \"active\": true"));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(has(text_of(&s, "Assets/Level.unity"), "        Navigation.Obstacle;\n        Navigation.Off;\n"));
+    unity_sources_free(&s);
+}
+
+// Where no code of the match walks a NavMesh or turns an obstacle, none is of the match; and one that turns one has it, with
+// nobody there to walk
+PURR_TEST(unity_obstacles_nobody_walks_around)
+{
+    static const char *const scene[] = {WALKED, OBJECT(11, "Door") SIMULATED(11, 2) OBSTACLE(11, 3, "1", ""), OBJECT(12, "Crate") OBSTACLE(12, 2, "1", ""), NULL};
+    make_project(scene, FACTS(""));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(lacks(text_of(&s, "Assets/Level.unity"), "Navigation") && lacks(text_of(&s, "Assets/Level.unity"), "Crate"));
+    unity_sources_free(&s);
+    make_project(scene, FACTS("], \"navigation_obstacles\": true, \"unused\": ["));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(times(text_of(&s, "Assets/Level.unity"), "        Navigation.Obstacle;\n") == 2 && lacks(text_of(&s, "Assets/Level.unity"), "Navigation.Surfaces"));
+    unity_sources_free(&s);
+}
+
+// A hole is as much wider as who walks the NavMesh is, which a NavMesh says where the match has obstacles: as it was baked, or
+// as an older export doesn't say, as its agent type is now
+PURR_TEST(unity_obstacles_have_navmeshes_say_who_walks)
+{
+    static const char *const clear[] = {WALKED SURFACE(10, 3, "1", DATA(LARGE)), NULL};
+    static const char *const blocked[] = {WALKED SURFACE(10, 3, "1", DATA(LARGE)), OBJECT(11, "Crate") OBSTACLE(11, 2, "1", ""), NULL};
+    unity_sources s;
+    static char said[32768];
+    make_project(clear, AGENTS(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(lacks(text_of(&s, UNITY_NAVMESHES_PATH), "radius =") && lacks(text_of(&s, UNITY_NAVMESHES_PATH), "height ="));
+    unity_sources_free(&s);
+    make_project(blocked, AGENTS(""));
+    write_navmesh("Floor", FLOOR, "0", HERE ", \"radius\": 0.25, \"height\": 1", 4);
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *rows = text_of(&s, UNITY_NAVMESHES_PATH);
+    PURR_CHECK(has(rows, "agent = \"Humanoid\", first = true, radius = 0.25, height = 1\n") && has(rows, "agent = \"Large\", radius = 1.5, height = 2\n"));
+    unity_sources_free(&s);
+    // ...and where its code may make one
+    make_project(clear, OBSTACLES(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(has(text_of(&s, UNITY_NAVMESHES_PATH), ", radius = 0.5, height = 2\n"));
+    unity_sources_free(&s);
+}
+
+// An agent and a carving obstacle of one object are both on in no match: said where they were put, and once
+PURR_TEST(unity_obstacles_of_an_agent)
+{
+    static const char both[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(1, "Wolf", "1", ZERO, 0, " []") SIMULATED(1, 2) AGENT(1, 3, "1", "") OBSTACLE(1, 4, "1", "  m_Carve: 1\n");
+    static const char one[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(1, "Wolf", "1", ZERO, 0, " []") SIMULATED(1, 2) AGENT(1, 3, "1", "") OBSTACLE(1, 4, "0", "  m_Carve: 1\n");
+#define SAYS "has a PurrNavMeshAgent and a carving NavMeshObstacle that are both on, so the agent would cut away the ground it stands on. Turn one of them off in the " \
+             "Inspector, and turn it on in simulated code once the other is off, or turn off Carve\n"
+    static const char *const scene[] = {WALKED, ISLAND(500, " []"), NULL};
+    static const char *const turned[] = {
+        WALKED, ISLAND(500, " []"),
+        ISLAND(501, "\n    - target: {fileID: 104, guid: " PREFAB ", type: 3}\n      propertyPath: m_Enabled\n      value: 1\n      objectReference: {fileID: 0}"), NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, OBSTACLES(""));
+    write_asset("Island.prefab", PREFAB, both);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Island.prefab: error: Wolf (\"\") " SAYS) && times(said, "both on") == 1);
+    unity_sources_free(&s);
+    // A wolf that blocks the way once it's dead
+    make_project(scene, OBSTACLES(""));
+    write_asset("Island.prefab", PREFAB, one);
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(has(text_of(&s, "Assets/Level.unity"), "        Navigation.Agent;\n        Navigation.Obstacle { enabled = false, carves = true };\n"));
+    unity_sources_free(&s);
+    make_project(turned, OBSTACLES(""));
+    write_asset("Island.prefab", PREFAB, one);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: ") && times(said, SAYS) == 1);
+    unity_sources_free(&s);
+    // One that has no hole is in the others' way, and not in its own agent's
+    static const char *const shut[] = {WALKED, OBJECT(12, "Wolf") SIMULATED(12, 2) AGENT(12, 3, "1", "") OBSTACLE(12, 4, "1", ""), NULL};
+    make_project(shut, OBSTACLES(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(has(text_of(&s, "Assets/Level.unity"), "        Navigation.Agent;\n        Navigation.Obstacle;\n"));
+    unity_sources_free(&s);
+    // ...and so is one that's carried, on an object under the agent
+    static const char *const carried[] = {
+        WALKED, NODE(12, "Wolf", "1", ZERO, 0, "\n  - {fileID: 1301}") SIMULATED(12, 2) AGENT(12, 3, "1", ""),
+        NODE(13, "Shield", "1", "{x: 0, y: 0, z: 1}", 1201, " []") OBSTACLE(13, 2, "1", ""), NULL,
+    };
+    make_project(carried, OBSTACLES(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(times(text, "        Navigation.Agent;\n") == 1 && times(text, "Navigation.Obstacle;\n") == 1);
+    unity_sources_free(&s);
+}
+
+// One that Unity's own physics moves is somewhere else on each machine: it's left out, and said, but where the object says
+// it's to stay Unity's. One that a kinematic body moves is where the match puts it
+PURR_TEST(unity_obstacles_unitys_physics_moves)
+{
+#define ONLY(id, n) "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+                    "  m_Script: {fileID: 11500000, guid: " PURR_UNITY_ONLY_PHYSICS_GUID ", type: 3}\n"
+    static const char *const scene[] = {
+        WALKED, OBJECT(11, "Barrel") UNITY_BODY(11, 2, "0") OBSTACLE(11, 3, "1", ""),
+        NODE(12, "Cart", "1", ZERO, 0, "\n  - {fileID: 1301}") UNITY_BODY(12, 2, "0"), NODE(13, "Load", "1", ZERO, 1201, " []") OBSTACLE(13, 2, "1", ""),
+        OBJECT(14, "Litter") ONLY(14, 4) UNITY_BODY(14, 2, "0") OBSTACLE(14, 3, "1", ""),
+        OBJECT(15, "Gate") UNITY_BODY(15, 2, "1") OBSTACLE(15, 3, "1", ""),
+        OBJECT(16, "Crate") BODY(16, 2, "0") BOX(16, 4) OBSTACLE(16, 3, "1", ""),
+        NULL,
+    };
+#define DRIFTS " has a NavMeshObstacle on a Rigidbody of Unity's own, which each machine moves by itself, so simulated agents walk through it. Convert it to a " \
+               "PurrRigidbody (right-click the object > PurrNet Cheetah > Make Bodies Simulated), or add UnityOnlyPhysics to keep Unity's physics\n"
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, AGENTS(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Barrel (\"Barrel\")" DRIFTS) && has(said, "Load (\"Cart/Load\")" DRIFTS));
+    PURR_CHECK(times(said, "NavMeshObstacle") == 2 && lacks(said, "error"));
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(times(text, "Navigation.Obstacle") == 2 && has(text, "Gate") && lacks(text, "Barrel") && lacks(text, "Litter"));
+    unity_sources_free(&s);
+}
+
+// A class whose code reaches its own object's NavMeshObstacle needs one there
+PURR_TEST(unity_obstacles_a_class_needs)
+{
+    static const char needs[] =
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", \"class\": \"Thing\", "
+        "\"file\": \"Assets/Thing.cs\", \"line\": 1, \"fields\": [], \"requires\": [\"Navigation.Obstacle\"], \"methods\": [], \"commands\": []}], "
+        "\"navigation_obstacles\": true}\n";
+    static const char *const scene[] = {OBJECT(11, "Bare") SIMULATED(11, 2), OBJECT(13, "Has") SIMULATED(13, 2) OBSTACLE(13, 3, "0", ""), NULL};
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, needs);
+    sys_remove(SCRATCH "/Assets/Island.prefab");
+    sys_remove(SCRATCH "/Assets/Island.prefab.meta");
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Bare (\"Bare\") has Thing, which needs a NavMeshObstacle on the same object. Add a NavMeshObstacle to it\n"));
+    PURR_CHECK(times(said, "error") == 1);
+    unity_sources_free(&s);
+    sys_remove_tree(SCRATCH);
+}
+
+// An agent whose Auto Repath is off keeps the way it has
+PURR_TEST(unity_agents_that_dont_look_again)
+{
+    static const char *const agents[] = {WALKED, OBJECT(11, "Stubborn") AGENT(11, 2, "1", "  m_AutoRepath: 0\n"),
+                                         OBJECT(12, "Both") AGENT(12, 2, "1", "  m_AutoRepath: 0\n  m_WalkableMask: 9\n"),
+                                         OBJECT(13, "Plain") AGENT(13, 2, "1", "  m_AutoRepath: 1\n"), NULL};
+    make_project(agents, AGENTS(""));
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(text, "Navigation.Agent { way = Navigation.Walker { repaths = false } };\n") && has(text, "Navigation.Agent;\n"));
+    PURR_CHECK(has(text, "Navigation.Agent { way = Navigation.Walker { mask = 9, repaths = false } };\n"));
+    unity_sources_free(&s);
+    sys_remove_tree(SCRATCH);
+}
