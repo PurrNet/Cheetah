@@ -104,7 +104,7 @@ Wrong.cpp:36:2: error: PUE0005: Match::Spawn takes the simulated class to put in
    36 | 	Match::Spawn<UHeart>(FVector::ZeroVector);
       | 	^
       = note: UHeart is a part of an Actor: spawn the Actor that has it
-Wrong.cpp:37:2: error: PUE0006: ULamp is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents and its UPhysicsConstraintComponents
+Wrong.cpp:37:2: error: PUE0006: ULamp is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents, its UPhysicsConstraintComponents and its UNavModifierComponents
    37 | 	FindComponentByClass<ULamp>();
       | 	^
 Wrong.cpp:38:2: error: PUE0002: simulated code can't call View

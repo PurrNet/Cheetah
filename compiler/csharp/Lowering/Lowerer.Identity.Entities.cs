@@ -1081,9 +1081,9 @@ namespace PurrNet.Cheetah.CSharp
                     found.Add(new SetLater { Component = component, Symbol = field, Field = field.Name, Value = set.Right, At = line });
                 }
                 // ...or a value of its body's or its agent's, over what the prefab's has (Unity.Physics.Made)
-                else if (IsSetAsMade(field.ContainingType))
+                else if (PartOfMade(target, field) is INamedTypeSymbol partType)
                 {
-                    if (!(componentOf(on) is INamedTypeSymbol part) || !IsSetAsMade(part) || !(PartSetOfMade(field, set.Right, line, found) is SetLater ofPart))
+                    if (!(componentOf(on) is INamedTypeSymbol part) || !IsSetAsMade(part) || !(PartSetOfMade(partType, field, set.Right, line, found) is SetLater ofPart))
                         return false;
                     found.Add(ofPart);
                 }
@@ -1396,12 +1396,12 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             }
             // `Instantiate(puckPrefab).GetComponent<PurrRigidbody>().isKinematic = true;`, or of a prefab held as its body
-            if (IsSetAsMade(field.ContainingType))
+            if (PartOfMade(target, field) is INamedTypeSymbol partType)
             {
                 if (!(MakingCall(on, out var part) is InvocationExpressionSyntax thrown) || !IsSetAsMade(part ?? model.GetTypeInfo(on).Type)
                     || !TakesPrefab(thrown, (IMethodSymbol)model.GetSymbolInfo(thrown).Symbol) || CallsCode(value) || Writes(value).Any())
                     return false;
-                set = PartSetOfMade(field, value, at, new List<SetLater>());
+                set = PartSetOfMade(partType, field, value, at, new List<SetLater>());
                 if (set != null)
                     spawn = thrown;
                 return set != null;

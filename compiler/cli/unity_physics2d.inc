@@ -1148,6 +1148,7 @@ static bool physics2d_no_transform(const emitter *e, const node *n)
 static bool physics_transformless(const emitter *e, const node *n)
 {
     if (animator_owned(n)) return false; // Animated: root motion moves it, and bones' colliders are placed from it
+    if (obstacle_entity(n)) return false; // Its hole is cut where it is
     const bool three = physics_entity(n), two = physics2d_entity(n);
     if (three && two) return false;
     return three ? physics_no_transform(e, n) : two && physics2d_no_transform(e, n);
