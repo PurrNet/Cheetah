@@ -80,17 +80,53 @@ func _bite() -> void:
 ```
 
 - **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
-- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed` and
-  `waypoint_reached`, whose handler takes the `position`.
+- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed`,
+  `waypoint_reached`, whose handler takes the `position`, and `velocity_computed`, by which agents
+  [go around each other](#going-around-each-other).
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
 - **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
 - **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+
+### Going around each other
+
+Tick **Avoidance Enabled** on the agents, as on Godot's own. It's off at first. Your code sets the velocity each wants, gets
+back one that takes it around the others, and moves the body by that:
+
+```gdscript
+class_name Guest
+extends SimulatedCharacterBody3D
+
+@export var seat := Vector3(8.0, 0.0, 8.0)
+@export var speed := 3.0
+
+@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+
+
+#@simulate
+func _walk(_delta: float) -> void:
+	agent.target_position = seat
+	agent.velocity = position.direction_to(agent.get_next_path_position()) * speed
+
+
+#@on(agent.velocity_computed)
+func _on_velocity_computed(safe_velocity: Vector3) -> void:
+	velocity = safe_velocity
+	move_and_slide()
+```
+
+- **The second function runs in the same tick**, and can do all that a `#@simulate` one can. With Avoidance Enabled off it runs
+  too, with the velocity you set, so ticking it or not changes no code.
+- **`avoidance_priority`**, from 0 to 1, is how much one matters. It goes around those that matter as much or more, and
+  straight on past the others.
+- **Use 3D Avoidance** is for what flies. Agents with it and agents without it don't mind each other.
+- **Where other code moves a node** (a knockback, a dash), `agent.set_velocity_forced(velocity)` tells the other agents how it
+  goes.
 
 ## Ground your code gives
 

@@ -286,6 +286,8 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a method of an interface hands each class's the entity, which each reads as it does (Identity.Interfaces)
             if (p.ContainingSymbol is IMethodSymbol of && IsSimulatedInterface(of.ContainingType))
                 return true;
+            if (p.ContainingSymbol is IMethodSymbol function && TakesNode(function)) // (Lowerer.Godot.Components.cs)
+                return false;
             if (referenceParameters.TryGetValue(p, out var known))
                 return known;
             // While it's worked out: a method that hands the parameter to itself asks nothing new of it
@@ -536,7 +538,7 @@ namespace PurrNet.Cheetah.CSharp
                     var original = (target.ReducedFrom ?? target).OriginalDefinition;
                     var parameter = ParameterOf(argument, target);
                     var declared = parameter == null ? null : original.Parameters.FirstOrDefault(q => q.Name == parameter.Name);
-                    if (declared != null && original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original) && IsIdentity(declared.Type))
+                    if (declared != null && IsWritten(original) && IsIdentity(declared.Type))
                         return IsReferenceParameter(declared);
                     return true;
                 }
@@ -1136,7 +1138,7 @@ namespace PurrNet.Cheetah.CSharp
                 if ((DataArgumentChanged(argument) || CollectionArgumentChanged(argument)) && Target(argument.Expression) is Held data)
                     yield return (data, false);
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
-            if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original))
+            if (!IsWritten(original))
                 yield break;
             // On an open call on this entity (`ApplyEffect(player)` in a base class lowered for a concrete view),
             // check the resolved override; on a dispatched call (`pk.ApplyTo(p)`), check every concrete case.
@@ -1166,7 +1168,8 @@ namespace PurrNet.Cheetah.CSharp
                     return declared != null && IsIdentity(declared.Type) && Known(t) is Facts callee
                         && callee.Aliases.TryGetValue(declared, out var handed) && handed.Use == Access.Write;
                 });
-                if (writtenByAny && HeldOf(argument.Expression, code) is Held passed && passed.Kind == Hold.Reference && !passed.Previous)
+                if (writtenByAny && HeldOf(argument.Expression, code) is Held given && HandedAs(given, parameter.Type, argument.Expression, code) is Held passed
+                    && passed.Kind == Hold.Reference && !passed.Previous)
                     yield return (passed, true);
             }
         }
@@ -1358,7 +1361,7 @@ namespace PurrNet.Cheetah.CSharp
         // time), and a helper may be called by one: the hints below are about those.
         // A coroutine's code, and any task's (a method that starts a coroutine is one), runs for one entity at a time
         // as well: nothing there is on threads.
-        bool Threaded => !IsWaiting(code.Method) && (code.Entry ? Has(code.Method, "Simulate") && PerEntity(code.Method) : !StartsTasks(code.Method));
+        bool Threaded => !IsWaiting(code.Method) && (code.Entry ? RunsAsTick(code.Method) && PerEntity(code.Method) : !StartsTasks(code.Method));
 
         // A [Simulate] method runs for each entity that has what it is handed: an identity's own entity, or a static
         // method's components, its entity, its filters. A static one handed none of them runs once a tick, with no

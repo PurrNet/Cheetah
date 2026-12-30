@@ -16,3 +16,15 @@ static func _ride(rider: RigRider, agent: PurrNavigationAgent3D, delta: float) -
 #@on(PurrNavigationAgent3D.target_reached)
 static func _landed(rider: RigRider) -> void:
 	rider.arrivals += 1
+
+
+#@simulate
+static func _fly(flyer: RigFlyer, agent: PurrNavigationAgent3D) -> void:
+	agent.velocity = (flyer.to - flyer.position).limit_length(4.0)
+
+
+#@on(PurrNavigationAgent3D.velocity_computed)
+static func _flown(safe_velocity: Vector3, flyer: RigFlyer, delta: float) -> void:
+	flyer.flown += 1
+	flyer.position += safe_velocity * delta
+	flyer.trail.append(flyer.position)

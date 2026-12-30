@@ -120,13 +120,45 @@ FPurrNavBake::FPurrNavBake(TConstArrayView<FString> Fields)
 		{
 			Grounds.Add(Words[1]);
 		}
+		else if (Count == 3 && Words[0] == TEXT("spawns"))
+		{
+			Spawns.Add(Words[1], TEXT("Class_") + Words[2]); // As the level's writer names a prefab
+		}
 	}
+}
+
+FPurrNavBake::FReach FPurrNavBake::Reach(const bool bAnyone) const
+{
+	FReach Out;
+	TArray<FString> Next = { FString() };
+	if (bAnyone)
+	{
+		Spawns.MultiFind(TEXT("*"), Next);
+	}
+	while (Next.Num())
+	{
+		const FString One = Next.Pop();
+		bool bHad = false;
+		Out.Held.Add(One, &bHad);
+		const FHeld* Its = bHad ? nullptr : Held.Find(One);
+		if (!Its)
+		{
+			continue;
+		}
+		Next.Append(Its->Names.Array());
+		for (const FString& Class : Its->Classes)
+		{
+			Out.Classes.Add(Class);
+			Spawns.MultiFind(Class, Next);
+		}
+	}
+	return Out;
 }
 
 void FPurrNavBake::Walks(const UPurrPathFollowing& Path, const UObject& In, const FString& Called)
 {
 	const FString Agent = Path.Agent.IsNone() ? FString() : Path.Agent.ToString();
-	if (Asks.ContainsByPredicate([&Agent](const FAsk& One) { return One.bWalks && One.Agent == Agent; })) // Who's first says it for the rest
+	if (Walkers.ContainsByPredicate([this, &Agent](const FWalker& One) { return One.Whose == Writing && One.Agent == Agent; })) // Who's first says it for the rest
 	{
 		return;
 	}
@@ -139,7 +171,7 @@ void FPurrNavBake::Walks(const UPurrPathFollowing& Path, const UObject& In, cons
 	{
 		File = Package;
 	}
-	Asks.Add({ TEXT("*"), Agent, Called + TEXT(" has a Purr Path Following that"), FPaths::ConvertRelativePathToFull(File) + TEXT(":0"), true });
+	Walkers.Add({ Writing, Agent, Called + TEXT(" has a Purr Path Following that"), FPaths::ConvertRelativePathToFull(File) + TEXT(":0") });
 }
 
 FString FPurrNavBake::Of(UWorld* Level)
@@ -352,6 +384,8 @@ FString FPurrNavBake::Text()
 		Errors.Emplace(FString::Printf(TEXT("The match's NavMeshes have ground of %d area classes, and an Area Mask tells %d apart. Use fewer in its Nav Modifiers, and build paths again."), Areas.Num(), MaxAreas));
 		bGood = false;
 	}
+	const FReach Sure = Reach(false), Maybe = Reach(true);
+	auto IsIn = [&Maybe](const FString& Class) { return Class == TEXT("*") || Maybe.Classes.Contains(Class); };
 	FString Out;
 	TSet<FString> Written;
 	for (const FNamed& One : Named)
@@ -404,21 +438,36 @@ FString FPurrNavBake::Text()
 		Rows.Add(MoveTemp(Row));
 	}
 	FString Map; // Where each is asked, as a line more above it makes nothing again
-	for (const FAsk& Ask : Asks)
+	auto Ask = [&Asked, &Map](const FString& Agent, const FString& Said, const FString& At, const bool bWalks, const bool bAnyone)
 	{
 		FString Path, Line;
-		if (!IsIn(Ask.Class))
+		if (At.Split(TEXT(":"), &Path, &Line, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
 		{
-			continue;
-		}
-		if (Ask.At.Split(TEXT(":"), &Path, &Line, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
-		{
-			Asked.Add(FString::Printf(TEXT("{ \"agent\": %s, \"said\": %s, \"at\": %d%s }"), *Quoted(Ask.Agent), *Quoted(Ask.Said), Asked.Num() + 1,
-				Ask.bWalks ? TEXT(", \"walks\": true") : Ask.Class == TEXT("*") ? TEXT(", \"anyone\": true") : TEXT("")));
+			Asked.Add(FString::Printf(TEXT("{ \"agent\": %s, \"said\": %s, \"at\": %d%s%s }"), *Quoted(Agent), *Quoted(Said), Asked.Num() + 1,
+				bWalks ? TEXT(", \"walks\": true") : TEXT(""), bAnyone ? TEXT(", \"anyone\": true") : TEXT("")));
 			Map += FString::Printf(TEXT("%d\t%s\t%s\t1\n"), Asked.Num(), *Path, *Line);
 		}
+	};
+	for (const FAsk& One : Asks)
+	{
+		if (IsIn(One.Class))
+		{
+			Ask(One.Agent, One.Said, One.At, false, !Sure.Classes.Contains(One.Class));
+		}
 	}
-	const FString Whole = TEXT("{ \"purrbake\": 1, \"host\": \"unreal\", \"navmeshes\": {\n\"meshes\": [\n") + FString::Join(Rows, TEXT(",\n")) + TEXT("\n],\n\"asks\": [\n") + FString::Join(Asked, TEXT(",\n")) + TEXT("\n]") + (Grounds.ContainsByPredicate([this](const FString& One) { return IsIn(One); }) ? TEXT(", \"ground\": true") : TEXT("")) + TEXT(" } }\n");
+	TSet<FString> Walked; // Its agents: the first of each says it for the rest, one that's surely there before one that may be
+	for (const bool bSure : { true, false })
+	{
+		for (const FWalker& One : Walkers)
+		{
+			if ((bSure ? Sure : Maybe).Held.Contains(One.Whose) && !Walked.Contains(One.Agent))
+			{
+				Walked.Add(One.Agent);
+				Ask(One.Agent, One.Said, One.At, true, !bSure);
+			}
+		}
+	}
+	const FString Whole = TEXT("{ \"purrbake\": 1, \"host\": \"unreal\", \"navmeshes\": {\n\"meshes\": [\n") + FString::Join(Rows, TEXT(",\n")) + TEXT("\n],\n\"asks\": [\n") + FString::Join(Asked, TEXT(",\n")) + TEXT("\n]") + (Grounds.ContainsByPredicate(IsIn) ? TEXT(", \"ground\": true") : TEXT("")) + TEXT(" } }\n");
 	Files.Add(TEXT("navmeshes.purrbake"), Utf8(Whole));
 	Files.Add(TEXT("navmeshes.purrbake.map"), Utf8(Map));
 	return Out;

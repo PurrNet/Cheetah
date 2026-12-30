@@ -1,5 +1,6 @@
 import {
-    command, defineEntity, Events, Geometry, Navigation, on, PathStatus, PurrNavMeshAgent, Quat, Simulated, simulate, Vec3, withOwnership, type i32,
+    command, defineEntity, Events, Geometry, Navigation, ObstacleAvoidanceType, on, PathStatus, PurrNavMeshAgent, Quat, Simulated, simulate, Vec2, Vec3, View, withOwnership,
+    type i32,
 } from "@purrnet/cheetah";
 
 /** What simulated code has of an agent, kept for the page to hold its own reading against. */
@@ -67,6 +68,55 @@ export class Pup extends Simulated {
 }
 export const PupEntity = defineEntity({ pup: Pup, agent: new PurrNavMeshAgent({ speed: 2, radius: 0.25 }) });
 
+/** Open ground, far from the yard. */
+export class Field extends Simulated {
+    @on(Events.Spawned) lay() {
+        const mesh = new Geometry.Mesh();
+        mesh.addGrid(Vec3.zero, new Vec2(30, 30), 3, 3);
+        Navigation.setGround(this, Navigation.NavMesh.fromMesh(mesh));
+    }
+}
+
+type Manner = { quality: ObstacleAvoidanceType; status: PathStatus };
+
+/** What a View on the page was given of a walker's agent. */
+export const shown: { quality: ObstacleAvoidanceType; status: PathStatus }[] = [];
+
+/** One of two in a lane of the field who walk at each other. */
+export class Walker extends Simulated {
+    lane: i32 = 0;
+    rank: i32 = 50;
+    ticks: i32 = 0;
+    nearest = 100;
+    aside = 0;
+    manner: Manner = { quality: ObstacleAvoidanceType.NoObstacleAvoidance, status: PathStatus.Invalid };
+
+    @simulate walk(agent: PurrNavMeshAgent) {
+        this.ticks += 1;
+        for (const other of WalkerEntity.findAll()) {
+            if (other.walker === this || other.walker.lane !== this.lane) continue;
+            this.nearest = Math.min(this.nearest, this.position.distance(other.position));
+        }
+        this.aside = Math.max(this.aside, Math.abs(this.position.x - agent.destination.x));
+        this.manner = { quality: agent.obstacleAvoidanceType, status: agent.pathStatus };
+        if (this.ticks === 2) {
+            const quality = agent.obstacleAvoidanceType, status = agent.pathStatus;
+            View(() => { shown.push({ quality, status }); });
+        }
+    }
+
+    /** Kept from 0 to 99, whatever it's given. */
+    @command @withOwnership promote(agent: PurrNavMeshAgent, rank: i32) { agent.avoidancePriority = rank; }
+    @command @withOwnership demote(agent: PurrNavMeshAgent, by: i32) {
+        agent.avoidancePriority += by;
+        switch (agent.obstacleAvoidanceType) {
+            case ObstacleAvoidanceType.HighQualityObstacleAvoidance: agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance; break;
+            default: agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
+        }
+    }
+}
+export const WalkerEntity = defineEntity({ walker: Walker, agent: new PurrNavMeshAgent() });
+
 const TURN = 0.5;
 
 export class Shepherd extends Simulated {
@@ -96,13 +146,24 @@ export class Shepherd extends Simulated {
     /** A place on the yard. */
     static out(x: number, z: number): Vec3 { return new Vec3(3, 1, -2).add(Quat.axisAngle(Vec3.up, TURN).rotate(new Vec3(x, 0, z))); }
 
+    /** Two at the ends of a lane, each sent to where the other is. */
+    static pair(lane: i32, x: number, first: i32, second: i32) {
+        const a = new Vec3(x, 0, 94), b = new Vec3(x, 0, 106);
+        WalkerEntity.spawn({ position: a, walker: { lane, rank: first }, agent: { destination: b, avoidancePriority: first } });
+        WalkerEntity.spawn({ position: b, walker: { lane, rank: second }, agent: { destination: a, avoidancePriority: second } });
+    }
+
     @on(Events.PlayerJoined) static joined(e: Events.PlayerJoined) {
+        Field.spawn({ position: new Vec3(0, 0, 100) });
+        Shepherd.pair(1, -8, 50, 50);
+        Shepherd.pair(2, 0, 0, 50);
+        WalkerEntity.spawn({ owner: e.player, position: new Vec3(8, 0, 100), walker: { lane: 3 }, agent: { avoidancePriority: 10 } });
         Shepherd.spawn({});
         Yard.spawn({ position: Shepherd.out(0, 0), rotation: Quat.axisAngle(Vec3.up, TURN) });
         DogEntity.spawn({ owner: e.player, position: Shepherd.out(1, 1), dog: { goal: Shepherd.out(7, 11), stopAt: 50 } });
         DogEntity.spawn({ owner: e.player, position: Shepherd.out(3, 1), dog: { goal: Shepherd.out(1, 22), stopAt: 40 }, agent: { baseOffset: 0 } });
-        // Sent as it's made, in the tick its ground is laid. The second waits to be let go
+        // Sent as it's made, in the tick its ground is laid. The second waits to be let go, and nobody has it step aside
         PupEntity.spawn({ position: Shepherd.out(1, 2), agent: { speed: 6, destination: Shepherd.out(1, 6) } });
-        PupEntity.spawn({ position: Shepherd.out(3, 2), agent: { isStopped: true, destination: Shepherd.out(3, 6) } });
+        PupEntity.spawn({ position: Shepherd.out(3, 2), agent: { isStopped: true, avoidancePriority: 0, destination: Shepherd.out(3, 6) } });
     }
 }

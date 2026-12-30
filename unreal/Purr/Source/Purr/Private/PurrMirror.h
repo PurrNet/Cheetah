@@ -231,6 +231,7 @@ private:
 	bool bReplaced = false;                    // A Blueprint was compiled or C++ patched since, so its UPROPERTYs are others
 	FDelegateHandle Replacing, Leaving;
 	TArray<FClass> Classes;                    // A base before what derives from it
+	TArray<FClass> Locals;                     // ...and the `local` fields of a component of a .purr file, which are a type of their own in the match
 	TArray<TStrongObjectPtr<UClass>> Prefabs;  // The class each of the match's is, null for one that is none's
 	TArray<FHeard> Handlers;                   // As the build lists them, a base's first
 	TArray<FShown> ViewCalls;

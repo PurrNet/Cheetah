@@ -454,6 +454,37 @@ PURR_TEST(unity_agents_carried)
     unity_sources_free(&s);
 }
 
+// How well it goes around others and who matters more, as its Inspector has them, and as a scene changes a prefab's
+PURR_TEST(unity_agents_avoiding)
+{
+    static const char wolf[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(1, "Wolf", "1", ZERO, 0, " []") SIMULATED(1, 2)
+        AGENT(1, 3, "1", "  m_ObstacleAvoidanceType: 2\n  m_AvoidancePriority: 20\n");
+    static const char *const pack[] = {
+        OBJECT(10, "Ground") SURFACE(10, 2, "1", DATA(FLOOR)),
+        OBJECT(11, "Plain") AGENT(11, 2, "1", "  m_ObstacleAvoidanceType: 4\n  m_AvoidancePriority: 50\n"),
+        OBJECT(12, "Boss") AGENT(12, 2, "1", "  m_ObstacleAvoidanceType: 0\n  m_AvoidancePriority: 0\n"),
+        OBJECT(13, "Crowd") AGENT(13, 2, "1", "  m_ObstacleAvoidanceType: 1\n  m_AvoidancePriority: 99\n"),
+        OBJECT(14, "Guard") AGENT(14, 2, "1", "  m_ObstacleAvoidanceType: 3\n"),
+        ISLAND(500, " []"),
+        ISLAND(501, "\n    - target: {fileID: 103, guid: " PREFAB ", type: 3}\n      propertyPath: m_AvoidancePriority\n      value: 5\n"
+                    "      objectReference: {fileID: 0}"),
+        NULL,
+    };
+    make_project(pack, AGENTS(""));
+    write_asset("Island.prefab", PREFAB, wolf);
+    unity_sources s;
+    static char said[32768];
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(times(text, "Navigation.Agent;\n") == 1);
+    PURR_CHECK(has(text, "Navigation.Agent { avoidance = Navigation.Avoidance.None, priority = 0 };\n"));
+    PURR_CHECK(has(text, "Navigation.Agent { avoidance = Navigation.Avoidance.Low, priority = 99 };\n"));
+    PURR_CHECK(has(text, "Navigation.Agent { avoidance = Navigation.Avoidance.Good };\n"));
+    PURR_CHECK(has(text, "Navigation.Agent { avoidance = Navigation.Avoidance.Medium, priority = 5 };\n"));
+    PURR_CHECK(has(text_of(&s, "Assets/Island.prefab"), "Navigation.Agent { avoidance = Navigation.Avoidance.Medium, priority = 20 };\n"));
+    unity_sources_free(&s);
+}
+
 // One saved off is out of the walk until it's on
 PURR_TEST(unity_agents_of_an_object_thats_off)
 {

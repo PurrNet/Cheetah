@@ -27,6 +27,7 @@ var _guessed := {}   # "any:<name>": the places it can be, where nothing says wh
 var held := {}       # for godot.json: {a script's path: {field: type}}, with the nobody in the type (`Player:-1`)
 var signals := {}    # ...{signal, or a field's change: {the value's place: type}}
 var returns := {}    # ...{worker: type}
+var objects := Callable()   # whether a value of a type is one the runner makes, or finds, an object for (PurrLowerData.object_of)
 var takes := {}      # ...{worker: {the parameter's place: type}}, those a player is passed in
 
 
@@ -49,8 +50,7 @@ func join(lower: PurrLower, a: String, b: String, line: int, col: int) -> void:
 
 ## A view's parameter holds what `slot` does
 func shown(view: String, param: String, type: String, slot: String) -> void:
-	if slot != "":
-		_shown.append([view, param, type, slot])
+	_shown.append([view, param, type, slot])
 
 
 ## The number that is nobody at `slot`, for the game's code: known once every script is read (settle)
@@ -215,9 +215,9 @@ func settle(lower: PurrLower) -> void:
 		var c: Dictionary = lower._classes[cls]
 		for table in ["fields", "statics"]:
 			for name: String in c[table]:
-				var type := _typed(c[table][name].type, "%s:%s.%s" % [table.trim_suffix("s"), cls, name])
-				_hold(c.file, name, type)
-				if type.begins_with("Player:"):
+				var type := _typed(lower.field_ctx_type(c[table][name], cls), "%s:%s.%s" % [table.trim_suffix("s"), cls, name])
+				_hold(PurrSchema.NODES.path_join(cls + ".gd") if c.has("purr") else c.file, name, type)
+				if type.begins_with("Player:") or type.begins_with("Entity:"):
 					signals["Changed<%s%s.%s>" % [cls, "Statics" if table == "statics" else "", name]] = {"0": type, "1": type}
 	for type: String in lower.data.types:   # a data class's own
 		for name: String in lower.data.types[type].fields:
@@ -271,7 +271,8 @@ func _root(slot: String) -> String:
 	return slot
 
 
-# What the runner makes of a value of `type`, with each player's nobody in it, "" where that's 0 in all of it
+# What the runner makes of a value of `type`, with each player's nobody in it, "" where that's 0 in all of it and it has
+# no object of the script's own
 func _typed(type: String, slot: String) -> String:
 	if type == "PlayerID":
 		return "Player:%d" % number_of(slot) if number_of(slot) != 0 else ""
@@ -283,7 +284,7 @@ func _typed(type: String, slot: String) -> String:
 		var by := _typed(g[1], slot + "{}")
 		var one := _typed(g[2], slot + "[]")
 		return "Dictionary[%s, %s]" % [by if by != "" else g[1], one if one != "" else g[2]] if by != "" or one != "" else ""
-	return ""
+	return type if objects.is_valid() and objects.call(type) else ""
 
 
 func _wrong(lower: PurrLower, slot: String, name: String, number: int, line: int, col: int) -> void:

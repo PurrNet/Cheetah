@@ -52,6 +52,10 @@ component ANest
     Prefab<AChaser> Kind;
 }
 
+component ABurrow
+{
+}
+
 component ARaft
 {
 }
@@ -250,6 +254,15 @@ system ANest_Hatch(ANest self, Time purrTime)
     }
     Entity Made = Spawn(self.Kind, AChaser { Lane = 17, GoAt = 1000 }, UPurrPathFollowing { AcceptanceRadius = 20 }, Transform { localPosition = float3(100, 900, 91) });
     AChaser_Ask(float3(400, 900, 0)) at Made;
+}
+
+[Tick]
+system ABurrow_Dig(with ABurrow, Transform purrPlace, Time purrTime)
+{
+    if (purrTime.tick == 150)
+    {
+        Spawn(Class_AChaser, Transform { localPosition = purrPlace.position });
+    }
 }
 
 event(Spawned) ARaft_Build(with ARaft)

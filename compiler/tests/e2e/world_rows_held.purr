@@ -25,6 +25,7 @@ component Unit
 component Boss { int rage; }
 component Clerk { int turn; }
 component Late { int value; int seen; }
+component Ghost { int score; } // Nothing has one: its code never runs, and the game builds
 
 singleton Roster { Entity second; }
 singleton Results { int failures; int checks; int resumed; }
@@ -255,4 +256,38 @@ async event(Slow) Slowly(mut Late late, mut Results results)
     late.value -= 10;
     Check(late.seen, 13, results);
     results.resumed++;
+}
+
+// The same of a component nothing has: in a system, an Edit, a handler, and code that has waited
+int Ghosts() given (query (Ghost ghost) ghosts) { mut int sum = 0; foreach (var g in ghosts) sum += g.ghost.score; return sum; }
+
+[Tick]
+system Haunts(mut Ghost ghost, mut Results results)
+{
+    ghost.score++;
+    Check(Ghosts(), 0, results);
+}
+
+[Tick]
+system GhostEdits(with Clerk, Roster roster, mut Results results, mut World world)
+{
+    Check(Ghosts(), 0, results);
+    world.Edit<Ghost>(roster.second, ghost)
+    {
+        ghost.score++;
+        Check(Ghosts(), 0, results);
+    }
+}
+
+event(Poke) Spooked(mut Ghost ghost, mut Results results)
+{
+    ghost.score++;
+    Check(Ghosts(), 0, results);
+}
+
+async event(Slow) Fades(mut Ghost ghost, mut Results results)
+{
+    await Wait.Ticks(1);
+    ghost.score++;
+    Check(Ghosts(), 0, results);
 }

@@ -312,6 +312,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | A tween that moves a platform or a door | Move it in a tick: `position = position.move_toward(target, speed * delta)` |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
 | A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
+| `agent.velocity_computed.connect(_go)` | `#@on(agent.velocity_computed)` above `_go`. The same for its other signals |
 | A button that changes the match | A [command](commands.md) |
 | `visible = false`, to turn an object off | `process_mode`, in the match ([Active](active.md)) |
 | A game manager autoload | A simulated node in the main scene. Its `static var`s are one for the whole match |
@@ -346,6 +347,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | A tween that moves a platform or a door | Move it in a tick |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
 | A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
+| `agent.VelocityComputed += Go` | An `[On<Events.VelocityComputed>]` method. The same for its other signals |
 | A button that changes the match | A [command](commands.md) |
 | A game manager autoload | A simulated node in the main scene. Its statics are one for the whole match |
 

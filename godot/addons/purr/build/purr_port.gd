@@ -13,8 +13,8 @@ const BASES := {"Node3D": "SimulatedIdentity", "Node2D": "SimulatedIdentity2D", 
 	"AnimatableBody3D": "SimulatedAnimatableBody3D", "AnimatableBody2D": "SimulatedAnimatableBody2D",
 	"VehicleBody3D": "SimulatedVehicleBody3D", "Area3D": "SimulatedArea3D", "Area2D": "SimulatedArea2D"}
 const BODY_SIGNALS := ["body_entered", "body_exited", "area_entered", "area_exited"]
-## The `@onready` nodes the match has, so their fields keep their names
-const MATCH_NODES := ["VehicleWheel3D", "PurrCar", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "RayCast3D", "RayCast2D"]
+## The `@onready` nodes the match has, so their fields keep their names: Godot's own agent too, which the match's is put in the place of
+const MATCH_NODES := ["VehicleWheel3D", "PurrCar", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "RayCast3D", "RayCast2D", "PurrNavigationAgent3D", "NavigationAgent3D"]
 ## Godot's calls that move the node they are on
 const MOVES := ["rotate", "rotate_x", "rotate_y", "rotate_z", "rotate_object_local", "translate", "translate_object_local", "global_translate",
 	"global_rotate", "look_at", "look_at_from_position", "move_local_x", "move_local_y", "set_position", "set_rotation", "set_global_position"]
@@ -412,7 +412,7 @@ func _tab(path: String) -> String:
 
 
 func _class(path: String) -> String:
-	return _headers[path].name if _headers[path].name != "" else PurrGDParser._pascal(path.get_file().get_basename())
+	return _headers[path].name if _headers[path].name != "" else PurrSchema.class_of_file(path)
 
 
 # Whether a function of `path`'s changes the match, itself or in one it calls, or whether the lines of it between two tokens do
@@ -722,7 +722,7 @@ func _mark_docked(lower: Object, path: String, _problems_here: Array) -> bool:
 var _docked := {}   # "<signal><script><function>": the scene that connects it
 
 
-# `died.connect(_on_died)` in `_ready`: the match's own signal, or its body's, which the match hears by a mark. A function of
+# `died.connect(_on_died)` in `_ready`: the match's own signal, its body's or its agent's, which the match hears by a mark. A function of
 # the script it extends is named here still: a mark there would have every other script of the line hear it too
 func _mark_signals(lower: Object, path: String, _problems_here: Array) -> bool:
 	var parts := _parts(path)
@@ -739,23 +739,43 @@ func _mark_signals(lower: Object, path: String, _problems_here: Array) -> bool:
 		for s: Dictionary in f.statements:
 			var at: int = s.from + (2 if toks[s.from].text == "self" and toks[s.from + 1].text == "." else 0)
 			var words := toks.slice(at, s.to).map(func(t: Dictionary) -> String: return t.text)
-			if s.depth != 1 or words.size() != 6 or words[1] != "." or words[2] != "connect" or not functions.has(words[4]):
+			var heard := _connected(words)
+			if s.depth != 1 or heard.is_empty() or not functions.has(heard[1]):
 				continue
-			var own: bool = signals.has(words[0])
-			if not own and not (words[0] in BODY_SIGNALS and _headers[_root(path)].extends.begins_with("Simulated")):
+			var its: String = heard[0]
+			if not signals.has(its) and not _of_agent(path, its) and not (its in BODY_SIGNALS and _headers[_root(path)].extends.begins_with("Simulated")):
 				continue
-			var runs := _changes(lower, functions[words[4]][0], functions[words[4]][1])
-			if functions[words[4]][0] != path:
-				_edit(path, [[toks[s.from].pos, toks[s.to - 1].end, "Simulated.%s(%s, %s)" % ["on" if runs else "local", words[0], words[4]]]])
+			var runs := _changes(lower, functions[heard[1]][0], functions[heard[1]][1])
+			if functions[heard[1]][0] != path:
+				_edit(path, [[toks[s.from].pos, toks[s.to - 1].end, "Simulated.%s(%s, %s)" % ["on" if runs else "local", its, heard[1]]]])
 				return true
 			var start := _line_start(path, toks[s.from].pos)
 			var comments := PackedStringArray()
 			for line: String in texts[path].substr(0, start).substr(_above_comments(path, start)).split("\n", false):
 				comments.append(line.strip_edges())
 			_drop(path, [[s.line - comments.size(), s.last]])
-			_mark(path, words[4], "#@on(%s)" % words[0] + ("" if runs else " @local"), comments)
+			_mark(path, heard[1], "#@on(%s)" % its + ("" if runs else " @local"), comments)
 			return true
 	return false
+
+
+# The signal and the function of `died.connect(_on_died)`, of `agent.velocity_computed.connect(_on_velocity_computed)`, and of
+# either with `Callable(...)` round the function, as Godot's docs write it: [] for any other line
+static func _connected(words: Array) -> Array:
+	var at := words.find("connect")
+	if not at in [2, 4] or words.slice(1, at).any(func(word: String) -> bool: return word != "." and not word.is_valid_identifier()):
+		return []
+	var given := words.slice(at + 1)
+	if given.size() == 6 and given[1] == "Callable":
+		given = given.slice(2, 5)
+	return ["".join(words.slice(0, at - 1)), given[1]] if given.size() == 3 and given[0] == "(" and given[2] == ")" else []
+
+
+# Whether `agent.velocity_computed` is a signal of a PurrNavigationAgent3D that the script, or one it extends, has in a field,
+# or of the NavigationAgent3D that is one before it's made the match's
+func _of_agent(path: String, its: String) -> bool:
+	return PurrLowerAgent.SIGNALS.has(its.get_slice(".", 1)) and ([path] + _above(path)).any(func(each: String) -> bool:
+		return _parts(each).vars.any(func(v: Dictionary) -> bool: return v.name == its.get_slice(".", 0) and v.type in [PurrLowerAgent.TYPE, "NavigationAgent3D"]))
 
 
 func _process_that_changes(lower: Object, path: String, _problems_here: Array) -> bool:

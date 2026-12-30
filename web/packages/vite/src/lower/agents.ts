@@ -6,7 +6,7 @@
 // its settings are read through the World and changed in an Edit, and what the package works out of it and where it is, is asked
 // in a function of its own (agentReferenced).
 
-import { BOOL, FLOAT, INT, NAV_PATH_STATUS, VEC3, VOID, purrType, type PType } from "./model.js";
+import { BOOL, FLOAT, INT, NAV_AVOIDANCE, NAV_PATH_STATUS, VEC3, VOID, purrType, type PType } from "./model.js";
 
 export const AGENT_COMPONENT = "Navigation.Agent";
 
@@ -23,6 +23,8 @@ export interface AgentMember {
     readonly way?: string;
     /** ...or the Agent's own for it, which one that's spawned goes by as it comes. */
     readonly made?: string;
+    /** The least and the most a field can be, and how a message says it. What the match works out is kept between the two. */
+    readonly range?: { readonly least: number; readonly most: number; readonly said: string };
 }
 
 const field = (name: string, type: PType): AgentMember => ({ type, field: name });
@@ -37,6 +39,8 @@ export const AGENT_MEMBERS: Readonly<Record<string, AgentMember>> = {
     radius: field("radius", FLOAT),
     height: field("height", FLOAT),
     areaMask: { type: INT, read: "{0}.way.mask", set: "Navigation.SetMask({0}.way, {2})", way: "mask" },
+    obstacleAvoidanceType: field("avoidance", NAV_AVOIDANCE),
+    avoidancePriority: { ...field("priority", INT), range: { least: 0, most: 99, said: "from 0, which matters most, to 99" } },
     updatePosition: field("updatePosition", BOOL),
     updateRotation: field("updateRotation", BOOL),
     enabled: field("enabled", BOOL),
@@ -57,7 +61,7 @@ export const AGENT_MEMBERS: Readonly<Record<string, AgentMember>> = {
 
 /** What `new PurrNavMeshAgent({ ... })` takes: its settings, and where it's to go. */
 export const AGENT_OPTIONS: readonly string[] = ["speed", "angularSpeed", "acceleration", "stoppingDistance", "autoBraking", "baseOffset", "radius",
-    "height", "areaMask", "updatePosition", "updateRotation", "enabled", "isStopped", "destination"];
+    "height", "areaMask", "obstacleAvoidanceType", "avoidancePriority", "updatePosition", "updateRotation", "enabled", "isStopped", "destination"];
 
 /** Its methods, every one of which changes it. */
 export const AGENT_METHODS: Readonly<Record<string, { readonly takes?: readonly [string, PType]; readonly gives: PType; readonly call: string }>> = {
@@ -69,7 +73,6 @@ export const AGENT_METHODS: Readonly<Record<string, { readonly takes?: readonly 
 
 /** Why what Unity's NavMeshAgent has besides is refused, with what to write. */
 export const AGENT_REFUSED: Readonly<Record<string, string>> = {
-    ...Object.fromEntries(["avoidancePriority", "obstacleAvoidanceType"].map(name => [name, "isn't the match's: agents walk through each other. Remove this line."])),
     ...Object.fromEntries(["autoTraverseOffMeshLink", "isOnOffMeshLink", "currentOffMeshLinkData", "nextOffMeshLinkData", "completeOffMeshLink", "activateCurrentOffMeshLink"]
         .map(name => [name, "isn't the match's: agents don't cross NavMesh links. Remove this line."])),
     ...Object.fromEntries(["autoRepath", "isPathStale"].map(name => [name, "isn't needed: its path is always found again when the ground changes. Remove this line."])),
@@ -85,6 +88,11 @@ export const AGENT_REFUSED: Readonly<Record<string, string>> = {
     setAreaCost: "isn't an agent's: what an area costs is the ground's. Set costs on its Navigation.NavMesh, or keep the agent out with areaMask.",
     getAreaCost: "isn't an agent's: what an area costs is the ground's, in its Navigation.NavMesh's costs.",
 };
+
+/** `value`, kept in the member's range. */
+export function agentHeld({ range }: AgentMember, value: string): string {
+    return range ? `Math.Clamp(${value}, ${range.least}, ${range.most})` : value;
+}
 
 export function agentText(text: string, agent: string, entity: string, value = ""): string {
     return text.replaceAll("{0}", agent).replaceAll("{1}", entity).replaceAll("{2}", value);

@@ -1,5 +1,5 @@
 import {
-    defineEntity, Events, Geometry, Navigation, on, Physics3D, PurrNavMeshAgent, Simulated, simulate, Vec3, view,
+    defineEntity, Events, Geometry, Navigation, ObstacleAvoidanceType, on, Physics3D, PurrNavMeshAgent, Simulated, simulate, Vec3, view,
 } from "@purrnet/cheetah";
 
 export class Floor extends Simulated {
@@ -13,7 +13,15 @@ export class Dog extends Simulated {
     @simulate chase(agent: PurrNavMeshAgent) {
         agent.remainingDistance = 2; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent.remainingDistance is read-only
         agent.setPath(this.goal); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Use setDestination, which finds the path in the same tick
-        agent.avoidancePriority = 50; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: agents walk through each other. Remove this line
+        agent.avoidancePriority = 120; // expect: PTS0002 includes: PurrNavMeshAgent.avoidancePriority goes from 0, which matters most, to 99, and this is 120. Use 99
+        agent.avoidancePriority = this.goal.y > 1 ? 50 : LAST; // expect: PTS0002 includes: and this is 100. Use 99
+        agent.avoidancePriority = this.goal.y; // expect: PTS0005 includes: Use Math.trunc(this.goal.y)
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.High; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: ObstacleAvoidanceType has no High. Use NoObstacleAvoidance, LowQualityObstacleAvoidance, MedQualityObstacleAvoidance, GoodQualityObstacleAvoidance or HighQ
+        agent.obstacleAvoidanceType = "high"; // expect: PTS0010 PTS0001 // expect: PTS0001 includes: Expected one of ObstacleAvoidanceType's names (NoObstacleAvoidance, LowQ
+        agent.autoRepath = true; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: its path is always found again when the ground changes. Remove this line
+        switch (agent.obstacleAvoidanceType) {
+            case agent.obstacleAvoidanceType: break; // expect: PTS0002 includes: A case must be one of ObstacleAvoidanceType's names
+        }
         agent.stop(); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent has no method stop. It has setDestination, resetPath, warp, move
         if (agent.agentTypeID > 0) return; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Use areaMask to keep one out of an area
         agent.hasPath(); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent.hasPath is no method. Read it
@@ -33,11 +41,16 @@ export class Dog extends Simulated {
     }
 }
 
+const LAST = 99 + 1;
+
 export class Crate extends Simulated {
     @simulate far(sender: Dog) {
         for (const one of Movable.findAll()) if (one.crate !== this) one.agent.resetPath();
         const made = Movable.spawn({});
         made.agent.remainingDistance = 2; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent.remainingDistance is read-only
+        made.agent.avoidancePriority = -1; // expect: PTS0002 includes: and this is -1. Use 0
+        Movable.spawn({ agent: { avoidancePriority: -1 } }); // expect: PTS0002 includes: and this is -1. Use 0
+        Movable.spawn({ agent: { obstacleAvoidanceType: 7 } }); // expect: PTS0010 PTS0001
         Movable.spawn({ body: { type: "dynamic" } }); // expect: PTS0004 includes: is a dynamic Body, which the physics moves
         Movable.spawn({ body: { type: "dynamic" }, agent: { updatePosition: false } });
     }
@@ -55,10 +68,12 @@ export const Two = defineEntity({
 });
 export const Wide = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ width: 2 }) }); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent has no option width. It has speed
 export const Sent = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ velocity: Vec3.zero }) }); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Set it in a method that asks for the agent
+export const Last = defineEntity({ dog: Dog, agent: new PurrNavMeshAgent({ avoidancePriority: LAST }) }); // expect: PTS0002 includes: and this is 100. Use 99
 
 export class Maker extends Simulated {
     @on(Events.Spawned) make() {
         Wide.spawn({});
         Sent.spawn({});
+        Last.spawn({});
     }
 }

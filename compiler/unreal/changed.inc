@@ -39,11 +39,12 @@ static const field *watched(lowering *l, const method *m, const decl **of)
         NOTE(l, "make it a UPROPERTY() if the match changes it");
         return NULL;
     }
-    if (holds_plain(f->type)) asks(l, f);
+    if (holds_plain(f->type) || of_avoidance(l, f)) asks(l, f);
     const bool collides = holds_placed(f->type), holds = holds_constraint(f->type) || collides;
     if (is_part(f) || holds || f->type->kind == K_BODY || f->type->kind == K_ANIMATOR) {
         SAY(l, m->mark_at, "PUE0014: " STR_FMT " is a component of the Actor's, and stays the same one", STR_ARG(n));
-        if (is_part(f)) NOTE(l, "watch a field of it, in the component's own class: ON_CHANGED(Current) in " STR_FMT, STR_ARG(f->type->of->name));
+        if (is_part(f) && f->type->of->shared) NOTE(l, "watch a field of it in a class of yours that derives from " STR_FMT ", and give the Actor that one", STR_ARG(f->type->of->name));
+        else if (is_part(f)) NOTE(l, "watch a field of it, in the component's own class: ON_CHANGED(Current) in " STR_FMT, STR_ARG(f->type->of->name));
         else NOTE(l, "read the %s in a SIMULATE method, and keep what you compare in a UPROPERTY", collides ? "component" : holds ? "constraint" : f->type->kind == K_BODY ? "body" : "animator");
         return NULL;
     }
@@ -87,7 +88,7 @@ static bool takes_change(const lowering *l, const method *m, const field *f, con
 
 static char *change_of(const decl *of, const field *f)
 {
-    return text("Changed<" STR_FMT "." STR_FMT ">", STR_ARG(of->name), STR_ARG(f->name));
+    return text("Changed<%s." STR_FMT ">", part_name(of), STR_ARG(f->name));
 }
 
 // The match's: its head, and each value it takes as the event has it, or a local where the method changes it
@@ -128,7 +129,7 @@ static void put_changed(lowering *l, const decl *d, const method *m)
     for (int i = 0; i < l->taps.count; i++) has_tap |= !strcmp(l->taps.items[i], tap);
     if (!has_tap) {
         vec_push(l->taps, tap);
-        put(l, m->mark_at, "[Embed] local event(%s%s heard) %s(with " STR_FMT ") { }", m->verified ? "verified " : "", change, tap, STR_ARG(of->name));
+        put(l, m->mark_at, "[Embed] local event(%s%s heard) %s(with %s) { }", m->verified ? "verified " : "", change, tap, part_name(of));
     }
     if (l->said) sb_printf(&l->held, "on\t" STR_FMT "\t" STR_FMT "\t%s\t%s\t%s\n", STR_ARG(d->name), STR_ARG(m->name), change, m->verified ? "Verified" : "Predicted",
         m->with_owner ? "Owned" : "Every");

@@ -15,6 +15,14 @@ component Board
     List<int> big;
 }
 
+// 128 bytes and more, which a function is handed by its address
+component Wide
+{
+    float3 a; float3 b; float3 c; float3 d; float3 e; float3 f; float3 g; float3 h; float3 i; float3 j; float3 k;
+    List<int> scores = [3, 9, 4];
+    int target = 5;
+}
+
 component Results
 {
     int checks;
@@ -27,7 +35,7 @@ scene Main { }
 
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(Board, Results);
+    Spawn(Board, Wide, Results);
 }
 
 void Expect(mut Results t, bool ok)
@@ -51,7 +59,35 @@ List<int> Descending(List<int> values, int atLeast)
     return sorted;
 }
 
-system Use(mut Board board, mut Results t)
+int Apart(int a, int b) { return a < b ? b - a : a - b; }
+
+// Functions handed a wide component, one that sorts by nothing of it and two that sort by its fields
+int Best(Wide wide)
+{
+    mut var order = wide.scores;
+    order.Sort(a, b) { return a > b; }
+    return order[0];
+}
+
+int Nearest(Wide wide, int turn)
+{
+    mut var order = wide.scores;
+    order.Sort(a, b) { return Apart(a, wide.target) * turn < Apart(b, wide.target) * turn; }
+    return order[0];
+}
+
+string Listed(Wide wide)
+{
+    mut var order = wide.scores;
+    order.Sort(a, b)
+    {
+        if (Apart(a, wide.target) != Apart(b, wide.target)) return Apart(a, wide.target) < Apart(b, wide.target);
+        return a < b;
+    }
+    return $"{order[0]} {order[1]} {order[2]}";
+}
+
+system Use(mut Board board, Wide wide, mut Results t)
 {
     if (t.checks > 0) return; // Once
 
@@ -105,4 +141,8 @@ system Use(mut Board board, mut Results t)
         if (board.big[i - 1] > board.big[i]) inOrder = false;
     }
     Expect(t, inOrder && board.big.count == 6000 && board.big[0] == 0 && board.big[5999] == 6006);
+
+    Expect(t, Best(wide) == 9);
+    Expect(t, Nearest(wide, 1) == 4 && Nearest(wide, -1) == 9);
+    Expect(t, Listed(wide) == "4 3 9" && wide.scores[0] == 3);
 }

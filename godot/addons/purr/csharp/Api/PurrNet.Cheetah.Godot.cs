@@ -182,6 +182,14 @@ namespace PurrNet.Cheetah
 
         /// <summary>This node came to the target of its <see cref="PurrNavigationAgent3D"/>, or as near as can be walked. Like <c>navigation_finished</c>, in the match.</summary>
         public struct NavigationFinished : IEvent { }
+
+        /// <summary>How the node of a <see cref="PurrNavigationAgent3D"/> is to go this tick to hit no other agent, once code has set the agent's <c>Velocity</c>.
+        /// What hears it moves the node, in the same tick. Like <c>velocity_computed</c>, in the match.</summary>
+        public struct VelocityComputed : IEvent
+        {
+            /// <summary>The velocity to move by. With <c>AvoidanceEnabled</c> off, the one that was set.</summary>
+            public Vector3 SafeVelocity;
+        }
     }
 
     namespace Builtins

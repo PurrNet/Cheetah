@@ -28,7 +28,7 @@ export type PType =
     | { readonly k: "geoMesh" }
     | { readonly k: "geoBounds" }
     | { readonly k: "navMesh" }
-    | { readonly k: "navPathStatus" }
+    | { readonly k: OwnEnumKind }
     | { readonly k: "navPath" }
     | { readonly k: "navHit" }
     | { readonly k: "navNearest" }
@@ -36,7 +36,6 @@ export type PType =
     | { readonly k: "chunk" }
     | { readonly k: "audience" }
     | { readonly k: "visibilityGroup" }
-    | { readonly k: "behaviorStatus" }
     | { readonly k: "animator" }
     | { readonly k: "animStateInfo" }
     | { readonly k: "animTransitionInfo" }
@@ -75,6 +74,50 @@ export type PType =
     /** A handle to an entity of a `defineEntity` bundle. */
     | { readonly k: "defined"; readonly of: SimEntity };
 
+/** An enum of @purrnet/cheetah's that is a package's: each of its names in the package's words, the package's zero first. */
+export interface OwnEnum {
+    readonly said: string;
+    readonly purr: string;
+    readonly names: Readonly<Record<string, string>>;
+}
+
+export type OwnEnumKind = "navPathStatus" | "navAvoidance" | "behaviorStatus";
+
+export const OWN_ENUMS: Readonly<Record<OwnEnumKind, OwnEnum>> = {
+    navPathStatus: { said: "PathStatus", purr: "Navigation.PathStatus", names: { Complete: "Complete", Partial: "Partial", Invalid: "Invalid" } },
+    navAvoidance: {
+        said: "ObstacleAvoidanceType", purr: "Navigation.Avoidance",
+        names: {
+            NoObstacleAvoidance: "None", LowQualityObstacleAvoidance: "Low", MedQualityObstacleAvoidance: "Medium", GoodQualityObstacleAvoidance: "Good",
+            HighQualityObstacleAvoidance: "High",
+        },
+    },
+    behaviorStatus: { said: "BehaviorStatus", purr: "BehaviorTrees.Status", names: { Running: "Running", Success: "Success", Failure: "Failure" } },
+};
+
+/** The enum of @purrnet/cheetah's that `type` is, or undefined. */
+export function ownEnum(type: PType): OwnEnum | undefined {
+    return Object.hasOwn(OWN_ENUMS, type.k) ? OWN_ENUMS[type.k as OwnEnumKind] : undefined;
+}
+
+/** Whether `type` is an enum: the game's own, or one of @purrnet/cheetah's. */
+export function isEnum(type: PType): boolean {
+    return type.k === "enum" || Object.hasOwn(OWN_ENUMS, type.k);
+}
+
+/** The enum that is called `name`, as ownName has it. */
+export function ownEnumNamed(name: string | undefined): (PType & { readonly k: OwnEnumKind }) | undefined {
+    if (name === "NavPathStatus") name = "PathStatus"; // (What navigation.ts calls it)
+    const said = name?.replace(/^Navigation\./, "");
+    const k = (Object.keys(OWN_ENUMS) as OwnEnumKind[]).find(k => OWN_ENUMS[k].said === said);
+    return k && { k };
+}
+
+/** An enum's names, as a message lists them. */
+export function ownEnumNames({ names }: OwnEnum): string {
+    return Object.keys(names).join(", ").replace(/, ([^,]*)$/, " or $1");
+}
+
 export const FLOAT: PType = { k: "float" };
 export const INT: PType = { k: "int" };
 export const BOOL: PType = { k: "bool" };
@@ -91,6 +134,7 @@ export const GEO_MESH: PType = { k: "geoMesh" };
 export const GEO_BOUNDS: PType = { k: "geoBounds" };
 export const NAV_MESH: PType = { k: "navMesh" };
 export const NAV_PATH_STATUS: PType = { k: "navPathStatus" };
+export const NAV_AVOIDANCE: PType = { k: "navAvoidance" };
 export const NAV_PATH: PType = { k: "navPath" };
 export const NAV_HIT: PType = { k: "navHit" };
 export const NAV_NEAREST: PType = { k: "navNearest" };
@@ -129,7 +173,7 @@ export function purrType(type: PType): string {
     case "geoMesh": return "Geometry.Mesh";
     case "geoBounds": return "Geometry.Bounds";
     case "navMesh": return "Navigation.NavMesh";
-    case "navPathStatus": return "Navigation.PathStatus";
+    case "navPathStatus": case "navAvoidance": case "behaviorStatus": return OWN_ENUMS[type.k].purr;
     case "navPath": return "PurrNavPath";
     case "navHit": return "PurrNavHit";
     case "navNearest": return "PurrNavNearest";
@@ -137,7 +181,6 @@ export function purrType(type: PType): string {
     case "chunk": return "Chunks.Chunk";
     case "audience": return "Audience";
     case "visibilityGroup": return "VisibilityGroup";
-    case "behaviorStatus": return "BehaviorTrees.Status";
     case "animator": return "Animator.Animated";
     case "animStateInfo": return "Animator.StateInfo";
     case "animTransitionInfo": return "Animator.TransitionInfo";
@@ -180,7 +223,7 @@ export function spoken(type: PType): string {
     case "geoMesh": return "a Geometry.Mesh";
     case "geoBounds": return "a Geometry.Bounds";
     case "navMesh": return "a Navigation.NavMesh";
-    case "navPathStatus": return "a PathStatus";
+    case "navPathStatus": case "navAvoidance": case "behaviorStatus": return articled(OWN_ENUMS[type.k].said);
     case "navPath": return "a Navigation.Path";
     case "navHit": return "a Navigation.Hit";
     case "navNearest": return "a Navigation.NearestPoint";
@@ -188,7 +231,6 @@ export function spoken(type: PType): string {
     case "chunk": return "a Chunk";
     case "audience": return "an Audience";
     case "visibilityGroup": return "a VisibilityGroup";
-    case "behaviorStatus": return "a BehaviorStatus";
     case "animator": return "a PurrAnimator";
     case "animStateInfo": return "an AnimatorStateInfo";
     case "animTransitionInfo": return "an AnimatorTransitionInfo";
@@ -348,7 +390,7 @@ export type MethodKind = "simulate" | "on" | "command" | "view" | "local" | "vie
 
 /** What a `@viewCall` method's event carries, as a View's does. */
 export const CARRIED: readonly string[] = ["float", "int", "bool", "vec2", "vec3", "quat", "player", "enum", "entity", "text", "list", "map", "set",
-                                           "struct"];
+                                           "struct", ...Object.keys(OWN_ENUMS)];
 
 /**
  * A `@viewCall` method's event in Purr, PurrShown_Knight_c0, and its number: its place among its class's own. (A

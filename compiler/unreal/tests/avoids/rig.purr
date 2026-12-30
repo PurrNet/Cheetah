@@ -1,0 +1,60 @@
+// A floor of 40 by 220 meters, and in each lane two that go at each other along x, or one at who stands there
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 10000, -50) }, Box3D.Box { size = float3(4000, 22000, 100) });
+    // Each does half of it
+    Pair(1, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true });
+    // The first goes straight on, and the second around it
+    Pair(3, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, AvoidanceWeight = 1 }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true });
+    // The first has it off, so neither sees the other
+    Pair(5, APasser { }, UPurrCharacterMovement { }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true });
+    // One stands in the way, and stays where it is
+    Entity still = Walks(APasser { Lane = 7, Goal = float3(0, 3510, 0), bStands = true }, UPurrCharacterMovement { bUseRVOAvoidance = true }, float3(0, 3510, 91));
+    Walks(APasser { Lane = 8, Goal = float3(-500, 3500, 0), Other = still }, UPurrCharacterMovement { bUseRVOAvoidance = true }, float3(500, 3500, 91));
+    // By groups: the first ignores the second's, which goes around it. The next two are in each other's of those to avoid
+    Pair(9, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, GroupsToIgnore = 2 }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, AvoidanceGroup = 2 });
+    Pair(11, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, GroupsToAvoid = 4 }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, AvoidanceGroup = 4 });
+    // ...and neither is
+    Pair(13, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, GroupsToAvoid = 4 }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, GroupsToAvoid = 4 });
+    // Turned on on their way, and off
+    Pair(15, APasser { OnAt = 20 }, UPurrCharacterMovement { }, APasser { OnAt = 20 }, UPurrCharacterMovement { });
+    Pair(17, APasser { OffAt = 20 }, UPurrCharacterMovement { bUseRVOAvoidance = true }, APasser { OffAt = 20 }, UPurrCharacterMovement { bUseRVOAvoidance = true });
+    // Nearer to each other before they see one another
+    Pair(19, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, AvoidanceConsiderationRadius = 200 }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, AvoidanceConsiderationRadius = 200 });
+    // Side by side in a plane each is held to
+    Pair(21, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true, bConstrainToPlane = true }, APasser { }, UPurrCharacterMovement { bUseRVOAvoidance = true });
+    // By a Purr Path Following, at each other. One goes to who stands there with it on, whom it doesn't go around, and one to
+    // where that one stands, and is held up
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig }] });
+    Entity first = OnPath(APasser { Lane = 23, Goal = float3(500, -300, 0) }, APathPasser { }, float3(-500, -300, 91));
+    OnPath(APasser { Lane = 24, Goal = float3(-500, -300, 0), Other = first }, APathPasser { }, float3(500, -300, 91));
+    Entity stands = Walks(APasser { Lane = 25, bStands = true }, UPurrCharacterMovement { bUseRVOAvoidance = true, AvoidanceWeight = 1 }, float3(0, -700, 91));
+    OnPath(APasser { Lane = 26, Other = stands }, APathPasser { bToOther = true }, float3(-500, -700, 91));
+    OnPath(APasser { Lane = 27, Goal = float3(0, -700, 0) }, APathPasser { }, float3(500, -700, 91));
+    Spawn(ASimulatedActor, AGrouped { }, UPurrCharacterMovement { }, Transform { localPosition = float3(0, -500, 91) });
+}
+
+// They come from 500 to either side, and go to where the other came from
+void Pair(int lane, APasser one, UPurrCharacterMovement how, APasser two, UPurrCharacterMovement itsHow)
+{
+    mut var a = one;
+    a.Lane = lane;
+    a.Goal = float3(500, lane * 500, 0);
+    mut var b = two;
+    b.Lane = lane + 1;
+    b.Goal = float3(-500, lane * 500, 0);
+    b.Other = Walks(a, how, float3(-500, lane * 500, 91));
+    Walks(b, itsHow, float3(500, lane * 500, 91));
+}
+
+Entity Walks(APasser passer, UPurrCharacterMovement how, float3 at)
+{
+    return Spawn(ASimulatedActor, passer, how, Transform { localPosition = at }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+                 Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}
+
+Entity OnPath(APasser passer, APathPasser path, float3 at)
+{
+    return Spawn(ASimulatedActor, passer, path, UPurrPathFollowing { BlockDetectionTime = 0.5 }, UPurrCharacterMovement { bUseRVOAvoidance = true }, Transform { localPosition = at },
+                 Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}

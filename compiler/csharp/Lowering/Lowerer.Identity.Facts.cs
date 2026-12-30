@@ -810,7 +810,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a constructor that makes a value, which asks the match about what it is handed (Lowerer.Small.cs)
             if (syntax == null && accessor == null)
                 accessor = MakerDeclaration(method);
-            if (syntax == null && accessor == null || IsGenerated(method))
+            if (syntax == null && accessor == null || IsGenerated(method) && !TakesNode(method))
                 return null;
             var f = new Facts { Method = method, Syntax = syntax, Accessor = accessor, Model = ModelOf((SyntaxNode)syntax ?? accessor), Entry = syntax != null && Entries.Any(k => Has(method, k)) };
             facts[method] = f;
@@ -859,10 +859,12 @@ namespace PurrNet.Cheetah.CSharp
                     bound.Name = bound.Name ?? p.Name;
                 }
                 // (`ref` of an object's own body says nothing of it: what the code does with it does)
-                if (p.RefKind == RefKind.Ref && IsIdentity(p.Type))
+                if (p.RefKind == RefKind.Ref && IsIdentity(p.Type) || NodeOf(type) != null && IsGenerated(method) && ChangesNode(p))
                     bound.Use = Access.Write;
                 f.Aliases[p] = bound;
             }
+            if (IsGenerated(method)) // A .purr file's function: its code is Purr's (Lowerer.Godot.Components.cs)
+                return f;
             f.TimeParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "Time"));
             f.WorldParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "World"));
             f.PhysicsParameter = method.Parameters.FirstOrDefault(p => IsBox3DPhysics(p.Type));
@@ -878,6 +880,7 @@ namespace PurrNet.Cheetah.CSharp
             HeardFacts(f); // The C# events its code subscribes to and raises (Identity.Events)
             Locals(f);
             OwnBodies(f);
+            VelocityFacts(f); // (Unity.Agents)
             OwnColliders(f);
             InterpolationSets2D(f);
             if (f.Entry)
@@ -1300,7 +1303,7 @@ namespace PurrNet.Cheetah.CSharp
             // A [ViewCall]'s is a send, and its method this machine's: nothing of it is followed (Identity.ViewCall)
             if (CalledViewLearned(f, call, original, receiver))
                 return;
-            if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original) || original.MethodKind != MethodKind.Ordinary)
+            if (!IsWritten(original) || original.MethodKind != MethodKind.Ordinary)
                 return;
             // (`base.Tick()` of an entry runs its body as a function: Identity.Inherit)
             if (Entries.Any(k => Has(original, k)) && !IsBaseCall(call))
@@ -1965,7 +1968,7 @@ namespace PurrNet.Cheetah.CSharp
                             if (argument.Bound != null)
                                 changed |= Raise(ref argument.Bound.Use, use);
                             else if (HeldOf(argument.Value, f) is Held passed)
-                                changed |= Reached(f, passed, use);
+                                changed |= Reached(f, HandedAs(passed, argument.Parameter.Type, argument.Value, f), use);
                             // ...and the entity of a component it is handed, where it needs it (Identity.Entities, Handed)
                             if (parameter.EntityHanded)
                                 changed |= EntityPassed(f, argument);

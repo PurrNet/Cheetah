@@ -517,7 +517,7 @@ namespace PurrNet.Cheetah.CSharp
         void SearchCost(InvocationExpressionSyntax call, IMethodSymbol method, bool first, string what, bool chained = false, bool picked = false)
         {
             // (a method that has an identity is no static one, and a [Simulate] one is run by the simulation itself)
-            if (first || !Has(code.Method, "Simulate") || code.Identity == null)
+            if (first || !RunsAsTick(code.Method) || code.Identity == null)
                 return;
             bool counted = Up(call) is MemberAccessExpressionSyntax length && length.Name.Identifier.ValueText == "Length";
             bool listed = !chained && !IsLoopSource(call) && !counted;

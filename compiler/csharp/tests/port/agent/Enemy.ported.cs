@@ -20,6 +20,8 @@ public class Enemy : SimulatedIdentity
     {
         agent = GetComponent<PurrNavMeshAgent>();
         agent.stoppingDistance = 1;
+        agent.avoidancePriority = 10;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
     }
 
     [Simulate]

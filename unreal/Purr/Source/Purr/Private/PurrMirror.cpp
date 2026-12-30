@@ -415,6 +415,7 @@ static UFunction* FunctionOf(const UClass* Class, const FString& Code)
 void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch)
 {
 	Classes.Reset();
+	Locals.Reset();
 	Structs.Reset();
 	Owned.Reset();
 	Handlers.Reset();
@@ -445,7 +446,7 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 		{
 			Paths.Add(Words[1], Words[2]);
 		}
-		else if (Words[0] == TEXT("own")) // FMatchMesh is Geometry.Mesh there, and its Vertices vertices
+		else if (Words[0] == TEXT("own")) // FMatchMesh is Geometry.Mesh there, and its Vertices vertices. A .purr file's UDuelPlayer is Duel.Player
 		{
 			Owned.Add(Words[1], Words[2]);
 		}
@@ -470,7 +471,13 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 	{
 		if (Purr::IsSimulated(*It) && !It->HasAnyClassFlags(CLASS_NewerVersionExists))
 		{
-			const uint32 Type = InApi.type(InMatch, TCHAR_TO_UTF8(*Purr::CodeName(**It)));
+			const FString Name = Purr::CodeName(**It), *Own = Owned.Find(Name);
+			const uint32 Type = InApi.type(InMatch, TCHAR_TO_UTF8(Own ? **Own : *Name));
+			const uint32 Local = Own ? InApi.type(InMatch, TCHAR_TO_UTF8(*(*Own + TEXT(".local")))) : PURR_UNREAL_NONE;
+			if (Local != PURR_UNREAL_NONE)
+			{
+				Locals.Add({ *It, Local, StepsOf(*It, Local) });
+			}
 			if (Type != PURR_UNREAL_NONE)
 			{
 				FClass& Class = Classes.Add_GetRef({ *It, Type, StepsOf(*It, Type) });
@@ -510,6 +517,10 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 	if (PlainType != PURR_UNREAL_NONE)
 	{
 		Shows.Add({ PlainType, false, false });
+	}
+	for (const FClass& Class : Locals) // A part's, so no class_index is one of these
+	{
+		Shows.Add({ Class.Type, true, Class.Steps.ContainsByPredicate([](const FStep& Step) { return Refers(Step.Property); }) });
 	}
 	InApi.follow(InMatch, Shows.GetData(), uint32(Shows.Num()), SlotOf.IsEmpty());
 	for (const FClass& Class : Classes)
@@ -826,8 +837,8 @@ TArray<FPurrMirror::FStep> FPurrMirror::StepsOf(const UStruct* Type, uint32 Id) 
 {
 	TArray<FStep> Steps;
 	const UScriptStruct* Struct = Cast<UScriptStruct>(Type);
-	const FString Called = Struct ? Purr::CodeName(*Struct) : FString();
-	const FString In = Struct && Owned.Contains(Called) ? Called + TEXT(".") : FString();
+	const FString Called = Struct ? Purr::CodeName(*Struct) : Purr::CodeName(*CastChecked<UClass>(Type));
+	const FString In = Owned.Contains(Called) ? Called + TEXT(".") : FString();
 	// A struct has the fields of the one it derives from, where a class's super has its own in the match
 	for (TFieldIterator<FProperty> It(Type, Struct ? EFieldIteratorFlags::IncludeSuper : EFieldIteratorFlags::ExcludeSuper); It; ++It)
 	{
@@ -1146,6 +1157,10 @@ void FPurrMirror::Copy(const FProperty* Property, void* To, const uint8* From, u
 		{
 			if (Take(From, Size, Turn)) *static_cast<FQuat*>(To) = FQuat(Turn);
 		}
+		else if (Name == NAME_LinearColor)
+		{
+			Take(From, Size, *static_cast<FLinearColor*>(To));
+		}
 		else if (Name == NAME_Rotator)
 		{
 			if (Take(From, Size, Vector)) *static_cast<FRotator*>(To) = FRotator(Vector.X, Vector.Y, Vector.Z);
@@ -1153,6 +1168,10 @@ void FPurrMirror::Copy(const FProperty* Property, void* To, const uint8* From, u
 		else if (Struct->Struct == FPlayerID::StaticStruct())
 		{
 			if (Take(From, Size, Number)) static_cast<FPlayerID*>(To)->Number = Number;
+		}
+		else if (Struct->Struct == FNavAvoidanceMask::StaticStruct())
+		{
+			if (Take(From, Size, Number)) static_cast<FNavAvoidanceMask*>(To)->Packed = Number;
 		}
 		else if (FPurrCurve::IsOne(Struct->Struct))
 		{
@@ -1297,12 +1316,14 @@ bool FPurrMirror::Write(const FProperty* Property, const void* From, uint8* To, 
 		if (Name == NAME_IntPoint) return Fill(To, Size, *static_cast<const FIntPoint*>(From));
 		if (Name == NAME_IntVector) return Fill(To, Size, *static_cast<const FIntVector*>(From));
 		if (Name == NAME_Quat) return Fill(To, Size, FQuat4f(*static_cast<const FQuat*>(From)));
+		if (Name == NAME_LinearColor) return Fill(To, Size, *static_cast<const FLinearColor*>(From));
 		if (Name == NAME_Rotator)
 		{
 			const FRotator& Turn = *static_cast<const FRotator*>(From);
 			return Fill(To, Size, FVector3f(Turn.Pitch, Turn.Yaw, Turn.Roll));
 		}
 		if (Struct->Struct == FPlayerID::StaticStruct()) return Fill(To, Size, static_cast<const FPlayerID*>(From)->Number);
+		if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return Fill(To, Size, static_cast<const FNavAvoidanceMask*>(From)->Packed);
 		if (int32 Curve; FPurrCurve::IsOne(Struct->Struct)) return FPurrAssets::Number(*Struct->Struct, From, Curve) && FillNumber(To, Size, Curve);
 		for (const FStep& Step : TArray<FStep>(StepsOfStruct(Struct->Struct))) // A struct in it may move the map's
 		{
@@ -2110,8 +2131,9 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 		if (Wheels.IsValidIndex(int32(Slot))) Wheels[Slot] = {};
 		if (Switches.IsValidIndex(int32(Slot))) Switches[Slot] = {};
 	}
-	for (const FClass& Class : Classes)
+	for (int32 c = 0; c < Classes.Num() + Locals.Num(); c++)
 	{
+		const FClass& Class = c < Classes.Num() ? Classes[c] : Locals[c - Classes.Num()];
 		purr_unreal_values Rows = {};
 		if (!Class.Steps.IsEmpty() || !Class.Tags.IsEmpty() || Class.bHides) Api->values(InMatch, Class.Type, &Rows);
 		for (uint32 k = 0; k < Rows.count; k++)

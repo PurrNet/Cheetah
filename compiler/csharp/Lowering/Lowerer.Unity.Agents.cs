@@ -9,6 +9,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -26,6 +27,7 @@ namespace PurrNet.Cheetah.CSharp
             public Dictionary<string, string> Fields; // A field of the component, read and set as it
             public Dictionary<string, string> Reads; // ...what is read from it
             public Dictionary<string, string> Sets; // ...what a set of those that take one is
+            public Dictionary<string, (string Read, string Kept)> Keeps = new Dictionary<string, (string, string)>(StringComparer.Ordinal); // A field above that isn't as C# has it: `{0}` read of it, and what it keeps of the `{0}` it's given
             public Dictionary<string, string> Calls; // Its methods
             public string[] Asks = Array.Empty<string>(), Looks = Array.Empty<string>(); // ...those that only read it, and those that ask it and may have it look for its way first: any other tells it something
         }
@@ -40,7 +42,13 @@ namespace PurrNet.Cheetah.CSharp
                     ["enabled"] = "enabled", ["speed"] = "speed", ["angularSpeed"] = "angularSpeed", ["acceleration"] = "acceleration",
                     ["stoppingDistance"] = "stoppingDistance", ["autoBraking"] = "autoBraking", ["baseOffset"] = "baseOffset", ["radius"] = "radius",
                     ["height"] = "height", ["updatePosition"] = "updatePosition", ["updateRotation"] = "updateRotation", ["isStopped"] = "stopped",
-                    ["velocity"] = "velocity",
+                    ["velocity"] = "velocity", ["obstacleAvoidanceType"] = "avoidance", ["avoidancePriority"] = "priority",
+                },
+                // (Unity's ObstacleAvoidanceType is its number in simulated code, as any enum of Unity's, and the package numbers
+                // its Avoidance the same. A priority past either end is taken to it, as Unity does)
+                Keeps = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+                {
+                    ["obstacleAvoidanceType"] = ("int({0})", "Navigation.Avoidance({0})"), ["avoidancePriority"] = ("{0}", "Math.Clamp({0}, 0, 99)"),
                 },
                 Reads = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -68,15 +76,20 @@ namespace PurrNet.Cheetah.CSharp
                 Fields = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["PathDesiredDistance"] = "pathDesired", ["TargetDesiredDistance"] = "targetDesired", ["PathMaxDistance"] = "maxDistance",
-                    ["PathHeightOffset"] = "heightOffset",
+                    ["PathHeightOffset"] = "heightOffset", ["MaxSpeed"] = "maxSpeed", ["Radius"] = "radius", ["Height"] = "height",
+                    ["NeighborDistance"] = "sight.range", ["MaxNeighbors"] = "sight.most", ["TimeHorizonAgents"] = "sight.horizon",
+                    ["AvoidancePriority"] = "priority", ["Use3DAvoidance"] = "volume", ["KeepYVelocity"] = "keepsHeight",
                 },
                 Reads = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["NavigationLayers"] = "{0}.way.mask", ["TargetPosition"] = "{0}.way.destination",
+                    ["NavigationLayers"] = "{0}.way.mask", ["TargetPosition"] = "{0}.way.destination", ["Velocity"] = "{0}.velocity",
+                    ["AvoidanceEnabled"] = "{0}.avoids", ["AvoidanceLayers"] = "{0}.layers", ["AvoidanceMask"] = "{0}.sight.mask",
                 },
                 Sets = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["NavigationLayers"] = "Navigation.SetMask({0}.way, {2})", ["TargetPosition"] = "Navigation.SetTarget({0}, {2})",
+                    ["Velocity"] = "Navigation.SetVelocity({0}, {2})", ["AvoidanceEnabled"] = "Navigation.SetAvoids({0}, {2})",
+                    ["AvoidanceLayers"] = "{0}.layers = {2}", ["AvoidanceMask"] = "{0}.sight.mask = {2}",
                 },
                 Calls = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -85,8 +98,11 @@ namespace PurrNet.Cheetah.CSharp
                     ["GetCurrentNavigationPath"] = "Navigation.PathOf({0}, {1})", ["GetCurrentNavigationPathIndex"] = "Navigation.CornerOf({0}, {1})",
                     ["IsTargetReached"] = "{0}.reached", ["DistanceToTarget"] = "Navigation.ToTarget({0}, {1})",
                     ["GetNavigationLayerValue"] = "Navigation.Walks({0}.way, {2})", ["SetNavigationLayerValue"] = "Navigation.SetWalks({0}.way, {2}, {3})",
+                    ["SetVelocityForced"] = "Navigation.ForceVelocity({0}, {2})",
+                    ["GetAvoidanceLayerValue"] = "Navigation.HasLayer({0}.layers, {2})", ["SetAvoidanceLayerValue"] = "{0}.layers = Navigation.WithLayer({0}.layers, {2}, {3})",
+                    ["GetAvoidanceMaskValue"] = "Navigation.HasLayer({0}.sight.mask, {2})", ["SetAvoidanceMaskValue"] = "{0}.sight.mask = Navigation.WithLayer({0}.sight.mask, {2}, {3})",
                 },
-                Asks = new[] { "IsTargetReached", "DistanceToTarget", "GetNavigationLayerValue" },
+                Asks = new[] { "IsTargetReached", "DistanceToTarget", "GetNavigationLayerValue", "GetAvoidanceLayerValue", "GetAvoidanceMaskValue" },
                 Looks = new[] { "GetNextPathPosition", "IsNavigationFinished", "IsTargetReachable", "GetFinalPosition", "GetCurrentNavigationPath", "GetCurrentNavigationPathIndex" },
             },
         };
@@ -130,7 +146,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             string heard = "Events." + symbol.Name, given = e.Parent is AssignmentExpressionSyntax { Right: IdentifierNameSyntax method } ? method.Identifier.ValueText : "On" + symbol.Name;
             return $"`{symbol.ContainingType.Name}.{symbol.Name}` is heard on this machine alone, by code outside the simulation. In simulated code, hear it with a method of the agent's own node: "
-                + $"`[On<{heard}>] void {given}({(symbol.Name == "WaypointReached" ? heard + " at" : "")})`.";
+                + $"`[On<{heard}>] void {given}({(symbol.Name == "WaypointReached" ? heard + " at" : symbol.Name == "VelocityComputed" ? heard + " e" : "")})`.";
         }
 
         // The component a member's or a method's agent is: the code's own entity's, which it is handed, or another's through a
@@ -177,7 +193,12 @@ namespace PurrNet.Cheetah.CSharp
             var words = AgentOf(symbol.ContainingType);
             bool written = IsWritten(m);
             if (words.Fields.TryGetValue(name, out var field))
-                return AgentOn(ReceiverOf(m), m, symbol, written) is string on ? on + "." + field : "default";
+            {
+                bool keeps = words.Keeps.TryGetValue(name, out var kept);
+                if (keeps && written) // (one of its own is AgentAssignment's or AgentStep's)
+                    return RefuseAt(m, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
+                return !(AgentOn(ReceiverOf(m), m, symbol, written) is string on) ? "default" : keeps ? string.Format(kept.Read, on + "." + field) : on + "." + field;
+            }
             if (!words.Reads.TryGetValue(name, out var read))
                 return RefuseAt(m, "PCS0533", $"`{said}` has no simulated version.");
             if (written)
@@ -189,7 +210,11 @@ namespace PurrNet.Cheetah.CSharp
         string AgentAssignment(AssignmentExpressionSyntax a)
         {
             if (!(Strip(a.Left) is MemberAccessExpressionSyntax m) || !(model.GetSymbolInfo(m).Symbol is ISymbol symbol) || !IsAgentProperty(symbol)
-                || !(AgentOf(symbol.ContainingType) is AgentWords words) || !words.Sets.TryGetValue(symbol.Name, out var set))
+                || !(AgentOf(symbol.ContainingType) is AgentWords words))
+                return null;
+            bool keeps = words.Keeps.TryGetValue(symbol.Name, out var kept);
+            string field = keeps ? "{0}." + words.Fields[symbol.Name] : null;
+            if (!words.Sets.TryGetValue(symbol.Name, out var set) && !keeps)
                 return null;
             if (!IsStatementOfItsOwn(a))
                 return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
@@ -200,11 +225,61 @@ namespace PurrNet.Cheetah.CSharp
             string agent = AgentOn(m.Expression, m, symbol, true);
             if (agent == null)
                 return "default";
+            if (symbol.Name == "Velocity" && IsGodotHost)
+                SaysHowItGoes("wants", a, m.Expression);
             bool layers = IsGodotLayers(symbol);
             string value = worked == null ? layers ? GodotLayerInt(a.Right) : Expression(a.Right)
-                : AgentText(words.Reads[symbol.Name], agent, m.Expression, m) + " " + worked + " " + (layers ? "(" + GodotLayerInt(a.Right) + ")" : Operand(a.Right));
+                : AgentText(keeps ? string.Format(kept.Read, field) : words.Reads[symbol.Name], agent, m.Expression, m) + " " + worked + " " + (layers ? "(" + GodotLayerInt(a.Right) + ")" : Operand(a.Right));
+            if (keeps)
+                return string.Format(field, agent) + " = " + (worked == null ? AgentKept(symbol, a.Right, value) : string.Format(kept.Kept, value));
             return AgentText(set, agent, m.Expression, m, value);
         }
+
+        // `agent.avoidancePriority++;`. Null for any other step
+        string AgentStep(ExpressionSyntax step)
+        {
+            var operand = step is PostfixUnaryExpressionSyntax post && (post.IsKind(SyntaxKind.PostIncrementExpression) || post.IsKind(SyntaxKind.PostDecrementExpression)) ? post.Operand
+                : step is PrefixUnaryExpressionSyntax pre && (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression)) ? pre.Operand : null;
+            if (operand == null || !(step.Parent is ExpressionStatementSyntax) || !(Strip(operand) is MemberAccessExpressionSyntax m) || !(model.GetSymbolInfo(m).Symbol is ISymbol symbol)
+                || !IsAgentProperty(symbol) || !AgentOf(symbol.ContainingType).Keeps.TryGetValue(symbol.Name, out var kept))
+                return null;
+            if (!(AgentOn(m.Expression, m, symbol, true) is string agent))
+                return "default";
+            string field = agent + "." + AgentOf(symbol.ContainingType).Fields[symbol.Name];
+            bool up = step.IsKind(SyntaxKind.PostIncrementExpression) || step.IsKind(SyntaxKind.PreIncrementExpression);
+            return field + " = " + string.Format(kept.Kept, string.Format(kept.Read, field) + (up ? " + 1" : " - 1"));
+        }
+
+        // What a setting that Keeps is made of `text`, `value` in Purr: as short as what is known of it allows. A priority known to
+        // be past either end is said
+        string AgentKept(ISymbol member, ExpressionSyntax value, string text)
+        {
+            var known = AgentValues(value).Select(v => (At: v, Is: model.GetConstantValue(v))).ToList();
+            bool all = known.All(k => k.Is.HasValue && k.Is.Value is int);
+            if (member.Name == "avoidancePriority")
+            {
+                foreach (var one in known)
+                    if (one.Is.HasValue && one.Is.Value is int number && (number < 0 || number > 99))
+                        return RefuseAt(one.At, "PCS0533", $"An agent's `avoidancePriority` can't be {number}. Use a number from 0, who matters most, to 99.");
+                if (all)
+                    return text;
+            }
+            else if (all && known.Count == 1 && (int)known[0].Is.Value is >= 0 and <= 4 and int of)
+                return "Navigation.Avoidance." + new[] { "None", "Low", "Medium", "Good", "High" }[of];
+            return string.Format(AgentOf(member.ContainingType).Keeps[member.Name].Kept, text);
+        }
+
+        // What a value can come to: each side of a `?:` and each arm of a `switch`
+        static IEnumerable<ExpressionSyntax> AgentValues(ExpressionSyntax value) => Strip(value) switch
+        {
+            ConditionalExpressionSyntax either => AgentValues(either.WhenTrue).Concat(AgentValues(either.WhenFalse)),
+            SwitchExpressionSyntax arms => arms.Arms.SelectMany(arm => AgentValues(arm.Expression)),
+            ExpressionSyntax one => new[] { one },
+        };
+
+        // Unity's ObstacleAvoidanceType, Unity's number for each in simulated code
+        static bool IsObstacleAvoidanceType(ITypeSymbol type) =>
+            type is INamedTypeSymbol n && n.Name == "ObstacleAvoidanceType" && n.TypeKind == TypeKind.Enum && NamespaceEquals(n.ContainingNamespace, "UnityEngine.AI");
 
         // `agent.SetDestination(place)`. Null for what isn't an agent's
         string AgentCall(InvocationExpressionSyntax call, IMethodSymbol method)
@@ -214,6 +289,8 @@ namespace PurrNet.Cheetah.CSharp
             var receiver = ReceiverOf(call);
             var given = method.Parameters.Select((_, i) => Expression(ArgumentFor(call, method, i))).ToArray();
             bool changes = ChangesAgent(method);
+            if (method.Name == "SetVelocityForced")
+                SaysHowItGoes("goes", call, receiver);
             // Another's told where it isn't a statement of its own (`if (dog.SetDestination(home)) ...`): by its entity, in place
             if (changes && code != null && receiver != null && BoundOf(receiver, code) == null && HeldOf(receiver, code) is Held held && held.Kind == Hold.Reference
                 && !held.Previous && EditingOf(held) == null && editing.Count == 0 && !method.ReturnsVoid)
@@ -243,6 +320,90 @@ namespace PurrNet.Cheetah.CSharp
                 "}\n", said: method.ContainingType.Name + "." + method.Name);
         }
 
+        // ---- How a node of Godot's is to go: Events.VelocityComputed ----
+
+        const string VelocityComputed = "Navigation.VelocityComputed"; // The struct of the package's that what hears it is handed
+
+        // `[On<Events.VelocityComputed>] void Safe(Events.VelocityComputed e)` hears no event: it is a tick of its own, run for each
+        // agent whose code said how its node wants to go, once the agents have gone around each other and before the physics.
+        // So it may do what a [Simulate] method may
+        static bool HearsVelocity(IMethodSymbol method) =>
+            method != null && Has(method, "On") && !Has(method, "Local") && TouchHeard(OnEventType(method) ?? method.Parameters.FirstOrDefault(p => IsEvent(p.Type))?.Type) == VelocityComputed;
+
+        // Run by the simulation as a [Simulate] method is: for its entities on threads
+        static bool RunsAsTick(IMethodSymbol method) => method != null && (Has(method, "Simulate") || HearsVelocity(method));
+
+        INamedTypeSymbol GodotAgent => compilation.GetTypeByMetadataName("PurrNet.Cheetah.PurrNavigationAgent3D");
+
+        // The agent of its own node, which it is handed whatever its code asks of it
+        void VelocityFacts(Facts f)
+        {
+            if (!HearsVelocity(f.Method) || !(GodotAgent is INamedTypeSymbol agent))
+                return;
+            var bound = f.Bind(agent, true, f.Syntax, f.Method);
+            bound.Use = Max(bound.Use, Access.Read);
+        }
+
+        // The lines its body starts with, and its event no parameter of it. False, said, for one that can't be heard so
+        bool VelocityHanded(MethodDeclarationSyntax syntax, IMethodSymbol method, List<IParameterSymbol> parameters)
+        {
+            if (EventMismatched(method, OnEventType(method), parameters, out var handled))
+                return false;
+            if (Has(method, "Verified") || handled != null && Has(handled, "Verified"))
+            {
+                Report(syntax.Identifier, "PCS0519", $"`{method.Name}` runs in the tick itself, so there is nothing confirmed to wait for. Remove [Verified].");
+                return false;
+            }
+            string agent = code.Find(GodotAgent).Name;
+            touchPrelude = new List<string> { $"if (!Navigation.Computed({agent})) return;" };
+            if (handled != null && Reads(syntax, handled))
+                touchPrelude.Add($"{VelocityComputed} {handled.Name} = {VelocityComputed} {{ safeVelocity = {agent}.safe }};");
+            if (handled != null)
+                parameters.Remove(handled);
+            SaysHowItGoes("hears", syntax, null, method);
+            return true;
+        }
+
+        // Where it runs in the tick (Identity.Late, TickOrder)
+        void VelocityOrder()
+        {
+            Line(0, "[Tick]");
+            if (PhysicsStageTargets() is string physics)
+                Line(0, "[Before(" + physics + ")]");
+            Line(0, "[After(Navigation.AvoidanceStages.Solve)]");
+        }
+
+        // What code says of how its own agent's node goes, or the method that hears it, for the build, which knows which nodes
+        // have an agent and which classes (purr_build_navigation.gd, _unheard): null for another entity's agent
+        sealed class VelocitySaid
+        {
+            public string Does; public SyntaxNode At; public string Name; public List<string> Classes; public bool Sure;
+        }
+
+        readonly List<VelocitySaid> velocitiesSaid = new List<VelocitySaid>();
+
+        void SaysHowItGoes(string does, SyntaxNode at, ExpressionSyntax receiver, IMethodSymbol heardBy = null)
+        {
+            if (code == null || receiver != null && BoundOf(receiver, code) == null || velocitiesSaid.Any(v => v.At.Span == at.Span && v.At.SyntaxTree == at.SyntaxTree))
+                return;
+            var taken = code.Method.Parameters.Where(p => IsIdentity(p.Type)).ToList();
+            velocitiesSaid.Add(new VelocitySaid
+            {
+                Does = does, At = at, Name = heardBy?.Name ?? "",
+                Classes = (code.Identity != null ? new[] { code.Identity } : taken.Select(p => (INamedTypeSymbol)p.Type)).Select(Qualified).Distinct().ToList(),
+                // (a static method may take more of a node than a class and an agent, or be a helper that any calls)
+                Sure = code.Identity != null || code.Entry && !Filters(code.Method).Any() && code.Method.Parameters.All(p => IsIdentity(p.Type) || IsOwnParameter(p)),
+            });
+        }
+
+        string VelocitiesFacts(Func<string, string> path) => velocitiesSaid.Count == 0 ? "" : ",\n  \"agent_velocities\": [" + string.Join(",", velocitiesSaid.Select(v =>
+        {
+            var at = (v.At is MethodDeclarationSyntax method ? method.Identifier.GetLocation() : v.At.GetLocation()).GetLineSpan();
+            return "\n    { \"does\": " + Json(v.Does) + ", \"classes\": [" + string.Join(", ", v.Classes.Select(Json)) + "], \"name\": " + Json(v.Name) + ", \"sure\": " + (v.Sure ? "true" : "false")
+                + ", \"file\": " + Json(path(at.Path)) + ", \"line\": " + (at.StartLinePosition.Line + 1).ToString(CultureInfo.InvariantCulture)
+                + ", \"col\": " + (at.StartLinePosition.Character + 1).ToString(CultureInfo.InvariantCulture) + " }";
+        })) + "\n  ]";
+
         // ---- One just made ----
 
         // A setting of the agent of an object this tick makes, as a field of the agent it is made with (Unity.Physics.Made).
@@ -250,8 +411,10 @@ namespace PurrNet.Cheetah.CSharp
         // in purrc), so one that's sent has its path on the next line
         SetLater AgentSetOfMade(ISymbol member, ExpressionSyntax value, StatementSyntax at)
         {
-            return AgentOf(member.ContainingType).Fields.TryGetValue(member.Name, out var field)
-                ? new SetLater { Component = member.ContainingType, Symbol = member, Field = field, Value = value, At = at, As = text => text } : null;
+            var words = AgentOf(member.ContainingType);
+            bool keeps = words.Keeps.ContainsKey(member.Name);
+            return words.Fields.TryGetValue(member.Name, out var field)
+                ? new SetLater { Component = member.ContainingType, Symbol = member, Field = field, Value = value, At = at, As = text => keeps ? AgentKept(member, value, text) : text } : null;
         }
 
         // ---- Facts ----
