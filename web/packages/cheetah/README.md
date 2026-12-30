@@ -532,7 +532,7 @@ along −Z and on the left when it looks along +Z.
 | `projectKey` | The PurrNet project's public key, for rooms on PurrLay. Without it, rooms work on the dev server's pages and on a [temporary link](https://purrnet.github.io/Cheetah/share-link.html?engine=web) only |
 | `hosting` | `"consensus"` (default), a room no player hosts ([Consensus rooms](#consensus-rooms)), `"player-hosted"`, `"dedicated-server"` or `"single-player"` |
 | `region` | Where a Consensus room opens, like `"france"`. Default: the region that answers first |
-| `changesOnly` | Set to `true` to send [Consensus inputs only when they change](docs/consensus.md#sending-fewer-inputs). Default is `false` |
+| `changesOnly` | Set to `true` to [send input changes in Consensus](docs/consensus.md#sending-fewer-inputs) and refresh the input with the hash every 60 ticks. Default is `false` |
 | `lateJoiners`, `lateJoinLimit` | How this page joins a Consensus match under way, over the game's own setting ([Late joiners](https://purrnet.github.io/Cheetah/consensus.html?engine=web#late-joiners)): `"checked"` with a limit in seconds, `"always-checked"` or `"never-checked"` |
 | `correctionSmoothing` | How softly objects move to their right place after a wrong prediction: `1` (default) adapts to the player's ping, `2` takes twice as long, `0` jumps at once. Only what this page shows |
 | `desyncCheck` | Runs every tick twice and reports fields that differ as errors in the console, to find nondeterministic code |

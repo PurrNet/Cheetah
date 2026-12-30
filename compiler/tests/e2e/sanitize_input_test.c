@@ -66,7 +66,7 @@ typedef struct peer {
     uint32_t in_from, in_count, in_room;
     uint8_t inputs[TICKS][64], sizes[TICKS];
     uint64_t hashes[TICKS];
-    bool said[TICKS];
+    uint32_t said[TICKS]; // Frame of each hash report
     uint32_t sent_at[TICKS]; // Frame of each submission, even one that misses its tick
 } peer;
 
@@ -145,7 +145,7 @@ static void peer_send(void *self, const purr_address to, const void *data, const
     } else if (m[0] == 0x13) {
         MUST(number < TICKS && !p->said[number]);
         p->hashes[number] = purr_read_u64(&r);
-        p->said[number] = true;
+        p->said[number] = room.frame;
     } else if (m[0] == 0x15) {
         if (number < p->history) {
             give_rows(p, number, number + 128u < p->history ? number + 128u : p->history);
@@ -478,6 +478,7 @@ static void hold_count(const uint32_t slot, const uint32_t tick, Controls *in)
     if (slot) return;
     // Sanitize doubles the count. A brief release can still be on its way when the player presses again.
     in->count = tick >= 350u && tick != 700u;
+    if (tick >= 710u && tick < 730u) in->extra = (int32_t)tick; // Changing every tick across a report
 #ifdef MOVES
     in->steps = tick >= 750u && tick < 760u;
     in->autoStep = tick >= 800u && tick < 810u;
@@ -489,12 +490,13 @@ static bool late_press_and_refresh(const uint32_t slot, const uint32_t tick)
     return !slot && ((tick >= 350u && tick < 355u) || (tick >= 900u && tick < 910u));
 }
 
-PURR_TEST(consensus_changes_only_waits_for_a_closed_tick_and_refreshes_at_checkpoints)
+PURR_TEST(consensus_changes_only_reports_every_60_ticks_and_retries_late_inputs)
 {
     open_room(0, hold_count, late_press_and_refresh);
     enter_with(0, false, true);
     enter(1, false); // The same relay with the default sends
     play_to(610);
+    PURR_CHECK(room.world_tick == 600);
     enter_with(2, true, true);
     play_to(960);
     const peer *p = &room.peers[0];
@@ -503,24 +505,33 @@ PURR_TEST(consensus_changes_only_waits_for_a_closed_tick_and_refreshes_at_checkp
     for (uint32_t t = 0; t < room.tick; t++) {
         PURR_CHECK(room.peers[1].sent_at[t] && room.peers[1].said[t]);
         PURR_CHECK(room.peers[1].hashes[t] == room.hashes[t]);
-        PURR_CHECK(p->said[t] == ((t + 1u) % CHECKPOINT == 0));
-        if (p->said[t]) PURR_CHECK(p->hashes[t] == room.hashes[t]);
+        PURR_CHECK((p->said[t] != 0) == ((t + 1u) % 60u == 0));
+        if (p->said[t]) {
+            PURR_CHECK(p->hashes[t] == room.hashes[t]);
+            // A current input in the same update, even when another input is due every tick.
+            uint32_t next = t + 1u;
+            while (next < TICKS && p->sent_at[next] != p->said[t]) next++;
+            PURR_CHECK(next < TICKS);
+        }
         if (t >= 20u && t < 340u && p->sent_at[t]) idle++;
         if (t >= 380u && t < 680u && p->sent_at[t]) held++;
     }
-    PURR_CHECK(idle == 1 && held == 1);
+    PURR_CHECK(idle == 5 && held == 5); // No repeats for timely reports
     PURR_CHECK(room.peers[2].said[899] && room.peers[2].hashes[899] == room.hashes[899]);
     // Frame 10 closes tick 0. Every sample up to the frame closing 355 must go, even after the first miss.
     for (uint32_t t = 350; t <= 355; t++) PURR_CHECK(p->sent_at[t]);
     PURR_CHECK(p->sent_at[356] && p->sent_at[356] < 365);
     PURR_CHECK(p->sent_at[700] && p->sent_at[701] && p->sent_at[702]);
-    uint32_t late = 5, refreshed = 0;
-    for (uint32_t t = 900; t < 930; t++) {
-        if (p->sent_at[t] && t < 910) late++;
-        if (p->sizes[t]) refreshed++;
+    // The refresh sent with report 899 misses. Once the client hears that, every successive tick
+    // gets an input until it hears that 910 made it. No extra hashes go with the retries.
+    uint32_t missed = 0;
+    for (uint32_t t = 900; t < 910; t++) {
+        if (missed >= 2) PURR_CHECK(p->sent_at[t]); // The refresh and its first retry already went
+        if (p->sent_at[t]) missed++;
     }
+    PURR_CHECK(missed > 2 && p->sizes[910] && p->sizes[911] && !p->sent_at[929]);
     const purr_client_status status = purr_session_status_of(p->s).client;
-    PURR_CHECK(late > 5 && refreshed == 1 && status.late_ticks == late && !status.inputs_late);
+    PURR_CHECK(status.late_ticks == 5 + missed && !status.inputs_late);
     PURR_CHECK(status.ping_ms == 17);
     const Runner first = runner_of(&room.truth, 0);
     PURR_CHECK(first.counted == (960 - 355 - 1) * 2);
@@ -528,6 +539,30 @@ PURR_TEST(consensus_changes_only_waits_for_a_closed_tick_and_refreshes_at_checkp
     PURR_CHECK(first.steps == 20); // Movement supplied by the player and movement added by Sanitize
 #endif
     check_record();
+    close_room();
+}
+
+static void tap_during_retry(const uint32_t slot, const uint32_t tick, Controls *in)
+{
+    if (!slot) in->count = tick == 71u;
+}
+
+static bool late_except_retry(const uint32_t slot, const uint32_t tick)
+{
+    return !slot && tick >= 60u && tick < 80u && tick != 70u;
+}
+
+PURR_TEST(consensus_changes_only_an_old_refresh_cannot_confirm_a_new_release)
+{
+    open_room(0, tap_during_retry, late_except_retry);
+    enter_with(0, false, true);
+    play_to(110);
+    const peer *p = &room.peers[0];
+    // A retry for tick 70 made it. By the time it closes (frame 80) the player pressed and released.
+    // Even though 70 has the same bytes as the release, a tick of the release itself must confirm it.
+    PURR_CHECK(p->sizes[70] && p->sent_at[71] && p->sent_at[72] && p->sent_at[72] < 80);
+    for (uint32_t t = 73; t <= 80; t++) PURR_CHECK(p->sent_at[t]);
+    PURR_CHECK(p->sizes[80] && !p->sent_at[100]);
     close_room();
 }
 

@@ -14,6 +14,7 @@ enum {
     CONSENSUS_TRIP = PURR_CONSENSUS_TRIP, CONSENSUS_ENTERED = PURR_CONSENSUS_ENTERED,
     CONSENSUS_OPENING_HEAD = 8, // Before an opening's commands in a purr_start: its size and whose it is
     CONSENSUS_MORE = 0, CONSENSUS_LIVE = 1, CONSENSUS_READY = 2,
+    CONSENSUS_REPORT_INTERVAL = 60, // Input and hash when sending changes only
     CONSENSUS_CHECKPOINT_INTERVAL = 300,
     CONSENSUS_PAST = 64, // How many ticks back an input's difference can be from
     // Pages of CONSENSUS_REPLAY_BATCH ticks a joining player asks for before it has run the ones it asked for: to begin
@@ -128,9 +129,9 @@ typedef struct consensus_client {
     uint32_t piece_bytes;
     uint64_t active, seen; // A bit a seat
     uint32_t sent, uploaded;
-    bool changes_only, refresh; // Send the current input with this checkpoint report
+    bool changes_only, refresh; // Send the current input with this periodic hash
     uint32_t probe;             // Its tick plus one, to try again if it was late
-    uint32_t since, taken;      // First tick of this input, and one past the last one accepted from this player
+    uint32_t since, taken;      // First tick needing confirmation, and one past the last accepted input
     // A tick ahead that we sampled but didn't send, plus one. At most a second ahead (windows_for).
     uint32_t omitted[CONSENSUS_MOST_RATE];
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
@@ -1303,11 +1304,11 @@ static uint32_t consensus_input_of(purr_client *c, uint32_t tick, uint32_t playe
     return whole && consensus_input(c, out, whole) ? whole : 0;
 }
 
-// Send a fresh timing sample with each checkpoint. The transport batches messages of the same update.
+// Send a fresh timing sample with each periodic hash. The transport batches messages of the same update.
 static bool consensus_reports(consensus_client *room, uint32_t tick)
 {
     if (!room->changes_only) return true;
-    if ((tick + 1u) % CONSENSUS_CHECKPOINT_INTERVAL) return false;
+    if ((tick + 1u) % CONSENSUS_REPORT_INTERVAL) return false;
     room->refresh = true;
     return true;
 }
@@ -1536,7 +1537,8 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         // Leave the relay's decision intact for the digest. Only the local frame uses this mask for
         // late counts, owed movement and deciding whether the prediction was right.
         else if (consensus_omitted(room, tick)) late &= ~mine;
-        else if (room->probe == tick + 1u && tick >= room->since) room->refresh = true;
+        // A missed refresh needs confirmation just like a change. Never move back past a newer change.
+        else if (room->probe == tick + 1u && tick >= room->since) room->since = tick;
     }
     // A bit a seat, seven to a byte, as read_players reads them
     if (changed) purr_write_varint64(&w, changed);
@@ -2466,7 +2468,7 @@ static void consensus_update(purr_client *c)
         }
         room->sent++;
     }
-    // The checkpoint may close between samples. Its latest unsent sample can still go with it.
+    // A report may fall between samples. Its latest unsent sample can still go with it.
     if (room->refresh && room->sent > c->heard_tick && consensus_omitted(room, room->sent - 1u)) {
         const uint32_t tick = room->sent - 1u;
         uint32_t n;

@@ -75,9 +75,12 @@ By default, each page sends an input and reports the match hash every tick. With
 `await Simulation.load(game, { changesOnly: true })`, this page sends each change immediately and repeats it until
 a closed tick confirms it or another change takes its place. Movement that a tick consumes still goes every tick.
 
-While idle or holding a button, the page sends the current input and hash every 300 ticks (5 seconds at 60 Hz).
-They go in one message when the relay accepts batches. Ping updates less often and a disagreement can go
-undetected between checkpoints. A moving camera also changes the input.
+Every 60 ticks (once a second at 60 Hz), the page sends the match hash and current input, even during play.
+They go in one message when the relay accepts batches. If that input arrives late, the page repeats the current
+input every tick until confirmed or replaced. Only the input is retried. Checkpoints stay 300 ticks apart.
+
+Ping updates less often while idle and a disagreement can go undetected between reports. A moving camera also
+changes the input.
 :::
 
 :::unity

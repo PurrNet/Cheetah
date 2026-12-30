@@ -1201,7 +1201,7 @@ typedef struct purr_session_desc {
     // Nothing without a leading thread, in a sharded match, or in a match another machine runs.
     // purr_session_set_alongside changes it between updates.
     bool alongside;
-    // Consensus only. Send changes until confirmed, then refresh the input and report the hash every 300 ticks.
+    // Consensus only. Send changes until confirmed. Send the current input and hash every 60 ticks.
     bool changes_only;
 } purr_session_desc;
 
