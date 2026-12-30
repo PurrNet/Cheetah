@@ -292,6 +292,10 @@ namespace Godot
     public static class GD
     {
         public static void Print(params object[] what) { }
+        public static void PrintS(params object[] what) { }
+        public static void PrintT(params object[] what) { }
+        public static void PrintRich(params object[] what) { }
+        public static void PrintErr(params object[] what) { }
         // The errors pushed, which a test of the bridge reads (GodotBridgeTest): Godot's own GD keeps no such list
         public static readonly System.Collections.Generic.List<string> PushedErrors = new System.Collections.Generic.List<string>();
         public static void PushError(params object[] what) { PushedErrors.Add(string.Concat(what)); }
@@ -302,11 +306,13 @@ namespace Godot
         public static int RandRange(int from, int to) => 0;
         public static double RandRange(double from, double to) => 0.0;
         public static T Load<T>(string path) where T : class => null;
+        public static Resource Load(string path) => null;
     }
 
     public static class ResourceLoader
     {
         public static T Load<T>(string path, string typeHint = null) where T : class => null;
+        public static Resource Load(string path, string typeHint = null) => null;
     }
 
     public enum Key
@@ -826,6 +832,14 @@ namespace Godot
     }
 
     // ---- Physics 2D ----
+
+    // (as far as simulated code is told of the tiles it sets: Lowerer.Unity.Tilemaps.cs)
+    public class TileMapLayer : Node2D
+    {
+        public void SetCell(Vector2I coords, int sourceId = -1, Vector2I? atlasCoords = null, int alternativeTile = 0) { }
+        public void EraseCell(Vector2I coords) { }
+        public void Clear() { }
+    }
 
     public class CollisionShape2D : Node2D
     {

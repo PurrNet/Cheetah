@@ -153,10 +153,6 @@ void asset_files_changed(const char *path);
 // importer/editor callers and inspection-only checks.
 void asset_files_use_build_cache(bool enabled);
 
-// A URL's asset is the copy in the game's .purr/, and nothing is asked of its server: for a game built again from its
-// source (purr replay), which has the file its build was made with.
-void asset_files_use_fetched(bool only);
-
 // A build with the cache on takes a file's hash from the game's record of it (<game>/.purr/assets.times) where the
 // file's size and last-write time are as recorded, without reading it, as git takes a file to be unchanged by
 // them. asset_files_trust reads the record for the compilation that follows, or lets go of it

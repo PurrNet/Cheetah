@@ -462,7 +462,7 @@ var _parents: Array[int] = []
 ## Each one's place in _nodes, by its GodotSource.node (a number the build gives its path)
 var _index := {}
 ## The scenes simulated code instantiates, by GodotScene.scene: {path, class, packed, parts (the nodes under its root
-## the match has, by GodotPart.node: {path, class, parent}), components ([{path, class, part_node}])}
+## the match has, by Godot.ScenePart.node: {path, class, parent}), components ([{path, class, part_node}])}
 var _scenes: Array = []
 ## Main scene SimulatedComponent children, keyed by parent _nodes index: [{node: Node, class: String}]
 var _node_components := {}
@@ -613,7 +613,7 @@ var _hand_changed := {}
 var _scene_seen := 0     # the current scene's instance id, last frame
 var _built_for := ""   # the main scene the game was built for (godot.json's `scene`)
 
-const CORE_WANTED := ["GodotSource", "GodotScene", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel", "Animator.Kept",
+const CORE_WANTED := ["GodotSource", "GodotScene", "Godot.ScenePart", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel", "Animator.Kept",
 	"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden",
 	"Box3D.Touched", "Box3D.Parted", "Box3D.JointBroke", "Box2D.Touched", "Box2D.Parted"]
 

@@ -1,0 +1,8 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// post.gd in C#: a node with another in a field its scene sets, which what makes it asks at once (post.tscn)
+public partial class RigPost : SimulatedIdentity
+{
+    [Export] public RigGauge Gauge;
+}

@@ -33,6 +33,9 @@ bool pure_followed_expr(const expr *e);
 // same arguments.
 bool pure_call(const expr *e);
 
+// Whether a value is all in itself: a number, a vector, an enum, an entity, a player. Not text, a list or a struct.
+bool pure_plain_value(type t);
+
 // ...or of Math's or a numeric type's that works out a rotation or a matrix, tens of multiplications: Math.Mul(a, b), a * b
 bool pure_turn(const expr *e);
 

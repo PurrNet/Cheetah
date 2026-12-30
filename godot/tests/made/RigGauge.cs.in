@@ -1,0 +1,15 @@
+using System.Collections.Generic;
+using PurrNet.Cheetah;
+
+// gauge.gd in C#: the node under a RigPost (post.tscn)
+public partial class RigGauge : SimulatedIdentity
+{
+    public int Count;
+    public List<int> Marks = new();
+
+    public int Raise(int by)
+    {
+        Count += by;
+        return Count;
+    }
+}

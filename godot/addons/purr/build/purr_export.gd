@@ -17,6 +17,8 @@ const ANDROID_OUT := "res://.godot/purr-export/android"
 const IOS_OUT := "res://.godot/purr-export/ios"
 const WEB_OUT := "res://.godot/purr-export/web"
 const LINUX_OUT := "res://.godot/purr-export/linux"
+## What a Windows game brings beside its libraries (_apart). Its last part is the folder it's in there
+const WINDOWS_DATA := "res://.godot/purr-export/windows/purr"
 ## The folder beside a desktop exported executable the game's files go in
 const TARGET := "purr"
 ## ...and a Mac app's, which Godot takes from the .app itself: a signed app has nothing outside its Contents, and its
@@ -113,8 +115,29 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 			_add_bundled_files(staged.get("bundled_files", {}))
 			_web_script_src = str(staged.get("web_script", ""))
 		_:
+			var windows := _export_platform == "windows"
 			for file in DirAccess.get_files_at(staged.folder):
-				add_shared_object(staged.folder.path_join(file), PackedStringArray(), MAC_TARGET if _export_platform == "macos" else TARGET)
+				if not windows or file.get_extension() == "dll":
+					add_shared_object(staged.folder.path_join(file), PackedStringArray(), MAC_TARGET if _export_platform == "macos" else TARGET)
+			if windows:
+				var wrong := _apart(staged.folder)
+				if wrong != "":
+					_fail(wrong)
+					return
+				add_shared_object(ProjectSettings.globalize_path(WINDOWS_DATA), PackedStringArray(), "")
+
+
+# A preset's Codesign signs every file a plugin brings, and says of the pack or a .json that signtool isn't there. What's in a
+# folder that's brought whole it only copies, so all but the libraries go in one. What went wrong, or ""
+static func _apart(staged: String) -> String:
+	var to := ProjectSettings.globalize_path(WINDOWS_DATA)
+	var err := DirAccess.make_dir_recursive_absolute(to)
+	for file in DirAccess.get_files_at(to): # The last export's
+		DirAccess.remove_absolute(to.path_join(file))
+	for file in DirAccess.get_files_at(staged):
+		if err == OK and file.get_extension() != "dll":
+			err = DirAccess.copy_absolute(staged.path_join(file), to.path_join(file))
+	return "" if err == OK else "Purr: can't write %s for the export (%s). Check that the disk has room, and export again." % [to, error_string(err)]
 
 
 # Ends the export as failed. Godot gives a plugin no way to say so, and an export that goes on leaves a game that
@@ -200,10 +223,9 @@ func _register(built: String, platform: String, replay: Dictionary) -> void:
 		return
 	var publisher := DisplayServer.get_name() == "headless" and OS.get_environment(PurrRegistration.PUBLISHER) != ""
 	var said := PurrRegistration.register(str(replay.purr), PackedStringArray([built, "--platform", platform, "--project", project]) + replay.args, publisher)
-	if said.word == "" or said.word == "replay":   # Its rooms open
-		if said.why != "":
-			_warn(said.why)
-	else:
+	if said.word == "replay":
+		_warn(said.why)
+	elif said.word != "":
 		_warn("this export isn't registered for Consensus, so Session.open() will be refused in it. %s If the game doesn't use Consensus, set Project Settings > Cheetah > Hosting Mode to the mode it uses." % said.why)
 
 

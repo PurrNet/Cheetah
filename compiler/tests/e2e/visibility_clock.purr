@@ -1,0 +1,135 @@
+// Coroutines beside something hidden that changes what everyone sees, every tick and at random: they go on on each
+// player's machine as in the match (visibility_clock_test.c).
+settings { tickRate = 60; maxPlayers = 4; }
+
+input Controls { bool go; int aim; }
+
+scene Main { }
+singleton Rest { bool quiet; } // Nothing hidden does anything any more
+
+// Nothing changes it but its own code: what it counts in a system and in coroutines is the same on every machine
+component Clock { int ticks; int routine; int beats; }
+// Moved by how fast only the server knows it is, and counting too
+component Bot { int at; int routine; }
+component Secret { int speed; }
+// What each player's input starts and stops, which the others' machines guess
+component Pawn { int steps; int dashes; int trail; Task dash; int slid; }
+// What something hidden starts and stops
+component Lamp { int number; int lit; int flashes; Task flash; }
+component Spark { int left; }
+component Fate { int dice; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Clock { }, Visibility);
+    for (var i = 0; i < 3; i++) Spawn(Bot { }, Secret { speed = i + 1 }, Visibility);
+    for (var i = 0; i < 12; i++) Spawn(Lamp { number = i }, Visibility);
+    Spawn(Fate { dice = 12345 }, Visibility { group = Visibility.CreateGroup(Audience.None) });
+}
+event(EarlySpawned) Hide(with Secret, mut Visibility visibility) { visibility.Set<Secret>(Audience.None); }
+event(PlayerJoined joined) Enter() { Spawn(Pawn { }, Owner { player = joined.player }, Visibility); }
+
+system Count(mut Clock clock) { clock.ticks++; }
+async event(Spawned) Run(mut Clock clock)
+{
+    while (true)
+    {
+        clock.routine++;
+        await Wait.Ticks(1);
+    }
+}
+async event(Spawned) Beat(mut Clock clock)
+{
+    while (true)
+    {
+        await Wait.Seconds(0.2);
+        clock.beats++;
+    }
+}
+
+system Move(mut Bot bot, Secret secret, Rest rest) { if (!rest.quiet) bot.at += secret.speed; }
+async event(Spawned) Wander(mut Bot bot)
+{
+    while (true)
+    {
+        bot.routine++;
+        await Wait.Ticks(1);
+    }
+}
+
+async void Dash(mut Pawn pawn, int strength)
+{
+    for (mut var i = 0; i < 40; i++)
+    {
+        await Wait.Ticks(1);
+        pawn.steps += strength;
+    }
+}
+// It keeps a number of another object, which no player is told: a machine has it where its own ticks started it
+async void Trail(mut Pawn pawn, int lit)
+{
+    for (mut var i = 0; i < 20; i++)
+    {
+        await Wait.Ticks(1);
+        pawn.trail += lit + 1;
+    }
+}
+// ...and it keeps the player's input, which none is told either
+async void Slide(mut Pawn pawn, int aim)
+{
+    for (mut var i = 0; i < 40; i++)
+    {
+        await Wait.Ticks(1);
+        pawn.slid += aim;
+    }
+}
+system Drive(Controls input, mut Pawn pawn, with Owner, query (Lamp lamp) lamps)
+{
+    if (input.go.down)
+    {
+        pawn.dashes++;
+        Slide(pawn, input.aim);
+        pawn.dash = Dash(pawn, pawn.dashes);
+        foreach (var row in lamps) if (row.lamp.number == pawn.dashes % 12) Trail(pawn, row.lamp.number);
+    }
+    if (input.go.up) pawn.dash.Cancel();
+}
+
+int Shade(int a, int b)
+{
+    var mixed = (a * 73856093) ^ (b * 19349663);
+    return (mixed ^ (mixed >> 13)) & 0x7fffffff;
+}
+system Roll(mut Fate fate, Rest rest, Time time)
+{
+    fate.dice = rest.quiet ? 0 : Shade(fate.dice, time.tick) | 1;
+    if (fate.dice % 13 == 5) Spawn(Spark { left = fate.dice / 13 % 20 }, Visibility);
+}
+async void Flash(mut Lamp lamp, int times)
+{
+    lamp.flashes++;
+    for (mut var i = 0; i < times; i++)
+    {
+        await Wait.Ticks(1 + i % 3);
+        lamp.lit++;
+    }
+}
+system Decide(mut Lamp lamp, query (Fate fate) fates)
+{
+    foreach (var row in fates)
+    {
+        if (row.fate.dice == 0) continue;
+        var dice = Shade(row.fate.dice, lamp.number);
+        if (dice % 29 == 3) lamp.flash = Flash(lamp, dice / 29 % 12);
+        if (dice % 37 == 3) lamp.flash.Cancel();
+    }
+}
+async event(Spawned) Fizz(mut Spark spark)
+{
+    while (spark.left > 0)
+    {
+        await Wait.Ticks(1);
+        spark.left--;
+    }
+    this.Destroy();
+}

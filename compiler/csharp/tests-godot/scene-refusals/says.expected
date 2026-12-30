@@ -1,0 +1,30 @@
+PGC0003 loads a scene by a path worked out as the game runs >> put them in an `[Export] public PackedScene[]` field
+PGC0003 The build finds a scene by its `res://` path, and `uid://c5r1kq` isn't one
+PGC0003 `Shared` is static >> `static readonly PackedScene Shared = GD.Load<PackedScene>
+PGC0003 Simulated code can't read the scenes of `Several`, an `Array<PackedScene>` >> `[Export] public PackedScene[] Several;`
+PGC0003 `Table.Scene` is read from `Loot`, which isn't simulated >> `[Export] public PackedScene Scene;`
+PCS0548 `Nested` can't hold scenes for simulated code as a `List<List<PackedScene>>` >> a list of a struct with a `PackedScene` field
+PCS0547 `Set` can't hold scenes for simulated code as a `HashSet<PackedScene>` >> Use a `List<PackedScene>`
+PGC0003 The node `A.Instantiate<BadScenes>()` makes is never added to the scene >> `AddChild(A.Instantiate<BadScenes>());`
+PGC0003 in a local first >> `var node = A.Instantiate<BadScenes>();`
+PCS0132 `?.` isn't supported on a scene. Use `if (A != null)`
+PGC0003 in the middle of an expression >> pick the scene first
+PGC0003 The match has no `Label3D` >> as a `Node3D` or a `Node2D`
+PCS0529 `A` is a scene >> simulated code can only instantiate it: `A.Instantiate<T>()`
+PCS0553 Simulated code changes `Next`, and a [View] would read the scene the Inspector set >> a separate `[Export] public PackedScene` field
+PCS0544 `scene` is a `PackedScene`, which a View can't capture whole >> `GD.Load<PackedScene>("res://spark.tscn")`
+PGC0003 `Some` is given a node that is in the match already, and not every way through it adds `node` >> `AddChild(node)` or `node.QueueFree()`
+PGC0003 `Last` is given a node that is in the match already
+PGC0003 `Home?.AddChild(node)` adds nothing where `Home` is null, and `node` is in the match already >> `node.QueueFree();` in its `else`
+PGC0003 This node is never added to the scene in the tick that makes it
+PGC0003 `made` is in the match from this line on, and not every way on from here adds it >> `made.QueueFree()`
+PGC0003 `Kept` is in the match from this line on, and not every way on from here adds it >> `Kept.QueueFree()`
+PGC0003 `Home?.Gun.Instantiate<BadWays>()` makes no node where `Home` is null >> `if (Home != null)`
+PGC0003 `Kept = kept` needs `kept` in the match, and not every way on from there adds it to the scene
+PGC0003 Not every way through `for (int i = 0; i < 3; i++) >> Instantiate the scene where the node is added
+PGC0003 The node `All.Add(A.Instantiate<BadWays>())` keeps is in the match already, and not every way through the loop over it adds it
+PGC0003 `made` is in the scene already, so `Home.AddChild(made)` can't add it >> `made.Reparent(parent, false);`
+PGC0003 `asked.GetParent() == null` can't tell whether the node was added >> keep that in a `bool`
+PCS0548 `GetTree().Root` is this machine's node >> `AddSibling(root)` to add it beside this node
+PGC0009 `Owner` is this machine's node, which simulated code doesn't hold >> `AddSibling(node)`
+PGC0009 `Home.CallDeferred("add_child", late)` waits for this machine's frame >> `Home.AddChild(late)`

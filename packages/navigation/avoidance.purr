@@ -339,7 +339,7 @@ void Look(Presence me, Sight sight, Entity self, SurfaceNear ground, float step,
     spot = 0;
     if (!Finite(me.at) || sight.most <= 0 || me.weight >= 1) return;
     float all = Math.Max(sight.range, me.radius + purrAll.widest + step);
-    if (!(within > 0)) within = me.radius * 4 + purrAll.widest;
+    if (!(within > 0)) within = Math.Max(me.radius * 4 + purrAll.widest, 0.01); // (from nothing it would get no further)
     while (true)
     {
         within = Math.Min(within, all);

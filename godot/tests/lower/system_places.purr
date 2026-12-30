@@ -42,12 +42,12 @@ void Rules_lift(Entity node) given (mut World world)
     Rules_show_up(node);
 }
 
-void Rules_spare_for(Entity node) given (World world)
+void Rules_spare_for(Entity node) given (mut World world)
 {
-    mut Balloon spare = Godot.Scenes.Balloon(0, out var spare__position, out var spare__rotation);
+    mut Balloon spare = GodotScenes.Balloon(0, out var spare__position, out var spare__rotation);
     spare.up = world.Get<Balloon>(node).up;
-    var spare__ent = Godot.Scenes.SpawnBalloonUnder(node, 0, spare__position, spare__rotation, spare, false, default);
-    spare__ent.SetParent(node, false);
+    var spare__ent = GodotScenes.SpawnBalloon(0, spare__position, spare__rotation, spare, false, default);
+    Godot.PutUnder(world, spare__ent, node);
 }
 
 void Rules_raise(Entity me) given (mut World world)
@@ -65,7 +65,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Balloon Balloon(int scene, out float3 position, out quaternion rotation)
     {
@@ -83,22 +83,11 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a Balloon at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnBalloonUnder(Entity above, int scene, float3 position, quaternion rotation, Balloon value, bool owned, PlayerID owner) given (World world)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnBalloon(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        return SpawnBalloon(scene, position, rotation, value, owned, owner);
     }
 }
 

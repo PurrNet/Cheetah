@@ -63,4 +63,10 @@ public class Joins : SimulatedIdentity
     {
         var weld = new PurrFixedJoint(); // expect: PCS0533
     }
+
+    // Plain C# can't add one either, itself or through what it calls
+    static void Tie(Joins one) => one.gameObject.AddComponent<PurrHingeJoint>();
+    static void Ties(Joins one) => Tie(one);
+    [Simulate] void Tied() => Ties(this);
+    void Update() => Ties(this); // expect: PCS0506
 }

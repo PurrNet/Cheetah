@@ -258,6 +258,8 @@ endif()
 # ...in random runs held against a model, and what such runs see above and under what they move
 purr_e2e_test(added_random)
 purr_e2e_test(under_random)
+purr_e2e_test(parent_made) # ...and that a parent it has just spawned is one it can read and change
+purr_e2e_test(position_made) # ...with everything under it where it is then
 # ...in loops over a query's rows, which still go at once on the tick's threads
 purr_e2e_test(added_rows)
 if(PURR_PLATFORM)
@@ -1993,6 +1995,7 @@ purr_add_game(purrc_e2e_visibility_own_run SOURCES e2e/visibility_repairs.purr e
 target_include_directories(purrc_e2e_visibility_own_run PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/engine/src")
 add_test(NAME purrc_e2e_visibility_own_run COMMAND purrc_e2e_visibility_own_run)
 purr_e2e_test(visibility_behind) # A player corrected every tick keeps up with the server on a slow network
+purr_e2e_test(visibility_clock) # Coroutines on players' machines, each tick of which something hidden changes
 # What players are told of the waits of what they see there, and that nobody is told what they may not have
 purr_e2e_test(visibility_waits)
 purr_add_game(purrc_e2e_visibility_waits_split SPLIT_PLUMBING SPLIT_CODE
@@ -2041,9 +2044,15 @@ if(PURR_PLATFORM)
     add_test(NAME purrc_e2e_visibility_walks_pool COMMAND purrc_e2e_visibility_walks_pool)
 endif()
 purr_e2e_test(shards) # One world split across shards: moving, ghosts, waiting on borders, checkpoints and splits
+# ...and the same with its C in several files, as a large game's is
+purr_add_game(purrc_e2e_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/shards.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/shards_test.c)
+target_include_directories(purrc_e2e_shards_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_shards_split COMMAND purrc_e2e_shards_split)
 purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_walk.purr) # A player's machine following their avatar from shard to shard
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
+purr_e2e_test(prefab_loose SOURCES e2e/prefab_loose.purr e2e/prefab_loose.tprefab) # Made with the tree, under nothing
 # A Unity scene is passed as prefab text under the original asset name. Interleave
 # more than a batch of forward references with constant rows of different types.
 set(level "prefab Track { Settings { laps = 1 };\n")
@@ -2170,6 +2179,14 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_index_follow PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_index_follow PRIVATE PURR_IX_THREADS=1)
 endif()
+# Cached functions that go through a query's rows, each beside a loop that works the same out, and how often one was kept
+purr_e2e_test(kept_rows)
+target_compile_definitions(purrc_e2e_kept_rows PRIVATE PURR_INDEX_STATS)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_kept_rows PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_kept_rows PRIVATE PURR_KEPT_THREADS=1)
+endif()
+purr_test_parallel_work(purrc_e2e_kept_rows 1)
 string(REPLACE ";" "|" PURR_IX_EMULATOR "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME purrc_indexed_loops_same
     COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_indexed_loops>"
@@ -2396,6 +2413,9 @@ if(PURR_NODE)
     # What a game of many kinds of entity has written once, and what in functions of its own
     add_test(NAME purrc_kinds_cut
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/kinds_cut_test.mjs" "${PURRC_PATH}")
+    # The schedule of a game with more components than a set holds in itself: what it takes to work out
+    add_test(NAME purrc_schedule_memory
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/schedule_memory_test.mjs" "${PURRC_PATH}")
     # Every file purrc would write the same is left alone, its time and all (outputs_kept_test.mjs)
     add_test(NAME purrc_outputs_kept
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/outputs_kept_test.mjs" "${PURRC_PATH}")
@@ -3179,6 +3199,15 @@ purr_e2e_test(match_result_fields)
 purr_e2e_test(match_result_maybe)
 purr_e2e_test(match_result_over)
 purr_e2e_test(match_result_hidden)
+purr_e2e_test(match_last_tick) # Every player gets it, whatever ends the match, on every kind of server and network
+purr_add_game(purrc_e2e_match_last_tick_big SOURCES e2e/match_last_tick.purr NAME game DEFINES CROWD
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/match_last_tick_test.c)
+target_include_directories(purrc_e2e_match_last_tick_big PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_match_last_tick_big PRIVATE CROWD)
+add_test(NAME purrc_e2e_match_last_tick_big COMMAND purrc_e2e_match_last_tick_big)
+foreach(size "" _big) # (A managed server's header alone, as managed_store has it)
+    target_include_directories(purrc_e2e_match_last_tick${size} PRIVATE "${PROJECT_SOURCE_DIR}/platform/include")
+endforeach()
 purr_e2e_test(net_alone_seen) # Played alone, seeing part of the world: the server's ticks, taken rather than run again
 purr_e2e_test(net_join_big) # A world that takes longer to send than the ticks kept
 purr_e2e_test(guess) # Other players' inputs, guessed: their last ones for a while, then let go, but for [Absolute] fields
@@ -3968,7 +3997,9 @@ endforeach()
 # calls, and ones that read a field of the class above, each handed what it reaches as a method is
 # (identity-reach-properties), and ones that classes under theirs override, each read of an entity its own class's
 # (identity-overridden-properties), and functions handed another object's component, each handed its entity beside it
-# for the component's methods: a shown line, a Send and a Destroy on the Bag's object (identity-handed-entity), and
+# for the component's methods: a shown line, a Send and a Destroy on the Bag's object (identity-handed-entity), and a
+# struct's method and a static one that ask the object they are handed for its layer and its tag, and set them
+# (identity-struct-asks), and
 # changes through a reference in a loop, each turn's on the unit that turn names: by the `for`'s own variable, a local
 # of its block or a `switch`'s section, a counter its incrementors or its body move on (identity-loop-edits), and
 # effect prefabs, each `Instantiate` a shown line heard once as its line runs, handed the place, and no entity made
@@ -3986,7 +4017,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
-        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
+        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_struct_asks identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"
