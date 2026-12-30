@@ -16,6 +16,7 @@ singleton Table
     int set;
     int later;
     int alone;
+    int arms;
     int last;
 }
 
@@ -49,6 +50,9 @@ system Deal(mut Table table, mut World world, Time time)
     }
     if (time.tick == 2)
     {
+        // One of the match's or a new one, whichever comes first
+        table.arms = ((time.tick % 2) switch { 0 => table.first, _ => Card { worth = 4 } }).worth * 100
+            + ((time.tick % 2) switch { 1 => Card { worth = 5 }, _ => table.second }).worth;
         table.later = world.Get<Hand>(table.one).card.worth; // The very object
         world.Edit<Hand>(table.two, hand) { hand.card.worth += 1; } // ...and both have this one
         table.last = world.Get<Hand>(table.three).card.worth;

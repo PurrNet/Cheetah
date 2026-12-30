@@ -13168,7 +13168,16 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
             continue;
         }
         if (want.kind == TY_ERROR) want = t;
-        else if (!type_assignable(want, t)) {
+        else if (!contextual && c->prog->objects && !same_type(want, t) && same_but_kept(want, t)) { // (As keep_alike, for the arms before)
+            const bool these = !has_kept(want);
+            if (these) want = t;
+            for (int k = these ? 0 : i; k < (these ? i : i + 1); k++) {
+                if (untyped_arm(e->args.items[k])) continue;
+                push_scope(c);
+                check_expr_want_checked(c, e->args.items[k], want, true);
+                pop_scope(c);
+            }
+        } else if (!type_assignable(want, t)) {
             if (!contextual && type_assignable(t, want)) want = t;
             else diag_error(arm->at, "switch expression arms must have compatible types: %s and %s", type_name(want), type_name(t));
         }
