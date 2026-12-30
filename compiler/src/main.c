@@ -363,7 +363,7 @@ static int compile_main(const int argc, char **argv)
             }
             fclose(list);
         }
-        say_error("%d of %d files are the same as graphs (%d skipped because they don't parse)", files -
+        say_error("%d of %d files are the same as graphs (%d skipped: they don't parse, or are a front end's)", files -
                 failed - skipped, files - skipped, skipped);
         return failed ? 1 : 0;
     }

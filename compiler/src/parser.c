@@ -546,6 +546,7 @@ static expr *parse_primary(parser *p)
     // No name of a game's starts with 'purr_', so only a front end writes it.
     if (t->kind == T_IDENT && word_is(t, "purr_value") && peek_at(p, 1)->kind == T_LBRACE) {
         advance(p);
+        p->prog->from_front_end = true;
         expr *e = new_expr(E_BLOCK, t->at);
         e->block = parse_block(p);
         return e;

@@ -2344,6 +2344,7 @@ typedef struct program {
     bool made_over[2];    // ...or where it can have taken it from, to put it under what it spawned
     bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
+    bool from_front_end; // It has a word only front ends write (`purr_value`), which no graph holds
     bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)
     int trees; // The `tree` statements parsed so far: each one's nodes are a constant with its number in its name
     bool uses_storage;   // Match code uses the server's store (Storage.Save, Load, Delete or List), first at storage_at
