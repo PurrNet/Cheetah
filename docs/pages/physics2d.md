@@ -161,8 +161,8 @@ message. A second attempt to add the same body can return null.
 Cheetah > Make Bodies Simulated (the objects selected and everything under them), or on the `Rigidbody2D` or the
 joint itself in the Inspector, Make Simulated (PurrRigidbody2D), (PurrHingeJoint2D) and so on (that object alone).
 Each `Rigidbody2D` and 2D joint of Unity's becomes the package's of its name with its values, and so does what a joint
-holds them to; Undo brings them back. What it leaves, and the editor script's form, are [the 3D
-page's](physics.md).
+holds them to; Undo brings them back. What it leaves, what a prefab's variants keep, and the editor script's form, are
+[the 3D page's](physics.md).
 
 **A `Rigidbody2D` of Unity's own is Unity's physics'.** Its object and everything under it stay Unity's: the match
 has no body for it and none of those colliders, and Unity's 2D physics moves it as in any Unity project. Use it for
@@ -1694,8 +1694,9 @@ added by code to a child collider's object.
 
 - **100 pixels are a meter** to the match's physics, whose slop (half a pixel), speeds at rest and greatest speed are
   a meter's. A Godot 2D game's bodies are tens of pixels, which suits it.
-- **A character keeps a pixel** from what it stands on and walks into, where Godot's keeps its **Safe Margin** (0.08);
-  a character that starts in something, or touching it, first goes the shortest way out, half of it a tick (in the Floating motion mode, back the way it came).
+- **A character with a box shape keeps a pixel** from what it stands on and walks into, and a round one touches it, where
+  Godot's keep their **Safe Margin** (0.08); a character that starts in something first goes the shortest way out, half
+  of it a tick.
   Movement meets the character's own collision mask, as code changes it too.
 - **Moving a lift by writing its position** places it at the next position each tick. Rigid cargo can slip
   through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a

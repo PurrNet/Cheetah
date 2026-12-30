@@ -110,6 +110,12 @@ system Kept_Handed(mut Kept kept, World world, with Box3D.Body, with Box3D.Wheel
     kept.asked = Kept_Heavy(Entity<Box3D.Body>(this)) && Kept_Driven(Entity<Box3D.Wheel>(this));
 }
 
+[Tick]
+system Kept_Beside(mut Kept kept, World world, with Box3D.Wheel)
+{
+    if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) kept.asked = world.Get<Box3D.Body>(this).mass > 1;
+}
+
 scene Main { }
 
 event(EarlySpawned) Rules_Setup(with Main)

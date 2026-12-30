@@ -241,6 +241,141 @@ FString FPurrNavBake::Of(UWorld* Level, bool bStreamed)
 	return Made.Add(Package, Surfaces.IsEmpty() ? FString() : TEXT("    Spawn(Navigation.Surfaces { all = [") + FString::Join(Surfaces, TEXT(", ")) + TEXT("] });\n"));
 }
 
+// A corner of a polygon's triangles, as a number in its tile: the polygon's own are first, and after them the heights between those
+static int32 CornerOf(const dtMeshTile& Tile, int32 Poly, int32 Its)
+{
+	const int32 Count = Tile.polys[Poly].vertCount;
+	return Its < Count ? Tile.polys[Poly].verts[Its] : Tile.header->vertCount + Tile.detailMeshes[Poly].vertBase + Its - Count;
+}
+
+static FVector PointOf(const dtMeshTile& Tile, int32 Corner)
+{
+	const int32 Count = Tile.header->vertCount;
+	dtReal At[3];
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+	dtVcopy(At, Corner < Count ? &Tile.verts[Corner * 3] : &Tile.detailVerts[(Corner - Count) * 3]);
+#else
+	(Corner < Count ? Tile.verts[Corner] : Tile.detailVerts[Corner - Count]).toWorld(Tile.header->bmin, At);
+#endif
+	return Recast2UnrealPoint(At);
+}
+
+// The triangles a polygon has its heights by. Of a long and thin one they may lie over each other, which is nothing to Unreal, whose
+// ways go by polygons. The match's go by triangles, and three over a side close it: such a polygon is cut anew
+static TArray<FIntVector> TrianglesOf(const dtMeshTile& Tile, int32 Poly)
+{
+	const dtPolyDetail& Detail = Tile.detailMeshes[Poly];
+	const int32 Count = Tile.polys[Poly].vertCount;
+	TArray<FVector2D> At;
+	for (int32 i = 0; i < Count + Detail.vertCount; i++)
+	{
+		At.Add(FVector2D(PointOf(Tile, CornerOf(Tile, Poly, i))));
+	}
+	TArray<TPair<double, int32>> Round; // Its corners and the heights along its sides, by how far round they are
+	TArray<int32> Inside;               // The others, which Unreal keeps meters away from the sides
+	for (int32 i = 0; i < At.Num(); i++)
+	{
+		double Nearest = i < Count ? 0 : 10, Along = i < Count ? i : -1;
+		for (int32 Side = 0; Side < Count && i >= Count; Side++)
+		{
+			const FVector2D From = At[Side], Way = At[(Side + 1) % Count] - From;
+			const double Part = FMath::Clamp(FVector2D::DotProduct(At[i] - From, Way) / FMath::Max(Way.SizeSquared(), UE_DOUBLE_SMALL_NUMBER), 0.0, 1.0);
+			if (const double Away = FVector2D::Distance(At[i], From + Way * Part); Away < Nearest)
+			{
+				Nearest = Away;
+				Along = Side + Part;
+			}
+		}
+		if (Along < 0)
+		{
+			Inside.Add(i);
+		}
+		else
+		{
+			Round.Emplace(Along, i);
+		}
+	}
+	Round.Sort();
+	TArray<FIntVector> Out;
+	TSet<FIntPoint> Sides;
+	bool bWhole = true; // Each side of its own once, and each between two triangles once either way
+	for (int32 i = Detail.triBase; i < int32(Detail.triBase + Detail.triCount); i++)
+	{
+		const unsigned char* Its = &Tile.detailTris[i * 4];
+		Out.Emplace(Its[0], Its[1], Its[2]);
+		for (int32 k = 0; k < 3; k++)
+		{
+			bool bHad = false;
+			Sides.Add(FIntPoint(Its[k], Its[(k + 1) % 3]), &bHad);
+			bWhole &= !bHad;
+		}
+	}
+	double Size = 0;
+	for (int32 i = 0; i < Round.Num(); i++)
+	{
+		const int32 From = Round[i].Value, To = Round[(i + 1) % Round.Num()].Value;
+		bWhole &= Sides.Remove(FIntPoint(From, To)) > 0;
+		Size += FVector2D::CrossProduct(At[From] - At[0], At[To] - At[0]);
+	}
+	for (const FIntPoint& Side : Sides)
+	{
+		bWhole &= Sides.Contains(FIntPoint(Side.Y, Side.X));
+	}
+	if (bWhole || Round.Num() < 3)
+	{
+		return Out;
+	}
+	Out.Reset();
+	const auto Within = [&At, Size](int32 From, int32 To, int32 Which) // How far a point is on the polygon's side of a line
+	{
+		return FMath::Sign(Size) * FVector2D::CrossProduct(At[To] - At[From], At[Which] - At[From]) / FMath::Max(FVector2D::Distance(At[From], At[To]), UE_DOUBLE_SMALL_NUMBER);
+	};
+	while (Round.Num() > 3) // The corner whose cut goes farthest from every other
+	{
+		const int32 Left = Round.Num();
+		FIntVector Best = FIntVector::ZeroValue;
+		int32 Which = 0;
+		double Most = -UE_BIG_NUMBER;
+		for (int32 i = 0; i < Left; i++)
+		{
+			const FIntVector One(Round[(i + Left - 1) % Left].Value, Round[i].Value, Round[(i + 1) % Left].Value);
+			double Least = -Within(One.X, One.Z, One.Y);
+			for (const TPair<double, int32>& Other : Round)
+			{
+				Least = Other.Value == One.X || Other.Value == One.Y || Other.Value == One.Z ? Least : FMath::Min(Least, Within(One.X, One.Z, Other.Value));
+			}
+			if (Least > Most)
+			{
+				Most = Least;
+				Best = One;
+				Which = i;
+			}
+		}
+		Out.Add(Best);
+		Round.RemoveAt(Which);
+	}
+	Out.Emplace(Round[0].Value, Round[1].Value, Round[2].Value);
+	for (const int32 Point : Inside) // Each parts the triangle it's in
+	{
+		int32 In = 0;
+		double Most = -UE_BIG_NUMBER;
+		for (int32 i = 0; i < Out.Num(); i++)
+		{
+			const FIntVector& One = Out[i];
+			if (const double Least = FMath::Min3(Within(One.X, One.Y, Point), Within(One.Y, One.Z, Point), Within(One.Z, One.X, Point)); Least > Most)
+			{
+				Most = Least;
+				In = i;
+			}
+		}
+		const FIntVector One = Out[In];
+		Out[In].Z = Point;
+		Out.Emplace(One.Y, One.Z, Point);
+		Out.Emplace(One.Z, One.X, Point);
+	}
+	return Out;
+}
+
 void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
 {
 	Nav.EnsureBuildCompletion(); // What the editor is at work on, as after a wall was moved
@@ -325,23 +460,15 @@ void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
 				Areas.Add(Poly.getArea(), Class && Class->GetDefaultObject<UNavArea>()->GetAreaFlags() ? Class : nullptr); // No filter of Unreal's lets anyone on one with no flag
 			}
 			const UClass* Area = Areas[Poly.getArea()];
-			const dtPolyDetail& Detail = Tile.detailMeshes[i];
-			for (int32 Triangle = Detail.triBase; Area && Triangle < Detail.triBase + Detail.triCount; Triangle++)
+			for (const FIntVector& Triangle : Area ? TrianglesOf(Tile, i) : TArray<FIntVector>())
 			{
 				for (int32 k = 0; k < 3; k++)
 				{
-					const int32 Its = Tile.detailTris[Triangle * 4 + k];
-					const int32 Corner = Its < Poly.vertCount ? Poly.verts[Its] : Head.vertCount + Detail.vertBase + Its - Poly.vertCount;
+					const int32 Corner = CornerOf(Tile, i, Triangle[k]);
 					int32& Point = Points.FindOrAdd(Corner, INDEX_NONE);
 					if (Point == INDEX_NONE)
 					{
-						dtReal At[3];
-#if UE_VERSION_OLDER_THAN(5, 8, 0)
-						dtVcopy(At, Corner < Head.vertCount ? &Tile.verts[Corner * 3] : &Tile.detailVerts[(Corner - Head.vertCount) * 3]);
-#else
-						(Corner < Head.vertCount ? Tile.verts[Corner] : Tile.detailVerts[Corner - Head.vertCount]).toWorld(Head.bmin, At);
-#endif
-						Point = Out.Points.Add(Recast2UnrealPoint(At));
+						Point = Out.Points.Add(PointOf(Tile, Corner));
 					}
 					Out.Corners.Add(Point);
 				}

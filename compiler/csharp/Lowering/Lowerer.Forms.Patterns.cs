@@ -376,7 +376,7 @@ namespace PurrNet.Cheetah.CSharp
                 case UnaryPatternSyntax not:
                 {
                     if (not.Pattern is ConstantPatternSyntax unlike && value.Parts == null)
-                        return IsNull(unlike.Expression) ? value.Text + " != " + value.None : ConstantTest(value, unlike.Expression, negated: true);
+                        return IsNull(unlike.Expression) && !IsText(value.Type) ? value.Text + " != " + value.None : ConstantTest(value, unlike.Expression, negated: true);
                     var inner = PatternTest(not.Pattern, value, designations, id);
                     return inner == null ? null : Negated(inner);
                 }
@@ -412,11 +412,11 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(constant, "PCS0117", "Test each part of the tuple: `case (0, 0):`.");
                 return null;
             }
-            if (IsNull(constant))
+            if (IsNull(constant) && !IsText(value.Type))
                 return value.Text + (negated ? " != " : " == ") + value.None;
             if (model.GetConstantValue(constant).Value is bool truth && value.Type?.SpecialType == SpecialType.System_Boolean)
                 return truth != negated ? value.Text : Negated(value.Text);
-            return OperandText(value.Text) + (negated ? " != " : " == ") + Expression(constant);
+            return OperandText(value.Text) + (negated ? " != " : " == ") + ConstantText(constant);
         }
 
         // `int` against a value: always so where the value is an int, and there where it is an `int?`.
@@ -641,6 +641,9 @@ namespace PurrNet.Cheetah.CSharp
             }
             return false;
         }
+
+        // A pattern's constant beside `==`: `Trait.Knight | Trait.Undead` in parentheses.
+        string ConstantText(ExpressionSyntax constant) => constant is BinaryExpressionSyntax ? "(" + Expression(constant) + ")" : Expression(constant);
 
         static string OperandText(string text) => IsAtom(text) || text.EndsWith("!", StringComparison.Ordinal) && IsAtom(text.TrimEnd('!')) ? text : "(" + text + ")";
     }

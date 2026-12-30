@@ -873,11 +873,14 @@ func _aim(_delta: float) -> void:
 | `Input.is_key_pressed(KEY_W)`, `Input.is_physical_key_pressed(KEY_W)` | that key held; `KEY_SHIFT`, `KEY_CTRL` and `KEY_ALT` are either side's |
 | `Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)` | that mouse button held: `LEFT`, `RIGHT`, `MIDDLE`, `XBUTTON1` or `XBUTTON2` |
 
+Godot answers for the actions on each player's own machine, whatever they're bound to there, and the match gets the
+answers. So a settings menu that rebinds with `InputMap.action_erase_events` and `InputMap.action_add_event`, and an
+on-screen button that calls `Input.action_press`, work while the match runs, for that player alone.
+
 An action is named with a string written there, `Input.is_action_pressed("jump")`, and one the Input Map doesn't have
-is refused (`PGD0027`), with where to add it. So is one bound only to what the match can't read (the mouse wheel), and
-`is_action_just_pressed` or `is_action_just_released` of one bound only to a stick or trigger, which has no tick it goes
-down in. A key or a mouse button is Godot's constant written there (`PGD0024`). Another `Input` method is refused
-(`PGD0025`): read an action, an axis, a vector or a key instead.
+is refused (`PGD0027`), with where to add it, unless a script of yours adds actions (`InputMap.add_action`). A key or a
+mouse button is Godot's constant written there (`PGD0024`). Another `Input` method is refused (`PGD0025`): read an
+action, an axis, a vector or a key instead.
 :::
 
 :::godot-csharp
@@ -908,10 +911,13 @@ public partial class Shooter : SimulatedIdentity
 | `Input.IsKeyPressed(Key.W)`, `Input.IsPhysicalKeyPressed(Key.W)` | that key held; `Key.Shift`, `Key.Ctrl` and `Key.Alt` are either side's |
 | `Input.IsMouseButtonPressed(MouseButton.Left)` | that mouse button held: `Left`, `Right`, `Middle`, `Xbutton1` or `Xbutton2` |
 
-An action the Input Map doesn't have is refused (`PGC0006`). So is one bound only to what the match can't read (the
-mouse wheel), and `IsActionJustPressed` or `IsActionJustReleased` of one bound only to a stick or trigger, which has no
-tick it goes down in. A key, a mouse button and the deadzone of `GetVector` are
-constants written there (`PCS0522`). Another `Godot.Input` method is refused, with the ones there are.
+Godot answers for the actions on each player's own machine, whatever they're bound to there, and the match gets the
+answers. So a settings menu that rebinds with `InputMap.ActionEraseEvents` and `InputMap.ActionAddEvent`, and an
+on-screen button that calls `Input.ActionPress`, work while the match runs, for that player alone.
+
+An action the Input Map doesn't have is refused (`PGC0006`), unless a script of yours adds actions
+(`InputMap.AddAction`). An action's name, a key, a mouse button and the deadzone of `GetVector` are constants written
+there (`PCS0522`). Another `Godot.Input` method is refused, with the ones there are.
 :::
 
 :::godot godot-csharp

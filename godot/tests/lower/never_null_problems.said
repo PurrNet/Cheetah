@@ -1,0 +1,5 @@
+19:11 `title` is a `String`, which is never `null`. Use `title.is_empty()`.
+21:10 Use `gems.is_empty()`.
+23:16 Use `bag.has(...)`.
+25:10 `speed` is `Vector3`, which is never `null`. Keep whether it has a value in a `bool` of its own.
+29:14 No player is 0: use `owner_id == 0`.

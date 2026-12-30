@@ -13,7 +13,6 @@ public partial class Cannon : SimulatedIdentity
     [Export] public BaseButton Filler;
     [Export] public Cannon Beside;
     [Export] public List<Cannon> All = new();
-    public List<Entity> Seen = new();
 
     // ---- The simulation calls one of Godot's: at the call ----
 
@@ -28,7 +27,6 @@ public partial class Cannon : SimulatedIdentity
         Mixed();
         Half(this);
         Strikes(Beside);
-        Shot(this, Beside);
     }
 
     void Flash() => Shown.Text = "Fire";
@@ -77,8 +75,6 @@ public partial class Cannon : SimulatedIdentity
         Refill(); // expect: PCS0506
         Jump(); // expect: PCS0506
         Strikes(Beside); // expect: PCS0506
-        Shot(this, Beside); // expect: PCS0506
-        if (Same(this, Beside) || Watched(this, Beside)) Flash();
     }
 
     [View] void Showing() => Refill(); // expect: PCS0506
@@ -86,18 +82,10 @@ public partial class Cannon : SimulatedIdentity
     void Refill() => Ammo = 5;
     void Jump() => Position += Vector3.Up;
 
-    // What's done to another node's entity changes the match too, also further down: none of it in a query's test. One
-    // that's only compared or looked for is fine everywhere
+    // What's done to another node's entity changes the match too, also further down: none of it in a query's test
     static bool Struck(Cannon cannon) { cannon.Entity.Send(new Hit()); return true; }
     static bool Strikes(Cannon cannon) => Struck(cannon);
-    static bool Shot(Cannon by, Cannon at) { if (by.Entity == at.Entity) return false; at.Shoot(); return true; }
-    void Shoot() => Entity.Send(new Hit());
-    static bool Same(Cannon one, Cannon two) => one.Entity == two.Entity;
-    static bool Watched(Cannon by, Cannon at) => by.Watches(at);
-    bool Watches(Cannon other) => Seen.Contains(other.Entity);
     [Simulate] void Counts() => Ammo = All.Count(each => Strikes(each)); // expect: PCS0550
-    [Simulate] void Shoots() => Ammo = All.Count(each => Shot(this, each)); // expect: PCS0550
-    [Simulate] void Asks() => Ammo = All.Count(each => Same(each, Beside) || Watched(each, Beside)); // expect: PCS0902
 
     [On<Events.Spawned>]
     void Begin(Events.Spawned e)

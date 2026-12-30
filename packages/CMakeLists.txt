@@ -1197,6 +1197,15 @@ target_include_directories(purr_godot_slopes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
 set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
+
+# ...and pressed against walls, into corners and into each other
+purr_add_game(purr_godot_steady SOURCES box2d/bridge.c box3d/bridge.c godot/test/steady.purr NAME steady
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/steady_test.c)
+target_include_directories(purr_godot_steady PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_steady PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_steady COMMAND purr_godot_steady)
+set_tests_properties(purr_godot_steady PROPERTIES TIMEOUT 120)
 # ...and off a lift, by each Platform On Leave
 purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/test/leaving.purr NAME leaving
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1266,6 +1275,13 @@ purr_add_game(purr_box3d_tight SOURCES box3d/bridge.c box3d/test/tight.purr NAME
 target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
 add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
+
+# Characters and curbs: one over the step offset stops them, also where their round bottom would slide up its edge
+purr_add_game(purr_box3d_curbs SOURCES box3d/bridge.c box3d/test/curbs.purr NAME curbs PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/curbs_test.c)
+target_include_directories(purr_box3d_curbs PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_curbs PRIVATE purr_box3d)
+add_test(NAME purr_box3d_curbs COMMAND purr_box3d_curbs)
 
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
@@ -1678,9 +1694,10 @@ foreach(dimension 2 3)
     endforeach()
 endforeach()
 
-# ...and as an Unreal project's, whose bodies all have a Target: the systems between an Actor and its body, as its
-# front end writes them for a level that attaches Actors (compiler/unreal/lower.c), from what its own test holds it to
-set(unreal_golden "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/attached/expected.purr")
+# ...and as an Unreal project's simulated Actors, whose bodies all have a Target (its scenery is plain bodies): the systems
+# between an Actor and its body, as its front end writes them for a level that attaches Actors (compiler/unreal/lower.c),
+# from what its own test holds it to
+set(unreal_golden "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/made/expected.purr")
 set(unreal_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unreal.Box3D.purr")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${unreal_golden}")
 file(READ "${unreal_golden}" unreal_text)
@@ -1693,7 +1710,7 @@ string(SUBSTRING "${unreal_text}" ${unreal_last} -1 unreal_rest)
 string(FIND "${unreal_rest}" "\n}\n" unreal_end)
 math(EXPR unreal_length "${unreal_last} - ${unreal_from} + ${unreal_end} + 3")
 string(SUBSTRING "${unreal_text}" ${unreal_from} ${unreal_length} unreal_text)
-string(PREPEND unreal_text "// From compiler/unreal/tests/attached/expected.purr: what Unreal's front end writes beside a project's bodies\n")
+string(PREPEND unreal_text "// From compiler/unreal/tests/made/expected.purr: what Unreal's front end writes beside a project's bodies\n")
 string(APPEND unreal_text "\nquaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }\n")
 file(CONFIGURE OUTPUT "${unreal_glue}" CONTENT "@unreal_text@" @ONLY) # (Written when it changed alone)
 purr_add_game(purr_box3d_walls_unreal SOURCES box3d/bridge.c box3d/test/walls.purr "${unreal_glue}"

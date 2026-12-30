@@ -17,10 +17,17 @@ singleton Order
     string least;   // the first of them by a loop that keeps it
     string folded;  // a list sorted ignoring case, joined
     int cases;      // a bit for each comparison of folded text that holds
+    int written;    // a bit for each `<`, `<=`, `>` or `>=` of two texts that holds
+    string lower;   // the first of two by a function of anything that has `<`
     int calls;      // how often Named ran: a folded text's own is worked out once
 }
 
 scene Main { }
+
+T Lower<T>(T a, T b) where T : comparable
+{
+    return b < a ? b : a;
+}
 
 string Named(mut int calls, string text)
 {
@@ -75,5 +82,15 @@ system Sorted(mut Order o)
     if (Named(calls, "Bow").ToUpper() == Named(calls, "bow").ToUpper()) cases |= 1024;
     if (Named(calls, "Bow").ToUpper().CompareTo(Named(calls, "arrow").ToUpper()) > 0) cases |= 2048;
     o.cases = cases;
+    mut int written = 0;
+    if ("Zebra" < "apple") written |= 1;
+    if ("apple" < "app") written |= 2;       // never
+    if ("apple" <= $"app{tail}") written |= 4;
+    if ("apple" < $"app{tail}") written |= 8; // never: the same
+    if (smile > high) written |= 16;
+    if ("" >= "a") written |= 32;            // never
+    if (names[1] >= "Apple") written |= 64;
+    o.written = written;
+    o.lower = Lower("pear", "fig") + Lower("a", "b");
     o.calls = calls;
 }

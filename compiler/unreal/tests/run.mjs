@@ -155,13 +155,13 @@ async function lower(name) {
         const made = join(out, ".purr", "native-debug", "gen");
         if (!readdirSync(made).some((file) => file.endsWith(".c") && readFileSync(join(made, file), "utf8").includes(".pure_start = true")))
             return fail(name, "  its start calls native code, so a Consensus room refuses it");
-        const said = played.said.split("\n").filter((line) => !line.startsWith("purr: ")); // The rest is the game's
+        const said = played.said.split("\n").filter((line) => !line.startsWith("purr: ") || line.includes(" rejected: ")); // What's the game's, and what it asked for in vain
         // A tick goes to as many threads as it's quickest on, and a line is said by its Actor's. Whose of a class comes first
-        // is by how busy the machine is, so walks, paths, avoids, timers, lifespans, made and forces, whose lines begin with their Actor's number, are held to each one's in order
+        // is by how busy the machine is, so walks, paths, avoids, timers, lifespans, made, forces and constraints-kept, whose lines begin with their Actor's number, are held to each one's in order
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
         const whose = (line) => (/^\d/.test(line) ? parseInt(line) : Infinity); // What the engine says is nobody's
-        if (["walks", "planes", "paths", "avoids", "timers", "lifespans", "made", "forces"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
+        if (["walks", "planes", "paths", "avoids", "timers", "lifespans", "made", "forces", "constraints-kept"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));

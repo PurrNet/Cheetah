@@ -59,7 +59,8 @@ void ALister_Finds() given (ALister self, Entity purrMe)
     {
         Debug.Log($"the second");
     }
-    if ([1, 2].Has(self.Hp))
+    Set<int> purrAt1 = [1, 2];
+    if (purrAt1.Has(self.Hp))
     {
         Debug.Log($"in the set");
     }
@@ -75,7 +76,8 @@ void ALister_Finds() given (ALister self, Entity purrMe)
     {
         Debug.Log($"an int64's");
     }
-    if ([1, long(2)].Has(self.Big))
+    Set<long> purrAt2 = [1, long(2)];
+    if (purrAt2.Has(self.Big))
     {
         Debug.Log($"an int64's set");
     }

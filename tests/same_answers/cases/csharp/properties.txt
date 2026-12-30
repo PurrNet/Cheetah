@@ -1,0 +1,32 @@
+A property and a method's parameter named as a field is, which `this.` tells apart.
+
+### PropertyValue
+public class It
+{
+    int value = 3; int changes, last;
+    int Value { get => value; set { if (this.value == value) return; last = value; changes++; this.value = value; } }
+    int Up { get => value; set => this.value = value + 1; }
+    void Run() { Value = 5; Value = 5; Value = 8; Say($"{changes} {last} {value}"); Up = 4; Say($"{Up}"); }
+}
+
+### ParameterNamedAsField
+public class It
+{
+    int hp = 3; List<int> bag = new List<int>();
+    void Set(int hp) { if (this.hp == hp) return; this.hp = hp; this.hp += hp; Say($"{this.hp} {hp}"); }
+    void Put(List<int> bag) { this.bag.Add(bag.Count); Say($"{this.bag.Count} {bag.Count}"); }
+    void Run() { Set(5); Set(5); Put(new List<int> { 1, 2, 3 }); { int hp = 9; this.hp = hp + 1; Say($"{this.hp} {hp}"); } }
+}
+
+### PropertyValueChanged
+public struct Meter
+{
+    public int value;
+    public int Level { get => value; set { value = value < 0 ? 0 : value; int given = value * 2; this.value = value + given; } }
+}
+public class It
+{
+    int value = 3; Meter meter;
+    int Capped { get => value; set { value = value > 10 ? 10 : value; if (value != this.value) this.value = value; } }
+    void Run() { Capped = 40; Say($"{Capped}"); Capped = -4; Say($"{Capped}"); meter.Level = 5; Say($"{meter.Level}"); meter.Level = -5; Say($"{meter.Level}"); }
+}

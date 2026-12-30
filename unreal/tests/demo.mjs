@@ -71,7 +71,7 @@ if (!existsSync(join(project, level))) fail("the demo has its level", "", ["unre
 // The Consensus room it opens is on a PurrLay of this process's, on 127.0.0.1, with no project linked: as the demo comes
 const purrLay = await createConsensus();
 log = join(work, "demo-play.log");
-const picture = args.get("--picture"), online = { PURR: purr, PURR_RELAY: purrLay.url };
+const picture = args.get("--picture"), online = { PURR: purr, PURR_TEST_QUICK_BUILD: "1", PURR_RELAY: purrLay.url };
 const room = join(work, "arena-room.txt"), log2 = join(work, "demo-guest.log");
 rmSync(room, { force: true });
 let over = false;

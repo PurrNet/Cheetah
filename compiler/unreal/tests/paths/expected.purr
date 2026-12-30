@@ -414,23 +414,48 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     {
         float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration * self.AirControl, MaxSpeed, self.FallingLateralFriction, self.BrakingDecelerationFalling);
         float Fall = Math.Max(self.Velocity.z + purrPhysics.gravity.z * self.GravityScale * Delta, -4000.0);
-        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, (self.Velocity.z + Fall) * 0.5 * Delta), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+        float Falls = (self.Velocity.z + Fall) * 0.5;
+        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, Falls * Delta), 0, self.WalkableFloorAngle, purrTime.delta, Across);
         FCapsuleMove Met = purrMoved3;
         float3 Went = (purrPlace.position - From) / Delta;
         UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
-        self.Velocity = Met.bSide ? float3(Went.x, Went.y, Fall) : float3(Next.x, Next.y, Fall);
-        if (Met.bCeiling && (Fall > 0))
+        float3 Off = Went - float3(Next.x, Next.y, Falls);
+        bool bSlides = Met.bSide && !Met.bFloor && ((Fall < 0) ? Off.z > 1 : Off.z < -1);
+        if (bSlides)
+        {
+            self.Velocity = UnrealPlaneProject(float3(Next.x, Next.y, Fall), UnrealSafeNormal(Off, 0.00000001));
+        }
+        else
+        {
+            self.Velocity = Met.bSide ? float3(Went.x, Went.y, Fall) : float3(Next.x, Next.y, Fall);
+        }
+        if (Met.bCeiling && !bSlides && (Fall > 0))
         {
             self.Velocity.z = 0;
         }
-        if (Met.bFloor && (Fall <= 0) && purrTime.stepping)
+        mut bool bLands = Met.bFloor && (Fall <= 0);
+        if ((Fall > 0) && Met.bSide)
+        {
+            float3 At = purrPlace.position;
+            FCapsuleMove purrMoved4 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(0, 0, -1), 0, self.WalkableFloorAngle, purrTime.delta, Across);
+            bLands = purrMoved4.bFloor;
+            if (bLands)
+            {
+                self.Velocity = Next;
+            }
+            else
+            {
+                purrPlace.position = At;
+            }
+        }
+        if (bLands && purrTime.stepping)
         {
             self.bOnGround = true;
             self.JumpCurrentCount = 0;
             self.JumpHoldTime = -1;
             self.FloorVelocity = UnrealPlaneProject(UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0), Across) / purrTime.dt;
             self.Velocity = float3(self.Velocity.x - self.FloorVelocity.x, self.Velocity.y - self.FloorVelocity.y, 0);
-            purrMe.Send(FLanded { Speed = -Fall });
+            purrMe.Send(FLanded { Speed = Math.Max(-Fall, 0.0) });
         }
     }
     if (self.bOrientRotationToMovement && (Length > 0))
@@ -837,7 +862,17 @@ float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform
     if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
     mut var ignore = Box3D.Body { };
     if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;
-    if (!physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition - float3(0, 0, 4), out var met, ignore, filter)) return float3(0, 0, 0);
+    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet
+    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in
+    float3 low = at.localPosition + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));
+    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));
+    mut bool found = physics.Cast(capsule, at.localPosition, quaternion.identity, at.localPosition - far, out mut var met, ignore, filter);
+    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)
+    {
+        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };
+        found = physics.Cast(wide, at.localPosition + far, quaternion.identity, at.localPosition - far, out met, ignore, filter);
+        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);
+    }
     if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);
     if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });
     float3 arm = met.point - floor.position;

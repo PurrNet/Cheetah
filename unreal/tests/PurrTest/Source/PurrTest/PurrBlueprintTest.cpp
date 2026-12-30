@@ -4440,6 +4440,9 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Animators"), [&] { CheckAnimators(Match, World); } },
 		{ TEXT("Timers"), [&] { CheckTimers(Match, World); } },
 		{ TEXT("Macros"), [&] { CheckMacros(Match, World); } },
+		{ TEXT("Searches"), [&] { CheckSearches(Match, World); } },
+		{ TEXT("Endless"), [&] { CheckEndless(Match, World); } },
+		{ TEXT("OldSave"), [&] { CheckOldSave(Match, World); } },
 		{ TEXT("Assets"), [&] { CheckAssets(Match, World); } },
 		{ TEXT("Tables"), [&] { CheckTables(Match, World); } },
 		{ TEXT("Curves"), [&] { CheckCurves(Match, World); } },
@@ -4450,6 +4453,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("PlainGraphs"), [&] { CheckPlainGraphs(World); } },
 		{ TEXT("Packages"), [&] { if (!Only.IsEmpty()) CheckPackages(); } }, // Else it was checked before the level began
 		{ TEXT("LeftOut"), [&] { CheckLeftOut(); } },
+		{ TEXT("Telemetry"), [&] { CheckTelemetry(); } },
 		{ TEXT("NextLevels"), [&] { CheckNextLevels(Match, World); } },
 		{ TEXT("StartAgain"), [&] { CheckStartAgain(Match, World); } },
 		{ TEXT("Shortcuts"), [&] { CheckShortcuts(Match, World); } },

@@ -233,8 +233,8 @@ namespace PurrNet.Cheetah.CSharp
             return at.Parent is ForEachStatementSyntax loop && loop.Expression == at;
         }
 
-        // What a method's code asks about tags and of searches: the World for a tag asked, its entity for a tag set,
-        // and a query for each search (a loop over an identity's entities has the same one, from its own study).
+        // What a method's code asks about tags and of searches: the World for a tag asked, the entity whose tag it is for one
+        // set, and a query for each search (a loop over an identity's entities has the same one, from its own study).
         void TagsUsed(Facts f)
         {
             foreach (var node in Seen(f))
@@ -256,8 +256,7 @@ namespace PurrNet.Cheetah.CSharp
                         Asks(f, Access.Read);
                         break;
                     case AssignmentExpressionSyntax a when IsTagProperty(f.Model.GetSymbolInfo(Strip(a.Left)).Symbol):
-                        f.Entity |= HasOwn(f);
-                        f.Alters = true;
+                        Asks(f, Access.None);
                         break;
                 }
             }

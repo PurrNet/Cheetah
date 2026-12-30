@@ -112,6 +112,7 @@ check('...and purr.js', assets.some(name => /^purr-.*\.js$/.test(name)), assets.
 check('the module purr wrote is git\'s to leave alone', readFileSync(join(app, 'src', 'game', '.gitignore'), 'utf8').includes('*'));
 const bundle = readdirSync(join(app, 'dist', 'assets')).filter(name => name.endsWith('.js'))
     .map(name => readFileSync(join(app, 'dist', 'assets', name), 'utf8')).join('\n');
+check('the built page counts its matches, with no ID of who built it', /installation:\s*(""|``|'')/.test(bundle) && bundle.includes('/telemetry/event'));
 check('the bundle has Runner\'s view', bundle.includes('stride'));
 check('a shipped page shares no edits', !/purr:edits|purr-edits/.test(bundle));
 const shipped = WebAssembly.Module.exports(new WebAssembly.Module(readFileSync(join(app, 'dist', 'assets', assets.find(name => name.endsWith('.wasm'))))));

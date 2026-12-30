@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using System.Linq;
+using PurrNet.Cheetah;
+using UnityEngine;
+
+public class Pack : SimulatedIdentity
+{
+    public int ordered, passed, copied, grouped, zipped, lined, piled, nested, found, counted;
+    public int needed, had, missing, twice, near, far;
+    public List<(int a, int b)> pairs = new List<(int a, int b)>();
+    public Queue<(int a, int b)> line = new Queue<(int a, int b)>();
+    public Stack<(int a, int b)> pile = new Stack<(int a, int b)>();
+    public Dictionary<int, (int, int)> byId = new Dictionary<int, (int, int)>();
+    public Dictionary<int, int> bag = new Dictionary<int, int>();
+    public List<int> needs = new List<int>();
+    public Pack friend, stranger;
+    public Vector3? aim, goal;
+
+    [On<Events.Spawned>]
+    void OnSpawned()
+    {
+        Pairs();
+        Kept();
+        Friends();
+    }
+
+    // Pairs taken apart in the loop's own head, from a query as from a list
+    void Pairs()
+    {
+        pairs.Add((3, 1));
+        pairs.Add((1, 2));
+        pairs.Add((2, 3));
+        foreach (var (a, b) in pairs.OrderBy(p => p.a)) ordered = ordered * 100 + a * 10 + b; // expect: PCS0916
+        foreach (var (a, _) in pairs.Where(p => p.b > 1))
+        {
+            if (a == 1) continue;
+            passed += a;
+        }
+        foreach (var (a, b) in pairs.ToList())
+        {
+            pairs.Add((a, b));
+            copied++;
+        }
+        foreach (var (key, count) in pairs.GroupBy(p => p.a).Select(g => (g.Key, g.Count()))) grouped = grouped * 100 + key * 10 + count;
+        foreach (var (a, b) in pairs.Zip(new[] { 7, 8 }, (p, q) => (p.a, q))) zipped += a * b;
+        foreach (var (a, b) in pairs) line.Enqueue((b, a));
+        foreach (var (a, b) in line)
+        {
+            pile.Push((a, b));
+            if (b == 2) break;
+        }
+        foreach (var (a, b) in line) lined += a * b;
+        foreach (var (a, b) in pile) piled = piled * 100 + a * 10 + b;
+        byId[5] = (1, 2);
+        foreach (var (id, (a, b)) in byId) nested += id * 100 + a * 10 + b;
+        foreach (var (a, b) in byId.Values) nested += a + b;
+        foreach (var (id, (a, b)) in byId.Where(p => p.Value.Item1 < 4)) nested += id * 1000 + a * 10 + b;
+        foreach (var (a, b) in FindAll<Pack>().Select(p => (p.copied, p.piled))) found += a;
+    }
+
+    // What a dictionary keeps, asked inside a query
+    void Kept()
+    {
+        bag[1] = 5;
+        bag[2] = 1;
+        needs.Add(1);
+        needs.Add(2);
+        needs.Add(3);
+        counted = needs.Count(id => bag.GetValueOrDefault(id, 9) > 3);
+        if (needs.All(id => bag.TryGetValue(id, out _))) needed++;
+        if (needs.Any(id => bag.TryGetValue(id, out var has) && has >= 5)) needed += 10;
+        had = needs.Where(id => bag.TryGetValue(id, out int has) && has >= 1).Sum(id => bag.TryGetValue(id, out int has) ? has : 100);
+        foreach (int id in needs.Where(id => !bag.TryGetValue(id, out int has) || has < 2))
+        {
+            int has = id;
+            missing = missing * 10 + has;
+        }
+        twice = needs.Count(id => int.TryParse(id.ToString(), out int read) && read > 1);
+    }
+
+    // What `?.` reads, compared where nothing may be there
+    void Friends()
+    {
+        friend = this;
+        if (friend?.transform == transform) near += 1; // expect: PCS0902
+        if (friend?.friend == this) near += 10; // expect: PCS0902
+        if (friend?.near == 11) near += 100; // expect: PCS0902
+        if (stranger?.transform == transform) far += 1; // expect: PCS0902
+        if (stranger?.friend != this) far += 10; // expect: PCS0902
+        if (stranger?.near != 0) far += 100; // expect: PCS0902
+        if (aim == transform.position) far += 1000;
+        if (aim == goal) near += 1000;
+        aim = transform.position;
+        if (aim == transform.position) near += 10000;
+        if (aim != goal) near += 100000;
+    }
+}
