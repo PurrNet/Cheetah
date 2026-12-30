@@ -1,8 +1,0 @@
-// What replaced/game.purr replaces
-namespace Holding;
-
-virtual List<int> Kept(mut List<int> given) { return []; }
-
-virtual void Grown(mut List<int> given) { given.Clear(); }
-
-void Hold(mut List<int> given, mut List<int> into) { into = Kept(given); }

@@ -145,7 +145,7 @@ static bool reads_built(const checker *c, const int kept, const type t, const st
     const decl *m = c->method ? c->method : c->system;
     const char *code = c->in_input ? "an input's code" : m && m->is_worker ? "a worker" : m && m->listens ? "local code that hears an event" : NULL;
     if (!code) return false;
-    if (c->prog->objects != OBJECTS_MARKED) return true;
+    if (!must_store_in(c, t)) return true;
     diag_error(at, "the %s '" STR_FMT "' is an object the match has in another place too, and %s can't read the match's", type_name(t), STR_ARG(name), code);
     diag_note(c->in_input ? "read it in a system, or give the other place one of its own with '.Copy()'"
               : m->is_worker ? "give it to the worker, as one of its arguments" : "send what's needed of it in the event");
@@ -196,13 +196,13 @@ static int constant_kept(const expr *e)
 }
 
 // The value of a constant or of a row, which has another's object in it: each has its own, as the match makes them
-static void constants_apart(const expr *e)
+static void constants_apart(const checker *c, const expr *e)
 {
     if (!e) return;
-    for (int i = 0; e->kind == E_LIST && i < e->args.count; i++) constants_apart(e->args.items[i]);
-    for (int i = 0; e->kind == E_LITERAL && i < e->inits.count; i++) constants_apart(e->inits.items[i].value);
-    if (e->kind == E_CONDITIONAL) constants_apart(e->lhs), constants_apart(e->rhs);
-    if (!constant_kept(e) || e->copied) return;
+    for (int i = 0; e->kind == E_LIST && i < e->args.count; i++) constants_apart(c, e->args.items[i]);
+    for (int i = 0; e->kind == E_LITERAL && i < e->inits.count; i++) constants_apart(c, e->inits.items[i].value);
+    if (e->kind == E_CONDITIONAL) constants_apart(c, e->lhs), constants_apart(c, e->rhs);
+    if (!constant_kept(e) || e->copied || !must_store_in(c, e->type)) return;
     diag_error(e->at, "this %s is an object the match has in another place too, and one constant can't have another's yet", type_name(e->type));
     diag_note("write its value out here, or give this place one of its own with '.Copy()'");
 }
@@ -220,20 +220,20 @@ static void constants_settle(const checker *c)
             if (v->constant->kept_as) k->kept_as = v->constant->kept_as;
             v = v->constant->value;
         }
-        if (v == k->value && prog->objects == OBJECTS_MARKED) constants_apart(v);
+        if (v == k->value) constants_apart(c, v);
     }
 }
 
 static void constants_settle_rows(const checker *c)
 {
     const program *const prog = c->prog;
-    if (!prog->object_constants || prog->objects != OBJECTS_MARKED) return;
+    if (!prog->object_constants) return;
     for (int i = 0; i < prog->data_types.count; i++) {
         const decl *d = prog->data_types.items[i];
-        for (int n = 0; n < d->data_shape->fields.count; n++) if (d->data_shape->fields.items[n].kept_as) constants_apart(d->data_shape->fields.items[n].default_value);
+        for (int n = 0; n < d->data_shape->fields.count; n++) if (d->data_shape->fields.items[n].kept_as) constants_apart(c, d->data_shape->fields.items[n].default_value);
         for (int r = 0; r < d->data_rows.count; r++) {
             const expr *row = d->data_rows.items[r]->value;
-            for (int n = 0; n < row->inits.count; n++) if (row->inits.items[n].field && row->inits.items[n].field->kept_as) constants_apart(row->inits.items[n].value);
+            for (int n = 0; n < row->inits.count; n++) if (row->inits.items[n].field && row->inits.items[n].field->kept_as) constants_apart(c, row->inits.items[n].value);
         }
     }
 }

@@ -41,7 +41,7 @@ static type keep_outs(checker *c, expr *e)
         own->type = made;
         vec_push(c->locals, local);
         if (arg->out_local) vec_push(whole->args, arg); // The game's own is declared before the statement still (declare_outs)
-        expr *target = arg->out_local ? lb_name(arg->at, arg->out_local->name) : nm_again(arg);
+        expr *target = arg->out_local ? lb_name(arg->at, arg->out_local->name) : element_again(arg);
         target->is_out = false;
         target->out_local = NULL;
         expr *value = lb_name(arg->at, own->name);

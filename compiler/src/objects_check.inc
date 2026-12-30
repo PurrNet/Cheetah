@@ -200,22 +200,6 @@ static type kept_type(const checker *c, const type t, const loc at)
 // The code whose text this is
 static const decl *object_code(const checker *c) { return c->signing ? c->signing : c->method; }
 
-// Whether the place written at `at` keeps objects in this version of its code: the proof says so of each (objects.h)
-static bool marked_kept(const checker *c, const loc at, const int part, const type t)
-{
-    const object_marks *marks = c->prog->marks;
-    for (int i = 0; i < marks->types.count; i++) if (strcmp(type_name(t), marks->types.items[i]) == 0) return true;
-    int kind;
-    if (!object_marked(marks, at, part, &kind)) return false;
-    if (kind == OBJECT_SHARED) return true;
-    decl *code = (decl *)object_code(c);
-    if (kind == OBJECT_AS_RECEIVER) return code && code->owner && code->owner->is_object;
-    if (!code) return false;
-    const uint64_t group = (uint64_t)1 << (kind - 1);
-    if (c->signing) code->object_groups |= group;
-    return (code->object_version.groups & group) != 0;
-}
-
 // Whether another program calls `m` with values of its own, and no world
 static bool native_code(const decl *m) { return m && attribute_named(m, "Native"); }
 
@@ -234,7 +218,7 @@ static bool outside_match(const checker *c)
 // Whether a type written at `place` can keep objects
 static bool keeps_objects(const checker *c, const type_place place)
 {
-    if (!c->prog->object_box || (c->prog->objects == OBJECTS_STORED && !objects_unit(c->prog, c->unit))) return false;
+    if (!c->prog->object_box) return false;
     if (c->keeps_constant) return true;
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     if (c->on_entry) return true;
@@ -244,7 +228,27 @@ static bool keeps_objects(const checker *c, const type_place place)
     return !m || !(m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m));
 }
 
-// `place` has an object other places have too, and is one that can't: what it is that can't, and what to write
+// Whether the objects of `t` have to be in a store, by how the game names them (mentions.h), and not for a comparison only: a
+// place that can't have one then is an error
+static bool must_store(const checker *c, const type t) { return type_stored(c->prog->stored_types, t); }
+
+static bool must_store_walk(const checker *c, const type t, type_walk *been)
+{
+    if (!t.decl || t.kind == TY_ENTITY) return false;
+    if (must_store(c, t)) return true;
+    if ((!is_collection(t) && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) || !type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (must_store_walk(c, t.decl->fields.items[i].type, been)) return true;
+    return false;
+}
+
+// ...or of something in a `t`
+static bool must_store_in(const checker *c, const type t)
+{
+    type_walk been = {0};
+    return c->prog->stored_types && must_store_walk(c, t, &been);
+}
+
+// `place` is of a type whose objects are in a store, and is one that can't have them: what it is, and what to write
 static type cant_keep(const checker *c, const type t, const type_place place, const loc at)
 {
     const decl *d = c->declaring;
@@ -257,45 +261,40 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     return T_ERR;
 }
 
-// Whether the checked grid `e` goes into a second place, whose type is written at `to`, as the grid it is in the first:
-// said, as a grid is always in one. A copy of its own nothing changes, by the proof, is that grid too
-static bool second_grid(const checker *c, const expr *e, const type_ref *to)
+// Whether the checked grid `e` goes into a second place, as the grid it is in the first: said, as a grid is always in one
+static bool second_grid(const checker *c, const expr *e)
 {
-    if (!c->prog->objects || e->type.kind != TY_GRID || !to || fresh_grid(e, false)) return false;
-    const object_marks *marks = c->prog->objects == OBJECTS_MARKED ? c->prog->marks : c->prog->shared_marks;
-    int kind;
-    if (!marks || !object_marked(marks, to->at, 0, &kind) || kind != OBJECT_SHARED) return false;
+    if (e->type.kind != TY_GRID || e->copied || !must_store(c, e->type) || fresh_grid(e, false)) return false;
     diag_error(e->at, "this %s is one another place has too, and a grid can't be in two places yet", type_name(e->type));
     diag_note("give this place one of its own with '.Copy()', or use the grid where it is");
     return true;
 }
 
-static type kept_part(const checker *c, const type t, const type_place place, const loc written, const int part, const loc at)
+// What a `place` keeps of a `t`, which is all but the number of an object in it already
+static type kept_part(const checker *c, const type t, const type_place place, const loc at)
 {
-    if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry)) return t;
+    if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry) || !objects_unit(c->prog, c->unit)) return t;
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
-    if ((c->prog->objects == OBJECTS_MARKED && !marked_kept(c, written, part, t)) || object_plain_list(c->prog, t)) return t;
+    if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
-    int kind;
-    if (c->prog->objects == OBJECTS_MARKED
-        || (c->prog->shared_marks && object_marked(c->prog->shared_marks, written, part, &kind) && kind == OBJECT_SHARED)) return cant_keep(c, t, place, at);
-    return t;
+    return must_store(c, t) ? cant_keep(c, t, place, at) : t;
 }
 
-// The type `t`, which the text at `written` only names (an alias, or a `var`): the same with what each part of it keeps.
-// `part` is which one `t` is
-static type kept_parts(const checker *c, const type t, const type_place place, const loc written, const int part, const loc at)
+// The type `t` for a `place`: what it keeps of it, and of each part of it. Of a type written out the parts are that already.
+// An alias names one, and a `var` takes one from its value, whose parts can be plain
+static type kept_here(const checker *c, const type t, const type_place place, const loc at)
 {
-    if (!t.decl) return t;
+    if (!c->prog->objects || !t.decl) return t;
     type now = t;
-    if (is_kept(t)) { // One already: what's in it
-        const type in = kept_parts(c, unkept(t), place, written, part, at);
+    if (is_kept(t)) { // One already: what's in it, which as the game's structs are still being read may have no type yet
+        if (unkept(t).kind == TY_ERROR) return t;
+        const type in = kept_here(c, unkept(t), place, at);
         return in.kind == TY_ERROR || is_kept(in) ? in : same_value(in, unkept(t)) ? t : kept_type(c, in, at);
     }
-    if (t.kind == TY_OPTIONAL) return optional_type(c, kept_parts(c, t.decl->fields.items[0].type, place, written, part, at), at);
+    if (t.kind == TY_OPTIONAL) return optional_type(c, kept_here(c, t.decl->fields.items[0].type, place, at), at);
     if (t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_MAP) {
         const int value = t.kind == TY_MAP ? 1 : 0;
-        const type held = type_inside(t, t.decl->fields.items[value].type), in = kept_parts(c, held, place, written, object_part(part, 0), at);
+        const type held = type_inside(t, t.decl->fields.items[value].type), in = kept_here(c, held, place, at);
         if (in.kind == TY_ERROR) return T_ERR;
         if (in.decl != held.decl) {
             now = value ? map_of(c->prog, t.decl->fields.items[0].type, in, false)
@@ -307,7 +306,7 @@ static type kept_parts(const checker *c, const type t, const type_place place, c
         type *const args = arena_alloc((size_t)count * sizeof *args);
         bool other = false;
         for (int i = 0; i < count; i++) {
-            args[i] = i < 4 ? kept_parts(c, t.decl->type_args.items[i], place, written, object_part(part, i), at) : t.decl->type_args.items[i];
+            args[i] = kept_here(c, t.decl->type_args.items[i], place, at);
             if (args[i].kind == TY_ERROR) return T_ERR;
             other |= args[i].decl != t.decl->type_args.items[i].decl;
         }
@@ -315,15 +314,7 @@ static type kept_parts(const checker *c, const type t, const type_place place, c
         if (!d) return T_ERR;
         now = (type){TY_STRUCT, d, t.of};
     }
-    return kept_part(c, now, place, written, part, at);
-}
-
-// The type `t`, which is written at `written` for a `place`: what that place keeps of it
-static type kept_here(const checker *c, const type t, const type_place place, const loc written, const loc at)
-{
-    if (!c->prog->objects) return t;
-    if (c->prog->marks && object_part_marked(c->prog->marks, written)) return kept_parts(c, t, place, written, 0, at);
-    return kept_part(c, t, place, written, 0, at);
+    return kept_part(c, now, place, at);
 }
 
 // The checked expression `e` has moved to `to`, and something else is where it was: what was noted of it is of `to`
@@ -514,27 +505,17 @@ static const char *lasting_place(const expr *e)
     return NULL;
 }
 
-// Whether the checked expression `e`, a plain value, goes where the match keeps objects, though something has a name for it:
-// the name should keep an object too, as each place one can come through does (objects_flow.h). Said, as a copy would be
-// another object
+// Whether the checked expression `e`, a plain value, goes where the match keeps objects, though what has it has it for good
+// and can't keep one: said, as a copy would be another object
 static bool lost_object(const checker *c, const expr *e)
 {
     while ((e->kind == E_DEFAULTED || e->kind == E_TRY) && !e->copied && !e->taken) e = e->lhs;
-    if (!e->copied && !e->taken && !local_code(c)) {
-        const char *of = lasting_place(e);
-        if (of) {
-            diag_error(e->at, "the match would have this %s in more than one place, as an object, and %s can't hold one of those yet",
-                       type_name(e->type), of);
-            diag_note("give the place one of its own with '.Copy()'");
-            return true;
-        }
-    }
-    if (c->prog->objects != OBJECTS_MARKED || local_code(c) || c->in_input) return false; // (This machine's own code makes one of it: flow_own)
-    const bool named = (e->kind == E_NAME && (e->bind == BIND_LOCAL || e->bind == BIND_PARAM || e->bind == BIND_FIELD))
-        || (e->kind == E_MEMBER && e->field && !e->property) || e->kind == E_INDEX;
-    if (!named || e->copied || e->taken) return false;
-    diag_error(e->at, "this %s goes where the match keeps an object that is in another place too, and it isn't kept as one here", type_name(e->type));
-    diag_note("give that place one of its own with '.Copy()', and tell PurrNet about this line: purrc should have seen it");
+    if (e->copied || e->taken || local_code(c)) return false; // (This machine's own code makes one of it)
+    const char *of = lasting_place(e);
+    if (!of) return false;
+    diag_error(e->at, "the match would have this %s in more than one place, as an object, and %s can't hold one of those yet",
+               type_name(e->type), of);
+    diag_note("give the place one of its own with '.Copy()'");
     return true;
 }
 
@@ -584,71 +565,30 @@ static bool same_but_kept(type a, type b)
     }
 }
 
-// The groups of the function's places (objects.h) that `given`, handed where the type `r` is written, has objects for
-static void groups_handed(const checker *c, const type_ref *r, type given, uint64_t *groups)
-{
-    const object_marks *marks = c->prog->marks;
-    int kind;
-    if (given.kind == TY_OPTIONAL) given = given.decl->fields.items[0].type;
-    for (int i = 0; i < r->sizes.count; i++) {
-        if (is_kept(given)) {
-            if (object_marked(marks, r->sizes.items[i]->at, 0, &kind) && kind > 0) *groups |= (uint64_t)1 << (kind - 1);
-            given = unkept(given);
-        }
-        if (given.kind != TY_ARRAY) return;
-        given = given.decl->fields.items[0].type;
-        if (given.kind == TY_OPTIONAL) given = given.decl->fields.items[0].type;
-    }
-    if (is_kept(given)) {
-        if (object_marked(marks, r->at, 0, &kind) && kind > 0) *groups |= (uint64_t)1 << (kind - 1);
-        given = unkept(given);
-    }
-    if (!given.decl) return;
-    if (given.kind == TY_STRUCT) {
-        for (int i = 0; i < r->args.count && i < given.decl->type_args.count; i++) {
-            groups_handed(c, r->args.items[i], given.decl->type_args.items[i], groups);
-        }
-    } else if (is_collection(given) || given.kind == TY_GRID) {
-        for (int i = 0; i < r->args.count && i < given.decl->fields.count; i++) {
-            groups_handed(c, r->args.items[i], given.decl->fields.items[i].type, groups);
-        }
-    }
-}
-
-static decl *generic_instance(checker *c, decl *g, const type *args, loc at, object_version version);
+static decl *generic_instance(checker *c, decl *g, const type *args, loc at, uint64_t objects);
 static bool untyped_arg(const expr *arg);
-static bool out_untyped(const expr *arg);
 
-// The version of `m` that the call `e` runs: the one whose places keep objects where it's handed some, and `m` itself,
-// on plain values, where it isn't. NULL with the error said where there can't be one
+// The version of `m` that the call `e` runs. Purr's own code, and a package's, changes the plain value it's handed: where
+// that's an object of the match's, it's changed where it is, by a version of the code that has its number. NULL with the error
+// said where there can't be one
 static decl *version_called(checker *c, const expr *e, decl *m, const int *param_of)
 {
-    if (!m->object_groups && !m->object_takes) return m;
-    object_version version = {0};
+    if (!m->object_takes) return m;
+    uint64_t objects = 0;
     for (int i = 0; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
         const param *p = &m->params.items[param_of[i]];
-        if (!p->type_ref) continue;
-        const bool made = out_untyped(arg); // `out var x`: `x` says what it keeps
-        if (!made && (untyped_arg(arg) || arg->type.kind == TY_ERROR)) continue;
-        const type given = !made ? arg->type : c->prog->marks ? kept_here(c, p->type, PLACE_LOCAL, arg->out_local->at, arg->at) : p->type;
-        if (m->object_groups) groups_handed(c, p->type_ref, given, &version.groups);
-        if (arg->is_out) continue;
-        // An object it changes is changed where it is, by code that has it: the proof has nothing to say of Purr's own
-        int kind;
-        const bool marked = c->prog->marks && object_marked(c->prog->marks, p->type_ref->at, 0, &kind);
-        if (p->mode == PARAM_MUT && is_value_of_object(p->type) && is_kept(arg->type) && !marked && param_of[i] < 64) {
-            version.params |= (uint64_t)1 << param_of[i];
-        }
+        if (!p->type_ref || arg->is_out || untyped_arg(arg) || arg->type.kind == TY_ERROR) continue;
+        if (p->mode == PARAM_MUT && is_value_of_object(p->type) && is_kept(arg->type) && param_of[i] < 64) objects |= (uint64_t)1 << param_of[i];
     }
-    if (!version.groups && !version.params) return m;
+    if (!objects) return m;
     if (!m->body || m->is_virtual || m->is_override || m->is_worker || m->dispatch.count) {
         diag_error(e->at, "'" STR_FMT "' is handed an object the match has in another place too, and %s can't take one of those yet",
                    STR_ARG(m->name), m->is_worker ? "a worker" : !m->body ? "a C function" : "a function that is one of several by what runs it");
         diag_note("hand it a copy, '.Copy()'");
         return NULL;
     }
-    return generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, version);
+    return generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, objects);
 }
 
 // Whether C is to change an object of the match's where it is, which `arg` is the plain value of: said
@@ -662,11 +602,11 @@ static bool object_to_c(const decl *m, const param *p, const expr *arg)
 }
 
 // The type `t` of the checked expression `e`, for a place that takes its type from it (`var x = ...`): an object is kept
-// as one. `at` is the place's name
-static type kept_value(checker *c, expr *e, const type t, const loc at)
+// as one
+static type kept_value(checker *c, expr *e, const type t)
 {
     if (!c->prog->objects) return t;
-    const type kept = kept_here(c, whole(c, t, e->at), PLACE_LOCAL, at, e->at);
+    const type kept = kept_here(c, whole(c, t, e->at), PLACE_LOCAL, e->at);
     if (kept.kind == TY_ERROR || same_type(kept, t)) return kept;
     return is_value_of_object(t) && is_kept(kept) && same_value(unkept(kept), t) ? new_object(c, e, kept) : check_expr_want_checked(c, e, kept, true);
 }
@@ -674,7 +614,7 @@ static type kept_value(checker *c, expr *e, const type t, const loc at)
 // Two types that are the same but for which of their places keep objects, where they'd have to be one: said, where they are
 static bool kept_apart(const checker *c, const type a, const type b, const loc at)
 {
-    if (!c->prog->marks || !a.decl || !b.decl || same_type(a, b) || !same_but_kept(a, b)) return false;
+    if (!c->prog->objects || !a.decl || !b.decl || same_type(a, b) || !same_but_kept(a, b)) return false;
     diag_error(at, "one side of this has %s as an object the match has in another place too, and the other side makes a new one, which "
                "can't go together here yet", type_name(a));
     diag_note("put the new one in a local first: 'var made = ...;'");
@@ -694,7 +634,7 @@ static bool has_kept(type t)
 // The two sides `a` and `b` of one value, checked: where one has objects and the other something new, that is made one too
 static void keep_alike(checker *c, expr *a, type *of_a, expr *b, type *of_b)
 {
-    if (!c->prog->marks || !of_a->decl || !of_b->decl || same_type(*of_a, *of_b) || !same_but_kept(*of_a, *of_b)) return;
+    if (!c->prog->objects || !of_a->decl || !of_b->decl || same_type(*of_a, *of_b) || !same_but_kept(*of_a, *of_b)) return;
     if (has_kept(*of_a)) *of_b = check_expr_want_checked(c, b, *of_a, true);
     else *of_a = check_expr_want_checked(c, a, *of_b, true);
 }

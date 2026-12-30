@@ -310,12 +310,6 @@ typedef struct shared_read {
     const struct field *field;
 } shared_read;
 
-// A version of a function that keeps objects a call hands it, where the function itself has plain values (objects.h)
-typedef struct object_version {
-    uint64_t groups; // The groups of its places that do, a bit each from group 1 on
-    uint64_t params; // ...and the parameters that do though nothing is said of their places, a bit each
-} object_version;
-
 // A name that may be qualified by a namespace: Health, Combat.Health.
 typedef struct qname {
     str text;    // Without spaces: "Combat.Health"
@@ -966,9 +960,8 @@ typedef struct decl {
     // An instantiation: the DECL_GENERIC it's of, its type arguments in the parameters' order, and for each of
     // them a DECL_ALIAS (type_param) that its code finds the parameter's name as, which no other code does
     struct decl *generic_of;
-    uint64_t object_groups;        // Which groups of its places can keep objects a call hands it (objects.h)
-    bool object_takes;             // ...or it changes a list, a map or a class's value it's handed, which can be such an object
-    object_version object_version; // ...and which of them do, in this version of the function `generic_of`
+    bool object_takes;      // It changes a list, a map or a class's value it's handed, which can be an object in a store
+    uint64_t object_params; // ...and which of its parameters are one, a bit each, in this version of the function `generic_of`
     VEC(type) type_args;
     VEC(struct decl *) type_arg_decls;
     const char *generic_name; // As tools and messages write it: "Max<float>"
@@ -1793,7 +1786,7 @@ struct expr {
     type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
     bool around;       // What a call changes, in an element it may move: it's handed a copy, which is put back (call_around)
-    bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (sharing.h)
+    bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (mentions.h)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
     // asked: the prefab it names. And Spawn(value, ...): a Spawn of each prefab the value can name, checked as the
@@ -1952,7 +1945,6 @@ struct expr {
     // CALL_WORLD Edit, `world.Edit<Party>(id, party) { ... }`: the block's binding, the entity's component itself, as a
     // `mut` component parameter is (param.edit), which the block's end puts back (gen_world_edit)
     struct param *edit_binding;
-    struct expr *over;    // E_BLOCK, of a list's method: the list it goes through by index, which its statements say again each time, or NULL
     struct stmt *step;    // E_STEP: the assignment it makes, `lhs += 1`, which is all of it when it's a statement
     bool postfix;         // ...written after its variable: the value is what the variable held before
     const char *hoisted;  // Spawns, and calls, units and operators that keep their order: the temporary codegen ran it into, before the statement
@@ -2132,7 +2124,6 @@ struct stmt {
     bool assigned; // An assignment writes it, after its declaration
     struct entity_given *given; // A local that holds an entity: what it's given after its declaration, the last first
     bool unused;   // Nothing reads it (a local a statement declares): the checker warns
-    bool named;    // Written with the places its names are for, or made for that (names_check.inc)
     bool typed;    // One of a list method's loop (list_blocks.inc): its type is known, and its name is checked there
     int errors_before; // The errors reported before it was declared: more by its scope's end hide uses
     // A local an `out` argument declares, `out var health`: it has no value of
@@ -2538,17 +2529,12 @@ typedef struct program {
     bool tests_ordered;       // order_own_tests (own_tests.c) has gone through its code: a row's own tests come before its reads of others
     bool calls_merged;        // merge_repeats (repeats.c) has gone through its code: what it works out more than once is one
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
-    int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects_check.inc)
-    const struct object_marks *marks; // ...and which places keep them (objects.h)
-    const struct object_marks *shared_marks; // Every object is in a store: those that have to be, for the errors where one can't
-    bool objects_proved;       // Which are kept twice is to be found (sharing.h), and which places have to keep objects for that:
-    const struct sharing_found *proof; // What the proof found when the game was compiled the first time, for the second
+    int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects.h)
+    const struct stored_types *stored_types; // ...and which types' are, as compiling it the first time found
+    bool objects_proved;       // Which types' are is to be found (mentions.h), and the game compiled again where some are
     bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
     bool objects_said;         // ...which those files say themselves (objects_said)
-    bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (names_check.inc)
-    const struct names *names; // Which locals are names for places, compiled as those (names.h): what the first compile found
-    const struct names *names_found; // ...and what this one did
-    const struct object_marks *objects_found; // ...those, or NULL where the game is right with values alone (objects_flow.h)
+    bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (element_check.inc)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one
     decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
@@ -2556,8 +2542,8 @@ typedef struct program {
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
-    const struct sharing_options *sharing; // purrc --sharing: which places keep objects nobody else keeps (sharing.h), or NULL
-    const struct sharing_found *found;     // ...and what that found
+    const struct sharing_options *sharing; // purrc --sharing: which types' objects are in the store (mentions.h), or NULL
+    const struct stored_types *stored;     // ...and what that found
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
     VEC(const char *) tweak_files; // The .tweaks files the build read, absolute

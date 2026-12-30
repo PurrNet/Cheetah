@@ -111,7 +111,7 @@ static decl *callable_instance(checker *c, decl *g, const decl *signature, const
         if (!quiet_ok) return NULL;
     }
     if (!type_rules_met(c, g, bound, at, false)) return NULL;
-    return generic_instance(c, g, bound, at, (object_version){0});
+    return generic_instance(c, g, bound, at, 0);
 }
 
 static type check_callable_value(checker *c, expr *e, const type want)

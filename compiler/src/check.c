@@ -26,12 +26,10 @@
 #include "edits.h"
 #include "find.h"
 #include "made.h"
+#include "mentions.h"
 #include "own_tests.h"
 #include "repeats.h"
 #include "objects.h"
-#include "sharing.h"
-#include "names.h"
-#include "objects_flow.h"
 #include "host_words.h"
 #include "say.h"
 
@@ -76,10 +74,6 @@ typedef struct checker {
     const stmt *loop_var;     // Checking a for's step: the variable the for declared, which it may change
     int branch_depth;         // Inside a side of ?:, which may not run.
     VEC(stmt *) locals;       // S_VAR statements currently in scope.
-    const decl *names_for;    // The code `names` is of, once asked for
-    const struct names_code *names; // Its locals that are names for places (names_check.inc), or NULL
-    bool *names_gone;         // ...which of them have no variable, by number
-    int names_new;            // ...and how many locals the lines around them made
     VEC(int) scope_marks;
     const expr *write_root;   // Checking an assignment's target: the name it writes through, which that doesn't read
     VEC(stmt *) unused;       // Locals nothing read by the end of their scope, warned about once every body is checked
@@ -2491,7 +2485,7 @@ typedef enum type_place {
 } type_place;
 
 // objects_check.inc
-static type kept_here(const checker *c, type t, type_place place, loc written, loc at);
+static type kept_here(const checker *c, type t, type_place place, loc at);
 
 static bool routine_place(const type_place place)
 {
@@ -2754,10 +2748,10 @@ static type resolve_type(const checker *c, const type_ref *r, const type_place p
         inner.optional = false;
         return optional_type(c, resolve_type(c, &inner, place, at), at);
     }
-    type t = kept_here(c, resolve_named(c, r, place, at), place, r->at, at);
+    type t = kept_here(c, resolve_named(c, r, place, at), place, at);
     // int[4][8]: 4 arrays of 8, so the last length wraps first
     for (int i = r->sizes.count - 1; i >= 0; i--) {
-        t = kept_here(c, array_type((checker *)c, t, r->sizes.items[i], at), place, r->sizes.items[i]->at, at);
+        t = kept_here(c, array_type((checker *)c, t, r->sizes.items[i], at), place, at);
     }
     // A long array is a field's, and a 'mut' parameter's: which fields and which parameters, check_long_arrays
     // says once every signature is known. Here, before every struct's fields are, nothing can be asked.
@@ -3290,7 +3284,7 @@ static const attribute *attribute_named(const decl *d, const char *name);
 static bool in_objects(const checker *c) { return c->prog->of_objects && objects_unit(c->prog, c->unit); }
 
 // Whether `root` is a foreach's variable, a name after `is` or one an `out` argument declares, in a language with
-// objects: a name for the object itself, so what the code changes in it is that object's (the proof, sharing.h). In
+// objects: a name for the object itself, so what the code changes in it is that object's (its type is in the store then, mentions.h). In
 // Purr's own code it's a copy, which changing would do nothing for. Of a map's entry it's what's in its value: the
 // entry itself has a copy of the key, and the map's value changes by `items[key] = ...`.
 static bool names_object(const checker *c, const expr *root, const expr *target, const bool called)
@@ -3307,7 +3301,7 @@ static bool names_object(const checker *c, const expr *root, const expr *target,
 
 // Whether a list's element, a map's value or an array's element that a call of `m` changes is handed to it as a copy
 // that's put back once it returns (call_around). Only in a language with objects, where the line changes the element
-// itself: nothing else has it then, or the proof keeps it in the store. In Purr's own it's an error that says so.
+// itself. In Purr's own it's an error that says so.
 static bool goes_around(const checker *c, const expr *place, const decl *m)
 {
     if (!in_objects(c) || c->parallel || m->is_async || m->fails_name.len || m->accessor) return false;
@@ -3906,7 +3900,7 @@ static type check_literal(checker *c, expr *e)
                        type_name(init->field->type), type_name(value));
             note_conversion(init->field->type, value);
         } else if (init->field->type.kind == TY_GRID) {
-            second_grid(c, init->value, init->field->type_ref);
+            second_grid(c, init->value);
         }
     }
     c->goes_out = goes_out;
@@ -5371,7 +5365,7 @@ static void finish_out_variable(checker *c, expr *arg, const type want)
 {
     if (out_untyped(arg)) { // What it keeps as an object is its own (kept_here): the call may make a plain one (keep_outs)
         const bool keeps = c->prog->objects && want.kind != TY_ERROR && !arg->out_local->discard;
-        arg->type = arg->out_local->type = keeps ? kept_here(c, want, PLACE_LOCAL, arg->out_local->at, arg->at) : want;
+        arg->type = arg->out_local->type = keeps ? kept_here(c, want, PLACE_LOCAL, arg->at) : want;
     }
     if (holds_heap(arg->type)) c->prog->uses_text = true; // In the scratch area, until it goes somewhere
 }
@@ -5848,7 +5842,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         }
         if (arg->kind == E_LITERAL) arg->passed = true;
         const bool exact = p->type.kind == arg->type.kind && p->type.decl == arg->type.decl;
-        if (m->is_async && p->type.kind == TY_GRID && second_grid(c, arg, p->type_ref)) continue; // It's kept as the task waits
+        if (m->is_async && p->type.kind == TY_GRID && second_grid(c, arg)) continue; // It's kept as the task waits
         if (object_to_c(m, p, arg)) continue;
         const bool fits = check_out_param(c, m, p, arg);
         if (!fits || p->is_out) continue;
@@ -6209,13 +6203,13 @@ static bool same_type_arg(const type a, const type b)
 
 // Generic `g` with type arguments `args`: the instantiation that has them, made
 // the first time (its signature checked, its body when a call picks it).
-// `version` is of which groups of its places keep objects (objects.h). With any, `g` can be a function with no type
-// parameters, whose code with none is its own.
-static decl *generic_instance(checker *c, decl *g, const type *args, const loc at, const object_version version)
+// `objects` is of which of its parameters are objects in a store, a bit each (version_called). With any, `g` can be a function
+// with no type parameters, whose code with none is its own.
+static decl *generic_instance(checker *c, decl *g, const type *args, const loc at, const uint64_t objects)
 {
     for (int i = 0; i < g->generic_instances.count; i++) {
         decl *d = g->generic_instances.items[i];
-        bool same = d->object_version.groups == version.groups && d->object_version.params == version.params;
+        bool same = d->object_params == objects;
         for (int k = 0; k < g->type_params.count && same; k++) same = same_type_arg(d->type_args.items[k], args[k]);
         if (same) return d;
     }
@@ -6243,7 +6237,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     d->qualified = g->qualified;
     d->is_local = g->is_local;
     d->local_at = g->local_at;
-    d->object_version = version;
+    d->object_params = objects;
     given_write_instance(c, g, d);
     bind_type_params(d, g, args);
     if (!c->probing) vec_push(g->generic_instances, d);
@@ -6261,8 +6255,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     sb suffix = {0};
     put_type_args_suffix(&suffix, d);
     if (g->shares_name) put_c_suffix(&suffix, d->params.items, d->params.count);
-    if (version.groups) sb_printf(&suffix, "_objects%llx", (unsigned long long)version.groups);
-    if (version.params) sb_printf(&suffix, "_keeps%llx", (unsigned long long)version.params);
+    if (objects) sb_printf(&suffix, "_keeps%llx", (unsigned long long)objects);
     d->c_suffix = suffix.data;
     d->signature = g->type_params.count ? d->generic_name : g->signature;
     return d;
@@ -6333,7 +6326,7 @@ static void place_generic_instance(checker *c, decl *d)
         break;
     }
     checker nested = {.prog = c->prog, .fields_ordered = c->fields_ordered, .unit = d->unit, .generic = d, .declaring = d, .root = c->root};
-    const bool quiet = diag_quiet_warnings(d->object_version.groups || d->object_version.params); // A real instantiation's warnings are said, though a probe made it; a version's were
+    const bool quiet = diag_quiet_warnings(d->object_params != 0); // A real instantiation's warnings are said, though a probe made it; a version's were
     const int errors = diag_error_count();
     check_method_body(&nested, d);
     if (diag_error_count() > errors && d->type_args.count) diag_note_at(d->generic_at, "in '%s', which this call instantiates", d->generic_name);
@@ -6363,7 +6356,7 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
             if (bound[k].kind == TY_ERROR || !type_arg_ok(bound[k], r->at, g->type_params.items[k])) return NULL;
         }
         if (!type_rules_met(c, g, bound, e->at, loud)) return NULL;
-        return generic_instance(c, g, bound, e->at, (object_version){0});
+        return generic_instance(c, g, bound, e->at, 0);
     }
     int *param_of = arena_alloc(sizeof(int) * (size_t)(e->args.count ? e->args.count : 1));
     if (!bind_args(c, e, g, param_of, !loud)) return NULL;
@@ -6397,7 +6390,7 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
         return NULL;
     }
     if (!type_rules_met(c, g, bound, e->at, loud)) return NULL;
-    return generic_instance(c, g, bound, e->at, (object_version){0});
+    return generic_instance(c, g, bound, e->at, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -6714,7 +6707,7 @@ static void probe_generic(checker *c, decl *g)
         g->probe = d;
         for (int k = 0; d && k < d->generic_methods.count; k++) probe_generic(&probe, d->generic_methods.items[k]);
     } else {
-        decl *d = generic_instance(&probe, g, unknown, g->at, (object_version){0});
+        decl *d = generic_instance(&probe, g, unknown, g->at, 0);
         g->probe = d;
         if (d) {
             probe.generic = d;
@@ -6971,7 +6964,7 @@ static void refuse_type_args(const expr *e, const decl *m)
 // Whether which code a call of `m` runs is told by its arguments: one of several with the name, or of its own versions
 static bool picked_by_args(const decl *m)
 {
-    return m->shares_name || m->kind == DECL_GENERIC || m->object_groups || m->object_takes;
+    return m->shares_name || m->kind == DECL_GENERIC || m->object_takes;
 }
 
 static decl *check_routine_args(checker *c, expr *e, decl *m)
@@ -13203,11 +13196,27 @@ static type check_read(checker *c, expr *e, const bool set)
 // indexing: scores[k], scores[k] = v.
 static type check_map_method(checker *c, expr *e, const type map)
 {
+    static const struct {
+        const char *name;
+        const char *form;
+        bool set_only;
+        bool map_only;
+        bool key; // Takes a key
+        bool changes;
+        type_kind result;
+    } methods[] = {
+        {"Has", "Has(key)", false, false, true, false, TY_BOOL},
+        {"Get", "Get(key)", false, true, true, false, TY_OPTIONAL},
+        {"TryGet", "TryGet(key, out value)", false, true, true, false, TY_BOOL},
+        {"Add", "Add(key)", true, false, true, true, TY_BOOL},
+        {"Remove", "Remove(key)", false, false, true, true, TY_BOOL},
+        {"Clear", "Clear()", false, false, false, true, TY_VOID},
+    };
     const bool set = map.kind == TY_SET;
     const char *what = set ? "set" : "map";
     int m = -1;
-    for (int i = 0; i < map_methods_count; i++) {
-        if (str_eq_c(e->name, map_methods[i].name) && !(set && map_methods[i].map_only) && !(!set && map_methods[i].set_only)) m = i;
+    for (int i = 0; i < (int)(sizeof methods / sizeof methods[0]); i++) {
+        if (str_eq_c(e->name, methods[i].name) && !(set && methods[i].map_only) && !(!set && methods[i].set_only)) m = i;
     }
     if (m < 0) {
         for (int i = 0; i < e->args.count; i++) {
@@ -13222,8 +13231,8 @@ static type check_map_method(checker *c, expr *e, const type map)
         } else {
             diag_error(e->at, "a %s has no method '" STR_FMT "'", what, STR_ARG(e->name));
             suggestion sg = suggest_start(e->name);
-            for (size_t i = 0; i < (size_t)map_methods_count; i++) {
-                if (!(set && map_methods[i].map_only) && !(!set && map_methods[i].set_only)) suggest_consider_c(&sg, map_methods[i].name);
+            for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
+                if (!(set && methods[i].map_only) && !(!set && methods[i].set_only)) suggest_consider_c(&sg, methods[i].name);
             }
             suggest_note(&sg);
         }
@@ -13233,8 +13242,8 @@ static type check_map_method(checker *c, expr *e, const type map)
     e->type_decl = map.decl;
     const type key = map_key(map);
     // TryGet(key, out value), as C#'s TryGetValue: whether the key is there, and its value, or the default
-    const bool try_get = strcmp(map_methods[m].name, "TryGet") == 0;
-    const int argc = try_get ? 2 : map_methods[m].key ? 1 : 0;
+    const bool try_get = strcmp(methods[m].name, "TryGet") == 0;
+    const int argc = try_get ? 2 : methods[m].key ? 1 : 0;
     if (try_get && !order_named_args(e, "key, value", 0)) {
         for (int i = 0; i < e->args.count; i++) { // What's in them is still checked
             expr *arg = e->args.items[i];
@@ -13253,7 +13262,7 @@ static type check_map_method(checker *c, expr *e, const type map)
         }
     }
     if (e->args.count != argc) {
-        diag_error(e->at, "%s takes %d argument%s: '%s'", map_methods[m].name, argc, argc == 1 ? "" : "s", map_methods[m].form);
+        diag_error(e->at, "%s takes %d argument%s: '%s'", methods[m].name, argc, argc == 1 ? "" : "s", methods[m].form);
         return T_ERR;
     }
     if (argc >= 1 && !type_assignable(key, e->args.items[0]->type)) {
@@ -13271,19 +13280,19 @@ static type check_map_method(checker *c, expr *e, const type map)
         check_out_param(c, called, &called->params.items[0], e->args.items[1]);
         if (builds(c->prog)) map.decl->tries = true;
     }
-    if (map_methods[m].changes) {
+    if (methods[m].changes) {
         decl *changer = NEW(decl);
         sb name = {0};
-        sb_printf(&name, "%s.%s", set ? "Set" : "Map", map_methods[m].name);
+        sb_printf(&name, "%s.%s", set ? "Set" : "Map", methods[m].name);
         changer->name = (str){name.data, (int)name.len};
         if (element_in_place(c, e->object)) check_writable(c, e->object, changer, NULL);
     }
-    if (map_methods[m].result == TY_OPTIONAL) { // Get: the value, or nothing
+    if (methods[m].result == TY_OPTIONAL) { // Get: the value, or nothing
         const type optional = optional_type(c, map_value(map), e->at);
         if (optional.kind != TY_ERROR && builds(c->prog)) map.decl->optional = optional.decl;
         return optional;
     }
-    return (type){map_methods[m].result, NULL};
+    return (type){methods[m].result, NULL};
 }
 
 static const char *compare_example(const expr *sort)
@@ -13468,7 +13477,7 @@ static type check_sort(checker *c, expr *e, const type list)
 #include "list_blocks.inc"
 #include "objects_values.inc"
 #include "objects_constants.inc"
-#include "names_check.inc"
+#include "element_check.inc"
 #include "outs_check.inc"
 
 // items.Add(x), items.Contains(x), ...: a list's methods. Those that change it
@@ -13478,16 +13487,35 @@ static type check_list_method(checker *c, expr *e, const type list)
     if (str_eq_c(e->name, "Sort")) return check_sort(c, e, list);
     const int form = list_form_of(e->name);
     if (form >= 0) return check_list_block(c, e, list, form);
+    static const struct {
+        const char *name;
+        const char *form;
+        int argc;
+        bool index;   // The first argument is an index
+        bool element; // The last argument is an element
+        bool changes;
+        bool compares;
+        type_kind result;
+    } methods[] = {
+        {"Add", "items.Add(item)", 1, false, true, true, false, TY_VOID},
+        {"Insert", "items.Insert(index, item)", 2, true, true, true, false, TY_VOID},
+        {"RemoveAt", "items.RemoveAt(index)", 1, true, false, true, false, TY_VOID},
+        {"Remove", "items.Remove(item)", 1, false, true, true, true, TY_BOOL},
+        {"Clear", "items.Clear()", 0, false, false, true, false, TY_VOID},
+        {"Resize", "items.Resize(count)", 1, true, false, true, false, TY_VOID},
+        {"Contains", "items.Contains(item)", 1, false, true, false, true, TY_BOOL},
+        {"IndexOf", "items.IndexOf(item)", 1, false, true, false, true, TY_INT},
+    };
     const type element = list_element(list);
     int m = -1;
-    for (int i = 0; i < list_methods_count; i++) {
-        if (str_eq_c(e->name, list_methods[i].name)) m = i;
+    for (int i = 0; i < (int)(sizeof methods / sizeof methods[0]); i++) {
+        if (str_eq_c(e->name, methods[i].name)) m = i;
     }
     if (m < 0) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         diag_error(e->at, "a list has no method '" STR_FMT "'", STR_ARG(e->name));
         suggestion sg = suggest_start(e->name);
-        for (size_t i = 0; i < (size_t)list_methods_count; i++) suggest_consider_c(&sg, list_methods[i].name);
+        for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) suggest_consider_c(&sg, methods[i].name);
         for (size_t i = 0; i < sizeof list_forms / sizeof list_forms[0]; i++) suggest_consider_c(&sg, list_forms[i].name);
         suggest_note(&sg);
         return T_ERR;
@@ -13495,37 +13523,37 @@ static type check_list_method(checker *c, expr *e, const type list)
     e->call = CALL_LIST;
     e->type_decl = list.decl;
     for (int i = 0; i < e->args.count; i++) {
-        const bool is_element = list_methods[m].element && i == list_methods[m].argc - 1;
+        const bool is_element = methods[m].element && i == methods[m].argc - 1;
         check_expr_want(c, e->args.items[i], is_element ? element : T_INT_);
     }
-    if (e->args.count != list_methods[m].argc) {
-        diag_error(e->at, "%s takes %d argument%s: '%s'", list_methods[m].name, list_methods[m].argc, list_methods[m].argc == 1 ? "" : "s",
-                   list_methods[m].form);
+    if (e->args.count != methods[m].argc) {
+        diag_error(e->at, "%s takes %d argument%s: '%s'", methods[m].name, methods[m].argc, methods[m].argc == 1 ? "" : "s",
+                   methods[m].form);
         return T_ERR;
     }
     for (int i = 0; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
-        const bool is_element = list_methods[m].element && i == list_methods[m].argc - 1;
+        const bool is_element = methods[m].element && i == methods[m].argc - 1;
         const type want = is_element ? element : T_INT_;
         if (!type_assignable(want, arg->type)) {
-            diag_error(arg->at, "%s takes %s here, not %s: '%s'", list_methods[m].name, type_name(want), type_name(arg->type),
-                       list_methods[m].form);
+            diag_error(arg->at, "%s takes %s here, not %s: '%s'", methods[m].name, type_name(want), type_name(arg->type),
+                       methods[m].form);
         }
     }
-    if (list_methods[m].compares && element.kind != TY_ERROR && !equatable(element)) {
-        diag_error(e->at, "%s compares elements with '==', which %s doesn't have", list_methods[m].name, type_name(element));
+    if (methods[m].compares && element.kind != TY_ERROR && !equatable(element)) {
+        diag_error(e->at, "%s compares elements with '==', which %s doesn't have", methods[m].name, type_name(element));
         diag_note("loop over the list with 'foreach', and compare what matters");
     }
-    if (list_methods[m].changes) {
+    if (methods[m].changes) {
         decl *changer = NEW(decl);
         sb name = {0};
-        sb_printf(&name, "List.%s", list_methods[m].name);
+        sb_printf(&name, "List.%s", methods[m].name);
         changer->name = (str){name.data, (int)name.len};
         if (element_in_place(c, e->object)) check_writable(c, e->object, changer, NULL);
-        if (list_methods[m].element && !list_methods[m].compares) note_give_at(c, e->object, e->args.items[list_methods[m].argc - 1]);
+        if (methods[m].element && !methods[m].compares) note_give_at(c, e->object, e->args.items[methods[m].argc - 1]);
     }
     if (str_eq_c(e->name, "Resize") && list.decl && builds(c->prog)) list.decl->resized = true; // Generated C has its helper
-    return (type){list_methods[m].result, NULL};
+    return (type){methods[m].result, NULL};
 }
 
 static bool is_new_grid(const expr *e)
@@ -17427,17 +17455,6 @@ static bool always_exits(const stmt *s)
 
 // switch (value) { case A: ... break; }: on an int or an enum, as in C#. Each
 // section ends with break or return; none runs into the next.
-// The lines of a block or of a switch's section, in order
-#define CHECK_LINES(c, lines)                                                                     \
-    for (int line = 0; line < (lines).count; line++) {                                            \
-        if ((c)->prog->names && !(lines).items[line]->named) {                                    \
-            stmts_of all = {(lines).items, (lines).count, (lines).cap};                           \
-            names_line(c, &all, line);                                                            \
-            (lines).items = all.items, (lines).count = all.count, (lines).cap = all.cap;          \
-        }                                                                                         \
-        check_stmt(c, (lines).items[line]);                                                       \
-    }
-
 static void check_switch(checker *c, stmt *s)
 {
     const type value = check_expr(c, s->cond);
@@ -17491,7 +17508,7 @@ static void check_switch(checker *c, stmt *s)
             vec_push(seen, number);
         }
         push_scope(c);
-        CHECK_LINES(c, section->body);
+        for (int k = 0; k < section->body.count; k++) check_stmt(c, section->body.items[k]);
         pop_scope(c);
         bool exits = false;
         for (int k = 0; k < section->body.count && !exits; k++) exits = always_exits(section->body.items[k]);
@@ -17643,7 +17660,7 @@ static void check_var(checker *c, stmt *s)
         diag_note("write the type: 'int? " STR_FMT " = null;'", STR_ARG(s->name));
     } else if (s->type_name.len == 0) {
         value = check_expr_any(c, s->value); // `var` holds a failable call's result, or a T?, as it is
-        value = kept_value(c, s->value, value, s->at);
+        value = kept_value(c, s->value, value);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
 
@@ -17741,7 +17758,7 @@ static void check_var(checker *c, stmt *s)
         }
     }
 
-    if (!s->named) check_reserved(s->name, s->at);
+    check_reserved(s->name, s->at);
     if (name_declared(c, s->name)) {
         diag_error(s->at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
     }
@@ -17852,7 +17869,7 @@ static void check_stmt(checker *c, stmt *s)
     switch (s->kind) {
     case S_BLOCK:
         push_scope(c);
-        CHECK_LINES(c, s->stmts);
+        for (int i = 0; i < s->stmts.count; i++) check_stmt(c, s->stmts.items[i]);
         pop_scope(c);
         break;
     case S_IF: {
@@ -17969,7 +17986,7 @@ static void check_stmt(checker *c, stmt *s)
             }
             const type declared = s->query ? T_ERR : local_type(c, s);
             const bool copies = is_kept(declared) && same_value(unkept(declared), element); // Of plain values, as a data row's are
-            if (copies && c->prog->objects == OBJECTS_MARKED) {
+            if (copies && must_store(c, element)) {
                 diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
                 diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
@@ -20773,7 +20790,7 @@ static void check_signature(checker *c, decl *m)
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
         if (outside_match(c)) p->type = valued(c, p->type, p->at);
-        if (k < 64 && (m->object_version.params >> k & 1)) p->type = kept_type(c, p->type, p->at);
+        if (k < 64 && (m->object_params >> k & 1)) p->type = kept_type(c, p->type, p->at);
         param_of_object(c, m, p);
         if (p->type.kind == TY_INPUT) {
             if (m->is_async || m->is_extern || m->is_operator || m->is_interpolate) {
@@ -22949,7 +22966,6 @@ static void warn_unused_locals(checker *c)
     if (c->unused.count > 1) qsort(c->unused.items, (size_t)c->unused.count, sizeof(stmt *), unused_order);
     for (int i = 0; i < c->unused.count; i++) {
         const stmt *s = c->unused.items[i];
-        if (names_has(c->prog->names_found, s)) continue;
         diag_warning(s->name_at, "local '" STR_FMT "' is never used", STR_ARG(s->name));
         const expr *acts = acting_call(s->value);
         fix f = {.kind = FIX_UNUSED_LOCAL, .at = s->name_at, .local = s};
@@ -29105,16 +29121,11 @@ bool check(program *prog)
         prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);
-    if (prog->objects == OBJECTS_MARKED && diag_error_count() == 0) objects_lost(prog);
     if (prog->sharing && diag_error_count() == 0 && !prog->asset_metadata_only) { // (From the code as written, too)
-        settle_sharing(prog);
-        if (prog->objects_proved) {
-            prog->names_found = names_find(prog);
-            prog->objects_found = objects_flow(prog);
-            if (!prog->objects_found) { // Where the match keeps objects, what's changed through a local or a parameter is known as the game is read again
-                warn_unwritten(&c);
-                warn_unused_locals(&c); // ...and which are names for a place that has what's set through them
-            }
+        settle_mentions(prog);
+        if (prog->objects_proved && !prog->stored->types.count) { // Otherwise what's changed through a local or a parameter is known as the game is read again
+            warn_unwritten(&c);
+            warn_unused_locals(&c);
         }
     }
     if (diag_error_count() == 0 && !prog->asset_metadata_only && !prog->calls_as_written) {

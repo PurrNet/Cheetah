@@ -594,12 +594,12 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         vec_push(all, lb_local(at, answer, gives, lb_expr(E_LIST, at)));
         break;
     case LIST_SELECT:
-        said = c->prog->objects ? kept_parts(c, gives, PLACE_LOCAL, at, object_part(0, 0), at) : gives;
+        said = c->prog->objects ? kept_here(c, gives, PLACE_LOCAL, at) : gives;
         gives = list_of(c->prog, said);
         vec_push(all, lb_local(at, answer, gives, lb_expr(E_LIST, at)));
         break;
     case LIST_FOLD:
-        said = gives = kept_here(c, gives, PLACE_LOCAL, e->args.items[1]->at, at);
+        said = gives = kept_here(c, gives, PLACE_LOCAL, at);
         answer = e->args.items[1]->name; // The game's own name for it, which the block reads
         vec_push(all, lb_local(e->args.items[1]->at, answer, gives, e->args.items[0]));
         break;
@@ -744,8 +744,6 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     for (int i = 0; i < all.count; i++) check_stmt(c, all.items[i]);
     expr *result = lb_name(at, answer);
     check_expr_any(c, result);
-    expr *said_again = places ? lb_copy(over) : NULL;
-    if (said_again) check_expr(c, said_again);
     if (c->awaits != waits && diag_error_count() == errors) {
         diag_error(e->block->at, "%s's block can't wait", list_forms[which].name);
         diag_note("loop over the list with 'foreach', which can");
@@ -756,7 +754,6 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     e->end = (loc){e->block->end.line, e->block->end.col + 1, e->block->end.file};
     e->call = CALL_NONE;
     e->object = NULL;
-    e->over = said_again;
     e->args.count = e->arg_names.count = 0;
     e->type_args.count = 0;
     e->block = lb_block(at, &all);

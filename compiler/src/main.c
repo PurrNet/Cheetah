@@ -11,8 +11,8 @@
 #include "lexer.h"
 #include "graph.h"
 #include "packages.h"
-#include "sharing.h"
 #include "objects.h"
+#include "mentions.h"
 
 static void usage(void)
 {
@@ -419,15 +419,11 @@ static int compile_main(const int argc, char **argv)
             opts.no_call_merging = true;
         } else if (strcmp(argv[i], "--objects-stored") == 0) { // Hidden, the same: every object of the game's language in a store
             opts.objects = OBJECTS_STORED;
-        } else if (strcmp(argv[i], "--objects") == 0) { // ...or those that are kept twice (objects_flow.h)
+        } else if (strcmp(argv[i], "--objects") == 0) { // ...or those of the types that have to be (mentions.h)
             opts.objects = OBJECTS_PROVED;
-        } else if (strcmp(argv[i], "--objects-found") == 0 && i + 1 < argc) { // ...whose places are written there
-            opts.objects = OBJECTS_PROVED;
-            opts.objects_to = argv[++i];
-        } else if (strcmp(argv[i], "--objects-marks") == 0 && i + 1 < argc) { // ...or those of the places a file lists (objects.h)
-            opts.object_marks = argv[++i];
-            opts.objects = OBJECTS_MARKED;
-        } else if (strcmp(argv[i], "--sharing") == 0 && i + 1 < argc) { // Hidden: which places keep objects nobody else keeps
+        } else if (strcmp(argv[i], "--no-objects") == 0) { // ...or none
+            opts.no_objects = true;
+        } else if (strcmp(argv[i], "--sharing") == 0 && i + 1 < argc) { // Hidden: which types' objects are in the store, and why
             sharing.out = argv[++i];
             opts.sharing = &sharing;
         } else if (strcmp(argv[i], "--sharing-values") == 0 && i + 1 < argc) { // ...and the structs that are plain values, `Row,Cell`

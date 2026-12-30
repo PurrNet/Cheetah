@@ -59,12 +59,9 @@ add_test(NAME purrc_archetype_tables_codegen
         "-DLOOP_KINDS_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_kinds/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/archetype_tables_codegen.cmake")
 if(TARGET purrc) # (A build with a purrc made elsewhere has none)
-    foreach(sharing names rule code replaced/game) # Which places keep objects nobody else keeps (compiler/src/sharing.h)
-        string(REPLACE "/game" "" name "${sharing}")
-        add_test(NAME purrc_sharing_${name}
-            COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/sharing/${sharing}.purr"
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sharing/${name}" -P "${CMAKE_CURRENT_SOURCE_DIR}/sharing.cmake")
-    endforeach()
+    add_test(NAME purrc_mentions # Which types of objects are in the store (compiler/src/mentions.h)
+        COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/mentions.purr"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/mentions" -P "${CMAKE_CURRENT_SOURCE_DIR}/mentions.cmake")
 endif()
 purr_e2e_test(remove_unadded) # A Remove of a component no entity can have compiles (no unused world in its C) and does nothing
 purr_e2e_test(rows) # A system's loop over a chunk's rows: pages shared with a snapshot or not, rows left out, chunks in pieces
@@ -2332,17 +2329,6 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
         purr_perf_arena purr_perf_arena_search PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 if(PURR_NODE)
-    if(TARGET purrc)
-        set(sanitized)
-        if(PURR_SANITIZE OR PURR_SANITIZE_THREAD)
-            set(sanitized --sanitized)
-        endif()
-        add_test(NAME purrc_sharing_fuzz COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/sharing_fuzz.mjs"
-            --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/sharing/fuzz" --small ${sanitized})
-        # Every way to put an object somewhere by every way to name it, from the compiler's own lists of what there is
-        add_test(NAME purrc_sharing_kinds COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/sharing_kinds.mjs"
-            --purrc "$<TARGET_FILE:purrc>" --src "${PROJECT_SOURCE_DIR}/compiler/src" --work "${CMAKE_CURRENT_BINARY_DIR}/sharing/kinds" ${sanitized})
-    endif()
     add_test(NAME purr_performance_tools COMMAND "${PURR_NODE}" --test "${PROJECT_SOURCE_DIR}/tools/performance.test.mjs")
     set(PURR_DIFFERENTIAL_SEED 104729 CACHE STRING "Seed for generated differential tests")
     set(PURR_DIFFERENTIAL_HOST purr CACHE STRING "Source for generated differential tests: purr, unity or godot-csharp")

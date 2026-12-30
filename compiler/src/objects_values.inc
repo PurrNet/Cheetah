@@ -171,7 +171,7 @@ static decl *remake_of(checker *c, const type from, const type to, const loc at)
 {
     const bool fails = from.kind == TY_FAILABLE;
     const type args[3] = {from, fails ? wrapped_value(to) : to, fails ? wrapped_error(to) : T_VOID_};
-    decl *const fn = generic_instance(c, fails ? c->prog->object_remake_or : c->prog->object_remake, args, at, (object_version){0});
+    decl *const fn = generic_instance(c, fails ? c->prog->object_remake_or : c->prog->object_remake, args, at, 0);
     if (!fn) return NULL;
     if (!fn->generic_placed) fn->body = fails ? remade_or_body(wrapped_error(from), args[1], at) : remade_body(from, to, at);
     place_generic_instance(c, fn);
@@ -267,4 +267,32 @@ static void objects_on_entry(checker *c, decl *code, stmt *body, const bool comm
     body->stmts.items = all.items;
     body->stmts.count = all.count;
     body->stmts.cap = all.cap;
+}
+
+// `async void Later(mut List<int> x)`: in a language with objects the task has a name for the object it's handed, as any
+// code has, and the caller's line goes on beside it. So what it's handed is only read, and `x` is a local that names it,
+// `mut var x = purr_given_x;`, which the task keeps from one step to the next. Each time the game is compiled, before its
+// code is checked. (A plain value by `ref`, which no async code of C# can take, stays an error)
+static void task_names(const checker *c, decl *fn)
+{
+    if (!in_objects(c) || !fn->body || fn->body->kind != S_BLOCK) return;
+    stmts_of all = {0};
+    for (int i = 0; i < fn->params.count; i++) {
+        param *p = &fn->params.items[i];
+        if ((p->mode != PARAM_MUT && !p->names_object) || p->is_out) continue;
+        if (!is_collection(p->type) && !is_kept(p->type) && (p->type.kind != TY_STRUCT || !object_class(c->prog, p->type.decl))) continue;
+        sb text = {0};
+        sb_printf(&text, "purr_given_" STR_FMT, STR_ARG(p->name));
+        const str given = {text.data, (int)text.len};
+        stmt *local = lb_local(p->name_at, p->name, (type){0}, lb_name(p->name_at, given));
+        local->typed = false;
+        vec_push(all, local);
+        p->mode = PARAM_READ;
+        p->name = given;
+    }
+    if (!all.count) return;
+    for (int i = 0; i < fn->body->stmts.count; i++) vec_push(all, fn->body->stmts.items[i]);
+    fn->body->stmts.items = all.items;
+    fn->body->stmts.count = all.count;
+    fn->body->stmts.cap = all.cap;
 }

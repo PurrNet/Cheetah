@@ -17,10 +17,9 @@
 #include "indexing.h"
 #include "bake.h"
 #include "lines_map.h"
-#include "names.h"
 #include "objects.h"
 #include "plain.h"
-#include "sharing.h"
+#include "mentions.h"
 #include "graph.h"
 #include "script_api.h"
 #include "unreal_api.h"
@@ -544,15 +543,11 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     else diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
-    // (Every object in a store: what can't have one there is still an error where the proof says it needs it)
-    prog->objects_proved = opts->objects == OBJECTS_PROVED || (opts->objects == OBJECTS_STORED && !opts->again);
+    // (Every object in a store: what can't have one there is still an error where the game needs it to)
+    prog->objects_proved = !opts->again && opts->objects != OBJECTS_VALUES;
     prog->objects = prog->objects_proved ? OBJECTS_VALUES : opts->objects;
-    prog->marks = opts->marks;
-    prog->shared_marks = opts->shared_marks;
-    prog->names = opts->names;
-    prog->proof = opts->proof;
+    prog->stored_types = opts->stored_types;
     prog->of_objects = opts->objects || opts->sharing || opts->again;
-    if (opts->object_marks && !(prog->marks = object_marks_read(opts->object_marks))) return false;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
     unsigned stored = 0; // A file loads or lists from the server's store, whose answers' events are Purr's own code too
@@ -636,7 +631,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->plain_values = plain.data;
     const bool tells = schedule && (opts->unreal_api || opts->outline || opts->local_uses); // The game's types as they're written
     const bool writes = !opts->declarations_only && !opts->csharp_data && !opts->bindings && !tells; // C, whose lists and classes are places or numbers
-    if (prog->objects_said && writes && !opts->objects && !opts->sharing && !opts->again) prog->objects_proved = true;
+    if (prog->objects_said && writes && !opts->objects && !opts->no_objects && !opts->sharing && !opts->again) prog->objects_proved = true;
     prog->of_objects |= prog->objects_said;
     if (prog->objects) {
         source *src = NEW(source);
@@ -697,27 +692,18 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->library = opts->csharp_data || opts->bindings;
     prog->embedding = opts->embed || opts->embed_players;
     prog->calls_as_written = opts->no_call_merging;
-    const sharing_options proof = {.values = prog->plain_values};
-    prog->sharing = prog->objects_proved ? &proof : opts->sharing;
+    const sharing_options types = {0};
+    prog->sharing = prog->objects_proved ? &types : opts->sharing;
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
     if (!check(prog)) return false;
     if (opts->sharing) return true; // What it found is written, which is all that was asked for
-    if (prog->objects_proved && opts->objects_to) object_marks_write(prog->objects_found, opts->objects_to);
-    // Something is kept twice, a local is a name for a place, or a call changes an element that it may move: the game
-    // again, with those places keeping objects, those locals written as what they name, and those elements put back
-    if (opts->objects == OBJECTS_STORED && !opts->again) {
+    // Some types' objects are in the store, or a call changes an element that it may move: the game again, with the places of
+    // those types keeping objects, and those elements put back
+    if (prog->objects_proved && (prog->stored->types.count || prog->goes_around || opts->objects == OBJECTS_STORED)) {
         codegen_options again = *opts;
-        again.shared_marks = prog->objects_found;
-        again.again = true;
-        return compile_inputs_impl(inputs, count, &again, schedule);
-    }
-    if (prog->objects_found || (prog->names_found && prog->names_found->any) || prog->goes_around) {
-        codegen_options again = *opts;
-        again.objects = prog->objects_found ? OBJECTS_MARKED : OBJECTS_VALUES;
-        again.marks = prog->objects_found;
-        again.names = prog->names_found;
-        again.proof = prog->found;
+        again.objects = opts->objects == OBJECTS_STORED ? OBJECTS_STORED : OBJECTS_TYPES;
+        again.stored_types = prog->stored;
         again.again = true;
         return compile_inputs_impl(inputs, count, &again, schedule);
     }
