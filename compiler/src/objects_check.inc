@@ -89,7 +89,9 @@ static void param_of_object(const checker *c, const decl *m, param *p)
 {
     if (!c->prog->objects || p->mode != PARAM_MUT || p->is_out) return;
     if (is_kept(p->type)) {
-        if (!param_replaced(c->prog, m->body, p->name)) p->mode = PARAM_READ;
+        if (param_replaced(c->prog, m->body, p->name)) return;
+        p->mode = PARAM_READ;
+        p->names_object = true;
     } else if (is_value_of_object(p->type) && m->body) {
         ((decl *)m)->object_takes = true;
     }

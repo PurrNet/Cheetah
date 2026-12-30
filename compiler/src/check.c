@@ -21348,6 +21348,7 @@ static void check_function_decl(checker *c, decl *fn)
     }
     check_signature(c, fn);
     if (fn->is_extern) check_extern_decl(c, fn);
+    if (fn->is_async) task_names(c, fn);
     if (fn->is_async) check_async_decl(fn);
     if (fn->is_worker) {
         if (fn->takes_action) diag_error(fn->worker_at, "a worker can't take an Action");

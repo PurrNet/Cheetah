@@ -4,6 +4,7 @@
 #include "plain.h"
 #include "purity.h"
 #include "made.h"
+#include "objects.h"
 #include "find.h"
 #include "build_code.h"
 #include "builtins.h"
@@ -1857,9 +1858,17 @@ static bool value_contains_type(const type value, const type part, const int dep
 // The engine's builtins that only need their order kept (calls_c without
 // reaches_extern: I/O) can't: they lend nothing of the caller's, and change
 // no Purr value.
-static bool indirect_value(const decl *fn, const type value)
+// In a language with objects a component is one, so what a function reads of it is what's in it by then: `x += 1; return hp;`
+// of `F(ref hp)`. There it's always lent where a mutable argument may be a part of it (`objects`).
+static bool indirect_value(const decl *fn, const type value, const bool objects)
 {
     const type_kind k = value.kind;
+    if (objects && (k == TY_COMPONENT || k == TY_SINGLETON)) {
+        for (int j = 0; j < fn->params.count; j++) {
+            const param *mut = &fn->params.items[j];
+            if (mut->mode == PARAM_MUT && mut->type.kind != k && value_contains_type(value, mut->type, 0)) return true;
+        }
+    }
     if ((k != TY_STRUCT && k != TY_COMPONENT && k != TY_SINGLETON && k != TY_EVENT)
         || type_layout(value).size < 128) return false;
     for (int j = 0; j < fn->params.count; j++) {
@@ -1870,8 +1879,9 @@ static bool indirect_value(const decl *fn, const type value)
     return true;
 }
 
-static void select_indirect_routine(decl *fn)
+static void select_indirect_routine(const program *prog, decl *fn)
 {
+    const bool objects = prog->of_objects && objects_unit(prog, fn->unit);
     if ((fn->kind != DECL_FUNCTION && fn->kind != DECL_METHOD) || fn->is_extern || fn->is_async || fn->is_worker
         || fn->is_operator || fn->is_interpolate || fn->takes_action || fn->reaches_extern
         || fn->is_mut_method || fn->world_sets || fn->acts[0] || fn->acts[1] || fn->starts_tasks
@@ -1879,11 +1889,11 @@ static void select_indirect_routine(decl *fn)
     if (fn->owner) {
         const type self = {fn->owner->kind == DECL_COMPONENT ? TY_COMPONENT
                            : fn->owner->kind == DECL_SINGLETON ? TY_SINGLETON : TY_STRUCT, fn->owner};
-        fn->c_self_indirect = indirect_value(fn, self);
+        fn->c_self_indirect = indirect_value(fn, self, objects);
     }
     for (int i = 0; i < fn->params.count; i++) {
         param *p = &fn->params.items[i];
-        if (p->function_param && p->mode == PARAM_READ) p->c_indirect = indirect_value(fn, p->type);
+        if (p->function_param && p->mode == PARAM_READ) p->c_indirect = indirect_value(fn, p->type, objects);
     }
 }
 
@@ -1891,8 +1901,8 @@ static void select_indirect_params(program *prog)
 {
     for (int d = 0; d < prog->decls.count; d++) {
         decl *item = prog->decls.items[d];
-        select_indirect_routine(item);
-        for (int m = 0; m < item->methods.count; m++) select_indirect_routine(item->methods.items[m]);
+        select_indirect_routine(prog, item);
+        for (int m = 0; m < item->methods.count; m++) select_indirect_routine(prog, item->methods.items[m]);
     }
 }
 
