@@ -51,6 +51,13 @@ function isGames(node: ts.Node): boolean {
     return !file.isDeclarationFile && !OWN_FILE.test(file.fileName) && !/[\\/]node_modules[\\/]/.test(file.fileName);
 }
 
+/** What a variable names (Classes.named). `each`: one of those in `of`, which a loop goes over, or a copy of that: `for (const slot of [...this.bag])`. */
+export interface NamedPlace {
+    readonly of: ts.Expression;
+    readonly each: boolean;
+    readonly copied?: boolean;
+}
+
 /** The name @purrnet/cheetah exports `symbol` as, or undefined for a symbol of anything else. */
 export function ownName(checker: ts.TypeChecker, symbol: ts.Symbol | undefined): string | undefined {
     if (!symbol) return undefined;
@@ -758,15 +765,87 @@ export class Classes {
         return ["Vec2", "Vec3", "Quat"].includes(ownName(this.checker, type.getSymbol()) ?? "");
     }
 
+    private readonly names = new Map<ts.Symbol, NamedPlace | null>();
+
+    /**
+     * What a variable names that is in another place too, and no new one: `this.bag[0]` of `const slot = this.bag[0]!`, the list
+     * of `for (const slot of this.bag)`. Null for one with a value of its own, and for what is no variable.
+     */
+    named(e: ts.Node): NamedPlace | null {
+        const symbol = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e) : undefined, made = symbol?.valueDeclaration;
+        if (!symbol || !made || !(ts.isVariableDeclaration(made) || ts.isBindingElement(made))) return null;
+        let found = this.names.get(symbol);
+        if (found === undefined) this.names.set(symbol, found = this.namedBy(made));
+        return found;
+    }
+
+    private namedBy(made: ts.VariableDeclaration | ts.BindingElement): NamedPlace | null {
+        if (!ts.isIdentifier(made.name) || !this.isKept(this.checker.getTypeAtLocation(made.name))) return null;
+        // for (const [id, slot] of this.byId)
+        const whole = ts.isBindingElement(made) ? made.parent.parent : made;
+        if (!ts.isVariableDeclaration(whole)) return null;
+        const loop = whole.parent.parent;
+        if (ts.isForOfStatement(loop)) {
+            const copied = this.copiedList(loop.expression);
+            return copied ? { of: copied, each: true, copied: true } : { of: loop.expression, each: true };
+        }
+        const of = whole === made && made.initializer ? this.heldAt(made.initializer) : null;
+        return of && { of, each: false };
+    }
+
+    /** The list that `[...this.bag]` or `this.bag.slice()` copies, where a place keeps it. */
+    private copiedList(e: ts.Expression): ts.Expression | null {
+        const of = copyOf(e);
+        return of && this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) && this.heldAt(of) ? of : null;
+    }
+
+    /** The place that keeps the object `e` gives: a variable, a field, an element, a list's `find(...)` or a Map's `get(...)`. Null for a new object, and one of several places'. */
+    heldAt(e: ts.Expression): ts.Expression | null {
+        while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+        if (ts.isIdentifier(e)) {
+            const made = this.checker.getSymbolAtLocation(e)?.valueDeclaration;
+            return made && (ts.isVariableDeclaration(made) || ts.isBindingElement(made) || ts.isParameter(made)) ? e : null;
+        }
+        if (ts.isPropertyAccessExpression(e)) {
+            const field = this.checker.getSymbolAtLocation(e.name), made = field?.valueDeclaration;
+            return field && made && field.flags & ts.SymbolFlags.Property && isGames(made) ? e : null;
+        }
+        const on = ts.isElementAccessExpression(e) ? e.expression
+            : ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.arguments.length === 1 ? e.expression.expression : null;
+        if (!on) return null;
+        const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(on)), list = this.checker.isArrayType(type);
+        const name = ts.isCallExpression(e) ? (e.expression as ts.PropertyAccessExpression).name.text : null;
+        return name === null ? list ? e : null : name === "find" && list || name === "get" && /^(Readonly)?Map$/.test(type.getSymbol()?.getName() ?? "") ? e : null;
+    }
+
+    /** Whether the field `name` of `cls` is there and refused, which is said where it's declared and at none of its uses. */
+    refusedField(cls: SimClass, name: string): boolean {
+        for (let at: SimClass | undefined | null = cls; at; at = at.base) {
+            const made = at.node.members.find(m => ts.isPropertyDeclaration(m) && m.name.getText() === name);
+            if (!made) continue;
+            const file = made.getSourceFile(), line = (at: number) => file.getLineAndCharacterOfPosition(at).line + 1;
+            return this.problems.some(p => p.file === file.fileName && p.line >= line(made.getStart(file)) && p.line <= line(made.end));
+        }
+        return false;
+    }
+
+    /** Whether a value of `type` is an object that TypeScript puts in two places as one: a struct, a plain class's, a list, a Map, a Set. */
+    isKept(type: ts.Type): boolean {
+        type = this.checker.getNonNullableType(type);
+        return this.checker.isArrayType(type) || /^(Readonly)?(Map|Set)$/.test(type.getSymbol()?.getName() ?? "") || !!this.structOfType(type);
+    }
+
     /** Whether `e`, in a plain class's method, is the object it's called on or something in it. */
     ownPlace(e: ts.Expression): boolean {
         for (;;) {
-            if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
+            const named = this.named(e);
+            if (named) e = named.of;
+            else if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
             else if (e.kind === ts.SyntaxKind.ThisKeyword || e.kind === ts.SyntaxKind.SuperKeyword) return true;
             else if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) {
                 e = e.expression;
                 if (this.isReference(e)) return false; // this.owner.hp = 1 is the owner's
-            } else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "get") e = e.expression.expression;
+            } else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["get", "find", "values"].includes(e.expression.name.text)) e = e.expression.expression;
             else return false;
         }
     }
@@ -827,8 +906,8 @@ export class Classes {
             if (!itself || itself.type.k !== "struct") continue;
             struct.broken = true;
             this.problems.push(problemAt("PTS0001", ts.isPropertySignature(itself.node) || ts.isPropertyDeclaration(itself.node) ? itself.node.name : itself.node, `${struct.name} can't hold ${articled(struct.name)}` +
-                `${itself.type.of !== struct ? ` (through ${itself.type.of.name})` : ""}: it would have no end. ` +
-                `Hold a list of them, ${struct.name}[], or the place of one in a list.`));
+                `${itself.type.of !== struct ? ` (through ${itself.type.of.name})` : ""}: the match keeps a whole one in the field, not a name for one that is elsewhere, so it would have no end. ` +
+                `Keep them all in a list, and the place there of the one this is about: ${itself.name}: i32 = -1. Or hold a list of them, ${struct.name}[].`));
         }
     }
 
@@ -2083,7 +2162,12 @@ export class Classes {
                     this.problems.push(problemAt("PTS0001", node, `The match has null and no undefined. Write ${rest.map(t => t.getText()).join(" | ")} | null.`));
                     return null;
                 }
-                if (one) {
+                if (one?.k === "struct") {
+                    // (A class with methods can, so this is a type, or a class with none)
+                    const { said } = one.of;
+                    this.problems.push(problemAt("PTS0001", node, `${spoken(one)} can't be null: the match keeps the whole ${said} in the place it's put, never a name for one that is elsewhere. ` +
+                        `To name one in a list, keep its place there, like picked: i32 = -1, and use this.items[this.picked]!. For one that may be missing, write ${said}[] with none or one in it, or make ${said} a class with methods.`));
+                } else if (one) {
                     this.problems.push(problemAt("PTS0001", node, `${spoken(one)} can't be null. References to simulated entities and classes with methods can, like Runner | null.`));
                 }
                 return null;
@@ -3126,6 +3210,14 @@ export class Classes {
 /** What changes a list, a Map, a Set, a mesh or an audience in place, by the methods' names. */
 export const CONTAINER_CHANGES = new Set(["push", "pop", "shift", "splice", "sort", "set", "add", "delete", "clear", "remove", "build",
     "addBox", "addGrid", "addSphere", "addCylinder", "append", "weld", "recalculateNormals", "recalculateTangents", "transform", "flipWinding"]);
+
+/** What `[...this.bag]` or `this.bag.slice()` copies. */
+export function copyOf(e: ts.Expression): ts.Expression | null {
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+    const [first, more] = ts.isArrayLiteralExpression(e) ? e.elements : [];
+    if (first) return !more && ts.isSpreadElement(first) ? first.expression : null;
+    return ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "slice" ? e.expression.expression : null;
+}
 
 /** The page has a struct as an object, which has these two names itself. */
 function keptByJavaScript(name: string, field: string): string {
