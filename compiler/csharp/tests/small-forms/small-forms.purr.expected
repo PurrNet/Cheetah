@@ -127,7 +127,7 @@ struct Threat
 void Board_Texts() given (mut Board board)
 {
     board.said = "Say \"hi\" twice";
-    board.joined = TextJoinOf(", ", [1, 2, 3]);
+    board.joined = TextJoinOf<int>(", ", [1, 2, 3]);
     board.smaller = Bag_Smaller("pear", "fig");
     board.lower = Bag_Smaller(4, 3);
 }

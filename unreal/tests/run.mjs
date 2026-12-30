@@ -125,7 +125,7 @@ function ended(code, file, expected = []) {
 // The PurrNet Packages window's site, for this run's checks and the window in the next
 const site = await startPackagesSite("unreal");
 writeFileSync(join(work, "packages.json"), JSON.stringify(site.expected));
-const env = { PURR: purr, PURRNET_API: site.api, PURRNET_CONFIG: join(work, "account"), PURRNET_EXPECTED: join(work, "packages.json") };
+const env = { PURR: purr, PURR_TEST_QUICK_BUILD: "1", PURRNET_API: site.api, PURRNET_CONFIG: join(work, "account"), PURRNET_EXPECTED: join(work, "packages.json") };
 const noServer = "no branch for the server";
 const noBody = "has a Purr Wheel, Lonely, and no Purr Body";
 const noWheel = "has a Purr Car, Wheelless, and no Purr Wheel";
