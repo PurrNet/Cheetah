@@ -76,6 +76,7 @@ typedef struct purr_store {
     uint32_t last_room;        // Capacity of the last chunk (4..1024 when chunks == 1, else 1024)
     uint32_t room;             // Allocated chunk slots in `pages`, `rcols`, `wcols`, `chunk_free_mask`
     uint32_t live_count;       // Number of alive objects
+    uint32_t twice;            // ...and of those that more than one place has, by their counts
     uint32_t first_free_chunk; // Lowest chunk with a free slot, or `chunks` when all are full
     purr_page **pages;         // [chunk * total_cols + col]
     uint8_t ***rcols;          // [col][chunk] -> purr_page_data(page), always valid for reading
@@ -90,6 +91,8 @@ typedef struct purr_store {
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
     uint32_t stamp;            // The mark of what's made now: counted up as a tick starts and as it ends
     uint32_t now;              // What the objects made now say of when they were (purr_store_desc.made): the match's clock
+    purr_page ***was;          // [col][chunk] The pages a system's tasks on several threads write copies of (purr_stores_apart)
+    uint32_t was_room;
     struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
     const struct purr_store *heard; // ...and the one with the objects of the events being delivered
     // In this machine's own: the match's objects its places refer to, by their hash, and how many there are
@@ -414,7 +417,7 @@ static inline void purr_store_retain(purr_store *st, const purr_store_desc *desc
     const uint32_t rc_col = desc->data_cols + 1u;
     uint8_t *base = st->wcols[rc_col][c];
     if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, rc_col, c);
-    ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK]++;
+    if (((uint32_t *)(void *)base)[idx & PURR_STORE_MASK]++ == 1u) st->twice++;
 }
 
 static inline void purr_store_release(purr_store *st, const purr_store_desc *desc, const uint32_t id)
@@ -426,6 +429,7 @@ static inline void purr_store_release(purr_store *st, const purr_store_desc *des
     uint8_t *base = st->wcols[rc_col][c];
     if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, rc_col, c);
     uint32_t *r = &((uint32_t *)(void *)base)[idx & PURR_STORE_MASK];
+    if (*r == 2u) st->twice--;
     if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_store_zct_push(st, idx);
 }
 
@@ -464,6 +468,7 @@ static inline void purr_store_release_now(purr_store *st, const purr_store_desc 
     uint8_t *base = st->wcols[rc_col][c];
     if (__builtin_expect(!base, 0)) base = purr_store_own_col(st, desc, rc_col, c);
     uint32_t *r = &((uint32_t *)(void *)base)[idx & PURR_STORE_MASK];
+    if (*r == 2u) st->twice--;
     if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_store_free_now(st, desc, idx);
 }
 
@@ -567,6 +572,17 @@ static inline void purr_store_reclaim(purr_store *st, const purr_store_desc *des
     if (__builtin_expect(st->zct_count != 0u, 0)) purr_store_reclaim_slow(st, desc, drop_fields, ctx);
 }
 
+// A per-entity system that changes objects only its own entity has can go through its entities on several threads, as long as
+// no two places have one of them (purr_store.twice): each entity's are then its own. What it writes is made this world's
+// before its tasks start, on one thread, so that no page is copied while others read it: `lanes` are the columns, each a
+// store's. Once they're done, a page that came out as it was is the one the world's snapshots have again.
+typedef struct purr_store_lane {
+    uint16_t store, col;
+} purr_store_lane;
+
+void purr_stores_apart(purr_store *stores, const purr_store_desc *const *descs, const purr_store_lane *lanes, uint32_t count);
+void purr_stores_together(purr_store *stores, const purr_store_desc *const *descs, const purr_store_lane *lanes, uint32_t count);
+
 // Gather share for a shared object handle: chunks map 1-to-1 to shares mod 64,
 // so two threads processing different shares never touch the same chunk or page.
 static inline uint32_t purr_store_gather_share(const uint32_t id)
@@ -659,6 +675,10 @@ typedef struct purr_store_cycle_hooks {
     purr_store_drop_fn drop_fields;     // Releases all owned fields of object `id`
     int32_t scc;                        // SCC id, or -1 if !can_cycle
 } purr_store_cycle_hooks;
+
+// Every object that nothing has any more goes, of the stores `which` has, with what only those had, which is in them too. A
+// system does it as it ends, for the ones it can have let go of: others can be running on other threads, with their own.
+void purr_stores_reclaim(purr_store *stores, const purr_store_cycle_hooks *hooks, const uint16_t *which, uint32_t count, void *ctx);
 
 bool purr_store_collect_cycles(purr_store *stores, uint32_t store_count,
                                const purr_store_cycle_hooks *hooks, void *ctx);

@@ -2,6 +2,10 @@
 // and records which shared stores each system, handler, function, or method
 // reads, writes fields of, allocates in, or retains/releases references to.
 
+// The program analyzed, and every store it has
+static const program *shared_prog;
+static comp_mask shared_every;
+
 static comp_mask shared_type_mask_of(const type t, type_walk *been)
 {
     if (!t.decl) return mask_none();
@@ -23,10 +27,6 @@ static comp_mask shared_type_mask(const type t)
     type_walk been = {0};
     return shared_type_mask_of(t, &been);
 }
-
-// The program analyzed, and every store it has
-static const program *shared_prog;
-static comp_mask shared_every;
 
 static comp_mask shared_decl_fields_mask(const decl *d)
 {
@@ -75,13 +75,35 @@ static bool is_world_stored_place(const expr *e)
     return false;
 }
 
-static void shared_add_match_heap(decl *fn)
+// `fn` changes the text, lists or grids objects of the type `owner` keep, which are in a heap of its own (assign_heaps)
+static void shared_add_heap(decl *fn, const decl *owner)
 {
     fn->writes_text = true;
     for (int i = 0; i < fn->heap_owners.count; i++) {
-        if (fn->heap_owners.items[i] == NULL) return;
+        if (fn->heap_owners.items[i] == owner) return;
     }
-    vec_push(fn->heap_owners, NULL);
+    vec_push(fn->heap_owners, (decl *)owner);
+}
+
+static void shared_add_heaps(decl *fn, const comp_mask of)
+{
+    for (int i = 0; i < shared_prog->shared_structs.count; i++) {
+        const decl *d = shared_prog->shared_structs.items[i];
+        if (mask_has(of, i) && decl_holds_text(d)) shared_add_heap(fn, d);
+    }
+}
+
+typedef VEC(shared_read) shared_reads;
+
+static bool shared_note_field(shared_reads *list, const decl *d, const field *f)
+{
+    for (int i = 0; i < list->count; i++) {
+        const shared_read had = list->items[i];
+        if (had.of == d && (had.field == f || !had.field)) return false;
+    }
+    const shared_read one = {d, f};
+    vec_push(*list, one);
+    return true;
 }
 
 // `fn` reads the field `f` of objects of the type `d`, or all of theirs (NULL)
@@ -89,12 +111,7 @@ static void shared_note_reads(decl *fn, const decl *d, const field *f)
 {
     if (!d || !d->is_shared || d->shared_index < 0) return;
     fn->shared_reads = mask_or(fn->shared_reads, mask_bit(d->shared_index));
-    for (int i = 0; i < fn->shared_fields.count; i++) {
-        const shared_read had = fn->shared_fields.items[i];
-        if (had.of == d && (had.field == f || !had.field)) return;
-    }
-    const shared_read one = {d, f};
-    vec_push(fn->shared_fields, one);
+    (void)shared_note_field((shared_reads *)(void *)&fn->shared_fields, d, f);
 }
 
 // `fn` reads a value of type `t` through, as its text does: every object in it, with those in them
@@ -129,11 +146,15 @@ static comp_mask shared_mask_from(comp_mask m)
     return m;
 }
 
+// The stores of the objects that may go once `code` is done: those it made, or may have let go of, and those they have
+static comp_mask shared_goes(const decl *code) { return shared_mask_from(mask_or(code->shared_rcs, code->shared_allocs)); }
+
 // `fn` hands a place to code that changes it: where that is an object's text or list, the match's heap is written
 static void shared_hands_out(decl *fn, const expr *place)
 {
     if (place->kind == E_THIS || !is_world_stored_place(place)) return;
-    if (type_in_heap(place->type) && shared_member_owner(fn, place)) shared_add_match_heap(fn);
+    const decl *const owner = shared_member_owner(fn, place);
+    if (owner && type_in_heap(place->type)) shared_add_heap(fn, owner);
     fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask(place->type));
 }
 
@@ -142,13 +163,14 @@ static void shared_note_unknown(decl *fn)
 {
     fn->shared_reads = fn->shared_writes = fn->shared_allocs = fn->shared_rcs = shared_every;
     fn->shared_unknown = true;
-    shared_add_match_heap(fn);
+    shared_add_heaps(fn, shared_every);
 }
 
 static void shared_note_writes(decl *fn, const decl *owner, const field *f, const bool reads)
 {
     if (owner->shared_index < 0) return;
     fn->shared_writes = mask_or(fn->shared_writes, mask_bit(owner->shared_index));
+    (void)shared_note_field((shared_reads *)(void *)&fn->shared_changes, owner, f);
     if (reads) shared_note_reads(fn, owner, f);
 }
 
@@ -160,7 +182,7 @@ static void shared_note_object(decl *fn, const decl *d)
 {
     if (d->shared_index >= 0) fn->shared_allocs = mask_or(fn->shared_allocs, mask_bit(d->shared_index));
     fn->shared_rcs = mask_or(fn->shared_rcs, shared_decl_fields_mask(d));
-    if (decl_holds_text(d)) shared_add_match_heap(fn);
+    if (decl_holds_text(d)) shared_add_heap(fn, d);
 }
 
 // `fn` makes a value of type `t` with nothing said of it, so with what its fields start as
@@ -212,8 +234,11 @@ static void shared_note_copied(decl *fn, const decl *to)
     fn->shared_locals = mask_or(fn->shared_locals, one.shared_locals);
     fn->shared_unknown |= one.shared_unknown;
     for (int i = 0; i < one.shared_fields.count; i++) shared_note_reads(fn, one.shared_fields.items[i].of, one.shared_fields.items[i].field);
+    for (int i = 0; i < one.shared_changes.count; i++) {
+        (void)shared_note_field((shared_reads *)(void *)&fn->shared_changes, one.shared_changes.items[i].of, one.shared_changes.items[i].field);
+    }
     for (int i = 0; i < one.shared_calls.count; i++) shared_note_call(fn, one.shared_calls.items[i], false);
-    if (one.heap_owners.count) shared_add_match_heap(fn);
+    for (int i = 0; i < one.heap_owners.count; i++) shared_add_heap(fn, one.heap_owners.items[i]);
 }
 
 // `fn` calls `to`: what that does to objects is done by `fn` (analyze_shared_structs), and it's anything where the code
@@ -305,7 +330,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
                 if (arg->type_decl && arg->kind != E_LITERAL) shared_note_default(fn, (type){TY_COMPONENT, arg->type_decl});
             }
         }
-        if (e->call == CALL_SEND || e->call == CALL_WORLD) shared_note_put(fn, e->type_decl);
+        if (e->call == CALL_SEND || (e->call == CALL_WORLD && (str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit")))) shared_note_put(fn, e->type_decl);
         if (e->call == CALL_SNAP && e->type_decl) { // It marks the objects that jump with it
             fn->shared_writes = mask_or(fn->shared_writes, shared_mask_from(shared_type_mask(e->object->type)));
         }
@@ -354,10 +379,8 @@ static void shared_walk_stmt(decl *fn, const stmt *s)
     } else if (s->kind == S_ASSIGN) {
         shared_walk_expr(fn, s->target, true, s->op != T_ASSIGN || s->property_set);
         const decl *owner = shared_member_owner(fn, s->target);
-        if (owner && (type_in_heap(s->target->type) || decl_holds_text(owner))) shared_add_match_heap(fn);
+        if (owner && type_in_heap(s->target->type)) shared_add_heap(fn, owner);
         if (is_world_stored_place(s->target)) shared_hands_out(fn, s->target);
-        if (is_world_stored_place(s->target) && s->target->type.kind == TY_STRUCT && s->target->type.decl->is_shared
-            && decl_holds_text(s->target->type.decl)) shared_add_match_heap(fn); // The object it had may go, with its text
     } else {
         shared_walk_expr(fn, s->target, false, false);
     }
@@ -393,12 +416,11 @@ static bool shared_take_calls(decl *fn)
             *into[k] = all;
             changed = true;
         }
-        bool theirs = false, ours = false;
-        for (int k = 0; k < to->heap_owners.count; k++) theirs |= !to->heap_owners.items[k];
-        for (int k = 0; k < fn->heap_owners.count; k++) ours |= !fn->heap_owners.items[k];
-        if (theirs && !ours) {
-            shared_add_match_heap(fn);
-            changed = true;
+        for (int k = 0; k < to->heap_owners.count; k++) {
+            const decl *const owner = to->heap_owners.items[k];
+            const int had = fn->heap_owners.count;
+            if (!owner || owner->is_shared) shared_add_heap(fn, owner);
+            changed |= fn->heap_owners.count != had;
         }
     }
     return changed;
@@ -1548,7 +1570,7 @@ static void shared_effects(program *prog)
             decl *code = k < 0 ? d : d->methods.items[k];
             code->shared_reads = code->shared_writes = code->shared_allocs = code->shared_rcs = mask_none();
             code->shared_calls.count = 0;
-            code->shared_fields.count = 0;
+            code->shared_fields.count = code->shared_changes.count = 0;
             code->shared_unknown = false;
             if (code->body) shared_walk_stmt(code, code->body);
             if (code->kind == DECL_INPUT) {
@@ -1565,6 +1587,25 @@ static void shared_effects(program *prog)
             for (int k = 0; k < d->methods.count; k++) changed |= shared_take_calls(d->methods.items[k]);
         }
     }
+    // An object that goes, as nothing has it any more, lets go of those it has, and of its text and lists
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        for (int k = -1; k < d->methods.count; k++) {
+            decl *code = k < 0 ? d : d->methods.items[k];
+            const comp_mask goes = shared_goes(code);
+            if (!mask_any(goes)) continue;
+            code->shared_rcs = goes;
+            shared_add_heaps(code, goes);
+        }
+    }
+}
+
+// What the loop `loop`, in `code`'s code, does to objects, with what it calls does: as shared_* say it of a routine
+void loop_objects(const decl *code, const stmt *loop, decl *found)
+{
+    *found = (decl){.kind = code->kind, .owner = code->owner, .is_view = code->is_view, .is_local = code->is_local};
+    shared_walk_stmt(found, loop);
+    (void)shared_take_calls(found);
 }
 
 static bool changes_any_object(const decl *m)
@@ -1652,6 +1693,7 @@ static bool shared_has_local(const program *prog)
 }
 
 #include "objects_apart.inc"
+#include "objects_alone.inc"
 
 typedef VEC(const decl *) shared_walked;
 
@@ -1760,6 +1802,7 @@ static void analyze_shared_structs(program *prog)
     }
     for (int i = 0; i < prog->systems.count; i++) {
         plan_shared_gather(prog, prog->systems.items[i]);
+        plan_objects_alone(prog, prog->systems.items[i]);
         plan_shared_alloc_gather(prog, prog->systems.items[i]);
     }
 }

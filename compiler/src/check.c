@@ -3703,6 +3703,7 @@ static void check_default_args(checker *c, expr *e)
 
 static bool check_component_side(const checker *c, const expr *arg, const decl *d);
 static bool check_writable(checker *c, expr *target, const decl *called, const param *arg_of);
+static const decl *shared_member_owner(const decl *fn, const expr *e);
 static type check_step_value(checker *c, expr *e);
 static type check_random_seeded(checker *c, expr *e);
 
@@ -5741,6 +5742,15 @@ static bool through_swizzle(const expr *e)
     return false;
 }
 
+// Code changes an object it found through `place`: what that starts from is used by it, and stays as it is
+static void note_object_changed(const expr *place)
+{
+    while (place->kind == E_MEMBER || place->kind == E_INDEX) place = place->object;
+    if (place->kind != E_NAME) return;
+    if (place->bind == BIND_LOCAL) place->local->read = true;
+    if (place->bind == BIND_PARAM) place->param->object_changed = true;
+}
+
 // An argument against the `out` parameter `p` of `m` it's for, or against one
 // that isn't `out` when the argument says so. The call makes the variable
 // itself, so its type is the parameter's own, and it's one the code can
@@ -5846,6 +5856,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         if (object_to_c(m, p, arg)) continue;
         const bool fits = check_out_param(c, m, p, arg);
         if (!fits || p->is_out) continue;
+        if (p->names_object) note_object_changed(arg);
         if (p->mode == PARAM_MUT && arg->type.kind != TY_ERROR && p->type.kind != TY_ERROR && !exact) {
             diag_error(arg->at, "'" STR_FMT "' changes its '" STR_FMT "', which must be %s, not %s", STR_ARG(m->name),
                        STR_ARG(p->name), type_name(p->type), type_name(arg->type));
@@ -6658,7 +6669,10 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
             memmove(&d->methods.items[k], &d->methods.items[k + 1], sizeof *d->methods.items * (size_t)(d->methods.count - k - 1));
             d->methods.count--;
             k--;
-        } else if (!m->accessor) m->is_mut_method = false; // `this` is one more name of the object, and nothing puts another in it
+        } else if (!m->accessor && m->is_mut_method) { // `this` is one more name of the object, and nothing puts another in it
+            m->is_mut_method = false;
+            m->changes_object = true;
+        }
     }
     d->generic_depth = depth;
     d->generic_at = at;
@@ -10954,6 +10968,8 @@ static type check_method(checker *c, expr *e)
                       STR_ARG(m->name));
         } else if (m->is_mut_method) {
             check_writable(c, e->object, m, NULL);
+        } else if (m->changes_object) {
+            note_object_changed(e->object);
         }
         if (!shared) check_method_args(c, e, m);
         return m->result;
@@ -14549,10 +14565,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     for (const expr *part = target; part && (part->kind == E_MEMBER || part->kind == E_INDEX); part = part->object) {
         if (part->kind == E_MEMBER && part->object && part->object->type.kind == TY_STRUCT
             && part->object->type.decl && part->object->type.decl->is_shared) {
-            const expr *name = part->object; // What the object was found through is used by this, and stays as it is
-            while (name->kind == E_MEMBER || name->kind == E_INDEX) name = name->object;
-            if (name->kind == E_NAME && name->bind == BIND_LOCAL) name->local->read = true;
-            if (name->kind == E_NAME && name->bind == BIND_PARAM) name->param->object_changed = true;
+            note_object_changed(part->object);
             return true;
         }
     }
@@ -14668,6 +14681,10 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     // Into a component or singleton: a write to the world's own memory. Text,
     // a list, or an element of one, is in its heap.
+    const decl *const object = called && called->kind != DECL_PREFAB ? shared_member_owner(c->method, target) : NULL;
+    if (object) {
+        vec_push(c->c_lends, ((c_lend){(decl *)object, NULL, called, (param *)(uintptr_t)arg_of}));
+    }
     const bool world_place = root && root->bind == BIND_PARAM && !root->param->function_param
                           && (root->param->type.kind == TY_COMPONENT || root->param->type.kind == TY_SINGLETON);
     // (A built-in's `called` is its caller's own, made for the messages' name (a
@@ -27423,9 +27440,9 @@ static void assign_heaps(checker *c)
     }
     const bool one = prog->shards;
     bool taken[PURR_HEAP_IDS] = {false};
-    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items};
-    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count};
-    for (int l = 0; l < 3; l++) {
+    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items, prog->shared_structs.items};
+    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count, prog->shared_structs.count};
+    for (int l = 0; l < 4; l++) {
         for (int i = 0; i < counts[l]; i++) {
             decl *d = lists[l][i];
             d->heap_id = 0;
@@ -27439,8 +27456,20 @@ static void assign_heaps(checker *c)
             taken[d->heap_id] = true;
         }
     }
-    // The owners a system changes in runs: what code makes in their memory goes in the heap of the run it is on
-    for (int l = 0; l < 3; l++) {
+    prog->heap_ids.count = 0;
+    vec_push(prog->heap_ids, (uint16_t)0);
+    for (uint32_t id = 1; id < PURR_HEAP_IDS; id++) {
+        if (taken[id]) vec_push(prog->heap_ids, (uint16_t)id);
+    }
+}
+
+// The owners a system changes in runs: what code makes in their memory goes in the heap of the run it is on. Asked once it's
+// known which systems that change objects go to threads
+static void assign_heap_runs(program *prog)
+{
+    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items, prog->shared_structs.items};
+    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count, prog->shared_structs.count};
+    for (int l = 0; l < 4; l++) {
         for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
     }
     for (int i = 0; i < prog->systems.count; i++) {
@@ -27450,11 +27479,6 @@ static void assign_heaps(checker *c)
         for (int k = 0; k < sys->heap_owners.count; k++) {
             if (sys->heap_owners.items[k]) sys->heap_owners.items[k]->heap_runs = true;
         }
-    }
-    prog->heap_ids.count = 0;
-    vec_push(prog->heap_ids, (uint16_t)0);
-    for (uint32_t id = 1; id < PURR_HEAP_IDS; id++) {
-        if (taken[id]) vec_push(prog->heap_ids, (uint16_t)id);
     }
 }
 
@@ -29321,6 +29345,7 @@ bool check(program *prog)
     derive_under(prog);
     settle_position_roots(&c);
     analyze_shared_structs(prog);
+    assign_heap_runs(prog);
     analyze_parallelism(prog);
     diag_phase("scheduling");
     return true;

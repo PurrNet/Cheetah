@@ -2758,6 +2758,14 @@ purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 purr_e2e_test(objects_parallel) # Parallel loops whose steps look at objects, change them and make some
+purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
+# Systems that change their entities' own objects on threads, and one after another where two entities have one
+purr_e2e_test(objects_threads)
+purr_test_parallel_work(purrc_e2e_objects_threads 100000u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_objects_threads PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_objects_threads PRIVATE PURR_OBJECTS_THREADS=1)
+endif()
 purr_e2e_test(task_handles LAYOUT)
 # What tasks cost a tick, printed: handles kept in a list, and a system whose rows may start a task (e2e/task_costs_test.c);
 # the times are said, and how many times the handles' collector went through them is checked

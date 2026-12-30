@@ -1,0 +1,236 @@
+// Loops that use one object's fields, which are found once before the loop where nothing in it can move them
+// (objects_once_test.c). Each case says a number, and what could go wrong is said there: the object is changed by another
+// name, the name is given another object, the list moves as it grows. Its objects are made ready in the tick before, so
+// that their pages are the kept world's too as the loop starts, and the first write in it moves them.
+
+struct Row { int hp; int sum; List<int> log; }
+struct Bag { Row row; List<Row> rows; List<int> nums; }
+
+component Unit { Row row; Row same; Bag bag; int id; }
+
+singleton Match { int ticks; List<Row> rows; string said; int total; Row a; Row b; Bag bag; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(mut Match match, with Main)
+{
+    for (int i = 0; i < 40; i++)
+    {
+        match.rows.Add(Row { hp = i });
+        mut Row row = Row { hp = i };
+        Spawn(Unit { id = i, row = row, same = row });
+    }
+    match.a = match.rows[3];
+    match.b = match.rows[30];
+}
+
+void Say(mut Match match, int what) { match.said += $"{what} "; }
+void Add(mut Row row, int by) { row.hp += by; }
+void Fill(mut List<int> nums, int count) { for (int i = 0; i < count; i++) nums.Add(i); }
+Row Next(Row row) { return Row { hp = row.hp + 1 }; }
+
+// Changed by another name of the same object, each turn
+int Named(mut Row a, mut Row b)
+{
+    mut int seen = 0;
+    for (int i = 0; i < 5; i++)
+    {
+        seen += a.hp;
+        b.hp *= 2;
+    }
+    return seen; // 1 + 2 + 4 + 8 + 16
+}
+
+// ...and by a function that has it
+int Called(mut Row a, mut Row b)
+{
+    mut int seen = 0;
+    for (int i = 0; i < 5; i++)
+    {
+        Add(b, i);
+        seen += a.hp;
+    }
+    return seen; // 1 + 2 + 4 + 7 + 11
+}
+
+// The name is given another object half way
+int Given(mut Row first, mut Row second)
+{
+    mut Row at = first;
+    mut int seen = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        at.hp += 1;
+        seen += at.hp;
+        if (i == 1) at = second;
+    }
+    return seen * 1000 + first.hp; // 2 + 3 + 101 + 102, and 3
+}
+
+// The field that says which object is
+int Moved(mut Bag bag, mut Row other)
+{
+    mut int seen = 0;
+    mut int i = 0;
+    while (i < 4)
+    {
+        seen += bag.row.hp;
+        if (i == 0) bag.row = other;
+        i++;
+        bag.row.hp += 1;
+    }
+    return seen; // 5 + 101 + 102 + 103
+}
+
+// A write that may never be, and one that is
+int Maybe(mut Row row, int from)
+{
+    for (int i = 0; i < 10; i++)
+    {
+        if (i >= from) row.sum += i;
+        if (row.sum > 20) break;
+    }
+    return row.sum;
+}
+
+// The list grows as the loop goes through it, by its own name and by another
+int Grows(mut Row a, mut Row b)
+{
+    for (int i = 0; i < a.log.count && i < 200; i++)
+    {
+        b.log.Add(a.log[i] + 1);
+        a.log[i] += 1000;
+    }
+    return a.log.count * 10000 + a.log[200]; // 201 of them, the last as it was added
+}
+
+// Loops in loops, where the inner one's object changes with the outer's turn
+int Nested(mut List<Row> rows)
+{
+    mut int seen = 0;
+    for (int i = 0; i < 6; i++)
+    {
+        for (int k = 0; k <= i; k++) rows[i].sum += k;
+        foreach (var other in rows) if (other.hp >= 0) seen += 1;
+        seen += rows[i].sum * 1000;
+    }
+    return seen; // (0 + 1 + 3 + 6 + 10 + 15) thousands, and 6 * 40
+}
+
+// Through a list whose owner is another object from the first turn on
+int Through(mut Bag bag)
+{
+    mut int seen = 0;
+    foreach (int one in bag.row.log)
+    {
+        if (one == 0) bag.row = Row { };
+        bag.row.log.Add(one);
+        seen += one + 1;
+    }
+    return seen * 100 + bag.row.log.count; // 1 + 2 + 3 + 4 + 5, and 5
+}
+
+// Objects made while it runs, so that their store grows
+int Makes(mut Bag bag)
+{
+    for (int i = 0; i < 3000; i++)
+    {
+        bag.row.hp += 1;
+        if (i % 10 == 0) bag.rows.Add(Next(bag.row));
+    }
+    return bag.row.hp + bag.rows[299].hp; // 3005 and 2997
+}
+
+// An index that is a name the loop changes, and one it doesn't
+int Indexed(mut List<Row> rows)
+{
+    mut int at = 0;
+    int kept = 7;
+    for (int i = 0; i < 5; i++)
+    {
+        rows[at].sum = i;
+        rows[kept].sum += rows[at].sum;
+        at += 1;
+    }
+    return rows[kept].sum * 10 + rows[4].sum; // 10 and 4
+}
+
+// A do-nothing loop: what it would write stays as it was
+int Never(mut Row row, int count)
+{
+    for (int i = 0; i < count; i++) row.sum = i;
+    return row.sum;
+}
+
+// The even ticks make everything ready, and the odd ones have one case each
+void Ready(mut Match match)
+{
+    foreach (var row in match.rows) row.sum = 0;
+    match.rows[3].log.Clear();
+    match.rows[3].log.Add(1);
+    match.a.hp = 1;
+    match.b.hp = 100;
+    match.bag.row = Row { hp = 5 };
+    match.bag.rows.Clear();
+    Fill(match.bag.row.log, 5);
+}
+
+[Tick]
+system Play(mut Match match)
+{
+    match.ticks += 1;
+    if (match.ticks % 2 == 1)
+    {
+        Ready(match);
+        return;
+    }
+    switch (match.ticks / 2)
+    {
+        case 1: Say(match, Named(match.a, match.rows[3])); break;
+        case 2: Say(match, Called(match.a, match.rows[3])); break;
+        case 3: Say(match, Given(match.a, match.b)); break;
+        case 4: Say(match, Moved(match.bag, match.b)); break;
+        case 5: Say(match, Maybe(match.a, 3)); break;
+        case 6: Say(match, Maybe(match.a, 99)); break;
+        case 7: Say(match, Grows(match.a, match.rows[3])); break;
+        case 8: Say(match, Nested(match.rows)); break;
+        case 9: Say(match, Through(match.bag)); break;
+        case 10: Say(match, Makes(match.bag)); break;
+        case 11: Say(match, Indexed(match.rows)); break;
+        case 12: Say(match, Never(match.a, 0)); break;
+        case 13: Say(match, Never(match.a, 4)); break;
+        default: break;
+    }
+}
+
+// In a system of each entity's: two of its places have one object
+[Tick]
+[After(Play)]
+system Each(mut Unit unit)
+{
+    mut int seen = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        unit.same.sum += unit.row.hp;
+        seen += unit.row.sum;
+        if (i == 2) unit.same.hp = 0;
+    }
+    unit.bag.row.sum = seen; // id * (1 + 2 + 3 + 3)
+}
+
+[Tick]
+[After(Each)]
+system EachReady(mut Unit unit)
+{
+    unit.row.hp = unit.id;
+    unit.same.sum = 0;
+}
+
+[Tick]
+[After(EachReady)]
+system Total(mut Match match, query (Unit unit) units)
+{
+    match.total = 0;
+    foreach (var row in units) for (int i = 0; i < 2; i++) match.total += row.unit.bag.row.sum + row.unit.row.hp; // 2 * 10 * (0 + ... + 39)
+}
+// plain values:

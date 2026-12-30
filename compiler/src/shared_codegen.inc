@@ -431,7 +431,7 @@ static void gen_follows(gen *g)
             if (t.decl->is_local || !place_follows(t)) continue;
             const char *name = type_cname(t.decl);
             sb_printf(o, "PURR_HELPER void purr_follow_%s(const %s now, const %s was, const uint32_t where)\n{\n"
-                         "    if (where != PURR_IN_MATCH) return;\n    purr_object_refs held = {0}, *const refs = &held;\n", name, name, name);
+                         "    if ((where & PURR_WHERE_WORLD) != PURR_IN_MATCH) return;\n    purr_object_refs held = {0}, *const refs = &held;\n", name, name, name);
             gen_follow_type(o, t, "now", "was", "    ", 0);
             sb_put(o, "    if (held.count) purr_objects_follow(refs);\n}\n\n");
         }
@@ -766,7 +766,7 @@ static void gen_store_drop(gen *g, const decl *d, const bool local)
         if (!type_needs_own(ft)) continue;
         const char *ct = shared_column_type(ft);
         sb_printf(o, "    { %s v = ((const %s *)(const void *)st->rcols[%du][c])[in];\n      ", ct, ct, fi);
-        gen_shared_keep(o, ft, "release", "&v", NULL, local ? "PURR_IN_LOCAL" : "PURR_IN_MATCH");
+        gen_shared_keep(o, ft, "release", "&v", NULL, local ? "PURR_IN_LOCAL" : decl_where(d));
         sb_put(o, "\n    }\n");
     }
     sb_put(o, "}\n\n");
@@ -797,6 +797,68 @@ static void gen_store_clock(const gen *g, sb *o, const char *pad)
     }
 }
 
+// The objects system `sys` can have let go of, with nothing that has them any more, go as it ends
+static void gen_objects_go(gen *g, const decl *sys, const char *pad)
+{
+    sb *o = &g->c;
+    const comp_mask goes = mask_or(sys->shared_allocs, sys->shared_rcs);
+    int count = 0;
+    sb which = {0};
+    for (int s = 0; s < g->prog->shared_structs.count; s++) {
+        if (mask_has(goes, s)) sb_printf(&which, "%s%du", count++ ? ", " : "", s);
+    }
+    sb_printf(o, "%spurr_stores_reclaim(purr_w->purr_stores, purr_store_cycles, (const uint16_t[]){%s}, %du, purr_w);\n", pad, which.data, count);
+}
+
+// Whether two places have one of the objects that have to be system `sys`'s entities' own, for it to go to threads
+// (decl.objects_alone): purr_twice
+static void gen_objects_twice(gen *g, const decl *sys)
+{
+    sb *o = &g->c;
+    sb_put(o, "    const bool purr_twice = (");
+    bool any = false;
+    for (int s = 0; s < g->prog->shared_structs.count; s++) {
+        if (!mask_has(sys->objects_apart, s)) continue;
+        sb_printf(o, "%spurr_w->purr_stores[%du].twice", any ? " | " : "", s);
+        any = true;
+    }
+    sb_put(o, ") != 0u;\n");
+}
+
+// The columns of the stores that system `sys` writes, by its own code and all it calls: made this world's before its tasks,
+// and looked at again after them (purr_stores_apart)
+static void gen_objects_lanes(gen *g, const decl *sys, const bool done)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    VEC(const decl *) code = {0};
+    vec_push(code, sys);
+    for (int i = 0; i < code.count; i++) {
+        for (int k = 0; k < code.items[i]->shared_calls.count; k++) {
+            const decl *const to = code.items[i]->shared_calls.items[k];
+            bool had = false;
+            for (int j = 0; j < code.count && !had; j++) had = code.items[j] == to;
+            if (!had) vec_push(code, to);
+        }
+    }
+    sb_put(o, "    static const purr_store_lane purr_lanes[] = {");
+    int count = 0;
+    for (int s = 0; s < prog->shared_structs.count; s++) {
+        const decl *const d = prog->shared_structs.items[s];
+        for (int fi = 0; fi < d->fields.count; fi++) {
+            bool writes = false;
+            for (int i = 0; i < code.count && !writes; i++) {
+                for (int k = 0; k < code.items[i]->shared_changes.count && !writes; k++) {
+                    const shared_read one = code.items[i]->shared_changes.items[k];
+                    writes = one.of == d && (!one.field || one.field == &d->fields.items[fi]);
+                }
+            }
+            if (writes) sb_printf(o, "%s{%d, %d}", count++ ? ", " : "", s, fi);
+        }
+    }
+    sb_printf(o, "};\n    purr_stores_%s(purr_w->purr_stores, purr_store_descs, purr_lanes, %du);\n", done ? "together" : "apart", count);
+}
+
 // purr_reclaim_all_stores(w): the match's objects nothing has any more go, with what only they had, and rings of them once
 // there are enough live objects that can be in one. And purr_reclaim_local_stores(l), this machine's own
 static void gen_store_reclaim(gen *g, const bool local)
@@ -804,8 +866,8 @@ static void gen_store_reclaim(gen *g, const bool local)
     const program *prog = g->prog;
     sb *o = &g->c;
     const char *side = local ? "local_" : "", *w = local ? "purr_l" : "purr_w";
-    if (prog->uses_cycles) {
-        sb_printf(o, "static const purr_store_cycle_hooks purr_%sstore_cycles[%d] = {\n", side, prog->shared_structs.count);
+    if (prog->uses_cycles || !local) {
+        sb_printf(o, "static const purr_store_cycle_hooks purr_%sstore_cycles[%d] __attribute__((unused)) = {\n", side, prog->shared_structs.count);
         for (int s = 0; s < prog->shared_structs.count; s++) {
             const decl *d = prog->shared_structs.items[s];
             const char *name = type_cname(d);
@@ -916,7 +978,7 @@ static void gen_shared_store_accessors(gen *g)
             sb_printf(o, "PURR_INLINE_HELPER void purr_sset_%s_%s(purr_store *st, const %s h, const %s v)\n{\n"
                          "    %s *const at = purr_smut_%s_%s(st, h);\n    if (__builtin_expect(at != NULL, 1)) ",
                       name, fn, name, vt, ct, name, fn);
-            if (type_needs_own(ft)) gen_shared_keep(o, ft, "assign", "at", "v", prog->local_objects ? "purr_store_where(h.id)" : "PURR_IN_MATCH");
+            if (type_needs_own(ft)) gen_shared_keep(o, ft, "assign", "at", "v", shared_where(prog, d, "h.id"));
             else sb_put(o, "*at = v;");
             sb_put(o, "\n}\n\n");
         }
@@ -935,7 +997,7 @@ static void gen_shared_store_accessors(gen *g)
                     sb place = {0};
                     sb_printf(&place, "&init.%s", fn);
                     sb_put(o, "    ");
-                    gen_shared_keep(o, ft, "own", place.data, NULL, prog->local_objects ? "purr_store_where(own)" : "PURR_IN_MATCH");
+                    gen_shared_keep(o, ft, "own", place.data, NULL, shared_where(prog, d, "own"));
                     sb_put(o, "\n");
                 }
                 if (fi + 1 == d->made_field) sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = (int32_t)st->now;\n", name, fn, name);
@@ -1490,7 +1552,7 @@ static void gen_shared_intake_walk(gen *g, const bool local)
             if (!type_has_text(f->type)) continue;
             const char *ct = shared_column_type(f->type);
             sb step = {0};
-            if (!gen_intake_value(&step, g, f->type, "&purr_iv", local ? "PURR_IN_LOCAL" : "PURR_IN_MATCH")) continue;
+            if (!gen_intake_value(&step, g, f->type, "&purr_iv", local ? "PURR_IN_LOCAL" : intake_where(d))) continue;
             sb_printf(o, "          { %s purr_iv = ((const %s *)(const void *)st->rcols[%du][c])[in_row];\n", ct, ct, fi);
             sb_printf(o, "            %s\n          }\n", step.data);
         }
@@ -1570,6 +1632,7 @@ static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, c
         gen_store_ptr(g, o, d->shared_index);
         sb_printf(o, ", &purr_store_desc_%s); ", type_cname(d));
     }
+    const once_place *const found = once_at(g, sm); // (The loop around it makes none of its type)
     const char *at = made_up(g, "sp"), *none = made_up(g, "sn"), *where = made_up(g, "sw");
     const char *ct = shared_column_type(sm->field->type);
     const bool beside = g->prog->local_objects;
@@ -1579,14 +1642,21 @@ static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, c
         gen_shared_handle_of(g, o, sm);
         sb_put(o, "; ");
     }
-    sb_printf(o, "%s *%s = purr_smut_%s_%s(", ct, at, type_cname(d), field_cname(sm->field));
-    gen_store_ptr(g, o, d->shared_index);
-    sb_put(o, ", ");
-    if (beside) sb_put(o, of);
-    else gen_shared_handle_of(g, o, sm);
-    sb_printf(o, "); %s %s; const uint32_t %s = %s ? ", ct, none, where, at);
-    if (beside) sb_printf(o, "purr_store_where(%s.id)", of);
-    else sb_put(o, "PURR_IN_MATCH");
+    if (found && found->write) {
+        once_own(g, o, found, sm);
+        sb_printf(o, "%s *%s = %s; ", ct, at, found->write);
+    } else {
+        sb_printf(o, "%s *%s = purr_smut_%s_%s(", ct, at, type_cname(d), field_cname(sm->field));
+        gen_store_ptr(g, o, d->shared_index);
+        sb_put(o, ", ");
+        if (beside) sb_put(o, of);
+        else gen_shared_handle_of(g, o, sm);
+        sb_put(o, "); ");
+    }
+    sb_printf(o, "%s %s; const uint32_t %s = %s ? ", ct, none, where, at);
+    sb id = {0};
+    if (beside) sb_printf(&id, "%s.id", of);
+    sb_put(o, shared_where(g->prog, d, id.data));
     sb_printf(o, " : PURR_IN_SCRATCH; (void)%s; if (!%s) { memset(&%s, 0, sizeof %s); %s = &%s; } ", where, at, none, none, at, none);
     sb through = {0};
     sb_printf(&through, "(*%s)", at);
@@ -1642,6 +1712,17 @@ static void gen_shared_assign_direct(gen *g, sb *o, const stmt *s, const decl *d
 static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const expr *sm)
 {
     const decl *d = stored_owner(g, sm);
+    const once_place *const found = once_at(g, sm);
+    if (s->target == sm && !type_needs_own(sm->field->type) && !is_optional_field(sm) && found && found->write) {
+        indent(g, o);
+        sb_put(o, "{ ");
+        once_own(g, o, found, sm);
+        sb_printf(o, "if (%s) *%s = ", found->write, found->write);
+        if (s->op == T_ASSIGN) gen_value_of(g, o, s->value, sm->field->type);
+        else gen_binary(g, o, compound_op(s->op), left, s->value, s->target->type, s->operator_decl);
+        sb_put(o, "; }\n");
+        return;
+    }
     if (s->target == sm && !type_needs_own(sm->field->type) && !is_optional_field(sm)) { // Plain values, straight in
         indent(g, o);
         sb_printf(o, "{ const %s purr_sh = ", type_cname(d));

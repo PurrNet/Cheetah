@@ -1,0 +1,115 @@
+// Systems that change their entities' own objects, on threads (objects_threads_test.c). While no two entities have the same
+// object, the rows go on every thread; from the tick two of them do, they go one after another, in the entities' order.
+// Whichever it is, the match has what one thread gives it.
+
+struct Stats { int hp; int regen; List<int> log; }
+struct Kit { Stats stats; List<int> marks; int worn; }
+struct Tag { int count; }
+
+component Unit { Stats stats; Kit kit; int id; int early; int late; }
+component Foe { Tag tag; Tag spare; int id; int seen; }
+component Slow { int id; int sum; }
+
+singleton Match { int ticks; List<Stats> pairs; string said; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 1000; i++)
+    {
+        mut Unit unit = Unit { id = i };
+        unit.stats.hp = 40 + i % 7;
+        unit.kit.stats.hp = i;
+        Spawn(unit, Foe { id = i }, Slow { id = i });
+    }
+}
+
+int Work(int seed)
+{
+    mut int sum = seed;
+    for (int i = 0; i < 40; i++) sum = (sum * 31 + i) % 1009;
+    return sum;
+}
+
+void Note(mut Stats stats, int what)
+{
+    stats.log.Add(what);
+    if (stats.log.count > 12) stats.log.RemoveAt(0);
+}
+
+// Its entity's objects through names, a function that changes them, an object in an object, and lists that grow and shrink
+[Tick]
+system Grow(mut Unit unit)
+{
+    mut Stats stats = unit.stats;
+    stats.regen = Work(unit.id) % 3;
+    Note(stats, stats.regen);
+    unit.kit.stats.hp += stats.regen;
+    unit.kit.marks.Add(unit.kit.stats.hp);
+    if (unit.kit.marks.count > 5) unit.kit.marks.Clear();
+    unit.kit.worn += unit.kit.marks.count;
+}
+
+// What it asks first has to be so when its own row runs: the one before it may have the same object
+[Tick]
+[After(Grow)]
+system Fade(mut Unit unit)
+{
+    if (unit.stats.hp <= 0)
+    {
+        unit.late += 1;
+        return;
+    }
+    unit.stats.hp -= 1;
+    unit.early += 1;
+}
+
+// Lets go of objects, in the stage where the next one reads its own of another type
+[Tick]
+[After(Fade)]
+system Swap(mut Foe foe)
+{
+    if ((foe.id + foe.tag.count) % 5 != 0) return;
+    foe.tag = foe.spare;
+    foe.spare = Tag { count = foe.tag.count + 1 };
+}
+
+[Tick]
+[After(Fade)]
+system Look(Unit unit, mut Slow slow)
+{
+    slow.sum += Work(unit.stats.hp + unit.kit.worn) + unit.stats.log.count;
+}
+
+// From tick 6 to tick 12 a hundred objects are two entities' each, and from then on each has its own again
+[Tick]
+[After(Swap)]
+[After(Look)]
+system Begin(mut Match match)
+{
+    match.ticks += 1;
+    if (match.ticks == 6) for (int i = 0; i < 100; i++) match.pairs.Add(Stats { hp = 9 });
+    if (match.ticks == 12) match.pairs.Clear();
+}
+
+[Tick]
+[After(Begin)]
+system Pair(Match match, mut Unit unit)
+{
+    if (match.ticks == 6 && unit.id % 500 < 100) unit.stats = match.pairs[unit.id % 500];
+    if (match.ticks == 12 && unit.id >= 500) unit.stats = Stats { hp = 30 };
+}
+
+[Tick]
+[After(Pair)]
+system Tell(mut Match match, query (Unit unit) units)
+{
+    match.said = "";
+    foreach (var row in units)
+    {
+        if (row.unit.id != 7 && row.unit.id != 507) continue;
+        match.said += $"{row.unit.stats.hp} {row.unit.early} {row.unit.late} {row.unit.stats.log.count} ";
+    }
+}
+// plain values:

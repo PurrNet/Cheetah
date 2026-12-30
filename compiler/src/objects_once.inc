@@ -1,0 +1,338 @@
+// A loop's objects, found once. A field of an object in a store is found by its handle: the store's columns, the object's
+// chunk, its row. A loop that goes through a kept list, or works on one object's fields, did that again for each element.
+// Before a loop, each such field whose place can't change while it runs is found once, and what's in the loop goes through
+// that address (gen_stored_read, gen_ptr, stored_place, gen_shared_assign_direct).
+//
+// Where a field is changes with four things, which the loop's code is gone through for:
+// - which object it is: the names, fields and indexes that say so are changed (once_kept);
+// - the page it's in, by the first write to that column since the world was copied. The loop's own writes to the field have
+//   to be to the same object, by the same words, and then go through the address too (once_written); a write by any other
+//   name, or by code it calls, can be to an object beside it;
+// - an object of its type is made, or let go of: the page may grow, or be made this world's;
+// - what isn't followed here: another entity's components through the World, code that waits, a parallel loop.
+// What a loop only might write isn't made this world's before it does.
+
+typedef struct once_use {
+    const expr *field; // The object's field, as the code says it
+    const decl *of;
+    const char *key;
+    bool writes;
+} once_use;
+
+typedef struct once_scan {
+    VEC(once_use) uses;
+    VEC(const expr *) changed;   // Places that are no object's, which the loop writes, hands on to be, or calls a `mut` method of
+    VEC(str) declared;           // The loop's own names
+    decl found;                  // What it does to objects (loop_objects)
+    VEC(const decl *) calls;     // The code it calls, with all that calls
+    comp_mask moved;             // The types it makes objects of, or changes which places have one of
+    bool stop;
+} once_scan;
+
+// What says which object or list `e` is, by names, fields and indexes alone. False where it's more than that
+static bool once_key(const expr *e, sb *out)
+{
+    if (e->hoisted || e->kept || e->property || e->local_field || e->data_field || e->made || e->added || e->fold || e->constant) return false;
+    if (e->kind == E_THIS) {
+        sb_put(out, "this");
+        return true;
+    }
+    if (e->kind == E_NAME) {
+        if (e->bind != BIND_LOCAL && e->bind != BIND_PARAM && e->bind != BIND_FIELD) return false;
+        if (e->bind == BIND_LOCAL && (!e->local || e->local->query)) return false;
+        if (e->bind == BIND_PARAM && (!e->param || e->param->type.kind == TY_QUERY || e->param->verified || e->param->previous)) return false;
+        sb_printf(out, "%s" STR_FMT, e->bind == BIND_FIELD ? "this." : "", STR_ARG(e->name));
+        return true;
+    }
+    if (e->kind == E_MEMBER) {
+        if (!e->field || e->swizzle_len > 0 || e->typed_text || e->edge != EDGE_NONE || e->c_constant || !once_key(e->object, out)) return false;
+        sb_printf(out, "." STR_FMT, STR_ARG(e->member));
+        return true;
+    }
+    if (e->kind != E_INDEX || (e->object->type.kind != TY_LIST && e->object->type.kind != TY_ARRAY) || !once_key(e->object, out)) return false;
+    sb_put(out, "[");
+    if (e->lhs->kind == E_INT) sb_printf(out, "%lld", (long long)e->lhs->int_value);
+    else if (e->lhs->kind != E_NAME || (e->lhs->bind != BIND_LOCAL && e->lhs->bind != BIND_PARAM) || !once_key(e->lhs, out)) return false;
+    sb_put(out, "]");
+    return true;
+}
+
+static const decl *once_owner(const gen *g, const expr *field)
+{
+    return field->kind == E_NAME ? g->routine->owner : field->object->type.decl;
+}
+
+static void once_stmt(const gen *g, once_scan *s, const stmt *st);
+
+// `place` is written, or handed to code that may write it: a field of an object's, or a place of its own
+static void once_writes(const gen *g, once_scan *s, const expr *place)
+{
+    for (const expr *e = place;; e = e->object) {
+        if (stored_field(e)) {
+            sb key = {0};
+            const bool said = once_key(e, &key);
+            vec_push(s->uses, ((once_use){e, once_owner(g, e), said ? key.data : NULL, true}));
+            return;
+        }
+        if (e->kind != E_MEMBER && e->kind != E_INDEX) break;
+    }
+    vec_push(s->changed, place);
+}
+
+static void once_expr(const gen *g, once_scan *s, const expr *e)
+{
+    if (!e || s->stop) return;
+    if (e->lambda || e->property || e->kind == E_AWAIT || (e->block && e->kind != E_BLOCK) || e->call == CALL_ACTION || e->type.kind == TY_WORLD) {
+        s->stop = true;
+        return;
+    }
+    if (stored_field(e)) {
+        sb key = {0};
+        if (once_key(e, &key)) vec_push(s->uses, ((once_use){e, once_owner(g, e), key.data, false}));
+    }
+    if (e->binding) vec_push(s->declared, e->binding->name);
+    if (e->out_local) vec_push(s->declared, e->out_local->name);
+    if (e->kind == E_STEP) once_writes(g, s, e->lhs);
+    if (e->kind == E_METHOD && e->object && (e->call == CALL_METHOD ? !e->method || e->method->is_mut_method : writes(e))
+        && e->object->type.kind != TY_ENTITY && e->object->type.kind != TY_LOCAL_ENTITY) once_writes(g, s, e->object);
+    const decl *const m = e->call == CALL_FUNCTION || e->call == CALL_METHOD ? e->method : NULL;
+    for (int i = 0; i < e->args.count; i++) {
+        const param *p = m && i < m->params.count ? &m->params.items[i] : NULL;
+        const expr *const arg = e->args.items[i];
+        if (is_place(arg) && (p ? p->mode == PARAM_MUT || p->is_out : arg->is_out || i >= 32 || ((e->arg_mut | e->arg_out) >> i & 1u))) once_writes(g, s, arg);
+        once_expr(g, s, arg);
+    }
+    for (int i = 0; i < e->inits.count; i++) once_expr(g, s, e->inits.items[i].value);
+    once_expr(g, s, e->object);
+    once_expr(g, s, e->lhs);
+    once_expr(g, s, e->rhs);
+    once_expr(g, s, e->cond);
+    once_expr(g, s, e->priority_arg);
+    for (int i = 0; i < 2; i++) once_stmt(g, s, e->compare[i]);
+    once_stmt(g, s, e->step);
+    if (e->kind == E_BLOCK) once_stmt(g, s, e->block);
+}
+
+static void once_stmt(const gen *g, once_scan *s, const stmt *st)
+{
+    if (!st || s->stop) return;
+    if (st->kind == S_PARALLEL || st->parallel || st->property_set) {
+        s->stop = true;
+        return;
+    }
+    if (st->kind == S_VAR || st->kind == S_FOREACH) {
+        vec_push(s->declared, st->name);
+        if (st->is_mut && st->kind == S_FOREACH && st->value && is_place(st->value)) once_writes(g, s, st->value);
+    }
+    if (st->kind == S_ASSIGN) once_writes(g, s, st->target);
+    once_expr(g, s, st->value);
+    once_expr(g, s, st->target);
+    once_expr(g, s, st->cond);
+    once_expr(g, s, st->by);
+    once_expr(g, s, st->offset);
+    for (int i = 0; i < st->stmts.count; i++) once_stmt(g, s, st->stmts.items[i]);
+    for (int i = 0; i < st->cases.count; i++) {
+        const switch_case *part = &st->cases.items[i];
+        for (int k = 0; k < part->labels.count; k++) once_expr(g, s, part->labels.items[k]);
+        for (int k = 0; k < part->body.count; k++) once_stmt(g, s, part->body.items[k]);
+    }
+    once_stmt(g, s, st->init);
+    once_stmt(g, s, st->step);
+    once_stmt(g, s, st->then_stmt);
+    once_stmt(g, s, st->else_stmt);
+}
+
+// Whether a variable's value is reached by an address, so that another name's can be the same
+static bool once_by_address(const expr *root)
+{
+    if (root->kind == E_THIS || root->bind == BIND_FIELD) return true;
+    return root->bind == BIND_PARAM && root->param->function_param && (root->param->mode == PARAM_MUT || root->param->is_out);
+}
+
+static const expr *once_root(const expr *e)
+{
+    while (e->kind == E_MEMBER || e->kind == E_INDEX) e = e->object;
+    return e;
+}
+
+// Whether the loop leaves `field` of objects of `of` as it is, but for the uses `but` says (NULL: none of them)
+static bool once_unwritten(const once_scan *s, const decl *of, const field *field, const char *but)
+{
+    for (int i = 0; i < s->uses.count; i++) {
+        const once_use *u = &s->uses.items[i];
+        if (u->writes && u->of == of && u->field->field == field && (!but || !u->key || strcmp(u->key, but) != 0)) return false;
+    }
+    for (int i = 0; i < s->calls.count; i++) {
+        const decl *const m = s->calls.items[i];
+        for (int k = 0; k < m->shared_changes.count; k++) {
+            const shared_read *one = &m->shared_changes.items[k];
+            if (one->of == of && (!one->field || one->field == field)) return false;
+        }
+    }
+    return true;
+}
+
+// Whether `e`, which says which object or list, says the same one for as long as the loop runs
+static bool once_kept(const gen *g, const once_scan *s, const expr *e)
+{
+    if (e->kind == E_INT) return true;
+    if (stored_field(e)) {
+        if (mask_has(s->moved, once_owner(g, e)->shared_index) || !once_unwritten(s, once_owner(g, e), e->field, NULL)) return false;
+        return e->kind == E_NAME || once_kept(g, s, e->object);
+    }
+    if (e->kind == E_NAME) {
+        for (int i = 0; i < s->declared.count; i++) if (str_eq(s->declared.items[i], e->name)) return false;
+    }
+    // (A place of the loop's that this is in, or that is in this)
+    sb key = {0};
+    if (!once_key(e, &key)) return false;
+    for (int i = 0; i < s->changed.count; i++) {
+        const expr *at = s->changed.items[i];
+        const expr *const root = once_root(at), *const mine = once_root(e);
+        if (root->kind != E_NAME && root->kind != E_THIS) return false;
+        if (root->kind == E_NAME && mine->kind == E_NAME && root->bind == mine->bind && !str_eq(root->name, mine->name)
+            && !(once_by_address(root) && once_by_address(mine))) continue;
+        if (root->kind == E_NAME && root->bind == BIND_LOCAL && (mine->kind != E_NAME || mine->bind != BIND_LOCAL)) continue;
+        if (once_by_address(root) && once_by_address(mine) && (root->kind != mine->kind || root->bind != mine->bind || !str_eq(root->name, mine->name))) return false;
+        sb theirs = {0};
+        while (!once_key(at, &theirs)) { // `row[i + 1].x`: of `row`
+            theirs = (sb){0};
+            if (at->kind != E_MEMBER && at->kind != E_INDEX) return false;
+            at = at->object;
+        }
+        const size_t a = strlen(key.data), b = strlen(theirs.data), n = a < b ? a : b;
+        if (strncmp(key.data, theirs.data, n) != 0) continue;
+        const char next = a == b ? 0 : a < b ? theirs.data[n] : key.data[n];
+        if (!next || next == '.' || next == '[') return false;
+    }
+    if (e->kind == E_NAME || e->kind == E_THIS) return true;
+    return once_kept(g, s, e->object) && (e->kind != E_INDEX || once_kept(g, s, e->lhs));
+}
+
+static void once_called(once_scan *s, const decl *code)
+{
+    for (int k = 0; k < code->shared_calls.count; k++) {
+        const decl *const m = code->shared_calls.items[k];
+        bool had = false;
+        for (int j = 0; j < s->calls.count && !had; j++) had = s->calls.items[j] == m;
+        if (!had) vec_push(s->calls, m);
+    }
+}
+
+// Goes through what loop `loop` runs. False where it does what isn't followed
+static bool once_look(const gen *g, once_scan *s, const stmt *loop)
+{
+    loop_objects(g->routine ? g->routine : g->code, loop, &s->found);
+    if (s->found.shared_unknown) return false;
+    s->moved = mask_or(s->found.shared_allocs, s->found.shared_rcs);
+    once_called(s, &s->found);
+    for (int i = 0; i < s->calls.count; i++) once_called(s, s->calls.items[i]);
+    if (loop->kind == S_FOREACH) vec_push(s->declared, loop->name);
+    else {
+        once_expr(g, s, loop->cond);
+        once_stmt(g, s, loop->step);
+    }
+    once_stmt(g, s, loop->then_stmt);
+    // (A write it makes some way that isn't said here is by no name)
+    for (int i = 0; i < s->found.shared_changes.count && !s->stop; i++) {
+        const shared_read *one = &s->found.shared_changes.items[i];
+        bool said = false;
+        for (int k = 0; k < s->uses.count && !said; k++) said = s->uses.items[k].writes && s->uses.items[k].of == one->of && s->uses.items[k].field->field == one->field;
+        if (!said) s->moved = mask_or(s->moved, mask_bit(one->of->shared_index));
+    }
+    return !s->stop;
+}
+
+static bool once_allowed(const gen *g)
+{
+    if (!g->prog->uses_shared || g->task || g->comparing || g->shared_replay || g->shared_inline_handle || g->no_objects) return false;
+    if (!g->code) return g->routine != NULL;
+    return !g->code->gathers_shared_store && !g->code->gathers_shared_alloc; // (What those write is put off)
+}
+
+// The address of a field, found before what comes next
+static void once_find(gen *g, const expr *field, const bool writes, const char *key)
+{
+    sb *o = &g->c;
+    const decl *const d = once_owner(g, field);
+    const char *const ct = shared_column_type(field->field->type);
+    const char *const r = made_up(g, "at"), *const w = writes ? made_up(g, "to") : NULL;
+    indent(g, o);
+    sb_printf(o, "const %s *%s%s = purr_sref_%s_%s(", ct, writes ? "" : "const ", r, type_cname(d), field_cname(field->field));
+    gen_store_ptr(g, o, d->shared_index);
+    sb_put(o, ", ");
+    gen_shared_handle_of(g, o, field);
+    sb_put(o, ");\n");
+    if (writes) line(g, o, "%s *%s = NULL;", ct, w);
+    line(g, o, "(void)%s;", r);
+    vec_push(g->once, ((once_place){key, r, w, d, field->field, g->routine, g->code, g->frame, g->par_loop, g->rows_task}));
+}
+
+// Before loop `loop`: what can be found once is, in a block of its own where `block` says the loop has none. Whether there
+// was any; once_close, with how many there were before (g->once.count), ends it
+static bool once_open(gen *g, const stmt *loop, const bool block)
+{
+    if (!once_allowed(g)) return false;
+    once_scan scan = {0};
+    if (!once_look(g, &scan, loop)) return false;
+    const int before = g->once.count;
+    for (int i = 0; i < scan.uses.count; i++) {
+        const once_use *u = &scan.uses.items[i];
+        if (!u->key || !u->of->is_shared || mask_has(scan.moved, u->of->shared_index)) continue;
+        if (once_at(g, u->field)) continue; // A loop's around this one, or here already
+        if (u->field->kind != E_NAME && !once_kept(g, &scan, u->field->object)) continue;
+        if (!once_unwritten(&scan, u->of, u->field->field, u->key)) continue;
+        bool writes = false;
+        for (int k = 0; k < scan.uses.count; k++) writes |= scan.uses.items[k].writes && scan.uses.items[k].key && strcmp(scan.uses.items[k].key, u->key) == 0;
+        if (block && g->once.count == before) {
+            line(g, &g->c, "{");
+            g->indent++;
+        }
+        once_find(g, u->field, writes, u->key);
+    }
+    return g->once.count > before;
+}
+
+static void once_close(gen *g, const int before, const bool block)
+{
+    if (g->once.count == before) return;
+    g->once.count = before;
+    if (!block) return;
+    g->indent--;
+    line(g, &g->c, "}");
+}
+
+// The address of the object's field `field` found before a loop this is in, or NULL
+static const once_place *once_at(const gen *g, const expr *field)
+{
+    if (!g->once.count || !stored_field(field)) return NULL;
+    sb key = {0};
+    if (!once_key(field, &key)) return NULL;
+    for (int i = g->once.count - 1; i >= 0; i--) {
+        const once_place *p = &g->once.items[i];
+        if (strcmp(p->key, key.data) == 0) {
+            return p->routine == g->routine && p->code == g->code && p->frame == g->frame && p->par_loop == g->par_loop
+                && p->rows_task == g->rows_task && !g->comparing ? p : NULL;
+        }
+    }
+    return NULL;
+}
+
+// Before a write through it: its page made this world's, at the loop's first
+static void once_own(gen *g, sb *o, const once_place *p, const expr *field)
+{
+    sb_printf(o, "if (!%s && (%s = purr_smut_%s_%s(", p->write, p->write, type_cname(p->of), field_cname(p->field));
+    gen_store_ptr(g, o, p->of->shared_index);
+    sb_put(o, ", ");
+    gen_shared_handle_of(g, o, field);
+    sb_printf(o, ")) != NULL) %s = %s; ", p->read, p->write);
+}
+
+// Whether the list a foreach goes through, an object's field, stays where it is as the loop runs
+static bool once_through(const gen *g, const stmt *loop, const expr *field)
+{
+    if (!loop || !once_allowed(g) || loop->is_mut || loop->query || loop->parallel) return false;
+    once_scan scan = {0};
+    const decl *const d = once_owner(g, field);
+    return once_look(g, &scan, loop) && !mask_has(scan.moved, d->shared_index) && once_unwritten(&scan, d, field->field, NULL);
+}

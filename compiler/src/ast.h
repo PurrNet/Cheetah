@@ -865,9 +865,20 @@ typedef struct decl {
     comp_mask shared_rcs;    // Systems/functions: shared stores retained/released
     comp_mask shared_locals; // Routines: shared stores held by any local variable or value param
     VEC(shared_read) shared_fields; // ...and which fields, by this routine's own code
+    VEC(shared_read) shared_changes; // ...and which it writes
     bool shared_unknown;     // Runs code that isn't followed, which may read or change anything of any object
     VEC(struct decl *) shared_calls; // Routines: the ones their code calls, whose reads and writes of objects are theirs too
     comp_mask shared_caller_live; // Functions/methods: shared stores live in a local/value-param across any call site
+    // A per-entity system that changes objects, each of which it gets from its own entity's components: its entities go to
+    // threads while no two places have one of the objects of `objects_apart`, and in their order on one otherwise
+    // (objects_alone.inc)
+    bool objects_alone;
+    comp_mask objects_apart;
+    // ...and why it isn't one, for a system that changes objects: `objects_kept` (its words: what its code does, or gets one
+    // from) with a type of theirs, and where
+    const char *objects_kept;
+    const struct decl *objects_kept_of;
+    loc objects_kept_at;
     bool gathers_shared_store; // Per-entity system whose shared-store field writes run via sharded gather
     bool gathers_shared_alloc; // Per-entity system whose shared-store allocs/RCs are logged in entity order and replayed in done
     struct shared_gather_plan *shared_gather; // Plan for sharded-gather shared-store writes (NULL otherwise)
@@ -1109,6 +1120,7 @@ typedef struct decl {
     struct decl *given_wrapper;  // The function made for its calls at another entity whose value is used
     bool body_checked; // Prevents repeated checks of lazily instantiated placement methods
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
+    bool changes_object;      // ...of an object in a store, by the number it is called on: what has that number stays as it is
     property *accessor;       // A property's ordinary, inlineable getter or setter.
     bool is_operator;         // `Money operator +(Money a, Money b)`: in a struct, with no value of its own
     bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
@@ -2796,6 +2808,8 @@ bool system_splits_in_order(const decl *sys);
 // ...of which those that change their rows' text, lists or grids, in runs (purr/heap.h, A heap in runs),
 // and of those, the ones whose rows queue nothing: their runs are each entity's own, by its identity, not
 // shares of the order.
+bool system_objects_alone(const decl *sys);
+void loop_objects(const decl *code, const stmt *loop, decl *found);
 bool system_heap_runs(const decl *sys);
 bool system_heap_runs_scattered(const decl *sys);
 bool system_logs_groups(const decl *sys);
