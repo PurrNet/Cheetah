@@ -81,7 +81,8 @@ namespace PurrNet.Cheetah.CSharp
             if (GodotAddedNode(call, method) is ExpressionSyntax node)   // (GodotAddedTo)
             {
                 var made = GodotInstantiates(node, f.Model, out var its) ? its : f.Model.GetTypeInfo(node).Type;
-                var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
+                var of = self ? f.Identity : ReceiverOf(call) is ExpressionSyntax on ? f.Model.GetTypeInfo(on).Type
+                    : f.Model.GetEnclosingSymbol(call.SpanStart)?.ContainingType;   // (a plain node class's own, which code here may call)
                 bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(method.Name == "AddSibling" && IsGodotComponent(of));
                 if (under && GodotIsMade(node, f.Model) != GodotMade.Never)   // (Godot.PutUnder, Godot.PutBeside)
                 {

@@ -42,7 +42,7 @@ namespace
 		TSet<AActor*> Before;
 		TStrongObjectPtr<UNavigationSystemV1> System;
 
-		// Two rooms and the one way between them, 8 m by 6, as compiler/unreal/tests/obstacles-doors has them. Or a hall of 16 by 10
+		// Two rooms and the one way between them, 9 m by 6, nearly as compiler/unreal/tests/obstacles-doors has them. Or a hall of 16 by 10
 		explicit FHalls(UWorld* In, bool bHall = false) : World(In)
 		{
 			for (TActorIterator<AActor> One(World); One; ++One) Before.Add(*One);
@@ -52,7 +52,7 @@ namespace
 			}
 			else
 			{
-				Lay(FVector(100, 300, -50), FVector(270, 670, 100));
+				Lay(FVector(50, 300, -50), FVector(370, 670, 100)); // Wider, for a Large one: before 5.8 Unreal has no ground for it in the others
 				Lay(FVector(400, 100, -50), FVector(870, 270, 100));
 				Lay(FVector(700, 300, -50), FVector(270, 670, 100));
 			}

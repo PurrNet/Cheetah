@@ -1,0 +1,205 @@
+// A `mut var a = list[idx]; ... list[idx] = a;` over a flat writable list of structs >= 16 bytes updates the element
+// in place when every exit path leaves `list[idx]` consistent (try_inplace_elem in compiler/src/codegen.c).
+
+struct Item
+{
+    int x;
+    int y;
+    int hp;
+    int wait;
+    int kills;
+    int flags;
+}
+
+singleton Out
+{
+    int sumSimple;
+    int sumOverwrite;
+    int sumSwitch;
+    int sumOob;
+    int sumDirtyCont;
+    int sumReadsOther;
+    int sumMutIdx;
+}
+
+scene Main { }
+
+void StepPos(mut int x, mut int y, int delta)
+{
+    x = x + delta;
+    y = y - delta;
+}
+
+bool Advance(mut int x, mut int hp)
+{
+    x = x + 3;
+    hp = hp - 10;
+    return hp > 0;
+}
+
+int Decide(mut int hp, mut int wait, int hit)
+{
+    hp = hp - hit;
+    if (hp <= 0)
+    {
+        hp = 100;
+        wait = wait + 1;
+        return 1;
+    }
+    if (wait % 3 == 0) return 2;
+    return 0;
+}
+
+void ResetPos(int i, out int x, out int y)
+{
+    x = i * 5;
+    y = i * 7;
+}
+
+// Positive 1: early continue before mutation, then mutating call and write-back -> promoted in place
+int RunSimple(mut List<Item> items)
+{
+    for (var i = 0; i < items.count; i++)
+    {
+        mut var a = items[i];
+        if (a.hp <= 0) continue;
+        a.flags = a.flags + 1;
+        StepPos(a.x, a.y, i % 5);
+        items[i] = a;
+    }
+    mut var s = 0;
+    for (var i = 0; i < items.count; i++) s = s * 31 + items[i].x + items[i].y + items[i].flags;
+    return s;
+}
+
+// Positive 2: conditional overwrite (`items[i] = default; continue;`) and read after write-back -> promoted in place
+int RunOverwrite(mut List<Item> items)
+{
+    mut var aliveSum = 0;
+    for (var i = 0; i < items.count; i++)
+    {
+        mut var a = items[i];
+        if (a.hp <= 0) continue;
+        if (!Advance(a.x, a.hp))
+        {
+            items[i] = default;
+            continue;
+        }
+        items[i] = a;
+        aliveSum = aliveSum + a.x + a.hp;
+    }
+    mut var s = aliveSum;
+    for (var i = 0; i < items.count; i++) s = s * 31 + items[i].x + items[i].hp;
+    return s;
+}
+
+// Positive 3: switch with mutating cond, out params, and write to another list type -> promoted in place
+int RunSwitch(mut List<Item> items, mut List<int> log, List<int> hits)
+{
+    for (var i = 0; i < items.count; i++)
+    {
+        mut var a = items[i];
+        a.kills += hits[i];
+        switch (Decide(a.hp, a.wait, hits[i]))
+        {
+            case 1:
+                ResetPos(i, out a.x, out a.y);
+                break;
+            case 2:
+                log[i] = a.x + a.y;
+                break;
+        }
+        items[i] = a;
+    }
+    mut var s = 0;
+    for (var i = 0; i < items.count; i++) s = s * 31 + items[i].x + items[i].y + items[i].hp + items[i].kills + log[i];
+    return s;
+}
+
+// Positive 4: loop range goes out of bounds on both ends -> OOB reads zero and writes nothing
+int RunOob(mut List<Item> items)
+{
+    mut var seen = 0;
+    for (var i = -2; i < items.count + 2; i++)
+    {
+        mut var a = items[i];
+        seen = seen + a.x;
+        a.x = a.x + 11;
+        items[i] = a;
+    }
+    mut var s = seen;
+    for (var i = 0; i < items.count; i++) s = s * 31 + items[i].x;
+    return s;
+}
+
+// Negative 1: mutates `a` then continues without write-back -> must NOT promote in place
+int RunDirtyContinue(mut List<Item> items)
+{
+    for (var i = 0; i < items.count; i++)
+    {
+        mut var a = items[i];
+        a.x = a.x + 100;
+        if (i % 2 == 0) continue;
+        items[i] = a;
+    }
+    mut var s = 0;
+    for (var i = 0; i < items.count; i++) s = s * 31 + items[i].x;
+    return s;
+}
+
+// Negative 2: reads another element of the same list during `a`'s lifetime -> must NOT promote in place
+int RunReadsOther(mut List<Item> items)
+{
+    for (var i = 0; i < items.count; i++)
+    {
+        mut var a = items[i];
+        a.x = a.x + 5;
+        a.y = a.y + items[i].x; // Must see the OLD items[i].x, not a.x!
+        items[i] = a;
+    }
+    mut var s = 0;
+    for (var i = 0; i < items.count; i++) s = s * 31 + items[i].x + items[i].y;
+    return s;
+}
+
+// Negative 3: modifies index variable before write-back -> must NOT promote in place
+int RunMutIdx(mut List<Item> items)
+{
+    for (var i = 0; i < items.count; i++)
+    {
+        mut var j = i;
+        mut var a = items[j];
+        a.x = a.x + 7;
+        if (j + 1 < items.count) j = j + 1;
+        items[j] = a;
+    }
+    mut var s = 0;
+    for (var i = 0; i < items.count; i++) s = s * 31 + items[i].x;
+    return s;
+}
+
+List<Item> Seed()
+{
+    mut List<Item> list = [];
+    list.Resize(64);
+    for (var i = 0; i < 64; i++)
+    {
+        list[i] = Item { x = i * 3 + 1, y = i * 2 - 5, hp = i % 5 == 0 ? 0 : (i % 4) * 10 + 5, wait = i % 6, kills = i, flags = i % 3 };
+    }
+    return list;
+}
+
+event(EarlySpawned) Run(with Main, mut Out o)
+{
+    mut var l1 = Seed(); o.sumSimple = RunSimple(l1);
+    mut var l2 = Seed(); o.sumOverwrite = RunOverwrite(l2);
+    mut var l3 = Seed();
+    mut List<int> log = []; log.Resize(64);
+    mut List<int> hits = []; hits.Resize(64);
+    for (var i = 0; i < 64; i++) hits[i] = (i % 7) * 8;
+    o.sumSwitch = RunSwitch(l3, log, hits);
+    mut var l4 = Seed(); o.sumOob = RunOob(l4);
+    mut var l5 = Seed(); o.sumDirtyCont = RunDirtyContinue(l5);
+    mut var l6 = Seed(); o.sumReadsOther = RunReadsOther(l6);
+    mut var l7 = Seed(); o.sumMutIdx = RunMutIdx(l7);
+}
