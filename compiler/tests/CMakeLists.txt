@@ -4062,7 +4062,7 @@ function(purr_e2e_graph_test name)
 endfunction()
 foreach(name IN ITEMS conditional structs methods overloads operators events commands enums switch_values loops strings
         lists maps generics generic_structs tasks actions sort defaults properties queries
-        local_events increments crossplatform random world_functions)
+        local_events increments crossplatform random world_functions given given_overloads)
     purr_e2e_graph_test(${name})
 endforeach()
 
