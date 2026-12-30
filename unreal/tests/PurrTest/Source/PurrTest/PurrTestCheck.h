@@ -137,6 +137,7 @@ void CheckNextLevels(class UPurrMatch* Match, class UWorld* World);
 void CheckStartAgain(class UPurrMatch* Match, class UWorld* World);
 void CheckShortcuts(class UPurrMatch* Match, class UWorld* World);
 void CheckLeftOut();
+void CheckKilled(class UWorld* World);
 
 /** Packets beside the match: what one holds, who hears it, and Blueprint's nodes (PurrPacketsTest.cpp). */
 void CheckPackets(class UPurrMatch* Match, class UWorld* World);

@@ -998,6 +998,7 @@ typedef struct decl {
     bool world_held;      // Components: read through the World by what code that holds a changed copy runs (parallel.c, find_world_held)
     bool made_looked;     // Components: code asks for it of an entity it has just spawned (expr.made)
     struct decl *made_by; // ...and the [Made] function that says what it starts as, which such a look runs first (made.h)
+    bool made_again;      // ...and that one looks at what a [Made] function says too, its own component of another entity among it
     bool made_in;         // Code: a run that looks at what it spawned gets to it (made.h)
     bool sees_made;       // ...and it makes such a call, itself or in what it calls
     bool made_started;    // Async functions: one can start for an entity the code that starts it has just spawned (made.h)
@@ -1427,6 +1428,8 @@ typedef struct decl {
     // ...and for the others, of the components some player's world may lack, those its code uses: a player runs it who
     // has each of them that what it's about has. `client_beyond`: those it uses of more than its own entity
     comp_mask client_uses, client_beyond;
+    // ...and of an async function or handler: all its code changes of the match is of the entity it runs for
+    bool changes_own_only;
     // What this code's own text uses, for that: the components it names, those of an entity that isn't the one it
     // runs for (or may not be), whether it changes who sees what, and what each entity it makes is made of
     comp_mask touches, touches_beyond;
@@ -1639,6 +1642,7 @@ typedef struct prefab_node {
     const unit *unit;
     loc base_at, base_qual_at;
     decl *base_decl;
+    bool loose; // `loose entity Gun { ... }`: made with the tree, under nothing
     VEC(expr *) components;
     VEC(struct prefab_node *) children;
 } prefab_node;
@@ -1658,7 +1662,7 @@ typedef enum transform_keeper {
 
 typedef struct prefab_entity {
     str path;
-    int parent;
+    int parent; // The entity of the tree it's under, or -1: the root, and a loose one
     expr *spawn;
     // A Transform the prefab offered (expr.offered), and what became of it (transform_kept.inc)
     bool offered;
@@ -2489,6 +2493,9 @@ typedef struct program {
     mask_list archetypes;      // Component masks (the components that aren't sparse), in derivation order.
     mask_list possible;        // Per archetype: the sparse components its entities can have (stored with a presence byte each)
     comp_mask sparse_mask;     // The sparse components (decl.is_sparse)
+    // Per component, as bits, (MAX_ARCHETYPES + 63) / 64 words each: the archetypes whose entities have it, or can
+    // have it where it's sparse (parallel.c, settle_holders). NULL where the archetypes are more than can be told
+    const uint64_t *holders;
     VEC(bool) archetype_local; // Per archetype: in the local world rather than the match
     VEC(bool) spawn_target;    // Per archetype: does some Spawn create it directly?
     mask_list idle_prefabs;    // What the prefabs have that no Spawn the game can come to makes (prefab_reached.inc)

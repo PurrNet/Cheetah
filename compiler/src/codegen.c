@@ -17098,6 +17098,17 @@ static void gen_stored(gen *g)
     sb_put(o, "    purr_scratch_reset(mark);\n    return sent;\n}\n\n");
 }
 
+// Whether a prefab spawned with an Owner has an entity under nothing (`loose entity`), which a walk down from its root
+// doesn't come by: a command of its own gives it the Owner, before any of the prefab hears that it's there
+static bool prefabs_own_loose(const program *prog)
+{
+    for (int s = 0; s < prog->prefab_sites.count; s++) {
+        const prefab_instance *p = prog->prefab_sites.items[s]->prefab;
+        for (int i = 1; p->owns_below && i < p->entities.count; i++) if (p->entities.items[i].parent < 0) return true;
+    }
+    return false;
+}
+
 // purr_command_fits: whether a queued change is as big as what it says it is
 // needs. One unpacked from bytes another machine sent could say it's a spawn
 // and be a few bytes long, and applying it would read past it.
@@ -17135,6 +17146,7 @@ static void gen_command_fits(gen *g)
     if (prog->joins_again) sb_put(o, "    case PURR_CMD_JOIN_AGAIN: break;\n");
     if (prog->keeps_scene) sb_put(o, "    case PURR_CMD_KEEP: break;\n");
     if (prog->moves_scene) sb_put(o, "    case PURR_CMD_MOVE_SCENE: need = PURR_COMMAND_SIZE(parent); break;\n");
+    if (prefabs_own_loose(prog)) sb_put(o, "    case PURR_CMD_OWN_LOOSE: need = PURR_COMMAND_SIZE(parent); break;\n");
     if (prog->hierarchy[0] || prog->hierarchy[1]) sb_put(o, "    case PURR_CMD_PARENT: need = PURR_COMMAND_SIZE(parent); break;\n");
     sb_put(o, "    default: return false;\n    }\n    return c->size >= need;\n}\n\n");
 }
@@ -17213,6 +17225,7 @@ static void gen_command_recorders(gen *g)
     if (prog->joins_again) sb_put(o, ", PURR_CMD_JOIN_AGAIN");
     if (prog->keeps_scene) sb_put(o, ", PURR_CMD_KEEP");
     if (prog->moves_scene) sb_put(o, ", PURR_CMD_MOVE_SCENE");
+    if (prefabs_own_loose(prog)) sb_put(o, ", PURR_CMD_OWN_LOOSE");
     sb_put(o, " };\n\n");
     gen_sent_runs(g);
     if (prog->preparing) sb_put(o, "typedef struct purr_preparation_birth { uint32_t size, pad; purr_entity entity; } purr_preparation_birth;\n"
@@ -17835,6 +17848,14 @@ static void gen_owned_below(gen *g)
                      "        Owner has;\n"
                      "        if (purr_load_Owner_at(w, loc, &has) && purr_player_is_null(has.%s)) (void)purr_store_Owner(w, at, &is);\n"
                      "    }\n}\n\n", walk, player);
+        if (prefabs_own_loose(prog))
+            sb_printf(o, "// ...and to one of the prefab's under nothing, `root`, and those below it, that of the prefab's own root, `from`\n"
+                         "static __attribute__((noinline)) void purr_spawn_loose(purr_world *w, const purr_entity from, const purr_entity root)\n{\n"
+                         "    Owner is, own;\n    if (!purr_load_Owner(w, from, &is)) return;\n"
+                         "    if (purr_load_Owner(w, root, &own) && purr_player_is_null(own.%s)) (void)purr_store_Owner(w, root, &is);\n%s"
+                         "        Owner has;\n"
+                         "        if (purr_load_Owner_at(w, loc, &has) && purr_player_is_null(has.%s)) (void)purr_store_Owner(w, at, &is);\n"
+                         "    }\n}\n\n", player, walk, player);
     }
 }
 
@@ -18466,6 +18487,7 @@ static void gen_apply(gen *g, const bool local)
             sb_put(&parent_case, "                break;\n");
         }
         sb_put(&parent_case, "            default: break;\n            }\n            break;\n");
+        if (!local && prefabs_own_loose(prog)) sb_put(&parent_case, "        case PURR_CMD_OWN_LOOSE: purr_spawn_loose(w, c->data.parent.parent, c->entity); break;\n");
     }
     if (runs) sb_put(&parent_case, "        case PURR_CMD_EVENTS: purr_apply_events(w, c); break;\n");
     if (!local && prog->uses_finish)
@@ -37325,6 +37347,7 @@ static void gen_game_api(gen *g)
                   "    .apply_client_changes = purr_game_apply_client_changes,\n"
                   "    .client_changes_sums = purr_game_client_changes_sums,\n"
                   "    .client_changes_back = purr_game_client_changes_back,\n");
+        if (match_waits_own_only(g)) sb_put(o, "    .client_doubt_waits = purr_game_client_doubt_waits,\n");
         if (prog->input) sb_put(o, "    .filter_client_input = purr_game_filter_client_input,\n"
                                   "    .filter_client_inputs = purr_game_filter_client_inputs,\n"
                                   "    .client_input_masks = purr_game_client_input_masks,\n");

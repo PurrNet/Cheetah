@@ -328,6 +328,13 @@ const TCHAR* Purr::OperatorOf(const FString& Function)
 	return Found ? *Found : nullptr;
 }
 
+const TCHAR* Purr::RollsArray(FName Function)
+{
+	const FString Name = Function.ToString();
+	return Name.StartsWith(TEXT("Array_Random")) || Name == TEXT("Array_ShuffleFromStream")
+		? TEXT("Each machine would roll its own. Use Match Random Integer from 0 to the array's Last Index, and Get with it. Shuffle works, and rolls the match's.") : nullptr;
+}
+
 FString Purr::Quoted(const FString& Said)
 {
 	FString Out = Said;

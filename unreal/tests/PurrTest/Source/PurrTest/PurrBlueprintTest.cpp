@@ -3828,7 +3828,7 @@ static void CheckAdvice(UWorld* World)
 		{ APlayerController::StaticClass(), TEXT("GetPlayerViewPoint"), TEXT("Use Match Get Player View Point,") }, // (AController's)
 		{ UKismetMathLibrary::StaticClass(), TEXT("RandomFloat"), TEXT("Each machine would roll its own.") }, // (Unreal's Random Integer is under Max, and Match Random Integer up to it)
 		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Length"), TEXT("choose Hide Exec pins") },
-		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Random"), TEXT("A simulated graph can't do this to an array yet.") },
+		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Random"), TEXT("Each machine would roll its own.") },
 	};
 	FFlowDrawing Sheet(TEXT("BP_Advice"), ASimulatedActor::StaticClass());
 	Sheet.Variable(TEXT("Seconds"), FDrawing::Type(S::PC_Real));
@@ -4454,6 +4454,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("StartAgain"), [&] { CheckStartAgain(Match, World); } },
 		{ TEXT("Shortcuts"), [&] { CheckShortcuts(Match, World); } },
 		{ TEXT("Packets"), [&] { CheckPackets(Match, World); } },
+		{ TEXT("Killed"), [&] { CheckKilled(World); } },
 	};
 	TArray<FString> Names;
 	Only.ParseIntoArray(Names, TEXT(","));

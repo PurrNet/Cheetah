@@ -1194,6 +1194,7 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
                 && (has_hash ? g->client_hash(world, player) == hash : same_half(g->client_hash(world, player), hash));
         }
         if (ok && apart) take_own_journals(&journal, own, alike);
+        if (ok && apart && g->client_doubt_waits) g->client_doubt_waits(world, own->world, base, player);
         free(now);
         free(was);
         changes = true;
@@ -3335,7 +3336,7 @@ static void send_lacking(purr_server *s, connection *c, const uint8_t *lacks, co
 // after its sending (a player too far behind for the ticks kept).
 static void prepare_wanted(purr_server *s)
 {
-    if (!s->whole_waiting || s->ended) return;
+    if (!s->whole_waiting || s->over) return;
     const purr_engine *const engine = purr_engine_of(s->game);
     const purr_jobs *const loops = engine->loops_enter(s->desc.jobs); // A whole projection is read on the pool (client_state)
     while (s->whole_waiting && s->whole_work < WHOLE_UPDATE_MOST) {
@@ -7704,6 +7705,8 @@ uint32_t purr_server_tick(const purr_server *s)
 }
 
 uint32_t purr_server_refused_builds(const purr_server *s) { return s->refused_builds; }
+
+bool purr_server_over(const purr_server *s) { return s && s->over; }
 
 uint32_t purr_server_player_count(const purr_server *s)
 {
@@ -12700,6 +12703,12 @@ static void run_client(purr_client *c, const double now)
     if (!watched && now - c->last_heard > patience) {
         say_unanswered(c, patience);
         go_offline(c, PURR_DISCONNECT_TIMED_OUT);
+        return;
+    }
+    // A server says goodbye in every update once this player has the match's last tick, and is gone soon after: where all
+    // of those were lost, its silence says it
+    if (c->loaded && now - c->last_heard > ENDING_WAIT && finished_at(c, c->verified)) {
+        go_offline(c, PURR_DISCONNECT_ENDED);
         return;
     }
     // Nothing came after the server's welcome: it let go of this player before it wrote back, as of one whose game stood

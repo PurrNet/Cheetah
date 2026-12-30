@@ -77,6 +77,9 @@ void diag_note_host(loc at, int w, ...); // Nothing where the host's text is ""
 const char *host_type_name(loc at, const char *qualified, char *out, size_t room);
 // ...as `host` does, into `out`: false where the table has no name for it
 bool host_type_of(diag_host host, const char *qualified, char *out, size_t room);
+// A prefab as `at`'s host names it, by its name in Purr: in Godot it is a scene, `Scene_pickups__coin_x2d_2` for
+// res://pickups/coin-2.tscn (PurrLowerScene.prefab_of). Its own name in any other. Into `out`, which it returns
+const char *host_prefab_name(loc at, const char *name, char *out, size_t room);
 // `w`'s text for `host`, as host_text gives it for a place's
 const char *host_text_in(diag_host host, host_word w);
 

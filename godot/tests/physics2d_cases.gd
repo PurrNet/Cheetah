@@ -496,7 +496,7 @@ func _spawned() -> void:
 	_case("a 2D scene code instantiates, its body of two boxes: the second a Box2D.Part", _lower(_root([layer]),
 		[{"path": "res://tests/layer2d.gd", "text": text}, {"path": "res://tests/slab2d.gd", "text": slab_text}]),
 		["Box2D.Target", "system Godot_Animate2D(", "body.position = body.stepPosition;", "body.angle = body.stepAngle;",
-			"Spawn(Box2D.Part { of = ownedBody }, Box2D.Box {", "Spawn(Box2D.Part { of = body }, Box2D.Box {"])
+			"loose entity more_0 // .\n        {\n            Box2D.Part { of = this.root };\n            Box2D.Box {"])
 
 
 # A TileMapLayer in a scene: its tiles collide where the scene is an instance in the main scene, and where code
@@ -575,7 +575,7 @@ func _scaled_root() -> void:
 	for path: String in texts:
 		scripts.append({"path": path, "text": texts[path]})
 	_case("a node under the scaled root of a scene code instantiates is as far from it as it's shown", _lower(_root([builder]), scripts),
-		["localScale = float3(2.0, 2.0, 2.0) }, value", "Transform { localPosition = float3(1.0, 3.0, 0.0), ", "part_0.SetParent(root, false);"])
+		["localScale = float3(2.0, 2.0, 2.0) };\n        Tower3D", "        entity part_0 // Flag\n        {\n            Transform { localPosition = float3(1.0, 3.0, 0.0), "])
 
 
 # A node mirrored by a negative scale has its shapes where they're shown: under a scaled node, and as a scene's root, which
@@ -945,7 +945,7 @@ script = ExtResource("2")
 		var root := packed.instantiate()
 		var cs := PurrBuildCSharp.new()
 		var nodes := []
-		cs._read_scene(root, by_path, {}, [{"form": "entity"}], nodes, [], [], {})
+		cs._read_scene(root, by_path, {}, [{"form": "entity"}], nodes, [], [])
 		cs._check_unresolved_links(packed, nodes)
 		root.free()
 		if cs.diagnostics.size() != lower.errors.size() or (not cs.diagnostics.is_empty() and
@@ -995,11 +995,11 @@ func _set_before_added(component: bool) -> void:
 		scripts.append({"path": aim_path, "text": FileAccess.get_file_as_string(aim_path)})
 	var lower := _lower(_root([maker, enemy]), scripts)
 	if component:
-		_case("a link to a component on the spawned root needs no GodotPart handlers", lower,
-			["Godot.Links.Put1(root, [root]) at root;", "PurrEmbed_Hidden_GodotScene"], [], ["GodotPart"])
+		_case("a link to a component on the spawned root is said in its prefab", lower,
+			["target = this.root, marks = [this.root] };", "GodotLinks.Give1(value, given) at made;", "PurrEmbed_Hidden_GodotScene"])
 		return
 	_case("a slot code set before adding a scene it instantiates keeps the code's node; the Inspector's fills only an empty one",
-		lower, ["if (linked.target == default) linked.target = target;", "if (linked.marks.count == 0) linked.marks = marks;",
+		lower, ["made__given |= 1;", "if ((given & 1) == 0 && linked.target == default) linked.target = was.target;", "if (linked.marks.count == 0) linked.marks = was.marks;",
 			"PurrEmbed_Destroyed_GodotPart", "PurrEmbed_Shown_GodotPart", "PurrEmbed_Hidden_GodotPart"])
 
 
