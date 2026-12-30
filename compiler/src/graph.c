@@ -1645,7 +1645,7 @@ static bool has_modifier(const graph_json *v, const char *word)
 static void put_modifiers(lw *w, const graph_json *v)
 {
     static const char *const order[] = {"dev", "local", "async", "worker", "build", "cached", "virtual", "override", "tweak",
-                                        "flags"}; // ...which goes right before `enum`
+                                        "flags", "shared"}; // ...which go right before `enum` and `struct`
     const graph_json *mods = jarr(v, "modifiers");
     for (int i = 0; mods && i < mods->count; i++) {
         bool known = false;
