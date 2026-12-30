@@ -7,6 +7,7 @@ public partial class Gate : SimulatedRigidBody3D
     [Export] public PackedScene Scene;
     public int Age, Shots;
     public Vector3 Way;
+    public Quaternion Facing;
 
     int Bump(int n)
     {
@@ -76,5 +77,7 @@ public partial class Gate : SimulatedRigidBody3D
         if (Age > 1 && new Rect2(Vector2.Up * Bump(1), Vector2.One * Bump(2)).Size.X > 0)
             Age = 2;
         Pick(1).GlobalRotation = Vector3.Up * Bump(2);
+        Facing = new Quaternion(Basis.LookingAt(Vector3.Up * Bump(1), Vector3.Right * Bump(2), Bump(3) > 2));
+        Facing = new Quaternion(Basis.LookingAt(Vector3.Forward, useModelFront: true));
     }
 }

@@ -498,9 +498,9 @@ namespace PurrNet.Cheetah.CSharp
                     return Expression(creation.ArgumentList.Arguments[0].Expression);
                 case BaseObjectCreationExpressionSyntax creation when creation.ArgumentList?.Arguments.Count == 2:
                     return "quaternion.AxisAngle(" + Expression(creation.ArgumentList.Arguments[0].Expression) + ", " + Expression(creation.ArgumentList.Arguments[1].Expression) + ")";
-                case InvocationExpressionSyntax call when model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "LookingAt", IsStatic: true }:
-                    var given = call.ArgumentList.Arguments;
-                    return "Godot.LookingAt(" + Expression(given[0].Expression) + ", " + (given.Count >= 2 ? Expression(given[1].Expression) : "float3(0, 1, 0)") + ")";
+                case InvocationExpressionSyntax call when model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "LookingAt", IsStatic: true } looking:
+                    ExpressionSyntax up = ArgumentFor(call, looking, 1), front = looking.Parameters.Length > 2 ? ArgumentFor(call, looking, 2) : null;
+                    return "Godot.LookingAt(" + Expression(ArgumentFor(call, looking, 0)) + ", " + (up == null || IsNull(up) ? "float3(0, 1, 0)" : Expression(up)) + (front == null ? "" : ", " + Expression(front)) + ")";
                 case MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Identity" } } }:
                     return "quaternion.identity";
             }

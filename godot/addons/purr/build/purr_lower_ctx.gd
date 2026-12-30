@@ -5454,9 +5454,10 @@ func _called(e: Dictionary) -> Array:
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Basis" and callee.name == "looking_at":
 		if e.args.is_empty():
 			return ["", ""]
-		var d := expr(e.args[0])
-		var up: String = expr(e.args[1])[0] if e.args.size() > 1 else "float3(0, 1, 0)"
-		return ["quaternion.LookRotation(-(%s), %s)" % [d[0], up], "Basis"]
+		var given := _in_turn(e.args)
+		if given.size() > 2:   # `use_model_front`
+			return ["Godot.LookingAt(%s, %s, %s)" % [given[0][0], given[1][0], given[2][0]], "Basis"]
+		return ["quaternion.LookRotation(-(%s), %s)" % [given[0][0], given[1][0] if given.size() > 1 else "float3(0, 1, 0)"], "Basis"]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Quaternion" and not locals.has("Quaternion"):
 		if callee.name == "from_euler":
 			if e.args.size() != 1:

@@ -9,6 +9,7 @@ component Gate
     int Age;
     int Shots;
     float3 Way;
+    quaternion Facing;
 }
 
 [Tick]
@@ -88,6 +89,8 @@ system Gate_Turn(mut Gate gate, mut World world)
     if (gate.Age > 1 && OnceRect2(float2(0, -1) * Gate_Bump(1), float2(1, 1) * Gate_Bump(2)).size.x > 0) gate.Age = 2;
     var whose2 = Gate_Pick(1);
     world.Edit<Box3D.Body>(whose2, purrEd) { purrEd.rotation = quaternion.Euler(float3(0, 1, 0) * Gate_Bump(2)); }
+    gate.Facing = Godot.LookingAt(float3(0, 1, 0) * Gate_Bump(1), float3(1, 0, 0) * Gate_Bump(2), Gate_Bump(3) > 2);
+    gate.Facing = Godot.LookingAt(float3(0, 0, -1), float3(0, 1, 0), true);
 }
 
 scene Main { }
