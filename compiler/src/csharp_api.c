@@ -641,6 +641,20 @@ static const struct {
     {"Session", "Called when this machine leaves a match, is removed from one or can't join one, with the reason and a "
                 "message to show (\"\" if there is none). Add a handler in `OnEnable` and remove it in `OnDisable`.",
      "public static event global::System.Action<DisconnectReason, string> Disconnected { add => PlainCSharp.Disconnected += value; remove => PlainCSharp.Disconnected -= value; }"},
+    {"Session", "Sends a packet to every other player's machine that subscribes to `T`. Packets aren't part of the match "
+                "and can get lost: use a command for anything the match must know. A packet holds up to 512 bytes, and a "
+                "machine sends each type up to 60 times a second. Returns false if it can't be sent, with a warning that "
+                "says why.",
+     "public static bool SendPacket<T>(T packet) where T : struct, IPacket => Packets.SendAll(packet);"},
+    {"Session", "Sends a packet to one player, if their machine subscribes to `T`.",
+     "public static bool SendPacket<T>(T packet, PlayerID player) where T : struct, IPacket => Packets.SendTo(packet, player);"},
+    {"Session", "Sends a packet to these players, like a team. An empty list sends it to nobody.",
+     "public static bool SendPacket<T>(T packet, global::System.Collections.Generic.IReadOnlyList<PlayerID> players) where T : struct, IPacket => Packets.SendTo(packet, players);"},
+    {"Session", "Calls `handler` with each `T` another player sends to this machine, and who sent it. Subscribe in "
+                "`OnEnable` and unsubscribe in `OnDisable`. It keeps working in the next match.",
+     "public static void Subscribe<T>(global::System.Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Subscribe(handler);"},
+    {"Session", "Stops calling `handler` for `T`.",
+     "public static void Unsubscribe<T>(global::System.Action<PlayerID, T> handler) where T : struct, IPacket => Packets.Unsubscribe(handler);"},
     {"Session", "Makes an area of a sharded world visible to this machine, wherever its player is, until "
                 "`Session.Unwatch`.",
      "public static void Watch(global::Unity.Mathematics.float3 center, global::Unity.Mathematics.float3 size) => throw null;"},

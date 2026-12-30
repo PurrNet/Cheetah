@@ -126,6 +126,8 @@ var _authentication := PurrAuthentication.new()
 var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(self)
 ## ...and a PurrNavigationAgent3D
 var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
+## The packets of Session.send_packet and Session.subscribe, GDScript's and C#'s
+var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
 var _asked := {}        # Each request made with ask() that isn't over yet, by its number: what hears how it went
 var _asked_early: Array[Array] = []   # ...and those made before the game runs (_too_early): [kind, text, number, told]
@@ -289,6 +291,7 @@ func _open_match() -> void:
 		_fail(simulation.last_error())
 		_drain_log()
 		return
+	_packets.begin()
 	var schema_text: String = simulation.schema()
 	if schema_text != "":
 		schema = PurrSchema.parse(schema_text)
@@ -3437,6 +3440,14 @@ func _node_of_ids(birth: int, lineage: int) -> Node:
 	return node if node != null and is_instance_valid(node) else null
 
 
+# The entity a node shows, {} for one that isn't in the match
+func _entity_of_node(node: Node) -> Dictionary:
+	if "entity" in node and typeof(node.entity) == TYPE_DICTIONARY:
+		return node.entity
+	var key: Variant = _by_entity.find_key(node)   # C#'s
+	return {} if key == null else {"birth": key.get_slice(":", 0).to_int(), "lineage": key.get_slice(":", 1).to_int()}
+
+
 func _node_of(e) -> Node:
 	if typeof(e) != TYPE_DICTIONARY or not e.has("birth"):
 		return null
@@ -4034,6 +4045,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 	_agents.next_frame()
 	if step.is_empty() or not bool(step[0]):
 		_fail(simulation.last_error())
+		_packets.end()
 		simulation.close()
 		_jobs._drop_work()
 		_end_asked()
@@ -4061,6 +4073,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 				request(one[0], one[1], one[2])
 	if step[23]:
 		_hear_session()
+	_packets.frame()
 	_hear_safe()
 	for slot in _frame_views:
 		for view in _frame_views[slot]:
@@ -4235,6 +4248,7 @@ func _notification(what: int) -> void:
 			if _csharp_batch:
 				_csharp_globals.call(&"_PurrClearSlots")
 			_csharp_globals.call(&"_PurrDrainFinalizers")
+		_packets.free()
 		_restore_authored_nodes()
 		if EngineDebugger.has_profiler(PurrProfile.NAME):
 			EngineDebugger.unregister_profiler(PurrProfile.NAME)

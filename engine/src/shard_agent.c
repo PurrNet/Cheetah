@@ -99,6 +99,7 @@ purr_shard_agent *purr_shard_agent_create(const purr_game *game, purr_server *se
     a->ticks_before = ticks_before;
     a->players = purr_game_players(game);
     a->fresh = fresh;
+    purr_server_carry_packets(server, true);
     return a;
 }
 
@@ -203,8 +204,11 @@ bool purr_shard_agent_apply(purr_shard_agent *a, const uint8_t *data, const uint
             read_entity(&r);
         }
     }
+    const uint32_t packets = flags & PURR_SHARD_DO_PACKETS ? purr_read_u32(&r) : 0u;
+    const uint8_t *packet_bytes = purr_read_bytes(&r, packets);
     if (r.failed || r.at != r.size) return false;
 
+    if (packets) (void)purr_server_hand_packets(a->server, packet_bytes, packets);
     a->applied = batch;
     if (flags & PURR_SHARD_DO_FROM_START) a->reported = 0;
     // Its checkpoint is of the world as these instructions find it: everything
@@ -614,6 +618,10 @@ uint8_t *purr_shard_agent_report(purr_shard_agent *a, uint32_t *size)
         free(a->checkpoint);
         a->checkpoint = NULL;
     }
+    uint32_t packets = 0;
+    const uint8_t *carried = purr_server_carried_packets(a->server, &packets);
+    purr_write_u32(&w, packets);
+    purr_write_bytes(&w, carried, packets);
     if (w.overflow) purr_out_of_memory();
     *size = w.size;
     return w.data;

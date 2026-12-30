@@ -1,0 +1,20 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Speaker", "class": "Speaker", "file": "Speaker.cs", "line": 18, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "5" },
+        { "name": "sequence", "key": "sequence", "kind": "unity", "serialized": false },
+        { "name": "heard", "key": "heard", "kind": "unity", "serialized": false }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Speaker_Tick", "method": "Tick", "kind": "simulate", "line": 30 }],
+      "commands": [],
+      "views": [{ "method": "Talk", "kind": "view", "takes": [], "line": 33 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Speaker.cs", "line": 42, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 45 }], "commands": [] }
+  ] }

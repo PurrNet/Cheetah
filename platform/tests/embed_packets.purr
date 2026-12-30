@@ -1,0 +1,7 @@
+// A match for platform/tests/embed_packets.c, which sends packets beside it: what its machines hear is no part of this.
+settings { tickRate = 60; maxPlayers = 4; }
+
+scene Main { }
+singleton Clock { int ticks; }
+
+system Run(mut Clock clock) { clock.ticks++; }

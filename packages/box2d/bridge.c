@@ -447,6 +447,27 @@ typedef struct nudge {
 static nudge *nudges;
 static int32_t nudge_count;
 static int32_t nudge_room;
+
+// The bodies Enter found pushed while they're out of the world (off.inc). Each keeps its push until it's known whether it's back in
+// this tick's step (give_pushes): one is back a tick after its entity's Off was taken away, which is often the tick it's
+// pushed in too, as a pool turns a bullet on and fires it
+typedef struct waiter {
+    int64_t body;
+    bool off; // Its entity is off this tick
+} waiter;
+static waiter *waiters;
+static int32_t waiter_count;
+static int32_t waiter_room;
+
+static void push_waits(const int64_t on)
+{
+    if (waiter_count == waiter_room) {
+        const int32_t room = waiter_room ? waiter_room * 2 : 64;
+        waiters = purr_realloc(waiters, (size_t)waiter_room * sizeof *waiters, (size_t)room * sizeof *waiters);
+        waiter_room = room;
+    }
+    waiters[waiter_count++] = (waiter){on, false};
+}
 // The running tick's step put bodies to sleep that way. Box2D takes the bodies
 // that touch one with it, and says nothing of which those were: b2t_leave then
 // asks, of each body that was awake and that the step says nothing of.
@@ -771,6 +792,7 @@ bool b2t_open(const int64_t stamp)
     entered = false;
     lull_count = 0;
     nudge_count = 0;
+    waiter_count = 0;
     shed_count = 0;
     remade_count = 0;
     said_count = -1;
@@ -884,6 +906,7 @@ void b2t_forget(void)
     entered = false;
     lull_count = 0;
     nudge_count = 0;
+    waiter_count = 0;
     slept = false;
     shed_count = 0;
     remade_count = 0;
@@ -1031,6 +1054,16 @@ static bool turned_other(const b2BodyId id, const float angle)
     return q.c != wanted.c || q.s != wanted.s;
 }
 
+static void push_later(const body *b)
+{
+    if (nudge_count == nudge_room) {
+        const int32_t room = nudge_room ? nudge_room * 2 : 64;
+        nudges = purr_realloc(nudges, (size_t)nudge_room * sizeof *nudges, (size_t)room * sizeof *nudges);
+        nudge_room = room;
+    }
+    nudges[nudge_count++] = (nudge){b->id, b->impulse, b->turn};
+}
+
 // A body's component into Box2D: made, if it's new, or else what code wrote
 // into it since the last step. Whether it was made.
 static bool sync_body(body *b)
@@ -1130,20 +1163,16 @@ static bool sync_body(body *b)
     // A body that was just made has no shape yet, so no weight, and an impulse would do nothing to it: the
     // ones it was spawned with wait for the step, which gives them once its shapes are on it (push_new). Those
     // of one that's there wait for it too, for what the tick does to its weight (push_old). Either way they're
-    // given once, and noted here
-    if (!is_new && (b->impulse.x != 0 || b->impulse.y != 0 || b->turn != 0)) {
-        if (nudge_count == nudge_room) {
-            const int32_t room = nudge_room ? nudge_room * 2 : 64;
-            nudges = purr_realloc(nudges, (size_t)nudge_room * sizeof *nudges, (size_t)room * sizeof *nudges);
-            nudge_room = room;
-        }
-        nudges[nudge_count++] = (nudge){b->id, b->impulse, b->turn};
-    }
-    if (b->impulse.x != 0 || b->impulse.y != 0) {
+    // given once, and noted here. One that's out of the world keeps its own for now (give_pushes)
+    const bool pushed = b->impulse.x != 0 || b->impulse.y != 0 || b->turn != 0;
+    const bool out = pushed && !is_new && !b2Body_IsEnabled(id);
+    if (out) push_waits(b->id);
+    else if (pushed && !is_new) push_later(b);
+    if (!out && (b->impulse.x != 0 || b->impulse.y != 0)) {
         b->impulse = (purr_float2){0, 0};
         did |= 16u;
     }
-    if (b->turn != 0) {
+    if (!out && b->turn != 0) {
         b->turn = 0;
         did |= 32u;
     }
