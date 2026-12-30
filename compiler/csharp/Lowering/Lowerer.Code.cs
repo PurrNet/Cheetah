@@ -708,8 +708,10 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var p in copied)
             {
                 // (a `set`'s `value` is its own word there, which no local has)
-                string local = ChainName(p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
-                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
+                // (...nor where the set is a method of its own, which named it already: Property)
+                bool handed = renamed.TryGetValue(p, out var given);
+                string local = ChainName(handed ? "kept" : p.IsImplicitlyDeclared ? "given" : p.Name, syntax);
+                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (handed ? given : p.Name) + ";");
                 renamed[p] = local;
             }
             BodyOf(syntax, depth);
