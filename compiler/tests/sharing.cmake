@@ -3,8 +3,22 @@
 # as kept twice, and after a `|` the same of what is in it.
 #
 #   cmake -DPURRC=<purrc> -DSOURCE=<file.purr> -DOUT=<folder> -P sharing.cmake
+#
+# Packages are the folders beside the file, each with a file of its name in lower case.
 file(MAKE_DIRECTORY "${OUT}")
-execute_process(COMMAND "${PURRC}" "${SOURCE}" -o "${OUT}" --sharing "${OUT}/sharing.json" RESULT_VARIABLE status OUTPUT_VARIABLE said ERROR_VARIABLE said)
+get_filename_component(beside "${SOURCE}" DIRECTORY)
+file(GLOB inside RELATIVE "${beside}" "${beside}/*/*.purr")
+set(packages)
+foreach(file IN LISTS inside)
+    if(file MATCHES "^([^/]+)/([^/]+)[.]purr$")
+        set(package "${CMAKE_MATCH_1}")
+        string(TOLOWER "${package}" name)
+        if(name STREQUAL CMAKE_MATCH_2)
+            list(APPEND packages --package "${package}" "${beside}/${file}")
+        endif()
+    endif()
+endforeach()
+execute_process(COMMAND "${PURRC}" "${SOURCE}" ${packages} -o "${OUT}" --sharing "${OUT}/sharing.json" RESULT_VARIABLE status OUTPUT_VARIABLE said ERROR_VARIABLE said)
 if(NOT status EQUAL 0)
     message(FATAL_ERROR "purrc --sharing ended with ${status}:\n${said}")
 endif()

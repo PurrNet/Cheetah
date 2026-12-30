@@ -1,0 +1,22 @@
+// Which places keep objects nobody else keeps (compiler/src/sharing.h), where the game replaces functions of a package's: a
+// call runs the game's
+using Holding;
+
+scene Main { }
+
+component Replaced
+{
+    List<int> kept; // place
+    List<int> also; // place
+    List<int> alone; // nobody's
+}
+
+override List<int> Holding.Kept(mut List<int> given) { return given; }
+
+override void Holding.Grown(mut List<int> given) { given.Add(1); }
+
+event(Spawned) Replaced_Run(mut Replaced c)
+{
+    c.also = Kept(c.kept);
+    Grown(c.alone);
+}

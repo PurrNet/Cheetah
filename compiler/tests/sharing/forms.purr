@@ -3,7 +3,7 @@
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(Back, Out, Exchanged, Handed, Kept, Showing, Waves, Found, Lists, Moved, Deck);
+    Spawn(Back, Out, Exchanged, Handed, Kept, Showing, Waves, Taken, Found, Lists, Moved, Deck);
 }
 
 struct Slot
@@ -142,6 +142,54 @@ event(Spawned) Waves_Run(mut Waves c)
     first.pause = 2;
     c.all = [first, Wave { size = 5 }];
     c.now = c.all[1];
+}
+
+// ...which one that's twice in the list still is, when a call takes it out in one of the two and changes it
+struct Hen
+{
+    int eggs;
+}
+struct Hut
+{
+    List<int> eggs; // nobody's
+}
+struct Egg
+{
+    int size;
+}
+component Taken
+{
+    List<Hen> hens; // nobody's | back, beside
+    List<Hut> huts; // nobody's | back, beside
+    List<Egg> eggs; // nobody's | never changed
+}
+void Lay(mut List<Hen> hens)
+{
+    mut Hen hen = hens[0];
+    hens.RemoveAt(0);
+    hen.eggs += 1;
+}
+void Fill(mut List<Hut> huts)
+{
+    mut Hut hut = huts[0];
+    huts.RemoveAt(0);
+    Put(hut);
+}
+void Put(mut Hut hut) { hut.eggs.Add(1); }
+int Sold(mut List<Egg> eggs)
+{
+    mut Egg egg = eggs[0];
+    eggs.RemoveAt(0);
+    return egg.size;
+}
+event(Spawned) Taken_Run(mut Taken c)
+{
+    c.hens.Add(c.hens[0]);
+    Lay(c.hens);
+    c.huts.Add(c.huts[0]);
+    Fill(c.huts);
+    c.eggs.Add(c.eggs[0]);
+    int size = Sold(c.eggs);
 }
 
 // A call's word for one of several places is a copy: it can be read

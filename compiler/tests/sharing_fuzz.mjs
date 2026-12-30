@@ -39,7 +39,7 @@ function make(seed) {
     const pick = list => list[rnd(list.length)];
     let names = 0;
     const fns = [];
-    const small = SMALL, count = small ? rnd(3) : rnd(5), calm = rnd(4) === 0; // (In a calm one hardly anything changes an Item)
+    const small = SMALL, count = small ? rnd(3) : rnd(5), calm = rnd(4) === 0; // (In a calm one hardly anything changes an Item, but one just taken out of its list)
     // Later ones may call those before
     function places(env, t, depth = 0) { // Every way to say an object of the type, by place
         const out = [];
@@ -94,7 +94,7 @@ function make(seed) {
     function lines(env) {
         const t = pick(["I", "I", "L"]), all = places(env, t).filter(p => p.mut && p.k !== "var"), id = "v" + names++, me = { k: "var", id, t };
         const at = all.filter(p => p.k === "at" && p.i === 0), v = { id, t, mut: true }, what = rnd(7);
-        const change = () => (rnd(3) && !(calm && rnd(40)) ? [t === "L" ? { k: "push", of: me, n: rnd(9) } : { k: "bump", of: me, n: rnd(9) + 1 }] : []);
+        const change = out => (rnd(3) && (out || !(calm && rnd(40))) ? [t === "L" ? { k: "push", of: me, n: rnd(9) } : { k: "bump", of: me, n: rnd(9) + 1 }] : []);
         const other = () => { const s = rnd(4) ? null : stmt(env, 2); return s ? [s] : []; };
         if (what === 4) {
             const p = all.length && pick(all), q = place(env, t === "I" ? "LI" : "LL", true), into = p && (rnd(2) || !q) ? { k: "set", into: p, v: me } : q && { k: "add", of: q, v: me };
@@ -119,7 +119,7 @@ function make(seed) {
         if (what === 0) return [...out, { k: "set", into: p, v: me }, ...after()];
         if (what === 1) {
             const to = place(env, t === "I" ? "LI" : "LL", true);
-            return [...out, { k: "remove", of: p.of }, ...other(), ...(rnd(2) ? change() : []), ...(to && rnd(3) ? [{ k: "add", of: to, v: me }] : []), ...after()];
+            return [...out, { k: "remove", of: p.of }, ...other(), ...(rnd(2) ? change(true) : []), ...(to && rnd(3) ? [{ k: "add", of: to, v: me }] : []), ...after()];
         }
         const hole = q.k === "at" && q.i === 0 && rnd(3) === 0 ? { k: "remove", of: q.of } : { k: "set", into: q, v: rnd(4) ? me : { k: "list", t, items: [] } };
         if (hole.v?.k === "list" && t !== "L") hole.v = me;
@@ -160,6 +160,16 @@ function make(seed) {
         if (env.ret && depth && !rnd(6)) out.push({ k: "return", v: expr(own, env.ret) });
         return out;
     }
+    // Takes one out of the list it's handed, and changes it: what else has that one is the caller's to know
+    function taker(i) {
+        const p = { id: "p" + names++, t: "LI", mut: true, param: true, read: false }, v = { k: "var", id: "v" + names++, t: "I" };
+        const list = { k: "var", id: p.id, t: p.t, mut: true }, env = { vars: [p], c: false, ret: rnd(2) ? "I" : null };
+        const change = () => (rnd(3) ? { k: "bump", of: v, n: rnd(9) + 1 } : { k: "push", of: { k: "mods", of: v, t: "L" }, n: rnd(9) });
+        const body = [{ ...v, v: { k: "at", of: list, i: 0, t: "I", mut: true } }, { k: "remove", of: list }, ...(rnd(4) ? [change()] : []),
+            ...(rnd(2) ? [{ k: "add", of: list, v }] : []), ...(rnd(3) ? [] : [change()]), ...(env.ret ? [{ k: "return", v }] : [])];
+        fns.push({ name: "F" + i, params: [p], c: false, ret: env.ret, body });
+    }
+    if (calm && rnd(2)) taker(count);
     for (let i = 0; i < count; i++) {
         const ret = rnd(3) ? type() : null, params = Array.from({ length: small ? 1 + rnd(2) : rnd(3) }, () => ({ id: "p" + names++, t: type(), mut: rnd(3) > 0, param: true })).map(p => ({ ...p, read: !p.mut }));
         const c = [false, true, true, "given"][rnd(4)], env = { vars: [...params], c, ret };
@@ -175,6 +185,8 @@ function make(seed) {
             : { k: "objs", t, items: [0, 1, 2].map(n => (t === "LL" ? { k: "list", t: "L", items: [n] } : { k: "item", t: inner[t], n, mods: { k: "list", t: "L", items: [n] } })) };
         main.push({ k: "set", into: { k: "field", f, t }, v });
     }
+    const bag = { k: "field", f: "bag", t: "LI", mut: true };
+    if (calm && main.some(s => s.into.f === "bag")) for (const f of ["bag", "chest"]) if (rnd(2)) main.push({ k: "add", of: { ...bag, f }, v: { k: "at", of: bag, i: 0, t: "I", mut: true } });
     for (let k = small ? 1 + rnd(3) : 4 + rnd(8); k > 0; k--) { const s = rnd(small ? 2 : 5) ? stmt(env, 0) : lines(env); if (s) main.push(...[s].flat()); }
     return { fns, main };
 }

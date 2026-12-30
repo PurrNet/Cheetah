@@ -168,5 +168,11 @@ bool sharing_follows(const sharing_found *found, const decl *code, const stmt *l
 // ...and a parameter, by its index as sharing_param has it: `c.bag.Add(it); it.n += 1;`. Each one with a turn does
 bool sharing_param_follows(const sharing_found *found, const decl *code, int index);
 
+// Whether the function changes nothing by what it's handed there, `index` being the number of parameters for a method's own
+// value: a call that hands a copy of what a place has puts nothing back then, as the function may have changed the place by
+// another way. (An element changed both ways is kept twice. A field changed so isn't, and is changed where it is, by
+// either: `state.Update(this)`.) False where it isn't known
+bool sharing_only_reads(const sharing_found *found, const decl *code, int index);
+
 // What the assignment or the call at `at` does to locals and parameters, or NULL with a count of 0
 const sharing_turn *sharing_turns(const sharing_found *found, const decl *code, loc at, int *count);

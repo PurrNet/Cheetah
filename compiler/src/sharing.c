@@ -894,6 +894,13 @@ static const expr *bare(const expr *e)
 
 static bool quiet(const sharing *s, const decl *d);
 
+// What a call of `d` runs: the one that replaced a virtual one. (A dispatch is written out as the cases it asks for)
+static const decl *runs(const decl *d)
+{
+    while (d && d->replaced_by) d = d->replaced_by;
+    return d;
+}
+
 // The fields a function and what it calls write, a bit for a name, and one for a type of list whose elements it writes
 static uint64_t fields_written(const sharing *s, const decl *d)
 {
@@ -917,7 +924,7 @@ static bool steady(const sharing *s, const expr *e)
     case E_CALL: case E_METHOD: {
         const bool ours = e->call == CALL_CONSTRUCT || e->call == CALL_BUILTIN || e->call == CALL_ENUM_COUNT
             || (e->call == CALL_WORLD && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "Edit")) && !e->block)
-            || (e->call == CALL_FUNCTION && !e->object && e->method && quiet(s, e->method) && !e->arg_mut && !e->arg_out);
+            || (e->call == CALL_FUNCTION && !e->object && e->method && quiet(s, runs(e->method)) && !e->arg_mut && !e->arg_out);
         if (!ours || (e->object && !names_no_value(e->object) && !steady(s, e->object))) return false;
         for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->is_out || !steady(s, e->args.items[i])) return false;
         return true;
@@ -2236,6 +2243,34 @@ static bool touches(ctx *c, const code *f, const int fn, const handed h, const i
     return false;
 }
 
+// Whether the function changes what the argument names by it
+static bool changes_by(const code *f, const int arg)
+{
+    for (int i = 0; i < f->effects.count; i++) if (f->effects.items[i].does & ~READS && route_param(f, f->effects.items[i].route) == arg) return true;
+    return false;
+}
+
+// An element the function changes as its argument, and where that is by another way as well: `Hit(c, c.rows[i])`, which has
+// a line `c.rows[0].n = 1;` beside `row.n += 1;`. Two names for one object, both of them written through, and the list may
+// move what it holds meanwhile. (A field stays where it is, so both are written there: `state.Update(this)`)
+static void changed_both_ways(ctx *c, const code *f, const int fn, const handed h, const loc at)
+{
+    for (int arg = 0; arg < h.count; arg++) {
+        const val *v = &h.v[arg];
+        bool element = false;
+        for (int n = 0; n < v->by.count; n++) element |= c->s->places.items[v->by.items[n]]->kind == P_INSIDE;
+        if (!v->object || !v->to.count || !element || !changes_by(f, arg)) continue;
+        for (int i = 0; i < f->effects.count; i++) {
+            const effect *x = &f->effects.items[i];
+            if (!(x->does & ~READS) || route_param(f, x->route) == arg) continue;
+            const set to = theirs(c, fn, h, x->place);
+            for (int k = 0; k < to.count; k++) for (int n = 0; n < v->by.count; n++) {
+                if (first(c->s, to.items[k]) == first(c->s, v->by.items[n])) all_twice(c->s, v->to, because(c, F_CALL, at));
+            }
+        }
+    }
+}
+
 static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
 {
     sharing *const s = c->s;
@@ -2254,6 +2289,7 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     alike_given(c, f, h);
     two_names(c, f, fn, h, e->at);
     late_uses(c, f, fn, h, e->at);
+    changed_both_ways(c, f, fn, h, e->at);
     for (int i = 0; i <= f->params; i++) {
         const bool again = f->puts[i].count && h.v[i].object && used(c, &h.v[i], U_KEEP, e->at);
         if (c->emptied && (f->puts[i].count > 1 || f->waits || touches(c, f, fn, h, i))) h.v[i].path = NULL; // (Two places, or it sees both)
@@ -2266,9 +2302,10 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     for (int i = 0; i < f->moves.count; i++) {
         const going *g = &f->moves.items[i];
         const place *to = s->places.items[g->into];
-        if (to->kind == P_LOCAL || to->kind == P_MADE) continue; // On its way
+        const bool on_its_way = to->kind == P_LOCAL || to->kind == P_MADE; // (What's kept twice still is in the local that takes it)
         const set from = theirs(c, fn, h, g->from);
-        const set into = g->into == f->result ? set_with((set){0}, made_place(c, e, e->type)) : theirs(c, fn, h, g->into);
+        const set into = on_its_way ? set_with((set){0}, g->into)
+            : g->into == f->result ? set_with((set){0}, made_place(c, e, e->type)) : theirs(c, fn, h, g->into);
         for (int a = 0; a < from.count; a++) for (int b = 0; b < into.count; b++) goes(c, from.items[a], into.items[b]);
     }
     for (int i = 0; i < f->effects.count; i++) {
@@ -2413,6 +2450,7 @@ static void engine_args(ctx *c, const expr *e, const decl *d)
 static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
 {
     (void)how;
+    d = runs(d);
     sharing *const s = c->s;
     const code *f = d ? code_named(s, d) : NULL;
     if (!f) {
@@ -2431,6 +2469,7 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         }
         if (!c->code->anything) s->changed = c->code->anything = true;
         all_looked_at(c);
+        wrote(c, (written){.fields = ~0ull});
         return own_value(c, e->type, -1);
     }
     const int count = d->params.count + 1;
@@ -2690,6 +2729,7 @@ static val run(ctx *c, const expr *e, const use how)
         }
         if (!c->code->anything) s->changed = c->code->anything = true;
         all_looked_at(c);
+        wrote(c, (written){.fields = ~0ull});
         return own_value(c, e->type, -1);
     }
 }
@@ -3194,8 +3234,8 @@ static void hear_expr(const expr *e, void *with)
     hears *const h = with;
     if (e->lambda || holds_games(h->s, e->type) || (e->type_decl && whole_kind((type){TY_COMPONENT, e->type_decl})
         && holds_games(h->s, (type){TY_COMPONENT, e->type_decl}))) h->game = true;
-    if (e->method) vec_push(h->calls, e->method);
-    if (e->property && e->property->get) vec_push(h->calls, e->property->get);
+    if (e->method) vec_push(h->calls, runs(e->method));
+    if (e->property && e->property->get) vec_push(h->calls, runs(e->property->get));
     if (e->kind == E_CALL && e->call == CALL_NONE) h->game = true;
 }
 
@@ -3293,8 +3333,8 @@ static void writes_expr(const expr *e, void *with)
 {
     writing *const w = with;
     if (e->kind == E_STEP) w->fields |= writes_of(e->lhs).fields;
-    if (e->method) vec_push(w->calls, e->method);
-    if (e->property && e->property->get) vec_push(w->calls, e->property->get);
+    if (e->method) vec_push(w->calls, runs(e->method));
+    if (e->property && e->property->get) vec_push(w->calls, runs(e->property->get));
     if (e->kind != E_CALL && e->kind != E_METHOD) return;
     for (int i = 0; i < e->args.count; i++) {
         const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
@@ -3855,6 +3895,11 @@ bool sharing_param_follows(const sharing_found *found, const decl *code, const i
     return found_get(found, key_deep(key_of('q', code, code->at, code->name), index));
 }
 
+bool sharing_only_reads(const sharing_found *found, const decl *code, const int index)
+{
+    return found_get(found, key_deep(key_of('e', code, code->at, code->name), index));
+}
+
 sharing_is sharing_binds(const sharing_found *found, const decl *code, const stmt *local, const loc at)
 {
     return (sharing_is)found_get(found, key_of_binding(code, local->at, local->name, at));
@@ -3887,6 +3932,12 @@ static const sharing_found *what_it_found(sharing *s, const program *prog, const
         } else if (p->kind == P_FIXED) {
             const loc at = p->owner ? p->owner->at : ((const field *)p->of_ast)->at;
             found_place(s, f, key_of('c', NULL, at, p->owner ? p->owner->name : ((const field *)p->of_ast)->name), i);
+        }
+    }
+    for (int i = 0; i < s->codes.count; i++) {
+        const code *const c = s->codes.items[i];
+        for (int k = 0; !c->anything && k <= c->params; k++) {
+            if (!changes_by(c, k)) found_put(f, key_deep(key_of('e', c->d, c->d->at, c->d->name), k), 1);
         }
     }
     found_lines(s, f, unchanged);
