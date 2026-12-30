@@ -1,0 +1,18 @@
+// What the editor writes of these: three cranes, each with a hook that stands still over its crate, and the door to the next level
+prefab Class_ACrane
+{
+    ASimulatedActor; ACrane { Hold = PurrConstraint0 }; Transform;
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Turns = int3(2, 2, 2) }; }
+}
+
+event(EarlySpawned) Rig(with Main, mut World world)
+{
+    for (var i = 1; i < 4; i++)
+    {
+        Entity hook = Spawn(ASimulatedActor, ACargo, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, i * 1000, 5200) });
+        Entity crate = Spawn(ASimulatedActor, ACargo, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, i * 1000, 5000) });
+        Entity crane = Spawn(Class_ACrane, Transform { localPosition = float3(0, i * 1000, 5100) });
+        world.Edit<ACrane>(crane, its) { its.Hook = hook; its.Crate = crate; its.Which = i; }
+    }
+    Spawn(ASimulatedActor, ADoor, Transform { });
+}

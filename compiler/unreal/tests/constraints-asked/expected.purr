@@ -485,7 +485,8 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
     if (its.First == its.Second) wrong = 5;
     mut byte said = wrong;
     if (wrong == 0 && (kind == 3 || kind == 4)) said = byte(UnrealIdle(its));
-    if (said != 0 && said != its.Wrong) UnrealSayWrong(world, this, said);
+    bool gone = (its.First != default && !world.Exists(its.First)) || (its.Second != default && !world.Exists(its.Second)); // An Actor destroyed is no mistake
+    if (said != 0 && said != its.Wrong && !gone) UnrealSayWrong(world, this, said);
     its.Wrong = said;
     if (its.Joint != default && (wrong != 0 || kind != its.Kind))
     {
@@ -504,6 +505,7 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
         else if (kind == 3) its.Joint = Spawn(joint, breaks, UnrealHinge(its, axis, frame), UnrealDrive(its, kind, axis, frame));
         else if (kind == 4) its.Joint = Spawn(joint, breaks, UnrealBall(its, frame), UnrealDrive(its, kind, axis, frame));
         else its.Joint = Spawn(joint, breaks, Box3D.FilterJoint { });
+        this.Send(UnrealHeld { });
         return;
     }
     Entity on = its.Joint;
@@ -525,6 +527,10 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
     if (kind == 4) world.Edit<Box3D.SphericalJoint>(on, now) { now = UnrealBall(its, frame); }
     if (kind > 1 && kind < 5) world.Edit<Box3D.JointDrive>(on, now) { now = UnrealDrive(its, kind, axis, frame); }
 }
+
+// Its joint is under it, so that it's kept with its Actor when a level opens (Match::Keep). One destroyed in this very tick never hears it
+event UnrealHeld { }
+event(UnrealHeld) UnrealTie(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.SetParent(this, false); }
 
 // Its joint goes with it, one made in the very tick that destroys its Actor too
 event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }
