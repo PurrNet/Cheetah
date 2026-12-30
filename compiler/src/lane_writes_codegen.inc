@@ -215,7 +215,7 @@ static void expr_writes(const expr *e, const param *root, byte_writes *w)
     for (int i = 0; i < e->inits.count; i++) expr_writes(e->inits.items[i].value, root, w);
     expr_writes(e->lambda_body, root, w);
     expr_writes(e->priority_arg, root, w);
-    expr_writes(e->callable_receiver, root, w);
+    if (!receiver_in_args(e)) expr_writes(e->callable_receiver, root, w);
     expr_writes(e->task_source, root, w);
     stmt_writes(e->block, root, w);
     stmt_writes(e->step, root, w);

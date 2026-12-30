@@ -653,7 +653,6 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
     if (!check(prog)) return false;
-    if (prog->sharing) return true; // What it found is written, which is all that was asked for
     for (int i = 0; i < prog->packed_constants.count; i++) vec_push(prog->assets, prog->packed_constants.items[i]);
     // What build code makes (build_code.h): found, or made by running it and then found as the game compiles again
     if (!schedule && !opts->declarations_only && !opts->build_program && prog->build_roots.count) {

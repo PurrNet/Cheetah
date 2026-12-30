@@ -2430,7 +2430,7 @@ typedef struct program {
     bool calls_merged;        // merge_repeats (repeats.c) has gone through its code: what it works out more than once is one
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
     const struct sharing_options *sharing; // purrc --sharing: which types' objects are in the store (mentions.h), or NULL
-    const struct stored_types *stored;     // ...and what that found
+    struct stored_types *stored;           // ...and what that found
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
     VEC(const char *) tweak_files; // The .tweaks files the build read, absolute

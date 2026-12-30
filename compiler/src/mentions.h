@@ -26,8 +26,9 @@
 // All else puts the type in the store: a local, a parameter, what a function gives, a foreach over it, a comparison with
 // null, `.Copy()`, a path from a constant, a data row, an event, an input or a local, and whatever this doesn't know. So does
 // `.Copy()` with the objects in what it copies, and a copy of a plain value or a component with those in that. A function or
-// a method that can't change the component it's given has a copy too, which counts only if it can change that one by another
-// way: a `mut World`, a second parameter, a block of its caller's, or a look at something just spawned.
+// a method that can't change the component it's given has a copy too. That one doesn't count if the call is all that runs in
+// its statement, by 3, and the function can't change the component by another way: a `mut World`, a second parameter, a block
+// of its caller's, a look at something just spawned, or by going on after the call, as an `async` one does.
 //
 // A `List<Entity<Unit>>` goes where a `List<Entity>` does, so the two are one type here.
 //
@@ -56,8 +57,13 @@
 // Their lists, maps and other structs are objects, every one, and each copy the language makes has to be written as one:
 // `sorted = c.units.Copy();`. Any other file is one of values, and its code isn't gone through: nothing in it shares. So a
 // package's `void Twin(mut C c) { c.b = c.a; }` leaves c two objects, whoever calls it and whatever language the class is of.
-// It asks something of the store: where such a file handles a type that is in the store, its `=` has to copy the whole
-// object, or be refused with an error that says so. A package's component is copied like any other in a file of objects.
+//
+// Where the two meet: whatever goes from a file of objects into a function of a file of values, or back, is a copy of the
+// whole object, with all that's in it, in both directions: an argument, what the function gives, a component it reads. A
+// `mut` component or parameter is the thing itself. So a package's `int Read(C c, mut C other) { other.a.Add(1); return
+// c.a.count; }`, called as `Read(c, c)`, gives the count from before, as it does with no store. That asks two things of the
+// store, for the types in it: those copies, and that the `=` of a file of values copies the whole object, or is refused with
+// an error that says so. A package's component is copied like any other in a file of objects.
 
 typedef enum mention {
     M_USED,   // An expression has it that isn't on the list
@@ -74,14 +80,23 @@ typedef struct stored_type {
     unsigned ways;    // A bit for each mention that does
 } stored_type;
 
+// Some nodes of the tree, by their address or a mark of them
+typedef struct address_set {
+    const void **at;
+    int count, room;
+} address_set;
+
 // The types in the store, in the order they were found
 typedef struct stored_types {
     VEC(stored_type) types;
     VEC(const decl *) plain; // What the files say is a plain value
+    bool *says;              // Which files are of a language with objects
+    address_set seen;        // Under --sharing: every expression it went to
 } stored_types;
 
 // purrc --sharing <file> writes them, a line each: the type, the line that puts it there and each kind of mention that
-// does. `values`: more structs that are plain values, by whole names with commas between them
+// does. `values`: more structs that are plain values, by whole names with commas between them. It writes the game's C too,
+// and stops at an expression in that which this never went to
 typedef struct sharing_options {
     const char *out;
     const char *values;
@@ -89,6 +104,12 @@ typedef struct sharing_options {
 
 // Goes through a game that's checked, and leaves what it found in `prog->stored`
 void settle_mentions(program *prog);
+
+// The generator is about to write `e`, under --sharing: it's an error of purrc's if this never went to it, as whatever it does
+// with an object was never looked at. A review found an input's Sample left out that way, which no test of the list can show
+void check_mentioned(const program *prog, const expr *e);
+// ...and before the first of them: it goes through the game once more, as the C is written from it, with what was made since
+void mention_all(program *prog);
 
 // Whether the objects of type `t`, or of the T of a `T?`, are in the store. It's asked by name, so the game may have been
 // parsed and checked again since. Of a type that is no object it's false

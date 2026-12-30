@@ -65,6 +65,11 @@ if(TARGET purrc) # (A build with a purrc made elsewhere has none)
     add_test(NAME purrc_nested_calls
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/nested_calls"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/nested_calls.cmake")
+    if(PURR_NODE)
+        add_test(NAME purrc_mentions_visits # Its check goes to every expression that C is written from, in over 700 programs
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/mentions_visits.mjs" --purrc "$<TARGET_FILE:purrc>")
+        set_tests_properties(purrc_mentions_visits PROPERTIES PROCESSORS 4 TIMEOUT 300)
+    endif()
 endif()
 purr_e2e_test(remove_unadded) # A Remove of a component no entity can have compiles (no unused world in its C) and does nothing
 purr_e2e_test(rows) # A system's loop over a chunk's rows: pages shared with a snapshot or not, rows left out, chunks in pieces

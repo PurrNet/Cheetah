@@ -36,6 +36,7 @@
 
 #include "indexing.h"
 #include "lexer.h"
+#include "mentions.h"
 #include "skinned_language.h"
 #include "types.h"
 #include "wait_values.h"
@@ -6098,6 +6099,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         sb_put(o, e->hoisted); // Already ran, or was read, before the statement (see hoist_ordered)
         return;
     }
+    if (g->prog->sharing) check_mentioned(g->prog, e);
     if (e->made && gen_made(g, o, e)) return;
     if (e->fold && g->rows_task == e->fold_loop) { // A fold's field in a task of its loop's rows: the run's partial (gen_row_steps)
         sb_printf(o, "purr_f%d", e->fold - 1);
@@ -25430,9 +25432,9 @@ static void gen_routine(gen *g, const decl *m)
     for (int i = 0; m->result.kind == TY_FAILABLE && i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (!p->is_out) continue;
-        expr target = {.kind = E_NAME, .at = p->name_at, .name = p->name, .bind = BIND_PARAM, .param = (param *)p, .type = p->type,
+        expr target = {.kind = E_NAME, .name = p->name, .bind = BIND_PARAM, .param = (param *)p, .type = p->type,
                        .spawn_archetype = -1};
-        expr value = {.kind = E_DEFAULT, .at = p->name_at, .type = p->type, .spawn_archetype = -1};
+        expr value = {.kind = E_DEFAULT, .type = p->type, .spawn_archetype = -1};
         const stmt set = {.kind = S_ASSIGN, .at = p->name_at, .target = &target, .op = T_ASSIGN, .value = &value};
         gen_stmt(g, &set);
     }
@@ -38194,6 +38196,7 @@ bool codegen(program *prog, const codegen_options *opts)
     if (opts->info && opts->list_read) note_read(prog, opts->info);
     if (opts->strip_unused_assets) program_strip_unused_assets(prog);
     order_arrays(prog);
+    if (prog->sharing) mention_all(prog);
     if (opts->info) {
         opts->info->assets_affect_match = false;
         // A constant build code made is in the game's C, so a file its code reads changes the program, not the pack

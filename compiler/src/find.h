@@ -22,3 +22,5 @@ void each_in_stmt(const stmt *s, const each_in *each);
 // Code that goes through both `args` and `written` goes through such a one once: calls in calls, 24 deep, took 13 seconds
 // when each level went through its own twice
 bool written_in_args(const expr *e, int i);
+// ...and whether the function that `f(1)` calls, where f is a value, is the first of them
+bool receiver_in_args(const expr *e);

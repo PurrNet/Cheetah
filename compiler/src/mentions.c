@@ -16,10 +16,31 @@
 typedef struct finder {
     const program *prog;
     stored_types *found;
-    bool *says;        // Which files are of a language with objects
-    const void **fine; // The expressions that are on the list, by their address
-    int count, room;
+    address_set fine;  // The expressions that are on the list
+    address_set alone; // The calls that are all that runs in their statement
 } finder;
+
+static size_t slot_of(const address_set *in, const void *one)
+{
+    size_t at = (((size_t)one >> 4) * 0x9E3779B97F4A7C15ull >> 20) & (size_t)(in->room - 1);
+    while (in->at[at] && in->at[at] != one) at = (at + 1) & (size_t)(in->room - 1);
+    return at;
+}
+
+static bool is_in(const address_set *in, const void *one) { return in->room && in->at[slot_of(in, one)]; }
+
+static void put_in(address_set *in, const void *one)
+{
+    if (in->count * 2 >= in->room) {
+        const address_set old = *in;
+        in->room = old.room ? old.room * 2 : 1024;
+        in->at = arena_alloc((size_t)in->room * sizeof *in->at);
+        for (int i = 0; i < old.room; i++) if (old.at[i]) in->at[slot_of(in, old.at[i])] = old.at[i];
+    }
+    const size_t at = slot_of(in, one);
+    if (!in->at[at]) in->count++;
+    in->at[at] = one;
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -31,7 +52,7 @@ static type unwrapped(type t)
     return t;
 }
 
-static bool of_objects(const finder *f, const decl *d) { return decl_home(d) && f->says[decl_home(d)->src->file]; }
+static bool of_objects(const finder *f, const decl *d) { return decl_home(d) && f->found->says[decl_home(d)->src->file]; }
 static bool is_component(const type t) { return t.kind == TY_COMPONENT || t.kind == TY_SINGLETON; }
 
 // Whether what has the type is an object: each list, map, set, grid and array, and each class the game declares
@@ -70,25 +91,7 @@ static void store(finder *f, const type of, const mention why, const loc at)
 // ---------------------------------------------------------------------------
 // What is on the list
 
-static size_t slot_of(const finder *f, const void *e)
-{
-    size_t at = (((size_t)e >> 4) * 0x9E3779B97F4A7C15ull >> 20) & (size_t)(f->room - 1);
-    while (f->fine[at] && f->fine[at] != e) at = (at + 1) & (size_t)(f->room - 1);
-    return at;
-}
-
-static void say_fine(finder *f, const expr *e)
-{
-    if (f->count * 2 >= f->room) {
-        const finder old = *f;
-        f->room = old.room ? old.room * 2 : 1024;
-        f->fine = arena_alloc((size_t)f->room * sizeof *f->fine);
-        for (int i = 0; i < old.room; i++) if (old.fine[i]) f->fine[slot_of(f, old.fine[i])] = old.fine[i];
-    }
-    const size_t at = slot_of(f, e);
-    if (!f->fine[at]) f->count++;
-    f->fine[at] = e;
-}
+static void say_fine(finder *f, const expr *e) { put_in(&f->fine, e); }
 
 // 1. Made there and then, so nothing else has it
 static bool is_made(const expr *e)
@@ -96,7 +99,7 @@ static bool is_made(const expr *e)
     return e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_NULL || e->kind == E_DEFAULT || (e->kind == E_CALL && e->call == CALL_NEW_GRID);
 }
 
-static bool is_fine(const finder *f, const expr *e) { return is_made(e) || (f->room && f->fine[slot_of(f, e)]); }
+static bool is_fine(const finder *f, const expr *e) { return is_made(e) || is_in(&f->fine, e); }
 
 // 2. A path that starts at a component: `c.bag[i].item`, and in its own code `bag[i].item`. (In a class's own that's a step
 // from an object something calls, which is in the store)
@@ -147,15 +150,28 @@ static void run_over(const expr *e, void *with)
     if (!is_made(e) && !is_component(e->type)) store(with, e->type, M_CALL, e->at);
 }
 
+typedef struct running {
+    const expr *whole;
+    const expr *last;
+    int count;
+} running;
+
+static void count_run(const expr *e, void *with)
+{
+    running *const r = with;
+    if (runs(e, r->whole)) r->last = e, r->count++;
+}
+
 static void no_stmt(const stmt *s, void *with) { (void)s, (void)with; }
 
-// What one statement works out by itself: `what`, and not the statements in it
-static void at_once(finder *f, const expr *const *what, const int count, bool running)
+// What one statement works out by itself: `what`, and not the statements in it. `operated`: `a += b` by a function too
+static void at_once(finder *f, const expr *const *what, const int count, const bool operated)
 {
-    const expr *whole = NULL;
-    for (int i = 0, some = 0; i < count; i++) if (what[i]) whole = some++ ? NULL : what[i];
-    for (int i = 0; i < count; i++) running |= find_in_expr(what[i], runs, whole) != NULL;
-    for (int i = 0; running && i < count; i++) each_in_expr(what[i], &(each_in){run_over, no_stmt, f});
+    running r = {.count = operated};
+    for (int i = 0, some = 0; i < count; i++) if (what[i]) r.whole = some++ ? NULL : what[i];
+    for (int i = 0; i < count; i++) each_in_expr(what[i], &(each_in){count_run, no_stmt, &r});
+    for (int i = 0; r.count && i < count; i++) each_in_expr(what[i], &(each_in){run_over, no_stmt, f});
+    if (r.count == 1 && r.last) put_in(&f->alone, r.last);
 }
 
 // ---------------------------------------------------------------------------
@@ -167,7 +183,7 @@ static void see_stmt(const stmt *s, void *with);
 // and what its caller writes in a block, or by a look at one it has just spawned, which its [Made] function changes (made.h)
 static bool reaches(const decl *d, const decl *comp)
 {
-    if (d->sees_made || (d->is_mut_method && d->owner == comp)) return true;
+    if (d->sees_made || d->is_async || (d->is_mut_method && d->owner == comp)) return true;
     for (int i = 0; i < d->params.count; i++) {
         const param *p = &d->params.items[i];
         if (p->type.kind == TY_ACTION || (p->mode == PARAM_MUT && (p->type.kind == TY_WORLD || p->type.decl == comp))) return true;
@@ -175,27 +191,40 @@ static bool reaches(const decl *d, const decl *comp)
     return false;
 }
 
-// Code that can't write to a component it's handed has a copy of it, whose objects are the component's own. Which is the same
-// as long as nothing changes that one, and in a file of values the copy is one of all that's in it
-static void see_call(finder *f, const decl *d, const loc at)
+// Code that can't write to a component it's handed has a copy of it, whose objects are the component's own. A plain one is as
+// good if the call is all that runs in its statement: between the copy and the end of the call only the called function runs,
+// and that can't reach the component. (In a file of values the copy is one of all that's in it, whatever runs)
+static void see_call(finder *f, const decl *d, const expr *call)
 {
     if (!of_objects(f, d)) return;
+    const bool alone = is_in(&f->alone, call);
     for (int i = 0; i < d->params.count; i++) {
         const param *p = &d->params.items[i];
-        if (is_component(p->type) && p->mode != PARAM_MUT && reaches(d, p->type.decl)) store(f, p->type, M_HANDED, at);
+        if (is_component(p->type) && p->mode != PARAM_MUT && (!alone || reaches(d, p->type.decl))) store(f, p->type, M_HANDED, call->at);
     }
-    if (d->owner && (d->owner->kind == DECL_COMPONENT || d->owner->kind == DECL_SINGLETON) && !d->is_mut_method && reaches(d, d->owner)) store(f, (type){TY_COMPONENT, d->owner}, M_HANDED, at);
+    if (d->owner && (d->owner->kind == DECL_COMPONENT || d->owner->kind == DECL_SINGLETON) && !d->is_mut_method && (!alone || reaches(d, d->owner))) store(f, (type){TY_COMPONENT, d->owner}, M_HANDED, call->at);
+}
+
+// What `seen` has of an expression: its place in the file and its type, not its address. The generator copies some to write them
+// in another way, and what one of the same place and type says of an object has been said
+static const void *mark_of(const expr *e)
+{
+    const size_t parts[] = {(size_t)e->at.file, (size_t)e->at.line, (size_t)e->at.col, (size_t)e->type.kind, (size_t)e->type.decl};
+    size_t mark = 0;
+    for (size_t i = 0; i < sizeof parts / sizeof *parts; i++) mark = (mark ^ parts[i]) * 0x9E3779B97F4A7C15ull, mark ^= mark >> 29;
+    return (const void *)(mark | 1);
 }
 
 static void see_expr(const expr *e, void *with)
 {
     finder *const f = with;
+    if (f->prog->sharing->out) put_in(&f->found->seen, mark_of(e));
     if (!is_fine(f, e) && !names_no_value(e)) {
         store(f, e->type, M_USED, e->at);
         const type t = unwrapped(e->type);
         for (int i = 0; e->copied && t.decl && i < t.decl->fields.count; i++) store(f, t.decl->fields.items[i].type, M_COPIED, e->at);
     }
-    if (e->method) see_call(f, e->method, e->at);
+    if (e->method) see_call(f, e->method, e);
     if (e->kind == E_DEFAULTED && is_fine(f, e)) say_fine(f, e->lhs); // The same object
     if (e->object && (e->kind == E_MEMBER || e->kind == E_INDEX || is_named(e)) && is_path(e->object)) say_fine(f, e->object);
     if (e->object && is_component(e->object->type)) say_fine(f, e->object);
@@ -205,7 +234,7 @@ static void see_expr(const expr *e, void *with)
 static void see_stmt(const stmt *s, void *with)
 {
     finder *const f = with;
-    const expr *const what[] = {s->cond, s->value, s->target, s->offset}; // (A parallel loop's `by` is a number)
+    const expr *const what[] = {s->cond, s->value, s->target, s->by, s->offset, s->property_set == s->value ? NULL : s->property_set};
     at_once(f, what, sizeof what / sizeof *what, s->operator_decl);
     if (s->kind == S_ASSIGN && is_path(s->target)) say_fine(f, s->target); // Another object is put there
 }
@@ -222,10 +251,17 @@ static void see_code(finder *f, const decl *d, const stmt *body)
     if (of_objects(f, d)) see(f, NULL, body);
 }
 
+static void see_attributes(finder *f, const attribute *all, const int count)
+{
+    for (int i = 0; i < count; i++) {
+        for (int k = 0; k < all[i].values.count; k++) see(f, all[i].values.items[k], NULL);
+        see(f, all[i].call, NULL);
+    }
+}
+
 static void see_decl(finder *f, const decl *d)
 {
-    if (d->kind == DECL_FUNCTION || d->kind == DECL_SYSTEM) see_code(f, d, d->body);
-    see_code(f, d, d->sanitize), see_code(f, d, d->extrapolate); // An input's
+    see_code(f, d, d->body), see_code(f, d, d->sanitize), see_code(f, d, d->extrapolate); // (The last two are an input's, and the first its Sample)
     for (int i = 0; i < d->methods.count; i++) {
         const decl *m = d->methods.items[i];
         see_code(f, m, m->body);
@@ -234,7 +270,13 @@ static void see_decl(finder *f, const decl *d)
     if (!of_objects(f, d)) return;
     for (int i = 0; d->prefab_checked && i < d->prefab_checked->entities.count; i++) see(f, d->prefab_checked->entities.items[i].spawn, NULL);
     see(f, d->value, NULL); // (A constant's can name another one twice: `[FIRST, FIRST]`)
-    for (int i = 0; i < d->fields.count; i++) see(f, d->fields.items[i].default_value, NULL);
+    see_attributes(f, d->attributes.items, d->attributes.count);
+    const decl *of = d->data_shape ? d->data_shape : d; // What `data Item { ... }` holds
+    for (int i = 0; i < of->fields.count; i++) {
+        const field *one = &of->fields.items[i];
+        see(f, one->default_value, NULL);
+        see_attributes(f, one->attributes.items, one->attributes.count); // `[Clamp(-MOST, MOST)]`
+    }
     for (int i = 0; i < d->data_rows.count; i++) see(f, d->data_rows.items[i]->value, NULL);
 }
 
@@ -277,7 +319,7 @@ static void read_plain(finder *f, const char *names, const unit *from)
 // ---------------------------------------------------------------------------
 // What it found
 
-static void write_out(const finder *f, const char *to)
+static void write_out(const stored_types *found, const char *to)
 {
     static const char *const words[M_COUNT] = {"used", "copied", "handed", "call"};
     FILE *file = strcmp(to, "-") == 0 ? stdout : fopen(to, "wb");
@@ -285,8 +327,8 @@ static void write_out(const finder *f, const char *to)
         diag_error((loc){0}, "can't write '%s'", to);
         return;
     }
-    for (int i = 0; i < f->found->types.count; i++) {
-        const stored_type *one = &f->found->types.items[i];
+    for (int i = 0; i < found->types.count; i++) {
+        const stored_type *one = &found->types.items[i];
         const source *src = diag_source(one->at.file);
         fprintf(file, "%s\t%s:%d\t", one->name, src && src->path ? src->path : "", one->at.line);
         for (int k = 0, any = 0; k < M_COUNT; k++) if (one->ways >> k & 1) fprintf(file, "%s%s", any++ ? "," : "", words[k]);
@@ -302,20 +344,44 @@ bool type_stored(const stored_types *found, const type of)
     return false;
 }
 
-void settle_mentions(program *prog)
+// The types in the store, from the tree as it is now, and all it went to, after `seen`
+static stored_types *go_through(const program *prog, const address_set seen)
 {
     finder all = {.prog = prog, .found = NEW(stored_types)}, *const f = &all;
-    f->says = arena_alloc((size_t)(diag_source_count() + 1) * sizeof *f->says);
+    f->found->seen = seen;
+    f->found->says = arena_alloc((size_t)(diag_source_count() + 1) * sizeof *f->found->says);
     for (int i = 0; i < prog->units.count; i++) {
         const unit *file = prog->units.items[i];
         const char *plain = file->outer ? NULL : plain_line(file->src);
-        if (plain) f->says[file->src->file] = true;
+        if (plain) f->found->says[file->src->file] = true;
         read_plain(f, plain, file);
     }
     read_plain(f, prog->sharing->values, NULL);
     for (int i = 0; i < prog->decls.count; i++) see_decl(f, prog->decls.items[i]);
     for (int i = 0; i < prog->local_parts.count; i++) see_decl(f, prog->local_parts.items[i]);
-    prog->stored = f->found;
+    return f->found;
+}
+
+void settle_mentions(program *prog)
+{
+    prog->stored = go_through(prog, (address_set){0});
     diag_phase("finding how objects are mentioned");
-    if (prog->sharing->out) write_out(f, prog->sharing->out);
+    if (prog->sharing->out) write_out(prog->stored, prog->sharing->out);
+}
+
+void mention_all(program *prog)
+{
+    if (!prog->sharing->out) return;
+    const stored_types *now = go_through(prog, prog->stored->seen);
+    prog->stored->seen = now->seen;
+    prog->stored->says = now->says;
+}
+
+void check_mentioned(const program *prog, const expr *e)
+{
+    stored_types *const found = prog->stored;
+    if (!prog->sharing->out || !e->at.line || !found->says[e->at.file] || is_in(&found->seen, mark_of(e))) return; // (No line: the generator's own)
+    put_in(&found->seen, mark_of(e)); // (Said once)
+    diag_error(e->at, "this is in the game's C, and the check of which objects are shared never went to it");
+    diag_note("it's a mistake in purrc, not in the game: see_decl in mentions.c, or each_in_expr, leaves it out");
 }

@@ -15,6 +15,11 @@ bool written_in_args(const expr *e, const int i)
     return false;
 }
 
+bool receiver_in_args(const expr *e)
+{
+    return e->args.count && e->args.items[0] == e->callable_receiver;
+}
+
 static const expr *in_expr(const walk *w, const expr *e)
 {
     if (!e) return NULL;
@@ -25,7 +30,7 @@ static const expr *in_expr(const walk *w, const expr *e)
     for (int i = 0; i < e->args.count; i++) if ((found = in_expr(w, e->args.items[i]))) return found;
     for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i) && (found = in_expr(w, e->written.items[i]))) return found;
     for (int i = 0; i < e->inits.count; i++) if ((found = in_expr(w, e->inits.items[i].value))) return found;
-    if ((found = in_expr(w, e->lambda_body)) || (found = in_expr(w, e->priority_arg)) || (found = in_expr(w, e->callable_receiver))
+    if ((found = in_expr(w, e->lambda_body)) || (found = in_expr(w, e->priority_arg)) || (!receiver_in_args(e) && (found = in_expr(w, e->callable_receiver)))
         || (found = in_expr(w, e->task_source)) || (found = in_stmt(w, e->block)) || (found = in_stmt(w, e->step))
         || (found = in_stmt(w, e->compare[0])) || (found = in_stmt(w, e->compare[1])) || (found = in_stmt(w, e->out_local))) return found;
     return in_stmt(w, e->binding);
@@ -42,7 +47,7 @@ static const expr *in_stmt(const walk *w, const stmt *s)
         for (int k = 0; k < part->labels.count; k++) if ((found = in_expr(w, part->labels.items[k]))) return found;
         for (int k = 0; k < part->body.count; k++) if ((found = in_stmt(w, part->body.items[k]))) return found;
     }
-    if ((found = in_expr(w, s->cond)) || (found = in_expr(w, s->value)) || (found = in_expr(w, s->target)) || (found = in_expr(w, s->property_set))
+    if ((found = in_expr(w, s->cond)) || (found = in_expr(w, s->value)) || (found = in_expr(w, s->target)) || (s->property_set != s->value && (found = in_expr(w, s->property_set)))
         || (found = in_expr(w, s->by)) || (found = in_expr(w, s->offset)) || (found = in_stmt(w, s->init)) || (found = in_stmt(w, s->step))
         || (found = in_stmt(w, s->then_stmt))) return found;
     return in_stmt(w, s->else_stmt);

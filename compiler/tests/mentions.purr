@@ -9,7 +9,7 @@ event(EarlySpawned) Setup(with Main)
     Send(Said { });
     Spawn(On { made = OnMade { n = 1 }, inner = OnInner { mods = [OnMod { }] } }, Off, Runs, Held, Told);
     Spawn(Crate, Boxed { one = OnSpawned { n = 2 } });
-    Spawn(Ends, Read, Edited, Both, Acts, Looks, Takes, Asked, Whole, Rowed, Quiet, Kinds, Placed, Parted, Shelf, Seconds);
+    Spawn(Ends, Read, Edited, Both, Acts, Looks, Takes, Asked, Whole, Rowed, Quiet, Kinds, Placed, Parted, Shelf, Seconds, Argued, Twice, Waits);
     Spawn(Crate, Boxed { given = GIVEN }); // Overridden: used, call
 }
 local event(EarlySpawned) Setup_Local(with Main) { local Spawn(Placed { }); }
@@ -134,13 +134,14 @@ system Quiet_Run(mut Quiet c, World world)
     Debug.Log($"{c.all[0].n:N0} of {c.name}");
 }
 
-// ...and a component is handed on, to code that can't change that one meanwhile
+// ...and a component is handed on, to code that can't change that one meanwhile, where nothing else runs
 component Read { OnRead one; int n; int Size(World world) { return one.n; } }
 int Reads(Read c, World world, mut Quiet other, mut int n, OnPair<int> by) { other.n += 1; n += 1; return c.one.n + by.n; }
 [Tick]
 system Read_Run(mut Read c, mut Quiet quiet, World world)
 {
-    c.n = Reads(c, world, quiet, quiet.n, OnPair<int> { n = 1 }) + c.Size(world) + 1;
+    c.n = Reads(c, world, quiet, quiet.n, OnPair<int> { n = 1 }) + 1;
+    c.n += c.Size(world);
 }
 
 // ...and a row's component is another's own
@@ -200,6 +201,22 @@ const List<InConstant> TWICE = [ONCE, ONCE]; // InConstant: used
 const InRow ONE = InRow { n = 1 };
 data Plan { List<InRow> rows; }
 data Plan Both { rows = [ONE, ONE] } // InRow: used
+const InDefault EACH = InDefault { n = 1 };
+data Fort { InDefault first = EACH; int walls; } // InDefault: used
+data Fort Stone { walls = 2 }
+struct InDefault { int n; }
+struct InSample { int n; }
+input Pad
+{
+    int n;
+    Sample()
+    {
+        mut var first = InSample { };
+        mut var second = first; // InSample: used
+        second.n = 1;
+        n = first.n;
+    }
+}
 const List<InLocalField> LOCAL = [InLocalField { n = 1 }];
 
 component Off
@@ -331,6 +348,9 @@ struct ByLook { int n; }
 struct ByOwn { int n; }
 struct ByMethod { int n; }
 struct ByOwnSingleton { int n; }
+struct ByArgument { int n; }
+struct ByOther { int n; }
+struct ByWait { int n; }
 
 component Ends { ByWorld one; int n; }
 component Both { ByTwo one; int n; }
@@ -340,6 +360,13 @@ component Takes { ByOwn one; int n; mut int Take(Takes other) { one.n += 1; retu
 singleton Ring { ByOwnSingleton one; int n; int Take(mut Ring other) { other.one.n += 1; return one.n; } }
 component Told { ByMethod one; int n; int Tell(mut World world, Entity me) { world.Edit<Told>(me, it) { it.one.n += 1; } return one.n; } }
 
+component Argued { ByArgument one; int n; int Own(int k) { return one.n + k; } }
+component Twice { ByOther one; int n; int Own() { return one.n; } }
+component Waits { ByWait one; int n; }
+
+int Argued_Grow(mut Argued c) { c.one.n += 1; return 1; }
+int Twice_Read(Twice c) { return c.one.n; }
+async void Waits_Read(Waits c) { await Wait.Ticks(1); Debug.Log($"{c.one.n}"); }
 int Ends_Read(Ends c, mut World world, Entity me) { world.Edit<Ends>(me, it) { it.one.n += 1; } return c.one.n; }
 int Both_Read(Both c, mut Both other) { other.one.n += 1; return c.one.n; }
 void Acts_Read(Acts c, Action content) { content(); Debug.Log($"{c.one.n}"); }
@@ -364,6 +391,12 @@ system Takes_Run(mut Takes c, World world) { c.n = c.Take(world.Get<Takes>(this)
 system Ring_Run(mut Ring c) { c.n = c.Take(c); } // ByOwnSingleton: handed
 [Tick]
 system Told_Run(Told c, mut World world) { Debug.Log($"{c.Tell(world, this)}"); } // ByMethod: handed
+[Tick]
+system Argued_Run(mut Argued c) { c.n = c.Own(Argued_Grow(c)); } // ByArgument: handed
+[Tick]
+system Twice_Run(mut Twice c) { c.n = Twice_Read(c) + c.Own(); } // ByOther: handed
+[Tick]
+system Waits_Run(Waits c) { Waits_Read(c); } // ByWait: handed
 
 // ---- Not on it: a path in a line where something else runs, or changes something
 
