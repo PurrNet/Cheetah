@@ -1,9 +1,9 @@
-// Included by bridge.c after changed.inc. A body's capsule, polygon, segment and chain, left alone where nothing
-// wrote them, as its box and its circle are (colliders.inc, attach_shape_rows).
+// Included by bridge.c after parts.inc. A body's capsule, polygon, segment and chain, and every shape of a Part, left alone
+// where nothing wrote them, as a body's box and its circle are (colliders.inc, attach_shape_rows).
 //
-// Until 2026-12-05 each of these was looked at every tick by a system written in Purr that ran for every entity
-// with the shape (AttachCapsules and the three after it, whose names the looks that ask have now, so that what a
-// game orders before or after one of them is where it was): it found the entity's owner and its record
+// Until 2026-12-05 (the parts': 2026-12-30) each of these was looked at every tick by a system written in Purr that ran for
+// every entity with the shape (AttachCapsules and the ones after it, whose names the looks that ask have now, so that
+// what a game orders before or after one of them is where it was): it found the entity's owner and its record
 // (Physics.fixtures), had C compare the shape's fields with the record (b2t_sync_capsule and the rest), and
 // returned where C made nothing of it. What those systems write when C does make, drop or make again is the
 // match's maps, and where the maps' blocks lie in the match's heap is in the match's hash: it comes of the order
@@ -11,17 +11,16 @@
 // So the making stays where it was, in Purr, entity by entity in the entities' order, and
 // what's here is the question in front of it: which entities are owed a look at all.
 //
-// - **The look that asks** (note_shape_rows) goes through a run of bodies with the shape as C's rows, and for
-//   each row says what the system would have done: it finds the record, and asks the function the system
+// - **The look that asks** (note_shape_rows) goes through a chunk of bodies or of parts with the shape as C's rows, each
+//   chunk whole and in no order (purr/rows.h, By chunk: it does all it does when it's asked, and marks no row), and
+//   for each row says what the system would have done: it finds the record, and asks the function the system
 //   itself makes the shape with what the fields come to (capsule_plan and the rest, colliders.inc). Nothing,
 //   where the fields come to the shape the record has and C's world still has it, and where they come to no
 //   shape and the record has none: exactly where the system returned having written nothing, in the match or
-//   in C's world. Any other row's entity is owed a look (`owed`), and the Purr goes through the owed ones
-//   alone, each as it went through it before, among the parts' entities in the entities' order
-//   (b2t_next_owed): the kind's parts' system makes the looks owed before each part, and the ones after the
-//   last part are made by the next system that makes any, before anything of its own (box2d.purr,
-//   AttachOwedBefore). No system runs for them alone: a game with none of these shapes has nothing more in its
-//   tick than the eight looks that ask, each over no rows.
+//   in C's world. Any other row's entity is owed a look (`owed`), and RecordFixtures goes through the owed ones
+//   alone (b2t_next_owed), each as it was gone through before: a kind at a time in the order the kinds' systems ran
+//   in, bodies and parts together in the entities' order. No system runs for them alone: a game with none of these
+//   shapes has nothing more in its tick than the looks that ask, each over no rows.
 // - **A run with no row owed is kept** (kept.inc) by the version of its rows: their entities, their bodies'
 //   ids, the shape's fields, the filter's, and for a polygon and a chain the pages their points are in
 //   (purr_rows_lists_same: a point set where it is leaves the row as it was). What was found of a row rests on
@@ -33,6 +32,8 @@
 //   body). C's world has the record's shape wherever the match has the record, as a box's (colliders.inc).
 //   A row that has nothing to do only for what C's world has now (its body isn't C's yet, or a chain's is
 //   dynamic) says nothing of later, and its run isn't kept.
+// - **A run of parts is kept by the bodies they're on too** (parts.inc): whose body a part is on is another entity's
+//   row, which the part's rows don't say. What's touched for a run with a row owed is `Part.of`.
 // - **A chain's run is kept by the kinds of C's bodies too** (world.kinds_at). A chain is made on a body that
 //   never moves of itself and dropped from one that does, and what kind a body is, C's world is told by Enter
 //   from a Body's type: the row's own, which is none of the fields above, or another entity's whose Body names
@@ -42,9 +43,6 @@
 //   one saying so. Every row is asked about every tick, which is the comparison the system made.
 // - **With nothing kept** (b2t_keep, for tests) every row is owed its look, which is the package as it was:
 //   the tests play their scripts both ways and compare every tick.
-//
-// The parts' shapes (an entity with a Part and no Body) are looked at every tick as before: whose body a part
-// is on is its owner's row, which the part's rows don't say.
 
 typedef struct polygon { purr_list points; float radius, density, friction, bounce; bool sensor, off; uint8_t padding[6]; } polygon;
 _Static_assert(sizeof(polygon) == 32, "Polygon ABI changed");
@@ -54,17 +52,13 @@ _Static_assert(sizeof(polygon) == 32, "Polygon ABI changed");
 typedef struct owed_shapes {
     purr_entity *entities;
     int32_t count, room;
-    int32_t next; // The first not handed out yet (b2t_next_owed)
-    bool sorted;
+    int32_t next; // The first not handed out yet (b2t_next_owed): none is, before all of them are here
 } owed_shapes;
 static owed_shapes owed[6];
 
 static void owed_none(void)
 {
-    for (int kind = 0; kind < 6; kind++) {
-        owed[kind].count = owed[kind].next = 0;
-        owed[kind].sorted = false;
-    }
+    for (int kind = 0; kind < 6; kind++) owed[kind].count = owed[kind].next = 0;
 }
 
 static void owe(const int kind, const purr_entity entity)
@@ -72,7 +66,6 @@ static void owe(const int kind, const purr_entity entity)
     owed_shapes *to = &owed[kind];
     to->entities = grown(to->entities, to->count, &to->room, sizeof *to->entities);
     to->entities[to->count++] = entity;
-    to->sorted = false;
 }
 
 static int owed_order(const void *a, const void *b)
@@ -80,33 +73,23 @@ static int owed_order(const void *a, const void *b)
     return purr_entity_compare(*(const purr_entity *)a, *(const purr_entity *)b);
 }
 
-// The next entity owed a look, in the order the looks were made in when a system for each kind ran for every
-// entity with the shape: every one of the kinds before `kind`, a kind at a time, and then of `kind` itself the
-// ones that come before `before` among the entities, or every one for the null entity. The null entity when
-// there's none; b2t_owed_kind says which kind the one given is owed a look of. A system that runs for each
-// entity goes through them in this order (purr/entity.h, purr_entity_compare), and the runs were gone through
-// table by table. A kind's list is whole by the time it's asked for: its runs are gone through before the first
-// system that asks for that kind (box2d.purr, the stage's order).
+// The next entity owed a look, in the order the looks were made in when a system for each kind ran for every entity
+// with the shape: a kind at a time, each one's entities in their order, which is how a system goes through them
+// (purr/entity.h, purr_entity_compare). The runs were gone through table by table. The null entity when there's none;
+// b2t_owed_kind says which kind the one given is owed a look of. A body's box and its circle are in no list: a part's
+// alone are, which were looked at after every other kind.
 static int32_t owed_kind;
 static uint64_t owed_mark; // Where this thread's scratch memory was when the last one was given
-purr_entity b2t_next_owed(const int32_t kind, const purr_entity before)
+purr_entity b2t_next_owed(void)
 {
-    for (int32_t k = 2; k <= kind && k < 6; k++) {
-        owed_shapes *of = &owed[k];
-        if (of->next >= of->count) {
-            of->count = of->next = 0;
-            continue;
-        }
-        if (!of->sorted) {
-            qsort(of->entities, (size_t)of->count, sizeof *of->entities, owed_order);
-            of->sorted = true;
-        }
-        const purr_entity entity = of->entities[of->next];
-        if (k == kind && !purr_entity_is_null(before) && purr_entity_compare(entity, before) >= 0) break;
-        of->next += 1;
-        owed_kind = k;
+    static const int32_t order[6] = {2, 3, 4, 5, 0, 1};
+    for (int k = 0; k < 6; k++) {
+        owed_shapes *of = &owed[order[k]];
+        if (of->next >= of->count) continue;
+        if (!of->next) qsort(of->entities, (size_t)of->count, sizeof *of->entities, owed_order);
+        owed_kind = order[k];
         owed_mark = purr_scratch_mark();
-        return entity;
+        return of->entities[of->next++];
     }
     return (purr_entity){0};
 }
@@ -121,8 +104,8 @@ int32_t b2t_owed_kind(void)
 // the Purr goes through in a loop of its own. And the scratch memory the look took is given back, as generated
 // code gives it back after each entity: a level being made has thousands of looks in one system, and each has
 // lists made of its record that nothing reads once the record is put back in the match. What was made since
-// b2t_next_owed gave the entity is that look's alone: the loop that calls the two (box2d.purr,
-// AttachOwedBefore) keeps an entity and a number between them, and nothing of the system's own comes after.
+// b2t_next_owed gave the entity is that look's alone: the loop that calls the two (box2d.purr, RecordFixtures) keeps
+// an entity between them, and nothing of the system's own comes before it.
 void b2t_flush_shapes(void)
 {
     purr_heap_flush(purr_heap_of(PURR_IN_MATCH));
@@ -142,16 +125,17 @@ int32_t b2t_asked(void)
     return owed_asked;
 }
 
-// The number a run of bodies with a shape of `kind` is kept by: 0 where nothing can be said or nothing is kept
-static uint64_t other_run_key(const purr_rows *rows, const int kind, const bool filtered)
+// The number a run of bodies, or of parts, with a shape of `kind` is kept by: 0 where nothing can be said or nothing is kept
+static uint64_t other_run_key(const purr_rows *rows, const int kind, const bool filtered, const bool parts)
 {
     if (!keeping || purr_shard_world_now()) return 0;
+    static const size_t sizes[6] = {sizeof(box), sizeof(circle), sizeof(capsule), sizeof(polygon), sizeof(segment_shape), sizeof(chain_shape)};
     uint64_t content = PURR_HASH_START;
     uint64_t version = PURR_HASH_START;
-    const size_t size = kind == 2 ? sizeof(capsule) : kind == 3 ? sizeof(polygon) : kind == 4 ? sizeof(segment_shape) : sizeof(chain_shape);
     if (!purr_rows_same(rows, PURR_ROWS_ENTITIES, 0, 0, &content, &version)
-        || !purr_rows_same(rows, 0, offsetof(body, id), sizeof(int64_t), &content, &version)
-        || !purr_rows_same(rows, 1, 0, size, &content, &version)
+        || !(parts ? purr_rows_same(rows, 0, offsetof(part, of), sizeof(purr_entity), &content, &version)
+                   : purr_rows_same(rows, 0, offsetof(body, id), sizeof(int64_t), &content, &version))
+        || !purr_rows_same(rows, 1, 0, sizes[kind], &content, &version)
         || (filtered && !purr_rows_same(rows, 2, 0, sizeof(collision_filter), &content, &version))) return 0;
     // A polygon's and a chain's points are a list, the first field of each
     if ((kind == 3 || kind == 5) && !purr_rows_lists_same(rows, 1, 0, &version)) return 0;
@@ -159,7 +143,8 @@ static uint64_t other_run_key(const purr_rows *rows, const int kind, const bool 
     // told it by Enter, and so is that of another entity's Body that names the same body. The number is another
     // whenever a body C's world knew the kind of is another kind (bridge.c, know).
     if (kind == 5) version = purr_hash_more(version, &active->kinds_at, sizeof active->kinds_at);
-    return run_key(rows, (char)((filtered ? 'q' : '0') + kind), version);
+    // A body's kinds are '2' to '5' and 's' to 'v', and a part's 1 to 12: no other look's tags
+    return run_key(rows, (char)(parts ? 1 + kind + (filtered ? 6 : 0) : (filtered ? 'q' : '0') + kind), version);
 }
 
 // A polygon's fields as the function that makes one takes them: box2d.purr's PolygonShape
@@ -200,26 +185,40 @@ static const purr_float2 *chain_points(const purr_list points, const int32_t cou
     return chain_copy;
 }
 
-static void note_shape_rows(purr_rows *rows, physics *p, const int kind, const bool filtered)
+static void note_shape_rows(purr_rows *rows, physics *p, const int kind, const bool filtered, const bool parts)
 {
     const uint32_t count = purr_rows_count(rows);
     if (!count) return;
     const purr_entity *entities = purr_rows_entities(rows);
     if (!keeping) { // Each is looked at, as it was before any was left alone
-        for (uint32_t i = 0; i < count; i++) owe(kind, entities[i]);
+        for (uint32_t i = 0; i < count; i++) {
+            if (purr_rows_has(rows, i)) owe(kind, entities[i]);
+        }
         return;
     }
-    const uint64_t key = other_run_key(rows, kind, filtered);
-    if (kept_has(key)) return;
-    owed_asked += (int32_t)count;
+    if (parts) groups_now(PARTS_LOOKED + kind * 2 + filtered);
+    const uint64_t key = other_run_key(rows, kind, filtered, parts);
+    if (parts ? parts_rest(key) : kept_has(key)) return;
+    owed_asked += (int32_t)rows_live(rows);
     bool nothing = true; // No row rests on what C's world has now
     bool any = false;    // A row is owed a look
-    const int32_t *lo = purr_rows_ints(rows, 0, offsetof(body, id));
-    const int32_t *hi = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
+    const int32_t *lo = parts ? NULL : purr_rows_ints(rows, 0, offsetof(body, id));
+    const int32_t *hi = parts ? NULL : purr_rows_ints(rows, 0, offsetof(body, id) + 4);
+    const int32_t *of[4] = {0};
+    if (parts) part_lanes(rows, of);
+    uint64_t groups_on = 0; // The bodies the parts are on (parts.inc)
     map_walk fixtures = {.at = -1};
     const bool recorded = purr_map_entries(p->fixtures) > 0;
     for (uint32_t i = 0; i < count; i++) {
-        const int64_t on = (int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i] << 32);
+        if (!purr_rows_has(rows, i)) continue;
+        int64_t on = 0;
+        if (!parts) on = (int64_t)((uint64_t)(uint32_t)lo[i] | (uint64_t)(uint32_t)hi[i] << 32);
+        else if (!body_id_at(rows->entities, part_of(of, i), &on, &groups_on)) {
+            // No Body here: the look finds it so, or finds one spawned in this tick, which has no row yet
+            owe(kind, entities[i]);
+            nothing = false;
+            continue;
+        }
         const fixture_entry *entry = recorded ? fixtures_next(p, &fixtures, entities[i]) : NULL;
         const fixture_record *record = entry ? purr_list_at(entry->shapes, kind, sizeof(fixture_record)) : NULL;
         const fixture old = record ? record->state : (fixture){0};
@@ -242,6 +241,18 @@ static void note_shape_rows(purr_rows *rows, physics *p, const int kind, const b
                 purr_rows_get(rows, 1, i, &s);
                 shape_said(entities[i], on, kind, &(chain_asked){.count = purr_list_count(s.points), .loop = s.loop, .off = s.off});
             }
+        } else if (kind == 0) {
+            box s;
+            purr_rows_get(rows, 1, i, &s);
+            if (filtered && which) purr_rows_get(rows, 2, i, &filter);
+            plan = box_plan(on, &s, &filter, filtered, &def, which);
+            if (plan == SHAPE_NEVER && !looked_at) shape_said(entities[i], on, kind, &s);
+        } else if (kind == 1) {
+            circle s;
+            purr_rows_get(rows, 1, i, &s);
+            if (filtered && which) purr_rows_get(rows, 2, i, &filter);
+            plan = circle_plan(on, &s, &filter, filtered, &def, which);
+            if (plan == SHAPE_NEVER && !looked_at) shape_said(entities[i], on, kind, &s);
         } else if (kind == 2) {
             capsule s;
             purr_rows_get(rows, 1, i, &s);
@@ -287,14 +298,26 @@ static void note_shape_rows(purr_rows *rows, physics *p, const int kind, const b
         } else if (plan == SHAPE_NOT_NOW) nothing = false;
     }
     // A row owed a look has its record changed by it: another record for a run that's as it was
-    if (any) purr_rows_touch(rows, 0, offsetof(body, id));
+    if (any) purr_rows_touch(rows, 0, parts ? offsetof(part, of) : offsetof(body, id));
+    else if (nothing && parts) parts_keep(key, groups_on);
     else if (nothing) kept_add(key);
 }
-void b2t_note_capsule_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 2, false); }
-void b2t_note_filtered_capsule_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 2, true); }
-void b2t_note_polygon_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 3, false); }
-void b2t_note_filtered_polygon_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 3, true); }
-void b2t_note_segment_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 4, false); }
-void b2t_note_filtered_segment_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 4, true); }
-void b2t_note_chain_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 5, false); }
-void b2t_note_filtered_chain_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, 5, true); }
+#define NOTE_ROWS(name, kind) \
+void b2t_note_##name##_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, kind, false, false); } \
+void b2t_note_filtered_##name##_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, kind, true, false); }
+NOTE_ROWS(capsule, 2)
+NOTE_ROWS(polygon, 3)
+NOTE_ROWS(segment, 4)
+NOTE_ROWS(chain, 5)
+#undef NOTE_ROWS
+
+#define NOTE_PARTS(name, kind) \
+void b2t_note_part_##name##_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, kind, false, true); } \
+void b2t_note_filtered_part_##name##_rows(purr_rows *rows, physics *p) { note_shape_rows(rows, p, kind, true, true); }
+NOTE_PARTS(box, 0)
+NOTE_PARTS(circle, 1)
+NOTE_PARTS(capsule, 2)
+NOTE_PARTS(polygon, 3)
+NOTE_PARTS(segment, 4)
+NOTE_PARTS(chain, 5)
+#undef NOTE_PARTS

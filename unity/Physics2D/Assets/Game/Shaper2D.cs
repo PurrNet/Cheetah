@@ -6,7 +6,8 @@ namespace Yard2D
 {
     // Sets the own size of its object's collider as the match goes (the Sizes2D scene), by `kind`: a box, a ball and a capsule of
     // scaled objects with no body, and the box of a crate that rests on a floor. It asks how high each is by rays down at its
-    // middle, 0.7 along x and 1.2 along x, as its twin does Unity's own (UnityShaper2D)
+    // middle, 0.7 along x and 1.2 along x, as its twin does Unity's own (UnityShaper2D). A box that Auto Tiling makes 10
+    // meters wide it leaves alone, and asks on either side of its end
     public class Shaper2D : SimulatedIdentity
     {
         public const int Every = 40, Stages = 5, Rays = 3;
@@ -38,15 +39,15 @@ namespace Yard2D
                     pill.size = PillSize(stage);
                     pill.direction = stage == 1 || stage == 4 ? CapsuleDirection2D.Horizontal : CapsuleDirection2D.Vertical;
                 }
-                else
+                else if (kind == 3)
                     GetComponent<BoxCollider2D>().size = Vector2.one * Crate(stage);
             }
             if (ticks % Every != Every - 2) return;
             var at = transform.position;
             tops.Add(Top(at));
             if (kind == 3) return;
-            tops.Add(Top(at + new Vector3(0.7f, 0, 0)));
-            tops.Add(Top(at + new Vector3(1.2f, 0, 0)));
+            tops.Add(Top(at + new Vector3(kind == 4 ? 4.9f : 0.7f, 0, 0)));
+            tops.Add(Top(at + new Vector3(kind == 4 ? 5.1f : 1.2f, 0, 0)));
         }
 
         public static Vector2 BoxSize(int stage)

@@ -41,7 +41,13 @@ typedef struct shared_no {
 typedef struct shared_part {
     const char *called; // cells, and alive for the method Alive in GDScript
     shared_no no;
+    const decl *of; // The command or the event it is, NULL for the type's own
 } shared_part;
+
+typedef struct shared_member {
+    const char *called;
+    const struct shared *of; // The event or the command
+} shared_member;
 
 typedef struct shared {
     const decl *d;
@@ -49,6 +55,9 @@ typedef struct shared {
     const char *called; // Its own name there, without its namespace: CalculateDamage is calculate_damage in GDScript
     const char *node;   // A component's in Godot, which is a script of its own that a scene's node has: DuelPlayer, what
                         // Godot calls it where a dot can't be, and Player for one in no namespace. NULL for the rest
+    VEC(const decl *) on; // A command's: the shared components of the entity it's sent to, whose own it is in the language
+                          // (player.Heal). None for one that no entity is sent, which is its namespace's
+    VEC(shared_member) members; // Which a component has beside its fields, once shared_find_members found them
     shared_no no;
     VEC(shared_part) without;
     bool written, writing;
@@ -70,7 +79,7 @@ typedef struct shared_api {
     shared_language to;
     const char *taken; // As shared_find is given it
     bool csharp_nodes; // The components' nodes are C# scripts, which GDScript has as its own too
-    VEC(shared) all; // Structs, components, enums, functions and generics, as they're declared
+    VEC(shared) all; // Structs, components, enums, functions, generics and events, as they're declared, then commands
     VEC(shared_space) spaces;
 } shared_api;
 
@@ -78,10 +87,20 @@ typedef struct shared_api {
 // without its types: no namespace, a generic, a name the language has for itself, two of one name. `taken` is what the
 // host alone knows it has, a line for each (NULL for none): `class Timer`, which no namespace or type can be called,
 // `global Music`, which no first name of a namespace can, and `member get`, which nothing inside one can. For C#, which has
-// the rest from csharp_api.c, the components alone, each with its node.
+// the rest from csharp_api.c, the components alone, each with its node, and the commands they're sent.
 void shared_find(shared_api *api, const program *prog, shared_language to, const char *taken);
 shared *shared_of(const shared_api *api, const decl *d);
 bool shared_is_function(const decl *d);
+bool shared_is_event(const decl *d); // ...of the match, which is said to an entity or to all of it
+bool shared_is_command(const decl *d);
+// A command's values that a call must give: the first so many. The language can say what the rest are where they're left out
+int shared_values_needed(const shared_api *api, const decl *command);
+// Refuses each command, and each event of GDScript's (a signal, whose values have places), that holds what the language has
+// no type for by now. False where one is new, which more may follow
+bool shared_values_fit(shared_api *api);
+// What a component has beside its fields: the commands its entity is sent, and in GDScript a signal for each event said to
+// one, of its own namespace and those around it. What it can't have of them is left out of `s`
+void shared_find_members(const shared_api *api, shared *s);
 // The file of a component's script: purr.generated/Duel.Player.gd, and in C#, which names one as its class is,
 // purr.generated/Duel/DuelPlayer.cs
 const char *shared_node_file(const decl *d, bool csharp);
@@ -96,6 +115,9 @@ const char *shared_title(str name);
 // The field of `s`, a struct or a component, before `at` that C++ reads as one of the same name: Unreal's tools tell no hp
 // from an Hp. NULL for none
 const field *shared_cased_twin(const decl *d, int at);
+// What a method of the component's class calls a parameter that Unreal's tools would take for one of the component's own:
+// InHealth for the `health` a command is given, where the component has one too. NULL where its own name will do
+const char *shared_unreal_beside(const decl *component, str name);
 
 // The language can't have it, for this reason: false. The first said of it stands.
 bool shared_refuse(shared *s, loc at, const char *why, const char *fix);
@@ -129,6 +151,8 @@ shared_no shared_no_type(shared_language to, loc at, const char *what, type t);
 shared_no shared_no_twin(shared_language to, const decl *d, const char *called);
 shared_no shared_no_beside(shared_language to, const decl *d, const char *space);
 shared_no shared_no_word(shared_language to, loc at, const char *word); // A name the language has for itself
+// ...of a command that is sent to an entity whose components are none of a .purr file's: no `why` for another
+shared_no shared_no_entity(shared_language to, const decl *command);
 
 // What the language calls a type that a field or a parameter of namespace `from` has (a place in api.spaces, whose
 // `uses` it adds to). NULL for one it has none of.

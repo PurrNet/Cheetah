@@ -26,5 +26,8 @@ namespace PurrNet.Cheetah.Game.Duel
         public global::System.Collections.Generic.Dictionary<string, int> points = new();
         [global::Godot.Export] public global::Godot.Collections.Dictionary<string, int> points_ { get { return _points_; } set { _points_ = value ?? new(); points = global::PurrNet.Cheetah.PurrInspector.Taken<global::System.Collections.Generic.Dictionary<string, int>>(global::Godot.Variant.From(_points_)); } }
         private global::Godot.Collections.Dictionary<string, int> _points_ = new();
+        /// <summary>What a player's machine asks of it: of a fighter, and of the whole match</summary>
+        [global::PurrNet.Cheetah.PurrCommand("Duel.Mend")]
+        public void Mend(int by, int more = 2) => global::PurrNet.Cheetah.Commands.Submit("Duel.Mend", ((global::PurrNet.Cheetah.ISimulatedNode)this).Entity, new object[] { by, more });
     }
 }

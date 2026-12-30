@@ -192,7 +192,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | **Constraints**: Freeze Rotation | The body doesn't turn |
 | **Use Auto Mass** on, and each collider's **Density** | The same densities: the body weighs what Unity weighs it, and turns as its colliders make it |
 | **Mass** (Use Auto Mass off) | The same mass, spread over the colliders by their densities as Unity spreads it, so the body turns as in Unity |
-| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius. With **Auto Tiling** on, as large as its Sliced or Tiled sprite is drawn |
+| `BoxCollider2D` | A box, with its **Offset** and **Size**, sized by the object's scale; turned against its body, or with an **Edge Radius**, a four-cornered polygon, rounded by the radius. With **Auto Tiling** on, as large as its Sliced or Tiled sprite is drawn in the Inspector: one whose **Size** a plain script changes later is drawn larger, and the box stays |
 | `CircleCollider2D` | A circle, its **Radius** by the larger of the object's x and y scale |
 | `CapsuleCollider2D` (Vertical or Horizontal) | A capsule, its **Size** by the object's scale; one no longer than it's wide is a circle, as in Unity |
 | `PolygonCollider2D` | Its paths, with its **Offset** and the object's scale and turn, cut into convex pieces of up to eight corners, as Unity cuts them: a path inside another is a hole, a path inside a hole an island. Each piece is one more part of the body |
@@ -514,9 +514,12 @@ public class Croucher2D : SimulatedIdentity
 
 What it touches follows from the next step, at the object's scale. The body keeps its mass, unless it has **Use Auto
 Mass**. Unity's own collider follows it with the runner's **Physics Mirror** on. A box thinner than about
-1 cm meets nothing, and the `size` of one with **Auto Tiling** is the whole box's, not its one sprite's. Resize your
-object's own collider where you can: code that resizes one a field or a query names keeps every collider of the game
-ready for it, at a small cost each tick.
+1 cm meets nothing. Resize your object's own collider where you can: code that resizes one a field or a query names keeps
+every collider of the game ready for it, at a small cost each tick.
+
+A box with **Auto Tiling** is the whole sprite's in your code: its `size` isn't its one sprite's as in Unity, and a new
+`offset` moves it by just the change. Unity's own collider doesn't follow that, even with **Physics Mirror** on. Turn Auto
+Tiling off on a box your code resizes or moves.
 
 A `PolygonCollider2D`'s or an `EdgeCollider2D`'s points are the Inspector's (PCS0510): give the object two colliders and turn one off.
 
@@ -595,7 +598,7 @@ public class Hauler : SimulatedIdentity
 | In Godot | In the match |
 |---|---|
 | A script that extends `SimulatedRigidBody2D`, `SimulatedAnimatableBody2D`, `SimulatedCharacterBody2D`, `SimulatedArea2D` | A dynamic body, a kinematic one, a character (A character, below), a trigger |
-| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D` with no script; a frozen `RigidBody2D` | Dynamic, kinematic, static; static or kinematic by its **Freeze Mode**. One that moves is shown by its node |
+| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D`, `CharacterBody2D` with no script or a plain one; a frozen `RigidBody2D` | Dynamic, kinematic, static, a character nothing moves; static or kinematic by its **Freeze Mode**. One that moves is shown by its node |
 | `RectangleShape2D`, `CircleShape2D`, `CapsuleShape2D` | A box, a circle, a capsule |
 | `ConvexPolygonShape2D`, `CollisionPolygon2D` in Solids mode | A polygon: a concave outline cut into convex pieces, each over 8 points a fan of polygons |
 | `ConcavePolygonShape2D`, `SegmentShape2D`, `CollisionPolygon2D` in Segments mode | A segment each, the last back to the first for a polygon's outline |
@@ -630,7 +633,8 @@ and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and l
 each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
 A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
 Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene has it: move it from
-its own script's tick.
+its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either: make that script
+simulated.
 :::
 
 :::godot-csharp
@@ -1670,7 +1674,8 @@ them, as in 3D ([What Unity sees of the simulation's objects](physics.md#what-un
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, on it or above it, has none of its colliders
 touched. Under Off, colliders turned off stay off when the game ends, and scenery your simulated code turns off
 stays on for Unity. With the mirror on, a collider your simulated code turns off, makes a trigger, resizes or moves by
-its `offset` is so for Unity too, so a plain query finds what the simulation's does; a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
+its `offset` is so for Unity too, so a plain query finds what the simulation's does (a box with Auto Tiling keeps its
+size and offset); a simulated body's colliders are static colliders to Unity, so a `Rigidbody2D` of Unity's own
 resting on one isn't woken or carried along as it moves; and a plain `Physics2D.Raycast` meets the collider of a body
 that isn't `simulated`, where the simulation's queries don't.
 
