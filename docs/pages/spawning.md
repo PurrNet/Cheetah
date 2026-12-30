@@ -295,16 +295,16 @@ Leave an exported reference from the root to that component empty. If the child 
 entity (for example, a clue with separate visibility), make it a `SimulatedIdentity` on a Node3D
 and reassign the exported field in the Inspector.
 
-Put `[Export] public PackedScene PlayerScene;` on the node that spawns the player and assign the scene in
-the Inspector. Call `PlayerScene.Instantiate<Player>()` or `this.PlayerScene.Instantiate<Player>()`.
-The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003).
+The scene is an `[Export] public PackedScene` field set in the Inspector, or named in the code by its path:
+`GD.Load<PackedScene>("res://player.tscn")`, with the path written out (PGC0003). It's a value like any other: keep scenes in a
+`PackedScene[]`, pass one to a method, pick one (`rare ? Rare : Usual`), or read another node's (`arena.PlayerScene`).
 
 Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
 (PGC0003).
 
-For the rest of its run, the code that made a node can use it as any other: its fields, its methods, its place and its body
-(`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn. Its own `[On<Events.EarlySpawned>]` runs at the end
-of the tick, after those lines. The nodes under it are made then too, so they can't be used before that (PCS0524).
+For the rest of its run, the code that made a node can use it as any other: its fields, its methods, its place, its body
+(`crate.LinearVelocity = Vector3.Up;`) and the nodes in its exported fields (`tank.Gun.Ammo = 3;`). All of that is part of the
+spawn. Its own `[On<Events.EarlySpawned>]` runs at the end of the tick, after those lines.
 
 Where it goes is the line that adds it, as in Godot:
 
