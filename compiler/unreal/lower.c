@@ -4804,7 +4804,7 @@ static bool moves_on(const lowering *l, const expr *e)
 static bool found_by_more(const expr *e)
 {
     for (; e; e = e->a) {
-        if (e->kind == E_CALL || (e->kind == E_INDEX && e->b->kind != E_NUMBER)) return true;
+        if (e->kind == E_CALL || e->kind == E_COND || (e->kind == E_INDEX && e->b->kind != E_NUMBER)) return true;
         if (e->kind != E_MEMBER && e->kind != E_PAREN && e->kind != E_INDEX) return false;
     }
     return false;
