@@ -5,6 +5,7 @@ scene Main { }
 component ASimulatedActor
 {
     int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)
+    bool Tag_Dropped;
 }
 
 struct FTransform
@@ -453,6 +454,14 @@ system AYard_Work(mut AYard self, mut Transform purrPlace, Time purrTime, mut Wo
     if (self.Step == 29)
     {
         Debug.Log($"its top is at {double((ABale_Top() at self.Bale)):F0}");
+    }
+    if (self.Step == 29)
+    {
+        purrWorld.Edit<ASimulatedActor>(self.Bale, purrOther) { purrOther.Tag_Dropped = true; }
+    }
+    if (self.Step == 30)
+    {
+        Debug.Log($"tagged: {(purrWorld.Get<ASimulatedActor>(self.Bale).Tag_Dropped ? "yes" : "no")}");
     }
     if (self.Step == 23)
     {

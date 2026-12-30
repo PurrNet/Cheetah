@@ -162,6 +162,8 @@ public:
 		if (Step == 28) Say(Loose);
 		if (Step == 28) Bale->Hop(20);
 		if (Step == 29) UE_LOG(LogTemp, Display, TEXT("its top is at %.0f"), Bale->Top());
+		if (Step == 29) Bale->Tags.Add(TEXT("Dropped"));
+		if (Step == 30) UE_LOG(LogTemp, Display, TEXT("tagged: %s"), Bale->ActorHasTag(TEXT("Dropped")) ? TEXT("yes") : TEXT("no"));
 		if (Step == 23) SetActorTransform(FTransform(FRotator(0, 30, 0), FVector(1, 2, 3), FVector(2)));
 		if (Step == 24)
 		{

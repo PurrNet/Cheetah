@@ -6581,6 +6581,7 @@ static void put_fields(lowering *l, const decl *d)
     put_defaults(l); // An input's
     put(l, (loc){0}, "{");
     l->depth++;
+    if (l->relinks && str_eq_c(d->name, "ASimulatedActor")) put(l, (loc){0}, "int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)");
     put_members(l, d);
     l->depth--;
     put(l, (loc){0}, "}");
@@ -6732,13 +6733,6 @@ static void put_types(lowering *l)
             const char *its = said_class(d);
             if (!str_eq_c(d->name, its)) sb_printf(&l->names, "name\t" STR_FMT "\t%s\t%s\t%d\t%d\n", STR_ARG(d->name), its, diag_source(d->at.file)->path, d->at.line, d->at.col);
             put(l, d->at, "component " STR_FMT, STR_ARG(d->name));
-            if (l->relinks && str_eq_c(d->name, "ASimulatedActor")) {
-                put(l, (loc){0}, "{");
-                put(l, (loc){0}, "    int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)");
-                put(l, (loc){0}, "}");
-                put(l, (loc){0}, "");
-                continue;
-            }
             put_fields(l, d);
         }
     }
