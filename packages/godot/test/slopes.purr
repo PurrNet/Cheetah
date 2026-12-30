@@ -3,7 +3,7 @@
 
 scene Main { }
 
-enum Mode { Walk, Stand, Drop, Jump, Across, Kerb, Down }
+enum Mode { Walk, Stand, Drop, Jump, Across, Kerb, Down, Hop }
 
 // `shape`: 0 a box 0.8 m wide and 1.6 m high, 2 a capsule as big. Lengths are meters, 100 pixels each in 2D
 component Climber { int lane; bool flat; Mode mode; float angle; int step; }
@@ -15,18 +15,18 @@ singleton Slopes { List<Ended> flat; List<Ended> solid; }
 const int Steps = 240;
 const float Long = 40.0;
 
-float TopOf(float angle, int shape) // How high the middle of a character that touches the slope 3 m along it is
+float TopOf(float angle, int shape, float x) // How high the middle of a character that touches the slope `x` along it is
 {
     float t = Math.Sin(angle) / Math.Cos(angle);
-    return 3.0 * t + (shape == 0 ? 0.8 + 0.4 * t : 0.4 + 0.4 / Math.Cos(angle)) + 0.02;
+    return x * t + (shape == 0 ? 0.8 + 0.4 * t : 0.4 + 0.4 / Math.Cos(angle)) + 0.02;
 }
 
 void Lane(int lane, bool flat, int shape, Mode mode, float degrees)
 {
     float angle = degrees * 3.14159265 / 180.0;
     bool on = mode == Mode.Stand || mode == Mode.Drop;
-    float x = on ? 3.0 : -2.0;
-    float y = on ? TopOf(angle, shape) + (mode == Mode.Drop ? 1.5 : 0.0) : 0.82;
+    float x = on ? 3.0 : mode == Mode.Hop ? 14.0 : -2.0;
+    float y = x > 0.0 ? TopOf(angle, shape, x) + (mode == Mode.Drop ? 1.5 : 0.0) : 0.82;
     var climber = Climber { lane = lane, flat = flat, mode = mode, angle = angle };
     float2 along = float2(Math.Cos(angle), Math.Sin(angle));
     float2 middle = mode == Mode.Kerb ? float2(Long / 2.0, -0.65) : along * (Long / 2.0) + float2(along.y, -along.x) * 1.0;
@@ -36,7 +36,7 @@ void Lane(int lane, bool flat, int shape, Mode mode, float degrees)
         Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = at + float2(-750, 50) }, Box2D.Box { size = float2(1500, 100) });
         Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = at + float2(middle.x, -middle.y) * 100.0, angle = -angle }, Box2D.Box { size = float2(Long, 2.0) * 100.0 });
         Spawn(climber, Box2D.Body { type = Box2D.BodyType.Kinematic, position = at + float2(x, -y) * 100.0 },
-            Godot.Character2D { shape = shape, size = float2(80, 160), a = float2(0, -40), b = float2(0, 40), radius = 40 });
+            Godot.Character2D { shape = shape, size = float2(80, 160), a = float2(0, -40), b = float2(0, 40), radius = 40, snap = mode == Mode.Hop ? 0.0 : 1.0 });
         return;
     }
     float3 from = float3(0.0, 0.0, lane * 20.0);
@@ -44,15 +44,15 @@ void Lane(int lane, bool flat, int shape, Mode mode, float degrees)
     Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = from + float3(middle.x, middle.y, 0), rotation = quaternion.AxisAngle(float3(0, 0, 1), angle) },
         Box3D.Box { size = float3(Long, 2.0, 10) });
     Spawn(climber, Box3D.Body { type = Box3D.BodyType.Kinematic, position = from + float3(x, y, 0) },
-        Godot.Character3D { shape = shape, size = float3(0.8, 1.6, 0.8), radius = 0.4, height = 1.6 });
+        Godot.Character3D { shape = shape, size = float3(0.8, 1.6, 0.8), radius = 0.4, height = 1.6, snap = mode == Mode.Hop ? 0.0 : 0.1 });
 }
 
 event(EarlySpawned) SetUp(with Main, mut Slopes slopes)
 {
     Box2D.UseLengthUnits(100.0);
     List<Mode> modes = [Mode.Walk, Mode.Walk, Mode.Walk, Mode.Walk, Mode.Walk, Mode.Walk, Mode.Walk, Mode.Stand, Mode.Stand, Mode.Drop, Mode.Drop, Mode.Drop,
-        Mode.Jump, Mode.Jump, Mode.Jump, Mode.Across, Mode.Across, Mode.Across, Mode.Kerb, Mode.Down, Mode.Down];
-    List<float> angles = [10.0, 20.0, 30.0, 40.0, 50.0, 70.0, 80.0, 10.0, 40.0, 30.0, 50.0, 70.0, 30.0, 50.0, 70.0, 30.0, 50.0, 70.0, 0.0, 20.0, 40.0];
+        Mode.Jump, Mode.Jump, Mode.Jump, Mode.Across, Mode.Across, Mode.Across, Mode.Kerb, Mode.Down, Mode.Down, Mode.Hop];
+    List<float> angles = [10.0, 20.0, 30.0, 40.0, 50.0, 70.0, 80.0, 10.0, 40.0, 30.0, 50.0, 70.0, 30.0, 50.0, 70.0, 30.0, 50.0, 70.0, 0.0, 20.0, 40.0, 25.0];
     for (int shape = 0; shape < 2; shape++)
         for (int i = 0; i < modes.count; i++)
         {
@@ -68,7 +68,7 @@ float2 Speed(Climber climber, float2 velocity, bool onFloor, float x, float dt) 
     mut float2 v = velocity;
     if (!onFloor) v.y -= 9.8 * dt;
     else if (climber.mode == Mode.Jump && x > -1.2) v.y += 5.0;
-    v.x = climber.mode == Mode.Stand || climber.mode == Mode.Drop ? 0.0 : climber.mode == Mode.Down && climber.step > 81 ? -3.0 : 3.0;
+    v.x = climber.mode == Mode.Stand || climber.mode == Mode.Drop ? 0.0 : climber.mode == Mode.Hop || climber.mode == Mode.Down && climber.step > 81 ? -3.0 : 3.0;
     return v;
 }
 

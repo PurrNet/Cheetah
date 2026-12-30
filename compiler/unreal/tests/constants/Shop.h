@@ -11,6 +11,19 @@ namespace Tuning
 {
 	extern const int32 Most;
 	constexpr float Reach = 2.5f;
+	constexpr float Slow = 1.5f, Fast(3);
+}
+
+namespace Uphill
+{
+	constexpr int32 Slots = 100;
+	constexpr int32 Next = Slots + 1;
+}
+
+namespace Downhill
+{
+	constexpr int32 Slots = 200;
+	constexpr int32 Next = Slots - 1;
 }
 
 USTRUCT()
@@ -37,12 +50,26 @@ struct FSpot
 	UPROPERTY() float Height = 0;
 };
 
+USTRUCT()
+struct FSpan
+{
+	GENERATED_BODY()
+
+	int32 From = 3, To = 8, Step{2};
+	FString First = TEXT("a, b"), Last;
+};
+
 UCLASS()
 class AShop : public ASimulatedActor
 {
 	GENERATED_BODY()
 public:
 	static constexpr int32 Slots = 4;
+	static constexpr int32 Twice = Slots * 2;
+	static constexpr int32 Reach = 30;
+	static constexpr int32 Half = Reach / 2;
+	static constexpr int32 Wide = 7, High = 6;
+	static inline const FVector Near{1, 2, 3}, Far = FVector(4, 5, 6);
 	static const TArray<int32> Costs;
 	static const FVector Door;
 	static inline const FString Title = TEXT("shop");
@@ -66,6 +93,8 @@ private:
 	void Texts();
 	void Changes();
 	void Numbers();
+	void Several();
+	void Chained();
 	void Say(const FString& What) { Said.Add(What); }
 	int32 Next() { return ++Count; }
 };
