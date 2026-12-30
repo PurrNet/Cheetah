@@ -29,6 +29,9 @@ enum {
     // Another build goes in this far into a checkpoint's interval at the latest: what the old one sent is closed by the
     // next checkpoint, where a player who joins there begins, knowing nothing of it.
     CONSENSUS_REBUILD_UNTIL = CONSENSUS_CHECKPOINT_INTERVAL - 60,
+    // Who comes and goes in a closed tick, by the relay's byte before their seat. The last is a join by somebody else than
+    // whoever had the seat before
+    CONSENSUS_JOINS = 0, CONSENSUS_LEAVES = 1, CONSENSUS_JOINS_ANEW = 2,
 };
 #define CONSENSUS_REBUILD_SECONDS 10.0 // How long a host has to put in the build everyone agreed on
 #define CONSENSUS_HERE_SECONDS 1.0 // How often it says that it's here meanwhile: the least timeout is two
@@ -72,7 +75,7 @@ typedef struct consensus_world {
 
 // What consensus_decode found in the last row, for whoever writes it again (purr_consensus_hand)
 typedef struct consensus_row {
-    uint32_t events_at, events; // In the row's reader, two bytes each: 0 a join or 1 a leave, and the seat
+    uint32_t events_at, events; // In the row's reader, two bytes each: which (CONSENSUS_JOINS), and the seat
     uint64_t late;              // Whose input came too late, or was no input of this game
     uint32_t commands_at;       // In the frame, from their count on: 0 for none that count
     bool early;                 // The others' inputs of later ticks follow it
@@ -1428,23 +1431,25 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     // of 64 has 128 when everyone joins, past what a byte says as a varint.
     uint32_t written = 0;
     for (uint32_t i = 0; i < events; i++)
-        written += r->data[r->at + 2u * i] == 0 && c->game->player_numbered ? 2u : 1u;
+        written += r->data[r->at + 2u * i] != CONSENSUS_LEAVES && c->game->player_numbered ? 2u : 1u;
     if (tick % CONSENSUS_CHECKPOINT_INTERVAL == 0) {
         consensus_forget_builds(room);
         room->settled = 0;
     }
-    uint64_t joined = 0;
+    uint64_t joined = 0, left = 0, anew = 0;
     uint32_t first = CONSENSUS_PLAYERS; // Who came first of those who join: the relay says them in that order
     if (events) purr_write_varint(&w, written);
     for (uint32_t i = 0; i < events; i++) {
         const uint32_t kind = purr_read_u8(r), slot = purr_read_u8(r);
-        if (kind > 1 || slot >= room->players) return false;
+        if (kind > CONSENSUS_JOINS_ANEW || slot >= room->players) return false;
+        const bool joins = kind != CONSENSUS_LEAVES;
         const uint64_t bit = consensus_bit(slot);
         // The relay cancels a join immediately followed by a leave in
         // the same interval. A leave followed by a rejoin survives.
-        if ((joined & bit) || ((room->active & bit) != 0) != (kind == 1)) return false;
-        if (kind == 0 && !joined) first = slot;
-        if (kind == 0) joined |= bit;
+        if ((joined & bit) || ((room->active & bit) != 0) == joins) return false;
+        if (joins && !joined) first = slot;
+        if (kind == CONSENSUS_JOINS_ANEW) anew |= bit;
+        *(joins ? &joined : &left) |= bit;
         room->active ^= bit;
         room->sizes[slot] = 0;
         room->stands &= ~bit;
@@ -1455,12 +1460,12 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         room->rebuilt |= bit;
         room->rebuilt_from[slot] = 0;
         early_drop(c, slot, tick);
-        if (kind == 0 && c->game->player_numbered) {
+        if (joins && c->game->player_numbered) {
             purr_write_u8(&w, EVENT_NUMBER);
             purr_write_varint(&w, slot);
             purr_write_varint(&w, slot + 1u);
         }
-        purr_write_u8(&w, kind == 0 ? EVENT_JOIN : EVENT_LEAVE);
+        purr_write_u8(&w, !joins ? EVENT_LEAVE : kind == CONSENSUS_JOINS_ANEW ? EVENT_JOIN_REPLACING : EVENT_JOIN);
         purr_write_varint(&w, slot);
     }
     if (room->compact && tick % CONSENSUS_CHECKPOINT_INTERVAL == 0)
@@ -1493,7 +1498,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     // nothing about its arrival time. Only the relay's bit is feedback.
     if (!historical) room->lead.missing = (late & mine) != 0;
     if (!historical && tick == room->history && !(joined & mine)) return false;
-    const uint64_t rejoined = room->seen & joined;
+    const uint64_t rejoined = room->seen & joined & ~anew;
     room->seen |= joined;
     for (uint32_t p = 0; p < room->players; p++) {
         const uint64_t bit = consensus_bit(p);
@@ -1601,6 +1606,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     c->out_ahead = !historical && !(room->active & mine);
     *out = (pending_frame){.tick = tick, .size = w.size, .data = w.data,
                            .roster = events ? room->active : 0, .rejoined = rejoined,
+                           .stayed = left & anew ? room->active & ~joined : 0,
                            .out = c->out_ahead};
     consensus_agree(c, tick, historical);
     return true;

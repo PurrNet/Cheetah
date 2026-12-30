@@ -236,7 +236,8 @@ that's how many ticks the player is ahead.
 
 ## What a room takes
 
-- 2 to 64 players, at 1 to 120 ticks a second.
+- 2 to 64 players, at 1 to 120 ticks a second. Once every seat has had a player, somebody new gets the seat of the one
+  who left longest ago ([When a player number is reused](who-joins.md#when-a-player-number-is-reused)).
 - Up to 254 bytes of input from each player every tick.
 - Players up to about 400 ms from the room's region. Farther away, their inputs come too late to count: they move on
   their own screen and are put back. The machine it happens on warns about it. Pick a region near all the players.

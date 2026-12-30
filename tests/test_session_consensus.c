@@ -161,7 +161,7 @@ typedef struct room_link {
     uint32_t queued, samples;
     uint8_t sample;
     uint32_t hellos, inputs, commands, reports, changes, closes, farewells;
-    uint64_t active, rejoined;
+    uint64_t active, rejoined, before; // The last note of who's in the match, and who was in the one before it
     uint32_t first_report, first_input, old_commands;
     uint32_t limit, pulls, cursor;
     uint32_t next, target; // The relay's side of them: the only cursor it answers, and the ticks it said there are
@@ -197,6 +197,7 @@ static void room_send(void *self, purr_address to, const void *data, uint32_t si
     }
     if (kind == 2) {
         PURR_CHECK(size == 17);
+        link->before = link->active;
         link->active = purr_read_u64(&r);
         link->rejoined = purr_read_u64(&r);
         PURR_CHECK(!(link->rejoined & ~link->active));
@@ -4076,6 +4077,106 @@ static void hand_checks(const purr_game *game, const hand_kept *kept, const purr
 static void hand_let_go(void *input, const void *held)
 {
     *(uint8_t *)input = held && *(const uint8_t *)held == 10 ? 10 : 0; // 10 stands for an [Absolute] one
+}
+
+static void room_replaced(void *world, purr_player_id player)
+{
+    room_world *w = world;
+    PURR_CHECK(!(w->active & 1u << purr_player_index(player)));
+    w->score += 1000;
+}
+
+static purr_game room_game_of_newcomers(void)
+{
+    purr_game game = room_game;
+    game.uses_finish = false;
+    game.ended = NULL;
+    game.player_replaced = room_replaced;
+    return game;
+}
+
+// The second player leaves, and somebody else takes their seat: a tick later, then in the same one. That one leaves and
+// comes back. Their commands are numbered on, whoever they are of
+static const uint8_t newcomer_rows[] = {
+    0, 2, 0, 0, 0, 1, 0, 1, 1, 1, 2, 1, 1, 1, 1, 5,
+    1, 1, 1, 1, 0, 1, 1, 0,
+    2, 1, 2, 1, 0, 1, 1, 1, 3, 1, 1, 2, 1, 4,
+    3, 2, 1, 1, 2, 1, 0, 1, 1, 1, 0, 1, 1, 3, 1, 2,
+    4, 2, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0,
+    5, 0, 0, 1, 1, 1, 1, 0,
+};
+
+PURR_TEST(consensus_somebody_new_in_a_seat_is_no_rejoin)
+{
+    const purr_game game = room_game_of_newcomers();
+    uint8_t digest[32];
+    purr_consensus_record record = room_archive(newcomer_rows, sizeof newcomer_rows, 6, digest);
+    record.players = 2;
+    static const uint32_t scores[6] = {10, 11, 1022, 2025, 2028, 2031};
+    static const uint64_t rejoined[6] = {[4] = 2};
+    uint64_t hashes[6], hash;
+    uint32_t applied = 0;
+    room_world world = {0};
+    PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied) && applied == 6);
+    purr_consensus_playback play;
+    PURR_REQUIRE(purr_consensus_playback_open(&play, &game, &record, &world));
+    for (uint32_t t = 0; t < 6; t++) {
+        PURR_CHECK(hashes[t] == room_hash(&(room_world){.seed = 87, .tick = t + 1, .active = t == 1 ? 1 : 3, .score = scores[t]}));
+        PURR_REQUIRE(purr_consensus_playback_next(&play, &hash) == 1);
+        PURR_CHECK(hash == hashes[t] && play.active == (t == 1 ? 1 : 3) && play.rejoined == rejoined[t]);
+    }
+    purr_consensus_playback_close(&play);
+
+    // Followed by a hand, the same match; and with a hand for the second player, they never went
+    for (int taken = 0; taken <= 1; taken++) {
+        world = (room_world){0};
+        purr_consensus_hand *hand = purr_consensus_hand_open(&game, &record, &world, hand_let_go);
+        PURR_REQUIRE(hand);
+        hand_kept kept = {0};
+        hand_runs(hand, &kept, 1);
+        if (taken) PURR_REQUIRE(purr_consensus_hand_take(hand, 1));
+        hand_runs(hand, &kept, 5);
+        if (taken) PURR_CHECK(world.active == 3 && world.score < 1000);
+        else PURR_CHECK(!memcmp(kept.hashes, hashes, sizeof hashes));
+        purr_consensus_hand_close(hand);
+        hand_checks(&game, &kept, &record, &world);
+    }
+
+    // Nobody new is in a seat its player is still in, and there's no fourth kind
+    uint8_t bad[sizeof newcomer_rows];
+    for (int kind = 0; kind <= 1; kind++) {
+        memcpy(bad, newcomer_rows, sizeof bad);
+        if (kind) bad[26] = 3;
+        else bad[18] = 2;
+        record = room_archive(bad, sizeof bad, 6, digest);
+        record.players = 2;
+        world = (room_world){0};
+        PURR_CHECK(!purr_consensus_verify(&game, &record, &world, hashes, &applied));
+    }
+}
+
+PURR_TEST(consensus_session_hears_who_left_before_who_has_their_seat)
+{
+    const purr_game game = room_game_of_newcomers();
+    room_link link;
+    room_open(&link, &game);
+    link.sample = 1;
+    room_welcome(&link, 1, 0);
+    static const struct { uint8_t size, row[16]; uint32_t changes; uint64_t before, active, rejoined; uint32_t score; } ticks[] = {
+        {13, {0x82, 0, 2, 0, 0, 0, 1, 0, 1, 1, 1, 2, 0}, 1, 0, 3, 0, 5},
+        {9, {0x82, 1, 1, 1, 1, 0, 1, 1, 0}, 2, 3, 1, 0, 6},
+        {11, {0x82, 2, 1, 2, 1, 0, 1, 1, 1, 0, 0}, 3, 1, 3, 0, 1007},
+        {13, {0x82, 3, 2, 1, 1, 2, 1, 0, 1, 1, 1, 0, 0}, 5, 1, 3, 0, 2008}, // One note for each, or the second is no change
+        {13, {0x82, 4, 2, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0}, 6, 3, 3, 2, 2009},
+    };
+    for (uint32_t t = 0; t < sizeof ticks / sizeof *ticks; t++) {
+        room_deliver(&link, 0.25 + t / 60.0, ticks[t].row, ticks[t].size);
+        PURR_CHECK(!link.closes && link.reports == t + 1 && link.changes == ticks[t].changes);
+        PURR_CHECK(link.before == ticks[t].before && link.active == ticks[t].active && link.rejoined == ticks[t].rejoined);
+        PURR_CHECK(link.hash == room_hash(&(room_world){.seed = 87, .tick = t + 1, .active = (uint32_t)ticks[t].active,
+                                                       .score = ticks[t].score}));
+    }
+    purr_session_destroy(link.s);
 }
 
 PURR_TEST(consensus_hand_followed_to_the_end_is_the_match_it_follows)

@@ -2,18 +2,21 @@
 // and a relay built from its repository, everything on 127.0.0.1. For a machine that has them; no test runs it. Each
 // player's WebSocket goes through a proxy here, which reads what was said both ways and can lose a connection.
 //
-//   node consensus_purrlay.mjs <purrnet-website> <purr_platform_consensus_rooms> [--links | --udp | --web <browser> <gateway>]
+//   node consensus_purrlay.mjs <purrnet-website> <purr_platform_consensus_rooms> [--links | --udp | --seats | --web <browser> <gateway>]
 //
 // With --links it plays rooms of two instead, all at once, whose guest is on a slow, uneven or lossy link: the proxy holds
 // what they say and hear. It prints how many of each guest's inputs the relay had too late, and fails where most
 // still are at the end, or where one too far to play isn't told so. With --udp the tickets name the relay's UDP port, and
 // two players meet, leave and come back over that, with nothing said on a WebSocket. With --web they do so over WebRTC, as
 // pages in that Chrome or Edge, the program being the web's (.html), on the relay's own gateway (built with Go).
+// With --seats the program is one of consensus_rooms.purr with maxPlayers = 3, whose rooms run out of seats: whoever comes
+// then has the seat of a player who left.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect, createServer as createTcp } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -24,7 +27,7 @@ import { pathToFileURL } from 'node:url';
 import { combinedRelay } from '../../unity/tests/consensus/combined-relay.mjs';
 import { openPlayers } from './consensus_page.mjs';
 
-const [site, program, mode, browser, gateway] = process.argv.slice(2), links = mode === '--links', udp = mode === '--udp', web = mode === '--web';
+const [site, program, mode, browser, gateway] = process.argv.slice(2), links = mode === '--links', udp = mode === '--udp', web = mode === '--web', seats = mode === '--seats';
 const { handleConsensus } = await import(pathToFileURL(resolve(site, 'src/lib/server/relay-balancer/consensus.ts')));
 const project = 'pk_pub_' + randomBytes(32).toString('hex'), rooms = new Set();
 const children = [], servers = [];
@@ -144,7 +147,7 @@ const url = await serve(async (request, response) => {
         relaySecret: secret, timeoutMs: 3000,
         resolveTenant: async r => r.headers.get('project_key') === project ? { tenant: 'trial' } : { status: 401, error: 'Unknown project.' },
         admit: async () => ({ usage: { currentPlayers: 0 } }),
-        registeredBuild: async (tenant, id) => id === build && (mode || ++lookups > 1) ? { maxPlayers: 64, maxTicks: 216000 } : null,
+        registeredBuild: async (tenant, id) => id === build && (mode || ++lookups > 1) ? { maxPlayers: seats ? 3 : 64, maxTicks: 216000 } : null,
         pickServer: async region => region === 'france' ? server : null,
         roomServer: async name => rooms.has(name) ? server : null,
         countTenant: async () => {},
@@ -245,6 +248,35 @@ if (udp || web) {
     assert.ok(connections.every(c => !c.said.length), 'A player was on a WebSocket');
     if (web) assert.ok(offers >= 3, `${offers} offers were made of 3 players`);
     console.log('ok: Consensus rooms on PurrLay over ' + (web ? 'WebRTC' : 'UDP'));
+    await stop(0);
+}
+
+if (seats) {
+    const folder = mkdtempSync(join(tmpdir(), 'purrlay-seats-')), go = name => join(folder, name), say = name => writeFileSync(go(name), 'go');
+    const number = p => p.lines.filter(line => line.startsWith('room ')).map(line => line.split(' ')[3]).join();
+    const opener = player('opener', url, [], ['open', 'in', 'players:3', 'stay']);
+    const [, code] = await opener(/^room (\w{6})/);
+    const again = ['join:' + code, 'in', 'players:3'];
+    const first = player('first', url, [], [...again, 'bump', 'bumps:1', 'leave', 'until:' + go('back'), ...again, 'bump', 'bumps:2',
+        'leave', ...again, 'bump', 'bumps:3', 'leave', 'until:' + go('late'), 'join:' + code, 'gone', 'leave']);
+    await first(/^room/);
+    const third = player('third', url, ['--join', code], ['in', 'players:3', 'until:' + go('leave'), 'leave']);
+    await first(/^did leave/);
+    const fourth = player('fourth', url, ['--join', code], ['in', 'players:3', 'stay']);
+    await fourth(/^did players:3/);
+    say('leave');
+    await third(/^done/);
+    say('back');
+    await first(/^did bumps:3/);
+    while (first.lines.filter(line => line === 'did leave').length < 3) await new Promise(done => setTimeout(done, 20));
+    const fifth = player('fifth', url, ['--join', code], ['in', 'players:3', 'stay']);
+    await fifth(/^did players:3/);
+    say('late');
+    await first(/^gone \d+, server \d: The seat this player had is gone: .* another player has the seat/);
+    await first(/^done/);
+    rmSync(folder, { recursive: true, force: true });
+    assert.equal([first, third, fourth, fifth].map(number).join('; '), '2,3,3; 3; 2; 3');
+    console.log('ok: seats of players who left on PurrLay');
     await stop(0);
 }
 

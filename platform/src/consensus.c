@@ -801,6 +801,7 @@ static void say_hello(lay_room *r)
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
                      "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,\"packets\":1,"
+                     "\"seats\":1," // A seat its player left can be somebody else's: the closed ticks say so
                      "\"late\":%d,\"timeout\":%u%s",
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
                      (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
@@ -842,15 +843,9 @@ static void admit(lay_room *r, const uint8_t *m, const uint32_t size)
         fail(r, "The relay didn't give this player a seat. Update PurrNet Cheetah and try again.");
         return;
     }
+    // Somebody else may have the seat they had by now, and they are somebody new
+    if (r->claims && memcmp(m + 1, r->token, sizeof r->token) != 0) r->claims = false;
     if (!r->claims) keep_seat(r, m + 1);
-    else {
-        uint8_t other = 0;
-        for (int i = 0; i < 32; i++) other |= (uint8_t)(m[1 + i] ^ r->token[i]);
-        if (other) {
-            fail(r, "The relay gave this player another seat than they had. Join the room again.");
-            return;
-        }
-    }
     // It answers at once, whatever the player waits for after it: the link's round trip
     r->trip = (uint32_t)((lay_now() - r->helloed) * 1000.0 + 0.5);
     go(r, WELCOME);
@@ -905,8 +900,8 @@ static void lost(lay_room *r)
         ask_again(r, true, MEET_SECONDS);
     } else if (r->stage == ADMIT && r->claims) {
         drop_seat(r);
-        fail(r, "The seat this player had is gone: the room closed and another has its place now, or they are still in it "
-                "elsewhere. Join again to take a new one.");
+        fail(r, "The seat this player had is gone: the room closed and another has its place now, or another player has the "
+                "seat. Join again to take a new one.");
     } else if (r->stage == CONNECT) {
         fail(r, "Couldn't reach PurrLay's relay. Check the network connection and try again.");
     } else if (r->stage == ADMIT && r->create) {

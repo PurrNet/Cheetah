@@ -7910,7 +7910,9 @@ typedef struct pending_frame {
     uint32_t names[PURR_COMMANDS_PER_TICK + PURR_SHARD_MESSAGES_PER_TICK];
     uint8_t name_count;
     bool read;
-    uint64_t roster, rejoined; // Local consensus only, after this frame's membership changes: a bit a seat
+    // Local consensus only, a bit a seat: who's in the match after this frame's changes and who of them came back. Where
+    // somebody else has a seat than before it, who was there before it and still is: 0 in any other
+    uint64_t roster, rejoined, stayed;
     bool out; // ...and this machine's own player isn't in the match (purr_client.out)
     purr_entity *destroyed;
     uint32_t destroyed_count;
@@ -10257,14 +10259,15 @@ static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64
         actual = consensus_hash(c, actual);
         consensus_retain(c, f->tick + 1u, actual);
         c->out = f->out;
-        if (f->roster) {
-            // Only the local adapter receives this player list. Emit it on
-            // application, never when the packet first enters the queue.
+        // Only the local adapter receives this player list. Emit it on
+        // application, never when the packet first enters the queue. Where one
+        // player follows another in a seat, a list without either comes first.
+        for (int i = f->stayed ? 0 : 1; f->roster && i < 2; i++) {
             uint8_t roster[17];
             purr_writer update = {roster, sizeof roster, 0, false, false};
             purr_write_u8(&update, 0x02);
-            purr_write_u64(&update, f->roster);
-            purr_write_u64(&update, f->rejoined);
+            purr_write_u64(&update, i ? f->roster : f->stayed);
+            purr_write_u64(&update, i ? f->rejoined : 0);
             send_packet(&c->desc.transport, c->desc.server, &update, &c->traffic);
         }
         // A closed frame has no server hash. Send the actual hash for
