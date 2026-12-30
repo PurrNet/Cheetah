@@ -2194,3 +2194,52 @@ bool baked_prelude_wanted(const char *const *texts, const size_t *lens, const in
     }
     return false;
 }
+
+// ---------------------------------------------------------------------------
+// The methods of lists, of maps and sets, and of grids
+
+const list_method list_methods[] = {
+    {"Add", "items.Add(item)", 1, false, true, true, false, TY_VOID},
+    {"Insert", "items.Insert(index, item)", 2, true, true, true, false, TY_VOID},
+    {"RemoveAt", "items.RemoveAt(index)", 1, true, false, true, false, TY_VOID},
+    {"Remove", "items.Remove(item)", 1, false, true, true, true, TY_BOOL},
+    {"Clear", "items.Clear()", 0, false, false, true, false, TY_VOID},
+    {"Resize", "items.Resize(count)", 1, true, false, true, false, TY_VOID},
+    {"Contains", "items.Contains(item)", 1, false, true, false, true, TY_BOOL},
+    {"IndexOf", "items.IndexOf(item)", 1, false, true, false, true, TY_INT},
+};
+const int list_methods_count = (int)(sizeof list_methods / sizeof list_methods[0]);
+
+const map_method map_methods[] = {
+    {"Has", "Has(key)", false, false, true, false, TY_BOOL},
+    {"Get", "Get(key)", false, true, true, false, TY_OPTIONAL},
+    {"TryGet", "TryGet(key, out value)", false, true, true, false, TY_BOOL},
+    {"Add", "Add(key)", true, false, true, true, TY_BOOL},
+    {"Remove", "Remove(key)", false, false, true, true, TY_BOOL},
+    {"Clear", "Clear()", false, false, false, true, TY_VOID},
+};
+const int map_methods_count = (int)(sizeof map_methods / sizeof map_methods[0]);
+
+const grid_method grid_methods[] = {
+    {"Clear", true, false},
+    {"Copy", false, true},
+};
+const int grid_methods_count = (int)(sizeof grid_methods / sizeof grid_methods[0]);
+
+const list_method *list_method_named(const str name)
+{
+    for (int i = 0; i < list_methods_count; i++) if (str_eq_c(name, list_methods[i].name)) return &list_methods[i];
+    return NULL;
+}
+
+const map_method *map_method_named(const str name)
+{
+    for (int i = 0; i < map_methods_count; i++) if (str_eq_c(name, map_methods[i].name)) return &map_methods[i];
+    return NULL;
+}
+
+const grid_method *grid_method_named(const str name)
+{
+    for (int i = 0; i < grid_methods_count; i++) if (str_eq_c(name, grid_methods[i].name)) return &grid_methods[i];
+    return NULL;
+}

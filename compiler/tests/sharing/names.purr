@@ -1,8 +1,10 @@
 // Which places keep objects nobody else keeps (compiler/src/sharing.h). Each field says what is found of it: `nobody's`,
 // or why it counts as kept twice. After a `|`, the same of what the list or the map in it holds.
 //
-// The programs are those of tests/same_answers/cases/*/one_object.txt, with their names as they are in the language: a
-// front end that refuses one, or writes a place where the program has a name, has no Purr to ask of.
+// What a place has is used by saying the place, or by a parameter while a call runs. Any other name for it, a local's, a
+// loop's or an `out`, keeps it twice (`named`), true or not. The programs are those of
+// tests/same_answers/cases/*/one_object.txt, with their names as they are in the language: a front end that refuses one, or
+// writes a place where the program has a name, has no Purr to ask of.
 scene Main { }
 event(EarlySpawned) Setup(with Main) { Spawn(CallRef, CallElement, Reset, WaitWrite, WaitElement, SlotRemoved, SlotReplaced, Choice, ChoiceWrite, FindElse, TwoOfOne, LoopRows); }
 
@@ -15,13 +17,13 @@ struct Slot
 struct Row
 {
     int n;
-    List<int> xs; // late
+    List<int> xs; // named
 }
 
 // `Refill(ref a)`, which gives it another list, and the name from before
 component CallRef
 {
-    List<int> a; // late
+    List<int> a; // named
 }
 void CallRef_Fill(mut List<int> x) { x = [7, 8, 9]; }
 event(Spawned) CallRef_Run(mut CallRef c)
@@ -47,7 +49,7 @@ event(Spawned) CallElement_Run(mut CallElement c)
 
 component Reset
 {
-    List<int> a; // late
+    List<int> a; // named
 }
 void Reset_Clear() given (mut Reset c) { c.a = []; }
 event(Spawned) Reset_Run(mut Reset c)
@@ -59,7 +61,7 @@ event(Spawned) Reset_Run(mut Reset c)
 
 component WaitWrite
 {
-    List<int> a; // waited
+    List<int> a; // named
 }
 async void WaitWrite_Later() given (mut WaitWrite c)
 {
@@ -75,7 +77,7 @@ event(Spawned) WaitWrite_Run(mut WaitWrite c)
 
 component WaitElement
 {
-    List<Slot> bag; // nobody's | waited
+    List<Slot> bag; // nobody's | named
 }
 async void WaitElement_Later() given (mut WaitElement c)
 {
@@ -93,7 +95,7 @@ event(Spawned) WaitElement_Run(mut WaitElement c)
 // Used after it was taken out of the list
 component SlotRemoved
 {
-    List<Row> rows; // nobody's | late
+    List<Row> rows; // nobody's | named
 }
 event(Spawned) SlotRemoved_Run(mut SlotRemoved c)
 {
@@ -103,7 +105,7 @@ event(Spawned) SlotRemoved_Run(mut SlotRemoved c)
     row.n += 2;
 }
 
-// (The list out of the row before is what has two places)
+// (The list is the row's. What has the row is said by itself)
 component SlotReplaced
 {
     List<Row> rows; // nobody's | nobody's
@@ -116,11 +118,11 @@ event(Spawned) SlotReplaced_Run(mut SlotReplaced c)
     x.Add(2);
 }
 
-// No line says which of two places it's a name for. So it can't be read after one of them changed...
+// One of two places, and nothing says which: to read...
 component Choice
 {
     bool once;
-    List<int> a; // one of
+    List<int> a; // after, named, one of
 }
 event(Spawned) Choice_Run(mut Choice c)
 {
@@ -130,12 +132,12 @@ event(Spawned) Choice_Run(mut Choice c)
     Debug.Log($"{y.count}");
 }
 
-// ...nor changed
+// ...or to change
 component ChoiceWrite
 {
     bool once;
-    List<int> a; // one of
-    List<int> b; // one of
+    List<int> a; // named, one of
+    List<int> b; // named, one of
 }
 event(Spawned) ChoiceWrite_Run(mut ChoiceWrite c)
 {
@@ -145,7 +147,7 @@ event(Spawned) ChoiceWrite_Run(mut ChoiceWrite c)
 
 component FindElse
 {
-    List<Slot> bag; // nobody's | late
+    List<Slot> bag; // nobody's | named
 }
 int FindElse_Take(int item) given (mut FindElse c)
 {
@@ -170,7 +172,7 @@ component TwoOfOne
 {
     int i;
     int j;
-    List<Slot> bag; // nobody's | late
+    List<Slot> bag; // nobody's | named
 }
 void TwoOfOne_Pour(mut Slot from, mut Slot to)
 {
@@ -187,7 +189,7 @@ event(Spawned) TwoOfOne_Run(mut TwoOfOne c)
 
 component LoopRows
 {
-    List<List<int>> rows; // nobody's | nobody's
+    List<List<int>> rows; // nobody's | named
 }
 event(Spawned) LoopRows_Run(mut LoopRows c)
 {
@@ -199,13 +201,13 @@ event(Spawned) LoopRows_Run(mut LoopRows c)
     }
 }
 
-// One name for either of two places, one of them kept twice: a name is the store's number or a place's own, so both go
+// One of them is kept twice already: what's one of two is in the store or it isn't, so both are
 component Beside
 {
     bool first;
-    List<int> kept; // kept
-    List<int> also; // kept
-    List<int> by; // kept
+    List<int> kept; // kept, named, one of
+    List<int> also; // kept, named, one of
+    List<int> by; // kept, named, one of
     List<int> alone; // nobody's
 }
 event(Spawned) Beside_Run(mut Beside c)
@@ -221,9 +223,9 @@ event(Spawned) Beside_Run(mut Beside c)
 // ...and all that a function is ever handed is kept one way
 component BesideCalls
 {
-    List<int> kept; // kept
-    List<int> also; // kept
-    List<int> alone; // kept
+    List<int> kept; // crossed, kept
+    List<int> also; // crossed, kept
+    List<int> alone; // crossed, kept
 }
 void BesideCalls_Add(mut List<int> to)
 {
@@ -237,12 +239,12 @@ event(Spawned) BesideCalls_Run(mut BesideCalls c)
     BesideCalls_Add(c.alone);
 }
 
-// A field an object is in is changed where it is, by the object and by the field: a state that sets its owner's
+// Changed by the parameter, and while the call runs by the field it is in as well: a state that sets its owner's
 component Stated
 {
     int n;
-    Slot state; // nobody's
-    List<Slot> states; // nobody's | nobody's
+    Slot state; // crossed
+    List<Slot> states; // nobody's | named
 }
 void Slot_Update(mut Slot state, mut Stated owner) { state.count += 1; owner.n += 1; owner.state.item += 1; }
 void Slot_Wake(mut Slot state, mut Stated owner) { state.count += 1; owner.states[0].item += 1; }

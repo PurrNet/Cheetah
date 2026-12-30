@@ -12914,27 +12914,11 @@ static type check_read(checker *c, expr *e, const bool set)
 // indexing: scores[k], scores[k] = v.
 static type check_map_method(checker *c, expr *e, const type map)
 {
-    static const struct {
-        const char *name;
-        const char *form;
-        bool set_only;
-        bool map_only;
-        bool key; // Takes a key
-        bool changes;
-        type_kind result;
-    } methods[] = {
-        {"Has", "Has(key)", false, false, true, false, TY_BOOL},
-        {"Get", "Get(key)", false, true, true, false, TY_OPTIONAL},
-        {"TryGet", "TryGet(key, out value)", false, true, true, false, TY_BOOL},
-        {"Add", "Add(key)", true, false, true, true, TY_BOOL},
-        {"Remove", "Remove(key)", false, false, true, true, TY_BOOL},
-        {"Clear", "Clear()", false, false, false, true, TY_VOID},
-    };
     const bool set = map.kind == TY_SET;
     const char *what = set ? "set" : "map";
     int m = -1;
-    for (int i = 0; i < (int)(sizeof methods / sizeof methods[0]); i++) {
-        if (str_eq_c(e->name, methods[i].name) && !(set && methods[i].map_only) && !(!set && methods[i].set_only)) m = i;
+    for (int i = 0; i < map_methods_count; i++) {
+        if (str_eq_c(e->name, map_methods[i].name) && !(set && map_methods[i].map_only) && !(!set && map_methods[i].set_only)) m = i;
     }
     if (m < 0) {
         for (int i = 0; i < e->args.count; i++) {
@@ -12949,8 +12933,8 @@ static type check_map_method(checker *c, expr *e, const type map)
         } else {
             diag_error(e->at, "a %s has no method '" STR_FMT "'", what, STR_ARG(e->name));
             suggestion sg = suggest_start(e->name);
-            for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
-                if (!(set && methods[i].map_only) && !(!set && methods[i].set_only)) suggest_consider_c(&sg, methods[i].name);
+            for (size_t i = 0; i < (size_t)map_methods_count; i++) {
+                if (!(set && map_methods[i].map_only) && !(!set && map_methods[i].set_only)) suggest_consider_c(&sg, map_methods[i].name);
             }
             suggest_note(&sg);
         }
@@ -12960,8 +12944,8 @@ static type check_map_method(checker *c, expr *e, const type map)
     e->type_decl = map.decl;
     const type key = map_key(map);
     // TryGet(key, out value), as C#'s TryGetValue: whether the key is there, and its value, or the default
-    const bool try_get = strcmp(methods[m].name, "TryGet") == 0;
-    const int argc = try_get ? 2 : methods[m].key ? 1 : 0;
+    const bool try_get = strcmp(map_methods[m].name, "TryGet") == 0;
+    const int argc = try_get ? 2 : map_methods[m].key ? 1 : 0;
     if (try_get && !order_named_args(e, "key, value", 0)) {
         for (int i = 0; i < e->args.count; i++) { // What's in them is still checked
             expr *arg = e->args.items[i];
@@ -12980,7 +12964,7 @@ static type check_map_method(checker *c, expr *e, const type map)
         }
     }
     if (e->args.count != argc) {
-        diag_error(e->at, "%s takes %d argument%s: '%s'", methods[m].name, argc, argc == 1 ? "" : "s", methods[m].form);
+        diag_error(e->at, "%s takes %d argument%s: '%s'", map_methods[m].name, argc, argc == 1 ? "" : "s", map_methods[m].form);
         return T_ERR;
     }
     if (argc >= 1 && !type_assignable(key, e->args.items[0]->type)) {
@@ -12998,19 +12982,19 @@ static type check_map_method(checker *c, expr *e, const type map)
         check_out_param(c, called, &called->params.items[0], e->args.items[1]);
         if (builds(c->prog)) map.decl->tries = true;
     }
-    if (methods[m].changes) {
+    if (map_methods[m].changes) {
         decl *changer = NEW(decl);
         sb name = {0};
-        sb_printf(&name, "%s.%s", set ? "Set" : "Map", methods[m].name);
+        sb_printf(&name, "%s.%s", set ? "Set" : "Map", map_methods[m].name);
         changer->name = (str){name.data, (int)name.len};
         if (element_in_place(c, e->object)) check_writable(c, e->object, changer, NULL);
     }
-    if (methods[m].result == TY_OPTIONAL) { // Get: the value, or nothing
+    if (map_methods[m].result == TY_OPTIONAL) { // Get: the value, or nothing
         const type optional = optional_type(c, map_value(map), e->at);
         if (optional.kind != TY_ERROR && builds(c->prog)) map.decl->optional = optional.decl;
         return optional;
     }
-    return (type){methods[m].result, NULL};
+    return (type){map_methods[m].result, NULL};
 }
 
 static const char *compare_example(const expr *sort)
@@ -13201,35 +13185,16 @@ static type check_list_method(checker *c, expr *e, const type list)
     if (str_eq_c(e->name, "Sort")) return check_sort(c, e, list);
     const int form = list_form_of(e->name);
     if (form >= 0) return check_list_block(c, e, list, form);
-    static const struct {
-        const char *name;
-        const char *form;
-        int argc;
-        bool index;   // The first argument is an index
-        bool element; // The last argument is an element
-        bool changes;
-        bool compares;
-        type_kind result;
-    } methods[] = {
-        {"Add", "items.Add(item)", 1, false, true, true, false, TY_VOID},
-        {"Insert", "items.Insert(index, item)", 2, true, true, true, false, TY_VOID},
-        {"RemoveAt", "items.RemoveAt(index)", 1, true, false, true, false, TY_VOID},
-        {"Remove", "items.Remove(item)", 1, false, true, true, true, TY_BOOL},
-        {"Clear", "items.Clear()", 0, false, false, true, false, TY_VOID},
-        {"Resize", "items.Resize(count)", 1, true, false, true, false, TY_VOID},
-        {"Contains", "items.Contains(item)", 1, false, true, false, true, TY_BOOL},
-        {"IndexOf", "items.IndexOf(item)", 1, false, true, false, true, TY_INT},
-    };
     const type element = list_element(list);
     int m = -1;
-    for (int i = 0; i < (int)(sizeof methods / sizeof methods[0]); i++) {
-        if (str_eq_c(e->name, methods[i].name)) m = i;
+    for (int i = 0; i < list_methods_count; i++) {
+        if (str_eq_c(e->name, list_methods[i].name)) m = i;
     }
     if (m < 0) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         diag_error(e->at, "a list has no method '" STR_FMT "'", STR_ARG(e->name));
         suggestion sg = suggest_start(e->name);
-        for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) suggest_consider_c(&sg, methods[i].name);
+        for (size_t i = 0; i < (size_t)list_methods_count; i++) suggest_consider_c(&sg, list_methods[i].name);
         for (size_t i = 0; i < sizeof list_forms / sizeof list_forms[0]; i++) suggest_consider_c(&sg, list_forms[i].name);
         suggest_note(&sg);
         return T_ERR;
@@ -13237,37 +13202,37 @@ static type check_list_method(checker *c, expr *e, const type list)
     e->call = CALL_LIST;
     e->type_decl = list.decl;
     for (int i = 0; i < e->args.count; i++) {
-        const bool is_element = methods[m].element && i == methods[m].argc - 1;
+        const bool is_element = list_methods[m].element && i == list_methods[m].argc - 1;
         check_expr_want(c, e->args.items[i], is_element ? element : T_INT_);
     }
-    if (e->args.count != methods[m].argc) {
-        diag_error(e->at, "%s takes %d argument%s: '%s'", methods[m].name, methods[m].argc, methods[m].argc == 1 ? "" : "s",
-                   methods[m].form);
+    if (e->args.count != list_methods[m].argc) {
+        diag_error(e->at, "%s takes %d argument%s: '%s'", list_methods[m].name, list_methods[m].argc, list_methods[m].argc == 1 ? "" : "s",
+                   list_methods[m].form);
         return T_ERR;
     }
     for (int i = 0; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
-        const bool is_element = methods[m].element && i == methods[m].argc - 1;
+        const bool is_element = list_methods[m].element && i == list_methods[m].argc - 1;
         const type want = is_element ? element : T_INT_;
         if (!type_assignable(want, arg->type)) {
-            diag_error(arg->at, "%s takes %s here, not %s: '%s'", methods[m].name, type_name(want), type_name(arg->type),
-                       methods[m].form);
+            diag_error(arg->at, "%s takes %s here, not %s: '%s'", list_methods[m].name, type_name(want), type_name(arg->type),
+                       list_methods[m].form);
         }
     }
-    if (methods[m].compares && element.kind != TY_ERROR && !equatable(element)) {
-        diag_error(e->at, "%s compares elements with '==', which %s doesn't have", methods[m].name, type_name(element));
+    if (list_methods[m].compares && element.kind != TY_ERROR && !equatable(element)) {
+        diag_error(e->at, "%s compares elements with '==', which %s doesn't have", list_methods[m].name, type_name(element));
         diag_note("loop over the list with 'foreach', and compare what matters");
     }
-    if (methods[m].changes) {
+    if (list_methods[m].changes) {
         decl *changer = NEW(decl);
         sb name = {0};
-        sb_printf(&name, "List.%s", methods[m].name);
+        sb_printf(&name, "List.%s", list_methods[m].name);
         changer->name = (str){name.data, (int)name.len};
         if (element_in_place(c, e->object)) check_writable(c, e->object, changer, NULL);
-        if (methods[m].element && !methods[m].compares) note_give_at(c, e->object, e->args.items[methods[m].argc - 1]);
+        if (list_methods[m].element && !list_methods[m].compares) note_give_at(c, e->object, e->args.items[list_methods[m].argc - 1]);
     }
     if (str_eq_c(e->name, "Resize") && list.decl && builds(c->prog)) list.decl->resized = true; // Generated C has its helper
-    return (type){methods[m].result, NULL};
+    return (type){list_methods[m].result, NULL};
 }
 
 static bool is_new_grid(const expr *e)

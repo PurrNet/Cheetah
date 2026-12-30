@@ -2315,8 +2315,15 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
 endif()
 if(PURR_NODE)
     if(TARGET purrc)
+        set(sanitized)
+        if(PURR_SANITIZE OR PURR_SANITIZE_THREAD)
+            set(sanitized --sanitized)
+        endif()
         add_test(NAME purrc_sharing_fuzz COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/sharing_fuzz.mjs"
-            --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/sharing/fuzz" --small)
+            --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/sharing/fuzz" --small ${sanitized})
+        # Every way to put an object somewhere by every way to name it, from the compiler's own lists of what there is
+        add_test(NAME purrc_sharing_kinds COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/sharing_kinds.mjs"
+            --purrc "$<TARGET_FILE:purrc>" --src "${PROJECT_SOURCE_DIR}/compiler/src" --work "${CMAKE_CURRENT_BINARY_DIR}/sharing/kinds" ${sanitized})
     endif()
     add_test(NAME purr_performance_tools COMMAND "${PURR_NODE}" --test "${PROJECT_SOURCE_DIR}/tools/performance.test.mjs")
     set(PURR_DIFFERENTIAL_SEED 104729 CACHE STRING "Seed for generated differential tests")

@@ -1,17 +1,17 @@
 // Which places keep objects nobody else keeps (compiler/src/sharing.h): what may go into a place that does, each beside the
-// nearest that may not. What is said of each field: names.purr. (`apart`, `best` and `other` are only kept once, and are said
-// to be kept twice: that costs them their inline storage, and nothing else)
+// nearest that may not. What is said of each field: names.purr. (Much here is only kept once, and is said to be kept twice, as a
+// local names it: that costs it its inline storage, and nothing else)
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(Stored, Read, Args, Loops, Filled, OneOf, Aimed, Then, Told, Turns);
+    Spawn(Stored, Spot, Read, Args, Loops, Filled, OneOf, Aimed, Then, Told, Turns);
 }
 
 struct Slot
 {
     int item;
     int count;
-    List<int> marks; // late
+    List<int> marks; // named
 }
 
 // Made on the spot, or handed on by a local, a parameter or a function's result that nothing uses after
@@ -24,9 +24,13 @@ component Stored
     List<Slot> again; // nobody's | after
     List<Slot> named; // nobody's | nobody's
     List<Slot> branch; // nobody's | after
+    List<Slot> both; // nobody's | after
+    List<Slot> each; // nobody's | nobody's
 }
 Slot Stored_Make(int n) { mut var made = Slot { item = n }; made.count = 1; return made; }
 void Stored_Put(mut List<Slot> bag, Slot one) { bag.Add(one); }
+List<Slot> Stored_Both(Slot a, Slot b) { return [a, b]; }
+List<Slot> Stored_Each(Slot a, Slot b) { return [a, b]; }
 event(Spawned) Stored_Run(mut Stored c)
 {
     c.made = [Slot { item = 1, marks = [1] }, Stored_Make(2)];
@@ -48,15 +52,50 @@ event(Spawned) Stored_Run(mut Stored c)
     var w = Slot { };
     if (c.made.count > 1) c.branch.Add(w);
     Debug.Log($"{w.count}");
+    var u = Slot { };
+    c.both = Stored_Both(u, u);
+    var v = Slot { };
+    c.each = Stored_Each(v, Slot { });
 }
 
-// Looked at or changed where it is, under a name nothing makes untrue
+// Looked at and changed by saying where it is, and by what a call is handed
+struct Part
+{
+    int count;
+    List<int> marks; // nobody's
+}
+component Spot
+{
+    List<Part> bag; // nobody's | nobody's
+    Map<int, Part> by; // nobody's | nobody's
+    Part one; // nobody's
+    List<Part> two; // nobody's | nobody's
+}
+void Spot_Mark(mut Part slot, int more) { slot.marks.Add(more); slot.count += slot.marks.count; }
+int Spot_Next(Spot c) { return c.bag.count - 1; }
+int Spot_Two(mut Spot c) { c.two.Add(Part { }); return 0; }
+event(Spawned) Spot_Run(mut Spot c)
+{
+    c.bag.Add(Part { });
+    c.bag[0].count += 1;
+    c.by[1] = Part { };
+    c.by[1].count += c.bag[0].count;
+    c.one.count += c.by[1].count;
+    Spot_Mark(c.one, c.bag[0].count);
+    for (int i = 0; i < c.bag.count; i++) c.bag[i].count += i;
+    c.bag[Spot_Next(c)].count += 1;
+    c.two.Add(Part { });
+    c.two[Spot_Two(c)].count += 1;
+    c.bag.RemoveAt(0);
+}
+
+// Looked at or changed under a name of its own
 component Read
 {
-    List<Slot> bag; // nobody's | nobody's
-    List<Slot> best; // nobody's | one of
-    List<Slot> moved; // nobody's | late
-    List<Slot> other; // nobody's | late
+    List<Slot> bag; // nobody's | named
+    List<Slot> best; // nobody's | named
+    List<Slot> moved; // nobody's | named
+    List<Slot> other; // nobody's | named
     List<Slot> stored; // nobody's | kept
 }
 void Read_Drop(mut List<Slot> bag) { bag.RemoveAt(0); }
@@ -84,9 +123,9 @@ event(Spawned) Read_Run(mut Read c)
 // What a call does with what it's handed, whichever of its names it does it by
 component Args
 {
-    List<Slot> two; // late | late
-    List<Slot> apart; // late | late
-    List<Slot> gone; // nobody's | late
+    List<Slot> two; // crossed | after, crossed
+    List<Slot> apart; // crossed | after, crossed
+    List<Slot> gone; // nobody's | crossed, named
     List<Slot> given; // nobody's | kept
 }
 void Args_Two(mut List<Slot> bag, Slot x, Slot y) { bag.Add(x); bag.Add(y); }
@@ -108,7 +147,7 @@ event(Spawned) Args_Run(mut Args c)
 // Whatever a loop's rounds do, one after the other
 component Loops
 {
-    List<Slot> each; // nobody's | nobody's
+    List<Slot> each; // nobody's | named
     List<Slot> before; // nobody's | after
 }
 event(Spawned) Loops_Run(mut Loops c)
@@ -130,8 +169,8 @@ event(Spawned) Loops_Run(mut Loops c)
 // A variable a call fills has the object as if it had made it
 component Filled
 {
-    List<Slot> a; // nobody's | kept
-    List<Slot> b; // nobody's | kept
+    List<Slot> a; // nobody's | after
+    List<Slot> b; // nobody's | after
     List<Slot> once; // nobody's | nobody's
 }
 void Filled_Fill(mut Slot? x) { x = Slot { item = 3 }; }
@@ -148,13 +187,13 @@ event(Spawned) Filled_Run(mut Filled c)
     c.once.Add(z!);
 }
 
-// One of two places: it can be read, and not changed, as no line says which of them it is
+// One of two places, and no line says which: to read, or to change
 component OneOf
 {
-    Slot a; // nobody's
-    Slot b; // nobody's
-    Slot x; // one of
-    Slot y; // one of
+    Slot a; // named, one of
+    Slot b; // named, one of
+    Slot x; // named, one of
+    Slot y; // named, one of
 }
 event(Spawned) OneOf_Run(mut OneOf c)
 {
@@ -164,21 +203,21 @@ event(Spawned) OneOf_Run(mut OneOf c)
     changed.count += 1;
 }
 
-// The same of a local that a second line makes a name for another place, on one way to where it's used and not on another
+// A local that a second line gives another, on one way to where it's used and not on another
 component Aimed
 {
     int early;
-    Slot then; // nobody's
-    Slot after; // nobody's
-    Slot read; // nobody's
-    Slot orRead; // nobody's
-    Slot x; // one of
-    Slot y; // one of
-    Slot own; // late, one of
-    Slot late; // one of
-    Slot later; // one of
-    List<Slot> bag; // one of | nobody's
-    List<Slot> other; // one of | nobody's
+    Slot then; // named
+    Slot after; // named
+    Slot read; // named
+    Slot orRead; // named
+    Slot x; // named
+    Slot y; // named
+    Slot own; // named
+    Slot late; // named
+    Slot later; // named
+    List<Slot> bag; // named | named
+    List<Slot> other; // named | named
 }
 event(Spawned) Aimed_Run(mut Aimed c)
 {
@@ -214,9 +253,9 @@ event(Spawned) Aimed_Run(mut Aimed c)
 // other of what that has and a parameter
 component Then
 {
-    List<Slot> bag; // late | nobody's
-    List<Slot> still; // nobody's | nobody's
-    List<int> tail; // kept
+    List<Slot> bag; // crossed | nobody's
+    List<Slot> still; // crossed | nobody's
+    List<int> tail; // crossed, kept, one of
 }
 int Then_Take(mut List<Slot> bag) given (Then c)
 {
@@ -254,7 +293,7 @@ event(Spawned) Told_Run(with Told) { this.Send(Said { made = Slot { }, kept = Sl
 // Over a wait nothing is where it was
 component Turns
 {
-    List<Slot> bag; // nobody's | waited
+    List<Slot> bag; // nobody's | named
     List<Slot> own; // nobody's | nobody's
 }
 async event(Spawned) Turns_Run(mut Turns c)
