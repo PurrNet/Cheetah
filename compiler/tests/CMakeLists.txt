@@ -95,6 +95,10 @@ purr_e2e_test(row_blocks_cond) # Loops with a conditional observation or break s
 add_test(NAME purrc_row_blocks_cond_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_blocks_cond/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_blocks_cond_codegen.cmake")
+purr_e2e_test(row_get) # world.Get<T>(row.entity) reads the query row's lanes or just-closed Edit directly
+add_test(NAME purrc_row_get_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_row_get/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/row_get_codegen.cmake")
 purr_e2e_test(inplace_elem) # mut var a = list[i]; ... list[i] = a; updates flat list elements in place when sound
 add_test(NAME purrc_inplace_elem_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_inplace_elem/game.c"
@@ -114,7 +118,7 @@ add_test(NAME purrc_row_lanes_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/row_lanes_codegen.cmake")
 # ...and as a debugger's build has them (purr's debug builds, SPLIT_PLUMBING): rows copied whole, a wide component's
 # columns from a loop, and its lanes handed to the rows functions as arrays
-foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond)
+foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond row_get)
     purr_add_game(purrc_e2e_${wide}_debug SPLIT_PLUMBING SOURCES e2e/${wide}.purr NAME game
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${wide}_test.c)
     target_include_directories(purrc_e2e_${wide}_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
