@@ -1,7 +1,5 @@
 # What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
 # or `<ID> <text> >> <text>`, the parts of one message in their order. Drawer.cs raises each.
 
-PCS0550 The lambda in `Count` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
-PCS0200 `ticks = 2` can't be used as a value in the middle of a line in simulated code. Write `ticks = 2;` on its own line first, then use `ticks`.
 PCS0528 `pile.Draw()` changes `pile.cards`, and `Sum` would get the list from before that. Put it on its own line first: `var kept = pile.Draw();`, and pass `kept`.
 PCS0528 `Keeps(4) + 1` changes `kept`, and `Most` would get the list from before that. Put it on its own line first: >> and pass `kept`.

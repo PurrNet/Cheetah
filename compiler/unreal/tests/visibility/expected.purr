@@ -134,7 +134,7 @@ command() ADealer_Find(PlayerID Sender, mut ADealer self, mut World purrWorld)
     UnrealSee_AClue(purrWorld, self.Clue, self.Teams[purrAt1]);
 }
 
-Audience ADealer_Everyone(List<PlayerID> Players)
+Audience ADealer_Everyone(purr_ref List<PlayerID> Players)
 {
     return (Players.count != 0) ? Audience.From(Players) : Audience.All;
 }

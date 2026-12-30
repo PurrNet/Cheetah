@@ -70,12 +70,7 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(step, "PCS0550", $"{Shown(step)} can't group entities directly. Group their values (`.Select(e => e.team).GroupBy(t => t)`), or fill a `Dictionary<key, List<...>>` in a `foreach`.");
                 return false;
             }
-            if (step is GroupClauseSyntax clause)
-            {
-                if (!ClauseValid(step, clause.ByExpression) || !ClauseValid(step, clause.GroupExpression))
-                    return false;
-            }
-            else
+            if (!(step is GroupClauseSyntax))
             {
                 var call = (InvocationExpressionSyntax)step;
                 var args = call.ArgumentList.Arguments;
@@ -157,7 +152,7 @@ namespace PurrNet.Cheetah.CSharp
             tail.Steps.AddRange(chain.Steps.Skip(place + 1));
             if (!GroupEnd(tail, listed))
                 return null;
-            var lines = new List<string>();
+            var lines = MakingOf(chain);
             // A sort before the GroupBy: the sorted list first, which the groups are made from in its order
             head = SortedFirst(head, step, lines, at);
             if (head == null)
@@ -246,11 +241,7 @@ namespace PurrNet.Cheetah.CSharp
             tail = GroupOrdered(tail, lines, at, listed);
             if (tail == null)
                 return null;
-            var more = rest(tail);
-            if (more == null)
-                return null;
-            lines.AddRange(more);
-            return lines;
+            return Making(lines, tail, () => rest(tail));
         }
 
         // A chain sorted before its GroupBy: the sorted list (made by the steps up to the sort), and the chain from
@@ -314,22 +305,10 @@ namespace PurrNet.Cheetah.CSharp
             loopLines.Add("    " + order + ".Add(" + loop.Name + ");");
             loopLines.Add("}");
             lines.AddRange(Finished(loopLines, loop, at));
-            string a = ChainName("a", at), b = ChainName("b", at);
             var sorts = tail.Steps.Skip(sort).Take(split - sort).ToList();
-            var comparison = new List<string> { order + ".Sort(" + a + ", " + b + ")", "{" };
-            for (int k = 0; k < sorts.Count; k++)
-            {
-                var keyType = model.GetTypeInfo(StepBody(sorts[k])).Type;
-                if (!StepValid(sorts[k]) || !SortKey(sorts[k], keyType))
-                    return null;
-                string left = GroupSide(tail, sorts[k], a), right = GroupSide(tail, sorts[k], b);
-                if (left == null || right == null)
-                    return null;
-                string less = Precedes(left, right, keyType, down: StepName(sorts[k], model).EndsWith("Descending", StringComparison.Ordinal));
-                comparison.Add(k == sorts.Count - 1 ? "    return " + less + ";" : "    if (" + left + " != " + right + ") return " + less + ";");
-            }
-            comparison.Add("}");
-            lines.AddRange(comparison);
+            int said = diagnostics.Count;
+            if (!sorts.All(StepValid) || !SortLines(lines, order, "int", sorts, (step, side) => GroupSide(tail, step, side), at) || diagnostics.Count > said)
+                return null;
             var rest = new LinqChain { Query = tail.Query, End = tail.End, GroupType = tail.GroupType, GroupKeys = tail.GroupKeys, GroupRows = tail.GroupRows, GroupOrder = order, KeyRead = tail.KeyRead };
             rest.Steps.AddRange(tail.Steps.Take(sort).OfType<LetClauseSyntax>());
             rest.Steps.AddRange(tail.Steps.Skip(split));
@@ -396,26 +375,17 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- A `foreach` over the groups, and `AddRange` of what they give ----
 
-        bool GroupForeach(ForEachStatementSyntax fe, LinqChain chain, int depth)
+        List<string> GroupForeach(ForEachStatementSyntax fe, LinqChain chain)
         {
-            if (!chain.Steps.Any(step => StepName(step, model) == "GroupBy"))
-                return false;
             var (saved, made) = (groupLines, groupMade);
             try
             {
-                LinqChain tail = null;
-                var lines = GroupWrite(chain, fe.Expression, false, rest => { tail = rest; return new List<string>(); }, fe);
-                if (lines == null)
-                    return true;
-                foreach (var line in lines)
-                    Line(depth, line);
-                ChainForeach(fe, tail, depth);
+                return GroupWrite(chain, fe.Expression, false, tail => ChainForeachLines(fe, tail), fe);
             }
             finally
             {
                 (groupLines, groupMade) = (saved, made);
             }
-            return true;
         }
 
         // `list.AddRange(...GroupBy(...)...)`: the groups made, then their loop with the add, and no list between.
@@ -424,7 +394,7 @@ namespace PurrNet.Cheetah.CSharp
             var (saved, made) = (groupLines, groupMade);
             try
             {
-                var lines = GroupWrite(chain, other, false, tail =>
+                var lines = Named(() => Handing(chain, null, () => GroupWrite(chain, other, false, tail =>
                 {
                     var written = new List<string>();
                     if (tail.Steps.Any(step => IsOrder(StepName(step, model))))
@@ -437,14 +407,16 @@ namespace PurrNet.Cheetah.CSharp
                         sorted.Add("foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
                         return sorted;
                     }
+                    adding = true;
                     var element = ChainOpen(tail, written, null, other);
+                    adding = false;
                     if (element == null)
                         return null;
                     var loop = opened;
                     written.Add("    " + on + "." + verb + "(" + element.Value + ");");
                     written.Add("}");
                     return Finished(written, loop, other);
-                });
+                })));
                 foreach (var line in lines ?? new List<string>())
                     Line(depth, line);
             }
@@ -469,8 +441,6 @@ namespace PurrNet.Cheetah.CSharp
                     RefuseAt(join.Type, "PCS0550", $"Remove the type from this `join`: `join {join.Identifier} in ...`.");
                     return false;
                 }
-                if (!ClauseValid(step, join.LeftExpression) || !ClauseValid(step, join.RightExpression))
-                    return false;
                 inner = join.InExpression;
                 outerKey = join.LeftExpression;
             }
@@ -499,7 +469,7 @@ namespace PurrNet.Cheetah.CSharp
             var keyType = model.GetTypeInfo(outerKey).Type;
             if (!(keyType?.SpecialType == SpecialType.System_Boolean || SetElement(step, keyType, "Join")))
                 return false;
-            return ChainSource(inner, model.GetTypeInfo(inner).Type) && QuietPart(inner) && SortAfterNest(chain, step);
+            return ChainSource(inner, model.GetTypeInfo(inner).Type) && SortAfterNest(chain, step);
         }
 
         // The Join's lines: the inner rows put in their key's list before the loop, and in the loop, the loop over the

@@ -51,16 +51,6 @@ namespace PurrNet.Cheetah.CSharp
         // or a device or a control of the Input System's.
         static bool ReadsDevices(ISymbol member) => member?.ContainingType is INamedTypeSymbol owner && (IsUnityInput(owner) || IsGodotInput(owner) || InInputSystem(owner) || IsUnityTouch(owner));
 
-        // What PCS0550 says of a chain's lambda or a query's clause that reads the devices, which ChainQuiet takes for a
-        // call that changes something: where it is read instead. Null where nothing of it reads them.
-        string DevicesInChain(SyntaxNode body, string what)
-        {
-            var m = ModelOf(body);
-            var read = body.DescendantNodesAndSelf().OfType<ExpressionSyntax>().FirstOrDefault(e =>
-                (e is InvocationExpressionSyntax || e is MemberAccessExpressionSyntax && !(e.Parent is InvocationExpressionSyntax)) && ReadsDevices(m.GetSymbolInfo(e).Symbol));            return read == null ? null
-                : $"{what} can't read player input (`{read}`). Read it on the line before, `var held = {read};`, and use `held`.";
-        }
-
         // An expression that is a device or a control of the Input System's, or part of what the code asks of the
         // player's camera and screen (Identity.Screen), which the lowering reads its own way: no object of Unity's a
         // shown line is made for (Identity.Shown).

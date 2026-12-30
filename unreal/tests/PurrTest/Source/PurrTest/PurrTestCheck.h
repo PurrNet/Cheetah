@@ -46,6 +46,9 @@ void CheckPlay(class UGameInstance* Game, class UWorld* World);
 /** An Animation Blueprint the match plays, held to what Unreal's own animation does with it. */
 void CheckAnimators(class UPurrMatch* Match, class UWorld* World);
 
+/** A Blueprint's functions given one variable by two names, or another Actor's, held to Unreal's own run of the same graphs. */
+void CheckTwoNames(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's timers, held to Unreal's own, and how long an Actor lasts. */
 void CheckTimers(class UPurrMatch* Match, class UWorld* World);
 

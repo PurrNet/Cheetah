@@ -82,7 +82,7 @@ static void bind(lowering *l, const param *p, const value item, const bool lasts
         v->constant = p->refers;
         const int slot = v->slot;
         const char *out = v->out = text("purr" STR_FMT "%d", STR_ARG(p->name), ++l->made); // It may be asked again in this block
-        put(l, p->at, "%s%s %s = %s;", is_changed(l, slot) ? "mut " : "", type_name(l, t, p->at), out, as(l, item, t, p->at));
+        put(l, p->at, "%s%s %s = %s;", p->refers && alike ? "purr_ref " : is_changed(l, slot) ? "mut " : "", type_name(l, t, p->at), out, as(l, item, t, p->at));
         return;
     }
     value *is = NEW(value);
@@ -228,7 +228,6 @@ static value call_lambda(lowering *l, const expr *call)
         if (v.type->kind == K_BAD) return lost(l);
         vec_push(given, v);
     }
-    if (!may_bind(l, code, given.items, call)) return lost(l);
     return ask(l, call->a, given.items, given.count, l->line == call ? &t_void : NULL, false);
 }
 

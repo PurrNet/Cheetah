@@ -74,13 +74,13 @@ public class Tags : SimulatedIdentity
         seen += FindObjectsOfType<Wobble>().Length; // expect: PCS0510
     }
 
-    // A tag set by what a method calls is a change of the match's as one it sets itself is: none of plain C#'s, and none in
-    // a query's test
+    // A tag set by what a method calls is a change of the match's as one it sets itself is: none of plain C#'s. A query's
+    // test may make one, as its loop is run where it stands
     static bool Fell(Tags one) { one.tag = "Dead"; return true; }
     static bool Falls(Tags one) => Fell(one);
     [Simulate] void Felled() => Falls(other.GetComponent<Tags>());
     void Update() => Falls(other.GetComponent<Tags>()); // expect: PCS0506
-    [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each)); // expect: PCS0550
+    [Simulate] void Counted() => seen = FindAll<Tags>().Count(each => Falls(each));
 
     // ...and so is an event sent or an object destroyed for another, beside a tag that's only read
     struct Hurt : IEvent { }
@@ -92,6 +92,6 @@ public class Tags : SimulatedIdentity
         Hurts(other.GetComponent<Tags>()); // expect: PCS0506
         Ends(other.GetComponent<Tags>()); // expect: PCS0506
     }
-    [Simulate] void Tallied() => seen = FindAll<Tags>().Count(each => Hurts(each)); // expect: PCS0550
-    [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each)); // expect: PCS0550
+    [Simulate] void Tallied() => seen = FindAll<Tags>().Count(each => Hurts(each));
+    [Simulate] void Cleared() => seen = FindAll<Tags>().Count(each => Ends(each));
 }

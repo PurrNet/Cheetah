@@ -15,11 +15,11 @@ public class Drawer : SimulatedIdentity
 
     // Inside a chain's lambda, which is a loop of its own (a list's ForEach is a `foreach`, whose body's lines lower)
     [Simulate]
-    void Lambda() => seen = kept.Count(c => pile.Reserve()); // expect: PCS0550
+    void Lambda() => seen = kept.Count(c => pile.Reserve()); // expect: PCS0905
 
-    // An assignment is a statement of its own
+    // An assignment's value, in the middle of a line
     [Simulate]
-    void Assigns() => seen = (ticks = 2) + pile.Draw(); // expect: PCS0200 PCS0905
+    void Assigns() => seen = (ticks = 2) + pile.Draw(); // expect: PCS0905
 
     // A list handed on before a call that adds to it: another's, this object's own, one an extension is called on
     [Simulate]

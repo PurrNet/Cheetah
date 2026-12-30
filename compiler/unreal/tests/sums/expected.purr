@@ -179,7 +179,7 @@ void ASums_Turns(float X) given (mut ASums self, Entity purrMe, mut Transform pu
     purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0)));
 }
 
-void ASums_Angles(float3 R) given (mut ASums self)
+void ASums_Angles(purr_ref float3 R) given (mut ASums self)
 {
     self.Places.Add(float3(R.x, R.y, R.z));
 }

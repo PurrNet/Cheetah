@@ -271,8 +271,8 @@ public class Datas : SimulatedIdentity
     [Simulate]
     void Taken()
     {
-        // An element taken out of its list for the statement
-        Move(crates[0], crates[1]); // expect: PCS0536
+        // An element changed where it is
+        Move(crates[0], crates[1]);
         if (flag && crates[0].TryUnload()) // expect: PCS0536
             count++;
         crates[Pick()].TryUnload(); // expect: PCS0536
@@ -395,6 +395,7 @@ public class Datas : SimulatedIdentity
             return;
         Crate theirs = neighbour.crates[0]; // expect: PCS0902
         theirs.weight++; // expect: PCS0906
+        count += theirs.weight;
         if (theirs.TryUnload()) // expect: PCS0528
             count++;
         count += neighbour.crates[1].TryUnload() ? 1 : 0; // expect: PCS0528

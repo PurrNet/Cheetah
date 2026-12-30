@@ -529,6 +529,18 @@ static void parse_literal_inits(parser *p, expr *lit)
     parse_inits(p, lit, false);
 }
 
+static stmt *parse_block(parser *p);
+
+// `purr_ref`, before a parameter, a local or a loop's name: refs.h. No name of a game's starts with 'purr_'.
+static bool accept_ref(parser *p)
+{
+    const tok_kind after = peek_at(p, 1)->kind;
+    if (!at(p, T_IDENT) || !word_is(peek(p), "purr_ref") || (after != T_IDENT && after != T_VAR)) return false;
+    advance(p);
+    p->prog->from_front_end = true;
+    return true;
+}
+
 static expr *parse_primary(parser *p)
 {
     const token *t = peek(p);
@@ -547,6 +559,15 @@ static expr *parse_primary(parser *p)
         advance(p);
         expr *e = parse_primary(p);
         e->placement_local = true;
+        return e;
+    }
+    // `purr_value { ...; return count; }`: what a front end's own lines leave, worked out where it stands in its line.
+    // No name of a game's starts with 'purr_', so only a front end writes it.
+    if (t->kind == T_IDENT && word_is(t, "purr_value") && peek_at(p, 1)->kind == T_LBRACE) {
+        advance(p);
+        p->prog->from_front_end = true;
+        expr *e = new_expr(E_BLOCK, t->at);
+        e->block = parse_block(p);
         return e;
     }
     switch (t->kind) {
@@ -909,8 +930,6 @@ static bool takes_list_block(const str name)
     }
     return false;
 }
-
-static stmt *parse_block(parser *p);
 
 // `at` after a call, before the entity the call is for: a word of its own there, where no name could be
 static bool at_entity_word(const parser *p, const expr *e)
@@ -1783,6 +1802,7 @@ static stmt *parse_one_stmt(parser *p)
         advance(p);
         stmt *s = new_stmt(S_FOREACH, t->at);
         expect(p, T_LPAREN, "'(' after 'foreach'");
+        s->ref = accept_ref(p);
         if (!accept(p, T_VAR)) {
             const type_ref *type = parse_type(p, "'var' or the elements' type");
             s->type_name = type->text;
@@ -1855,6 +1875,11 @@ static stmt *parse_one_stmt(parser *p)
             diag_note("for a local, remove 'const': '" STR_FMT " " STR_FMT " = ...;'", STR_ARG(peek_at(p, 1)->text),
                       STR_ARG(peek_at(p, 2)->text));
             longjmp(p->fail, 1);
+        }
+        if (accept_ref(p)) {
+            stmt *s = parse_var(p);
+            s->ref = true;
+            return s;
         }
         if (at_local_decl(p)) return parse_var(p);
         if (at_state_form(p, "machine")) return parse_machine(p);
@@ -1955,6 +1980,7 @@ static void parse_sample(parser *p, decl *d, const token *name)
     if (!at(p, T_RPAREN)) {
         do {
             param prm = {0};
+            accept_ref(p); // (What an input reads stays what it is)
             prm.at = peek(p)->at;
             prm.type_at = peek(p)->at;
             prm.type_name = expect_ident(p, "parameter type")->text;
@@ -2206,6 +2232,8 @@ static void parse_routine_param_list(parser *p, decl *m)
                           "Show(health); }'");
                 longjmp(p->fail, 1);
             }
+            prm.ref = accept_ref(p);
+            if (prm.ref) p->prog->uses_givens = true; // (given_read_edit)
             prm.function_param = true;
             const type_ref *type = parse_decl_type(p, "parameter type");
             prm.type_name = type->text;
@@ -2257,6 +2285,10 @@ static void parse_routine_params(parser *p, decl *m)
         m->fails_type_at = error->name_at;
         m->fails_type_qual_at = error->at;
         m->fails_ref = error;
+    }
+    if (at(p, T_IDENT) && word_is(peek(p), "purr_ref")) { // A front end's function that gives another name of a place: refs.h
+        advance(p);
+        p->prog->from_front_end = m->gives_ref = true;
     }
 }
 

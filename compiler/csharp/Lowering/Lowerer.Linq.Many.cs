@@ -8,7 +8,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -27,8 +26,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool Runs(string step) => step is "Append" or "Prepend" or "DefaultIfEmpty" or "Chunk";
 
         // A step whose chain is more than one loop: a loop inside it, a run once more, the loop again over a second
-        // source, the groups' loop after the rows'. A `foreach` over such a chain, and `AddRange` of one, go through
-        // the list it makes, but for a loop inside one with no `break` of its own (ChainForeach).
+        // source, the groups' loop after the rows'. A `foreach` over such a chain has its body in each (BodyLines).
         static bool Spread(string step) => Nests(step) || Runs(step) || step is "Concat" or "Union" or "GroupBy";
 
         // Lines of a chain's loop that mark where a loop inside it starts (the lines after it are that loop's), and
@@ -134,16 +132,16 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(other, "PCS0550", $"`Zip` needs a list or an array. Store it in a local first: `var others = {Short(other)}.ToList();`");
                         return false;
                     }
-                    return QuietPart(other);
+                    return true;
                 }
                 case "Chunk":
                     if (args.Count != 1 || model.GetTypeInfo(args[0].Expression).Type?.SpecialType != SpecialType.System_Int32)
                         return false;
-                    return QuietPart(args[0].Expression);
+                    return true;
                 case "Append": case "Prepend":
-                    return args.Count == 1 && QuietPart(args[0].Expression);
+                    return args.Count == 1;
                 case "DefaultIfEmpty":
-                    return args.Count == 0 || QuietPart(args[0].Expression);
+                    return true;
                 case "Except": case "Intersect":
                 {
                     if (args.Count != 1)
@@ -160,7 +158,7 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(other, "PCS0550", $"`{name}` needs a stored collection. Write `var others = {Short(other)}.ToHashSet();` first.");
                         return false;
                     }
-                    return ChainSource(other, model.GetTypeInfo(other).Type) && QuietPart(other);
+                    return ChainSource(other, model.GetTypeInfo(other).Type);
                 }
                 case "Cast": case "OfType":
                 {
@@ -224,18 +222,6 @@ namespace PurrNet.Cheetah.CSharp
             if (LambdaBody(lambda) == null)
             {
                 RefuseAt(lambda, "PCS0550", $"`{name}` needs a single-expression lambda. Move the block to a method and write `{shape}`.");
-                return false;
-            }
-            var inner = lambda.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>()
-                .FirstOrDefault(c => model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsQuery(m) && !OverGroup(c));
-            if (inner != null)
-            {
-                RefuseAt(inner, "PCS0550", $"`{Short(inner)}` is a query inside `{name}`. Use two nested `foreach` loops, or move it to a method.");
-                return false;
-            }
-            if (!ChainQuiet(lambda.Body, lambdas: GroupsIn(lambda.Body)))
-            {
-                RefuseAt(lambda, "PCS0550", DevicesInChain(lambda.Body, $"`{name}`'s lambda") ?? $"The lambda in `{name}` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) {{ ... }}`");
                 return false;
             }
             return true;
@@ -303,7 +289,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 case "Chunk":
                 {
-                    string size = Kept(args[0].Expression, "size", loop.Bodied, step, line => Before(loop, lines, line));
+                    string size = Kept(args[0].Expression, "size", loop.Bodied || loop.Works, step, line => Before(loop, lines, line));
                     string chunk = ChainName("chunk", step);
                     var made = NextElement(chain, steps, i, wanted, "part");
                     Before(loop, lines, "mut " + TypeName(ElementOf(model.GetTypeInfo(call).Type), step) + " " + chunk + " = [];");
@@ -318,7 +304,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 case "Append": case "Prepend":
                 {
-                    string value = Kept(args[0].Expression, name == "Append" ? "appended" : "prepended", loop.Bodied, step, line => Before(loop, lines, line));
+                    string value = Kept(args[0].Expression, name == "Append" ? "appended" : "prepended", loop.Bodied || loop.Works, step, line => Before(loop, lines, line));
                     lines.Add(RunMark);
                     loop.Extra = new RunOnce { Kind = name, Declared = "var " + element.Name + " = " + value + ";" };
                     return true;
@@ -327,7 +313,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     string passed = ChainName("passed", step);
                     string declared = args.Count == 1
-                        ? "var " + element.Name + " = " + Kept(args[0].Expression, "fallback", loop.Bodied, step, line => Before(loop, lines, line)) + ";"
+                        ? "var " + element.Name + " = " + Kept(args[0].Expression, "fallback", loop.Bodied || loop.Works, step, line => Before(loop, lines, line)) + ";"
                         : TypeName(ElementOf(model.GetTypeInfo(call).Type), step) + " " + element.Name + " = default;";
                     Before(loop, lines, "mut bool " + passed + " = false;");
                     lines.Add("    " + passed + " = true;");
@@ -396,7 +382,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether a step that gives each value once (`Distinct`, `Except`, `Intersect`) needs no set of those it has
         // met: none reaches it twice (a set's own values, or those of such a step before), or what follows comes out the
-        // same where one does (`Any`, `Contains`, the first, the least, a set).
+        // same where one does (`Any`, `Contains`, the first, the least, a set) and calls nothing, which would run twice.
         bool TwiceNoMatter(LinqChain chain, List<SyntaxNode> steps, int i)
         {
             for (int k = i - 1; ; k--)
@@ -413,7 +399,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(before is "Where" or "AsEnumerable" or "Take" or "Skip" or "TakeWhile" or "SkipWhile"))
                     break;
             }
-            return loopApart && chain.End != null && steps.Skip(i + 1).All(step => StepName(step, model) is "Where" or "Select" or "AsEnumerable")
+            return loopApart && chain.End != null && !Works(chain.End) && steps.Skip(i + 1).All(step => StepName(step, model) is "Where" or "Select" or "AsEnumerable" && !Works(step))
                 && Written(EndName(chain.End, model)) is "Any" or "All" or "Contains" or "First" or "FirstOrDefault" or "Min" or "Max" or "MinBy" or "MaxBy" or "ToHashSet";
         }
 
@@ -514,7 +500,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool Breaks(string line)
         {
             string text = line.TrimStart();
-            return text == "break;" || text.StartsWith("if (", StringComparison.Ordinal) && text.EndsWith(") break;", StringComparison.Ordinal);
+            return text == "break;" || text.StartsWith(OwnBreak, StringComparison.Ordinal) || text.StartsWith("if (", StringComparison.Ordinal) && text.EndsWith(") break;", StringComparison.Ordinal);
         }
 
         // `region` into `into`, each `break` in it setting `ended` first: true where there is one.
@@ -524,7 +510,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var line in region)
             {
                 string text = line.TrimStart(), indent = line.Substring(0, line.Length - text.Length);
-                if (text == "break;")
+                if (text == "break;" || text.StartsWith(OwnBreak, StringComparison.Ordinal))
                 {
                     into.Add(indent + ended + " = true;");
                     into.Add(line);
@@ -597,8 +583,8 @@ namespace PurrNet.Cheetah.CSharp
                 lines.AddRange(block);
                 return lines;
             }
-            // Before the loop, which runs where the run didn't end the chain
-            var looped = lines.Skip(loop.At).ToList();
+            // Before the loop, which runs where the run didn't end the chain, and what the loop goes through is made there
+            var looped = MakingOf(loop.Of).Concat(lines.Skip(loop.At)).ToList();
             var written = lines.Take(loop.At).Concat(block).ToList();
             if (ended == null)
                 return written.Concat(looped).ToList();
@@ -609,109 +595,121 @@ namespace PurrNet.Cheetah.CSharp
             return written;
         }
 
-        // A line that declares a local of a step's: its name
-        static readonly Regex DeclaredLocal = new Regex(@"^\s*(?!(?:else|return|mut|if|for|foreach|while)\b)[\w<>\[\],.]+ ([A-Za-z_]\w*) = [^=].*;$");
-
-        // A chain's loop with the locals its steps declare that nothing after reads taken out: a Select's value that a
-        // Count never reads, the part a Chunk gives a Count. What they work out changes nothing (a step's lambda is
-        // weighed so): the line is all there is of them.
-        static List<string> Unread(List<string> lines)
+        // `first`, the lines that make what `tail` goes through (its groups, a sorted list), and then the chain's own, which
+        // `rest` writes. A `Prepend`'s value goes through the steps after it before any of that is made, as .NET sorts and
+        // groups when the second element is asked for, so its run takes them (Ran).
+        List<string> Making(List<string> first, LinqChain tail, Func<List<string>> rest)
         {
-            for (bool removed = true; removed;)
-            {
-                removed = false;
-                foreach (var name in lines.Select(line => DeclaredLocal.Match(line)).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct().ToList())
-                {
-                    var word = new Regex(@"\b" + Regex.Escape(name) + @"\b");
-                    bool declares(string line) => DeclaredLocal.Match(line) is Match d && d.Success && d.Groups[1].Value == name;
-                    if (lines.Any(line => declares(line) ? word.IsMatch(line.Substring(line.IndexOf(" = ", StringComparison.Ordinal) + 3)) : word.IsMatch(line)))
-                        continue;
-                    lines.RemoveAll(declares);
-                    removed = true;
-                }
-            }
+            tail.Making = first;
+            var written = rest();
+            return written == null ? null : MakingOf(tail).Concat(written).ToList();
+        }
+
+        static List<string> MakingOf(LinqChain chain)
+        {
+            var lines = chain?.Making ?? new List<string>();
+            if (chain != null)
+                chain.Making = null;
             return lines;
         }
 
         // ---- A `foreach` over one, and `AddRange` of one ----
 
-        // A chain's lines as ChainOpen wrote them, for a `foreach` whose body is the loop's: each loop inside the chain's
-        // opened where its mark is, the lines after it a level in. How many there are, for the body to close.
-        static int Opened(List<string> lines, OpenLoop loop)
+        // Lines of a `foreach`'s body among its chain's own: each marked, with the place in the code it came from, so that
+        // nothing in it is taken for a line of the chain's; and a `break` out of the `foreach`, which ends every loop there is.
+        const string BodyMark = "\u0002", OwnBreak = "\u0003";
+        readonly List<Location> bodyPlaces = new List<Location>();
+        // The `foreach` being written whose chain is more than one loop
+        ForEachStatementSyntax spreadLoop;
+
+        // What `write` writes, a `foreach`'s body, as lines of the chain's loop. `spread`: the `foreach`, where its chain is
+        // more than one loop.
+        List<string> BodyLines(ForEachStatementSyntax spread, Action write)
         {
-            int inner = 0;
-            for (int m = lines.Count - 1; m >= loop.End; m--)
+            var (outer, outerLoop) = (capture, spreadLoop);
+            capture = new List<Captured>();
+            spreadLoop = spread;
+            write();
+            var body = capture;
+            (capture, spreadLoop) = (outer, outerLoop);
+            return body.Select(line =>
             {
-                if (!lines[m].StartsWith(NestMark, StringComparison.Ordinal))
-                    continue;
-                for (int l = m + 1; l < lines.Count; l++)
-                    lines[l] = "    " + lines[l];
-                lines.RemoveAt(m);
-                inner++;
-            }
-            return inner;
+                bodyPlaces.Add(line.Here);
+                return new string(' ', line.Depth * 4) + (line.Text.StartsWith(OwnBreak, StringComparison.Ordinal) ? OwnBreak : BodyMark) + (bodyPlaces.Count - 1) + BodyMark + line.Text;
+            }).ToList();
         }
 
-        // Whether a `foreach` over a chain with a loop inside its own is those loops with the body in the inner one: where
-        // nothing else in it is more than one loop, and the body has no `break` of its own (which would end the inner
-        // loop alone).
-        bool Nested(LinqChain chain, ForEachStatementSyntax fe) =>
-            chain.Steps.Any(step => Nests(StepName(step, model))) && chain.Steps.All(step => !Spread(StepName(step, model)) || Nests(StepName(step, model)))
-            && !BreaksOut(fe);
+        // Whether a `break` leaves the `foreach` whose chain is more than one loop.
+        bool LeavesSpread(SyntaxNode exit) => spreadLoop != null && exit.Ancestors().FirstOrDefault(a => a is ForEachStatementSyntax || a is ForStatementSyntax
+            || a is WhileStatementSyntax || a is DoStatementSyntax || a is SwitchStatementSyntax) == spreadLoop;
 
-        static bool BreaksOut(ForEachStatementSyntax fe) =>
-            fe.Statement.DescendantNodesAndSelf(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<BreakStatementSyntax>()
-                .Any(b => b.Ancestors().FirstOrDefault(a => a is ForEachStatementSyntax || a is ForStatementSyntax || a is WhileStatementSyntax || a is DoStatementSyntax
-                    || a is SwitchStatementSyntax) == fe);
-
-        // `list.AddRange(chain)` where the chain is more than one loop (a loop inside it, a value run once more, a
-        // second source with a set of what both have met): its loops, with the add where a row reaches the end, and no
-        // list between (Lowerer.Collections.cs, `Each`). False where it is no such chain, or reads what it adds to.
-        bool SpreadEach(string on, string verb, ExpressionSyntax other, int depth)
+        // A line of a chain's loop, or of the body in it, written.
+        void WriteBodied(int depth, string line)
         {
-            if (!(ChainOf(other, model) is LinqChain chain) || !ChainLooped(chain))
+            string text = line.TrimStart(' ');
+            depth += (line.Length - text.Length) / 4;
+            if (!text.StartsWith(BodyMark, StringComparison.Ordinal) && !text.StartsWith(OwnBreak, StringComparison.Ordinal))
+            {
+                Line(depth, text);
+                return;
+            }
+            int end = text.IndexOf(BodyMark, 1, StringComparison.Ordinal);
+            var was = here;
+            here = bodyPlaces[int.Parse(text.Substring(1, end - 1))];
+            Line(depth, text[0] == OwnBreak[0] ? "break;" : text.Substring(end + 1));
+            here = was;
+        }
+
+        // `list.AddRange(chain)`: the chain's loops, with the add where a row reaches the end, and no list between
+        // (Lowerer.Collections.cs, `Each`). False where it is no such chain, is sorted, or reads what it adds to.
+        bool ChainEach(string on, string verb, ExpressionSyntax other, int depth)
+        {
+            if (!(ChainOf(other, model) is LinqChain chain) || !ChainLooped(chain) || chain.Steps.Count == 0 && RangeOf(chain.Source) == null)
                 return false;
             // (The groups are made before their loop adds: Lowerer.Linq.Group.cs)
             if (chain.Steps.Any(step => StepName(step, model) == "GroupBy"))
                 return GroupEach(chain, on, verb, other, depth);
-            if (!chain.Steps.Any(step => Spread(StepName(step, model))) || chain.Steps.Any(step => IsOrder(StepName(step, model)))
+            if (chain.Steps.Any(step => IsOrder(StepName(step, model)))
                 || RangeOf(chain.Source) == null && Expression(chain.Source) == on)
                 return false;
-            // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already (one that is a
-            // chain of its own has its loop before the line, and the whole is made first)
-            bool joins = StepName(chain.Steps[0], model) is "Concat" or "Union";
-            if (joins && JoinedTo(chain).Any(other => RangeOf(other) == null && (ChainOf(other, model) != null || Expression(other).Contains(on))))
+            if (!SpreadInPlace(chain, on))
                 return false;
             var steps = new LinqChain { Source = chain.Source, Query = chain.Query };
             steps.Steps.AddRange(chain.Steps);
-            var lines = new List<string>();
-            var element = ChainOpen(steps, lines, null, other);
-            if (element == null)
-                return true;
-            var loop = opened;
-            lines.Add("    " + on + "." + verb + "(" + element.Value + ");");
-            lines.Add("}");
-            lines = Finished(lines, loop, other);
-            if (joins)
-                lines = Joined(steps, lines, loop, other);
-            foreach (var line in lines)
-                Line(depth, line);
+            AddEach(steps, on, verb, other, depth);
             return true;
         }
 
-        // What a `foreach` over a chain that is more than one loop is told, where its rows are made a list first. Null
-        // where it is no such one.
-        string SpreadHint(LinqChain chain, SyntaxNode at)
+        // `a.Concat(b)`, `a.Union(b)`: the second is worked out where the first's were added already (one that is a chain
+        // of its own has its loop before the line, and the whole is made first)
+        bool SpreadInPlace(LinqChain chain, string on) => !Joins(chain)
+            || !JoinedTo(chain).Any(other => RangeOf(other) == null && (ChainOf(other, model) != null || Expression(other).Contains(on)));
+
+        bool Joins(LinqChain chain) => chain.Steps.Count > 0 && StepName(chain.Steps[0], model) is "Concat" or "Union";
+
+        // A chain's loops, with the add where a row reaches the end. `adding`: what the chain is given is worked out before
+        // them then, as in C#, where it is a count, which may be of the list that grows.
+        void AddEach(LinqChain chain, string on, string verb, ExpressionSyntax other, int depth)
         {
-            var spread = chain.Steps.FirstOrDefault(step => Spread(StepName(step, model)));
-            if (spread == null)
-                return null;
-            string name = StepName(spread, model);
-            string why = Nests(name) ? "Use two nested `foreach` loops"
-                : name == "Union" ? "Use one `foreach` for each source, with the shared code in a method"
-                : $"Run the loop first, then handle {(name == "Chunk" ? "the last part" : "the extra value")} separately";
-            return $"`{Short(at)}` is copied into a list each time this line runs. {why} to avoid the copy.";
+            var written = Named(() => Handing(chain, other, () =>
+            {
+                var lines = new List<string>();
+                adding = true;
+                var element = ChainOpen(chain, lines, null, other);
+                adding = false;
+                if (element == null)
+                    return null;
+                var loop = opened;
+                lines.Add("    " + on + "." + verb + "(" + element.Value + ");");
+                lines.Add("}");
+                lines = Finished(lines, loop, other);
+                return Joins(chain) ? Joined(chain, lines, loop, other) : lines;
+            }));
+            foreach (var line in written ?? new List<string>())
+                Line(depth, line);
         }
+
+        bool adding;
 
         // ---- `SequenceEqual` ----
 
@@ -737,7 +735,7 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(end, "PCS0550", $"`SequenceEqual` can't compare `{element?.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}` values. Compare a field instead: `.Select(x => x.id).ToList()` on both.");
                 return false;
             }
-            return QuietPart(other);
+            return true;
         }
 
         bool Equated(ITypeSymbol type) =>

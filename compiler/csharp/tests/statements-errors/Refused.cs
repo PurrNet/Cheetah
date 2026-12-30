@@ -149,9 +149,10 @@ public static class Game
     static void Assigned(ref Box box)
     {
         int at = 0;
-        if ((at = box.total) > 2) box.total++; // expect: PCS0200
-        box.total += (at = 3) * 2; // expect: PCS0200
+        if ((at = box.total) > 2) box.total++;
+        box.total += (at = 3) * 2;
         var cells = new int[4];
+        box.total += (cells[box.total++] = 3) * 2; // expect: PCS0200
         cells[at] = at = 2; // expect: PCS0133
         box.total += cells[2];
     }

@@ -21,8 +21,8 @@ public class Bag : SimulatedIdentity
     [Simulate]
     void Unnamed()
     {
-        while (items.OrderBy(i => i.count).First().count++ < 3) items.RemoveAt(0); // expect: PCS0536 PCS0550
-        while (items.Find(i => i.count > 1).count++ < 3) items.RemoveAt(0); // expect: PCS0536 PCS0550
+        while (items.OrderBy(i => i.count).First().count++ < 3) items.RemoveAt(0); // expect: PCS0536
+        while (items.Find(i => i.count > 1).count++ < 3) items.RemoveAt(0); // expect: PCS0536
         items.Where(i => i.count > 1).ToList()[0].count++; // expect: PCS0536 PCS0916
     }
 

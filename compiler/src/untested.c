@@ -806,9 +806,12 @@ static bool is_own(const expr *e)
     return e->kind == E_THIS || (e->kind == E_NAME && e->bind == BIND_PARAM && e->param && str_eq_c(e->param->name, "self"));
 }
 
+// Whether the developer wrote `name`: one a front end made up starts with `purr`
+static bool named_by_code(const str name) { return name.len < 4 || memcmp(name.ptr, "purr", 4) != 0; }
+
 static bool put_name(naming *n, const str name)
 {
-    if (name.len >= 4 && memcmp(name.ptr, "purr", 4) == 0) return false; // Made up by a front end
+    if (!named_by_code(name)) return false;
     put_dot(n);
     sb_printf(&n->text, STR_FMT, STR_ARG(name));
     return true;
@@ -854,11 +857,12 @@ static bool name_parts(const flow *f, naming *n, const expr *e, const int depth)
         }
         if (e->bind == BIND_LOCAL && e->local) {
             // (one the front end made for its own lines of the statement is what it was given: `Find("Gate").SetActive(false)`)
+            // (...but for an element of a loop by an index that is the front end's too: `units.LastOrDefault(u => u.hp > 0)`)
             const bool given = !e->local->is_mut && e->local->value;
             if (given && e->local->kind == S_VAR && diag_one_line(e->local->at, e->at)) {
                 naming whole = {0};
                 sb_put(&whole.text, n->text.len ? n->text.data : "");
-                if (name_expr(f, &whole, e->local->value, depth + 1) && whole.text.len) {
+                if (name_expr(f, &whole, e->local->value, depth + 1) && whole.text.len && (whole.loose == n->loose || !named_by_code(e->name))) {
                     *n = whole;
                     return true;
                 }

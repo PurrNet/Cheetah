@@ -2132,6 +2132,7 @@ add_test(NAME purrc_handed_codegen
         -P "${CMAKE_CURRENT_SOURCE_DIR}/handed_codegen.cmake")
 purr_e2e_test(given_rows) # ...and a call for a row, by what its entity has
 purr_e2e_test(given_others) # ...and one inside a larger expression, in its turn there
+purr_e2e_test(named_places) # Other names of places, which a front end writes: what they read once those changed
 purr_e2e_test(given_tasks) # ...and a task started for another entity, of all it takes
 purr_e2e_test(query_order) # A view's query handed to a function that names its components in another order
 purr_e2e_test(given_overloads) # ...and where only another function of the name needs something
@@ -3785,6 +3786,11 @@ add_test(NAME purrc_given_same
 add_test(NAME purrc_given_twin
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/given_between.purr"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/given_twin" -P "${CMAKE_CURRENT_SOURCE_DIR}/given_twin.cmake")
+
+# A front end's own lines are statements before their line, where that can't be told: the same C and schedule as those
+add_test(NAME purrc_lines_first
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/lines_first" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/lines_first"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/lines_first_same.cmake")
 
 # Schedule tests: `purrc --schedule` on schedule/<name>.purr must print
 # schedule/<name>.txt exactly.

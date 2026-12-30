@@ -40,11 +40,7 @@ system Shop_Sell(mut Shop shop, mut World world)
     if (!world.Has<Inventory>(shop.customer)) return;
     world.Edit<Inventory>(shop.customer, customer)
     {
-        {
-            mut var first = customer.slots[0];
-            Shop_Fill(first, "potion");
-            customer.slots[0] = first;
-        }
+        Shop_Fill(customer.slots[0], "potion");
     }
     shop.sold++;
 }

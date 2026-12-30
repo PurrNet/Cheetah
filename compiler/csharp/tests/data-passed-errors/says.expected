@@ -1,4 +1,0 @@
-# What a message advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
-
-PCS0536 `Turn` changes the element it's given and also uses `order`. Pass the index instead, and change `units[index]` in `Turn`.
-PCS0536 `Raise` changes the element it's given and also uses `units`. Pass the index instead, and change `units[index]` in `Raise`.

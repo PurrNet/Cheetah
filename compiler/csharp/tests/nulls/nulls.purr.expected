@@ -303,7 +303,7 @@ struct Pair
     }
 }
 
-int Nulls_Peek(Health health, int more)
+int Nulls_Peek(purr_ref Health health, int more)
 {
     return health.hp + more;
 }
@@ -323,13 +323,13 @@ void Nulls_Breed()
     Spawn(Token);
 }
 
-int? Nulls_Ask(Seeker seeker, World world)
+int? Nulls_Ask(purr_ref Seeker seeker, World world)
 {
     if (world.Has<Health>(seeker.target)) return world.Get<Health>(seeker.target).hp;
     return null;
 }
 
-int? Nulls_Tell(Seeker seeker, World world)
+int? Nulls_Tell(purr_ref Seeker seeker, World world)
 {
     if (seeker.age > 100) return null;
     if (world.Has<Health>(seeker.target)) return world.Get<Health>(seeker.target).hp;
@@ -341,7 +341,7 @@ void Nulls_Hurt(mut Health health, int by)
     health.hp -= by;
 }
 
-void Nulls_Hit(Seeker seeker, mut World world)
+void Nulls_Hit(purr_ref Seeker seeker, mut World world)
 {
     world.Edit<Health>(seeker.spare, spare)
     {

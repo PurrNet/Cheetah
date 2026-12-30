@@ -306,12 +306,6 @@ PCS0132 `?.` isn't supported in this statement. Use `if (target != null) ...` an
 # LINQ: where a chain's loop can stand, what it may hold, and the steps there are
 PCS0550 Call `Count` on the collection: `items.Count(...)`.
 PCS0550 The result of `scores.Where(s => s > 2)` is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.
-PCS0550 `scores.Any(s => s == a.legs)` is a query inside `Count`. Use two nested `foreach` loops, or move it to a method.
-PCS0550 `scores.Any(s => s > 100)` can't run here. Store it on the line before: `var found = scores.Any(s => s > 100);`. For a loop condition, compute it inside the loop and `break`.
-PCS0550 `animals.FirstOrDefault(a => a.legs > 2)` can't run under `??`, `?.` or a `switch` expression. Use an `if` and store the result in a local on the line before.
-PCS0550 `scores.Any(s => s > 2)` runs only sometimes, and this line also changes something. Use an `if` and store the result in a local on the line before.
-PCS0550 `Roll()` may change what `scores.Count(s => s > count)` reads. Store one of them in a local on the line before.
-PCS0550 `Roll()` may change something, so it can't run inside a query. Store it in a local on the line before.
 PCS0550 `ToLookup` isn't supported in simulated code. Use `foreach (var g in items.GroupBy(x => x.team))`, or fill a `Dictionary<key, List<T>>`.
 PCS0550 `TakeLast` isn't supported in simulated code. Use `var found = ... .ToList();` and `for (int i = Math.Max(0, found.Count - n); i < found.Count; i++)`.
 PCS0550 A query can only be sorted once in simulated code. Use `.ToList()` and `Sort` with a comparison that checks both keys.
@@ -322,8 +316,6 @@ PCS0550 `ElementAt` can't follow `OrderBy`. Store the sorted list with `.OrderBy
 PCS0550 `OrderBy` can't sort by a bool. Use a number, an enum or text: `OrderBy(x => x.done ? 1 : 0)`.
 PCS0550 `Parallel()` and `Indexed()` only work directly in a `foreach`. Remove them from this query.
 PCS0550 `Count` needs a single-expression lambda. Move the block to a method and write `item => ...`.
-PCS0550 The lambda in `Count` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
-PCS0550 Store this Queue in a local before running a query on it.
 PCS0550 A query can't read `(IEnumerable<int>)scores`, which is an `IEnumerable<int>`. Copy it into a List first, or use a loop.
 PCS0550 `scores.Select(s => s > 2).Min()` isn't supported in simulated code. Use `Min` on numbers or text, or a loop.
 # .NET's collections: a loop is a statement, on a list the method holds; what a queue, a stack and a dictionary have
@@ -337,7 +329,6 @@ PCS0551 `CopyTo` isn't supported for a Queue. Use `queue.ToArray()`.
 PCS0551 Store this Queue in a local before looping over it.
 PCS0551 Store the key in a local before calling `TryAdd`.
 PCS0551 Store `Next()` in a local before calling `GetValueOrDefault`.
-PCS0551 `TryAdd` must come first in its line, on a dictionary in a field or local. Write `bool added = map.TryAdd(key, value);` on the line before, then use `added`.
 PCS0551 `ContainsValue` can't compare `List<int>` values. Loop and compare a field: `foreach (var entry in map) if (entry.Value.id == wanted.id) ...`
 # Text: the same characters on every machine
 PCS0552 The format `C` isn't supported in simulated code, because it depends on the machine's language. Use `N2` with the currency sign as text: `$"${price:N2}"`.
@@ -474,9 +465,7 @@ PCS0542 This sets the simulated field `volume` based on `PlayerPrefs.GetFloat("V
 PCS0506 `n` is simulation state, and an [On<T>, Local] method can't change it >> If `n` is only for display, mark it [Local]
 PCS0925 `Shown` may read `n` a few ticks after `Tapped` happened
 
-# The devices read where a method's aren't handed (Readers.cs): a chain's lambda, a local function, a lambda kept
-PCS0550 `Where`'s lambda can't read player input (`Input.GetKey(KeyCode.W)`). Read it on the line before, `var held = Input.GetKey(KeyCode.W);`, and use `held`.
-PCS0550 `Find`'s lambda can't read player input (`Input.GetKey(KeyCode.F)`). Read it on the line before, `var held = Input.GetKey(KeyCode.F);`, and use `held`.
+# The devices read where a method's aren't handed (Readers.cs): a local function, a lambda kept
 PCS0510 `Input.GetKey` can't be read in a lambda or a local function. Read it in `Local`'s own lines and keep the value in a local.
 PCS0581 The lambda `() => Input.GetKey(KeyCode.Q)` reads player input, which it can't do when `held` calls it. Do that in a [Simulate] method of `Readers`, and store what it needs in a field.
 # What PurrNet has of a player, asked of the simulation (Players.cs)

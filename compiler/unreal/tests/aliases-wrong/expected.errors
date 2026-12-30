@@ -1,52 +1,16 @@
-Wrong.cpp:33:8: error: PUE0005: ATwin::Heal changes this while it reads it as By, which is a copy in the match and stays as it was
-   33 | 		Heal(Hp);
-      | 		     ^
-      = note: take it by value, int32 By, which is that copy in C++ too, or have ATwin::Heal read the place itself after it changes it
-Wrong.cpp:34:22: error: PUE0005: ATwin::Heal changes this while it reads it as By, which is a copy in the match and stays as it was
-   34 | 		Other->Heal(Other->Hp);
-      | 		                   ^
-      = note: take it by value, int32 By, which is that copy in C++ too, or have ATwin::Heal read the place itself after it changes it
-Wrong.cpp:35:21: error: PUE0005: ATwin::Set changes To, and has this by another name too: in the match To is a copy of an item, or of another Actor's field, until the call is done
-   35 | 		Other->Set(Other->Hp);
-      | 		                  ^
-      = note: hand it a local and write that back after the call, or have Set write the place itself
-Wrong.cpp:36:21: error: PUE0005: ALoud::Hit changes this while it reads it as By, which is a copy in the match and stays as it was
-   36 | 		Other->Hit(Other->Hp);
-      | 		                  ^
-      = note: take it by value, int32 By, which is that copy in C++ too, or have ALoud::Hit read the place itself after it changes it
-Wrong.cpp:37:12: error: PUE0005: ATwin::Both changes A, and has this by another name too: in the match A is a copy of an item, or of another Actor's field, until the call is done
-   37 | 		Both(Ages[0], Ages[0]);
-      | 		         ^
-      = note: hand it two that are apart
-Wrong.cpp:38:13: error: PUE0005: ATwin::First changes A, and has this by another name too: in the match A is a copy of an item, or of another Actor's field, until the call is done
-   38 | 		First(Ages[0]);
-      | 		          ^
-      = note: hand it a local and write that back after the call, or have First write the place itself
-Wrong.cpp:39:15: error: PUE0005: FPurse::Merge changes this while it reads it as Other, which is a copy in the match and stays as it was
-   39 | 		Purse.Merge(Purse);
-      | 		            ^
-      = note: take it by value, FPurse Other, which is that copy in C++ too, or have FPurse::Merge read the place itself after it changes it
-Wrong.cpp:40:26: error: PUE0005: Either is another name of what this gives, which in the match is a copy
-   40 | 		int32& Either = Hp > 3 ? Hp : Mp;
+Wrong.cpp:15:26: error: PUE0005: Either is another name of what this gives, which in the match is a copy
+   15 | 		int32& Either = Hp > 3 ? Hp : Mp;
       | 		                       ^
       = note: choose by an if and an else, with the lines that use Either in each, or choose the index and name the item: Items[bFirst ? 0 : 1]
-Wrong.cpp:42:31: error: PUE0005: Least is another name of what this gives, which in the match is a copy
-   42 | 		const int32& Least = Hp > 3 ? Hp : Mp;
-      | 		                            ^
-      = note: choose by an if and an else, with the lines that use Least in each, or choose the index and name the item: Items[bFirst ? 0 : 1]
-Wrong.cpp:46:12: error: PUE0005: this lambda changes this while it reads it as Age, which is a copy in the match and stays as it was
-   46 | 		Show(Ages[1]);
-      | 		         ^
-      = note: take it by value, which is that copy in C++ too, or read the place itself after it changes
-Wrong.cpp:47:11: error: PUE0005: what ?: gives is a copy in the match, so changing it changes nothing
-   47 | 		(Hp > 3 ? Hp : Mp) = 4;
+Wrong.cpp:17:11: error: PUE0005: what ?: gives is a copy in the match, so changing it changes nothing
+   17 | 		(Hp > 3 ? Hp : Mp) = 4;
       | 		        ^
       = note: write an if and an else, each with its own line
-Wrong.cpp:48:33: error: PUE0005: Pair is const, or a copy of what the map has: its value can't be changed by it
-   48 | 		for (auto Pair : Scores) Pair.Value = 0;
+Wrong.cpp:18:33: error: PUE0005: Pair is const, or a copy of what the map has: its value can't be changed by it
+   18 | 		for (auto Pair : Scores) Pair.Value = 0;
       | 		                              ^
       = note: write for (auto& Pair : ...) to change the map's own, or keep the value in a local and change that
-Wrong.cpp:49:34: error: PUE0005: a map's key stays as it is
-   49 | 		for (auto& Pair : Scores) Pair.Key = 0;
+Wrong.cpp:19:34: error: PUE0005: a map's key stays as it is
+   19 | 		for (auto& Pair : Scores) Pair.Key = 0;
       | 		                               ^
       = note: remove it, and add the value by its new key, after the loop

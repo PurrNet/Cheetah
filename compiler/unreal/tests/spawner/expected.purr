@@ -26,32 +26,32 @@ component APurrPlayerSpawner
     Map<PlayerID, Entity> Players;
 }
 
-float3 FTransform_GetLocation(FTransform self)
+float3 FTransform_GetLocation(purr_ref FTransform self)
 {
     return self.Translation;
 }
 
-quaternion FTransform_GetRotation(FTransform self)
+quaternion FTransform_GetRotation(purr_ref FTransform self)
 {
     return self.Rotation;
 }
 
-float3 FTransform_TransformPosition(FTransform self, float3 At)
+float3 FTransform_TransformPosition(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(self.Rotation, self.Scale3D * At) + self.Translation;
 }
 
-float3 FTransform_TransformVector(FTransform self, float3 Way)
+float3 FTransform_TransformVector(purr_ref FTransform self, purr_ref float3 Way)
 {
     return Math.Rotate(self.Rotation, self.Scale3D * Way);
 }
 
-quaternion FTransform_Mirrored(float3 X, float3 Y, float3 Z, float3 Scale)
+quaternion FTransform_Mirrored(purr_ref float3 X, purr_ref float3 Y, purr_ref float3 Z, purr_ref float3 Scale)
 {
     return UnrealOfAxes(UnrealSafeNormal(X, 0.00000001) * Math.Sign(Scale.x), UnrealSafeNormal(Y, 0.00000001) * Math.Sign(Scale.y), UnrealSafeNormal(Z, 0.00000001) * Math.Sign(Scale.z));
 }
 
-FTransform FTransform_Op_mul(FTransform self, FTransform Other)
+FTransform FTransform_Op_mul(purr_ref FTransform self, purr_ref FTransform Other)
 {
     float3 Scale = self.Scale3D * Other.Scale3D;
     bool bMirrors = (UnrealLeast(self.Scale3D) < 0) || (UnrealLeast(Other.Scale3D) < 0);

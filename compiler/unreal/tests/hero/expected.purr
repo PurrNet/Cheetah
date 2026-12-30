@@ -119,7 +119,7 @@ system AHero_Count(mut AHero self, Transform purrPlace, Time purrTime, mut World
         }
         Total += self.Hits[I];
     }
-    foreach (var At in self.Trail)
+    foreach (purr_ref var At in self.Trail)
     {
         Total += int(Math.Floor(At.z));
     }
@@ -285,7 +285,7 @@ float AHero_Reach(float Scale) given (AHero self)
     return float(self.Speed * Scale * 0.1d);
 }
 
-void AHero_Push(float3 By) given (mut Transform purrPlace)
+void AHero_Push(purr_ref float3 By) given (mut Transform purrPlace)
 {
     purrPlace.position = purrPlace.localPosition + By;
     AHero_Heal(0);

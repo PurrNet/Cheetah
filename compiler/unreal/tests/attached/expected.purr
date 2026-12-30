@@ -95,7 +95,7 @@ void ABale_Load(Entity On) given (Entity purrMe, mut Box3D.Body purrBody, World 
     }
 }
 
-void ABale_Throw(float3 Way) given (Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
+void ABale_Throw(purr_ref float3 Way) given (Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
 {
     UnrealSimulate(purrBody, true);
     if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);

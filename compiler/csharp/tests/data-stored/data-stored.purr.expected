@@ -105,12 +105,14 @@ system Orders_Tick(mut Orders orders)
     if (orders.queue.count > 12) ListRemoveRange(orders.queue, 2, 7);
     orders.queued = 0;
     foreach (var o in orders.queue) orders.queued = (orders.queued * 7 + o.item * 3 + o.count + o.added.count) % 100003;
-    mut int sum = 0;
-    foreach (var entry in orders.byDesk)
-    {
-        sum += entry.value.count * 3 + entry.value.item;
-    }
-    orders.desks = sum;
+    orders.desks = purr_value {
+        mut int sum = 0;
+        foreach (var entry in orders.byDesk)
+        {
+            sum += entry.value.count * 3 + entry.value.item;
+        }
+        return sum;
+    };
     orders.sum = orders.last.count * 100 + orders.shown[0].count * 10 + orders.shown[1].count;
 }
 

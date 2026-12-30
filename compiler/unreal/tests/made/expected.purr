@@ -122,7 +122,7 @@ int APuck_Struck(int By) given (APuck self)
     return self.Hits;
 }
 
-void APuck_Launch(float3 By) given (mut Transform purrPlace, mut Box3D.Body purrBody)
+void APuck_Launch(purr_ref float3 By) given (mut Transform purrPlace, mut Box3D.Body purrBody)
 {
     purrBody.velocity = purrBody.velocity + By;
     purrPlace.position = purrPlace.position + float3(0, 0, 10);
@@ -233,13 +233,13 @@ system AThrower_Throw(mut AThrower self, mut World purrWorld)
     }
 }
 
-Entity AThrower_Make(int Number, float3 At) given (AThrower self)
+Entity AThrower_Make(int Number, purr_ref float3 At) given (AThrower self)
 {
     Entity Made = Spawn(self.Kind, APuck { Number = Number }, Transform { localPosition = At });
     return Made;
 }
 
-void AThrower_Push(Entity Puck, float3 By) given (mut World purrWorld)
+void AThrower_Push(Entity Puck, purr_ref float3 By) given (mut World purrWorld)
 {
     purrWorld.Edit<Box3D.Body>(Puck, purrOther) { if (purrOther.type == Box3D.BodyType.Dynamic) purrOther.velocity = purrOther.velocity + (By); }
 }

@@ -30,6 +30,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
 import * as handed from "./handed.mjs";
+import { queries, source as asQueries, smaller as fewerQueries } from "./queries.mjs";
 import * as objects from "../../named.mjs";
 
 const compiler = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../compiler/csharp");
@@ -337,6 +338,6 @@ export function csharp(options, { engine, print }) {
     }
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
-        also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller },
+        also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller }, { made: queries, source: asQueries, smaller: fewerQueries },
             { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }] };
 }

@@ -1,0 +1,14 @@
+// expect: 'best' is read after this can change, and what 'Best' gives is a copy here, which stays as it was
+// expect: read all it's needed for before that, or name the place itself instead of calling 'Best'
+scene Main { }
+struct Item { int id; int count; }
+component Hero { int slot; List<Item> items; Item left; }
+Item Best(Hero self) purr_ref { return self.items[self.slot]; }
+system Go(mut Hero self)
+{
+    purr_ref Item first = Best(self); // Read before anything changes
+    self.left.count = first.count;
+    purr_ref Item best = Best(self);
+    self.items[0].count = 7;
+    self.left.count = best.count;
+}

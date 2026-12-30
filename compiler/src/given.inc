@@ -1862,8 +1862,10 @@ static bool given_above_own(given_walk *w, expr *e)
     return true;
 }
 
+static void given_edits(given_walk *w, expr *e, bool statement);
 static void given_value_here(given_walk *w, expr *e, const bool statement)
 {
+    if (w->mode == GIVEN_COLLECT) given_edits(w, e, false);
     const given_opened cases = e->kind == E_CALL || e->kind == E_METHOD ? given_cases_at(w, e) : (given_opened){0};
     if (cases.count) { // Has<C>(row.entity) ? F(...) at row.entity : ...
         expr *all = cases.items[cases.count - 1].call;
@@ -1990,6 +1992,103 @@ static void given_value_here(given_walk *w, expr *e, const bool statement)
             *of = given_new_name(named, whose->at);
         }
     }
+}
+
+// The call `e` in the Edits `held`, with `all` before them where they're in the middle of a line, and what it gives after
+// them, unless nothing asks for that. `fn`: what it calls. Gives the call itself, which `e` no longer is
+static expr *given_edit(given_walk *w, expr *e, decl *fn, const given_exprs *held, stmt *all, const bool statement)
+{
+    const given_need world = {.kind = GIVEN_WORLD, .asks = w->code->code, .as = {.mode = PARAM_MUT, .type_name = str_from("World"), .name = str_from("purrWorld")}};
+    given_add(w->code, &world, e->at);
+    expr *call = NEW(expr);
+    *call = *e;
+    stmt *run = given_run(call);
+    if (statement) {
+        *e = *given_in_edits(held, run)->value;
+        return call;
+    }
+    if (!all) all = given_new_stmt(S_BLOCK, e->at);
+    stmt *said = given_new_stmt(S_VAR, e->at);
+    said->name = given_name(w->code, "purrSaid");
+    said->name_at = e->at;
+    said->is_mut = said->typed = said->read = said->given_said = true;
+    said->value = given_new(E_DEFAULT, e->at);
+    vec_push(all->stmts, said);
+    run->kind = S_ASSIGN;
+    run->op = T_ASSIGN;
+    run->target = given_new_name(said->name, e->at);
+    vec_push(all->stmts, given_in_edits(held, run));
+    *e = *given_new(E_BLOCK, call->at);
+    given_of(e)->gives = fn;
+    e->block = all;
+    e->lhs = given_new_name(said->name, call->at);
+    return call;
+}
+
+// Whether what `e` starts at is another entity's component: world.Get<C>(one).hp
+static bool given_of_other(given_walk *w, const expr *e)
+{
+    while (e->kind == E_MEMBER || e->kind == E_INDEX) e = e->object;
+    return given_reads_component(w, e) && str_eq_c(e->name, "Get");
+}
+
+// The function `e` calls, or one of those it may be of where all take and give the same: NULL where they don't, and the
+// call is to be told apart (given_must_pick)
+static const given_code *given_alike(given_walk *w, expr *e)
+{
+    given_codes may = {0};
+    const given_code *to = given_callee(w->c, w->code, e, &may);
+    if (!to && may.count) to = may.items[0];
+    for (int i = 1; i < may.count; i++) {
+        const decl *a = may.items[0]->code, *b = may.items[i]->code;
+        bool same = a->params.count == b->params.count && str_eq(a->return_type_name, b->return_type_name);
+        for (int k = 0; same && k < a->params.count; k++) same = a->params.items[k].mode == b->params.items[k].mode;
+        if (same) continue;
+        given_of(e)->apart = true;
+        return NULL;
+    }
+    return to;
+}
+
+// F(world.Get<C>(one).hp), whose function changes what it's handed: a part of another entity's, so the call goes in an
+// Edit of that, as a line that changes it does. `statement`: nothing asks for its value
+static void given_edits(given_walk *w, expr *e, const bool statement)
+{
+    bool other = false;
+    for (int i = 0; e->kind == E_CALL && !e->arg_names.count && i < e->args.count; i++) other |= given_of_other(w, e->args.items[i]);
+    const given_code *to = other ? given_alike(w, e) : NULL;
+    given_exprs held = {0};
+    stmt *all = given_new_stmt(S_BLOCK, e->at);
+    for (int i = 0; to && i < e->args.count && i < to->code->params.count; i++) {
+        const expr *got = e->args.items[i];
+        while (got->kind == E_MEMBER || got->kind == E_INDEX) got = got->object;
+        if (to->code->params.items[i].mode != PARAM_MUT || !given_of_other(w, got)) continue;
+        decl *component = given_world_of(w, got);
+        expr *entity = got->args.items[0];
+        if (!given_plain(entity)) { // Worked out once
+            stmt *whose = given_new_stmt(S_VAR, entity->at);
+            whose->name = given_name(w->code, "purrWhose");
+            whose->name_at = entity->at;
+            whose->value = entity;
+            vec_push(all->stmts, whose);
+            entity = ((expr *)got)->args.items[0] = given_new_name(whose->name, entity->at);
+        }
+        expr *name = given_at_hand(w, e, entity, component);
+        if (!name) {
+            name = given_new_name(given_name(w->code, "purrHeld"), e->at);
+            expr *edit = given_world_call(w, "Edit", component, given_copy(entity));
+            edit->given_edit = true;
+            vec_push(edit->args, name);
+            vec_push(held, edit);
+        }
+        for (int k = 0; k < e->args.count; k++) given_read_held(w, e->args.items[k], component, entity, name->name);
+    }
+    if (!held.count) return;
+    if (statement) {
+        for (int i = 0; i < all->stmts.count; i++) vec_push(w->before, all->stmts.items[i]);
+        all = NULL;
+    }
+    given_edit(w, e, to->code, &held, all, statement);
 }
 
 // `whole`: it's all its statement is, which puts what has to come before it there itself (given_after)
@@ -2172,6 +2271,7 @@ static stmt *given_stmt(given_walk *w, stmt *s)
         }
         given_code *to = calls && w->mode == GIVEN_WRITE && given_in(call)->entity ? given_in(call)->callee : NULL;
         const int before = w->before.count;
+        if (calls && s->kind == S_EXPR && w->mode == GIVEN_COLLECT) given_edits(w, call, true);
         given_value(w, call, to != NULL, true);
         return given_after(w, before, to ? given_statement_at(w, s, call, to) : s);
     }
@@ -2585,6 +2685,55 @@ static void given_collect(checker *c, given_code *code)
     }
 }
 
+// Whether `to` changes a `component`: through the World, of an entity it's given, or of one it's handed
+static bool given_reaches(given_code *to, decl *component)
+{
+    const given_need own = {.kind = GIVEN_COMPONENT, .of = component};
+    const given_need *had = given_find(to, &own);
+    if (given_may_set(to, component) || (had && had->as.mode == PARAM_MUT)) return true;
+    for (int i = 0; i < to->handed.count; i++) if (!to->handed.items[i].in && to->handed.items[i].of == component) return true;
+    return false;
+}
+
+// F(world.Get<C>(one).hp), whose function only reads what it's handed, by another name of it (`purr_ref`): where what the
+// function does can change that very entity's, the call goes in an Edit of it, as given_edits' does, so that both are one
+// place. True where one did: the code changes that component then
+static bool given_read_edit(checker *c, given_code *code)
+{
+    given_walk w = {.c = c, .code = code, .mode = GIVEN_COLLECT};
+    bool any = false;
+    c->unit = code->code->unit;
+    for (int n = 0; n < code->calls.count; n++) {
+        expr *call = code->calls.items[n];
+        given_code *to = call->arg_names.count ? NULL : given_in(call)->callee;
+        given_exprs held = {0};
+        for (int i = 0; to && i < call->args.count && i < to->code->params.count; i++) {
+            expr *got = call->args.items[i];
+            while (got->kind == E_MEMBER || got->kind == E_INDEX) got = got->object;
+            if (!to->code->params.items[i].ref) continue;
+            const given_need *own = got->kind == E_NAME ? given_own_named(&w, got->name) : NULL;
+            decl *component = own ? own->of : given_reads_component(&w, got) && str_eq_c(got->name, "Get") ? given_world_of(&w, got) : NULL;
+            if (!component || !given_reaches(to, component)) continue;
+            expr *entity = own ? given_new(E_THIS, got->at) : got->args.items[0];
+            if (own && code->code->kind != DECL_SYSTEM) { // self.hp, of what this code only reads: the entity's own
+                const given_need whose = {.kind = GIVEN_ENTITY};
+                given_add_entity(c, code, component, got->at);
+                entity = given_new_name(given_find(code, &whose)->as.name, got->at);
+            }
+            expr *name = given_new_name(given_name(code, "purrHeld"), call->at), *edit = given_world_call(&w, "Edit", component, entity);
+            edit->given_edit = true;
+            vec_push(edit->args, name);
+            vec_push(held, edit);
+            *got = *given_new_name(name->name, got->at);
+            given_changes(code, component);
+        }
+        if (!held.count) continue;
+        any = true;
+        code->calls.items[n] = given_edit(&w, call, to->code, &held, NULL, str_eq_c(to->code->return_type_name, "void"));
+    }
+    return any;
+}
+
 // One instantiation of a generic, whose calls can mean other functions than another's: read from its text, for what it is
 // given to be worked out. (The one the program gets is read again: given_write_instance)
 static given_code *given_version(checker *c, given_code *generic, const char *made)
@@ -2749,7 +2898,7 @@ static void given_settle(checker *c, given_codes *line, const int all)
 // Whether what a call is passed, or what its code is given, goes by which of the functions it may be of it means
 static bool given_must_pick(const given_call *in)
 {
-    if (in->entity || in->held) return true;
+    if (in->entity || in->held || in->apart) return true;
     const decl *first = in->may[0]->code;
     for (int i = 0; i < in->may_count; i++) {
         const given_code *to = in->may[i];
@@ -2758,7 +2907,7 @@ static bool given_must_pick(const given_call *in)
         for (int k = 0; k < to->needs.count; k++) // (What one with no code changes through the World isn't known)
             if (!to->needs.items[k].fixed || (to->outside && to->needs.items[k].kind == GIVEN_WORLD && to->needs.items[k].as.mode == PARAM_MUT)) return true;
         for (int k = 0; k < d->params.count; k++)
-            if ((d->params.items[k].mode == PARAM_MUT) != (first->params.items[k].mode == PARAM_MUT)) return true;
+            if ((d->params.items[k].mode == PARAM_MUT) != (first->params.items[k].mode == PARAM_MUT) || d->params.items[k].ref != first->params.items[k].ref) return true;
     }
     return false;
 }
@@ -2969,6 +3118,17 @@ static void write_givens(checker *c)
     for (int i = codes.count - 1; i >= 0; i--) given_queue(&line, codes.items[i]);
     given_settle(c, &line, codes.count);
     if (!prog->picks && !given_all_picked(c, &codes)) return;
+    for (bool lent = true; lent;) { // (Each has one less to lend)
+        lent = false;
+        given_codes more = {0};
+        for (int i = 0; i < codes.count; i++) {
+            if (!given_read_edit(c, codes.items[i])) continue;
+            lent = true;
+            given_queue(&more, codes.items[i]);
+            for (int k = 0; k < codes.items[i]->callers.count; k++) given_queue(&more, codes.items[i]->callers.items[k]);
+        }
+        given_settle(c, &more, 0);
+    }
     // Now that it's known what every call changes. (What that adds, an entity and the World to read, changes nothing)
     given_codes again = {0};
     for (bool stale = true; stale;) {
