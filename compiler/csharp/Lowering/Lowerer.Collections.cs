@@ -125,7 +125,7 @@ namespace PurrNet.Cheetah.CSharp
             // A queue's copy holds the other's elements in its order. A stack's holds them upside down in C#, which
             // pushes what a foreach over the other gives, from its top: no one line of the simulation's is that
             if (args.Count == 1 && from is INamedTypeSymbol same && Same(same.OriginalDefinition, type.OriginalDefinition))
-                return IsQueue(type) ? Copied(Expression(args[0].Expression))
+                return IsQueue(type) ? Copied(args[0].Expression)
                     : RefuseAt(creation, "PCS0551", $"Copying a Stack this way reverses it. Push each item instead: `var copy = new Stack<...>(); foreach (var item in {Short(args[0].Expression)}) copy.Push(item);`");
             return RefuseAt(creation, "PCS0551", $"A {type.Name} can't be made from `{Short(args[0].Expression)}`, which is {Described(from)}. Create it empty and `{(IsQueue(type) ? "Enqueue" : "Push")}` each item in a loop.");
         }
