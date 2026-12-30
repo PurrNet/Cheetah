@@ -14,6 +14,26 @@ const env = {
 const settings = ["core.hooksPath=" + nothing, "core.symlinks=false", "core.longpaths=true", "core.autocrlf=false", "credential.helper=",
     "protocol.allow=never", "protocol.https.allow=always", "filter.lfs.smudge=", "filter.lfs.required=false", "advice.detachedHead=false", "gc.auto=0"];
 
+/** Something couldn't be had: its site didn't answer, or no longer has it. What needs it isn't measured, and that is no failure. */
+export class Away extends Error {}
+
+/** What is at `url`, tried three times */
+export async function download(url, pause = 4000) {
+    for (let tries = 1; ; tries++) {
+        let why;
+        try {
+            const got = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+            if (got.ok) return Buffer.from(await got.arrayBuffer());
+            why = got.status;
+        } catch (failed) {
+            why = failed.cause?.message ?? failed.message;
+        }
+        if (why === 404) throw new Error(`${url}: there's no such file`); // The address is wrong
+        if (tries === 3) throw new Away(`${url}: ${why}`);
+        await new Promise((next) => setTimeout(next, tries * pause));
+    }
+}
+
 /** The folder that holds `project` as its repository has it at the pinned commit. `kinds`: the patterns of files to take, all without. */
 export async function fetchProject(project, sources, kinds) {
     if (!/^[0-9a-f]{40}$/.test(project.commit)) throw new Error(`${project.id}: \`commit\` is a full 40-character hash, not ${project.commit}`);
@@ -42,7 +62,8 @@ export async function fetchProject(project, sources, kinds) {
             await git(["checkout", "-q", "FETCH_HEAD"], 600);
             break;
         } catch (failed) {
-            if (tries === 3) throw failed;
+            if (/No space left|unable to (?:write|create)|cannot create/i.test(failed.message)) throw failed; // This machine's fault
+            if (tries === 3) throw new Away(failed.message);
             await new Promise((next) => setTimeout(next, tries * 4000));
         }
     }

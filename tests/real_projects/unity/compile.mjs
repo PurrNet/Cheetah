@@ -6,6 +6,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readS
 import { createHash } from "node:crypto";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { run } from "../../../tools/test_program.mjs";
+import { download } from "../fetch.mjs";
 
 // Of Unity's registry, those the projects use, at versions this editor takes: Unity too gives an old project newer ones.
 // Those of the editor's own folder (com.unity.ugui with TextMesh Pro, the render pipelines) are taken from there
@@ -61,12 +62,10 @@ async function unpack(editor, name, work) {
     if (!version) return null;
     const at = join(work, "packages", `${name}@${version}`);
     if (existsSync(at)) return slashes(at);
-    const from = `${REGISTRY}/${name}/-/${name}-${version}.tgz`, got = await fetch(from);
-    if (!got.ok) throw new Error(`${from}: ${got.status}`);
-    const making = `${at}.part`;
+    const archive = await download(`${REGISTRY}/${name}/-/${name}-${version}.tgz`), making = `${at}.part`;
     rmSync(making, { recursive: true, force: true });
     mkdirSync(making, { recursive: true });
-    writeFileSync(join(making, "package.tgz"), Buffer.from(await got.arrayBuffer()));
+    writeFileSync(join(making, "package.tgz"), archive);
     const ran = await run("tar", ["-xzf", "package.tgz"], { what: `unpacking ${name}`, cwd: making, seconds: 300 });
     if (ran.why) throw new Error(`${ran.why}\n${ran.out}`);
     renameSync(join(making, "package"), at);

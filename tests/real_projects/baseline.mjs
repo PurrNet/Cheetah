@@ -104,7 +104,8 @@ export function unpacked({ refused, whole, alone }) {
 /**
  * This run held to the baseline. Worse: a project or a script that built and doesn't, a script the port no longer takes, and
  * a line refused that wasn't, each build (the whole, and each script alone) held to its own. A build stops at its first kind
- * of problem, so where refusals of one went, others may only show now: those are said, and aren't worse.
+ * of problem, so where refusals of one went, others may only show now, as where more scripts are made simulated than were: those
+ * are said, and aren't worse.
  */
 export function compare(baseline, results) {
     const now = {}, worse = new Set(), better = [], shown = new Set();
@@ -115,7 +116,7 @@ export function compare(baseline, results) {
             shown.add(`${id}: not in the baseline yet`);
             continue;
         }
-        const held = (was, build, name) => {
+        const held = (was, build, name, more) => {
             if (build.ok) {
                 if (was !== "builds") better.push(`${id}: ${name} builds now`);
                 return;
@@ -125,12 +126,12 @@ export function compare(baseline, results) {
             for (const problem of build.problems) {
                 if (had.includes(kept([problem])[0])) continue;
                 const line = `${id}: ${problem.file}:${problem.line}: ${problem.code || problem.stage}: ${short(problem.message.split("\n")[0])}${problem.text ? `\n    ${short(problem.text)}` : ""}`;
-                if (gone) shown.add(`shown now that others are gone: ${line}`);
+                if (gone || more) shown.add(`shown now that ${gone ? "others are gone" : "more scripts are simulated"}: ${line}`);
                 else worse.add(line);
             }
             if (gone) better.push(`${id}: ${gone} refusals of ${name} are gone`);
         };
-        held(before.whole, whole, "the whole project");
+        held(before.whole, whole, "the whole project", gameplay.some((path) => before.alone[path] === undefined));
         for (const path of new Set([...Object.keys(before.alone), ...gameplay])) {
             if (!alone[path]) worse.add(`${id}: ${path} is no longer made simulated`);
             else if (before.alone[path] !== undefined) held(before.alone[path], alone[path], path);

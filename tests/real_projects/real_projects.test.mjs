@@ -2,8 +2,10 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import test from "node:test";
 import { compare, packed, summary, unpacked } from "./baseline.mjs";
+import { Away, download } from "./fetch.mjs";
 import { groupOf, GROUPS, nameOf, placeOf, shapeOf } from "./groups.mjs";
 
 const refusal = (hash, more = {}) => ({ key: `PCS0300|${more.file ?? "A.cs"}|${hash}`, code: "PCS0300", file: "A.cs", line: 3, message: "`uint` isn't supported.", text: "uint a;", ...more });
@@ -14,12 +16,13 @@ const result = (wholeProblems, alone) => ({
 });
 const baselineOf = (one) => compare({}, [one]).now;
 
-test("every project is fetched at one commit and has its licence said", () => {
+test("every project is fetched at one commit, and has a licence that lets anybody build it", () => {
     const list = JSON.parse(readFileSync(new URL("projects.json", import.meta.url), "utf8")), ids = new Set(list.map((project) => project.id));
     assert.equal(ids.size, list.length);
     for (const project of list) {
         assert.match(project.commit, /^[0-9a-f]{40}$/, project.id);
-        assert.ok(project.licence && project.kind && project.from, project.id);
+        assert.ok(["MIT", "Apache-2.0", "CC0-1.0", "Unlicense"].includes(project.licence), `${project.id}: ${project.licence}`);
+        assert.ok(project.kind && project.from, project.id);
         assert.ok(project.id.startsWith(`${project.frontend}/`), project.id);
     }
 });
@@ -48,6 +51,23 @@ test("a line refused that wasn't is worse, but where others went it may only sho
     assert.equal(compare(before, [result([refusal("a"), refusal("b")], { "A.cs": [refusal("a")] })]).worse.length, 1);
     const behind = compare(before, [result([refusal("b")], { "A.cs": [refusal("b")] })]);
     assert.deepEqual([behind.worse.length, behind.shown.length, behind.better.length], [0, 1, 2]); // Better twice: the whole, and the script
+});
+
+test("more scripts made simulated than were is no worse, whatever is refused in them", () => {
+    const before = baselineOf(result([refusal("a")], { "A.cs": [refusal("a")] })), more = refusal("b", { file: "B.cs" });
+    const found = compare(before, [result([refusal("a"), more], { "A.cs": [refusal("a")], "B.cs": [more] })]);
+    assert.deepEqual([found.worse, found.shown.length], [[], 2]);
+});
+
+test("a site that doesn't answer is told from an address that is wrong", async () => {
+    const answers = { "/there": 200, "/busy": 503 }, server = createServer((asked, reply) => reply.writeHead(answers[asked.url] ?? 404).end("it"));
+    await new Promise((next) => server.listen(0, "127.0.0.1", next));
+    const at = `http://127.0.0.1:${server.address().port}`;
+    assert.equal(String(await download(`${at}/there`)), "it");
+    await assert.rejects(download(`${at}/busy`, 1), Away);
+    await assert.rejects(download(`${at}/none`, 1), (error) => !(error instanceof Away));
+    await new Promise((next) => server.close(next));
+    await assert.rejects(download(`${at}/there`, 1), Away);
 });
 
 test("what went of one script hides nothing new of another", () => {

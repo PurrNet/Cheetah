@@ -17,6 +17,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "../../tools/test_program.mjs";
+import { Away } from "./fetch.mjs";
 import { fault, filesOf, linesOf, problemsOf, textOf } from "./said.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../.."), GODOT = "4.7.2";
@@ -34,7 +35,7 @@ export async function tools(options, work) {
         cpSync(join(resolve(options["godot-addon"]), "csharp"), join(at, "addons/purr/csharp"), { recursive: true });
         const made = await run(dotnet, ["build", join(at, "addons/purr/csharp/PurrNet.Cheetah.Godot.Api.csproj"), "-c", "Release", `-p:GodotSharpVersion=${GODOT}`, "-o", api, "--nologo", "-v", "q"],
             { what: "building the addon's API", cwd: at, seconds: 600, env: { NUGET_PACKAGES: packages, DOTNET_CLI_TELEMETRY_OPTOUT: "1", MSBUILDDISABLENODEREUSE: "1" } });
-        if (made.why) throw new Error(`${made.why}\n${made.out.slice(-1500)}`);
+        if (made.why) throw new (/\bNU1301\b/.test(made.out) ? Away : Error)(`${made.why}\n${made.out.slice(-1500)}`); // NuGet's site didn't answer
     }
     const listed = async (words) => (await run(dotnet, words, { what: `dotnet ${words[0]}`, seconds: 60 })).out.trim().split(/\r?\n/).map((line) => /^(?:\S+ )?(\S+) \[(.+)\]$/.exec(line)).filter(Boolean).map((found) => ({ version: found[1], at: found[2] }));
     const sdk = (await listed(["--list-sdks"])).at(-1), packs = join(dirname(sdk.at), "packs/Microsoft.NETCore.App.Ref");

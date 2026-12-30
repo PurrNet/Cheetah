@@ -16,7 +16,8 @@
 // Nothing of a project is kept in this repository: the baseline names a refused line by a hash of its text. The lines
 // themselves are in <work>/<front end>.json and <work>/<front end>.md.
 //
-// Exit codes: 0 no worse than the baseline, 1 worse, 2 it couldn't be measured.
+// Exit codes: 0 no worse than the baseline, 1 worse, 2 it couldn't be measured. A project whose site doesn't answer or no longer
+// has it is said and left out, and a run is no worse for it. Neither is it for code a front end takes now and didn't.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +25,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { fetchProject } from "./fetch.mjs";
+import { Away, fetchProject } from "./fetch.mjs";
 import { groupOf, GROUPS, nameOf, placeOf, shapeOf } from "./groups.mjs";
 import { compare, packed, summary, unpacked } from "./baseline.mjs";
 
@@ -115,18 +116,24 @@ async function measure(project, tools) {
     return { id: project.id, scripts: scripts.length, broken, gameplay, whole, alone, seconds };
 }
 
-const tools = await frontend.tools(options, work).catch((error) => fail(error.message));
+const tools = await frontend.tools(options, work).catch((error) => {
+    if (!(error instanceof Away)) fail(error.message);
+    console.log(`real projects: ${FRONTENDS[options.frontend]} NOT MEASURED, and no failure, as a site didn't answer: ${error.message}`);
+    process.exit(0);
+});
 console.log(`${FRONTENDS[options.frontend]}: ${list.length} projects, ${jobs} at once, in ${work}`);
-const results = [], unmeasured = [];
+const results = [], unmeasured = [], away = [];
 await Promise.all(list.map(async (project) => {
     try {
         results.push(await measure(project, tools));
     } catch (error) {
-        unmeasured.push(project.id);
+        (error instanceof Away ? away : unmeasured).push(project.id);
         console.error(`${project.id}: NOT MEASURED: ${error.message}`);
     }
 }));
 results.sort((a, b) => (a.id < b.id ? -1 : 1));
+if (away.length) console.log(`\nNOT MEASURED, and no failure, as their sites didn't answer or no longer have them: ${away.join(", ")}`);
+if (!results.length) process.exit(unmeasured.length ? 2 : 0);
 
 mkdirSync(work, { recursive: true });
 writeFileSync(join(work, `${options.frontend}.json`), JSON.stringify(results, null, 1));
@@ -140,7 +147,7 @@ const each = (projects, does) => Object.fromEntries(Object.entries(projects ?? {
 const found = compare(each(baseline[options.frontend], unpacked), results);
 for (const line of [...found.better, ...found.shown]) console.log(line);
 if (options.write) {
-    baseline[options.frontend] = { ...(options.only || unmeasured.length ? baseline[options.frontend] : {}), ...each(found.now, packed) };
+    baseline[options.frontend] = { ...(options.only || unmeasured.length || away.length ? baseline[options.frontend] : {}), ...each(found.now, packed) };
     writeFileSync(file, `${JSON.stringify(Object.fromEntries(Object.keys(FRONTENDS).filter((name) => baseline[name]).map((name) => [name, baseline[name]])), null, 1)}\n`);
     console.log(`Written: ${file}`);
 } else if (found.worse.length) {
