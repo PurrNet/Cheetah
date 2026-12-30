@@ -605,6 +605,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_file = c.file
 		_cur_class = c.name
 		_say_obsolete(c)
+		_say_uncalled(c)
 		_validate_bindings(c)
 	_cur_class = ""
 	for c in system_scripts:
@@ -4888,6 +4889,14 @@ func _say_obsolete(c: Dictionary) -> void:
 	for old: Dictionary in PurrGDUpgrade.old_calls(c, _guesses_in_init(c)):
 		if not gone.has(old.line):
 			_warn({"file": c.file, "line": old.line, "col": old.col, "code": PurrGDUpgrade.CODE, "message": PurrGDUpgrade.says(old)})
+
+
+# Godot asks `_integrate_forces` of the bodies it moves itself, and the match moves a simulated one
+func _say_uncalled(c: Dictionary) -> void:
+	for f: Dictionary in c.funcs:
+		if f.name == "_integrate_forces" and _classes.get(c.name, {}).get("base", "") in ["SimulatedRigidBody2D"] + RIGID_3D:
+			_warn({"file": c.file, "line": f.line, "col": 1, "code": "PGD0092", "message": ("`_integrate_forces` is never called: the match moves this body, not Godot. "
+				+ "Put its forces in a function that runs every tick, `func _push(delta: float) -> void:` with `#@simulate` above it, and call `apply_central_force()` there.")})
 
 
 # Attributes in a script the match runs nothing of, which would do nothing without a word: a plain script's, and an events
