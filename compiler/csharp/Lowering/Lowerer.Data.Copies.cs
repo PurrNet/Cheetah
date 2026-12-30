@@ -46,7 +46,12 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(model.GetDeclaredSymbol(loop) is ILocalSymbol each) || !IsShared(each.Type) || GivenOther(loop, LoopStart(loop)) != null) // (LoopOverOld says)
                     continue;
                 if (ChangedPlaces(loop.Statement).FirstOrDefault(change => ReachOf(change.Place, change.Set, each) >= 0).Node is SyntaxNode changed)
-                    RefuseAt(changed, "PCS0403", $"`{each.Name}` is a copy of a {CollectionKind(each.Type)} here, so this change is lost. Loop over the {CollectionKind(each.Type)}s where they are kept, and test each inside the loop.");
+                    RefuseAt(changed, "PCS0403", $"`{each.Name}` is a copy of a {CollectionKind(each.Type)} here, so this change is lost. "
+                        // `foreach (var gems in bags.Select(b => b.gems)) gems.Add(8);`
+                        + (Strip(loop.Expression) is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Select" } } } of } select && IsPlace(Strip(of.Expression))
+                            && LambdaOf(select) is LambdaExpressionSyntax { ExpressionBody: ExpressionSyntax one } lambda && ParameterOf(lambda, model) is IParameterSymbol by && IsPlace(Strip(one))
+                                ? $"Loop over `{of.Expression}` and change `{one}`: `foreach (var {by.Name} in {of.Expression}) ...`."
+                                : $"Loop over the {CollectionKind(each.Type)}s where they are kept, and test each inside the loop."));
                 else
                     foreach (var link in HeldFrom(loop.Expression).Select(link => link.Element()).Where(link => link.Depth == 0))
                         if (ChangedIn(loop.Statement, loop.Expression, (link.Of, link.Level), NamesOf(each, loop)) is SyntaxNode change)

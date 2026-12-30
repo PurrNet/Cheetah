@@ -623,7 +623,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!IsUnityJoint(type))
                 return null;
             if (report && member is IFieldSymbol field && Serialized(field, null))
-                Report(member.Locations[0], "PCS0533", $"`{member.Name}` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it in `Awake`: `{member.Name} = GetComponent<{type.Name}>();`.");
+                Report(member.Locations[0], "PCS0533", $"`{member.Name}` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it as the object spawns: `[On<Events.EarlySpawned>] void OnEarlySpawned() {{ {member.Name} = GetComponent<{type.Name}>(); }}`.");
             return IsLocalMember(member) ? "local" : "state";
         }
 

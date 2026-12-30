@@ -1016,7 +1016,9 @@ and `PurrSpringJoint` carry Unity's numbers of its spring.
 A `PurrConfigurableJoint`'s drives and their targets are reached from code (above); its other members and
 `AddComponent<PurrConfigurableJoint>()` aren't yet: its motions are baked as the game is built. Set them in the
 Inspector, or on a prefab that's spawned. A joint in a field the Inspector shows isn't taken yet either: keep it
-private and give it in code (`door = GetComponent<PurrHingeJoint>();`). The build says each, with what to write.
+private and set it as the object spawns
+(`[On<Events.EarlySpawned>] void OnEarlySpawned() { door = GetComponent<PurrHingeJoint>(); }`). The build says each,
+with what to write.
 :::
 
 :::godot godot-csharp

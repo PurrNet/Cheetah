@@ -1373,12 +1373,13 @@ namespace PurrNet.Cheetah.CSharp
         {
             var reading = new Reading(compilation, null, false, cancel);
             Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            lowerer.Study();
-            return lowerer.ScreenStudied();
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                lowerer.Study();
+            }).ScreenStudied();
         }
 
         // `, "sampler": "<hash>"` for `<assembly>.identities.json`: a match that plays can't take in code that asks

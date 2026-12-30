@@ -224,9 +224,11 @@ namespace PurrNet.Cheetah.CSharp
             // place said again where the game's text has it
             var reading = new Reading(compilation, root, inProject, cancel, models, checkedTreePaths == null ? null : new HashSet<SyntaxTree>(compilation.SyntaxTrees.Where(tree => checkedTreePaths.Contains(tree.FilePath ?? ""))), ahead: true);
             var sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
+            Lowerer lowerer = null;
+            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
             try
             {
+                Studying(make, l => l.Begin());
                 lowerer.Run(studied);
             }
             catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
@@ -255,7 +257,8 @@ namespace PurrNet.Cheetah.CSharp
         // Told of each step as it ends: where the time goes (purr-cs --lowering-times)
         internal static Action<string> Did = null;
 
-        void Run(Action<Lowerer> studied)
+        // What the code is, before anything is written of it
+        void Begin()
         {
             Into("");
             Settings();
@@ -270,6 +273,10 @@ namespace PurrNet.Cheetah.CSharp
             Events(); Did?.Invoke("Events"); // The C# events the simulation's code subscribes to (Identity.Events)
             TagScan(); Did?.Invoke("TagScan"); // The fields read as tags, kept as numbers, and the tags a search by one goes through (Identity.TagSearch)
             Study(); Did?.Invoke("Study");
+        }
+
+        void Run(Action<Lowerer> studied)
+        {
             studied?.Invoke(this);
             WokenWithValues(); Did?.Invoke("studied");
             foreach (var tree in GameTrees())

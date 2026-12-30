@@ -1,0 +1,55 @@
+settings
+{
+    title = "Kept from Disconnected";
+    tickRate = 50;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Lobby { }
+
+[Tick]
+system Lobby_Tick(mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.score++;
+}
+
+local event(Connected) Lobby_Came(mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.joined = true;
+    lobbyStatics.why = "";
+}
+
+local event(Disconnected gone) Lobby_Gone(mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.reason = gone.reason;
+    Lobby_Keep(Lobby_Said(gone.reason, gone.message));
+    lobbyStatics.left++;
+    lobbyStatics.joined = false;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Lobby);
+}
+
+void Lobby_Keep(string message) given (mut LobbyStatics lobbyStatics)
+{
+    lobbyStatics.why = message;
+}
+
+string Lobby_Said(DisconnectReason reason, string message)
+{
+    return reason == DisconnectReason.Kicked ? $"Kicked: {message}" : message;
+}
+
+// The statics of `Lobby` that the simulation's code reads or writes: one value each for the match
+singleton LobbyStatics
+{
+    int score = 3;
+    local DisconnectReason reason;
+    local string why = "";
+    local int left;
+    local bool joined;
+}

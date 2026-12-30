@@ -313,6 +313,8 @@ namespace PurrNet.Cheetah.CSharp
 
         bool UsedAsEntity(IParameterSymbol p)
         {
+            if (whole.Contains(p)) // What's called on it reaches more of its object (Identity.Whole)
+                return true;
             // A constructor sets the value's fields and changes nothing it is handed: it asks the World (Lowerer.Small.cs)
             if (p.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
                 return true;
@@ -825,7 +827,7 @@ namespace PurrNet.Cheetah.CSharp
         string EntityText(ExpressionSyntax e)
         {
             e = Strip(e);
-            if (NamedByTest(e) is string kept) // (Lowerer.Maybe.cs)
+            if (NamedByTest(e) is string kept && !IsAnyCollider(model.GetTypeInfo(e).Type)) // (Lowerer.Maybe.cs)
                 return kept;
             if (chainKept.Count > 0 && chainKept.TryGetValue(e, out var found)) // (Lowerer.Forms.Chained.cs)
                 return found;

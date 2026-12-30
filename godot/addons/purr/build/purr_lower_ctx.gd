@@ -948,6 +948,28 @@ const _SIGN := 13
 const _ALONE := 14
 
 
+static func _color_text(color: Color) -> Array:
+	return ["Color(%s, %s, %s, %s)" % [PurrLower._float(color.r), PurrLower._float(color.g), PurrLower._float(color.b), PurrLower._float(color.a)], "Color"]
+
+
+# `Color(...)`: its parts, another color with an alpha of its own, or text (`Color("ff8800")`), which is worked out here
+func _color_made(e: Dictionary, args: Array, joined: String) -> Array:
+	if args.size() in [1, 2] and args[0][1] == "Color":
+		return [args[0][0] if args.size() == 1 else "%s.WithAlpha(%s)" % [_under(args[0][0], _ALONE), args[1][0]], "Color"]
+	if args.size() in [1, 2] and args[0][1] == "String":
+		if e.args[0].k != "str":
+			err(e, "PGD0022", "The match makes a color from text only where the text is written there: `Color(\"ff8800\")`. Pass a Color instead, or write its parts: `Color(1.0, 0.5, 0.0)`.")
+			return ["", ""]
+		var named := Color.from_string(e.args[0].text, Color(-1, -1, -1, -1))
+		if named.r < 0.0:
+			err(e.args[0], "PGD0022", "`%s` isn't a color. Write a name like `orange`, or hex like `ff8800`." % e.args[0].text)
+			return ["", ""]
+		if args.size() == 1:
+			return _color_text(named)
+		return ["%s.WithAlpha(%s)" % [_color_text(named)[0], args[1][0]], "Color"]
+	return ["Color(%s)" % joined, "Color"]
+
+
 # `text` as an operand of what holds as tightly as `least`: in parentheses where what it is made of holds less
 static func _under(text: String, least: int) -> String:
 	return "(%s)" % text if _held(text) < least else text
@@ -3342,6 +3364,23 @@ func _in_order(e: Dictionary) -> bool:
 	return list.k == "array" and _runs_code(e.l) and not list.items.all(func(i: Dictionary) -> bool: return _settled(i, {}, [e.l]))
 
 
+# Why `x == null` asks nothing of a value of this type, and what to write instead: Godot says no of each, and the match has
+# no null for one. "" where it may be null.
+func _never_null(e: Dictionary, type: String) -> String:
+	var holds := type.begins_with("Array[") or type.begins_with("Dictionary[") or type == "String"
+	if not holds and not type.begins_with("Vector") and not type.begins_with("Enum:") and not type in ["int", "float", "bool", "Color", "Quaternion", "PlayerID"]:
+		return ""
+	var said := _place_text(e)
+	var on: Dictionary = e.get("callee", {}) if e.k == "call" else {}
+	if on.get("k", "") == "attr" and on.get("name", "") == "get" and e.args.size() == 1:
+		return "`%s` is never `null` in the match, which gives an empty value where there's none. Use `%s.has(...)`." % [said, _place_text(on.obj)]
+	if holds:
+		return "`%s` is %s `%s`, which is never `null`. Use `%s.is_empty()`." % [said, "an" if type[0] == "A" else "a", type, said]
+	if type == "PlayerID":
+		return "`%s` is a player's number, which is never `null`. No player is 0: use `%s == 0`." % [said, said]
+	return "`%s` is %s, which is never `null`. Keep whether it has a value in a `bool` of its own." % [said, _type_said(type)]
+
+
 func _binary(e: Dictionary) -> Array:
 	var op: String = {"and": "&&", "or": "||", "&&": "&&", "||": "||"}.get(e.op, e.op)
 	if op == "is" or op == "as":
@@ -3415,6 +3454,11 @@ func _binary(e: Dictionary) -> Array:
 		return [("!" if op == "==" else "") + l[0], "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null") and (l[1].begins_with("Entity") or r[1].begins_with("Entity")):
 		return [("!" if op == "==" else "") + (_exists(l[0], l[1]) if r[1] == "Null" else _exists(r[0], r[1])), "bool"]
+	if op in ["==", "!="] and [l[1], r[1]].has("Null"):
+		var why := _never_null(e.l if r[1] == "Null" else e.r, l[1] if r[1] == "Null" else r[1])
+		if why != "":
+			err(e, "PGD0014", why)
+			return ["", ""]
 	# Two of one enum are compared as they are, and one with an int as the enum's (below)
 	if not op in ["==", "!=", "<", ">", "<=", ">=", "in"] or (l[1] != r[1] and op != "in" and not (op in ["==", "!="] and "int" in [l[1], r[1]])):
 		l = _number(l)
@@ -3439,10 +3483,11 @@ func _binary(e: Dictionary) -> Array:
 	if op in ["==", "!="] and _by_parts(l[1]) and _by_parts(r[1]):
 		return _same_parts(e, op, l, r)
 	if op in ["<", ">", "<=", ">="] and not "PlayerID" in [l[1], r[1]] and not (l[1] in ["int", "float", "?"] and r[1] in ["int", "float", "?"]) and not (l[1] == "String" and r[1] == "String"):
+		if l[1].begins_with("Vector") and l[1] == r[1]:   # by x, then by y, then by z
+			return ["Godot.Order(%s, %s) %s 0" % [l[0], r[0], op], "bool"]
 		var enums: bool = l[1].begins_with("Enum:") and l[1] == r[1]
 		if not enums:
-			err(e, "PGD0014", "The match compares two numbers or two Strings with `%s`. This is a %s and a %s.%s" % [op, _type_said(l[1]), _type_said(r[1]),
-				" Compare their parts: `a.x < b.x`." if l[1].begins_with("Vector") else ""])
+			err(e, "PGD0014", "The match compares two numbers or two Strings with `%s`. This is a %s and a %s." % [op, _type_said(l[1]), _type_said(r[1])])
 			return ["", ""]
 	if op == "in":
 		if l[1] == "PlayerID" and e.r.k == "array":   # `holder in [-1, other]`
@@ -4685,7 +4730,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	if obj.k == "name" and obj.id == "Color" and not locals.has("Color"):   # `Color.RED`: Godot's own number for it
 		var named := Color.from_string(name, Color(-1, -1, -1, -1))
 		if named.r >= 0.0 and name == name.to_upper():
-			return ["Color(%s, %s, %s, %s)" % [PurrLower._float(named.r), PurrLower._float(named.g), PurrLower._float(named.b), PurrLower._float(named.a)], "Color"]
+			return _color_text(named)
 		err(e, "PGD0022", "`Color` has no constant `%s`. Write its parts: `Color(1.0, 0.5, 0.0)`." % name)
 		return ["", ""]
 	if obj.k == "name" and obj.id == "Quaternion" and name == "IDENTITY":
@@ -5390,13 +5435,13 @@ func _called(e: Dictionary) -> Array:
 			"Vector2": return ["float2(%s)" % joined, "Vector2"]
 			"Vector3i": return ["int3(%s)" % joined, "Vector3i"]
 			"Vector2i": return ["int2(%s)" % joined, "Vector2i"]
-			"Color": return ["Color(%s)" % joined, "Color"]
+			"Color": return _color_made(e, args, joined)
 			"Rect2", "Rect2i", "AABB": return PurrLowerRects.made(self, e, name, args)
 			"Quaternion":
 				if args.size() == 1 and args[0][1] == "Basis":
 					return [args[0][0], "Quaternion"]
-				if args.size() == 2:
-					return ["quaternion.AxisAngle(%s)" % joined, "Quaternion"]
+				if args.size() == 2:   # an axis and an angle, or the turn that takes one direction to another
+					return ["%s(%s)" % ["Godot.Arc" if args[1][1] == "Vector3" else "quaternion.AxisAngle", joined], "Quaternion"]
 				return ["quaternion(%s)" % joined, "Quaternion"]
 			"int":
 				if args.any(func(a): return a[1] == "PlayerID"):

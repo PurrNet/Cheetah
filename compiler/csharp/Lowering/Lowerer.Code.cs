@@ -287,7 +287,7 @@ namespace PurrNet.Cheetah.CSharp
                     Report(at, "PCS0027", $"[Sender] must be on a `PlayerID`, or on the simulated class of the player's object: `[Sender] PlayerID {p.Name}`.");
                 return "PlayerID " + p.Name;
             }
-            if (IsMarked(p.Type) && !IsRow(p.Type) || (p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType))
+            if (IsMarked(p.Type) && !IsRow(p.Type) || (p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "TrackedTransform")))
             {
                 if (p.RefKind == RefKind.Out)
                 {
@@ -824,6 +824,7 @@ namespace PurrNet.Cheetah.CSharp
             SharedStores(body);
             ChangedCopies(body);
             CopiedRows(body);
+            PartsRefused(body);
             HandedStructs(body);
             HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             foreach (var target in Writes(body))
@@ -1004,12 +1005,13 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        static ExpressionSyntax Root(ExpressionSyntax e)
+        ExpressionSyntax Root(ExpressionSyntax e)
         {
             while (true)
             {
                 switch (e)
                 {
+                    case CastExpressionSyntax cast when ObjectOf(cast) != cast: e = ObjectOf(cast); continue;
                     case MemberAccessExpressionSyntax m: e = m.Expression; continue;
                     case ElementAccessExpressionSyntax el: e = el.Expression; continue;
                     case ParenthesizedExpressionSyntax p: e = p.Expression; continue;

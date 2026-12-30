@@ -5205,6 +5205,10 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
             if (!gen_folded_equal(g, o, l, r)) sb_printf(o, "purr_str_eq(%s, %s)", expr_text(g, l), expr_text(g, r));
             return;
         }
+        if (op != T_PLUS) {
+            sb_printf(o, "purr_str_compare(%s, %s) %s 0", expr_text(g, l), expr_text(g, r), c_op(op));
+            return;
+        }
         // Joining: the text so far, then the other value.
         sb left = {0};
         if (lt.kind == TY_STRING) gen_expr(g, &left, l);
@@ -5521,7 +5525,8 @@ static void gen_construct(gen *g, sb *o, const expr *e)
         break;
 
     case CTOR_COMPONENTS:
-    case CTOR_COLOR: {
+    case CTOR_COLOR:
+    case CTOR_RECT: {
         if (t.kind == TY_QUATERNION) {
             sb_put(o, "purr_q(");
             for (int i = 0; i < e->args.count; i++) {
@@ -5531,7 +5536,7 @@ static void gen_construct(gen *g, sb *o, const expr *e)
             sb_put(o, ")");
             break;
         }
-        const bool is_float = type_is_float_based(t) || type_is_double_based(t) || t.kind == TY_COLOR;
+        const bool is_float = type_is_float_based(t) || type_is_double_based(t) || t.kind == TY_COLOR || t.kind == TY_RECT;
         const type scalar = type_is_double_based(t) ? (type){TY_DOUBLE, NULL} : float_t;
         sb_printf(o, "(%s){", c_type(t));
         int written = 0;
@@ -5641,14 +5646,6 @@ static void gen_construct(gen *g, sb *o, const expr *e)
         sb_put(o, "))");
         break;
 
-    case CTOR_RECT:
-        sb_put(o, "(purr_rect){");
-        for (int i = 0; i < e->args.count; i++) {
-            if (i) sb_put(o, ", ");
-            gen_as(g, o, e->args.items[i], float_t);
-        }
-        sb_put(o, "}");
-        break;
     }
 }
 
@@ -9474,7 +9471,7 @@ static void collect_ordered(expr *e, ordering *out, const bool later)
             if (holds_writer(e->args.items[i])) out->forced = true;
         }
         // A vector or color made from vectors reads each one's components from its text, written out again for each
-        for (int i = 0; e->call == CALL_CONSTRUCT && (e->ctor == CTOR_COMPONENTS || e->ctor == CTOR_COLOR)
+        for (int i = 0; e->call == CALL_CONSTRUCT && (e->ctor == CTOR_COMPONENTS || e->ctor == CTOR_COLOR || e->ctor == CTOR_RECT)
                         && i < e->args.count; i++) {
             expr *arg = e->args.items[i];
             if (type_dim(arg->type) >= 2 && holds_ordered(arg)) out->forced = true;
@@ -25773,7 +25770,11 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
             break;
         case TY_SINGLETON:
             if (g->blending == sys && view_copies(p)) sb_printf(o, ", &purr_v%d", i);
-            else sb_printf(o, ", &%s->%s", p->type.decl->is_local ? "purr_l" : p->verified ? "purr_verified" : "purr_w",
+            else if (p->fields_alone) { // A local event's handler reads nothing of the match's (check_param_side)
+                sb_printf(o, ", &(%s){0}", type_cname(p->type.decl));
+                if (has_fields_ptr(p)) sb_printf(o, ", &purr_l->%s", type_cname(local_part_of(p->type)));
+                break;
+            } else sb_printf(o, ", &%s->%s", p->type.decl->is_local ? "purr_l" : p->verified ? "purr_verified" : "purr_w",
                            singleton_place(g, sys, p));
             // Its local fields: a local singleton of their own
             if (g->blending == sys && has_fields_ptr(p)) sb_printf(o, ", &purr_l->%s", type_cname(local_part_of(p->type)));

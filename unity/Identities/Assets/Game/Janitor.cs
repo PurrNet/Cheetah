@@ -7,6 +7,7 @@ namespace Identities
     public class Janitor : SimulatedIdentity
     {
         public static Janitor Instance { get; private set; }
+        [Local] public static string gone = ""; // Why this machine's last match ended, for plain C# with no match there
 
         public int ticks;
         public Drawer bucket; // Under it in its file, and so wherever it goes
@@ -25,5 +26,8 @@ namespace Identities
 
         [Simulate]
         void Count() => ticks++;
+
+        [On<Events.Disconnected>, Local]
+        static void Gone(Events.Disconnected why) => gone = $"{why.reason}";
     }
 }

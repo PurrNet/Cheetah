@@ -24,8 +24,8 @@
         { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true },
         { "name": "own", "key": "own", "kind": "unity", "serialized": false, "own": true }
       ],
-      "requires": ["Box3D.Body", "Box3D.Wheel"],
-      "methods": [{ "purr": "Kept_Compared", "method": "Compared", "kind": "simulate", "line": 26 }, { "purr": "Kept_Set", "method": "Set", "kind": "simulate", "line": 33 }, { "purr": "Kept_Listed", "method": "Listed", "kind": "simulate", "line": 40 }, { "purr": "Kept_Local", "method": "Local", "kind": "simulate", "line": 49 }, { "purr": "Kept_Either", "method": "Either", "kind": "simulate", "line": 58 }, { "purr": "Kept_Handed", "method": "Handed", "kind": "simulate", "line": 67 }],
+      "requires": ["Box3D.Body", "Box3D.Wheel", "Box3D.ColliderOnly"],
+      "methods": [{ "purr": "Kept_Compared", "method": "Compared", "kind": "simulate", "line": 26 }, { "purr": "Kept_Set", "method": "Set", "kind": "simulate", "line": 33 }, { "purr": "Kept_Listed", "method": "Listed", "kind": "simulate", "line": 40 }, { "purr": "Kept_Local", "method": "Local", "kind": "simulate", "line": 49 }, { "purr": "Kept_Either", "method": "Either", "kind": "simulate", "line": 58 }, { "purr": "Kept_Handed", "method": "Handed", "kind": "simulate", "line": 67 }, { "purr": "Kept_Beside", "method": "Beside", "kind": "simulate", "line": 71 }],
       "commands": [] }
   ],
   "shapes": [

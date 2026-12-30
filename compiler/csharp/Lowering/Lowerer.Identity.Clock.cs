@@ -49,15 +49,57 @@ namespace PurrNet.Cheetah.CSharp
                     m ??= modelOf(tree);
                     var symbol = m.GetSymbolInfo(id, cancel).Symbol;
                     if (!IsMatchClock(symbol) || !IsPurrApi(symbol) || InNameOf(id)
-                        || lowering != null && lowering.ClockHandled(id, m))
+                        || lowering != null && lowering.ClockHandled(id, m) || NothingCalls(id, m, sources, modelOf, cancel))
                         continue;
                     string fix = name == "tick"
                         ? "During a match, use `PurrRunner.current.status.predictedTick` or `PurrRunner.current.status.verifiedTick`."
-                        : $"For this machine's clock use `UnityEngine.Time.{(name == "dt" ? "deltaTime" : name == "t" ? "time" : name)}`. For match time, use a [Simulate] method.";
+                        : $"For this machine's clock use `UnityEngine.Time.{(name == "dt" ? "deltaTime" : name == "t" ? "time" : name)}`. For match time, {(CalledByName(id, m) is ISymbol own ? $"call `{own.Name}` from" : "use")} a [Simulate] method.";
                     var at = id.Parent is MemberAccessExpressionSyntax access && access.Name == id ? (SyntaxNode)access : id;
                     yield return new KeyValuePair<Location, string>(at.GetLocation(), $"`Match.{name}` isn't available in plain C#. {fix}");
                 }
             }
+        }
+
+        // Whether the clock is read in a value's or a plain class's method that nothing in the game calls yet
+        // (`struct Cooldown`, written before the script that keeps one): it is refused where plain C# comes to call it.
+        static bool NothingCalls(SyntaxNode at, CachedModel m, IEnumerable<SyntaxTree> sources, Func<SyntaxTree, CachedModel> modelOf, CancellationToken cancel)
+        {
+            if (!(CalledByName(at, m) is ISymbol first))
+                return false;
+            var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { first };
+            var todo = new Stack<ISymbol>(seen);
+            while (todo.Count > 0)
+            {
+                var member = todo.Pop();
+                foreach (var tree in sources)
+                {
+                    if (!MayHave(tree, member.Name))
+                        continue;
+                    var model = modelOf(tree);
+                    foreach (var name in tree.All<IdentifierNameSyntax>())
+                    {
+                        if (name.Identifier.ValueText != member.Name || InNameOf(name) || !Same(model.GetSymbolInfo(name, cancel).Symbol?.OriginalDefinition, member))
+                            continue;
+                        if (!(CalledByName(name, model) is ISymbol caller))
+                            return false;
+                        if (seen.Add(caller))
+                            todo.Push(caller);
+                    }
+                }
+            }
+            return true;
+        }
+
+        // The method or property around `at` where only a line that names it runs it. Null for what runs some other way:
+        // the engine's (a component's), a test's by its attribute, an interface's or a base class's.
+        static ISymbol CalledByName(SyntaxNode at, CachedModel m)
+        {
+            var member = at.FirstAncestorOrSelf<MemberDeclarationSyntax>();
+            if (!(member is MethodDeclarationSyntax || member is PropertyDeclarationSyntax) || member.AttributeLists.Count > 0
+                || !(m.GetDeclaredSymbol(member) is ISymbol symbol) || symbol.IsOverride || symbol.IsVirtual || symbol.IsAbstract || symbol.Name == "Main")
+                return null;
+            var type = symbol.ContainingType;
+            return IsUnityObject(type) || IsIdentity(type) || type.AllInterfaces.Any(i => i.GetMembers().Any(one => Same(type.FindImplementationForInterfaceMember(one), symbol))) ? null : symbol.OriginalDefinition;
         }
 
         // Entry points (including views) have their own clock rules. Helpers and getters can
