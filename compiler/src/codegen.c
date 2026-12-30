@@ -10549,10 +10549,17 @@ static bool foreach_looks(const gen *g, const stmt *s)
     return look && looked_unchanged(look, s);
 }
 
+// Whether a foreach goes over what it names where that is, rather than over a copy it makes first
+static bool foreach_in_place(const stmt *s)
+{
+    return !s->value->kept && (is_place(s->value) || (s->of_objects && in_store(s->value)));
+}
+
 static const char *foreach_value(gen *g, const stmt *s)
 {
     expr *e = s->value;
-    if (is_place(e) && !e->kept) {
+    // (`bag.nums.Copy()` is the list as it is now, which the list itself stays where the loop changes none of its type)
+    if (foreach_in_place(s) && (!e->copied || (stored_field(e) && once_through(g, s, e)))) {
         const expr *const place = foreach_place(g, e);
         if (e->hoisted || !stored_field(e) || !once_through(g, s, e)) return expr_text(g, place);
         const char *const at = made_up(g, "at"); // Its object's own, where the loop leaves it: found once
@@ -10761,9 +10768,47 @@ static bool foreach_borrows(const gen *g, const stmt *s, const type held)
     if (!type_has_list(held) || g->task || s->is_mut) return false;
     if (foreach_looks(g, s)) return true;
     // A place's list is read where it is (foreach_value); any other is the loop's own copy
-    const expr *src = is_place(s->value) && !s->value->kept ? s->value : NULL;
-    if (src && !borrow_followed(g, src)) return false;
+    const expr *src = foreach_in_place(s) ? s->value : NULL;
+    if (src && (!is_place(src) || !borrow_followed(g, src))) return false;
     return !borrow_disturbed_stmt(s->then_stmt, src);
+}
+
+// foreach over an array in code of a language with objects, where an array is one: each round has what's in the array then
+static void gen_array_foreach(gen *g, const stmt *s)
+{
+    sb *o = &g->c;
+    const int mark = task_mark(g);
+    line(g, o, "{");
+    g->indent++;
+    expr *const element = NEW(expr), *const at = NEW(expr);
+    *at = (expr){.kind = E_NAME, .at = s->at, .type = (type){TY_INT, NULL}, .hoisted = made_up(g, "i"), .kept = true};
+    *element = (expr){.kind = E_INDEX, .at = s->at, .type = s->type, .object = (expr *)foreach_place(g, s->value), .lhs = at};
+    const bool borrows = !type_has_list(s->type) || foreach_borrows(g, s, s->type);
+    const int once_before = g->once.count;
+    (void)once_open(g, s, false);
+    line(g, o, "int32_t %s = 0;", at->hoisted);
+    task_declare_place(g, at->hoisted, (type){TY_INT, NULL});
+    line(g, o, "for (; %s < %d; %s++) {", at->hoisted, s->value->type.decl->array_length, at->hoisted);
+    g->indent++;
+    const int round = task_mark(g);
+    const char *const name = local_cname(g, s->name);
+    line(g, o, "%s %s = %s%s%s;", s->type.kind == TY_STRING ? "purr_str" : elem_vtype(s->type), name, borrows ? "" : element_copy_open(s->type),
+         expr_text(g, element), borrows ? "" : ")");
+    line(g, o, "(void)%s;", name);
+    task_declare_local(g, name, s->type, s);
+    const gen_target loop = {g->frame, g->containers.count, true, true, made_up(g, "loop_end"), false, made_up(g, "next"), false, false};
+    vec_push(g->targets, loop);
+    gen_body_stmt(g, s->then_stmt);
+    const gen_target done = g->targets.items[--g->targets.count];
+    if (done.next_used) line(g, o, "%s:;", done.next);
+    task_pop(g, round);
+    g->indent--;
+    line(g, o, "}");
+    if (done.end_used) line(g, o, "%s:;", done.end);
+    once_close(g, once_before, false);
+    g->indent--;
+    line(g, o, "}");
+    task_pop(g, mark);
 }
 
 // Whether a read-only local made from a place (`var piece = pieces.all[i];`) can have the place's lists as they
@@ -11850,6 +11895,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
         }
         if (s->value->type.kind == TY_GRID) { // In order: rows from the first, cells along each
             gen_grid_foreach(g, s);
+            break;
+        }
+        if (s->value->type.kind == TY_ARRAY && s->of_objects && !array_unwritten(s->value->type.decl) && foreach_in_place(s) && !s->value->copied) {
+            gen_array_foreach(g, s);
             break;
         }
         if (s->value->type.kind == TY_RECORD || s->value->type.kind == TY_ARRAY) {

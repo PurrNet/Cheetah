@@ -2249,6 +2249,9 @@ struct stmt {
     // at once (settle_row_loops in check.c; row_loop_why in codegen.c adds what only code generation knows, and
     // is what everything asks). It stays a foreach: nothing that reads `parallel` or S_PARALLEL sees it.
     bool row_loop;
+    // S_FOREACH written in a language with objects (program.of_objects): it goes over the list or the array itself, however
+    // the code came to it, and has what's there as each round begins
+    bool of_objects;
     bool adds_beyond; // ...and a step can ask for what another step, or the code before the loop, added to an entity (made.h)
     const char *rows_why;
     loc rows_why_at;

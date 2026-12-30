@@ -1,0 +1,302 @@
+// What a loop goes over is the array or the list itself, as it is each round, whoever changes it and however the code came to it
+struct Item
+{
+    int n;
+}
+
+struct Bag
+{
+    Item[3] items;
+    List<Item> list;
+
+    mut int Total(mut Board board)
+    {
+        mut int sum = 0;
+        foreach (var x in items)
+        {
+            board.bag.items[2] = Item { n = 50 };
+            sum += x.n;
+        }
+        return sum;
+    }
+}
+
+struct Row
+{
+    string name;
+    List<int> marks;
+}
+
+singleton Board
+{
+    Item[3] items;
+    Item[3] alias; // The same array
+    List<Item> list;
+    List<Item> listToo; // The same list
+    Bag bag;
+    Bag bagToo;
+    int[3] plain; // In no other place
+    string[3] names;
+    Row[3] rows;
+    Item[2][2] table;
+    List<Bag> bags;
+    int alone;
+    int called;
+    int itself;
+    int other;
+    int gone;
+    int numbers;
+    int byCall;
+    string texts;
+    List<string> words;
+    string early1;
+    string early2;
+    int marks;
+    int nested;
+    int inList;
+    int given;
+    int givenList;
+    int chosen;
+    int chosenList;
+    int local;
+    int method;
+    int waited;
+    int copied;
+    int copiedList;
+    int early;
+    int inner;
+}
+
+component Pack
+{
+    Item[3] items;
+    int[3] counts;
+    int sum;
+    int total;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Pack { counts = [1, 2, 3] });
+}
+
+Item[3] Three()
+{
+    mut Item[3] made = default;
+    for (int i = 0; i < 3; i++) made[i] = Item { n = i + 1 };
+    return made;
+}
+
+void Change(mut Board board)
+{
+    board.items[2] = Item { n = 50 };
+    board.plain[2] = 50;
+}
+
+Item[3] ItemsOf(mut Board board)
+{
+    return board.items;
+}
+
+List<Item> ListOf(mut Board board)
+{
+    return board.list;
+}
+
+int Given(mut Board board, Item[3] items)
+{
+    mut int sum = 0;
+    foreach (var x in items)
+    {
+        board.items[2] = Item { n = 50 };
+        sum += x.n;
+    }
+    return sum;
+}
+
+async void Later(mut Board board)
+{
+    foreach (var x in board.items)
+    {
+        board.waited += x.n;
+        await Wait.Ticks(1);
+    }
+}
+
+[Tick]
+system Run(mut Board board, Time time)
+{
+    if (time.tick == 1) board.items[2] = Item { n = 60 };
+    if (time.tick != 0) return;
+    board.items = Three();
+    board.alias = board.items;
+    // Through the other place that has it
+    foreach (var x in board.items)
+    {
+        board.alias[2] = Item { n = 50 };
+        board.other += x.n; // 1 + 2 + 50
+    }
+    board.items[2] = Item { n = 3 };
+    // ...its own
+    foreach (var x in board.items)
+    {
+        board.items[2] = Item { n = 50 };
+        board.itself += x.n;
+    }
+    board.items[2] = Item { n = 3 };
+    // ...and in a function
+    foreach (var x in board.items)
+    {
+        Change(board);
+        board.called += x.n;
+    }
+    board.items[2] = Item { n = 3 };
+    // The array it began with, wherever it is now
+    foreach (var x in board.items)
+    {
+        board.items = Three();
+        board.items[2] = Item { n = 90 };
+        board.gone += x.n; // 6
+    }
+    board.items = board.alias;
+    // One nothing else has
+    board.plain = [1, 2, 3];
+    foreach (var x in board.plain)
+    {
+        board.plain[2] = 50;
+        board.numbers += x;
+    }
+    board.plain[2] = 3;
+    foreach (var x in board.plain)
+    {
+        Change(board);
+        board.byCall += x;
+    }
+    board.items[2] = Item { n = 3 };
+    // With text, lists, and arrays in it
+    board.names = ["a", "b", "c"];
+    foreach (var x in board.names)
+    {
+        board.names[2] = "z";
+        board.texts = board.texts + x;
+    }
+    // ...what a round has stays as it was, whatever takes its place
+    board.names = ["some text that is long enough to need a place of its own", "b", "c"];
+    foreach (var x in board.names)
+    {
+        board.names[0] = "other text, which is as long as the one that was there was, too";
+        board.names[1] = "q";
+        board.early1 = board.early1 + x;
+    }
+    board.words = ["some text that is long enough to need a place of its own", "b", "c"];
+    foreach (var x in board.words)
+    {
+        board.words[0] = "other text, which is as long as the one that was there was, too";
+        board.words[1] = "q";
+        board.early2 = board.early2 + x;
+    }
+    for (int i = 0; i < 3; i++) board.rows[i].marks = [1];
+    foreach (var x in board.rows)
+    {
+        board.rows[2].marks = [5, 6];
+        board.marks += x.marks.count; // 1 + 1 + 2
+    }
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) board.table[i][k] = Item { n = 1 };
+    foreach (var row in board.table)
+    {
+        foreach (var x in row)
+        {
+            board.table[1][1] = Item { n = 50 };
+            board.nested += x.n; // 1 + 1 + 1 + 50
+        }
+    }
+    foreach (var x in board.table[0])
+    {
+        board.table[0][1] = Item { n = 7 };
+        board.inner += x.n; // 8
+    }
+    board.bags = [Bag { items = Three() }, Bag { items = Three() }];
+    foreach (var x in board.bags[1].items)
+    {
+        board.bags[1].items[2] = Item { n = 50 };
+        board.inList += x.n;
+    }
+    // What a call gives, or one of two
+    foreach (var x in ItemsOf(board))
+    {
+        board.items[2] = Item { n = 50 };
+        board.given += x.n;
+    }
+    board.items[2] = Item { n = 3 };
+    board.list = [Item { n = 1 }];
+    board.listToo = board.list;
+    foreach (var x in ListOf(board))
+    {
+        if (board.list.count < 3) board.list.Add(Item { n = 10 });
+        board.givenList += x.n; // 21
+    }
+    foreach (var x in time.tick == 0 ? board.items : board.bag.items)
+    {
+        board.items[2] = Item { n = 50 };
+        board.chosen += x.n;
+    }
+    board.items[2] = Item { n = 3 };
+    foreach (var x in time.tick == 0 ? board.list : board.bag.list)
+    {
+        if (board.list.count < 5) board.list.Add(Item { n = 100 });
+        board.chosenList += x.n; // 221
+    }
+    // A local's, a parameter's and a method's
+    mut var mine = board.items;
+    foreach (var x in mine)
+    {
+        board.items[2] = Item { n = 50 };
+        board.local += x.n;
+    }
+    board.items[2] = Item { n = 3 };
+    board.alone = Given(board, board.items);
+    board.items[2] = Item { n = 3 };
+    board.bag = Bag { items = Three() };
+    board.bagToo = board.bag;
+    board.method = board.bagToo.Total(board);
+    // A copy is one
+    foreach (var x in board.items.Copy())
+    {
+        board.items[2] = Item { n = 50 };
+        board.copied += x.n; // 6
+    }
+    board.items[2] = Item { n = 3 };
+    foreach (var x in board.list.Copy())
+    {
+        board.list.Add(Item { n = 100 });
+        board.copiedList += x.n; // 1 + 10 + 10 + 100 + 100
+    }
+    // What a round has is what it began with
+    foreach (var x in board.items)
+    {
+        board.items[0] = Item { n = 70 };
+        board.early += x.n; // 6
+    }
+    board.items[0] = Item { n = 1 };
+    Later(board);
+}
+
+// In each entity's component, too
+system Packs(mut Pack pack, Time time)
+{
+    if (time.tick != 0) return;
+    pack.items = Three();
+    foreach (var x in pack.items)
+    {
+        pack.items[2] = Item { n = 50 };
+        pack.sum += x.n;
+    }
+    foreach (var x in pack.counts)
+    {
+        pack.counts[2] = 50;
+        pack.total += x;
+    }
+}
+// plain values:
