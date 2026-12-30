@@ -2160,7 +2160,7 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 				return "PlayerID(%d)" % (int(val) - 1) if int(val) > 0 else "default"
 			return PurrLower._whole(val)
 		TYPE_FLOAT:
-			return _field_double(val) if str(of.get("type", "")) == "double" else _field_float(val)
+			return _field_double(val) if str(of.get("type", "")) == "double" else PurrLower._float(val)
 		TYPE_BOOL:
 			return "true" if val else "false"
 		TYPE_VECTOR2:
@@ -2174,9 +2174,9 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			return PurrLower._value(val)
 		# ...and as the C# lowering has these (Lowerer.Godot.Math.cs, GodotValueTypes)
 		TYPE_VECTOR4:
-			return "float4(%s, %s, %s, %s)" % [_field_float(val.x), _field_float(val.y), _field_float(val.z), _field_float(val.w)]
+			return "float4(%s, %s, %s, %s)" % [PurrLower._float(val.x), PurrLower._float(val.y), PurrLower._float(val.z), PurrLower._float(val.w)]
 		TYPE_RECT2:
-			return "Rect(%s, %s, %s, %s)" % [_field_float(val.position.x), _field_float(val.position.y), _field_float(val.size.x), _field_float(val.size.y)]
+			return "Rect(%s, %s, %s, %s)" % [PurrLower._float(val.position.x), PurrLower._float(val.position.y), PurrLower._float(val.size.x), PurrLower._float(val.size.y)]
 		TYPE_BASIS:
 			return "float3x3(%s, %s, %s)" % [PurrLower._float3(val.x), PurrLower._float3(val.y), PurrLower._float3(val.z)]
 		TYPE_STRING:
@@ -2186,16 +2186,9 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	return ""
 
 
-# A field's float, all its digits. Infinity is the largest float, as `Mathf.Inf` is in the simulation's code
-static func _field_float(v: float) -> String:
-	if not is_finite(v):
-		return "0.0" if is_nan(v) else "3.4028235E+38" if v > 0 else "-3.4028235E+38"
-	return PurrLower._float(v)
-
-
-# A `double`'s, with the `d` without which Purr reads a float
+# A `double`'s digits, with the `d` without which Purr reads a float
 static func _field_double(v: float) -> String:
-	return String.num_scientific(v) + "d" if is_finite(v) else _field_float(v)
+	return String.num_scientific(v) + "d" if is_finite(v) else PurrLower._float(v)
 
 
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)

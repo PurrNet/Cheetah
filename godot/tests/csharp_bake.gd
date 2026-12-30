@@ -1309,7 +1309,8 @@ func _doubles() -> void:
 	var shapes := [{"form": "number", "type": "double"}, {"form": "array", "element": 0, "length": 2}, {"form": "number", "type": "float"}]
 	var one_float: float = PackedFloat32Array([0.123456789])[0]
 	for one: Array in [[0.1, 0, "0.1d"], [3.0, 0, "3d"], [0.1 + 0.2, 0, "0.30000000000000004d"], [-1e+300, 0, "-1e+300d"], [INF, 0, "3.4028235E+38"], [1e-300, 0, "1e-300d"],
-			[[0.1, 2.0], 1, "[0.1d, 2d]"], [0.5, 2, "0.5"], [PackedFloat32Array([6.6743e-11])[0], 2, "6.6743e-11"], [3.0, 2, "3.0"], [INF, 2, "3.4028235E+38"], [-INF, 2, "-3.4028235E+38"], [NAN, 2, "0.0"]]:
+			[[0.1, 2.0], 1, "[0.1d, 2d]"], [0.5, 2, "0.5"], [PackedFloat32Array([6.6743e-11])[0], 2, "6.6743e-11"], [3.0, 2, "3.0"], [INF, 2, "3.4028235E+38"], [-INF, 2, "-3.4028235E+38"], [NAN, 2, "0.0"],
+			[1e+39, 2, "3.4028235E+38"], [Vector3(INF, 0.5, -INF), -1, "float3(3.4028235E+38, 0.5, -3.4028235E+38)"]]:
 		var said := PurrBuildCSharp._purr_literal(one[0], one[1], shapes)
 		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
 	var full := PurrBuildCSharp._purr_literal(one_float, 0, shapes)

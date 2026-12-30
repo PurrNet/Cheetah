@@ -10,6 +10,7 @@ func _initialize() -> void:
 	_component()
 	_nodes()
 	_lowest()
+	_infinite()
 	print("%d of %d scenes with values set in the Inspector as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -81,3 +82,18 @@ var seen := 0
 	board.all.assign([-2147483648, -2147483647])
 	_case("the lowest int, alone, an enum's, in a Vector2i and in a list", _lower(_root([board]), [s]),
 		["best = 0x80000000", "LAST = 0x80000000", "rank = CaseScores_Rank(0x80000000)", "cell = int2(0x80000000, 3)", "all = [0x80000000, -2147483647]"])
+
+
+# Infinity, and a number over what a float holds: the largest float, as in a C# game
+func _infinite() -> void:
+	var s := _script("""class_name CaseReach
+extends SimulatedIdentity
+
+@export var reach := 1.0
+@export var place: Vector3
+var seen := 0.0
+""" + TICKS + "\tseen = reach + place.x\n")
+	var bow := _node(Node3D.new(), "Bow", s, [])
+	bow.reach = 1e+39
+	bow.place = Vector3(-INF, 0.0, 2.0)
+	_case("infinity, alone and in a Vector3", _lower(_root([bow]), [s]), ["reach = 3.4028235E+38", "place = float3(-3.4028235E+38, 0.0, 2.0)"])
