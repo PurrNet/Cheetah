@@ -2173,6 +2173,14 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_index_follow PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_index_follow PRIVATE PURR_IX_THREADS=1)
 endif()
+# Cached functions that go through a query's rows, each beside a loop that works the same out, and how often one was kept
+purr_e2e_test(kept_rows)
+target_compile_definitions(purrc_e2e_kept_rows PRIVATE PURR_INDEX_STATS)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_kept_rows PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_kept_rows PRIVATE PURR_KEPT_THREADS=1)
+endif()
+purr_test_parallel_work(purrc_e2e_kept_rows 1)
 string(REPLACE ";" "|" PURR_IX_EMULATOR "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME purrc_indexed_loops_same
     COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_indexed_loops>"

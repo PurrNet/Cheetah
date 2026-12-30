@@ -47,7 +47,7 @@ Entity<Enemy> Hunter_Nearest() given (query (with Enemy) everyEnemy)
 }
 
 // How many entities have Enemy
-int CountOfEnemy(query (with Enemy) rows)
+cached int CountOfEnemy(query (with Enemy) rows)
 {
     mut var count = 0;
     foreach (var row in rows)
