@@ -1,7 +1,7 @@
 // Objects turned off and on through methods of the game's own, as a script calls them: an extension method on
 // GameObject, a helper that asks with `?.`, one called on a reference with `?.`, a method of the script's own and one of
-// the object's, each the simulation's code as the `SetActive` in it is. compiler/tests/e2e/identity_active_helpers_test.c
-// ticks the Purr this lowers to.
+// the object's, each the simulation's code as the `SetActive` in it is. A menu's own code turns its panel by the same
+// ones (Menu.cs). compiler/tests/e2e/identity_active_helpers_test.c ticks the Purr this lowers to.
 
 using PurrNet.Cheetah;
 using UnityEngine;

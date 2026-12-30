@@ -348,7 +348,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (Known(original) is Facts callee)
                         {
                             if (callee.World == Access.Write || callee.Transform == Access.Write || callee.Self != null && callee.Self.Use == Access.Write
-                                || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity || callee.Alters)
+                                || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity || callee.Looks)
                                 return false;
                             break;
                         }

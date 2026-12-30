@@ -8,7 +8,8 @@
 ## tree's root, and reads the scene the match has (get_tree().current_scene's path and name) and the match's time since
 ## it came (Match.time_since_level_load). So does the pack it made there, as a player's node is made, with the item it
 ## took from that level (pack_seen), for the client that joins again in the next level too, and the body it added to that root,
-## while the one it adds to each scene the match has goes with it (marks_seen). The keeper's: the tick that time goes back to is 0 in the first level and the change's after
+## while the one it adds to each scene the match has goes with it (marks_seen), and the body under it in the level's file
+## (weight_seen). The keeper's: the tick that time goes back to is 0 in the first level and the change's after
 ## each, the same on both machines, and this machine's own code reads the same of it.
 extends SceneTree
 
@@ -199,6 +200,9 @@ static func seen(tree: SceneTree, path: String, after: int) -> String:
 	var marks := marks_seen(tree, after)
 	if marks != "":
 		return marks
+	var weight := weight_seen(keeper)
+	if weight != "":
+		return weight
 	if scene.has_node("Cone") and scene.get_node("Cone").visible:
 		return "the level's Cone is shown, and it freed itself"
 	var name := "Level2" if path.ends_with("level_2.tscn") else "Level1"
@@ -264,6 +268,20 @@ static func marks_seen(tree: SceneTree, after: int) -> String:
 		return "the root's mark is under %s" % kept[0].get_parent()
 	if here[0].get_parent() != tree.current_scene or not here[0].global_position.is_equal_approx(Vector3(0, 40, 9)):
 		return "the scene's mark is under %s, at %s" % [here[0].get_parent(), here[0].global_position]
+	return ""
+
+
+## "" where the body under the first level's keeper is there still, whole, and a later copy's went with its keeper; else what
+## differs
+static func weight_seen(keeper: SceneKeeper) -> String:
+	var weights := Simulated.find_all(SceneWeight)
+	if weights.size() != 1:
+		return "%d bodies of keepers, and the first level's is kept and a later copy's is freed with its keeper" % weights.size()
+	var weight: SceneWeight = weights[0]
+	if weight.born != 0 or weight.steps < 10 or not weight.whole:
+		return "the keeper's body was born at tick %d, is at step %d and has both its shapes: %s" % [weight.born, weight.steps, weight.whole]
+	if weight.get_parent() != keeper or not weight.is_visible_in_tree() or not weight.global_position.is_equal_approx(Vector3(30, 60, 0)):
+		return "the keeper's body is under %s, at %s" % [weight.get_parent(), weight.global_position]
 	return ""
 
 

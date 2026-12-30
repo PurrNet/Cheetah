@@ -15,16 +15,20 @@ const KEY = /^[0-9a-f]{64}$/;
 const SIGN_IN_SECONDS = 600;
 
 /** purrnet.dev, or a test's own. */
-function site(): string {
+export function site(): string {
     return (process.env.PURRNET_API || "https://purrnet.dev/api").replace(/\/+$/, "").replace(/\/api$/, "");
 }
 
-/** Where the account's key is kept: PurrNet's folder in this user's config folder, outside every project. */
-export function accountFile(): string {
-    const folder = process.env.PURRNET_CONFIG || join(process.platform === "win32" ? process.env.APPDATA || join(homedir(), "AppData", "Roaming")
+/** PurrNet's folder in this user's config folder, outside every project. */
+export function configFolder(): string {
+    return process.env.PURRNET_CONFIG || join(process.platform === "win32" ? process.env.APPDATA || join(homedir(), "AppData", "Roaming")
         : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
         : process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "PurrNet");
-    return join(folder, "web-account.json");
+}
+
+/** Where the account's key is kept. */
+export function accountFile(): string {
+    return join(configFolder(), "web-account.json");
 }
 
 /** The account's key, "" when signed out. */

@@ -30,9 +30,7 @@
   "active": true,
   "changes": [
     { "class": "Lamp", "method": "Turn", "file": "Lamp.cs", "line": 12 },
-    { "class": "Lamp", "method": "TurnOther", "file": "Lamp.cs", "line": 15 },
-    { "class": "Switch", "method": "TurnAll", "file": "Switch.cs", "line": 19 },
-    { "class": "Switch", "method": "TurnOwn", "file": "Switch.cs", "line": 30 }
+    { "class": "Switch", "method": "TurnAll", "file": "Switch.cs", "line": 19 }
   ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] },
