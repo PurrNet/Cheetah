@@ -452,6 +452,9 @@ typedef struct purr_game {
     // Whether the match has finished explicitly or its last scene unloaded
     // with a local startup. NULL: it never ends by either mechanism.
     bool (*ended)(const void *world);
+    // A development build's purr_endless_why (purr/endless.h): why the match has to stop, as code of its never came to an
+    // end, or NULL. Asked after each update. NULL in a release build
+    const char *(*endless)(bool forget);
     // The match's result as `world` has it, the fields the game marks [MatchResult]:
     // JSON in UTF-8, an object (or `null`, of a struct that may be none), a player in
     // it as purr_json_add_player writes one. How many bytes that is, written to `out` where `capacity` holds them all.

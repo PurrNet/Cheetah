@@ -1324,6 +1324,7 @@ typedef struct decl {
     VEC(loc) await_at;          // ...and where it first awaits each
     VEC(struct decl *) callees; // Functions it calls, once each
     VEC(loc) callee_at;         // ...and where it first calls each
+    bool comes_back;            // It can come back to itself through what it calls, in a development build (endless.h)
     uint64_t device_uses[DEVICE_WORDS]; // Device values it reads through parameters, a bit per device leaf
     loc position_at;     // ...where it first reads a position on the screen that way (the mouse's, a touch's)
     const char *position_what; // ...whose: "the mouse's position"

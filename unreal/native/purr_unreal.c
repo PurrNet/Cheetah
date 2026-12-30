@@ -333,7 +333,8 @@ static void said(purr_unreal_match *m, const purr_unreal_said tell, void *user)
         [PURR_EMBED_QUIET] = PURR_UNREAL_QUIET,
     };
     for (purr_embed_said s; process.api.log_next(m->embed, &s);) {
-        tell(user, weights[s.weight], s.text, s.size);
+        const bool placed = s.kind == PURR_EMBED_LOG_GAME_ERROR && s.line; // A Print String's own place is no news to anyone
+        tell(user, weights[s.weight], s.text, s.size, placed ? s.file : "", placed ? s.line : 0);
     }
 }
 

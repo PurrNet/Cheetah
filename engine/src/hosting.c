@@ -565,7 +565,8 @@ void purr_hosting_update(purr_hosting *h, const double now)
         purr_server_update(m->server, now);
         if (purr_server_player_count(m->server)) m->empty_since = now;
         if ((!m->kept && now - m->empty_since >= h->desc.idle_seconds)
-            || (h->desc.game->ended && h->desc.game->ended(purr_server_world(m->server))))
+            || (h->desc.game->ended && h->desc.game->ended(purr_server_world(m->server)))
+            || (h->desc.game->endless && h->desc.game->endless(true)))
             (void)purr_hosting_stop(h, m->id);
     }
     for (uint32_t i = 0; i < h->desc.max_connections; i++) {
