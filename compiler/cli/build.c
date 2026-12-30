@@ -10,7 +10,6 @@
 
 #include "android.h"
 #include "assets.h"
-#include "asset_files.h"
 #include "asset_sizes.h"
 #include "build_report.h"
 #include "built_of.h"
@@ -404,14 +403,6 @@ static const char *const library_extensions[] = {".a", ".lib", ".so", ".dll", ".
 // again when one changes.
 static const char *const c_side_extensions[] = {".c",   ".cpp", ".cc", ".cxx", ".h",  ".hpp", ".hh",
                                                 ".hxx", ".inl", ".inc", ".a", ".lib", ".so", ".dll", ".dylib", NULL};
-
-static bool is_library(const char *path)
-{
-    for (int i = 0; library_extensions[i]; i++) {
-        if (has_extension(path, library_extensions[i])) return true;
-    }
-    return false;
-}
 
 static bool is_cpp(const char *path)
 {
@@ -915,15 +906,11 @@ typedef struct components_found {
     bool unknown; // They're held by a prefab or a scene, and their fields couldn't be told
 } components_found;
 
-typedef struct replay_source replay_source; // What a replay file is built from (replay_source.inc)
-
 typedef struct build {
     const char *root;
     const build_options *opts;
     bool library; // For interactive `purr run`: the game is a library, which a host reloads (see purr/host.h)
     bool replay_library; // Isolated distribution of the player's simulation for private replay
-    replay_source *taken;        // purr replay --source: gets what its generate compiled
-    const replay_source *source; // ...and a build from one has what no file of its folder says
     const char *play_cache; // Paired editor only: local build whose unchanged generated objects can be reused
     int abi;      // For a Unity Android player: which of Android's CPUs is being built (android_abis)
     bool universal; // For both of a Mac's CPUs (ships_universal)
@@ -1875,7 +1862,6 @@ static uint64_t hash_content(const char *path)
 }
 
 #include "c_includes.inc"
-#include "replay_source.inc"
 
 static uint64_t header_stamp(const char *folder)
 {
@@ -3314,10 +3300,6 @@ static void free_asset_paths(game_info *info)
     free(info->asset_paths);
     info->asset_paths = NULL;
     info->asset_count = 0;
-    for (int i = 0; i < info->read_count; i++) free(info->read_files[i]);
-    free(info->read_files);
-    info->read_files = NULL;
-    info->read_count = 0;
 }
 
 // Where the game's pack of assets lands with its generated C: game.pack in
@@ -4038,9 +4020,8 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
 {
     file_list paths;
     int count = 0;
-    compile_input *inputs = game_inputs(b->folder, &b->packages, &paths, &count, b->source != NULL, b->unity_sources_index);
+    compile_input *inputs = game_inputs(b->folder, &b->packages, &paths, &count, false, b->unity_sources_index);
     if (!inputs) return false;
-    if (b->source) inputs = source_inputs(b->source, inputs, &count);
     // A Unity project's prefabs and scenes, as the prefabs purr makes of them, after the game's own files
     unity_sources unity = {0};
     const bool profile = generation_clock() != 0;
@@ -4138,7 +4119,6 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
         const char *name = k == b->packages.count ? "game" : b->packages.items[k].name;
         const bool purrs_own = k < b->packages.count && b->packages.items[k].line && b->packages.items[k].line->builtin;
         file_list files = own_files_of(folder, c_side_extensions);
-        if (b->source) source_libraries(b->source, folder, &files);
         if (files.count) qsort(files.items, (size_t)files.count, sizeof(char *), path_order);
         // ...then what it includes from elsewhere, by the name it includes it by: no path of this machine
         const int listed = files.count;
@@ -4149,16 +4129,15 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
         char *prefix = path_join(folder, "");
         for (int i = 0; i < files.count; i++) {
             size_t size;
-            uint8_t digest[32];
-            const bool counted = b->source && source_library_digest(b->source, files.items[i], digest);
-            char *bytes = counted ? NULL : sys_read_file(files.items[i], &size);
-            if (!bytes && !counted) { say_error("can't read %s",
+            char *bytes = sys_read_file(files.items[i], &size);
+            if (!bytes) { say_error("can't read %s",
                                     files.items[i]); free_files(&files); free_c_outside(&outside); free(prefix); free(package_parts); free(inputs); free_files(&paths); unity_sources_free(&unity); return false; }
             has_external = true;
             if (!purrs_own) symbols_count = true;
             // Source checkout line endings do not change C semantics. Binary
             // libraries remain exact bytes, including every target variant.
-            if (!is_library(files.items[i])) {
+            if (!has_extension(files.items[i], ".a") && !has_extension(files.items[i], ".lib")
+                && !has_extension(files.items[i], ".so") && !has_extension(files.items[i], ".dll") && !has_extension(files.items[i], ".dylib")) {
                 size_t written = 0;
                 for (size_t at = 0; at < size; at++) {
                     if (bytes[at] == '\r' && at + 1u < size && bytes[at + 1u] == '\n') continue;
@@ -4167,7 +4146,8 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
                 size = written;
             }
             const char *relative = i < listed ? files.items[i] + strlen(prefix) : outside.names.items[i - listed];
-            if (!counted) purr_sha256_of(bytes, size, digest);
+            uint8_t digest[32];
+            purr_sha256_of(bytes, size, digest);
             purr_sha256 *const into[] = {&external, &c_only, &package_hash};
             for (size_t h = 0; h < sizeof into / sizeof into[0]; h++) {
                 purr_sha256_add(into[h], name, strlen(name) + 1u);
@@ -4282,8 +4262,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
                                      .local_uses_to = b->opts->embed ? &local_uses : NULL,
                                      .schedule_to = b->schedule_wanted ? &schedule : NULL,
                                      .schedule_name = game_name(b->folder),
-                                     .info = &next_info, .list_read = b->taken != NULL, .game_folder = b->folder, .pack = pack,
-                                     .simulation = b->source ? b->source->simulation : NULL,
+                                     .info = &next_info, .game_folder = b->folder, .pack = pack,
                                      .asset_size_out = b->opts->asset_sizes ? asset_sizes_add : NULL,
                                      .asset_size_user = b->opts->asset_sizes,
                                      .server = b->opts->server,
@@ -4300,7 +4279,6 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
     compile_set_progress(purr_progress);
     reading_build = b;
     compile_set_read(b->of ? game_read : NULL);
-    if (b->taken) source_take(b->taken, inputs, count);
     file_list edits = {0};
     const double compile_start = profile ? build_report_clock_ms() : 0;
     bool ok = (!b->play_cache || play_inputs(b, inputs, &count, &edits)) && compile_inputs(inputs, count, &codegen, NULL);
@@ -8160,51 +8138,43 @@ static bool replay_library(run *r, const char *simulation)
     return ok;
 }
 
-// What a replay file is built with, whatever it's built of
-static build_options replay_options(const build_options *said)
+// purr replay: the file a Consensus match is watched with after it ends. Its format is
+// purrnet.dev's: "PRW1", the program's and the pack's sizes, then both. The program is WebAssembly with the match alone
+// in it, so one file is every engine's and every system's. Server codegen takes the simulation's asset graph once that
+// identity is fixed. Everything it is made with stays in the build's cache, and a build that isn't of the wanted
+// simulation leaves no file.
+int purr_replay(const char *root, const build_options *said, const char *simulation)
 {
     build_options opts = *said;
+    char *output = path_absolute(opts.output);
     opts.output = NULL;
     opts.web = opts.unity = opts.embed = true;
     opts.release = opts.distribution = true;
     opts.server = opts.server_strip_assets = true;
     opts.batch = true; // Nothing of the project is written: the game's own build did
-    return opts;
-}
-
-// Whether what was compiled is the simulation the game's build has (NULL for any): else says so
-static bool replay_is(const build *b, const char *simulation)
-{
-    if (!simulation || strcmp(simulation, b->info.simulation) == 0) return true;
-    say_error("the game in %s is simulation %s, not %s, so nothing was written. Build the game again, "
-              "then run purr replay with the same purr, folder, packages, --define and --dev as that build",
-              b->folder, b->info.simulation, simulation);
-    return false;
-}
-
-// purr replay: the file a Consensus match is watched with after it ends. Its format is
-// purrnet.dev's: "PRW1", the program's and the pack's sizes, then both. The program is WebAssembly with the match alone
-// in it, so one file is every engine's and every system's. Server codegen takes the simulation's asset graph once that
-// identity is fixed. Everything it is made with stays in the build's cache, and a build that isn't of the wanted
-// simulation (NULL for any) leaves no file.
-static bool replay_file(build *b, const char *root, const build_options *opts, const char *simulation, const char *output)
-{
-    bool ok = false;
+    build b = {.replay_library = true};
+    int code = 1;
     char *gen = NULL, *program = NULL, *pack = NULL, *wasm = NULL, *packed = NULL, *file = NULL, *fresh = NULL;
     size_t wasm_len = 0, pack_len = 0;
     if (sys_exists(output) && !sys_remove(output)) { // Never an older game's file after a build that failed
         say_error("can't replace %s; close what has it open", output);
         goto done;
     }
-    if (!build_setup(b, root, opts, false)) goto done;
-    gen = path_join(b->cache, "gen");
-    program = path_join(b->cache, "replay.wasm");
+    if (!build_setup(&b, root, &opts, false)) goto done;
+    gen = path_join(b.cache, "gen");
+    program = path_join(b.cache, "replay.wasm");
     pack = pack_of(gen);
     if (!sys_mkdirs(gen) || (sys_exists(pack) && !sys_remove(pack))) {
         say_error("can't write in %s", gen);
         goto done;
     }
-    if (!build_page_program(b, gen, program, "replay", false) || !replay_is(b, simulation)) goto done;
+    if (!build_page_program(&b, gen, program, "replay", false)) goto done;
+    if (strcmp(simulation, b.info.simulation) != 0) {
+        say_error("the game in %s is simulation %s, not %s, so no replay file was written. Build the game again, "
+                  "then run purr replay with the same purr, folder, packages, --define and --dev as that build",
+                b.folder, b.info.simulation, simulation);
+        goto done;
+    }
     wasm = sys_read_file(program, &wasm_len);
     packed = sys_exists(pack) ? sys_read_file(pack, &pack_len) : NULL;
     if (!wasm || (sys_exists(pack) && !packed)) {
@@ -8227,7 +8197,7 @@ static bool replay_file(build *b, const char *root, const build_options *opts, c
     char *folder = path_dir(output);
     const bool made = sys_mkdirs(folder);
     free(folder);
-    fresh = path_join(b->cache, "replay.prw");
+    fresh = path_join(b.cache, "replay.prw");
     if (!made || !sys_write_file(fresh, file, 12u + wasm_len + pack_len) || !sys_copy_file(fresh, output)) {
         sys_remove(output);
         say_cant_write(output);
@@ -8235,7 +8205,7 @@ static bool replay_file(build *b, const char *root, const build_options *opts, c
     }
     say_done("built the match's replay file, %s", output);
     say_made("replay", output);
-    ok = true;
+    code = 0;
 done:
     free(fresh);
     free(file);
@@ -8244,173 +8214,8 @@ done:
     free(pack);
     free(program);
     free(gen);
-    return ok;
-}
-
-// The working folder of a build from a source is the one its texts' paths are from: back out of it before it's removed
-typedef struct source_visit {
-    char *work, *from;
-    replay_source source;
-    build_options opts;
-} source_visit;
-
-static bool source_enter(source_visit *v, const char *path, const build_options *opts)
-{
-    *v = (source_visit){.work = fetch_work_folder(), .from = path_absolute("."), .opts = *opts};
-    if (!source_read(path, v->work, &v->source)) return false;
-    v->opts.folder = v->source.folder;
-    v->opts.unity_assets = v->opts.project_packages = NULL; // What they gave is in the source
-    v->opts.scene = v->source.scene;
-    v->opts.dev = v->source.dev;
-    v->opts.defines = (const char *const *)v->source.defines.items;
-    v->opts.define_count = v->source.defines.count;
-    asset_files_use_fetched(true);
-    if (sys_enter(v->source.at ? v->source.at : v->work)) return true;
-    say_cant_write(v->work);
-    return false;
-}
-
-static void source_leave(source_visit *v)
-{
-    asset_files_use_fetched(false);
-    sys_enter(v->from);
-    sys_remove_tree(v->work);
-    source_free(&v->source);
-    free(v->from);
-    free(v->work);
-}
-
-// Compiles the game with none of its C, which is all a source is made of
-static bool replay_compiled(build *b, const char *root, const build_options *opts)
-{
-    if (!build_setup(b, root, opts, false)) return false;
-    char *gen = path_join(b->cache, "gen");
-    bool ok = sys_mkdirs(gen);
-    if (!ok) say_error("can't write in %s", gen);
-    ok = ok && generate(b, gen, false, NULL);
-    free(gen);
-    return ok;
-}
-
-// Whether the source at `path` is of the simulation `b` is: the game compiled again, of what's in it alone. False after
-// saying what's wrong.
-static bool source_check(const char *root, const build *of, const char *path)
-{
-    source_visit v;
-    build_step("checking the game's source");
-    bool ok = source_enter(&v, path, of->opts);
-    say_errors_alone(true); // Its warnings are said
-    if (ok) {
-        build b = {.replay_library = true, .source = &v.source};
-        ok = replay_compiled(&b, root, &v.opts);
-        if (ok && strcmp(b.info.simulation, of->info.simulation) != 0) {
-            say_error("the game built from its source is simulation %s, not %s", b.info.simulation, of->info.simulation);
-            ok = false;
-        }
-        free_asset_paths(&b.info);
-    }
-    say_errors_alone(false);
-    source_leave(&v);
-    return ok;
-}
-
-int purr_replay(const char *root, const build_options *said, const char *simulation, const char *source)
-{
-    char *output = said->output ? path_absolute(said->output) : NULL, *source_output = source ? path_absolute(source) : NULL;
-    const build_options opts = replay_options(said);
-    replay_source taken = {0};
-    build b = {.replay_library = true, .taken = source ? &taken : NULL};
-    bool ok = false;
-    if (source && sys_exists(source_output) && !sys_remove(source_output)) {
-        say_error("can't replace %s; close what has it open", source_output);
-        goto done;
-    }
-    if (output ? !replay_file(&b, root, &opts, simulation, output) : !replay_compiled(&b, root, &opts) || !replay_is(&b, simulation)) goto done;
-    if (source) {
-        char *folder = path_dir(source_output), *fresh = path_join(b.cache, "replay.prs");
-        ok = source_write(&b, &taken, fresh) && source_check(root, &b, fresh);
-        if (ok && (!sys_mkdirs(folder) || !sys_copy_file(fresh, source_output))) {
-            sys_remove(source_output);
-            say_cant_write(source_output);
-            ok = false;
-        }
-        free(folder);
-        free(fresh);
-        if (!ok) goto done;
-        say_done("wrote what a replay file is made of, %s", source_output);
-        say_made("source", source_output);
-    }
-    ok = true;
-done:
-    source_free(&taken);
     free(output);
-    free(source_output);
-    return ok ? 0 : 1;
-}
-
-bool purr_is_source(const char *path)
-{
-    return has_extension(path, ".prs") && !sys_is_dir(path);
-}
-
-int purr_replay_again(const char *root, const build_options *said)
-{
-    char *output = path_absolute(said->output), *path = path_absolute(said->folder);
-    const build_options opts = replay_options(said);
-    source_visit v;
-    bool ok = source_enter(&v, path, &opts);
-    if (ok) {
-        build b = {.replay_library = true, .source = &v.source};
-        ok = replay_file(&b, root, &v.opts, NULL, output);
-    }
-    source_leave(&v);
-    free(output);
-    free(path);
-    return ok ? 0 : 1;
-}
-
-static void source_count_entry(void *user, const char *name, const bool is_dir)
-{
-    (void)name;
-    (void)is_dir;
-    ++*(int *)user;
-}
-
-int purr_replay_unpack(const char *source, const char *to)
-{
-    char *folder = path_absolute(to);
-    int there = 0;
-    if (sys_is_dir(folder)) sys_list(folder, source_count_entry, &there);
-    if (there || (sys_exists(folder) && !sys_is_dir(folder))) {
-        say_error("%s isn't an empty folder. Name one that is, or that isn't there yet", folder);
-        free(folder);
-        return 1;
-    }
-    replay_source s;
-    bool ok = sys_mkdirs(folder) && source_read(source, folder, &s);
-    // What a front end gave as text too, each where its path says, for whoever reads it
-    for (int i = 0; ok && i < s.text_count; i++) {
-        const char *name = s.texts[i].path;
-        char *path = NULL;
-        if (source_name_ok(name)) path = path_join(s.at, name);
-        else {
-            char other[32];
-            snprintf(other, sizeof other, "texts/%d.purr", i);
-            path = path_join(folder, other);
-        }
-        char *in = path_dir(path);
-        ok = sys_mkdirs(in) && sys_write_text(path, s.texts[i].text);
-        if (!ok) say_cant_write(path);
-        free(in);
-        free(path);
-    }
-    if (ok) {
-        say_done("unpacked the game of simulation %s, built with purr %s, in %s", s.simulation, s.version, folder);
-        say_made("folder", folder);
-        source_free(&s);
-    }
-    free(folder);
-    return ok ? 0 : 1;
+    return code;
 }
 
 static int unity_desktop(const char *root, const build_options *opts, file_list *index);
