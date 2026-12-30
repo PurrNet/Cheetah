@@ -455,6 +455,8 @@ namespace PurrNet.Cheetah.CSharp
             text.Append(KeyDeclarations()); // Studied either way, written where the C# is a folder's (Identity.Keys)
             text.Append(AxisDeclarations()); // The Input Manager's names the code reads, where the C# is a folder's (Identity.Axes)
             text.Append(ActionLimitDeclarations()); // ...and how far the actions it reads go (Identity.ActionLimits)
+            if (keptAngles.Count > 0)
+                text.Append(AnglesNamed(text.ToString())); // The component a node's angles are kept in, where no other line names it (Godot.Angles)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
             return text.ToString().Replace("\r\n", "\n");

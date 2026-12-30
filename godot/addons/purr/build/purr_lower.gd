@@ -743,6 +743,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
 	keep_mesh_fields(mesh_fields)
+	for line in PurrLowerAngles.named("\n".join(_out)) if not angles.kept.is_empty() else PackedStringArray():
+		_emit(line, "", 0)
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked, "tagged": layers_of_others})
 	text = PurrLowerOff.resolve(self, text)
 	lines = _from

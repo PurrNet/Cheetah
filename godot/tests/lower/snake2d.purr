@@ -99,3 +99,4 @@ namespace Godot
         world.Edit<Transform>(e, t) { t.localRotation = turn; }
     }
 }
+// No node of the scenes has a Godot.KeptAngle

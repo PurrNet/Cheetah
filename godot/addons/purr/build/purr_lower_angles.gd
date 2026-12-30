@@ -247,6 +247,16 @@ func settled(lower: RefCounted, scenes: Array) -> Dictionary:
 # ---------------------------------------------------------------------------
 # What a function does with angles
 
+## The component the angles are in, said in a line of its own where the game's text turns other nodes by them and no node of its
+## scenes has it: its name is what brings the functions of packages/godot/angles.purr
+static func named(text: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for one: Array in [["KeptAngle", "Godot\\.(Faced|ForgetAngle|Wrapped)\\("], ["KeptAngles", "Godot\\.(Angles|Turned|Forget)\\((?!%s\\b)" % OWN]]:
+		if RegEx.create_from_string(one[1]).search(text) != null and RegEx.create_from_string("\\b%s\\b" % one[0]).search(text) == null:
+			out.append("// No node of the scenes has a Godot.%s" % one[0])
+	return out
+
+
 ## Marks every line of a function that asks for a node's angles or sets them, before it's lowered
 func begin(ctx: RefCounted, stmts: Array) -> void:
 	var walk := _Walk.new()
@@ -487,9 +497,16 @@ class _Walk:
 
 	func _classes_of(keys: Array) -> Array:
 		return keys.map(func(key: String) -> String:
-			if "." in key and not "(" in key:
-				return type_key(lower._classes[key.get_slice(".", 0)].fields[key.get_slice(".", 1)].type)
+			if _is_field(key):
+				return type_key(_field_named(key).type)
 			return _param_type(key) if "(" in key else key)
+
+	# (A class of a .purr file has the namespace it's in before its name: "Duel.Shield")
+	func _is_field(key: String) -> bool:
+		return "." in key and not "(" in key and not lower._classes.has(key)
+
+	func _field_named(key: String) -> Dictionary:
+		return lower._classes[key.substr(0, key.rfind("."))].fields[key.substr(key.rfind(".") + 1)]
 
 	func _param_type(key: String) -> String:
 		for owner: String in lower._classes:
@@ -961,9 +978,9 @@ class _Walk:
 		if not of.k in ["name", "attr"]:
 			return
 		for key: String in whose(of):
-			if not "." in key or "(" in key:
+			if not _is_field(key):
 				continue
-			var field: Dictionary = lower._classes[key.get_slice(".", 0)].fields[key.get_slice(".", 1)]
+			var field := _field_named(key)
 			if type_key(field.type) == "":
 				continue
 			var its: Dictionary = angles.given.get_or_add(key, {"from": {}, "type": ""})

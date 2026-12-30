@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -266,6 +267,11 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a call puts what it's handed in a list, a set, a queue or a dictionary
         static bool PutsIn(InvocationExpressionSyntax call) => call.Expression is MemberAccessExpressionSyntax { Name: var name }
             && name.Identifier.ValueText is "Add" or "Insert" or "AddRange" or "InsertRange" or "Enqueue" or "Push" or "TryAdd";
+
+        // The component the angles are in, said in a line of its own where the code turns other nodes by them and names none that
+        // has it: its name is what brings the functions of packages/godot/angles.purr (PurrLowerAngles.named has GDScript's)
+        static string AnglesNamed(string purr) => string.Concat(new[] { ("KeptAngle", @"Godot\.(Faced|ForgetAngle|Wrapped)\("), ("KeptAngles", @"Godot\.(Angles|Turned|Forget)\((?!" + OwnAngles + @"\b)") }
+            .Where(one => Regex.IsMatch(purr, one.Item2) && !Regex.IsMatch(purr, @"\b" + one.Item1 + @"\b")).Select(one => "\n// No other line names Godot." + one.Item1 + "\n"));
 
         // ---- What the code does with them, for the addon (the manifest's `"angles"`) ----
 
