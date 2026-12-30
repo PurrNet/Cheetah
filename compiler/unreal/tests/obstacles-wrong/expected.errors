@@ -1,0 +1,144 @@
+Barricade.h:39:35: error: PUE0003: a COMMAND can't be sent a Nav Modifier, which its Actor names
+   39 | 	COMMAND(WithOwnership) void Send(UNavModifierComponent* Which);
+      | 	                                 ^
+      = note: send the Actor, or which of them is meant, and have it take its own: a UPROPERTY of the class's, as Door->Shield
+Barricade.h:40:2: error: PUE0014: Modifier is a component of the Actor's, and stays the same one
+   40 | 	ON_CHANGED(Modifier) void Changed();
+      | 	^
+      = note: read the component in a SIMULATE method, and keep what you compare in a UPROPERTY
+Barricade.cpp:8:11: error: PUE0007: a collision component has no AreaClassOverride in simulated code
+    8 | 	if (Box->AreaClassOverride) Count++;
+      | 	         ^
+      = note: write Box->GetDesiredAreaClass() to read it, and Box->SetAreaClassOverride(UNavArea_Null::StaticClass()) to change it
+Barricade.cpp:9:7: error: PUE0007: a collision component has no bUseSystemDefaultObstacleAreaClass in simulated code
+    9 | 	Box->bUseSystemDefaultObstacleAreaClass = true;
+      | 	     ^
+      = note: write Box->SetUseSystemDefaultObstacleAreaClass(), and SetAreaClassOverride(...) for an area of its own
+Barricade.cpp:10:23: error: PUE0005: bDynamicObstacle isn't a number to count up or down
+   10 | 	Box->bDynamicObstacle++;
+      | 	                     ^
+Barricade.cpp:11:7: error: PUE0007: a collision component has no bDynamicObstacel in simulated code
+   11 | 	Box->bDynamicObstacel = true;
+      | 	     ^
+      = note: did you mean 'bDynamicObstacle'?
+Barricade.cpp:12:8: error: PUE0007: a UStaticMeshComponent has no bDynamicObstacle
+   12 | 	Mesh->bDynamicObstacle = true;
+      | 	      ^
+      = note: a box, a sphere and a capsule have it. Give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Crate;. Any other cuts by a Nav Modifier component on its Actor
+Barricade.cpp:13:8: error: PUE0007: a UStaticMeshComponent has no SetAreaClassOverride
+   13 | 	Mesh->SetAreaClassOverride(UNavArea_Null::StaticClass());
+      | 	      ^
+      = note: a box, a sphere and a capsule have it. Give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Crate;. Any other cuts by a Nav Modifier component on its Actor
+Barricade.cpp:14:7: error: PUE0007: a UPrimitiveComponent has no SetUseSystemDefaultObstacleAreaClass
+   14 | 	Any->SetUseSystemDefaultObstacleAreaClass();
+      | 	     ^
+      = note: a box, a sphere and a capsule have it. Give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Crate;. Any other cuts by a Nav Modifier component on its Actor
+Barricade.cpp:15:7: error: PUE0005: it takes 1 value, not 0
+   15 | 	Box->SetAreaClassOverride();
+      | 	     ^
+Barricade.cpp:16:7: error: PUE0007: a collision component has no UpdateNavigationData in simulated code
+   16 | 	Box->UpdateNavigationData();
+      | 	     ^
+      = note: it's in the match as soon as something of it changes: leave this line out
+Barricade.cpp:21:12: error: PUE0007: a UNavModifierComponent has no SetAreaClassToReplace in simulated code
+   21 | 	Modifier->SetAreaClassToReplace(UNavArea_Null::StaticClass());
+      | 	          ^
+      = note: a Nav Modifier changes all the ground it's over. For some of it alone, have it over that alone
+Barricade.cpp:22:12: error: PUE0007: a UNavModifierComponent has no NavMeshResolution in simulated code
+   22 | 	Modifier->NavMeshResolution = ENavigationDataResolution::High;
+      | 	          ^
+      = note: paths are over the ground as it was built: the Actor's own hole in it is as exact as its components are
+Barricade.cpp:22:32: error: PUE0007: simulated code can't read ENavigationDataResolution::High
+   22 | 	Modifier->NavMeshResolution = ENavigationDataResolution::High;
+      | 	                              ^
+Barricade.cpp:23:12: error: PUE0007: a UNavModifierComponent has no CalcAndUpdateBounds in simulated code
+   23 | 	Modifier->CalcAndUpdateBounds();
+      | 	          ^
+      = note: it's in the match as soon as something of it changes: leave this line out
+Barricade.cpp:24:12: error: PUE0007: a UNavModifierComponent has no SetAreaClas in simulated code
+   24 | 	Modifier->SetAreaClas(Area);
+      | 	          ^
+      = note: did you mean 'SetAreaClass'?
+Barricade.cpp:25:12: error: PUE0007: a UNavModifierComponent has no SetVisibility in simulated code
+   25 | 	Modifier->SetVisibility(false);
+      | 	          ^
+      = note: it has AreaClass and SetAreaClass, SetNavigationRelevancy, SetCanEverAffectNavigation, bIncludeAgentHeight, FailsafeExtent and GetOwner. Where it cuts is where its Actor's collision is
+Barricade.cpp:26:29: error: PUE0005: FailsafeExtent is set as a whole in simulated code
+   26 | 	Modifier->FailsafeExtent.X = 50;
+      | 	                           ^
+      = note: write FVector Extent = Modifier->FailsafeExtent; Extent.X = 50; Modifier->FailsafeExtent = Extent;
+Barricade.cpp:27:2: error: PUE0006: a UPROPERTY of a Nav Modifier is the one its class or Details gives it, and simulated code can't make it another
+   27 | 	Modifier = Other;
+      | 	^
+      = note: keep it in a local: UNavModifierComponent* Which = bLeft ? Left : Right;, or a bool that says which
+Barricade.cpp:28:10: error: PUE0002: a Nav Modifier Volume stays as it was when paths were built, and simulated code can't use SetAreaClass
+   28 | 	Volume->SetAreaClass(UNavArea_Null::StaticClass());
+      | 	        ^
+      = note: put a Nav Modifier component on a simulated Actor with a box as big as the volume, and write Modifier->SetAreaClass(UNavArea_Null::StaticClass()) there
+Barricade.cpp:29:19: error: PUE0002: a Nav Modifier Volume stays as it was when paths were built, and simulated code can't use GetAreaClass
+   29 | 	Count += Volume->GetAreaClass() ? 1 : 0;
+      | 	                 ^
+      = note: put a Nav Modifier component on a simulated Actor with a box as big as the volume, and write Modifier->SetAreaClass(UNavArea_Null::StaticClass()) there
+Barricade.cpp:30:6: error: PUE0005: a Nav Modifier is only that in simulated code, so there's nothing to Cast
+   30 | 	if (Cast<UNavModifierComponent>(Box)) Count++;
+      | 	    ^
+      = note: name it in a UPROPERTY of its Actor's, UPROPERTY() UNavModifierComponent* Modifier;, or take the Actor's first: Door->FindComponentByClass<UNavModifierComponent>(). The Actor it's on is Modifier->GetOwner()
+Barricade.cpp:31:6: error: PUE0005: a Nav Modifier is only that in simulated code, so there's nothing to Cast
+   31 | 	if (Cast<UBoxComponent>(Modifier)) Count++;
+      | 	    ^
+      = note: name it in a UPROPERTY of its Actor's, UPROPERTY() UNavModifierComponent* Modifier;, or take the Actor's first: Door->FindComponentByClass<UNavModifierComponent>(). The Actor it's on is Modifier->GetOwner()
+Barricade.cpp:32:6: error: PUE0002: a UGooComponent is a UNavModifierComponent in the match, which can't tell it from the others
+   32 | 	if (FindComponentByClass<UGooComponent>()) Count++;
+      | 	    ^
+      = note: look for UNavModifierComponent, or keep the ones meant in a UPROPERTY() TArray<UNavModifierComponent*>
+Barricade.cpp:37:25: error: PUE0005: this is int32, and TSubclassOf<UNavArea> goes here
+   37 | 	Modifier->SetAreaClass(3);
+      | 	                       ^
+      = note: write the area's class: UNavArea_Null::StaticClass() for a hole
+Barricade.cpp:38:25: error: PUE0005: this is TSubclassOf<ABarricade>, and TSubclassOf<UNavArea> goes here
+   38 | 	Modifier->SetAreaClass(ABarricade::StaticClass());
+      | 	                       ^
+      = note: write the area's class: UNavArea_Null::StaticClass() for a hole
+Barricade.cpp:39:10: error: PUE0005: this is TSubclassOf<UNavArea>, and int32 goes here
+   39 | 	Count = Area;
+      | 	        ^
+      = note: its bit of an AreaMask is FMatchNavigation::MaskOf(...)
+Barricade.cpp:40:10: error: PUE0005: this is TSubclassOf<UNavArea>, and int32 goes here
+   40 | 	Count = static_cast<int32>(Area);
+      | 	        ^
+      = note: its bit of an AreaMask is FMatchNavigation::MaskOf(...)
+Barricade.cpp:41:9: error: PUE0005: this is int32, and TSubclassOf<UNavArea> goes here
+   41 | 	Area = Count;
+      | 	       ^
+      = note: write the area's class: UNavArea_Null::StaticClass() for a hole
+Barricade.cpp:42:35: error: PUE0005: MaskOf takes an area's class
+   42 | 	Count = FMatchNavigation::MaskOf(3);
+      | 	                                 ^
+      = note: write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), or name one that Details sets: UPROPERTY(EditAnywhere) TSubclassOf<UNavArea> Area;
+Barricade.cpp:43:16: error: PUE0002: simulated code can't call GetDefaultCost here
+   43 | 	Count = Area->GetDefaultCost();
+      | 	              ^
+      = note: what Unreal alone has is reached from Tick, which runs every frame on this machine
+Barricade.cpp:48:2: error: PUE0005: it takes 2 values, not 1
+   48 | 	FMatchNavigation::SetObstacle(this);
+      | 	^
+      = note: SetObstacle(ASimulatedActor* Actor, FMatchNavObstacle Obstacle)
+Barricade.cpp:49:32: error: PUE0005: a UPrimitiveComponent* isn't a ASimulatedActor*
+   49 | 	FMatchNavigation::SetObstacle(Box, FMatchNavObstacle());
+      | 	                              ^
+      = note: a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<ASimulatedActor>() that as one, or nullptr
+Barricade.cpp:50:38: error: PUE0005: this is UPrimitiveComponent*, and FMatchNavObstacle goes here
+   50 | 	FMatchNavigation::SetObstacle(this, Box);
+      | 	                                    ^
+Barricade.cpp:51:2: error: PUE0005: it takes 1 value, not 0
+   51 | 	FMatchNavigation::RemoveObstacle();
+      | 	^
+      = note: RemoveObstacle(ASimulatedActor* Actor)
+Barricade.cpp:52:2: error: PUE0005: it takes 2 to 3 values, not 1
+   52 | 	FMatchNavigation::SetGround(this);
+      | 	^
+      = note: SetGround(ASimulatedActor* Actor, FMatchNavMesh Ground, float Radius (or none))
+Barricade.cpp:54:8: error: PUE0007: FMatchNavObstacle has no 'Extent' simulated code can read
+   54 | 	Crate.Extent = FVector(50);
+      | 	      ^
+      = note: did you mean 'BoxExtent'?

@@ -49,6 +49,18 @@ component Rink
 
 component Loose { int n; Entity mine; int seen; }
 
+component Nest
+{
+    int step;
+    int count;
+    int walked;         // What is under it as its code put more there, and a tick later: the same
+    int walkedAfter;
+    int beside;
+    int besideAfter;
+    bool named;
+    bool under;
+}
+
 singleton Board
 {
     Entity rink;
@@ -62,6 +74,8 @@ singleton Board
     int put;
     int total;          // Over the loose ones
     int called;         // By functions called at it
+    int squeezed;       // ...through the fields its prefab fills
+    Entity glove;
 }
 
 local singleton Shed { LocalEntity tool; int uses; bool made; }
@@ -84,6 +98,31 @@ prefab Puck
 
 prefab Bare { Cold { by = 1 }; }
 
+// Its fields name what is under it, which is there as soon as it is
+component Hand
+{
+    Entity<Hot> thumb;
+    List<Entity<Hot>> fingers;
+    int held = 1;
+    int first;          // What a task started for it did before it waited, and after
+    int ended;
+}
+
+prefab Glove
+{
+    Hand { thumb = Thumb, fingers = [Thumb, Little] };
+    entity Thumb { Hot { hp = 40 }; }
+    entity Little { Hot { hp = 50 }; }
+}
+
+// One that has things under it already
+prefab Twigs
+{
+    Nest;
+    entity One { Hot { hp = 1 }; }
+    entity Two { Hot { hp = 2 }; }
+}
+
 event Go { }
 
 scene Main { }
@@ -91,6 +130,7 @@ scene Main { }
 event(EarlySpawned) Setup(with Main, mut Board board)
 {
     board.rink = Spawn(Rink { puckPrefab = Puck });
+    Spawn(Twigs);
     for (var i = 0; i < 300; i++) Spawn(Loose { n = i });
 }
 
@@ -185,6 +225,59 @@ system Play(mut Rink rink, mut World world)
     rink.typed = world.Exists(cold) && world.Has<Cold>(cold) && world.Parent(cold) == made && !world.Exists(none) && !world.Has<Cold>(none) && world.Parent(none) == default;
 }
 
+// All under an entity, depth first, and what is right under it, each a number of what they are and their order
+int WalkUnder(World world, Entity root)
+{
+    mut var found = 0;
+    mut var at = world.NextUnder(root, root, true);
+    while (at != default)
+    {
+        found = found * 7 + (world.TryGet<Hot>(at, out var hot) ? hot.hp : 1000);
+        at = world.NextUnder(root, at, true);
+    }
+    return found;
+}
+
+int WalkBeside(World world, Entity root)
+{
+    mut var found = 0;
+    mut var at = world.FirstChild(root);
+    while (at != default)
+    {
+        found = found * 7 + (world.TryGet<Hot>(at, out var hot) ? hot.hp : 1000);
+        at = world.NextSibling(at);
+    }
+    return found;
+}
+
+// What it puts under one that was there is under it at once, after what already is
+[Tick]
+system Nests(mut Nest nest, World world)
+{
+    nest.step++;
+    if (nest.step == 2)
+    {
+        nest.walkedAfter = WalkUnder(world, this);
+        nest.besideAfter = WalkBeside(world, this);
+    }
+    if (nest.step != 1) return;
+    var one = world.Child(this, 0);
+    var third = Spawn(Hot { hp = 3 });
+    third.SetParent(this, false);
+    var puck = Spawn(Puck);
+    puck.SetParent(this, false);
+    var gone = Spawn(Hot { hp = 5 });
+    gone.SetParent(this, false);
+    gone.SetParent(default, false);
+    var alone = Spawn(Hot { hp = 6 });
+    alone.SetParent(one, false);
+    nest.count = world.ChildCount(this) * 10 + world.ChildCount(one);
+    nest.named = world.Child(this, 2) == third && world.Child(this, 3) == puck && world.Child(this, 4) == default && world.FirstChild(one) == alone;
+    nest.under = world.Parent(third) == this && world.NextSibling(world.Child(this, 1)) == third && world.NextSibling(puck) == default;
+    nest.walked = WalkUnder(world, this);
+    nest.beside = WalkBeside(world, this);
+}
+
 // Called for what it made, a function reads and changes that entity's own
 int Warmth() given (Hot self) { return self.hp; }
 void Warm(int by) given (mut Hot self) { self.hp += by; }
@@ -197,6 +290,31 @@ system Call(mut Board board, with Main)
     Warm(4) at Entity<Hot>(made);
     board.called = Warmth() at Entity<Hot>(made);
     Warm(1) at Entity<Hot>(Spawn(Hot { hp = 12345 }));
+}
+
+int Squeeze(int by) given (mut Hand hand, mut World world)
+{
+    world.Edit<Hot>(hand.thumb, hot) { hot.hp -= by; }
+    foreach (var each in hand.fingers) Heat(world, each, 1);
+    hand.held++;
+    Hold(hand, 3);
+    hand.first += hand.held;
+    return world.Get<Hot>(hand.thumb).hp * 1000 + world.Get<Hot>(hand.fingers[1]).hp;
+}
+
+async void Hold(mut Hand hand, int by)
+{
+    hand.held += by;
+    await Wait.Ticks(2);
+    hand.ended = hand.held * 10;
+}
+
+[Tick]
+system Grip(mut Board board, with Main)
+{
+    if (board.squeezed != 0) return;
+    board.glove = Spawn(Glove);
+    board.squeezed = Squeeze(5) at board.glove;
 }
 
 // A run of another system reads nothing of what this one has made, whichever comes first

@@ -158,6 +158,6 @@ static func assign(ctx: PurrLowerCtx, s: Dictionary, pad: String, out: Array) ->
 static func literal(v: Variant) -> String:
 	match typeof(v):
 		TYPE_RECT2: return "Godot.Rect2 { position = %s, size = %s }" % [PurrLower._float2(v.position), PurrLower._float2(v.size)]
-		TYPE_RECT2I: return "Godot.Rect2i { position = int2(%d, %d), size = int2(%d, %d) }" % [v.position.x, v.position.y, v.size.x, v.size.y]
+		TYPE_RECT2I: return "Godot.Rect2i { position = %s, size = %s }" % [PurrLower._value(v.position), PurrLower._value(v.size)]
 		TYPE_AABB: return "Godot.AABB { position = %s, size = %s }" % [PurrLower._float3(v.position), PurrLower._float3(v.size)]
 	return ""

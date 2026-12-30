@@ -214,6 +214,9 @@ namespace PurrNet.Cheetah.CSharp
             if (!openSites.TryGetValue(site, out var targets))
                 return false;
             bool changed = false;
+            foreach (var target in targets)
+                if (facts.TryGetValue(target, out var body))
+                    changed |= PassesForMember(f, body);
             if (site.Through == null)
             {
                 // Open call on this entity (`ApplyEffect(player)`): what its bodies reach is purrc's to hand on; what they
@@ -239,7 +242,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (argument.Bound != null)
                             changed |= Raise(ref argument.Bound.Use, use);
                         else if (HeldOf(argument.Value, f) is Held passed)
-                            changed |= Reached(f, passed, use);
+                            changed |= Reached(f, HandedAs(passed, theirs.Type, argument.Value, f), use);
                         if (HandedComponent(callee, parameter) && parameter.EntityHanded)
                             changed |= EntityPassed(f, argument);
                     }
@@ -272,7 +275,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (argument.Bound != null)
                         changed |= Raise(ref argument.Bound.Use, use);
                     else if (HeldOf(argument.Value, f) is Held passed)
-                        changed |= Reached(f, passed, use);
+                        changed |= Reached(f, HandedAs(passed, argument.Parameter.Type, argument.Value, f), use);
                 }
             }
             // Which body runs is asked of the World
@@ -315,6 +318,13 @@ namespace PurrNet.Cheetah.CSharp
             }
             return null;
         }
+
+        // What a method is handed for a parameter of a class above the one held: the same entity's component of that class,
+        // which a query's row doesn't have, so it's read and changed through the World.
+        Held HandedAs(Held held, ITypeSymbol asked, ExpressionSyntax e, Facts f) =>
+            !(asked is INamedTypeSymbol owner) ? held
+            : Rebase(held, owner, f) ?? (held.Kind == Hold.Found || held.Kind == Hold.Row
+                ? new Held { Kind = Hold.Reference, Type = owner, Variable = held.Variable, Entity = e, Previous = held.Previous } : held);
 
         // A field of a class above the rows' a query holds: refused, with what to write.
         Held NotOnRow(MemberAccessExpressionSyntax m, Held held, INamedTypeSymbol owner)

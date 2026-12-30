@@ -136,18 +136,19 @@ namespace PurrNet.Cheetah.CSharp
             }
             else if (kind == "event")
             {
-                handled = parameters.FirstOrDefault(p => IsEvent(p.Type));
+                if (EventMismatched(method, eventType, parameters, out handled))
+                    return;
                 if (eventType == null && handled == null && message == null)
                 {
                     Report(syntax.Identifier, "PCS0013", $"`{method.Name}` has no event type. Write `[On<Damage>] void {method.Name}(Damage d)` or `[On<Events.Spawned>] void {method.Name}()`.");
                     return;
                 }
-                if (eventType != null && handled != null && !Same(handled.Type, eventType))
+                var heardType = eventType ?? handled?.Type;
+                if (TouchHeard(heardType) == VelocityComputed) // (a static one of this machine's, native: every other is a tick, or plain C#)
                 {
-                    Report(handled.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0013", $"`{method.Name}` is marked `[On<{EventDisplay(eventType)}>]`, so its parameter must be `{EventDisplay(eventType)}`, not `{EventDisplay(handled.Type)}`.");
+                    Report(syntax.Identifier, "PCS0519", $"`[On<{EventDisplay(heardType)}>, Local]` must be on an instance method of the agent's node, but `{method.Name}` is static. Move it to the node's class.");
                     return;
                 }
-                var heardType = eventType ?? handled?.Type;
                 // `Events.Enabled` and `Events.Disabled` are C#'s names for an object's own turn, which Purr has no event of:
                 // heard as a moment of the SimulatedIdentity on the object (MessageOf), and by no method of none
                 if (message == null && heardType != null && IsPurrApi(heardType) && heardType.Name is "Enabled" or "Disabled")
@@ -179,6 +180,11 @@ namespace PurrNet.Cheetah.CSharp
                     Reach(heardType);
                 TouchHanded(syntax, method, parameters);
                 TouchedHanded(syntax, method, handled, partedName); // A touch in Unity's words (Lowerer.Touches.cs)
+            }
+            else if (HearsVelocity(method))
+            {
+                if (!VelocityHanded(syntax, method, parameters)) // (Unity.Agents)
+                    return;
             }
             else if (Has(method, "Local"))
             {
@@ -249,6 +255,16 @@ namespace PurrNet.Cheetah.CSharp
             if (handed && diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id)) == refusals)
                 OwnerHint(method, syntax.Identifier, kind, list);
             ActiveCopies(syntax, method, message); // Its copies for an object turned on or off (Identity.Active)
+        }
+
+        // The event a handler takes, which is the one it is marked with: true, said, for another
+        bool EventMismatched(IMethodSymbol method, INamedTypeSymbol eventType, List<IParameterSymbol> parameters, out IParameterSymbol handled)
+        {
+            handled = parameters.FirstOrDefault(p => IsEvent(p.Type));
+            if (eventType == null || handled == null || Same(handled.Type, eventType))
+                return false;
+            Report(handled.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0013", $"`{method.Name}` is marked `[On<{EventDisplay(eventType)}>]`, so its parameter must be `{EventDisplay(eventType)}`, not `{EventDisplay(handled.Type)}`.");
+            return true;
         }
 
         // What Purr hands code: components, singletons, the input, Time/Session/Devices, rows, the World.

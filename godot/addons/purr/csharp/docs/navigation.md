@@ -84,17 +84,91 @@ public partial class Chaser : SimulatedCharacterBody3D
 ```
 
 - **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
-- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged` and
-  `Events.WaypointReached`, with its `Position`.
+- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged`,
+  `Events.WaypointReached`, with its `Position`, and `Events.VelocityComputed`, by which agents
+  [go around each other](#going-around-each-other).
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
-- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
-- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
+- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
+
+### Going around each other
+
+Tick **Avoidance Enabled** on the agents, as on Godot's own. It's off at first. Your code sets the velocity each wants, gets
+back one that takes it around the others, and moves the body by that:
+
+```csharp
+public partial class Guest : SimulatedCharacterBody3D
+{
+    [Export] public Vector3 Seat = new Vector3(8f, 0f, 8f);
+    [Export] public float Speed = 3f;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Walk()
+    {
+        agent.TargetPosition = Seat;
+        agent.Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+    }
+
+    [On<Events.VelocityComputed>]
+    void Safe(Events.VelocityComputed e)
+    {
+        Velocity = e.SafeVelocity;
+        MoveAndSlide();
+    }
+}
+```
+
+- **The second method runs in the same tick**, and can do all that a `[Simulate]` one can. With Avoidance Enabled off it runs
+  too, with the velocity you set, so ticking it or not changes no code.
+- **`AvoidancePriority`**, from 0 to 1, is how much one matters. It goes around those that matter as much or more, and
+  straight on past the others.
+- **Use 3D Avoidance** is for what flies. Agents with it and agents without it don't mind each other.
+- **Where other code moves a node** (a knockback, a dash), `agent.SetVelocityForced(velocity)` tells the other agents how it
+  goes.
+
+### Doors and crates
+
+Agents go around Godot's own **NavigationObstacle3D**. Put one under a crate, a door or a truck, and give it a **Radius** or
+**Vertices**. It goes where that node goes, also under one your code spawns.
+
+- **What stands** cuts a hole in the ground, and every path goes round that: tick **Affect Navigation Mesh**.
+- **What moves about** is gone around as agents come near: leave **Avoidance Enabled** on, and set the obstacle's velocity as
+  you move it. The agents need Avoidance Enabled too.
+
+A door:
+
+```csharp
+public partial class Door : SimulatedIdentity
+{
+    public bool Open;
+
+    [Command]
+    public void Toggle([Sender] PlayerID sender = default) => Open = !Open;
+
+    [Simulate]
+    void Shut() => GetNode<NavigationObstacle3D>("NavigationObstacle3D").AffectNavigationMesh = !Open;
+}
+```
+
+- **While it's shut**, an agent takes another way, or waits at the door if there is none. It goes on by itself as it opens.
+- **Bake the region with Affect Navigation Mesh off.** A hole that was baked stays there when the door opens.
+- **Holes keep agents off** by the radius the region was baked for. **Carve Navigation Mesh** cuts just the obstacle's outline.
+- **`TimeHorizonObstacles`** is how many seconds before an agent would touch an obstacle it starts to go around it: 0, as Godot
+  has it, is only as it touches. Try 1.
+- **Your code can give anything one**, with the same settings:
+  `Navigation.SetObstacle(this, new Navigation.Obstacle { Radius = 1f });`. `Navigation.RemoveObstacle(this);` takes it away.
+- **A bridge or a gate can be a region of its own**: `Gate.Enabled = false;` on its NavigationRegion3D shuts it.
+- **An obstacle on an agent's own node** is only for the others, while Godot's own agents are pushed by theirs. Leave its Affect
+  Navigation Mesh off, as the hole would be under the agent too.
 
 ## Ground your code gives
 
@@ -116,6 +190,9 @@ public partial class Raft : SimulatedIdentity
 
 Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
 an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
+
+Holes that [obstacles](#doors-and-crates) cut keep agents half a metre off. For wider ones say their radius as you give the
+ground: `Navigation.SetGround(this, nav, 1f);`.
 
 ## A navigation mesh of your own
 

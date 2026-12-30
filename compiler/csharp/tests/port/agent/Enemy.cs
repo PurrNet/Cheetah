@@ -18,11 +18,14 @@ public class Enemy : MonoBehaviour
     {
         agent = GetComponent<NavMeshAgent>();
         agent.stoppingDistance = 1;
+        agent.avoidancePriority = 10;
+        agent.autoRepath = false;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
     }
 
     void Update()
     {
-        agent.SetDestination(target.position);
+        if (!agent.hasPath || agent.isPathStale) agent.SetDestination(target.position);
         if (!agent.pathPending && agent.remainingDistance < 1.5f) hits++;
         lost = agent.pathStatus != UnityEngine.AI.NavMeshPathStatus.PathComplete || agent.path.status == NavMeshPathStatus.PathInvalid;
         corners = agent.path.corners.Length;

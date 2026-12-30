@@ -26,7 +26,8 @@ typedef struct purr_gate purr_gate;
 // Around `inner`, which it closes as its own transport is closed. The host's, with `hosts`; a joiner's reaches
 // `server`. NULL, with `inner` as it was, where there's no memory or no randomness. `now` is the program's time.
 purr_gate *purr_gate_create(purr_transport inner, bool hosts, purr_address server, double now);
-// What to hand the session or the hosting in `inner`'s place.
+// What to hand the session or the hosting in `inner`'s place. Once they close it, as the match is left, the gate asks
+// nothing more, and a proof or an answer that comes later goes nowhere.
 purr_transport purr_gate_transport(purr_gate *g);
 // Once a frame, before the session's update.
 void purr_gate_update(purr_gate *g, double now);

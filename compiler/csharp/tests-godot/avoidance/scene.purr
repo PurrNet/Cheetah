@@ -1,0 +1,12 @@
+// What the bake writes of the scene: each node with its class's parts, and the agent its child node is
+namespace Godot.Scene
+{
+    event(EarlySpawned) Made(with Main)
+    {
+        Entity marker = Spawn(Marker, Transform);
+        Spawn(Walker { Goal = marker }, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Navigation.Follower { avoids = true });
+        Spawn(Walker { Goal = marker }, Runner, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Navigation.Follower { avoids = true });
+        Spawn(Patrol, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Navigation.Follower);
+        Spawn(Bird { Goal = float3(4.0, 0.0, 4.0) }, Transform, Navigation.Follower);
+    }
+}

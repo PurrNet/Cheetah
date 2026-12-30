@@ -24,9 +24,7 @@ PCS0200 Set the shape of `bare` >> `bare.Shape = new SphereShape3D
 PCS0200 Store the result first: `var cast = space.CastMotion(query);` >> `cast[0]`
 PCS0200 A cast's result has two fractions >> `cast[0]`
 PCS0597 `Hidden` is private or protected, so its calls can't start it on a worker thread >> Make `Hidden` internal or public
-PCS0200 `AddSibling` must finish a spawn >> Move branches before `Instantiate<T>()` >> `AddSibling(node);`
-PCS0200 `crate.AddComponent` interrupts the spawn >> `AddSibling(crate)` >> [On<Events.EarlySpawned>]
-PCS0200 `Joined++` interrupts the spawn >> Move this statement before `Instantiate<T>()` >> `AddSibling(crate);`
+PCS0200 `AddSibling(crate)` can't be matched to the `Instantiate` that makes the node >> in the same block
 PGC0010 IsOnFloor >> after MoveAndSlide()
 PGC0010 LinearVelocity >> simulated field
 PCS0300 `ulong` >> Use `long`
@@ -35,7 +33,9 @@ PCS0506 `Position` is the match's, and `_Process`, which runs on this machine on
 PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
 PGC0003 `Scale` of a physics body >> give it a collision shape of each size
 PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that
-PGC0003 `holder` is worked out after a line that already uses `made` >> Work out `holder` above `var made = ...Instantiate<BadAdded>();`.
+PGC0003 `Under = made` needs `made` in the match, and not every way on from there adds it to the scene >> `AddChild(made)` or `made.QueueFree()`
+PGC0003 `made` is one node, and this loop adds it each time it runs >> into the loop
+PGC0003 `made` is never added to the scene. Call `AddChild(made);` or `AddSibling(made);`.
 PCS0200 A simulated query's shape is a BoxShape3D, SphereShape3D or CapsuleShape3D >> `Shape = new SphereShape3D
 PCS0200 always hits bodies >> Remove `CollideWithBodies`
 PCS0200 can only pass this body by >> `CollisionMask` leaves out

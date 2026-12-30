@@ -92,6 +92,12 @@ void CheckCurves(class UPurrMatch* Match, class UWorld* World);
 /** Paths over the ground of a level's Nav Mesh Bounds Volumes, held to Unreal's own, and in a graph. */
 void CheckNavigation(class UPurrMatch* Match, class UWorld* World);
 
+/** Characters that go around each other, by their Details, a graph and C++. */
+void CheckAvoidance(class UPurrMatch* Match, class UWorld* World);
+
+/** What cuts the NavMesh as the match goes: Dynamic Obstacles, Nav Modifiers, what's solid, and code's own. */
+void CheckObstacles(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's Timelines, held to Unreal's own of the same graph, and what its events read of one another. */
 void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 

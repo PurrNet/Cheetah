@@ -14,6 +14,17 @@ static int32 Swap(int32& A, int32& B)
 
 static int32 Kept(int32 Value);
 
+// ...and a type: Second.cpp has one of that name, and so has the match (Knocker.h)
+namespace
+{
+	struct FSwing
+	{
+		int32 Times = 3;
+	};
+
+	int32 Swung(const FSwing& Swing) { return Swing.Times; }
+}
+
 namespace Rules
 {
 	static constexpr int32 Step = 50;
@@ -25,7 +36,8 @@ void ATwins::First()
 	Sum = Raised(Sum) + Step + Most;
 	Sum = Rules::Up(Sum) + Rules::Step;
 	int32 A = 1, B = 2;
-	Firsts = Swap(A, B) + B + Kept(4); // 2 + 2 + 5
+	const FSwing Swing;
+	Firsts = Swap(A, B) + B + Kept(4) + Swung(Swing); // 2 + 2 + 5 + 3
 }
 
 static int32 Kept(int32 Value) { return Value + 1; }

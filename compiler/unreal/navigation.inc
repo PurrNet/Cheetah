@@ -8,7 +8,7 @@
 // both by an FPurrWay, the package's Walker.
 //
 // An AreaMask has a bit for each area, as the editor numbers them: FMatchNavigation::MaskOf(UNavArea_Road::StaticClass())
-// is a constant that it writes with the level, UnrealNavArea_UNavArea_Road.
+// is a constant that it writes with the level, UnrealNavArea_UNavArea_Road. What cuts those NavMeshes is in obstacles.inc.
 // Included by geometry.inc, whose points are turned the same: the package's have y up and are meters.
 
 static const char baked_types[] =
@@ -18,7 +18,9 @@ static const char baked_types[] =
     "UFUNCTION(meta = (Purr = \"UnrealBakedRaycast(default, $0, $1, $2, $3)\")) static bool Raycast(FVector From, FVector To, FVector& Hit, int32 AreaMask = -1);\n"
     "UFUNCTION(meta = (Purr = \"Navigation.AgentType { name = $0 }\")) static FMatchNavAgent For(FString Agent);\n"
     "UFUNCTION(meta = (Purr = \"$0\")) static int32 MaskOf(int32 Area);\n"
-    "UFUNCTION(meta = (Purr = \"Navigation.SetGround($0, $1, true)\")) static void SetGround(ASimulatedActor* Actor, FMatchNavMesh Ground); };\n"
+    "UFUNCTION(meta = (Purr = \"Navigation.SetGround($0, $1, true)\")) static void SetGround(ASimulatedActor* Actor, FMatchNavMesh Ground, float Radius = 50);\n"
+    "UFUNCTION(meta = (Purr = \"UnrealSetObstacle($0, $1)\")) static void SetObstacle(ASimulatedActor* Actor, FMatchNavObstacle Obstacle);\n"
+    "UFUNCTION(meta = (Purr = \"$0.Remove(Navigation.Obstacle)\")) static void RemoveObstacle(ASimulatedActor* Actor); };\n"
     "USTRUCT(meta = (Purr = \"Navigation.AgentType\")) struct FMatchNavAgent { GENERATED_BODY()\n"
     "UPROPERTY(meta = (Purr = \"name\")) FName Name;\n"
     "UFUNCTION(meta = (Purr = \"UnrealBakedPath($s, $0, $1, $2, $3)\")) EPathStatus FindPath(FVector From, FVector To, TArray<FVector>& Corners, int32 AreaMask = -1) const;\n"
@@ -34,6 +36,7 @@ static const char way_types[] =
     "UFUNCTION(meta = (Purr = \"Navigation.SetType($s, UnrealAgentFor(Navigation.AgentType { name = $0 }, $1, $2))\")) void WalksFor(FString Agent, float Radius, float Height);\n"
     "UFUNCTION(meta = (Purr = \"Navigation.SetMask($s, $0)\")) void WalksOver(int32 AreaMask);\n"
     "UFUNCTION(meta = (Purr = \"UnrealSends($s, $0)\")) void Sends(FVector To);\n"
+    "UFUNCTION(meta = (Purr = \"UnrealSetsOff($s, $0)\")) void SetsOff(bool bAnew);\n"
     "UFUNCTION(meta = (Purr = \"UnrealHeads($s, $0, $1, $2)\")) bool Heads(FVector Feet, float Height, float Near);\n"
     "UFUNCTION(meta = (Purr = \"(Navigation.NextCorner($s).xzy * 100)\")) FVector NextPoint() const;\n"
     "UFUNCTION(meta = (Purr = \"(Navigation.LastCorner($s).xzy * 100)\")) FVector LastPoint() const;\n"
@@ -48,6 +51,15 @@ static bool loose(const method *m);
 static const char *who_asks(const lowering *l)
 {
     return loose(l->m) || l->m->is_static ? "*" : str_to_cstr(l->m->owner->name);
+}
+
+// `spawns <who> <class>`: code of who's puts one of the class in the match, or picks it for another to. By it the editor knows
+// who a level can come to have, and holds no other to its NavMeshes: the code is all the project's
+static void tell_spawns(lowering *l, const decl *d)
+{
+    if (!l->said || !l->navigates) return;
+    char *const line = text("spawns\t%s\t" STR_FMT "\n", l->m ? who_asks(l) : l->in ? str_to_cstr(l->in->name) : "*", STR_ARG(d->name));
+    if (!l->asks.data || !strstr(l->asks.data, line)) sb_put(&l->asks, line);
 }
 
 // The text `e` is as it's written, NULL where only the running game knows it: TEXT("Large"), FName(TEXT("Large")), NAME_None
@@ -104,8 +116,14 @@ static value area_mask(lowering *l, const expr *call)
     const expr *e = call->args.items[0];
     while (e->kind == E_PAREN) e = e->a;
     if (e->kind != E_CALL || e->a->kind != E_SCOPE || !str_eq_c(e->a->name, "StaticClass") || e->args.count) {
-        SAY(l, e->at, "PUE0005: MaskOf takes the area's class by its name, which is made a number as the match is built");
-        NOTE(l, "write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), and choose between two of those where it changes");
+        const type *const given = looked_at(l, e, NULL).type;
+        if (is_area(given)) { // One a UPROPERTY says
+            l->masks_area = true;
+            return made(text("UnrealNavMask(%s)", lower_expr(l, e).s), &t_int);
+        }
+        if (given->kind == K_BAD) return lower_expr(l, e);
+        SAY(l, e->at, "PUE0005: MaskOf takes an area's class");
+        NOTE(l, "write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), or name one that Details sets: UPROPERTY(EditAnywhere) TSubclassOf<UNavArea> Area;");
         return lost(l);
     }
     if (l->said) {
@@ -120,12 +138,17 @@ static bool navigates(lowering *l, const expr *call, const method *m, value *out
 {
     const bool agent = str_eq_c(m->owner->name, "FMatchNavAgent");
     l->navigates |= agent || str_eq_c(m->owner->name, "FMatchNavigation") || str_eq_c(m->owner->name, "FPurrWay");
+    if (str_eq_c(m->name, "SetsOff") && !l->obstacles) { // The way it had there is as good as another
+        *out = made("", &t_void);
+        return true;
+    }
     if (!agent && !str_eq_c(m->owner->name, "FMatchNavigation")) return false;
     if (str_eq_c(m->name, "SetGround")) {
         char *const line = text("navground\t%s\n", who_asks(l));
         if (l->said && (!l->asks.data || !strstr(l->asks.data, line))) sb_put(&l->asks, line);
-        return false;
     }
+    if (!agent && obstacle_call(l, call, m, out)) return true;
+    if (str_eq_c(m->name, "SetGround") || str_eq_c(m->name, "SetObstacle") || str_eq_c(m->name, "RemoveObstacle")) return false;
     if (str_eq_c(m->name, "MaskOf")) {
         *out = area_mask(l, call);
         return true;

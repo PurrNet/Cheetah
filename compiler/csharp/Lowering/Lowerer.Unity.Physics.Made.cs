@@ -16,8 +16,11 @@ namespace PurrNet.Cheetah.CSharp
         // What of a new object isn't the game's own class, and those lines set as they do a class's fields
         static bool IsSetAsMade(ITypeSymbol type) => IsMovedBody(type) || IsAgent(type);
 
-        SetLater PartSetOfMade(ISymbol member, ExpressionSyntax value, StatementSyntax at, List<SetLater> before) =>
-            IsAgent(member.ContainingType) ? AgentSetOfMade(member, value, at) : BodySetOfMade(member, value, at, before);
+        // ...the one of them `target` is a member of: for an obstacle's `enabled` it isn't the type that declares it
+        INamedTypeSymbol PartOfMade(ExpressionSyntax target, ISymbol member) => IsSetAsMade(member.ContainingType) ? member.ContainingType : AgentTypeOf(target, member, model);
+
+        SetLater PartSetOfMade(INamedTypeSymbol of, ISymbol member, ExpressionSyntax value, StatementSyntax at, List<SetLater> before) =>
+            IsAgent(of) ? AgentSetOfMade(of, member, value, at) : BodySetOfMade(member, value, at, before);
 
         // A member of a PurrRigidbody or a PurrRigidbody2D set to a value, as a set of its Body where it is made. Null
         // for one that isn't taken there. `before`: what the lines above it set.

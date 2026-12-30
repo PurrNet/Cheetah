@@ -107,6 +107,27 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physics Interaction", meta = (EditCondition = "bEnablePhysicsInteraction"))
 	float StandingDownwardForceScale = 1;
 
+	/** Goes around the others that have this on, as they do around it. Simulated code turns it on and off with
+	 * SetAvoidanceEnabled. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Avoidance")
+	bool bUseRVOAvoidance = false;
+	/** It goes around those as near as this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Avoidance", meta = (ClampMin = 0, Units = "cm", EditCondition = "bUseRVOAvoidance"))
+	float AvoidanceConsiderationRadius = 500;
+	/** How much of going around each other it leaves to the other. With 0.5 on both, each does half. With 1 it goes straight
+	 * on, and the others go around it: a player's. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Avoidance", meta = (ClampMin = 0, ClampMax = 1, EditCondition = "bUseRVOAvoidance"))
+	float AvoidanceWeight = 0.5f;
+	/** The groups it's in. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, AdvancedDisplay, Category = "Character Movement: Avoidance", meta = (EditCondition = "bUseRVOAvoidance"))
+	FNavAvoidanceMask AvoidanceGroup = Purr::Groups(1);
+	/** It goes around who is in any of these. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, AdvancedDisplay, Category = "Character Movement: Avoidance", meta = (EditCondition = "bUseRVOAvoidance"))
+	FNavAvoidanceMask GroupsToAvoid = Purr::Groups(-1);
+	/** ...but around nobody who is in any of these. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, AdvancedDisplay, Category = "Character Movement: Avoidance", meta = (EditCondition = "bUseRVOAvoidance"))
+	FNavAvoidanceMask GroupsToIgnore;
+
 	/** In cm/s. Over the ground, where it stands on something that moves. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah|Character Movement")
 	FVector Velocity = FVector(0, 0, 0);
@@ -134,6 +155,24 @@ public:
 	void Launch(FVector Speed, bool bXYOverride = false, bool bZOverride = false);
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Character Movement")
 	void StopMovement();
+	/** Turns Use RVOAvoidance on or off. */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Character Movement")
+	void SetAvoidanceEnabled(bool bEnable) { bUseRVOAvoidance = bEnable; }
+	/** The groups it's in. */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Character Movement")
+	void SetAvoidanceGroupMask(const FNavAvoidanceMask& GroupMask) { AvoidanceGroup = GroupMask; }
+	void SetAvoidanceGroupMask(int32 GroupFlags) { AvoidanceGroup.Packed = GroupFlags; }
+	int32 GetAvoidanceGroupMask() const { return AvoidanceGroup.Packed; }
+	/** The groups it goes around. */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Character Movement")
+	void SetGroupsToAvoidMask(const FNavAvoidanceMask& GroupMask) { GroupsToAvoid = GroupMask; }
+	void SetGroupsToAvoidMask(int32 GroupFlags) { GroupsToAvoid.Packed = GroupFlags; }
+	int32 GetGroupsToAvoidMask() const { return GroupsToAvoid.Packed; }
+	/** The groups it doesn't go around, whatever Groups To Avoid has. */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Character Movement")
+	void SetGroupsToIgnoreMask(const FNavAvoidanceMask& GroupMask) { GroupsToIgnore = GroupMask; }
+	void SetGroupsToIgnoreMask(int32 GroupFlags) { GroupsToIgnore.Packed = GroupFlags; }
+	int32 GetGroupsToIgnoreMask() const { return GroupsToIgnore.Packed; }
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Character Movement")
 	bool IsMovingOnGround() const { return bOnGround; }
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Character Movement")

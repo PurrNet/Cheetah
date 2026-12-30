@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_floating_character()
 	_levels()
 	_components()
+	_purr_components()
 	_keeps()
 	_slots()
 	_exported_parents()
@@ -48,6 +49,8 @@ func _initialize() -> void:
 	_spawned_whole()
 	_spawned_body()
 	_text_lines()
+	_lowest_numbers()
+	_doubles()
 	_assembly_named()
 	_static_physics()
 	_filters()
@@ -56,6 +59,7 @@ func _initialize() -> void:
 	_settings_in_code()
 	_baked_ground()
 	_agents()
+	_obstacles()
 	quit(1 if _failed > 0 else 0)
 
 
@@ -191,9 +195,96 @@ func _agents() -> void:
 	_check("one that's missing and one of GDScript's: each said, with what to do", said.size() == 2
 		and said[0].begins_with("error PGC0097 Lost has the class Sheep, whose code uses its PurrNavigationAgent3D, and none is right under it")
 		and said[1].begins_with("error PGC0097 Wrong/PurrNavigationAgent3D has the script res://addons/purr/runtime/purr_navigation_agent_3d.gd, which this game's C# can't use. Attach %s" % here), "\n".join(said))
+	# How a node goes, which its code says or hears: held to the classes on the node, base classes too
+	var on: Array = bake._navigation._on.values().filter(func(classes: Array) -> bool: return "Sheep" in classes)
+	_check("the classes on a node with an agent", on.size() == 3, str(bake._navigation._on))
+	var unheard := func(says: Array) -> Array:
+		bake._navigation.velocities = PurrBuildCSharp._velocities({"agent_velocities": says.map(func(one: Array) -> Dictionary:
+			return {"does": one[0], "classes": [one[1]], "name": one[2], "sure": true, "file": "Sheep.cs", "line": 12.0, "col": 9.0})})
+		return bake._navigation.problems(true).slice(2)
+	var wants: Array = unheard.call([["wants", "Sheep", ""]])
+	_check("how it wants to go, where nothing hears how it's to: said once, at the line", wants.size() == 1 and wants[0].severity == "error" and wants[0].code == "PGC0097"
+		and wants[0].file == "res://Sheep.cs" and wants[0].line == 12 and wants[0].message.contains("`[On<Events.VelocityComputed>] void Safe(Events.VelocityComputed e)`"), str(wants))
+	var hears: Array = unheard.call([["hears", "Sheep", "Safe"]])
+	_check("...and a method nothing runs", hears.size() == 1 and hears[0].severity == "warning" and hears[0].message.begins_with("Nothing runs `Safe`: no simulated code"), str(hears))
+	_check("...and neither, of both or of another class", unheard.call([["wants", "Sheep", ""], ["hears", "Sheep", "Safe"]]).is_empty() and unheard.call([["wants", "Dog", ""]]).is_empty(), "")
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	pup.free()
+
+
+# NavigationObstacle3Ds in a C# game: one its class finds by its path beside a region, those of a list, one no code names, and
+# one of a scene code makes. A path that finds another node is said at its line
+func _obstacles() -> void:
+	var obstacle := func(name: String, settings: Dictionary) -> NavigationObstacle3D:
+		var one := NavigationObstacle3D.new()
+		one.name = name
+		for setting: String in settings:
+			one.set(setting, settings[setting])
+		return one
+	var root := Node3D.new()
+	var way := NavigationRegion3D.new()
+	way.name = "Way"
+	way.enabled = false
+	way.navigation_mesh = NavigationMesh.new()
+	way.navigation_mesh.vertices = PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 2), Vector3(0, 0, 2)])
+	way.navigation_mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+	root.add_child(way)
+	var door := Node3D.new()
+	door.name = "Door"
+	door.set_script(_script("res://Door.cs", "extends Node3D\n@export var Walls: Array[Node]\n# GetNode<NavigationRegion3D>(\"../Way\").Enabled = true;\n"))
+	root.add_child(door)
+	door.add_child(obstacle.call("Wall", {"radius": 1.0, "affect_navigation_mesh": true}))
+	var post: NavigationObstacle3D = obstacle.call("Post", {"radius": 0.5, "velocity": Vector3.RIGHT})
+	root.add_child(post)
+	door.Walls = [post, null] as Array[Node]
+	var crate: NavigationObstacle3D = obstacle.call("Crate", {"vertices": PackedVector3Array([Vector3.ZERO, Vector3(2, 0, 0), Vector3(2, 0, 1)]), "affect_navigation_mesh": true, "carve_navigation_mesh": true})
+	crate.position = Vector3(3, 0, 0)
+	root.add_child(crate)
+	var made_root := Node3D.new()
+	made_root.set_script(_script("res://Crate.cs", "extends Node3D\n"))
+	made_root.add_child(obstacle.call("Load", {"radius": 0.75, "affect_navigation_mesh": true}))
+	var by_path := {"res://door.cs": {"name": "Door", "file": "Door.cs", "requires": [], "fields": [{"name": "Walls", "kind": "state", "serialized": true, "shape": 0}],
+		"rays": [{"name": "godot_obstacle_0", "path": "Wall", "file": "Door.cs", "line": 9, "type": "NavigationObstacle3D"}, {"name": "godot_region_0", "path": "../Way", "file": "Door.cs", "line": 10, "type": "NavigationRegion3D"},
+			{"name": "godot_obstacle_1", "path": "../Way", "file": "Door.cs", "line": 11, "type": "NavigationObstacle3D"}]},
+		"res://crate.cs": {"name": "Crate", "file": "Crate.cs", "fields": [], "requires": []}}
+	var by_name := {"Door": by_path["res://door.cs"], "Crate": by_path["res://crate.cs"]}
+	var main := PurrLower.main_scene_path()
+	var bake := PurrBuildCSharp.new()
+	bake._navigation = PurrBuildNavigation.new()
+	bake._navigation.asked = true
+	bake._navigation.walks = true
+	bake._navigation.named = {"NavigationObstacle3D": true, "NavigationRegion3D": true}
+	bake._navigation.changes = {"Door.godot_obstacle_0": true, "Door.godot_region_0": true}
+	bake._navigation.classes_on = PurrBuildCSharp._classes_on
+	bake._navigation.links_on = PurrBuildCSharp._links_on
+	var before := bake.diagnostics.size()
+	var nodes := []
+	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, [], [], {})
+	bake._link_rays(nodes, main)
+	bake._navigation.read(root, main, PurrBuild._world_of)
+	bake._navigation.settle(main, nodes)
+	var its := {"path": "res://crate.tscn", "class": "Crate", "flat": false, "typed_body": false, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
+	bake._read_scene(made_root, by_path, by_name, [], its.nodes, [], [], {})
+	bake._from_root(made_root, its)
+	bake._link_rays(its.nodes, "res://crate.tscn", its.root.merged({"path": "."}, true))
+	bake._navigation.read(made_root, "res://crate.tscn", PurrBuild._world_of)
+	bake._navigation.settle("res://crate.tscn", its.nodes, its.root)
+	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Door\n{\n    List<Entity> Walls;\n    Entity godot_obstacle_0;\n    Entity godot_region_0;\n    Entity godot_obstacle_1;\n}\n", nodes, [], [], [its], [], "none")
+	for one: Array in [["one code finds by its path, a node of its own under the class'", "Godot.Obstacle { radius = 1.0, affect_navigation_mesh = true }"],
+			["one of a list", "Godot.Obstacle { radius = 0.5, velocity = float3(1.0, 0.0, 0.0) }"],
+			["one no code names", "vertices = [float3(0.0, 0.0, 0.0), float3(2.0, 0.0, 0.0), float3(2.0, 0.0, 1.0)], affect_navigation_mesh = true, carve_navigation_mesh = true }"],
+			["a region that's off, by its path", "Godot.NavigationRegion {"]]:
+		_check("obstacles: " + one[0], purr.count(one[1]) == 1, purr)
+	var at := purr.find("GodotCSharp_SpawnScene0(")
+	_check("obstacles: one of a scene code makes", at > 0 and purr.find("Godot.Obstacle { radius = 0.75, affect_navigation_mesh = true }", at) > at, purr)
+	_check("obstacles: the class' fields are theirs", purr.contains("godot_obstacle_0 = ") and purr.contains("godot_region_0 = ") and purr.contains("Walls = ["), purr)
+	var said := bake.diagnostics.slice(before).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	_check("obstacles: a path that finds a region where an obstacle is asked for", said.size() == 1
+		and said[0].begins_with("res://Door.cs:11 PGC0097 `GetNode(\"../Way\")` names no NavigationObstacle3D"), "\n".join(said))
+	bake._navigation = PurrBuildNavigation.new()
+	root.free()
+	made_root.free()
 
 
 # A game with no Settings attribute ticks at the project's Physics Ticks per Second, as GDScript's does
@@ -982,10 +1073,10 @@ func _has(what: String, body: Node2D, wanted: Array, parts: Array = []) -> void:
 
 
 # A SimulatedComponent child (a plain Node with a simulated class's script) is no entity of its own: its component, with
-# what the Inspector set on it, is on its parent's. A plain Node3D with one is an entity where it is, with no class's
-# component, as a GDScript game's; one under a node the match has no entity for (a plain Node, a plain Node2D) is said,
-# as PurrBuild._stray_component says a GDScript game's. The scripts here stand for C# ones (a script is found by its
-# path, as purr-cs's manifest names its file)
+# what the Inspector set on it, is on its parent's. A plain Node3D or Node2D with one is an entity where it is, with no
+# class's component, as a GDScript game's; one under a node the match has no entity for (a plain Node) is said, as
+# PurrBuild._stray_component says a GDScript game's. The scripts here stand for C# ones (a script is found by its path,
+# as purr-cs's manifest names its file)
 func _components() -> void:
 	var guard := _script("res://Guard.cs", "extends Node3D\nvar Strength := 1\nvar Clue: Node\n")
 	var stun := _script("res://Stunnable.cs", "extends Node\nvar Hits := 1\n")
@@ -1010,29 +1101,82 @@ func _components() -> void:
 	var flat := Node2D.new()
 	flat.name = "Flat"
 	root.add_child(flat)
-	_stun(flat, "Lost", stun, 1)
+	flat.position = Vector2(40, 50)
+	_stun(flat, "Stun", stun, 1)
 	var build := PurrBuildCSharp.new()
 	var nodes := []
 	build._read_scene(root, by_path, {}, [], nodes, [], [], {})
 	var written := build._emit_scene_purr("", nodes, [], [], [], [], "3d")
 	_check("a SimulatedComponent child: its component, with its Inspector's value, on its parent's entity",
-		nodes.size() == 2 and written.contains("Guard { Strength = 3 }, Stunnable { Hits = 4 }") and nodes[0].components[0].path == "Guard/Stun", written)
+		nodes.size() == 3 and written.contains("Guard { Strength = 3 }, Stunnable { Hits = 4 }") and nodes[0].components[0].path == "Guard/Stun", written)
 	_check("a plain Node3D with a SimulatedComponent child: an entity where it is, with only the component",
-		nodes.size() == 2 and written.contains("    Spawn(Transform { localPosition = float3(1.0, 2.0, 3.0), localRotation = quaternion(0.0, 0.0, 0.0, 1.0), localScale = float3(1.0, 1.0, 1.0) }, Stunnable { Hits = 6 }, GodotSource { ")
+		nodes.size() == 3 and written.contains("    Spawn(Transform { localPosition = float3(1.0, 2.0, 3.0), localRotation = quaternion(0.0, 0.0, 0.0, 1.0), localScale = float3(1.0, 1.0, 1.0) }, Stunnable { Hits = 6 }, GodotSource { ")
 			and nodes[1]["class"] == "" and nodes[1].get("parent", "") == "", written)
 	var said := build.diagnostics.map(func(d): return d.message)
 	var wanted := "Purr: %s (Stunnable.cs, a SimulatedComponent) isn't right under a simulated node, whose entity its fields go on. Move it under the simulated node or body it belongs to, in "
-	_check("a SimulatedComponent under a plain Node or a plain Node2D: said, with where it goes, as a GDScript game's",
-		said.size() == 2 and said[0].begins_with(wanted % "Holder/Lost") and said[1].begins_with(wanted % "Flat/Lost"), str(said))
+	_check("a plain Node2D with one: an entity where it is, with only the component",
+		nodes.size() == 3 and written.contains("localScale = float3(1.0, 1.0, 1.0) }, Stunnable { Hits = 1 }, GodotSource { ") and nodes[2]["class"] == "" and nodes[2].flat, written)
+	_check("a SimulatedComponent under a plain Node: said, with where it goes, as a GDScript game's",
+		said.size() == 1 and said[0].begins_with(wanted % "Holder/Lost"), str(said))
+	# In a scene that code makes, a root whose field holds a SimulatedComponent child: both are on the root's entity
 	g.set("Clue", g.get_node("Stun"))
 	by_path["res://guard.cs"].fields.append({"name": "Clue", "kind": "state", "shape": -1})
 	var prefab := PurrBuildCSharp.new()
+	prefab._link_types = {"Guard": {"Clue": "Entity<Stunnable>"}}
 	var parts := []
 	prefab._read_scene(g, by_path, {}, [], parts, [], [], {})
-	prefab._root_component_links(g, {"path": "res://guard.tscn", "root": parts[0]})
-	_check("a spawned root exporting its component names the script, scene and field",
-		prefab.diagnostics.size() == 1 and prefab.diagnostics[0].file == "res://Guard.cs"
-			and prefab.diagnostics[0].message.contains("res://guard.tscn exports Guard.Clue"), str(prefab.diagnostics))
+	var made := "\n".join(prefab._spawn_parts(0, {"path": "res://guard.tscn", "root": parts[0], "nodes": [], "fixed": [], "joints": [], "body": {}, "flat": false}))
+	_check("a spawned root's field that holds its own component is its entity, once the component is on it",
+		prefab.diagnostics.is_empty() and made.contains("Entity<Stunnable>(this)")
+			and made.find("Stunnable { Hits = 4 }") >= 0 and made.find("Stunnable { Hits = 4 }") < made.find("Entity<Stunnable>(this)"), str(prefab.diagnostics) + made)
+	root.free()
+
+
+# A .purr component's node in a C# game: the component by its .purr name, with each kind of value the Inspector sets, a
+# struct's by its fields' own properties
+func _purr_components() -> void:
+	var player := _script(PurrSchema.NODES.path_join("Duel/DuelPlayer.cs"), """extends Node
+var health := 7
+var owned_ := 2
+var nobody_ := 0
+var at := Vector2i(1, 2)
+var cell := Vector3i(3, 4, 5)
+var weights := Vector4(1, 2, 3, 4)
+var tint := Color(1, 0.5, 0)
+var hits_: Array = [1, 2]
+var none_: Array = []
+var worth_ := {2: 0.5}
+var stats__armor := 3.5
+var stats__inner__small := 8
+var spare_ := 5
+var stats__own := 6
+""")
+	var shapes := [{"form": "struct", "type": "Duel.Stats", "fields": [{"name": "armor", "shape": -1}, {"name": "inner", "shape": 1}, {"name": "own", "shape": -1}]},
+		{"form": "struct", "type": "Duel.Inner", "fields": [{"name": "small", "shape": -1}]}, {"form": "enum", "type": "Duel.Team"},
+		{"form": "list", "element": -1}, {"form": "map", "key": 2, "element": -1}, {"form": "value", "type": "PlayerID"}]
+	var fields := []
+	for f in [["health", -1], ["owned", 5], ["nobody", 5], ["at", -1], ["cell", -1], ["weights", -1], ["tint", -1], ["hits", 3], ["none", 3], ["worth", 4], ["stats", 0],
+			["spare", -1], ["spare_", -1], ["stats__own", -1]]:   # (its own by the names the Inspector's have)
+		fields.append({"name": f[0], "kind": "state", "shape": f[1]})
+	var file := PurrSchema.NODES.trim_prefix("res://").path_join("Duel/DuelPlayer.cs")
+	var by_path := {("res://" + file).to_lower(): {"name": "Duel.Player", "file": file, "component": true, "fields": fields}}
+	var root := Node3D.new()
+	var post := Node3D.new()
+	post.name = "Post"
+	root.add_child(post)
+	var own := Node.new()
+	own.name = "Player"
+	own.set_script(player)
+	post.add_child(own)
+	var build := PurrBuildCSharp.new()
+	var nodes := []
+	build._read_scene(root, by_path, {}, shapes, nodes, [], [], {})
+	var written := build._emit_scene_purr("", nodes, [], [], [], [], "3d")
+	var wanted := "Duel.Player { health = 7, owned = PlayerID(1), nobody = default, at = int2(1, 2), cell = int3(3, 4, 5), " \
+		+ "weights = float4(1.0, 2.0, 3.0, 4.0), tint = Color(1.0, 0.5, 0.0, 1.0), hits = [1, 2], none = [], " \
+		+ "worth = [Duel.Team(2): 0.5], stats = Duel.Stats { armor = 3.5, inner = Duel.Inner { small = 8 } }, spare_ = 5, stats__own = 6 }"
+	_check("a .purr component's node in a C# game: its component, with every kind of value the Inspector set",
+		build.diagnostics.is_empty() and nodes.size() == 1 and written.contains(wanted), str(build.diagnostics) + written)
 	root.free()
 
 
@@ -1224,6 +1368,28 @@ func _spawned_body() -> void:
 func _text_lines() -> void:
 	var lit := PurrBuildCSharp._purr_literal("Hello,\n\tworld\r", -1)
 	_check("Inspector text with a newline, a tab and a return is escaped", lit == "\"Hello,\\n\\tworld\\r\"", lit)
+
+
+# The lowest int and the lowest long are their bits, as Purr's `-2147483648` is a long (as a GDScript game's: PurrLower._whole)
+func _lowest_numbers() -> void:
+	var modes := [{"form": "enum", "type": "Mode"}, {"form": "list", "element": 0}]
+	for one: Array in [[-2147483648, -1, "0x80000000"], [-2147483647, -1, "-2147483647"], [-9223372036854775807 - 1, -1, "0x8000000000000000"],
+			[Vector2i(-2147483648, 3), -1, "int2(0x80000000, 3)"], [-2147483648, 0, "Mode(0x80000000)"], [[-2147483648, 4], 1, "[Mode(0x80000000), Mode(4)]"]]:
+		var said := PurrBuildCSharp._purr_literal(one[0], one[1], modes)
+		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
+
+
+# A `double` is all its digits with a `d`, without which Purr reads a float. Infinity is the largest float, as in code
+func _doubles() -> void:
+	var shapes := [{"form": "number", "type": "double"}, {"form": "array", "element": 0, "length": 2}, {"form": "number", "type": "float"}]
+	var one_float: float = PackedFloat32Array([0.123456789])[0]
+	for one: Array in [[0.1, 0, "0.1d"], [3.0, 0, "3d"], [0.1 + 0.2, 0, "0.30000000000000004d"], [-1e+300, 0, "-1e+300d"], [INF, 0, "3.4028235E+38"], [1e-300, 0, "1e-300d"],
+			[[0.1, 2.0], 1, "[0.1d, 2d]"], [0.5, 2, "0.5"], [PackedFloat32Array([6.6743e-11])[0], 2, "6.6743e-11"], [3.0, 2, "3.0"], [INF, 2, "3.4028235E+38"], [-INF, 2, "-3.4028235E+38"], [NAN, 2, "0.0"],
+			[1e+39, 2, "3.4028235E+38"], [Vector3(INF, 0.5, -INF), -1, "float3(3.4028235E+38, 0.5, -3.4028235E+38)"]]:
+		var said := PurrBuildCSharp._purr_literal(one[0], one[1], shapes)
+		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
+	var full := PurrBuildCSharp._purr_literal(one_float, 0, shapes)
+	_check("a double that a float holds too keeps its digits", full == "0.12345679104328156d", full)
 
 
 # Nodes dragged into an array field: an empty slot is the null entity, and the others keep their index (as

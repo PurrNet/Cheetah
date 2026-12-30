@@ -14,6 +14,7 @@ var after := Vector2.ZERO
 var pushed := Vector2.ZERO
 var stood := Vector2.ZERO
 var walked := Vector2.ZERO
+var launched := Vector2.ZERO
 var layer := 0
 
 
@@ -91,6 +92,14 @@ func make_more() -> void:
 	h.velocity = Vector2(10, 0)
 	h.velocity += Vector2(10, 0)
 	walked = h.velocity
+	# By its own script's function, before it's added and after
+	var k := crate.instantiate() as RigCrate2D
+	k.position = Vector2(0, 450)
+	k.kind = layer + 3
+	layer += 1
+	k.launch(Vector2(10, 0))
+	add_sibling(k)
+	launched = k.launch(Vector2(10, 0))
 	# A few, put once they're added
 	for i in 3:
 		var each := crate.instantiate() as RigCrate2D

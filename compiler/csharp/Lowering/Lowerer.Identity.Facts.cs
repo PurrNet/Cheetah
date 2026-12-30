@@ -135,6 +135,7 @@ namespace PurrNet.Cheetah.CSharp
             public readonly List<(InvocationExpressionSyntax Call, ITypeSymbol Type)> Adds = new List<(InvocationExpressionSyntax, ITypeSymbol)>();
             public bool Snaps, ShowsBody;       // It snaps an entity; its body's place is its Transform's too (Unity.Physics.Snap)
             public bool Match, Local;           // Reached by the simulation's code, and by this machine's (views, local handlers)
+            public bool ForMember;              // A struct's method calls it, itself or through others: what it reaches, that one is passed (Passes)
             public string TransformName, TimeName, WorldName, EntityName;
             public IParameterSymbol TimeParameter, WorldParameter;
             public Access Physics; public string PhysicsName; public IParameterSymbol PhysicsParameter; // Box3D's world, Unity's Physics (Unity.Physics.Queries)
@@ -152,6 +153,8 @@ namespace PurrNet.Cheetah.CSharp
             public readonly Dictionary<ISymbol, Lookup> Lookups = new Dictionary<ISymbol, Lookup>(SymbolEqualityComparer.Default);
             public readonly Dictionary<SyntaxNode, Lookup> LookupAt = new Dictionary<SyntaxNode, Lookup>();
             public readonly Dictionary<SyntaxNode, Bound> Inline = new Dictionary<SyntaxNode, Bound>();
+            // The own entity's components asked of the World as another's are: ones the run may have added (Identity.AddedBefore)
+            public readonly HashSet<SyntaxNode> Asked = new HashSet<SyntaxNode>();
             // A field a class keeps its own body in, each use of it Inline: the component's name is the field's (Unity.Physics.Kept)
             public readonly Dictionary<Bound, string> KeptNames = new Dictionary<Bound, string>();
             public readonly HashSet<SyntaxNode> KeptLines = new HashSet<SyntaxNode>();   // ...and each line that keeps it, which is Consumed
@@ -682,7 +685,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (api == Api.HasComponent && SelfEntity(ReceiverOf(call), f) && method.TypeArguments[0] is INamedTypeSymbol has && IsComponentType(has))
                         return new Presence { Type = has, Present = true, Call = call };
                     // What it gives is named where it's taken (`out Body body`), or thrown away (`out _`)
-                    if (api == Api.TryGetComponent && SelfEntity(ReceiverOf(call), f) && method.TypeArguments[0] is INamedTypeSymbol tried && IsComponentType(tried)
+                    if (api == Api.TryGetComponent && !f.Asked.Contains(call) && SelfEntity(ReceiverOf(call), f) && method.TypeArguments[0] is INamedTypeSymbol tried && IsComponentType(tried)
                         && call.ArgumentList.Arguments[0].Expression is DeclarationExpressionSyntax given)
                     {
                         var variable = given.Designation is SingleVariableDesignationSyntax single ? f.Model.GetDeclaredSymbol(single) as ILocalSymbol : null;
@@ -808,7 +811,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a constructor that makes a value, which asks the match about what it is handed (Lowerer.Small.cs)
             if (syntax == null && accessor == null)
                 accessor = MakerDeclaration(method);
-            if (syntax == null && accessor == null || IsGenerated(method))
+            if (syntax == null && accessor == null || IsGenerated(method) && !TakesNode(method))
                 return null;
             var f = new Facts { Method = method, Syntax = syntax, Accessor = accessor, Model = ModelOf((SyntaxNode)syntax ?? accessor), Entry = syntax != null && Entries.Any(k => Has(method, k)) };
             facts[method] = f;
@@ -857,10 +860,12 @@ namespace PurrNet.Cheetah.CSharp
                     bound.Name = bound.Name ?? p.Name;
                 }
                 // (`ref` of an object's own body says nothing of it: what the code does with it does)
-                if (p.RefKind == RefKind.Ref && IsIdentity(p.Type))
+                if (p.RefKind == RefKind.Ref && IsIdentity(p.Type) || NodeOf(type) != null && IsGenerated(method) && ChangesNode(p))
                     bound.Use = Access.Write;
                 f.Aliases[p] = bound;
             }
+            if (IsGenerated(method)) // A .purr file's function: its code is Purr's (Lowerer.Godot.Components.cs)
+                return f;
             f.TimeParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "Time"));
             f.WorldParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "World"));
             f.PhysicsParameter = method.Parameters.FirstOrDefault(p => IsBox3DPhysics(p.Type));
@@ -876,6 +881,7 @@ namespace PurrNet.Cheetah.CSharp
             HeardFacts(f); // The C# events its code subscribes to and raises (Identity.Events)
             Locals(f);
             OwnBodies(f);
+            VelocityFacts(f); // (Unity.Agents)
             OwnColliders(f);
             InterpolationSets2D(f);
             if (f.Entry)
@@ -901,6 +907,14 @@ namespace PurrNet.Cheetah.CSharp
         // `out`) or its Transform (`var t = transform;`), in the order they're declared, and whether each is tested.
         void Locals(Facts f)
         {
+            // (one given another component later names whichever it is then)
+            void holds(ILocalSymbol local, Candidate candidate)
+            {
+                if (IsIdentity(candidate.Type) && Reassigned(local, f.Model))
+                    AskedOfWorld(f, local, candidate);
+                else
+                    f.Candidates[local] = candidate;
+            }
             foreach (var node in Seen(f))
             {
                 if (node is VariableDeclaratorSyntax v && v.Initializer != null && f.Model.GetDeclaredSymbol(v) is ILocalSymbol local)
@@ -908,7 +922,7 @@ namespace PurrNet.Cheetah.CSharp
                     var value = Strip(v.Initializer.Value);
                     if (value is InvocationExpressionSyntax made && f.Model.GetSymbolInfo(made).Symbol is IMethodSymbol get && ApiOf(get) == Api.GetComponent
                         && SelfEntity(ReceiverOf(made), f) && get.TypeArguments[0] is INamedTypeSymbol type && IsComponentType(type) && !PutBack(f, local))
-                        f.Candidates[local] = new Candidate { Type = type, Declarator = v, Call = made };
+                        holds(local, new Candidate { Type = type, Declarator = v, Call = made });
                     // (one set again, `var at = transform; at = points[0];`, is a local that names an entity)
                     else if (IsSelfTransform(value, f) && !Reassigned(local, f.Model))
                         f.TransformAliases.Add(local);
@@ -918,7 +932,7 @@ namespace PurrNet.Cheetah.CSharp
                          && call.ArgumentList.Arguments[0].Expression is DeclarationExpressionSyntax declared && declared.Designation is SingleVariableDesignationSyntax single
                          && f.Model.GetDeclaredSymbol(single) is ILocalSymbol variable)
                 {
-                    f.Candidates[variable] = new Candidate { Type = given, Call = call };
+                    holds(variable, new Candidate { Type = given, Call = call });
                 }
                 // `other.TryGetComponent(out Health health)`: a name for another entity's component, a reference
                 else if (node is InvocationExpressionSyntax asked && f.Model.GetSymbolInfo(asked).Symbol is IMethodSymbol other && ApiOf(other) == Api.TryGetComponent
@@ -927,6 +941,13 @@ namespace PurrNet.Cheetah.CSharp
                          && f.Model.GetDeclaredSymbol(one) is ILocalSymbol reference)
                 {
                     f.Given[reference] = ReceiverOf(asked);
+                }
+                // `TryGetComponent(out shield)`, a local or a field declared before: that is given a reference too
+                else if (node is InvocationExpressionSyntax into && f.Model.GetSymbolInfo(into).Symbol is IMethodSymbol kept && ApiOf(kept) == Api.TryGetComponent
+                         && SelfEntity(ReceiverOf(into), f) && kept.TypeArguments[0] is INamedTypeSymbol sought && IsIdentity(sought)
+                         && !(into.ArgumentList.Arguments[0].Expression is DeclarationExpressionSyntax) && !(f.Model.GetSymbolInfo(into.ArgumentList.Arguments[0].Expression).Symbol is IDiscardSymbol))
+                {
+                    f.Asked.Add(into);
                 }
                 else if (node is ForEachStatementSyntax loop)
                 {
@@ -1036,11 +1057,19 @@ namespace PurrNet.Cheetah.CSharp
 
         void Classify(Facts f)
         {
-            foreach (var entry in f.Candidates)
+            foreach (var entry in f.Candidates.ToList())
             {
                 var local = (ILocalSymbol)entry.Key;
                 var candidate = entry.Value;
-                if (candidate.Leading || candidate.Declarator != null && !candidate.Tested)
+                bool needed = candidate.Declarator != null && !candidate.Tested;
+                // (a struct's `out` names the component itself, which the code changes by it)
+                bool named = candidate.Declarator == null && candidate.Type.TypeKind == TypeKind.Struct;
+                if (!candidate.Leading && !named && !IsSelfOf(f, candidate.Type) && (needed ? AddedBefore(candidate.Call, candidate.Type) : AddedAround(candidate.Call, candidate.Type)))
+                {
+                    AskedOfWorld(f, local, candidate);
+                    continue;
+                }
+                if (candidate.Leading || needed)
                 {
                     var bound = f.Bind(candidate.Type, !candidate.Leading, candidate.Call, f.Method);
                     bound.Name = bound.Name ?? local.Name;
@@ -1052,6 +1081,18 @@ namespace PurrNet.Cheetah.CSharp
                 f.LookupAt[candidate.Call] = lookup;
             }
         }
+
+        // A local that names the own entity's component as one of another entity's is named: a reference, asked of the World
+        void AskedOfWorld(Facts f, ILocalSymbol local, Candidate candidate)
+        {
+            f.Candidates.Remove(local);
+            f.Asked.Add(candidate.Call);
+            if (candidate.Declarator == null && candidate.Type.TypeKind == TypeKind.Class)
+                f.Given[local] = ReceiverOf(candidate.Call);
+        }
+
+        // Whether `type` is the class the code is of, or one above it: its own entity has that whatever the code adds
+        static bool IsSelfOf(Facts f, INamedTypeSymbol type) => f.Identity != null && (Same(f.Identity, type) || IsUnder(f.Identity, type));
 
         // What the code reads and writes of the components it holds, the Transform, the clock and the entity, and the
         // methods it calls.
@@ -1145,7 +1186,9 @@ namespace PurrNet.Cheetah.CSharp
                     // A local's own value, a component being destroyed, and a test are no use of its data
                     if (f.Candidates.Values.Any(c => c.Call == call) || IsDestroyed(f, call) || InConsumed(f, call))
                         break;
-                    if (IsTested(f, call))
+                    if (!f.Asked.Contains(call) && !IsTested(f, call) && !IsSelfOf(f, type) && AddedBefore(call, type))
+                        f.Asked.Add(call);
+                    if (f.Asked.Contains(call) || IsTested(f, call))
                     {
                         Asks(f, Access.Read);
                         break;
@@ -1174,6 +1217,8 @@ namespace PurrNet.Cheetah.CSharp
                         f.Adds.Add((call, method.TypeArguments[0]));
                     else if (api == Api.AddComponentValue && call.ArgumentList.Arguments.Count > 0)
                         f.Adds.Add((call, f.Model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type));
+                    if (api == Api.AddComponent && method.TypeArguments[0].TypeKind == TypeKind.Struct && !(call.Parent is ExpressionStatementSyntax))
+                        f.World = Max(f.World, Access.Read); // Its value is a copy of the one added
                     break;
                 case Api.GiveOwnership:
                 case Api.RemoveOwnership:
@@ -1259,7 +1304,7 @@ namespace PurrNet.Cheetah.CSharp
             // A [ViewCall]'s is a send, and its method this machine's: nothing of it is followed (Identity.ViewCall)
             if (CalledViewLearned(f, call, original, receiver))
                 return;
-            if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original) || original.MethodKind != MethodKind.Ordinary)
+            if (!IsWritten(original) || original.MethodKind != MethodKind.Ordinary)
                 return;
             // (`base.Tick()` of an entry runs its body as a function: Identity.Inherit)
             if (Entries.Any(k => Has(original, k)) && !IsBaseCall(call))
@@ -1629,6 +1674,10 @@ namespace PurrNet.Cheetah.CSharp
                             {
                                 lookup.Written = true;
                             }
+                            else if (IsCopyOfAdded(f, id))
+                            {
+                                f.CopyWrites.Add(target);
+                            }
                         }
                         else if ((symbol is IFieldSymbol || symbol is IPropertySymbol) && !symbol.IsStatic && f.Self != null && IsIdentity(symbol.ContainingType)
                             && !IsInitialized(id))
@@ -1676,6 +1725,10 @@ namespace PurrNet.Cheetah.CSharp
                             inline.Use = Access.Write;
                             if (inline.Type.TypeKind == TypeKind.Struct)
                                 f.CopyWrites.Add(target);
+                        }
+                        else if (IsCopyOfAdded(f, call))
+                        {
+                            f.CopyWrites.Add(target);
                         }
                         return;
                     default:
@@ -1817,8 +1870,7 @@ namespace PurrNet.Cheetah.CSharp
                         }
                         // What a call reaches is purrc's to hand on (`given`), but what one of a struct's method is
                         // passed, its caller has (Identity.Given, `MemberArguments`)
-                        if (IsMember(callee.Method))
-                            changed |= Passes(f, callee);
+                        changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
                         if (callee.WorldParameter == null)
                             changed |= Raise(ref f.World, callee.World);
                         if (callee.Switches2D && !f.Switches2D)
@@ -1916,7 +1968,7 @@ namespace PurrNet.Cheetah.CSharp
                             if (argument.Bound != null)
                                 changed |= Raise(ref argument.Bound.Use, use);
                             else if (HeldOf(argument.Value, f) is Held passed)
-                                changed |= Reached(f, passed, use);
+                                changed |= Reached(f, HandedAs(passed, argument.Parameter.Type, argument.Value, f), use);
                             // ...and the entity of a component it is handed, where it needs it (Identity.Entities, Handed)
                             if (parameter.EntityHanded)
                                 changed |= EntityPassed(f, argument);
@@ -1950,6 +2002,17 @@ namespace PurrNet.Cheetah.CSharp
                 changed = true;
             }
             return changed;
+        }
+
+        // ...and that method can't be given anything, so what the functions it calls reach, however far down, is its own
+        // need too
+        bool PassesForMember(Facts f, Facts callee)
+        {
+            if (!IsMember(f.Method) && !f.ForMember)
+                return false;
+            bool changed = !callee.ForMember;
+            callee.ForMember = true;
+            return Passes(f, callee) || changed;
         }
 
         static bool Raise(ref Access mine, Access theirs)

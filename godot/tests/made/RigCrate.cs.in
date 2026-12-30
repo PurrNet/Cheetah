@@ -12,4 +12,10 @@ public partial class RigCrate : SimulatedRigidBody3D
     {
         Began = LinearVelocity;
     }
+
+    public Vector3 Launch(Vector3 by)
+    {
+        LinearVelocity += by;
+        return LinearVelocity;
+    }
 }

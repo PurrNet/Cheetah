@@ -384,6 +384,9 @@ public:
 
 :::unity
 - **Agent Type** is whose NavMesh it walks, by its name in the Navigation window.
+- **Agents go around each other.** `agent.avoidancePriority = enraged ? 0 : 50;` sends an angry boss straight through the
+  crowd: 0 matters most, and others step aside for it. It's **Priority** in the Inspector. **Quality**
+  (`obstacleAvoidanceType`) is how many others an agent minds at once, and with **None** it goes straight on.
 - **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
   after `var wolf = Instantiate(wolfPrefab);`, and so does everything else of the agent.
 :::
@@ -391,18 +394,23 @@ public:
 :::web
 - **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`. What that
   returns has its `agent` at once too: `wolf.agent.setDestination(this.den);`.
+- **They go around each other.** The one with the lower `avoidancePriority` goes first and the others step aside. It's 50
+  unless you set it, from 0 to 99: `agent.avoidancePriority = this.enraged ? 0 : 50;`. How well one does it is its
+  `obstacleAvoidanceType`: `ObstacleAvoidanceType.HighQualityObstacleAvoidance` unless you set a lower one.
 :::
 
 :::godot
 - **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
-- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed` and
-  `waypoint_reached`, whose handler takes the `position`.
+- **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed`,
+  `waypoint_reached`, whose handler takes `details`, with its `details.position`, and `velocity_computed`, by which agents
+  [go around each other](#going-around-each-other).
 :::
 
 :::godot-csharp
 - **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
-- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged` and
-  `Events.WaypointReached`, with its `Position`.
+- **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged`,
+  `Events.WaypointReached`, with its `Position`, and `Events.VelocityComputed`, by which agents
+  [go around each other](#going-around-each-other).
 :::
 
 :::unreal
@@ -418,10 +426,313 @@ public:
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
-- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
-:::unity godot godot-csharp unreal
-- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
+- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
+
+:::unity
+### Doors and crates
+
+A **NavMesh Obstacle** is in the way of the match's agents, as it is of Unity's. Add Unity's own to a door or a crate, also to
+one that's only scenery, and tick **Carve**. Paths then lead around it, or up to it where it shuts the only way. Turned off,
+it lets them through:
+
+```csharp unity project=door
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine;
+using UnityEngine.AI;
+
+public class Door : SimulatedIdentity
+{
+    [SerializeField] NavMeshObstacle blocks;
+    public bool open;
+
+    [Command]
+    public void Push([Sender] PlayerID sender = default)
+    {
+        open = !open;
+        blocks.enabled = !open;
+    }
+}
+```
+
+- **Leave Carve off for what keeps moving**, such as a cart. Agents steer around it as they do around each other.
+- **Agents find a new path by themselves** as a door shuts or opens. With **Auto Repath** off, your code says when:
+  `if (agent.isPathStale) agent.SetDestination(goal);`.
+- **What code makes** can have one too:
+  `Navigation.SetObstacle(this, new Navigation.Obstacle { size = new Vector3(2, 2, 1), carving = true });`. It has the names
+  and defaults of Unity's, and `Navigation.RemoveObstacle(this);` takes it away.
+- **Somebody who falls can lie in the way.** Give them an obstacle that's off, and turn it on once the agent is off:
+  `agent.enabled = false; body.enabled = true;`.
+:::
+
+:::unreal
+### Doors and crates
+
+A box, sphere or capsule component with **Dynamic Obstacle** on is in the way of the match's agents, as it is of Unreal's AI,
+wherever it moves. Paths lead around it, or up to it where it shuts the only way. Turned off, it lets them through:
+
+```cpp unreal project=door file=Door.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/BoxComponent.h"
+#include "NavAreas/NavArea_Null.h"
+#include "Simulated.h"
+#include "Door.generated.h"
+
+UCLASS()
+class ADoor : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Box;
+
+	ADoor()
+	{
+		RootComponent = Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
+		Box->SetBoxExtent(FVector(100, 10, 100));
+		Box->bDynamicObstacle = true;
+		Box->SetAreaClassOverride(UNavArea_Null::StaticClass());
+	}
+
+	COMMAND(WithSender) void Push(FPlayerID Sender) { Box->bDynamicObstacle = !Box->bDynamicObstacle; }
+};
+```
+
+- **Let the ground change first.** Select the level's RecastNavMesh, set its **Runtime Generation** to **Dynamic Modifiers
+  Only**, and build paths again. With **Static**, as it is at first, nothing changes the ground. With **Dynamic**, all that
+  blocks and can move does, with no setting of its own.
+- **`NavArea_Null` is a hole.** Without it the area is `NavArea_Obstacle`: agents go around while there's another way, and
+  straight through where there's none.
+- **For a crate or any other mesh**, add a **Nav Modifier** component. Its area is `NavArea_Null` at first, and `SetAreaClass`
+  changes it.
+- **What code makes** can block too: `FMatchNavObstacle Wall; Wall.BoxExtent = FVector(200, 20, 100);` and
+  `FMatchNavigation::SetObstacle(this, Wall);`. `FMatchNavigation::RemoveObstacle(this);` takes it away. Both are nodes in a
+  Blueprint, and so are Set Area Class and Set Navigation Relevancy of a Nav Modifier.
+:::
+
+:::unreal
+### Going around each other
+
+Tick **Use RVOAvoidance** on the Purr Character Movement of each, as on Unreal's own. It's off at first. Two that meet each
+make half the way, and one with an **Avoidance Weight** of 1 goes straight on while the others go around it: a player's.
+
+```cpp unreal project=crowd file=Zombie.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/CapsuleComponent.h"
+#include "PurrCharacterMovement.h"
+#include "Zombie.generated.h"
+
+UCLASS()
+class AZombie : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCharacterMovement> Movement;
+	UPROPERTY() bool bCharges = false;
+
+	AZombie()
+	{
+		RootComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+		Movement = CreateDefaultSubobject<UPurrCharacterMovement>(TEXT("Movement"));
+		Movement->bUseRVOAvoidance = true;
+		Movement->AvoidanceConsiderationRadius = 250;
+	}
+
+	SIMULATE() void Walk()
+	{
+		Movement->SetAvoidanceEnabled(!bCharges);
+		Movement->AddMovementInput(GetActorForwardVector());
+	}
+};
+```
+
+- **It needs no Purr Path Following.** With one, they stay on the walkable ground as they go around.
+- **It steers on the ground alone**, and never one that stands still: the others go around it.
+- **Groups say who goes around whom**: Avoidance Group, Groups To Avoid and Groups To Ignore, under Advanced.
+- **In a Blueprint** the settings are variables of the component, and Set Avoidance Enabled is a node.
+:::
+
+:::godot godot-csharp
+### Going around each other
+
+Tick **Avoidance Enabled** on the agents, as on Godot's own. It's off at first. Your code sets the velocity each wants, gets
+back one that takes it around the others, and moves the body by that:
+:::
+
+:::godot
+```gdscript godot project=crowd file=guest.gd
+class_name Guest
+extends SimulatedCharacterBody3D
+
+@export var seat := Vector3(8.0, 0.0, 8.0)
+@export var speed := 3.0
+
+@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+
+
+#@simulate
+func _walk(_delta: float) -> void:
+	agent.target_position = seat
+	agent.velocity = position.direction_to(agent.get_next_path_position()) * speed
+
+
+#@on(agent.velocity_computed)
+func _on_velocity_computed(safe_velocity: Vector3) -> void:
+	velocity = safe_velocity
+	move_and_slide()
+```
+
+- **The second function runs in the same tick**, and can do all that a `#@simulate` one can. With Avoidance Enabled off it runs
+  too, with the velocity you set, so ticking it or not changes no code.
+- **`avoidance_priority`**, from 0 to 1, is how much one matters. It goes around those that matter as much or more, and
+  straight on past the others.
+- **Use 3D Avoidance** is for what flies. Agents with it and agents without it don't mind each other.
+- **Where other code moves a node** (a knockback, a dash), `agent.set_velocity_forced(velocity)` tells the other agents how it
+  goes.
+:::
+
+:::godot-csharp
+```csharp godot-csharp project=crowd file=Guest.cs
+public partial class Guest : SimulatedCharacterBody3D
+{
+    [Export] public Vector3 Seat = new Vector3(8f, 0f, 8f);
+    [Export] public float Speed = 3f;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Walk()
+    {
+        agent.TargetPosition = Seat;
+        agent.Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+    }
+
+    [On<Events.VelocityComputed>]
+    void Safe(Events.VelocityComputed e)
+    {
+        Velocity = e.SafeVelocity;
+        MoveAndSlide();
+    }
+}
+```
+
+- **The second method runs in the same tick**, and can do all that a `[Simulate]` one can. With Avoidance Enabled off it runs
+  too, with the velocity you set, so ticking it or not changes no code.
+- **`AvoidancePriority`**, from 0 to 1, is how much one matters. It goes around those that matter as much or more, and
+  straight on past the others.
+- **Use 3D Avoidance** is for what flies. Agents with it and agents without it don't mind each other.
+- **Where other code moves a node** (a knockback, a dash), `agent.SetVelocityForced(velocity)` tells the other agents how it
+  goes.
+:::
+
+:::godot godot-csharp
+### Doors and crates
+
+Agents go around Godot's own **NavigationObstacle3D**. Put one under a crate, a door or a truck, and give it a **Radius** or
+**Vertices**. It goes where that node goes, also under one your code spawns.
+
+- **What stands** cuts a hole in the ground, and every path goes round that: tick **Affect Navigation Mesh**.
+- **What moves about** is gone around as agents come near: leave **Avoidance Enabled** on, and set the obstacle's velocity as
+  you move it. The agents need Avoidance Enabled too.
+
+A door:
+:::
+
+:::godot
+```gdscript godot project=agent file=door.gd
+class_name Door
+extends SimulatedIdentity
+
+var open := false
+
+@onready var block: NavigationObstacle3D = $NavigationObstacle3D
+
+
+#@command @sender
+func toggle(_sender: int) -> void:
+	open = not open
+
+
+#@simulate
+func _shut(_delta: float) -> void:
+	block.affect_navigation_mesh = not open
+```
+
+- **While it's shut**, an agent takes another way, or waits at the door if there is none. It goes on by itself as it opens.
+- **Bake the region with Affect Navigation Mesh off.** A hole that was baked stays there when the door opens.
+- **Holes keep agents off** by the radius the region was baked for. **Carve Navigation Mesh** cuts just the obstacle's outline.
+- **`time_horizon_obstacles`** is how many seconds before an agent would touch an obstacle it starts to go around it: 0, as
+  Godot has it, is only as it touches. Try 1.
+- **Your code can give anything one**, with the same settings:
+  `var shape := Navigation.Obstacle.new()`, `shape.radius = 1.0`, then `Navigation.set_obstacle(self, shape)`.
+  `Navigation.remove_obstacle(self)` takes it away.
+- **A bridge or a gate can be a region of its own**: `gate.enabled = false` on its NavigationRegion3D shuts it.
+- **An obstacle on an agent's own node** is only for the others, while Godot's own agents are pushed by theirs. Leave its Affect
+  Navigation Mesh off, as the hole would be under the agent too.
+:::
+
+:::godot-csharp
+```csharp godot-csharp project=agent file=Door.cs
+public partial class Door : SimulatedIdentity
+{
+    public bool Open;
+
+    [Command]
+    public void Toggle([Sender] PlayerID sender = default) => Open = !Open;
+
+    [Simulate]
+    void Shut() => GetNode<NavigationObstacle3D>("NavigationObstacle3D").AffectNavigationMesh = !Open;
+}
+```
+
+- **While it's shut**, an agent takes another way, or waits at the door if there is none. It goes on by itself as it opens.
+- **Bake the region with Affect Navigation Mesh off.** A hole that was baked stays there when the door opens.
+- **Holes keep agents off** by the radius the region was baked for. **Carve Navigation Mesh** cuts just the obstacle's outline.
+- **`TimeHorizonObstacles`** is how many seconds before an agent would touch an obstacle it starts to go around it: 0, as Godot
+  has it, is only as it touches. Try 1.
+- **Your code can give anything one**, with the same settings:
+  `Navigation.SetObstacle(this, new Navigation.Obstacle { Radius = 1f });`. `Navigation.RemoveObstacle(this);` takes it away.
+- **A bridge or a gate can be a region of its own**: `Gate.Enabled = false;` on its NavigationRegion3D shuts it.
+- **An obstacle on an agent's own node** is only for the others, while Godot's own agents are pushed by theirs. Leave its Affect
+  Navigation Mesh off, as the hole would be under the agent too.
+:::
+
+:::web
+### Doors and crates
+
+Agents go around a `PurrNavMeshObstacle`. With `carving` it cuts a hole in the ground, just where it is, and every path goes
+around that. A door:
+
+```ts web project=agent file=door.ts
+import { command, defineEntity, PurrNavMeshObstacle, Simulated, simulate, Vec3, type Sender } from "@purrnet/cheetah";
+
+export class Door extends Simulated {
+    open = false;
+
+    @command toggle(sender: Sender) { this.open = !this.open; }
+    @simulate block(obstacle: PurrNavMeshObstacle) { obstacle.enabled = !this.open; }
+}
+
+export const DoorEntity = defineEntity({
+    door: Door,
+    obstacle: new PurrNavMeshObstacle({ size: new Vec3(2, 2, 0.3), carving: true }),
+});
+```
+
+- **While it's shut**, an agent takes another way, or waits at the door if there is none. It goes on by itself as it opens.
+- **With a `radius` it's round, with a `size` it's a box**: `new PurrNavMeshObstacle({ radius: 0.5, carving: true })`.
+- **Carve what stands**: a door, a crate, a wall. What moves about does without: agents go around it as they come near. A
+  carved crate that's pushed has no hole as it moves, and has it again half a second after (`carvingTimeToStationary`).
+- **Your code can give anything one**: `Navigation.setObstacle(this, { radius: 1, carving: true });`, and
+  `Navigation.removeObstacle(this);` takes it away.
+- **An agent that stops to block the way** has both, with one on at a time: spawn it with the obstacle's `enabled: false`, and
+  when it stands, `agent.enabled = false; obstacle.enabled = true;`.
 :::
 
 ## Ground your code gives
@@ -497,9 +808,27 @@ public:
 Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
 an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
 
+:::unreal
+[Obstacles](#doors-and-crates) keep agents half a meter off, the radius of who walks. For wider ones say it as you give the
+ground: `FMatchNavigation::SetGround(this, Ground, 100);`.
+:::
+
 :::web
 `Navigation.findPath(from, to)`, `Navigation.nearest(point)` and `Navigation.raycast(from, to)` ask all the ground your code
 has given, and answer as [a mesh's own calls](#what-it-answers) do.
+
+[Obstacles](#doors-and-crates) that carve keep agents half a metre off, the radius of who walks. For wider ones say it as
+you give the ground: `Navigation.setGround(this, nav, 1)`.
+:::
+
+:::godot
+Holes that [obstacles](#doors-and-crates) cut keep agents half a metre off. For wider ones say their radius as you give the
+ground: `Navigation.set_ground(self, nav, 1.0)`.
+:::
+
+:::godot-csharp
+Holes that [obstacles](#doors-and-crates) cut keep agents half a metre off. For wider ones say their radius as you give the
+ground: `Navigation.SetGround(this, nav, 1f);`.
 :::
 
 ## A navigation mesh of your own

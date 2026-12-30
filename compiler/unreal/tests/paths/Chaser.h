@@ -83,6 +83,37 @@ public:
 	}
 };
 
+// Makes one, and sends it in the same tick
+UCLASS()
+class ANest : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(EditAnywhere) TSubclassOf<AChaser> Kind;
+
+	SIMULATE() void Hatch()
+	{
+		if (Match::Tick() != 150) return;
+		AChaser* Made = Match::Spawn<AChaser>(Kind, FVector(100, 900, 91));
+		Made->Lane = 17;
+		Made->GoAt = 1000;
+		Made->Path->AcceptanceRadius = 20;
+		Made->Ask(FVector(400, 900, 0));
+	}
+};
+
+// Makes one by its class, which no UPROPERTY of its names
+UCLASS()
+class ABurrow : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	SIMULATE() void Dig()
+	{
+		if (Match::Tick() == 150) Match::Spawn<AChaser>(GetActorLocation());
+	}
+};
+
 // Has ground its own code makes, and goes along y with who is on it
 UCLASS()
 class ARaft : public ASimulatedActor

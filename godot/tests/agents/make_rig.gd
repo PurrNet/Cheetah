@@ -1,5 +1,6 @@
 ## How rig.tscn and crew.tscn were made: ground baked round walls, a pool of mud, a ledge no one can get to, who walks it, and a
-## raft whose ground code makes, with a rider in the scene and one that code makes. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
+## raft whose ground code makes, with a rider in the scene and one that code makes. And who meets whom off the ground, and what's
+## in the way of others: a door, a crate, a gate, a post and a truck. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
 ##   godot --headless --path <project> --script res://tests/agents/make_rig.gd
 ## (without the unique_id that a newer Godot gives each node)
 extends SceneTree
@@ -56,17 +57,100 @@ func _initialize() -> void:
 	rider.position = Vector3(98, 5.5, 38)
 	rider.raft = raft
 	_agent(rider, {"target_desired_distance": 0.2, "path_desired_distance": 0.2})
+	# Two of each at each other, where only they are near enough to see each other
+	for i in 2:
+		var way := Vector3(12 - 24 * i, 0, 0)
+		var aside := Vector3(0, 0, 0.1 * i)
+		var wide := {"avoidance_enabled": true, "radius": 0.75, "neighbor_distance": 10.0, "max_neighbors": 3, "time_horizon_agents": 2.0}
+		_passer("Meets%d" % i, Vector3(200, 0, 0) + aside, way, wide)
+		_passer("Through%d" % i, Vector3(300, 0, 0), way, {})
+		_passer("Yields" if i else "Keeps", Vector3(400, 0, 0) + aside, way, {"avoidance_enabled": true, "avoidance_priority": 1.0 - 0.5 * i})
+		_passer("Unseen%d" % i, Vector3(500, 0, 0), way, {"avoidance_enabled": true, "avoidance_layers": 2, "avoidance_mask": 4})
+		var flyer := _add(Node3D.new(), "Flyer%d" % i, _root) as Node3D
+		flyer.set_script(load(HERE + "flyer.gd"))
+		flyer.position = Vector3(600, 10 + 0.1 * i, 0) - way / 2
+		flyer.to = Vector3(600, 10, 0) + way / 2
+		_agent(flyer, {"avoidance_enabled": true, "use_3d_avoidance": true, "keep_y_velocity": false})
+	# One with nobody about, and one with obstacles on nodes under its own, for others to go around
+	for name: String in ["Bare", "Carries"]:
+		_passer(name, Vector3(800 if name == "Bare" else 900, 0, 0), Vector3(12, 0, 0), {"avoidance_enabled": true, "time_horizon_obstacles": 1.0})
+	var carries := _root.get_node("Carries")
+	_obstacle(carries, "Obstacle", {"radius": 1.0})
+	var arm := _add(Node3D.new(), "Arm", carries) as Node3D
+	arm.position = Vector3(1, 0, 0)
+	_obstacle(arm, "Obstacle", {"radius": 0.5, "vertices": _square(0.5, 0.5)})
+	var stroller := _add(CharacterBody3D.new(), "Stroller", _root) as CharacterBody3D
+	stroller.set_script(load(HERE + "stroller.gd"))
+	stroller.position = Vector3(700, 0, 0)
+	_add(CollisionShape3D.new(), "Shape", stroller).set("shape", CapsuleShape3D.new())
+	_agent(stroller, {"avoidance_enabled": true})
+	_halls()
+	_posts()
 	var watch := Node.new()
 	watch.name = "Watch"
 	_root.add_child(watch)
 	watch.owner = _root
 	watch.set_script(load(HERE + "watch.gd"))
 	watch.walker = _root.get_node("Fine")
+	watch.meets = _root.get_node("Meets0")
 	var packed := PackedScene.new()
 	packed.pack(_root)
 	ResourceSaver.save(packed, HERE + "rig.tscn")
 	_root.free()
 	quit()
+
+
+# A hall that a wall parts, with a door in it, the long way round at the wall's end, and a crate on the other side. And one whose
+# halves only a gate joins, which is a region of its own
+func _halls() -> void:
+	var hall := NavigationMeshSourceGeometryData3D.new()
+	_box(hall, Vector3(0, -0.5, 0), Vector3(24, 1, 12))
+	_box(hall, Vector3(0, 1, -3.5), Vector3(1, 3, 5))
+	_box(hall, Vector3(0, 1, 2.5), Vector3(1, 3, 3))
+	_region("Hall", _baked(hall, AABB(Vector3(-12, -1, -6), Vector3(24, 8, 12)))).position = Vector3(1000, 0, 0)
+	var door := _add(Node3D.new(), "Door", _root) as Node3D
+	door.set_script(load(HERE + "door.gd"))
+	door.position = Vector3(1000, 0, 0)
+	_obstacle(door, "Block", {"vertices": _square(0.5, 1.0)})
+	var crate := _add(Node3D.new(), "Crate", _root) as Node3D
+	crate.position = Vector3(1005, 0, 0)
+	_obstacle(crate, "Obstacle", {"vertices": _square(1.0, 1.0), "affect_navigation_mesh": true})
+	var there := Vector3(1008, 0, 0)
+	var home := Vector3(992, 0, 0)
+	_walker("Caller", home, [there, home, there, home], {"path_desired_distance": 0.1})   # (it cuts corners by that much)
+
+	var floor_ := NavigationMeshSourceGeometryData3D.new()
+	_box(floor_, Vector3(0, -0.5, 0), Vector3(24, 1, 6))
+	_region("West", _baked(floor_, AABB(Vector3(-12, -1, -3), Vector3(10, 8, 6)))).position = Vector3(1000, 0, 40)
+	_region("East", _baked(floor_, AABB(Vector3(2, -1, -3), Vector3(10, 8, 6)))).position = Vector3(1000, 0, 40)
+	var gate := _region("Gate", _baked(floor_, AABB(Vector3(-2, -1, -3), Vector3(4, 8, 6))))
+	gate.position = Vector3(1000, 0, 40)
+	gate.enabled = false
+	var visitor := _add(Node3D.new(), "Visitor", _root) as Node3D
+	visitor.set_script(load(HERE + "visitor.gd"))
+	visitor.position = Vector3(992, 0, 40)
+	visitor.gate = gate
+	visitor.to = Vector3(1008, 0, 40)
+	_agent(visitor, {})
+
+
+# What's gone around off the ground: a square, a round one, and one that drives across
+func _posts() -> void:
+	var minds := {"avoidance_enabled": true, "time_horizon_obstacles": 1.0}
+	for name: String in ["Square", "Round", "Truck"]:
+		var at := Vector3(1100 + 100 * ["Square", "Round", "Truck"].find(name), 0, 0)
+		var post := _add(Node3D.new(), name, _root) as Node3D
+		post.position = at + Vector3(0, 0, -4.5 if name == "Truck" else -0.1)
+		if name == "Truck":
+			post.set_script(load(HERE + "truck.gd"))
+			post.speed = Vector3(0, 0, 2)
+		_obstacle(post, "KeepOut", {"vertices": _square(1.0, 1.0)} if name == "Square" else {"radius": 1.0})
+		_passer("By" + name, at, Vector3(12, 0, 0), minds)
+
+
+# Corners that keep out: the other way round they keep in
+func _square(x: float, z: float) -> PackedVector3Array:
+	return PackedVector3Array([Vector3(-x, 0, -z), Vector3(x, 0, -z), Vector3(x, 0, z), Vector3(-x, 0, z)])
 
 
 # One more rider, which code makes: its agent is its root's
@@ -100,6 +184,12 @@ func _agent(under: Node, settings: Dictionary) -> void:
 		agent.set(setting, settings[setting])
 
 
+func _obstacle(under: Node, name: String, settings: Dictionary) -> void:
+	var obstacle := _add(NavigationObstacle3D.new(), name, under)
+	for setting: String in settings:
+		obstacle.set(setting, settings[setting])
+
+
 func _walker(name: String, at: Vector3, goals: Array, settings: Dictionary) -> Node3D:
 	var walker := _add(Node3D.new(), name, _root) as Node3D
 	walker.set_script(load(HERE + "walker.gd"))
@@ -107,6 +197,14 @@ func _walker(name: String, at: Vector3, goals: Array, settings: Dictionary) -> N
 	walker.goals = PackedVector3Array(goals)
 	_agent(walker, settings)
 	return walker
+
+
+func _passer(name: String, about: Vector3, way: Vector3, settings: Dictionary) -> void:
+	var passer := _add(Node3D.new(), name, _root) as Node3D
+	passer.set_script(load(HERE + "passer.gd"))
+	passer.position = about - way / 2
+	passer.to = about + way / 2
+	_agent(passer, settings)
 
 
 func _box(into: NavigationMeshSourceGeometryData3D, at: Vector3, size: Vector3) -> void:

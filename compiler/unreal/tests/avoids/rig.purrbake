@@ -1,0 +1,4 @@
+{ "purrbake": 1, "host": "unreal", "navmeshes": { "meshes": [
+  { "name": "Nav_Rig", "agent": "Default", "first": true, "radius": 0.35, "height": 1.8, "step": 0.35,
+    "vertices": [-19,0,-9, 19,0,-9, 19,0,-1, -19,0,-1],
+    "indices": [0,1,2, 0,2,3] } ] } }

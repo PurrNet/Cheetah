@@ -254,9 +254,6 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsIdentity(owner) && (symbol is IFieldSymbol || symbol is IPropertySymbol))
             {
-                // `AddComponent<T>().field`: there is no component yet, which the call says
-                if (Strip(m.Expression) is InvocationExpressionSyntax made && ApiOf(model.GetSymbolInfo(made).Symbol as IMethodSymbol) == Api.AddComponent)
-                    return Expression(made);
                 // A component the code is handed, one it looked up, a row's of a query, or another entity's, read
                 // through the World
                 if (HeldOf(m.Expression, code) is Held held)
@@ -303,6 +300,8 @@ namespace PurrNet.Cheetah.CSharp
 
         void NotAFilter(SyntaxNode at, INamedTypeSymbol type, bool written = false)
         {
+            if (AddedAround(at, type)) // (the method is for the entities that have none too)
+                return;
             string name = type.Name;
             string variable = char.ToLowerInvariant(name[0]) + name.Substring(1);
             // The scheduler can defer these edits and keep the system parallel.
@@ -408,6 +407,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             for (int i = 0; i < statements.Count; i++)
             {
+                // A line of a scene that is being made (Godot.Nodes)
+                From(statements[i]);
+                if (GodotSpawnLine(statements[i], depth))
+                    continue;
                 // A shown line is no statement of the simulation's (Identity.Shown)
                 if (IsShown(statements[i]))
                 {
@@ -418,8 +421,6 @@ namespace PurrNet.Cheetah.CSharp
                 if (rest == null)
                 {
                     int written = code == null ? 0 : Made(statements, i, depth);
-                    if (written == 0 && code != null)
-                        written = GodotSpawnStatements(statements, i, depth);
                     if (written == 0 && code != null)
                         written = GodotPhysicsQueryStatement(statements, i, depth);
                     // Several statements written as one thing (a Spawn's lines)
@@ -492,8 +493,9 @@ namespace PurrNet.Cheetah.CSharp
                     // ...and a 2D joint (Unity.Physics2D.Joints)
                     if (Joint2DComponent(call, method, receiver) is string joint2D)
                         return joint2D;
-                    // Another entity's: read through the World, by the entity the receiver names
-                    if (!SelfEntity(receiver, code))
+                    // Another entity's, and one the code may have just added to its own: read through the World, by the
+                    // entity the receiver names
+                    if (!SelfEntity(receiver, code) || code.Asked.Contains(call))
                         return OtherComponent(call, method, api, receiver, type);
                     if (IsSimulatedInterface(type))
                         return OwnInterface(call, (INamedTypeSymbol)type, method.Name);
@@ -514,11 +516,9 @@ namespace PurrNet.Cheetah.CSharp
                         return joint2D;
                     if (!IsComponentType(type))
                         return NotAComponent(call, type, "AddComponent");
-                    if (!IsStatementCall(call))
-                        return RefuseAt(call, "PCS0512", $"`AddComponent<{type.Name}>()` adds it at the end of the tick, so it can't be used yet. Set its values with `AddComponent(new {type.Name} {{ ... }})`, and do the rest in its own [Simulate] method.");
                     if (type is INamedTypeSymbol gained)
                         madeInCode.Add(gained);
-                    return Added(call, receiver, type, ComponentName(type) + AddedAbove(type));
+                    return AddedNew(call, receiver, (INamedTypeSymbol)type);
                 }
                 case Api.AddComponentValue:
                     return Added(call, receiver, model.GetTypeInfo(arguments[0].Expression).Type, Expression(arguments[0].Expression));
@@ -644,8 +644,10 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The call is a statement of its own: its value goes nowhere.
-        static bool IsStatementCall(InvocationExpressionSyntax call) =>
-            call.Parent is ExpressionStatementSyntax || call.Parent is ArrowExpressionClauseSyntax || call.Parent is LambdaExpressionSyntax;
+        bool IsStatementCall(InvocationExpressionSyntax call) =>
+            call.Parent is ExpressionStatementSyntax
+            || call.Parent is ArrowExpressionClauseSyntax { Parent: not null } arrow && model.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol { ReturnsVoid: true }
+            || call.Parent is LambdaExpressionSyntax lambda && model.GetSymbolInfo(lambda).Symbol is IMethodSymbol { ReturnsVoid: true };
 
         // Unity's Destroy: of the GameObject, the entity; of a component, that component.
         string DestroyObject(InvocationExpressionSyntax call)

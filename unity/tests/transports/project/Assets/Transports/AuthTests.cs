@@ -112,6 +112,7 @@ namespace MatchTransportTests
             Assert.AreEqual(solo.player, runner.status.player);
             var refusedAt = runner.status.verifiedTick;
             yield return Until(() => runner.status.verifiedTick > refusedAt, 30, "the solo match to keep ticking");
+            Assert.AreEqual(1, Session.players.Count, "the host is in Session.players after the refused Open");
 
             DoorAuth.word = "open";
             Assert.IsTrue(runner.Request(PurrRequest.Open), "as the game's Session.Open()");
@@ -119,6 +120,7 @@ namespace MatchTransportTests
             Assert.AreEqual(solo.match, runner.status.match);
             Assert.AreEqual(solo.player, runner.status.player);
             Assert.AreEqual(1, heard.Count, "only the refused Open was heard");
+            Assert.AreEqual(1, Session.players.Count, "the host is in Session.players once the match is open");
             role.Write($"room {runner.room}");
             yield return Until(() => Said("roster 2 joined 0 left"), Role.Patience, "the player whose word is right to join");
             Assert.IsTrue(Said("the store is down"), "what the check threw is said in the host's Console");

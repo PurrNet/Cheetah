@@ -25,8 +25,8 @@ static func adds(s: Dictionary, name: String) -> Dictionary:
 
 
 ## Works out where the Spawn of `name` goes in the lines after the one that instantiates it: `sp.spawns`, each {early: the line
-## it's written before, or {}; until: the line it's written after; add: the call that adds it; kept: whether a line after it uses it},
-## one for each branch that adds it. `sp.outer`: a line past the block of one uses it
+## it's written before, or {}; until: the line it's written after; add: the call that adds it; kept: whether a line after it uses it;
+## late: whether what it's added under is worked out after the Spawn}, one for each branch that adds it. `sp.outer`: a line past the block of one uses it
 static func plan(ctx: RefCounted, sp: Dictionary, rest: Array, name: String, nested := false) -> void:
 	var early := -1
 	for i in rest.size():
@@ -34,12 +34,13 @@ static func plan(ctx: RefCounted, sp: Dictionary, rest: Array, name: String, nes
 		var add := adds(s, name)
 		if not add.is_empty():
 			var until := i
-			if early >= 0 and (leaves(rest.slice(early, i)) or not _parent_there(add, rest.slice(early, i))):
+			if early >= 0 and leaves(rest.slice(early, i)):
 				early = -1   # (the line that needs it is said: PurrLowerCtx._name)
 			while early < 0 and until + 1 < rest.size() and _only_sets(ctx, sp, rest[until + 1], name):
 				until += 1
 			sp.spawns.append({"early": rest[early] if early >= 0 else {}, "until": rest[until], "add": add,
-				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name)})
+				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name),
+				"late": early >= 0 and not _parent_there(add, rest.slice(early, i))})
 			return
 		var blocks := blocks_of(s)
 		if blocks.any(func(b: Array) -> bool: return adds_in(b, name)):
@@ -172,9 +173,19 @@ static func before(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> v
 		for one: Dictionary in sp.spawns:
 			if not sp.made and is_same(one.early, s):
 				var from: int = out.size()
-				sp.parent = ctx._added_under(one.add, _how(one.add), sp.cls)
+				sp.parent = "" if one.late else ctx._added_under(one.add, _how(one.add), sp.cls)
 				ctx._put_ahead(out, from, pad)   # (what finds its parent)
 				spawn(ctx, name, one, s.line, pad, out)
+
+
+## The line that adds a node the match has by then, under one that wasn't there to say as it was made
+static func added_late(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad: String, out: Array) -> void:
+	if not sp.spawns.any(func(one: Dictionary) -> bool: return one.late and is_same(one.add, e)):
+		return
+	var parent: String = ctx._added_under(e, how, sp.cls)
+	if parent == "" or _said_of_bodies(ctx, e, sp.ent, sp.cls, "Work out what it's added under"):
+		return
+	out.append({"text": "%s%s.SetParent(%s, false);%s" % [pad, sp.ent, parent, PurrLowerOff.moved(sp.ent)], "line": e.line})
 
 
 ## After a line is lowered: the Spawn that takes what it said
@@ -218,7 +229,7 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 	if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
 		ctx.lower.spawned_under[sp.cls] = true
 		ctx.needs.world = maxi(ctx.needs.world, 1)
-		given = given.replace("Spawn%s(" % sp.cls, "Spawn%sUnder(world, %s, " % [sp.cls, parent])
+		given = given.replace("Spawn%s(" % sp.cls, "Spawn%sUnder(%s, " % [sp.cls, parent])
 	# Another node, named: where there's none, this line's SetParent says so
 	var named: bool = parent != "" and parent != ctx.me() and parent != "world.Parent(%s)" % ctx.me()
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": line})
@@ -301,21 +312,14 @@ static func given(ctx: RefCounted, place: String, value: String) -> void:
 		ctx.just_made.erase(place)
 
 
-## A function of the script of a node that was just made, called: refused, as the node's own `early_spawned` hasn't run. Whether
-## it was said
-static func called_early(ctx: RefCounted, e: Dictionary, entity: String, cls: String, name: String) -> bool:
-	if not ctx.just_made.has(entity) or not ctx.lower._classes.has(cls) \
-			or not ctx.lower._classes[cls].chain.any(func(c: String) -> bool: return ctx.lower._classes[c].funcs.any(func(f: Dictionary) -> bool: return f.name == name)):
-		return false
-	var b: String = ctx.just_made[entity]
-	ctx.err(e, "PGD0065", "`%s` spawns at the end of the tick, and its own `early_spawned` runs then, so `%s()` can't be called on it yet. Set its fields here (`%s.speed = 5.0`), and call `%s()` in its script's `#@on(early_spawned)` function." % [b, name, b, name])
-	return true
-
-
 ## The place of a node that was just made, set by a line that isn't one of its spawn's: a RigidBody or a CharacterBody under its
 ## root was put by the place it was spawned at, and goes its own way from there. Whether it was said
 static func placed_late(ctx: RefCounted, at: Dictionary, entity: String, cls: String, what: String) -> bool:
-	if not ctx.just_made.has(entity) or not what in PLACES or not ctx.lower._classes.has(cls):
+	return what in PLACES and _said_of_bodies(ctx, at, entity, cls, "Set its place")
+
+
+static func _said_of_bodies(ctx: RefCounted, at: Dictionary, entity: String, cls: String, first: String) -> bool:
+	if not ctx.just_made.has(entity) or not ctx.lower._classes.has(cls):
 		return false
 	for i: int in ctx.lower._scene_info.size():
 		var info: Dictionary = ctx.lower._scene_info[i]
@@ -324,7 +328,7 @@ static func placed_late(ctx: RefCounted, at: Dictionary, entity: String, cls: St
 		for n: Dictionary in info.get("nested", []):
 			if n.get("body", {}).get("type", "") in ["Dynamic", "Character"]:
 				var b: String = ctx.just_made[entity]
-				ctx.err(at, "PGD0065", "%s has a body of its own under its root (%s), which is put where `%s` spawns. Set `%s`'s place before the first line that uses it as a node of the match, or right after the line that adds it." % [
-					ctx.lower.scenes[i].path, n.path, b, b])
+				ctx.err(at, "PGD0065", "%s has a body of its own under its root (%s), which is put where `%s` spawns. %s before the first line that uses `%s` as a node of the match%s." % [
+					ctx.lower.scenes[i].path, n.path, b, first, b, ", or right after the line that adds it" if first == "Set its place" else ""])
 				return true
 	return false

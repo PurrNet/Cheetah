@@ -1,0 +1,37 @@
+// The prefabs as Unity's bake writes them: a Gun with a body, and a Barrel and a Muzzle under it that its fields name
+prefab GunPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Gun { barrel = Barrel, muzzle = Muzzle, shellPrefab = ShellPrefab };
+    Box3D.Body { mass = 1, gravityScale = 0 };
+    Box3D.Box { size = float3(1, 1, 1) };
+    entity Barrel
+    {
+        offered Transform { localPosition = float3(0, 0, 1) };
+        Barrel;
+    }
+    entity Muzzle
+    {
+        offered Transform { localPosition = float3(0, 0, 2) };
+    }
+}
+prefab BulletPrefab
+{
+    offered Transform { localPosition = float3(0, 40, 0) };
+    Bullet;
+    Box3D.Body { mass = 1, gravityScale = 0 };
+    Box3D.Box { size = float3(1, 1, 1) };
+}
+prefab ShellPrefab
+{
+    offered Transform { localPosition = float3(0, 1, 0) };
+}
+prefab Shop
+{
+    offered Transform { localPosition = float3(100, 0, 0) };
+    Maker { gunPrefab = GunPrefab, bulletPrefab = BulletPrefab };
+}
+prefab Start
+{
+    Level { court = Shop };
+}

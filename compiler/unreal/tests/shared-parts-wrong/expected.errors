@@ -1,0 +1,58 @@
+Fighter.h:17:3: error: PUE0006: glow is this machine's alone, a local field of Duel.Player: simulated code can't use it
+   17 | 		glow = 2;
+      | 		^
+      = note: read it where this machine shows it, in Tick or an ON(..., Local) method, or take `local` off it in the .purr file, for every machine to have it
+Fighter.h:18:3: error: PUE0004: Duel.Player.rows of Duel.purr, line 6, isn't in C++: C++ can't have the field 'rows', a List<List<int>>. Put the inner one in a struct, and hold those.
+   18 | 		rows.Add(1);
+      | 		^
+Fighter.h:33:2: error: PUE0014: Player is a component of the Actor's, and stays the same one
+   33 | 	ON_CHANGED(Player) void Other() { }
+      | 	^
+      = note: watch a field of it in a class of yours that derives from UDuelPlayer, and give the Actor that one
+Fighter.h:36:11: error: PUE0004: Duel.Player.rows of Duel.purr, line 6, isn't in C++: C++ can't have the field 'rows', a List<List<int>>. Put the inner one in a struct, and hold those.
+   36 | 		Player->rows.Add(1);
+      | 		        ^
+Fighter.h:37:11: error: PUE0004: Duel.Player.isActive of Duel.purr, line 7, isn't in C++: every component of Unreal's has 'IsActive'. Rename it.
+   37 | 		Player->isActive = true;
+      | 		        ^
+Fighter.h:38:11: error: PUE0004: Duel.Player.Health of Duel.purr, line 8, isn't in C++: C++ can't have 'Health' beside 'health', as Unreal's tools take the two for one. Rename one of them.
+   38 | 		Player->Health = 2;
+      | 		        ^
+Fighter.h:39:11: error: PUE0006: glow is this machine's alone, a local field of Duel.Player: simulated code can't use it
+   39 | 		Player->glow = 1;
+      | 		        ^
+      = note: read it where this machine shows it, in Tick or an ON(..., Local) method, or take `local` off it in the .purr file, for every machine to have it
+Fighter.h:40:11: error: PUE0007: UDuelPlayer has no 'wealth' simulated code can read
+   40 | 		Player->wealth = 1;
+      | 		        ^
+      = note: did you mean 'health'?
+Fighter.h:41:16: error: PUE0007: Duel.Player.Alive of Duel.purr, line 11, isn't in C++: C++ can't have the method 'Alive'. Share a function that takes the value.
+   41 | 		if (!Player->Alive()) return;
+      | 		             ^
+Fighter.h:42:3: error: PUE0005: a pointer to a component names the one the Actor has, and can't be set to another in simulated code
+   42 | 		Player = Rival->Player;
+      | 		^
+      = note: keep which one in an enum and choose with a switch, or make each an Actor: a TObjectPtr to a simulated Actor can be set
+Fighter.h:43:14: error: PUE0005: Hurt takes a UDuelPlayer*, a component of an Actor's, and this is AFighter*
+   43 | 		Duel::Hurt(Rival, 1);
+      | 		           ^
+      = note: name the Actor's own, by a UPROPERTY of its class, or find it: Other->FindComponentByClass<UDuelPlayer>()
+Fighter.h:44:14: error: PUE0005: Hurt takes a UDuelPlayer*, a component of an Actor's, and this is UPurrSpin*
+   44 | 		Duel::Hurt(Spin, 1);
+      | 		           ^
+Fighter.h:45:14: error: PUE0005: Hurt takes a UDuelPlayer*, a component of an Actor's, and this is nullptr
+   45 | 		Duel::Hurt(nullptr, 1);
+      | 		           ^
+Fighter.h:46:3: error: PUE0005: it takes 2 values, not 1
+   46 | 		Duel::Hurt(Player);
+      | 		^
+      = note: Hurt(UDuelPlayer* player, int32 by)
+Fighter.h:47:3: error: PUE0007: Duel.Fresh of Duel.purr, line 18, isn't in C++: C++ can't have what it gives, a component by itself, which is an Actor's (Duel.Player). Give a struct with the values, or the Entity that has it.
+   47 | 		Duel::Fresh();
+      | 		^
+Fighter.h:48:25: error: PUE0004: Duel of Settings.purr, line 3, isn't in C++: C++ can't have it beside the namespace Duel. Rename one of them.
+   48 | 		for (UPurrDuel* One : Match::FindAll<UPurrDuel>()) One->x++;
+      | 		                      ^
+Fighter.h:49:29: error: PUE0004: Settings of Settings.purr, line 1, isn't in C++: the plugin has a 'UPurrSettings' of its own. Rename it, or put it in a namespace.
+   49 | 		for (UPurrSettings* One : Match::FindAll<UPurrSettings>()) One->volume++;
+      | 		                          ^

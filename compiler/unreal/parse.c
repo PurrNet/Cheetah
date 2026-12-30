@@ -34,6 +34,17 @@ decl *cpp_find(const program *prog, const str name)
     return NULL;
 }
 
+bool cpp_names_area(const program *prog, str name)
+{
+    for (int depth = 0; depth < 64; depth++) {
+        if (str_eq_c(name, "UNavArea") || str_eq_c(name, "UNavAreaBase") || str_starts_with_c(name, "UNavArea_") || str_starts_with_c(name, "UNavAreaMeta")) return true;
+        const decl *const d = cpp_find(prog, name);
+        if (!d || !d->base.len) return false;
+        name = d->base;
+    }
+    return false;
+}
+
 method *cpp_method(const decl *d, const str name)
 {
     for (int i = 0; i < d->methods.count; i++)
@@ -116,7 +127,7 @@ static type *pointer(const parser *p, const type *at)
     type *t = NEW(type);
     *t = *at;
     t->of = d;
-    if (d && d->apart) t->of = cpp_find(p->prog, str_from(d->wheel ? "UPurrWheelComponent" : d->constraint ? "UPhysicsConstraintComponent" : d->scene ? "USceneComponent" : "UPrimitiveComponent"));
+    if (d && d->apart) t->of = cpp_find(p->prog, str_from(d->wheel ? "UPurrWheelComponent" : d->constraint ? "UPhysicsConstraintComponent" : d->modifier ? "UNavModifierComponent" : d->scene ? "USceneComponent" : "UPrimitiveComponent"));
     if (d && d->rows) t->of = d->rows; // A row of a Data Table's
     t->plain = names_actors(at->name) && !(d && !str_eq_c(at->name, "AActor") && (d->simulated || d->apart || d->face));
     if (t->plain && !p->code) { // One of the match's where its code reads the UPROPERTY (plain.inc)
@@ -199,7 +210,9 @@ static const type *try_type(parser *p)
         if (!item || !tok_is(p->t, ">")) goto none;
         decl *d = item->of ? item->of : cpp_find(p->prog, item->name);
         type *t = NEW(type);
-        *t = (type){.kind = d && d->simulated && !d->component && !d->apart ? K_CLASS : K_BAD, .of = d, .name = spelled(name, p->t + 1)};
+        const decl *const areas = cpp_names_area(p->prog, item->name) ? cpp_find(p->prog, str_from("TSubclassOf<UNavArea>")) : NULL;
+        if (areas) *t = (type){.kind = K_ENUM, .of = (decl *)(uintptr_t)areas, .name = spelled(name, p->t + 1)};
+        else *t = (type){.kind = d && d->simulated && !d->component && !d->apart ? K_CLASS : K_BAD, .of = d, .name = spelled(name, p->t + 1)};
         p->t++;
         return t;
     } else if (tok_is(p->t, "<")) { // Some other template: its whole text names it
@@ -1087,14 +1100,14 @@ static void parse_params(parser *p, method *m)
             const tok *const close = cpp_past(p->t + 1);
             for (; p->t < close; p->t++) one.reads |= tok_is(p->t, "ref");
         }
-        const bool fixed = tok_is(p->t, "const");
+        one.fixed = tok_is(p->t, "const");
         one.type = try_type(p);
         if (!one.type) {
             fail(p, p->t, "expected a type");
             return;
         }
         one.refers = take(p, "&") || take(p, "&&");
-        one.changes = one.refers && !fixed;
+        one.changes = one.refers && !one.fixed;
         if (p->t->kind == T_NAME) one.name = p->t++->s;
         else { // `void Hear(const FTold&)`, which its body never names
             sb unused = {0};
@@ -1241,7 +1254,7 @@ static bool only_unreals(program *prog, const type *t, const int inside)
 {
     if (t->kind == K_LIST || t->kind == K_SET) return only_unreals(prog, t->item, inside);
     if (t->kind == K_MAP) return only_unreals(prog, t->key, inside) || only_unreals(prog, t->item, inside);
-    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || t->plain || (t->kind == K_OBJECT && t->of && (t->of->collider || t->of->scene)) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
+    if (t->kind != K_STRUCT || t->of->purr) return t->kind == K_BAD || t->plain || (t->kind == K_OBJECT && t->of && (t->of->collider || t->of->scene || t->of->modifier)) || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS;
     if (inside == 16) return false;
     cpp_parse_decl(prog, t->of);
     for (int i = 0; i < t->of->fields.count; i++)
@@ -1568,6 +1581,7 @@ static void parse_decl(program *prog, decl *d)
     }
     bool property = false;
     const char *purr = NULL;
+    bool machines = false; // UPROPERTY(meta = (Local)): a shared component's field that this machine alone has
     const char *guess = NULL; // What a late player's guessed input does with the next field
     loc guess_at = {0};
     const char *smooth = NULL;
@@ -1581,6 +1595,7 @@ static void parse_decl(program *prog, decl *d)
         d->parent = base;
         for (int i = 0; i < base->fields.count; i++)
             if (!base->fields.items[i].constant) vec_push(d->fields, base->fields.items[i]);
+        for (int i = 0; base->plain_purr && i < d->fields.count; i++) d->fields.items[i].purr = NULL; // Its own there, by the names C++ has
     }
     while (!p.failed && p.t->kind != T_EOF && !tok_is(p.t, "}")) {
         const tok *t = p.t;
@@ -1625,6 +1640,7 @@ static void parse_decl(program *prog, decl *d)
                             smooth_at = m->at;
                         }
                         if (tok_is(m, "Precision") && !tok_is(m - 1, "=")) precision = m;
+                        machines |= d->shared && tok_is(m, "Local");
                         if (tok_is(m, "DontPredict") && !tok_is(m - 1, "=")) {
                             diag_error(m->at, "PUE0011: DontPredict is now DontExtrapolate");
                             continue;
@@ -1791,11 +1807,11 @@ static void parse_decl(program *prog, decl *d)
                 }
             // A struct's members are all its value's, but an input's with no UPROPERTY, which Unreal wouldn't send
             if (f.type->kind == K_NAME) f.type = simple(K_STRING, f.type->name); // A purr's own method takes a hash, and a field holds the text
-            if (property || f.constant || (d->kind == D_STRUCT && !str_eq_c(d->base, "FMatchInput"))) vec_push(d->fields, f);
+            if ((property && !machines) || f.constant || (d->kind == D_STRUCT && !str_eq_c(d->base, "FMatchInput"))) vec_push(d->fields, f);
             else vec_push(d->plain, f);
         }
         p.t = end;
-        property = false;
+        property = machines = false;
         guess = purr = smooth = NULL;
         replicated = precision = NULL;
         next = (method){0};
@@ -1830,7 +1846,6 @@ static void scan_decl(program *prog, const tok **at, const decl_kind kind, const
     d->purr = purr;
     d->declared = prog->names_purr;
     d->shared = prog->shares;
-    d->space = prog->shares && kind == D_CLASS;
     t++;
     if (tok_is(t, "final")) t++;
     if (tok_is(t, ":")) {
@@ -1843,6 +1858,7 @@ static void scan_decl(program *prog, const tok **at, const decl_kind kind, const
             names = tok_is(t, ",") || (names && says);
         }
     }
+    d->space = prog->shares && kind == D_CLASS && str_eq_c(d->base, "UBlueprintFunctionLibrary"); // Another is a component
     if (!tok_is(t, "{")) { // Declared ahead
         *at = t;
         return;

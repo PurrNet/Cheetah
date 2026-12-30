@@ -1123,8 +1123,17 @@ PURR_TEST(session_frames_a_lost_datagram_stalls_nobody_and_two_cost_a_round_trip
     PURR_CHECK(steady >= 3 && steady <= 8);
     PURR_CHECK(frames_lossy_pieces(&m->lossy) == 2); // The tick just made and the one before
 
-    // One datagram lost: the tick it had is in the next one too. And one lost of so few is a loss three
-    // datagrams are for, until as many are counted with none lost
+    // One datagram lost: the tick it had is in the next one too. One alone says nothing of how many are lost, so
+    // ticks still go in two
+    m->lossy.lose = 1;
+    PURR_CHECK(frames_run(m, 40) <= steady + 1u);
+    PURR_CHECK(frames_lossy_pieces(&m->lossy) == 2);
+    frames_run(m, 1100);
+    PURR_CHECK(frames_lossy_pieces(&m->lossy) == 2);
+    // Two lost, some datagrams apart: each tick was in another. Two of so few is a loss three datagrams are for,
+    // until as many are counted with none lost
+    m->lossy.lose = 1;
+    PURR_CHECK(frames_run(m, 20) <= steady + 1u);
     m->lossy.lose = 1;
     PURR_CHECK(frames_run(m, 40) <= steady + 1u);
     PURR_CHECK(frames_lossy_pieces(&m->lossy) == 3);

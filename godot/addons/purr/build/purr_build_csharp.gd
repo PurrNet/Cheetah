@@ -346,19 +346,32 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 		var links := {}
 		var empty_slots := []
 		var scenes := {}
+		var purrs := PurrSchema.node_component("res://" + str(of.get("file", ""))) != ""
+		var own := {}
+		for f in of.get("fields", []) if purrs else []:
+			own[f.name] = true
 		for f in of.get("fields", []):
-			if typeof(f) != TYPE_DICTIONARY or not has.has(str(f.get("name", ""))):
+			if typeof(f) != TYPE_DICTIONARY:
 				continue
-			var name: String = f.name
-			var val = node.get(name)
+			var name := str(f.get("name", ""))
+			if purrs and int(f.shape) >= 0 and shapes[int(f.shape)].form == "struct":
+				var said := _struct_literal(node, name, int(f.shape), shapes, own)
+				if said != "":
+					fields[name] = said
+				continue
+			# A .purr component's field that Godot has no [Export] for is a property beside it: `target_`, a Node
+			var held := name + "_" if purrs and not has.has(name) and not own.has(name + "_") else name
+			if not has.has(held):
+				continue
+			var val = node.get(held)
 			if str(f.get("kind", "")) == "unity" and val is PackedScene and val.resource_path != "":
 				scenes[name] = val.resource_path
 			if str(f.get("kind", "")) != "state":
 				continue
-			if val == null and f.get("serialized", false):
+			if val == null and (f.get("serialized", false) or held != name):
 				var shape := int(f.get("shape", -1))
 				if shape >= 0 and shape < shapes.size() and shapes[shape].get("form", "") == "entity":
-					empty_slots.append(name)
+					empty_slots.append(held)
 			# An array of nodes may have empty slots: each is the null entity, so the others keep their index
 			if val is Node or val is Array and val.any(func(v) -> bool: return v is Node) and val.all(func(v) -> bool: return v is Node or v == null):
 				links[name] = val
@@ -374,11 +387,11 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 				links[str(s.name)] = found
 			else:
 				lost.append(s)
-		# ...and the rays (Lowerer.Godot.Rays.cs)
+		# ...and the rays (Lowerer.Godot.Rays.cs), and the obstacles and the regions (Lowerer.Godot.Obstacles.cs)
 		var lost_rays := []
 		for r: Dictionary in of.get("rays", []):
 			var found := node.get_node_or_null(NodePath(str(r.path)))
-			if found is RayCast3D or found is RayCast2D:
+			if found.is_class(r.type) if found != null and r.has("type") else found is RayCast3D or found is RayCast2D:
 				links[str(r.name)] = found
 			else:
 				lost_rays.append(r)
@@ -457,6 +470,14 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		_navigation.grounds[by if by != null else ""] = true
 	_navigation.asked = _navigation.walks or typeof(idents_root) == TYPE_DICTIONARY and not idents_root.get("navigation", []).is_empty()
 	_navigation.classes_on = _classes_on
+	_navigation.velocities = _velocities(idents_root)
+	if typeof(idents_root) == TYPE_DICTIONARY:
+		for type: String in idents_root.get("navigation_named", []):
+			_navigation.named[type] = true
+		for field: String in idents_root.get("navigation_changes", []):
+			_navigation.changes[field] = true
+		_navigation.avoids_set = idents_root.get("navigation_avoids", false)
+	_navigation.links_on = _links_on
 	for ident: Dictionary in ident_list.filter(func(one: Variant) -> bool: return typeof(one) == TYPE_DICTIONARY):
 		if PurrBuildNavigation.AGENT in ident.get("requires", []):
 			_navigation.askers[str(ident.get("name", ""))] = "whose code uses its PurrNavigationAgent3D"
@@ -507,6 +528,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var shapes: Array = idents_root.get("shapes", []) if typeof(idents_root) == TYPE_DICTIONARY else []
 	var moves := PurrLowerCarried.moves(game_text)
 	_gives = moves.gives
+	_navigation.moves = moves
 	var export_scenes := {}   # field name or "Class.Field" -> res:// path
 	var scene_nodes := []     # described simulated C# nodes in main.tscn
 	var fixed_nodes := []     # described static scenery bodies in main.tscn
@@ -647,7 +669,6 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 						_check_unresolved_links(sp, sdesc.nodes)
 						_from_root(sroot, sdesc)
 						_scene_pose(i, sroot)
-						_root_component_links(sroot, sdesc)
 						_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
 							"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, spath)
 						_link_rays(sdesc.nodes, spath, sdesc.root.merged({"path": "."}, true))
@@ -776,6 +797,13 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	return godot_json
 
 
+# What the game's code says of how an agent's node goes (Lowerer.Unity.Agents), with its files as the project has them
+static func _velocities(idents: Variant) -> Array:
+	var said: Array = idents.get("agent_velocities", []) if typeof(idents) == TYPE_DICTIONARY else []
+	return said.map(func(one: Dictionary) -> Dictionary:
+		return one.merged({"file": "res://" + str(one.file).replace("\\", "/").trim_prefix("/"), "line": int(one.line), "col": int(one.col)}, true))
+
+
 # The NavMeshes of the match beside its scene.purr, and what the game's code asks of them (Lowerer.Navigation)
 func _write_navigation(idents: Variant, scene_purr_path: String, classes_met: Dictionary) -> void:
 	var asks: Array = idents.get("navigation", []) if typeof(idents) == TYPE_DICTIONARY else []
@@ -821,7 +849,7 @@ func _spawners(nodes: Array, file: String, scenes: Array, resolved: Array) -> Di
 
 
 # What spawns a scene for a player spawner: its root as the code that makes one spawns it (Lowerer.Godot.Nodes.cs,
-# GodotSpawnStatements); the rest of it follows by its GodotScene, as theirs does
+# GodotMake); the rest of it follows by its GodotScene, as theirs does
 static func _spawned_root(i: int, s: Dictionary, turns := false) -> String:
 	var parts := _values({"chain_comps": s.root.get("chain_comps", []), "animator": s.root.get("animator", false), "animator_desc": s.root.get("animator_desc", {})})
 	var type: String = s.body.get("type", "")
@@ -1022,10 +1050,10 @@ func _link_shapes(nodes: Array, file: String, once := false) -> void:
 	PurrLowerShape.mark(nodes, wanted, file if once else "")
 
 
-# Leaves out of `nodes`, a scene's, the rays that no code of the match names (PurrLowerRay.settle), and says each path of
-# `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't one of them
+# Leaves out of `nodes`, a scene's, the rays, the obstacles and the regions that no code of the match names (PurrLowerRay.settle),
+# and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't
+# one of them
 func _link_rays(nodes: Array, file: String, root := {}) -> void:
-	var there := nodes.filter(func(n: Dictionary) -> bool: return n.has("ray")).map(func(n: Dictionary) -> String: return n.path)
 	var named := {}
 	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
 		for holder: Dictionary in [n] + n.get("components", []):
@@ -1034,9 +1062,11 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 					for path: String in held if held is Array else [held]:
 						named[path] = true
 				for r: Dictionary in comp.get("lost_rays", []):
+					var type: String = r.get("type", "RayCast")
+					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
 					diagnostics.append({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
-						"code": "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file), "notes": []})
-	PurrLowerRay.settle(nodes, named, func(problem: Dictionary) -> void: diagnostics.append(problem))
+						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
+	PurrLowerRay.settle(nodes, named, func(problem: Dictionary) -> void: diagnostics.append(problem), _navigation, file)
 
 
 # The shapes code can reach, after the nodes the runner is given: each shows the `disabled` of its Godot.CollisionShape.
@@ -1074,6 +1104,15 @@ static func _nodes_shown(nodes: Array) -> Array:
 # The names of a node's components of the game's own, its classes' and its SimulatedComponent children's
 static func _classes_on(n: Dictionary) -> Array:
 	return _all_chain_comps(n).map(func(cc: Dictionary) -> String: return cc["class"])
+
+
+# What the fields of a node's classes are set to: {"<Class>.<Field>": the paths of the nodes} (PurrLower._links_on)
+static func _links_on(n: Dictionary) -> Dictionary:
+	var out := {}
+	for cc: Dictionary in _all_chain_comps(n):
+		for field: String in cc.links:
+			out["%s.%s" % [cc["class"], field]] = cc.links[field] if cc.links[field] is Array else [cc.links[field]]
+	return out
 
 
 # The paths of the nodes in their fields
@@ -1204,7 +1243,7 @@ static func _parts_shown(nodes: Array) -> Array:
 
 # A node as the runner is given it: `parent` its place among them of what it's under
 static func _as_shown(n: Dictionary, parent: int, its := {}) -> Dictionary:
-	var out := {"path": n.path, "class": n.get("class", ""), "scale": _own_scale(n), "parent": parent}
+	var out := {"path": n.path, "class": PurrLowerObstacle.shown_as(_navigation, n), "scale": _own_scale(n), "parent": parent}
 	if PurrBuildAnimator.places(n):
 		out["on_bone"] = true
 	if n.has("pointed"):
@@ -1225,24 +1264,6 @@ static func _typed_body(node: Node) -> bool:
 		return false
 	var base := script.get_instance_base_type()
 	return ClassDB.is_parent_class(base, &"CollisionObject3D") or ClassDB.is_parent_class(base, &"CollisionObject2D")
-
-
-# In _spawn_parts the root is an untyped `this`. A component on it has no separate entity to assign.
-func _root_component_links(root: Node, scene: Dictionary) -> void:
-	for comp in scene.root.get("chain_comps", []):
-		for field: String in comp.links:
-			var paths = comp.links[field]
-			if not ("." in paths if paths is Array else paths == "."):
-				continue
-			var value = root.get(field)
-			for target in (value if value is Array else [value]):
-				if target is Node and target.get_parent() == root and not (target is Node2D or target is Node3D) and not PurrBuildNavigation.is_agent(target):
-					var script := root.get_script() as Script
-					diagnostics.append({"file": script.resource_path if script != null else scene.path,
-						"line": 0, "col": 0, "severity": "error", "code": "",
-						"message": "Purr: %s in %s exports %s.%s pointing to %s, a SimulatedComponent on the same entity. Clear the reference or give the child its own SimulatedIdentity and assign it again." % [
-							script.resource_path if script != null else comp["class"], scene.path, comp["class"], field, target.name]})
-					break
 
 
 # The path of the node whose entity has what `node` is in the match: a SimulatedComponent child's parent and an agent's, as
@@ -2113,9 +2134,35 @@ static func shape_problems(nodes: Array, scene: String) -> Array[Dictionary]:
 	return lower.errors + lower.warnings
 
 
+# A .purr struct that a component's node holds, by its fields' own properties (`stats__armor`), none of which is one of the
+# component's (`own`)
+static func _struct_literal(node: Node, path: String, shape: int, shapes: Array, own: Dictionary) -> String:
+	var fields := PackedStringArray()
+	for f: Dictionary in shapes[shape].fields:
+		var at := path + "__" + str(f.name)
+		var said := ""
+		if int(f.shape) >= 0 and shapes[int(f.shape)].form == "struct":
+			said = _struct_literal(node, at, int(f.shape), shapes, own)
+		elif not own.has(at):
+			said = _purr_literal(node.get(at), int(f.shape), shapes)
+		if said != "":
+			fields.append("%s = %s" % [f.name, said])
+	return "%s { %s }" % [shapes[shape].type, ", ".join(fields)] if not fields.is_empty() else ""
+
+
 static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
+	var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
+	if val is Dictionary:
+		if str(of.get("form", "")) != "map":
+			return ""
+		var pairs := PackedStringArray()
+		for key in val:
+			var pair := [_purr_literal(key, int(of.key), shapes), _purr_literal(val[key], int(of.element), shapes)]
+			if "" in pair:
+				return ""
+			pairs.append("%s: %s" % pair)
+		return "[%s]" % ", ".join(pairs)
 	if typeof(val) >= TYPE_ARRAY: # ...and each packed array
-		var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
 		if str(of.get("form", "")) != "list" and (val.is_empty() or int(of.get("length", -1)) != val.size()):
 			return ""
 		var each := PackedStringArray()
@@ -2124,15 +2171,15 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 		return "" if each.has("") else "[%s]" % ", ".join(each)
 	match typeof(val):
 		TYPE_INT:
-			if shape >= 0 and shape < shapes.size():
-				var sd = shapes[shape]
-				if sd is Dictionary and str(sd.get("form", "")) == "enum":
-					var etype := str(sd.get("type", sd.get("enum", "")))
-					if etype != "":
-						return "%s(%d)" % [etype, int(val)]
-			return str(val)
+			if str(of.get("form", "")) == "enum":
+				var etype := str(of.get("type", of.get("enum", "")))
+				if etype != "":
+					return "%s(%s)" % [etype, PurrLower._whole(val)]
+			if str(of.get("type", "")) == "PlayerID":   # 0 is none in the Inspector
+				return "PlayerID(%d)" % (int(val) - 1) if int(val) > 0 else "default"
+			return PurrLower._whole(val)
 		TYPE_FLOAT:
-			return _field_float(val)
+			return _field_double(val) if str(of.get("type", "")) == "double" else PurrLower._float(val)
 		TYPE_BOOL:
 			return "true" if val else "false"
 		TYPE_VECTOR2:
@@ -2146,28 +2193,21 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			return PurrLower._value(val)
 		# ...and as the C# lowering has these (Lowerer.Godot.Math.cs, GodotValueTypes)
 		TYPE_VECTOR4:
-			return "float4(%s, %s, %s, %s)" % [_field_float(val.x), _field_float(val.y), _field_float(val.z), _field_float(val.w)]
+			return "float4(%s, %s, %s, %s)" % [PurrLower._float(val.x), PurrLower._float(val.y), PurrLower._float(val.z), PurrLower._float(val.w)]
 		TYPE_RECT2:
-			return "Rect(%s, %s, %s, %s)" % [_field_float(val.position.x), _field_float(val.position.y), _field_float(val.size.x), _field_float(val.size.y)]
+			return "Rect(%s, %s, %s, %s)" % [PurrLower._float(val.position.x), PurrLower._float(val.position.y), PurrLower._float(val.size.x), PurrLower._float(val.size.y)]
 		TYPE_BASIS:
 			return "float3x3(%s, %s, %s)" % [PurrLower._float3(val.x), PurrLower._float3(val.y), PurrLower._float3(val.z)]
 		TYPE_STRING:
-			var is_string := shape == -1
-			if not is_string and shape >= 0 and shape < shapes.size():
-				var sd = shapes[shape]
-				if sd is Dictionary and str(sd.get("form", "")) == "string":
-					is_string = true
-			if is_string:
-				return "\"" + PurrLower._escape_str(str(val)) + "\""
+			return "\"" + PurrLower._escape_str(str(val)) + "\"" if shape == -1 or str(of.get("form", "")) == "string" else ""
+		TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_COLOR:
+			return PurrLower._value(val)
 	return ""
 
 
-# A field's float with every digit str() has: a C# `double` holds more than PurrLower._float writes
-static func _field_float(v: float) -> String:
-	var s := str(v)
-	if not ("." in s) and not ("e" in s) and not ("E" in s):
-		s += ".0"
-	return s
+# A `double`'s digits, with the `d` without which Purr reads a float
+static func _field_double(v: float) -> String:
+	return String.num_scientific(v) + "d" if is_finite(v) else PurrLower._float(v)
 
 
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)

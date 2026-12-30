@@ -9109,8 +9109,8 @@ bool purr_schedule(const build_options *opts)
                                      .defines = opts->defines, .define_count = opts->define_count,
                                      .profile = opts->measured, .dev = opts->unity_assets ? opts->dev : !bindings,
                                      .bindings = bindings, .csharp_data = bindings && !opts->bindings,
-                                     .bindings_gdscript = opts->bindings_gdscript, .bindings_typescript = opts->bindings_typescript,
-                                     .bindings_csharp = opts->bindings_csharp,
+                                     .bindings_gdscript = opts->bindings_gdscript, .bindings_typescript = opts->bindings_typescript, .bindings_taken = opts->bindings_taken,
+                                     .bindings_csharp = opts->bindings_csharp, .bindings_csharp_nodes = opts->bindings_csharp_nodes,
                                      .embed = opts->unity_assets != NULL};
     sb text = {0};
     codegen_options asked = codegen;

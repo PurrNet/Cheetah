@@ -20,12 +20,15 @@ public class Enemy : SimulatedIdentity
     {
         agent = GetComponent<PurrNavMeshAgent>();
         agent.stoppingDistance = 1;
+        agent.avoidancePriority = 10;
+        agent.autoRepath = false;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
     }
 
     [Simulate]
     void OnTick()
     {
-        agent.SetDestination(target.position);
+        if (!agent.hasPath || agent.isPathStale) agent.SetDestination(target.position);
         if (!agent.pathPending && agent.remainingDistance < 1.5f) hits++;
         lost = agent.pathStatus != Navigation.PathStatus.Complete || agent.pathStatus == Navigation.PathStatus.Invalid;
         corners = agent.corners.Length;

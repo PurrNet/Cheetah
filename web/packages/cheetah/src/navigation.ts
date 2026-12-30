@@ -1,11 +1,13 @@
 // Deterministic navigation meshes (`Navigation.NavMesh`, `PathStatus`) in simulated TypeScript, and the ground of the match,
-// which entities are given (`Navigation.setGround`) and agents walk (nav-agent.ts).
-// Lowers to packages/navigation (`Navigation.NavMesh`, `Navigation.SetGround`).
+// which entities are given (`Navigation.setGround`), agents walk (nav-agent.ts) and obstacles are in the way on (nav-obstacle.ts).
+// Lowers to packages/navigation (`Navigation.NavMesh`, `Navigation.SetGround`, `Navigation.SetObstacle`).
 
 import type { EntityHandle, Simulated } from "./authoring.js";
+import { ObstacleAvoidanceType as AvoidanceType } from "./avoidance.js";
 import type { Geometry } from "./geometry.js";
 import type { f32, i32 } from "./math.js";
 import { Vec3 } from "./math.js";
+import type { PurrNavMeshObstacleOptions } from "./nav-obstacle.js";
 import { simulatedOnly } from "./simulated-only.js";
 
 /** Result status of a navigation pathfinding query. */
@@ -19,6 +21,7 @@ export { NavPathStatus as PathStatus };
 
 export namespace Navigation {
     export import PathStatus = NavPathStatus;
+    export import ObstacleAvoidanceType = AvoidanceType;
 
     /** Result of `Navigation.findPath(from, to, mask?)` and `NavMesh.findPath`. */
     export class Path {
@@ -55,10 +58,25 @@ export namespace Navigation {
     /**
      * Gives an entity the ground that's walked on it, from the next tick on: `navMesh`, in the entity's own space. It moves
      * and turns with the entity and goes when the entity does. Agents (`PurrNavMeshAgent`) and the queries below walk it. A new
-     * one replaces it, and an empty one (`new Navigation.NavMesh()`) takes it away. Only in simulated code.
+     * one replaces it, and an empty one (`new Navigation.NavMesh()`) takes it away. `radius` is that of those who walk it
+     * (default `0.5`): by so much the hole of an obstacle is wider than the obstacle. Only in simulated code.
      */
-    export function setGround(_entity: Simulated | EntityHandle, _navMesh: NavMesh): void {
+    export function setGround(_entity: Simulated | EntityHandle, _navMesh: NavMesh, _radius?: f32): void {
         throw simulatedOnly("Navigation.setGround(...)");
+    }
+
+    /**
+     * Puts an obstacle on an entity: `Navigation.setObstacle(this, { size, carving: true })`, with the settings of a
+     * `PurrNavMeshObstacle`. One it had is replaced. It moves and turns with the entity and goes when the entity does, and a
+     * method that asks for the entity's `PurrNavMeshObstacle` has it. Only in simulated code.
+     */
+    export function setObstacle(_entity: Simulated | EntityHandle, _obstacle: PurrNavMeshObstacleOptions): void {
+        throw simulatedOnly("Navigation.setObstacle(...)");
+    }
+
+    /** Takes an entity's obstacle away, and its hole with it. Only in simulated code. */
+    export function removeObstacle(_entity: Simulated | EntityHandle): void {
+        throw simulatedOnly("Navigation.removeObstacle(...)");
     }
 
     /** Shortest path over the ground of the match, from the ground nearest `from`. Only in simulated code. */

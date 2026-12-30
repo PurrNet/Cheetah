@@ -574,7 +574,7 @@ typedef enum purr_embed_session_kind {
     PURR_EMBED_SESSION_CONNECTED = 1,
     // It left a match, was sent out of it or couldn't join one: `number` its purr_disconnect_reason and `text` the words
     // said with it (a kick's message, "" for none). A match left for another this machine starts or joins isn't one. Of an
-    // open that was refused, why, with the match going on
+    // open that was refused, why, and `ok`: this machine is in its match still, with who was in it
     PURR_EMBED_SESSION_DISCONNECTED = 2,
     PURR_EMBED_SESSION_ROOM = 3, // What others join the match by is `text` now: "" once it's closed, or this machine out of it
     // A player is in the match since, or no longer, on whichever machine: `number`, a purr_player_id's id. Confirmed: one

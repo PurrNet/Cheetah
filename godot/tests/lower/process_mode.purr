@@ -38,7 +38,7 @@ system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) 
         Lantern made = Godot.Scenes.Lantern(0, out var made__position, out var made__rotation);
         mut int made__mode = -1;
         made__mode = 4;
-        var made__ent = Godot.Scenes.SpawnLanternUnder(world, this, 0, made__position, made__rotation, made, false, default);
+        var made__ent = Godot.Scenes.SpawnLanternUnder(this, 0, made__position, made__rotation, made, false, default);
         if (made__mode >= 0) { made__ent.Add(Godot.ProcessMode { process_mode = made__mode }); made__ent.Send(Godot.ProcessChanged { of = made__ent }); }
     }
     foreach (var one in everyLantern)
@@ -80,7 +80,7 @@ namespace Godot.Scenes
         return default;
     }
     // Under another node, where that has it
-    Entity SpawnLanternUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Lantern value, bool owned, PlayerID owner)
+    Entity SpawnLanternUnder(Entity above, int scene, float3 position, quaternion rotation, Lantern value, bool owned, PlayerID owner) given (World world)
     {
         if (scene == 0)
         {

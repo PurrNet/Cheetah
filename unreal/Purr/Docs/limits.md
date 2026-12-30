@@ -25,8 +25,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 - **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
   and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
   differences.
-- **Agents don't steer round each other.** They [walk where they're sent](navigation.md#an-agent), through one another. The
-  ground is as it was baked, and links between pieces of it aren't walked.
+- **[Agents](navigation.md#an-agent) don't walk links** between pieces of ground. They do go around each other and around
+  [obstacles](navigation.md#doors-and-crates).
 - **The match can slow down and pause, and can't run faster** than real time.
 
 ## In Unreal
@@ -38,6 +38,8 @@ refused before Play, at its line, with what to write. This page is for what you 
   maps works with it.
 - **Purr Character Movement walks, jumps and falls.** It doesn't swim or fly, and `ACharacter` itself isn't simulated: put
   its Mesh and Animation Blueprint on a simulated Actor.
+- **Characters go around each other by Use RVOAvoidance.** Detour Crowd (`UCrowdFollowingComponent`) isn't simulated: tick
+  [Use RVOAvoidance](navigation.md#going-around-each-other) instead.
 - A World Partition level is in the match whole. The match doesn't stream it by distance.
 - One local player a machine: no split screen.
 - Simulated C++ takes no pointers to values, `TOptional`, `TFunction`, or templates of your own.

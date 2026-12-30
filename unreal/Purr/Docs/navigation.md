@@ -133,9 +133,94 @@ public:
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
-- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
-- **The ground is as it was baked.** An obstacle or a new wall doesn't cut into it while the match plays.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
+- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
+
+### Doors and crates
+
+A box, sphere or capsule component with **Dynamic Obstacle** on is in the way of the match's agents, as it is of Unreal's AI,
+wherever it moves. Paths lead around it, or up to it where it shuts the only way. Turned off, it lets them through:
+
+```cpp
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/BoxComponent.h"
+#include "NavAreas/NavArea_Null.h"
+#include "Simulated.h"
+#include "Door.generated.h"
+
+UCLASS()
+class ADoor : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Box;
+
+	ADoor()
+	{
+		RootComponent = Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
+		Box->SetBoxExtent(FVector(100, 10, 100));
+		Box->bDynamicObstacle = true;
+		Box->SetAreaClassOverride(UNavArea_Null::StaticClass());
+	}
+
+	COMMAND(WithSender) void Push(FPlayerID Sender) { Box->bDynamicObstacle = !Box->bDynamicObstacle; }
+};
+```
+
+- **Let the ground change first.** Select the level's RecastNavMesh, set its **Runtime Generation** to **Dynamic Modifiers
+  Only**, and build paths again. With **Static**, as it is at first, nothing changes the ground. With **Dynamic**, all that
+  blocks and can move does, with no setting of its own.
+- **`NavArea_Null` is a hole.** Without it the area is `NavArea_Obstacle`: agents go around while there's another way, and
+  straight through where there's none.
+- **For a crate or any other mesh**, add a **Nav Modifier** component. Its area is `NavArea_Null` at first, and `SetAreaClass`
+  changes it.
+- **What code makes** can block too: `FMatchNavObstacle Wall; Wall.BoxExtent = FVector(200, 20, 100);` and
+  `FMatchNavigation::SetObstacle(this, Wall);`. `FMatchNavigation::RemoveObstacle(this);` takes it away. Both are nodes in a
+  Blueprint, and so are Set Area Class and Set Navigation Relevancy of a Nav Modifier.
+
+### Going around each other
+
+Tick **Use RVOAvoidance** on the Purr Character Movement of each, as on Unreal's own. It's off at first. Two that meet each
+make half the way, and one with an **Avoidance Weight** of 1 goes straight on while the others go around it: a player's.
+
+```cpp
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/CapsuleComponent.h"
+#include "PurrCharacterMovement.h"
+#include "Zombie.generated.h"
+
+UCLASS()
+class AZombie : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCharacterMovement> Movement;
+	UPROPERTY() bool bCharges = false;
+
+	AZombie()
+	{
+		RootComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+		Movement = CreateDefaultSubobject<UPurrCharacterMovement>(TEXT("Movement"));
+		Movement->bUseRVOAvoidance = true;
+		Movement->AvoidanceConsiderationRadius = 250;
+	}
+
+	SIMULATE() void Walk()
+	{
+		Movement->SetAvoidanceEnabled(!bCharges);
+		Movement->AddMovementInput(GetActorForwardVector());
+	}
+};
+```
+
+- **It needs no Purr Path Following.** With one, they stay on the walkable ground as they go around.
+- **It steers on the ground alone**, and never one that stands still: the others go around it.
+- **Groups say who goes around whom**: Avoidance Group, Groups To Avoid and Groups To Ignore, under Advanced.
+- **In a Blueprint** the settings are variables of the component, and Set Avoidance Enabled is a node.
 
 ## Ground your code gives
 
@@ -159,6 +244,9 @@ public:
 
 Its points are the object's own, so the mesh above lies round the raft wherever that is. Give it another mesh to change it, and
 an empty one to take it away. For what a mesh is made of, see [Procedural geometry](geometry.md).
+
+[Obstacles](#doors-and-crates) keep agents half a meter off, the radius of who walks. For wider ones say it as you give the
+ground: `FMatchNavigation::SetGround(this, Ground, 100);`.
 
 ## A navigation mesh of your own
 

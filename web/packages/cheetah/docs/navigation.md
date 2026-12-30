@@ -34,14 +34,47 @@ export const ChaserEntity = defineEntity({
 
 - **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`. What that
   returns has its `agent` at once too: `wolf.agent.setDestination(this.den);`.
+- **They go around each other.** The one with the lower `avoidancePriority` goes first and the others step aside. It's 50
+  unless you set it, from 0 to 99: `agent.avoidancePriority = this.enraged ? 0 : 50;`. How well one does it is its
+  `obstacleAvoidanceType`: `ObstacleAvoidanceType.HighQualityObstacleAvoidance` unless you set a lower one.
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
 
 What agents don't do yet:
 
-- **They pass through each other.** None steers round another.
-- **They don't cross links**: a jump, a ladder or a door between two pieces of ground.
+- **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
+- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
+
+### Doors and crates
+
+Agents go around a `PurrNavMeshObstacle`. With `carving` it cuts a hole in the ground, just where it is, and every path goes
+around that. A door:
+
+```ts
+import { command, defineEntity, PurrNavMeshObstacle, Simulated, simulate, Vec3, type Sender } from "@purrnet/cheetah";
+
+export class Door extends Simulated {
+    open = false;
+
+    @command toggle(sender: Sender) { this.open = !this.open; }
+    @simulate block(obstacle: PurrNavMeshObstacle) { obstacle.enabled = !this.open; }
+}
+
+export const DoorEntity = defineEntity({
+    door: Door,
+    obstacle: new PurrNavMeshObstacle({ size: new Vec3(2, 2, 0.3), carving: true }),
+});
+```
+
+- **While it's shut**, an agent takes another way, or waits at the door if there is none. It goes on by itself as it opens.
+- **With a `radius` it's round, with a `size` it's a box**: `new PurrNavMeshObstacle({ radius: 0.5, carving: true })`.
+- **Carve what stands**: a door, a crate, a wall. What moves about does without: agents go around it as they come near. A
+  carved crate that's pushed has no hole as it moves, and has it again half a second after (`carvingTimeToStationary`).
+- **Your code can give anything one**: `Navigation.setObstacle(this, { radius: 1, carving: true });`, and
+  `Navigation.removeObstacle(this);` takes it away.
+- **An agent that stops to block the way** has both, with one on at a time: spawn it with the obstacle's `enabled: false`, and
+  when it stands, `agent.enabled = false; obstacle.enabled = true;`.
 
 ## Ground your code gives
 
@@ -65,6 +98,9 @@ an empty one to take it away. For what a mesh is made of, see [Procedural geomet
 
 `Navigation.findPath(from, to)`, `Navigation.nearest(point)` and `Navigation.raycast(from, to)` ask all the ground your code
 has given, and answer as [a mesh's own calls](#what-it-answers) do.
+
+[Obstacles](#doors-and-crates) that carve keep agents half a metre off, the radius of who walks. For wider ones say it as
+you give the ground: `Navigation.setGround(this, nav, 1)`.
 
 ## A navigation mesh of your own
 

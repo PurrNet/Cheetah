@@ -39,11 +39,13 @@ public class Walker : SimulatedIdentity
         if (NavMesh.CalculatePath(transform.position, target.position, NavMesh.AllAreas, path)) near = 2; // expect: PCS0108
     }
 
-    // An obstacle asked for
+
+    // How all of Unity's agents work, which isn't the match's to change
     [Simulate]
-    void Blocked()
+    void Works()
     {
-        if (GetComponent<NavMeshObstacle>().carving) near = 3; // expect: PCS0510
+        NavMesh.avoidancePredictionTime = 3f; // expect: PCS0510
+        NavMesh.pathfindingIterationsPerFrame = 500; // expect: PCS0510
     }
 
     // The agent moved from this machine's code: each machine would move its own copy

@@ -141,12 +141,18 @@ static inline purr_queue *purr_recording(purr_queue *world)
 // its own code made goes to the Spawn, in the queue: a run of code that can ask for one (purrc's made.h) says here
 // where the queue ended as it started, and only what it queued since is looked through. Items stay where they are in a
 // queue while code runs, so a pointer into one is good for as long as the run.
+//
+// What the run adds to an entity waits there the same way, and a look at it goes to the Add. A run that has queued many
+// changes keeps the last one of each entity's component by hand (purr_made_note), so a loop that adds to thousands
+// doesn't go through all of them for each.
 typedef struct purr_made_run {
     struct purr_made_run *outer; // The run this one is inside of: a task's start, in the code that starts it
     const void *world;
     const purr_queue *queue;
     purr_queue_place from; // Where the run started
     purr_queue_place last; // The Spawn found last, which the next look starts from
+    purr_queue_place noted; // How far its changes are noted, once `notes` is there
+    struct purr_made_notes *notes;
 } purr_made_run;
 
 extern PURR_THREAD_LOCAL purr_made_run *purr_made_now;
@@ -154,15 +160,21 @@ extern PURR_THREAD_LOCAL purr_made_run *purr_made_now;
 static inline purr_made_run purr_made_begin(purr_made_run *run, const void *world, const purr_queue *queue)
 {
     const purr_queue_place from = purr_queue_end(queue);
-    *run = (purr_made_run){purr_made_now, world, queue, from, from};
+    *run = (purr_made_run){purr_made_now, world, queue, from, from, from, NULL};
     purr_made_now = run;
     return *run;
 }
+
+// The change of a component of an entity that a run noted last, or NULL
+void purr_made_note(purr_made_run *run, purr_entity e, uint32_t component, void *change);
+void *purr_made_noted(const purr_made_run *run, purr_entity e, uint32_t component);
+void purr_made_forget(purr_made_run *run);
 
 // However the run's code is left
 static inline void purr_made_end(purr_made_run *run)
 {
     purr_made_now = run->outer;
+    if (run->notes) purr_made_forget(run);
 }
 
 // A system whose rows are independent of each other but queue changes (a Send, a Spawn, a Destroy; purrc's

@@ -68,4 +68,4 @@ Box3D.Weigh (per entity, in C)
 Box3D.WriteWheelParts (per entity, in C)
 Box3D.WriteWheels (per entity, in C)
 Looker_Look (per entity): across threads
-Shifter_Shift (per entity): on one thread: it edits UnityEngine.Layer through its World, on any entity, and calls UnityLayer, which reads UnityEngine.Layer through the World
+Shifter_Shift (per entity): on one thread: it edits UnityEngine.Layer through its World, on any entity, and it looks at components it has just added

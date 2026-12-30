@@ -1,0 +1,203 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event bumped { float3 at; }
+}
+
+component Bird
+{
+    float3 goal = float3(0, 0, 0);
+    float flown = 0.0;
+}
+
+component Marker
+{
+    int reached = 0;
+}
+
+component Patrol
+{
+}
+
+event(Spawned) Patrol__start(with Patrol, mut Navigation.Follower pathAgent)
+{
+    Navigation.SetTarget(pathAgent, float3(4, 0, 0));
+    Navigation.SetAvoids(pathAgent, true);
+    pathAgent.radius = 0.6;
+    pathAgent.height = 1.8;
+    pathAgent.maxSpeed = 6;
+    pathAgent.sight.range = 12.0;
+    pathAgent.sight.most = 4;
+    pathAgent.sight.horizon = 1.5;
+    pathAgent.sight.obstacles = 0.25;
+    pathAgent.layers = (1 | 1 << 2);
+    pathAgent.sight.mask |= 4;
+    pathAgent.priority = 0.5;
+    pathAgent.volume = false;
+    pathAgent.keepsHeight = !pathAgent.keepsHeight;
+    pathAgent.layers = Navigation.WithLayer(pathAgent.layers, 2, true);
+    pathAgent.sight.mask = Navigation.WithLayer(pathAgent.sight.mask, 3, Navigation.HasLayer(pathAgent.sight.mask, 2) || Navigation.HasLayer(pathAgent.layers, 1));
+}
+
+[Tick]
+system Patrol__walk(with Patrol, Box3D.Body body, mut Navigation.Follower pathAgent)
+{
+    float3 new_velocity = Math.Normalize((Navigation.NextPlace(pathAgent, this)) - body.position) * 4.0;
+    if (pathAgent.avoids)
+    {
+        Navigation.SetVelocity(pathAgent, new_velocity);
+    }
+    else
+    {
+        Patrol__on_velocity_computed_Super(new_velocity);
+    }
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Patrol__on_velocity_computed(with Patrol, mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics, Navigation.Follower pathAgent)
+{
+    if (!Navigation.Computed(pathAgent)) return;
+    float3 safe_velocity = pathAgent.safe;
+    character.velocity = safe_velocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+[Tick]
+system Patrol__slow(with Patrol, Time time, mut Navigation.Follower pathAgent)
+{
+    float delta = time.delta;
+    Navigation.SetVelocity(pathAgent, float3(pathAgent.velocity.x, 0.0, pathAgent.velocity.z));
+    Navigation.SetVelocity(pathAgent, pathAgent.velocity * (1.0 - delta));
+    if (Math.Length(pathAgent.velocity) < 0.1)
+    {
+        Navigation.SetAvoids(pathAgent, false);
+    }
+}
+
+component Walker
+{
+    Entity goal;
+    float speed = 4.0;
+    float furthest = 0.0;
+}
+
+[Tick]
+system Walker__walk(Walker walker, Box3D.Body body, World world, mut Navigation.Follower pathAgent)
+{
+    Navigation.SetTarget(pathAgent, Godot.LocalPositionOf(world, walker.goal));
+    Navigation.SetVelocity(pathAgent, Math.Normalize((Navigation.NextPlace(pathAgent, this)) - body.position) * walker.speed);
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Walker__on_velocity_computed(with Walker, mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics, Navigation.Follower pathAgent, without Runner)
+{
+    if (!Navigation.Computed(pathAgent)) return;
+    float3 safe_velocity = pathAgent.safe;
+    character.velocity = safe_velocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+[Tick]
+[After(Walker__on_velocity_computed, Runner__on_velocity_computed)]
+system Walker__measure(mut Walker walker, Box3D.Body body)
+{
+    walker.furthest = Math.Max(walker.furthest, Math.Length(body.position));
+}
+
+component Runner
+{
+    int bumps = 0;
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Runner__on_velocity_computed(mut Runner runner, Box3D.Body body, Godot.Character3D character, mut Navigation.Follower pathAgent)
+{
+    if (!Navigation.Computed(pathAgent)) return;
+    mut float3 safe_velocity = pathAgent.safe;
+    safe_velocity.y = character.velocity.y;
+    Walker__on_velocity_computed_Super(safe_velocity);
+    if (character.onWall)
+    {
+        runner.bumps += 1;
+        this.Send(Godot.Signals.bumped { at = body.position });
+        Navigation.ForceVelocity(pathAgent, float3(0, 0, 0));
+    }
+}
+
+[Tick]
+system Crowd__wander(Bird bird, mut Navigation.Follower agent, Transform transform)
+{
+    Navigation.SetVelocity(agent, bird.goal - transform.localPosition);
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Crowd__fly(with Bird, mut Transform transform, Time time, Navigation.Follower pathAgent)
+{
+    if (!Navigation.Computed(pathAgent)) return;
+    float3 safe_velocity = pathAgent.safe;
+    transform.localPosition += safe_velocity * time.delta;
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+[After(Navigation.AvoidanceStages.Solve)]
+system Crowd__tire(mut Bird bird, Navigation.Follower agent)
+{
+    if (!Navigation.Computed(agent)) return;
+    float3 safe_velocity = agent.safe;
+    bird.flown += Math.Length(safe_velocity) / agent.maxSpeed;
+}
+
+void Patrol__on_velocity_computed_Super(float3 safe_velocity) given (mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    character.velocity = safe_velocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+void Walker__on_velocity_computed_Super(float3 safe_velocity) given (mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    character.velocity = safe_velocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+}

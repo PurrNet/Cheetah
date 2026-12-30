@@ -27,7 +27,9 @@ namespace Yard.Editor
             Object.DestroyImmediate(disc);
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            new GameObject("Rink").AddComponent<Rink>().puckPrefab = prefab.GetComponent<Disc>();
+            var rink = new GameObject("Rink").AddComponent<Rink>();
+            rink.puckPrefab = prefab.GetComponent<Disc>();
+            rink.bodyPrefab = prefab.GetComponent<PurrRigidbody>();
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
         }

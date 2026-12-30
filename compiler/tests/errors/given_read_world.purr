@@ -1,0 +1,7 @@
+// expect: 'Fill' changes a component of the entity it's called at, and the World of 'Make' only reads
+// expect: write 'mut World world', which whoever calls 'Make' passes, or 'given (World world)' after its parameters
+scene Main { }
+component Unit { int hp; }
+void Fill() given (mut Unit self) { self.hp = 3; }
+Entity Make(World world, Entity above) { var made = Spawn(Unit); if (world.Has<Unit>(above)) Fill() at made; return made; }
+[Tick] system Go(World world) { Make(world, default); }

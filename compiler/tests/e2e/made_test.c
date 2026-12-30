@@ -79,6 +79,24 @@ PURR_TEST(made_is_read_and_changed_by_the_code_that_made_it)
     purr_world_free(&w);
 }
 
+PURR_TEST(made_is_under_what_was_there_at_once)
+{
+    static purr_world w;
+    start(&w);
+    purr_world_tick(&w);
+    for (uint32_t i = 0; i < w.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w.entities, i);
+        if (!purr_has_Nest(&w, e)) continue;
+        const Nest nest = purr_get_Nest(&w, e);
+        PURR_CHECK(nest.step == 2 && nest.count == 41 && nest.named && nest.under);
+        PURR_CHECK(nest.beside == ((1 * 7 + 2) * 7 + 3) * 7 + 7 && nest.besideAfter == nest.beside);
+        PURR_CHECK(nest.walked != 0 && nest.walkedAfter == nest.walked);
+        purr_world_free(&w);
+        return;
+    }
+    PURR_CHECK(false);
+}
+
 PURR_TEST(made_is_no_other_runs_until_the_tick_ends)
 {
     static purr_world w;
@@ -99,6 +117,21 @@ PURR_TEST(made_is_what_a_function_is_called_for)
         there += purr_has_Hot(&w, e) && purr_get_Hot(&w, e).hp == 12346;
     }
     PURR_CHECK(there == 1);
+    purr_world_free(&w);
+}
+
+// What a prefab puts under an entity is made with it: a method finds it by the fields the prefab fills. And a task it
+// starts has the entity from its first step on
+PURR_TEST(made_with_what_its_fields_name)
+{
+    static purr_world w;
+    start(&w);
+    PURR_CHECK(w.Board.squeezed == 36051);
+    Hand hand = purr_get_Hand(&w, w.Board.glove);
+    PURR_CHECK(purr_get_Hot(&w, hand.thumb).hp == 36 && hand.held == 5 && hand.first == 5 && hand.ended == 0);
+    for (int i = 0; i < 3; i++) purr_world_tick(&w);
+    hand = purr_get_Hand(&w, w.Board.glove);
+    PURR_CHECK(hand.ended == 50 && hand.held == 5);
     purr_world_free(&w);
 }
 

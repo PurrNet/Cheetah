@@ -65,10 +65,8 @@ Welding joins only vertices whose normals, uvs and tangents are equal as well as
 by one (each with uvs from 0 to 1) never weld. A navigation mesh needs no weld: it joins triangles where their corners
 meet ([A grid with blocked cells](navigation.md#a-grid-with-blocked-cells)).
 
-A triangle's front is the side from which its corners go counterclockwise.
-
-The engine draws the clockwise side as the front: to draw the mesh on this machine, read each triangle's indices
-backwards, or call `FlipWinding()` on a copy.
+A triangle's front is the side from which its corners go clockwise, as it is in Unity: to draw the mesh on this
+machine, give a Unity `Mesh` its lists as they are.
 
 ## The mesh as a collider
 

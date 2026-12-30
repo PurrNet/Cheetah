@@ -117,6 +117,9 @@ namespace PurrNet.Cheetah.Unity
         internal bool Collides2D;
         // Its colliders, 3D and 2D, as the mirror has what code did to them; null until it looks (PurrRunner.Colliders.cs)
         internal PurrMirrored Mirrored, Mirrored2D;
+#if PURR_UNITY_AI
+        [NonSerialized] internal PurrObstacleShown Obstacle; // Its NavMeshObstacle, where its entity has one; null until it's looked for (PurrRunner.Obstacles.cs)
+#endif
 
         public bool mine => entity.mine;
 

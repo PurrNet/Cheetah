@@ -1,0 +1,236 @@
+settings
+{
+    title = "A prefab held by a component of its root's, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Level
+{
+    Prefab court;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.court);
+}
+
+component Puck
+{
+    int health = 10;
+}
+
+component Rink
+{
+    Prefab<Box3D.Body> puckPrefab;
+    List<Prefab<Box3D.Body>> spares;
+    Prefab<Box2D.Body> discPrefab;
+    Prefab cratePrefab;
+    Prefab<Navigation.Agent> wolfPrefab;
+    int ticks;
+    Entity<Box3D.Body> puck;
+    Entity<Box3D.Body> shot;
+    float3 starts;
+    Entity whole;
+    List<Entity<Box3D.Body>> thrown = [];
+    Entity<Box2D.Body> disc;
+    Entity<Navigation.Agent> wolf;
+    Entity crate;
+    float3 crateAt;
+}
+
+[Tick]
+system Rink_Place(mut Rink rink)
+{
+    if (rink.ticks != 0) return;
+    rink.puck = Spawn(rink.puckPrefab, Transform { localPosition = float3(1, 2, 3), localRotation = quaternion.identity }, ifPresent: Box3D.Body { type = UnityMadeKinematic(true) });
+}
+
+[Tick]
+system Rink_Shoot(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    Entity<Box3D.Body> made = Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 10, 0), localRotation = quaternion.identity }, ifPresent: Box3D.Body { gravityScale = UnityGravityScale(false), velocity = float3(3, 0, 0) });
+    world.Edit<Box3D.Body>(made, rigidbody)
+    {
+        rigidbody.velocity += UnityPushed(rigidbody.type, float3(0, 1, 0));
+    }
+    rink.starts = world.Get<Box3D.Body>(made).position;
+    world.Edit<Puck>(made, puck)
+    {
+        puck.health = 50;
+    }
+    rink.shot = made;
+    rink.whole = made;
+}
+
+[Tick]
+system Rink_Pick(Transform transform, mut Rink rink)
+{
+    if (rink.ticks != 0 || rink.puckPrefab == default) return;
+    foreach (var spare in rink.spares) Rink_Throw(spare, rink.thrown.count);
+    Rink_Throw(rink.ticks == 0 ? rink.puckPrefab : rink.spares[0], 10);
+}
+
+[Tick]
+system Rink_Under(Rink rink)
+{
+    if (rink.ticks != 0) return;
+    Spawn(rink.puckPrefab).SetParent(this, false);
+    Spawn(rink.puckPrefab, ifPresent: Box3D.Body { mass = UnityMass(1, 7) });
+}
+
+[Tick]
+system Rink_Slide(mut Rink rink)
+{
+    if (rink.ticks != 0) return;
+    rink.disc = Spawn(rink.discPrefab, Transform { localPosition = float3(4, 5, 0), localRotation = quaternion.identity }, ifPresent: Box2D.Body { gravityScale = 0, velocity = float2(1, 0) });
+}
+
+[Tick]
+system Rink_Send(Transform transform, mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    rink.wolf = Spawn(rink.wolfPrefab, Transform { localPosition = float3(0, 0, 9), localRotation = quaternion.identity }, ifPresent: Navigation.Agent { speed = 6 });
+    world.Edit<Navigation.Agent>(rink.wolf, wolf)
+    {
+        Navigation.SetDestination(wolf, rink.wolf, transform.position);
+    }
+}
+
+[Tick]
+system Rink_Stack(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    rink.crate = Spawn(rink.cratePrefab, Transform { localPosition = float3(0, 0, 20), localRotation = quaternion.identity });
+    UnityBoxColliderSetSize(world, rink.crate, float3(2, 2, 2));
+    rink.crateAt = UnityPlace3D(world, rink.crate).c3.xyz;
+}
+
+[Tick]
+system Rink_Count(mut Rink rink)
+{
+    rink.ticks += 1;
+}
+
+scene Main { }
+
+void Rink_Throw(Prefab<Box3D.Body> prefab, float speed) given (Transform transform, mut Rink rink)
+{
+    var made = Spawn(prefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, ifPresent: Box3D.Body { velocity = float3(0, 0, 1) * speed });
+    rink.thrown.Add(made);
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityBoxColliderSetSize(mut World world, Entity collider, float3 size)
+{
+    Expected(collider);
+    if (!(Math.Abs(size.x) <= 3.4028235E+38 && Math.Abs(size.y) <= 3.4028235E+38 && Math.Abs(size.z) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = size;
+    if (!world.TryGet<UnityBoxColliderShape>(collider, out var shape) || shape.size == to)
+    {
+        return;
+    }
+    world.Edit<UnityBoxColliderShape>(collider, kept)
+    {
+        kept.size = to;
+    }
+}
+
+// Unity's BoxCollider as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnityBoxColliderShape
+{
+    float3 center;
+    float3 size = float3(1, 1, 1);
+}
+
+// Unity's CapsuleCollider as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnityCapsuleColliderShape
+{
+    float3 center;
+    float radius = 0.5;
+    float height = 2;
+    int direction = 1;
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// Unity's Rigidbody.useGravity as the body's gravity scale: the match's gravity, or none.
+float UnityGravityScale(bool pulled)
+{
+    if (pulled)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// Unity's Rigidbody.isKinematic as the type a body is made with.
+Box3D.BodyType UnityMadeKinematic(bool kinematic)
+{
+    if (kinematic)
+    {
+        return Box3D.BodyType.Kinematic;
+    }
+    return Box3D.BodyType.Dynamic;
+}
+
+// Unity's Rigidbody.mass, set: kept from 1e-7 to 1e9 kilograms, as Unity keeps it (the package's 0 is what the
+// shapes' densities make it, and an infinity is the nearer end), and left as it was for a NaN, which no step
+// of a body takes.
+float UnityMass(float was, float mass)
+{
+    if (mass != mass)
+    {
+        return was;
+    }
+    if (mass < 0.0000001)
+    {
+        return 0.0000001;
+    }
+    if (mass > 1000000000)
+    {
+        return 1000000000;
+    }
+    return mass;
+}
+
+// Where an entity a query or a touch met is, as a matrix: its Transform's, or for static scenery the build
+// gave none, its body's place and turn, with a scale of 1.
+float4x4 UnityPlace3D(World world, Entity entity)
+{
+    if (world.Has<Transform>(entity)) return world.LocalToWorld(entity);
+    var body = world.Get<Box3D.Body>(entity);
+    return float4x4.TRS(body.position, body.rotation, float3(1, 1, 1));
+}
+
+// What a push that no mass divides (Unity's ForceMode.Acceleration and VelocityChange) changes of a body's
+// velocity: nothing of a kinematic or a static one's, as Unity's.
+float3 UnityPushed(Box3D.BodyType type, float3 change)
+{
+    if (type == Box3D.BodyType.Dynamic)
+    {
+        return change;
+    }
+    return float3(0, 0, 0);
+}
+
+// Unity's SphereCollider as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnitySphereColliderShape
+{
+    float3 center;
+    float radius = 0.5;
+}

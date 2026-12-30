@@ -32,7 +32,10 @@ public class AgentEditorTests
         agent.autoBraking = false;
         agent.radius = 0.75f;
         agent.height = 3;
+        agent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
+        agent.avoidancePriority = 20;
         agent.areaMask = 1 | 1 << 3;
+        agent.autoRepath = false;
         agent.enabled = false;
         return agent;
     }
@@ -48,7 +51,10 @@ public class AgentEditorTests
         Assert.IsFalse(made.autoBraking);
         Assert.AreEqual(0.75f, made.radius);
         Assert.AreEqual(3, made.height);
+        Assert.AreEqual(ObstacleAvoidanceType.MedQualityObstacleAvoidance, made.obstacleAvoidanceType);
+        Assert.AreEqual(20, made.avoidancePriority);
         Assert.AreEqual(1 | 1 << 3, made.areaMask);
+        Assert.IsFalse(made.autoRepath);
         Assert.IsFalse(made.enabled);
     }
 
@@ -82,6 +88,24 @@ public class AgentEditorTests
         finally
         {
             Object.DestroyImmediate(agent.gameObject);
+        }
+    }
+
+    // A box the package's has none of. Unticked, it asked for something the match's agents don't do
+    [Test]
+    public void WhatTheMatchsAgentsDontDoIsSaid()
+    {
+        var agent = Unitys("Enemy");
+        agent.autoTraverseOffMeshLink = false;
+        var on = agent.gameObject;
+        try
+        {
+            LogAssert.Expect(LogType.Warning, new Regex("Enemy's Auto Traverse Off Mesh Link was off"));
+            Same((PurrNavMeshAgent)PurrAgentMenu.MakeSimulated(agent, false));
+        }
+        finally
+        {
+            Object.DestroyImmediate(on);
         }
     }
 
@@ -125,13 +149,19 @@ public class AgentEditorTests
                 s.FindProperty("m_Speed").floatValue = 9;
                 s.FindProperty("m_StoppingDistance").floatValue = 2;
                 s.FindProperty("m_AutoBraking").boolValue = false;
+                s.FindProperty("m_ObstacleAvoidanceType").intValue = (int)ObstacleAvoidanceType.LowQualityObstacleAvoidance;
+                s.FindProperty("m_AvoidancePriority").intValue = 7;
                 s.FindProperty("m_WalkableMask").intValue = ~(1 << 3);
+                s.FindProperty("m_AutoRepath").boolValue = false;
             });
             yield return Frames(2);
             Assert.AreEqual(9, agent.speed, "the match's speed");
             Assert.AreEqual(2, agent.stoppingDistance);
             Assert.IsFalse(agent.autoBraking);
+            Assert.AreEqual(ObstacleAvoidanceType.LowQualityObstacleAvoidance, agent.obstacleAvoidanceType);
+            Assert.AreEqual(7, agent.avoidancePriority);
             Assert.AreEqual(~(1 << 3), agent.areaMask);
+            Assert.IsFalse(agent.autoRepath);
 
             // What the object was left with is the match's again as it's looked at
             var stale = new SerializedObject(agent);

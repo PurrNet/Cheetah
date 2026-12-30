@@ -33,8 +33,7 @@ class Stats:
 class Empty:
 	pass
 
-class Marked:
-	var by: int
+const Marked = preload("res://purr.generated/Combat.Marked.gd")
 
 ## Fresh ones, of that much health.
 static func create_stats(_health: int, _speed: float = 2.5, _at: Vector3 = Vector3(1.0, 2.0, 3.0), _stance: Combat.Stance = Combat.Stance.Strike, _hits: Array[int] = []) -> Combat.Stats:
