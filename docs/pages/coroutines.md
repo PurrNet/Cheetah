@@ -307,7 +307,8 @@ refuses the stop, with what to write: keep what `StartCoroutine` returned and st
 
 A coroutine stopped while it waits for another in its frame (`yield return Inner();`) ends with that one; one started
 with a `StartCoroutine` of its own goes on when the coroutine that started it is stopped; and a coroutine that waits
-for one that is stopped waits for ever. All three are Unity's.
+for one that is stopped waits for ever. A coroutine that stops itself goes on to its next `yield` and ends there; and
+one run in another's frame that stops the other goes on to its own end. All of this is Unity's.
 
 **Refused, each with what to write:** a start by a name on another object, `other.StartCoroutine(nameof(Flash))` (keep
 what `other.StartCoroutine(other.Flash())` returns, or have the other class start it in a method of its own); a start

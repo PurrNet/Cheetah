@@ -2088,6 +2088,7 @@ purr_e2e_test(skinned_asset_references) # Typed current-pack identities preserve
 purr_e2e_test(function_acts) # Functions and methods that send, spawn and change entities, as their callers would
 purr_e2e_test(component_values SOURCES e2e/component_values.purr e2e/component_values.tprefab) # Copied component and payload values
 purr_e2e_test(function_tasks) # ...and start tasks, in their callers' worlds and for their callers' entities
+purr_e2e_test(task_told_to_end) # A task that ends itself goes on to its next wait, and what it awaits to its end; a [Coroutine]'s waits
 purr_e2e_test(task_queries) # A task hands its query to a function: an async function's, an async handler's, before a wait and after
 purr_e2e_test(task_owner) # An entity's tasks counted and ended: all or one function's, from a system, a handler, a function, a task
 add_test(NAME purrc_task_pass_codegen # The pass is handed its tasks and looks at no other; Task.Count in its place
@@ -2845,7 +2846,7 @@ purr_e2e_test(tasks_flow)
 # The games that keep match handles also have each tick the handles' collector skips swept all the same, and stop
 # where that freed something.
 if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
-    foreach(name tasks tasks_flow task_handles function_tasks task_owner task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
+    foreach(name tasks tasks_flow task_handles function_tasks task_owner task_told_to_end task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
             task_for_entity task_query_own intake_fields)
         add_test(NAME purrc_e2e_${name}_checked COMMAND purrc_e2e_${name})
         set_tests_properties(purrc_e2e_${name}_checked PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1")

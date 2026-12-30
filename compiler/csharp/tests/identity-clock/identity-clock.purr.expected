@@ -61,6 +61,7 @@ system Fuse_OnTick(mut Fuse fuse)
     if (fuse.age == 20) fuse.ready = true;
 }
 
+[Coroutine]
 async event(Spawned) Fuse_OnSpawned(mut Fuse fuse)
 {
     fuse.began = fuse.age + 1;

@@ -1455,7 +1455,8 @@ typedef struct decl {
     unsigned preparation_reads; // Match/local scene metadata, propagated through helpers.
     bool reads_cameras;         // PurrPlayerCamera.Of, its own or a helper's: it's handed the match's world
     VEC(struct decl *) sent_events; // Preparation restrictions include synchronous event handlers.
-    bool task_cpu; // Reachable synchronous helper of async code: cooperative task stop checks.
+    bool waits_each;    // [Coroutine]: each await in it takes a tick at least, also of what is done at once (gen_wait_a_tick)
+    bool ended_by_name; // An async function or handler some Task.CancelAll names
 } decl;
 
 struct property {

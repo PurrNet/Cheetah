@@ -155,6 +155,7 @@ typedef struct wait_point {
     const expr *await;
     const char *waits_for; // The slot with the handle of the task it waits for, or NULL
     VEC(kept_slot) kept;   // The slots its code reads again once it goes on
+    bool a_tick;           // What it awaited is done: it waits for its next tick alone (gen_wait_a_tick)
 } wait_point;
 
 // An async function or handler as a task: its frame, a struct with a field
@@ -184,6 +185,7 @@ typedef struct gen_task {
     int points;           // Places it waits, so far
     const stmt *within;   // The statement of its own being generated
     const expr *await;    // The await being generated
+    bool ends_after;      // Its state can be a wait's below zero: it ends with what it awaits there (task_told_to_end)
 } gen_task;
 
 typedef struct header_span {
@@ -7766,7 +7768,10 @@ static void gen_reset_worker_tables(gen *g, const char *local, const char *pad, 
 static void gen_worker_await(gen *g, expr *e, const char *name);
 static void gen_task_result_helpers(gen *g);
 static void gen_task_waiting(gen *g, const task_info *ti);
-static void gen_task_running_enter(gen *g, const decl *fn, bool local, const char *frame, const char *pad);
+static void gen_task_running_enter(gen *g, const task_info *ti, bool local, const char *frame, const char *pad);
+static const task_info *task_own(const gen *g, const task_info *ti, sb *frame);
+static const char *task_ends_where_it_waits(const gen *g, const task_info *ti, const char *frame);
+static bool task_is_completion(const decl *fn);
 static void gen_task_running_leave(gen *g, const char *pad);
 static const char *task_store_name(const gen *g, bool local);
 static uint64_t task_code(const decl *fn);
@@ -7845,6 +7850,58 @@ static void gen_stored_await(gen *g, expr *e, const char *name, const int k)
 }
 
 #include "time_codegen.inc"
+
+//
+// A task that is told to end by code it runs itself (its handle's Cancel(), Task.CancelAll) goes on to where it next waits
+// and ends there: its pass sees to it. In a [Coroutine] that is its own next wait, as in Unity: what it awaits meanwhile goes
+// on to its end, and the task ends with it. This says, as C, whether the task whose own frame this is was told so in this
+// step. NULL where nothing tells it, and in any other function.
+static const char *task_told_to_end(const gen *g)
+{
+    const decl *fn = g->task->info->fn;
+    if (!fn->waits_each) return NULL;
+    bool handled = false, named = false;
+    for (int i = 0; i < g->tasks.count; i++) {
+        const decl *of = g->tasks.items[i].fn;
+        if (task_is_completion(of) || task_own(g, &g->tasks.items[i], NULL)->fn != fn) continue;
+        handled |= of->handles_tasks;
+        named |= of->ended_by_name && !g->task->local;
+    }
+    const char *by_handle = "(purr_task_running_now.frame == purr_f && purr_task_stopping())";
+    const char *by_name = "(purr_tasks_going->frame == purr_f && (purr_tasks_going->stopped & PURR_ENDS_ITSELF))";
+    if (handled && named) {
+        sb both = {0};
+        sb_printf(&both, "(%s || %s)", by_handle, by_name);
+        return both.data;
+    }
+    return handled ? by_handle : named ? by_name : NULL;
+}
+
+// In a [Coroutine], what an `await` found done at once is waited for a tick all the same, or a frame of this machine's, as
+// Unity's `yield return` takes a frame whatever it's given. It goes on at place `k` (gen_waited_a_tick)
+static void gen_wait_a_tick(gen *g, const int k)
+{
+    sb *o = &g->c;
+    gen_task *t = g->task;
+    line(g, o, "purr_f->purr_until = purr_task_after(%s, 1);", t->local ? "purr_l->purr_frames" : "purr_w->Time.tick");
+    gen_spill_live(g);
+    if (g->wait_values && !t->local) t->info->points.items[k - 1].a_tick = true;
+    gen_task_side(g, false);
+    line(g, o, "purr_f->purr_state = %d;", k);
+    line(g, o, "return purr_f->purr_until;");
+}
+
+static void gen_waited_a_tick(gen *g, const int k)
+{
+    sb *o = &g->c;
+    line(g, o, "if (0) {");
+    line(g, o, "purr_resume%d:;", k);
+    g->indent++;
+    gen_reload_live(g);
+    line(g, o, "if (%s < purr_f->purr_until) return purr_f->purr_until;", g->task->local ? "purr_l->purr_frames" : "purr_w->Time.tick");
+    g->indent--;
+    line(g, o, "}");
+}
 
 static void gen_await(gen *g, expr *e, const char *name)
 {
@@ -8034,16 +8091,31 @@ static void gen_await(gen *g, expr *e, const char *name)
     g->indent++;
     gen_entity_copies(g, true);
     const char *from = task_takes_bindings(callee) && !t->local ? bindings_here(g) ? ", purr_bindings" : ", NULL" : "";
-    line(g, o, "const int32_t purr_r = %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", resume, worlds, child.data, from);
+    // Told to end before this, it ends here and the awaited one never starts. Told while the awaited one runs, that one
+    // goes on to its end, which is this one's: until then the state is the wait's below zero
+    const char *told = task_told_to_end(g);
+    if (told) {
+        t->ends_after = true;
+        line(g, o, "const int32_t purr_r = %s ? PURR_TASK_GONE : %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", told, resume, worlds, child.data, from);
+    } else line(g, o, "const int32_t purr_r = %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", resume, worlds, child.data, from);
     gen_entity_copies(g, false);
     line(g, o, "if (purr_r != PURR_TASK_DONE) {");
     g->indent++;
     line(g, o, "if (purr_r == PURR_TASK_GONE) return PURR_TASK_GONE;");
     gen_spill_live(g);
-    line(g, o, "purr_f->purr_state = %d;", k);
+    if (told) line(g, o, "purr_f->purr_state = %s ? -%d : %d;", told, k, k);
+    else line(g, o, "purr_f->purr_state = %d;", k);
     line(g, o, "return purr_r;");
     g->indent--;
     line(g, o, "}");
+    const bool tick = t->info->fn->waits_each;
+    const int after = tick ? ++t->points : 0;
+    if (tick) { // Done at once
+        if (told) line(g, o, "if (%s) return PURR_TASK_GONE;", told);
+        gen_task_awaited_side(g, child.data);
+        line(g, o, "purr_release_%s(&%s, %s);", type_cname(ci->frame), child.data, where);
+        gen_wait_a_tick(g, after);
+    }
     g->indent--;
     line(g, o, "}");
     line(g, o, "if (0) {");
@@ -8053,9 +8125,12 @@ static void gen_await(gen *g, expr *e, const char *name)
     gen_entity_copies(g, true);
     line(g, o, "const int32_t purr_r = %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", resume, worlds, child.data, from);
     gen_entity_copies(g, false);
+    if (told) line(g, o, "if (purr_r >= 0 && %s) purr_f->purr_state = -%d;", told, k);
     line(g, o, "if (purr_r != PURR_TASK_DONE) return purr_r;");
+    if (told) line(g, o, "if (purr_f->purr_state < 0) return PURR_TASK_GONE;");
     g->indent--;
     line(g, o, "}");
+    if (told) line(g, o, "if (%s) return PURR_TASK_GONE;", told);
     gen_task_awaited_side(g, child.data);
     e->hoisted = "0";
     if (callee->result.kind != TY_VOID) {
@@ -8068,6 +8143,7 @@ static void gen_await(gen *g, expr *e, const char *name)
     }
     // Its text and lists go: its value's have been read, and stay until the task is done
     line(g, o, "purr_release_%s(&%s, %s);", type_cname(ci->frame), child.data, where);
+    if (tick) gen_waited_a_tick(g, after);
 }
 
 // Code that runs for an entity has copies of its components (see
@@ -9859,14 +9935,11 @@ static bool wrapped_in_parens(const char *text)
 // interop adapters finish their cleanup. Never unwind across runtime/C frames.
 static void gen_worker_checkpoint(gen *g)
 {
-    const bool tasks = (g->prog->task_slots[0] || g->prog->task_slots[1])
-        && (g->task || (g->routine && g->routine->task_cpu));
     const bool preparation = (g->code && g->code->preparation_cpu) || (g->routine && g->routine->preparation_cpu);
     const bool worker = preparation || (!g->task && g->routine && (g->routine->is_worker || g->routine->worker_cpu));
-    if (!worker && !tasks) return;
+    if (!worker) return;
     sb *o = &g->c;
-    line(g, o, "if (%s) {", worker && tasks ? "purr_worker_cancelled() || purr_task_stopping()"
-                                           : worker ? "purr_worker_cancelled()" : "purr_task_stopping()");
+    line(g, o, "if (purr_worker_cancelled()) {");
     g->indent++;
     const char *cleanup = closing(g, g->task || !g->frame ? 0 : g->frame->containers);
     if (cleanup) line(g, o, "%s", cleanup);
@@ -9946,7 +10019,7 @@ static bool strip_mine_body(const stmt *s)
 
 static bool can_strip_mine_for(const gen *g, const stmt *s)
 {
-    if (!g->routine || !g->routine->is_worker || g->routine->task_cpu) return false;
+    if (!g->routine || !g->routine->is_worker) return false;
     if (s->kind != S_FOR || !s->cond || !s->step || !s->then_stmt) return false;
     if (needs_hoisting(s->cond) || has_outs(s->cond) || has_bindings(s->cond)) return false;
     if (s->cond->kind != E_BINARY || s->cond->op != T_LT || !s->cond->lhs || !s->cond->rhs) return false;
@@ -10475,11 +10548,6 @@ static void gen_stmt_now(gen *g, const stmt *s)
     sb *o = &g->c;
     const bool bare = g->bare == s;
     if (s->kind != S_BLOCK && !bare) line_directive(g, s->at);
-    // A worker is a private pure calculation: loop/body and helper-call safe
-    // points suffice. Per-statement task checks remain necessary for Cancel()
-    // followed by another side effect in the same synchronous helper.
-    if (!bare && s->kind != S_BLOCK && (g->task || (g->routine && g->routine->task_cpu)))
-        gen_worker_checkpoint(g);
 
     // The locals `out` arguments declare in the statement: the enclosing
     // block's, as in C#, so they're declared here, before it. A loop's
@@ -25758,7 +25826,7 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
     }
     line(g, o, "return PURR_TASK_DONE;");
     line(g, o, "purr_dispatch:");
-    line(g, o, "switch (purr_f->purr_state) {");
+    line(g, o, task.ends_after ? "switch (purr_f->purr_state < 0 ? -purr_f->purr_state : purr_f->purr_state) {" : "switch (purr_f->purr_state) {");
     line(g, o, "case 0: goto purr_start;");
     for (int k = 1; k <= task.points; k++) line(g, o, "case %d: goto purr_resume%d;", k, k);
     line(g, o, "default: return PURR_TASK_DONE; // Nowhere it stops: no code of this build");
@@ -26093,8 +26161,8 @@ static void gen_task_pass(gen *g, const bool local)
             sb_put(o, "        const bool purr_alive = purr_entity_is_null(purr_owner) || purr_entity_alive(&purr_w->entities, purr_owner);\n");
         }
         if (ti->fn->handles_tasks)
-            sb_printf(o, "        const bool purr_cancelled = purr_t->frame.purr_handle_id && purr_task_%s_status(%s, purr_t->frame.purr_handle_id, purr_t->frame.purr_handle_slot) == 3;\n",
-                      local ? "local" : "match", w);
+            sb_printf(o, "        const bool purr_cancelled = purr_t->frame.purr_handle_id && %spurr_task_%s_status(%s, purr_t->frame.purr_handle_id, purr_t->frame.purr_handle_slot) == 3;\n",
+                      task_ends_where_it_waits(g, ti, "purr_t->frame"), local ? "local" : "match", w);
         else sb_put(o, "        const bool purr_cancelled = false;\n");
         sb_put(o, "        if (!purr_alive || purr_cancelled) { // It ends with its owner or cancellation\n");
         sb_printf(o, "            purr_task_%s *purr_gone = purr_table_cell(&%s->purr_tasks_%s, &purr_columns_tasks_%s, purr_i, 0);\n", id, w, id, id);
@@ -26172,19 +26240,19 @@ static void gen_task_pass(gen *g, const bool local)
 
         // A step of a task whose frame holds handles can let one go (task_trace_codegen.inc)
         if (!local && holds_match_task(g, (type){TY_STRUCT, ti->frame})) sb_put(o, "            purr_task_touch();\n");
-        gen_task_running_enter(g, ti->fn, local, "purr_f", "            ");
+        gen_task_running_enter(g, ti, local, "purr_f", "            ");
         if (ti->fn->handles_tasks)
-            sb_printf(o, "            int32_t purr_r = purr_f.purr_handle_id && purr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3 ? PURR_TASK_GONE :\n"
+            sb_printf(o, "            int32_t purr_r = purr_f.purr_handle_id && %spurr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3 ? PURR_TASK_GONE :\n"
                          "                %s(%s, &purr_f, purr_task_v.owner, purr_task_v.owner_local != 0, purr_task_v.scene%s);\n",
-                      local ? "local" : "match", w, task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w",
+                      task_ends_where_it_waits(g, ti, "purr_f"), local ? "local" : "match", w, task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w",
                       task_takes_bindings(ti->fn) && !local ? ", NULL" : "");
         else sb_printf(o, "            int32_t purr_r = %s(%s, &purr_f, purr_task_v.owner, purr_task_v.owner_local != 0, purr_task_v.scene%s);\n",
                        task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w",
                        task_takes_bindings(ti->fn) && !local ? ", NULL" : "");
         gen_task_running_leave(g, "            ");
         if (ti->fn->handles_tasks) {
-            sb_printf(o, "            if (purr_f.purr_handle_id && purr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
-                      local ? "local" : "match", w);
+            sb_printf(o, "            if (purr_f.purr_handle_id && %spurr_task_%s_status(%s, purr_f.purr_handle_id, purr_f.purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
+                      task_ends_where_it_waits(g, ti, "purr_f"), local ? "local" : "match", w);
             sb_printf(o, "            if (purr_r < 0) purr_task_%s_complete_%s(%s, &purr_f, purr_r%s);\n", local ? "local" : "match", id, w,
                       handles_by_start(g, local) ? ", purr_task_v.owner" : "");
         }
@@ -26371,15 +26439,15 @@ static void gen_tasks(gen *g)
             sb_printf(o, "    if (%s->purr_task_order == UINT32_MAX) purr_out_of_memory();\n"
                          "    const uint32_t purr_order = %s->purr_task_order++;\n", w, w);
             if (g->wait_values && !local) sb_put(o, "    purr_f->purr_born = (int64_t)purr_w->purr_identity_clock;\n");
-            gen_task_running_enter(g, ti->fn, local, "(*purr_f)", "    ");
-            if (!local) gen_task_going_enter(g, i, "purr_this", "PURR_WAIT_NONE", "    ");
+            gen_task_running_enter(g, ti, local, "(*purr_f)", "    ");
+            if (!local) gen_task_going_enter(g, i, "purr_this", "PURR_WAIT_NONE", "(*purr_f)", "    ");
             sb_printf(o, "    int32_t purr_r = %s(%s, purr_f, purr_this, purr_this_local, purr_scene%s);\n",
                       task_resume_name(ti->fn, local), local ? "purr_w, purr_l" : "purr_w", from ? ", purr_from" : "");
             gen_task_running_leave(g, "    ");
-            if (!local) gen_task_going_leave(g, "    ");
+            if (!local) gen_task_going_leave(g, ti, "(*purr_f)", "    ");
             if (ti->fn->handles_tasks) {
-                sb_printf(o, "    if (purr_f->purr_handle_id && purr_task_%s_status(%s, purr_f->purr_handle_id, purr_f->purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
-                          local ? "local" : "match", w);
+                sb_printf(o, "    if (purr_f->purr_handle_id && %spurr_task_%s_status(%s, purr_f->purr_handle_id, purr_f->purr_handle_slot) == 3) purr_r = PURR_TASK_GONE;\n",
+                          task_ends_where_it_waits(g, ti, "(*purr_f)"), local ? "local" : "match", w);
                 sb_printf(o, "    if (purr_r < 0) purr_task_%s_complete_%s(%s, purr_f, purr_r%s);\n", local ? "local" : "match", id, w,
                           handles_by_start(g, local) ? ", purr_this" : "");
             }
@@ -26532,7 +26600,7 @@ static bool inline_candidate_eligible(const gen *g, const decl *m)
         || m->is_cached || m->borrows_queries || m->takes_action || m->is_mut_method
         || m->is_interpolate || m->puts_off || m->roots || m->uses_this || m->row_above
         || m->view_context || m->rolls || m->reads_seed || m->reads_tweaks
-        || m->preparation_cpu || m->task_cpu || takes_world(m) || takes_local(m)
+        || m->preparation_cpu || takes_world(m) || takes_local(m)
         || takes_world_bindings(m) || takes_scene(g->prog, m) || takes_task(m)
         || task_either(m) || takes_cause(m))
         return false;

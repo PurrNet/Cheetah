@@ -181,7 +181,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // Another coroutine, run to its end here: awaited, in this task's own frame
                 if (IsEnumerator(called.ReturnType) && called.DeclaringSyntaxReferences.Length > 0)
-                    return new List<string> { "await " + Expression(call) + ";" };
+                {
+                    // (One that has stopped itself ends here, and the other never begins)
+                    string other = "await " + Expression(call) + ";";
+                    return StoppedCheck() is string over ? new List<string> { over, other } : new List<string> { other };
+                }
                 if (IsUnity(called.ContainingType) && called.Name == "StartCoroutine")
                 {
                     string started = Started(call, awaited: true);
@@ -269,6 +273,17 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (stopped != null)
                 Line(depth, stopped);
+        }
+
+        // Unity's `yield return` takes a frame at least, whatever it's given: another coroutine that ends at once, one that
+        // has ended already. Purr's `await` goes on at once there, so a coroutine that waits for another says that each of
+        // its waits takes a tick. (Any other wait is one of a tick at least already.) What it waits for also goes on to its
+        // end where it stops the one waiting, as in Unity.
+        void CoroutineMark(MethodDeclarationSyntax syntax, IMethodSymbol method)
+        {
+            if (IsEnumerator(method.ReturnType) && Yields(syntax).Any(y => y.Expression != null
+                    && model.GetTypeInfo(Strip(y.Expression)).Type is ITypeSymbol type && (IsEnumerator(type) || IsCoroutineHandle(type))))
+                Line(0, "[Coroutine]");
         }
 
         // ---- StartCoroutine, StopCoroutine ----
