@@ -58,6 +58,7 @@ export function judge(want, host, match) {
     if (host?.over) return `run by its own language it goes over ${host.over}`;
     if (match === undefined) return "the match says nothing of it";
     if (match.over) return `the match goes over ${match.over}`;
+    if (want.mixed && host && !(host.length > 0)) return null; // No program of the language, or one that stops there
     if (match.crash) return `the front end stopped: ${match.crash}`;
     if (match.leak) return `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
     if (want.refused) {
@@ -65,7 +66,6 @@ export function judge(want, host, match) {
         return match.refused.some(e => e.code === want.refused) ? null : `it should be refused by ${want.refused}, and is by ${said(match.refused)}`;
     }
     if (host === undefined) return "the language says nothing of it";
-    if (want.mixed && !(host.length > 0)) return null;
     if (host.error) return `the language doesn't take it: ${host.error}`;
     if (want.body?.refused) return match.refused ? null : "it is marked as refused with a ?, and is accepted: leave the mark out";
     if (match.refused) return want.generated && !want.every ? null : `it is refused: ${said(match.refused)}`;

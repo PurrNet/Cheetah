@@ -97,6 +97,7 @@ test("what is judged", () => {
     assert.match(judge(plain, { over: "20 seconds" }, ["1"]), /its own language.*20 seconds/);
     assert.match(judge({ ...plain, mixed: true }, ["1"], { over: "1 GB of memory" }), /the match goes over 1 GB/);
     assert.equal(judge({ ...plain, mixed: true }, { error: "no" }, ["1"]), null);
+    assert.equal(judge({ ...plain, mixed: true }, { error: "no" }, { leak: "PUR0002" }), null);
     assert.equal(judge(refused, ["1"], { refused: [{ code: "PCS0300", message: "" }] }), null);
     assert.match(judge(refused, ["1"], ["1"]), /accepted/);
     assert.equal(judge(differs, ["1"], ["2"]), null);
