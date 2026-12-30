@@ -15,7 +15,9 @@ const BASES := {"Node3D": "SimulatedIdentity", "Node2D": "SimulatedIdentity2D", 
 const BODY_SIGNALS := ["body_entered", "body_exited", "area_entered", "area_exited"]
 ## The `@onready` nodes the match has, so their fields keep their names: Godot's own agent too, which the match's is put in the place of
 const MATCH_NODES := ["VehicleWheel3D", "PurrCar", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "RayCast3D", "RayCast2D", "PurrNavigationAgent3D", "NavigationAgent3D",
-	"NavigationObstacle3D", "NavigationRegion3D"]
+	"NavigationObstacle3D", "NavigationRegion3D", "NavigationLink3D"]
+## ...and those of them that need no type, as their scene says what they are
+const MATCH_KINDS := ["RayCast3D", "RayCast2D", "NavigationObstacle3D", "NavigationRegion3D", "NavigationLink3D"]
 ## Godot's calls that move the node they are on
 const MOVES := ["rotate", "rotate_x", "rotate_y", "rotate_z", "rotate_object_local", "translate", "translate_object_local", "global_translate",
 	"global_rotate", "look_at", "look_at_from_position", "move_local_x", "move_local_y", "set_position", "set_rotation", "set_global_position"]
@@ -26,6 +28,8 @@ const PASSES := 60   # More than any script needs: each pass fixes something, or
 var texts := {}
 ## The scenes' texts by path: what a signal connected in the editor calls isn't renamed
 var scenes := {}
+## What a node that a script names is in the scenes (PurrBuild._kind_in_scenes)
+var kind_finder: Callable
 ## Given every script's text by path, lowers them: a PurrLower (PurrBuild.lower_texts)
 var lowering: Callable
 ## The scripts the port took in, by path: why each is there, "" for one that was chosen
@@ -119,6 +123,7 @@ static func of_project(paths: PackedStringArray) -> RefCounted:
 	if not build.shared.discover().is_empty() and build.begin(false):
 		build.check_libraries()   # What the scripts may use of the project's .purr libraries
 	port.lowering = build.lower_texts
+	port.kind_finder = build._kind_in_scenes
 	var chosen := PackedStringArray()
 	var in_folders := PackedStringArray()
 	for path in paths:
@@ -478,8 +483,20 @@ func _own_nodes(path: String) -> void:
 		if not v.ready or v.name.begins_with("_") or v.type in MATCH_NODES or v.value < 0:
 			continue
 		if toks[v.value].text in ["$", "%", "get_node", "get_node_or_null", "get_parent", "get_viewport", "get_tree"]:
+			if v.type in PurrGDParser.ANY_NODE and kind_finder.is_valid() and kind_finder.call(path, _path_at(toks, v.value)) in MATCH_KINDS:
+				continue
 			if _rename(path, v.name, "_" + v.name):
 				_nodes["_" + v.name] = v.type
+
+
+# The path of a node written from the token `at` on: `$Rig/Ladder`, `get_node("Ladder")`
+static func _path_at(toks: Array, at: int) -> String:
+	var path := ""
+	for t: Dictionary in toks.slice(at):
+		if t.k == "newline" or t.text in [".", ")", "as"]:
+			break
+		path += t.text if not t.text in ["$", "%", "get_node", "get_node_or_null", "("] else ""
+	return path
 
 
 # `@onready var start = position`: where the match put the node, so the match reads it as the node comes in

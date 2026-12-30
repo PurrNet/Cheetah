@@ -9,6 +9,7 @@ const CS_SIMULATED := "(?m):\\s*(SimulatedIdentity|SimulatedIdentity2D|Simulated
 
 var diagnostics: Array[Dictionary] = []
 var output := ""
+var _unmet := {}   # [class, field]: what's said of a `GetNodeOrNull` that finds none in the scenes so far; {} once one has
 
 
 ## Locates the purr-cs executable or DLL: Editor Settings > Cheetah > Purr CS Path, PURR_CS env,
@@ -335,7 +336,7 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 				links[str(s.name)] = found
 			else:
 				lost.append(s)
-		# ...and the rays (Lowerer.Godot.Rays.cs), and the obstacles and the regions (Lowerer.Godot.Obstacles.cs)
+		# ...and the rays (Lowerer.Godot.Rays.cs), and the obstacles, the regions and the links (Lowerer.Godot.Obstacles.cs)
 		var lost_rays := []
 		for r: Dictionary in of.get("rays", []):
 			var found := node.get_node_or_null(NodePath(str(r.path)))
@@ -435,6 +436,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		for field: String in idents_root.get("navigation_changes", []):
 			_navigation.changes[field] = true
 		_navigation.avoids_set = idents_root.get("navigation_avoids", false)
+		_navigation.layers_set = idents_root.get("navigation_layers", false) or not idents_root.get("navigation", []).is_empty()
 	_navigation.links_on = _links_on
 	for ident: Dictionary in ident_list.filter(func(one: Variant) -> bool: return typeof(one) == TYPE_DICTIONARY):
 		if PurrBuildNavigation.AGENT in ident.get("requires", []):
@@ -621,6 +623,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			godot_json["levels"].append({"path": lv.path, "nodes": shown, "components": []})
 			diagnostics.append_array(shape_problems(lv.nodes + lv.fixed, lv.path))
 	diagnostics.append_array(shape_problems(scene_nodes + fixed_nodes, ""))
+	_say_unmet()
 	# A node kept when the scene changes that its scene file shows under another
 	diagnostics.append_array(keep_problems(scene_nodes, main_path, by_name))
 	diagnostics.append_array(place_problems(scene_nodes, main_path, by_name))
@@ -1047,7 +1050,7 @@ func _link_shapes(nodes: Array, file: String, once := false) -> void:
 	PurrLowerShape.mark(nodes, wanted, file if once else "")
 
 
-# Leaves out of `nodes`, a scene's, the rays, the obstacles and the regions that no code of the match names (PurrLowerRay.settle),
+# Leaves out of `nodes`, a scene's, the rays, the obstacles, the regions and the links that no code of the match names (PurrLowerRay.settle),
 # and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't
 # one of them
 func _link_rays(nodes: Array, file: String, root := {}) -> void:
@@ -1055,15 +1058,28 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
 		for holder: Dictionary in [n] + n.get("components", []):
 			for comp: Dictionary in holder.get("chain_comps", []):
-				for held in comp.links.values():
-					for path: String in held if held is Array else [held]:
+				for field: String in comp.links:
+					for path: String in comp.links[field] if comp.links[field] is Array else [comp.links[field]]:
 						named[path] = true
+					_unmet[[comp["class"], field]] = {}
 				for r: Dictionary in comp.get("lost_rays", []):
 					var type: String = r.get("type", "RayCast")
 					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
-					diagnostics.append({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
-						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
+					var maybe: bool = r.get("maybe", false)
+					var problem := {"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
+						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode%s(\"%s\")" % ["OrNull" if maybe else "", r.path], file, type), "notes": []}
+					if maybe:
+						_unmet.get_or_add([comp["class"], r.name], problem)
+					else:
+						diagnostics.append(problem)
 	PurrLowerRay.settle(nodes, named, _say, _navigation, file)
+
+
+# `GetNodeOrNull` is null in a scene that has none, but it was meant to find one in some scene
+func _say_unmet() -> void:
+	for problem: Dictionary in _unmet.values():
+		if not problem.is_empty():
+			diagnostics.append(problem)
 
 
 # The shapes code can reach, after the nodes the runner is given: each shows the `disabled` of its Godot.CollisionShape.

@@ -574,6 +574,7 @@ func lower_project() -> PurrLower:
 	var simulated_in := func(_root: Node) -> Dictionary: return simulated
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
 	lower.pedals_finder = _scenes_have_pedals
+	lower.kind_finder = _kind_in_scenes
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
 	lower.actions_added = _adds_actions(all)
@@ -723,6 +724,7 @@ func lower_texts(given: Dictionary) -> PurrLower:
 		var root: String = Wired.script_of(packed.get_state(), ^".") if packed != null else ""
 		return {"class": classes[root], "scale": Vector3.ONE} if classes.has(root) else {}
 	lower.level_reader = func(path: String): return [] if ResourceLoader.exists(path) else null
+	lower.kind_finder = _kind_in_scenes
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
 	lower.actions_added = _adds_actions(all)
@@ -1033,6 +1035,56 @@ static func _scenes_have_pedals() -> bool:
 	return paths.any(func(path: String) -> bool: return FileAccess.get_file_as_string(path).contains(its))
 
 
+var _scene_texts := {}   # the project's scenes: their files' text
+
+
+# What the node at `path`, which the script at `script` names, is in the project's scenes, by its class: in one that has the script, or
+# else in any (one that extends it may be on the node), and there one under the nodes that the path names, or else any of its name.
+# "" for none, "Node" for one whose scene doesn't say. By their text, as nothing is loaded for it
+func _kind_in_scenes(script: String, path: String) -> String:
+	if _scene_texts.is_empty():
+		var paths := []
+		_scene_files("res://", paths)
+		for scene: String in paths:
+			_scene_texts[scene] = FileAccess.get_file_as_string(scene)
+	var asked := path.trim_prefix("%")
+	var above := asked.get_base_dir().replace("../", "").trim_prefix("..")
+	var met := ""
+	for has_it: bool in [true, false]:
+		var named := ""
+		for scene: String in _scene_texts:
+			if _scene_texts[scene].contains("path=\"%s\"" % script) != has_it:
+				continue
+			var at: int = _scene_texts[scene].find("\n[node name=\"%s\"" % asked.get_file())
+			while at != -1:
+				var line: String = _scene_texts[scene].substr(at + 1, _scene_texts[scene].find("\n", at + 1) - at - 1)
+				var kind := _kind_of_line(scene, at + 1)
+				if kind != "" and (above == "" or ("/" + line.get_slice(" parent=\"", 1).get_slice("\"", 0)).ends_with("/" + above)):
+					return kind
+				named = kind if named == "" else named
+				met = "Node"
+				at = _scene_texts[scene].find("\n[node name=\"%s\"" % asked.get_file(), at + 1)
+		if named != "":
+			return named
+	return met
+
+
+# The class of the node whose line starts at `at` in a scene's text: another scene's root, where it's that
+func _kind_of_line(path: String, at: int, depth := 0) -> String:
+	var text: String = _scene_texts[path]
+	var line := text.substr(at, text.find("\n", at) - at)
+	var type := line.get_slice(" type=\"", 1).get_slice("\"", 0) if line.contains(" type=\"") else ""
+	if type != "" or not line.contains("instance=ExtResource(") or depth > 8:
+		return type
+	var id := line.get_slice("instance=ExtResource(", 1).get_slice(")", 0)
+	for its in text.split("\n[ext_resource ").slice(1):
+		var head := its.get_slice("]", 0)
+		var of := head.get_slice("path=\"", 1).get_slice("\"", 0)
+		if head.contains(" id=" + id) and _scene_texts.has(of):
+			return _kind_of_line(of, _scene_texts[of].find("[node name="), depth + 1)
+	return ""
+
+
 static func _scene_files(dir: String, out: Array, kinds := ["tscn"]) -> void:
 	var d := DirAccess.open(dir)
 	if d == null:
@@ -1091,7 +1143,7 @@ var fields_held := Callable()
 # has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
 # or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
 # (PGD0106). A RayCast or a region that no such field is set to, but whose name a simulated script has, is there with "": the
-# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every obstacle
+# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every obstacle and every link
 func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 	var pointed := {}
 	var scripts := []
@@ -1119,7 +1171,7 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 				pointed[ray] = ""
 	for kind: String in PurrLowerObstacle.TYPES:
 		for ground: Node in root.find_children("*", kind, true, false):
-			if not pointed.has(ground) and (kind == PurrLowerObstacle.OBSTACLE or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
+			if not pointed.has(ground) and (kind != PurrLowerObstacle.REGION or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
 				pointed[ground] = ""
 	return pointed
 

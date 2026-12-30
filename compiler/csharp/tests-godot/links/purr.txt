@@ -1,0 +1,3 @@
+scene.purr
+../../../../packages/navigation
+../../../../packages/box3d
