@@ -8,6 +8,7 @@ import { FIELDS, generate, smaller, writer } from "./generate.mjs";
 import { limited } from "./limited.mjs";
 import { purrcSaid } from "./purrc_said.mjs";
 import { judge, readCases } from "./run.mjs";
+import { sometimes } from "./sometimes.mjs";
 
 const binary = { "*": 12, "/": 12, "%": 12, "+": 11, "-": 11, "<<": 10, ">>": 10, "<": 9, ">": 9, "<=": 9, ">=": 9,
     "==": 8, "!=": 8, "&": 7, "^": 6, "|": 5, "&&": 4, "||": 3 };
@@ -144,6 +145,15 @@ test("a place whose program throws has no answer, and those after it have theirs
     assert.deepEqual(answers.map(c => judge({ ...c, mixed: true }, c.answers, c.plays)), [null, null, null]);
     assert.equal(judge({ generated: true }, ["1", "throws Exception"], ["1", "2"]), null);
     assert.equal(judge({}, ["1", "throws Exception"], ["1", "2"]), "the match gives another answer");
+});
+
+test("a call that is made only for some values of what is beside it is told from one that always is", () => {
+    const told = code => sometimes(code, code.indexOf("Next()"));
+    for (const code of ["r = map.Has(1) ? map[1] : Next();", "r = a && Next();", "r = f(a || (Next() > 1));", "r = may ?? Next();", "if (a) Next();", "if (a) { b(); Next(); }",
+        "if (a) b(); else Next();", "if (a) { b(); } else { Next(); }", "while (Next()) { }", "for (int i = 0; i < Next(); i++) { }", "foreach (var x in list) { if (x != Next()) b(); }",
+        "world.Edit<Gate>(e, it) { it.age = a ? f(1, Next()) : 0; }"]) assert.ok(told(code), code);
+    for (const code of ["r = f(a ? 1 : 2, Next());", "r = [a && b, Next()];", "r = Next() ? 1 : 2;", "if (Next()) { b(); }", "if (a) b(); Next();", "if (a) { b(); } Next();", "if (a) { b(); } else { c(); } r = Next();",
+        "foreach (var x in f(Next())) { b(); }", "r = f(a ?? 1)[Next()];", "world.Edit<Gate>(e, it) { it.age = Next(); }", "int? may = Next();"]) assert.ok(!told(code), code);
 });
 
 test("what purrc says of Purr written wrong is the error's own words", () => {
