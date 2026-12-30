@@ -134,7 +134,7 @@ void UPurrCharacterMovement::Move()
 			// Past what's in the way sideways and over it. What it stands on is still where the last step left it, so going
 			// down with it isn't asked of the collision
 			// Under a time scale a floor goes its whole way in the ticks with the physics step, and keeps its speed between them
-			const FVector Rides = FVector::VectorPlaneProject(Purr::FloorMotion(bEnablePhysicsInteraction ? Mass * StandingDownwardForceScale : 0.0f), Across);
+			const FVector Rides = FVector::VectorPlaneProject(Purr::FloorMotion(bEnablePhysicsInteraction ? Mass * StandingDownwardForceScale : 0.0f, Across, false), Across);
 			if (Purr::StepsNow()) FloorVelocity = Rides / Match::FixedDeltaTime();
 			if (!Rides.IsZero())
 			{
@@ -171,7 +171,7 @@ void UPurrCharacterMovement::Move()
 			bOnGround = true;
 			JumpCurrentCount = 0;
 			JumpHoldTime = -1;
-			FloorVelocity = FVector::VectorPlaneProject(Match::FloorMotion(), Across) / Match::FixedDeltaTime();
+			FloorVelocity = FVector::VectorPlaneProject(Purr::FloorMotion(0, Across, true), Across) / Match::FixedDeltaTime();
 			Velocity = FVector(Velocity.X - FloorVelocity.X, Velocity.Y - FloorVelocity.Y, 0);
 			GetOwner()->Send(FLanded{.Speed = FMath::Max(-Fall, 0.0f)});
 		}

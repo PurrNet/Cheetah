@@ -1446,7 +1446,7 @@ through a reference to it.
 Use it for a respawn, a portal, wrapping round the level's edge. `Other->TeleportTo(...)` moves another Actor, and the
 moves that take one accept Unreal's own `ETeleportType::TeleportPhysics`
 (`SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics)`). An Actor with a Purr Body arrives without pushing
-what's between, and keeps its speed. What's attached to it arrives with it the same way.
+what's between, and keeps its speed. What's attached to it and who stands on it arrive with it.
 :::
 
 :::unity
