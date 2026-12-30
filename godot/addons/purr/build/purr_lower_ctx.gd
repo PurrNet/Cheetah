@@ -278,6 +278,8 @@ func _block(stmts: Array, depth: int) -> Array:
 				else:
 					_untyped.erase(s.name)
 				if PurrLowerAliases.named(self, s):
+					if locals[s.name] == "Alias" and not s.get("keeps", []).is_empty():
+						out.append_array(_block(s.keeps, depth))   # what finds its place, worked out here once
 					continue
 				if _ray_var(s, pad, out) or _shape_var(s, pad, out, stmts.slice(i + 1)) or _screen_local(s):
 					continue
@@ -410,7 +412,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				s = _in_place(s)
 				if s.is_empty():
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -466,7 +468,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					continue
 				out.append({"text": pad + _changed(t[0], t[1], s.op, v), "line": s.line})
 			"expr":
-				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
+				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerOff.stated(self, s, pad, out) or PurrLowerShape.stated(self, s, pad, out) or PurrLowerObstacle.stated(self, s, pad, out) or _part_edited(s, pad, depth, out):
 					continue
 				_unread = s.e.k == "call"
 				var r := expr(s.e)
@@ -1038,15 +1040,26 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 # What `for tag in tags:` goes through. Godot goes on through the array it began with where the body, or a function it
 # calls, sets `tags` to another, so that is kept
 func _looped_over(it: Dictionary, r: Array, s: Dictionary, pad: String, out: Array) -> Array:
-	if not PurrLower.by_reference(r[1]) or not it.k in ["name", "attr"]:
+	if it.k == "call" and it.callee.k == "attr" and it.callee.name == "duplicate" and PurrLower.by_reference(r[1]):
+		# (written as the array itself, which it is a copy of only where it is kept. A local may be another name for any)
+		var changed: Dictionary = lower.order.changed_in(s.body, fname)
+		var moves := func(name: String) -> bool: return changed.has(name) or locals.has(name) and not changed.is_empty()
+		return _kept_for(s, r, pad, out) if PurrLowerOrder.names_in(it.callee.obj).keys().any(moves) else r
+	var keeps: String = s.get("keeps", "")   # `rows[0].items`, where the lines take that row out
+	if not PurrLower.by_reference(r[1]) or keeps == "" and not it.k in ["name", "attr"]:
 		return r
 	var name := PurrLowerAliases._last(it)
 	var changes: int = lower.order.changed_in(s.body, fname).get(name, 0)
-	if changes & PurrLowerOrder.SET == 0:
+	if changes & PurrLowerOrder.SET == 0 and keeps == "":
 		return r
 	if changes & PurrLowerOrder.EDITED != 0:
-		err(s, "PGD0125", "The loop goes through `%s`, and what it does both sets `%s` to another and changes it. Loop over a copy: `for %s in %s.duplicate():`." % [_gd_text(it), name, s.name, _gd_text(it)])
+		err(s, "PGD0125", "The loop goes through `%s`, and what it does both %s and changes it. Loop over a copy: `for %s in %s.duplicate():`." % ([_gd_text(it), "sets `%s` to another" % name, s.name, _gd_text(it)] \
+				if keeps == "" else [keeps, "puts another there", s.name, keeps]))
 		return ["", ""]
+	return _kept_for(s, r, pad, out)
+
+
+func _kept_for(s: Dictionary, r: Array, pad: String, out: Array) -> Array:
 	var kept := _named_once("%s__in_%d" % [s.name, s.line])
 	out.append({"text": "%s%s %s = %s;" % [pad, lower.purr_of_ctx(r[1]), kept, r[0]], "line": s.line})
 	return [kept, r[1]]
@@ -2941,6 +2954,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 				return _ray_field(e, e.obj.id, e.index.text)
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "ShapeHit" and e.index.k == "str":   # `r["collider"]`
 				return _shape_hit_field(e, e.obj.id, e.index.text, target)
+			if e.obj.k == "name" and locals.get(e.obj.id, "") == PurrLowerAgent.WAYPOINT:
+				return PurrLowerAgent.detail(self, e, target)
 			# cast_motion's [safe, unsafe] fractions, one in the match
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "Motion" and e.index.k == "num" and not e.index.is_float and not target:
 				return ["%s_fraction" % e.obj.id, "float"]
@@ -3715,7 +3730,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
+			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES or cls in PurrLowerObstacle.TYPES else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -3735,6 +3750,9 @@ func _is_one(e: Dictionary, node: String, cls: String) -> String:
 	if cls in PurrLowerRay.TYPES and cls.ends_with("2D") == lower.flat:
 		lower.physics = true
 		return "world.Has<Godot.RayCast>(%s)" % node
+	if cls in PurrLowerObstacle.TYPES:
+		lower.navigation.named[cls] = true
+		return "world.Has<Godot.%s>(%s)" % [cls.trim_suffix("3D"), node]
 	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat_places:
 		return "false"
 	if cls == "VehicleWheel3D":
@@ -3812,6 +3830,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return _input_value(e, renamed.get(id, id), locals[id], target)
 	if locals.get(id, "") == "Alias":
 		return expr(aliases[id], target)
+	if locals.get(id, "") == PurrLowerAgent.WAYPOINT:
+		err(e, PurrLowerAgent.CODE, "`%s` is a Dictionary of what happened, which the match has the `position` of. Write `%s.position`." % [id, id])
+		return ["", ""]
 	if renamed.has(id):
 		return [renamed[id], locals.get(id, "")]
 	if input_self != "" and not locals.has(id):
@@ -3953,14 +3974,15 @@ func _name(e: Dictionary, target: bool) -> Array:
 	return ["", ""]
 
 
-# A field that holds a wheel, a collision shape or a RayCast is used here first
+# A field that holds a wheel, a collision shape, a RayCast, an obstacle or a region is used here first
 func _made_after(field: Dictionary, e: Dictionary) -> void:
 	var shape := PurrLowerShape.holds(field.type)
 	var ray := PurrLowerRay.holds(field.type)
-	if not shape and not ray and not field.type in PurrLowerVehicle.WHEEL_TYPES:
+	var ground := PurrLowerObstacle.holds(field.type)
+	if not shape and not ray and not ground and not field.type in PurrLowerVehicle.WHEEL_TYPES:
 		return
 	if not firsts.has("wheels"):
-		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape, "ray": ray}
+		firsts["wheels"] = {"line": e.get("line", 0), "col": e.get("col", 1), "shape": shape, "ray": ray, "ground": field.type if ground else ""}
 
 
 # The node's own place: its Transform, or its body's for a physics body
@@ -4556,6 +4578,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	# What a shape overlapped, `for r in hits: r.collider`: the entity itself
 	if obj.k == "name" and locals.get(obj.id, "") == "ShapeHit":
 		return _shape_hit_field(e, obj.id, name, target)
+	if obj.k == "name" and locals.get(obj.id, "") == PurrLowerAgent.WAYPOINT:
+		return PurrLowerAgent.detail(self, e, target)
 	# A node found by Simulated.find_all: its fields read, its signals emitted
 	if obj.k == "name" and str(locals.get(obj.id, "")).begins_with("Row:"):
 		var cls: String = locals[obj.id].substr(4)
@@ -4618,6 +4642,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var nm := {"vertices": "Array[Vector3]", "indices": "Array[int]", "areas": "Array[int]", "costs": "Array[float]", "built": "bool"}
 		if nm.has(name):
 			return ["%s.%s" % [o[0], name], nm[name]]
+	if o[1] == PurrLowerObstacle.VALUE and PurrLowerObstacle.SETTINGS.has(name):
+		return ["%s.%s" % [o[0], name], PurrLowerObstacle.SETTINGS[name]]
 	if o[1] == "Navigation.Hit":
 		if name == "hit":
 			return ["%s.hit" % o[0], "bool"]
@@ -4676,6 +4702,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var of_ray := PurrLowerRay.read(self, e, o, name)
 		if not of_ray.is_empty():
 			return of_ray
+		var of_ground := PurrLowerObstacle.read(self, e, o, name)
+		if not of_ground.is_empty():
+			return of_ground
 		if name == "process_mode":
 			return PurrLowerOff.read(self, e, o, target)
 		if lower._signals.get(name, {}).has("world"):
@@ -4826,7 +4855,7 @@ func _call(e: Dictionary) -> Array:
 				break
 	if r[1] == "void" or unread:
 		if r[0] != "":
-			_ahead.append({"text": (_at_call if r[0] == "(%s)" % _at_call else r[0]) + ";", "line": e.line})
+			_ahead.append({"text": (_at_call if r[0] == "(%s)" % _at_call else r[0]) + ("" if r[0].ends_with("}") else ";"), "line": e.line})
 		r = ["", "void"]
 	elif r[0] != "":
 		r = [_kept_ahead(e, r[0], r[1], "gave"), r[1]]
@@ -4854,7 +4883,7 @@ func _called(e: Dictionary) -> Array:
 	if callee.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(callee.name) and not e.args.is_empty() and e.args[0].k in ["lambda", "name", "attr"]:
 		var began := _ahead.size()
 		var said := lower.errors.size()
-		var list := expr(callee.obj, callee.name in PurrLower.MUTATING_METHODS)
+		var list := _receiver(callee.obj, callee.name)
 		if list[1].begins_with("Array["):
 			if callee.name in PurrLower.MUTATING_METHODS and PurrLowerAliases.changes_given(self, e, callee.obj, callee.name):
 				return ["", ""]
@@ -4911,6 +4940,11 @@ func _called(e: Dictionary) -> Array:
 		if callee.name == "size":
 			return ["%s.count" % callee.obj.id, "int"]
 		err(e, "PGD0089", "Shape query results support `size()`, `is_empty()` and `for r in %s:`." % callee.obj.id)
+		return ["", ""]
+	if callee.k == "attr" and callee.obj.k == "name" and locals.get(callee.obj.id, "") == PurrLowerAgent.WAYPOINT:
+		return PurrLowerAgent.detail(self, e)
+	if callee.k == "attr" and callee.obj.k == "name" and callee.name == "new" and PurrLowerObstacle.MAKES.has(callee.obj.id):
+		err(e, PurrLowerAgent.CODE, "`%s.new()` makes a node that the match hasn't got. %s" % [callee.obj.id, PurrLowerObstacle.MAKES[callee.obj.id]])
 		return ["", ""]
 	if callee.k == "attr" and callee.obj.k == "name" and PurrLowerAgent.godots(callee.obj.id) != "":
 		err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(callee.obj.id))
@@ -5050,6 +5084,9 @@ func _called(e: Dictionary) -> Array:
 			if m[0] == "":
 				return ["", ""]
 			return ["Navigation.FromMesh(%s)" % m[0], "Navigation.NavMesh"]
+	if callee.k == "attr" and callee.name == "new" and callee.obj.k == "attr" and _dotted(callee.obj) == PurrLowerObstacle.VALUE:
+		lower.navigation.named[PurrLowerObstacle.OBSTACLE] = true
+		return [PurrLowerObstacle.STRUCT + " { }", PurrLowerObstacle.VALUE] if e.args.is_empty() else _bad_arity(e, PurrLowerObstacle.VALUE + ".new", 0)
 	# Navigation.find_path / raycast / nearest, over the NavigationRegion3Ds of the match's scenes
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Navigation" and not locals.has("Navigation"):
 		return _navigation_call(e, callee.name)
@@ -5146,6 +5183,9 @@ func _called(e: Dictionary) -> Array:
 			if lower.purr_of_ctx(held[1]) != "":
 				e = e.merged({"callee": callee.merged({"obj": _raw(on, _kept_ahead(on, held[0], held[1], "on"), held[1])}, true)}, true)
 				callee = e.callee
+	var lacks := PurrLowerObstacle.lacks(self, e)
+	if not lacks.is_empty():
+		return lacks
 	var from := _ahead.size()
 	var args := _in_turn(e.args)
 	if callee.k == "attr" and _runs_code(e.args) and _late(callee.obj) != "":
@@ -5337,7 +5377,7 @@ func _called(e: Dictionary) -> Array:
 		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
-	var o := expr(callee.obj, mutating_recv)
+	var o := _receiver(callee.obj, name)
 	if o[1] == "":
 		return ["", ""]
 	if mutating_recv and PurrLower.by_reference(o[1]) and PurrLowerAliases.changes_given(self, e, callee.obj, name):
@@ -5386,6 +5426,9 @@ func _called(e: Dictionary) -> Array:
 		var of_ray := PurrLowerRay.call_on(self, e, o, name)
 		if not of_ray.is_empty():
 			return of_ray
+		var of_ground := PurrLowerObstacle.call_on(self, e, o, name, args)
+		if not of_ground.is_empty():
+			return of_ground
 		var turned := PurrLowerOff.call_on(self, e, o, name)
 		if not turned.is_empty():
 			return turned
@@ -6446,7 +6489,7 @@ func is_given(name: String) -> bool:
 func _quietly(e: Dictionary) -> Array:
 	var ahead := _ahead
 	var said := lower.errors.size()
-	var backs := _put_backs.duplicate(true)
+	var backs := _put_backs.map(func(of: Array) -> Array: return of.duplicate())   # (the lines in it are the same ones as in `_ahead`)
 	_ahead = []
 	var r := expr(e)
 	_ahead = ahead
@@ -6459,9 +6502,14 @@ func _quietly(e: Dictionary) -> Array:
 func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 	var texts := []
 	PurrLowerAliases.handed(self, e, f.name)
+	PurrLowerAliases.seen_twice(self, e, f)
 	var written: Dictionary = {} if lower.is_worker(f, cls) else lower.written_params(cls, f.name)
 	var given := _in_turn(e.args, func(ai: int) -> Array:
 		return _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f) if written.has(ai) else expr(e.args[ai]), written)
+	if not _put_backs.back().is_empty():   # (what calls the game's functions may change what is taken out: it runs before that)
+		for ai in e.args.size():
+			if not written.has(ai) and given[ai][0] != "" and not given[ai][0].is_valid_identifier() and _has_script_call(e.args[ai]):
+				given[ai] = [_kept_ahead(e.args[ai], given[ai][0], given[ai][1], "given"), given[ai][1]]
 	for ai in e.args.size():
 		var p_ctx := lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)
 		var ar: Array = given[ai]
@@ -6499,8 +6547,7 @@ func _defaults(e: Dictionary, f: Dictionary, cls: String) -> Array:
 # An array, a dictionary or a mesh handed to a function that changes it: the place itself, or a local of what was
 # written there, which only the function has. `given`: what that came to, where it's worked out already
 func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) -> Array:
-	while a.k == "paren":
-		a = a.e
+	a = _named_place(a)
 	# An element, or an object that may be null, isn't a place Purr hands over
 	if a.k in ["data_some", "data_get"] or (a.k in ["attr", "index"] and _in_element(a)) \
 			or (a.k in ["name", "attr"] and p_ctx.ends_with("?") and lower.data.types.has(p_ctx.trim_suffix("?"))):
@@ -6515,6 +6562,33 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) ->
 	if r[0] == "":
 		return r
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
+
+
+# What `e` names, where it is another name for a place
+func _named_place(e: Dictionary) -> Dictionary:
+	while e.k == "paren" or e.k == "name" and locals.get(e.id, "") == "Alias" and aliases.has(e.id) and not aliases[e.id].get("own", false):
+		e = e.e if e.k == "paren" else aliases[e.id]
+	return e
+
+
+# What a method is called on. The array of an array's object is taken out to be given others whose own arrays come along
+# (`shelves[i].boxes.append_array(more)`), which Purr does only to one that isn't in another
+func _receiver(e: Dictionary, method: String) -> Array:
+	var place := _named_place(e)
+	if method in ["append_array", "fill", "merge", "get_or_add"] and place.k == "attr" and _in_element(place) and _has_arrays(PurrLower.parse_generic(_quietly(place)[1])[-1]):
+		var of: Dictionary = place.obj
+		while of.k == "attr":
+			of = of.obj
+		if of.k == "index" and lower.data.types.has(_quietly(of)[1].trim_suffix("?")):
+			return _taken_out(place, _quietly(place)[1])
+	return expr(e, method in PurrLower.MUTATING_METHODS)
+
+
+# Whether a value of this type has an array or a dictionary in it
+func _has_arrays(t: String) -> bool:
+	if t.begins_with("Array[") or t.begins_with("Dictionary[") or t.begins_with("Packed"):
+		return true
+	return lower.data.types.has(t) and lower.data.types[t].fields.values().any(func(f: Dictionary) -> bool: return _has_arrays(f.type))
 
 
 # Whether a place is an array's or a dictionary's element, or in one or in an object that may be null
@@ -7971,9 +8045,12 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 			return ["", ""]
 	if name == "set_ground":
 		return _set_ground(e, args)
+	var gives := PurrLowerObstacle.gives(self, e, name, args)
+	if not gives.is_empty():
+		return gives
 	var takes: Array = {"find_path": [3, "from, to, corners"], "raycast": [2, "from, to"], "nearest": [1, "point"]}.get(name, [])
 	if takes.is_empty():
-		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest` or `set_ground`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
+		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest`, `set_ground`, `set_obstacle` or `remove_obstacle`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
 		return ["", ""]
 	if args.size() < takes[0] or args.size() > takes[0] + 1:
 		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
@@ -8002,14 +8079,15 @@ func _whose() -> String:
 
 # `Navigation.set_ground(self, mesh)`: what the code's agents and `Navigation.find_path` walk is then not only what's baked
 func _set_ground(e: Dictionary, args: Array) -> Array:
-	if args.size() != 2 or not (args[0][1] == "Entity" or args[0][1].begins_with("Entity:")) or args[1][1] != "Navigation.NavMesh":
-		err(e, "PGD0022", "`Navigation.set_ground(node, mesh)` takes a simulated node and a `Navigation.NavMesh`: `Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor))`.")
+	if not args.size() in [2, 3] or not (args[0][1] == "Entity" or args[0][1].begins_with("Entity:")) or args[1][1] != "Navigation.NavMesh" \
+			or args.size() > 2 and not args[2][1] in ["int", "float"]:
+		err(e, "PGD0022", "`Navigation.set_ground(node, mesh[, radius])` takes a simulated node, a `Navigation.NavMesh` and how wide those are who walk it: `Navigation.set_ground(self, Navigation.NavMesh.from_mesh(floor), 0.5)`.")
 		return ["", ""]
 	if _flat_node(args[0][1]):
 		err(e, "PGD0022", "`Navigation.set_ground` is for a 3D node, as ground lies across x and z with y up. For a 2D game keep the mesh in a field, and ask that one: `ground.find_path(from, to, corners)`.")
 		return ["", ""]
 	lower.navigation.grounds[_whose()] = true
-	return ["Navigation.SetGround(%s, %s)" % [args[0][0], args[1][0]], "void"]
+	return ["Navigation.SetGround(%s, %s%s)" % [args[0][0], args[1][0], ", radius: " + args[2][0] if args.size() > 2 else ""], "void"]
 
 
 func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) -> Array:
@@ -8290,7 +8368,7 @@ func _form_run(form: Dictionary) -> String:
 # PurrAnimator (packages/animator)
 
 static func _anim_hash_text(h: int) -> String:
-	return "(-2147483647 - 1)" if h == -2147483648 else str(h)
+	return PurrLower._whole(h)
 
 
 func _mark_animator(sys_pid: String, write: bool) -> void:

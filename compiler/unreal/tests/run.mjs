@@ -40,7 +40,7 @@ const runs = (program, ...words) => new Promise((done) => {
 const library = join(here, "..", "..", "..", "unreal", "Purr", "Source", "Purr", "Simulated");
 // What Project Settings hand over for a fixture that shoots at the past, and the editor for one whose level attaches Actors or
 // whose classes hold themselves
-const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], spawner: ["--library-class", "APurrPlayerSpawner"] };
+const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], "obstacles-asked": ["--obstacles"], "obstacles-channels": ["--obstacles"], "obstacles-off": ["--obstacles"], "obstacles-doors": ["--obstacles", "--avoidance"], spawner: ["--library-class", "APurrPlayerSpawner"] };
 let failed = false;
 const fail = (what, said) => {
     failed = true;
@@ -148,7 +148,7 @@ async function lower(name) {
         copyFileSync(rig, join(out, "rig.purr"));
         if (existsSync(baked)) copyFileSync(baked, join(out, "rig.purrbake"));
         rmSync(join(out, "c"), { recursive: true, force: true });
-        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints", "paths"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130" }[name] ?? "12");
+        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints", "paths", "obstacles-doors"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130", "obstacles-code": "40", "obstacles-asked": "40" }[name] ?? "12");
         if (played.code !== 0) return fail(name, played.said);
         // Each can be a Consensus room, the default, which a match that begins by calling native code can't
         const made = join(out, ".purr", "native-debug", "gen");
@@ -197,8 +197,8 @@ if (!only || only.includes("settings")) {
     const before = failed;
     const plain = set();
     if (plain.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }') fail("settings", `  with none\n  ${wrote()}\n${plain.said}`);
-    const all = set("--tick-rate", "30", "--max-players", "64", "--host-migration", "--owners-alone", "--timeout", "12", "--late-joiners", "60", "--max-rewind", "0.25", "--prediction", "rollback", "--prediction-range", "4000");
-    if (all.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 30; maxPlayers = 64; zUp = true; meter = 100; hostMigration = true; propagateOwnership = false; timeout = 12; lateJoinLimit = 60; maxRewind = 0.250000; predictionRange = 4000.000000; }') fail("settings", `  with each\n  ${wrote()}\n${all.said}`);
+    const all = set("--tick-rate", "30", "--max-players", "64", "--host-migration", "--owners-alone", "--timeout", "12", "--late-joiners", "60", "--max-rewind", "0.25", "--prediction", "rollback", "--prediction-range", "4000", "--no-early-inputs");
+    if (all.code !== 0 || wrote() !== 'settings { title = "Set"; tickRate = 30; maxPlayers = 64; zUp = true; meter = 100; hostMigration = true; propagateOwnership = false; timeout = 12; lateJoinLimit = 60; maxRewind = 0.250000; predictionRange = 4000.000000; earlyInputs = false; }') fail("settings", `  with each\n  ${wrote()}\n${all.said}`);
     for (const [flag, member] of [["delay", "Delay"], ["owned", "Owned"]]) {
         const one = set("--prediction", flag, "--prediction-range", "0");
         if (one.code !== 0 || !wrote()?.endsWith(` prediction = Prediction.${member}; }`)) fail("settings", `  predicting ${flag}\n  ${wrote()}\n${one.said}`);

@@ -15,7 +15,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.go(this.b); this.b.n = 5; }
 }
 
-### WaitFound: refused PTS0002
+### WaitFound
 type ItC = { hp: i32 };
 export class It extends Simulated {
     out: string[] = []; cells: ItC[] = [{ hp: 3 }];
@@ -38,7 +38,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.go(); this.l = [7, 8, 9]; }
 }
 
-### WaitInLoopOfObjects: refused PTS0002
+### WaitInLoopOfObjects
 type ItC = { hp: i32 };
 export class It extends Simulated {
     out: string[] = []; cells: ItC[] = [{ hp: 3 }];
@@ -184,4 +184,60 @@ export class It extends Simulated {
     async sum() { this.n -= await this.one() + 1; this.out.push(`${this.n}`); }
     async all() { this.out.push(`${await this.go()}`); }
     @on(Events.Spawned) run() { this.all(); this.sum(); this.hp += 1; this.n++; }
+}
+
+### WaitFoundMoved
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }, { hp: 4 }];
+    async go() { const c = this.cells.find(c => c.hp === 4)!; await Match.nextTick(); this.out.push(`${c.hp}`); }
+    @on(Events.Spawned) run() { this.go(); this.cells.splice(0, 1); }
+}
+
+### WaitFoundOther
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }, { hp: 4 }];
+    async go() { const c = this.cells.find(c => c.hp === 4)!; await Match.nextTick(); this.out.push(`${c.hp}`); }
+    @on(Events.Spawned) run() { this.go(); this.cells[0]!.hp = 4; this.cells[1]!.hp = 6; }
+}
+
+### WaitFoundChange
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }, { hp: 4 }];
+    async go() { const c = this.cells.find(c => c.hp === 4)!; await Match.nextTick(); c.hp += 5; this.out.push(`${this.cells[1]!.hp}`); }
+    @on(Events.Spawned) run() { this.go(); this.cells[1]!.hp = 6; }
+}
+
+### WaitLoopPushed
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }];
+    async go() { for (const c of this.cells) { await Match.nextTick(); this.out.push(`${c.hp}`); } }
+    @on(Events.Spawned) run() { this.go(); this.cells.push({ hp: 8 }); this.cells[0]!.hp = 9; }
+}
+
+### WaitLoopMoved: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; cells: ItC[] = [{ hp: 3 }, { hp: 5 }];
+    async go() { for (const c of this.cells) { await Match.nextTick(); this.out.push(`${c.hp}`); } }
+    @on(Events.Spawned) run() { this.go(); this.cells.shift(); this.cells[0]!.hp = 9; }
+}
+
+### WaitMapMade: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; by = new Map<i32, ItC>();
+    async go() { let c = this.by.get(1); if (!c) { c = { hp: 1 }; this.by.set(1, c); } await Match.nextTick(); c.hp += 1; this.out.push(`${this.by.get(1)!.hp}`); }
+    @on(Events.Spawned) run() { this.go(); this.by.get(1)!.hp = 6; }
+}
+
+### WaitMapPutLate: refused PTS0002
+type ItC = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; by = new Map<i32, ItC>();
+    async go() { let c = this.by.get(1); if (!c) { c = { hp: 1 }; await Match.nextTick(); this.by.set(1, c); } c.hp += 1; this.out.push(`${this.by.get(1)!.hp}`); }
+    @on(Events.Spawned) run() { this.go(); this.out.push(`${this.by.size}`); }
 }

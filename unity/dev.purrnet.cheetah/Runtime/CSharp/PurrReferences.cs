@@ -75,6 +75,9 @@ namespace PurrNet.Cheetah.Unity
     {
         // Each with its Unity module, but the agent, which needs none: a project may have none of them
         static readonly bool body = typeof(T) == typeof(PurrNavMeshAgent)
+#if PURR_UNITY_AI
+            || typeof(T) == typeof(UnityEngine.AI.NavMeshObstacle)
+#endif
 #if PURR_UNITY_ANIMATION
             || typeof(T) == typeof(PurrAnimator)
 #endif

@@ -61,6 +61,8 @@ void AGrouped::Begin()
 	FNavAvoidanceMask None;
 	None.SetFlagsDirectly(6);
 	Movement->SetAvoidanceGroupMask(None);
+	Movement->SetGroupsToIgnoreMask(FNavAvoidanceMask{ .bGroup31 = true });
+	Kept = FNavAvoidanceMask{ .bGroup2 = bHides, .bGroup31 = true };
 	UE_LOG(LogTemp, Display, TEXT("90 is in %d, goes around %d and not %d, and kept %d: %s, %s"), Movement->AvoidanceGroup.Packed, Movement->GetGroupsToAvoidMask(), Movement->GroupsToIgnore.Packed, Kept.Packed,
 		Movement->GroupsToIgnore.bGroup3 ? TEXT("3") : TEXT("not 3"), Movement->GroupsToIgnore.HasGroup(4) ? TEXT("4") : TEXT("not 4"));
 }

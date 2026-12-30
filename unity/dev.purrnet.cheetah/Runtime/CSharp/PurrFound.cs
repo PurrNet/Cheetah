@@ -106,6 +106,7 @@ namespace PurrNet.Cheetah.Unity
                 case "PurrCharacterController": return schema.TypeIndex("Box3D.CharacterController");
                 case "PurrAnimator": return schema.TypeIndex("Animator.Animated");
                 case "PurrNavMeshAgent": return schema.TypeIndex("Navigation.Agent");
+                case "NavMeshObstacle": return schema.TypeIndex("Navigation.Obstacle");
                 default: return -1;
             }
         }

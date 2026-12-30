@@ -46,9 +46,9 @@ func _changed() -> void:
 
 
 #@on(agent.waypoint_reached)
-func _passed(at: Vector3) -> void:
+func _passed(details: Dictionary) -> void:
 	told.append(Vector3(2, ticks, leg))
-	corners.append(at)
+	corners.append(details.position)
 
 
 #@on(agent.target_reached)

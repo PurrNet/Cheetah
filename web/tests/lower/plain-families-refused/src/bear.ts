@@ -16,12 +16,12 @@ export class Bear extends Simulated {
         this.state?.enter(this);
     }
     twice(next: State): void {
-        this.state = next; // expect: PTS0002 includes: line 20 still uses it
+        this.state = next;
         next.enter(this);
-        this.kept = next;
+        this.kept = next; // expect: PTS0002 includes: this.kept gets a copy of this.state here, where TypeScript has one State in both
     }
     early(next: State): void {
-        this.kept = next; // expect: PTS0002
+        this.kept = next;
         next.label();
     }
 
@@ -34,16 +34,16 @@ export class Bear extends Simulated {
         this.twice(new Sleep());
     }
     @simulate share() {
-        this.kept = this.state!; // expect: PTS0002 includes: make another with new Sleep(...)
-        this.change(this.state); // expect: PTS0002
+        this.kept = this.state!; // expect: PTS0002 includes: give this.kept one of its own: new Sleep(...)
+        this.change(this.state);
         const mine = new Sleep();
-        this.change(mine); // expect: PTS0002 includes: read what you need of mine first
-        this.count = mine.depth;
+        this.change(mine); // expect: PTS0002 includes: Use this.state from here on, or give this.state one of its own
+        mine.tick(this);
         for (const state of this.states) this.change(state); // expect: PTS0002
         this.states.push(this.state!); // expect: PTS0002
     }
     @simulate alias() {
-        const state = this.state; // expect: PTS0002
+        const state = this.state;
         if (state) state.tick(this);
     }
     @simulate maybe() {

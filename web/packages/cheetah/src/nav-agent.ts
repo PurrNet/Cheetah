@@ -20,6 +20,8 @@ export interface PurrNavMeshAgentOptions {
     readonly stoppingDistance?: f32;
     /** Whether it slows down as it comes to the destination (default `true`). */
     readonly autoBraking?: boolean;
+    /** Whether it looks for another path by itself where an obstacle is on the one it has (default `true`). */
+    readonly autoRepath?: boolean;
     /** How far above the ground the entity's own place is (default `0`). */
     readonly baseOffset?: f32;
     /** How near a corner of its path it comes before it turns to the next (default `0.5`). */
@@ -28,7 +30,7 @@ export interface PurrNavMeshAgentOptions {
     readonly height?: f32;
     /** The areas it walks, a bit each: `1 << 3` is area 3 (default `-1`, all of them). */
     readonly areaMask?: i32;
-    /** How well it goes around other agents (default `ObstacleAvoidanceType.HighQualityObstacleAvoidance`). */
+    /** How well it goes around other agents and obstacles (default `ObstacleAvoidanceType.HighQualityObstacleAvoidance`). */
     readonly obstacleAvoidanceType?: ObstacleAvoidanceType;
     /** Who steps aside: from `0`, which the others make way for, to `99`, which makes way for them (default `50`). */
     readonly avoidancePriority?: i32;
@@ -44,7 +46,7 @@ export interface PurrNavMeshAgentOptions {
     readonly destination?: Vec3;
 }
 
-/** Walks its entity over the ground of the match, which `Navigation.setGround` lays, to where a simulated method sends it, and around the other agents. */
+/** Walks its entity over the ground of the match, which `Navigation.setGround` lays, to where a simulated method sends it, and around the other agents and what's in the way. */
 export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOptions> {
     readonly [PHYSICS_COMPONENT] = "Navigation.Agent";
     declare readonly __override?: PurrNavMeshAgentOptions;
@@ -58,6 +60,8 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     stoppingDistance: f32;
     /** Whether it slows down as it comes to the destination. */
     autoBraking: boolean;
+    /** Whether it looks for another path by itself where an obstacle is on the one it has. Off, `isPathStale` says when to. */
+    autoRepath: boolean;
     /** How far above the ground the entity's own place is. */
     baseOffset: f32;
     /** How near a corner of its path it comes before it turns to the next. */
@@ -66,7 +70,7 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     height: f32;
     /** The areas it walks, a bit each: `1 << 3` is area 3. */
     areaMask: i32;
-    /** How well it goes around other agents. */
+    /** How well it goes around other agents and obstacles. */
     obstacleAvoidanceType: ObstacleAvoidanceType;
     /** Who steps aside: from `0`, which the others make way for, to `99`, which makes way for them. Set beyond these, it's kept at the nearest. */
     avoidancePriority: i32;
@@ -90,8 +94,10 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     readonly desiredVelocity: Vec3 = Vec3.zero;
     /** Whether it has a path to walk. */
     readonly hasPath: boolean = false;
-    /** False: a path is found in the tick that asks for it. True only of one that `spawn` gives a destination, for the code that spawns it: its path is there as the tick ends. */
+    /** Whether its path is still to be found. One it's asked for is found at once: this is true where an obstacle is on its path until it has another, a few ticks at most where many look for one, and of one that `spawn` gives a destination until the tick ends. */
     readonly pathPending: boolean = false;
+    /** Whether obstacles have changed the ground since its path was found, so that the path is blocked or there may be a better one. */
+    readonly isPathStale: boolean = false;
     /** Whether its path leads all the way, as near as can be walked, or nowhere. */
     readonly pathStatus: PathStatus = PathStatus.Complete;
     /** How far it has to go along its path. The largest `f32` (3.4e38) where no way leads there, or there's no ground under it. */
@@ -111,6 +117,7 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
         this.acceleration = options.acceleration ?? 8;
         this.stoppingDistance = options.stoppingDistance ?? 0;
         this.autoBraking = options.autoBraking ?? true;
+        this.autoRepath = options.autoRepath ?? true;
         this.baseOffset = options.baseOffset ?? 0;
         this.radius = options.radius ?? 0.5;
         this.height = options.height ?? 2;
