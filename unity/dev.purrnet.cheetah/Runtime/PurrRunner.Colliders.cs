@@ -16,6 +16,7 @@ namespace PurrNet.Cheetah.Unity
         internal Vector2[] Offset;
         internal (bool off, bool trigger, Vector2 offset)[] Home; // ...and as Unity's file had them
         internal PurrSized[] Size, HomeSize; // A box's, a sphere's or a capsule's own size
+        internal bool[] Tiled; // Whether Unity makes its box of its sprite (MirrorTiled): its size and offset are left as they are
         internal bool Changed;
     }
 
@@ -179,7 +180,7 @@ namespace PurrNet.Cheetah.Unity
                     var trigger = of.Sensors[s] >= 0 && values[k * (long)stride + of.Sensors[s]] != 0;
                     if (off != has.Off[i]) MirrorSet(has, i, off, has.Trigger[i]);
                     if (trigger != has.Trigger[i]) MirrorSet(has, i, has.Off[i], trigger);
-                    if (of.Moved < 0) continue;
+                    if (of.Moved < 0 || has.Tiled[i]) continue;
                     var moved = Row(of.Moved, entity);
                     if (moved < 0) continue;
                     var offset = *(Vector2*)(packet.Row((uint)of.Moved, moved, out _) + of.MovedAt);
@@ -198,6 +199,7 @@ namespace PurrNet.Cheetah.Unity
                     foreach (var (at, to, floats) in kind.Members)
                         for (var f = 0; f < floats; f++)
                             ((int*)&size)[to + f] = ((int*)(values + k * (long)stride + at))[f];
+                    if (has.Tiled[i]) (size.size.x, size.size.y) = (has.Size[i].size.x, has.Size[i].size.y); // (its Edge Radius alone)
                     if (!size.Equals(has.Size[i])) MirrorSize(has, i, size);
                 }
             }
@@ -271,6 +273,7 @@ namespace PurrNet.Cheetah.Unity
             has.Home = new (bool, bool, Vector2)[n];
             has.Size = new PurrSized[n];
             has.HomeSize = new PurrSized[n];
+            has.Tiled = new bool[n];
             for (int i = 0, to = 0; i < counts; i++)
             {
                 MirrorRead(view, mirroredFound[i], out var off, out var trigger, out var offset);
@@ -279,6 +282,7 @@ namespace PurrNet.Cheetah.Unity
                 has.Home[to] = (off, trigger, offset);
                 (has.Off[to], has.Trigger[to], has.Offset[to]) = (off, trigger, offset);
                 has.Size[to] = has.HomeSize[to] = MirrorSized(mirroredFound[i]);
+                has.Tiled[to] = MirrorTiled(mirroredFound[i]);
                 to++;
             }
             mirroredFound.Clear();
@@ -355,6 +359,18 @@ namespace PurrNet.Cheetah.Unity
             }
 #endif
             return false;
+        }
+
+        // Whether Unity's Auto Tiling makes a box as large as its sprite is drawn, of a size over the sprite drawn once. The
+        // match's size is the whole box's, which Unity would make larger once more
+        static bool MirrorTiled(Component one)
+        {
+#if PURR_UNITY_PHYSICS2D
+            return one is BoxCollider2D box && box.autoTiling && box.TryGetComponent(out SpriteRenderer drawn) && drawn.sprite != null
+                && drawn.drawMode != SpriteDrawMode.Simple;
+#else
+            return false;
+#endif
         }
 
         static void MirrorSet(PurrMirrored has, int i, bool off, bool trigger)
