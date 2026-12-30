@@ -24,18 +24,16 @@ PCS0200 Set the shape of `bare` >> `bare.Shape = new SphereShape3D
 PCS0200 Store the result first: `var cast = space.CastMotion(query);` >> `cast[0]`
 PCS0200 A cast's result has two fractions >> `cast[0]`
 PCS0597 `Hidden` is private or protected, so its calls can't start it on a worker thread >> Make `Hidden` internal or public
-PCS0200 `AddSibling(crate)` can't be matched to the `Instantiate` that makes the node >> in the same block
 PGC0010 IsOnFloor >> after MoveAndSlide()
 PGC0010 LinearVelocity >> simulated field
 PCS0300 `ulong` >> Use `long`
-PGC0003 PackedScene field directly >> each branch >> `var node = Scene.Instantiate<T>();` >> `AddSibling(node);` >> `AddChild(node);`
 PCS0506 `Position` is the match's, and `_Process`, which runs on this machine only, can't change it >> move a child node of `this`
 PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
 PGC0003 `Scale` of a physics body >> give it a collision shape of each size
 PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that
 PGC0003 `Under = made` needs `made` in the match, and not every way on from there adds it to the scene >> `AddChild(made)` or `made.QueueFree()`
-PGC0003 `made` is one node, and this loop adds it each time it runs >> into the loop
-PGC0003 `made` is never added to the scene. Call `AddChild(made);` or `AddSibling(made);`.
+PGC0003 `AddChild(made)` adds one node each time its loop runs >> Instantiate the scene in the loop
+PGC0003 `made` is never added to the scene in the tick that makes it. Call `AddChild(made);` or `AddSibling(made);` after it, with no wait before that.
 PCS0200 A simulated query's shape is a BoxShape3D, SphereShape3D or CapsuleShape3D >> `Shape = new SphereShape3D
 PCS0200 always hits bodies >> Remove `CollideWithBodies`
 PCS0200 can only pass this body by >> `CollisionMask` leaves out
@@ -45,8 +43,6 @@ PCS0200 Set `HitFromInside` to `true` or `false` directly
 PCS0200 Make this query in the method that casts it >> A method that only makes one works too
 PCS0200 The build chooses the cast by the query's `Shape` >> Set it where the query is made, or make a query for each
 PCS0200 The build chooses the cast by the query's `Exclude`
-PCS0524 The nodes under `made` spawn with it at the end of the tick, so `made.Under` can't be used here yet >> [On<Events.EarlySpawned>]
-PCS0524 so `made.GetChild<BadAdded>` can't be used here yet
 PCS0902 `made` was spawned here, so if that's too slow, keep what it was given in a local and use that.
 PCS0553 `QueueFree()` destroys this node, which a [View] can't do >> [Simulate]
 PCS0553 `Other?.QueueFree()` destroys `Other`, a `BadEnds`, which a [View] can't do

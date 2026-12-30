@@ -28,6 +28,7 @@ event(Changed<Drone.Heat> purrChange) Drone_OnHeat(mut Drone drone)
 
 component Spawner
 {
+    Prefab<Drone> DroneScene;
     int Spawned;
 }
 
@@ -37,22 +38,23 @@ event(EarlySpawned) Spawner_Init(with Main)
 }
 
 [Tick]
-system Spawner_Tick(mut Spawner spawner)
+system Spawner_Tick(mut Spawner spawner, mut World world)
 {
     if (spawner.Spawned == 0)
     {
         float angle = 0.5;
-        Entity<Drone> drone = Spawn(Drone { Heat = 2.0 }, Transform { localPosition = float3(Math.Cos(angle), 0.0, Math.Sin(angle)), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }); // @spawn 0 Drone
-        drone.SetParent(this, false);
-        Entity<Drone> child = Spawn(Drone, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = drone }); // @spawn 0 Drone
-        child.SetParent(drone, false);
+        float3 dronePosition = float3(Math.Cos(angle), 0.0, Math.Sin(angle));
+        Entity<Drone> drone = Spawn(spawner.DroneScene, Drone { Heat = 2.0 }, ifPresent: Transform { localPosition = dronePosition }
+#if PACKAGE_BOX3D
+            , ifPresent: Box3D.Body { position = dronePosition }
+#endif
+            );
+        Godot.PutUnder(world, drone, this);
+        Entity<Drone> child = Spawn(spawner.DroneScene);
+        Godot.PutUnder(world, child, drone);
         spawner.Spawned = 1;
     }
 }
-
-float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
 
 // What purrc --embed hears for the C# that hears `Changed<Drone.Heat>` on this machine ([On<T>, Local])
 [Embed]
@@ -60,6 +62,3 @@ local event(verified Changed<Drone.Heat> heard) PurrEmbed_Changed_Drone_Heat__Dr
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
-
-// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
-component GodotUnder { Entity node; }

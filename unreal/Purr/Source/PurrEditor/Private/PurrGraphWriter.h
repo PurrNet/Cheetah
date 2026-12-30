@@ -136,11 +136,18 @@ private:
 	static FName StandardMacro(const UEdGraphNode* Node); // One of Unreal's this writer has a form for, like For Loop
 	static FString Named(const UEdGraphNode* Node);
 	static bool InEvents(const UEdGraphNode* Node); // ...and not in a function
-	static bool IsCopy(const UEdGraphPin* Pin);
 	FString Remembered(const UEdGraphNode* Node, const FString& What, const FString& Type);
 	FString Temporary(const UK2Node_TemporaryVariable* Node);
-	FString Place(const UEdGraphPin* Pin);
 	const UEdGraphPin* RunGate(const UK2Node_MultiGate* Node, const UEdGraphPin* By, const FStops& Stops);
+
+	// What's given by reference (PurrGraphReferences.cpp)
+	static bool Changes(const FEdGraphPinType& Is);
+	static bool Changes(const UEdGraphPin* Pin);
+	static bool IsChanged(const UEdGraphPin* Input);
+	static const UFunction* Declared(const UFunction* Function);
+	static bool ByReference(const UFunction* Function, FName Name);
+	static bool IsCopy(const UEdGraphPin* Pin);
+	FString Place(const UEdGraphPin* Pin);
 
 	// Data Tables (PurrGraphTables.cpp)
 	const UEdGraphPin* RunRow(const UK2Node_GetDataTableRow* Node, const FStops& Stops);

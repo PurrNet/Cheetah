@@ -1,0 +1,68 @@
+// A call in a generic's code, with a value of a type of its own, means what it means in each instantiation: one of them can
+// call a function that needs nothing where another's would be given something, or gives something else
+
+settings { title = "given open"; }
+scene Main { }
+component Unit { int hp; }
+
+// The one that needs nothing first, and last
+int Push<T>(T one) { return 7; }
+int Push(int one) given (mut Unit unit) { unit.hp += one; return unit.hp; }
+int Pull(int one) given (mut Unit unit) { unit.hp -= one; return unit.hp; }
+int Pull<T>(T one) { return 8; }
+int Len(List<int> all) given (Unit unit) { return unit.hp; }
+int Len<T>(List<T> all) { return all.count; }
+// What they give differs
+string Show<T>(T one) { return $"any {one}"; }
+int Show(int one) { return one; }
+int Sum(bool one, int more) { return -1; }
+string Sum<T>(T one, int more) { return $"{more}"; }
+
+int Out(int a, out int b) { b = a; return 1; }
+int Out(int a, out float b) { b = 0.5; return 2; }
+int May(int a, int? b) { return b ?? 5; }
+int May(float a, int? b) { return 100 + (b ?? 5); }
+string One(int a, int b) { return "ints"; }
+string One(float a, string b) { return "a string"; }
+
+struct Box<T>
+{
+    T one;
+    List<T> all;
+    int Goes() { return Push(one) * 10 + Pull(one); }
+    int Known() { return Push(1.5) * 10 + Pull(true); }
+    int Counts() { return Len(all); }
+    string Shows() { string shown = Show(one); return shown + Sum(one, 3); }
+}
+struct Tool
+{
+    int k;
+    int Uses<T>(T one) { return Push(one) + Pull(one) * k; }
+}
+// ...and a function's, which is given what its instantiation needs
+int Both<T>(T one) { return Push(one) + Pull(one); }
+string Outs<T>(T one) { mut T was = one; int first = Out(3, out T made); int second = Out(4, out was); return $"{first} {made} {second} {was}"; }
+int Mays<T>(T one) { int? some = 3; return May(one, some) * 1000 + May(one, null); }
+// Only one takes the other argument, whatever T is
+string Knows<T>(T one) { string said = One(one, 1); return said; }
+// Nothing instantiates it
+struct Never<T> { T one; int Goes() { return Push(one); } string Shows() { return Show(one); } }
+
+event(EarlySpawned) Start(with Main) { Spawn(Unit { hp = 100 }); }
+
+[Tick] system Uses(Time time)
+{
+    if (time.tick != 1) return;
+    var box = Box<float> { one = 2.5, all = [1.0, 2.0, 3.0] };
+    Debug.Log($"{box.Goes()} {box.Known()} {box.Counts()} {box.Shows()}"); // 78 78 3 any 2.53
+    var words = Box<string> { one = "w" };
+    Debug.Log($"{words.Goes()} {words.Counts()} {words.Shows()}"); // 78 0 any w3
+    Debug.Log($"{Tool { k = 2 }.Uses("x")} {Both(1.5)}"); // 23 15
+    Debug.Log($"{Outs(1)}, {Outs(1.5)}"); // 1 3 1 4, 2 0.5 2 0.5
+    Debug.Log($"{Mays(1)} {Mays(1.5)} {Knows(1)}"); // 3005 103105 ints
+}
+[Tick] system Gives(with Unit, Time time)
+{
+    if (time.tick != 2) return;
+    Debug.Log($"{Both(5)} {Both("x")} {Push(1)}"); // 205 15 101: 105 and 100
+}

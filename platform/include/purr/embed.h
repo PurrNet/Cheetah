@@ -421,7 +421,10 @@ enum purr_console_mode {
     PURR_CONSOLE_SHORTCUT, PURR_CONSOLE_DUMP, PURR_CONSOLE_RESTORE,
     // Register "Type.Method float value", clear the host table, or remember a successful local submission.
     // RUN/SUBMIT/SHORTCUT can return ~Type.Method followed by one newline per canonical argument.
-    PURR_CONSOLE_LOCAL, PURR_CONSOLE_CLEAR_LOCALS, PURR_CONSOLE_LOCAL_OK
+    PURR_CONSOLE_LOCAL, PURR_CONSOLE_CLEAR_LOCALS, PURR_CONSOLE_LOCAL_OK,
+    // The keys that open the host's console, by name with a space between: a shortcut can't be on one, as it would
+    // never run. Names that aren't F1 to F12 change nothing, and "" is none. The host says it again of each program
+    PURR_CONSOLE_KEYS
 };
 const char *purr_embed_console(purr_embed *e, const char *line, uint32_t mode);
 

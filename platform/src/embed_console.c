@@ -494,6 +494,7 @@ static const purr_view_named *lookup(const char *name, bool *ambiguous)
 _Static_assert(KEYS * (BIND_SIZE + 5) <= LINE_SIZE, "A complete binding file must fit in one bridge call");
 
 static char bindings[KEYS][BIND_SIZE];
+static unsigned openers; // A bit for each of `keys` that opens the console (PURR_CONSOLE_KEYS)
 static const char *const keys[KEYS] = {"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
 
 static int key_index(const char *key)
@@ -502,10 +503,28 @@ static int key_index(const char *key)
     return -1;
 }
 
-static void dump(void)
+// As saved, or as `binds` lists them: one saved before its key opened the console stays, for when it no longer does
+static void dump(bool listed)
 {
-    for (int i = 0; i < KEYS; ++i)
-        if (*bindings[i]) say("%s%s %s", used ? "\n" : "", keys[i], bindings[i]);
+    for (int i = 0; i < KEYS; ++i) {
+        if (!*bindings[i]) continue;
+        say("%s%s %s", used ? "\n" : "", keys[i], bindings[i]);
+        if (listed && openers >> i & 1) say("  (doesn't run: %s opens the console)", keys[i]);
+    }
+}
+
+static void opens(const char *names)
+{
+    openers = 0;
+    while (*names) {
+        const size_t len = strcspn(names, " ");
+        char name[8] = "";
+        if (len < sizeof name) memcpy(name, names, len);
+        const int key = key_index(name);
+        if (key >= 0) openers |= 1u << key;
+        names += len;
+        names += strspn(names, " ");
+    }
 }
 
 static void restore(char *text)
@@ -636,7 +655,7 @@ static bool execute(purr_embed *e, console_line *line, int start, bool check, bo
         return true;
     }
     case BINDS:
-        dump();
+        dump(true);
         if (!used) say("No shortcuts. Try bind F6 network.");
         return true;
     case BIND:
@@ -644,6 +663,7 @@ static bool execute(purr_embed *e, console_line *line, int start, bool check, bo
         const int key = key_index(words[1]);
         if (key < 0) { say("Choose F1 through F12."); return false; }
         if (op == BIND) {
+            if (openers >> key & 1) { say("%s opens the console. Choose another key.", keys[key]); return false; }
             const char *action = line->raw + line->offsets[2];
             if (strlen(action) >= BIND_SIZE || strpbrk(action, "\n\r")) {
                 say("Keep a shortcut on one line under %d UTF-8 bytes.", BIND_SIZE);
