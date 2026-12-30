@@ -2947,6 +2947,7 @@ purr_e2e_test(objects_workers) # A worker's objects are in stores of its own, an
 purr_e2e_test(objects_constants) # A constant and a row of data that a component has too: the match has an object of each
 purr_e2e_test(objects_constants_inside) # ...and one with another's object in it
 purr_e2e_test(objects_constants_built) # ...and those that code makes
+purr_e2e_test(objects_assets) # ...and a file the game is built with, which nothing changes: each place has an object of its own
 purr_e2e_test(objects_local)   # ...which this machine's own code reads as they are
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_copied SOURCES e2e/objects_copied.purr e2e/objects_copied_values.purr) # ...and Purr's own code, where '=' copies

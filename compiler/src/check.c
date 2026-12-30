@@ -19481,7 +19481,7 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
     const loc at = k->return_type_qual_at.line ? k->return_type_qual_at : k->return_type_at;
     const type_ref *const written = type_ref_or_text(k->return_type_ref, k->return_type_name);
     *many = *is_map = false;
-    k->return_type = resolve_type(c, written, PLACE_ASSET, at);
+    k->return_type = valued(c, resolve_type(c, written, PLACE_ASSET, at), at);
     type inner = k->return_type;
     if (inner.kind == TY_ERROR) return false;
     // Classify canonical types, including aliases nested in collections.

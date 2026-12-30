@@ -259,7 +259,7 @@ static bool must_store_in(const checker *c, const type t)
 static type cant_keep(const checker *c, const type t, const type_place place, const loc at)
 {
     const decl *m = object_code(c);
-    const char *what = place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
+    const char *what = place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
         : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : "this";
     diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
@@ -281,6 +281,7 @@ static type kept_part(const checker *c, const type t, const type_place place, co
 {
     if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry) || !(c->keeps_all || objects_unit(c->prog, c->unit))) return t;
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
+    if (place == PLACE_ASSET) return t; // A file's contents, which nothing changes: what takes them has an object of its own
     if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
     return must_store(c, t) ? cant_keep(c, t, place, at) : t;
@@ -504,7 +505,7 @@ static const char *lasting_place(const expr *e)
         if (e->kind != E_NAME && e->kind != E_MEMBER && e->kind != E_INDEX) return NULL;
         if (e->mesh_part || (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_MESH)) return NULL; // `mesh.vertices` is another list each time
         if (e->bind == BIND_CONST) return "a constant";
-        if (e->bind == BIND_ASSET) return "an asset";
+        if (e->bind == BIND_ASSET) return e->constant->kind == DECL_CONST ? "a constant" : NULL; // (An asset is read-only: kept_part)
         if (e->kind == E_MEMBER && e->data_field) return "a data row";
         if (e->property) return NULL;
     }
