@@ -57,6 +57,8 @@ export { Navigation, PathStatus } from "./navigation.js";
 export { ObstacleAvoidanceType } from "./avoidance.js";
 export { PurrNavMeshAgent } from "./nav-agent.js";
 export type { PurrNavMeshAgentOptions } from "./nav-agent.js";
+export { NavMeshObstacleShape, PurrNavMeshObstacle } from "./nav-obstacle.js";
+export type { PurrNavMeshObstacleOptions } from "./nav-obstacle.js";
 export { Chunk, Chunks, Int3 } from "./chunks.js";
 export { Audience, Visibility, VisibilityGroup } from "./visibility.js";
 export { BehaviorStatus, BehaviorTree } from "./behavior-trees.js";
