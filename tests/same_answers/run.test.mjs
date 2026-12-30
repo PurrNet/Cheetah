@@ -115,6 +115,15 @@ test("a program that takes more and more memory, or never ends, is stopped with 
     assert.equal(big.over, "1 GB of memory");
 });
 
+test("what builds a program may take more memory than the program", async () => {
+    // (a process of its own takes it, as a compiler does)
+    const takes = `require("node:child_process").spawnSync(process.execPath, ["-e", "const all = []; for (let i = 0; i < 77; i++) all.push(Buffer.alloc(1 << 24, 1)); setTimeout(() => {}, 1000)"]);`; // 1.2 GB
+    const node = code => limited(process.execPath, ["-e", code], { begins: "begun" });
+    const [built, ran] = await Promise.all([node(`${takes} console.log("begun");`), node(`console.log("begun"); setTimeout(() => { ${takes} }, 500);`)]);
+    assert.deepEqual(built, { status: 0, said: "begun\n", over: null });
+    assert.equal(ran.over, "1 GB of memory");
+});
+
 test("what purrc says of Purr written wrong is the error's own words", () => {
     const said = "gate.gd(7,2): error: PUR0002: Cheetah made this line into Purr that doesn't compile\r\n    7 | \tspeed = absf(speed)\r\n      | \t^\r\n"
         + "      = note: game.purr:35:23: Math has no function 'Abz'\r\n      = note: its Purr: a = Math.Abz(a);\r\ngate.gd(9,1): error: this can't change\r\n   9 | x\r\n";
