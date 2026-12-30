@@ -2155,10 +2155,10 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 			if str(of.get("form", "")) == "enum":
 				var etype := str(of.get("type", of.get("enum", "")))
 				if etype != "":
-					return "%s(%d)" % [etype, int(val)]
+					return "%s(%s)" % [etype, PurrLower._whole(val)]
 			if str(of.get("type", "")) == "PlayerID":   # 0 is none in the Inspector
 				return "PlayerID(%d)" % (int(val) - 1) if int(val) > 0 else "default"
-			return str(val)
+			return PurrLower._whole(val)
 		TYPE_FLOAT:
 			return _field_float(val)
 		TYPE_BOOL:

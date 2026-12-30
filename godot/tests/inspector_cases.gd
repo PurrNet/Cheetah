@@ -9,6 +9,7 @@ func _initialize() -> void:
 	_filled()
 	_component()
 	_nodes()
+	_lowest()
 	print("%d of %d scenes with values set in the Inspector as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -58,3 +59,21 @@ func _nodes() -> void:
 		["PGD0106 `doors` of CaseHall is a dictionary of nodes set in the Inspector, which the match can't fill. Export the nodes as an `Array` and fill the dictionary from it in simulated code."])
 	hall = _node(Node3D.new(), "Hall", s, [])
 	_case("...and an empty one is fine", _lower(_root([hall]), [s]), ["doors = []"])
+
+
+# The lowest int, which a search for the highest score starts from: its bits, as Purr's `-2147483648` is a long
+func _lowest() -> void:
+	var s := _script("""class_name CaseScores
+extends SimulatedIdentity
+
+@export var best := 0
+@export var cell: Vector2i
+@export var all: Array[int]
+var seen := 0
+""" + TICKS + "\tseen = best + cell.x + all.size()\n")
+	var board := _node(Node3D.new(), "Board", s, [])
+	board.best = -2147483648
+	board.cell = Vector2i(-2147483648, 3)
+	board.all.assign([-2147483648, -2147483647])
+	_case("the lowest int, alone, in a Vector2i and in a list", _lower(_root([board]), [s]),
+		["best = 0x80000000", "cell = int2(0x80000000, 3)", "all = [0x80000000, -2147483647]"])

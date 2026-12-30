@@ -305,6 +305,12 @@ namespace
 			return !FMath::IsFinite(Value) ? FString(TEXT("0")) : bDouble ? FString::Printf(TEXT("%.17gd"), Value) : FString::Printf(TEXT("%.9g"), Value);
 		}
 
+		// The lowest int32 and int64 are their bits: `-2147483648` is the long 2147483648 made negative, which no int takes
+		FString Whole(int64 Value) const
+		{
+			return Value == MIN_int32 ? FString(TEXT("0x80000000")) : Value == MIN_int64 ? FString(TEXT("0x8000000000000000")) : FString::Printf(TEXT("%lld"), Value);
+		}
+
 		FString Vector(const FVector& V) const
 		{
 			return FString::Printf(TEXT("float3(%s, %s, %s)"), *Number(V.X, false), *Number(V.Y, false), *Number(V.Z, false));
@@ -732,12 +738,12 @@ namespace
 				if (Name == NAME_IntPoint)
 				{
 					const FIntPoint& Pair = *static_cast<const FIntPoint*>(At);
-					return FString::Printf(TEXT("int2(%d, %d)"), Pair.X, Pair.Y);
+					return FString::Printf(TEXT("int2(%s, %s)"), *Whole(Pair.X), *Whole(Pair.Y));
 				}
 				if (Name == NAME_IntVector)
 				{
 					const FIntVector& Three = *static_cast<const FIntVector*>(At);
-					return FString::Printf(TEXT("int3(%d, %d, %d)"), Three.X, Three.Y, Three.Z);
+					return FString::Printf(TEXT("int3(%s, %s, %s)"), *Whole(Three.X), *Whole(Three.Y), *Whole(Three.Z));
 				}
 				const FString Type = Purr::CodeName(*Struct->Struct);
 				const FString Its = Fields(Struct->Struct, Type, At);
@@ -760,7 +766,7 @@ namespace
 				return Type->IsValidEnumValue(Is) ? TypeNamed(Named) + TEXT(".") + Type->GetNameStringByValue(Is) : FString();
 			}
 			return Numeric->IsFloatingPoint() ? Number(Numeric->GetFloatingPointPropertyValue(At), Numeric->IsA<FDoubleProperty>())
-				: FString::Printf(TEXT("%lld"), Numeric->GetSignedIntPropertyValue(At));
+				: Whole(Numeric->GetSignedIntPropertyValue(At));
 		}
 
 		// Empty where the match has no such wheel or constraint, which was said

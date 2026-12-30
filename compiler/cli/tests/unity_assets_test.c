@@ -1224,6 +1224,40 @@ PURR_TEST(unity_simulated_class_infinity_is_the_largest_float)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
+// The lowest int and the lowest long, as `int best = int.MinValue` starts in the Inspector: written as their bits, which
+// Purr reads as an int, wherever a number is (a field, a list, a Vector2Int, an enum's). Purr's `-2147483648` is a long.
+PURR_TEST(unity_simulated_class_lowest_whole_numbers)
+{
+#define A_LONG "{\"form\": \"number\", \"type\": \"long\"}"
+#define THE(shape) FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", shape)
+    static const struct { const char *facts, *saved, *read; } values[] = {
+        {THE(AN_INT), "-2147483648", "0x80000000"}, {THE(AN_INT), "-2147483647", "-2147483647"},
+        {THE(A_LONG), "-9223372036854775808", "0x8000000000000000"}, {THE(A_LONG), "-2147483648", "0x80000000"},
+        {THE(A_LONG), "-9223372036854775807", "-9223372036854775807"}, {THE(A_LONG), "2147483648", "2147483648"},
+        {THE("{\"form\": \"list\", \"type\": \"List<int>\", \"element\": 1}, " AN_INT), "0000008001000000i", "[0x80000000, 1]"},
+        {THE("{\"form\": \"list\", \"type\": \"List<long>\", \"element\": 1}, " A_LONG), "0000000000000080l", "[0x8000000000000000]"},
+        {THE("{\"form\": \"int2\", \"type\": \"int2\"}"), "{x: -2147483648, y: 3}", "int2(0x80000000, 3)"},
+        {"{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", "
+         "\"class\": \"Game.Thing\", \"file\": \"Assets/Scripts/Thing.cs\", \"line\": 4, \"fields\": [{\"name\": \"size\", "
+         "\"key\": \"size\", \"formerly\": [], \"kind\": \"state\", \"serialized\": true, \"lowered\": true, "
+         "\"shape\": 0, \"default\": \"Mode.Idle\"}], \"requires\": [], \"methods\": [], \"commands\": []}], "
+         "\"shapes\": [{\"form\": \"enum\", \"type\": \"Mode\", \"enum\": \"Mode\"}], "
+         "\"enums\": [{\"name\": \"Mode\", \"members\": [\"Idle\"], \"values\": [0]}]}\n", "-2147483648", "Mode(0x80000000)"},
+    };
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
+        char expected[256];
+        valued_project("Thing", values[i].facts, true, values[i].saved);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+        snprintf(expected, sizeof expected, "size = %s };\n", values[i].read);
+        PURR_CHECK(has(text_of(&s, "Assets/Thing.prefab"), expected));
+        unity_sources_free(&s);
+    }
+#undef THE
+#undef A_LONG
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
 // A field of a type Unity writes as a map of numbers (a Rect), in a file that has another thing under its name (saved
 // while the field was an int): Unity gives the field its default there, and so does the text, which says nothing of it.
 PURR_TEST(unity_simulated_class_value_saved_as_another_type)

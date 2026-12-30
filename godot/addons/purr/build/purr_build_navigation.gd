@@ -97,7 +97,7 @@ static func is_agent(node: Node) -> bool:
 static func _agent(root: Node, node: Node) -> Dictionary:
 	var its := PackedStringArray()
 	var mask := int(PurrBuildAnimator._read_prop(node, "navigation_layers", "NavigationLayers", 1))
-	its.append("way = Navigation.Walker { mask = %d }" % (mask if mask < 0x80000000 else mask - 0x100000000))
+	its.append("way = Navigation.Walker { mask = %s }" % _written(mask))
 	for one: Array in [["path_desired_distance", "pathDesired", 1.0], ["target_desired_distance", "targetDesired", 1.0],
 			["path_max_distance", "maxDistance", 5.0], ["path_height_offset", "heightOffset", 0.0], ["avoidance_enabled", "avoids", false],
 			["max_speed", "maxSpeed", 10.0], ["radius", "radius", 0.5], ["height", "height", 1.0], ["avoidance_layers", "layers", 1],
@@ -125,7 +125,7 @@ static func _setting(node: Node, name: String, fallback: Variant) -> Variant:
 
 # ...as purr has it: a layer mask as an int has the bits
 static func _written(value: Variant) -> String:
-	return PurrLower._float(value) if value is float else str(value - 0x100000000 if value is int and value >= 0x80000000 else value)
+	return PurrLower._value(value - 0x100000000 if value is int and value >= 0x80000000 else value)
 
 
 static func _rigid(at: Transform3D) -> Transform3D:

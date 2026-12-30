@@ -4120,7 +4120,14 @@ static char *resolve_values(emitter *e, const node *n, const char *values)
     return t.s;
 }
 
-// A number Unity wrote, as Purr writes it: an integer as itself, else as `number` does; false for none.
+// An integer as Purr reads it as an int, or as a long: the lowest of each is its bits, as Purr's `-2147483648` is the
+// long 2147483648 made negative.
+static const char *integer_said(const char *v)
+{
+    return strcmp(v, "-2147483648") == 0 ? "0x80000000" : strcmp(v, "-9223372036854775808") == 0 ? "0x8000000000000000" : v;
+}
+
+// A number Unity wrote, as Purr writes it: an integer as itself (integer_said), else as `number` does; false for none.
 static bool put_number(text *t, const char *v)
 {
     if (!v || !*v) return false;
@@ -4128,7 +4135,7 @@ static bool put_number(text *t, const char *v)
     bool integer = *c != '\0';
     for (; *c; c++) integer = integer && *c >= '0' && *c <= '9';
     if (integer) {
-        puts_(t, v);
+        puts_(t, integer_said(v));
         return true;
     }
     char *end = NULL;
@@ -4824,8 +4831,9 @@ static bool put_form(emitter *e, const node *n, const owned *o, const map_shape 
             // together, of which Purr keeps the bits members have: the Inspector's Everything, which Unity saves
             // as -1, is every member. A plain enum of a class's holds the number as the field has it in Unity (a
             // member the enum had when the file was saved): Purr's holds a number none of its members has, as C#'s
-            char *type = written_name(e, s->enumeration);
-            putf(t, "%s(%ld)", type, value);
+            char *type = written_name(e, s->enumeration), number[32];
+            snprintf(number, sizeof number, "%ld", value);
+            putf(t, "%s(%s)", type, integer_said(number));
             free(type);
             return true;
         }

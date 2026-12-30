@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_spawned_whole()
 	_spawned_body()
 	_text_lines()
+	_lowest_numbers()
 	_assembly_named()
 	_static_physics()
 	_filters()
@@ -1291,6 +1292,15 @@ func _spawned_body() -> void:
 func _text_lines() -> void:
 	var lit := PurrBuildCSharp._purr_literal("Hello,\n\tworld\r", -1)
 	_check("Inspector text with a newline, a tab and a return is escaped", lit == "\"Hello,\\n\\tworld\\r\"", lit)
+
+
+# The lowest int and the lowest long are their bits, as Purr's `-2147483648` is a long (as a GDScript game's: PurrLower._whole)
+func _lowest_numbers() -> void:
+	var modes := [{"form": "enum", "type": "Mode"}, {"form": "list", "element": 0}]
+	for one: Array in [[-2147483648, -1, "0x80000000"], [-2147483647, -1, "-2147483647"], [-9223372036854775807 - 1, -1, "0x8000000000000000"],
+			[Vector2i(-2147483648, 3), -1, "int2(0x80000000, 3)"], [-2147483648, 0, "Mode(0x80000000)"], [[-2147483648, 4], 1, "[Mode(0x80000000), Mode(4)]"]]:
+		var said := PurrBuildCSharp._purr_literal(one[0], one[1], modes)
+		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
 
 
 # Nodes dragged into an array field: an empty slot is the null entity, and the others keep their index (as
