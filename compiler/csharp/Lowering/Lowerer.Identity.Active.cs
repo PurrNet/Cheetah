@@ -641,16 +641,17 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!switchable)
                 return "";
+            // ([TickEnd]: a turn on is the component taken away, which all code sees at the tick's end, so a turn off is as late)
             var text = new StringBuilder();
             text.Append("\n// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while\n");
             text.Append("// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no\n");
             text.Append("// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them\n");
             text.Append("namespace UnityEngine\n{\n");
-            text.Append("    [Sparse] component InactiveSelf { }\n");
-            text.Append("    component Inactive { }\n");
+            text.Append("    [Sparse, TickEnd] component InactiveSelf { }\n");
+            text.Append("    [TickEnd] component Inactive { }\n");
             text.Append("    [Sparse] component Unawoken { }\n");
             if (HoldsStarts) // ...and one made off at once, its Start held back until it is on (Identity.Active.Pool)
-                text.Append("    [Sparse] component Unstarted { }\n");
+                text.Append("    [Sparse, TickEnd] component Unstarted { }\n");
             if (EnablingHeard)
                 text.Append("    event Enabling { }\n");
             if (DisablingHeard)

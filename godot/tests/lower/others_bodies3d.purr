@@ -27,7 +27,7 @@ event(Box3D.Touched t) Pad__entered(mut Pad pad, mut World world)
 
 event(Box3D.Parted t) Pad__exited(with Pad, mut World world)
 {
-    mut Entity it = t.other;
+    mut Entity it = Godot.AsRigidBody3D(world, t.other);
     if (world.Exists(it))
     {
         world.Edit<Box3D.Body>(it, edited) { edited.velocity *= 0.5; }
@@ -68,5 +68,9 @@ namespace Godot
     {
         Expected(e);
         if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse; }
+    }
+    Entity AsRigidBody3D(World world, Entity e)
+    {
+        return world.Has<Godot.RigidBody>(e) ? e : default;
     }
 }

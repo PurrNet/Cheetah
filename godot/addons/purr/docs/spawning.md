@@ -151,9 +151,10 @@ func _on_player_joined(player: int) -> void:
   declared it as an `int`. Initialize it with `var second := 0` and wait for `board.second != 0` in a test.
   A negative value such as `-1` also means nobody in the simulation and reads back as 0, so
   `board.second != -1` can pass before the guest arrives.
-- `give_ownership(player)` and `remove_ownership()` queue ownership changes. In the same handler,
-  `owner_id` can still read the previous owner. To give a player both an explorer and a compass that isn't
-  its child, call `explorer.give_ownership(player)` and `compass.give_ownership(player)` with the same argument.
+- After `give_ownership(player)`, `owner_id` reads the new owner at once in the code that gave it, and in the rest of
+  the match from the end of the tick. After `remove_ownership()` it reads the previous owner until the tick ends. To
+  give a player both an explorer and a compass that isn't its child, call `explorer.give_ownership(player)` and
+  `compass.give_ownership(player)` with the same argument.
 
 ### Its children get the owner too
 
@@ -252,7 +253,8 @@ target.hurt(1)
 
 ## Changing the parent
 
-An object can be put under another, and taken out again. The parent changes at the end of the tick.
+An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has
+just made one of the two, that code finds the one under the other at once.
 
 ```gdscript
 class_name Rider

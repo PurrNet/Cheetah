@@ -568,7 +568,7 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
 
 ## Where it behaves differently from Unity
 
-- **A turn happens at the end of the tick**, as `AddComponent` and `Destroy` do: Unity's is at once. So after
+- **A turn happens at the end of the tick**, as `Destroy` does: Unity's is at once. So after
   `SetActive(false)`, `activeSelf` still reads `true` in the rest of that tick, and another object's `[Simulate]` method
   later in the same tick still runs for it. From the next tick it is off everywhere.
 - **`SetActive` is a statement of its own** (`x.SetActive(false);`), not part of a longer expression.

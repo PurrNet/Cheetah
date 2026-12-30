@@ -129,9 +129,6 @@ public class Asks : SimulatedIdentity
     }
 
     [Simulate]
-    void Added() => AddComponent<Shield>().left = 1; // expect: PCS0512
-
-    [Simulate]
     void Delayed() => Destroy(GetComponent<Shield>(), 2); // expect: PCS0512
 
     [Simulate]
@@ -141,6 +138,13 @@ public class Asks : SimulatedIdentity
     void NoTransform() => Destroy(transform); // expect: PCS0512
 
     // A struct taken out of the entity is a copy
+    [Simulate]
+    void Given()
+    {
+        var added = AddComponent<Armor>();
+        added.plates = 2; // expect: PCS0520
+    }
+
     [Simulate]
     void Copy()
     {

@@ -1,0 +1,71 @@
+// What keeps a system's rows, or a loop's steps, in order where the code asks for a component it has just added, and what
+// doesn't: a row's own entity is one step's alone.
+
+component Unit { int n; int seen; Entity other; }
+component Shield { int power = 1; }
+
+singleton Board { int total; }
+
+void Arm(Entity it, int power) { it.Add(Shield { power = power }); }
+bool Armed(World world, Entity it) { return world.Has<Shield>(it); }
+
+// Its rows on threads: each reads its own thread's queue
+[Tick] system Reads(mut Unit unit, World world)
+{
+    this.Add(Shield { power = unit.n });
+    unit.seen = world.Get<Shield>(this).power;
+}
+
+// At once: what a step asks for is what it added itself
+[Tick] system Guards(query (with Unit) all, World world)
+{
+    foreach (var row in all) if (!world.Has<Shield>(row.entity)) row.entity.Add(Shield);
+}
+
+[Tick] system After(mut Board board, query (Unit unit) all, World world)
+{
+    foreach (var row in all)
+    {
+        row.entity.Add(Shield { power = row.unit.n });
+        board.total += world.Get<Shield>(row.entity).power;
+    }
+}
+
+[Tick] system Functions(mut Board board, query (Unit unit) all, World world)
+{
+    foreach (var row in all)
+    {
+        Entity it = row.entity;
+        if (!Armed(world, it)) Arm(it, row.unit.n);
+        if (Armed(world, it)) board.total++;
+    }
+}
+
+// In order: another's, which an earlier step can have given one
+[Tick] system Others(mut Board board, query (Unit unit) all, World world)
+{
+    foreach (var row in all)
+    {
+        row.entity.Add(Shield);
+        if (Armed(world, row.unit.other)) board.total++;
+    }
+}
+
+[Tick] system Gives(query (Unit unit) all, World world)
+{
+    foreach (var row in all) if (!Armed(world, row.entity)) Arm(row.unit.other, 2);
+}
+
+// ...and what the code before the loop added
+[Tick] system Before(mut Board board, query (Unit unit) all, World world)
+{
+    foreach (var row in all) Arm(row.entity, row.unit.n);
+    foreach (var row in all) board.total += world.Get<Shield>(row.entity).power;
+}
+
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    mut Entity last = default;
+    for (var i = 0; i < 10; i++) last = Spawn(Unit { n = i, other = last });
+}

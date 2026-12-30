@@ -37,7 +37,7 @@ namespace PurrNet.Cheetah.CSharp
             public ExpressionSyntax Entity;     // Reference: the C# that names the entity. Row: `row.field`
             public bool Previous;               // As the tick started: `.Previous()`
             public string Beside;               // Reference: what is changed is a Godot node's body or the like, by a method of `Type`: its Purr type
-            public bool OfOwn;                  // Reference: of the code's own entity, a component beside one it looked up (WeightHeld2D)
+            public bool OfOwn;                  // Reference: of the code's own entity, a component beside one it looked up (WeightHeld2D), or one it may have added
         }
 
         // The query a loop over FindAll<T>() goes through: one for each identity a method loops over. One with a Tag
@@ -118,6 +118,8 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         if (f != null && f.Inline.TryGetValue(call, out var inline))
                             return new Held { Kind = Hold.Own, Type = type, Bound = inline };
+                        if (f != null && f.Asked.Contains(call))
+                            return new Held { Kind = Hold.Reference, Type = type, Entity = receiver, OfOwn = true };
                         if (f != null && SelfEntity(receiver, f))
                             return new Held { Kind = Hold.Own, Type = type, Bound = f.Find(type) };
                         // Another object's Rigidbody is named by the call, which is none where that object has none
@@ -900,6 +902,8 @@ namespace PurrNet.Cheetah.CSharp
             var held = HeldOf(e, code);
             if (held == null)
                 return false;
+            if (held.OfOwn)
+                return OwnSays(type);
             // The expression itself, as it lowers: its C# type is what its Purr type says, but for what a loop reads
             // out of a set or a map's keys, which keep the plain Entity (Lowerer.Types, KeyName)
             if (held.Kind == Hold.Reference && held.Variable == null && held.Entity == e)
@@ -1389,6 +1393,16 @@ namespace PurrNet.Cheetah.CSharp
                     ReportThread(at, held.Transform ? "PCS0903" : "PCS0906", held.Transform && !IsGodotHost
                         ? $"Changing the `transform` of an object this code has just spawned keeps `{method}` on one thread. If that's too slow, spawn it in its place: `Instantiate(prefab, position, rotation)`."
                         : $"Setting this on an object the code has just spawned keeps `{method}` on one thread. If that's too slow, work out the value before the spawn and set it on the lines right after the one that spawns it.");
+                return;
+            }
+            // ...and so does a component it has just added (one of its own entity's, asked for again, only where purrc finds
+            // that the code can come by the line that adds it)
+            if (held.Variable == null && IsIdentity(held.Type) && !held.Transform && (held.OfOwn || NamesAdded(held.Entity, at)))
+            {
+                if (costsSaid.Add((code.Method, held.Type, held.OfOwn ? "own" : "added")))
+                    ReportThread(at, "PCS0906", $"Changing a `{held.Type.Name}` this code {(held.OfOwn ? "may have" : "has")} just added keeps `{method}` on one thread. If that's too slow, "
+                        + (held.OfOwn ? $"change it in a [Simulate] method of `{held.Type.Name}`'s own." : $"give it its values as it is added: `AddComponent(new {held.Type.Name} {{ ... }})`."),
+                        held.OfOwn ? AddedKeeps(held) : null);
                 return;
             }
             if (held.Transform)
