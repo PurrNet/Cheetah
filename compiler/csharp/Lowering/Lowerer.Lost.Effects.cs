@@ -47,22 +47,21 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // The Purr `write` makes of an effect, with its mark in it: or, where it wrote lines for it, none
+        // The Purr `write` makes of an effect, with its mark in it. One with no place for a mark came where it wrote lines
+        // of its own.
         string Effect(ExpressionSyntax e, Func<string> write)
         {
             int had = wrote, around = nestedEffects;
             nestedEffects = 0;
             string text = write();
             tried.Add(e);
-            if (wrote - had > nestedEffects)
-                came.Add(e);
-            else if (MarkAt(e, text) is int at && at >= 0)
+            if (text != null && MarkAt(e, text) is int at && at >= 0)
             {
                 text = text.Insert(at, new string(new[] { Witness, (char)(FirstMark + witnessed.Count % Marks) }));
                 witnessed.Add(e);
             }
             // (a call that Purr has as no call: what it reads, of a call that isn't the game's own code)
-            else if (e is InvocationExpressionSyntax && model.GetSymbolInfo(e).Symbol is IMethodSymbol method && method.DeclaringSyntaxReferences.Length == 0)
+            else if (wrote - had > nestedEffects || e is InvocationExpressionSyntax && model.GetSymbolInfo(e).Symbol is IMethodSymbol method && method.DeclaringSyntaxReferences.Length == 0)
                 came.Add(e);
             nestedEffects = around + wrote - had;
             return text;

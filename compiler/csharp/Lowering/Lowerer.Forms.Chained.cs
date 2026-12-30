@@ -243,7 +243,7 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             var at = Unwrapped(a);
             if (at.Parent is AssignmentExpressionSyntax outer)
-                return outer.Right == at && ChainedIn(outer) == a && (IsChainLine(outer) || !IsAssignmentValue(outer));
+                return outer.Right == at && ChainedIn(outer) == a && outer.Parent is not InitializerExpressionSyntax && (IsChainLine(outer) || !IsAssignmentValue(outer));
             return at.Parent is EqualsValueClauseSyntax given && given.Parent is VariableDeclaratorSyntax one && one.Parent is VariableDeclarationSyntax declared
                 && declared.Variables.Count == 1 && declared.Parent is LocalDeclarationStatementSyntax;
         }
@@ -256,7 +256,8 @@ namespace PurrNet.Cheetah.CSharp
             return at;
         }
 
-        // An assignment whose value something takes in the middle of a line: `while ((n = Next()) > 0)`, `F(x = 3)`
+        // An assignment whose value something takes in the middle of a line: `while ((n = Next()) > 0)`, `F(x = 3)`. That's
+        // anywhere but where it is a line of its own, or gives a new object its members
         static bool IsAssignmentValue(AssignmentExpressionSyntax a)
         {
             if (IsChainLine(a))
@@ -264,18 +265,10 @@ namespace PurrNet.Cheetah.CSharp
             var at = Unwrapped(a);
             return at.Parent switch
             {
-                InitializerExpressionSyntax _ => false,
+                InitializerExpressionSyntax _ => at != a,
                 AnonymousFunctionExpressionSyntax _ => false,
-                ExpressionSyntax _ => true,
-                ArgumentSyntax _ => true,
-                EqualsValueClauseSyntax _ => true,
-                ReturnStatementSyntax _ => true,
-                IfStatementSyntax _ => true,
-                WhileStatementSyntax _ => true,
-                DoStatementSyntax _ => true,
-                SwitchStatementSyntax _ => true,
+                ExpressionStatementSyntax _ => false,
                 ForStatementSyntax f => f.Condition == at,
-                InterpolationSyntax _ => true,
                 ArrowExpressionClauseSyntax arrow => arrow.Parent switch
                 {
                     MethodDeclarationSyntax m => !(m.ReturnType is PredefinedTypeSyntax gives && gives.Keyword.IsKind(SyntaxKind.VoidKeyword)),
@@ -284,7 +277,7 @@ namespace PurrNet.Cheetah.CSharp
                     ConstructorDeclarationSyntax _ => false,
                     _ => true,
                 },
-                _ => false,
+                _ => true,
             };
         }
 
