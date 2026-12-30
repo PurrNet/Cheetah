@@ -145,7 +145,7 @@ const places = {
     gate: ["(#gate if #bool else #gate)"],
     found: ["(#found if #bool else null)", "#gate.other"],
     line: [
-        "bump(#int)", "#int", "#gate", "#vector", "var x := #int\nvar y := #int\nr = x * 10 + y", "var x := #vector\nr = int(x.y)", "const C = 4\nr = C + #int", "r = n + #int + n", "r = self.n + #int * 10 + self.n",
+        "bump(#int)", "bump(@) + #int", "pick(@)", "-place(@) * #float", "int(#float * part(@))", "[bump(@), #int]", "var x := #int\nvar y := #int\nr = x * 10 + y", "var x := #vector\nr = int(x.y)", "const C = 4\nr = C + #int", "r = n + #int + n", "r = self.n + #int * 10 + self.n",
         "r -= #int", "r *= #int", "r <<= #int % 3", "s += str(#int)", "n += #int", "f += #float", "at += #vector", "at.x = #float", "at.x += #float", "spot = Vector2i(#int, #int)", "spot.y = #int",
         "list[#int % 3] = #int", "list[#int % 3] += #int", "map[#int] = #int", "map[#int % 3 + 1] += #int", "list = [#int, #int]", "map = {#int: #int, 9: #int}",
         "#gate.age = #int", "#gate.age += #int", "#gate.shots = #int", "#gate.at.x = #float", "#gate.at = #vector", "#gate.marks[#int % 3] = #int", "#gate.marks.append(#int)", "#gate.raise(#int)", "#gate.other = #found", "#gate.open = #bool", "#gate.cell.a = #int", "cell.a = #int", "cell.b += #int",

@@ -66,8 +66,14 @@ export function effects({ places, calls, nothing = {}, shows, source, comment = 
     // A place with its holes filled, each call with the next number from 1 to 9
     function write(name, body) {
         let number = 0;
+        // Lines put in a line that is under another are as far in as it is
+        const under = (part, at, inner) => {
+            const before = part.slice(part.lastIndexOf("\n", at - 1) + 1, at), tabs = /^\t*/.exec(before)[0];
+            return before === tabs ? inner.replaceAll("\n", "\n" + tabs) : ("\n" + inner).replaceAll("\n", "\n\t" + tabs);
+        };
         const text = (part, of) => part.replace(HOLE, (hole, type, at) => {
             const node = of.shift(), inner = text(node.place, [...node.of]);
+            if (inner.includes("\n")) return under(part, at, inner);
             return type !== "line" && loose(node.place) && !alone(part, at, at + hole.length) ? `(${inner})` : inner;
         }).replace(/@/g, () => String(number++ % 9 + 1));
         const of = [...body.of];
