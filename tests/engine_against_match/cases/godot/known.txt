@@ -9,19 +9,16 @@
 2d/over_a_ridge: differs: a 2D character keeps to the floor over a ridge and down, and Godot's leaves it (Floor Snap Length is 1 px)
 
 # Characters: settings that do nothing
-2d/constant_speed_up: differs: #244
-2d/constant_speed_down: differs: #244
-2d/jumps_off_a_platform_do_nothing: differs: #244
-2d/platform_floor_layers_none: differs: #244
-3d/constant_speed_up: differs: #244
-3d/constant_speed_down: differs: #244
-3d/jumps_off_a_platform_do_nothing: differs: #244
-3d/platform_floor_layers_none: differs: #244
-3d/walks_at_wall_10: differs: #244
-3d/wall_min_slide_angle_60: differs: #244
-3d/jumps_at_a_sloped_ceiling_slide_off: differs: #244
-3d/jumps_off_a_sinking_platform: differs: #244
-3d/platform_wall_layers: differs: #244
+2d/constant_speed_up: differs: PGD0092
+2d/constant_speed_down: differs: PGD0092
+2d/platform_floor_layers_none: differs: PGD0092
+3d/constant_speed_up: differs: PGD0092
+3d/constant_speed_down: differs: PGD0092
+3d/platform_floor_layers_none: differs: PGD0092
+3d/walks_at_wall_10: differs: a character that walks almost straight at a wall slides along it, and in Godot it stays (Wall Min Slide Angle is 15 there by default)
+3d/wall_min_slide_angle_60: differs: PGD0092
+3d/jumps_at_a_sloped_ceiling_slide_off: differs: PGD0092
+3d/platform_wall_layers: differs: PGD0092
 
 # Characters: the rest
 3d/walks_into_a_corner: differs: is_on_floor() is no for a tick as a character comes into a corner
@@ -95,43 +92,9 @@
 2d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so
 3d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so
 
-# Animation: directions, offsets and switched-off tracks
-2d/anim_once_backward: differs: #242
-2d/anim_round_backward: differs: #242
-2d/anim_pingpong_backward: differs: #242
-2d/anim_once_start_offset: differs: #242
-2d/anim_round_start_offset: differs: #242
-2d/anim_pingpong_start_offset: differs: #242
-2d/anim_pingpong: differs: #242
-2d/anim_timeline_stretched: differs: #242
-3d/anim_once_backward: differs: #242
-3d/anim_round_backward: differs: #242
-3d/anim_pingpong_backward: differs: #242
-3d/anim_once_start_offset: differs: #242
-3d/anim_round_start_offset: differs: #242
-3d/anim_pingpong_start_offset: differs: #242
-3d/anim_pingpong: differs: #242
-3d/anim_timeline_stretched: differs: #242
-3d/anim_track_off: differs: #242
-3d/anim_one_track_off: differs: #242
-
 # Animation: transitions
-2d/anim_at_end_fade: differs: #243
-2d/anim_at_once: differs: #243
-2d/anim_at_once_fade: differs: #243
-2d/anim_condition_at_end_fade: differs: #243
-2d/anim_combo: differs: #243
-3d/anim_at_end_fade: differs: #243
-3d/anim_at_once: differs: #243
-3d/anim_at_once_fade: differs: #243
-3d/anim_condition_at_end_fade: differs: #243
-3d/anim_combo: differs: #243
-2d/anim_enabled_only: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
-2d/anim_enabled_condition: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
-3d/anim_enabled_only: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
-3d/anim_enabled_condition: differs: a transition whose Advance Mode is Enabled goes by itself, and in Godot only for travel()
-2d/anim_at_end_of_a_loop: differs: At End goes from an animation that loops, and in Godot only with Break Loop At End
-3d/anim_at_end_of_a_loop: differs: At End goes from an animation that loops, and in Godot only with Break Loop At End
+2d/anim_combo: differs: every transition starts the next animation a tick later in Godot, so the match is a tick further ahead with each one
+3d/anim_combo: differs: every transition starts the next animation a tick later in Godot, so the match is a tick further ahead with each one
 2d/anim_fade_curve: differs: Xfade Curve does nothing
 3d/anim_fade_curve: differs: Xfade Curve does nothing
 2d/anim_blend_1d_interpolated: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
