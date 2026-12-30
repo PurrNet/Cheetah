@@ -1147,6 +1147,8 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
 func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
+	if node is PurrRunner:
+		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
 	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
@@ -1523,6 +1525,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		d["pointed"] = true
 	if not body.is_empty():
 		d["above"] = above_in_match(root, node, simulated, pointed)
+	if carrier == "":
+		d["apart"] = PurrLowerCarried.broken(root, node, parent)
 	if not comps.is_empty():
 		d["components"] = comps
 	if spawner:

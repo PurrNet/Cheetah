@@ -19,7 +19,7 @@ Each also says whether it came from the editor or a build, and has two random-lo
 - **Installation**: a random ID made on each machine. PurrNet Lion uses the same one.
 - **Project**: a hash of the ID that Unity gave your project. It can't be turned back into a name.
 
-Telemetry never has names, room codes, file names, code or anything a player types. Our server doesn't store IP addresses with it.
+We never send names, room codes, file names, code or anything a player types. Our server doesn't store IP addresses with it.
 
 Builds of your game send the second row too, from your players' machines. Mention it in your game's privacy policy, or turn it off.
 
@@ -35,4 +35,4 @@ If you use PurrNet Lion, **Tools > PurrNet > Misc > Disable Telemetry** turns of
 - In batch mode (`-batchmode`), which includes dedicated servers
 - Where the `CI` environment variable is `true`
 - In web builds
-- For a match you play alone
+- For a match you play alone, unless you open a room for it

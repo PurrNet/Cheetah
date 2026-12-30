@@ -56,6 +56,16 @@ PURR_TEST(identity_linq_entities_the_scene)
     PURR_CHECK(purr_entity_equal(purr_get_Unit(&world, D).owner, B));
 }
 
+// `new List<Unit>(units) { units[2] }`: the six it has and c again
+PURR_TEST(identity_linq_entities_a_copy_with_one_more)
+{
+    start();
+    ticks(1);
+    PURR_CHECK(roster().copied == 7 && roster().keyed == 2);
+    PURR_CHECK(purr_entity_equal(roster().lastCopied, C));
+    PURR_CHECK(purr_list_count(roster().units) == 6);
+}
+
 // What FindAll<Unit>()'s rows name, each once: owners null, a, a and b are three (two set), and the objects four,
 // then three once c's is off
 PURR_TEST(identity_linq_entities_distinct_after_a_select)

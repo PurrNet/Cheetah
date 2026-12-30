@@ -12,6 +12,10 @@ import { resolveConfig } from 'vite';
 import { ensureMockWindow, MockEmbed, pageOver, TRANSFORM_TYPE } from './mock_embed.mjs';
 
 const restoreWindow = ensureMockWindow();
+// The dev console's: a page's shortcuts are saved under its address
+globalThis.location ??= { pathname: '/' };
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'F6 network' }, configurable: true });
+globalThis.window.clearTimeout = clearTimeout;
 
 const { Simulation } = await import(
     new URL('../packages/cheetah/dist/index.js', import.meta.url).href
@@ -61,6 +65,7 @@ function makeCheckpointEmbed({ schema, gameHash, initialEntities, migrateEntity,
     let timeTravelSeconds = 0;
     let loadCalls = 0;
     let saveCalls = 0;
+    const consoleTold = []; // Each line of the dev console's, and its mode
 
     const embed = new MockEmbed({
         schema,
@@ -85,6 +90,11 @@ function makeCheckpointEmbed({ schema, gameHash, initialEntities, migrateEntity,
         },
         purr_page_correction_smoothing(scale) {
             smoothing = scale;
+        },
+        purr_page_console(line, mode) {
+            const bytes = new Uint8Array(embed.wasmMemory.buffer);
+            consoleTold.push([decoder.decode(bytes.slice(line, bytes.indexOf(0, line))), mode]);
+            return 0;
         },
         purr_page_late_join(how) {
             lateJoin = how;
@@ -128,6 +138,7 @@ function makeCheckpointEmbed({ schema, gameHash, initialEntities, migrateEntity,
         get entities() { return entities; },
         get desyncCheck() { return desyncCheck; },
         get smoothing() { return smoothing; },
+        consoleTold,
         get lateJoin() { return lateJoin; },
         get timeTravelSeconds() { return timeTravelSeconds; },
         get loadCalls() { return loadCalls; },
@@ -351,6 +362,7 @@ try {
 
         const sim = Simulation.create(gameV1, runtimeV1.page, schemaV1, {
             desyncCheck: true,
+            consoleKey: 'F10',
             correctionSmoothing: 2,
             timeTravel: { keepSeconds: 5 },
         });
@@ -391,6 +403,9 @@ try {
             assert.equal(runtimeV2.smoothing, 0.5);
             assert.equal(sim.correctionSmoothing, 0.5);
             assert.equal(runtimeV2.lateJoin, -1);
+            // The console's key and shortcuts, which the last program was told too
+            assert.deepEqual(runtimeV2.consoleTold, [['', 12], ['F10', 14], ['F6 network', 10], ['', 9]]);
+            assert.deepEqual(runtimeV1.consoleTold, runtimeV2.consoleTold);
             assert.equal(runtimeV2.timeTravelSeconds, 5);
 
             // Wanted bitset remapped Runner from bit 1 -> bit 2 (Transform bit 0 + Runner bit 2 = 0b101 = 5n)

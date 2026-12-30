@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/Console.h"
 #include "Engine/Engine.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
 #include "HAL/IConsoleManager.h"
@@ -24,6 +25,7 @@
 #include "PurrMirror.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
+#include "PurrPackets.h"
 #include "PurrResult.h"
 #include "PurrSettings.h"
 #include "PurrStarts.h"
@@ -169,6 +171,10 @@ bool UPurrMatch::Load(const FString& Folder)
 		return false;
 	}
 	Said.Reset();
+	if (Packets)
+	{
+		Packets->Begin(Match);
+	}
 #if !UE_BUILD_SHIPPING
 	ConsoleFolder = Place;
 #endif
@@ -525,6 +531,10 @@ void UPurrMatch::RegisterConsole()
 		Native().console(Match, TCHAR_TO_UTF8(*Saved), 10);
 		IndexShortcuts(UTF8_TO_TCHAR(Native().console(Match, "", 9)));
 	}
+	// A shortcut can't be on a key that opens Unreal's console (Project Settings > Engine > Input > Console Keys)
+	FString Openers;
+	for (const FKey& Key : GetDefault<UInputSettings>()->ConsoleKeys) Openers += Key.ToString() + TEXT(" ");
+	Native().console(Match, TCHAR_TO_UTF8(*Openers), 14);
 	Lines.Insert(TEXT(""), 0);
 	// Use Unreal's history, input focus and completion. Register each short name as well as the free-form command.
 	for (const FString& Line : Lines)
@@ -593,6 +603,10 @@ void UPurrMatch::Stop()
 			Edits->Ended(*this);
 		}
 		bEdits = false;
+		if (Packets)
+		{
+			Packets->End();
+		}
 		Native().close(Match);
 		Given.Reset(); // They may point at that match's Actors
 	}
@@ -644,6 +658,7 @@ FString UPurrMatch::StagedName(const FString& Level)
 void UPurrMatch::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	Packets = MakeShared<FPurrPackets>(*this);
 	FWorldDelegates::OnWorldInitializedActors.AddWeakLambda(this, [this](const FActorsInitializedParams& Ready)
 	{
 		if (Ready.World && Ready.World->IsGameWorld() && Ready.World->GetGameInstance() == GetGameInstance())
@@ -1128,6 +1143,39 @@ void UPurrMatch::ShowFrame(bool bRead, double Began)
 	if (Match && bChecksJoins)
 	{
 		Authenticate();
+	}
+	if (const TSharedPtr<FPurrPackets> Its = Packets) // After who is there was told
+	{
+		Its->Frame();
+	}
+}
+
+bool UPurrMatch::SendPacketOf(const UScriptStruct& Struct, const void* Packet, const TConstArrayView<FPlayerID>* Players)
+{
+	return Packets && Packets->Send(Struct, Packet, Players);
+}
+
+void UPurrMatch::HearPackets(const UScriptStruct& Struct, const TSharedRef<Purr::FPacketHearer>& Hearer)
+{
+	if (Packets)
+	{
+		Packets->Hear(Struct, Hearer);
+	}
+}
+
+void UPurrMatch::ForgetPackets(const UScriptStruct& Struct, const UObject* Object, const ANSICHAR* Kind, const void* Method)
+{
+	if (Packets)
+	{
+		Packets->Forget(Struct, Object, Kind, Method);
+	}
+}
+
+void UPurrMatch::PointAt(const FProperty& Property, void* To, const FPurrEntity& Entity) const
+{
+	if (Mirror)
+	{
+		Mirror->PointAt(Property, To, Entity);
 	}
 }
 

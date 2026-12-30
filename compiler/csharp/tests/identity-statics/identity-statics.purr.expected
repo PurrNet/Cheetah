@@ -793,7 +793,7 @@ singleton WispStatics
 }
 
 // How many entities have a Creep: what counting a list every Creep adds itself to gives
-int CountOfCreep(query (with Creep) rows)
+cached int CountOfCreep(query (with Creep) rows)
 {
     mut var count = 0;
     foreach (var row in rows)
@@ -802,7 +802,7 @@ int CountOfCreep(query (with Creep) rows)
 }
 
 // How many entities have a Wisp: what counting a list every Wisp adds itself to gives
-int CountOfWisp(query (with Wisp) rows)
+cached int CountOfWisp(query (with Wisp) rows)
 {
     mut var count = 0;
     foreach (var row in rows)

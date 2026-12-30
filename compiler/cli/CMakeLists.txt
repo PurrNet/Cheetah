@@ -467,10 +467,6 @@ if(PURR_TEST_INSTALLATION AND PURR_NODE)
         add_test(NAME purr_cli_replay
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/replay_test.mjs" "${installed_purr}" "${CMAKE_CURRENT_BINARY_DIR}/replay_test")
         set_tests_properties(purr_cli_replay PROPERTIES TIMEOUT 900 LABELS installation)
-        # ...and what it's made of builds it again, alone (replay_source.inc)
-        add_test(NAME purr_cli_replay_source
-            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/replay_source_test.mjs" "${installed_purr}" "${CMAKE_CURRENT_BINARY_DIR}/replay_source_test")
-        set_tests_properties(purr_cli_replay_source PROPERTIES TIMEOUT 900 LABELS installation)
     endif()
     # A page's game (purr web) with web/'s packages, @purrnet/cheetah and @purrnet/three, in a browser
     # (web/tests/run.mjs): it skips until `npm ci` has run in web/

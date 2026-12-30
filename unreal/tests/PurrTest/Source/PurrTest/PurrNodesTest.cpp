@@ -2,6 +2,7 @@
 // values. A form added to PurrGraphForms.cpp is checked here with nothing more to write
 
 #include "Engine/World.h"
+#include "Misc/EngineVersionComparison.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
 #include "PurrGraphForms.h"
@@ -118,6 +119,12 @@ void CheckNodes(UPurrMatch* Match, UWorld* World)
 		TMap<FName, FName> Changes; // What it's given by reference, and the variable it changes
 	};
 	static const TSet<FName> Broken = { TEXT("BreakVector"), TEXT("BreakVector2D"), TEXT("BreakVector4"), TEXT("BreakRotator"), TEXT("BreakTransform"), TEXT("BreakQuat") };
+#if UE_VERSION_OLDER_THAN(5, 7, 0)
+	// The match gives what Unreal does since 5.7: a saturation past 1 is 1, and a range from its end to its start wraps to its end
+	static const TSet<FName> Since = { TEXT("HSVToRGB"), TEXT("Wrap") };
+#else
+	static const TSet<FName> Since;
+#endif
 	FDrawing Sheet(TEXT("BP_Nodes"), ASimulatedActor::StaticClass());
 	TMap<FString, TArray<FName>> Has; // The variables that hold a type's values, by its name
 	TMap<FName, int32> Order;
@@ -125,7 +132,7 @@ void CheckNodes(UPurrMatch* Match, UWorld* World)
 	for (TFieldIterator<UFunction> It(UKismetMathLibrary::StaticClass(), EFieldIterationFlags::None); It; ++It)
 	{
 		const FName Name = It->GetFName();
-		if (!It->HasAnyFunctionFlags(FUNC_BlueprintPure | FUNC_BlueprintCallable) || It->HasMetaData(TEXT("DeprecatedFunction")) || !(Purr::LibraryForm(Name) || Purr::OperatorOf(Name.ToString()) || Broken.Contains(Name) || Name.ToString().Contains(TEXT("OfIntArray")) || Name.ToString().Contains(TEXT("OfFloatArray")) || Name.ToString().Contains(TEXT("OfByteArray"))))
+		if (Since.Contains(Name) || !It->HasAnyFunctionFlags(FUNC_BlueprintPure | FUNC_BlueprintCallable) || It->HasMetaData(TEXT("DeprecatedFunction")) || !(Purr::LibraryForm(Name) || Purr::OperatorOf(Name.ToString()) || Broken.Contains(Name) || Name.ToString().Contains(TEXT("OfIntArray")) || Name.ToString().Contains(TEXT("OfFloatArray")) || Name.ToString().Contains(TEXT("OfByteArray"))))
 		{
 			continue;
 		}

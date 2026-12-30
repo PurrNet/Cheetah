@@ -126,6 +126,8 @@ var _authentication := PurrAuthentication.new()
 var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(self)
 ## ...and a PurrNavigationAgent3D
 var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
+## The packets of Session.send_packet and Session.subscribe, GDScript's and C#'s
+var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
 var _asked := {}        # Each request made with ask() that isn't over yet, by its number: what hears how it went
 var _asked_early: Array[Array] = []   # ...and those made before the game runs (_too_early): [kind, text, number, told]
@@ -181,6 +183,9 @@ const REGION_SETTING := "cheetah/region"
 ## Project Settings > Cheetah > Debug > Desync Check: each tick run again in a debug run, a tick that comes out otherwise
 ## said as an error with the fields where it differs; off in exported release builds
 const DESYNC_CHECK_SETTING := "cheetah/debug/desync_check"
+## Project Settings > Cheetah > Debug > Console Key: Godot's number of the key that opens the dev console, KEY_NONE for none
+const CONSOLE_KEY_SETTING := "cheetah/debug/console_key"
+const CONSOLE_KEY_DEFAULT := KEY_QUOTELEFT
 ## Project Settings > Cheetah > Correction Smoothing, which an exported game carries
 const CORRECTION_SMOOTHING_SETTING := "cheetah/correction_smoothing"
 ## Project Settings > Cheetah > Separate Thread, which an exported game carries
@@ -191,6 +196,17 @@ const TIME_TRAVEL_SETTING := "cheetah/debug/time_travel_seconds"
 ## The linked project's public key, or "" when none is linked.
 static func project_key() -> String:
 	return str(ProjectSettings.get_setting(PROJECT_KEY_SETTING, "")).strip_edges()
+
+
+## The key that opens the dev console, KEY_NONE for none and in a release export, which has no console
+static func console_key() -> int:
+	if not OS.is_debug_build():
+		return KEY_NONE
+	var key: Variant = ProjectSettings.get_setting(CONSOLE_KEY_SETTING, CONSOLE_KEY_DEFAULT)
+	if key is int:
+		return key
+	push_error("Purr: %s in project.godot is %s, which isn't a key's number, so the console opens with backquote. Pick a key in Project Settings > Cheetah > Debug > Console Key, or write its number in Godot's Key enum (%d is F10, 0 is no key)." % [CONSOLE_KEY_SETTING, var_to_str(key), KEY_F10])
+	return CONSOLE_KEY_DEFAULT
 
 
 ## The Hosting Mode of a game with this runner's: its own, or the project's
@@ -244,6 +260,10 @@ func _after_build_frame() -> void:
 
 
 func _open_match() -> void:
+	var autoload := get_node_or_null(^"/root/Purr") as PurrRunner
+	if autoload != null and autoload != self and autoload.simulation != null and autoload.simulation.is_running():
+		_fail("Purr: the `Purr` autoload already runs the match. Delete the PurrRunner node from your scene (%s)." % get_path())
+		return
 	_animators.next_game()
 	_agents.next_game()
 	var copies := other_copies()
@@ -289,6 +309,7 @@ func _open_match() -> void:
 		_fail(simulation.last_error())
 		_drain_log()
 		return
+	_packets.begin()
 	var schema_text: String = simulation.schema()
 	if schema_text != "":
 		schema = PurrSchema.parse(schema_text)
@@ -455,7 +476,7 @@ var _parents: Array[int] = []
 ## Each one's place in _nodes, by its GodotSource.node (a number the build gives its path)
 var _index := {}
 ## The scenes simulated code instantiates, by GodotScene.scene: {path, class, packed, parts (the nodes under its root
-## the match has, by GodotPart.node: {path, class, parent}), components ([{path, class, part_node}])}
+## the match has, by Godot.ScenePart.node: {path, class, parent}), components ([{path, class, part_node}])}
 var _scenes: Array = []
 ## Main scene SimulatedComponent children, keyed by parent _nodes index: [{node: Node, class: String}]
 var _node_components := {}
@@ -606,7 +627,7 @@ var _hand_changed := {}
 var _scene_seen := 0     # the current scene's instance id, last frame
 var _built_for := ""   # the main scene the game was built for (godot.json's `scene`)
 
-const CORE_WANTED := ["GodotSource", "GodotScene", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel", "Animator.Kept",
+const CORE_WANTED := ["GodotSource", "GodotScene", "Godot.ScenePart", "GodotPart", "Transform", "Owner", "Box3D.Body", "Box2D.Body", "GodotWheel", "Animator.Kept",
 	"PlayerJoined", "PlayerLeft", "Spawned", "Destroyed", "Shown", "Hidden",
 	"Box3D.Touched", "Box3D.Parted", "Box3D.JointBroke", "Box2D.Touched", "Box2D.Parted"]
 
@@ -3437,6 +3458,14 @@ func _node_of_ids(birth: int, lineage: int) -> Node:
 	return node if node != null and is_instance_valid(node) else null
 
 
+# The entity a node shows, {} for one that isn't in the match
+func _entity_of_node(node: Node) -> Dictionary:
+	if "entity" in node and typeof(node.entity) == TYPE_DICTIONARY:
+		return node.entity
+	var key: Variant = _by_entity.find_key(node)   # C#'s
+	return {} if key == null else {"birth": key.get_slice(":", 0).to_int(), "lineage": key.get_slice(":", 1).to_int()}
+
+
 func _node_of(e) -> Node:
 	if typeof(e) != TYPE_DICTIONARY or not e.has("birth"):
 		return null
@@ -4034,6 +4063,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 	_agents.next_frame()
 	if step.is_empty() or not bool(step[0]):
 		_fail(simulation.last_error())
+		_packets.end()
 		simulation.close()
 		_jobs._drop_work()
 		_end_asked()
@@ -4061,6 +4091,7 @@ func _frame_after(delta: float, poll_us: int) -> void:
 				request(one[0], one[1], one[2])
 	if step[23]:
 		_hear_session()
+	_packets.frame()
 	_hear_safe()
 	for slot in _frame_views:
 		for view in _frame_views[slot]:
@@ -4163,6 +4194,13 @@ func held_keys() -> Array:
 
 
 var _console: Variant
+var _console_key := console_key()
+var _console_opening := false   # The press that opened the console isn't let go yet: its repeats aren't typed
+
+
+# A key the console types or edits with only opens it, and Esc closes it then
+static func _closes_console(key: int) -> bool:
+	return key in [KEY_QUOTELEFT, KEY_INSERT, KEY_PAGEUP, KEY_PAGEDOWN] or (key >= KEY_F1 and key <= KEY_F35)
 
 
 func _input(event: InputEvent) -> void:
@@ -4170,17 +4208,24 @@ func _input(event: InputEvent) -> void:
 		return
 	if OS.is_debug_build() and event is InputEventKey:
 		var stroke := event as InputEventKey
-		var toggle := stroke.physical_keycode == KEY_QUOTELEFT and stroke.pressed and not stroke.echo
+		var opener := _console_key != KEY_NONE and stroke.physical_keycode == _console_key
+		if opener and _console_opening:
+			_console_opening = stroke.echo
+			if stroke.echo:
+				get_viewport().set_input_as_handled()
+				return
+		var toggle: bool = opener and stroke.pressed and not stroke.echo and (not _console or not _console.opened or _closes_console(_console_key))
 		var shortcut := stroke.physical_keycode >= KEY_F1 and stroke.physical_keycode <= KEY_F12 and stroke.pressed
 		if not _console and (toggle or (shortcut and FileAccess.file_exists("user://cheetah-console-v1.txt"))):
 			_console = load("res://addons/purr/runtime/dev_console.gd").new()
 			add_child(_console)
-			_console.setup(simulation)
-		if shortcut and _console and not _console.opened and _console.shortcut(stroke):
+			_console.setup(simulation, _console_key)
+		if shortcut and not opener and _console and not _console.opened and _console.shortcut(stroke):
 			get_viewport().set_input_as_handled()
 			return
 		if toggle:
 			_console.toggle()
+			_console_opening = _console.opened
 			for held: Array in _keys_down:
 				simulation.input_key(held[0], held[1], false)
 			_keys_down.clear()
@@ -4235,6 +4280,7 @@ func _notification(what: int) -> void:
 			if _csharp_batch:
 				_csharp_globals.call(&"_PurrClearSlots")
 			_csharp_globals.call(&"_PurrDrainFinalizers")
+		_packets.free()
 		_restore_authored_nodes()
 		if EngineDebugger.has_profiler(PurrProfile.NAME):
 			EngineDebugger.unregister_profiler(PurrProfile.NAME)

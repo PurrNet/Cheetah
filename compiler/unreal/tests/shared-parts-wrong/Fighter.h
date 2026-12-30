@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Duel.purr.h"
-#include "Settings.purr.h"
 #include "Spin.purr.h"
 #include "Simulated.h"
 #include "Fighter.generated.h"
@@ -27,7 +26,7 @@ class AFighter : public ASimulatedActor
 public:
 	UPROPERTY(VisibleAnywhere) UDuelPlayer* Player;
 	UPROPERTY() AFighter* Rival = nullptr;
-	UPROPERTY(VisibleAnywhere) UPurrSpin* Spin;
+	UPROPERTY(VisibleAnywhere) USpin* Spin;
 	UPROPERTY() FDuelTwo Two;
 
 	ON_CHANGED(Player) void Other() { }
@@ -45,7 +44,6 @@ public:
 		Duel::Hurt(nullptr, 1);
 		Duel::Hurt(Player);
 		Duel::Fresh();
-		for (UPurrDuel* One : Match::FindAll<UPurrDuel>()) One->x++;
-		for (UPurrSettings* One : Match::FindAll<UPurrSettings>()) One->volume++;
+		for (UDuel* One : Match::FindAll<UDuel>()) One->x++;
 	}
 };

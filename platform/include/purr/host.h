@@ -512,6 +512,8 @@ static bool purr_run_supplied_consensus;
 static bool purr_run_supplied_opens;
 // The port the Session.Open being served said, for a network that has ports (the supplied one)
 static uint32_t purr_run_open_port = PURR_PORT_UNSAID;
+// The port the last Open said and this machine couldn't take, so its match is in its room alone: 0 for none
+static uint32_t purr_run_port_missed;
 // ...and the code, for one whose matches are joined by a name the game can choose, which that program says of it. "" for none
 static char purr_run_open_code[PURR_NETWORK_ADDRESS_BYTES];
 static bool purr_run_supplied_codes;
@@ -711,7 +713,7 @@ static bool purr_run_consensus; // Consensus, not Player Hosted
 // ...or meets nobody: a game for one player, and one whose matches are all a dedicated server's, which this machine joins
 // and never opens
 static enum { PURR_RUN_MEETS, PURR_RUN_SINGLE, PURR_RUN_SERVED } purr_run_mode;
-static uint32_t purr_run_listens; // The UDP port this machine's match was last opened on
+static uint32_t purr_run_listens; // The UDP port this machine's match was last opened on: 0 where another program has it
 static char purr_run_region[64]; // Where a room opens: "" for the region that answers first
 static bool purr_run_registers; // The program registers a build the project doesn't know (purr/embed.h)
 static enum { CONSENSUS_OUT, CONSENSUS_OPENING, CONSENSUS_IN } purr_run_consensus_room;
@@ -1074,6 +1076,8 @@ static inline bool purr_run_joins_own(const purr_session_request *request)
 
 static inline bool purr_run_opens_room(const purr_session_request *open);
 
+static inline void purr_run_say_refused(char text[PURR_REFUSAL_BYTES], purr_refusal why, const purr_session_request *request);
+
 // Whether `code` can be what a match on the program's network is joined by, as Session.room says that: any text up to
 // that long, as it's written. What makes a name is that network's to know
 static inline bool purr_run_network_code(const char *code)
@@ -1317,6 +1321,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         // On the game's own network, where it registered one, and on nothing else: no port, and no room
         if (own) {
             purr_run_open_port = request->port;
+            purr_run_port_missed = 0u;
             snprintf(purr_run_open_code, sizeof purr_run_open_code, "%s", request->text);
             if (!purr_network_match_host(&purr_run_network, own, &network)) return PURR_REFUSED_NETWORK;
             purr_run_opening.failure[0] = '\0'; // What was denied before it
@@ -1327,8 +1332,14 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         if (!(purr_platform_players() ? purr_platform_players_open(port, &network)
                                       : purr_platform_host_open(request->text[0] ? request->text : NULL, port, &network)))
             return PURR_REFUSED_PORT_TAKEN;
+        purr_run_port_missed = 0u;
+        if (request->port != PURR_PORT_UNSAID && !purr_platform_players() && purr_platform_host_port_taken()) {
+            purr_run_port_missed = port;
+            char text[PURR_REFUSAL_BYTES]; // It's open all the same: whoever joins by its code never needs the port
+            purr_run_say_refused(text, PURR_REFUSED_PORT_ONLY, request);
+        }
         snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", request->text);
-        purr_run_listens = port;
+        purr_run_listens = purr_platform_players() || !purr_platform_host_port_taken() ? port : 0u;
         purr_session_open(s, network);
         break;
     case PURR_REQUEST_CLOSE: {
@@ -1488,6 +1499,13 @@ static inline void purr_run_open_first(const purr_session_request *open)
     purr_run_room_seen = purr_run_now;
     snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", open->text);
     purr_run_request(open, NULL);
+}
+
+// Whether players can connect to a port of this machine for the match it has open: its own, or the game's network's. A run
+// of several players has none
+static inline bool purr_run_on_port(void)
+{
+    return purr_run_registered() || (!purr_platform_players() && purr_platform_host_on_port());
 }
 
 // --host [port], --join code or --connect address, from the command line.

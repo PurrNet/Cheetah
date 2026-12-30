@@ -407,9 +407,9 @@ Collision > Add Box Simplified Collision), and a Purr Body with no collision.
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
 weighs), `SetPhysicsLinearVelocity`, `GetPhysicsLinearVelocity`, `GetMass`, `SetMassOverrideInKg`, `SetEnableGravity`,
-`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic), `WakeAllRigidBodies` and the rest;
-[a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are Unreal's:
-centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
+`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and
+the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are
+Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
 way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. `SetActorEnableCollision(false)` takes a
@@ -1046,7 +1046,12 @@ A negative speed reverses the turn. The hinge limits still apply.
 
 The build reads joints and their settings from the scene. To spawn a crane during play, instantiate
 a packed scene containing its bodies and joints. Free the scene root to remove the assembly.
-Simulated code can't add or remove a single joint between existing bodies, retarget it or change its motor.
+
+A joint goes with the simulated node it's under. To cut a rope, put its joint under a node of its own, such as a `Node3D`
+with a simulated script, and free that node: what hung from it falls. One under a body it joins goes with that body alone,
+and a `RigidBody3D` isn't freed with what it's under, except with the root of a scene your code made: free the body itself.
+In a C# match with [`shards`](settings.md), a joint goes with no node. Other than that, simulated code can't add or remove a
+single joint between existing bodies, retarget it or change its motor.
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and
@@ -2713,7 +2718,8 @@ to use where plain C# (a HUD, a landing sound, a `[View]`) reads `isGrounded`, `
 is off while the match moves the object, and tells plain C# it never touches the ground.
 
 `Move` moves it at the call: the next line reads the new `transform.position` and `isGrounded`. It climbs ground up to
-Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches.
+Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches,
+closer only where it fits no other way, as in a narrow corridor or a low door.
 `SimpleMove`, `velocity`, `collisionFlags` and the settings are read and set as in Unity. Off (`enabled = false`, or
 unticked in the Inspector), a `Move` doesn't move it and everything passes through it; `detectCollisions = false` lets
 bodies through while its own moves still meet them. A body that comes at it is stopped by it, and none pushes it. It
@@ -2886,9 +2892,9 @@ Put a `Physics3D.CharacterController` on the entity in place of a body; it is a 
 `height`, `offset`, `slopeLimit` (degrees), `stepOffset`, `skinWidth`, `minMoveDistance`, `enabled` and
 `detectCollisions` are set in `defineEntity` and read and set in simulated code. `controller.move(motion)` moves it by
 `motion` meters at the call and returns its collision flags (1 sides, 2 above, 4 below); `simpleMove(speed)` moves it
-at `speed` meters a second with gravity and returns whether it is on the ground. `isGrounded`, `velocity` and
-`collisionFlags` read what its last move left. Off (`enabled` false), a move does nothing and nothing meets it;
-`detectCollisions` false lets bodies through while its own moves still meet them.
+at `speed` meters a second with gravity and returns whether it is on the ground. In the air it keeps the speed it was last
+given on the ground. `isGrounded`, `velocity` and `collisionFlags` read what its last move left. Off (`enabled` false), a
+move does nothing and nothing meets it; `detectCollisions` false lets bodies through while its own moves still meet them.
 :::
 
 :::unreal
@@ -3078,6 +3084,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
   bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
 - **A cast stops within 5 millimeters of the touch**: a sphere or a capsule that far into what it meets, a box that far
   short (Box3D's tolerance), where PhysX stops at the touch. A `SweepTest` is such a cast too. Along a way that grazes

@@ -282,9 +282,12 @@ namespace PurrNet.Cheetah.CSharp
             return starts;
         }
 
-        // `default` of one of the match's own structs that declares what its fields start with: its zeros. Null for any other.
+        // `default` of one of the match's own structs that declares what its fields start with: its zeros. And of the one enum
+        // whose 0 isn't Unity's. Null for any other.
         string ZeroOf(ITypeSymbol type, SyntaxNode at)
         {
+            if (IsRigidbodyType2D(type))
+                return NoType2D;
             if (!(type is INamedTypeSymbol named) || StartsInConstructor(named) || IsIdentity(named))
                 return null;
             var fields = Initialized(named).Select(f => Word(f.Key.Name) + " = default").ToList();

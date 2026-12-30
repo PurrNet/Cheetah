@@ -237,6 +237,8 @@ namespace PurrNet.Cheetah.Unity
         internal static Func<string> FindProjectKey;
         // ...and its hosting mode and region (Editor/PurrSettings.cs), for a runner that sets none
         internal static Func<(PurrHostingMode mode, string region)> FindHosting;
+        // ...and the key that opens the dev console (Editor/PurrProjectSettings.cs)
+        internal static Func<KeyCode> FindConsoleKey;
         // Editor desync-check toggle from Project Settings (Editor/PurrSettings.cs): re-runs every tick to catch nondeterminism
         internal static Func<bool> FindDesyncCheck;
         // In the editor (Editor/PurrBuild.cs): where a game's Debug.Log line was said, from the Purr file and line it
@@ -1125,6 +1127,7 @@ namespace PurrNet.Cheetah.Unity
             }
             holdsStarts = ReadStartScenes(); // The scenes open, which its matches start with
             embed = Create();
+            gameMade = ++gamesMade;
             profilingApplied = false; // A new embed measures nothing until it's told
             takesCodesSaid = null;    // ...and knows nothing of the network's codes
             smoothingApplied = 1f;
@@ -1878,6 +1881,7 @@ namespace PurrNet.Cheetah.Unity
             // Manager callbacks may inspect this frame's views, leave or start another room.
             if (embed != IntPtr.Zero && networkNow is IConsensusNetwork consensus) consensus.Applied(this, in statusNow);
             HearSession();
+            if (enabled && embed != IntPtr.Zero) PacketsFrame?.Invoke();
             if (!enabled || embed == IntPtr.Zero) return; // A handler may have ended the runner
             if (dedicatedConnect && state != PurrSessionState.Offline) dedicatedSeenActive = true;
             // The network the game started with ended, and the match with it: the game ends too, and the runner

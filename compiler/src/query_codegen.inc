@@ -70,6 +70,36 @@ static bool rows_free_in(const stmt *s)
     return rows_free_in(s->init) || rows_free_in(s->step) || rows_free_in(s->then_stmt) || rows_free_in(s->else_stmt);
 }
 
+// Whether code can change component `comp` of the match while it runs: in the rows it goes through, which it writes
+// where they are, or through its World
+static bool borrow_owner_writes(const decl *owner, const decl *comp)
+{
+    if (owner->extern_system || owner->reaches_extern || owner->starts_tasks) return true;
+    for (int i = 0; i < owner->params.count; i++) {
+        const param *p = &owner->params.items[i];
+        if (p->mode == PARAM_MUT && p->type.kind == TY_COMPONENT && p->type.decl == comp) return true;
+    }
+    for (int i = 0; i < owner->world_uses.count; i++) {
+        const world_use *u = &owner->world_uses.items[i];
+        if (u->writes && (!u->component || u->component == comp)) return true;
+    }
+    return false;
+}
+
+// Whether two systems that hand a function its query change the same of what it reads there. A `cached` one keeps
+// nothing for a system that writes what it reads, whose rows change under it where they are (kept_variant), so where a
+// program has such a function, forms are kept apart by it (gen.kept_split): those of every function on the way too,
+// whose queries bind all that the ones it hands them on to read.
+static bool same_borrow_writes(const gen *g, const param *want, const borrow_source a, const borrow_source b)
+{
+    if (!g->kept_split || a.owner == b.owner) return true;
+    for (int i = 0; i < want->query.count; i++) {
+        const decl *comp = want->query.items[i].type.decl;
+        if (param_binding(&want->query.items[i]) && borrow_owner_writes(a.owner, comp) != borrow_owner_writes(b.owner, comp)) return false;
+    }
+    return true;
+}
+
 static borrow_variant *borrow_call(gen *g, const decl *owner, const borrow_variant *variant, const expr *e)
 {
     const decl *fn = e->method;
@@ -83,6 +113,7 @@ static borrow_variant *borrow_call(gen *g, const decl *owner, const borrow_varia
         for (int k = 0; k < fn->params.count; k++) {
             if (fn->params.items[k].mode == PARAM_QUERY)
                 same &= same_borrow_source(v->sources[k], sources[k])
+                    && same_borrow_writes(g, &fn->params.items[k], v->sources[k], sources[k])
                     && (!g->rows_split || runs_once_a_tick(v->sources[k].owner) == runs_once_a_tick(sources[k].owner));
         }
         if (same) return v;
@@ -142,10 +173,11 @@ static void collect_borrows(gen *g)
         for (int k = 0; k < d->methods.count; k++) any |= d->methods.items[k]->borrows_queries;
     }
     if (!any) return;
-    g->rows_split = false;
+    g->rows_split = g->kept_split = false;
     for (int i = 0; i < g->prog->decls.count; i++) { // (borrow_once)
         const decl *d = g->prog->decls.items[i];
         if (rows_function(d) && d->rows_once && rows_free_in(d->body)) g->rows_split = true;
+        g->kept_split |= d->is_cached && d->keeps;
     }
     for (int i = 0; i < g->prog->decls.count; i++) {
         const decl *d = g->prog->decls.items[i];

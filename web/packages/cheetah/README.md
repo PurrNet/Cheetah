@@ -536,6 +536,7 @@ along −Z and on the left when it looks along +Z.
 | `lateJoiners`, `lateJoinLimit` | How this page joins a Consensus match under way, over the game's own setting ([Late joiners](https://purrnet.github.io/Cheetah/consensus.html?engine=web#late-joiners)): `"checked"` with a limit in seconds, `"always-checked"` or `"never-checked"` |
 | `correctionSmoothing` | How softly objects move to their right place after a wrong prediction: `1` (default) adapts to the player's ping, `2` takes twice as long, `0` jumps at once. Only what this page shows |
 | `desyncCheck` | Runs every tick twice and reports fields that differ as errors in the console, to find nondeterministic code |
+| `consoleKey` | The key that opens the [dev console](https://purrnet.github.io/Cheetah/dev.html?engine=web), as `KeyboardEvent.code` names it, like `"F10"`. `null` for no key. Default: `"Backquote"` |
 | `timeTravel` | `{ keepSeconds }`: keeps recent ticks for `pause()`, `showTick(...)`, `recording()` |
 | `checkpoint` | Bytes from `sim.saveCheckpoint()` to start from |
 | `print`, `printErr` | Where the game's prints and errors go. Default: `console.log`, `console.error` |

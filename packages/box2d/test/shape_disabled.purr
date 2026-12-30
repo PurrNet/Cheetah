@@ -1,0 +1,72 @@
+// The match for shape_disabled_test.c. A body has two boxes, 5 apart. The far box is disabled, and enabled again.
+
+using Box2D;
+
+scene Main { }
+
+component Pair { } // A box at (100, 0), and one 5 to its right as its part
+component Far { }
+component Other { } // A box 9 to its right
+
+singleton Seen
+{
+    int tick;
+    // Of the pair, in the tick last run
+    bool nearIn; // The body has the centre of its own box...
+    bool farIn; // ...of the far one
+    bool farOwnIn; // The far box has it
+    float2 nearest; // The body's point nearest (105, 2)
+    float2 farNearest; // The far box's
+    Separation gap; // The body's from the other
+    Separation farGap; // The far box's
+    int casts; // What the body meets going 10 up
+    int farCasts;
+    int overlaps; // What the body is in
+    int farOverlaps;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    var pair = Spawn(Body { type = BodyType.Static, position = float2(100, 0) }, Box, Pair);
+    Spawn(Part { of = pair }, Box { offset = float2(5, 0) }, Far);
+    Spawn(Body { type = BodyType.Static, position = float2(109, 0) }, Box, Other);
+    Spawn(Body { type = BodyType.Static, position = float2(105, 5) }, Box); // Over the far box...
+    Spawn(Body { type = BodyType.Static, position = float2(105.2, -0.8) }, Box); // ...and one it's in
+}
+
+// The far box is disabled in tick 200 and enabled in tick 300
+[Before(PhysicsStages.Step)]
+system Switch(mut Seen s, mut Box box, with Far)
+{
+    s.tick += 1;
+    if (s.tick == 200) box.off = true;
+    if (s.tick == 300) box.off = false;
+}
+
+[After(PhysicsStages.Step)]
+system AskPair(mut Seen s, Physics physics, query (Body body, with Pair) pairs, query (with Far) fars, query (with Other) others)
+{
+    mut Entity other = default;
+    foreach (var row in others) other = row.entity;
+    foreach (var row in pairs)
+    {
+        s.nearIn = physics.Contains(row.body, float2(100, 0));
+        s.farIn = physics.Contains(row.body, float2(105, 0));
+        s.nearest = physics.ClosestPoint(row.body, float2(105, 2), 0.01);
+        s.gap = physics.Distance(row.body, other, 0.01);
+        physics.CastAll(row.body, float2(0, 10), out var met);
+        s.casts = met.count;
+        physics.Overlaps(row.body, out var touches);
+        s.overlaps = touches.count;
+    }
+    foreach (var row in fars)
+    {
+        s.farOwnIn = physics.Contains(row.entity, float2(105, 0));
+        s.farNearest = physics.ClosestPoint(row.entity, float2(105, 2), 0.01);
+        s.farGap = physics.Distance(row.entity, other, 0.01);
+        physics.CastAll(row.entity, float2(0, 10), out var met);
+        s.farCasts = met.count;
+        physics.Overlaps(row.entity, out var touches);
+        s.farOverlaps = touches.count;
+    }
+}

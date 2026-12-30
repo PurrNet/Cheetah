@@ -1211,7 +1211,8 @@ bool FPurrProgram::Runs()
 
 void FPurrProgram::Close()
 {
-	FPlatformProcess::GetProcReturnCode(Process, &Code);
+	Code = 1;
+	bKilled = !FPlatformProcess::GetProcReturnCode(Process, &Code); // On Linux one that was killed or crashed has no code, and Code is left alone
 	FPlatformProcess::CloseProc(Process);
 	FPlatformProcess::ClosePipe(Read, Write);
 	Heard = FPurrHeard(Said);
@@ -1240,8 +1241,10 @@ bool FPurrProgram::End(const FPurrBlueprints& Blueprints)
 	{
 		TArray<FString> Lines;
 		Heard.Text.ParseIntoArrayLines(Lines);
-		UE_LOG(LogPurr, Error, TEXT("The match didn't build: purr ended with %d. %s"), Code,
-			Lines.Num() ? *FString::Join(TArrayView<FString>(Lines).Right(5), TEXT(" ")) : TEXT("It gave no reason."));
+		const FString Last = Lines.Num() ? FString::Join(TArrayView<FString>(Lines).Right(5), TEXT(" ")) : TEXT("It gave no reason.");
+		UE_LOG(LogPurr, Error, TEXT("The match didn't build: %s %s"), bKilled
+			? TEXT("the system ended purr before it was done, or purr crashed. Mostly the computer ran out of memory, which `sudo dmesg` says. Close what you don't need and build again.")
+			: *FString::Printf(TEXT("purr ended with %d."), Code), *Last);
 	}
 	return Code == 0;
 }
@@ -1339,6 +1342,10 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		if (Count == 2 && Words[0] == TEXT("centers"))
 		{
 			Bodies.Centers.Add(Words[1]);
+		}
+		if (Count == 2 && Words[0] == TEXT("floats"))
+		{
+			Bodies.Floats.Add(Words[1]);
 		}
 		if (Count == 2 && Words[0] == TEXT("life"))
 		{

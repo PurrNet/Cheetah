@@ -1,0 +1,11 @@
+// expect: 'Old' is cached, but it isn't pure
+scene Main { }
+component Unit { int born; }
+singleton Board { int old; }
+cached int Old(query (Unit unit) units)
+{
+    mut var n = 0;
+    foreach (var row in units) if (Random.RangeInt(0, 2) == row.unit.born) n += 1;
+    return n;
+}
+system Ask(mut Board board, query (Unit unit) units) { board.old = Old(units); }

@@ -1,0 +1,78 @@
+{
+  "host": "godot-csharp",
+  "physics": "none",
+  "prefabFields": [
+    { "class": "Game.Order", "field": "A", "of": "Game.Unit", "shape": "one", "made": "A.Instantiate<Unit>()", "file": "Order.cs", "line": 27 },
+    { "class": "Game.Order", "field": "B", "of": "Game.Unit", "shape": "one", "made": "(A ?? B).Instantiate<Unit>()", "file": "Order.cs", "line": 41 },
+    { "class": "Game.Order", "field": "Waves", "of": "Game.Unit", "shape": "list", "set": true, "made": "scene.Instantiate<Unit>()", "file": "Order.cs", "line": 43 },
+    { "class": "Game.Order", "field": "Next", "of": "Game.Unit", "shape": "one", "set": true, "made": "Next.Instantiate<Unit>()", "file": "Order.cs", "line": 270 },
+    { "class": "Game.Unit", "field": "Gun", "of": "Game.Unit", "shape": "one", "set": true, "made": "(Near()?.Gun ?? Pick()).Instantiate<Unit>()", "file": "Order.cs", "line": 47 }
+  ],
+  "loaded": ["res://_é/𝄞.tscn", "res://a_x2d.tscn", "res://coin-2.tscn", "res://player_x.tscn", "res://tests/made/post.tscn", "res://tests__made__post.tscn", "res://unit.scn", "res://unit.tscn"],
+  "loadedAs": [
+    { "path": "res://_é/𝄞.tscn", "of": "Game.Unit", "made": "GD.Load<PackedScene>(\"res://_é/𝄞.tscn\").Instantiate<Unit>()", "file": "Named.cs", "line": 18 },
+    { "path": "res://a_x2d.tscn", "of": "Game.Unit", "made": "GD.Load<PackedScene>(\"res://a_x2d.tscn\").Instantiate<Unit>()", "file": "Named.cs", "line": 15 },
+    { "path": "res://coin-2.tscn", "of": "Game.Unit", "made": "GD.Load<PackedScene>(\"res://coin-2.tscn\").Instantiate<Uni...", "file": "Named.cs", "line": 14 },
+    { "path": "res://player_x.tscn", "of": "Game.Unit", "made": "GD.Load<PackedScene>(\"res://player_x.tscn\").Instantiate<U...", "file": "Named.cs", "line": 16 },
+    { "path": "res://tests/made/post.tscn", "of": "Game.Unit", "made": "GD.Load<PackedScene>(\"res://tests/made/post.tscn\").Instan...", "file": "Named.cs", "line": 12 },
+    { "path": "res://tests__made__post.tscn", "of": "Game.Unit", "made": "GD.Load<PackedScene>(\"res://tests__made__post.tscn\").Inst...", "file": "Named.cs", "line": 13 },
+    { "path": "res://unit.scn", "of": "Game.Unit", "made": "GD.Load<PackedScene>(\"res://unit.scn\").Instantiate<Unit>()", "file": "Named.cs", "line": 17 },
+    { "path": "res://unit.tscn", "of": "Game.Unit", "made": "Near().Known.Instantiate<Unit>()", "file": "Order.cs", "line": 89 }
+  ],
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Named", "class": "Game.Named", "file": "Named.cs", "line": 7, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [{ "purr": "Game.Named_Paths", "method": "Paths", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Game.Order", "class": "Game.Order", "file": "Order.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "A", "key": "A", "kind": "prefab", "serialized": true, "spawned": { "file": "Order.cs", "line": 27 }, "shape": 0 },
+        { "name": "B", "key": "B", "kind": "prefab", "serialized": true, "spawned": { "file": "Order.cs", "line": 41 }, "shape": 0 },
+        { "name": "Waves", "key": "Waves", "kind": "prefab", "serialized": true, "spawned": { "file": "Order.cs", "line": 42 }, "shape": 1 },
+        { "name": "Next", "key": "Next", "kind": "prefab", "serialized": true, "spawned": { "file": "Order.cs", "line": 270 }, "shape": 0 },
+        { "name": "Held", "key": "Held", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Kept", "key": "Kept", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Units", "key": "Units", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "children": true,
+      "methods": [{ "purr": "Game.Order_Freed", "method": "Freed", "kind": "simulate", "line": 25 }, { "purr": "Game.Order_Either", "method": "Either", "kind": "simulate", "line": 38 }, { "purr": "Game.Order_Called", "method": "Called", "kind": "simulate", "line": 56 }, { "purr": "Game.Order_Asked", "method": "Asked", "kind": "simulate", "line": 74 }, { "purr": "Game.Order_Constant", "method": "Constant", "kind": "simulate", "line": 87 }, { "purr": "Game.Order_Patterns", "method": "Patterns", "kind": "simulate", "line": 99 }, { "purr": "Game.Order_Named", "method": "Named", "kind": "simulate", "line": 112 }, { "purr": "Game.Order_NamedLater", "method": "NamedLater", "kind": "simulate", "line": 124 }, { "purr": "Game.Order_SetOnce", "method": "SetOnce", "kind": "simulate", "line": 137 }, { "purr": "Game.Order_Counted", "method": "Counted", "kind": "simulate", "line": 150 }, { "purr": "Game.Order_Told", "method": "Told", "kind": "simulate", "line": 166 }, { "purr": "Game.Order_Handed", "method": "Handed", "kind": "simulate", "line": 208 }, { "purr": "Game.Order_Leaves", "method": "Leaves", "kind": "simulate", "line": 230 }, { "purr": "Game.Order_Both", "method": "Both", "kind": "simulate", "line": 262 }],
+      "commands": [] },
+    { "name": "Game.Unit", "class": "Game.Unit", "file": "Unit.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "Hp", "key": "Hp", "kind": "state", "serialized": true, "shape": 4, "default": "1" },
+        { "name": "Target", "key": "Target", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Gun", "key": "Gun", "kind": "prefab", "serialized": true, "spawned": { "file": "Order.cs", "line": 47 }, "shape": 0 }
+      ],
+      "requires": [],
+      "children": true,
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab<Game.Unit>", "of": "Game.Unit" },
+    { "form": "list", "type": "List<Prefab<Game.Unit>>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Game.Unit" },
+    { "form": "list", "type": "List<Entity>", "element": 2 },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Game.Order", "method": "Add", "file": "Order.cs", "line": 273 },
+    { "class": "Game.Order", "method": "Drop", "file": "Order.cs", "line": 279 },
+    { "class": "Game.Order", "method": "Flag", "file": "Order.cs", "line": 20 },
+    { "class": "Game.Order", "method": "Make", "file": "Order.cs", "line": 281 },
+    { "class": "Game.Order", "method": "Near", "file": "Order.cs", "line": 21 },
+    { "class": "Game.Order", "method": "Pick", "file": "Order.cs", "line": 18 },
+    { "class": "Game.Order", "method": "Roll", "file": "Order.cs", "line": 19 },
+    { "class": "Game.Order", "method": "Usual", "file": "Order.cs", "line": 52 },
+    { "class": "Game.Unit", "method": "Under", "file": "Unit.cs", "line": 13 }
+  ],
+  "classes": [
+    { "name": "Game.Setup", "class": "Game.Setup", "file": "Setup.cs", "line": 7, "methods": [{ "purr": "Game.Setup_Begin", "method": "Begin", "kind": "on", "line": 10 }], "commands": [] }
+  ] }
+
+}

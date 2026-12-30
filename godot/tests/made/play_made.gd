@@ -45,12 +45,20 @@ func _process(_delta: float) -> bool:
 		_near("Maker's `%s`" % check[0], _of(maker, check[0]), check[1], 0.001)
 	if _of(maker, "layer") != 9:
 		failures.append("Maker's `layer` is %s, and should be 9" % _of(maker, "layer"))
-	if maker.get_script() is GDScript and not flat:   # (C# can't ask a node under the new one yet: PCS0524)
-		if maker.gauged != 55:
-			failures.append("Maker's `gauged` is %s, and should be 55" % maker.gauged)
-		var counts := scene.get_children().filter(func(n: Node) -> bool: return n.get("gauge") != null).map(func(n: Node) -> Array: return [n.gauge.count, n.gauge.marks])
-		if str(counts) != "[[5, [3]]]":
-			failures.append("the posts' gauges have %s, and should have [[5, [3]]]" % [counts])
+	if not flat:
+		if _of(maker, "gauged") != 155:
+			failures.append("Maker's `gauged` is %s, and should be 155" % _of(maker, "gauged"))
+		var counts := scene.get_children().filter(func(n: Node) -> bool: return _of(n, "gauge") != null).map(func(n: Node) -> int: return _of(_of(n, "gauge"), "count"))
+		if counts != [5]:
+			failures.append("the posts' gauges count %s, and should count [5]" % [counts])
+		# As far apart as Godot has them under a node twice as large, a body too: 3 of the scene's from 10 of that node's
+		_near("Maker's `spread`", _of(maker, "spread"), Vector3(6, 100, 0), 0.001)
+		var wide := scene.get_node("Wide").get_child(0) if scene.get_node("Wide").get_child_count() == 1 else null
+		if wide == null:
+			failures.append("%d nodes are under Wide, and code put 1 there" % scene.get_node("Wide").get_child_count())
+		else:
+			for name in ["Gauge", "Ball"]:
+				_near("%s of the post under Wide" % name, wide.get_node(name).global_position, Vector3(26, 100, 0), 0.01)
 	var crates := {}
 	for node in scene.get_children():
 		if _of(node, "kind") != null:

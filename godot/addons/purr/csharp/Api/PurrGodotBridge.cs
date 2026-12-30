@@ -50,7 +50,7 @@ namespace PurrNet.Cheetah
 
     internal static partial class PurrGodotBridge
     {
-        static Node Runner()
+        internal static Node Runner()
         {
             var tree = Engine.GetMainLoop() as SceneTree;
             return tree?.Root?.GetNodeOrNull(RunnerPath);
@@ -128,7 +128,7 @@ namespace PurrNet.Cheetah
 
         // Why there's no runner, and what to do: GDScript's Simulated says it for both languages (the plugin off, or no
         // autoload in a project set up without the editor)
-        static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
+        internal static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
 
         internal static bool SessionRequest(int kind, string text = "", int number = 0)
         {

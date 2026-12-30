@@ -189,7 +189,7 @@ func _made_scene() -> void:
 	maker.set("gun", _saved(made))
 	s.text += TICKS + "\tvar one := gun.instantiate() as CasePointedGun\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a marker in a scene code makes is under its root", _lower(_root([maker]), [gun, s]),
-		["var part_0 = Spawn(Transform { localPosition = float3(0.0, 2.0, 0.0)", "part_0.SetParent(root, false);", "Godot.Links.Put0(part_0) at root;"])
+		["        entity part_0 // Spot\n        {\n            Transform { localPosition = float3(0.0, 2.0, 0.0)", "spot = part_0 };", "GodotLinks.Give0(value) at made;"])
 
 
 func _no_place() -> void:
@@ -273,6 +273,8 @@ func _unplayed_settings() -> void:
 		return _node(joint, name, {}, [])
 	_lower(_root([body.call(StaticBody2D.new(), "Hook"), body.call(RigidBody2D.new(), "Rope"), pin.call("Stiff", 0.0), pin.call("Soft", 16.0)], true), [])
 	_says("a pin's Softness", ["PGD0092 Soft's Softness does nothing in the match"])
+	_lower(_root([_node(PurrRunner.new(), "Runner", {}, [])]), [])
+	_says("a PurrRunner in a scene", ["PGD0092 Runner does nothing: the `Purr` autoload already runs the match. Delete the node from the scene."])
 
 
 # Top Level on a node that isn't a body: the match has it under the simulated node above it all the same, from where Godot has it start

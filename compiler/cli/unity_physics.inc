@@ -67,7 +67,6 @@ static map_component physics_components[PHYSICS_KINDS];
 #define PHYSICS_TYPE "@type"   // A 2D component's key, as the bake names it, and the key of a body or a wheel of Unity's own
 #define PHYSICS_TWIN "@twin"   // The package's class one of its own was read from ("PurrRigidbody"), which the record lists it by
 #define PHYSICS_FROM "@from"   // The GUID of the file whose document it is: what it's said of there, and only there
-#define PHYSICS_ID "@id"       // A tilemap's or a composite's document's ID in the file PHYSICS_FROM names
 #define PHYSICS_TWICE "@twice" // "1" where the object has two of a kind that isn't a shape: the first in the Inspector is read
 
 // A kind's name as a message says it: the package's class where the match's is one (PurrRigidbody, PurrHingeJoint)
@@ -325,12 +324,6 @@ static void physics_read(struct expansion *x)
         set_flat(o, PHYSICS_FROM, x->file->guid);
         if (kind == PHYSICS_MESH) physics_kept_in(o, "m_Mesh", x->file->guid);
         if (kind == PHYSICS_2D || kind == PHYSICS_UNITYS_WHEEL) set_flat(o, PHYSICS_TYPE, d->type);
-        if (kind == PHYSICS_TILEMAP_2D || kind == PHYSICS_COMPOSITE_2D) {
-            // Its ID in its file, which the editor's export of its shapes is named by (physics2d_exported)
-            char id[32];
-            snprintf(id, sizeof id, "%lld", (long long)d->file_id);
-            set_flat(o, PHYSICS_ID, id);
-        }
         if (d->class_id == UNITY_MONO_BEHAVIOUR && kind != PHYSICS_UNITY_ONLY) {
             char script[33];
             yaml_reference(yaml_get(body, "m_Script"), script);
@@ -418,15 +411,16 @@ static double physics_renamed(const owned *o, const char *now, const char *befor
     return o && get_flat(o, now) ? physics_number(o, now, otherwise) : physics_number(o, before, otherwise);
 }
 
-// The object's Rigidbody or Rigidbody2D of Unity's own, which keeps its physics Unity's; NULL for none. A Static
-// Rigidbody2D beside a CompositeCollider2D isn't one: Unity requires it of the composite and it moves nothing, so a
-// level of tiles merged by one is the match's static scenery, as an object with no Rigidbody2D is
+// The object's Rigidbody or Rigidbody2D of Unity's own, which keeps its physics Unity's; NULL for none. The Rigidbody2D
+// Unity requires beside a CompositeCollider2D, and won't let be removed, isn't one where it says nothing of who moves the
+// object: a Static one moves nothing, so a level of tiles merged by one is the match's static scenery, as an object with
+// no Rigidbody2D is; and beside a PurrRigidbody2D the object is that one's, whatever Unity's Body Type
 static const owned *physics_unitys_own(const node *n)
 {
     const owned *o = physics_owned(n, PHYSICS_UNITYS_BODY);
     const char *type = o ? get_flat(o, PHYSICS_TYPE) : NULL;
-    if (type && strcmp(type, "Rigidbody2D") == 0 && physics_number(o, "m_BodyType", 0) == 2
-        && physics_owned(n, PHYSICS_COMPOSITE_2D))
+    if (type && strcmp(type, "Rigidbody2D") == 0 && physics_owned(n, PHYSICS_COMPOSITE_2D)
+        && (physics_number(o, "m_BodyType", 0) == 2 || physics_owned(n, PHYSICS_RIGIDBODY_2D)))
         return NULL;
     return o;
 }
@@ -995,10 +989,11 @@ static double physics_volume_of(const node *n, const owned *o, const physics_kin
 }
 
 // The volume of a body's colliders: its object's, and those of the objects under it that have no Rigidbody of their
-// own (each is a body of its own), as Unity's Rigidbody has them. The solid ones', or with `triggers` the triggers'.
+// own (each is a body of its own), as Unity's Rigidbody has them. The solid ones', or with `triggers` the triggers'. A
+// body saved off has what it will once code turns it on
 static double physics_volume(const node *n, const node *body, const bool triggers)
 {
-    if (!n->active || physics_unity_only(n) || (n != body && physics_owned(n, PHYSICS_RIGIDBODY))) return 0;
+    if (physics_unity_only(n) || (n != body && (!n->active || physics_owned(n, PHYSICS_RIGIDBODY)))) return 0;
     double v = 0;
     for (int k = PHYSICS_BOX; k <= PHYSICS_TERRAIN; k++) {
         const owned **all;
@@ -2229,7 +2224,8 @@ static char *layer_declarations(project *p, char *before)
 static void physics2d_settings(const project *p, text *t);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
-// build, Physics' gravity and Bounce Threshold as the match starts; and with Box2D, Physics 2D's (physics2d_settings).
+// build, Physics' gravity and Bounce Threshold as the match starts, and bodies damped as Unity damps them; and with Box2D,
+// Physics 2D's (physics2d_settings).
 // A setting the project has no file of is Unity's default, which its editor writes as it opens the project. Fixed
 // Timestep is Unity's own physics': the match's rate is given as the game starts.
 static char *physics_project_source(const project *p)
@@ -2260,7 +2256,8 @@ static char *physics_project_source(const project *p)
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
-        puts_(&t, ";\n    }\n}\n");
+        puts_(&t, ";\n    }\n\n    // Linear and Angular Damping slow a body once a step in Unity\n"
+                  "    [Before(Box3D.PhysicsStages.Step)]\n    system ProjectDamping()\n    {\n        Box3D.DampOnce();\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;

@@ -98,16 +98,8 @@ int purr_web(const char *root, const build_options *opts);
 
 // purr replay: the match alone, as the one file purrnet.dev plays a Consensus match again with, into opts->output. For
 // a game built with purr unity or purr web, from the same folder with the same packages, symbols and --dev; refused
-// where that isn't `simulation` (64 hex digits). With `source`, also writes there what the file is made of (replay_source.inc),
-// once it has seen that the same game can be built of it; 1 where it can't, with the file itself in opts->output. Either
-// alone does. Once.
-int purr_replay(const char *root, const build_options *opts, const char *simulation, const char *source);
-// The same file from a source, opts->folder, by whichever purr this is. It says it's the build the source is of, and may
-// not run its matches the same: whoever has the file that build was sent with compares them, tick by tick.
-int purr_replay_again(const char *root, const build_options *opts);
-bool purr_is_source(const char *path); // Whether there's a source at `path`, and not a game's folder
-// purr replay --unpack: the game a source has, as a folder like any other's. `to` can't be there yet, or is empty.
-int purr_replay_unpack(const char *source, const char *to);
+// where that isn't `simulation` (64 hex digits). Once.
+int purr_replay(const char *root, const build_options *opts, const char *simulation);
 
 // Watching run: the game is a library in a small host program, rebuilt whenever
 // one of its files changes and swapped into the running game (see purr/host.h).

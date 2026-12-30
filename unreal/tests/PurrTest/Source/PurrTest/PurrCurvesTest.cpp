@@ -6,6 +6,7 @@
 #include "Curves/CurveLinearColor.h"
 #include "Curves/CurveVector.h"
 #include "Engine/World.h"
+#include "Misc/EngineVersionComparison.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
 #include "PurrMatch.h"
@@ -168,6 +169,15 @@ namespace
 		Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level whose Actors hold curves builds"));
 		Until(Match, 8);
 		Own->Work();
+#if UE_VERSION_OLDER_THAN(5, 7, 0)
+		// A color darker than none has no brightness to raise to a power, and Unreal's Clamp made that 1 where it's 0 since 5.7, as in the
+		// match. Each asset gives three, the last as it's drawn, and then the three tints one each
+		for (int32 i = 0; i < Own->Colors.Num() && i < Shown->Colors.Num(); i++)
+		{
+			const int32 In = i % 18;
+			if (In < 15 && In % 3 < 2 && Own->Colors[i - In % 3 + 2].GetMax() < 0) Own->Colors[i] = Shown->Colors[i];
+		}
+#endif
 		const int32 Wrong = Off(Shown->Values, Own->Values, TEXT("numbers"), [](float A, float B) { return FMath::Abs(A - B) / FMath::Max(1.0f, FMath::Abs(B)); })
 			+ Off(Shown->Places, Own->Places, TEXT("places"), [](const FVector& A, const FVector& B) { return FVector::Dist(A, B) / FMath::Max(1.0, B.Size()); })
 			+ Off(Shown->Colors, Own->Colors, TEXT("colors"), [](const FLinearColor& A, const FLinearColor& B) { return FLinearColor::Dist(A, B) / FMath::Max(1.0f, B.GetMax()); });

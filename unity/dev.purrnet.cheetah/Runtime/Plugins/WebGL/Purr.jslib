@@ -278,6 +278,24 @@ var PurrWebLibrary = {
         return 1;
     },
 
+    // Packets between players' machines (purr_embed_send_packet)
+    PurrWebPacketType__deps: ['$PurrWeb'],
+    PurrWebPacketType: function (name, shape) { return PurrWeb.host().packetType(UTF8ToString(name), UTF8ToString(shape)); },
+    PurrWebHearPackets__deps: ['$PurrWeb'],
+    PurrWebHearPackets: function (types, count) { return PurrWeb.host().hearPackets(PurrWeb.bytes(types, count * 4)) || 0; },
+    PurrWebSendPacket__deps: ['$PurrWeb'],
+    PurrWebSendPacket: function (type, everyone, players, count, data, size) {
+        return PurrWeb.host().sendPacket(type, everyone ? null : PurrWeb.bytes(players, count * 4), PurrWeb.bytes(data, size)) || 0;
+    },
+    // The next that came into `packet`, whose sender and type come before its bytes: how many bytes in all, 0 for no more
+    PurrWebPacketNext__deps: ['$PurrWeb'],
+    PurrWebPacketNext: function (packet, size) {
+        var next = PurrWeb.host().packetNext();
+        if (!next) return 0;
+        PurrWeb.copyTo(packet, size, next);
+        return next.length;
+    },
+
     // purr/embed.h's calls that take and give plain values, passed on as they are. What gives nothing back is a
     // setting: one said before the page's program is there is given with its first frame
     // <embed_api calls>

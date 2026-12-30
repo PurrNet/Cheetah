@@ -21,6 +21,7 @@ static purr_world world;
     }
 FIND(Asks)
 FIND(Hands)
+FIND(Slots)
 
 #define SAME(field) PURR_CHECK((long long)f.field == (long long)c->field)
 
@@ -32,7 +33,7 @@ PURR_TEST(an_object_that_may_not_be_there_is_asked_for_as_in_csharp)
     for (int i = 0; i < 4 && !(find_Asks(&asks) && asks.ticks == 1); i++) purr_world_tick(&world);
     PURR_CHECK(find_Asks(&asks) && asks.ticks == 1);
     const int ticks = (int)(sizeof CSHARP_Asks / sizeof CSHARP_Asks[0]);
-    PURR_CHECK(ticks == 80 && sizeof CSHARP_Hands / sizeof CSHARP_Hands[0] == 80);
+    PURR_CHECK(ticks == 80 && sizeof CSHARP_Hands / sizeof CSHARP_Hands[0] == 80 && sizeof CSHARP_Slots / sizeof CSHARP_Slots[0] == 80);
     for (int k = 1; k <= ticks; k++) {
         if (k > 1) purr_world_tick(&world);
         {
@@ -46,6 +47,12 @@ PURR_TEST(an_object_that_may_not_be_there_is_asked_for_as_in_csharp)
             const csharp_Hands *c = &CSHARP_Hands[k - 1];
             PURR_REQUIRE(find_Hands(&f));
             SAME(ticks); SAME(state); SAME(found); SAME(changed); SAME(turns); SAME(sum);
+        }
+        {
+            Slots f = {0};
+            const csharp_Slots *c = &CSHARP_Slots[k - 1];
+            PURR_REQUIRE(find_Slots(&f));
+            SAME(ticks); SAME(state); SAME(found); SAME(placed); SAME(sum);
         }
     }
     purr_world_free(&world);
