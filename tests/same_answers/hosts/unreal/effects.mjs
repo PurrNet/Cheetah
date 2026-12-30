@@ -1,5 +1,5 @@
 // Where a call can stand in Unreal's C++, for effects.mjs. C++ gives most of an expression no order, so a program says
-// how often each call ran, and cases/unreal/order.txt has the orders C++ does give.
+// how often each call ran, and not when.
 import { effects } from "../../effects.mjs";
 
 const source = places => `// file
@@ -160,7 +160,7 @@ const places = {
         "switch (#int) { case 1: R = #int; break; default: R = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#kind) { case EKind::One: case EKind::Two: #line break; default: break; }", "switch (N) { case 0: #line case 1: #line break; default: R = 9; }", "?switch (int32 V = #int) { case 1: R = V; break; default: R = V + #int; }", "switch (R) { case 1 + 0: R = 2; break; default: #line }",
         "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (int32 I = 0; I < 3; I++) if (#bool) return #int;",
         "Take(#int, R);", "int32 X; Take(#int, X); R = X + #int;", "Grow(R, #int);", "Grow(Row[#int % 3], #int);", "Grow(Pair.A, #int);", "Grow(#gate->Age, #int);",
-        "List.Add(#int);", "List.Emplace(#int);", "List.Push(#int);", "List.Insert(#int, #int % 3);", "List.RemoveAt(#int % 3);", "List.RemoveAtSwap(#int % 3);", "List.Remove(#int);", "List.RemoveSingle(#int);", "List.Append(#gate->Marks);", "List.Append({#int, #int});", "List.RemoveAll([&](int32 X) { return X > #int + 4; });", "List.Reserve(#int);", "#gate->Marks.Empty();", "#gate->Marks.Shrink();", "List.SetNum(#int);", "List.SetNumZeroed(#int);", "List.Init(#int, #int);", "List.Swap(#int % 3, #int % 3);", "List.Sort([&](int32 X, int32 Y) { return X > Y; });", "#gate->Marks.Sort();", "List.Empty(#int);", "List.Reset(#int);", "List.AddZeroed(#int);", "List.AddUnique(#int);", "List.Add_GetRef(#int) += #int;", "List.Pop(); R = List.Num() + #int;",
+        "List.Add(#int);", "List.Emplace(#int);", "List.Push(#int);", "List.Insert(#int, #int % 3);", "List.RemoveAt(#int % 3);", "List.RemoveAtSwap(#int % 3);", "List.Remove(#int);", "List.RemoveSingle(#int);", "List.Append(#gate->Marks);", "List.Append({#int, #int});", "List.RemoveAll([&](int32 X) { return X > #int + 4; });", "List.Reserve(#int);", "#gate->Marks.Empty();", "#gate->Marks.Shrink();", "List.SetNum(#int);", "List.SetNumZeroed(#int);", "List.Init(#int, #int);", "List.Swap(#int % 3, #int % 3);", "List.Sort([&](int32 X, int32 Y) { return X > Y; });", "#gate->Marks.Sort();", "List.Empty(#int);", "List.Reset(#int);", "List.AddZeroed(#int % 3 + 2);", "List.AddUnique(#int);", "List.Add_GetRef(#int) += #int;", "List.Pop(); R = List.Num() + #int;",
         "TArray<int32> Made; Made.Reserve(#int); R = Made.Num();", "TArray<int32> Made = {#int, #int}; R = Made[1];", "TArray<int32> Made{#int, #int}; R = Made[1];", "TArray<int32> Made; Made.Init(#int, #int); R = Made.Num();", "TMap<int32, int32> Made; Made.Add(#int, #int); R = Made.Num();", "int32 Made[2] = {#int, #int}; R = Made[1];", "TSet<int32> Made; Made.Add(#int); R = Made.Num();", "TArray<FPair> Made; Made.Add(FPair(#int, #int)); R = Made[0].B;", "TArray<FPair> Made; Made.Emplace(#int, #int); R = Made[0].B;",
         ";", "int32 Late; Late = #int; R = Late;", "int32 Never = #int;", "bool bKept = #bool; if (bKept) R = 1;", "Hit(#int); Hit(#int);", "{ int32 X = #int; R = X; } { int32 X = #int; R += X; }", "?check(#bool || true);", "?if (!ensure(#bool)) R = #int;", "UE_LOG(LogTemp, Display, TEXT(\"%d\"), #int);", "?verify(#bool || true);",
         "auto Do = [&](int32 X) { return X + #int; }; R = Do(#int) + Do(2);", "auto Do = [&]() { return #int; }; R = Do() + Do();", "auto Do = [&]() { return #int; }; List.Reserve(Do());", "auto Do = [&]() { return #int; }; Row[Do() % 3] = Do();", "auto Do = [&]() { Hit(#int); }; Do(); Do();", "auto Do = [this](int32 X) { R += X; #line }; Do(#int);", "auto Do = [&](int32 X) { if (#bool) return #int; return X; }; R = Do(#int);", "?auto Do = [&, X = #int]() { return X; }; R = Do() + Do();",
@@ -170,4 +170,6 @@ const places = {
     ],
 };
 
-export default effects({ places, calls, nothing, shows, source });
+const changes = /(^|[^=!<>])=(?!=)|\+\+|--|\b(Raise|Add|AddUnique|Insert|Remove|RemoveAll|Pop|FindOrAdd)\(/;
+
+export default effects({ places, calls, nothing, shows, source, changes });

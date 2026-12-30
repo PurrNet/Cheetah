@@ -17,6 +17,8 @@
 //   shows      { int: line, ... }: the statement that an expression of a type is tried in
 //   source     [{ name, members, lines }, ...] => a program that runs each of these by itself, from the same start, and
 //              says lines that each begin with its name and a space
+//   changes    What an expression that changes what others read matches, for a language that gives the parts of one no order:
+//              such a one is in no other, as the language itself may then answer either way
 //   comment    What starts a comment. Every line of a place has its name in one, as errors are told apart by it
 import { randomOf } from "./generate.mjs";
 
@@ -28,7 +30,7 @@ const holes = place => parts(place).flatMap(text => [...text.matchAll(HOLE)].map
 const loose = place => /[ +]/.test(place.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\]|"[^"]*"/g, ""));
 const alone = (part, from, to) => /(?:[(\[]|, |[^=!<>]= |\breturn )$/.test(part.slice(0, from)) && /^(?:[)\],;\n]|$)/.test(part.slice(to));
 
-export function effects({ places, calls, nothing = {}, shows, source, comment = "//" }) {
+export function effects({ places, calls, nothing = {}, shows, source, changes, comment = "//" }) {
     const refused = new Set(); // Of the table's places, those marked with ?
     const unmarked = place => {
         if (parts(place)[0][0] !== "?" && place[0] !== "?") return place;
@@ -44,7 +46,9 @@ export function effects({ places, calls, nothing = {}, shows, source, comment = 
     const filled = (place, fill = call) => ({ place, of: holes(place).map(fill) });
     const shown = (type, node) => (type === "line" ? node : { place: shows[type], of: holes(shows[type]).map((of, i) => (i ? call(of) : node)) });
 
-    const inner = Object.fromEntries(Object.entries(places).map(([type, list]) => [type, list.filter(place => !Array.isArray(place))]));
+    const mixes = type => place => !Array.isArray(place) && (type === "line" || !changes?.test(place));
+    const inner = Object.fromEntries(Object.entries(places).map(([type, list]) => [type, list.filter(mixes(type))]));
+    const leaves = Object.fromEntries(Object.entries(calls).map(([type, list]) => [type, changes ? list.slice(0, 1) : list]));
 
     function made(seed, count) {
         const every = [...Object.entries(places).flatMap(([type, list]) => list.map(place => ({ ...shown(type, filled(place)), refused: refused.has(place) }))),
@@ -57,7 +61,7 @@ export function effects({ places, calls, nothing = {}, shows, source, comment = 
             // Mostly of what is taken, or nearly every one would be refused
             const taken = list => { const place = one(list); return refused.has(place) && pick(8) ? taken(list) : place; };
             // (a place in another has no members of its own)
-            const node = depth => type => (depth && inner[type]?.length && pick(10) < 6 ? filled(taken(inner[type]), node(depth - 1)) : filled(one(calls[type]), node(0)));
+            const node = depth => type => (depth && inner[type]?.length && pick(10) < 6 ? filled(taken(inner[type]), node(depth - 1)) : filled(one(leaves[type]), node(0)));
             return filled(taken([...places.line, ...Object.values(shows)]), node(2));
         });
         return [...every.map((body, i) => ({ name: "E" + (i + 1), body, every: true })), ...mixed.map((body, i) => ({ name: "M" + (i + 1), body }))];
