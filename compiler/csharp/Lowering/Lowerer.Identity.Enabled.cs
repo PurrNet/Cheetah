@@ -282,8 +282,8 @@ namespace PurrNet.Cheetah.CSharp
             Line(0, $"// leave out; {MessageName(original, "Unstarted")} while it was never on (Unity sent it no `Start`)");
             if (sent.Count > 0)
                 Line(0, $"// A turn sends it {string.Join(" or ", sent)}, which its messages hear");
-            Line(0, "component " + MessageName(original, "Disabled") + " { }");
-            Line(0, "[Sparse] component " + MessageName(original, "Unstarted") + " { }");
+            Line(0, "[TickEnd] component " + MessageName(original, "Disabled") + " { }");
+            Line(0, "[Sparse, TickEnd] component " + MessageName(original, "Unstarted") + " { }");
             foreach (var turn in sent)
                 Line(0, "event " + turn + " { }");
         }

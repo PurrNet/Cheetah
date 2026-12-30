@@ -45,8 +45,13 @@ static void gen_task_held(gen *g, const expr *call, const decl *fn, const bool l
         if (!d->is_local && local) continue; // Local code has the match as it was drawn: nothing of it to put back
         sb owner = {0};
         gen_component_owner(g, &owner, call->args.items[i]);
-        line(g, &g->c, "(void)purr_%s_%s(%s, %s, %s);", put ? "store" : "load", type_cname(d),
-             d->is_local ? "purr_l" : local ? "purr_w" : worlds, owner.data, local_cname(g, p->name));
+        const char *const world = d->is_local ? "purr_l" : local ? "purr_w" : worlds;
+        indent(g, &g->c);
+        // One the run has just added is the Add's, for the holder and the task's first step both (made.h)
+        if (d->added_looked) {
+            sb_printf(&g->c, "if (__extension__({ purr_entity purr_held = %s; !purr_added_%s(%s, &purr_held); })) ", owner.data, type_cname(d), world);
+        }
+        sb_printf(&g->c, "(void)purr_%s_%s(%s, %s, %s);\n", put ? "store" : "load", type_cname(d), world, owner.data, local_cname(g, p->name));
     }
 }
 

@@ -28,6 +28,7 @@ DISK_READS_ONLY
 #define UNITY_PREFAB_INSTANCE 1001
 #define UNITY_NAVMESH_AGENT 195
 #define UNITY_NAVMESH_SETTINGS 196
+#define UNITY_NAVMESH_OBSTACLE 208
 #define UNITY_SCENE_ROOTS 1660057539
 #define UNITY_PREFAB_ITSELF 100100000 // The ID a reference names a whole prefab asset by (an instance's m_SourcePrefab)
 #define DEPTH_MOST 32 // Prefabs inside prefabs, at most
@@ -726,7 +727,8 @@ static const map_tag *tag_named(const project *p, const char *tag)
 // same for its one text): each tag's component, and for a tag code gives an object the function that gives it, which
 // takes every other tag off the entity, as a GameObject has one. A tag code gives is [Sparse], kept in the entity's
 // row: code gives it to whatever entity it is handed, so as a component that moves its entity each such tag would
-// double the archetypes the game is compiled for. In the
+// double the archetypes the game is compiled for. It is [TickEnd]: the tag an object is given and those it loses for it
+// turn together, for the code that gives it too. In the
 // tags' order, which is the same wherever the project is built. NULL where the code names none. malloc'd.
 static char *tag_declarations(const project *p)
 {
@@ -736,7 +738,7 @@ static char *tag_declarations(const project *p)
               "namespace UnityEngine.Tags\n{\n");
     bool set = false;
     for (int i = 0; i < p->tag_count; i++) {
-        putf(&t, "    %scomponent %s { }\n", p->tags[i].set ? "[Sparse] " : "", p->tags[i].name);
+        putf(&t, "    %scomponent %s { }\n", p->tags[i].set ? "[Sparse, TickEnd] " : "", p->tags[i].name);
         set = set || p->tags[i].set;
     }
     puts_(&t, "}\n");
@@ -853,8 +855,9 @@ static void wired_reset(void);
 
 static void animators_facts_read(const json *facts); // The names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
 static void animators_reset(void);
-// ...and its calls that ask a baked NavMesh and its use of agents, without which none is of the match (unity_navmeshes.inc)
-static bool navmeshes_asked, agents_asked;
+// ...and its calls that ask a baked NavMesh and its use of agents, without which none is of the match (unity_navmeshes.inc),
+// and nor are the obstacles in the way, but where the code turns those (`obstacles_turned`)
+static bool navmeshes_asked, agents_asked, obstacles_asked, obstacles_turned;
 static void navmeshes_facts_read(const json *facts);
 static void navmeshes_reset(void);
 
@@ -1726,7 +1729,7 @@ enum {
     SCAN_ANIMATOR = 1u << 4,
     SCAN_MESH_COLLIDER = 1u << 5,
     SCAN_CHUNK_VIEWER = 1u << 6,
-    SCAN_NAVMESH = 1u << 7, // A PurrNavMeshAgent, and where the game's code asks a baked NavMesh, one (unity_navmeshes.inc)
+    SCAN_NAVMESH = 1u << 7, // A PurrNavMeshAgent, and where the game's code asks a baked NavMesh, one or a NavMeshObstacle (unity_navmeshes.inc)
 };
 
 #define SCAN_RELEVANT_MASK (SCAN_PURR_ENTITY | SCAN_SCRIPT | SCAN_PHYSICS_3D | SCAN_PHYSICS_2D \
@@ -1823,6 +1826,10 @@ static uint32_t scan_unity_text(const char *body, const size_t size, const scan_
 
         // A NavMesh baked in the editor, a scene's own or a NavMeshSurface's: "  m_NavMeshData: {fileID: 23800000, guid: ..."
         if ((want_mask & SCAN_NAVMESH) && navmeshes_asked && len > 38 && memcmp(line, "  m_NavMeshData: {fileID: ", 26) == 0 && line[26] != '0') {
+            flags |= SCAN_NAVMESH;
+            if (stop_any || (flags & want_mask) == want_mask) return flags;
+        }
+        if ((want_mask & SCAN_NAVMESH) && obstacles_asked && len == 16 && memcmp(line, "NavMeshObstacle:", 16) == 0) {
             flags |= SCAN_NAVMESH;
             if (stop_any || (flags & want_mask) == want_mask) return flags;
         }
@@ -2116,6 +2123,7 @@ struct node {
     int posed_bone;       // ...which bone
     bool carries_posed;   // ...and an entity that is no bone is on it: it's an entity too
     bool unitys_agent; // Has a NavMeshAgent, Unity's own
+    bool blocked; // Its agent and its carving obstacle are both on in the prefab it came from, which says so itself (obstacle_blocks)
     bool leads; // ...or to an object under it, both off where nothing turns objects off: in the match, off (in_match)
     authored *components;
     int component_count, component_capacity;
@@ -3057,6 +3065,7 @@ static const map_component mesh_collider_component = {.name = (char *)"PurrMeshC
 static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkViewer"};
 static const map_component car_component = {.name = (char *)"PurrCar"};
 static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
+static const map_component obstacle_component = {.name = (char *)"NavMeshObstacle"}; // Unity's own
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3273,6 +3282,8 @@ static bool physics_unity_only(const node *n);
 static bool physics_unitys_wheel(const node *n);
 static const node *physics_unitys_body(const node *n);
 static const char *physics_unitys_type(const node *n);
+static bool obstacle_entity(const node *n); // Whether its NavMeshObstacle is the match's (unity_navmeshes.inc)
+static bool obstacle_blocks(const node *n); // ...and keeps its own agent out
 static bool physics2d_has_body(const node *n);
 
 // The package component a class needs that Unity's own component on the object is (unity_physics.inc): a
@@ -3318,6 +3329,7 @@ static const char *physics2d_platform_unturned(const node *n);
 #define PHYSICS_CAR_NEED "Box3D.Car"
 // ...and its PurrNavMeshAgent (Lowerer.Unity.Agents.cs), which the bake makes the Navigation package's Agent of (navmesh_write)
 #define AGENT_NEED "Navigation.Agent"
+#define OBSTACLE_NEED "Navigation.Obstacle" // ...and Unity's NavMeshObstacle, its Obstacle (obstacle_write)
 // ...and its Rigidbody2D (MovePosition, MoveRotation, MovePositionAndRotation: Lowerer.Unity.Physics2D.Move.cs): the
 // object's Box2D.Target, which the 2D bake writes after its body's (physics2d_write)
 #define PHYSICS2D_TARGET_NEED "Box2D.Target"
@@ -3413,6 +3425,7 @@ static bool lacks(const node *n, const map_component *c, const int need)
         return !purr_extra_owned(n, &chunk_viewer_component) && !has_component(n, "Chunks.Viewer");
     if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) return !purr_extra_owned(n, &car_component);
     if (strcmp(c->requires[need], AGENT_NEED) == 0) return !purr_extra_owned(n, &agent_component) && !has_component(n, AGENT_NEED);
+    if (strcmp(c->requires[need], OBSTACLE_NEED) == 0) return !purr_extra_owned(n, &obstacle_component) && !has_component(n, OBSTACLE_NEED);
     return strcmp(c->requires[need], "Transform") != 0 && !has_component(n, c->requires[need]);
 }
 
@@ -3443,6 +3456,7 @@ static uint64_t identity_faults(const node *n, const owned *o)
 // them (its one root whatever it holds, and under it the active objects that are entities, through those that aren't).
 static void said_by_source(node *n, const bool entity)
 {
+    n->blocked = obstacle_blocks(n);
     for (int i = 0; entity && i < n->owned_count; i++) {
         owned *o = &n->owned[i];
         if (!o->removed && o->component->identity) o->said |= identity_faults(n, o);
@@ -3462,7 +3476,8 @@ static void physics_read(struct expansion *x);
 static void physics_car_read(owned *o, const yaml_node *body, const char *file);
 static void animator_read(struct expansion *x); // The package's PurrAnimator (unity_animators.inc)
 static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
-static void agent_read(owned *o, const yaml_node *body, const char *file); // ...and the package's PurrNavMeshAgent
+static void agent_read(owned *o, const yaml_node *body, const char *file); // ...the package's PurrNavMeshAgent
+static void obstacle_read(owned *o, const yaml_node *body, const char *file); // ...and Unity's NavMeshObstacle
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3472,6 +3487,16 @@ static void purr_extras_read(struct expansion *x)
             char unused[33];
             node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
             if (n) n->unitys_agent = true;
+        }
+        if (!d->stripped && d->class_id == UNITY_NAVMESH_OBSTACLE && obstacles_asked) {
+            char unused[33];
+            node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
+            if (!n) continue;
+            const int slot = owned_slot(n, &obstacle_component);
+            n->owned[slot].removed = false;
+            obstacle_read(&n->owned[slot], d->body, x->file->guid);
+            add_id_indexed(x, n, x->file->guid, d->file_id, 3, &obstacle_component);
+            continue;
         }
         if (d->stripped || d->class_id != UNITY_MONO_BEHAVIOUR) continue;
         char guid[33];
@@ -5412,6 +5437,12 @@ static void check_identities(emitter *e, const node *n)
                 e->p->failed = true;
                 continue;
             }
+            if (strcmp(c->requires[need], OBSTACLE_NEED) == 0) {
+                say_error_at(e->file->local, 0, 0, "%s has %s, which needs a NavMeshObstacle on the same object. Add a NavMeshObstacle to it%s",
+                             object, c->name, prefab ? ", or open and save the prefab in Unity to add it" : "");
+                e->p->failed = true;
+                continue;
+            }
             // The controller's capsule and filter are written with it: a class that needs them needs it, said once
             if ((strcmp(c->requires[need], PHYSICS_CAPSULE_NEED) == 0 || strcmp(c->requires[need], PHYSICS_FILTER_NEED) == 0) && needs_controller(c)) continue;
             if (strcmp(c->requires[need], PHYSICS_BODY_NEED) == 0 || body2d || controller || wheel) {
@@ -5493,7 +5524,7 @@ static void indent(text *t, const int depth)
 // An object that is an entity by itself: by what it has, a PurrEntity, a body, or a simulated class of the game's, which
 // is the entity's component and needs no PurrEntity beside it (one an instance took away no longer makes it one); or by
 // a simulated field being set to it (unity_referenced.inc).
-static bool entity_itself(const node *n)
+static bool entity_besides(const node *n) // ...by more than a NavMeshObstacle
 {
     bool entity = n->purr || n->referenced || physics_entity(n) || physics2d_entity(n) || animator_owned(n)
                   || purr_extra_owned(n, &mesh_collider_component) || purr_extra_owned(n, &chunk_viewer_component)
@@ -5501,6 +5532,8 @@ static bool entity_itself(const node *n)
     for (int i = 0; !entity && i < n->owned_count; i++) entity = !n->owned[i].removed && n->owned[i].component->identity;
     return entity;
 }
+
+static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_entity(n); }
 
 #include "unity_children.inc"
 #include "unity_names.inc"
@@ -5713,7 +5746,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics_write(e, n, depth); // Unity's own Rigidbody and colliders (unity_physics.inc)
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
-    navmesh_write(e, n, depth, !transform); // ...and the NavMeshes baked for it, and its PurrNavMeshAgent (unity_navmeshes.inc)
+    navmesh_write(e, n, depth, !transform); // ...the NavMeshes baked for it, its PurrNavMeshAgent and its NavMeshObstacle (unity_navmeshes.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
@@ -5866,6 +5899,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         name_children(top);
         write_entity(&e, top, trs_of(top), 1, false);
         physics_said(&e, top); // Unity's own physics components (unity_physics.inc)
+        obstacles_said(&e, top); // ...its NavMeshObstacles that aren't the match's (unity_navmeshes.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
         hints_asset(&e, true); // ...and the editor's record of each object (unity_hints.inc)
         wired_said(&e); // ...and what a click calls that changes the match (unity_wired.inc)
@@ -5877,6 +5911,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         name_children(roots[0]);
         write_entity(&e, roots[0], trs_of(roots[0]), 1, true);
         physics_said(&e, roots[0]);
+        obstacles_said(&e, roots[0]);
         hides_said(&e, roots[0]);
         hints_asset(&e, false);
         wired_said(&e);

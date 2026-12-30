@@ -124,6 +124,7 @@ the name the scene saved it under, so rename it yourself and set it again in the
 | In Godot | In the match |
 |---|---|
 | `_physics_process(delta)` | A function marked `#@simulate` ([Every tick](scripts.md#every-tick)) |
+| `_integrate_forces(state)` | The same, with `apply_central_force()` and the rest called on the body itself. Godot never calls this one here |
 | `_process(delta)` that shows things | Stays. It reads the match, and changes nothing of it |
 | `_ready()` that sets the match's fields | A function marked `#@on(spawned)` ([When it is made](scripts.md#when-it-is-made-and-destroyed)) |
 | `_input(event)`, `_unhandled_input(event)` | Read `Input` in a tick. For mouse look, see [Input](input.md) |

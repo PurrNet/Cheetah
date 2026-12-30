@@ -173,7 +173,7 @@ component BodySettings
 // through an object being off, a speed set while it was off among them), and what it touches starts touching it.
 // On a Part, its own shapes are out of its body, which goes on without them (TakePartsOff).
 // An entity that's never off pays nothing for it.
-[Sparse] component Off { }
+[Sparse, TickEnd] component Off { }
 
 // Shared by the shapes on this entity, including a Part's shapes. Categories
 // and masks are bit sets. Equal nonzero groups override the masks: positive
@@ -3210,7 +3210,7 @@ extern void SetGround(int at, Entity ground);
 
 // A wheel whose entity is off, until it's on again: it's out of its car as a body that's off is out of the world, and
 // what holds the car up is the others. Kept beside it, so that a wheel that never is costs nothing
-[Sparse] component WheelOff { }
+[Sparse, TickEnd] component WheelOff { }
 
 [Stage(PhysicsStages.Step, 19)]
 system TakeWheelsOff(mut Wheel wheel, with Off, without WheelOff)

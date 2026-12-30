@@ -1,0 +1,90 @@
+Box3D.ApplyFilters (per entity, in C)
+Box3D.AttachBoxes (per entity, in C)
+Box3D.AttachBoxesParts (per entity, in C)
+Box3D.AttachCapsules (per entity, in C)
+Box3D.AttachCapsulesParts (per entity, in C)
+Box3D.AttachHeightFields (per entity, in C)
+Box3D.AttachHeightFieldsParts (per entity, in C)
+Box3D.AttachHulls (per entity, in C)
+Box3D.AttachHullsParts (per entity, in C)
+Box3D.AttachMeshes (per entity, in C)
+Box3D.AttachMeshesParts (per entity, in C)
+Box3D.AttachSpheres (per entity, in C)
+Box3D.AttachSpheresParts (per entity, in C)
+Box3D.Begin (once)
+Box3D.BeginHistory (once)
+Box3D.BeginShapes (once, in C)
+Box3D.BreakJoints (per entity): across threads
+Box3D.CaptureHistory (per entity, in C)
+Box3D.CheckBodies (per entity, in C)
+Box3D.CheckTopology (once, in C)
+Box3D.ClearFilters (once, in C)
+Box3D.ConfigureBodies (per entity, in C)
+Box3D.ControllerApart (per entity): on one thread: it sets Box3D.CollisionFilter through its World, on any entity, and takes Box3D.CollisionFilter as a parameter: read it with 'world.Get<Box3D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box3D.CollisionFilter>(this)' anywhere, as the tick started
+Box3D.ControllerApartUnfiltered (per entity): across threads
+Box3D.CopyBodies (once)
+Box3D.CopyParts (once)
+Box3D.DefaultBodySettings (per entity, in C)
+Box3D.DriveCars (once)
+Box3D.DropCopies (once)
+Box3D.DropPruned (once, in C)
+Box3D.DropTargets (per entity): across threads
+Box3D.EndHistory (once)
+Box3D.Enter (per entity, in C)
+Box3D.FilterColliders (once)
+Box3D.FilterPartsAsBodies (per entity): on one thread: it edits Box3D.CollisionFilter through its World, on any entity, and takes Box3D.CollisionFilter as a parameter: read it with 'world.Get<Box3D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box3D.CollisionFilter>(this)' anywhere, as the tick started
+Box3D.FilterWheelsAsBodies (per entity): across threads
+Box3D.GatherWheelParts (per entity, in C)
+Box3D.GatherWheels (per entity, in C)
+Box3D.HoldFar (per entity, in C)
+Box3D.KnowOwnBody (per entity): across threads
+Box3D.Leave (per entity, in C)
+Box3D.LookAtWheelParts (per entity, in C)
+Box3D.LookAtWheels (per entity, in C)
+Box3D.MeasureJoints (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.MoveTargets (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.Own (once)
+Box3D.PlaceTargets (per entity, in C)
+Box3D.PrepareParts (per entity): across threads
+Box3D.PruneShapes (once)
+Box3D.PutPartsBack (per entity): on one thread: it changes the text, lists or grids of Box3D.MeshCollider, which share one heap, so its entities run in order
+Box3D.PutWheelsBack (per entity): across threads
+Box3D.ReadJoints (per entity): across threads
+Box3D.RecordParts (per entity): across threads
+Box3D.RegisterShapes (once)
+Box3D.RemoveJoints (once)
+Box3D.Report (once)
+Box3D.RollWheels (once)
+Box3D.SayMeshAlone (per entity, in C)
+Box3D.SealHistory (once, in C)
+Box3D.Simulate (once)
+Box3D.SpendTargets (per entity): across threads
+Box3D.SynchronizeJoints (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.TakePartsOff (per entity): on one thread: it changes the text, lists or grids of Box3D.MeshCollider, which share one heap, so its entities run in order
+Box3D.TakeWheelsOff (per entity): across threads
+Box3D.TurnOff (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.TurnOn (once)
+Box3D.Weigh (per entity, in C)
+Box3D.WriteWheelParts (per entity, in C)
+Box3D.WriteWheels (per entity, in C)
+Hinged_Hinges (per entity): on one thread: it edits Box3D.Joint through its World, on any entity, and it looks at entities it has just spawned
+Holder_Holds (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_Asked (per entity): on one thread: it edits Shield through its World, on entities with Keeper, and it looks at components it has just added
+Keeper_ByMethods (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_Either (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_Given (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_Kept (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_OneOrTheOther (per entity): across threads: what its entities change of Shield through its World is changed after them, each entity's changes in their order
+Keeper_Property (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_Tried (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_TriedBefore (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Keeper_TriedField (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+Mover_Move (per entity): across threads
+Other_Gives (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at entities it has just spawned
+Shield_Count (per entity): across threads
+Tank_Fills (per entity): on one thread: it edits Fuel through its World, on any entity, and it looks at components it has just added
+Thrower_Throws (per entity): on one thread: it edits Box3D.Body through its World, on entities with Box3D.Body and Thrower, and it looks at components it has just added
+Turner_Turns (per entity): on one thread: it edits Shield through its World, on any entity, and it looks at components it has just added
+User_Reads (per entity): across threads
+User_Uses (per entity): on one thread: it edits Shield through its World, on entities with Shield and User or with User, and it looks at components it has just added
+Waiter_Starts (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start

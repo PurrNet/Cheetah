@@ -1,0 +1,322 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "obstacles";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Floor
+{
+}
+
+/// A door: shut, it's in the way.
+component Door
+{
+    bool open;
+    float3 size = float3(2.0, 2.0, 0.3);
+}
+
+component Thing
+{
+    Navigation.ObstacleShape kind;
+}
+
+component Room
+{
+    int stale;
+    int shut;
+    float wide = 1.0;
+    Navigation.ObstacleShape kind = Navigation.ObstacleShape.Round;
+}
+
+component Walker
+{
+}
+
+/// What's as it is unless said: a box a meter wide.
+component Block { }
+
+component DoorEntity { }
+
+/// Said by a radius, it's round.
+component Barrel { }
+
+component Pillar { }
+
+/// ...unless it says it's a box.
+component Post { }
+
+component Tall { }
+
+component Cylinder { }
+
+/// One who walks, and is in the way while it stands.
+component Guard { }
+
+component WalkerEntity { }
+
+event(Spawned) Floor_lay(with Floor)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.AddGrid(float3(0, 0, 0), float2(12.0, 12.0), int2(6, 6), default);
+    Navigation.SetGround(this, Navigation.FromMesh(mesh), false, 0.3);
+}
+
+/// For someone wider.
+[Tick]
+system Floor_widen(with Floor, Transform purrTransform)
+{
+    Navigation.SetGround(this, Navigation.NavMesh { }, false, purrTransform.localPosition.x);
+}
+
+command() Door_toggle(mut Door purrSelf, PlayerID sender)
+{
+    purrSelf.open = !purrSelf.open;
+}
+
+[Tick]
+system Door_block(Door purrSelf, mut Navigation.Obstacle obstacle)
+{
+    obstacle.enabled = !purrSelf.open;
+}
+
+[Tick]
+system Door_change(mut Door purrSelf, mut Navigation.Obstacle obstacle)
+{
+    obstacle.center = float3(0.0, obstacle.height / 2.0, 0.0);
+    Navigation.SetObstacleSize(obstacle, (obstacle.size * 2.0));
+    Navigation.SetObstacleSize(obstacle, purrSelf.size);
+    Navigation.SetObstacleRadius(obstacle, obstacle.radius + (0.5));
+    Navigation.SetObstacleHeight(obstacle, Math.Max(obstacle.height, 1.0));
+    obstacle.shape = purrSelf.open ? Navigation.ObstacleShape.Round : Navigation.ObstacleShape.Box;
+    obstacle.carves = !obstacle.carves;
+    obstacle.onlyStationary = obstacle.shape == Navigation.ObstacleShape.Box;
+    obstacle.moveThreshold *= 2.0;
+    obstacle.timeToStationary = 1.0;
+    if (Math.Length(obstacle.velocity) > 1.0)
+    {
+        Door_stop(Entity<Navigation.Obstacle>(this));
+    }
+    switch (obstacle.shape)
+    {
+        case Navigation.ObstacleShape.Box:
+            purrSelf.size = obstacle.size;
+            break;
+    }
+}
+
+/// A helper is given the obstacle itself, whichever entity's it is.
+void Door_stop(Entity<Navigation.Obstacle> obstacle) given (mut World purrWorld)
+{
+    purrWorld.Edit<Navigation.Obstacle>(obstacle, purrEdit1)
+    {
+        purrEdit1.enabled = false;
+    }
+    purrObstacle_set_height(purrWorld, obstacle, purrWorld.Get<Navigation.Obstacle>(obstacle).height - (1.0));
+}
+
+event(Spawned) Door_start(with Door, mut Navigation.Obstacle obstacle)
+{
+    Navigation.SetObstacleRadius(obstacle, 0.5);
+}
+
+event(PlayerJoined) Room_joined()
+{
+    Spawn(Floor, Transform);
+    Spawn(Room, Transform);
+    Spawn(WalkerEntity, Walker, Transform, Navigation.Agent);
+    Spawn(Block, Thing, Transform, purrObstacleOfSize(Navigation.Obstacle { }, float3(3.0, 1.0, 1.0)));
+    Spawn(DoorEntity, Door, Transform { localPosition = float3(4.0, 0.0, 4.0) }, purrObstacleOfSize(Navigation.Obstacle { center = float3(0.0, 1.0, 0.0), carves = true, timeToStationary = 0.0 }, float3(2.0, 2.0, 0.3)));
+    Spawn(DoorEntity, Door, Transform, purrObstacleOfHeight(purrObstacleOfSize(Navigation.Obstacle { center = float3(0.0, 1.0, 0.0), carves = true, timeToStationary = 0.0, enabled = false }, float3(2.0, 2.0, 0.3)), 5.0));
+    Spawn(Barrel, Thing, Transform, purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, carves = true }, 2.0));
+    Spawn(Barrel, Thing, Transform, purrObstacleOfSize(Navigation.Obstacle { carves = true }, float3(2.0, 2.0, 0.3)));
+    Spawn(Pillar, Thing, Transform, purrObstacleOfHeight(purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, carves = false, onlyStationary = false, moveThreshold = 0.5 }, 0.4), 1.0));
+    Spawn(Block, Thing, Transform, purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round }, 1.0));
+    Spawn(Guard, Thing, Body { type = BodyType.Kinematic }, Navigation.Agent { way = Navigation.Walker { repaths = false } }, Navigation.Obstacle { carves = true, timeToStationary = 0.0, enabled = false });
+    Spawn(Guard, Thing, Body { type = BodyType.Kinematic }, Navigation.Agent { enabled = false, way = Navigation.Walker { repaths = false } }, Navigation.Obstacle { carves = true, timeToStationary = 0.0, enabled = true });
+}
+
+/// Another entity's: read, set, kept in a variable and in a list.
+[Tick]
+system Room_doors(mut Room purrSelf, query (with DoorEntity) purrAllDoorEntity, mut World purrWorld)
+{
+    mut List<Entity<Navigation.Obstacle>> shut = [];
+    purrSelf.shut = 0;
+    foreach (var purrRow1 in purrAllDoorEntity)
+    {
+        Entity<Navigation.Obstacle> obstacle = Entity<Navigation.Obstacle>(purrRow1.entity);
+        if (purrWorld.Get<Navigation.Obstacle>(obstacle).enabled)
+        {
+            shut.Add(obstacle);
+        }
+        bool purrValue3 = purrWorld.Get<Door>(Entity<Door>(purrRow1.entity)).open;
+        purrWorld.Edit<Navigation.Obstacle>(obstacle, purrEdit3)
+        {
+            purrEdit3.enabled = purrValue3;
+        }
+        purrObstacle_set_size(purrWorld, obstacle, float3(purrSelf.wide, 2.0, 0.3));
+        purrObstacle_set_radius(purrWorld, Entity<Navigation.Obstacle>(purrRow1.entity), purrSelf.wide);
+        purrObstacle_set_height(purrWorld, obstacle, purrWorld.Get<Navigation.Obstacle>(obstacle).height + (1.0));
+        purrWorld.Edit<Navigation.Obstacle>(obstacle, purrEdit4)
+        {
+            purrEdit4.moveThreshold += 0.1;
+        }
+        purrWorld.Edit<Navigation.Obstacle>(obstacle, purrEdit5)
+        {
+            purrEdit5.shape = purrSelf.kind;
+        }
+        purrSelf.kind = purrWorld.Get<Navigation.Obstacle>(Entity<Navigation.Obstacle>(purrRow1.entity)).shape;
+        purrSelf.wide = purrWorld.Get<Navigation.Obstacle>(obstacle).radius + purrWorld.Get<Navigation.Obstacle>(obstacle).velocity.x;
+    }
+    foreach (var obstacle in shut)
+    {
+        purrWorld.Edit<Navigation.Obstacle>(obstacle, purrEdit6)
+        {
+            purrEdit6.carves = false;
+        }
+    }
+    purrSelf.shut = shut.count;
+}
+
+/// One's as it's made, with what's worked out here.
+command(float wide) Room_build(mut Room purrSelf, Transform purrTransform, mut World purrWorld, PlayerID sender)
+{
+    Entity<Block> made = Spawn(Block, Thing, Transform { localPosition = purrTransform.localPosition }, purrObstacleOfSize(Navigation.Obstacle { shape = purrSelf.kind }, float3(wide, 1.0, wide)));
+    purrWorld.Edit<Navigation.Obstacle>(Entity<Navigation.Obstacle>(made), purrEdit1)
+    {
+        purrEdit1.carves = true;
+    }
+    purrObstacle_set_radius(purrWorld, Entity<Navigation.Obstacle>(made), wide);
+    purrSelf.wide = purrWorld.Get<Navigation.Obstacle>(Entity<Navigation.Obstacle>(made)).size.x;
+    Spawn(Barrel, Thing, Transform, purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, carves = true, enabled = wide > 1.0 }, wide));
+}
+
+/// What has no obstacle is given one, whose settings are these alone however often it's said, and has it taken away.
+[Tick]
+system Room_gives(Room purrSelf, query (Thing purrThing) purrAllThing)
+{
+    Navigation.SetObstacle(this, purrObstacleOfSize(Navigation.Obstacle { carves = true }, float3(2.0, 2.0, 0.3)));
+    Navigation.SetObstacle(this, purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, carves = true, timeToStationary = 0.0 }, purrSelf.wide));
+    Navigation.SetObstacle(this, Navigation.Obstacle { carves = true, timeToStationary = 0.0 });
+    Navigation.SetObstacle(this, Navigation.Obstacle { });
+    foreach (var purrRow1 in purrAllThing)
+    {
+        Navigation.SetObstacle(purrRow1.entity, purrObstacleOfHeight(Navigation.Obstacle { shape = purrRow1.purrThing.kind, center = float3(0, 1, 0), enabled = purrSelf.shut > 1 }, purrSelf.wide));
+        if (purrSelf.shut == 0)
+        {
+            purrRow1.entity.Remove(Navigation.Obstacle);
+        }
+    }
+    this.Remove(Navigation.Obstacle);
+}
+
+/// The settings by a name: here, by what's so, and as a helper is given them.
+[Tick]
+system Room_names(Room purrSelf)
+{
+    Navigation.Obstacle shape = purrObstacleOfHeight(purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round }, purrSelf.wide), 2.0);
+    Navigation.SetObstacle(this, shape);
+    Navigation.Obstacle wall = purrObstacleOfSize(Navigation.Obstacle { }, float3(purrSelf.wide, 1.0, 1.0));
+    Navigation.SetObstacle(this, purrSelf.wide > 2.0 ? wall : purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round }, 1.0));
+    Navigation.Obstacle hole = Navigation.Obstacle { carves = true, timeToStationary = 0.0 };
+    Room_put(hole);
+    Room_put(purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round, carves = true, timeToStationary = 0.0 }, 3.0));
+}
+
+void Room_put(Navigation.Obstacle shape) given (Entity<Room> purrEntity)
+{
+    Navigation.SetObstacle(purrEntity, shape);
+}
+
+command() Room_wait(with Room, PlayerID sender)
+{
+    Room_later();
+}
+
+async void Room_later() given (Entity<Room> purrEntity)
+{
+    Navigation.Obstacle shape = purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round }, 1.0);
+    Navigation.SetObstacle(purrEntity, shape);
+    await Wait.Seconds(1.0);
+    purrEntity.Remove(Navigation.Obstacle);
+}
+
+/// With autoRepath off, code says when to look for the way again.
+[Tick]
+system Room_repath(mut Room purrSelf, query (with Guard) purrAllGuard, mut World purrWorld)
+{
+    purrSelf.stale = 0;
+    foreach (var purrRow1 in purrAllGuard)
+    {
+        Entity<Navigation.Agent> agent = Entity<Navigation.Agent>(purrRow1.entity);
+        if (!purrWorld.Get<Navigation.Agent>(agent).way.route.stale)
+        {
+            continue;
+        }
+        purrSelf.stale += 1;
+        bool purrValue2 = !purrWorld.Get<Navigation.Agent>(agent).way.repaths;
+        purrWorld.Edit<Navigation.Agent>(agent, purrEdit2)
+        {
+            purrEdit2.way.repaths = purrValue2;
+        }
+    }
+}
+
+[Tick]
+system Walker_go(with Walker, mut Navigation.Agent agent)
+{
+    if (agent.way.route.stale && !agent.way.repaths)
+    {
+        Navigation.ResetPath(agent);
+    }
+    agent.way.repaths = true;
+}
+
+Navigation.Obstacle purrObstacleOfHeight(Navigation.Obstacle obstacle, float height)
+{
+    mut Navigation.Obstacle made = obstacle;
+    Navigation.SetObstacleHeight(made, height);
+    return made;
+}
+
+Navigation.Obstacle purrObstacleOfRadius(Navigation.Obstacle obstacle, float radius)
+{
+    mut Navigation.Obstacle made = obstacle;
+    Navigation.SetObstacleRadius(made, radius);
+    return made;
+}
+
+Navigation.Obstacle purrObstacleOfSize(Navigation.Obstacle obstacle, float3 size)
+{
+    mut Navigation.Obstacle made = obstacle;
+    Navigation.SetObstacleSize(made, size);
+    return made;
+}
+
+void purrObstacle_set_height(mut World world, Entity<Navigation.Obstacle> entity, float to)
+{
+    world.Edit<Navigation.Obstacle>(entity, obstacle)
+    {
+        Navigation.SetObstacleHeight(obstacle, to);
+    }
+}
+
+void purrObstacle_set_radius(mut World world, Entity<Navigation.Obstacle> entity, float to)
+{
+    world.Edit<Navigation.Obstacle>(entity, obstacle)
+    {
+        Navigation.SetObstacleRadius(obstacle, to);
+    }
+}
+
+void purrObstacle_set_size(mut World world, Entity<Navigation.Obstacle> entity, float3 to)
+{
+    world.Edit<Navigation.Obstacle>(entity, obstacle)
+    {
+        Navigation.SetObstacleSize(obstacle, to);
+    }
+}

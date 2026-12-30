@@ -1,0 +1,8 @@
+obstacles
+navcosts
+navground	AParcel
+navobstacle	AParcel	Parcel.cpp:36
+navclass	AParcel	UNavArea_Obstacle	Parcel.cpp:45
+AParcel	Shape	Shape
+AParcel	Wet	Wet
+FMatchNavObstacle	AreaClass	AreaClass

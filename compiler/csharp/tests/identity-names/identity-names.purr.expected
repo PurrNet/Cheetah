@@ -264,8 +264,8 @@ int UnitySiblingIndex(World world, Entity entity)
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
 
     // Where objects are under others, a turn and a change of parent send the object Settle: its place in the scene,

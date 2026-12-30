@@ -1,0 +1,9 @@
+obstacles
+cuts
+modifiers
+cutsof
+places
+sizes
+switches
+ABarrier	Kinds	Kinds
+navclass	ABarrier	UNavArea_Obstacle	Barrier.cpp:55

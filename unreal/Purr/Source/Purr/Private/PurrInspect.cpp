@@ -4,6 +4,7 @@
 #include "Algo/Find.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "NavRelevantComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrBody.h"
 #include "PurrCharacterMovement.h"
@@ -228,6 +229,11 @@ bool FPurrMirror::CanEdit(const UObject& Of, const FProperty& Property, bool bCh
 	if (Owner == UPhysicsConstraintComponent::StaticClass())
 	{
 		return false;
+	}
+	static const FName Cuts[] = { TEXT("bDynamicObstacle"), TEXT("AreaClassOverride"), TEXT("bUseSystemDefaultObstacleAreaClass"), TEXT("bCanEverAffectNavigation") };
+	if (Part && bObstacles && (Owner->IsChildOf(UNavRelevantComponent::StaticClass()) || MakeArrayView(Cuts).Contains(Name)))
+	{
+		return false; // ...and these
 	}
 	static const FName Shapes[] = { TEXT("BoxExtent"), TEXT("SphereRadius"), TEXT("CapsuleRadius"), TEXT("CapsuleHalfHeight"), TEXT("BodyInstance") };
 	if (Part && Part->IsA<UPrimitiveComponent>() && MakeArrayView(Shapes).Contains(Name))
