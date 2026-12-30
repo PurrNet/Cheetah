@@ -536,9 +536,68 @@ void Wired(mut Results r, mut Holder holder)
     Expect(r, holder.kinds.inner!.item! == 12 && holder.kinds.inner!.label! == "read");
 }
 
+int Named(string? name) { return name == null ? -1 : (name ?? "").length; }
+int Picked(List<int>? picks) { return picks == null ? -1 : (picks ?? []).count; }
+int? Side(int which) { return which == 1 ? 10 : which == 2 ? 20 : null; }
+
+// `null` for a side of `?:` makes the whole a T?
+void Sides(mut Results r, mut Holder holder)
+{
+    foreach (var ready in [true, false])
+    {
+        int? five = ready ? 5 : null;
+        Expect(r, (five ?? -1) == (ready ? 5 : -1));
+        var text = ready ? null : "no";
+        Expect(r, (text ?? "none") == (ready ? "none" : "no"));
+        holder.target = ready ? null : holder.target;
+        Expect(r, holder.target == null);
+        holder.kinds.picks = ready ? [1, 2] : null;
+        Expect(r, (holder.kinds.picks == null) == !ready && holder.kinds.picks!.count == (ready ? 2 : 0));
+        holder.kinds.inner = ready ? null : Slot { item = 3 };
+        Expect(r, (holder.kinds.inner == null) == ready && holder.kinds.inner!.item! == (ready ? 0 : 3));
+        Expect(r, Named(ready ? "abc" : null) == (ready ? 3 : -1));
+        Expect(r, Picked(ready ? null : [4]) == (ready ? -1 : 1));
+        // `default` is a zero beside a value, as anywhere, and nothing beside null
+        int? zero = ready ? default : 5;
+        Expect(r, (zero ?? -1) == (ready ? 0 : 5));
+        int? none = ready ? default : null;
+        Expect(r, none == null);
+    }
+    Expect(r, Side(1)! == 10 && Side(2)! == 20 && Side(3) == null);
+}
+
+// `field!` is the value where it's kept: what changes it, or something in it, changes that one
+void InPlace(mut Results r, mut Holder holder)
+{
+    holder.kinds.picks = [1];
+    holder.kinds.picks!.Add(2);
+    holder.kinds.picks![0] = 7;
+    Expect(r, holder.kinds.picks!.count == 2 && holder.kinds.picks![0] == 7 && holder.kinds.picks![1] == 2);
+    holder.kinds.counts = [];
+    holder.kinds.counts!["a"] = 4;
+    Expect(r, holder.kinds.counts!["a"] == 4 && holder.kinds.counts!.count == 1);
+    mut Plain? local = Plain { item = 1 };
+    local!.item = 6;
+    local!.rank = Rank.Gold;
+    var other = local;
+    local!.item = 8;
+    Expect(r, local!.item! == 8 && other!.item! == 6 && other!.rank! == Rank.Gold);
+    mut List<int>? steps = [1];
+    steps!.Add(5);
+    Expect(r, steps!.count == 2 && steps![1] == 5);
+    // Nothing stays nothing
+    holder.kinds.picks = null;
+    holder.kinds.counts = null;
+    Expect(r, holder.kinds.picks == null && holder.kinds.picks!.count == 0 && holder.kinds.counts!.count == 0);
+}
+
 system Check(mut Results r, mut Holder holder, mut Game game)
 {
     if (game.tick > 0) return;
+    Sides(r, holder);
+    InPlace(r, holder);
+    holder.target = 1; // As it was spawned
+    holder.kinds = Kinds { };
     Fields(r, holder);
     Text(r, holder);
     EveryKind(r, holder, this);

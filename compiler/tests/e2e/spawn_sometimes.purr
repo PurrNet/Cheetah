@@ -1,0 +1,111 @@
+// A Spawn where only one side of a question runs: in a side of ?:, after &&, || and ??, and in a loop's condition and its
+// step. It makes its entity only when that side runs, and each time it does, as the same thing written with an if does.
+
+component Made
+{
+    int id;
+}
+
+component Extra { }
+
+component Link
+{
+    Entity to;
+}
+
+// What each part below made, in order: an entity's id is a digit of it
+singleton Told
+{
+    int sides;
+    int nested;
+    int ands;
+    int ors;
+    int fallbacks;
+    int loops;
+    int steps;
+    int inFunction;
+}
+
+enum ParseError { Empty }
+
+Entity Parse(Entity held) fails ParseError
+{
+    if (held == default) fail ParseError.Empty;
+    return held;
+}
+
+int Digit(mut int told, int id)
+{
+    told = told * 10 + id;
+    return id;
+}
+
+Entity Either(bool one, mut int told)
+{
+    return one ? Spawn(Made { id = Digit(told, 1) }) : Spawn(Made { id = Digit(told, 2) }, Extra);
+}
+
+bool IsReal(Entity e)
+{
+    return e != default;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Told told)
+{
+    bool yes = IsReal(Spawn(Made { id = 100 }));
+    var a = yes ? Spawn(Made { id = Digit(told.sides, 1) }) : Spawn(Made { id = Digit(told.sides, 2) });
+    var b = !yes ? Spawn(Made { id = Digit(told.sides, 3) }) : Spawn(Made { id = Digit(told.sides, 4) }, Link { to = a });
+    var c = yes ? !yes ? Spawn(Made { id = Digit(told.nested, 1) }) : Spawn(Made { id = Digit(told.nested, 2) }) : Spawn(Made { id = Digit(told.nested, 3) });
+    if (yes && IsReal(Spawn(Made { id = Digit(told.ands, 1) }))) Digit(told.ands, 5);
+    if (!yes && IsReal(Spawn(Made { id = Digit(told.ands, 2) }))) Digit(told.ands, 6);
+    if (yes || IsReal(Spawn(Made { id = Digit(told.ors, 1) }))) Digit(told.ors, 5);
+    if (!yes || IsReal(Spawn(Made { id = Digit(told.ors, 2) }))) Digit(told.ors, 6);
+    var d = Parse(default) ?? Spawn(Made { id = Digit(told.fallbacks, 1) });
+    var e = Parse(d) ?? Spawn(Made { id = Digit(told.fallbacks, 2) });
+    mut Entity? held = null;
+    var f = held ?? Spawn(Made { id = Digit(told.fallbacks, 3) }, Link { to = e });
+    held = f;
+    var g = held ?? Spawn(Made { id = Digit(told.fallbacks, 4) });
+    mut int left = 3;
+    while (left > 0 && IsReal(Spawn(Made { id = Digit(told.loops, left) }))) left -= 1;
+    for (int i = 0; i < 2 && IsReal(Spawn(Made { id = Digit(told.steps, 7) })); i += IsReal(Spawn(Made { id = Digit(told.steps, 8) })) ? 1 : 5) { }
+    if (!IsReal(b) || !IsReal(c) || !IsReal(g)) told.sides = 0;
+    Either(yes, told.inFunction);
+    Either(!yes, told.inFunction);
+    for (int i = 0; i < 3000; i++) Spawn(Row { id = i });
+}
+
+// Each row forks once, by a ?: and by an if: the two make the same of all of them, and the row's own values stay its own
+component Row
+{
+    int id;
+    int before;
+    int after;
+    bool done;
+}
+
+component Fork { int of; Entity by; }
+component Third { }
+component Twin { int of; Entity by; }
+
+system ForkRows(mut Row r)
+{
+    if (r.done) return;
+    r.before += r.id;
+    var one = r.id % 3 == 0 ? Spawn(Fork { of = r.id, by = this }, Third) : Spawn(Fork { of = -r.id, by = this });
+    r.after = r.before + r.id;
+    if (r.id % 2 == 0 && IsReal(Spawn(Fork { of = 100000 + r.id, by = one }))) r.after += 1;
+    r.done = true;
+}
+
+system TwinRows(Row r, without Seen)
+{
+    this.Add(Seen);
+    if (r.id % 3 == 0) Spawn(Twin { of = r.id, by = this }, Third);
+    else Spawn(Twin { of = -r.id, by = this });
+    if (r.id % 2 == 0) Spawn(Twin { of = 100000 + r.id });
+}
+
+component Seen { }
