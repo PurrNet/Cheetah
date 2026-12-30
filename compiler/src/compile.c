@@ -536,6 +536,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->objects = prog->objects_proved ? OBJECTS_VALUES : opts->objects;
     prog->marks = opts->marks;
     prog->names = opts->names;
+    prog->proof = opts->proof;
     prog->of_objects = opts->objects || opts->sharing || opts->again;
     if (opts->object_marks && !(prog->marks = object_marks_read(opts->object_marks))) return false;
     prog->startup_name = opts->scene;
@@ -691,6 +692,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         again.objects = prog->objects_found ? OBJECTS_MARKED : OBJECTS_VALUES;
         again.marks = prog->objects_found;
         again.names = prog->names_found;
+        again.proof = prog->found;
         again.again = true;
         return compile_inputs_impl(inputs, count, &again, schedule);
     }

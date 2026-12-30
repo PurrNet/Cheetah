@@ -675,7 +675,7 @@ static void loop(walk *w, const stmt *s, const int slot)
             type key;
             if (is == SHARING_EITHER) refuse(w, slot, "a place's name or its own");
             else if (is != SHARING_NAME) w->now.is[slot] = NAME_OWN;
-            else if (w->inside || !index_type(w, over->type, &key) || !path_of(w, over, &path)) refuse(w, slot, "a name for a place its line doesn't say");
+            else if (w->inside || !index_type(w, over->type, &key) || !path_of(w, over, &path) || !root_serves(w, slot, path.root)) refuse(w, slot, "a name for a place its line doesn't say");
             else {
                 path_index(w, &path, key);
                 const int k = path_number(w, slot, &path);

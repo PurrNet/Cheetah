@@ -631,7 +631,8 @@ static expr *nm_again(const expr *place)
 }
 
 // `rows[Next()].Take(x)`, whose Take may move the rows, and `Give(c, rows[i])`, which has all of `c`: the element is
-// handed over as a copy, and put back where it was once the call is done. What the line works out first is worked out
+// handed over as a copy, and put back where it was once the call is done, if the function changes it by that. (Where it
+// changes the element by another way too, the proof keeps it in the store.) What the line works out first is worked out
 // first, in its order:
 //
 //     int purr_at = Next(); mut Row purr_held = rows[purr_at]; purr_held.Take(x); rows[purr_at] = purr_held;
@@ -686,9 +687,11 @@ static type call_around(checker *c, expr *e, const type gives)
         expr *one = operands.items[i].e;
         if (!one->around) continue;
         const str name = nm_named("held", depth, number++);
-        expr *value = lb_name(at, name);
-        value->taken = true;
-        vec_push(back, lb_set(at, nm_again(one), value));
+        if (!sharing_only_reads(c->prog->proof, e->method, operands.items[i].p ? (int)(operands.items[i].p - e->method->params.items) : e->method->params.count)) {
+            expr *value = lb_name(at, name);
+            value->taken = true;
+            vec_push(back, lb_set(at, nm_again(one), value));
+        }
         vec_push(all, lb_local(at, name, one->type, nm_again(one)));
         *one = *lb_name(one->at, name);
     }

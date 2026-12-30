@@ -2234,6 +2234,31 @@ static bool touches(ctx *c, const code *f, const int fn, const handed h, const i
     return false;
 }
 
+// Whether the function changes what the argument names by it
+static bool changes_by(const code *f, const int arg)
+{
+    for (int i = 0; i < f->effects.count; i++) if (f->effects.items[i].does & ~READS && route_param(f, f->effects.items[i].route) == arg) return true;
+    return false;
+}
+
+// An argument the function changes, and changes where it is by another way as well: `Hit(c, c.rows[i])`, which has a line
+// `c.rows[0].n = 1;` beside `row.n += 1;`. Two names for one object, both of them written through
+static void changed_both_ways(ctx *c, const code *f, const int fn, const handed h, const loc at)
+{
+    for (int arg = 0; arg < h.count; arg++) {
+        const val *v = &h.v[arg];
+        if (!v->object || !v->to.count || !changes_by(f, arg)) continue;
+        for (int i = 0; i < f->effects.count; i++) {
+            const effect *x = &f->effects.items[i];
+            if (!(x->does & ~READS) || route_param(f, x->route) == arg) continue;
+            const set to = theirs(c, fn, h, x->place);
+            for (int k = 0; k < to.count; k++) for (int n = 0; n < v->by.count; n++) {
+                if (first(c->s, to.items[k]) == first(c->s, v->by.items[n])) all_twice(c->s, v->to, because(c, F_CALL, at));
+            }
+        }
+    }
+}
+
 static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
 {
     sharing *const s = c->s;
@@ -2252,6 +2277,7 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     alike_given(c, f, h);
     two_names(c, f, fn, h, e->at);
     late_uses(c, f, fn, h, e->at);
+    changed_both_ways(c, f, fn, h, e->at);
     for (int i = 0; i <= f->params; i++) {
         const bool again = f->puts[i].count && h.v[i].object && used(c, &h.v[i], U_KEEP, e->at);
         if (c->emptied && (f->puts[i].count > 1 || f->waits || touches(c, f, fn, h, i))) h.v[i].path = NULL; // (Two places, or it sees both)
@@ -3830,6 +3856,11 @@ bool sharing_param_follows(const sharing_found *found, const decl *code, const i
     return found_get(found, key_deep(key_of('q', code, code->at, code->name), index));
 }
 
+bool sharing_only_reads(const sharing_found *found, const decl *code, const int index)
+{
+    return found_get(found, key_deep(key_of('e', code, code->at, code->name), index));
+}
+
 sharing_is sharing_binds(const sharing_found *found, const decl *code, const stmt *local, const loc at)
 {
     return (sharing_is)found_get(found, key_of_binding(code, local->at, local->name, at));
@@ -3862,6 +3893,12 @@ static const sharing_found *what_it_found(sharing *s, const program *prog, const
         } else if (p->kind == P_FIXED) {
             const loc at = p->owner ? p->owner->at : ((const field *)p->of_ast)->at;
             found_place(s, f, key_of('c', NULL, at, p->owner ? p->owner->name : ((const field *)p->of_ast)->name), i);
+        }
+    }
+    for (int i = 0; i < s->codes.count; i++) {
+        const code *const c = s->codes.items[i];
+        for (int k = 0; !c->anything && k <= c->params; k++) {
+            if (!changes_by(c, k)) found_put(f, key_deep(key_of('e', c->d, c->d->at, c->d->name), k), 1);
         }
     }
     found_lines(s, f, unchanged);
