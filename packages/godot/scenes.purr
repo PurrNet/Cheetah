@@ -4,7 +4,7 @@
 #if PACKAGE_NAMED_ScenePart
 #define SCENE_PARTS
 #endif
-#if PACKAGE_NAMED_PutUnder || PACKAGE_NAMED_PutBeside
+#if PACKAGE_NAMED_PutUnder || PACKAGE_NAMED_PutBeside || PACKAGE_NAMED_PutOwned
 #define PUT_UNDER
 #endif
 #if PACKAGE_NAMED_ProcessMode || PACKAGE_NAMED_ProcessOff || PACKAGE_NAMED_SetProcessMode
@@ -235,6 +235,48 @@ event(PartPut) JointPut2D(mut Box2D.Joint joint, mut PartJoint its, ScenePart pa
 #endif
 #endif
 
+#if PACKAGE_NAMED_KeepMade || PACKAGE_NAMED_KeepParts
+event PartsKept { Entity root; }
+
+// Keeps a node code has just made when the scene changes (`get_tree().root.add_child`)
+void KeepMade(Entity node)
+{
+    Scene.Keep(node);
+    KeepParts(node);
+}
+
+// ...and what goes with one that is kept and is under nothing in the match: its scene's bodies
+void KeepParts(Entity node)
+{
+#if SCENE_PARTS
+    Send(PartsKept { root = node });
+#endif
+}
+
+#if SCENE_PARTS
+event(PartsKept kept) KeepsParts(query (ScenePart part) parts, World world)
+{
+    if (Scene.Of(kept.root) != default) return; // It is under another node, which it stays with
+    foreach (var each in parts)
+    {
+        if (each.part.root == kept.root && world.Parent(each.entity) == default) Scene.Keep(each.entity);
+    }
+}
+#endif
+#endif
+
+#if PACKAGE_NAMED_OwnerOf || PACKAGE_NAMED_PutOwned
+// A node's `owner`: the root of the scene it was placed in, where the match has that. `parts`: that is itself for the components
+// under it
+[Sparse] component SceneOwner { Entity root; bool parts; }
+
+Entity OwnerOf(World world, Entity node, bool parts = false)
+{
+    if (!world.TryGet<SceneOwner>(node, out var its)) return default;
+    return parts && its.parts ? node : its.root;
+}
+#endif
+
 #if PUT_UNDER
 
 #if PACKAGE_NAMED_BodyRoot
@@ -297,6 +339,22 @@ void PutUnder(mut World world, Entity node, Entity above)
     }
 #endif
 }
+
+#if PACKAGE_NAMED_PutOwned
+// ...under the `owner` of another. One the match has nothing of is the top of the scene, as is a body
+void PutOwned(mut World world, Entity node, Entity of, bool parts = false)
+{
+    var above = OwnerOf(world, of, parts);
+    if (above == default) return;
+#if PACKAGE_BOX3D
+    if (world.Has<Box3D.Body>(above)) return;
+#endif
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(above)) return;
+#endif
+    PutUnder(world, node, above);
+}
+#endif
 
 #if PACKAGE_NAMED_PutBeside
 // ...beside another (`add_sibling`): one at the top of the scene has none above it to be under, and there may be a node above

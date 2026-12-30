@@ -1,0 +1,14 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_turret   // res://turret.tscn
+    {
+        Transform; Game.Turret { Flare = GodotScenes.Scene_turret, ShellScene = GodotScenes.Scene_shell }; Godot.SceneOwner { root = this.root, parts = true }; GodotScene { scene = 0 };
+        entity Gun { Transform { localPosition = float3(0, 1, 0) }; Game.Turret { Heat = 1.0 }; Game.Barrel; Godot.SceneOwner { root = this.root }; Godot.ScenePart { root = this.root, node = 0 }; }
+    }
+    prefab Scene_shell   // res://shell.tscn
+    {
+        Game.Shell; Box3D.Body; GodotScene { scene = 1 };
+        loose entity part_1 { Box3D.Body { position = float3(0, 1, 0) }; Godot.ScenePart { root = this.root, node = 0, holder = this.root }; }
+    }
+}
