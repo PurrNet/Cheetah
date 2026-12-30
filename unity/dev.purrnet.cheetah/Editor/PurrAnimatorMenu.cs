@@ -43,6 +43,8 @@ namespace PurrNet.Cheetah.Editor
             to.FindProperty("m_ApplyRootMotion").boolValue = from.FindProperty("m_ApplyRootMotion").boolValue;
             to.ApplyModifiedPropertiesWithoutUndo();
             var blocking = RequiredBy(animator);
+            var fields = new[] { ("m_Controller", "m_Controller"), ("m_Avatar", "m_Avatar"), ("m_ApplyRootMotion", "m_ApplyRootMotion"), ("m_Enabled", "m_Enabled") };
+            using var going = PurrOverrides.Replacing(new[] { PurrOverrides.Of(animator, made, fields, blocking != null) });
             if (blocking != null)
             {
                 if (undo) Undo.RecordObject(animator, "Make Simulated (PurrAnimator)");
