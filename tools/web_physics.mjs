@@ -52,7 +52,7 @@ const SHOWN = {
         },
         breaks: { of: "Measured", fields: ["breakForce", "breakTorque"] },
         events: ["Touched", "Parted", "Hit", "JointBroke"],
-        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed"] },
+        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampOnce"] },
         lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "FiltersAsBody", "ColliderOnly", "WheelOff"],
     },

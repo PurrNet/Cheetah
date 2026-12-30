@@ -1974,6 +1974,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
         const int32_t flags = looked ? f.flags[i] : 0;
         bool asleep = l ? !l->awake : flags_step_asleep(flags);
         bool placed = true; // Its place and speeds are to be written
+        bool sent = false;  // Its speeds are code's, while its entity is off
         float x = 0;
         float y = 0;
         float angle = 0;
@@ -1997,17 +1998,19 @@ void b2t_leave(purr_rows *rows, const physics *p)
                                && f.step_spin[i] == 0;
             const bool there = f.x[i] == f.step_x[i] && f.y[i] == f.step_y[i] && f.angle[i] == f.step_angle[i];
             // A paused body that's out keeps the speeds its component has, which Box2D has none of (off.inc): it's
-            // at rest where it's where it was left at the speeds it was left at. One that's off keeps a speed code
-            // wrote in this tick for one tick, as it's in the next with it if it was turned on in this one too
+            // at rest where it's where it was left at the speeds it was left at. One whose entity is off keeps those
+            // written this tick, for the next, which it may be on again in
             bool kept = false;
             if (!(still && there) && b2Body_IsValid(asked) && !b2Body_IsEnabled(asked)) {
                 if (!more) more = purr_rows_ints(rows, 0, MORE_FLAGS);
-                kept = flags_paused(more[i]) || f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i];
+                kept = flags_paused(more[i]);
+                sent = !kept && (f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i]);
             }
             const bool same = kept && there && f.vx[i] == f.step_vx[i] && f.vy[i] == f.step_vy[i] && f.spin[i] == f.step_spin[i];
             placed = !(still && there) && !same && b2Body_IsValid(asked);
             if (!(still && there) && !same) all_rest = false;
             if (placed) {
+                kept |= sent;
                 const b2Pos at = b2Body_GetPosition(asked);
                 const b2Vec2 velocity = b2Body_GetLinearVelocity(asked);
                 x = (float)at.x;
@@ -2053,9 +2056,12 @@ void b2t_leave(purr_rows *rows, const physics *p)
         to.x[i] = to.step_x[i] = x;
         to.y[i] = to.step_y[i] = y;
         to.angle[i] = to.step_angle[i] = angle;
-        to.vx[i] = to.step_vx[i] = vx;
-        to.vy[i] = to.step_vy[i] = vy;
-        to.spin[i] = to.step_spin[i] = spin;
+        to.vx[i] = vx;
+        to.vy[i] = vy;
+        to.spin[i] = spin;
+        to.step_vx[i] = sent ? 0 : vx; // Not what the step left it at: DropPushes tells it by that
+        to.step_vy[i] = sent ? 0 : vy;
+        to.step_spin[i] = sent ? 0 : spin;
     }
     if (all_rest && !rest) kept_add(key);
 }

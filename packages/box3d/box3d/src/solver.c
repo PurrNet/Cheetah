@@ -75,7 +75,7 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	b3Vec3 gravity = context->world->gravity;
 	float h = context->h;
 
-	// Purr: damped once a step (b3SetDampOnce)
+	// Purr: damped once a step (b3World_DampOnce)
 	bool dampOnce = context->dampOnce;
 	bool dampNow = context->subStep == 0;
 	float dt = context->dt;

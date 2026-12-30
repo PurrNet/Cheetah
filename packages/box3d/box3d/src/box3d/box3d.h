@@ -245,6 +245,11 @@ B3_API bool b3World_IsHolding( b3WorldId worldId );
 /// arrays are the caller's, and must hold until the step returns.
 B3_API void b3World_MeasureJoints( b3WorldId worldId, const b3JointMeasures* measures );
 
+/// Purr: the next step, and no other, damps the world's dynamic bodies once, as PhysX does, and not in each substep: the
+/// velocity a body has, and what the step's forces and gravity add to it, times 1 - damping * timeStep, 0 at the least.
+/// Kinematic bodies aren't damped then. None of the world's state, as b3World_MeasureJoints isn't.
+B3_API void b3World_DampOnce( b3WorldId worldId );
+
 /// Get the current world performance profile
 B3_API b3Profile b3World_GetProfile( b3WorldId worldId );
 

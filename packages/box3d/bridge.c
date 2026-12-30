@@ -160,7 +160,8 @@ typedef struct physics {
     float bounce_speed;
     float hit_speed;
     bool sleeping;
-    uint8_t unused[3];
+    bool damp_once;
+    uint8_t unused[2];
     int32_t bodies;
     int32_t shapes;
     int64_t stamp;
@@ -201,7 +202,7 @@ _Static_assert(sizeof(body) == 200 && sizeof(box) == 60 && sizeof(sphere) == 36 
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 12
                    && offsetof(physics, contact_stiffness) == 16 && offsetof(physics, contact_damping) == 20
                    && offsetof(physics, contact_speed) == 24 && offsetof(physics, bounce_speed) == 28
-                   && offsetof(physics, hit_speed) == 32 && offsetof(physics, sleeping) == 36
+                   && offsetof(physics, hit_speed) == 32 && offsetof(physics, sleeping) == 36 && offsetof(physics, damp_once) == 37
                    && offsetof(physics, bodies) == 40 && offsetof(physics, shapes) == 44 && offsetof(physics, stamp) == 48
                    && offsetof(physics, state) == 56 && offsetof(physics, moved) == 88 && offsetof(physics, gone) == 96
                    && offsetof(physics, owners) == 104 && offsetof(physics, gone_shapes) == 136
@@ -2138,12 +2139,6 @@ void b3t_length_units(const float units)
     b3SetLengthUnitsPerMeter(units);
 }
 
-// DampOnce: bodies damped once a step, in every world of the program. Set only where it isn't yet, as the length units
-void b3t_damp_once(void)
-{
-    if (!b3GetDampOnce()) b3SetDampOnce(true);
-}
-
 // A projected world starts between steps. Find the visitors already inside
 // without advancing time or forwarding their synthetic begin events.
 void b3t_project(physics *p)
@@ -2164,7 +2159,7 @@ void b3t_project(physics *p)
 
 int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_substeps, const purr_float3 asked_gravity, const float contact_stiffness,
                  const float contact_damping, const float contact_speed, const float bounce_speed, const float hit_speed,
-                 const bool sleeping)
+                 const bool sleeping, const bool damp_once)
 {
     world *w = active;
     lost_count = 0;
@@ -2199,7 +2194,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     how.bounce_speed = tuned(bounce_speed);
     how.hit_speed = tuned(hit_speed);
     how.sleeping = sleeping;
-    how.damp_once = b3GetDampOnce();
+    how.damp_once = damp_once;
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
@@ -2235,6 +2230,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     shared_steps += shared;
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     measure_ask(w, substeps);
+    if (damp_once) b3World_DampOnce(w->id);
     b3World_Step(w->id, dt, substeps);
     if (measuring) step_ns += purr_time_now_ns() - began;
     find_lost(w);
