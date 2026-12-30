@@ -5,8 +5,6 @@ public class Harvester : Unit
 {
     public int carried;
 
-    public override int MaxHealth => 80;
-
     // A property of Harvester's component that reads Unit's field, another component: with a `get` alone it is
     // handed it as a method is (tests/identity-reach-properties); a `set` beside it is refused, and stays plain C#,
     // whose write of the field is this machine's alone

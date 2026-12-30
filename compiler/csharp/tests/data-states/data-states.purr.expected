@@ -22,6 +22,7 @@ event(EarlySpawned) Rules_Setup(with Main)
 {
     var guard = Spawn(Guard { seesPlayer = true });
     Spawn(Bell { guard = guard });
+    Spawn(Miner);
 }
 
 component Guard
@@ -40,6 +41,19 @@ event(EarlySpawned) Guard_Begin(mut Guard guard)
 system Guard_Tick(mut Guard guard, Time time)
 {
     guard.current.Tick(time, guard, this);
+}
+
+component Miner
+{
+    int ore;
+    int hauled;
+    MinerState state = MinerState { kind = 1 };
+}
+
+[Tick]
+system Miner_Tick(mut Miner miner)
+{
+    miner.state.Tick(miner);
 }
 
 void Rules_Ring(Guard guard, Entity guardEntity)
@@ -110,6 +124,37 @@ void Guard_ChangeState(GuardState next) given (mut Guard guard, Entity self)
     guard.current.Exit(guard);
     guard.current = next;
     guard.current.Enter(guard, self);
+}
+
+struct MinerState
+{
+    [Kind("DigState", "HaulState")] int kind;
+    int ticks;
+
+    mut void MinerState_Tick(mut Miner miner)
+    {
+        ticks++;
+    }
+
+    mut void DigState_Tick(mut Miner miner)
+    {
+        MinerState_Tick(miner);
+        miner.ore += ticks;
+        if (ticks >= 3) miner.state = MinerState { kind = 2 };
+    }
+
+    mut void HaulState_Tick(mut Miner miner)
+    {
+        MinerState_Tick(miner);
+        miner.hauled = ticks;
+        if (ticks >= 5) miner.state = MinerState { kind = 1 };
+    }
+
+    mut void Tick(mut Miner miner)
+    {
+        if (kind == 1) DigState_Tick(miner);
+        else if (kind == 2) HaulState_Tick(miner);
+    }
 }
 
 [Shown]

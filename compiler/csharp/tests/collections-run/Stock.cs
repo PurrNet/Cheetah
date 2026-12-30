@@ -3,7 +3,8 @@
 // (TryDequeue, TryPeek, TryPop, ToArray, Sort, BinarySearch, IndexOf and LastIndexOf of a part, FindIndex,
 // FindLastIndex, GetRange, RemoveRange, RemoveAll and what it took, InsertRange, Reverse of a part, ForEach,
 // ConvertAll, CopyTo, TryAdd, Remove with the value, ContainsValue, Keys and Values, RemoveWhere, Overlaps,
-// IsSubsetOf, SetEquals, IntersectWith, SymmetricExceptWith, TryGetValue, a list made of a set and a set of a list).
+// IsSubsetOf, SetEquals, IntersectWith, SymmetricExceptWith, TryGetValue, a list made of a set and a set of a list,
+// and one made from another with more in its braces).
 // Each answer is worked out a second time in the same tick by hand, in loops over a plain list (the fields that end
 // in `ByHand`). compiler/tests/e2e/collections_run_test.c holds every public field, tick by tick, to what C# itself
 // gives for this file (collections-run.csharp.expected, which purr-cs writes by running it as plain C#), and each
@@ -476,5 +477,80 @@ public class Stock : SimulatedIdentity
         groupedByHand = groupCountsByHand[at];
         tallyByHand[key] = tallyByHand[key] + 2;
         talliedByHand = tallyByHand[key];
+    }
+
+    // One made from another with more in its braces holds both (`new List<int>(items) { 7 }`): of its own kind and of
+    // another, as a local, an answer, an argument and in its own place, and what it was made from stays as it was
+    public List<int> path = new List<int> { 1 };
+    public List<int> pathByHand = new List<int> { 1 };
+    public int both, bothByHand, answered, answeredByHand, bothSeen, bothSeenByHand, bothItems, bothItemsByHand;
+    public int bothPrices, bothPricesByHand, pathHash, pathHashByHand, stayed, stayedByHand, placed, placedByHand;
+
+    List<int> ItemsAnd(int last) => new List<int>(items) { last };
+
+    [Simulate]
+    void Both()
+    {
+        both = Hash(new List<int>(items) { ticks, 7 });
+        List<int> answer = new(ItemsAnd(ticks)) { -1 };
+        answered = Hash(answer);
+        var set = new HashSet<int>(seen) { ticks % 10, 77 };
+        var listed = new List<int>(set) { 78 };
+        listed.Sort();
+        bothSeen = Hash(listed);
+        bothItems = new HashSet<int>(items) { 77, 3 }.Count;
+        var dearer = new Dictionary<int, int>(prices) { [2] = ticks, [99] = 5 };
+        var more = new Dictionary<int, int>(dearer) { { 97, 1 }, { 98, 2 } };
+        bothPrices = more.Count * 100 + more.GetValueOrDefault(2) + more.GetValueOrDefault(99) + more.GetValueOrDefault(98);
+        path = new List<int>(path) { ticks % 5 };
+        if (path.Count > 6)
+            path = new List<int> { 1 };
+        pathHash = Hash(path);
+        stayed = items.Count * 10000 + seen.Count * 100 + prices.Count;
+        // (what it is made from is written in place)
+        placed = Hash(new List<int>(new[] { 1, ticks }) { 7 }) % 1000 * 100
+            + new HashSet<int>(new[] { 1, ticks % 5 }).Count * 10 + new HashSet<int>(new List<int> { 1, ticks % 5 }) { 2 }.Count
+            + new Dictionary<int, int>(new Dictionary<int, int> { [1] = ticks }) { [2] = 3 }.Count * 1000000;
+
+        var bothList = new List<int>();
+        foreach (var x in itemsByHand)
+            bothList.Add(x);
+        bothList.Add(ticks);
+        var answerList = new List<int>();
+        foreach (var x in bothList)
+            answerList.Add(x);
+        answerList.Add(-1);
+        bothList.Add(7);
+        bothByHand = Hash(bothList);
+        answeredByHand = Hash(answerList);
+        var seenList = new List<int>();
+        foreach (var x in seenByHand)
+            seenList.Add(x);
+        if (IndexByHand(seenList, ticks % 10) < 0)
+            seenList.Add(ticks % 10);
+        SortByHand(seenList);
+        seenList.Add(77);
+        seenList.Add(78);
+        bothSeenByHand = Hash(seenList);
+        var distinct = new List<int>();
+        foreach (var x in itemsByHand)
+            if (IndexByHand(distinct, x) < 0)
+                distinct.Add(x);
+        bothItemsByHand = distinct.Count + (IndexByHand(distinct, 77) < 0 ? 1 : 0) + (IndexByHand(distinct, 3) < 0 ? 1 : 0);
+        bothPricesByHand = (keysByHand.Count + (IndexByHand(keysByHand, 2) < 0 ? 1 : 0) + 3) * 100 + ticks + 5 + 2;
+        pathByHand.Add(ticks % 5);
+        if (pathByHand.Count > 6)
+        {
+            pathByHand.Clear();
+            pathByHand.Add(1);
+        }
+        pathHashByHand = Hash(pathByHand);
+        stayedByHand = itemsByHand.Count * 10000 + seenByHand.Count * 100 + keysByHand.Count;
+        var placedList = new List<int>();
+        placedList.Add(1);
+        placedList.Add(ticks);
+        placedList.Add(7);
+        int least = ticks % 5 == 1 ? 1 : 2;
+        placedByHand = Hash(placedList) % 1000 * 100 + least * 10 + (ticks % 5 == 2 ? 2 : least + 1) + 2 * 1000000;
     }
 }
