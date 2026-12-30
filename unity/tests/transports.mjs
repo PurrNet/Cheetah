@@ -221,13 +221,16 @@ function compose(changesHands) {
     });
     cpSync(join(identities, "ProjectSettings"), join(host, "ProjectSettings"), { recursive: true });
     // A second scene in Build Settings, after the Arena the game starts in: PurrNet loads a scene by its place there
-    // (the manager-scenes step loads Stops beside the Arena)
+    // (the manager-scenes step loads Stops beside the Arena). Then the Loft, which the scenes step's guest loads by name
     const settings = join(host, "ProjectSettings", "EditorBuildSettings.asset");
     const listed = readFileSync(settings, "utf8");
     const arena = /(  - enabled: 1\r?\n    path: Assets\/Scenes\/Arena\.unity\r?\n    guid: [0-9a-f]+\r?\n)/;
     if (!arena.test(listed)) fail(`${join(identities, "ProjectSettings", "EditorBuildSettings.asset")} no longer lists Assets/Scenes/Arena.unity as it did: the manager-scenes step adds Stops after it`);
-    const stops = /^guid: ([0-9a-f]+)/m.exec(readFileSync(join(identities, "Assets", "Scenes", "Stops.unity.meta"), "utf8"))[1];
-    writeFileSync(settings, listed.replace(arena, `$1  - enabled: 1\n    path: Assets/Scenes/Stops.unity\n    guid: ${stops}\n`));
+    const more = ["Stops", "Loft"].map((name) => {
+        const guid = /^guid: ([0-9a-f]+)/m.exec(readFileSync(join(identities, "Assets", "Scenes", `${name}.unity.meta`), "utf8"))[1];
+        return `  - enabled: 1\n    path: Assets/Scenes/${name}.unity\n    guid: ${guid}\n`;
+    });
+    writeFileSync(settings, listed.replace(arena, `$1${more.join("")}`));
     writeFileSync(join(host, "ProjectSettings", "ProjectVersion.txt"), `m_EditorVersion: ${version}\n`);
     // PurrNet's own settings, all at what PurrNet starts them at. Where a project has no such file PurrNet's code
     // post-processor writes one, for every assembly it is run on at once, and on Unity 7000.0.0a22 those runs fail
