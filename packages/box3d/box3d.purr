@@ -1695,7 +1695,7 @@ event(Destroyed) Remove(Body body, mut Physics physics)
     if (physics.sensors.count > 0) physics.sensors.Remove(this);
 }
 
-#if PACKAGE_NAMED_KeepShapes || PACKAGE_NAMED_KeepParts || PACKAGE_NAMED_KeepMade
+#if PACKAGE_NAMED_KeepShapes || PACKAGE_NAMED_KeepParts || PACKAGE_NAMED_KeepMade || PACKAGE_NAMED_KeepBesideOwner
 // Keeps the parts of each body that is kept when the scene changes (Scene.Keep), said once it is: a part is an entity of the scene
 // its body was spawned in
 event ShapesKept { }

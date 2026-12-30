@@ -243,14 +243,14 @@ Moving a node under any other node means what it did before.
 :::
 
 :::godot
-A new node is kept from the start where you add it to the root: `get_tree().root.add_child(made)`. One that a kept node adds with
-`add_child` or `add_sibling` stays too. To have it go with the scene the match has now, write
+A new node is kept from the start where you add it to the root, `get_tree().root.add_child(made)`, or beside the scene's own root,
+as `owner.add_sibling(made)` does for a node placed in that scene. One that a kept node adds with `add_child` or `add_sibling` stays too. To have it go with the scene the match has now, write
 `get_tree().current_scene.add_child(made)`.
 :::
 
 :::godot-csharp
-A new node is kept from the start where you add it to the root: `GetTree().Root.AddChild(made)`. One that a kept node adds with
-`AddChild` or `AddSibling` stays too. To have it go with the scene the match has now, write
+A new node is kept from the start where you add it to the root, `GetTree().Root.AddChild(made)`, or beside the scene's own root,
+as `Owner.AddSibling(made)` does for a node placed in that scene. One that a kept node adds with `AddChild` or `AddSibling` stays too. To have it go with the scene the match has now, write
 `GetTree().CurrentScene.AddChild(made)`.
 :::
 
