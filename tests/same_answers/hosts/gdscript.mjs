@@ -156,6 +156,6 @@ export default function gdscript(options) {
         source,
         host: async list => new Map(Object.entries(ask("run", list))),
         match,
-        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }],
+        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed") }],
     };
 }
