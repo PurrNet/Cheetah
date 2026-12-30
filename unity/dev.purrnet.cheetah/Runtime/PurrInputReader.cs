@@ -62,9 +62,8 @@ namespace PurrNet.Cheetah.Unity
             false;
 #endif
 
-#if ENABLE_LEGACY_INPUT_MANAGER
-        // The Input Manager's KeyCode for each of Keys.
-        static readonly KeyCode[] keyCodes =
+        // The Input Manager's KeyCode for each of Keys. Project Settings names the console's key by it in every project.
+        internal static readonly KeyCode[] KeyCodes =
         {
             // <embed_api unityKeyCodes>
             KeyCode.A, KeyCode.B, KeyCode.C, KeyCode.D, KeyCode.E, KeyCode.F, KeyCode.G, KeyCode.H, KeyCode.I,
@@ -85,7 +84,29 @@ namespace PurrNet.Cheetah.Unity
             KeyCode.KeypadPeriod,
             // </embed_api>
         };
+
+        // Whether a key of Keys went down this frame, and whether it's held
+        internal static bool WentDown(int key)
+        {
+#if PURR_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
+            return Keyboard.current is Keyboard keyboard && keyboard[inputSystemKeys[key]].wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKeyDown(KeyCodes[key]);
+#else
+            return false;
 #endif
+        }
+
+        internal static bool IsHeld(int key)
+        {
+#if PURR_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
+            return Keyboard.current is Keyboard keyboard && keyboard[inputSystemKeys[key]].isPressed;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKey(KeyCodes[key]);
+#else
+            return false;
+#endif
+        }
 
 #if PURR_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
         static readonly Key[] inputSystemKeys =
@@ -338,10 +359,10 @@ namespace PurrNet.Cheetah.Unity
         {
             // Nothing held, and nothing that went down and up again: no key is asked
             var any = Input.anyKey || first && Input.anyKeyDown;
-            for (var i = 0; any && i < keyCodes.Length; i++)
+            for (var i = 0; any && i < KeyCodes.Length; i++)
             {
-                var pressed = first && Input.GetKeyDown(keyCodes[i]);
-                if (pressed || Input.GetKey(keyCodes[i])) Hold(ref input, i, pressed);
+                var pressed = first && Input.GetKeyDown(KeyCodes[i]);
+                if (pressed || Input.GetKey(KeyCodes[i])) Hold(ref input, i, pressed);
             }
             Vector2 position = Input.mousePosition;
             var moved = mouseSeen ? position - lastMouse : Vector2.zero;

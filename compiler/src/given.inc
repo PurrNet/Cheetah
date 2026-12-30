@@ -26,7 +26,6 @@ typedef struct given_need {
     int place;         // Among the code's own parameters, or -1 for one to add
     int arg;           // GIVEN_OWNER: which of its own parameters that is
     bool fixed;        // A function's explicit parameter: passed on as it is, and never its caller's business
-    bool overload;     // Only another overload of what's called asks for it
     bool refused;      // Said to be one this code can't be given (given_refuse)
     bool tasked;       // A task this code starts takes it: it's the entity's own, never a copy of it
     bool stale;        // ...and a caller hands it on after it may have changed: this code asks the World for what it reads of it
@@ -35,9 +34,13 @@ typedef struct given_need {
 } given_need;
 
 typedef struct given_code given_code;
+typedef VEC(given_code *) given_codes;
 
 // One of the game's functions, generic or not
 static bool given_function(const decl *d) { return d->kind == DECL_FUNCTION || (d->kind == DECL_GENERIC && !d->owner); }
+
+// The function a declaration is or is one instantiation of, which code names
+static const decl *given_named_decl(const decl *d) { return d->generic_of ? d->generic_of : d; }
 
 // A component changed through the World, by its field, or whole where the field isn't known. Any component, where that
 // isn't known either (NULL): a call of what isn't found by its name, which is passed the World
@@ -69,9 +72,9 @@ struct given_code {
     VEC(given_lent) lent;
     VEC(expr *) calls;          // Every call in its text of a function there's a given_code for
     VEC(given_code *) callers;
-    VEC(given_code *) alike;     // The other functions of its name
-    VEC(given_code *) overloads; // ...and those a call can't be told from it by its number of arguments
-    int order;                   // Among the program's
+    VEC(given_code *) alike;    // The other functions of its name
+    const char *made;           // The instantiation of a generic it is, Show<int>, or NULL
+    VEC(given_code *) versions; // A generic's: its instantiations, where what each is given is worked out by itself (call_picks)
     VEC(str) names;             // Its parameters and locals
     VEC(str) assigned;          // ...and those that are `mut`
     VEC(str) got;               // ...and those that are what a TryGet got, and the component of each
@@ -86,7 +89,9 @@ struct given_code {
     bool valued;                // It may name a function as a value, no call (given_function_value)
     bool waits;                 // An async function that goes through no query before it has waited (given_waits_first)
     const decl *input;          // An input's Sample, Sanitize or Extrapolate
-    int made;                   // Names made for it
+    int names_made;             // Names made for it
+    bool listed;                // An instantiation that is among the program's codes
+    bool outside;               // Of an `extern` function, or another whose code isn't the game's: it's given nothing
 };
 
 // A row of a query, in its loop: what its bindings read may be changed as the loop goes on
@@ -97,8 +102,6 @@ typedef struct given_row {
     const given_need *query;
     given_changed_list changed;
 } given_row;
-
-typedef VEC(given_code *) given_codes;
 
 // GIVEN_ASK: once it's known what every call changes, whether the code reads its entity's own after a change
 typedef enum given_mode { GIVEN_COLLECT, GIVEN_ASK, GIVEN_SCAN, GIVEN_WRITE } given_mode;
@@ -173,7 +176,7 @@ static str given_name(given_code *code, const char *word)
 {
     for (;;) {
         sb name = {0};
-        sb_printf(&name, "%s%d", word, ++code->made);
+        sb_printf(&name, "%s%d", word, ++code->names_made);
         const str made = {name.data, (int)name.len};
         if (given_named(code, made)) continue;
         vec_push(code->names, made);
@@ -284,8 +287,7 @@ static bool given_add(given_code *code, const given_need *need, const loc at)
         vec_push(code->needs, made);
         return true;
     }
-    bool more = (had->overload && !need->overload) || (need->tasked && !had->tasked);
-    had->overload &= need->overload;
+    bool more = need->tasked && !had->tasked;
     had->tasked |= need->tasked;
     if (had->kind == GIVEN_ENTITY && had->of != need->of && had->of && had->asks != code->code) {
         had->of = NULL; // Two functions that take it as two classes: it's handed on as an Entity
@@ -383,14 +385,6 @@ static bool given_is_previous(const expr *entity)
     return entity->kind == E_CALL && str_eq_c(entity->name, "Previous") && entity->args.count == 1;
 }
 
-// Code of a program that is `code`, or an overload of it that can't be told from it yet, which all leave their queries out
-static bool given_leaves_queries(const given_code *code)
-{
-    for (int i = 0; i < code->overloads.count; i++)
-        if (!code->overloads.items[i]->waits) return false;
-    return code->waits;
-}
-
 // What a call of `to` in `code` brings it. True where that's more than it had.
 static int given_argument(const expr *call, const given_code *to, int arg);
 static bool given_pull_whose(checker *c, given_code *code, const expr *arg, loc at);
@@ -402,7 +396,7 @@ static bool given_pull(checker *c, given_code *code, const expr *call, given_cod
         given_need need = to->needs.items[i]; // A copy: `code` can be `to`, whose list grows
         need.tasked |= need.kind == GIVEN_COMPONENT && to->code->is_async;
         if (need.fixed || (with && need.kind == GIVEN_COMPONENT && need.of == with)) continue;
-        if (need.kind == GIVEN_QUERY && given_leaves_queries(to)) continue;
+        if (need.kind == GIVEN_QUERY && to->waits) continue;
         if (need.kind == GIVEN_OWNER || (need.kind == GIVEN_ENTITY && with && !given_in(call)->entity)) {
             const int at = need.kind == GIVEN_OWNER ? given_argument(call, to, need.arg) : 0;
             more |= given_pull_whose(c, code, need.kind == GIVEN_ENTITY ? given_in(call)->held : at < 0 ? NULL : call->args.items[at], call->at);
@@ -430,7 +424,7 @@ static bool given_pull(checker *c, given_code *code, const expr *call, given_cod
         more |= given_add(code, &need, call->at);
     }
     for (int i = 0; i < to->changes.count; i++) more |= given_changes(code, to->changes.items[i]);
-    if (any || (given_in(call)->entity && given_is_maybe(given_in(call)->entity))) {
+    if (any || (given_in(call)->entity && given_is_maybe(given_in(call)->entity))) { // (A Maybe's is asked for)
         const given_need world = {.kind = GIVEN_WORLD, .asks = to->code, .as = {.mode = holds ? PARAM_MUT : PARAM_READ,
                                   .type_name = str_from("World"), .name = str_from("purrWorld")}};
         more |= given_add(code, &world, call->at);
@@ -441,10 +435,11 @@ static bool given_pull(checker *c, given_code *code, const expr *call, given_cod
 // ---------------------------------------------------------------------------
 // Which function a call is of
 
+// How many arguments a call of `fn` is written with: nothing of what it's given
 static int given_arguments(const decl *fn, const bool least)
 {
     int count = 0;
-    for (int i = 0; i < fn->params.count; i++) {
+    for (int i = fn->given_count; i < fn->params.count; i++) {
         const param *p = &fn->params.items[i];
         if (str_eq_c(p->type_name, "Action") && i == fn->params.count - 1) continue;
         count += !least || !(p->default_value || (fn->is_async && p->mode == PARAM_QUERY));
@@ -457,10 +452,65 @@ static bool given_takes(const decl *fn, const int count)
     return given_arguments(fn, true) <= count && count <= given_arguments(fn, false);
 }
 
-// The function a call names, among those of its name the first that takes as many arguments, or NULL for a call of
-// anything else: a local, a method, a built-in
-static given_code *given_callee(checker *c, const given_code *from, const expr *e)
+static int given_before(const loc a, const loc b)
 {
+    if (a.file != b.file) return a.file < b.file ? -1 : 1;
+    if (a.line != b.line) return a.line < b.line ? -1 : 1;
+    return a.col == b.col ? 0 : a.col < b.col ? -1 : 1;
+}
+
+// By the place of the call, its name and the instantiation it is in, and then by what was found
+static int given_pick_order(const void *left, const void *right)
+{
+    const call_pick *a = left, *b = right;
+    int order = given_before(a->at, b->at);
+    if (!order) order = a->name.len != b->name.len ? a->name.len - b->name.len : memcmp(a->name.ptr, b->name.ptr, (size_t)a->name.len);
+    return order ? order : strcmp(a->in ? a->in : "", b->in ? b->in : "");
+}
+
+// What the check before this one found a call of `name` to mean, or NULL where it found nothing or, for one text checked for
+// several types with no name of its own, not one thing
+static const call_pick *given_pick(const checker *c, const given_code *from, const expr *e, const str name)
+{
+    const call_picks *picks = c->prog->picks;
+    if (!picks || !picks->count) return NULL;
+    const decl *owner = from->code->owner;
+    const call_pick want = {.at = e->at, .name = name, .in = from->made ? from->made : owner ? owner->generic_name : NULL};
+    const call_pick *found = bsearch(&want, picks->items, (size_t)picks->count, sizeof *picks->items, given_pick_order);
+    if (!found) return NULL;
+    const call_pick *const end = picks->items + picks->count;
+    while (found > picks->items && !given_pick_order(&want, found - 1)) found--;
+    for (const call_pick *other = found + 1; other < end && !given_pick_order(&want, other); other++)
+        if (given_before(other->of, found->of) || strcmp(other->made ? other->made : "", found->made ? found->made : "") != 0) return NULL;
+    return found;
+}
+
+static void given_sort_picks(program *prog)
+{
+    if (prog->found.count) qsort(prog->found.items, (size_t)prog->found.count, sizeof *prog->found.items, given_pick_order);
+}
+
+static given_code *given_version(checker *c, given_code *generic, const char *made);
+
+// Whether the code is a method's, which has its type's own by their names
+static bool given_type_code(const decl *code) { return code->owner && !code->is_operator && !code->is_interpolate; }
+
+// A Func the type keeps, which its methods call by its name
+static bool given_func_field(const decl *owner, const str name)
+{
+    for (int i = 0; i < owner->fields.count; i++) {
+        const field *f = &owner->fields.items[i];
+        if (str_eq(f->name, name)) return f->type_ref && str_eq_c(f->type_ref->name, "Func");
+    }
+    return false;
+}
+
+// The function a call names: the one the check before this found it to mean, or the only one of its name that takes as many
+// arguments. NULL for a call of anything else, a local, a method, a built-in, an extern, and where it may be of several,
+// which `may` gets
+static given_code *given_callee(checker *c, const given_code *from, const expr *e, given_codes *may)
+{
+    const decl *own = from->code;
     str text = e->name;
     if (e->kind == E_METHOD) {
         const expr *root = chain_root(e->object);
@@ -469,29 +519,46 @@ static given_code *given_callee(checker *c, const given_code *from, const expr *
         sb full = {0};
         sb_printf(&full, STR_FMT "." STR_FMT, STR_ARG(left), STR_ARG(e->name));
         text = (str){full.data, (int)full.len};
-    } else if (given_named(from, e->name)) {
-        return NULL;
+    } else if (given_named(from, e->name) || (given_type_code(own) && (find_method(own->owner, e->name) || given_func_field(own->owner, e->name)))) {
+        return NULL; // (In a method, its type's come before the functions: check_call)
     }
     decl *other;
     decl *fn = lookup(c->prog, from->code->unit, text, NAME_FUNCTION, &other);
     if (!fn || !fn->given_code) return NULL;
-    given_code *first = fn->given_code;
-    if (given_takes(fn, e->args.count)) return first;
-    for (int i = 0; i < first->alike.count; i++)
-        if (given_takes(first->alike.items[i]->code, e->args.count)) return first->alike.items[i];
-    return first;
+    given_code *const first = fn->given_code;
+    const call_pick *pick = given_pick(c, from, e, fn->name);
+    for (int i = -1; pick && i < first->alike.count; i++) {
+        given_code *const one = i < 0 ? first : first->alike.items[i];
+        if (!given_before(one->code->at, pick->of)) return one->outside ? NULL : pick->made ? given_version(c, one, pick->made) : one;
+    }
+    const bool versions = c->prog->picks && fn->kind == DECL_GENERIC; // Which instantiation it means is what isn't known
+    if (!first->alike.count && !versions) return first;
+    // `priority: ...`, the last a call of a local worker may say, is none of the function's
+    const int last = e->args.count - 1;
+    const bool priority = last >= 0 && last < e->arg_names.count && str_eq_c(e->arg_names.items[last], "priority");
+    for (int i = -1; i < first->alike.count; i++) {
+        given_code *const one = i < 0 ? first : first->alike.items[i];
+        if (given_takes(one->code, e->args.count) || (priority && one->code->is_worker && given_takes(one->code, last))) vec_push(*may, one);
+    }
+    if (may->count > 1 || (may->count && c->prog->picks && may->items[0]->code->kind == DECL_GENERIC)) return NULL;
+    given_code *const only = may->count ? may->items[0] : first; // (None takes them: said as the call is checked)
+    may->count = 0;
+    return only->outside ? NULL : only;
 }
 
 // The function a name is where it's no call: one whose value code can only keep where it's given nothing
 static void given_function_value(given_walk *w, const expr *e)
 {
     if (w->mode == GIVEN_SCAN || (w->mode == GIVEN_WRITE && !w->code->valued) || given_named(w->code, e->name)) return;
+    const decl *own = w->code->code;
+    if (given_type_code(own) && (field_named(own->owner, e->name) || find_property(own->owner, e->name) || find_method(own->owner, e->name))) return;
     decl *other;
     const decl *fn = lookup(w->c->prog, w->code->code->unit, e->name, NAME_FUNCTION, &other);
     if (w->mode == GIVEN_COLLECT) {
         w->code->valued |= fn && fn->given_code;
         return;
     }
+    if (fn && fn->given_code && fn->given_code->alike.count) return; // Said where the Func it goes to says which (callable_given)
     for (int i = 0; fn && fn->given_code && i < fn->given_code->needs.count; i++) {
         if (fn->given_code->needs.items[i].fixed) continue;
         diag_error(e->at, "'" STR_FMT "' is given what it needs by the code that calls it, so it can't be kept or passed as a value",
@@ -770,7 +837,7 @@ static void given_call_here(given_walk *w, expr *e, const given_code *to)
     VEC(expr *) first = {0};
     for (int i = 0; i < to->needs.count; i++) {
         const given_need *need = &to->needs.items[i];
-        if (need->fixed || (need->kind == GIVEN_QUERY && given_leaves_queries(to))) continue;
+        if (need->fixed || (need->kind == GIVEN_QUERY && to->waits)) continue;
         if (need->kind == GIVEN_OWNER || (need->kind == GIVEN_ENTITY && given_in(e)->held)) {
             vec_push(first, need->kind == GIVEN_OWNER ? given_pass_owner(w, e, to, need) : given_pass_with(w, e, to, need));
             continue;
@@ -783,6 +850,7 @@ static void given_call_here(given_walk *w, expr *e, const given_code *to)
         vec_push(first, has);
     }
     given_put(e, first.items, first.count);
+    given_of(e)->put = first.count;
 }
 
 // `row.unit`, for a call `at row.entity`: NULL where the loop may have changed it since it came to the row, and for a call
@@ -882,7 +950,7 @@ static void given_call_at(given_walk *w, expr *e, const given_code *to, const ex
     int owner = 0;
     for (int i = 0; i < to->needs.count; i++) {
         const given_need *need = &to->needs.items[i];
-        if (need->fixed || (need->kind == GIVEN_QUERY && given_leaves_queries(to))) continue;
+        if (need->fixed || (need->kind == GIVEN_QUERY && to->waits)) continue;
         if (need->kind == GIVEN_OWNER) {
             vec_push(first, owners.items[owner++]);
             continue;
@@ -941,6 +1009,7 @@ static void given_call_at(given_walk *w, expr *e, const given_code *to, const ex
         }
     }
     given_put(e, first.items, first.count);
+    given_of(e)->put = first.count;
     given_of(e)->entity = NULL;
 }
 
@@ -975,15 +1044,24 @@ static decl *given_type_of(checker *c, const given_code *to)
 }
 
 // The function made for the calls of `to` at an entity whose value is used, or whose entity is worked out: it takes the
-// entity and what `to` takes, and returns what `to` does, or the type's default where the entity lacks what `to` changes
-static decl *given_wrapper(given_walk *w, given_code *to)
+// entity and what `to` takes, and returns what `to` does, or the type's default where the entity lacks what `to` changes.
+// `mark`: the call's Maybe, Previous or Expected of the entity, or NULL. What an Expected says is its own call's alone
+static decl *given_wrapper(given_walk *w, given_code *to, const expr *mark)
 {
     decl *fn = to->code;
-    if (fn->given_wrapper) return fn->given_wrapper;
+    const bool says = mark && !given_is_maybe(mark) && !given_is_previous(mark);
+    for (int i = 0; i < fn->given_wrappers.count; i++) {
+        const expr *had = fn->given_wrappers.items[i]->given_mark;
+        const bool same = mark && had ? str_eq(mark->name, had->name) && (!says || !given_before(mark->at, had->at)) : mark == had;
+        if (same) return fn->given_wrappers.items[i];
+    }
     decl *made = NEW(decl);
     made->kind = DECL_FUNCTION;
+    made->given_mark = mark;
     sb name = {0};
-    sb_printf(&name, "purrAt_" STR_FMT, STR_ARG(fn->name));
+    sb_printf(&name, "purrAt" STR_FMT, STR_ARG(mark ? mark->name : (str){0}));
+    if (says) sb_printf(&name, "%d", fn->given_wrappers.count);
+    sb_printf(&name, "_" STR_FMT, STR_ARG(fn->name));
     made->name = (str){name.data, (int)name.len};
     sb full = {0};
     if (fn->qualified.len > fn->name.len) sb_printf(&full, "%.*s", fn->qualified.len - fn->name.len, fn->qualified.ptr);
@@ -992,6 +1070,7 @@ static decl *given_wrapper(given_walk *w, given_code *to)
     made->at = made->body_at = made->end = fn->at;
     made->unit = fn->unit;
     made->is_dev = fn->is_dev;
+    made->shares_name = fn->shares_name; // Each that shares it may have one
     made->return_type_at = fn->return_type_at;
     made->return_type_qual_at = fn->return_type_qual_at;
     made->return_type_name = fn->return_type_name;
@@ -1016,7 +1095,13 @@ static decl *given_wrapper(given_walk *w, given_code *to)
     vec_push(made->params, entity);
     expr *call = given_new(E_CALL, fn->at);
     call->name = given_text(w->c, fn->unit, fn, NAME_FUNCTION);
-    given_of(call)->entity = given_new_name(entity.name, fn->at);
+    expr *target = given_new_name(entity.name, says ? mark->at : fn->at); // (What's missing is said where the call is)
+    if (mark) {
+        expr *marked = given_copy(mark);
+        marked->args.items[0] = target;
+        target = marked;
+    }
+    given_of(call)->entity = target;
     for (int i = fn->given_count; i < fn->params.count; i++) {
         param p = fn->params.items[i];
         if (p.default_value) p.default_value = given_copy(p.default_value);
@@ -1029,13 +1114,18 @@ static decl *given_wrapper(given_walk *w, given_code *to)
     made->body = given_new_stmt(S_BLOCK, fn->at);
     stmt *run = given_new_stmt(nothing && !fn->is_async ? S_EXPR : S_RETURN, fn->at);
     run->value = call;
+    if (fn->fails_name.len) { // It fails as that does
+        run->value = given_new(E_TRY, fn->at);
+        run->value->lhs = call;
+    }
     vec_push(made->body->stmts, run);
-    fn->given_wrapper = made;
+    vec_push(fn->given_wrappers, made);
     made->given_made = true;
     vec_push(w->c->prog->decls, made);
     given_code *code = given_registered(w->c, made, &made->body);
     vec_push(code->calls, call);
     given_of(call)->callee = to;
+    given_of(call)->sure = true;
     given_walk w_made = {.c = w->c, .code = code, .mode = GIVEN_COLLECT};
     for (int i = 0; i < call->args.count; i++) given_note_whose(&w_made, call->args.items[i]);
     given_pull(w->c, code, call, to);
@@ -1076,15 +1166,6 @@ static bool given_once(const expr *entity, const given_code *to)
     return uses == 1 && given_size(entity) <= GIVEN_COPIED;
 }
 
-// Whether a call makes something with an `out`, which what follows the call reads whether or not the entity was there: a
-// function made for it does, where an Edit's block would keep it to itself
-static bool given_makes(const given_walk *w, const expr *call)
-{
-    for (int i = 0; i < call->args.count && !w->code->code->given_made; i++)
-        if (call->args.items[i]->is_out || call->args.items[i]->out_local) return true;
-    return false;
-}
-
 // Whether what a call is passed may give the place its entity is read from another: whose it is, is worked out first
 static bool given_moves(const expr *call, const expr *entity)
 {
@@ -1092,45 +1173,150 @@ static bool given_moves(const expr *call, const expr *entity)
     return entity->kind == E_MEMBER && given_passed_acts(call);
 }
 
+// The locals the `out`s of `e` declare: they are of the code around `all`, which `e` is now in
+static void given_take_outs(expr *e, stmt *all)
+{
+    if (!e) return;
+    if (e->out_local && !str_eq_c(e->out_local->name, "_")) {
+        e->out_local->given_outside = true;
+        vec_push(all->given_outs, e->out_local);
+    }
+    if (e->kind == E_BLOCK) {
+        for (int i = 0; i < e->block->given_outs.count; i++) vec_push(all->given_outs, e->block->given_outs.items[i]);
+        e->block->given_outs.count = 0;
+    }
+    given_take_outs(e->object, all);
+    given_take_outs(e->cond, all);
+    if (e->kind == E_SWITCH) return; // Each arm has its own
+    given_take_outs(e->lhs, all);
+    given_take_outs(e->rhs, all);
+    for (int i = 0; i < e->args.count; i++) given_take_outs(e->args.items[i], all);
+    for (int i = 0; i < e->inits.count; i++) given_take_outs(e->inits.items[i].value, all);
+}
+
+// `left = default;`, for each variable of the code's own that a call makes: NULL where there is none
+static stmt *given_unmade(const expr *call)
+{
+    stmt *all = NULL;
+    for (int i = 0; i < call->args.count; i++) {
+        const expr *made = call->args.items[i];
+        if (!made->is_out || made->out_local || (made->kind == E_NAME && str_eq_c(made->name, "_"))) continue;
+        stmt *set = given_new_stmt(S_ASSIGN, call->at);
+        set->op = T_ASSIGN;
+        set->target = given_copy(made);
+        set->target->is_out = false;
+        set->value = given_new(E_DEFAULT, call->at);
+        if (!all) all = given_new_stmt(S_BLOCK, call->at);
+        vec_push(all->stmts, set);
+    }
+    return all;
+}
+
+static expr *given_there(given_walk *w, const expr *entity, const given_code *to);
+
+// Into `all`, `s`, whose value is a call `at` an entity: run where the entity has what the call changes, and at a Maybe
+// where it's there. Where it isn't run nothing the call is passed is worked out, and what it would have made with an `out`
+// is the type's default, or at a Maybe what it was. True where it may not be run
+static bool given_run_at(given_walk *w, stmt *all, stmt *s, expr *call, given_code *to)
+{
+    const expr *mark = given_marked(given_in(call)->entity), *entity = mark ? mark->args.items[0] : given_in(call)->entity;
+    const bool maybe = mark && given_is_maybe(mark);
+    given_exprs held = {0};
+    given_call_at(w, call, to, given_in(call)->entity, &held);
+    stmt *none = held.count && !maybe ? given_unmade(call) : NULL;
+    if (none && s->kind != S_RETURN) {
+        stmt *ran = given_new_stmt(S_VAR, s->at), *does = given_new_stmt(S_ASSIGN, s->at), *both = given_new_stmt(S_BLOCK, s->at);
+        ran->name = given_name(w->code, "purrRan");
+        ran->name_at = s->at;
+        ran->is_mut = ran->read = true;
+        ran->value = given_new(E_BOOL, s->at);
+        does->op = T_ASSIGN;
+        does->target = given_new_name(ran->name, s->at);
+        does->value = given_new(E_BOOL, s->at);
+        does->value->bool_value = true;
+        vec_push(both->stmts, s);
+        vec_push(both->stmts, does);
+        s = both;
+        stmt *unless = given_new_stmt(S_IF, s->at);
+        unless->cond = given_new(E_UNARY, s->at);
+        unless->cond->op = T_NOT;
+        unless->cond->lhs = given_new_name(ran->name, s->at);
+        unless->then_stmt = none;
+        unless->given_unmade = true;
+        none = unless;
+        vec_push(all->stmts, ran);
+    }
+    s = given_in_edits(&held, s);
+    if (maybe && !held.count) { // What it changes is the test, where it changes something
+        stmt *asked = given_new_stmt(S_IF, s->at);
+        asked->cond = given_there(w, entity, to);
+        asked->then_stmt = given_new_stmt(S_BLOCK, s->at);
+        vec_push(asked->then_stmt->stmts, s);
+        s = asked;
+    }
+    vec_push(all->stmts, s);
+    if (none) vec_push(all->stmts, none);
+    return maybe || held.count;
+}
+
+// Whether what a function gives can be one side of a `?:`: no T?, no error and no task
+static bool given_gives_plain(checker *c, const decl *fn)
+{
+    if (fn->is_async || fn->fails_name.len || (fn->return_type_ref && fn->return_type_ref->optional)) return false;
+    decl *other, *d = lookup(c->prog, fn->unit, fn->return_type_name, NAME_TYPE, &other);
+    return !d || d->kind != DECL_ALIAS || resolve_alias_type(c, d).kind != TY_OPTIONAL;
+}
+
+static bool given_outs(const expr *call)
+{
+    for (int i = 0; i < call->args.count; i++)
+        if (call->args.items[i]->is_out) return true;
+    return false;
+}
+
 // F(...) at entity where its value is used
 static void given_call_value(given_walk *w, expr *e, given_code *to)
 {
     const expr *mark = given_marked(given_in(e)->entity);
     const expr *of = mark ? mark->args.items[0] : given_in(e)->entity;
-    const bool plain = given_plain(of) && !given_moves(e, of);
-    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to)) {
+    const bool plain = given_plain(of) && !given_moves(e, of), maybe = mark && given_is_maybe(mark);
+    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to) && !maybe) {
         given_exprs none = {0};
         given_call_at(w, e, to, given_in(e)->entity, &none);
         return;
     }
-    const bool generic = to->code->kind == DECL_GENERIC; // No function could be made of it that says its types
-    const bool makes = given_makes(w, e);
-    const bool alone = to->code->is_async || to->code->fails_name.len || makes;
-    if (generic && alone) {
-        diag_error(given_in(e)->at, "'" STR_FMT "' has type parameters and %s, so it can't be called for another entity",
-                   STR_ARG(to->code->name), makes ? "an 'out' parameter" : "can fail");
-        diag_note("call it from a function of that entity's own, and call that one");
-        given_of(e)->entity = NULL;
-        given_call_here(w, e, to);
-        return;
-    }
-    if ((plain || generic) && !alone && !str_eq_c(to->code->return_type_name, "void")) {
-        // The Edits where the call is, which leave its value in a local: the default where the entity lacks what it changes
+    const bool generic = given_named_decl(to->code)->kind == DECL_GENERIC; // No function could be made of it that says its types
+    const bool wraps = to->code->is_async || to->code->fails_name.len; // What it gives is more than its value
+    const bool nothing = !wraps && str_eq_c(to->code->return_type_name, "void");
+    if ((maybe || generic || ((plain || mark) && !wraps)) && !nothing) {
         expr *call = NEW(expr);
         *call = *e;
+        if (plain && maybe && !given_holds(w, e, of, to) && given_gives_plain(w->c, to->code) && !given_outs(e)) {
+            given_exprs none = {0}; // Has<C>(entity) ? F(...) : default
+            given_call_at(w, call, to, given_in(call)->entity, &none);
+            *e = *given_new(E_CONDITIONAL, call->at);
+            e->cond = given_there(w, of, to);
+            e->lhs = call;
+            e->rhs = given_new(E_DEFAULT, call->at);
+            return;
+        }
+        // The call in a block of its own, which leaves its value in a local: the default where the call isn't run
         const str said = given_name(w->code, "purrSaid");
         stmt *value = given_new_stmt(S_VAR, e->at), *set = given_new_stmt(S_ASSIGN, e->at), *all = given_new_stmt(S_BLOCK, e->at);
+        given_take_outs(call, all);
         value->name = said;
         value->name_at = e->at;
         value->is_mut = value->typed = value->read = true;
         value->value = given_new(E_DEFAULT, e->at);
+        given_of(value->value)->fine = true;
         value->given_said = true;
         if (!plain) { // What's worked out is, once, before the rest
             stmt *whose = given_new_stmt(S_VAR, e->at);
             whose->name = given_name(w->code, "purrWhose");
             whose->name_at = e->at;
             whose->value = (expr *)of;
-            whose->value->maybe = mark && given_is_maybe(mark);
+            whose->value->maybe = maybe;
+            whose->read = true;
             vec_push(all->stmts, whose);
             expr *name = given_new_name(whose->name, e->at);
             if (mark) given_in(call)->entity->args.items[0] = name;
@@ -1139,23 +1325,25 @@ static void given_call_value(given_walk *w, expr *e, given_code *to)
         set->op = T_ASSIGN;
         set->target = given_new_name(said, e->at);
         set->value = call;
-        given_exprs held = {0};
-        given_call_at(w, call, to, given_in(call)->entity, &held);
         vec_push(all->stmts, value);
-        vec_push(all->stmts, given_in_edits(&held, set));
+        for (int i = 0; maybe && i < call->args.count; i++)
+            if (call->args.items[i]->is_out && !call->args.items[i]->out_local) vec_push(all->given_sets, call->args.items[i]);
+        (void)given_run_at(w, all, set, call, to);
         *e = *given_new(E_BLOCK, call->at);
         given_of(e)->gives = to->code;
         e->block = all;
         e->lhs = given_new_name(said, call->at);
         return;
     }
-    const decl *made = given_wrapper(w, to);
+    const decl *made = given_wrapper(w, to, mark);
     const decl *whose = given_type_of(w->c, to);
     expr *entity = whose ? given_as(w, of, whose) : (expr *)of;
     e->kind = E_CALL;
     e->object = NULL;
     e->name = given_text(w->c, w->code->code->unit, made, NAME_FUNCTION);
     given_of(e)->entity = NULL;
+    given_of(e)->callee = made->given_code;
+    given_of(e)->sure = true;
     given_put(e, &entity, 1);
     given_call_here(w, e, made->given_code);
 }
@@ -1598,7 +1786,8 @@ static given_opened given_cases_at(given_walk *w, const expr *e)
     int of = -1;
     for (int i = w->rows.count - 1; i >= 0 && of < 0; i--)
         if (str_eq(w->rows.items[i].name, at->object->name)) of = i;
-    given_code *const to = of < 0 ? NULL : given_callee(w->c, w->code, e);
+    given_codes may = {0};
+    given_code *const to = of < 0 ? NULL : given_callee(w->c, w->code, e, &may);
     if (!to || !to->code->dispatch.count || to->code->dispatch.count > GIVEN_CASES || str_starts_with_c(to->code->return_type_name, "Task")) return all;
     const decl *const fn = to->code;
     if (e->arg_names.count || e->args.count != fn->params.count) return all;
@@ -1848,51 +2037,35 @@ static expr *given_there(given_walk *w, const expr *entity, const given_code *to
 // A statement whose whole value is a call at another entity
 static stmt *given_statement_at(given_walk *w, stmt *s, expr *call, given_code *to)
 {
-    stmt *before = NULL;
     const expr *mark = given_marked(given_in(call)->entity);
+    const bool maybe = mark && given_is_maybe(mark);
     expr **entity = mark ? &((expr *)mark)->args.items[0] : &given_of(call)->entity;
-    // Worked out once. (A Maybe's may be asked for before the call, below, so it is read twice)
-    const bool twice = (mark && given_is_maybe(mark) && s->kind == S_EXPR) || !given_once(*entity, to);
+    stmt *all = given_new_stmt(S_BLOCK, s->at), *outs = given_new_stmt(S_BLOCK, s->at);
+    given_take_outs(call, outs);
+    // Worked out once. (A Maybe's may be asked for before the call, so it is read twice)
+    const bool twice = maybe || !given_once(*entity, to);
     if ((!given_plain(*entity) && twice) || given_moves(call, *entity)) {
-        before = given_new_stmt(S_VAR, (*entity)->at);
+        stmt *before = given_new_stmt(S_VAR, (*entity)->at);
         before->name = given_name(w->code, "purrAt");
         before->name_at = (*entity)->at;
         before->value = *entity;
-        before->value->maybe = mark && given_is_maybe(mark);
+        before->value->maybe = maybe;
         before->read = true;
         *entity = given_new_name(before->name, before->at);
+        vec_push(all->stmts, before);
     }
-    given_exprs held = {0};
-    given_call_at(w, call, to, given_in(call)->entity, &held);
-    stmt *run = given_in_edits(&held, s);
-    if (mark && given_is_maybe(mark) && !held.count && s->kind == S_EXPR) { // Nothing it changes is the test, so it's asked
-        stmt *asked = given_new_stmt(S_IF, s->at);
-        asked->cond = given_there(w, *entity, to);
-        asked->then_stmt = given_new_stmt(S_BLOCK, s->at);
-        vec_push(asked->then_stmt->stmts, run);
-        run = asked;
-    }
-    const bool ends = s->kind == S_RETURN && held.count;
-    if (!before && !ends) return run;
-    stmt *block = given_new_stmt(S_BLOCK, s->at);
-    block->given_several = true;
-    if (before) vec_push(block->stmts, before);
-    vec_push(block->stmts, run);
-    if (ends) { // The entity has no such component: nothing ran
-        for (int i = 0; i < call->args.count; i++) {
-            const expr *made = call->args.items[i];
-            if (!made->is_out || made->kind != E_NAME) continue;
-            stmt *set = given_new_stmt(S_ASSIGN, s->at);
-            set->op = T_ASSIGN;
-            set->target = given_new_name(made->name, s->at);
-            set->value = given_new(E_DEFAULT, s->at);
-            vec_push(block->stmts, set);
-        }
+    if (given_run_at(w, all, s, call, to) && s->kind == S_RETURN) {
         stmt *none = given_new_stmt(S_RETURN, s->at);
         none->value = given_new(E_DEFAULT, s->at);
-        vec_push(block->stmts, none);
+        vec_push(all->stmts, none);
     }
-    return block;
+    if (outs->given_outs.count) {
+        outs->stmts.items = all->stmts.items;
+        outs->stmts.count = outs->stmts.cap = all->stmts.count;
+        return outs;
+    }
+    all->given_several = true;
+    return all->stmts.count == 1 ? all->stmts.items[0] : all;
 }
 
 static stmt *given_stmt(given_walk *w, stmt *s)
@@ -1976,8 +2149,10 @@ static stmt *given_stmt(given_walk *w, stmt *s)
     case S_EXPR:
     case S_RETURN: {
         expr *call = s->value;
+        // `try F(...) at entity;`, whose error is the code's own, and `(F(...) at entity)!;`
+        if (call && (call->kind == E_TRY || call->kind == E_DEFAULTED) && given_in(call->lhs)->entity) call = call->lhs;
         const bool calls = call && (call->kind == E_CALL || call->kind == E_METHOD);
-        const given_opened cases = calls && s->kind == S_EXPR ? given_cases_at(w, call) : (given_opened){0};
+        const given_opened cases = calls && s->kind == S_EXPR && call == s->value ? given_cases_at(w, call) : (given_opened){0};
         if (cases.count) { // if (Has<C>(row.entity)) F(...) at row.entity; else ...
             stmt *all = NULL;
             for (int i = cases.count - 1; i >= 0; i--) {
@@ -1998,10 +2173,7 @@ static stmt *given_stmt(given_walk *w, stmt *s)
         given_code *to = calls && w->mode == GIVEN_WRITE && given_in(call)->entity ? given_in(call)->callee : NULL;
         const int before = w->before.count;
         given_value(w, call, to != NULL, true);
-        if (!to) return given_after(w, before, s);
-        if (!given_makes(w, call)) return given_after(w, before, given_statement_at(w, s, call, to));
-        given_call_value(w, call, to);
-        return given_after(w, before, s);
+        return given_after(w, before, to ? given_statement_at(w, s, call, to) : s);
     }
     case S_FAIL:
         given_expr(w, s->value);
@@ -2158,8 +2330,7 @@ static void given_names_hands(const decl *d, const given_code *runs)
     if (memcmp(runs->code->name.ptr, d->name.ptr, (size_t)d->name.len) == 0) runs->code->dispatch_hands = true;
 }
 
-// The functions of one name a call can't tell apart by how many arguments it has are given the same
-static void given_find_overloads(checker *c, given_code *code)
+static void given_find_alike(checker *c, given_code *code)
 {
     const decl *d = code->code;
     const decl_index *index = decls_by(c->prog, false);
@@ -2167,10 +2338,13 @@ static void given_find_overloads(checker *c, given_code *code)
     const uint32_t h = name_hash(name_hash(NAME_HASH, ns.ptr, (size_t)ns.len), d->name.ptr, (size_t)d->name.len);
     for (int i = index->first[h & (uint32_t)(index->buckets - 1)]; i >= 0; i = index->next[i]) {
         decl *o = c->prog->decls.items[i];
-        if (o == d || !given_function(o) || !o->given_code || !str_eq(o->name, d->name) || !str_eq(decl_ns(o), ns)) continue;
+        if (o == d || !given_function(o) || !str_eq(o->name, d->name) || !str_eq(decl_ns(o), ns)) continue;
+        if (!o->given_code) { // A call may mean one there is no code of as well
+            if (o->generic_of) continue;
+            given_registered(c, o, &o->body)->outside = true;
+            given_find_alike(c, o->given_code);
+        }
         vec_push(code->alike, o->given_code);
-        const int least = given_arguments(d, true), most = given_arguments(d, false);
-        if (given_arguments(o, false) >= least && given_arguments(o, true) <= most) vec_push(code->overloads, o->given_code);
     }
 }
 
@@ -2191,12 +2365,12 @@ static void given_register_input(checker *c, decl *input, given_codes *codes)
         }
         given_code *made = given_registered(c, d, bodies[i]);
         made->input = input;
-        made->order = codes->count;
         vec_push(*codes, made);
     }
 }
 
-// Its parameters as they come out: what it's given first, in one order for all the overloads, then its own
+// Its parameters as they come out: what it's given first, then its own. A generic's stay as they're written, for a call to
+// say its types by: each instantiation has what it is given itself (given_write_instance)
 static void given_write_params(checker *c, given_code *code)
 {
     decl *d = code->code;
@@ -2215,6 +2389,7 @@ static void given_write_params(checker *c, given_code *code)
                 else vec_push(code->names, p->name);
                 own->name = p->name;
                 own->name_at = need->at;
+                own->given_bound = true;
             }
             if (own->mode == PARAM_READ && p->mode == PARAM_MUT) own->mode_word = str_from("mut");
             own->mode = p->mode;
@@ -2248,7 +2423,7 @@ static void given_write_params(checker *c, given_code *code)
         }
         if (need->place < 0) vec_push(first, *p);
     }
-    if (!first.count) return;
+    if (!first.count || d->kind == DECL_GENERIC) return;
     if (system) { // A handler's trigger and a command's sender stay the first
         for (int i = 0; i < first.count; i++) vec_push(d->params, first.items[i]);
         return;
@@ -2286,13 +2461,6 @@ static void given_refuse(checker *c, given_code *code)
             diag_error(need->at, "this needs %s, and '" STR_FMT "' runs for no entity", given_what(need), STR_ARG(d->name));
             diag_note("'" STR_FMT "' is given it: say whose, '" STR_FMT "(...) at entity'", STR_ARG(need->asks->name),
                       STR_ARG(need->asks->name));
-            return;
-        }
-        if (system && need->overload && need->kind == GIVEN_COMPONENT) { // It would run for fewer entities than it says
-            diag_error(need->at, "this may be another function of its name, '" STR_FMT "', which needs %s, and '" STR_FMT
-                       "' doesn't ask for one", STR_ARG(need->asks->name), given_what(need), STR_ARG(d->name));
-            diag_note("give the functions different names, or write 'with " STR_FMT "' in '" STR_FMT "'", STR_ARG(need->of->name),
-                      STR_ARG(d->name));
             return;
         }
         if (code->method) {
@@ -2401,10 +2569,38 @@ static void given_collect(checker *c, given_code *code)
     given_stmt(&w, *code->body);
     for (int k = 0; k < code->calls.count; k++) {
         expr *call = code->calls.items[k];
-        given_code *to = given_callee(c, code, call);
-        if (to) given_of(call)->callee = to;
-        else if (given_takes_world(&w, call)) given_changes(code, NULL);
+        given_codes may = {0};
+        given_code *to = given_callee(c, code, call, &may);
+        if (to) {
+            given_of(call)->callee = to;
+            given_of(call)->sure = true;
+        } else if (may.count && c->prog->picks) {
+            given_of(call)->loose = true;
+        } else if (may.count) {
+            given_of(call)->may = may.items;
+            given_of(call)->may_count = may.count;
+        } else if (given_takes_world(&w, call)) {
+            given_changes(code, NULL);
+        }
     }
+}
+
+// One instantiation of a generic, whose calls can mean other functions than another's: read from its text, for what it is
+// given to be worked out. (The one the program gets is read again: given_write_instance)
+static given_code *given_version(checker *c, given_code *generic, const char *made)
+{
+    for (int i = 0; i < generic->versions.count; i++)
+        if (strcmp(generic->versions.items[i]->made, made) == 0) return generic->versions.items[i];
+    decl *d = generic->code->kind == DECL_GENERIC ? parse_generic_instance(generic->code) : NULL;
+    if (!d) return generic;
+    const unit *const was = c->unit;
+    c->unit = d->unit;
+    d->generic_of = generic->code;
+    given_code *code = given_registered(c, d, &d->body);
+    code->made = made;
+    vec_push(generic->versions, code);
+    c->unit = was;
+    return code;
 }
 
 // Whether anything in `code`'s text comes out otherwise than it's written, now that what each function is given is known
@@ -2425,17 +2621,38 @@ static bool given_writes(const given_code *code)
 // An instance of generic `g`, read again from its text: given what `g` is, its calls written as `g`'s are
 static void given_write_instance(checker *c, const decl *g, decl *d)
 {
-    const given_code *of = g->given_code;
-    if (!of) return;
+    if (!g->given_code) return;
     const unit *const was = c->unit;
     c->unit = d->unit;
     given_code *code = given_registered(c, d, &d->body);
+    if (c->prog->finds_picks) { // Only what its own clause says
+        given_write_params(c, code);
+        c->unit = was;
+        return;
+    }
+    const given_code *of = g->given_code;
+    if (c->prog->picks) {
+        code->made = d->generic_name;
+        const int known = of->versions.count;
+        given_code *version = given_version(c, g->given_code, d->generic_name);
+        if (known != of->versions.count) { // That nothing which is checked calls: what it calls is worked out already
+            given_collect(c, version);
+            for (bool more = true; more;) {
+                more = false;
+                for (int k = 0; k < version->calls.count; k++) {
+                    expr *call = version->calls.items[k];
+                    if (given_in(call)->callee) more |= given_pull(c, version, call, given_in(call)->callee);
+                }
+            }
+        }
+        of = version;
+    }
     given_collect(c, code);
     code->needs.items = NULL;
     code->needs.count = code->needs.cap = 0;
     for (int i = 0; i < of->needs.count; i++) {
         given_need need = of->needs.items[i];
-        if (need.asks == g) need.asks = d;
+        if (need.asks == of->code) need.asks = d;
         need.as.query.items = NULL;
         need.as.query.count = need.as.query.cap = 0;
         for (int k = 0; k < of->needs.items[i].as.query.count; k++) vec_push(need.as.query, of->needs.items[i].as.query.items[k]);
@@ -2443,6 +2660,7 @@ static void given_write_instance(checker *c, const decl *g, decl *d)
     }
     for (int i = 0; i < of->changes.count; i++) vec_push(code->changes, of->changes.items[i]);
     for (int i = 0; i < of->run.count; i++) vec_push(code->run, of->run.items[i]);
+    for (int i = 0; i < of->handed.count; i++) code->handed.items[i].valued = of->handed.items[i].valued;
     given_write_params(c, code);
     given_walk w = {.c = c, .code = code, .mode = GIVEN_WRITE};
     d->body = given_stmt(&w, d->body);
@@ -2502,12 +2720,18 @@ static void given_settle(checker *c, given_codes *line, const int all)
         bool more = false;
         for (int k = 0; k < code->calls.count; k++) {
             expr *call = code->calls.items[k];
-            if (given_in(call)->callee) more |= given_pull(c, code, call, given_in(call)->callee);
+            const given_call *in = given_in(call);
+            if (in->callee) more |= given_pull(c, code, call, in->callee);
+            for (int n = 0; n < in->may_count; n++) more |= given_pull(c, code, call, in->may[n]);
         }
         for (int k = 0; k < code->calls.count; k++) {
-            given_code *to = given_in(code->calls.items[k])->callee;
-            if (to) given_hand_changes(line, code, to);
-            if (to) given_lend(line, code, code->calls.items[k], to);
+            const expr *call = code->calls.items[k];
+            const given_call *in = given_in(call);
+            for (int n = in->callee ? -1 : 0; n < in->may_count; n++) {
+                given_code *to = n < 0 ? in->callee : in->may[n];
+                given_hand_changes(line, code, to);
+                given_lend(line, code, call, to);
+            }
         }
         for (int k = 0; k < code->lent.count; k++) {
             for (int n = 0; n < code->needs.count; n++) {
@@ -2517,18 +2741,62 @@ static void given_settle(checker *c, given_codes *line, const int all)
                 more = true;
             }
         }
-        for (int k = 0; k < code->overloads.count; k++) {
-            given_code *other = code->overloads.items[k];
-            for (int n = 0; n < other->needs.count; n++) {
-                given_need need = other->needs.items[n];
-                need.overload = true;
-                if (!need.fixed) more |= given_add(code, &need, code->code->at);
-            }
-        }
         if (!more && (i >= all || !(code->needs.count || code->changes.count))) continue;
         for (int k = 0; k < code->callers.count; k++) given_queue(line, code->callers.items[k]);
-        for (int k = 0; k < code->overloads.count; k++) given_queue(line, code->overloads.items[k]);
     }
+}
+
+// Whether what a call is passed, or what its code is given, goes by which of the functions it may be of it means
+static bool given_must_pick(const given_call *in)
+{
+    if (in->entity || in->held) return true;
+    const decl *first = in->may[0]->code;
+    for (int i = 0; i < in->may_count; i++) {
+        const given_code *to = in->may[i];
+        const decl *d = to->code;
+        if (to->changes.count || to->handed.count || to->runs || d->is_async != first->is_async || d->params.count != first->params.count) return true;
+        for (int k = 0; k < to->needs.count; k++) // (What one with no code changes through the World isn't known)
+            if (!to->needs.items[k].fixed || (to->outside && to->needs.items[k].kind == GIVEN_WORLD && to->needs.items[k].as.mode == PARAM_MUT)) return true;
+        for (int k = 0; k < d->params.count; k++)
+            if ((d->params.items[k].mode == PARAM_MUT) != (first->params.items[k].mode == PARAM_MUT)) return true;
+    }
+    return false;
+}
+
+// Whether every call is known to mean one function, as far as it matters to what anything is given. Where it isn't, the
+// program is checked first with every function given what its own clause says and no more, only to find which function each
+// call means, and is compiled again with that known (compile_inputs)
+static bool given_all_picked(checker *c, const given_codes *codes)
+{
+    bool all = true;
+    for (int i = 0; i < codes->count; i++) {
+        const given_code *code = codes->items[i];
+        for (int k = 0; k < code->calls.count; k++) {
+            given_call *in = code->calls.items[k]->given;
+            if (!in || !in->may_count) continue;
+            all &= !given_must_pick(in);
+            for (int n = 0; n < in->may_count && !in->callee; n++)
+                if (!in->may[n]->outside) in->callee = in->may[n]; // Whichever it is
+            in->may_count = 0;
+        }
+    }
+    if (all) return true;
+    c->prog->finds_picks = true;
+    diag_silent(true);
+    for (int i = 0; i < codes->count; i++) {
+        const given_code *code = codes->items[i];
+        for (int k = 0; k < code->calls.count; k++) {
+            given_call *in = code->calls.items[k]->given;
+            if (!in) continue;
+            in->callee = NULL;
+            in->sure = false;
+        }
+        if (!code->code->givens.count) continue;
+        c->unit = code->code->unit;
+        given_write_params(c, given_registered(c, code->code, &code->code->body));
+    }
+    c->unit = NULL;
+    return false;
 }
 
 // Whether `code` reads a component of its entity, or one it's handed, after a change that may have been of it, which it
@@ -2558,6 +2826,79 @@ static bool given_reads_again(checker *c, given_code *code, bool *stale)
     return given_add_entity(c, code, of, at) || more;
 }
 
+// ---------------------------------------------------------------------------
+// Which function a call was found to mean, as the calls are checked
+
+// How many of `m`'s parameters are what it's given and a call doesn't pass, as it isn't known to be a call of `m`
+static int given_left(const expr *e, const decl *m) { return e->given && e->given->callee ? 0 : m->given_count; }
+
+// Whether call `e` can be one of `m`: where it's known which function it is of, it's passed what that one is given
+static bool given_means(const expr *e, const decl *m)
+{
+    if (!e->given || !e->given->sure) return true;
+    const decl *const of = given_named_decl(e->given->callee->code);
+    return of == m || of == m->generic_of || of == m->replaces;
+}
+
+// A function's entity and what is said of it, checked for what its own calls mean: nothing is made of it here
+static void given_find_picks(checker *c, const expr *e)
+{
+    const expr *entity = c->prog->finds_picks ? given_in(e)->entity : NULL;
+    const expr *mark = entity ? given_marked(entity) : NULL;
+    if (entity) check_expr_any(c, mark ? mark->args.items[0] : (expr *)entity);
+}
+
+// Call `e` means `m`, one of the functions `first` names. False where that's one given something, and the call wasn't
+// known to be of it as that was worked out, which is said
+static bool given_picked(checker *c, const expr *e, const decl *first, const decl *m)
+{
+    if (c->prog->finds_picks) {
+        if (m->owner) return true;
+        const call_pick pick = {.at = e->at, .name = first->name, .in = c->generic ? c->generic->generic_name : NULL,
+                                .in_of = c->generic ? c->generic->generic_of->at : (loc){0}, .of = m->replaces ? m->replaces->at : given_named_decl(m)->at, .made = m->generic_of ? m->generic_name : NULL};
+        vec_push(c->prog->found, pick);
+        return true;
+    }
+    const bool whose = given_in(e)->loose && (given_in(e)->entity || given_in(e)->held);
+    if (!given_left(e, m) && !whose) return true;
+    const given_need *need = NULL;
+    for (int i = 0; m->given_code && i < m->given_code->needs.count && !need; i++)
+        if (!m->given_code->needs.items[i].fixed) need = &m->given_code->needs.items[i];
+    if (!given_in(e)->loose) {
+        diag_error(e->at, "'" STR_FMT "' is given what it needs by its caller, which only a system's, a handler's, a view's "
+                   "or a function's own code can do", STR_ARG(m->name));
+        diag_note("take what it needs as parameters of '" STR_FMT "', and pass them", STR_ARG(m->name));
+    } else if (need && in_routine(c) && c->method->kind == DECL_METHOD) {
+        diag_error(e->at, "this needs %s, and a method can't be given anything", given_what(need));
+        diag_note("make '" STR_FMT "' a function", STR_ARG(c->method->name));
+    } else {
+        diag_error(e->at, "which function of its name '" STR_FMT "' is here isn't known in time to give it what it needs", STR_ARG(m->name));
+        diag_note("give the functions different names");
+    }
+    return false;
+}
+
+// A lambda keeps plain values of the code around it: what the function of `call` is given `put`th isn't one
+static void given_refuse_lambda(const expr *call, int put)
+{
+    const given_code *to = call->given->callee;
+    const given_need *need = NULL;
+    for (int i = 0; i < to->needs.count && put >= 0; i++) {
+        if (to->needs.items[i].fixed || (to->needs.items[i].kind == GIVEN_QUERY && to->waits)) continue;
+        need = &to->needs.items[i];
+        put--;
+    }
+    diag_error(call->at, "this needs %s, and a lambda can't be given anything", given_what(need));
+    diag_note("call '" STR_FMT "' before the lambda, and use what it returned there", STR_ARG(to->code->name));
+}
+
+static void given_list_version(given_codes *codes, given_code *code)
+{
+    if (!code->made || code->listed) return;
+    code->listed = true;
+    vec_push(*codes, code);
+}
+
 static void write_givens(checker *c)
 {
     program *prog = c->prog;
@@ -2579,35 +2920,55 @@ static void write_givens(checker *c)
             c->unit = code->unit;
             given_code *made = given_registered(c, code, &code->body);
             made->method = k >= 0;
-            made->order = codes.count;
             vec_push(codes, made);
         }
     }
     for (int i = 0; i < codes.count; i++) {
         c->unit = codes.items[i]->code->unit;
-        if (given_function(codes.items[i]->code)) given_find_overloads(c, codes.items[i]);
+        if (given_function(codes.items[i]->code)) given_find_alike(c, codes.items[i]);
         if (codes.items[i]->code->dispatch.count) given_write_dispatch(c, codes.items[i]->code);
     }
+    for (int i = 0; prog->picks && i < codes.count; i++) { // The instantiations there are, which nothing may call
+        given_code *generic = codes.items[i]->code->kind == DECL_GENERIC ? codes.items[i] : NULL;
+        for (int k = 0; generic && k < prog->picks->count; k++) {
+            const call_pick *pick = &prog->picks->items[k];
+            if (!pick->in || given_before(pick->in_of, generic->code->at)) continue;
+            c->unit = generic->code->unit;
+            given_list_version(&codes, given_version(c, generic, pick->in));
+        }
+    }
     given_codes line = {0};
-    for (int i = 0; i < codes.count; i++) {
+    for (int i = 0; i < codes.count; i++) { // (The other instantiations come with the calls that mean them)
         given_code *code = codes.items[i];
         c->unit = code->code->unit;
         given_collect(c, code);
         code->waits = given_waits_first(code);
         for (int k = 0; k < code->calls.count; k++) {
             const expr *call = code->calls.items[k];
-            if (code->code->dispatch.count) given_names_hands(code->code, given_in(call)->callee);
-            if (given_in(call)->callee) vec_push(given_in(call)->callee->callers, code);
-            else if (given_in(call)->entity || given_in(call)->held) {
+            const given_call *in = given_in(call);
+            if (code->code->dispatch.count) given_names_hands(code->code, in->callee);
+            for (int n = 0; n < in->may_count; n++) vec_push(in->may[n]->callers, code);
+            if (in->callee) {
+                vec_push(in->callee->callers, code);
+                given_list_version(&codes, in->callee);
+            } else if ((in->entity || in->held) && !in->may_count && !in->loose) {
                 diag_error(given_in(call)->entity ? given_in(call)->at : given_in(call)->held->at,
                            "'" STR_FMT "' isn't a function that can be given an entity's components", STR_ARG(call->name));
                 diag_note("only a call of one of the game's functions can be '%s'", given_in(call)->entity ? "at an entity" : "with a component");
             }
         }
     }
+    given_codes found = codes; // As they're written: a generic's instantiations where it is
+    codes = (given_codes){0};
+    for (int i = 0; i < found.count; i++) {
+        given_code *code = found.items[i];
+        if (!code->made) vec_push(codes, code);
+        for (int k = 0; k < code->versions.count; k++) vec_push(codes, code->versions.items[k]);
+    }
     // Callers after what they call, as far as the order they're written in goes: most of a program settles in one go
     for (int i = codes.count - 1; i >= 0; i--) given_queue(&line, codes.items[i]);
     given_settle(c, &line, codes.count);
+    if (!prog->picks && !given_all_picked(c, &codes)) return;
     // Now that it's known what every call changes. (What that adds, an entity and the World to read, changes nothing)
     given_codes again = {0};
     for (bool stale = true; stale;) {
@@ -2616,37 +2977,11 @@ static void write_givens(checker *c)
             given_code *code = codes.items[i];
             if (!given_reads_again(c, code, &stale)) continue;
             for (int k = 0; k < code->callers.count; k++) given_queue(&again, code->callers.items[k]);
-            for (int k = 0; k < code->overloads.count; k++) given_queue(&again, code->overloads.items[k]);
         }
     }
     given_settle(c, &again, 0);
     given_settle_values(&codes);
     for (int i = 0; i < codes.count; i++) given_refuse(c, codes.items[i]);
-    for (int i = 0; i < codes.count; i++) { // One order for overloads: the first one's
-        given_code *code = codes.items[i];
-        given_code *first = code;
-        for (int k = 0; k < code->overloads.count; k++)
-            if (code->overloads.items[k]->order < first->order) first = code->overloads.items[k];
-        if (first == code) continue;
-        VEC(given_need) ordered = {0};
-        for (int k = 0; k < first->needs.count; k++) {
-            const given_need *had = first->needs.items[k].fixed ? NULL : given_find(code, &first->needs.items[k]);
-            if (had && !had->fixed) vec_push(ordered, *had);
-        }
-        for (int k = 0; k < code->needs.count; k++)
-            if (code->needs.items[k].fixed) vec_push(ordered, code->needs.items[k]);
-        for (int k = 0; k < code->calls.count; k++) { // A call for a row says which of them its query is
-            if (given_in(code->calls.items[k])->row < 1) continue;
-            given_call *in = given_of(code->calls.items[k]);
-            const str query = code->needs.items[in->row - 1].as.name;
-            in->row = 0;
-            for (int n = 0; n < ordered.count; n++)
-                if (ordered.items[n].kind == GIVEN_QUERY && str_eq(ordered.items[n].as.name, query)) in->row = n + 1;
-        }
-        code->needs.items = NULL;
-        code->needs.count = code->needs.cap = 0;
-        for (int k = 0; k < ordered.count; k++) vec_push(code->needs, ordered.items[k]);
-    }
     for (int i = 0; i < codes.count; i++) given_write_params(c, codes.items[i]);
     for (int i = 0; i < codes.count; i++) {
         given_code *code = codes.items[i];

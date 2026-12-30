@@ -1,0 +1,21 @@
+// Systems and functions that share a name are told apart by the parameters they're written with. What purrc gives them for
+// the calls they make is none of those, and a `with` that such a call reads is one still
+scene Main { }
+event(EarlySpawned) Start(with Main) { Spawn(Unit, Aura); }
+component Unit { int hp; }
+component Aura { int a; }
+event Hurt { int by; }
+
+int Worth(int n) given (World world, Aura aura) { return n + aura.a; }
+int Seek(Entity other, int n) given (Aura aura, World world) { return world.Get<Unit>(other).hp + aura.a + n; }
+int Seek(int n) given (Aura aura, mut World world, Entity me) { world.Edit<Unit>(me, unit) { unit.hp += Worth(n); } return aura.a; }
+
+[Tick, Before(Move(Unit, with Aura))] system Move(mut Unit unit) { unit.hp += Worth(2); }
+[Tick] system Move(mut Unit unit, with Aura) { unit.hp += Worth(1); }
+[Tick, After(Move(Unit)), Before(Move(Unit, with Aura))] system Between(Unit unit) { Debug.Log($"{unit.hp}"); }
+// ...and of two with the same parameters, what one's call is given is all there is between them
+[Tick] system Grow(with Aura) { Debug.Log("grows"); }
+[Tick] system Grow(with Aura) { Swell(); }
+void Swell() given (mut Aura aura) { aura.a += 1; }
+event(Hurt hurt) Move(Aura aura) { Debug.Log($"{aura.a + Seek(hurt.by)}"); }
+[Tick] system Sends(with Aura) { this.Send(Hurt { by = Seek(this, 1) }); }
