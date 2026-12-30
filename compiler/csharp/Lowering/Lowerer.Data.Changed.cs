@@ -1391,6 +1391,9 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a statement is written with an element taken out: more than a line.
         bool DataTakes(StatementSyntax s) => LentIn(s).Count > 0 || AnyKept() && !dataTaking.Contains(s) && TakePlan(TakenIn(s)) != null && !Elsewhere(TakenIn(s));
 
+        // Whether a statement declares a local the ones after it may read: `out int dealt`.
+        static bool NamesOut(StatementSyntax s) => s.Under<DeclarationExpressionSyntax>().Any(d => !(d.Designation is DiscardDesignationSyntax));
+
         // What changes another entity's is written in the Edit that changes it, and its element taken out there.
         bool Elsewhere(ExpressionSyntax e) => code != null && IsReferenceWrite(e);
 
@@ -1412,7 +1415,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 switch (s)
                 {
-                    case ExpressionStatementSyntax _:
+                    case ExpressionStatementSyntax _ when !NamesOut(s):
                     {
                         Line(depth, "{");
                         var undo = Take(plan, depth + 1, s, true, back);
@@ -1423,7 +1426,9 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, "}");
                         return true;
                     }
-                    // The local outlives the statement: the element's local has a name of the method's own
+                    // The local outlives the statement (`units[0].Hurt(3, out int dealt);` too): the element's local has a name
+                    // of the method's own
+                    case ExpressionStatementSyntax _:
                     case LocalDeclarationStatementSyntax _:
                     {
                         var undo = Take(plan, depth, s, false, back);
