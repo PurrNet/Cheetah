@@ -32,7 +32,7 @@
 // that changes every tick leaves numbers nothing asks for again, and those go
 // first. Losing a number costs its run one more look.
 
-enum { KEPT_RUNS = 1024, KEPT_NEAR = 8 };
+enum { KEPT_RUNS = 8192, KEPT_NEAR = 8 };
 
 typedef struct kept_run {
     uint64_t key;  // 0 for none
@@ -150,7 +150,7 @@ static uint64_t place_key(const uint64_t of, const uint32_t place, const uint64_
 // read and written whole, and a span is taken only with the check that was made of its own number and its own
 // span: one put together from two runs' writes isn't found.
 
-enum { KEPT_SPANS = 1024, SPANS_NEAR = 4 };
+enum { KEPT_SPANS = 4096, SPANS_NEAR = 4 };
 
 typedef struct kept_span {
     uint64_t key;   // 0 for none
@@ -200,11 +200,21 @@ static void span_put(const uint64_t key, const uint32_t low, const uint32_t high
     __atomic_store_n(&s->check, span_check(key, span), __ATOMIC_RELAXED);
 }
 
+// How many of the rows a system was asked about, or handed, are its own (purr/rows.h, By chunk)
+static uint32_t rows_live(const purr_rows *rows)
+{
+    if (!rows->admitted) return purr_rows_count(rows);
+    uint32_t live = 0;
+    for (uint32_t w = 0; w < (purr_rows_count(rows) + 63u) / 64u; w++) live += (uint32_t)__builtin_popcountll(rows->admitted[w]);
+    return live;
+}
+
 // The number a run is kept by, for the system `tag`, from what purr_rows_same said of its fields (`of`): with
-// where the run starts in its chunk and how many rows it has, as those numbers are of the whole chunk. Never 0.
+// where the run starts in its chunk, how many rows it has, as those numbers are of the whole chunk, and which of
+// them are the system's. Never 0.
 static uint64_t run_key(const purr_rows *rows, const char tag, const uint64_t of)
 {
-    const uint32_t run[3] = {(uint32_t)tag, rows->first, purr_rows_count(rows)};
+    const uint64_t run[3] = {(uint64_t)(uint32_t)tag << 32 | rows->first, purr_rows_count(rows), rows->admitted_as};
     const uint64_t key = purr_hash_end(purr_hash_more(of, run, sizeof run));
     return key ? key : 1;
 }

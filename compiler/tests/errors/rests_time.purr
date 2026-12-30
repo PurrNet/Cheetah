@@ -1,0 +1,5 @@
+// expect: 'Move' says [Rests], but a chunk of its entities could never be left alone: it takes 'time', which isn't its entity's
+// expect: start its code with 'if (...) return;' on its entity's own components, or remove [Rests]
+scene Main { }
+component Body { float x; }
+[Rests] system Move(mut Body body, Time time) { body.x += time.delta; }

@@ -103,3 +103,6 @@ add_compile_definitions(PURR_HEAP_CHECKS=1)
 # against what purrc reckoned no entity of the system's could be under, and ends the program on one that doesn't
 # fit (the generated purr_parents_fit): what that compiling rests on, checked wherever these tests run a tick.
 add_compile_definitions(PURR_PARENT_CHECKS=1)
+# A chunk a [Rests] system would leave alone, as nothing it goes by was written, is run all the same, and one that changes
+# ends the program (purr/rest.h). The thread sanitizer's build leaves them alone, as a game does.
+add_compile_definitions(PURR_REST_CHECKS=1)

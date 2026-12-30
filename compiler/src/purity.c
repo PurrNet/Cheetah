@@ -36,6 +36,8 @@ typedef struct pctx {
     bool native; // Checking the standalone call graph, independently of purity for call merging
     bool looks;  // Finding what only reads entities (decl.looks): a read through the World is let
     bool rows;   // Finding what a `cached` function can keep (decl.keeps): going through a query's rows is let
+    bool rests;  // Finding what a [Rests] system's rows go by (decl.rests_still): what is above its entity is let
+    unsigned above; // ...and what of it they ask, as ABOVE_ bits
     VEC(called) calls; // The functions and methods the code calls, where it first calls each
 } pctx;
 
@@ -129,10 +131,33 @@ static bool whole_in_row(const type t, const int depth)
 }
 
 static void walk_stmt(pctx *c, const stmt *s);
+static void walk_expr(pctx *c, const expr *e);
+
+// In a [Rests] system's code: an ask of what is above its entity, or its own Transform's position, which is what the
+// Transform holds and what is above (check.c, settle_position_walks), or what it holds alone where nothing can be above
+// (settle_position_roots). Gone through here, as the code of neither is the system's to go by.
+static bool walk_above(pctx *c, const expr *e)
+{
+    if (e->kind != E_METHOD) return false;
+    if (e->call == CALL_TRANSFORM) {
+        if (e->local_world || e->args.count != 1 || e->args.items[0]->kind != E_THIS) return false;
+        if (str_eq_c(e->name, "Parent")) c->above |= ABOVE_LINK;
+        else if (str_eq_c(e->name, "ParentToWorld")) c->above |= ABOVE_MATRIX;
+        else return false;
+        return true;
+    }
+    const decl *to = e->method;
+    if (!to || !to->accessor || !to->builtin || to->owner != c->prog->transform || !e->object || e->object->bind != BIND_PARAM) return false;
+    if (e->row_walk) c->above |= ABOVE_POSITION;
+    else if (!to->is_mut_method || !str_eq_c(to->name, "rootPosition")) return false;
+    for (int i = 0; i < e->args.count; i++) walk_expr(c, e->args.items[i]);
+    return true;
+}
 
 static void walk_expr(pctx *c, const expr *e)
 {
     if (!e || !c->code->pure) return;
+    if (c->rests && walk_above(c, e)) return;
     if (c->native) {
         // A buffer has no handle in the game. Its only uses are count and indexing. Even another
         // pure function must not take it by value, resize it, or retain it after the host unpins it.
@@ -335,7 +360,7 @@ static void walk_stmt(pctx *c, const stmt *s)
     if (s->operator_decl) calls(c, s->operator_decl, s->at);
     walk_expr(c, s->cond);
     walk_expr(c, s->value);
-    walk_expr(c, s->target);
+    if (!c->rests || !s->property_set) walk_expr(c, s->target); // (The set has what it's of)
     walk_expr(c, s->property_set);
     walk_expr(c, s->by);
     walk_expr(c, s->offset);
@@ -408,8 +433,8 @@ static void check_flags(pctx *c)
     if (d->uses_workers) impure(c, d->worker_at, "awaits a worker");
     if (d->reaches_extern) impure(c, d->at, "reaches a function written in C");
     if (d->calls_c) impure(c, d->at, "makes engine calls that must keep their order");
-    if (c->looks || c->rows ? d->world_local || d->world_sets : d->world_match || d->world_local || d->world_sets || d->world_uses.count) impure(c, d->at, "reads the World");
-    if (d->uses_this || d->uses_owner_world) impure(c, d->at, "reads the entity it runs for");
+    if (c->looks || c->rows || c->rests ? d->world_local || d->world_sets : d->world_match || d->world_local || d->world_sets || d->world_uses.count) impure(c, d->at, "reads the World");
+    if ((d->uses_this && !c->rests) || d->uses_owner_world) impure(c, d->at, "reads the entity it runs for");
     if (d->loads_scenes || d->preparation_reads) impure(c, d->at, "loads or reads scenes");
     for (int i = 0; i < DEVICE_WORDS; i++) {
         if (d->device_uses[i]) impure(c, d->at, "reads Devices");
@@ -517,6 +542,51 @@ static void infer_keeps(const program *prog, decl *const *code, const int count)
         d->impure_why = copy->impure_why;
         d->impure_at = copy->impure_at;
         d->impure_through = NULL;
+    }
+}
+
+// What a [Rests] system takes: components, whose rows say all they hold, and the World, of which its code may ask what
+// is above its entity (walk_above)
+static void check_rests_signature(pctx *c)
+{
+    const decl *d = c->code;
+    if (d->is_async) impure(c, d->async_at, "runs as a task ('async')");
+    for (int i = 0; i < d->params.count && d->pure; i++) {
+        const param *p = &d->params.items[i];
+        if (p->type.kind == TY_WORLD && p->mode == PARAM_READ) continue;
+        if (p->type.kind != TY_COMPONENT) impure(c, p->at, text("takes '" STR_FMT "', which isn't its entity's", STR_ARG(p->name)));
+        else if (p->previous || p->verified) impure(c, p->at, "reads rows as they were before");
+        else if (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT) continue;
+        else if (p->mode != PARAM_READ && p->mode != PARAM_MUT) impure(c, p->at, text("takes '" STR_FMT "' another way than to read or change it", STR_ARG(p->name)));
+        else if (p->type.decl->is_local) impure(c, p->at, text("reads '" STR_FMT "', which is this machine's", STR_ARG(p->type_name)));
+        else if (!whole_in_row(p->type, 0)) impure(c, p->at, text("reads '" STR_FMT "', which holds text or lists", STR_ARG(p->type_name)));
+    }
+}
+
+void infer_rests(program *prog)
+{
+    for (int i = 0; i < prog->systems.count; i++) {
+        decl *d = prog->systems.items[i];
+        d->rests_still = false;
+        d->rests_above = 0;
+        d->rests_why = NULL;
+        if (!d->rests || !d->body) continue;
+        decl *copy = NEW(decl);
+        *copy = *d;
+        copy->pure = true;
+        copy->impure_why = NULL;
+        pctx c = {.prog = prog, .code = copy, .rests = true};
+        check_rests_signature(&c);
+        walk_stmt(&c, copy->body);
+        check_flags(&c);
+        for (int k = 0; k < c.calls.count && copy->pure; k++) {
+            const decl *to = c.calls.items[k].to;
+            if (!has_code(to) || !to->pure) impure(&c, c.calls.items[k].at, text("calls '" STR_FMT "', which isn't pure", STR_ARG(to->name)));
+        }
+        d->rests_still = copy->pure;
+        d->rests_above = copy->pure ? c.above : 0;
+        d->rests_why = copy->impure_why;
+        d->rests_why_at = copy->impure_at;
     }
 }
 

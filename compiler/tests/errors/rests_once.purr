@@ -1,0 +1,4 @@
+// expect: Rests only works on a system written in Purr that goes through entities, not 'Count'
+scene Main { }
+singleton Tally { int ticks; }
+[Rests] system Count(mut Tally tally) { tally.ticks++; }
