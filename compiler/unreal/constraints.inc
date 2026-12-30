@@ -167,11 +167,13 @@ static value constraint_call(lowering *l, const expr *call, const str n, const v
         for (int k = 0; k < count; k++) {
             const expr *a = call->args.items[k];
             const char c = w->takes[k], *v = NULL;
+            const type *const t = c == 'b' ? &t_bool : c == 'f' ? &t_float : c == 'r' ? &t_quat : &t_vec3;
             if (c == 'l' || c == 'a') v = motion_of(l, a, c == 'a');
-            else if (c != 'm') v = arg(l, call, k, c == 'b' ? &t_bool : c == 'f' ? &t_float : c == 'r' ? &t_quat : &t_vec3);
+            else if (c != 'm') v = arg(l, call, k, t);
             else if (says(a, "EAngularDriveMode") && (str_eq_c(a->name, "SLERP") || str_eq_c(a->name, "TwistAndSwing"))) v = str_eq_c(a->name, "SLERP") ? "true" : "false";
             else SAY(l, a->at, "PUE0005: write EAngularDriveMode::SLERP or EAngularDriveMode::TwistAndSwing here");
             if (!v) return lost(l);
+            if (strchr(w->change, '?')) v = asked_again(l, v, t, a->at); // What isn't used is worked out all the same
             const char *const hole = strstr(from, "%s");
             sb_printf(&change, "%.*s%s", (int)(hole - from), from, v);
             from = hole + 2;

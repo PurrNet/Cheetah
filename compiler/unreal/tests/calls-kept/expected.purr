@@ -128,7 +128,7 @@ system AGate_Asks(mut AGate self, World purrWorld)
 }
 
 [Tick]
-system AGate_Members(mut AGate self, mut World purrWorld)
+system AGate_Members(mut AGate self, Box3D.Physics purrPhysics, mut World purrWorld)
 {
     Entity purrAsked5 = AGate_Pick(1);
     float3 purrGiven1 = AGate_Place(2);
@@ -173,6 +173,15 @@ system AGate_Members(mut AGate self, mut World purrWorld)
     {
         self.Age++;
     }
+    mut List<Entity> There = default;
+    _ = There;
+    Entity purrAt21 = AGate_Pick(2);
+    mut List<Entity> purrFound22 = [];
+    foreach (var purrOne22 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 50 }, AGate_Place(1)))
+    {
+        if (purrOne22 != purrAt21 && purrWorld.Has<AGate>(purrOne22)) purrFound22.Add(purrOne22);
+    }
+    There = purrFound22;
 }
 
 [Tick]
@@ -292,6 +301,14 @@ component UnrealShapes { List<Entity> all; }
 component UnrealAsks { long kinds; }
 // ...or that only stops (Physics Only), which no trace finds and nothing hears of coming into
 component UnrealStops { }
+
+const long UnrealAsked = 0x4000000000000000; // In the mask of every shape a query may meet
+// Whose collision a shape meets, one that only overlaps too, each once and in an order every machine has
+List<Entity> UnrealOverlap(Box3D.Physics physics, Box3D.Sphere shape, float3 at)
+{
+    physics.Overlap(shape, at, quaternion.identity, out var met, true, Box3D.QueryFilter { category = UnrealAsked });
+    return met;
+}
 
 // A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
 // its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks

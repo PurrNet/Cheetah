@@ -49,6 +49,8 @@ void AGate::Members()
 	const FVector Far = Place(1).MirrorByVector(Place(2)).BoundToCube(Bump(3));
 	const AGate* Seen = Cast<AGate>(GetOwnerOf(Bump(1)));
 	if (Seen && FMath::PointDistToSegment(Place(1), Place(2), Place(3)) > Far.X) Age++;
+	TArray<AGate*> There;
+	Match::SphereOverlapActors(There, Place(1), 50, Pick(2)); // (whoever is there)
 }
 
 // What nothing takes the value of, and what's given that is nothing to the match

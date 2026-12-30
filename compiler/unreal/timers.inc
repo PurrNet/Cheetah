@@ -288,6 +288,11 @@ static value set_timer(lowering *l, const expr *call, const bool next)
         loops = arg(l, call, rate + 1, &t_bool);
         wait = arg(l, call, rate + 2, &t_float);
     }
+    if (!own) { // The line that sets it is only for an Actor that's there
+        seconds = asked_again(l, seconds, &t_float, call->at);
+        loops = asked_again(l, loops, &t_bool, call->at);
+        wait = asked_again(l, wait, &t_float, call->at);
+    }
     reach(l, N_TIME);
     char *const set = text("Set%s(%s%s, %d, %d, %d, %s, %s)", next ? "Next" : "", next ? "" : text("%s, ", had), entity, first->times, times_of(m->owner), which, timer_now(l),
         next ? "purrTime" : text("purrTime, %s, %s, %s, %s", seconds, loops, wait, once));
