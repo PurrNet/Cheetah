@@ -2,9 +2,9 @@ using PurrNet.Cheetah;
 using UnityEngine;
 
 // What of the package's 2D joints a simulated class's code is refused, each with what to write instead
-// (Lowerer.Unity.Physics2D.Joints.cs): a joint the Inspector may name, TryGetComponent, AddComponent, where the joint
-// holds its bodies, what Box2D's joints don't keep, a member set inside a larger expression, a read-only one set, a
-// delayed Destroy and a joint made as an object
+// (Lowerer.Unity.Physics2D.Joints.cs): a joint the Inspector may name, TryGetComponent, GetComponents, AddComponent,
+// where the joint holds its bodies, what Box2D's joints don't keep, a member set inside a larger expression, a
+// read-only one set, a delayed Destroy and a joint made as an object
 public class Joins2D : SimulatedIdentity
 {
     public PurrHingeJoint2D shown; // expect: PCS0533
@@ -14,6 +14,7 @@ public class Joins2D : SimulatedIdentity
     void Finds()
     {
         if (TryGetComponent<PurrHingeJoint2D>(out var hinge)) speed = 1; // expect: PCS0504
+        speed = GetComponents<PurrHingeJoint2D>().Length; // expect: PCS0504
     }
 
     [Simulate]

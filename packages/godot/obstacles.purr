@@ -1,0 +1,204 @@
+// NavigationObstacle3D for both of Godot's languages, as a node in a scene and as what code gives an object
+// (`Navigation.set_obstacle`), and NavigationRegion3D nodes that code switches. Each has its node's own settings, by their
+// names, and what the match goes by is made from those (packages/navigation/obstacle.purr).
+// Godot's own agents are pushed by an obstacle on their own node, and the match's aren't: only others go around it
+#if PACKAGE_NAMED_ProcessMode || PACKAGE_NAMED_ProcessOff || PACKAGE_NAMED_SetProcessMode
+#define PROCESS_ASKED
+#endif
+namespace Godot;
+
+#if PACKAGE_NAVIGATION && PACKAGE_NAMED_Obstacle
+
+// The settings of one, by their names
+struct Obstacle
+{
+    float radius; // One of 0 is none, and so are fewer than three vertices
+    float height = 1;
+    List<float3> vertices;
+    float3 velocity; // How it goes, for those who avoid it: where it's 0, that's measured
+    bool avoidance_enabled = true;
+    int avoidance_layers = 1;
+    bool use_3d_avoidance;
+    bool affect_navigation_mesh;
+    bool carve_navigation_mesh; // Its hole isn't wider by the radius of those who walk, as Godot has it
+}
+
+// Set by code, and seen by what cuts and by who avoids it in the same tick
+[Before(Navigation.ObstacleStages.Cut)]
+component NavigationObstacle { Obstacle shape; }
+
+// What it was made into: Godot goes by the radius and by the vertices of one at once, and by a ball where it's avoided in 3D
+component ObstacleMade
+{
+    int like; // A hash of the settings that is of
+    List<Entity> parts; // Those past the first, which is on the object itself
+}
+
+void SetObstacle(Entity on, Obstacle shape) given (mut World purrWorld)
+{
+    if (purrWorld.Has<NavigationObstacle>(on))
+    {
+        Obstacle its = shape;
+        purrWorld.Edit<NavigationObstacle>(on, had) { had.shape = its; }
+        return;
+    }
+    // Its first part is there with it, and any others a tick later
+    int count = CountOf(shape, false);
+    if (count > 0) on.Add(PartOf(shape, 0, on));
+    on.Add(NavigationObstacle { shape = shape });
+    on.Add(ObstacleMade { like = count > 1 ? 0 : LikeOf(shape, false) });
+}
+
+void RemoveObstacle(Entity on) given (World purrWorld)
+{
+    if (purrWorld.TryGet<ObstacleMade>(on, out var made))
+    {
+        foreach (var part in made.parts) part.Destroy();
+    }
+    on.Remove(Navigation.Obstacle);
+    on.Remove(ObstacleMade);
+    on.Remove(NavigationObstacle);
+}
+
+int LikeOf(Obstacle its, bool off)
+{
+    mut int like = Math.Hash(int4(its.avoidance_layers, (off ? 1 : 0) + (its.avoidance_enabled ? 2 : 0) + (its.use_3d_avoidance ? 4 : 0)
+        + (its.affect_navigation_mesh ? 8 : 0) + (its.carve_navigation_mesh ? 16 : 0), Math.Hash(its.velocity), Math.Hash(float2(its.radius, its.height))));
+    foreach (var p in its.vertices) like = Math.Hash(int2(like, Math.Hash(p.xz)));
+    return like == 0 ? 1 : like;
+}
+
+bool Usable(float size) { return size > 0 && size < 1e30; }
+
+// What code reads of one
+Obstacle ObstacleOf(World world, Entity node)
+{
+    return world.Get<NavigationObstacle>(Expected(world.Has<NavigationObstacle>(node) ? node : default, "This NavigationObstacle3D is null or was freed. Check that it isn't null before you use it.")).shape;
+}
+
+// A layer by its number, from 1 to 32 (get_avoidance_layer_value)
+bool OnAvoidanceLayer(World world, Entity node, int layer) { return (ObstacleOf(world, node).avoidance_layers & (1 << (layer - 1))) != 0; }
+void SetAvoidanceLayer(mut World world, Entity node, int layer, bool on)
+{
+    world.Edit<NavigationObstacle>(node, its) { its.shape.avoidance_layers = on ? its.shape.avoidance_layers | (1 << (layer - 1)) : its.shape.avoidance_layers & ~(1 << (layer - 1)); }
+}
+
+// The parts it's made of
+bool IsRound(Obstacle its) { return Usable(its.radius) && TallOf(its) > 0 && (its.affect_navigation_mesh || (its.avoidance_enabled && !its.use_3d_avoidance)); }
+bool IsWalled(Obstacle its) { return its.vertices.count > 2 && TallOf(its) > 0 && (its.affect_navigation_mesh || (its.avoidance_enabled && !its.use_3d_avoidance)); }
+bool IsBall(Obstacle its) { return Usable(its.radius) && its.avoidance_enabled && its.use_3d_avoidance; }
+int CountOf(Obstacle its, bool off) { return off ? 0 : (IsRound(its) ? 1 : 0) + (IsWalled(its) ? 1 : 0) + (IsBall(its) ? 1 : 0); }
+
+// (A region Godot baked is up to half a meter above its floor, and a hole is as high as what cuts it)
+float TallOf(Obstacle its)
+{
+    float height = Usable(its.height) ? its.height : 0;
+    return its.affect_navigation_mesh ? Math.Max(height, 0.7) : height;
+}
+
+// Part `at` of it, on the object `of` or on an entity of its own
+Navigation.Obstacle PartOf(Obstacle its, int at, Entity of)
+{
+    mut Navigation.Obstacle part = Navigation.Obstacle { upright = true, layers = its.avoidance_layers, of = at > 0 ? of : default };
+    mut int kind = at;
+    if (!IsRound(its)) kind++;
+    if (kind > 0 && !IsWalled(its)) kind++;
+    if (kind != 1 && its.velocity != float3(0)) part.pushes = its.velocity; // (Godot's is only its radius')
+    if (kind == 2)
+    {
+        part.shape = Navigation.ObstacleShape.Ball;
+        part.radius = its.radius;
+        part.volume = true;
+        return part;
+    }
+    part.avoided = its.avoidance_enabled && !its.use_3d_avoidance;
+    part.carves = its.affect_navigation_mesh;
+    part.grows = !its.carve_navigation_mesh;
+    part.height = TallOf(its);
+    if (kind == 0)
+    {
+        part.shape = Navigation.ObstacleShape.Round;
+        part.radius = its.radius;
+        part.center = float3(0, part.height * 0.5, 0); // It's from its place up, as Godot's
+        return part;
+    }
+    part.shape = Navigation.ObstacleShape.Outline;
+    foreach (var p in its.vertices) part.outline.Add(p.xz);
+    return part;
+}
+
+event(EarlySpawned) MakeObstacle(NavigationObstacle its)
+{
+    this.Add(ObstacleMade { });
+    if (CountOf(its.shape, false) > 0) this.Add(PartOf(its.shape, 0, this));
+}
+
+// Before anything is cut in the tick that changed it
+[Before(Navigation.ObstacleStages.Cut)]
+system SettleObstacles(NavigationObstacle its, mut ObstacleMade made, mut World world)
+{
+    mut bool off = false;
+#if PROCESS_ASKED
+    off = world.Has<ProcessOff>(this);
+#endif
+    int like = LikeOf(its.shape, off);
+    if (like == made.like) return;
+    made.like = like;
+    int count = CountOf(its.shape, off);
+    for (var i = 0; i <= made.parts.count || i < count; i++)
+    {
+        if (i > made.parts.count)
+        {
+            made.parts.Add(Spawn(PartOf(its.shape, i, this)));
+            continue;
+        }
+        var on = i == 0 ? this : made.parts[i - 1];
+        if (i < count) Navigation.SetObstacle(on, PartOf(its.shape, i, this));
+        else if (world.Has<Navigation.Obstacle>(on)) world.Edit<Navigation.Obstacle>(on, had) { had.enabled = false; }
+    }
+}
+
+event(Destroyed) LoseObstacle(ObstacleMade made) { foreach (var part in made.parts) part.Destroy(); }
+#endif
+
+// (The navigation package has SetLayers where the game's own Purr says it, so that's written beside the node)
+#if PACKAGE_NAVIGATION && PACKAGE_NAMED_NavigationRegion
+
+// A NavigationRegion3D that code reaches. Its ground is an area of its own in one of the surfaces of `on`
+[Before(Navigation.ObstacleStages.Cut)]
+component NavigationRegion
+{
+    bool enabled = true;
+    int navigation_layers = 1;
+    Entity on; // (null for its own)
+    int index;
+    int area = -1; // (none where nobody walks it in this match)
+}
+
+// Which it was last told to be walked by
+component RegionMade { int layers; }
+
+NavigationRegion RegionOf(World world, Entity node)
+{
+    return world.Get<NavigationRegion>(Expected(world.Has<NavigationRegion>(node) ? node : default, "This NavigationRegion3D is null or was freed. Check that it isn't null before you use it."));
+}
+
+bool OnNavigationLayer(World world, Entity node, int layer) { return (RegionOf(world, node).navigation_layers & (1 << (layer - 1))) != 0; }
+void SetNavigationLayer(mut World world, Entity node, int layer, bool on)
+{
+    world.Edit<NavigationRegion>(node, its) { its.navigation_layers = on ? its.navigation_layers | (1 << (layer - 1)) : its.navigation_layers & ~(1 << (layer - 1)); }
+}
+
+event(EarlySpawned) MakeRegion(with NavigationRegion) { this.Add(RegionMade { layers = -1 }); }
+
+[Before(Navigation.ObstacleStages.Cut)]
+system SettleRegions(NavigationRegion its, mut RegionMade made)
+{
+    int layers = its.enabled ? its.navigation_layers : 0;
+    if (layers == made.layers || its.area < 0) return;
+    made.layers = layers;
+    Navigation.SetLayers(its.on != default ? its.on : this, its.index, its.area, layers);
+}
+
+event(Destroyed) LoseRegion(NavigationRegion its, World world) { if (its.area >= 0 && world.Exists(its.on)) Navigation.SetLayers(its.on, its.index, its.area, 0); }
+#endif

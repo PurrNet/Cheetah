@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 70u
+#define PURR_EMBED_ABI 71u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -157,7 +157,7 @@ typedef struct purr_embed_status {
     // room the match this machine runs is being opened in, or left for with a pass: a new match in the scenes this one
     // has now
     uint8_t start_held;
-    // The match the session is in or last was, counted (purr_session_data_generation, wrapping): it changes as
+    // The match the session is in or last was, counted (purr_session_generation, wrapping): it changes as
     // another is started, joined, or taken over, so the other program tells a match that ended and another began
     // from one that went on, even across a frame where it was in both
     uint16_t match;
@@ -574,7 +574,7 @@ typedef enum purr_embed_session_kind {
     PURR_EMBED_SESSION_CONNECTED = 1,
     // It left a match, was sent out of it or couldn't join one: `number` its purr_disconnect_reason and `text` the words
     // said with it (a kick's message, "" for none). A match left for another this machine starts or joins isn't one. Of an
-    // open that was refused, why, with the match going on
+    // open that was refused, why, and `ok`: this machine is in its match still, with who was in it
     PURR_EMBED_SESSION_DISCONNECTED = 2,
     PURR_EMBED_SESSION_ROOM = 3, // What others join the match by is `text` now: "" once it's closed, or this machine out of it
     // A player is in the match since, or no longer, on whichever machine: `number`, a purr_player_id's id. Confirmed: one
@@ -604,6 +604,23 @@ bool purr_embed_session_next(purr_embed *e, purr_embed_session_event *out);
 // Who is in the match, as purr_embed_session_next last told it: the number of the player at `place` from 0 on, the lowest
 // first, and 0 past the last. None in no match.
 uint32_t purr_embed_player_at(const purr_embed *e, uint32_t place);
+
+// Packets: what the other program's own code on one player's machine tells that on others', outside the match (a voice
+// chat's sound, a cursor). They may be lost, come twice or in another order, and no world or recording has them
+// (purr_session_send_packet). Each is of a type, which a developer writes as a struct of their language's.
+// The number of the type called `name` in full, whose fields `shape` names in their order with what each is: the same on
+// every machine, and another as either changes. 0 for one whose number another type of the game has by chance, or past
+// 256 of them, purr_embed_refused saying why. Asked once for each type the program sends or hears.
+uint32_t purr_embed_packet_type(purr_embed *e, const char *name, const char *shape);
+// The types this machine hears from now on, across matches, at most PURR_PACKET_TYPES: it's sent no others.
+bool purr_embed_hear_packets(purr_embed *e, const uint32_t *types, uint32_t count);
+// To the `count` players of `players`, each a purr_player_id's id, or to every other player with NULL: no players is
+// nobody. False where it wasn't sent, purr_embed_refused saying why, which is a warning where the game's messages go too,
+// once in a while.
+bool purr_embed_send_packet(purr_embed *e, uint32_t type, const uint32_t *players, uint32_t count, const void *data, uint32_t size);
+// The next that came, who sent it, its type and its size: NULL for no more. Its bytes last until the next call. Ask
+// after each frame until then: one that waited two seconds, as while a page was hidden, is dropped.
+const uint8_t *purr_embed_packet_next(purr_embed *e, uint32_t *sender, uint32_t *type, uint32_t *size);
 
 // A few words for the other program's own windows, the same in each: "" where there's nothing to say, valid until the
 // next call.

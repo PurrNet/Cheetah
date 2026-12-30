@@ -71,8 +71,11 @@ namespace PurrNet.Cheetah.Unity
                     Connected?.Invoke();
                     break;
                 case PurrEmbedSessionKind.Disconnected:
-                    NoPlayers();
-                    matchCounted = false;
+                    if (told.ok == 0) // Else an open was refused, and the match goes on with who is in it
+                    {
+                        NoPlayers();
+                        matchCounted = false;
+                    }
                     Disconnected?.Invoke((PurrDisconnect)number, text);
                     break;
                 case PurrEmbedSessionKind.Room:

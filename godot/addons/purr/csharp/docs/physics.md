@@ -99,7 +99,9 @@ PGC0002 in C#).
 
 **Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
 and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
-each from its tick. A body an `AnimationPlayer` moves stays where the scene has it: move it from its own script's tick.
+each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
+those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene
+has it: move it from its own script's tick.
 
 ### A body under a node that moves
 
@@ -113,6 +115,10 @@ These stay out of it:
 
 - **A `RigidBody3D` or a `CharacterBody3D` goes its own way**, wherever it is in the scene.
 - **Top Level** on the body, or a plain `Node` between the two, keeps it where the scene has it, as in Godot.
+
+That's for the main scene's and a level's bodies. A simulated node that isn't a body still goes along with the simulated one
+above it, and in a scene your code makes a body with Top Level on starts from where that scene's root is put. The build
+warns of both (PGD0092), and says what to do instead.
 
 A platform's own script moves it as what it's under takes it along. It moves it in the world: `position` of a physics
 body is its `global_position`.
@@ -181,7 +187,12 @@ A negative speed reverses the turn. The hinge limits still apply.
 
 The build reads joints and their settings from the scene. To spawn a crane during play, instantiate
 a packed scene containing its bodies and joints. Free the scene root to remove the assembly.
-Simulated code can't add or remove a single joint between existing bodies, retarget it or change its motor.
+
+A joint goes with the simulated node it's under. To cut a rope, put its joint under a node of its own, such as a `Node3D`
+with a simulated script, and free that node: what hung from it falls. One under a body it joins goes with that body alone,
+and a `RigidBody3D` isn't freed with what it's under, except with the root of a scene your code made: free the body itself.
+In a C# match with [`shards`](settings.md), a joint goes with no node. Other than that, simulated code can't add or remove a
+single joint between existing bodies, retarget it or change its motor.
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and
@@ -603,7 +614,9 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   it doesn't slide along what it meets more squarely than **Wall Min Slide Angle**.
 
 **Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in Floating), **Platform Floor
-Layers** and **Platform Wall Layers** do nothing in the match. The build warns where one isn't Godot's default (PGD0092).
+Layers**, **Platform Wall Layers** and **Axis Lock** do nothing in the match. The build warns where one isn't Godot's default
+(PGD0092). To keep a character in line, set that axis of its `velocity` to 0, and of its `position` back to the line, each
+tick before `move_and_slide()`.
 
 `move_and_slide()` and the others on another class, or a character whose shape isn't one box, sphere or capsule, are
 refused (PGD0093; PGC0003 in C#).

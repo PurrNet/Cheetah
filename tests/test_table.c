@@ -922,3 +922,30 @@ PURR_TEST(table_scatter_raw_and_set_entity_keep_unchanged_shared_pages)
     purr_table_free(&snap, &cols);
     purr_entities_free(&entities);
 }
+
+// Rows into their lanes in blocks, against each number put where it goes: every mask of six lanes in a row, at each end
+// of a component of 64, and wide ones; any count of rows, at rows that aren't a multiple of four
+PURR_TEST(lanes_scatter_rows_writes_the_lanes_asked_and_nothing_else)
+{
+    enum { LANES = 64, ROWS = 40, MOST = 17 };
+    static uint32_t given[MOST][LANES + 1], got[LANES][ROWS], expected[LANES][ROWS];
+    for (uint32_t i = 0; i < MOST; i++) for (uint32_t k = 0; k <= LANES; k++) given[i][k] = 0x1000000u + i * 1000u + k;
+    static const uint64_t wide[] = {UINT64_MAX, UINT64_C(0x07FFFF7E), UINT64_C(0xF0F0F0F0F0F0F0F0), UINT64_C(0xE7E7E7E7E7E7E7E7),
+                                    UINT64_C(0x5555555555555555), UINT64_C(0xFFFFFFFF00000000), 0};
+    const uint32_t masks = 64u * 2u + (uint32_t)(sizeof wide / sizeof *wide);
+    int wrong = 0;
+    for (uint32_t m = 0; m < masks; m++) {
+        const uint64_t some = m < 64u ? m : m < 128u ? (uint64_t)(m - 64u) << 58 : wide[m - 128u];
+        uint8_t *lanes[LANES];
+        for (uint32_t k = 0; k < LANES; k++) lanes[k] = some >> k & 1u ? (uint8_t *)got[k] : NULL; // Those not asked for aren't there
+        for (uint32_t n = 0; n <= MOST; n++) {
+            const uint32_t row = m % 5u + n;
+            memset(got, 0xAB, sizeof got);
+            memset(expected, 0xAB, sizeof expected);
+            for (uint32_t i = 0; i < n; i++) for (uint32_t k = 0; k < LANES; k++) if (some >> k & 1u) expected[k][row + i] = given[i][k];
+            purr_lanes_scatter_rows(lanes, row, given, n, sizeof *given, some);
+            wrong += memcmp(got, expected, sizeof got) != 0;
+        }
+    }
+    PURR_CHECK(wrong == 0);
+}

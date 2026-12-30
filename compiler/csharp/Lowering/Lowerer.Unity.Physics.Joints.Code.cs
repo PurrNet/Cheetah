@@ -5,8 +5,9 @@
 // that entity, an Entity: `GetComponent<HingeJoint>()` is the object's first joint of the kind, found among what is
 // under it; each member is read through the World and changed in it, by a helper written once into the output, and
 // `Destroy(joint)` destroys the entity. `AddComponent<HingeJoint>()` makes one, and the lines right after it that set
-// it (`joint.connectedBody = ...;`) are folded into its making: the joint is made at the end of the tick, as an entity
-// is, from Unity's defaults and those lines, so nothing of the tick reads one half made. A joint to the world is to a
+// it (`joint.connectedBody = ...;`) are folded into its making, from Unity's defaults. Any later line of the same run
+// finds, reads and sets it as one that was there before (purrc's: compiler/src/made.h); the rest of the match has it
+// from the end of the tick, as an entity is. A joint to the world is to a
 // static body of the joint's own entity, which a joint the code makes always has, and which purr unity gives every
 // joint a game's code connects elsewhere (`"jointsReconnected"`). A joint is measured where the code reads or sets
 // what breaks it (`"jointsMeasured"`).
@@ -162,9 +163,9 @@ namespace PurrNet.Cheetah.CSharp
             if (!left && !right || !b.IsKind(SyntaxKind.EqualsExpression) && !b.IsKind(SyntaxKind.NotEqualsExpression))
                 return null;
             bool equal = b.IsKind(SyntaxKind.EqualsExpression);
-            if (IsNull(b.Left) || IsNull(b.Right))
+            if (NamesNone(b.Left) || NamesNone(b.Right))
             {
-                string there = JointThere(Expression(IsNull(b.Left) ? b.Right : b.Left), b);
+                string there = JointThere(Expression(NamesNone(b.Left) ? b.Right : b.Left), b);
                 return equal ? "!" + there : there;
             }
             return Expression(b.Left) + " " + b.OperatorToken.Text + " " + Expression(b.Right);
@@ -350,8 +351,6 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(a, "PCS0533", $"Set all of `{m}` at once, in its own statement: `{m} = ...;`");
             if (code == null)
                 return RefuseAt(m, "PCS0521", "A joint can't be changed here. Change it inside a method, not in a property, operator or constant.");
-            if (MadeThisTick(m.Expression) is string made)
-                return RefuseAt(a, "PCS0533", made);
             return JointHelper(setter) + "(" + code.WorldName + ", " + Expression(m.Expression) + ", " + (property.Name == "connectedBody" ? JointBodyValue(a.Right) : Expression(a.Right)) + ")";
         }
 
@@ -364,13 +363,13 @@ namespace PurrNet.Cheetah.CSharp
             var api = ApiOf(method);
             if (method.TypeArguments.Length != 1 || !IsUnityJoint(method.TypeArguments[0]))
                 return false;
-            if (api == Api.GetComponent || api == Api.HasComponent || api == Api.TryGetComponent)
+            if (api == Api.GetComponent || api == Api.HasComponent || api == Api.TryGetComponent || api == Api.AddComponent)
+            {
                 Asks(f, Access.Read);
-            else if (api == Api.AddComponent)
-                Asks(f, Access.Read);
-            else
-                return false;
-            return true;
+                f.Alters |= api == Api.AddComponent;
+                return true;
+            }
+            return false;
         }
 
         // A member of a joint read asks the World, and one set changes it: the method then runs before the package's step,
@@ -544,25 +543,6 @@ namespace PurrNet.Cheetah.CSharp
                     yield break;
                 yield return next;
             }
-        }
-
-        // Where `e` names a joint this method made earlier in the tick, a line before it and no `yield` between, past the
-        // lines folded into its making: why setting it here does nothing, and what to write. Null for any other
-        string MadeThisTick(ExpressionSyntax e)
-        {
-            var target = model.GetSymbolInfo(Strip(e)).Symbol;
-            if (!(target is ILocalSymbol || target is IFieldSymbol))
-                return null;
-            var body = e.Ancestors().FirstOrDefault(n => n is BaseMethodDeclarationSyntax || n is LocalFunctionStatementSyntax || n is AnonymousFunctionExpressionSyntax);
-            if (body == null)
-                return null;
-            // ...in the block the joint is made in, after it: a line the same run of the method comes to (a line of
-            // another branch may be in another tick, and is left to it)
-            var before = body.Under<StatementSyntax>().Where(st => st.SpanStart < e.SpanStart).ToList();
-            var making = before.LastOrDefault(st => MadeJoint(st, model) is (ISymbol made, _, _) && Same(made, target) && st.Parent is BlockSyntax block && block.Span.Contains(e.Span));
-            if (making == null || before.Any(st => st.SpanStart > making.SpanStart && st is YieldStatementSyntax))
-                return null;
-            return $"Set `{Strip(e)}` right after its `AddComponent`, before any other line: `var joint = gameObject.AddComponent<PurrHingeJoint>(); joint.connectedBody = body; joint.anchor = ...;`";
         }
 
         // A local's name for the helper value, not one in the method already

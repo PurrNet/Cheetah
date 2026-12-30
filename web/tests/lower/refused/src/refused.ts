@@ -145,7 +145,7 @@ export class Shelf extends Simulated {
     @simulate @after(Twice) below() {} // expect: PTS0004
 
     @simulate stack() {
-        const shared = this.items; // expect: PTS0002
+        const shared = this.items;
         const copy = [...this.items];
         copy.push(1);
         const removed: i32 = copy.pop(); // expect: PTS0010

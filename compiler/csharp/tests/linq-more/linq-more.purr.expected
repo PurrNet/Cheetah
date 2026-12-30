@@ -139,6 +139,15 @@ component Shelf
     int addedMany;
     int addedJoined;
     int sortedByCalls;
+    int madeList;
+    int madeQuery;
+    int madeFiltered;
+    int madeLooped;
+    int madeGroups;
+    int madeJoined;
+    int madePairs;
+    int madeBeside;
+    int madeBest;
     List<int> ranks = [default, default, default, default, default, default];
     List<int> settled = [5, 3, 9, 1];
     int byComparer;
@@ -157,6 +166,7 @@ component Shelf
     int defaultFirst;
     int defaultMax;
     int sortedCopyFirst;
+    int keyed;
     int tiedByComparer;
     int tiedByLambda;
     int settledFirst;
@@ -1165,7 +1175,7 @@ system Shelf_Many(mut Shelf shelf)
         list7.Add(item);
     }
     shelf.intersected = Shelf_HashInts(list7);
-    mut Set<int> evenSet = ListSet(evens);
+    mut Set<int> evenSet = ListSet<int>(evens);
     mut int sum6 = 0;
     mut Set<int> excluded2 = evenSet;
     foreach (var item in weights)
@@ -1232,7 +1242,7 @@ system Shelf_Many(mut Shelf shelf)
         list8.Add(item);
     }
     shelf.intersectedTwice = Shelf_HashInts(list8);
-    Set<int> heavy = ListSet(twice);
+    Set<int> heavy = ListSet<int>(twice);
     mut int sum7 = 0;
     foreach (var item in heavy)
     {
@@ -2021,6 +2031,140 @@ system Shelf_Many(mut Shelf shelf)
 }
 
 [Tick]
+system Shelf_Made(mut Shelf shelf)
+{
+    mut List<Line> list = [];
+    foreach (var i in shelf.items)
+    {
+        list.Add(Line { id = i.id, weight = i.weight * 2, name = i.name });
+    }
+    shelf.madeList = Shelf_HashLines(list);
+    mut List<Item> sorted = [];
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 1)) continue;
+        sorted.Add(i);
+    }
+    sorted.Sort(a, b)
+    {
+        return a.id > b.id;
+    }
+    mut List<Line> list2 = [];
+    foreach (var i in sorted)
+    {
+        list2.Add(Line { id = i.id, weight = i.weight, name = i.tag });
+    }
+    shelf.madeQuery = Shelf_HashLines(list2);
+    mut int sum = 0;
+    foreach (var i in shelf.items)
+    {
+        var l2 = Line { id = i.id, weight = i.weight * 2 };
+        if (!(l2.weight > 4)) continue;
+        sum += l2.id * 10 + l2.weight;
+    }
+    shelf.madeFiltered = sum;
+    shelf.madeLooped = 0;
+    foreach (var i in shelf.items)
+    {
+        var line = Line { id = i.id, weight = i.weight };
+        shelf.madeLooped = shelf.madeLooped * 7 % 100003 + line.id * 10 + line.weight;
+    }
+    mut Map<Kind, int> groupOf = [];
+    mut List<Kind> groupKeys = [];
+    mut List<List<Item>> groupRows = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey = i.kind;
+        mut var groupPlace = groupOf.Get(groupKey) ?? -1;
+        if (groupPlace < 0)
+        {
+            groupPlace = groupKeys.count;
+            groupOf[groupKey] = groupPlace;
+            groupKeys.Add(groupKey);
+            groupRows.Add([]);
+        }
+        groupRows[groupPlace].Add(i);
+    }
+    mut List<Line> list3 = [];
+    for (int g = 0; g < groupKeys.count; g++)
+    {
+        mut int sum2 = 0;
+        foreach (var i in groupRows[g])
+        {
+            sum2 += i.weight;
+        }
+        list3.Add(Line { id = int(groupKeys[g]), weight = sum2, name = groupRows[g][0].name });
+    }
+    shelf.madeGroups = Shelf_HashLines(list3);
+    mut int sum3 = 0;
+    mut Map<string, int> joinOf = [];
+    mut List<List<string>> joinRows = [];
+    foreach (var n2 in shelf.names)
+    {
+        var joinKey = n2;
+        mut var joinPlace = joinOf.Get(joinKey) ?? -1;
+        if (joinPlace < 0)
+        {
+            joinPlace = joinRows.count;
+            joinOf[joinKey] = joinPlace;
+            joinRows.Add([]);
+        }
+        joinRows[joinPlace].Add(n2);
+    }
+    foreach (var item in shelf.items)
+    {
+        var joinedKey = item.name;
+        var joinedPlace = joinOf.Get(joinedKey) ?? -1;
+        if (joinedPlace < 0) continue;
+        foreach (var n2 in joinRows[joinedPlace])
+        {
+            var l3 = Line { id = item.id, weight = n2.length };
+            sum3 += l3.id * l3.weight;
+        }
+    }
+    shelf.madeJoined = sum3;
+    mut int sum4 = 0;
+    foreach (var i in shelf.items)
+    {
+        var p2 = Pair { line = Line { id = i.id, weight = i.weight }, count = i.weight + 1 };
+        sum4 += p2.line.id * p2.count + p2.line.weight;
+    }
+    shelf.madePairs = sum4;
+    mut bool firstTaken = false;
+    mut int firstKey = default;
+    mut Line first = default;
+    foreach (var i in shelf.items)
+    {
+        var l4 = Line { id = i.id, weight = i.weight };
+        var key = l4.weight;
+        if (!firstTaken || key > firstKey)
+        {
+            firstTaken = true;
+            firstKey = key;
+            first = l4;
+        }
+    }
+    shelf.madeBest = first.id;
+    mut int count = 0;
+    foreach (var i in shelf.items)
+    {
+        if (i.weight > 2) count += 1;
+    }
+    mut bool leastTaken = false;
+    mut string least = "";
+    foreach (var item in shelf.names)
+    {
+        if (!leastTaken || item.CompareTo(least) < 0)
+        {
+            leastTaken = true;
+            least = item;
+        }
+    }
+    var beside = Line { id = 3, weight = count, name = least };
+    shelf.madeBeside = beside.id * 1000 + beside.weight * 10 + beside.name.length;
+}
+
+[Tick]
 system Shelf_Orders(mut Shelf shelf)
 {
     mut List<Item> sorted = shelf.items;
@@ -2151,6 +2295,24 @@ system Shelf_Orders(mut Shelf shelf)
     }
     shelf.tiedByLambda = 17;
     foreach (var t in tiedRow) shelf.tiedByLambda = (shelf.tiedByLambda * 31 + t.id + 1000) % 1000003;
+    mut int least = 2147483647;
+    foreach (var i in shelf.items)
+    {
+        least = Math.Min(least, i.weight);
+    }
+    mut int greatest2 = -2147483647 - 1;
+    foreach (var i in shelf.items)
+    {
+        greatest2 = Math.Max(greatest2, i.weight);
+    }
+    Map<string, int> ends = ["low": least, "high": greatest2];
+    mut int sum = 0;
+    foreach (var i in shelf.items)
+    {
+        Map<int, int> d2 = [i.id: i.weight, -1: 3];
+        sum += d2.count + d2[-1];
+    }
+    shelf.keyed = ends["low"] * 1000 + ends["high"] + sum * 100000;
     shelf.settledFirst = shelf.settled[0] * 1000 + shelf.settled[3];
 }
 
@@ -2249,6 +2411,26 @@ int Shelf_HashInts(List<int> values)
     mut int h = 17;
     foreach (var v in values) h = (h * 31 + v + 1000) % 1000003;
     return h;
+}
+
+int Shelf_HashLines(List<Line> values)
+{
+    mut int h = 17;
+    foreach (var l in values) h = (h * 31 + l.id * 100 + l.weight + l.name.length * 7 + 1000) % 1000003;
+    return h;
+}
+
+struct Line
+{
+    int id;
+    int weight;
+    string name;
+}
+
+struct Pair
+{
+    Line line;
+    int count;
 }
 
 int Shelf_HeavierFirst(Item a, Item b)

@@ -78,7 +78,7 @@ Car.cpp:27:2: error: PUE0002: a UFrontWheel is a UPurrWheelComponent in the matc
    27 | 	GetComponents(Fronts);
       | 	^
       = note: look for UPurrWheelComponent, or keep the ones meant in a UPROPERTY() TArray<UPurrWheelComponent*>
-Car.cpp:29:2: error: PUE0002: GetComponents gives simulated code an Actor's wheels, or its Physics Constraints: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);
+Car.cpp:29:2: error: PUE0002: GetComponents gives simulated code an Actor's wheels, its Physics Constraints or its Nav Modifiers: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);
    29 | 	GetComponents(Cars);
       | 	^
       = note: a UPROPERTY names any other component, and FindComponentByClass finds it

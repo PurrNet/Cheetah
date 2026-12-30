@@ -1125,6 +1125,7 @@ namespace PurrNet.Cheetah.Unity
             }
             holdsStarts = ReadStartScenes(); // The scenes open, which its matches start with
             embed = Create();
+            gameMade = ++gamesMade;
             profilingApplied = false; // A new embed measures nothing until it's told
             takesCodesSaid = null;    // ...and knows nothing of the network's codes
             smoothingApplied = 1f;
@@ -1357,6 +1358,7 @@ namespace PurrNet.Cheetah.Unity
             }
             ActiveBound(); // Whether its objects can be off (PurrRunner.Active.cs)
             LayerBound(); // Whether its entities have layers (PurrRunner.Layers.cs)
+            ObstacleBound(); // ...and obstacles (PurrRunner.Obstacles.cs)
             LoadMap();
             // A page's program is still loading as its runner starts (the web): it has no schema until its first
             // packet, which comes here again. Nothing is found in a game that isn't there yet, and nothing said of
@@ -1877,6 +1879,7 @@ namespace PurrNet.Cheetah.Unity
             // Manager callbacks may inspect this frame's views, leave or start another room.
             if (embed != IntPtr.Zero && networkNow is IConsensusNetwork consensus) consensus.Applied(this, in statusNow);
             HearSession();
+            if (enabled && embed != IntPtr.Zero) PacketsFrame?.Invoke();
             if (!enabled || embed == IntPtr.Zero) return; // A handler may have ended the runner
             if (dedicatedConnect && state != PurrSessionState.Offline) dedicatedSeenActive = true;
             // The network the game started with ended, and the match with it: the game ends too, and the runner
@@ -2401,6 +2404,7 @@ namespace PurrNet.Cheetah.Unity
             showUnitys.Begin();
             // Each GameObject on its entity's layer, before Awake and Unity's queries see it
             LayerPlaced(count, same && !found);
+            ObstaclesPlaced(count, same && !found); // Unity's obstacles as the match has its own (PurrRunner.Obstacles.cs)
             PhysicsPlaced(); // Unity's colliders where the simulation put them (PurrRunner.Physics.cs)
             Physics2DPlaced(); // ...and its 2D colliders (PurrRunner.Physics2D.cs)
             if (!same || found || count != shownWas)
@@ -3687,7 +3691,8 @@ namespace PurrNet.Cheetah.Unity
         static void Home(PurrEntity view)
         {
             MirrorHome(view); // Its colliders the game's code switched (PurrRunner.Colliders.cs)
-            LayerHome(view); // ...and its layer (PurrRunner.Layers.cs)
+            LayerHome(view); // ...its layer (PurrRunner.Layers.cs)
+            ObstacleHome(view); // ...and its obstacle (PurrRunner.Obstacles.cs)
             if (!view.Moved) return;
             view.Moved = false;
             view.transform.SetLocalPositionAndRotation(view.HomeAt, view.HomeTurn);

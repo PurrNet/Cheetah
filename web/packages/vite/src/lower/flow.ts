@@ -7,12 +7,13 @@ import ts from "@typescript/typescript6";
 export function runsAfter(n: ts.Node, root: ts.Node, uses: readonly ts.Node[]): ts.Node | undefined {
     const within = (part: ts.Node | undefined) => part && uses.find(u => u.pos >= part.pos && u.end <= part.end);
     const followed = new Set<ts.Node>();
-    /** From a `break` or a `continue`: past its loop or its switch, or round the loop again. */
+    /** From a `break` or a `continue`: past its loop or its switch, or round the loop again. Out of `root`, where that is what a loop runs, nothing does. */
     const follow = (jump: ts.Node): ts.Node | undefined => {
         if (followed.has(jump) || !ts.isBreakOrContinueStatement(jump)) return undefined; // A return is the end
         followed.add(jump);
         let of: ts.Node = jump.parent;
         while (of !== root && !ts.isIterationStatement(of, false) && !(ts.isBreakStatement(jump) && ts.isSwitchStatement(of))) of = of.parent;
+        if (of === root && !ts.isIterationStatement(of, false)) return undefined;
         return (ts.isContinueStatement(jump) ? again(of) : undefined) ?? (of === root ? undefined : climb(of));
     };
     const again = (loop: ts.Node): ts.Node | undefined => ts.isForStatement(loop) ? within(loop.condition) ?? within(loop.statement) ?? within(loop.incrementor)

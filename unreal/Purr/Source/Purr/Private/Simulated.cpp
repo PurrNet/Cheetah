@@ -10,6 +10,7 @@
 #include "InputAction.h"
 #include "PurrAssets.h"
 #include "PurrCurves.h"
+#include "PurrCuts.h"
 #include "PurrMatch.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
@@ -257,6 +258,11 @@ bool Purr::IsSent(const FProperty& Type)
 
 bool Purr::PackStruct(FArgument& To, const UScriptStruct& Struct, const void* Value, bool bSay)
 {
+	if (Struct.GetFName() == NAME_LinearColor) // Purr's own Color there, no struct
+	{
+		To.Add(*static_cast<const FLinearColor*>(Value));
+		return true;
+	}
 	To.Kind = FArgument::Struct;
 	To.Bytes.Reset();
 	To.Parts.Reset(); // Keeping its memory: an input is set each frame
@@ -282,6 +288,12 @@ bool Purr::PackStructs(FArgument& To, const UScriptStruct& Struct, const void* I
 {
 	To = FArgument();
 	To.Kind = FArgument::List;
+	if (Struct.GetFName() == NAME_LinearColor)
+	{
+		for (int32 i = 0; i < Count; i++) To.Add(static_cast<const FLinearColor*>(Items)[i]);
+		To.Count = uint32(Count);
+		return true;
+	}
 	To.Parts.Reserve(Count);
 	for (int32 i = 0; i < Count; i++)
 	{
@@ -394,6 +406,13 @@ static FGuid InstanceGuid(const AActor& Actor)
 	const FActorInstanceGuid Its = FActorInstanceGuid::GetActorGuids(Actor);
 	return Its.ActorGuid.IsValid() && Its.ActorInstanceGuid != Its.ActorGuid ? Its.ActorInstanceGuid : FGuid();
 }
+
+#if WITH_EDITOR
+bool ASimulatedActor::IsComponentRelevantForNavigation(UActorComponent* Component) const
+{
+	return Super::IsComponentRelevantForNavigation(Component) && !(Component && Purr::IsLeftOut(*this, *Component));
+}
+#endif
 
 // A packaged game has it no longer than until the Actor is registered (AActor::PostRegisterAllComponents)
 void ASimulatedActor::PostRegisterAllComponents()

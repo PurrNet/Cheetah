@@ -50,7 +50,7 @@ namespace PurrNet.Cheetah
 
     internal static partial class PurrGodotBridge
     {
-        static Node Runner()
+        internal static Node Runner()
         {
             var tree = Engine.GetMainLoop() as SceneTree;
             return tree?.Root?.GetNodeOrNull(RunnerPath);
@@ -128,7 +128,7 @@ namespace PurrNet.Cheetah
 
         // Why there's no runner, and what to do: GDScript's Simulated says it for both languages (the plugin off, or no
         // autoload in a project set up without the editor)
-        static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
+        internal static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
 
         internal static bool SessionRequest(int kind, string text = "", int number = 0)
         {
@@ -823,6 +823,16 @@ namespace PurrNet.Cheetah
         // Nor is any other node with no script, such as a RigidBody3D: it's shown its `ProcessMode` alone
         static readonly NodeDispatchInfo Plain = new NodeDispatchInfo { Setters = { ["process_mode"] = TurnNode } };
 
+        // ...and an obstacle or a region of the ground what the match has of it, by the runner
+        static readonly NodeDispatchInfo Ground = new NodeDispatchInfo
+        {
+            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
+        };
+
+        const string Obstacle = "Godot.NavigationObstacle"; // The component
+
+        static Setter ShowGround(string field) => (node, value, presentation) => Runner()?.Call("_show_ground", node, field, value);
+
         static bool IsShape(Node node) => node is CollisionShape3D or CollisionShape2D or CollisionPolygon2D;
 
         static void SwitchShape(Node node, Variant value, Presentation presentation)
@@ -1024,7 +1034,7 @@ namespace PurrNet.Cheetah
                         cnodes[i] = compNodes[i].AsGodotObject() as Node;
                 }
 
-                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : Plain;
+                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D ? Ground : Plain;
                 ulong ub = unchecked((ulong)birth);
                 ulong ul = unchecked((ulong)lineage);
                 Slots[slot] = new SlotEntry
@@ -1108,6 +1118,7 @@ namespace PurrNet.Cheetah
                     NodeDispatchInfo info = entry.NodeInfo;
                     if (entry.CompsByName != null && entry.CompsByName.TryGetValue(field.Component, out var comp))
                         (node, info) = comp;
+                    if (info != Ground && field.Component == Obstacle) continue; // (one that code gave another node)
                     if (info == null || !GodotObject.IsInstanceValid(node)) continue;
                     try
                     {
@@ -1178,6 +1189,7 @@ namespace PurrNet.Cheetah
                     using var vField = changes[i + 2];
                     string fname = vField.AsString();
                     if (string.IsNullOrEmpty(fname)) continue;
+                    if (info != Ground && fname == "shape" && changes[i + 1].AsString() == Obstacle) continue;
                     using var val = changes[i + 3];
                     try { SetField(info, target, fname, val, this); }
                     catch (Exception ex) { GD.PushError($"Purr: could not set {target.GetType().Name}.{fname}: {ex}"); }
@@ -1276,7 +1288,7 @@ namespace PurrNet.Cheetah
                         }
                         if (ownerType != null && fieldType != null)
                         {
-                            string shortKey = ownerType.Name + "." + onChanged.Field;
+                            string shortKey = ShortName(QualifiedName(ownerType)) + "." + onChanged.Field;
                             if (!info.LocalChangedHandlers.TryGetValue(shortKey, out var clist))
                                 info.LocalChangedHandlers[shortKey] = clist = new List<(LocalMethod, Type, int, bool)>();
                             clist.Add((new LocalMethod(m, fieldType), fieldType, m.GetParameters().Length, verified));
@@ -1324,7 +1336,7 @@ namespace PurrNet.Cheetah
                 if (fi.FieldType == typeof(Entity))
                     fi.SetValue(node, new Entity(unchecked((ulong)birth), unchecked((ulong)lineage)));
                 else if (typeof(GodotObject).IsAssignableFrom(fi.FieldType))
-                    fi.SetValue(node, target != null && fi.FieldType.IsInstanceOfType(target) ? target : null);
+                    fi.SetValue(node, Shows(target, fi.FieldType));
                 return;
             }
             if (info.Props.TryGetValue(name, out var pi))
@@ -1332,7 +1344,7 @@ namespace PurrNet.Cheetah
                 if (pi.PropertyType == typeof(Entity))
                     pi.SetValue(node, new Entity(unchecked((ulong)birth), unchecked((ulong)lineage)));
                 else if (typeof(GodotObject).IsAssignableFrom(pi.PropertyType))
-                    pi.SetValue(node, target != null && pi.PropertyType.IsInstanceOfType(target) ? target : null);
+                    pi.SetValue(node, Shows(target, pi.PropertyType));
             }
         }
 
@@ -1806,7 +1818,7 @@ namespace PurrNet.Cheetah
             }
         }
 
-        static object FromVariant(Variant v, Type target, Presentation presentation = null)
+        internal static object FromVariant(Variant v, Type target, Presentation presentation = null)
         {
             // A `T?`: nothing, the value, or as the game keeps one (a worker's result): its value and whether it's there
             var maybe = Nullable.GetUnderlyingType(target);
@@ -1907,8 +1919,8 @@ namespace PurrNet.Cheetah
                 GodotObject obj = raw as GodotObject;
                 if (presentation != null && raw is Godot.Collections.Dictionary ed && ed.Count == 2 &&
                     ed.TryGetValue("birth", out var b) && ed.TryGetValue("lineage", out var l))
-                    obj = presentation.Resolve(unchecked((ulong)b.AsInt64()), unchecked((ulong)l.AsInt64()));
-                return obj != null && target.IsInstanceOfType(obj) ? obj : null;
+                    obj = Shows(presentation.Resolve(unchecked((ulong)b.AsInt64()), unchecked((ulong)l.AsInt64())), target);
+                return target.IsInstanceOfType(obj) ? obj : null;
             }
             if (target.IsValueType && !target.IsPrimitive && !target.IsEnum)
             {
@@ -1942,7 +1954,7 @@ namespace PurrNet.Cheetah
             return FromVariant(each, target, presentation);
         }
 
-        static Variant ToVariant(object v)
+        internal static Variant ToVariant(object v)
         {
             if (v == null) return default;
             if (v is byte by) return (int)by;

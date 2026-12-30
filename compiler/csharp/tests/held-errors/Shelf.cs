@@ -79,4 +79,22 @@ public class Shelf : SimulatedIdentity
             kept.Add(new Bag { n = bag.n, items = new List<int>(bag.items) });
         total += Heavy().Count;
     }
+
+    // A struct handed over is a copy in C#, whose list is the caller's. Not refused: given a list of its own first, handed
+    // back to where it came from, and by `ref`
+    static void Polish(Bag bag) { bag.items[0] = 9; } // expect: PCS0401
+    static Bag With(Bag bag, int item) { bag.n++; bag.items.Add(item); return bag; }
+    static int Tried(Bag bag) { bag.items = new List<int>(bag.items); bag.items.Add(1); return bag.items.Count; }
+    static void Fill(ref Bag bag) { bag.items.Add(1); }
+
+    [Simulate]
+    void Handed()
+    {
+        var bag = new Bag { n = 1, items = new List<int> { 1 } };
+        Polish(bag);
+        var other = With(bag, 2); // expect: PCS0401
+        bag = With(With(bag, 3), 4);
+        Fill(ref bag);
+        total += Tried(bag) + other.n + bag.items.Count;
+    }
 }

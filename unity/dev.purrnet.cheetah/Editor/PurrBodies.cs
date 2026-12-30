@@ -145,6 +145,11 @@ namespace PurrNet.Cheetah.Editor
             foreach (var old in joints.Concat(wheels).Concat(bodies))
             {
                 if (replaced[old] == null) continue;
+                if (KeptForAComposite(old, undo))
+                {
+                    made++;
+                    continue;
+                }
                 var blocking = RequiredBy(old);
                 if (blocking != null)
                 {
@@ -170,14 +175,31 @@ namespace PurrNet.Cheetah.Editor
         static bool Kept(Component c) => c.GetComponentInParent<UnityOnlyPhysics>(true) != null;
 
         /// <summary>
-        /// Whether a component is a Static Rigidbody2D beside a CompositeCollider2D: Unity requires it of the composite
-        /// and it moves nothing, so the object is the simulation's static scenery as it is, with no body of the
-        /// package's (physics_unitys_own, compiler/cli/unity_physics.inc).
+        /// Whether a component is a Rigidbody2D that is only there because Unity requires one beside a
+        /// CompositeCollider2D: a Static one, whose object is the simulation's scenery, or one beside a PurrRigidbody2D,
+        /// whose object is that one's. It keeps nothing Unity's (PurrRunner.HoldsAComposite).
         /// </summary>
         internal static bool HoldsAComposite(Component c)
         {
 #if PURR_UNITY_PHYSICS2D
-            return c is Rigidbody2D body && body.bodyType == RigidbodyType2D.Static && body.TryGetComponent<CompositeCollider2D>(out _);
+            return c is Rigidbody2D body && PurrRunner.HoldsAComposite(body);
+#else
+            return false;
+#endif
+        }
+
+        // A Rigidbody2D whose object has its PurrRigidbody2D now, but which a CompositeCollider2D requires, so Unity
+        // won't remove it: it stays, where it moves nothing by itself any more. Whether it is one
+        static bool KeptForAComposite(Component old, bool undo)
+        {
+#if PURR_UNITY_PHYSICS2D
+            if (!(old is Rigidbody2D body) || !PurrRunner.HoldsAComposite(body)) return false;
+            if (body.bodyType != RigidbodyType2D.Dynamic) return true;
+            if (undo) Undo.RecordObject(body, "Make Simulated");
+            body.bodyType = RigidbodyType2D.Kinematic;
+            EditorUtility.SetDirty(body);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(body);
+            return true;
 #else
             return false;
 #endif

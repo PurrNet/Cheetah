@@ -57,7 +57,7 @@ namespace PurrNet.Cheetah.Editor
             foreach (var pair in wanted)
             {
                 var path = AssetDatabase.GUIDToAssetPath(pair.Key);
-                if (string.IsNullOrEmpty(path) || !IsScene(path)) continue;
+                if (string.IsNullOrEmpty(path) || !IsScene(path) || !File.Exists(path)) continue; // (deleted since the build: the next one names it no more)
                 var scene = SceneManager.GetSceneByPath(path);
                 var loaded = scene.IsValid() && scene.isLoaded;
                 var from = From(path) + (loaded && scene.isDirty ? PurrMeshes.Unsaved : "");

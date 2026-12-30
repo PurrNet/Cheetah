@@ -37,6 +37,7 @@
 
 #define ASK_SECONDS 10.0f  // A balancer's answer
 #define PING_SECONDS 5.0   // How long the regions have to answer, before the first listed is taken
+#define STOOD_SECONDS 1.0  // ...of which a frame counts for this much at the most
 #define EARLY_SECONDS 3.0  // How old a connection opened before its ticket may be: the relay hangs up on a silent one at 5
 #define KNOWN_SECONDS 600.0 // How long the order the regions answered in is kept for the next room
 #define ENTER_SECONDS 30.0 // From asking until the relay's welcome
@@ -51,6 +52,7 @@
 #define PACKET_MOST 1200u
 #define INPUT_MOST 255u // The longest input a relay takes, its size being a byte
 #define BATCH_MOST 8u
+#define BATCH_HEAD 3u // 0x1e, how many, and which the others guess right: without the last where they guess none (0x17)
 #define OPENING_MOST 512u // PURR_START_OPENING
 #define CLAIM_BYTES 45u // 0x1a, the tick, the hash and the chain of a world a player had before a lost connection
 #if defined(__wasm__)
@@ -83,7 +85,8 @@ typedef struct lay_region {
     char name[64], host[256]; // `host` and `port`: its relay's WebSocket, "" for unsaid
     double port;
     uint32_t ping;     // 0 once answered or let go
-    uint32_t answered; // Which one it was to answer, from 1: 0 for not yet, or never
+    bool answered;     // Its ping was
+    double took;       // ...in so many seconds, however late this program read it
     bool asked;        // It was asked for this room
 } lay_region;
 
@@ -118,7 +121,7 @@ typedef struct lay_room {
     uint32_t region_count, region; // `region`: the one asked for the room
     uint32_t answers;              // How many of them have answered
     bool pinging, known;           // `known`: their order is from an earlier room
-    double pinged;
+    double pinged, waited; // When they were last looked at, and how long they were waited for
     lay_socket *early; // To the relay of the region asked, opened while its ticket is on the way
     char early_url[320];
     double early_at;
@@ -133,8 +136,10 @@ typedef struct lay_room {
     uint8_t token[32];         // The seat claimed, with `claims`
     uint8_t next[PACKET_MOST]; // A message read ahead of the session
     uint32_t next_size;
-    uint8_t batch[PACKET_MOST]; // Inputs and hash reports of this frame, not sent yet
+    bool hears; // Its players hear each other's inputs before their ticks close (purr_consensus_room.early)
+    uint8_t batch[PACKET_MOST]; // Inputs and hash reports of this frame, not sent yet, from BATCH_HEAD on
     uint32_t batch_size, batch_count;
+    uint8_t batch_guessed; // Which of them are inputs the others guess right (0x1d)
     uint8_t alone[5u + INPUT_MOST]; // The first of them as it was, for a batch of one
     uint32_t alone_size;
     uint8_t claim[CLAIM_BYTES]; // The world the session came back with (0x1a), said after each hello
@@ -364,8 +369,10 @@ static void begin(lay_room *r)
 static void unreachable(lay_room *r, const char *doing)
 {
     char why[PURR_MESSAGE_BYTES];
-    snprintf(why, sizeof why, "PurrLay at %.100s didn't answer while %s. Check the network connection and try again.",
-             r->balancer, doing);
+    const char *insecure = loopback(r->balancer) ? NULL : lay_insecure();
+    if (insecure) snprintf(why, sizeof why, "Online rooms need a secure connection. %s.", insecure);
+    else snprintf(why, sizeof why, "PurrLay at %.100s didn't answer while %s. Check the network connection and try again.",
+                  r->balancer, doing);
     fail(r, why);
 }
 
@@ -447,12 +454,13 @@ static void read_servers(lay_room *r, const char *text)
             size_t length = strlen(api);
             while (length && api[length - 1u] == '/') api[--length] = '\0';
             snprintf(url, sizeof url, "%s/ping", api);
-            g->ping = lay_get(url, "", (float)PING_SECONDS);
+            g->ping = lay_get(url, "", 0.0f); // hear_pings has its limit
             if (g->ping) r->pinging = true;
         }
         r->region_count++;
     }
     r->pinged = lay_now();
+    r->waited = 0.0;
     if (r->region_count) go(r, REGIONS);
     else if (any) refused(r, 503);
     else fail(r, "PurrLay has no free relay right now. Try again in a minute.");
@@ -464,21 +472,29 @@ static void hear_pings(lay_room *r)
 {
     if (!r->pinging) return;
     r->pinging = false;
+    // A game that stands still, loading its level, doesn't look: that is no time the regions had
+    const double now = lay_now(), since = now - r->pinged;
+    r->waited += since < STOOD_SECONDS ? since : STOOD_SECONDS;
+    r->pinged = now;
     const uint32_t before = r->answers;
     for (uint32_t i = 0; i < r->region_count; i++) {
         lay_region *g = &r->regions[i];
         int32_t status = 0;
         char *text = NULL;
         if (!g->ping) continue;
+        const double took = lay_took(g->ping);
         if (!lay_got(g->ping, &status, &text)) {
             r->pinging = true;
             continue;
         }
         free(text);
         g->ping = 0;
-        if (status == 200) g->answered = ++r->answers;
+        if (status != 200) continue;
+        g->answered = true;
+        g->took = took;
+        r->answers++;
     }
-    if (r->pinging && lay_now() - r->pinged > PING_SECONDS) forget_pings(r);
+    if (r->pinging && r->waited > PING_SECONDS) forget_pings(r);
     if (r->answers == before) return;
     known.count = r->region_count;
     memcpy(known.regions, r->regions, sizeof known.regions);
@@ -486,7 +502,7 @@ static void hear_pings(lay_room *r)
     known.until = lay_now() + KNOWN_SECONDS;
 }
 
-// Asks the next region for the room: the first to have answered, and those that never did as listed, once no other may
+// Asks the next region for the room: the quickest of those that answered, and those that never did as listed, once no other may
 // still. False when every one was asked.
 static bool ask_region(lay_room *r)
 {
@@ -494,7 +510,7 @@ static bool ask_region(lay_room *r)
     for (uint32_t i = 0; i < r->region_count; i++) {
         const lay_region *g = &r->regions[i];
         if (g->asked || !g->answered) continue;
-        if (!next || g->answered < next->answered) next = g;
+        if (!next || g->took < next->took) next = g;
     }
     if (!next && r->pinging) {
         if (r->stage != REGIONS) go(r, REGIONS);
@@ -744,9 +760,10 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
 // ---- The relay ----
 
 #if defined(PURR_CONSENSUS_FIXED_TEST) || defined(PURR_CONSENSUS_PLAIN_TEST)
-#define MARGIN "" // unity/tests/consensus/lead-build.mjs's players to compare with, who aren't told how early inputs came
+// unity/tests/consensus/lead-build.mjs's players to compare with, who aren't told how early inputs came, nor the others'
+#define MARGIN(hears) ""
 #else
-#define MARGIN ",\"margin\":1"
+#define MARGIN(hears) ((hears) ? ",\"margin\":1,\"early\":1" : ",\"margin\":1,\"early\":0")
 #endif
 
 static void say_hello(lay_room *r)
@@ -756,11 +773,11 @@ static void say_hello(lay_room *r)
     char hello[768], token[65];
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
-                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,"
-                     "\"late\":%d" MARGIN,
+                     "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,\"packets\":1,"
+                     "\"late\":%d%s",
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
                      (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
-                     (int)r->late);
+                     (int)r->late, MARGIN(r->hears));
     if (r->ticket[0]) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"batch\":1,\"ticket\":\"%s\"", r->ticket);
     if (r->claims) {
         to_hex(token, r->token);
@@ -923,30 +940,35 @@ static void flush(lay_room *r)
 {
     if (r->batch_count == 1u) lay_socket_send(r->socket, r->alone, r->alone_size);
     else if (r->batch_count) {
-        r->batch[0] = 0x17u;
-        r->batch[1] = (uint8_t)r->batch_count;
-        lay_socket_send(r->socket, r->batch, r->batch_size);
+        uint8_t *from = r->batch_guessed ? r->batch : r->batch + 1u;
+        from[0] = r->batch_guessed ? 0x1eu : 0x17u;
+        from[1] = (uint8_t)r->batch_count;
+        if (r->batch_guessed) from[2] = r->batch_guessed;
+        lay_socket_send(r->socket, from, r->batch_size - (uint32_t)(from - r->batch));
     }
     r->batch_count = r->batch_size = 0u;
+    r->batch_guessed = 0u;
 }
 
-// An input (0x10) or a hash report (0x13) of this frame joins the ones before it: a tag (the input's size, 0 for a
+// An input (0x10, 0x1d) or a hash report (0x13) of this frame joins the ones before it: a tag (the input's size, 0 for a
 // report), 24 bits of tick, and what it carries. False for one that can't, which goes by itself.
 static bool batched(lay_room *r, const uint8_t *m, const uint32_t size)
 {
-    if (!r->batches || size < 6u || size > sizeof r->alone || m[4] || (m[0] != 0x10u && !(m[0] == 0x13u && size == 13u)))
+    if (!r->batches || size < 6u || size > sizeof r->alone || m[4]
+        || (m[0] != 0x10u && m[0] != 0x1du && !(m[0] == 0x13u && size == 13u)))
         return false;
     if (r->batch_count == BATCH_MOST || r->batch_size + size - 1u > PACKET_MOST) flush(r);
     if (!r->batch_count) {
         memcpy(r->alone, m, size);
         r->alone_size = size;
-        r->batch_size = 2u;
+        r->batch_size = BATCH_HEAD;
     }
     uint8_t *to = r->batch + r->batch_size;
     to[0] = m[0] == 0x13u ? 0u : (uint8_t)(size - 5u);
     memcpy(to + 1, m + 1, 3);
     memcpy(to + 4, m + 5, size - 5u);
     r->batch_size += size - 1u;
+    if (m[0] == 0x1du) r->batch_guessed |= (uint8_t)(1u << r->batch_count);
     r->batch_count++;
     return true;
 }
@@ -1007,12 +1029,15 @@ static void room_send(void *self, const purr_address to, const void *data, const
         if (r->stage >= WELCOME) lay_socket_send(r->socket, runs, sizeof runs);
         return;
     }
-    if (r && !r->failed && r->stage >= WELCOME && size > 2u && size <= PACKET_MOST && m[0] == 0x1bu) {
-        lay_socket_send(r->socket, m, size); // One tool to another: apart from the match's own, which wait for the frame
+    if (r && !r->failed && r->stage >= WELCOME && size <= PACKET_MOST
+        && ((size > 2u && m[0] == 0x1bu) || (size && (m[0] == 0x1fu || m[0] == 0x20u)))) {
+        // One tool to another, and the players' packets: apart from the match's own, which wait for the frame
+        lay_socket_send(r->socket, m, size);
         return;
     }
     // The session's first (0x01, its build) was said to the balancer: only the match's own go to the relay
-    if (!r || r->failed || r->stage < WELCOME || !size || size > PACKET_MOST || m[0] < 0x10u || m[0] > 0x19u) return;
+    if (!r || r->failed || r->stage < WELCOME || !size || size > PACKET_MOST
+        || ((m[0] < 0x10u || m[0] > 0x19u) && m[0] != 0x1du)) return;
     if (batched(r, m, size)) return;
     flush(r);
     lay_socket_send(r->socket, m, size);
@@ -1042,7 +1067,7 @@ static uint32_t room_receive(void *self, purr_address *from, void *data, const u
     if (!read_ahead(r) || r->next_size > capacity) return 0;
     const uint32_t size = r->next_size;
     const uint8_t *m = r->next;
-    if (r->stage == WELCOME && m[0] != 0x90u && m[0] != 0x91u) { // Tools may speak before it's in
+    if (r->stage == WELCOME && m[0] != 0x90u && m[0] != 0x91u && m[0] != 0x94u) { // Tools and packets may come before it's in
         // One that keeps no worlds has an older welcome, shorter: a relay on this machine, reached with no ticket
         const bool older = !r->balancer[0] && size >= 20u && (m[1] == 1u || m[1] == 2u);
         if (m[0] != 0x80u || (!older && (size < 56u || m[1] != 3u))) {
@@ -1120,6 +1145,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     r->number = rooms_opened;
     r->create = !want->code;
     r->registers = want->registers;
+    r->hears = want->early;
     r->players = want->players < PLAYERS_MOST ? want->players : PLAYERS_MOST;
     r->tick_rate = want->tick_rate;
     // The relay's: the seconds it may take to run every tick since the start, 0 for no such time, -1 for as long as it takes
@@ -1367,6 +1393,11 @@ uint32_t lay_get(const char *url, const char *headers, const float seconds)
     return purr_web_socket_get(url, headers, seconds);
 }
 
+double lay_took(const uint32_t ticket)
+{
+    return purr_web_io_request_took(ticket);
+}
+
 bool lay_got(const uint32_t ticket, int32_t *status, char **text)
 {
     uint32_t size = 0;
@@ -1442,6 +1473,11 @@ bool lay_unlinked(void)
     return purr_web_socket_unlinked();
 }
 
+const char *lay_insecure(void)
+{
+    return NULL; // The browser's
+}
+
 #else
 
 #include "fetch.h"
@@ -1474,6 +1510,11 @@ struct lay_socket {
 uint32_t lay_get(const char *url, const char *headers, const float seconds)
 {
     return purr_request_direct_begin(url, headers, seconds);
+}
+
+double lay_took(const uint32_t ticket)
+{
+    return purr_request_took(ticket);
 }
 
 bool lay_got(const uint32_t ticket, int32_t *status, char **text)
@@ -1552,6 +1593,11 @@ void lay_project(char *out, const size_t size)
 bool lay_unlinked(void)
 {
     return false;
+}
+
+const char *lay_insecure(void)
+{
+    return rtc_tls_missing();
 }
 
 // What the relay still says to a player who left: its last ticks, which nobody plays, and before them the seat of one who

@@ -284,6 +284,8 @@ when you override only its position. If you override only the rotation, its loca
 :::
 
 :::godot
+A scene with nothing to set is added in one line: `add_child(crate_scene.instantiate() as Crate)`.
+
 For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
 (`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
 Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
@@ -295,16 +297,16 @@ Leave an exported reference from the root to that component empty. If the child 
 entity (for example, a clue with separate visibility), make it a `SimulatedIdentity` on a Node3D
 and reassign the exported field in the Inspector.
 
-Put `[Export] public PackedScene PlayerScene;` on the node that spawns the player and assign the scene in
-the Inspector. Call `PlayerScene.Instantiate<Player>()` or `this.PlayerScene.Instantiate<Player>()`.
-The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003).
+The scene is an `[Export] public PackedScene` field set in the Inspector, or named in the code by its path:
+`GD.Load<PackedScene>("res://player.tscn")`, with the path written out (PGC0003). It's a value like any other: keep scenes in a
+`PackedScene[]`, pass one to a method, pick one (`rare ? Rare : Usual`), or read another node's (`arena.PlayerScene`).
 
 Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
 (PGC0003).
 
-For the rest of its run, the code that made a node can use it as any other: its fields, its methods, its place and its body
-(`crate.GlobalPosition = hookPoint;`). All of that is part of the spawn. Its own `[On<Events.EarlySpawned>]` runs at the end
-of the tick, after those lines. The nodes under it are made then too, so they can't be used before that (PCS0524).
+For the rest of its run, the code that made a node can use it as any other: its fields, its methods, its place, its body
+(`crate.LinearVelocity = Vector3.Up;`) and the nodes in its exported fields (`tank.Gun.Ammo = 3;`). All of that is part of the
+spawn. Its own `[On<Events.EarlySpawned>]` runs at the end of the tick, after those lines.
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -315,7 +317,8 @@ Where it goes is the line that adds it, as in Godot:
 | `Course.AddChild(p)`, `Course` another simulated node | `Course` | `Course` |
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
-stays at the top of the scene, where its `Position` put it.
+stays at the top of the scene, where its `Position` put it. Inside a scene, what's under a plain `Node` goes along too,
+which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `Node2D` in its place does the same in both.
 :::
 
 :::godot
@@ -328,7 +331,8 @@ Where it goes is the line that adds it, as in Godot:
 | `course.add_child(p)`, `course` another simulated node | `course` | `course` |
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
-stays at the top of the scene, where its `position` put it.
+stays at the top of the scene, where its `position` put it. Inside a scene, what's under a plain `Node` goes along too,
+which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `Node2D` in its place does the same in both.
 :::
 
 :::web
@@ -616,9 +620,10 @@ public:
   declared it as an `int`. Initialize it with `var second := 0` and wait for `board.second != 0` in a test.
   A negative value such as `-1` also means nobody in the simulation and reads back as 0, so
   `board.second != -1` can pass before the guest arrives.
-- `give_ownership(player)` and `remove_ownership()` queue ownership changes. In the same handler,
-  `owner_id` can still read the previous owner. To give a player both an explorer and a compass that isn't
-  its child, call `explorer.give_ownership(player)` and `compass.give_ownership(player)` with the same argument.
+- After `give_ownership(player)`, `owner_id` reads the new owner at once in the code that gave it, and in the rest of
+  the match from the end of the tick. After `remove_ownership()` it reads the previous owner until the tick ends. To
+  give a player both an explorer and a compass that isn't its child, call `explorer.give_ownership(player)` and
+  `compass.give_ownership(player)` with the same argument.
 :::
 
 :::godot-csharp
@@ -1187,7 +1192,8 @@ Target->Hurt(1);
 
 ## Changing the parent
 
-An object can be put under another, and taken out again. The parent changes at the end of the tick.
+An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has
+just made one of the two, that code finds the one under the other at once.
 
 ```csharp unity
 public class Rider : SimulatedIdentity

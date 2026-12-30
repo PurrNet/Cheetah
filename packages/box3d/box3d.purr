@@ -173,7 +173,7 @@ component BodySettings
 // through an object being off, a speed set while it was off among them), and what it touches starts touching it.
 // On a Part, its own shapes are out of its body, which goes on without them (TakePartsOff).
 // An entity that's never off pays nothing for it.
-[Sparse] component Off { }
+[Sparse, TickEnd] component Off { }
 
 // Shared by the shapes on this entity, including a Part's shapes. Categories
 // and masks are bit sets. Equal nonzero groups override the masks: positive
@@ -963,18 +963,19 @@ singleton Physics
                                     controller.body, filter.category, filter.mask);
         controller.collisionFlags = moved.flags;
         controller.velocity = dt > 0 ? (moved.position - from) / dt : float3(0, 0, 0);
+        if ((moved.flags & 4) != 0) controller.fallSpeed = 0;
         return moved.position;
     }
 
     // As Unity's CharacterController.SimpleMove: along `speed` over the ground, in meters a second, its y passed by,
-    // falling as `gravity` takes it from the speed it was falling at (`fallSpeed`), which the ground it stood on at
-    // the last move stops. Whether it's on the ground is the move's Below.
+    // falling as `gravity` takes it from the speed it was falling at (`fallSpeed`). Off the ground it goes on at the
+    // `speed` it was last given on it (`walkSpeed`), whatever it met since. Whether it's on the ground is the last move's Below.
     float3 SimpleMove(mut CharacterController controller, Capsule capsule, float3 from, float3 speed, float dt, QueryFilter filter = default)
     {
         if (!controller.enabled) return from;
-        if ((controller.collisionFlags & 4) != 0) controller.fallSpeed = 0;
+        if ((controller.collisionFlags & 4) != 0) controller.walkSpeed = float3(speed.x, 0, speed.z);
         controller.fallSpeed += gravity.y * dt;
-        return Move(controller, capsule, from, float3(speed.x, controller.fallSpeed, speed.z) * dt, dt, filter);
+        return Move(controller, capsule, from, (controller.walkSpeed + float3(0, controller.fallSpeed, 0)) * dt, dt, filter);
     }
 }
 
@@ -1083,6 +1084,13 @@ extern long AttachCapsule(long body, in Capsule capsule);
 // BodySettings.sleepSpeed), its gravity and the shapes' densities are the game's units, and the game sets them.
 [NativeName("b3t_length_units")]
 extern void UseLengthUnits(float units);
+
+// Bodies are damped once a step, as Unity's are: the velocity a body has, with what the step's forces and gravity add,
+// times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it. Kinematic
+// bodies, which Box3D damps too, then go as fast as they're told. It holds for every world of the program, and a game that
+// wants it calls it before each step ([Before(PhysicsStages.Step)]).
+[NativeName("b3t_damp_once")]
+extern void DampOnce();
 
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
@@ -2676,6 +2684,20 @@ system TurnOn(World world, mut Physics physics)
     }
 }
 
+// ...and what pushed a body while it was out of the world: given it in the step it's back for, or gone (off.inc)
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_give_pushes")]
+extern system GivePushes(mut Body body, mut Physics physics);
+
+// A push of the tick before on a body whose entity is off still: gone, as Unity's is for an object that's off
+[Before(PhysicsStages.Step)]
+system DropPushes(mut Body body, with Off)
+{
+    if (body.impulse.x == 0 && body.impulse.y == 0 && body.impulse.z == 0 && body.angularImpulse.x == 0 && body.angularImpulse.y == 0 && body.angularImpulse.z == 0) return;
+    body.impulse = default;
+    body.angularImpulse = default;
+}
+
 // A body's `mass` and `centerOfMass`, where code set them, as Box3D's: after
 // whatever had Box3D work the body's mass out again from its shapes this tick
 // (a shape made, taken off or changed, its type, its locks), and before the
@@ -2683,6 +2705,15 @@ system TurnOn(World world, mut Physics physics)
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b3t_weigh")]
 extern system Weigh(mut Body body, mut Physics physics);
+
+// What pushed the bodies this tick, by what each weighs now, and ahead of the wheels, which go by how fast a body is
+[NativeName("b3t_push_bodies")]
+extern void GiveImpulses(mut Resident state);
+[Stage(PhysicsStages.Step, 19)]
+system PushBodies(mut Physics physics)
+{
+    GiveImpulses(physics.state);
+}
 
 [Stage(PhysicsStages.Step, 0)]
 [NativeName("b3t_topology")]
@@ -2876,6 +2907,7 @@ component CharacterController
     bool enabled = true; // Off, a move doesn't move it, and nothing meets it or finds it
     bool detectCollisions = true; // Off, bodies pass through it and queries don't find it; its own moves still meet them
     float fallSpeed; // SimpleMove's: how fast it falls, which gravity adds to and the ground it lands on stops
+    float3 walkSpeed; // SimpleMove's: how fast it goes along the ground, and on through the air off it
     bool apart; // The package's own: whether its CollisionFilter is kept aside in `kept`, as nothing meets it (ControllerApart)
     KeptFilter kept;
     [Native] long body; // The package's own: its entity's body's handle, which its moves pass by (KnowOwnBody)
@@ -3210,7 +3242,7 @@ extern void SetGround(int at, Entity ground);
 
 // A wheel whose entity is off, until it's on again: it's out of its car as a body that's off is out of the world, and
 // what holds the car up is the others. Kept beside it, so that a wheel that never is costs nothing
-[Sparse] component WheelOff { }
+[Sparse, TickEnd] component WheelOff { }
 
 [Stage(PhysicsStages.Step, 19)]
 system TakeWheelsOff(mut Wheel wheel, with Off, without WheelOff)

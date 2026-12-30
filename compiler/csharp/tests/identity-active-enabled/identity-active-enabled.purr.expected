@@ -57,8 +57,8 @@ component Glow
 // Unity's `enabled` of a Glow: Glow_Disabled while it is false, which its [Simulate] and [View] methods
 // leave out; Glow_Unstarted while it was never on (Unity sent it no `Start`)
 // A turn sends it Glow_Enabling or Glow_Disabling, which its messages hear
-component Glow_Disabled { }
-[Sparse] component Glow_Unstarted { }
+[TickEnd] component Glow_Disabled { }
+[Sparse, TickEnd] component Glow_Unstarted { }
 event Glow_Enabling { }
 event Glow_Disabling { }
 
@@ -262,8 +262,8 @@ async void Glow_Pulse() given (mut Glow glow)
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
     event Enabling { }
 }

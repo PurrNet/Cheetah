@@ -25,8 +25,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 - **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
   and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
   differences.
-- **[Agents](navigation.md#an-agent) go around each other, not around obstacles.** The ground is as it was baked, and links
-  between pieces of it aren't walked.
+- **[Agents](navigation.md#an-agent) don't walk links** between pieces of ground. They do go around each other and around
+  [obstacles](navigation.md#doors-and-crates).
 - **The match can slow down and pause, and can't run faster** than real time.
 
 ## In Unreal

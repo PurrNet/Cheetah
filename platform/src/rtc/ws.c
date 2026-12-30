@@ -184,11 +184,7 @@ void rtc_ws_update(rtc_ws *w, const double now)
         w->out_size -= (size_t)sent;
     }
     bool lost = false;
-    for (;;) {
-        if (w->in_size == BUFFER) {
-            closed(w); // A message too big for us
-            return;
-        }
+    while (w->in_size < BUFFER) { // Full of messages nobody read yet, the rest waits in the connection
         const int got = raw_receive(w, w->in + w->in_size, BUFFER - w->in_size);
         if (got < 0) {
             lost = true;
@@ -211,7 +207,10 @@ void rtc_ws_update(rtc_ws *w, const double now)
         for (size_t i = 3; i < w->in_size && !end; i++) {
             if (memcmp(w->in + i - 3, "\r\n\r\n", 4) == 0) end = w->in + i + 1;
         }
-        if (!end) return;
+        if (!end) {
+            if (w->in_size == BUFFER) closed(w);
+            return;
+        }
         const size_t head = (size_t)(end - w->in);
         char text[1024];
         const size_t n = head < sizeof text - 1 ? head : sizeof text - 1;
@@ -256,10 +255,11 @@ static bool next_message(rtc_ws *w, uint8_t *out, const size_t capacity, size_t 
             at = 10;
         }
         if (p[1] & 0x80) at += 4; // Servers don't mask, but skip it if one does
-        if (size > BUFFER || w->in_size < at + size) {
-            if (size > BUFFER) closed(w);
+        if (size > BUFFER - at) {
+            closed(w); // Too big for us
             return false;
         }
+        if (w->in_size < at + size) return false;
         const uint8_t *payload = p + at;
         bool got = false;
         if (opcode == 9) {

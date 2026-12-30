@@ -25,11 +25,12 @@
 // `Match.Spawn(new ItBody()).GetComponent<ItBody>()` is another object's, and a method that `Run` calls can wait:
 // `async PurrTask Later() { await Wait.Ticks(1); ... }`.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
 import * as handed from "./handed.mjs";
+import * as objects from "../../named.mjs";
 
 const compiler = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../compiler/csharp");
 const USINGS = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n";
@@ -271,7 +272,9 @@ export function csharp(options, { engine, print }) {
             }
         writeFileSync(join(src, "Starter.cs"), `using PurrNet.Cheetah;\n[assembly: Settings(title = "Same answers", tickRate = 60)]\npublic struct Main : IScene { }\npublic static class Starter\n{\n`
             + `    [On<Events.EarlySpawned>, With<Main>]\n    static void Setup(Events.EarlySpawned spawned)\n    {\n${list.map(c => `        Match.Spawn(${made(c)});\n`).join("")}    }\n}\n`);
-        fresh(game);
+        // (What purr built of the last game stays: the engine, which is the same for each)
+        mkdirSync(game, { recursive: true });
+        for (const name of readdirSync(game)) if (name !== ".purr") rmSync(join(game, name), { recursive: true, force: true });
         return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")]);
     }
 
@@ -334,5 +337,6 @@ export function csharp(options, { engine, print }) {
     }
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
-        also: { made: handed.handed, source: handed.source, smaller: handed.smaller } };
+        also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller },
+            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }] };
 }

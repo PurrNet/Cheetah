@@ -1,0 +1,25 @@
+// The match's types of the placed rig, each component one that a node of a scene has (placed_cases.gd reads them too)
+namespace Duel;
+
+enum Team { Red, Blue }
+struct Inner { int small = 6; }
+struct Stats { float armor = 2; Inner inner; }
+
+// A fighter of the match
+component Player
+{
+    int health = 100; // Left before it falls
+    Team team = Team.Blue;
+    Stats stats;
+    Entity target;
+    List<Entity> seen;
+    List<Stats> rounds;
+    string name;
+    local int heard;
+}
+
+component Shield { float left = 3; }
+
+bool Alive(Player p) { return p.health > 0; }
+void Harden(mut Player p, float by) { p.stats.armor += by; }
+int Heal(mut Player p, int by, Team side) { p.health += by; p.team = side; return p.health; }

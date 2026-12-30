@@ -25,4 +25,4 @@
 25 stands, tick 125: 72 from the other at the nearest, 700 aside, 16 a second at most
 26 came by its path, tick 53: 72 from the other at the nearest, 700 aside, 600 a second at most
 27 was held up, tick 124: 100000 from the other at the nearest, 72 aside, 600 a second at most
-90 is in 6, goes around -21 and not 13, and kept 32: 3, not 4
+90 is in 6, goes around -21 and not -2147483648, and kept -2147483644: not 3, not 4

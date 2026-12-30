@@ -9,7 +9,7 @@ extends RefCounted
 
 ## {path, class, fields, parent, flat: true, position (Vector2), angle, scale (Vector2), body ({} for none)}; a Joint2D's
 ## {path, class, joint}; {} for a node the match hasn't. A TileMapLayer's physics layers after its first are in `more`.
-static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed := {}) -> Dictionary:
+static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed := {}, has_component := false) -> Dictionary:
 	if node is Joint2D:
 		return _joint(root, node as Joint2D)
 	var script := node.get_script() as Script
@@ -19,14 +19,12 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 		for p in script.get_script_property_list():
 			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 				fields[p.name] = node.get(p.name)
-		cls = script.get_global_name()
-		if cls == "":
-			cls = PurrGDParser._pascal(script.resource_path.get_file().get_basename())
+		cls = PurrSchema.class_of(script)
 	var put := place_of(root, node)
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "links": _build().links(root, fields), "parent": "", "flat": true,
 		"position": put.position, "angle": put.angle, "scale": put.scale}
 	var layers := _tiles(root, node as TileMapLayer) if node is TileMapLayer else []
-	if node is TileMapLayer and layers.is_empty() and not pointed.has(node):
+	if node is TileMapLayer and layers.is_empty() and not pointed.has(node) and not has_component:
 		return {}
 	if not layers.is_empty():
 		d["body"] = layers[0]
@@ -41,7 +39,7 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 		return d
 	var body := _body(root, node)
 	var spawner := PurrLowerSpawner.is_spawner(node)
-	var bare: bool = cls == "" and body.get("type", "") in ["", "Area"] and not spawner
+	var bare: bool = cls == "" and not has_component and body.get("type", "") in ["", "Area"] and not spawner
 	if bare and not pointed.has(node):
 		return {}
 	d["body"] = body
@@ -52,8 +50,10 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 		d["above"] = _build().above_in_match(root, node, simulated, pointed)
 	if spawner:
 		d["spawner"] = PurrLowerSpawner.describe(node, world_of(root, node), func(n: Node2D) -> Transform2D: return world_of(root, n))
-	if (cls != "" or spawner or pointed.has(node)) and body.is_empty():
+	if (cls != "" or spawner or pointed.has(node) or has_component) and body.is_empty():
 		d["parent"] = _build().above_in_match(root, node, simulated, pointed)
+	if d.carried == "":
+		d["apart"] = PurrLowerCarried.broken(root, node, d.parent)
 	return d
 
 
@@ -73,10 +73,9 @@ static func put_from(to_root: Transform2D, at: Dictionary) -> void:
 ## A node's transform in the scene's root's frame (the scene isn't in the tree, so global_transform isn't there)
 static func world_of(root: Node, node: Node2D) -> Transform2D:
 	var t := node.transform
-	var parent := node.get_parent() if node != root else null
-	while parent is Node2D:
-		t = (parent as Node2D).transform * t
-		parent = parent.get_parent() if parent != root else null
+	while node != root and not node.top_level and node.get_parent() is Node2D:   # (Top Level: its own is the world's already)
+		node = node.get_parent()
+		t = node.transform * t
 	return t
 
 
@@ -140,7 +139,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 	for child in node.get_children():
 		if not (child is CollisionShape2D or child is CollisionPolygon2D):
 			continue
-		var local := frame * world_of(root, child as Node2D)
+		var local := above * (child as Node2D).transform
 		var made := []
 		if child is CollisionShape2D:
 			var c := child as CollisionShape2D

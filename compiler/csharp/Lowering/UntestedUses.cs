@@ -65,12 +65,12 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var use in byFile[path.Substring(path.LastIndexOf('/') + 1)])
                 {
                     // (...nor one the build found by its path, or said it didn't: Lowerer.Godot.Shapes.cs)
-                    if (!SameFile(path, use.File) || use.Name.Contains("godot_ray_") || use.Name.Contains("godot_shape_"))
+                    if (!SameFile(path, use.File) || GodotPaths.Any(use.Name.Contains))
                         continue;
                     cancel.ThrowIfCancellationRequested();
                     lines ??= new Lines(tree.GetText(cancel));
                     int method = lines.Find(use);
-                    if (method < 0 || !(At(tree.GetRoot(cancel), lines.Text, method + use.Below, use.Name, out bool named) is SyntaxNode at))
+                    if (method < 0 || !(At(tree.GetRoot(cancel), lines.Text, method + use.Below, use.Name, out bool named) is SyntaxNode at) || FoundByPath(at))
                         continue;
                     // (what Purr reads of a GameObject itself, its PurrAnimator, is asked of it in C#)
                     string of = null;
@@ -85,6 +85,21 @@ namespace PurrNet.Cheetah.CSharp
                         yield return new LoweringDiagnostic(at.GetLocation(), Id, message);
                 }
             }
+        }
+
+        // The fields of what a Godot build finds by its path, and a local a line got it into
+        static readonly string[] GodotPaths = { "godot_ray_", "godot_shape_", "godot_obstacle_", "godot_region_" };
+
+        static bool FoundByPath(SyntaxNode at)
+        {
+            if (!(at is IdentifierNameSyntax { Identifier: { ValueText: string name } }))
+                return false;
+            var held = at.FirstAncestorOrSelf<MemberDeclarationSyntax>()?.DescendantNodes().OfType<VariableDeclaratorSyntax>().LastOrDefault(v => v.Identifier.ValueText == name && v.SpanStart < at.SpanStart);
+            // (...or a field, by the class's _Ready)
+            var value = held != null ? held.Initializer?.Value : at.FirstAncestorOrSelf<ClassDeclarationSyntax>()?.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "_Ready")
+                .SelectMany(m => m.DescendantNodes().OfType<AssignmentExpressionSyntax>()).FirstOrDefault(a => Bare(a.Left.ToString()) == name)?.Right;
+            return value is InvocationExpressionSyntax { ArgumentList: { Arguments: { Count: 1 } given } } got && given[0].Expression is LiteralExpressionSyntax
+                && Regex.IsMatch(got.Expression.ToString(), @"^(this\.)?GetNode<(Godot\.)?(RayCast|CollisionShape|NavigationObstacle|NavigationRegion)[23]D>$");
         }
 
         // A path a build named from the project's folder is the end of the whole one an IDE gives

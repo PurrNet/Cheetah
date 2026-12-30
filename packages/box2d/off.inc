@@ -104,6 +104,7 @@ int32_t b2t_returning(void)
             returning[returning_count++] = handle((int32_t)index + 1, world->bodies.data[index].generation);
         }
     }
+    for (int32_t i = 0; i < waiter_count; i++) waiters[i].off = off_has(off_seen, (uint32_t)waiters[i].body - 1u);
     if (off_marked) {
         memset(off_seen, 0, (size_t)off_words * sizeof *off_seen);
         memset(off_kept, 0, (size_t)off_words * sizeof *off_kept);
@@ -133,6 +134,46 @@ void b2t_bring_back(const int64_t on, const purr_float2 velocity, const float sp
     note('q', &spin, sizeof spin);
     b2Body_SetLinearVelocity(id, (b2Vec2){velocity.x, velocity.y});
     b2Body_SetAngularVelocity(id, spin);
+}
+
+// The system GivePushes, once every body that's back this tick is in the world: the pushes of the bodies that were out as Enter came to
+// them. One that's in has its push at the step, as any other (push_old). One whose entity is off keeps it for the next tick, which it
+// may be on again in (DropPushes drops it there if it isn't), and one that's out otherwise has nothing of it. A tick in which no body
+// that's out was pushed asks a count.
+void b2t_give_pushes(purr_rows *rows, physics *p)
+{
+    (void)p;
+    if (!waiter_count) return;
+    int32_t at = 0; // They wait in the order the rows are in, so the next one is most often the one looked for
+    const uint32_t count = purr_rows_count(rows);
+    const float *push_x = purr_rows_floats(rows, 0, offsetof(body, impulse) + 0);
+    const float *push_y = purr_rows_floats(rows, 0, offsetof(body, impulse) + 4);
+    const float *turn = purr_rows_floats(rows, 0, offsetof(body, turn));
+    for (uint32_t i = 0; i < count; i++) {
+        if (push_x[i] == 0 && push_y[i] == 0 && turn[i] == 0) continue;
+        body b;
+        purr_rows_get(rows, 0, i, &b);
+        int32_t looked = 0;
+        while (looked < waiter_count && waiters[at].body != b.id) {
+            at = at + 1 < waiter_count ? at + 1 : 0;
+            looked++;
+        }
+        if (looked == waiter_count || waiters[at].off) continue;
+        const b2BodyId id = body_of(active, b.id);
+        if (b2Body_IsValid(id) && b2Body_IsEnabled(id)) {
+            note('g', &b.id, sizeof b.id);
+            note('g', &b.impulse, sizeof b.impulse);
+            note('g', &b.turn, sizeof b.turn);
+            push_later(&b);
+        }
+        b.impulse = (purr_float2){0, 0};
+        b.turn = 0;
+        purr_rows_set(rows, 0, i, &b);
+        // What's read is what's written from here on
+        push_x = purr_rows_floats(rows, 0, offsetof(body, impulse) + 0);
+        push_y = purr_rows_floats(rows, 0, offsetof(body, impulse) + 4);
+        turn = purr_rows_floats(rows, 0, offsetof(body, turn));
+    }
 }
 
 // For tests: whether Box2D has a body in its world

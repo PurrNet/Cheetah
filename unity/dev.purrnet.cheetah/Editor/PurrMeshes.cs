@@ -101,7 +101,7 @@ namespace PurrNet.Cheetah.Editor
                     || !long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)) continue;
                 if (shaped)
                 {
-                    // A scene's tilemaps and composites, each scene opened once (PurrShapes2D)
+                    // A scene's or a prefab's tilemaps and composites, each file opened once (PurrShapes2D)
                     shapes ??= new Dictionary<string, List<long>>();
                     if (!shapes.TryGetValue(parts[0], out var ids)) shapes[parts[0]] = ids = new List<long>();
                     ids.Add(id);
@@ -139,8 +139,8 @@ namespace PurrNet.Cheetah.Editor
         }
 
         /// <summary>
-        /// Whether what the last build listed has an export only its scene can give (a mesh kept in it, its tilemaps'
-        /// shapes) that's missing or of what the scene was: Export would open it.
+        /// Whether what the last build listed has an export only its scene can give (a mesh kept in it), or its scene or
+        /// prefab (its tilemaps' shapes), that's missing or of what that was: Export would open it.
         /// </summary>
         internal static bool SceneChanged()
         {
@@ -154,7 +154,7 @@ namespace PurrNet.Cheetah.Editor
                     var shaped = parts.Length == 3 && parts[2] == PurrShapes2D.Word;
                     if ((parts.Length != 2 && !shaped) || !long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)) continue;
                     var path = AssetDatabase.GUIDToAssetPath(parts[0]);
-                    if (string.IsNullOrEmpty(path) || !PurrKeptMeshes.IsScene(path)) continue;
+                    if (string.IsNullOrEmpty(path) || !(PurrKeptMeshes.IsScene(path) || (shaped && PurrKeptMeshes.IsPrefab(path)))) continue;
                     if (!(shaped ? PurrShapes2D.Current(Folder, parts[0], id, path) : PurrKeptMeshes.Current(Folder, parts[0], id, path))) return true;
                 }
             }

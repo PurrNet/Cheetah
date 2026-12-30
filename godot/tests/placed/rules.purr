@@ -1,0 +1,9 @@
+// What the match does with them, with no script's help
+system Bleed(mut Duel.Player p)
+{
+    if (p.health > 5) p.health -= 1;
+    p.rounds.Clear();
+    p.rounds.Add(Duel.Stats { armor = p.health });
+}
+
+system Turn(Spin s, mut Transform t) { t.localPosition.y += s.speed; }

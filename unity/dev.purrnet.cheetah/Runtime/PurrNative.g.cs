@@ -72,7 +72,7 @@ namespace PurrNet.Cheetah.Unity
         Connected = 1,
         // It left a match, was sent out of it or couldn't join one: `number` its PurrDisconnect and `text` the words
         // said with it (a kick's message, "" for none). A match left for another this machine starts or joins isn't one. Of an
-        // open that was refused, why, with the match going on
+        // open that was refused, why, and `ok`: this machine is in its match still, with who was in it
         Disconnected = 2,
         Room = 3, // What others join the match by is `text` now: "" once it's closed, or this machine out of it
         // A player is in the match since, or no longer, on whichever machine: `number`, a purr_player_id's id. Confirmed: one
@@ -332,7 +332,7 @@ namespace PurrNet.Cheetah.Unity
         // room the match this machine runs is being opened in, or left for with a pass: a new match in the scenes this one
         // has now
         public byte startHeld;
-        // The match the session is in or last was, counted (purr_session_data_generation, wrapping): it changes as
+        // The match the session is in or last was, counted (purr_session_generation, wrapping): it changes as
         // another is started, joined, or taken over, so the other program tells a match that ended and another began
         // from one that went on, even across a frame where it was in both
         public ushort match;
@@ -514,6 +514,14 @@ namespace PurrNet.Cheetah.Unity
         public const uint Event = 40;
         public const uint EventAgain = 4;
         public const uint None = 4294967295u;
+        public const uint Bytes = 512;
+        public const uint Types = 32;
+        public const uint Sent = 0;
+        public const uint NoMatch = 1;
+        public const uint TooBig = 2;
+        public const uint TooOften = 3;
+        public const uint TooMany = 4;
+        public const uint NoRelay = 5;
         public const uint InMatch = 1;
         public const uint EntityOwnedByMe = 1;
         public const uint EntityOwned = 2;

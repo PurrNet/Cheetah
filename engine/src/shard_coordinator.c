@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "packets.h"
 #include "shard_map.h"
 #include "purr/shard_agent.h"
 
@@ -73,6 +74,7 @@ typedef struct cshard {
     uint32_t held_count;
     uint32_t sample_stride;
     bool sample_asked;
+    purr_writer packets; // Other shards' players', for its own: no part of the world, so no checkpoint has them
 } cshard;
 
 typedef struct roster {
@@ -199,13 +201,17 @@ uint8_t *purr_shard_coordinator_instructions(purr_shard_coordinator *c, const ui
     *size = 0;
     if (!c || shard >= c->count || !c->shards[shard].used) return NULL;
     cshard *sh = &c->shards[shard];
-    if (!sh->inject_count && !sh->admit_count && !sh->flags && !sh->held_count && !sh->sample_stride) return NULL;
+    const bool more = sh->inject_count || sh->admit_count || sh->flags || sh->held_count || sh->sample_stride;
+    if (!more && !sh->packets.size) return NULL;
     uint8_t flags = sh->flags;
+    if (sh->packets.size) flags |= PURR_SHARD_DO_PACKETS;
     if (sh->held_count) flags |= PURR_SHARD_DO_HELD;
     if (sh->sample_stride) flags |= PURR_SHARD_DO_SAMPLE;
     purr_writer w = {.grows = true};
     purr_write_u32(&w, PURR_SHARD_INSTRUCTIONS);
-    purr_write_u32(&w, ++sh->batch);
+    // Packets are no part of what a shard has to have applied (drained): alone, they go with the last batch
+    if (more) sh->batch++;
+    purr_write_u32(&w, sh->batch);
     purr_write_u8(&w, flags);
     purr_write_u32(&w, sh->inject_count);
     purr_write_bytes(&w, sh->injects.data, sh->injects.size);
@@ -217,8 +223,12 @@ uint8_t *purr_shard_coordinator_instructions(purr_shard_coordinator *c, const ui
         purr_write_u32(&w, sh->held_count);
         purr_write_bytes(&w, sh->held.data, sh->held.size);
     }
+    if (flags & PURR_SHARD_DO_PACKETS) {
+        purr_write_u32(&w, sh->packets.size);
+        purr_write_bytes(&w, sh->packets.data, sh->packets.size);
+    }
     if (w.overflow) purr_out_of_memory();
-    sh->injects.size = sh->admits.size = sh->held.size = 0;
+    sh->injects.size = sh->admits.size = sh->held.size = sh->packets.size = 0;
     sh->inject_count = sh->admit_count = sh->held_count = 0;
     sh->flags = 0;
     sh->sample_stride = 0;
@@ -283,6 +293,7 @@ static void free_shard(cshard *sh)
     free(sh->injects.data);
     free(sh->admits.data);
     free(sh->held.data);
+    free(sh->packets.data);
 }
 
 // ---------------------------------------------------------------------------
@@ -599,7 +610,18 @@ bool purr_shard_coordinator_report(purr_shard_coordinator *c, const uint8_t *rep
         sh->world_size = n;
         sh->world_tick = world_tick;
     }
+    const uint32_t packets_size = purr_read_u32(&r);
+    const uint8_t *packets = purr_read_bytes(&r, packets_size);
     if (r.failed || r.at != r.size) return false;
+    // To every other shard with anyone on it, who may be at home there. What one that takes nothing has waiting is held
+    // to as much as a server keeps
+    for (uint32_t i = 0; packets_size && i < c->count; i++) {
+        cshard *to = &c->shards[i];
+        if (i == id || !to->used || !to->connected_count || to->packets.size + packets_size > PACKETS_CARRIED_BYTES) continue;
+        to->packets.grows = true;
+        purr_write_bytes(&to->packets, packets, packets_size);
+        if (to->packets.overflow) purr_out_of_memory();
+    }
     sh->heard = true;
     sh->applied = applied;
     sh->tick = tick;
@@ -1537,7 +1559,7 @@ void purr_shard_coordinator_restarted(purr_shard_coordinator *c, const uint32_t 
     sh->status.identity_clock = 0;
     sh->injected = 0;
     sh->outbox.size = sh->ghosts.size = 0;
-    sh->injects.size = sh->admits.size = sh->held.size = 0;
+    sh->injects.size = sh->admits.size = sh->held.size = sh->packets.size = 0;
     sh->inject_count = sh->admit_count = sh->held_count = 0;
     if (c->checkpoint == CHECKPOINT_GATHERING) {
         free(sh->world);

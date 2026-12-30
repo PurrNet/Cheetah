@@ -583,6 +583,9 @@ static char kind_names[PURR_RESIDENT_KINDS][64];
 static uint32_t kind_count;
 static purr_residents own_table; // A durable copy: an adopted local world may be cleared or freed
 static purr_residents *table = &own_table;
+// The one adopted before it, still held: a match's own, under that of the frames that show one of its older ticks. The
+// host hands a new build the match's, so what's made meanwhile goes there too
+static purr_residents *under;
 static bool relinked[PURR_RESIDENT_KINDS]; // This build has taken the kind's arena over
 
 uint64_t purr_resident_kind_of(const char *name)
@@ -637,13 +640,20 @@ void purr_residents_adopt(purr_residents *t)
     for (uint32_t i = 0; i < PURR_RESIDENT_KINDS; i++) empty = empty && !t->arena[i];
     if (empty) *t = own_table; // What this process has already is what the host keeps from here
     else own_table = *t;
-    if (t != table) memset(relinked, 0, sizeof relinked);
+    if (t == table) return;
+    memset(relinked, 0, sizeof relinked);
+    if (table != &own_table) under = table;
     table = t;
 }
 
 void purr_residents_release(purr_residents *t)
 {
-    if (table == t) table = &own_table;
+    if (table == t) {
+        table = under ? under : &own_table;
+        under = NULL;
+    } else if (under == t) {
+        under = NULL;
+    }
 }
 
 purr_arena *purr_resident_arena(const uint64_t kind)
@@ -662,6 +672,7 @@ purr_arena *purr_resident_arena(const uint64_t kind)
         own_table.kind[i] = kind;
         own_table.arena[i] = arena_new(kind, name, k && k->arena_bytes ? k->arena_bytes : PURR_ARENA_DEFAULT);
         if (table != &own_table) *table = own_table;
+        if (under) *under = own_table;
         relinked[i] = true;
     } else if (!relinked[i]) { // Made by another build of the library: it holds what that build left
         relinked[i] = true;

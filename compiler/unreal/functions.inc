@@ -30,10 +30,10 @@ static int fits(const value v, const expr *e, const type *to)
     if (same(from, to)) return EXACT;
     if ((number(from) || from->kind == K_BOOL) && (number(to) || to->kind == K_BOOL))
         return (from->kind < K_INT && to->kind == K_INT) || (from->kind == K_FLOAT && to->kind == K_DOUBLE) ? PROMOTED : CONVERTED;
-    if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER)) return CONVERTED;
+    if (from->kind == K_NULL && (to->kind == K_OBJECT || to->kind == K_CLASS || to->kind == K_ASSET || to->kind == K_PLAYER || is_area(to))) return CONVERTED;
     if (from->kind == K_TURN && to->kind == K_QUAT) return MADE;
     if (from->kind == K_CLASS && to->kind == K_CLASS) return is_a(from->of, to->of) ? CONVERTED : -1;
-    if (to->kind == K_BOOL && (from->kind == K_OBJECT || from->kind == K_FOUND || from->kind == K_CLASS || from->kind == K_ASSET)) return POINTS;
+    if (to->kind == K_BOOL && (from->kind == K_OBJECT || from->kind == K_FOUND || from->kind == K_CLASS || from->kind == K_ASSET || is_area(from))) return POINTS;
     if (from->kind == K_STRUCT && to->kind == K_STRUCT) return is_a(from->of, to->of) ? CONVERTED : -1;
     return -1;
 }
@@ -695,15 +695,19 @@ static bool converted(lowering *l, const value v, const type *to, const loc at, 
             put(l, at, "%s %s = %s;", type_name(l, v.type, at), all, v.s);
         }
         sb out = {0};
-        sb_printf(&out, "%s {", type_name(l, to, at));
+        sb_printf(&out, to->of->plain_purr ? "%s(" : "%s {", type_name(l, to, at));
         bool comma = false;
         for (int i = 0; i < to->of->fields.count; i++) {
             const field *f = &to->of->fields.items[i];
             if (f->constant) continue;
-            sb_printf(&out, "%s %s = %s.%s", comma ? "," : "", purr_of(f), all, purr_of(f));
+            const field *its = f;
+            for (int k = 0; k < v.type->of->fields.count; k++)
+                if (str_eq(v.type->of->fields.items[k].name, f->name)) its = &v.type->of->fields.items[k];
+            if (to->of->plain_purr) sb_printf(&out, "%s%s.%s", comma ? ", " : "", all, purr_of(its));
+            else sb_printf(&out, "%s %s = %s.%s", comma ? "," : "", purr_of(f), all, purr_of(its));
             comma = true;
         }
-        sb_put(&out, " }");
+        sb_put(&out, to->of->plain_purr ? ")" : " }");
         *s = out.data;
         return true;
     }
@@ -794,7 +798,7 @@ static void put_functions(lowering *l)
             if (d->methods.items[k]->reached) lower_method(l, d->methods.items[k]);
         if (!d->finds) continue;
         method *const m = own_equals(l, struct_type((decl *)(uintptr_t)d));
-        put(l, (loc){0}, "int " STR_FMT "_FindIn(List<" STR_FMT "> all, " STR_FMT " one)", STR_ARG(d->name), STR_ARG(d->name), STR_ARG(d->name));
+        put(l, (loc){0}, "int " STR_FMT "_FindIn(List<%s> all, %s one)", STR_ARG(d->name), decl_name(l, d), decl_name(l, d));
         put(l, (loc){0}, "{");
         put(l, (loc){0}, "    for (mut int i = 0; i < all.count; i++)");
         put(l, (loc){0}, "        if (%s(all[i], one)) return i;", purr_name(m));

@@ -1,0 +1,1269 @@
+Lines that take an object, or a number, out of the list a loop goes over, or out of one that a variable names it by. JavaScript's
+loop over a list sees what its lines do to it, one over a copy (`[...slots]`) sees nothing of it, and an object taken out by name
+(`slots.splice(slots.indexOf(s), 1)`) is nobody's until it's put somewhere. Where the match can't say the same, the line is refused.
+
+### MovedInACondition: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; if (this.turn()) { this.slots.splice(0, 1); s.count += 1; this.low.push(s); } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### MovedInAConditionByName: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; if (this.turn()) { this.slots.splice(this.slots.indexOf(s), 1); s.count += 1; this.low.push(s); } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### PutInAConditionThenTaken: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; if (this.turn()) this.low.push(s); this.slots.splice(0, 1); if (this.low.length > 0) this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### IndexAskedThenTaken
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; const at = this.slots.indexOf(s); if (at >= 0) this.slots.splice(at, 1); this.low.push(s); this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### IndexAskedThenTakenInside
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; const at = this.slots.indexOf(s); if (at !== -1) { this.slots.splice(at, 1); this.low.push(s); } this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### IndexAskedTheWrongWay: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; const at = this.slots.indexOf(s); if (at > 0) this.slots.splice(at, 1); this.low.push(s); this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### PutThenTakenInsideAnIf: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.low.push(s); const at = this.slots.indexOf(s); if (at >= 0) { this.rolls++; this.slots.splice(at, 1); } this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### PutChangedThenTakenByName: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.low.push(s); s.count += 1; this.slots.splice(this.slots.indexOf(s), 1); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### FoundChangedPutThenTakenByName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots.find(x => x.count === 5); if (!s) return; s.count += 1; this.low.push(s); this.slots.splice(this.slots.indexOf(s), 1); this.low[0]!.count += 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### PutTwiceThenTakenByName: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; for (let i: i32 = 0; i < 2; i++) this.low.push(s); this.slots.splice(this.slots.indexOf(s), 1); this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenByNameEachTurn
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (let i: i32 = 0; i < 2; i++) { const s = this.slots[0]!; this.low.push(s); this.slots.splice(this.slots.indexOf(s), 1); } this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenByItsOtherName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const a = this.slots[1]!; const b = a; this.slots.splice(this.slots.indexOf(b), 1); this.low.push(a); this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenByTheOtherName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const a = this.slots[1]!; const b = this.slots[1]!; this.slots.splice(this.slots.indexOf(b), 1); this.low.push(a); this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenByNamePutThenChanged: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); s.count += 3; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### AllChangedThenTakenByName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.bump(); this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); this.low[0]!.count += 1; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### FoundAllChangedThenTakenByName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots.find(x => x.count === 5); if (!s) return; this.bump(); this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); this.low[0]!.count += 1; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### HasAskedThenTaken
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; if (this.slots.includes(s)) this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### NumberMovesOnThenTakenByName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { this.rolls = 1; const s = this.slots[this.rolls]!; this.rolls = 0; this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenByNameTwice: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; this.slots.splice(this.slots.indexOf(s), 1); this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### HasAskedAfterAFilter: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; this.slots = this.slots.filter(x => x.count > 1); if (this.slots.includes(s)) this.rolls = 3; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### PutAndTakenButForABreak: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (let i: i32 = 0; i < 3; i++) { const s = this.slots[0]!; this.low.push(s); const at = this.slots.indexOf(s); if (at >= 0) { if (i === 1) break; this.slots.splice(at, 1); } } this.low[1]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### SetInACondition: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; if (this.turn()) this.slots[0] = { count: 7 }; s.count += 1; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### FoundNoneToTakeByName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots.find(x => x.count === 77); if (s) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } this.rolls = 3; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### MovedInAnotherVariable: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; const n: i32 = this.turn() ? 0 : 1; this.slots.splice(n, 1); s.count += 1; this.low.push(s); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenByNameThenBreak
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.slots) { if (s.count === 5) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); break; } } this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### CopyLoopTakesOut
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) if (s.count < 3) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } this.low[0]!.count = 9; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### MovedInALoopTest: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; for (let i: i32 = 0; i < 1 && this.turn(); i++) { this.slots.splice(0, 1); s.count += 1; this.low.push(s); } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### MovedInAConditionBefore: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[0]!; if (this.turn()) { this.rolls = 1; } else { this.rolls = 2; } this.slots.splice(0, 1); s.count += 1; this.low.push(s); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### CopyLoopChangesThenTakes
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { s.count += 1; if (s.count < 4) { this.slots.splice(this.slots.indexOf(s), 1); this.rolls++; } } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### BackwardsLoopTakes
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (let i: i32 = this.slots.length - 1; i >= 0; i--) { const s = this.slots[i]!; if (s.count < 3) { this.slots.splice(i, 1); this.low.push(s); } } this.low[0]!.count += 5; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenByNameChangedThenBreak
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.slots) { if (s.count === 5) { this.slots.splice(this.slots.indexOf(s), 1); s.count += 1; this.low.push(s); break; } } this.low[0]!.count += 5; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### PutTakenByNameThenBreak
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.slots) { if (s.count === 5) { this.low.push(s); this.slots.splice(this.slots.indexOf(s), 1); break; } } this.low[0]!.count += 5; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### LiveLoopTakesByName
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.slots) { if (s.count < 3) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenPutThenChangedThenBreak: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.slots) { if (s.count === 5) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); s.count += 1; break; } } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### AllChangedTakenThenChanged
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.bump(); this.slots.splice(1, 1); s.count += 1; this.low.push(s); this.bump(); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenInsideAnIfThenChanged
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.bump(); if (s.count > 3) { this.slots.splice(1, 1); s.count += 1; this.low.push(s); } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenInAnIfThenChangedAfterIt: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.bump(); if (s.count > 3) this.slots.splice(1, 1); s.count += 1; this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TwoNamesOneTakenOneChanged: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.bump(); const b = this.slots[1]!; this.slots.splice(1, 1); b.count += 2; this.low.push(s); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenHereOrChangedThere
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; s.count += 2; this.bump(); if (this.rolls === 0) { this.slots.splice(1, 1); this.rolls = s.count; } else { s.count += 1; } this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### AllChangedThenSetToANewOne
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; this.bump(); this.slots[1] = { count: 70 }; this.low.push(s); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### FoundAllChangedThenFiltered: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0;
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots.find(x => x.count > 4); if (!s) return; this.bump(); this.slots = this.slots.filter(x => x.count < 15); this.low.push(s); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### CopyLoopTakesInTwoPlaces
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { s.count += 1; if (s.count === 2) { this.slots.splice(this.slots.indexOf(s), 1); continue; } if (s.count > 5) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopPutsOneIn: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { if (s.count === 2) { this.slots.splice(this.slots.indexOf(s), 1); this.slots.push({ count: 2 }); } if (this.rolls++ > 9) break; } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopTakesAnotherByCall: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { if (s.count === 2) { this.slots.splice(this.slots.indexOf(s), 1); this.drop(); } } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### TakenByNameInAnInnerLoop: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of this.slots) { for (let i: i32 = 0; i < 2; i++) { if (s.count === 5) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } } } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### LoopedPlaceNumberGoesOn
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of this.rows[this.at]!.items) { s.count += 1; this.at++; if (this.at > 1) this.at = 0; } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### TakenByNameAfterAWait: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    @on(Events.Spawned) async shift() { await Match.nextTick(); this.drop(); }
+    @on(Events.Spawned) async run() { const s = this.slots[1]!; await Match.nextTick(); this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); this.low[0]!.count = 9; this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopOfObjects
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.items]) { s.hit(2); if (s.count > 3) { this.items.splice(this.items.indexOf(s), 1); s.hit(1); this.bin.push(s); } } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### PutThenChangedByItsMethod: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.items[1]!; this.bin.push(s); s.hit(3); this.items.splice(this.items.indexOf(s), 1); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### ItsOtherNameChangedAfter: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.slots[1]!; const t = s; s.count += 1; this.slots.splice(this.slots.indexOf(s), 1); t.count += 1; this.low.push(t); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### ASecondNameChangedAfter: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.slots[1]!; s.count += 1; const t = this.slots[1]!; this.slots.splice(this.slots.indexOf(s), 1); t.count += 1; this.low.push(s); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### LocalListTakenByName
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const l: ItSlot[] = [{ count: 3 }, { count: 4 }]; const s = l[1]!; s.count += 1; l.splice(l.indexOf(s), 1); this.low.push(s); for (const x of l) this.more.push(x); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### HandGivenThenPushed
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const h = this.hand; h.push(1); this.hand = []; h.push(2); this.old = h; this.hand.push(7); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### HandGivenInAnIfThenPushed
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const h = this.hand; h.push(1); if (this.rolls === 0) { this.hand = []; h.push(2); this.old = h; } this.hand.push(7); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### TakenInASwitch
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.slots[1]!; s.count += 1; switch (this.rolls) { case 0: this.slots.splice(this.slots.indexOf(s), 1); s.count += 1; this.low.push(s); break; case 1: s.count += 5; break; } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### TakenThenAskedAgainst
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.slots[1]!; s.count += 1; this.slots.splice(this.slots.indexOf(s), 1); if (this.slots.some(x => x.count >= s.count)) this.rolls = 5; this.low.push(s); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopAsksHowMany
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { if (s.count < 3) this.slots.splice(this.slots.indexOf(s), 1); this.rolls += this.slots.length; } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopAsksWhere
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { const i = this.slots.indexOf(s); this.rolls += i; if (s.count < 3) this.slots.splice(i, 1); } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopChangesTheFirst
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { if (s.count < 3) this.slots.splice(this.slots.indexOf(s), 1); if (this.slots.length > 0) this.slots[0]!.count += 1; } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### LiveLoopPutsThenTakes
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of this.slots) { if (s.count === 5) { this.slots.push({ count: 7 }); this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### SortedThenChangedInALoop: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of this.slots) { this.slots.sort((a, b) => b.count - a.count); s.count += 1; } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopPutsThenTakes
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { if (s.count < 3) { this.low.push(s); this.slots.splice(this.slots.indexOf(s), 1); } else s.count += 1; } this.low[0]!.count += 4; this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### CopyLoopPutsChangesThenTakes: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { if (s.count < 3) { this.low.push(s); s.count += 1; this.slots.splice(this.slots.indexOf(s), 1); } } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### TakenThenAnotherByCall
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.slots[1]!; if (s.count > 9) return; s.count += 1; this.slots.splice(this.slots.indexOf(s), 1); this.drop(); this.low.push(s); this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### TakenByNameInAWhile: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.slots[1]!; s.count += 1; while (this.rolls < 2) { this.rolls++; this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### LiveLoopTakesOrChanges
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { for (const s of this.slots) { if (s.count === 5) { this.slots.splice(this.slots.indexOf(s), 1); } else { s.count += 1; } } this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### TakenByNameInAnIfThenChanged: refused PTS0002
+type ItSlot = { count: i32 };
+class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }, { count: 6 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; hand: i32[] = [4]; old: i32[] = [];
+    items: ItItem[] = [new ItItem(1), new ItItem(5), new ItItem(2)]; bin: ItItem[] = []; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    drop() { this.slots.splice(0, 1); }
+    
+    @on(Events.Spawned) run() { const s = this.slots[1]!; s.count += 1; if (this.rolls === 0) { this.slots.splice(this.slots.indexOf(s), 1); } s.count += 1; this.say(); }
+    say() { this.out.push(`${this.rolls} ${this.at}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.old) this.out.push(`o ${z}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.more) this.out.push(`m ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`);
+        for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
+}
+
+### LoopedPlaceNumberChangesOnce
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.rows[this.at]!.items) { s.count += 1; if (s.count === 4) this.at = 1; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### LoopedPlaceNumberChangesRead
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.rows[this.at]!.items) { this.rolls += s.count; this.at = 1; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### LoopedPlaceShifts: refused PTS0002
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.rows[0]!.items) { s.count += 1; if (this.rows.length > 1) this.rows.splice(0, 1); } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### LoopedPlaceShiftsRead
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.rows[0]!.items) { this.rolls += s.count; if (this.rows.length > 1) this.rows.splice(0, 1); } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### NumberChangesThenLoopTakes
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const q = this.rows[this.at]!; this.at = 1; for (const s of q.items) { s.count += 1; if (s.count === 5) { q.items.splice(q.items.indexOf(s), 1); this.low.push(s); break; } } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### NumberChangesInACountedLoop
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (let i: i32 = 0; i < this.rows[this.at]!.items.length; i++) { const s = this.rows[this.at]!.items[i]!; this.at = 1; s.count += 1; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### CopyLoopOfAnInnerList
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of [...this.rows[this.at]!.items]) { if (s.count === 3) { this.rows[this.at]!.items.splice(this.rows[this.at]!.items.indexOf(s), 1); this.low.push(s); } } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### CopyLoopOfAnInnerListMovesOn
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of [...this.rows[this.at]!.items]) { this.at = 1; if (s.count === 3) { this.rows[this.at]!.items.splice(0, 1); this.low.push(s); } } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### SortedInALoopRead
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.slots) { this.slots.sort((a, b) => b.count - a.count); this.rolls = this.rolls * 10 + s.count; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### ChangedThenSortedInALoop
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of this.slots) { s.count += 1; this.slots.sort((a, b) => b.count - a.count); } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### CopyLoopsInALoop
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) for (const s of [...q.items]) if (s.count % 2 === 0) { q.items.splice(q.items.indexOf(s), 1); this.low.push(s); } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### CopyLoopTakesThenGoesOn
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const s of [...this.slots]) { if (s.count === 1) { this.slots.splice(this.slots.indexOf(s), 1); continue; } if (s.count === 2) { this.slots.splice(this.slots.indexOf(s), 1); this.low.push(s); } } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### TakenInBothBranches
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const s = this.slots[1]!; s.count += 1; if (s.count > 5) { this.slots.splice(1, 1); this.low.push(s); } else { this.slots.splice(1, 1); this.more.push(s); } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### NumbersCopyLoopTakes
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of [...this.nums]) { this.nums.splice(this.nums.indexOf(n), 1); this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyLoopAdds
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of this.nums.slice()) { if (n === 3) this.nums.push(9); this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyLoopSets
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of [...this.nums]) { this.nums[1] = 7; this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyLoopTakesByCall
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of [...this.nums]) { this.cut(); this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersPlaceShifts
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of this.rows[0]!.nums) { this.total = this.total * 10 + n; if (this.rows.length > 1) this.rows.splice(0, 1); } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyOfAPlaceShifts
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of [...this.rows[0]!.nums]) { this.total = this.total * 10 + n; if (this.rows.length > 1) this.rows.splice(0, 1); } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersPlaceNumberChanges
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of this.rows[this.at]!.nums) { this.total = this.total * 10 + n; this.at = 1; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyByAnotherName
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { const mine = this.nums; for (const n of [...mine]) { this.nums.splice(this.nums.indexOf(n), 1); this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyHandedOver
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { this.sum([...this.nums]); this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersHandedOverThenTaken: refused PTS0002
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { this.sum(this.nums); this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyKept
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { const all = [...this.nums]; for (const n of all) { this.nums.splice(this.nums.indexOf(n), 1); this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyLoopReplaces
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of [...this.nums]) { if (n === 4) this.nums = [7]; this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyLoopReverses: refused PTS0002
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of this.nums.slice()) { this.nums.reverse(); this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersCopyOfAPlaceMovesOn
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of [...this.rows[this.at]!.nums]) { this.at = 1; this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### NumbersLoopedThenReplaced
+type ItRow = { nums: i32[] };
+export class It extends Simulated {
+    out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;
+    cut() { if (this.nums.length > 1) this.nums.splice(0, 1); }
+    sum(list: i32[]) { this.nums.splice(0, 1); for (const n of list) this.total = this.total * 10 + n; }
+    @on(Events.Spawned) run() { for (const n of this.nums) { this.total = this.total * 10 + n; if (n === 3) this.nums = [7]; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
+}
+
+### RowsOwnTakenAndCounted
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) { const s = q.items[0]!; q.items.splice(0, 1); this.low.push(s); this.rolls += q.items.length; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### RowsOwnPutTakenThenChanged: refused PTS0002
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) { const s = q.items[0]!; this.low.push(s); q.items.splice(0, 1); s.count += 1; this.rolls += q.items[0]!.count; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### RowByAnotherName
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { const q = this.rows[0]!; const w = this.rows[0]!; const s = q.items[0]!; q.items.splice(0, 1); this.low.push(s); this.rolls += w.items[0]!.count; for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### RowsOwnPutThenChanged: refused PTS0002
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) { const s = q.items[0]!; this.low.push(s); q.items[0]!.count += 1; q.items.splice(0, 1); } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### RowsOwnPutAndKept: refused PTS0002
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) { const s = q.items[0]!; this.low.push(s); this.rolls += q.items[0]!.count; s.count += 1; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### RowsOwnByTwoNames: refused PTS0002
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) { const s = q.items[0]!; const t = q.items[0]!; q.items.splice(0, 1); this.low.push(s); t.count += 1; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### RowsListByName
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) { const all = q.items; const s = all[0]!; all.splice(0, 1); this.low.push(s); this.rolls += all.length + q.items[0]!.count; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### RowsOwnTakenByNameThenBreak
+type ItSlot = { count: i32 };
+type ItRow = { items: ItSlot[] };
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [{ count: 1 }, { count: 5 }, { count: 2 }]; low: ItSlot[] = []; more: ItSlot[] = []; rolls: i32 = 0; at: i32 = 0; rows: ItRow[] = [{ items: [{ count: 3 }, { count: 4 }] }, { items: [{ count: 7 }, { count: 8 }] }];
+    bump() { for (const s of this.slots) s.count += 10; }
+    turn(): boolean { const f = this.slots.shift()!; this.slots.push(f); return true; }
+    @on(Events.Spawned) run() { for (const q of this.rows) for (const s of q.items) { if (s.count === 4) { q.items.splice(q.items.indexOf(s), 1); this.low.push(s); break; } s.count += 1; } for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); this.out.push(`${this.rolls}`); for (const z of this.low) this.out.push(`l ${z.count}`); for (const z of this.slots) this.out.push(`s ${z.count}`); }
+}
+
+### LoopedListShrinks
+class ItM { n: i32 = 0; constructor(n: i32) { this.n = n; } go(by: i32): boolean { this.n += by; return this.n % 2 === 0; } }
+export class It extends Simulated {
+    out: string[] = []; minds: ItM[] = [new ItM(1), new ItM(2), new ItM(3), new ItM(5)]; rolls: i32 = 0;
+    @on(Events.Spawned) run() { for (const m of this.minds) if (m.go(1)) this.minds.pop(); for (const z of this.minds) this.out.push(`m ${z.n}`); this.out.push(`${this.rolls}`); }
+}
+
+### LoopedListShrinksThenRead: refused PTS0002
+class ItM { n: i32 = 0; constructor(n: i32) { this.n = n; } go(by: i32): boolean { this.n += by; return this.n % 2 === 0; } }
+export class It extends Simulated {
+    out: string[] = []; minds: ItM[] = [new ItM(1), new ItM(2), new ItM(3), new ItM(5)]; rolls: i32 = 0;
+    @on(Events.Spawned) run() { for (const m of this.minds) { if (m.go(1)) this.minds.pop(); this.rolls += m.n; } for (const z of this.minds) this.out.push(`m ${z.n}`); this.out.push(`${this.rolls}`); }
+}
+
+### LoopedListShifts
+class ItM { n: i32 = 0; constructor(n: i32) { this.n = n; } go(by: i32): boolean { this.n += by; return this.n % 2 === 0; } }
+export class It extends Simulated {
+    out: string[] = []; minds: ItM[] = [new ItM(1), new ItM(2), new ItM(3), new ItM(5)]; rolls: i32 = 0;
+    @on(Events.Spawned) run() { for (const m of this.minds) { if (m.go(1)) this.minds.splice(0, 1); } for (const z of this.minds) this.out.push(`m ${z.n}`); this.out.push(`${this.rolls}`); }
+}
+
+### LoopedListReplaced: refused PTS0002
+class ItM { n: i32 = 0; constructor(n: i32) { this.n = n; } go(by: i32): boolean { this.n += by; return this.n % 2 === 0; } }
+export class It extends Simulated {
+    out: string[] = []; minds: ItM[] = [new ItM(1), new ItM(2), new ItM(3), new ItM(5)]; rolls: i32 = 0;
+    @on(Events.Spawned) run() { for (const m of this.minds) { if (m.go(1)) this.minds = [new ItM(8)]; } for (const z of this.minds) this.out.push(`m ${z.n}`); this.out.push(`${this.rolls}`); }
+}
+
+### LoopedListGrows
+class ItM { n: i32 = 0; constructor(n: i32) { this.n = n; } go(by: i32): boolean { this.n += by; return this.n % 2 === 0; } }
+export class It extends Simulated {
+    out: string[] = []; minds: ItM[] = [new ItM(1), new ItM(2), new ItM(3), new ItM(5)]; rolls: i32 = 0;
+    @on(Events.Spawned) run() { for (const m of this.minds) { if (m.go(1)) this.minds.push(new ItM(1)); if (this.minds.length > 5) break; } for (const z of this.minds) this.out.push(`m ${z.n}`); this.out.push(`${this.rolls}`); }
+}
+
+### GrownThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; this.hand.push(9); this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### SetThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; this.hand[0] = 9; this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### GrownByCallThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; this.grow(); this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### TheOtherGrownThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; this.last.push(3); this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### PutInThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.low = this.slots; this.slots.push({ count: 8 }); this.slots = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### GivenUpThenChanged
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.low = this.slots; this.ticks += 1; this.slots = []; this.low[0]!.count += 4; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### TakenOutOfThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.low = this.slots; this.slots.splice(0, 1); this.slots = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### PutInAnIfThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.low = this.slots; if (this.ticks == 0) this.slots.push({ count: 8 }); this.slots = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### GivenThenBothReplaced
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.low = this.slots; this.low = []; this.slots = [{ count: 3 }]; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### SortedThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; this.hand.sort((a, b) => a - b); this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### AskedThenGivenUp
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; this.ticks += this.hand.length + this.last.length; this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### GrownInALoopThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; for (let i: i32 = 0; i < 2; i++) this.hand.push(i); this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### NamedGrownThenGivenUp
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { const h = this.hand; h.push(9); this.last = h; this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### NamedGivenThenGrown: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { const h = this.hand; this.last = h; h.push(9); this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### NamedGivenThenGrownByCall: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { const h = this.hand; this.last = h; this.grow(); this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### NamedGivenUpThenGrown: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { const h = this.hand; this.last = h; this.hand = []; h.push(7); this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}
+
+### EmptiedThenGivenUp: refused PTS0002
+type ItSlot = { count: i32 };
+export class It extends Simulated {
+    out: string[] = []; hand: i32[] = [1, 4]; last: i32[] = []; ticks: i32 = 0; slots: ItSlot[] = [{ count: 1 }, { count: 5 }]; low: ItSlot[] = [];
+    grow() { this.hand.push(6); }
+    more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
+    @on(Events.Spawned) run() { this.last = this.hand; this.hand.length = 0; this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
+}

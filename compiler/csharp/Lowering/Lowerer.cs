@@ -68,7 +68,7 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, IReadOnlyList<string> godotScenes = null, string godotScreen = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null)
         {
             GodotScreen = godotScreen;
             Purr = purr;
@@ -81,12 +81,16 @@ namespace PurrNet.Cheetah.CSharp
             HasCSharpError = hasCSharpError;
             GodotUsesPhysics = godotUsesPhysics;
             GodotIs2D = godotIs2D;
-            GodotScenes = godotScenes ?? Array.Empty<string>();
+            this.godotPrefabs = godotPrefabs;
         }
 
         public bool GodotUsesPhysics { get; }
         public bool GodotIs2D { get; }
-        public IReadOnlyList<string> GodotScenes { get; }
+        readonly Func<Func<string, string>, string> godotPrefabs;
+
+        // What godot.json says of the scenes the match instantiates, as JSON keys (Lowerer.Godot.Prefabs, GodotPrefabsFile); null
+        // where the lowering failed. `path`: a C# file's, as the file says it
+        public string GodotPrefabs(Func<string, string> path) => godotPrefabs?.Invoke(path);
 
         // godot.json's "screen", as JSON: what the runner works out of the player's camera and pointer each frame for
         // the simulated code that reads them (Lowerer.Identity.Screen.Godot); null where it reads none
@@ -238,7 +242,7 @@ namespace PurrNet.Cheetah.CSharp
                 saidNames: lowerer.saidNames,
                 godotUsesPhysics: lowerer.godotHas3D || lowerer.godotHas2D || lowerer.usesPurrMeshCollider,
                 godotIs2D: lowerer.godotHas2D,
-                godotScenes: lowerer.godotScenes,
+                godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
                 godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null);
         }
 
@@ -487,6 +491,8 @@ namespace PurrNet.Cheetah.CSharp
                 return CarDriveEnum;
             if (IsPurrApi(symbol))
                 return symbol.Name;
+            if (NodeOf(symbol) is string component) // (Lowerer.Godot.Components.cs)
+                return component;
             symbol = Import(symbol);
             var of = SpaceOf(symbol);
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
@@ -558,7 +564,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Types `purr unity` generated from `.purr` files: Purr declares them already.
         static bool IsGenerated(ISymbol symbol) =>
-            NamespaceUnder(symbol.ContainingNamespace, "PurrNet.Cheetah.Game");
+            NamespaceUnder(symbol.ContainingNamespace, "PurrNet.Cheetah.Game") || NodeOf(symbol as INamedTypeSymbol ?? symbol.ContainingType) != null;
 
         // Where each line came from: the C# being lowered when it was written, by namespace and line in it.
         Location here;
@@ -664,11 +670,10 @@ namespace PurrNet.Cheetah.CSharp
         // Null for any other type
         static string NavigationWords(ITypeSymbol type, string said, string member = null)
         {
-            if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI")
+            if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI" || IsNavMeshObstacle(type)) // (an obstacle is the match's: Unity.Agents)
                 return null;
             return $"{said} is Unity's own navigation, which every machine would work out differently. "
                 + (type.Name == "NavMeshAgent" ? "Use a PurrNavMeshAgent, which has the same members: right-click the NavMeshAgent in the Inspector and pick Make Simulated (PurrNavMeshAgent), then write `PurrNavMeshAgent` here"
-                    : type.Name == "NavMeshObstacle" ? "The match's agents go around each other, but not around obstacles. Bake the NavMesh around what doesn't move"
                     : member == "avoidancePredictionTime" ? "How far ahead the match's agents look for each other is always the same. Remove this line"
                     : member == "pathfindingIterationsPerFrame" ? "The match finds a whole path in the tick that asks for it. Remove this line"
                     : "In a [Simulate] method, ask the baked NavMesh with `Navigation.FindPath(transform.position, goal, corners);`, `Navigation.Nearest` or `Navigation.Raycast`, or send a PurrNavMeshAgent there");

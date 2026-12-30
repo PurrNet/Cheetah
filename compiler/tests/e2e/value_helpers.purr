@@ -49,6 +49,25 @@ singleton Eases
     bool gaveNan; // The last was no number as it went in
 }
 
+struct Tile { Color tint = Color(1, 1, 1, 1); Rect at; List<Color> more; }
+
+// One part of a color or of a rect set where it is: an item of a list, a map or an array, or in a struct that is one
+singleton Parts
+{
+    List<Color> colors;
+    List<Tile> tiles;
+    Map<int, Color> named;
+    List<Rect> rects;
+    Color[2] pair;
+    Color second; // ...and what each is then
+    Color tint;
+    float width;
+    Color inner;
+    Color one;
+    Rect rect;
+    Color last;
+}
+
 local singleton Seen
 {
     Color faded;
@@ -90,6 +109,31 @@ system Place(Given given, mut Rects rects)
     rects.before = given.area.Contains(float2(9.5, 40));
     rects.nanX = given.area.Contains(float2(nan, 40));
     rects.nanY = given.area.Contains(float2(50, nan));
+}
+
+system Set(Given given, mut Parts parts)
+{
+    parts.colors = [given.glow, given.glow];
+    parts.tiles = [Tile { more = [given.glow] }];
+    parts.named = [4: given.glow];
+    parts.rects = [given.area];
+    int last = parts.colors.count - 1;
+    parts.colors[last].r = 2;
+    parts.colors[last].g += 0.5;
+    parts.colors[9].b = 7; // Past the end: nothing
+    parts.tiles[0].tint.a = 0.5;
+    parts.tiles[0].at.width -= 2;
+    parts.tiles[0].more[0].b *= 2;
+    parts.named[4].g = 3;
+    parts.rects[0].y = 9;
+    parts.pair[1].b = 4;
+    parts.second = parts.colors[last];
+    parts.tint = parts.tiles[0].tint;
+    parts.width = parts.tiles[0].at.width;
+    parts.inner = parts.tiles[0].more[0];
+    parts.one = parts.named[4];
+    parts.rect = parts.rects[0];
+    parts.last = parts.pair[1];
 }
 
 system Ease(Given given, mut Eases eases)
