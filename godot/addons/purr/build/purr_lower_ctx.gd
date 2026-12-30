@@ -791,11 +791,14 @@ func _said_of_made(s: Dictionary, frame: Dictionary, pad: String, out: Array) ->
 func _in_place(s: Dictionary) -> Dictionary:
 	var target: Dictionary = s.target
 	var plain: bool = target.k == "name" or PurrLowerOrder.own_name(target) != ""
-	if not plain and target.k in ["attr", "index"] and s.value.k != "await" and _runs_code(s.value) \
+	# (a value that runs nothing too, where the index changes what it's made of. A field alone is read last in Godot)
+	var first: bool = s.value.k != "await" and (_runs_code(s.value) or target.k == "index" and _runs_code(target.index) \
+			and _late(s.value) == "" and _changed_by(s.value, target.index))
+	if first and not plain and target.k in ["attr", "index"] \
 			and (_runs_code(target.obj) or _changed_by(target.obj, s.value)):
 		target = target.merged({"obj": _settled_place(target.obj)}, true)
 		s = s.merged({"target": target}, true)
-	if (s.op != "=" or not plain) and s.value.k != "await" and _runs_code(s.value):
+	if first and (s.op != "=" or not plain):
 		if _runs_code(target) or _changed_by(target, s.value):
 			var v := expr(s.value)
 			if v[0] == "":
@@ -3954,7 +3957,7 @@ func _part_edited(s: Dictionary, pad: String, depth: int, out: Array) -> bool:
 			return e
 		r = expr(e)
 		return _raw(e, _kept_ahead(e, r[0], r[1], "given"), r[1])
-	var now := _indexed_first(place, field, first)
+	var now := _indexed_first(place, field, first, _raw(field.obj, o[0], o[1]))
 	if s.k == "assign":
 		s = s.merged({"target": now, "value": first.call(s.value)}, true)
 	else:
@@ -3971,13 +3974,13 @@ func _part_edited(s: Dictionary, pad: String, depth: int, out: Array) -> bool:
 	return true
 
 
-# The place `e` with each index past `field` as `first` gives it
-func _indexed_first(e: Dictionary, field: Dictionary, first: Callable) -> Dictionary:
+# The place `e` with each index past `field` as `first` gives it, and `field` that of `whose`, which is worked out
+func _indexed_first(e: Dictionary, field: Dictionary, first: Callable, whose: Dictionary) -> Dictionary:
 	if is_same(e, field):
-		return e
+		return e.merged({"obj": whose}, true)
 	if e.k == "paren":
-		return e.merged({"e": _indexed_first(e.e, field, first)}, true)
-	var its := {"obj": _indexed_first(e.obj, field, first)}
+		return e.merged({"e": _indexed_first(e.e, field, first, whose)}, true)
+	var its := {"obj": _indexed_first(e.obj, field, first, whose)}
 	if e.k == "index":
 		its["index"] = first.call(e.index)
 	return e.merged(its, true)
