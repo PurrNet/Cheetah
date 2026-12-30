@@ -3125,9 +3125,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   moved later in a frame meets one moved earlier where it now is.
 - **Where a walker stops, against PhysX** (the walker above with the same keys held): the same within 0.1 mm at a
   wall, up a slope of 30 degrees and up a step of 0.25 under its Step Offset of 0.3. At the foot of a slope too steep
-  (60 degrees, against a Slope Limit of 45) it stops 3.6 cm short of where PhysX's does (2.664 against 2.700 from the
-  same start), its capsule kept the Skin Width from the slope as from a wall. Walked off a ledge 2 meters high, it
-  lands a tick later than PhysX's, 15 cm further on at 6 m/s.
+  (60 degrees, against a Slope Limit of 45) it stops 2.2 cm short of where PhysX's does (2.678 against 2.700 from the
+  same start). Walked off a ledge 2 meters high, it lands a tick later than PhysX's, 15 cm further on at 6 m/s.
 - **A `Move` in the match's first tick meets nothing**, as nothing has been stepped yet: a walker standing in the
   scene drops by its first tick's fall (1.25 cm for the walker above), and stands on the ground again from the next.
 - **`transform.position = spawn;` on a controller's object moves it**: the next `Move` starts there. Unity's starts
