@@ -4328,15 +4328,18 @@ static void ensure_shards(program *prog)
     }
     vec_push(prog->structs, word);
     static const char *const long_lists[] = {"heard", "pins", "asked", "gone", "held", "routes", "matches", "touching",
-                                             "spanned", "members"};
-    for (int i = 0; i < 10; i++) {
+                                             "spanned", "members", "early", "late"};
+    // early and late: what came with an entity since the last tick (purr_shard_take_heard), its key, a shard and that
+    // shard's message: something told every shard that it heard already where it was, or that it missed on its way
+    for (int i = 0; i < 12; i++) {
         f.name = str_from(long_lists[i]);
         f.type = list_of(prog, (type){TY_STRUCT, word});
         vec_push(state->fields, f);
     }
     // shared: the root's fields of singletons with [Native] state, as they last came (purr_shard_apply_shared)
-    static const char *const byte_lists[] = {"outbox", "waits", "shared"};
-    for (int i = 0; i < 3; i++) {
+    // told: what was sent to the match and told every shard, kept until nothing on its way can have missed it
+    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told"};
+    for (int i = 0; i < 4; i++) {
         f.name = str_from(byte_lists[i]);
         f.type = list_of(prog, (type){TY_BYTE, NULL});
         vec_push(state->fields, f);

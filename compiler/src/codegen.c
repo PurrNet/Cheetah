@@ -1311,6 +1311,15 @@ static bool sharded(const gen *g)
     return g->prog->shard_state != NULL;
 }
 
+// What's sent to the match of an event goes to every shard (shard_codegen.inc)
+static bool shard_tells(const program *prog, const decl *event);
+static bool shard_tells_any(const program *prog);
+static const char *shard_heard_here(const program *prog, const decl *event);
+static bool shard_each(const program *prog, const decl *h);
+static bool shard_has_each(const program *prog, const decl *event);
+static void gen_shard_told_prototypes(gen *g);
+static void gen_shard_each(const gen *g, const decl *event, const decl *h, bool marked, sb *o);
+
 // What can leave the match's handles' collector something to free says so (task_trace_codegen.inc)
 static bool holds_match_task(const gen *g, type t);
 static bool match_stores_tasks(const gen *g);
@@ -18371,7 +18380,8 @@ static void gen_command_recorders(gen *g)
         // it isn't queued. One with text is, so every machine's heap goes the
         // same way.
         // The engine's own (PlayerJoined) are sent between ticks, so they always are.
-        if (d->listeners.count && !d->builtin && !has_handlers(d, false) && !decl_has_text(d)) {
+        // So is one a shard tells the others, whose players hear it.
+        if (d->listeners.count && !d->builtin && !has_handlers(d, false) && !decl_has_text(d) && !shard_tells(prog, d)) {
             sb_put(o, "    if (!__atomic_load_n(&purr_listeners, __ATOMIC_RELAXED)) return; // Only local handlers take it, and nobody hears this tick\n");
         }
         sb_printf(o, "    purr_command *c = %scmd_push(w, PURR_CMD_EVENT, %d, target, PURR_COMMAND_SIZE(event_%s));\n"
@@ -18441,6 +18451,7 @@ static void gen_dispatch_prototypes(gen *g)
         if (event_runs(prog, prog->events.items[i])) sb_printf(o, "%s;\n", items_dispatch_signature(prog->events.items[i]));
     }
     if (prog->handlers.count == 0) return;
+    gen_shard_told_prototypes(g);
     sb_put(o, "// Event dispatchers, defined after the handlers they call\n\n");
     for (int i = 0; i < prog->events.count; i++) {
         if (prog->events.items[i] == prog->forgotten) continue; // Its handlers run as local fields go (gen_forget)
@@ -19308,6 +19319,9 @@ static void gen_apply(gen *g, const bool local)
                               d->is_command ? ", &c->sender" : "");
         // Its local handlers hear it as its turn left things
         if (heard) sb_printf(o, " if (purr_listening) purr_hear_%s(w, c->entity, &c->data.event_%s);", type_cname(d), type_cname(d));
+        if (!local && shard_tells(prog, d)) { // ...and the other shards, of one sent to the match
+            sb_printf(o, " if (purr_entity_is_null(c->entity)) purr_shard_tell_%s(w, &c->data.event_%s);", type_cname(d), type_cname(d));
+        }
         if (decl_has_text(d)) sb_printf(o, " purr_release_%s(&c->data.event_%s, %s);", type_cname(d), type_cname(d), decl_where(d));
         sb_put(o, " break;\n");
     }
@@ -19442,7 +19456,7 @@ static void gen_apply(gen *g, const bool local)
     sb_printf(o, "static void %sapply_commands(%s *w)\n{\n", p, world);
     if (!local && journals_commands(prog)) sb_put(o, "    purr_commanded = false;\n");
     // A shard's deliveries that waited on its border and can run now, first
-    if (!local && sharded(g)) sb_put(o, "    purr_shard_resume(w);\n");
+    if (!local && sharded(g)) sb_printf(o, "    purr_shard_resume(w);\n%s", shard_tells_any(prog) ? "    purr_shard_hear_told(w);\n" : "");
     sb_printf(o, "    %sapply_from(w, (purr_queue_place){0, 0});\n", p);
     // The match's tasks go on once the tick's changes are in, and what they do applies after
     if (!local && world_has_tasks(g, false)) {
@@ -20120,6 +20134,12 @@ static void gen_hear(gen *g)
         if (event->shown_line) sb_printf(o, "    r->same = purr_hash(&v.event, offsetof(%s, line) + sizeof v.event.line);\n", type_cname(event));
         else sb_put(o, "    r->same = purr_hash(&v.event, sizeof v.event);\n");
         if (!event->shown_line && heard_value_heap(g, event, event)) sb_put(o, "    r->same ^= purr_hash(purr_captured.data, purr_event_bytes);\n");
+        if (shard_tells(prog, event)) {
+            sb_printf(o, "    if (purr_shard_told_now) { // Another shard told this one: which of its messages did is what it is\n"
+                         "        r->wants |= PURR_HEARD_TOLD;\n        r->same = purr_shard_told_now;\n"
+                         "    } else if (purr_entity_is_null(target) && w->purr_shard_state.shard && %s) r->wants |= PURR_HEARD_TELLS;\n",
+                      shard_heard_here(prog, event));
+        }
         sb_put(o, "    memcpy(r + 1, &v, sizeof v);\n");
         if (heap) gen_heard_tail_copy(o, "(sizeof *r + sizeof v)");
         if (heap) sb_put(o, "    purr_text_use(saved_match, saved_local);\n");
@@ -20133,7 +20153,8 @@ static void gen_hear(gen *g)
 // as its other events are (purr_reacts_round).
 static bool change_reacts(const decl *event)
 {
-    return has_handlers(event, false);
+    // A singleton's that local handlers alone hear, too, in a sharded game: the shard it changed on tells the others
+    return has_handlers(event, false) || (generating_shards && event->world_event && event->listeners.count > 0);
 }
 
 // Whether a recorded tick watches fields for local handlers of Changed<Health.value>
@@ -25996,6 +26017,11 @@ static void gen_dispatch_each_entity(const gen *g, const decl *event, const decl
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (handler_runs_for(prog, h, a)) sb_printf(&arches, "%s%du", count++ ? ", " : "", a);
     }
+    if (shard_tells(prog, event)) { // A sharded game's: a delivery for each, which waits on a border alone
+        sb_printf(o, "    if (!purr_entity_is_null(purr_target)) purr_dispatch_to_%s(purr_w, purr_target, purr_loc, purr_event%s);\n"
+                     "    else if (!purr_shard_resuming) purr_shard_each_%s(purr_w, purr_target, purr_event, 0u, 0u);\n", decl_cname(h), mark, decl_cname(h));
+        return;
+    }
     sb_put(o, "    {\n        const purr_entity *purr_each = &purr_target;\n        uint32_t purr_each_count = 1;\n"
               "        const uint32_t *purr_each_slots = NULL; // Where it's sent to one: that one is at purr_loc\n"
               "        if (purr_entity_is_null(purr_target)) {\n");
@@ -26033,6 +26059,7 @@ static void put_handler_apart(const gen *g, const decl *event, const decl *h, co
     o->len = begin;
     o->data[begin] = '\0';
     if (h->each) {
+        if (shard_tells(g->prog, event)) gen_shard_each(g, event, h, marked, apart);
         gen_dispatch_each_entity(g, event, h, marked, o);
         return;
     }
@@ -26065,6 +26092,10 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
         if (!local && event == prog->player_joined && prog->joins_again && !h->hears_join_again && !h->each) {
             skipped = i;
             sb_printf(o, "    if (!purr_entity_is_null(purr_event->scene)) goto purr_joined_%d; // Hears a player's own join alone\n", i);
+        }
+        if (!local && sharded(g) && !h->each && shard_has_each(prog, event)) { // (gen_shard_dispatch_entry)
+            skipped = i;
+            sb_printf(o, "    if (purr_waits) goto purr_joined_%d; // It waits on the border\n", i);
         }
         sb call = {0};
         sb_printf(&call, "purr_handler_%s(%s, purr_event", decl_cname(h), world);
@@ -38004,11 +38035,12 @@ static void gen_client_event_check(gen *g)
                      "            if (h.size %s ((sizeof h + sizeof(purr_heard_%s) + 7u) & ~(size_t)7u)\n"
                      "                || %s!h.handlers\n"
                      "                || (h.handlers & ~UINT64_C(0x%llX))\n"
-                     "                || (h.wants & ~(uint8_t)PURR_HEARD_READS_ROWS) != (%s | %s)\n"
+                     "                || (h.wants & ~(uint8_t)%s) != (%s | %s)\n"
                      "                || !!(h.wants & PURR_HEARD_READS_ROWS) != !!(h.handlers & UINT64_C(0x%llX))",
                   event->index, heard_event_heap(g, event) ? "<" : "!=", type_cname(event),
                   lifecycle ? "purr_entity_is_null(h.target) || " : "",
-                  (unsigned long long)handlers, heard_wants(event), tag, (unsigned long long)row_readers);
+                  (unsigned long long)handlers, shard_tells(prog, event) ? "(PURR_HEARD_READS_ROWS | PURR_HEARD_TOLD | PURR_HEARD_TELLS)" : "PURR_HEARD_READS_ROWS", heard_wants(event), tag,
+                  (unsigned long long)row_readers);
         if (lifecycle) sb_printf(o, "\n                || h.same != purr_hash(&(%s){0}, sizeof(%s))", type_cname(event), type_cname(event));
         sb_put(o, ") return false;\n");
         gen_client_event_payload_check(g, event);
@@ -40139,6 +40171,7 @@ bool codegen(program *prog, const codegen_options *opts)
     for (int i = 0; i < prog->events.count; i++) {
         if (event_runs(prog, prog->events.items[i]) || event_batched(prog, prog->events.items[i])) gen_dispatch_each(&g, prog->events.items[i]);
     }
+    gen_shard_told(&g);
     if (opts->embed) gen_embed_heard(&g); // What gen_heard's taps call
     gen_heard(&g);
     gen_forget(&g);
