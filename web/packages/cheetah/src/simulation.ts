@@ -519,7 +519,7 @@ type Hearer = (event: HeardEvent) => void;
 type SendArguments<V> = {} extends V ? [values?: V, target?: Entity] : [values: V, target?: Entity];
 
 /** What `entities`, `get` and a binding's `models` take: one of the module's components, a simulated class, or a defined entity. */
-export type ComponentOf<V> = Component<V> | (abstract new () => Simulated & V) | DefinedEntity;
+export type ComponentOf<V> = Component<V> | (abstract new (...args: never[]) => Simulated & V) | DefinedEntity;
 
 /**
  * The names `get` takes for one field of `V`: a component's fields, or a simulated class's own and those of the classes
@@ -1863,7 +1863,7 @@ export class Simulation implements SimulatedHost {
      * defined entity (`sim.entities(Crate)`), gives its live objects, the same one per entity each frame.
      */
     entities<D extends EntityDefinition>(def: DefinedEntity<D>): EntityInstance<D>[];
-    entities<T extends Simulated>(type: abstract new () => T): T[];
+    entities<T extends Simulated>(type: abstract new (...args: never[]) => T): T[];
     entities<V>(component: Component<V>): Entity[];
     entities(component: ComponentOf<unknown>): Entity[] {
         const def = entityInfo(component, "entities");
@@ -1909,7 +1909,7 @@ export class Simulation implements SimulatedHost {
         let objects = this.objects.get(type);
         if (!objects) this.objects.set(type, objects = new WeakMap());
         let object = objects.get(entity);
-        if (!object) objects.set(entity, object = simulatedObject(type as abstract new () => Simulated, entity, this));
+        if (!object) objects.set(entity, object = simulatedObject(type as abstract new (...args: never[]) => Simulated, entity, this));
         return object;
     }
 
@@ -2163,7 +2163,7 @@ export class Simulation implements SimulatedHost {
     }
 
     /** @internal SimulatedHost's: live Simulated object for an entity. */
-    simulatedFor<T extends Simulated>(type: abstract new () => T, entity: object): T {
+    simulatedFor<T extends Simulated>(type: abstract new (...args: never[]) => T, entity: object): T {
         return this.objectOf(type, entity as PacketEntity) as T;
     }
 

@@ -16,7 +16,7 @@ import type { Component, DefinedEntity, Entity, EntityInstance, Game, LoadOption
 import { entityInfo, PurrError } from "@purrnet/cheetah/binding";
 
 type Listener = () => void;
-type Kind = Component | (abstract new () => Simulated) | DefinedEntity;
+type Kind = Component | (abstract new (...args: never[]) => Simulated) | DefinedEntity;
 
 /** The entities of one <Entities>, and the group each has. */
 class Shown {
@@ -168,7 +168,7 @@ export interface EntitiesProps<E> {
     readonly children: (entity: Shows<E>) => ReactNode;
 }
 /** What `<Entities of={...}>` hands its function: the class's object, or the entity. */
-export type Shows<E> = E extends abstract new () => infer T ? T
+export type Shows<E> = E extends abstract new (...args: never[]) => infer T ? T
     : E extends DefinedEntity<infer D> ? EntityInstance<D> : Entity;
 
 /**
