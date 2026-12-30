@@ -734,7 +734,8 @@ read: the match's physics holds a touch off in its own way.
 Each of the package's 2D joints (Add Component > PurrNet Cheetah > Purr Hinge Joint 2D and the others; adding one
 adds a `PurrRigidbody2D`) joins its object's body to its **Connected Rigid Body**, another object's `PurrRigidbody2D`,
 or, with none, to the world at its **Connected Anchor**, as Unity's 2D physics does: the same Box2D joints, between
-the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing, as in Unity.
+the same two bodies, turning and sliding the same way round. A joint that is turned off joins nothing until your code
+sets its `enabled`, as in Unity.
 **Enable Collision** lets the two bodies meet; **Auto Configure Connected Anchor** and **Auto Configure Distance** are
 worked out from where the scene has the objects, as Unity works them out when the game starts. A joint you add in the
 Inspector has Auto Configure Connected Anchor on, where Unity's is added with it off. Unity's own 2D joints hold bodies
