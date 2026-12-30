@@ -1,9 +1,13 @@
 BigPup_Eat (per entity): across threads
 BigPup_Rate (per entity): across threads
+BigPup_Tally (per entity): across threads
 Blob_Eat (per entity): across threads
 Blob_Rate (per entity): across threads
 Cat_Eat (per entity): across threads
 Cat_Rate (per entity): across threads
+Collar_Ask (per entity): across threads
+Collar_Feed (per entity): on one thread: it edits BigPup through its World, on any entity, and its block changes more than what it edits
+Collar_Look (per entity): across threads
 Pup_Eat (per entity): across threads
 Pup_Rate (per entity): across threads
 Pup_Wake (per entity): across threads

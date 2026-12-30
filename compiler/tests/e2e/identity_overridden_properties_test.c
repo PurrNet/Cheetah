@@ -74,6 +74,10 @@ PURR_TEST(identity_overridden_properties_read_of_their_class)
             PURR_CHECK(same(w->whose, "and asks of the component it looks up", (float)purr_get_Pup(&world, s.pal).foundReach, (float)w->reach));
             PURR_CHECK(same(w->whose, "the Beast's reach a command asks by base", (float)purr_get_Pup(&world, s.pal).plainReach, 2));
         }
+        if (purr_has_BigPup(&world, s.pal)) {
+            PURR_CHECK(same(w->whose, "the worth its own command asks", (float)purr_get_BigPup(&world, s.pal).counted, (float)w->worth));
+            PURR_CHECK(same(w->whose, "and what every class has the same", (float)purr_get_BigPup(&world, s.pal).nested, 3));
+        }
         PURR_CHECK(same(w->whose, "the worth through the interface, and the crate's", (float)s.worthThrough, (float)(w->worth + 16000)));
         PURR_CHECK(same(w->whose, "every worth", (float)s.everyWorth, (float)worth));
         PURR_CHECK(same(w->whose, "its own worth and rank", (float)purr_get_Beast(&world, s.pal).worth, (float)(w->worth + w->rank * 1000)));
@@ -85,5 +89,26 @@ PURR_TEST(identity_overridden_properties_read_of_their_class)
         PURR_CHECK(each > 0 && eaten % each == 0 && eaten / each >= 3 && eaten / each <= 4);
     }
     PURR_CHECK(scales == BEASTS && passed == 1);
+
+    // What a collar asks of a big pup and of a blob, each on one of the four. Its code runs on them all
+    int collars = 0;
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (!purr_has_Collar(&world, e)) continue;
+        const Collar c = purr_get_Collar(&world, e);
+        const bool big = purr_has_BigPup(&world, e), blob = purr_has_Blob(&world, e);
+        const char *const whose = big ? "the big pup's collar" : blob ? "the blob's collar" : purr_has_Cat(&world, e) ? "the cat's collar" : "the collar alone";
+        collars++;
+        PURR_CHECK(same(whose, "its ticks", (float)c.ticks, 4));
+        PURR_CHECK(same(whose, "a big pup's weight", (float)c.weight, (float)(big ? beasts[0].weight : -1)));
+        PURR_CHECK(same(whose, "a big pup's reach", (float)c.reach, (float)(big ? beasts[0].reach : -1)));
+        PURR_CHECK(same(whose, "a blob's weight", (float)c.plain, (float)(blob ? 2 : -1)));
+        PURR_CHECK(same(whose, "the weight of a big pup it looked up", (float)c.found, (float)(big ? beasts[0].weight : -1)));
+        PURR_CHECK(same(whose, "and its reach", (float)c.foundReach, (float)(big ? beasts[0].reach : -1)));
+        PURR_CHECK(same(whose, "where a big pup ends", c.edge, big ? 6 : -1));
+        PURR_CHECK(same(whose, "and one it looked up", c.foundEdge, big ? 6 : -1));
+        PURR_CHECK(same(whose, "the health of one it feeds, and how often it did", (float)c.hp, big ? 304 : 0));
+    }
+    PURR_CHECK(collars == 4);
     purr_world_free(&world);
 }

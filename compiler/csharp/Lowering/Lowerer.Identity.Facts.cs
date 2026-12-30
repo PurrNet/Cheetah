@@ -88,6 +88,7 @@ namespace PurrNet.Cheetah.CSharp
             public IMethodSymbol Callee;
             public Bound Receiver;
             public Lookup Looked;           // The call is made on a component looked up through the World
+            public bool Base;               // ...or on `base`: the body it names runs
             public ExpressionSyntax Through; // ...or on one the code's entity doesn't have: a reference, a row's
             public List<Passed> Arguments = new List<Passed>();
         }
@@ -1923,7 +1924,7 @@ namespace PurrNet.Cheetah.CSharp
                             // (Identity.Entities, Handed)
                             changed |= HandedReach(site.Receiver, callee);
                         }
-                        else
+                        else if (!PicksItsOwnAt(f, site) && !LooksItUp(site, callee))
                         {
                             changed |= Raise(ref f.Transform, callee.Transform);
                             changed |= Raise(ref f.GodotBody3D, callee.GodotBody3D);
@@ -1981,6 +1982,10 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
         }
+
+        // A property of a component the code looked up, or that the entity may lack: what it reads of the entity is the
+        // World's to give, where the read is (Identity.Properties)
+        static bool LooksItUp(CallSite site, Facts callee) => site.Node == null && site.Receiver == null && callee.Self != null;
 
         // The clock, the physics, the statics and the queries a struct's method takes: whoever calls it has them to pass
         bool Passes(Facts f, Facts callee)

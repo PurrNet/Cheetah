@@ -21,6 +21,8 @@ public abstract class Beast : SimulatedIdentity, IHeavy
     public int Half => MaxHp / 2;
 
     public virtual int Reach => transform.childCount * 10 + size;
+    public int Nest => transform.childCount * 10 + size + 1; // The same of every class
+    public float Edge => transform.localPosition.y + size;
 
     // Its own: which class's, each class's copy of the method knows
     [Simulate]

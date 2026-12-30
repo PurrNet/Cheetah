@@ -163,7 +163,10 @@ namespace PurrNet.Cheetah.CSharp
             if (!Inherits || site.Callee.IsStatic || !IsIdentity(site.Callee.ContainingType))
                 return;
             if (receiver != null && Strip(receiver) is BaseExpressionSyntax)
-                return; // `base.M()` runs the body it names
+            {
+                site.Base = true; // `base.M()` runs the body it names
+                return;
+            }
             if (site.Through == null && site.Looked == null)
             {
                 // On the code's own entity, a call of a method of a class above the code's is of the code's class
@@ -677,6 +680,11 @@ namespace PurrNet.Cheetah.CSharp
         // another entity's, and so is a property it reads.
         bool PicksItsOwn => Inherits && viewed == null && code != null && code.Entry && Has(code.Method, "Command");
 
+        // ...and as the facts have it: what that body reads of the entity, the function that picks it asks the World for
+        bool PicksItsOwnAt(Facts f, CallSite site) =>
+            Inherits && f.Entry && f.Identity != null && !site.Base && site.Through == null && site.Looked == null && site.Receiver != null && !site.Callee.IsStatic
+            && (Same(site.Receiver.Type, f.Identity) || IsAbove(site.Receiver.Type, f.Identity)) && Has(f.Method, "Command") && TurnsOnClass(site.Callee, f.Identity);
+
         // ---- Added and removed ----
 
         // "a `Unit`", "an `Aura`", "an `Upgrade`": a U that sounds as "you" (a consonant, then a vowel) takes "a"
@@ -1108,7 +1116,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null; // Through a reference: ThroughCall's
             var at = view ?? code.Identity;
             var target = baseCall ? original : Resolve(at, original);
-            if (!baseCall && PicksItsOwn && !Entries.Any(k => Has(target, k)) && Dispatches(original, at))
+            if (!baseCall && PicksItsOwn && !Entries.Any(k => Has(target, k)) && TurnsOnClass(original, at))
             {
                 var d = DispatcherOf(original, at);
                 return Standing(call, Dispatched(d) + "(" + string.Join(", ", CallArguments(call, method, d)) + ")");
@@ -1171,12 +1179,19 @@ namespace PurrNet.Cheetah.CSharp
             var target = Resolve(over, original);
             if (TurnsOnClass(original, over) || !Same(target.ContainingType, over) || !Same(target, original.OriginalDefinition))
                 return true;
-            return facts.TryGetValue(target, out var callee) && callee.Self != null
-                && callee.Components.Any(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, callee.Self.Type));
+            return facts.TryGetValue(target, out var callee) && ReadsAbove(callee);
         }
+
+        // Whether a body reads or changes a component of a class above its own
+        bool ReadsAbove(Facts body) =>
+            body.Self != null && body.Components.Any(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, body.Self.Type));
 
         // Whether the entity's own class, one under `over`, may have another body for `original`, or for something the body uses
         bool TurnsOnClass(IMethodSymbol original, INamedTypeSymbol over) => IsOpen(original, over) || UsesOverridden(Resolve(over, original), over);
+
+        // ...and whether every entity with an `over` runs the body as it is in its own class, which no class between changes either
+        bool RunsAsWritten(IMethodSymbol body, INamedTypeSymbol over) =>
+            !TurnsOnClass(body, over) && Same(Resolve(over, body), body.OriginalDefinition) && Same(ViewOf(body, over), body.ContainingType);
 
         bool UsesOverridden(IMethodSymbol body, INamedTypeSymbol over) =>
             facts.TryGetValue(body.OriginalDefinition, out var known) && known.Self != null && Cuts(known, over, new List<INamedTypeSymbol>()).Count > 0;
@@ -1589,7 +1604,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(f.Model.GetSymbolInfo(name).Symbol is IPropertySymbol property) || !OverridableProperty(property))
                     continue;
                 var receiver = name.Parent is MemberAccessExpressionSyntax m && m.Name == name ? m.Expression : name.Parent is MemberBindingExpressionSyntax asked ? AskedOf(asked) : null;
-                if (receiver != null && (receiver is BaseExpressionSyntax || !(HeldOf(receiver, f) is Held held) || held.Kind != Hold.Own && held.Kind != Hold.Lookup))
+                if (receiver != null && (receiver is BaseExpressionSyntax || !(HeldOf(receiver, f) is Held held) || held.Kind != Hold.Own && held.Kind != Hold.Lookup || AskedFor(held, f)))
                     continue;
                 if (!list.Any(g => Same(g, property.GetMethod.OriginalDefinition)))
                     list.Add(property.GetMethod.OriginalDefinition);
@@ -1647,6 +1662,11 @@ namespace PurrNet.Cheetah.CSharp
                     yield return over.OriginalDefinition;
         }
 
+        // A component of another class than the code's own that the code's entity may lack: a local TryGetComponent gives, or
+        // `GetComponent<Dog>()` with a test
+        static bool AskedFor(Held held, Facts f) =>
+            held != null && (held.Kind == Hold.Lookup || held.Kind == Hold.Own && held.Bound == null) && !IsSelfOf(f, held.Type);
+
         // A read of such a property, as Identity.Code names it: on the code's own entity, the property of the class
         // it's compiled for; through a reference or a row, of the class the entity is. Null where it is none.
         string InheritedProperty(SyntaxNode at, ISymbol symbol, ExpressionSyntax receiver, Held held)
@@ -1656,6 +1676,14 @@ namespace PurrNet.Cheetah.CSharp
             var property = (IPropertySymbol)symbol;
             if (receiver is BaseExpressionSyntax)
                 return null; // `base.P`: the property it names
+            // A component of another class that the entity may lack is read through the World, of the class it is there: but
+            // for a property which that component has itself, and no class under it another
+            if (AskedFor(held, code))
+            {
+                if (!IsOpen(property.GetMethod.OriginalDefinition, held.Type) && Same(ResolveProperty(held.Type, property).ContainingType, held.Type))
+                    return null;
+                held = new Held { Kind = Hold.Reference, Type = held.Type, Entity = receiver, OfOwn = true };
+            }
             if (held == null || held.Kind == Hold.Own || held.Kind == Hold.Lookup)
             {
                 if (PicksItsOwn && IsOpen(property.GetMethod.OriginalDefinition, code.Identity))

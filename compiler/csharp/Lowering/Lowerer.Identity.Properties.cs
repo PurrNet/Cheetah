@@ -328,23 +328,30 @@ namespace PurrNet.Cheetah.CSharp
             if (held != null && held.Kind != Hold.Own && held.Kind != Hold.Lookup)
                 return ThroughCall(at, getter, known, held, receiver, _ => Enumerable.Empty<string>());
             var beside = held?.Type ?? (bound == code.Self ? null : bound?.Type);
-            if (beside != null && TurnsOnClass(getter, beside))
+            if (beside != null && !RunsAsWritten(getter, beside))
                 return BesideRefused(at, getter, beside, bound, receiver);
-            // ...and on a component the code is handed, its entity, handed beside it (Identity.Entities, Handed)
+            // ...and on a component the code is handed, its entity, handed beside it (Identity.Entities, Handed). One of a
+            // class above is of another component, which only its entity has
             if (HandedComponent(code, bound))
             {
-                if (HandedRefused(at, getter, known, bound, receiver) is string refused)
+                if ((bound.EntityName == null && !Same(getter.ContainingType, bound.Type) ? HandedLineageRefused(at, getter, bound, receiver) : HandedRefused(at, getter, known, bound, receiver)) is string refused)
                     return refused;
                 Reach(getter);
                 Gives(known, at);
                 return bound.EntityName == null ? Standing(at, Reference(getter) + "() with " + bound.Name) : CalledAt(Reference(getter) + "()", bound.EntityName, at, bound.Name);
             }
             // One of this entity's the code looked up, by the name it has it under
-            if (held?.Kind == Hold.Lookup && known.Self != null && known.Self.Use != Access.None)
+            if (held?.Kind == Hold.Lookup && known.Self != null && OfEntity(known))
             {
                 Reach(getter);
-                // (one that may have changed since: the World's, as for another entity)
-                return LookedUp(held.Variable) != null ? CalledAt(Reference(getter) + "()", code.Own, at) : Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
+                // (one that may have changed since, or that reads more of the entity: the World's, as for another entity)
+                return LookedUp(held.Variable) != null || OfMoreThanSelf(known) ? CalledAt(Reference(getter) + "()", code.Own, at) : Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
+            }
+            // ...or one it may lack, which only a test names (`GetComponent<Dog>()?.Reach`): the World's too
+            if (held?.Kind == Hold.Own && held.Bound == null)
+            {
+                Reach(getter);
+                return CalledAt(Reference(getter) + "()", code.Own, at);
             }
             // (a method Purr runs once for every class asks the entity which it is, as for a method: Identity.Inherit)
             if (PicksItsOwn && (own || bound != null && bound == code.Self))
@@ -352,7 +359,7 @@ namespace PurrNet.Cheetah.CSharp
                 var over = view ?? code.Identity;
                 if (receiver == null || !(Strip(receiver) is BaseExpressionSyntax))
                 {
-                    if (Dispatches(getter, over))
+                    if (TurnsOnClass(getter, over))
                         return Standing(at, Dispatched(DispatcherOf(getter, over)) + "()");
                 }
                 else if (UsesOverridden(getter, over))

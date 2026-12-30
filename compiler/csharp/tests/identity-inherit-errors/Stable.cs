@@ -21,6 +21,15 @@ public class Stable : SimulatedIdentity
             pace += own.Pace; // expect: PCS0522
     }
 
+    // (no class is under a Hinny, whose own strides those are)
+    [Simulate]
+    void Clock()
+    {
+        pace += GetComponent<Hinny>()?.Pace ?? 0; // expect: PCS0522 PCS0901
+        if (TryGetComponent(out Hinny hinny)) // expect: PCS0901
+            pace += hinny.Pace; // expect: PCS0522
+    }
+
     [Simulate]
     static void Trot(Mount row) => row.load += row.Pace; // expect: PCS0522
 }
