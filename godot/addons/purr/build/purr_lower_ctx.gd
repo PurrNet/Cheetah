@@ -3642,7 +3642,7 @@ func _other_body(type: String, name: String) -> Array:
 	return []
 
 
-# `x is Player`: whether the entity has the class; `x as Bullet`: the same value, of that class
+# `x is Player`: whether the entity has the class; `x as Bullet`: the same value, of that class, or none (_as_one)
 func _is_as(e: Dictionary, op: String) -> Array:
 	var l := expr(e.l)
 	var r: Dictionary = e.r
@@ -3659,7 +3659,7 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
 		if l[1].begins_with("Entity"):
-			return [l[0], "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
+			return [_as_one(e, l, cls), "Entity:" + cls if lower._classes.has(cls) or cls == "VehicleWheel3D" or PurrLower.moving_body(cls) != "" or cls in PurrLowerShape.TYPES or cls in PurrLowerRay.TYPES else "Entity"]
 		return l
 	if not l[1].begins_with("Entity"):
 		if l[1] != "":
@@ -3695,6 +3695,21 @@ func _is_as(e: Dictionary, op: String) -> Array:
 	var dimension := "2D" if lower.flat else "3D"
 	err(r, "PGD0067", "`is %s` isn't supported. Simulation can't check plain script classes. Use a body check like `body is StaticBody%s` or check for a simulated class." % [cls, dimension])
 	return ["", ""]
+
+
+# The node `x as Player` gives: x where `x is Player`, and none where it's something else, as Godot's `as`. It's x with no
+# test where its type says so already, where a member of it is asked at once (`asked`), and for a class `is` can't check
+func _as_one(e: Dictionary, l: Array, cls: String) -> String:
+	var of: String = l[1].substr(7)
+	if e.get("asked", false) or of == cls or lower._classes.has(of) and cls in lower._classes[of].chain:
+		return l[0]
+	if not lower._classes.has(cls) and (cls not in PurrLower.NODE_TYPES or cls.begins_with("Marker")):
+		return l[0]
+	var is_one := func(node: String) -> String: return _is_as({"k": "binary", "op": "is", "l": _raw(e.l, node, l[1]), "r": e.r, "line": e.line, "col": e.col}, "is")[0]
+	if is_one.call(l[0]) == _exists(l[0]):   # `x as Node3D`, which any node of the match is
+		return l[0]
+	var node: String = l[0] if l[0].replace(".", "_").is_valid_identifier() else _kept_ahead(e, l[0], l[1], "node")
+	return "(%s ? %s : default)" % [is_one.call(node), node]
 
 
 # `alive` of `var alive: bool: get: ...`: its getter, called

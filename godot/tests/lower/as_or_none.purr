@@ -1,0 +1,122 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Enemy
+{
+    int hp = 10;
+}
+
+void Enemy_hurt(int by) given (mut Enemy enemy)
+{
+    enemy.hp -= by;
+}
+
+component Spikes
+{
+    Entity watched;
+    Entity kept;
+    int seen = 0;
+    Entity last;
+}
+
+event(Box3D.Touched t) Spikes__entered(mut Spikes spikes, mut World world)
+{
+    mut Entity boss = (world.Has<Boss>(t.other) ? t.other : default);
+    if (!world.Exists(boss))
+    {
+        spikes.seen += 1;
+        return;
+    }
+    world.Edit<Boss>(boss, edited) { edited.rage += 1; }
+    spikes.last = (world.Has<Enemy>(t.other) ? t.other : default);
+    if (world.Exists(((world.Has<Enemy>(spikes.watched) ? spikes.watched : default))) && world.Exists((world.Has<Godot.CharacterBody>(spikes.watched) ? spikes.watched : default)))
+    {
+        spikes.seen += 2;
+    }
+    else
+    {
+        mut Entity node__22_18 = Spikes_nearest();
+        if (world.Exists(((world.Has<Boss>(node__22_18) ? node__22_18 : default))))
+        {
+            spikes.seen += 3;
+        }
+    }
+}
+
+[Tick]
+system Spikes__step(mut Spikes spikes, World world)
+{
+    mut Entity node__29_19 = Spikes_nearest();
+    spikes.last = (world.Has<Boss>(node__29_19) ? node__29_19 : default);
+    while (true)
+    {
+        mut bool both__30_18 = spikes.seen < 10;
+        if (both__30_18)
+        {
+            mut Entity node__30_33 = Spikes_nearest();
+            both__30_18 = !world.Exists(((world.Has<Boss>(node__30_33) ? node__30_33 : default)));
+        }
+        if (!(both__30_18)) break;
+        spikes.seen += 1;
+    }
+    mut Entity node__32_22 = world.Parent(this);
+    Spikes_strike((world.Has<Enemy>(node__32_22) ? node__32_22 : default));
+    spikes.last = Spikes_only_boss(spikes.watched);
+}
+
+event(Box3D.Parted t) Spikes__exited(mut Spikes spikes, mut World world)
+{
+    spikes.last = spikes.kept;
+    spikes.kept = spikes.kept;
+    spikes.watched = t.other;
+    world.Edit<Enemy>(t.other, edited) { edited.hp -= 1; }
+    Enemy_hurt(world.Get<Boss>((t.other)).rage) at (t.other);
+}
+
+Entity Spikes_nearest() given (mut Spikes spikes)
+{
+    spikes.seen += 1;
+    return spikes.watched;
+}
+
+Entity Spikes_only_boss(Entity node) given (World world)
+{
+    return (world.Has<Boss>(node) ? node : default);
+}
+
+void Spikes_strike(Entity enemy) given (World world)
+{
+    if (world.Exists(enemy))
+    {
+        Enemy_hurt(5) at enemy;
+    }
+}
+
+component Boss
+{
+    int rage = 0;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    component CharacterBody { }
+}
