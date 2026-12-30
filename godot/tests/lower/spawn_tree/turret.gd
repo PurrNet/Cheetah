@@ -48,6 +48,31 @@ func _owned(_delta: float) -> void:
 	shell.global_position = position
 
 
+# Beside an owner is under what that is under, or under the root where it's the scene's own: what is there stays
+#@simulate
+func _beside(_delta: float) -> void:
+	var one := FLARE.instantiate() as Turret
+	owner.add_sibling(one)
+	one.global_position = Vector3(0, 3, 0)
+	var two := FLARE.instantiate() as Turret
+	(other.owner as Turret).add_sibling(two)
+	var shell := SHELL.instantiate() as Shell
+	owner.add_sibling(shell)
+	shell.speed = 5.0
+	var three := FLARE.instantiate() as Turret
+	near().owner.add_sibling(three)
+	var four := SHELL.instantiate() as Shell
+	near().owner.add_sibling(four)
+	var five := FLARE.instantiate() as Turret
+	Callable(self, "add_child").call_deferred(five)
+	Callable(owner, &"add_sibling").call_deferred(FLARE.instantiate() as Turret)
+
+
+func near() -> Turret:
+	heat += 1.0
+	return other
+
+
 # A local that names one of them is that
 #@simulate
 func _named(_delta: float) -> void:
