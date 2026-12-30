@@ -229,10 +229,10 @@ void diag_error(loc at, const char *fmt, ...);
 // What the game's own code did: a rule of the match's it breaks, a limit it goes over, an asset that isn't there. Every
 // front end passes these on as they're written, so it's said as it is wherever the code was lowered from.
 void diag_error_rule(loc at, const char *fmt, ...);
-// The lines of `file`, one a front end lowered, that say `//lost` (DIAG_LOST): the front end wrote it where a statement
+// The lines of `file`, one a front end lowered, that say `//purr:lost` (DIAG_LOST): the front end wrote it where a statement
 // of the developer's gave no Purr, and neither an error nor a reason was given. Each is an error at their line
 // (PUR0001). How many there are.
-#define DIAG_LOST "//lost"
+#define DIAG_LOST "//purr:lost"
 int diag_lost_lines(int file);
 void diag_warning(loc at, const char *fmt, ...);
 void diag_info(loc at, const char *fmt, ...);

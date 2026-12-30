@@ -106,7 +106,7 @@ var const_class := ""
 
 # No line is lost: each statement ends as Purr, as an error, or as nothing for a reason said here (because). One that
 # ends as none of them is marked LOST, which purrc makes an error of at its line, for every front end (PUR0001)
-const LOST := "//lost"
+const LOST := "//purr:lost"
 const ANOTHER_NAME := "it's another name of what is there, which is written where it's read"
 const IN_THE_CAST := "it's part of a query, which is written where it's cast"
 const ALWAYS_SO := "the match always does"

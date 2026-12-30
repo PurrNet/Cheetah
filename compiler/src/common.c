@@ -944,12 +944,13 @@ static str line_of(const char *p, const char *stop)
     return (str){p, (int)(end - p)};
 }
 
-// Says `message` once for each line of the developer's, wherever in its Purr it's found: true where that's now
-static bool said_of_line(const loc at, const char *message)
+// Says `message` once for each line of the developer's, wherever in its Purr it's found, or with `each` once for each
+// place in it: true where that's now
+static bool said_of_line(const loc at, const char *message, const bool each)
 {
     const lines_place *e = lowered_entry_at(at);
     char where[1200];
-    snprintf(where, sizeof where, "%s\t%d\t%s", e ? e->file : "", e ? e->line : 0, message);
+    snprintf(where, sizeof where, "%s\t%d\t%d\t%s", e ? e->file : "", e ? e->line : 0, e && each ? e->col : 0, message);
     noted_file = at.file;
     if (said_before(DIAG_ERROR, (loc){e ? 0 : at.line, 0, at.file}, where)) return false;
     if (sink) to_sink(DIAG_ERROR, at, message);
@@ -975,7 +976,7 @@ static void front_ends_mistake(const loc at, const char *message)
         ? "PUR0002: Cheetah made this line into Purr that doesn't compile. " CHEETAHS_OWN
           "write the line another way for now, and report it with what's below"
         : "PUR0002: Cheetah wrote Purr here that doesn't compile, for no one line of the game's. " CHEETAHS_OWN
-          "undo the last change for now, and report it with what's below");
+          "undo the last change for now, and report it with what's below", false);
     if (said_now) {
         const source *src = diag_source(at.file);
         const char *p = src->text, *stop = p ? p + src->len : p;
@@ -993,7 +994,7 @@ static void front_ends_mistake(const loc at, const char *message)
 int diag_lost_lines(const int file)
 {
     const source *src = diag_source(file);
-    if (!src || !src->text || !strstr(src->text, DIAG_LOST) || !lowered_of(file)) return 0;
+    if (!src || !src->text || !strstr(src->text, DIAG_LOST)) return 0; // (with no line map, it's said of the Purr)
     int lost = 0, line = 1;
     for (const char *p = src->text, *stop = p + src->len; p < stop; line++) {
         const char *end = memchr(p, '\n', (size_t)(stop - p));
@@ -1001,7 +1002,7 @@ int diag_lost_lines(const int file)
         if (str_eq_c(line_of(p, stop), DIAG_LOST)) {
             const loc at = {line, 1, file};
             said_of_line(at, "PUR0001: this isn't in the match: Cheetah left it out, and doesn't say why. " CHEETAHS_OWN
-                             "write it another way for now, and report it with the line");
+                             "write it another way for now, and report it with the line", true);
             lost++;
         }
         p = next;

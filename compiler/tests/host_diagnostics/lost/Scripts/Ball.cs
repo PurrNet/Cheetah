@@ -7,5 +7,6 @@ public partial class Ball : Node3D
         x = 1;
         y = x;
         if (x > 2) { y = 3; }
+        y = Next() + Next();
     }
 }

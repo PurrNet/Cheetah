@@ -7,12 +7,15 @@ component Ball
 system Ball_Tick(mut Ball ball)
 {
     ball.x = 1;
-    //lost
+    //purr:lost
     if (ball.x > 2) {
-        //lost
+        //purr:lost
         ball.z = 3;
     }
-    //lost and found: a comment of the front end's, no mark
+    //purr:lost and found: a comment, no mark
+    ball.y = 2;
+    //purr:lost
+    //purr:lost
 }
 
 scene Main { }

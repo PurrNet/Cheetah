@@ -15,7 +15,7 @@ export interface Origin {
 }
 
 /** The mark of a statement that ended as no Purr, no error and no reason: purrc makes it an error at its line. */
-const LOST = "//lost";
+const LOST = "//purr:lost";
 
 export class Out {
     readonly lines: string[] = [];
