@@ -113,7 +113,8 @@ public:
 - `AddImpulseAtLocation(Impulse, Location)` and `AddForceAtLocation` push at a point of the level and turn the body about
   its center of mass. `GetPhysicsLinearVelocityAtPoint(Point)` says how fast a point that turns with it goes.
 - `GetCenterOfMass()` is where its weight is centered. **Center Of Mass Offset** in the Purr Body's Details moves that, in
-  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less.
+  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less. It and `GetMass()` answer for a
+  body that doesn't simulate too.
 - Each answers from the physics as the last step left it, and the method runs before the step: what it pushes moves in
   this tick's step.
 - In a Blueprint they're nodes of the Purr Body, by the same names.

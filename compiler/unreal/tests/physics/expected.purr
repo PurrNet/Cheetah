@@ -70,7 +70,7 @@ system ACrate_Step(mut ACrate self, mut Transform purrPlace, mut Box3D.Body purr
     if (self.Ticks == 60)
     {
         Debug.Log($"at rest {double(purrPlace.position.z):F0} moving {((Math.Length(purrBody.velocity) > 1) ? 1 : 0)}");
-        purrBody.impulse = purrBody.impulse + (float3(0, 0, 500 * purrPhysics.MassOf(purrBody)));
+        purrBody.impulse = purrBody.impulse + (float3(0, 0, 500 * purrPhysics.MassOf(purrBody, true)));
     }
     if (self.Ticks == 61)
     {

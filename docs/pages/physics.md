@@ -631,7 +631,8 @@ public class Barrel : SimulatedIdentity
   `ForceMode`. `rb.GetPointVelocity(point)` and `rb.GetRelativePointVelocity(point)` say how fast a point that turns
   with the body goes; `rb.ClosestPointOnBounds(point)` gives the nearest point of the box around its colliders.
 - `rb.centerOfMass` and `rb.worldCenterOfMass` read where the colliders center the body's weight (or where your code
-  set it), as Unity's do.
+  set it), as Unity's do. A body made kinematic keeps the center it had; one that is kinematic from the start has it at
+  its own position.
 - Each answers from the physics as the last step left it, as a query does, and the method runs before the step: what
   it pushes moves in this tick's step.
 - Another object's body (one found by an overlap, what touched, a field) is pushed as your own is: nothing is
@@ -670,7 +671,8 @@ public:
 - `AddImpulseAtLocation(Impulse, Location)` and `AddForceAtLocation` push at a point of the level and turn the body about
   its center of mass. `GetPhysicsLinearVelocityAtPoint(Point)` says how fast a point that turns with it goes.
 - `GetCenterOfMass()` is where its weight is centered. **Center Of Mass Offset** in the Purr Body's Details moves that, in
-  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less.
+  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less. It and `GetMass()` answer for a
+  body that doesn't simulate too.
 - Each answers from the physics as the last step left it, and the method runs before the step: what it pushes moves in
   this tick's step.
 - In a Blueprint they're nodes of the Purr Body, by the same names.

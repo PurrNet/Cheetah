@@ -2005,7 +2005,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     if (filter_call(l, call, n, e, whose, &filtered) || force_call(l, call, n, e, whose, &filtered)) return filtered;
     if (str_eq_c(n, "GetMass") && takes(l, call, 0, 0)) {
         reach(l, N_PHYSICS);
-        return made(text("purrPhysics.MassOf(%s)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
+        return made(text("purrPhysics.MassOf(%s, true)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
     }
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(n, reads[i].name)) continue;

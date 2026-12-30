@@ -62,7 +62,7 @@ system AFaller_Step(mut AFaller self, Transform purrPlace, Box3D.Body purrBody, 
     self.Ticks++;
     if ((self.Ticks == 28) || (self.Ticks == 58) || (self.Ticks == 88) || (self.Ticks == 120))
     {
-        Debug.Log($"{self.Named} is at {double(purrPlace.position.z):F0} at {self.Ticks}, {double(purrPhysics.MassOf(purrBody)):F0} kg");
+        Debug.Log($"{self.Named} is at {double(purrPlace.position.z):F0} at {self.Ticks}, {double(purrPhysics.MassOf(purrBody, true)):F0} kg");
     }
 }
 

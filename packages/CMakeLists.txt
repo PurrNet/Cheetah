@@ -1025,6 +1025,13 @@ target_include_directories(purr_box3d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box3d_pushes PRIVATE purr_box3d)
 add_test(NAME purr_box3d_pushes COMMAND purr_box3d_pushes)
 
+# Where the weight of a body that no force moves is (box3d/test/held_test.c)
+purr_add_game(purr_box3d_held SOURCES box3d/bridge.c box3d/test/held.purr NAME held PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/held_test.c)
+target_include_directories(purr_box3d_held PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_held PRIVATE purr_box3d)
+add_test(NAME purr_box3d_held COMMAND purr_box3d_held)
+
 # A car moved to another place without its wheels, on each kind of joint (box3d/test/stretched_test.c)
 purr_add_game(purr_box3d_stretched SOURCES box3d/bridge.c box3d/test/stretched.purr NAME stretched PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/stretched_test.c)

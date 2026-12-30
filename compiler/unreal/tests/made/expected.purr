@@ -255,13 +255,13 @@ void AThrower_Plant() given (AThrower self, Box3D.Physics purrPhysics, mut World
     purrWorld.Edit<APost>(Sinks, purrOther) { purrOther.Named = "The third post"; }
     Entity Bearer = AThrower_Make(7, float3(0, 6000, 0));
     purrWorld.Edit<Box3D.Body>(Bearer, purrOther) { purrOther.mass = 20; }
-    purrWorld.Edit<Box3D.Body>(Bearer, purrOther) { purrOther.impulse = purrOther.impulse + (float3(purrPhysics.MassOf(purrOther) * 60, 0, 0)); }
+    purrWorld.Edit<Box3D.Body>(Bearer, purrOther) { purrOther.impulse = purrOther.impulse + (float3(purrPhysics.MassOf(purrOther, true) * 60, 0, 0)); }
     Entity Flag = Spawn(Class_AFlag, Transform { localPosition = float3(0, 6000, 100) });
     if (Bearer != default)
     {
         Entity<AFlag>(Flag).SetParent(Entity<APuck>(Bearer));
     }
-    Debug.Log($"{double(purrPhysics.MassOf(purrWorld.Get<Box3D.Body>(Bearer))):F0} kg, with a flag at {double(purrWorld.LocalToWorld(Flag).c3.xyz.y):F0}");
+    Debug.Log($"{double(purrPhysics.MassOf(purrWorld.Get<Box3D.Body>(Bearer), true)):F0} kg, with a flag at {double(purrWorld.LocalToWorld(Flag).c3.xyz.y):F0}");
 }
 
 void AThrower_Roll() given (AThrower self, mut World purrWorld)

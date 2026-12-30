@@ -45,7 +45,7 @@ static bool force_call(lowering *l, const expr *call, const str n, const char *e
     if (which != MOVE) reach(l, N_PHYSICS);
     if (which == SPEED || which == CENTER) {
         const char *from = e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false);
-        if (which == CENTER) *v = made(text("purrPhysics.CenterOf(%s)", from), &t_vec3);
+        if (which == CENTER) *v = made(text("purrPhysics.CenterOf(%s, true)", from), &t_vec3); // Of one that doesn't simulate too
         else {
             l->uses_speed_at = true;
             *v = made(text("UnrealSpeedAt(%s, purrPhysics, %s)", from, arg(l, call, 0, &t_vec3)), &t_vec3);
@@ -148,6 +148,8 @@ static void put_forces(lowering *l)
         "// How fast a point of a body goes, its turning included",
         "float3 UnrealSpeedAt(Box3D.Body body, Box3D.Physics physics, float3 at)",
         "{",
+        "    // One that doesn't simulate turns about where it is, and its speed is of that",
+        "    if (body.type == Box3D.BodyType.Kinematic && body.stepType == Box3D.BodyType.Kinematic) return body.velocity + Math.Cross(body.angularVelocity, at - body.position);",
         "    return body.velocity + Math.Cross(body.angularVelocity, at - physics.CenterOf(body));",
         "}",
         "",
@@ -167,8 +169,9 @@ static void put_forces(lowering *l)
         "[Stage(Box3D.PhysicsStages.Step, 18)]",
         "system UnrealCenter(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCentered center)",
         "{",
-        "    if (center.set || body.id == 0 || body.type != Box3D.BodyType.Dynamic) return;",
-        "    if (!center.known) center.own = physics.LocalCenterOf(body);",
+        "    if (center.set || body.id == 0 || body.type == Box3D.BodyType.Static) return;",
+        "    if (!center.known && physics.stamp == 0) return; // Where its shapes center it is known once a step was taken",
+        "    if (!center.known) center.own = physics.LocalCenterOf(body, true);",
         "    center.known = true;",
         "    center.set = true;",
         "    body.automaticCenterOfMass = false;",

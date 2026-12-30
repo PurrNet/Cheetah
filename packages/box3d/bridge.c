@@ -1295,6 +1295,12 @@ static bool sync_body(body *b)
             // where its weight is, whose speed is what's kept
             if (goes_as_sent) b3Body_SetLinearVelocity(id, vec(b->velocity));
             if (turns_as_sent) b3Body_SetAngularVelocity(id, vec(b->angular_velocity));
+            // Box3D centers one that's kinematic on where it is. It says where its weight was (LocalCenterOf), as Unity's
+            // keeps it, whose own is worked out again once it's let go
+            if (b->step_type == b3_dynamicBody && b->type == b3_kinematicBody && b->automatic_center_of_mass) {
+                const b3Vec3 center = b3Body_GetLocalCenter(id);
+                b->center_of_mass = b3IsValidVec3(center) ? float3(center) : (purr_float3){0, 0, 0};
+            }
             b3Body_SetType(id, (b3BodyType)b->type);
             if (goes_as_sent) b->velocity = float3(b3Body_GetLinearVelocity(id));
             if (turns_as_sent) b->angular_velocity = float3(b3Body_GetAngularVelocity(id));
