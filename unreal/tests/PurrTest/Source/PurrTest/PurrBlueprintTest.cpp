@@ -4643,15 +4643,30 @@ void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only, co
 	Brain.Compile();
 	UEdGraphNode* Early = Brain.Call(AMark::StaticClass(), TEXT("Spend")); // Its own function, before its On Early Spawned
 	Brain.Wire(Keep, TEXT("Output_Get"), Early, TEXT("self"));
+	Brain.Say(Early, TEXT("Cost"), TEXT("1"));
 	Brain.Then(Poke, Early);
 	Brain.Compile();
-	Check(!FPurrBuild::Build(World) && Early->bHasCompilerMessage && Early->ErrorMsg.Contains(TEXT("spawns at the end of the tick")), TEXT("what purr refuses is said on its node too"));
-	Early->BreakAllNodeLinks();
-	Early = Brain.Call(AActor::StaticClass(), TEXT("K2_AddActorWorldOffset")); // What any Actor has, it has at once
-	Brain.Wire(Keep, TEXT("Output_Get"), Early, TEXT("self"));
-	Brain.Then(Poke, Early);
+	Check(FPurrBuild::Build(World) && !Early->bHasCompilerMessage && Match->Start(FString()), TEXT("an Actor's own function may be called as soon as it's spawned"));
+	Frames(20);
+	Actor = UGameplayStatics::GetActorOfClass(World, ChildClass); // Compiling made it anew
+	Kid = Actor ? Cast<AMark>(Read<TObjectPtr<AActor>>(Actor, TEXT("Kid"))) : nullptr;
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      poked %d once it's spent"), Kid ? Kid->Poked : 0);
+	Check(Kid && Kid->Poked == 32, TEXT("...and it runs on what the node before it set"));
+	Match->Stop();
+	UEdGraphNode* Attach = Brain.Call(AActor::StaticClass(), TEXT("K2_AttachToActor"));
+	Brain.Wire(Keep, TEXT("Output_Get"), Attach, TEXT("self"));
+	Brain.Wire(Brain.Add<UK2Node_Self>([](UK2Node_Self*) {}), TEXT("self"), Attach, TEXT("ParentActor"));
+	for (const TCHAR* Rule : { TEXT("LocationRule"), TEXT("RotationRule"), TEXT("ScaleRule") }) Brain.Say(Attach, Rule, TEXT("KeepRelative"));
+	Brain.Then(Early, Attach);
+	UEdGraphNode* Moves = Brain.Call(AActor::StaticClass(), TEXT("K2_AddActorWorldOffset")); // Which would go by what it was on before
+	Brain.Wire(Keep, TEXT("Output_Get"), Moves, TEXT("self"));
+	Brain.Then(Attach, Moves);
 	Brain.Compile();
-	Check(FPurrBuild::Build(World) && !Early->bHasCompilerMessage && !Wait->bHasCompilerMessage, TEXT("which is taken back when it's mended"));
+	Check(!FPurrBuild::Build(World) && Moves->bHasCompilerMessage && Moves->ErrorMsg.Contains(TEXT("what it's attached to changes as the tick ends")), TEXT("what purr refuses is said on its node too"));
+	Attach->BreakAllNodeLinks();
+	Brain.Then(Early, Moves);
+	Brain.Compile();
+	Check(FPurrBuild::Build(World) && !Moves->bHasCompilerMessage && !Attach->bHasCompilerMessage && !Wait->bHasCompilerMessage, TEXT("which is taken back when it's mended"));
 }
 
 // A graph compiled while its match plays: `Automation RunTests Purr.Graph`
