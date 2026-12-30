@@ -9,6 +9,7 @@ public struct Main : IScene { }
 public static class LobbyView
 {
     public static int ticks, players;
+    public static string room; // Session's, null until a view says it
 
     public static void Set(int tick, int here)
     {
@@ -30,6 +31,9 @@ public partial class Lobby : SimulatedIdentity
         ticks++;
         View(() => LobbyView.Set(ticks, players));
     }
+
+    [View]
+    static void Where(Session session) => LobbyView.room = session.room;
 
     [On<Events.PlayerJoined>]
     void Joined(Events.PlayerJoined joined) => players++;

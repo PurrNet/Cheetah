@@ -30,6 +30,7 @@ public partial class RunnerTests
     void Begin(PurrHostingMode mode, string key, bool hosts = false, bool alone = false)
     {
         LobbyView.Set(0, 0);
+        LobbyView.room = null;
         holder = new GameObject("Purr");
         holder.SetActive(false);
         runner = holder.AddComponent<PurrRunner>();
@@ -72,12 +73,14 @@ public partial class RunnerTests
         Begin(PurrHostingMode.ProjectDefault, Key, alone: true); // The project's Consensus
         yield return Until(() => LobbyView.ticks >= 60, "alone");
         Assert.AreEqual(0, runner.status.consensus);
+        Assert.AreEqual("", LobbyView.room);
         Session.Open();
         yield return Until(() => runner.status.consensus == 1, "opening");
         Assert.AreEqual(1, runner.status.server, "The match goes on while its room opens");
         yield return Until(() => runner.status.consensus == 2 && runner.state == PurrSessionState.Connected && LobbyView.players == 1, "in the room");
         Assert.AreEqual(0, runner.status.server, "No machine runs a Consensus match");
         Assert.AreEqual(6, runner.room.Length);
+        Assert.AreEqual(runner.room, LobbyView.room);
         var code = runner.room;
 
         LogAssert.Expect(LogType.Warning, new Regex(@"Session\.End: no machine runs a Consensus room's match.*Match\.Finish\(\)"));
