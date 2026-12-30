@@ -58,6 +58,8 @@ add_test(NAME purrc_archetype_tables_codegen
         "-DTAG_FALLBACK_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_tag_fallback/game.c"
         "-DLOOP_KINDS_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_kinds/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/archetype_tables_codegen.cmake")
+purr_e2e_test(changes_reached) # An Add, a Remove and a SetParent in a function, by what its calls hand it: the kinds of entity it can make
+target_compile_definitions(purrc_e2e_changes_reached PRIVATE PURR_PARENT_CHECKS=1)
 purr_e2e_test(remove_unadded) # A Remove of a component no entity can have compiles (no unused world in its C) and does nothing
 purr_e2e_test(rows) # A system's loop over a chunk's rows: pages shared with a snapshot or not, rows left out, chunks in pieces
 purr_e2e_test(sparse_rows) # Mixed sparse/scene filters preserve row order, block bounds and snapshot writes
@@ -536,6 +538,8 @@ foreach(host IN ITEMS csharp godot web)
 endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
+# Loops in loops over long lists, which are in pieces, and short ones, which aren't
+purr_e2e_test(loops_in_loops)
 # The `machine` and `tree` statements those are lowered to
 purr_e2e_test(machines_and_trees
     PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr"
@@ -1246,6 +1250,20 @@ if(NOT PURR_TOOLS_ONLY)
         PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
+        Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and Unity's NavMeshObstacle: a door that's shut and opened, one who goes through it and around a crate, one whose
+    # Auto Repath is off, and the obstacles code gives objects and turns on (compiler/csharp/tests/identity-obstacle)
+    foreach(file identity-obstacle.purr.expected objects.tprefab)
+        string(REPLACE "identity-obstacle.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-obstacle/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_obstacle_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_obstacle_run/objects.tprefab" e2e/identity_obstacle_run_scene.purr
+        PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
@@ -2565,6 +2583,11 @@ add_test(NAME purrc_map_layout
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/map_layout"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/map_layout.cmake")
+# A game that calls neither of Navigation's functions that Add has the kinds of entity it has without it
+add_test(NAME purrc_changes_reached
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DPACKAGES=${PROJECT_SOURCE_DIR}/packages"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/changes_reached"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/changes_reached.cmake")
 # An Entity<Enemy> field is an Entity in the layout: one game hash, and a reload carries its handles by name
 add_test(NAME purrc_entity_of_layout
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}"

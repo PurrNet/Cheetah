@@ -2193,6 +2193,8 @@ typedef struct change_site {
     const struct expr *spawn;
     bool local;
     const struct decl *of; // With neither: the entity is an Entity<of>'s, so one of those that can hold `of`
+    const struct expr *entity; // The entity as the code writes it, in the text of `code`: with neither, what a function's
+    const struct decl *code;   // calls hand it is followed once all the code is checked (changes_reached.inc)
 } change_site;
 
 typedef VEC(change_site) change_sites;
@@ -2207,7 +2209,11 @@ typedef struct parent_site {
     bool local;
     loc at;
     const struct decl *child_of, *parent_of; // As change_site.of
+    const struct expr *child, *parent;       // ...and as its entity and its code
+    const struct decl *code;
 } parent_site;
+
+typedef VEC(parent_site) parent_site_list;
 
 // Where code reaches an entity's Transform otherwise than by a filter or a query that names it: a World call of
 // Transform (Get, Has, TryGet, Set, Edit and those of the tick's start), world.LocalToWorld and ParentToWorld, a
@@ -2337,7 +2343,7 @@ typedef struct program {
     VEC(str) move_words;
     // Whose entity each Scene.Move moves, its parent's side empty: a scene's container or its own entity, which
     // are parent_sites once every type is known (link_moves)
-    VEC(parent_site) move_sites;
+    parent_site_list move_sites;
     decl *preparation_order;
     bool uses_prepared;
     bool sees_made;   // Some code looks at an entity it has just spawned (made.h)
@@ -2501,7 +2507,7 @@ typedef struct program {
     bool input_hides;
     bool input_of_server;
     bool input_cameras; // Something reads any player's camera (PurrPlayerCamera.Of), whatever it runs for
-    VEC(parent_site) parent_sites; // Every place an entity is given a parent
+    parent_site_list parent_sites; // Every place an entity is given a parent
     // Per archetype: 1 + the parent_site that can put its entities under an entity that holds a Transform, now or
     // once either has moved to another archetype, or 0 where nothing can: their position is their localPosition
     VEC(int) under;
