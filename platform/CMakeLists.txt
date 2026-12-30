@@ -928,6 +928,12 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID)
         target_link_libraries(purr_platform_sleep_logind PRIVATE purr_platform)
         add_test(NAME purr_platform_sleep_logind COMMAND purr_platform_sleep_logind)
         set_tests_properties(purr_platform_sleep_logind PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        # A program that ends while its requests open TLS
+        add_executable(purr_platform_tls_ends tests/tls_ends.c)
+        target_include_directories(purr_platform_tls_ends PRIVATE src)
+        target_link_libraries(purr_platform_tls_ends PRIVATE purr_platform)
+        add_test(NAME purr_platform_tls_ends COMMAND purr_platform_tls_ends)
+        set_tests_properties(purr_platform_tls_ends PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
     endif()
 
     # The program's log and what a crash leaves (src/log.c)
