@@ -1,7 +1,8 @@
 // No line of simulated C# is lost without a word: purr-cs with a lowering that is broken on purpose, a way at a time,
 // lowers Gate.cs, and purrc says which line the match would be without (tools/lost_lines.mjs).
 //
-//   node compiler/csharp/lost_lines/run.mjs --dotnet <dotnet> --purr-cs <built purr-cs's folder> --purrc <purrc> --work <folder>
+//   node compiler/csharp/lost_lines/run.mjs --build <built purr-cs's folder> --dotnet <dotnet> --work <folder>     builds that lowering
+//   node compiler/csharp/lost_lines/run.mjs --shard 1/3 --purrc <purrc> --dotnet <dotnet> --work <folder>         ...and a third of the ways
 
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { broken, check, done, expected, said } from '../../../tools/lost_lines.m
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..', '..', '..'), lowering = resolve(here, '..', 'Lowering');
 const args = new Map();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1]);
-const work = resolve(args.get('--work')), dotnet = args.get('--dotnet') ?? 'dotnet', purrc = resolve(args.get('--purrc'));
+const work = resolve(args.get('--work')), dotnet = args.get('--dotnet') ?? 'dotnet', purrCs = join(work, 'purr-cs');
 
 // Each: what is wrong with the lowering, as an edit of one of its files. Every break is in the one built, and is done
 // where PURR_BREAK is its name
@@ -34,28 +35,38 @@ const breaks = {
     misnames: ['Lowerer.Unity.cs', '                        case "Abs": case "Sqrt":', '                        case "Abs" when Broken("misnames"):\n                            return "Math.Abz(" + all + ")";\n                        case "Abs": case "Sqrt":'],
     // A Godot node that code makes: its Spawn, and the lines that are in it
     unspawned: ['Lowerer.Godot.Nodes.cs', '            making.There.Add(line);\n            var type = making.Type;', '            making.There.Add(line);\n            if (Broken("unspawned")) return;\n            var type = making.Type;'],
-    undeclared: ['Lowerer.Godot.Nodes.cs', '                godotMaking[decl] = GodotBegin(decl, local, instantiated, spawned);\n', '                godotMaking[decl] = GodotBegin(decl, local, instantiated, spawned);\n                if (Broken("undeclared")) return true;\n'],
+    undeclared: ['Lowerer.Godot.Nodes.cs', '                godotMaking[decl] = GodotBegin(decl, decl, local, value, spawned, depth);\n', '                godotMaking[decl] = GodotBegin(decl, decl, local, value, spawned, depth);\n                if (Broken("undeclared")) return true;\n'],
     unsaid: ['Lowerer.Godot.Nodes.cs', '                if (lines.With.Contains(line))\n                {\n', '                if (lines.With.Contains(line))\n                {\n                    if (Broken("unsaid")) return true;\n'],
 };
 const inGodot = ['unspawned', 'undeclared', 'unsaid'];
 
-rmSync(work, { recursive: true, force: true });
-mkdirSync(work, { recursive: true });
+function run(program, given, env = {}) {
+    const { stdout, stderr, status, error } = spawnSync(program, given, { encoding: 'utf8', timeout: 240000, env: { ...process.env, ...env } });
+    if (error || status !== 0) throw error ?? new Error(`${program} ${given.join(' ')} ended with ${status}\n${stdout}${stderr}`);
+}
 
-// The lowering's own project, with the files a break edits taken from here
-const edited = new Map();
-for (const [name, [file, from, to]] of Object.entries(breaks))
-    edited.set(file, broken(edited.get(file) ?? readFileSync(join(lowering, file), 'utf8').replace(/\r\n/g, '\n'), [[from, to]], name));
-let project = readFileSync(join(lowering, 'PurrNet.Cheetah.CSharp.csproj'), 'utf8').replace(/\r\n/g, '\n');
-project = broken(project, [
-    // (An analyzer may not read the environment, and this one only runs in purr-cs)
-    ['</EnforceExtendedAnalyzerRules>', '</EnforceExtendedAnalyzerRules>\n    <NoWarn>$(NoWarn);RS1035</NoWarn>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>'],
-    ['  <ItemGroup>\n    <Compile Include="../../../unity', `  <ItemGroup>\n    <Compile Include="${lowering}/**/*.cs" Exclude="${[`${lowering}/obj/**`, `${lowering}/bin/**`, ...[...edited.keys()].map(f => `${lowering}/${f}`)].join(';')}" />\n    <Compile Include="*.cs" />\n    <Compile Include="../../../unity`],
-], "the lowering's project").replaceAll('"../../../', `"${root}/`);
-const copy = join(work, 'lowering');
-mkdirSync(copy);
-writeFileSync(join(copy, 'PurrNet.Cheetah.CSharp.csproj'), project);
-writeFileSync(join(copy, 'Broken.cs'), `namespace PurrNet.Cheetah.CSharp
+if (args.has('--build')) {
+    build();
+    process.exit(0);
+}
+
+// The lowering's own project, with the files a break edits taken from here, and purr-cs as it was built, beside that lowering
+function build() {
+    rmSync(work, { recursive: true, force: true });
+    mkdirSync(work, { recursive: true });
+    const edited = new Map();
+    for (const [name, [file, from, to]] of Object.entries(breaks))
+        edited.set(file, broken(edited.get(file) ?? readFileSync(join(lowering, file), 'utf8').replace(/\r\n/g, '\n'), [[from, to]], name));
+    let project = readFileSync(join(lowering, 'PurrNet.Cheetah.CSharp.csproj'), 'utf8').replace(/\r\n/g, '\n');
+    project = broken(project, [
+        // (An analyzer may not read the environment, and this one only runs in purr-cs)
+        ['</EnforceExtendedAnalyzerRules>', '</EnforceExtendedAnalyzerRules>\n    <NoWarn>$(NoWarn);RS1035</NoWarn>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>'],
+        ['  <ItemGroup>\n    <Compile Include="../../../unity', `  <ItemGroup>\n    <Compile Include="${lowering}/**/*.cs" Exclude="${[`${lowering}/obj/**`, `${lowering}/bin/**`, ...[...edited.keys()].map(f => `${lowering}/${f}`)].join(';')}" />\n    <Compile Include="*.cs" />\n    <Compile Include="../../../unity`],
+    ], "the lowering's project").replaceAll('"../../../', `"${root}/`);
+    const copy = join(work, 'lowering');
+    mkdirSync(copy);
+    writeFileSync(join(copy, 'PurrNet.Cheetah.CSharp.csproj'), project);
+    writeFileSync(join(copy, 'Broken.cs'), `namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
@@ -63,18 +74,14 @@ writeFileSync(join(copy, 'Broken.cs'), `namespace PurrNet.Cheetah.CSharp
     }
 }
 `);
-for (const [file, text] of edited) writeFileSync(join(copy, file), text);
-
-function run(program, given, env = {}) {
-    const { stdout, stderr, status, error } = spawnSync(program, given, { encoding: 'utf8', timeout: 240000, env: { ...process.env, ...env } });
-    if (error || status !== 0) throw error ?? new Error(`${program} ${given.join(' ')} ended with ${status}\n${stdout}${stderr}`);
+    for (const [file, text] of edited) writeFileSync(join(copy, file), text);
+    cpSync(resolve(args.get('--build')), purrCs, { recursive: true });
+    run(dotnet, ['build', copy, '-c', 'Release', '-o', join(work, 'built'), '--nologo', '-v', 'q']);
+    cpSync(join(work, 'built', 'PurrNet.Cheetah.CSharp.dll'), join(purrCs, 'PurrNet.Cheetah.CSharp.dll'));
 }
 
-// purr-cs as it was built, beside that lowering
-const purrCs = join(work, 'purr-cs');
-cpSync(resolve(args.get('--purr-cs')), purrCs, { recursive: true });
-run(dotnet, ['build', copy, '-c', 'Release', '-o', join(work, 'built'), '--nologo', '-v', 'q']);
-cpSync(join(work, 'built', 'PurrNet.Cheetah.CSharp.dll'), join(purrCs, 'PurrNet.Cheetah.CSharp.dll'));
+const purrc = resolve(args.get('--purrc')), [part, parts] = (args.get('--shard') ?? '1/1').split('/').map(Number);
+let at = 0;
 
 const games = [
     ['C#', [join(here, 'Gate.cs')], [], Object.keys(breaks).filter(name => !inGodot.includes(name))],
@@ -83,6 +90,7 @@ const games = [
 for (const [front, files, given, names] of games) {
     const sources = files.map(file => [file, readFileSync(file, 'utf8')]);
     for (const name of ['nothing', ...names]) {
+        if (at++ % parts !== part - 1) continue;
         const purr = join(work, front === 'C#' ? 'unity' : 'godot', name, 'game.purr');
         mkdirSync(dirname(purr), { recursive: true });
         run(dotnet, [join(purrCs, 'purr-cs.dll'), ...files, '-o', purr, '--line-map', purr + '.map', ...given], { PURR_BREAK: name });
