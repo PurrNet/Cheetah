@@ -738,11 +738,12 @@ func _placed_at(s: Dictionary, place: String, t: Array, v: Array) -> String:
 		return "%s%s %s %s;" % [held, axis, s.op, value]
 	if not flat:
 		return "%s %s %s;" % [held, s.op, value]
+	value = _once(s.value, value, v[1], "given")
 	if v[1] in ["int", "float"]:
 		return "%s %s float3(%s, %s, 1.0);" % [held, s.op, value, value]
-	if s.op in ["*=", "/="] or held.ends_with("localScale") and s.op == "=":
-		return "%s %s float3((%s).x, (%s).y, 1.0);" % [held, s.op, value, value]
-	return "%s %s float3((%s).x, (%s).y, 0.0);" % [held, s.op, value, value]
+	value = _under(value, _ALONE)
+	var third := "1.0" if s.op in ["*=", "/="] or held.ends_with("localScale") and s.op == "=" else "0.0"
+	return "%s %s float3(%s.x, %s.y, %s);" % [held, s.op, value, value, third]
 
 
 # Whether a place goes through an object that may be null, or a dictionary's `get`: Purr changes neither where it is
@@ -2927,7 +2928,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 					return ["", ""]
 				o[0] = _under(o[0], _ALONE)
 				if not target and _has_call(e.obj) and not _above_zero(e.index, e.obj):
-					o[0] = _kept_ahead(e, o[0], o[1], "list")
+					o[0] = _once(e, o[0], o[1], "list")
 				var g := PurrLower.parse_generic(o[1])
 				return ["%s[%s]" % [o[0], _at_index(e.index, idx, o[0] + ".count", e.obj)], g[1]]
 			if o[1].begins_with("Vector"):   # `v[0]`: its x
@@ -2956,7 +2957,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 					return ["", ""]
 				o[0] = _under(o[0], _ALONE)
 				if _has_call(e.obj) and not _above_zero(e.index, e.obj):
-					o[0] = _kept_ahead(e, o[0], "String", "text")
+					o[0] = _once(e, o[0], "String", "text")
 				return ["%s.Substring(%s, 1)" % [o[0], _at_index(e.index, idx, o[0] + ".length", e.obj)], "String"]
 			err(e, "PGD0014", "`[...]` reads an `Array[T]`, a `Dictionary[K, V]`, a `String` or a vector. This is a %s." % _type_said(o[1]))
 			return ["", ""]
@@ -5048,6 +5049,7 @@ func _called(e: Dictionary) -> Array:
 			if lower.purr_of_ctx(held[1]) != "":
 				e = e.merged({"callee": callee.merged({"obj": _raw(on, _kept_ahead(on, held[0], held[1], "on"), held[1])}, true)}, true)
 				callee = e.callee
+	var from := _ahead.size()
 	var args := _in_turn(e.args)
 	if callee.k == "attr" and _runs_code(e.args) and _late(callee.obj) != "":
 		var changes := lower.order.changed_by(e.args, fname)
@@ -5058,6 +5060,9 @@ func _called(e: Dictionary) -> Array:
 					_put += 1
 	if args.any(func(a: Array) -> bool: return a[0] == "" and a[1] == ""):
 		return ["", ""]
+	var asked := e   # what asks for the arguments again gets what they gave, where that took lines of its own
+	if _ahead.size() > from:
+		asked = e.merged({"args": range(args.size()).map(func(i: int) -> Dictionary: return _raw(e.args[i], args[i][0], args[i][1]))}, true)
 	if callee.k == "name" and name != "hash" and (MATH.has(name) or not PurrLowerMath.of(name).is_empty() or name in ["float", "floori", "ceili", "Vector2", "Vector3", "Vector2i", "Vector3i"]):
 		args = args.map(func(a: Array) -> Array: return _count(a, "int"))
 	var texts := PackedStringArray()
@@ -5285,10 +5290,11 @@ func _called(e: Dictionary) -> Array:
 		var turned := PurrLowerOff.call_on(self, e, o, name)
 		if not turned.is_empty():
 			return turned
-		if name in ["to_global", "to_local"]:
-			return _frame_call(e, name, callee.obj, o[0])
+		if name in ["to_global", "to_local"]:   # (asks the node for its place, then for its turn)
+			var of := _once(callee.obj, o[0], o[1], "node")
+			return _frame_call(asked, name, callee.obj if of == o[0] else _raw(callee.obj, of, o[1]), of)
 		if (MOVES_2D if lower.flat else MOVES_3D).has(name) and not lower._classes.get(o[1].substr(7), {}).get("chain", []).any(func(c): return lower._classes[c].funcs.any(func(f): return f.name == name)):
-			return ["", ""] if PurrLowerMade.placed_late(self, e, o[0], o[1].substr(7), name) else _move_other(e, o[0], name)
+			return ["", ""] if PurrLowerMade.placed_late(self, e, o[0], o[1].substr(7), name) else _move_other(asked, o[0], name)
 		match name:
 			"queue_free":
 				return ["%s.Destroy()" % o[0], "void"]
@@ -5306,7 +5312,7 @@ func _called(e: Dictionary) -> Array:
 				return ["Godot.Impulse(world, %s, %s)" % [o[0], joined], "void"]
 			"apply_central_force", "apply_torque", "apply_torque_impulse", "apply_impulse", "apply_force":
 				needs.world = 2
-				return _force_2d(e, name, "edited.", o[0]) if lower.flat else _force_3d(e, name, "edited.", o[0])
+				return _force_2d(asked, name, "edited.", o[0]) if lower.flat else _force_3d(asked, name, "edited.", o[0])
 			"give_ownership":
 				if args.size() != 1:
 					err(e, "PGD0100", "`give_ownership` takes one player: `give_ownership(player)`.")
@@ -5438,6 +5444,8 @@ func _move_call(e: Dictionary, name: String) -> Array:
 	if a == null:
 		return ["", ""]
 	var world := name in ["global_translate", "look_at"]
+	if flat and name == "look_at":
+		a[0] = _once(e.args[0], a[0], "Vector2", "given")
 	if name in ["translate", "translate_object_local", "global_translate"]:
 		var at := _transform("global_position" if world else "position", e, true)
 		if at[0] == "" or flat or world:
@@ -5510,9 +5518,11 @@ func _frame_call(e: Dictionary, name: String, of: Dictionary, entity: String) ->
 		return []
 	if e.args.size() != 1:
 		return _bad_arity(e, name, 1)
+	var from := _ahead.size()
 	var v := expr(e.args[0])
 	if v[0] == "":
 		return ["", ""]
+	var given: Dictionary = e.args[0] if _ahead.size() == from else _raw(e.args[0], v[0], v[1])   # (as `asked` in _called)
 	if v[1] != ("Vector2" if lower.flat else "Vector3"):
 		err(e.args[0], "PGD0021", "`%s` takes a %s. This is a %s." % [name, "Vector2" if lower.flat else "Vector3", v[1]])
 		return ["", ""]
@@ -5525,7 +5535,7 @@ func _frame_call(e: Dictionary, name: String, of: Dictionary, entity: String) ->
 			return ["", ""]
 		return ["(%s + Godot.Rotated(%s, %s))" % [place[0], v[0], angle[0]] if name == "to_global" else "Godot.Rotated(%s - %s, -%s)" % [v[0], place[0], angle[0]], "Vector2"]
 	if name == "to_global":
-		return _placed(at.merged({"k": "binary", "op": "*", "l": read.call("global_transform"), "r": e.args[0]}))
+		return _placed(at.merged({"k": "binary", "op": "*", "l": read.call("global_transform"), "r": given}))
 	if entity == "" and body_class:
 		return ["(Math.Inverse(%s) * (%s - %s))" % [_transform("quaternion", e, false)[0], v[0], _transform("global_position", e, false)[0]], "Vector3"]
 	needs.world = maxi(needs.world, 1)
@@ -6103,12 +6113,11 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector3 and an offset from the body's center (`%s(Vector3(0, 10, 0), Vector3(1, 0, 0))`)" % name if f[1] == 2 else "a Vector3"])
 		return ["", ""]
 	var given := []
-	for a in e.args:
-		var v := expr(a)
+	for v: Array in _in_turn(e.args):
 		if v[0] == "":
 			return ["", ""]
 		if v[1] != "Vector3":
-			err(a, "PGD0094", "`%s` needs a Vector3. This is a %s." % [name, v[1]])
+			err(e.args[given.size()], "PGD0094", "`%s` needs a Vector3. This is a %s." % [name, v[1]])
 			return ["", ""]
 		given.append(v[0])
 	var step := ""
@@ -6119,8 +6128,11 @@ func _force_3d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	var change := of + ("angularImpulse += " if "torque" in name else "impulse += ") + amount
 	var values := [given[0]]
 	if n == 2:
+		if other != "":
+			other = _once(e.callee.obj, other, "Entity", "node")   # (found before its push is worked out)
+		var push := _once(e.args[0], given[0], "Vector3", "push")
 		change += "; %sangularImpulse += Math.Cross(%%s, %s)" % [of, amount]
-		values += [given[1], given[0]]
+		values = [push, given[1], push]
 	if other != "":
 		return [_edited("Box3D.Body", other, change + ";", values), "void"]
 	return [change % values, "void"]
@@ -6139,30 +6151,31 @@ func _force_2d(e: Dictionary, name: String, of: String, other := "") -> Array:
 	if n < f[0] or n > f[1]:
 		err(e, "PGD0094", "`%s` needs %s." % [name, "a Vector2 and an offset from the body's center (`%s(Vector2(0, -100), Vector2(8, 0))`)" % name if f[1] == 2 else ("an amount (float)" if torque else "a Vector2")])
 		return ["", ""]
-	var a := expr(e.args[0])
-	if a[0] == "":
+	var given := _in_turn(e.args)
+	if given.any(func(v: Array) -> bool: return v[0] == ""):
 		return ["", ""]
+	var a: Array = given[0]
 	if a[1] != ("float" if torque else "Vector2") and not (torque and a[1] == "int"):
 		err(e.args[0], "PGD0094", "`%s` needs %s. This is a %s." % [name, "a float" if torque else "a Vector2", a[1]])
 		return ["", ""]
+	if n == 2 and given[1][1] != "Vector2":
+		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, given[1][1]])
+		return ["", ""]
 	var amount: String = a[0]
+	if n == 2 and other == "":   # (another node's are locals of its edit)
+		amount = _once(e.args[0], amount, "Vector2", "push")
 	if f[2]:
 		needs.time = true
 		amount = "(%s) * time.dt" % amount
 	if torque or n == 1:
 		var field := "turn" if torque else "impulse"
 		return ["%s%s += %s" % [of, field, amount] if other == "" else _edited("Box2D.Body", other, "edited.%s += %%s;" % field, [amount]), "void"]
-	var at := expr(e.args[1])
-	if at[0] == "":
-		return ["", ""]
-	if at[1] != "Vector2":
-		err(e.args[1], "PGD0094", "The position in `%s` must be a Vector2 offset from the body's center. This is a %s." % [name, at[1]])
-		return ["", ""]
 	# Its turn: where it pushes across the push (Godot's position is from the body's middle, in the world's axes)
 	if other != "":
-		return [_edited("Box2D.Body", other, "var push = %s; var at = %s; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x;", [amount, at[0]]), "void"]
+		return [_edited("Box2D.Body", other, "var push = %s; var at = %s; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x;", [amount, given[1][0]]), "void"]
 	var j := "(%s)" % amount
-	return ["%simpulse += %s; %sturn += (%s).x * %s.y - (%s).y * %s.x" % [of, j, of, at[0], j, at[0], j], "void"]
+	var at := _once(e.args[1], given[1][0], "Vector2", "at")
+	return ["%simpulse += %s; %sturn += (%s).x * %s.y - (%s).y * %s.x" % [of, j, of, at, j, at, j], "void"]
 
 
 # Godot's own methods of a 2D body this node is: a RigidBody2D's forces and impulses (a force is the step's: its
@@ -6244,7 +6257,7 @@ func _other_call(e: Dictionary, o: String, other: String, name: String, texts: P
 				adj_texts[ai] = _kept_as([adj_texts[ai], call_args[ai][1]], p_ctx)
 	for ai in lower.written_params(cls, found.name):
 		if ai < e.args.size():
-			adj_texts[ai] = _handed_itself(e.args[ai], lower.param_ctx_type(cls, found.name, ai, found.params[ai].type), found)[0]
+			adj_texts[ai] = _handed_itself(e.args[ai], lower.param_ctx_type(cls, found.name, ai, found.params[ai].type), found, call_args[ai])[0]
 	adj_texts.append_array(PackedStringArray(_defaults(e, found, cls)))
 	return _for_node(o, other, name, variants, adj_texts)
 
@@ -6375,8 +6388,8 @@ func _defaults(e: Dictionary, f: Dictionary, cls: String) -> Array:
 
 
 # An array, a dictionary or a mesh handed to a function that changes it: the place itself, or a local of what was
-# written there, which only the function has
-func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary) -> Array:
+# written there, which only the function has. `given`: what that came to, where it's worked out already
+func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) -> Array:
 	while a.k == "paren":
 		a = a.e
 	# An element, or an object that may be null, isn't a place Purr hands over
@@ -6389,7 +6402,7 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary) -> Array:
 			err(a, "PGD0022", "`%s` changes the array it is handed, and this one is another node's. Change it in a function of that node's, and call that." % f.name)
 			return ["", ""]
 		return place
-	var r := expr(a)
+	var r := expr(a) if given.is_empty() else given
 	if r[0] == "":
 		return r
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
@@ -6418,6 +6431,18 @@ func _join_ahead(e: Dictionary, to: String, type: String, r: Array) -> void:
 	var part := _named_once("part__%d_%d" % [e.line, e.col])
 	_ahead.append({"text": "%s %s = %s;" % [lower.purr_of_ctx(type), more, r[0]], "line": e.line})
 	_ahead.append({"text": "foreach (var %s in %s) %s.Add(%s);" % [part, more, to, part], "line": e.line})
+
+
+# `text` where a line has it more than once: as it is, or in a local ahead where it calls something, as
+# `spots.pick_random()` gives another each time, or is a list written there. A vector, `float2(1, 2)`, may be made twice,
+# and so may all of a constant or a field's first value, which has no line ahead
+func _once(e: Dictionary, text: String, type: String, name: String) -> String:
+	var asks := RegEx.create_from_string("[\\w>]\\(|^\\[").search(text.replace("float2(", "(").replace("float3(", "(")) != null
+	if not asks or kind == "const":
+		return text
+	if _runs_code(e):   # What was read before it stays before it
+		_put += 1
+	return _kept_ahead(e, text, type, name)
 
 
 # `text` in a local written before the line that asks, and its name
@@ -7400,6 +7425,8 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 		"front":
 			return ["%s[0]" % recv, elem_ctx]
 		"back":
+			if _has_call(recv_node):
+				recv = _once(e, recv, arr_type, "list")
 			return ["%s[%s.count - 1]" % [recv, recv], elem_ctx]
 		"resize":
 			if args.size() != 1:

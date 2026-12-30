@@ -1,0 +1,122 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; yDown = true; meter = 100; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Coin
+{
+    Entity friend;
+    List<float2> pushes = [float2(1, 0), float2(2, 0)];
+    float2 power = float2(1, 2);
+}
+
+[Tick]
+system Coin__step(mut Coin coin, mut Box2D.Body body, Time time, mut World world)
+{
+    mut float2 push__18_23 = Godot.PopFront_float2(coin.pushes);
+    body.impulse += (push__18_23); body.turn += (float2(0, 1)).x * (push__18_23).y - (float2(0, 1)).y * (push__18_23).x;
+    mut float2 push__19_14 = Coin_next_push();
+    mut float2 at__19_27 = Coin_next_push();
+    body.impulse += ((push__19_14) * time.dt); body.turn += (at__19_27).x * ((push__19_14) * time.dt).y - (at__19_27).y * ((push__19_14) * time.dt).x;
+    mut float2 first__20_23 = Coin_next_push();
+    body.impulse += (coin.power); body.turn += (first__20_23).x * (coin.power).y - (first__20_23).y * (coin.power).x;
+    body.impulse += (coin.power); body.turn += (float2(0, 1)).x * (coin.power).y - (float2(0, 1)).y * (coin.power).x;
+    world.Edit<Box2D.Body>(coin.friend, edited) { var push = Coin_next_push(); var at = float2(0, 1); edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
+    mut float2 given__23_17 = Godot.PickRandom_float2(coin.pushes);
+    body.angle = Math.Atan2((given__23_17 - body.position).y, (given__23_17 - body.position).x);
+}
+
+float2 Coin_next_push() given (mut Coin coin)
+{
+    coin.power.x += 1.0;
+    return coin.power;
+}
+
+component Wanderer
+{
+    List<float2> spots = [float2(100, 1), float2(200, 2)];
+    List<float2> path = [float2(8, 9)];
+    int calls = 0;
+    float growth = 1.5;
+}
+
+[Tick]
+system Wanderer__step(mut Wanderer wanderer, mut Transform transform, World world)
+{
+    mut float2 given__24_19 = Godot.PickRandom_float2(wanderer.spots);
+    transform.localPosition = float3(given__24_19.x, given__24_19.y, 0.0);
+    mut float2 given__25_20 = Wanderer_next_spot();
+    transform.position = float3(given__25_20.x, given__25_20.y, 0.0);
+    mut float2 given__26_14 = Wanderer_next_spot();
+    transform.localPosition += float3(given__26_14.x, given__26_14.y, 0.0);
+    if (!(wanderer.path.count == 0))
+    {
+        mut float2 given__28_19 = Godot.PopFront_float2(wanderer.path);
+        transform.localPosition = float3(given__28_19.x, given__28_19.y, 0.0);
+    }
+    mut float2 given__29_10 = Wanderer_next_spot();
+    transform.localScale = float3(given__29_10.x, given__29_10.y, 1.0);
+    mut float given__30_11 = Wanderer_grown();
+    transform.localScale *= float3(given__30_11, given__30_11, 1.0);
+    transform.localScale *= float3(wanderer.growth, wanderer.growth, 1.0);
+    transform.localPosition = float3((wanderer.spots[0] + float2(1, 1) * wanderer.growth).x, (wanderer.spots[0] + float2(1, 1) * wanderer.growth).y, 0.0);
+    mut float2 given__33_10 = Wanderer_next_spot();
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((given__33_10 - transform.position.xy).y, (given__33_10 - transform.position.xy).x));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((wanderer.spots[0] - transform.position.xy).y, (wanderer.spots[0] - transform.position.xy).x));
+}
+
+float2 Wanderer_next_spot() given (mut Wanderer wanderer)
+{
+    wanderer.calls += 1;
+    return float2(wanderer.calls, -wanderer.calls);
+}
+
+float Wanderer_grown() given (mut Wanderer wanderer)
+{
+    wanderer.calls += 1;
+    return 1.5;
+}
+
+// Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float2 PopFront_float2(mut List<float2> list)
+    {
+        if (list.count == 0) return default;
+        float2 first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    float2 PickRandom_float2(List<float2> list)
+    {
+        if (list.count == 0) return default;
+        return list[Random.NextInt(0, list.count)];
+    }
+}

@@ -1,0 +1,154 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Ball
+{
+    Entity friend;
+    List<float3> pushes = [float3(1, 0, 0), float3(2, 0, 0)];
+    float3 power = float3(1, 2, 3);
+    int calls = 0;
+    int lives = [1, 2, 3][[1, 2, 3].count - 1];
+    int shields = [1, 2, 3][[1, 2, 3].count - 1];
+}
+
+[Tick]
+system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world)
+{
+    mut float3 push__39_23 = Godot.PopFront_float3(ball.pushes);
+    body.impulse += push__39_23; body.angularImpulse += Math.Cross(float3(0, 1, 0), push__39_23);
+    mut float3 push__40_14 = Ball_next_push();
+    body.impulse += (push__40_14) * time.dt; body.angularImpulse += Math.Cross(Ball_next_push(), (push__40_14) * time.dt);
+    mut float3 first__41_23 = Ball_next_push();
+    body.impulse += ball.power; body.angularImpulse += Math.Cross(first__41_23, ball.power);
+    mut float3 push__42_23 = Ball_next_push();
+    world.Edit<Box3D.Body>(ball.friend, edited) { edited.impulse += push__42_23; edited.angularImpulse += Math.Cross(float3(0, 1, 0), push__42_23); }
+    mut Entity node__43_2 = Ball_the_other();
+    mut float3 push__43_33 = Godot.PickRandom_float3(ball.pushes);
+    world.Edit<Box3D.Body>(node__43_2, edited) { edited.impulse += (push__43_33) * time.dt; edited.angularImpulse += Math.Cross(float3(0, 1, 0), (push__43_33) * time.dt); }
+    mut List<float3> list__44_22 = Ball_shortened();
+    ball.power = list__44_22[list__44_22.count - 1];
+    float3 before__45_11 = Ball_next_push();
+    mut List<float3> list__45_36 = Ball_shortened();
+    mut float3 given__45_23 = before__45_11 + list__45_36[list__45_36.count - 1];
+    ball.power += given__45_23;
+    mut bool both__46_15 = ball.calls > 3;
+    if (both__46_15)
+    {
+        mut List<float3> list__46_31 = Ball_shortened();
+        both__46_15 = list__46_31[list__46_31.count - 1].x > 1.0;
+    }
+    if (both__46_15)
+    {
+        mut List<float3> list__47_33 = Ball_shortened();
+        ball.power = (body.position + (body.rotation * (list__47_33[list__47_33.count - 1])));
+    }
+    mut Entity node__48_11 = Ball_the_other();
+    ball.power += (Godot.PositionOf(world, node__48_11) + Godot.GlobalBasisOf(world, node__48_11, (float3(0, 1, 0))));
+    mut List<float3> list__49_40 = Ball_shortened();
+    ball.power += (Godot.PositionOf(world, ball.friend) + Godot.GlobalBasisOf(world, ball.friend, (list__49_40[list__49_40.count - 1])));
+    mut List<float3> list__50_29 = Ball_shortened();
+    Godot.SetGlobalRotationOf(world, ball.friend, quaternion.LookRotation(Godot.PositionOf(world, ball.friend) - (list__50_29[list__50_29.count - 1]), float3(0.0, 1.0, 0.0)));
+    mut List<float3> joined__51_29 = Ball_shortened();
+    List<float3> more__51_29 = Ball_shortened();
+    foreach (var part__51_29 in more__51_29) joined__51_29.Add(part__51_29);
+    mut List<float3> handed__51_29 = joined__51_29;
+    Ball_add_all(handed__51_29) at ball.friend;
+}
+
+List<float3> Ball_shortened() given (mut Ball ball)
+{
+    ball.calls += 1;
+    Godot.PopBack_float3(ball.pushes);
+    return ball.pushes;
+}
+
+float3 Ball_next_push() given (mut Ball ball)
+{
+    ball.calls += 1;
+    ball.power.x += 1.0;
+    return ball.power;
+}
+
+Entity Ball_the_other() given (mut Ball ball)
+{
+    ball.calls += 1;
+    return ball.friend;
+}
+
+void Ball_add_all(mut List<float3> more) given (mut Ball ball)
+{
+    more.Add(ball.power);
+    ball.pushes = more;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
+    {
+        var above = world.ParentToWorld(e);
+        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
+    }
+    float3 GlobalBasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation * v;
+        if (!world.Has<Transform>(e)) return default;
+        var at = world.LocalToWorld(e);
+        return at.c0.xyz * v.x + at.c1.xyz * v.y + at.c2.xyz * v.z;
+    }
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    void SetGlobalRotationOf(mut World world, Entity e, quaternion v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.rotation = v; }
+            return;
+        }
+        quaternion own = Godot.TurnBack(world, e) * v;
+        world.Edit<Transform>(e, t) { t.localRotation = own; }
+    }
+    float3 PopFront_float3(mut List<float3> list)
+    {
+        if (list.count == 0) return default;
+        float3 first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    float3 PickRandom_float3(List<float3> list)
+    {
+        if (list.count == 0) return default;
+        return list[Random.NextInt(0, list.count)];
+    }
+    float3 PopBack_float3(mut List<float3> list)
+    {
+        if (list.count == 0) return default;
+        float3 last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+}

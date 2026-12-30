@@ -92,7 +92,8 @@ void ListsInPlace_reads() given (mut ListsInPlace listsInPlace)
     listsInPlace.said.Add(int([listsInPlace.hp, 0.5][1] * 10));
     listsInPlace.said.Add([1, 2, 3].count);
     listsInPlace.said.Add(Godot.Most_int([4, 9, listsInPlace.hp]));
-    listsInPlace.said.Add([3, listsInPlace.hp][[3, listsInPlace.hp].count - 1]);
+    mut List<int> list__78_22 = [3, listsInPlace.hp];
+    listsInPlace.said.Add(list__78_22[list__78_22.count - 1]);
     List<int> n__in_79 = [listsInPlace.hp, 5];
     foreach (var n in n__in_79)
     {
