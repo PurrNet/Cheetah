@@ -37,18 +37,19 @@ static void write_whole(FILE *stream, const char *text, const size_t size)
 {
     fflush(stream); // What it holds was said before this
 #if defined(_WIN32)
+    // Other threads' lines wait until it's all in: MinGW's `fprintf` writes a letter at a time under this lock
+    _lock_file(stream);
     // With a \r before each \n where the stream itself writes one, which the log's doesn't (platform/src/log.c). Only setting a
     // stream's mode tells what it was
-    _lock_file(stream);
     const int mode = _setmode(_fileno(stream), _O_BINARY);
     if (mode != -1) _setmode(_fileno(stream), mode);
-    _unlock_file(stream);
     size_t lines = 0, n = 0;
     for (size_t i = 0; i < size; i++) lines += text[i] == '\n';
     char *const out = malloc(size + lines + 1u);
     if (!out) {
         fwrite(text, 1, size, stream); // Not whole, but said
         fflush(stream);
+        _unlock_file(stream);
         return;
     }
     for (size_t i = 0; i < size; i++) {
@@ -60,6 +61,7 @@ static void write_whole(FILE *stream, const char *text, const size_t size)
     for (size_t at = 0; at < n && to != INVALID_HANDLE_VALUE; at += wrote) {
         if (!WriteFile(to, out + at, (DWORD)(n - at), &wrote, NULL) || !wrote) break;
     }
+    _unlock_file(stream);
     free(out);
 #elif defined(__wasm__)
     fwrite(text, 1, size, stream);
@@ -93,7 +95,10 @@ void purr_debug_print(const char *format, ...)
     if (size >= (int)sizeof line) {
         longer = malloc((size_t)size + 1u);
         if (longer) vsnprintf(longer, (size_t)size + 1u, format, again);
-        else size = (int)sizeof line - 1;
+        else {
+            vfprintf(stderr, format, again); // Not whole, but said
+            size = 0;
+        }
     }
     va_end(again);
     if (size > 0) write_whole(stderr, longer ? longer : line, (size_t)size);

@@ -53,6 +53,13 @@ check(folders().length === 0, 'and no crash folder');
 run('end');
 check(read(previous) === text, 'the next run keeps the last one\'s log as Player-prev.log');
 
+// Two threads at once, one of them with C's own `fprintf`, which MinGW writes a letter at a time
+const beside = run('threads');
+for (const [all, where] of [[beside.err, 'on stderr'], [read(log), 'in the log']]) {
+    const whole = all.match(/^(printed|logged) beside: \d+$/gm)?.length;
+    check(whole === 4000, `what one thread logs stays out of another's lines ${where} (${whole} of 4000 whole)`);
+}
+
 // A crash. AddressSanitizer catches one first and ends the program itself
 let crashed = [];
 if (first.out.includes('sanitized')) console.log('skipped: a crash, in a build with AddressSanitizer');

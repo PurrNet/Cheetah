@@ -41,9 +41,10 @@ bool purr_debug_missed(const char *text, const char *file, int line);
 // to outlive the call. Any thread.
 void purr_debug_error_once(const char *key, const char *text);
 
-// Prints to stderr, or `size` bytes of `text` to stdout, each in one write. The players of `purr run --players` are
-// processes that share both, and their lines would come out in pieces of each other: a C runtime writes what's longer than
-// a stream's buffer in parts, and the one games have on Windows writes what isn't buffered a letter at a time.
+// Prints to stderr, or `size` bytes of `text` to stdout, each whole. The players of `purr run --players` are processes that
+// share both, and their lines would come out in pieces of each other: a C runtime writes what's longer than a stream's buffer
+// in parts, and the one games have on Windows writes what isn't buffered a letter at a time. (On macOS another process's can
+// still land in one that's longer than a pipe takes at once.)
 void purr_debug_print(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void purr_debug_answer(const char *text, size_t size);
 
