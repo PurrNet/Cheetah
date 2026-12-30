@@ -3825,11 +3825,14 @@ static void CheckAdvice(UWorld* World)
 		{ System, TEXT("GetGameTimeInSeconds"), TEXT("Use Match Time,") },
 		{ UGameplayStatics::StaticClass(), TEXT("GetWorldDeltaSeconds"), TEXT("Use Match Delta Time,") },
 		{ APlayerController::StaticClass(), TEXT("GetMousePosition"), TEXT("Use Match Get Mouse Position,") },
+		{ APlayerController::StaticClass(), TEXT("GetPlayerViewPoint"), TEXT("Use Match Get Player View Point,") }, // (AController's)
 		{ UKismetMathLibrary::StaticClass(), TEXT("RandomFloat"), TEXT("Each machine would roll its own.") }, // (Unreal's Random Integer is under Max, and Match Random Integer up to it)
 		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Length"), TEXT("choose Hide Exec pins") },
+		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Random"), TEXT("A simulated graph can't do this to an array yet.") },
 	};
 	FFlowDrawing Sheet(TEXT("BP_Advice"), ASimulatedActor::StaticClass());
 	Sheet.Variable(TEXT("Seconds"), FDrawing::Type(S::PC_Real));
+	Sheet.Variable(TEXT("Place"), FDrawing::Type(S::PC_Struct, TBaseStructure<FVector>::Get()));
 	Sheet.Variable(TEXT("Kinds"), FDrawing::Type(S::PC_Byte, StaticEnum<EObjectTypeQuery>(), EPinContainerType::Array));
 	Sheet.Compile();
 	Sheet.From(Sheet.Event(TEXT("SimulatedTick")));
@@ -3855,6 +3858,10 @@ static void CheckAdvice(UWorld* World)
 		if (Node->FindPin(S::PN_Execute))
 		{
 			Sheet.Do(Node);
+		}
+		else if (Node->FindPin(TEXT("Location")))
+		{
+			Sheet.Wire(Node, TEXT("Location"), Sheet.Do(Sheet.Set(TEXT("Place"))), TEXT("Place"));
 		}
 		else
 		{

@@ -10,6 +10,7 @@
 #include "Curves/CurveBase.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/LevelStreaming.h"
+#include "GameFramework/Pawn.h"
 #include "InputAction.h"
 #include "EdGraph/EdGraphPin.h"
 #include "EdGraphSchema_K2.h"
@@ -45,6 +46,7 @@
 #include "Kismet/KismetStringLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "NavigationSystem.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimator.h"
 #include "PurrAssetRows.h"
@@ -1078,7 +1080,8 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	{
 		const FString Said = Name.ToString();
 		const bool bSystem = Of == UKismetSystemLibrary::StaticClass(); // (a Widget has a Set Visibility too, which isn't the match's)
-		if (const FString Own = bSystem || Of == APlayerController::StaticClass() ? OwnNode(Function) : FString(); !Own.IsEmpty())
+		const bool bAsks = bSystem || Of == APlayerController::StaticClass() || Of == AController::StaticClass() || Of == APawn::StaticClass() || Of == UNavigationSystemV1::StaticClass();
+		if (const FString Own = bAsks ? OwnNode(Function) : FString(); !Own.IsEmpty())
 		{
 			return Fail(Node, FString::Printf(TEXT("It asks this machine alone. Use %s, which asks the match."), *Own));
 		}
