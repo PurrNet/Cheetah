@@ -2881,6 +2881,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 			var a := expr(e.a)
 			var second := _ahead.size()
 			var b := expr(e.b)
+			if a[1] == "Null":   # `null if x else y`: what the other side gives
+				a[1] = b[1]
 			if e.has("data"):   # an object, or null: a local given the one or the other
 				a[1] = e.data
 				lower.purr_of_ctx(a[1])
@@ -3427,6 +3429,8 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		o = expr(holder)
 		if o[0] == "":
 			return true
+		if _runs_code(holder):
+			o = [_kept_ahead(holder, o[0], o[1], "node"), o[1]]
 	elif holder.k in ["attr", "index", "call"]:
 		if not _sets_of(_quietly(holder)[1], t.name):
 			return false
@@ -3665,51 +3669,57 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		if l[1] != "":
 			err(e, "PGD0067", "`is` only checks other nodes. This is a %s." % l[1])
 		return ["", ""]
+	var is_one := _is_one(e, l[0], cls)
+	return [is_one, "bool" if is_one != "" else ""]
+
+
+# Whether `node` is a `cls`, as `is` and `as` ask: "" where the match can't tell, which is said
+func _is_one(e: Dictionary, node: String, cls: String) -> String:
 	needs.world = maxi(needs.world, 1)
 	if lower._classes.has(cls):
-		return ["world.Has<%s>(%s)" % [cls, l[0]], "bool"]
+		return "world.Has<%s>(%s)" % [cls, node]
 	if cls in PurrLowerShape.TYPES:
-		return ["world.Has<Godot.CollisionShape>(%s)" % l[0], "bool"]
+		return "world.Has<Godot.CollisionShape>(%s)" % node
 	if cls in PurrLowerRay.TYPES and cls.ends_with("2D") == lower.flat:
 		lower.physics = true
-		return ["world.Has<Godot.RayCast>(%s)" % l[0], "bool"]
+		return "world.Has<Godot.RayCast>(%s)" % node
 	if cls in PurrLower.NODE_TYPES and cls.ends_with("D") and cls.ends_with("2D") != lower.flat_places:
-		return ["false", "bool"]
+		return "false"
 	if cls == "VehicleWheel3D":
 		lower.uses_vehicles = true
-		return ["world.Has<Vehicles.VehicleWheel>(%s)" % l[0], "bool"]
+		return "world.Has<Vehicles.VehicleWheel>(%s)" % node
 	var kind := cls.left(-2)
 	if kind.trim_prefix("Simulated") in ["Area", "RigidBody", "VehicleBody", "StaticBody", "AnimatableBody", "CharacterBody"] and cls in PurrLower.NODE_TYPES:
 		lower._body_tags[kind] = cls.trim_prefix("Simulated")
-		return ["world.Has<Godot.%s>(%s)" % [kind, l[0]], "bool"]
+		return "world.Has<Godot.%s>(%s)" % [kind, node]
 	if kind in ["PhysicsBody", "CollisionObject"] and cls in PurrLower.NODE_TYPES:
 		if not lower.physics:
-			return ["false", "bool"]
+			return "false"
 		if kind == "CollisionObject":
-			return ["world.Has<%s.Body>(%s)" % [lower.box(), l[0]], "bool"]
+			return "world.Has<%s.Body>(%s)" % [lower.box(), node]
 		lower._body_tags["Area"] = "Area2D" if lower.flat else "Area3D"
 		lower._helpers_used["IsPhysicsBody"] = true
-		return ["Godot.IsPhysicsBody(world, %s)" % l[0], "bool"]
+		return "Godot.IsPhysicsBody(world, %s)" % node
 	if cls in PurrLower.NODE_TYPES and not cls.begins_with("Marker"):   # (the match has a marker's place, not what it was)
-		return [_exists(l[0]), "bool"]
+		return _exists(node)
 	var dimension := "2D" if lower.flat else "3D"
-	err(r, "PGD0067", "`is %s` isn't supported. Simulation can't check plain script classes. Use a body check like `body is StaticBody%s` or check for a simulated class." % [cls, dimension])
-	return ["", ""]
+	var without := " Or leave `as %s` out, and it's any node." % cls if e.op == "as" else ""
+	err(e.r, "PGD0067", "`%s %s` isn't supported. Simulation can't check plain script classes. Use a body check like `body %s StaticBody%s` or check for a simulated class.%s" % [e.op, cls, e.op, dimension, without])
+	return ""
 
 
 # The node `x as Player` gives: x where `x is Player`, and none where it's something else, as Godot's `as`. It's x with no
-# test where its type says so already, where a member of it is asked at once (`asked`), and for a class `is` can't check
+# test where its type says so already, and where a member of it is asked at once (`asked`). A helper asks, so x is worked
+# out once, in its turn, and only where the line gets to it
 func _as_one(e: Dictionary, l: Array, cls: String) -> String:
 	var of: String = l[1].substr(7)
 	if e.get("asked", false) or of == cls or lower._classes.has(of) and cls in lower._classes[of].chain:
 		return l[0]
-	if not lower._classes.has(cls) and (cls not in PurrLower.NODE_TYPES or cls.begins_with("Marker")):
+	var is_one := _is_one(e, "e", cls)
+	if is_one in ["", _exists("e")]:   # `x as Node3D`: any node of the match is one
 		return l[0]
-	var is_one := func(node: String) -> String: return _is_as({"k": "binary", "op": "is", "l": _raw(e.l, node, l[1]), "r": e.r, "line": e.line, "col": e.col}, "is")[0]
-	if is_one.call(l[0]) == _exists(l[0]):   # `x as Node3D`, which any node of the match is
-		return l[0]
-	var node: String = l[0] if l[0].replace(".", "_").is_valid_identifier() else _kept_ahead(e, l[0], l[1], "node")
-	return "(%s ? %s : default)" % [is_one.call(node), node]
+	lower._extra_helpers["As" + cls] = "    Entity As%s(World world, Entity e)\n    {\n        return %s ? e : default;\n    }" % [cls, is_one]
+	return "Godot.As%s(world, %s)" % [cls, l[0]]
 
 
 # `alive` of `var alive: bool: get: ...`: its getter, called

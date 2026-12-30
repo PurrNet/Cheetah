@@ -18,53 +18,59 @@ component Spikes
 {
     Entity watched;
     Entity kept;
+    List<Entity> near;
     int seen = 0;
     Entity last;
 }
 
 event(Box3D.Touched t) Spikes__entered(mut Spikes spikes, mut World world)
 {
-    mut Entity boss = (world.Has<Boss>(t.other) ? t.other : default);
+    mut Entity boss = Godot.AsBoss(world, t.other);
     if (!world.Exists(boss))
     {
         spikes.seen += 1;
         return;
     }
     world.Edit<Boss>(boss, edited) { edited.rage += 1; }
-    spikes.last = (world.Has<Enemy>(t.other) ? t.other : default);
-    if (world.Exists(((world.Has<Enemy>(spikes.watched) ? spikes.watched : default))) && world.Exists((world.Has<Godot.CharacterBody>(spikes.watched) ? spikes.watched : default)))
+    spikes.last = Godot.AsEnemy(world, t.other);
+    if (world.Exists((Godot.AsEnemy(world, spikes.watched))) && world.Exists(Godot.AsCharacterBody3D(world, spikes.watched)))
     {
         spikes.seen += 2;
     }
-    else
+    else if (world.Exists((Godot.AsBoss(world, Spikes_nearest()))))
     {
-        mut Entity node__22_18 = Spikes_nearest();
-        if (world.Exists(((world.Has<Boss>(node__22_18) ? node__22_18 : default))))
-        {
-            spikes.seen += 3;
-        }
+        spikes.seen += 3;
     }
 }
 
 [Tick]
 system Spikes__step(mut Spikes spikes, World world)
 {
-    mut Entity node__29_19 = Spikes_nearest();
-    spikes.last = (world.Has<Boss>(node__29_19) ? node__29_19 : default);
-    while (true)
+    spikes.last = Godot.AsBoss(world, Spikes_nearest());
+    while (spikes.seen < 10 && !world.Exists((Godot.AsBoss(world, Spikes_nearest()))))
     {
-        mut bool both__30_18 = spikes.seen < 10;
-        if (both__30_18)
-        {
-            mut Entity node__30_33 = Spikes_nearest();
-            both__30_18 = !world.Exists(((world.Has<Boss>(node__30_33) ? node__30_33 : default)));
-        }
-        if (!(both__30_18)) break;
         spikes.seen += 1;
     }
-    mut Entity node__32_22 = world.Parent(this);
-    Spikes_strike((world.Has<Enemy>(node__32_22) ? node__32_22 : default));
+    Spikes_strike(Godot.AsEnemy(world, world.Parent(this)));
     spikes.last = Spikes_only_boss(spikes.watched);
+}
+
+[Tick]
+system Spikes__turns(mut Spikes spikes, mut World world)
+{
+    spikes.seen += Spikes_first_of(spikes.near.count, Godot.AsEnemy(world, Godot.PopBack_Entity(spikes.near)));
+    spikes.last = (spikes.seen > 3 ? default : (Godot.AsBoss(world, Spikes_nearest())));
+    Entity other = Godot.AsBoss(world, ((spikes.near.count == 0) ? default : spikes.near[0]));
+    if (spikes.seen == 1 && world.Exists((Godot.AsBoss(world, Spikes_nearest()))))
+    {
+        spikes.seen = 100;
+    }
+    mut Entity node__46_13 = Spikes_nearest();
+    Godot.SetPositionOf(world, node__46_13, Godot.PositionOf(world, node__46_13) + (float3(0, 1, 0)));
+    if (world.Exists(other))
+    {
+        spikes.seen = 0;
+    }
 }
 
 event(Box3D.Parted t) Spikes__exited(mut Spikes spikes, mut World world)
@@ -82,9 +88,14 @@ Entity Spikes_nearest() given (mut Spikes spikes)
     return spikes.watched;
 }
 
+int Spikes_first_of(int count, Entity enemy) given (World world)
+{
+    return (world.Exists(enemy) ? count : 0);
+}
+
 Entity Spikes_only_boss(Entity node) given (World world)
 {
-    return (world.Has<Boss>(node) ? node : default);
+    return Godot.AsBoss(world, node);
 }
 
 void Spikes_strike(Entity enemy) given (World world)
@@ -119,4 +130,39 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 namespace Godot
 {
     component CharacterBody { }
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    void SetPositionOf(mut World world, Entity e, float3 v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.position = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.position = v; }
+    }
+    Entity AsBoss(World world, Entity e)
+    {
+        return world.Has<Boss>(e) ? e : default;
+    }
+    Entity AsEnemy(World world, Entity e)
+    {
+        return world.Has<Enemy>(e) ? e : default;
+    }
+    Entity AsCharacterBody3D(World world, Entity e)
+    {
+        return world.Has<Godot.CharacterBody>(e) ? e : default;
+    }
+    Entity PopBack_Entity(mut List<Entity> list)
+    {
+        if (list.count == 0) return default;
+        Entity last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
 }

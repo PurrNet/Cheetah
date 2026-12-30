@@ -5,6 +5,7 @@ extends SimulatedArea3D
 
 @export var watched: Node3D
 @export var kept: Boss
+@export var near: Array[Node3D]
 var seen := 0
 var last: Enemy
 
@@ -33,6 +34,20 @@ func _step(_delta: float) -> void:
 	last = only_boss(watched)
 
 
+# ...in its turn, and only where Godot gets to it
+#@simulate
+func _turns(_delta: float) -> void:
+	seen += first_of(near.size(), near.pop_back() as Enemy)
+	last = null if seen > 3 else (nearest() as Boss)
+	var other := null if near.is_empty() else near[0] as Boss
+	match seen:
+		1 when (nearest() as Boss) != null:
+			seen = 100
+	(nearest() as Boss).global_position += Vector3.UP
+	if other:
+		seen = 0
+
+
 # What its type says already, what's asked for a member at once and what every node is have no test
 #@on(body_exited)
 func _exited(body: Node3D) -> void:
@@ -46,6 +61,10 @@ func _exited(body: Node3D) -> void:
 func nearest() -> Node3D:
 	seen += 1
 	return watched
+
+
+func first_of(count: int, enemy: Enemy) -> int:
+	return count if enemy else 0
 
 
 func only_boss(node: Node3D) -> Boss:
