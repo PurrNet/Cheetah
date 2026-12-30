@@ -8,12 +8,14 @@
 #include "EngineUtils.h"
 #include "EnhancedPlayerInput.h"
 #include "FileHelpers.h"
+#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "PurrAgain.h"
 #include "PurrBuild.h"
@@ -161,9 +163,9 @@ void CheckShortcuts(UPurrMatch* Match, UWorld* World)
 		LogPurr.SetVerbosity(ELogVerbosity::Log);
 	};
 	Check(FPurrBuild::Build(World), TEXT("a level with a command of this machine's builds"));
-	const auto Press = [&](EInputEvent Event)
+	const auto Press = [&](EInputEvent Event, const FKey& Key = EKeys::F7)
 	{
-		Player->PlayerInput->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::F7, Event, Event == IE_Pressed ? 1.0f : 0.0f, false, 0));
+		Player->PlayerInput->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, Key, Event, Event == IE_Pressed ? 1.0f : 0.0f, false, 0));
 		Player->PlayerInput->ProcessInputStack({}, 1 / 60.0f, false);
 	};
 	for (const bool bAgain : { false, true })
@@ -183,6 +185,27 @@ void CheckShortcuts(UPurrMatch* Match, UWorld* World)
 	}
 	for (const TCHAR* Key : { TEXT("cheetah.unbind F7"), TEXT("cheetah.unbind F8") }) Type(Key);
 	Match->Stop();
+	// F9 takes one, unless it opens Unreal's console
+	TArray<FKey>& Openers = GetMutableDefault<UInputSettings>()->ConsoleKeys;
+	const TArray<FKey> Before = Openers;
+	for (const bool bOpens : { true, false })
+	{
+		if (bOpens) Openers.Add(EKeys::F9);
+		else Openers = Before;
+		Check(Match->Start(FString()), TEXT("its match starts"));
+		Match->UseInputOf(Player);
+		for (int32 Frame = 0; Frame < 20; Frame++) Match->Advance(1 / 60.0f);
+		Type(TEXT("cheetah.bind F9 StopNow false"));
+		Press(IE_Pressed, EKeys::F9);
+		Match->Advance(1 / 60.0f);
+		Check(Match->IsRunning() == bOpens, bOpens ? TEXT("a key that opens Unreal's console takes no shortcut") : TEXT("and takes one when it no longer does"));
+		Press(IE_Released, EKeys::F9);
+		Match->Stop(); // The next one reads the keys again
+	}
+	Check(Match->Start(FString()), TEXT("its match starts"));
+	Match->Advance(1 / 60.0f); // Its commands are there from its first frame on
+	Type(TEXT("cheetah.unbind F9"));
+	Match->Stop();
 	Stopping.Reset();
 	Player->Destroy();
 	Its->Destroy();
@@ -193,6 +216,26 @@ void CheckLeftOut()
 	const TArray<FString> Fields = { TEXT("level\t1\t/Engine/Maps/Entry"), TEXT("level\t2\tRooms"), TEXT("stream\t1\t/Game/PurrLevels/Rooms"), TEXT("class\tAHero\tHero") };
 	Check(FPurrBuild::LeftOut(Fields, { TEXT("/Engine/Maps/Entry"), TEXT("/Game/PurrLevels/Rooms") }).IsEmpty(), TEXT("a cook with each level the match opens lacks none"));
 	Check(FPurrBuild::LeftOut(Fields, { TEXT("/Engine/Maps/Entry") }) == TArray<FString>({ TEXT("/Game/PurrLevels/Rooms") }), TEXT("and one without says which, once"));
+}
+
+// Where memory runs out Linux ends purr as it builds, and Unreal has no exit code of it: the last build isn't played in its place
+void CheckKilled(UWorld* World)
+{
+#if PLATFORM_UNIX || PLATFORM_MAC
+	AAgain* Its = World->SpawnActor<AAgain>();
+	const FString Purr = FPlatformMisc::GetEnvironmentVariable(TEXT("PURR")), Ends = FPaths::ConvertRelativePathToFull(FPaths::ProjectIntermediateDir() / TEXT("purr-ends.sh"));
+	FFileHelper::SaveStringToFile(FString::Printf(TEXT("#!/bin/sh\n[ \"$1\" = unity ] && kill -9 $$\nexec '%s' \"$@\"\n"), *Purr), *Ends);
+	FPlatformProcess::ExecProcess(TEXT("/bin/chmod"), *FString::Printf(TEXT("+x \"%s\""), *Ends), nullptr, nullptr, nullptr);
+	FPlatformMisc::SetEnvironmentVar(TEXT("PURR"), *Ends);
+	{
+		const FListens Log;
+		const bool bBuilt = FPurrBuild::Build(World);
+		Check(!bBuilt && !FPaths::FileExists(UPurrMatch::LevelFile()), TEXT("a purr that the system ends has built nothing"));
+		Check(Log.Said.Contains(TEXT("The match didn't build: the system ended purr before it was done")), TEXT("and the Output Log says so, with what to do"));
+	}
+	FPlatformMisc::SetEnvironmentVar(TEXT("PURR"), *Purr);
+	Its->Destroy();
+#endif
 }
 
 namespace

@@ -1,6 +1,7 @@
 import type { Simulated } from "./authoring.js";
 import type { Simulation } from "./simulation.js";
 import { Vec2, Vec3 } from "./math.js";
+import { ConsoleMode } from "./embed.g.js";
 
 interface Argument { name: string; type: string; values?: Record<string, number | string> }
 interface Entry {
@@ -67,7 +68,7 @@ type Run = (line: string, mode: number) => string;
 export function localConsole(sim: Simulation, run: Run): Run {
     let registered = -1;
     return (line, mode) => {
-        if (revision !== registered) {
+        if (revision !== registered || mode === ConsoleMode.Keys) { // What each program is told first (attachConsole)
             run("", 12);
             for (const [key, entry] of entries) {
                 const error = run([key, ...entry.args.flatMap(a => [a.type, a.name])].join(" "), 11);

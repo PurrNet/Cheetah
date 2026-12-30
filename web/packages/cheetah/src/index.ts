@@ -4,7 +4,7 @@
 
 export { Session, Simulation } from "./simulation.js";
 export type { ComponentRows } from "./rows.js";
-export type { ComponentOf, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LateJoiners, ListenOptions, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
+export type { ComponentOf, ConsoleKey, Disconnected, DisconnectReason, FieldOf, HostingMode, HotReloadDetail, LateJoiners, ListenOptions, LoadOptions, SessionResult, Status, TimeTravelOptions, TravelInfo } from "./simulation.js";
 export { AuthenticationResult, MatchAuthenticator } from "./authentication.js";
 export { MatchPacket } from "./packets.js";
 export type { PacketClass } from "./packets.js";

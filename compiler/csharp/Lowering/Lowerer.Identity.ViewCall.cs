@@ -269,7 +269,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!root.IsStatic)
             {
                 var receiver = ReceiverOf(call);
-                if (receiver != null && prefabs.Count > 0 && IsPrefabValue(receiver, model))
+                if (receiver != null && HasPrefabs && IsPrefabValue(receiver, model))
                     return NotAnEntity(call, receiver);
                 self = HandedReceiver(code, receiver) is Bound handed ? HandedEntityOf(handed, call)
                     : SelfEntity(receiver, code) ? code.Own : EntityText(receiver);

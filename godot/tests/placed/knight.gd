@@ -26,7 +26,8 @@ var _over := []
 #@simulate
 func _tick(_delta: float) -> void:
 	ticks += 1
-	living = Duel.alive(foe) and foe is Duel.Player
+	var other: Node = foe
+	living = Duel.alive(other as Duel.Player) and foe is Duel.Player
 	Duel.harden(foe, 0.25)
 	foe.stats.armor += 0.25
 	armor = foe.stats.armor

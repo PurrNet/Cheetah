@@ -1,5 +1,6 @@
 #include "Shoved.h"
 #include "Components/BoxComponent.h"
+#include "EngineUtils.h"
 
 AShoved::AShoved()
 {
@@ -111,4 +112,20 @@ void ABlast::Blows(AShoved* At) const
 	if (Ticks == 107) At->Body->SetEnableGravity(true);
 	if (Ticks == 108) At->Body->SetEnableGravity(At == Far);
 	if (Ticks == 120) UE_LOG(LogTemp, Display, TEXT("%d, stopped and let go of, falls at %.0f"), At->Which, At->Goes().Size());
+}
+
+void ATaker::Take()
+{
+	Ticks++;
+	if (Ticks == 5)
+	{
+		Next()->Body->SetEnableGravity(Ticks > 0);
+		Match::Spawn<AShoved>(FVector(0, 20000, 0))->Body->SetEnableGravity(Ticks > 0);
+		All[1]->FindComponentByClass<UPurrBodyComponent>()->SetEnableGravity(true);
+		All[1]->FindComponentByClass<UPurrBodyComponent>()->SetCenterOfMass(FVector(0, 0, -20));
+	}
+	if (Ticks != 7) return;
+	int32 There = 0;
+	for (TActorIterator<AShoved> It(GetWorld()); It; ++It) There++;
+	UE_LOG(LogTemp, Display, TEXT("asked for %d, and %d are there. 17 weighs %.0f under its middle"), Asked, There, All[1]->GetActorLocation().Z - All[1]->Body->GetCenterOfMass().Z);
 }

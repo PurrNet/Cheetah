@@ -12,13 +12,15 @@
 
 enum { PLAYERS = 2 };
 enum { ASK_GLOW = 1, ASK_GLOW_BURIED, ASK_DIG, ASK_GUARD, ASK_SPY, ASK_FOLLOW, ASK_FOLLOW_BURIED, ASK_ORDER, ASK_KEEP, ASK_DOUSE,
-       ASK_KEEP_BURIED, ASK_BUILD, ASK_FINISH, ASK_RECITE, ASK_CHAIN, ASK_CLEAR, ASK_LAMPS, ASK_SNUFF, ASK_DEEP, ASK_DICE, ASK_QUIET, ASK_HUSH, ASK_BURY, ASK_BLINK, ASK_SHAKE };
+       ASK_KEEP_BURIED, ASK_BUILD, ASK_FINISH, ASK_RECITE, ASK_CHAIN, ASK_CLEAR, ASK_LAMPS, ASK_SNUFF, ASK_DEEP, ASK_DICE, ASK_QUIET, ASK_HUSH, ASK_BURY,
+       ASK_BLINK, ASK_SHAKE, ASK_FRET, ASK_BROOD };
 enum { NOT_KEPT = 3, RUNNING = 1, COMPLETED = 2, CANCELLED = 3 }; // What code finds of a handle
 
 typedef struct match {
     purr_world server, before;
-    purr_world client[PLAYERS], own[PLAYERS];
+    purr_world client[PLAYERS], confirmed[PLAYERS], own[PLAYERS];
     uint32_t repairs[PLAYERS];
+    purr_entity stirred; // Something no machine but the server's knows of changes this one in every tick
     bool whole;
     uint32_t behind; // Lamps whose number player 1's own run of the last tick came to otherwise than the server's
     bool sent_hidden; // The Vault's words were in what player 1 was sent
@@ -73,6 +75,7 @@ static void end(match *m)
     purr_world_free(&m->before);
     for (int i = 0; i < PLAYERS; i++) {
         purr_world_free(&m->client[i]);
+        purr_world_free(&m->confirmed[i]);
         purr_world_free(&m->own[i]);
     }
 }
@@ -88,12 +91,14 @@ static bool repair(match *m, const int i)
     bool ok = purr_game_api.client_changes(&m->server, &m->before, &m->server, player, m->whole ? NULL : &sums, m->whole ? NULL : apart,
                                            &plan, &now, &was, &changed, NULL);
     if (!m->whole) {
-        ok = ok && purr_game_api.client_changes_back(&m->own[i], &m->client[i], player, apart, sums.count);
+        purr_world_copy(&m->confirmed[i], &m->client[i]);
         purr_world_copy(&m->client[i], &m->own[i]);
+        ok = ok && purr_game_api.client_changes_back(&m->client[i], &m->confirmed[i], player, apart, sums.count);
     }
     if (i == 1 && contains(now.data, now.size, "HIDDEN-VAULT-WORDS")) m->sent_hidden = true;
     ok = ok && purr_game_api.apply_client_changes(&m->client[i], plan.data, plan.size, now.data, now.size, was.data, was.size)
         && hash_of(&m->client[i], i) == hash_of(&m->server, i);
+    if (ok && !m->whole) purr_game_api.client_doubt_waits(&m->client[i], &m->own[i], &m->confirmed[i], player);
     free(plan.data);
     free(now.data);
     free(was.data);
@@ -110,17 +115,23 @@ static uint32_t lamps_behind(const purr_world *own, const purr_world *server)
     return behind;
 }
 
-// One tick of everybody's. `ask`: what the tick has to do. `known`: the players' machines do it themselves
-static bool tick(match *m, const int ask, const bool known)
+// One tick of everybody's. `ask`: what the tick has to do on the server, and `guess` on the players' machines
+static bool tick_guessed(match *m, const int ask, const int guess)
 {
     purr_world_copy(&m->before, &m->server);
     m->server.Say.ask = ask;
+    if (!purr_entity_is_null(m->stirred)) {
+        purr_text_use(&m->server.heap, NULL);
+        Body body = purr_get_Body(&m->server, m->stirred);
+        body.value++;
+        purr_set_Body(&m->server, m->stirred, body);
+    }
     purr_world_tick(&m->server);
     m->server.Say.again = 0; // (So nothing but what it started differs)
     bool ok = true;
     for (int i = 0; i < PLAYERS; i++) {
         purr_world_copy(&m->own[i], &m->client[i]);
-        m->own[i].Say.ask = known ? ask : 0;
+        m->own[i].Say.ask = guess;
         purr_world_tick(&m->own[i]);
         m->own[i].Say.again = 0;
         if (i == 1) m->behind = lamps_behind(&m->own[1], &m->server);
@@ -132,6 +143,9 @@ static bool tick(match *m, const int ask, const bool known)
     }
     return ok;
 }
+
+// `known`: the players' machines do it themselves
+static bool tick(match *m, const int ask, const bool known) { return tick_guessed(m, ask, known ? ask : 0); }
 
 static bool ticks(match *m, const int count)
 {
@@ -419,8 +433,50 @@ PURR_TEST(visibility_waits_go_on_while_another_thing_is_repaired)
     }
 }
 
-// Any of it at any tick, known to the players' machines or not, joined again at times: each always has what the server
-// says it has, and nothing piles up
+// Player 0's machine goes on with a wait the server can't tell it of, whatever else is put right in every tick. Only where
+// that's of what the wait changes is it over there, for the server to say what comes of it: it could be a wrong one
+PURR_TEST(visibility_waits_one_untold_goes_on_beside_what_is_put_right)
+{
+    match m;
+    PURR_REQUIRE(begin(&m, false));
+    PURR_CHECK(tick(&m, ASK_FRET, true));
+    m.stirred = m.server.Pieces.chest;
+    for (int i = 0; i < 40; i++) {
+        PURR_CHECK(tick(&m, 0, true));
+        PURR_CHECK(body_of(&m.own[0], m.server.Pieces.open).value == body_of(&m.server, m.server.Pieces.open).value);
+    }
+    PURR_CHECK(m.repairs[0] == 40u && m.client[0].purr_tasks_function_Fret.count == 1);
+    m.stirred = m.server.Pieces.open;
+    PURR_CHECK(ticks(&m, 4) && m.client[0].purr_tasks_function_Fret.count == 0); // (Its row goes in the next tick)
+    PURR_CHECK(ticks(&m, 5));
+    end(&m);
+}
+
+// One the server doesn't have, from what the player's machine guessed wrong, is over within three ticks it did something in
+PURR_TEST(visibility_waits_one_only_a_players_machine_has_ends)
+{
+    static const int asks[] = {ASK_FRET, ASK_BROOD, ASK_GLOW, ASK_ORDER, ASK_DEEP};
+    for (uint32_t k = 0; k < sizeof asks / sizeof asks[0]; k++) {
+        for (int stirred = 0; stirred < 2; stirred++) {
+            match m;
+            PURR_REQUIRE(begin(&m, false));
+            if (stirred) m.stirred = m.server.Pieces.chest;
+            PURR_CHECK(tick_guessed(&m, 0, asks[k]));
+            PURR_CHECK(ticks(&m, 8));
+            const purr_world *w = &m.client[0];
+            PURR_CHECK(!w->purr_tasks_function_Fret.count && !w->purr_tasks_function_Brood.count && !w->purr_tasks_function_Glow.count);
+            PURR_CHECK(!w->purr_tasks_function_Step.count && !w->purr_tasks_function_Outer.count);
+            PURR_CHECK(m.repairs[0] <= (stirred ? 9u : 4u));
+            m.stirred = (purr_entity){0};
+            const uint32_t had = m.repairs[0];
+            PURR_CHECK(ticks(&m, 8) && m.repairs[0] == had);
+            end(&m);
+        }
+    }
+}
+
+// Any of it at any tick, known to the players' machines or not, or something else than they took it for, joined again at
+// times: each always has what the server says it has, and nothing piles up
 PURR_TEST(visibility_waits_whatever_happens)
 {
     for (int whole = 0; whole < 2; whole++) {
@@ -434,7 +490,9 @@ PURR_TEST(visibility_waits_whatever_happens)
             int ask = r % 3u == 0 ? (int)(r / 3u % (uint32_t)ASK_BURY) + 1 : 0;
             if (ask == ASK_LAMPS && r / 64u % 4u != 0) ask = ASK_SNUFF; // (A hundred entities)
             if (i > 1100) ask = 0;
-            PURR_REQUIRE(tick(&m, ask, (r >> 12) % 4u != 0));
+            static const int wrongly[] = {0, ASK_FRET, ASK_BROOD}; // (Which go on for good)
+            const int wrong = i > 1100 ? 0 : wrongly[r / 128u % 3u];
+            PURR_REQUIRE(tick_guessed(&m, ask, (r >> 12) % 4u != 0 ? ask : wrong));
             if ((r >> 16) % 50u == 0) PURR_REQUIRE(join(&m, (int)(r >> 15 & 1u), NULL));
             // (The list of steps is all that grows)
             purr_text_use(&m.server.heap, NULL);
@@ -446,6 +504,7 @@ PURR_TEST(visibility_waits_whatever_happens)
             PURR_CHECK(ticks(&m, 5) && m.repairs[i] == had);
             PURR_CHECK(m.client[i].purr_tasks_function_Glow.count == 0 && m.client[i].purr_tasks_function_Step.count == 0);
             PURR_CHECK(m.client[i].purr_tasks_function_Outer.count == 0 && m.client[i].purr_tasks_function_Follow.count == 0);
+            PURR_CHECK(m.client[i].purr_tasks_function_Fret.count == 0 && m.client[i].purr_tasks_function_Brood.count == 0);
         }
         PURR_CHECK(!m.sent_hidden);
         end(&m);

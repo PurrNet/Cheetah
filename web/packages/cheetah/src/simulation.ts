@@ -43,7 +43,7 @@ import { reportFailure } from "./failure.js";
 import { Quat, Vec2, Vec3 } from "./math.js";
 import { localConsole } from "./local-commands.js";
 import { attachConsole } from "./console.js";
-import { PageDevices } from "./input.js";
+import { KEYS, PageDevices } from "./input.js";
 import { FramePacket, PacketEntity, type HeardEvent } from "./packet.js";
 import { hearPacket, hearPackets, sendPacket, type MatchPacket, type PacketClass } from "./packets.js";
 import { f32, textAt, u32, utf8, type PageCalls, type PageHost, type PageWork } from "./page.js";
@@ -128,6 +128,9 @@ function checkLateJoinLimit(seconds: unknown, how: LateJoiners | undefined, name
     }
 }
 
+/** A key that can open the dev console (`Simulation.load({ consoleKey })`), as `KeyboardEvent.code` names it. */
+export type ConsoleKey = (typeof KEYS)[number];
+
 /** Options for `Simulation.load`. Use `Session` to start, open, join or leave a match. */
 export interface LoadOptions {
     /**
@@ -182,6 +185,11 @@ export interface LoadOptions {
     readonly correctionSmoothing?: number;
     /** Runs every tick twice and reports fields that differ, to find nondeterministic code. */
     readonly desyncCheck?: boolean;
+    /**
+     * The key that opens the dev console, as `KeyboardEvent.code` names it, like "F10". null for no key. A release build
+     * has no console. Default: "Backquote".
+     */
+    readonly consoleKey?: ConsoleKey | null;
     /** Keeps recent ticks and records the match for time travel (`sim.pause()`, `sim.showTick(...)`, `sim.recording()`). */
     readonly timeTravel?: TimeTravelOptions;
     /** Checkpoint from `sim.saveCheckpoint()` to restore at startup. */
@@ -594,7 +602,7 @@ export class Simulation implements SimulatedHost {
     private lateLimit = LATE_JOIN_LIMIT;
     private timeTravelKeepSeconds = 0;
     private readonly devices: PageDevices;
-    private readonly detachConsole?: () => void;
+    private readonly devConsole?: ReturnType<typeof attachConsole>;
     private readonly packet = new FramePacket(this);
     private readonly typeOf = new Map<string, number>();
     /** Each local part's component: the packet has the part where it has the component, and is asked for that. */
@@ -666,7 +674,7 @@ export class Simulation implements SimulatedHost {
         this.options = options;
         this.devices = new PageDevices(window, options.canvas ?? null);
         if ((typeof __PURR_CONSOLE__ === "undefined" || __PURR_CONSOLE__) && page.host.has("console")) {
-            this.detachConsole = attachConsole(game.name, localConsole(this, (line, mode) =>
+            this.devConsole = attachConsole(game.name, options.consoleKey === undefined ? "Backquote" : options.consoleKey ?? "", localConsole(this, (line, mode) =>
                 new TextDecoder().decode(this.page.host.console(line, mode)?.slice())), open => this.devices.capturing = open);
         }
         this.namedCamera = options.camera ?? null;
@@ -905,6 +913,7 @@ export class Simulation implements SimulatedHost {
         this.applySchema(schema);
         if (replaced) this.workQueue.startAgain(); // It went with the program that ran it
         this.authenticate();
+        this.devConsole?.begin();
         if (this.desyncCheckOn) this.setDesyncCheck(true);
         if (this.smoothing !== 1) this.correctionSmoothing = this.smoothing;
         if (this.late !== undefined) this.sayLateJoin();
@@ -1098,7 +1107,7 @@ export class Simulation implements SimulatedHost {
 
     /** @internal The options load takes. */
     static readonly optionNames: readonly string[] = [
-        "start", "relay", "projectKey", "hosting", "region", "lateJoiners", "lateJoinLimit", "print", "printErr", "canvas", "camera", "correctionSmoothing", "desyncCheck", "timeTravel", "checkpoint",
+        "start", "relay", "projectKey", "hosting", "region", "lateJoiners", "lateJoinLimit", "print", "printErr", "canvas", "camera", "correctionSmoothing", "desyncCheck", "consoleKey", "timeTravel", "checkpoint",
     ];
 
     /** @internal A binding's options, checked by its class. */
@@ -2067,7 +2076,7 @@ export class Simulation implements SimulatedHost {
         this.endAsked("This machine's game ended first.");
         clearInterval(this.driver);
         this.page.dispose?.();
-        this.detachConsole?.();
+        this.devConsole?.detach();
         this.devices.close();
         this.listeners.length = 0;
         hostStopped(this);
@@ -2600,6 +2609,9 @@ function checkOptions(options: LoadOptions, known: readonly string[]): void {
     }
     if (options.lateJoiners !== undefined) checkLateJoiners(options.lateJoiners, "Simulation.load's `lateJoiners`");
     if (options.lateJoinLimit !== undefined) checkLateJoinLimit(options.lateJoinLimit, options.lateJoiners, "Simulation.load's `lateJoinLimit`");
+    if (options.consoleKey != null && !KEYS.includes(options.consoleKey)) {
+        throw new PurrError("PWB0010", `Simulation.load's \`consoleKey\` must be a key as KeyboardEvent.code names it, like "F10" or "Backquote", or null for no key, not ${described(options.consoleKey)}`);
+    }
     if (options.checkpoint !== undefined && !(options.checkpoint instanceof Uint8Array)) {
         throw new PurrError("PWB0010", `Simulation.load's \`checkpoint\` must be a Uint8Array from sim.saveCheckpoint(), not ${described(options.checkpoint)}`);
     }

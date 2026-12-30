@@ -19,3 +19,15 @@ func _t(delta: float) -> void:
 func _u(_delta: float) -> void:
 	if _ICON != null:
 		opened = 0.0
+
+
+# A scene is a number to the match, which a view can't make a node of
+@export var burst: PackedScene
+@export var bursts: Array[PackedScene]
+
+
+#@simulate
+func _w(_delta: float) -> void:
+	Simulated.view(func(): add_child(burst.instantiate()))
+	Simulated.view(func(): print(bursts.size()))
+	Simulated.view(func(): add_child(self.burst.instantiate()))

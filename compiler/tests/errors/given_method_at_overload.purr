@@ -1,0 +1,10 @@
+// expect: purr:9:60: error: this needs the World, and a method can't be given anything
+// expect: purr:10:61: error: this needs the World, and a method can't be given anything
+scene Main { }
+component Unit { int hp; }
+int Of(bool a) { return a ? 1 : 0; }
+int Of(int a) given (Unit unit) { return unit.hp + a; }
+int Of(float2 a) given (mut Unit unit) { unit.hp += 1; return unit.hp; }
+struct None { int n; int Sum(Entity one) { return Of(true) at one; } }
+struct Read { int n; int Sum(Entity one) { return n * 10 + Of(3) at one; } }
+struct Edit { int n; int Sum(Entity one) { return n * 100 + Of(float2(1, 2)) at one; } }

@@ -185,6 +185,9 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
+            // It changes the match with no component it has to say so: it sets a tag, sends an event, adds a component or a
+            // joint, turns an object on or off, destroys one. Itself, or through what it calls
+            public bool Alters;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
             public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
             // Core packages: Chunks.Streaming
@@ -1179,6 +1182,7 @@ namespace PurrNet.Cheetah.CSharp
                     f.World = Max(f.World, Access.Read);
                 return;
             }
+            f.Alters |= api is Api.AddComponent or Api.AddComponentValue or Api.RemoveComponent or Api.GiveOwnership or Api.RemoveOwnership or Api.Send or Api.DestroyObject;
             switch (api)
             {
                 case Api.GetComponent when self && method.TypeArguments[0] is INamedTypeSymbol type && IsComponentType(type):
@@ -1243,6 +1247,7 @@ namespace PurrNet.Cheetah.CSharp
             // that reads another entity's place goes through too
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
             f.Snaps |= IsEntitySnap(original);
+            f.Alters |= f.Snaps || MatchChange(original, out bool mine) != null && !mine || original.Name == "Destroy" && IsPurr(original.ContainingType, "Entity");
             RigidbodyFacts(f, call, original);
             Rigidbody2DFacts(f, call, original);
             ControllerFacts(f, call, original);
@@ -1350,12 +1355,16 @@ namespace PurrNet.Cheetah.CSharp
 
         static Access Max(Access a, Access b) => a > b ? a : b;
 
-        // The code asks the World about its own entity: it is handed the World, and (a helper) the entity.
+        // The code asks the World about an entity: it is handed the World, and (a helper that runs for one) its own.
         static void Asks(Facts f, Access use)
         {
             f.World = Max(f.World, use);
-            f.Entity = true;
+            f.Entity |= HasOwn(f);
         }
+
+        // Whether the code runs for an entity, as what Purr runs and an identity's methods do. A static helper and a struct's
+        // method have the ones they are handed
+        static bool HasOwn(Facts f) => f.Entry || f.Identity != null;
 
         bool InConsumed(Facts f, SyntaxNode node) => node.Ancestors().Any(f.Consumed.Contains);
 
@@ -1476,8 +1485,9 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!(symbol is IFieldSymbol || symbol is IPropertySymbol) || symbol.IsStatic)
                 return;
-            // Godot `[Export] PackedScene` fields lower to scene-index constants, not component fields
-            if (IsGodotHost && (symbol is IFieldSymbol psf && IsGodotPackedScene(psf.Type) || symbol is IPropertySymbol psp && IsGodotPackedScene(psp.Type)))
+            // A PackedScene field that is no prefab's is no component's field: a scene to change to (Godot.Scenes), or one a
+            // path names (Godot.Prefabs)
+            if (IsGodotHost && PrefabOf(TypeHeld(symbol)) is ITypeSymbol scene && IsGodotPackedScene(scene) && !prefabs.Contains(Definition(symbol)))
                 return;
             // A body's `Rewind` is its Body's (GodotLearnMember), no field of the class's component
             if (IsGodotHost && symbol.Name == "Rewind" && IsGodotNodeBase(owner))
@@ -1881,6 +1891,7 @@ namespace PurrNet.Cheetah.CSharp
                         changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
                         if (callee.WorldParameter == null)
                             changed |= Raise(ref f.World, callee.World);
+                        changed |= Altered(f, callee);
                         if (callee.Switches2D && !f.Switches2D)
                         {
                             f.Switches2D = true;
@@ -1997,6 +2008,14 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // What a method it calls changes with no component to say so (`Alters`), it changes too
+        static bool Altered(Facts f, Facts callee)
+        {
+            if (f.Alters || !callee.Alters)
+                return false;
+            return f.Alters = true;
+        }
+
         // A property of a component the code looked up, or that the entity may lack: what it reads of the entity is the
         // World's to give, where the read is (Identity.Properties)
         static bool LooksItUp(CallSite site, Facts callee) => site.Node == null && site.Receiver == null && callee.Self != null;
@@ -2019,7 +2038,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
             foreach (var query in callee.Queries.Where(q => !f.Queries.Any(mine => SameQuery(mine, q))).ToList())
             {
-                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named });
+                f.Queries.Add(new FoundQuery { Type = query.Type, Tag = query.Tag, Inactive = query.Inactive, Named = query.Named, Owned = query.Owned });
                 changed = true;
             }
             return changed;

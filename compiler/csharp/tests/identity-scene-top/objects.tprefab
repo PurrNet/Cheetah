@@ -1,0 +1,24 @@
+prefab Yard
+{
+    UnityEngine.SceneTop;
+    entity Hand { offered Transform { localPosition = float3(0, 0, 0) }; Hand { a = A, b = B, c = Rig.C, filed = F, loose = Loose }; }
+    entity A { offered Transform { localPosition = float3(1, 0, 0) }; Crate { n = 1, other = B }; }
+    entity B { offered Transform { localPosition = float3(2, 0, 0) }; Crate { n = 2, other = A }; }
+    entity Rig
+    {
+        offered Transform { localPosition = float3(0, 5, 0) };
+        Crate { n = 3, other = Rig.C };
+        entity C { offered Transform { localPosition = float3(3, 0, 0) }; Crate { n = 4, other = Rig }; }
+        entity D { offered Transform { localPosition = float3(4, 0, 0) }; Drifter { speed = 1 }; }
+    }
+    entity E { offered Transform { localPosition = float3(0, 0, 0) }; Drifter { speed = 1 }; }
+    entity F { UnityEngine.Grouped; offered Transform { localPosition = float3(5, 0, 0) }; Crate { n = 7, other = A }; }
+    entity G { UnityEngine.Grouped; offered Transform { localPosition = float3(0, 0, 0) }; Drifter { speed = 1 }; }
+}
+prefab Loose
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Crate { n = 5, other = Top };
+    entity Top { offered Transform { localPosition = float3(0, 1, 0) }; Crate { n = 6, other = this }; }
+    entity Fly { offered Transform { localPosition = float3(0, 0, 0) }; Drifter { speed = 1 }; }
+}

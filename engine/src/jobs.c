@@ -813,12 +813,17 @@ static void work(void *context, const uint32_t thread)
 // While a tick runs on one thread: the threads it could have had, so its C
 // knows there's a pool. And whether the last tick's C started tasks, which
 // puts the next one on threads. And the pool, tick and world, for a parallel
-// loop that's worth threads all the same (round_loop).
-static PURR_THREAD_LOCAL uint32_t serial_threads;
-static PURR_THREAD_LOCAL bool tasks_wanted;
-static PURR_THREAD_LOCAL const purr_jobs *serial_jobs;
-static PURR_THREAD_LOCAL const purr_tick_systems *serial_tick;
-static PURR_THREAD_LOCAL void *serial_world;
+// loop that's worth threads all the same (round_loop). Grouped in one struct
+// so serial ticks pay one TLS lookup instead of five.
+typedef struct serial_state {
+    uint32_t threads;
+    bool tasks_wanted;
+    const purr_jobs *jobs;
+    const purr_tick_systems *tick;
+    void *world;
+} serial_state;
+
+static PURR_THREAD_LOCAL serial_state serial;
 
 typedef struct loop_round {
     loop_job *job;
@@ -867,16 +872,17 @@ static bool slot_worth(const uint32_t count, const uint64_t cost)
 static bool round_loop(const uint32_t count, void (*work_fn)(void *context, uint32_t task), void *context,
                        const uint64_t cost)
 {
-    const purr_jobs *jobs = serial_jobs;
+    serial_state *const st = &serial;
+    const purr_jobs *jobs = st->jobs;
     if (!round_worth(jobs, count, cost)) return false;
     loop_job job = {work_fn, context, count, 0u, 0u};
     atomic_init(&job.next, 0u);
     atomic_init(&job.done, 0u);
-    loop_round round = {&job, serial_tick, serial_world};
-    serial_jobs = NULL; // A loop inside its steps runs in order (the other threads have none)
+    loop_round round = {&job, st->tick, st->world};
+    st->jobs = NULL; // A loop inside its steps runs in order (the other threads have none)
     purr_memory_sync(); // What the system made, for the other threads
     jobs->run(jobs->self, take_loop, &round);
-    serial_jobs = jobs;
+    st->jobs = jobs;
     purr_memory_sync(); // What the other threads made (see purr/page.h)
     return true;
 }
@@ -1012,7 +1018,7 @@ void purr_parallel_for(const uint32_t count, void (*work_fn)(void *context, uint
 bool purr_loop_shared(const uint32_t count, const uint64_t cost)
 {
     tick_run *r = current;
-    if (!r) return round_worth(serial_jobs, count, cost); // A tick on one thread, or no tick: round_loop's test
+    if (!r) return round_worth(serial.jobs, count, cost); // A tick on one thread, or no tick: round_loop's test
     if (!slot_worth(count, cost)) return false;
     for (uint32_t i = 0; i < LOOP_SLOTS; i++) { // purr_parallel_for's, less the slot itself, which is only its to take
         if (!atomic_load_explicit(&r->loops[i].job, memory_order_relaxed)) return true;
@@ -1303,7 +1309,7 @@ uint32_t purr_loop_next(purr_loop_search *search, const uint32_t at, const uint3
 {
     *to = count;
     const tick_run *r = current;
-    const purr_jobs *jobs = r ? r->jobs : serial_jobs; // The threads its windows would have (purr_loop_window)
+    const purr_jobs *jobs = r ? r->jobs : serial.jobs; // The threads its windows would have (purr_loop_window)
     if (!jobs || jobs->threads < 2u || search->phase == SEARCH_STAYS || at >= count || !per) { // None: in order to its end
         search->phase = SEARCH_STAYS;
         return 0u;
@@ -1421,7 +1427,7 @@ bool purr_loop_window(purr_loop_search *search, purr_loop_sends *sends, const ui
     atomic_init(&window.job.next, 0u);
     atomic_init(&window.job.done, 0u);
     tick_run *r = current;
-    const purr_jobs *jobs = r ? r->jobs : serial_jobs;
+    const purr_jobs *jobs = r ? r->jobs : serial.jobs;
     uint32_t others = jobs ? jobs->threads - 1u : 0u; // The threads beside this one it calls in
     if (others > search->others) others = search->others;
     if (runs && others > runs - 1u) others = runs - 1u;
@@ -1448,12 +1454,13 @@ bool purr_loop_window(purr_loop_search *search, purr_loop_sends *sends, const ui
             purr_memory_sync(); // What the other threads made (see purr/page.h)
         }
     } else if (jobs && others) { // In a tick on one thread: a round of the pool's, as round_loop's
-        loop_round round = {&window.job, serial_tick, serial_world};
-        serial_jobs = NULL; // A loop inside its steps runs in order (the other threads have none)
+        serial_state *const st = &serial;
+        loop_round round = {&window.job, st->tick, st->world};
+        st->jobs = NULL; // A loop inside its steps runs in order (the other threads have none)
         purr_memory_sync(); // What the system made, for the other threads
         if (jobs->run_some && others < jobs->threads - 1u) jobs->run_some(jobs->self, others, take_loop, &round);
         else jobs->run(jobs->self, take_loop, &round);
-        serial_jobs = jobs;
+        st->jobs = jobs;
         purr_memory_sync(); // What the other threads made
     } else { // No thread to call (purr_loop_next gives no window then)
         others = 0u;
@@ -1493,8 +1500,8 @@ purr_job purr_job_start(void (*work_fn)(void *context), void *context)
             if (atomic_fetch_add(&r->tasks_ready, 1u) == 0u) ask(r, 1u);
             return i + 1u;
         }
-    } else if (serial_threads > 1u) {
-        tasks_wanted = true;
+    } else if (serial.threads > 1u) {
+        serial.tasks_wanted = true;
     }
     work_fn(context); // No thread to give it to, or no room to say so
     return 0;
@@ -1527,7 +1534,7 @@ void purr_job_wait(const purr_job job)
 uint32_t purr_job_threads(void)
 {
     const tick_run *r = current;
-    return r ? r->threads : serial_threads > 1u ? serial_threads : 1u;
+    return r ? r->threads : serial.threads > 1u ? serial.threads : 1u;
 }
 
 #if defined(__wasm__) && defined(__wasm_atomics__)
@@ -1826,7 +1833,7 @@ static void run_on_threads(void *world, const purr_tick_systems *tick, const pur
     if (threads < jobs->threads) jobs->run_some(jobs->self, threads - 1u, work, &r);
     else jobs->run(jobs->self, work, &r);
     purr_memory_sync(); // What the other threads made (see purr/page.h)
-    tasks_wanted = atomic_load(&r.tasks_used) != 0u;
+    serial.tasks_wanted = atomic_load(&r.tasks_used) != 0u;
     for (uint32_t s = 0; costs && s < count; s++) note_cost(&costs[s], atomic_load(&r.state[s].spent), r.state[s].work);
     if (r.profile) {
         purr_profile_count(&r.profile->systems, count);
@@ -1854,7 +1861,8 @@ void purr_run_systems(void *world, const purr_tick_systems *tick, const purr_job
     // threads again, until a tick starts none
     cost_table *table = costs_of(tick, jobs);
     system_cost *costs = table ? table->costs : NULL;
-    uint64_t work_in_all = tasks_wanted ? PARALLEL_WORK : 0;
+    serial_state *const st = &serial;
+    uint64_t work_in_all = st->tasks_wanted ? PARALLEL_WORK : 0;
     for (uint32_t s = 0; s < tick->count && jobs && jobs->threads > 1 && work_in_all < PARALLEL_WORK; s++) {
         uint64_t work = 0;
         tick->systems[s].count(world, &work);
@@ -1864,7 +1872,7 @@ void purr_run_systems(void *world, const purr_tick_systems *tick, const purr_job
     uint32_t way = 0u;
     uint64_t reckoned = 0u, way_began = 0u;
     if (jobs && jobs->threads > 1 && work_in_all >= PARALLEL_WORK) {
-        if (table && !tasks_wanted) { // C's tasks are asked for as it runs: they have all the threads
+        if (table && !st->tasks_wanted) { // C's tasks are asked for as it runs: they have all the threads
             for (uint32_t s = 0; s < tick->count; s++) {
                 uint64_t work = 0;
                 tick->systems[s].count(world, &work);
@@ -1882,11 +1890,11 @@ void purr_run_systems(void *world, const purr_tick_systems *tick, const purr_job
             return;
         }
     }
-    if (jobs && jobs->threads > 1) tasks_wanted = false; // A tick with no threads to have says nothing of the next
-    serial_threads = jobs ? jobs->threads : 1u;
-    serial_jobs = jobs && jobs->threads > 1u ? jobs : NULL;
-    serial_tick = tick;
-    serial_world = world;
+    if (jobs && jobs->threads > 1) st->tasks_wanted = false; // A tick with no threads to have says nothing of the next
+    st->threads = jobs ? jobs->threads : 1u;
+    st->jobs = jobs && jobs->threads > 1u ? jobs : NULL;
+    st->tick = tick;
+    st->world = world;
 
     // One thread, in order, recording straight into the world's queue, with
     // the same tasks and keyed registration joins as on threads
@@ -1919,10 +1927,10 @@ void purr_run_systems(void *world, const purr_tick_systems *tick, const purr_job
         if (costs) note_cost(&costs[s], ended - began, work);
         if (spawned && spawned != stack_spawned) free(spawned);
     }
-    serial_threads = 0;
-    serial_jobs = NULL;
-    serial_tick = NULL;
-    serial_world = NULL;
+    st->threads = 0;
+    st->jobs = NULL;
+    st->tick = NULL;
+    st->world = NULL;
     if (ways) way_seen(ways, purr_time_now_ns() - way_began, reckoned);
     purr_entities_settle(tick->entities);
 }

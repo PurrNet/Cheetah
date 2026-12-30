@@ -1127,6 +1127,77 @@ bool b3Joint_IsAwake( b3JointId jointId )
 	return joint->setIndex == b3_awakeSet;
 }
 
+void b3ClearJointImpulses( b3JointSim* sim )
+{
+	switch ( sim->type )
+	{
+		case b3_parallelJoint:
+			sim->parallelJoint.perpImpulse = (b3Vec2){ 0.0f, 0.0f };
+			break;
+
+		case b3_distanceJoint:
+			sim->distanceJoint.impulse = 0.0f;
+			sim->distanceJoint.lowerImpulse = 0.0f;
+			sim->distanceJoint.upperImpulse = 0.0f;
+			sim->distanceJoint.motorImpulse = 0.0f;
+			break;
+
+		case b3_motorJoint:
+			sim->motorJoint.linearVelocityImpulse = b3Vec3_zero;
+			sim->motorJoint.angularVelocityImpulse = b3Vec3_zero;
+			sim->motorJoint.linearSpringImpulse = b3Vec3_zero;
+			sim->motorJoint.angularSpringImpulse = b3Vec3_zero;
+			break;
+
+		case b3_prismaticJoint:
+			sim->prismaticJoint.perpImpulse = (b3Vec2){ 0.0f, 0.0f };
+			sim->prismaticJoint.angularImpulse = b3Vec3_zero;
+			sim->prismaticJoint.springImpulse = 0.0f;
+			sim->prismaticJoint.motorImpulse = 0.0f;
+			sim->prismaticJoint.lowerImpulse = 0.0f;
+			sim->prismaticJoint.upperImpulse = 0.0f;
+			break;
+
+		case b3_revoluteJoint:
+			sim->revoluteJoint.linearImpulse = b3Vec3_zero;
+			sim->revoluteJoint.perpImpulse = (b3Vec2){ 0.0f, 0.0f };
+			sim->revoluteJoint.springImpulse = 0.0f;
+			sim->revoluteJoint.motorImpulse = 0.0f;
+			sim->revoluteJoint.lowerImpulse = 0.0f;
+			sim->revoluteJoint.upperImpulse = 0.0f;
+			break;
+
+		case b3_sphericalJoint:
+			sim->sphericalJoint.linearImpulse = b3Vec3_zero;
+			sim->sphericalJoint.springImpulse = b3Vec3_zero;
+			sim->sphericalJoint.motorImpulse = b3Vec3_zero;
+			sim->sphericalJoint.lowerTwistImpulse = 0.0f;
+			sim->sphericalJoint.upperTwistImpulse = 0.0f;
+			sim->sphericalJoint.swingImpulse = 0.0f;
+			break;
+
+		case b3_weldJoint:
+			sim->weldJoint.linearImpulse = b3Vec3_zero;
+			sim->weldJoint.angularImpulse = b3Vec3_zero;
+			break;
+
+		case b3_wheelJoint:
+			sim->wheelJoint.linearImpulse = (b3Vec2){ 0.0f, 0.0f };
+			sim->wheelJoint.angularImpulse = (b3Vec2){ 0.0f, 0.0f };
+			sim->wheelJoint.spinImpulse = 0.0f;
+			sim->wheelJoint.suspensionSpringImpulse = 0.0f;
+			sim->wheelJoint.lowerSuspensionImpulse = 0.0f;
+			sim->wheelJoint.upperSuspensionImpulse = 0.0f;
+			sim->wheelJoint.steeringSpringImpulse = 0.0f;
+			sim->wheelJoint.lowerSteeringImpulse = 0.0f;
+			sim->wheelJoint.upperSteeringImpulse = 0.0f;
+			break;
+
+		default:
+			break;
+	}
+}
+
 void b3GetJointReaction( b3World* world, b3JointSim* sim, float invTimeStep, float* force, float* torque )
 {
 	float linearImpulse = 0.0f;

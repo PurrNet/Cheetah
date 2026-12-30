@@ -33,9 +33,6 @@ PURR_THREAD_LOCAL char **purr_scratch_slots;
 PURR_THREAD_LOCAL char *purr_pack_memory; // Set by purr_pack_use (pack_load.c)
 PURR_THREAD_LOCAL uint64_t purr_scratch_top;   // The top of the stack: an offset (purr/text.h)
 PURR_THREAD_LOCAL uint32_t purr_scratch_moves; // Resets to a mark so far (purr/text.h)
-static PURR_THREAD_LOCAL uint64_t scratch_end; // Where the piece the top is in ends: no room past it
-static PURR_THREAD_LOCAL uint64_t slot_room;   // The slots purr_scratch_slots has room for
-
 typedef struct scratch_piece {
     uint64_t start; // Its first offset: a slot's start
     uint64_t slots; // The slots it takes
@@ -46,33 +43,42 @@ typedef struct scratch_piece {
 #define SPARE_SLOTS 64u // The biggest piece kept as a spare: 64 MiB
 #define SPARE_IDLE_NS 1000000000u // A spare nothing took for this long goes: a second
 
-static PURR_THREAD_LOCAL scratch_piece *pieces; // In order, the first at offset 0
-static PURR_THREAD_LOCAL uint32_t piece_count;
-static PURR_THREAD_LOCAL uint32_t piece_room;
-static PURR_THREAD_LOCAL scratch_piece spare; // Let go, kept for the next piece; `memory` NULL for none
-static PURR_THREAD_LOCAL uint64_t spare_since; // When it was let go (purr_time_now_ns)
-static PURR_THREAD_LOCAL uint32_t empties;     // Times the area went back to empty with a spare, for purr_scratch_trim
+// Grouped in one thread-local struct so scratch resets and growth pay one TLS
+// lookup per call instead of one per field in shared-library builds.
+typedef struct scratch_state {
+    uint64_t end;         // Where the piece the top is in ends: no room past it
+    uint64_t slot_room;   // The slots purr_scratch_slots has room for
+    scratch_piece *pieces; // In order, the first at offset 0
+    uint32_t piece_count;
+    uint32_t piece_room;
+    uint32_t empties;     // Times the area went back to empty with a spare, for purr_scratch_trim
+    scratch_piece spare;  // Let go, kept for the next piece; `memory` NULL for none
+    uint64_t spare_since; // When it was let go (purr_time_now_ns)
+} scratch_state;
+
+static PURR_THREAD_LOCAL scratch_state local_scratch;
 
 bool purr_scratch_trim(const uint64_t idle_ns)
 {
-    if (!spare.memory) return false;
-    if (idle_ns && purr_time_now_ns() - spare_since < idle_ns) return true;
-    free(spare.memory);
-    spare.memory = NULL;
+    scratch_state *const st = &local_scratch;
+    if (!st->spare.memory) return false;
+    if (idle_ns && purr_time_now_ns() - st->spare_since < idle_ns) return true;
+    free(st->spare.memory);
+    st->spare.memory = NULL;
     return false;
 }
 
-static void map_piece(const scratch_piece *p, const bool mapped)
+static void map_piece(scratch_state *const st, const scratch_piece *p, const bool mapped)
 {
     const uint64_t first = p->start >> PURR_SCRATCH_SHIFT;
-    if (mapped && first + p->slots > slot_room) { // Only this thread reads its table, so it can move
-        uint64_t room = slot_room ? slot_room : 64u;
+    if (mapped && first + p->slots > st->slot_room) { // Only this thread reads its table, so it can move
+        uint64_t room = st->slot_room ? st->slot_room : 64u;
         while (room < first + p->slots) room *= 2u;
         if (room > SIZE_MAX / sizeof *purr_scratch_slots) purr_out_of_memory();
-        purr_scratch_slots = purr_realloc(purr_scratch_slots, (size_t)slot_room * sizeof *purr_scratch_slots,
+        purr_scratch_slots = purr_realloc(purr_scratch_slots, (size_t)st->slot_room * sizeof *purr_scratch_slots,
                                           (size_t)room * sizeof *purr_scratch_slots);
-        memset(purr_scratch_slots + slot_room, 0, (size_t)(room - slot_room) * sizeof *purr_scratch_slots);
-        slot_room = room;
+        memset(purr_scratch_slots + st->slot_room, 0, (size_t)(room - st->slot_room) * sizeof *purr_scratch_slots);
+        st->slot_room = room;
     }
     for (uint64_t k = 0; k < p->slots; k++) {
         purr_scratch_slots[first + k] = mapped ? p->memory + ((size_t)k << PURR_SCRATCH_SHIFT) : NULL;
@@ -84,57 +90,60 @@ void purr_scratch_reset_to(const uint64_t mark)
     if (mark >= purr_scratch_top) return;
     purr_scratch_top = mark;
     purr_scratch_moves++; // Where a scratch list was may be another's, or no memory: a cache of one is out of date
-    if (piece_count > 1 && pieces[piece_count - 1u].start >= mark) { // Pieces go: the biggest is the next spare
-        free(spare.memory);
-        spare.memory = NULL;
-        while (piece_count > 1 && pieces[piece_count - 1u].start >= mark) {
-            const scratch_piece p = pieces[--piece_count];
-            map_piece(&p, false);
-            if (p.room <= SPARE_SLOTS && (!spare.memory || p.room > spare.room)) {
-                free(spare.memory);
-                spare = p;
+    scratch_state *const st = &local_scratch;
+    if (st->piece_count > 1 && st->pieces[st->piece_count - 1u].start >= mark) { // Pieces go: the biggest is the next spare
+        free(st->spare.memory);
+        st->spare.memory = NULL;
+        while (st->piece_count > 1 && st->pieces[st->piece_count - 1u].start >= mark) {
+            const scratch_piece p = st->pieces[--st->piece_count];
+            map_piece(st, &p, false);
+            if (p.room <= SPARE_SLOTS && (!st->spare.memory || p.room > st->spare.room)) {
+                free(st->spare.memory);
+                st->spare = p;
             } else {
                 free(p.memory);
             }
         }
 #ifndef PURR_REPLAY_REACTOR
-        if (spare.memory) spare_since = purr_time_now_ns();
+        if (st->spare.memory) st->spare_since = purr_time_now_ns();
 #endif
-    } else if (!mark && spare.memory && ++empties % 256u == 0) { // Now and then, not at every row
+    } else if (!mark && st->spare.memory && ++st->empties % 256u == 0) { // Now and then, not at every row
 #ifdef PURR_REPLAY_REACTOR
         purr_scratch_trim(0); // No wall clock. Reclaim at the periodic check.
 #else
         purr_scratch_trim(SPARE_IDLE_NS);
 #endif
     }
-    const scratch_piece *top = &pieces[piece_count - 1u]; // Which the mark is in: the one after it started where it ends
-    scratch_end = top->start + (top->slots << PURR_SCRATCH_SHIFT);
+    const scratch_piece *top = &st->pieces[st->piece_count - 1u]; // Which the mark is in: the one after it started where it ends
+    st->end = top->start + (top->slots << PURR_SCRATCH_SHIFT);
 }
 
 void purr_scratch_free(void)
 {
-    for (uint32_t i = 0; i < piece_count; i++) {
-        map_piece(&pieces[i], false);
-        free(pieces[i].memory);
+    scratch_state *const st = &local_scratch;
+    for (uint32_t i = 0; i < st->piece_count; i++) {
+        map_piece(st, &st->pieces[i], false);
+        free(st->pieces[i].memory);
     }
-    free(pieces);
-    pieces = NULL;
-    piece_count = 0;
-    piece_room = 0;
-    free(spare.memory);
-    spare.memory = NULL;
+    free(st->pieces);
+    st->pieces = NULL;
+    st->piece_count = 0;
+    st->piece_room = 0;
+    free(st->spare.memory);
+    st->spare.memory = NULL;
     free(purr_scratch_slots);
     purr_scratch_slots = NULL;
     purr_scratch_moves++;
-    slot_room = 0;
+    st->slot_room = 0;
     purr_scratch_top = 0;
-    scratch_end = 0;
+    st->end = 0;
 }
 
 void purr_scratch_borrow(const purr_scratch_cache cache)
 {
-    spare = (scratch_piece){.memory = cache.memory, .room = cache.slots};
-    spare_since = purr_time_now_ns();
+    scratch_state *const st = &local_scratch;
+    st->spare = (scratch_piece){.memory = cache.memory, .room = cache.slots};
+    st->spare_since = purr_time_now_ns();
 }
 
 purr_scratch_cache purr_scratch_return(void)
@@ -142,9 +151,10 @@ purr_scratch_cache purr_scratch_return(void)
     purr_scratch_reset(0);
     // The first allocation can itself be a large list. Keep the larger of
     // it and the spare, subject to the same limit as the normal scratch area.
-    scratch_piece *keep = &spare;
-    if (piece_count && pieces[0].room <= SPARE_SLOTS && (!spare.memory || pieces[0].room > spare.room))
-        keep = &pieces[0];
+    scratch_state *const st = &local_scratch;
+    scratch_piece *keep = &st->spare;
+    if (st->piece_count && st->pieces[0].room <= SPARE_SLOTS && (!st->spare.memory || st->pieces[0].room > st->spare.room))
+        keep = &st->pieces[0];
     const purr_scratch_cache cache = {keep->memory, keep->room};
     keep->memory = NULL;
     purr_scratch_free();
@@ -168,9 +178,9 @@ static _Noreturn void scratch_full(const char *what, const uint64_t bytes, const
 
 // A piece with room for `bytes` bytes, from the slot after the top piece's
 // last on, and the top of the stack moved to its start.
-static void add_piece(const uint64_t bytes, const char *what)
+static void add_piece(scratch_state *const st, const uint64_t bytes, const char *what)
 {
-    const uint64_t start = scratch_end; // A slot's start: pieces are whole slots
+    const uint64_t start = st->end; // A slot's start: pieces are whole slots
     const uint64_t slots = (bytes + PURR_SCRATCH_BYTES - 1u) >> PURR_SCRATCH_SHIFT;
     // Memory runs out first: the pack (purr/pack.h) has the offsets from PURR_PACK_BASE on, and size_t is a
     // piece's size
@@ -178,37 +188,38 @@ static void add_piece(const uint64_t bytes, const char *what)
         scratch_full(what, bytes, true, 0);
     }
     scratch_piece p = {start, slots, slots, NULL};
-    if (spare.memory && spare.room >= slots) {
-        p.room = spare.room;
-        p.memory = spare.memory;
+    if (st->spare.memory && st->spare.room >= slots) {
+        p.room = st->spare.room;
+        p.memory = st->spare.memory;
     } else {
-        free(spare.memory);
-        spare.memory = NULL;
+        free(st->spare.memory);
+        st->spare.memory = NULL;
         const size_t size = (size_t)slots << PURR_SCRATCH_SHIFT;
         uint32_t waited = 0; // Where the system has none for a moment, it waits for it
         while (!(p.memory = malloc(size))) if (!purr_memory_wait(size, &waited)) scratch_full(what, bytes, false, waited);
         purr_memory_waited(size, waited);
         purr_memory_sync(); // Before anything touches it (see purr/page.h)
     }
-    spare.memory = NULL;
-    if (piece_count == piece_room) {
-        const uint32_t room = piece_room ? piece_room * 2u : 8u;
-        pieces = purr_realloc(pieces, piece_room * sizeof *pieces, room * sizeof *pieces);
-        piece_room = room;
+    st->spare.memory = NULL;
+    if (st->piece_count == st->piece_room) {
+        const uint32_t room = st->piece_room ? st->piece_room * 2u : 8u;
+        st->pieces = purr_realloc(st->pieces, st->piece_room * sizeof *st->pieces, room * sizeof *st->pieces);
+        st->piece_room = room;
     }
-    pieces[piece_count++] = p;
-    map_piece(&p, true);
+    st->pieces[st->piece_count++] = p;
+    map_piece(st, &p, true);
     purr_scratch_top = p.start;
-    scratch_end = p.start + (p.slots << PURR_SCRATCH_SHIFT);
+    st->end = p.start + (p.slots << PURR_SCRATCH_SHIFT);
 }
 
 // Room for `bytes` bytes (one at least), at an offset that's a multiple of
 // `align` (a power of two): the offset. `what` is for when there's none.
 static uint64_t scratch_take(const uint64_t bytes, const uint32_t align, const char *what)
 {
+    scratch_state *const st = &local_scratch;
     uint64_t at = (purr_scratch_top + align - 1u) & ~(uint64_t)(align - 1u);
-    if (at > scratch_end || bytes > scratch_end - at) {
-        add_piece(bytes, what); // Its start is a slot's: aligned
+    if (at > st->end || bytes > st->end - at) {
+        add_piece(st, bytes, what); // Its start is a slot's: aligned
         at = purr_scratch_top;
     }
     purr_scratch_top = at + bytes;
@@ -235,7 +246,7 @@ static bool at_top(const purr_str a)
 // text and its piece has the room, or in a copy, and returns where they go.
 static char *grow(purr_str *a, const uint32_t more)
 {
-    if (at_top(*a) && more <= scratch_end - purr_scratch_top) {
+    if (at_top(*a) && more <= local_scratch.end - purr_scratch_top) {
         purr_scratch_top += more;
         char *p = (char *)(uintptr_t)a->ptr;
         p[(uint32_t)a->bytes + more] = '\0';

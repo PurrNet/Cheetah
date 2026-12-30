@@ -1,0 +1,35 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Unit", "class": "Unit", "file": "Unit.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "mine", "key": "mine", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "others", "key": "others", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "foe", "key": "foe", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "foes", "key": "foes", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "layer", "key": "layer", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "probe", "key": "probe", "kind": "state", "serialized": true, "shape": 3, "default": "Probe { layer = 8 }", "starts": "Probe { layer = 8 }" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Unit_Tick", "method": "Tick", "kind": "simulate", "line": 15 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "struct", "type": "Probe", "fields": [{ "name": "layer", "key": "layer", "shape": 1 }] }
+  ],
+  "enums": [],
+  "tags": [
+    { "tag": "Boss", "component": "UnityEngine.Tags.Boss", "name": "Boss", "set": true },
+    { "tag": "Foe", "component": "UnityEngine.Tags.Foe", "name": "Foe", "set": true }
+  ],
+  "objectLayers": true,
+  "layerMatrix": true,
+  "layersSet": true,
+  "classes": [
+    { "name": "Checks", "class": "Checks", "file": "Checks.cs", "line": 3, "methods": [], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

@@ -92,6 +92,8 @@ the scene that was loaded:
 - **Its objects are made again**, as the scene file has them, and hear `EarlySpawned` and `Spawned` as at the start.
 - **What the old scene had goes with it**, including the objects spawned in it, such as the players' bodies. Their
   `Destroyed` handlers run.
+- **The old scene's plain objects are gone before the new ones wake**, as when the engine loads a scene. A HUD or a
+  music player that allows only one of itself finds none from the old scene.
 - **Every player joins again.** The new scene's objects hear `PlayerJoined` once for each player in the match, in
   player order, at the start of the next tick, with {{rejoined}} false, since nobody left. So the spawner that gave
   each player a body when they joined gives them one in the new scene, and nothing else needs writing. An object that isn't in the new scene, such as one kept
@@ -149,8 +151,8 @@ words as an error, and the object stays in its scene.
 The kept object's `[Simulate]` method continues across loads. If it calls `LoadScene` on tick 100,
 `SceneManager.GetActiveScene()` still names the old scene for the rest of that tick. On tick 101 the
 same object runs in the new scene with its fields intact. This timing is for the simulated scene.
-Unity can finish displaying it later. On a guest, the old and new cameras can briefly coexist
-even after the new player appears. For a reload test, save the old camera reference, wait with
+Unity shows it once it has loaded, and on a guest once the server has that tick too. The old scene
+stays on the screen until then. For a reload test, save the old camera reference, wait with
 a timeout until it compares equal to `null` and the new `Camera.main` is active, then aim.
 This check assumes the camera belongs to the scene and is destroyed on reload.
 

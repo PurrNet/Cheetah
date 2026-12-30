@@ -43,7 +43,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_rays = {}
 	_navs = {}
 	_nodeless = false
-	var c := {"file": file, "name": "", "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
+	var c := {"file": file, "name": "", "named": false, "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
 		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
 		"bindings": [], "commands": [], "view_calls": [], "field_marks": [], "misplaced_bindings": _misplaced,
 		"has_ready": false, "ready_static": false, "ready_lines": [], "errors": errors}
@@ -78,6 +78,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 		elif _is(t, "class_name"):
 			_i += 1
 			c.name = _expect_ident().text
+			c.named = true
 			_abstract = false   # the class's own
 			c.line = t.line
 		elif _is(t, "extends"):

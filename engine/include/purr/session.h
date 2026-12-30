@@ -239,6 +239,9 @@ typedef struct purr_game {
     // over. False where they can't be made, the world in no state to keep.
     bool (*client_changes_sums)(const void *world, const void *base, purr_player_id recipient, purr_client_sums *sums);
     bool (*client_changes_back)(void *world, const void *base, purr_player_id recipient, const uint8_t *apart, uint32_t groups);
+    // Optional, after them: in the world that came of it, ends the waits of the
+    // recipient's own run (`own`) that client_changes_back can't tell are wrong.
+    void (*client_doubt_waits)(void *world, const void *own, const void *base, purr_player_id recipient);
     // A game whose match code uses the server's store (Storage.Load, List): what
     // a load or a listing found, a PURR_STORED_MESSAGE (purr/storage.h), for the
     // coming tick, which sends its Loaded or Listed event (or, for an answer a
@@ -881,6 +884,9 @@ void purr_server_store_release(purr_server *s);
 bool purr_server_store_settle(purr_server *s);
 uint32_t purr_server_tick(const purr_server *s); // Ticks run so far
 uint32_t purr_server_player_count(const purr_server *s);
+// Whether its match ended (purr_game.ended) and every player has the last tick, or was given the time for it. Its host
+// lets go of it then: let go of as soon as its world says it ended, it leaves players without what the match came to.
+bool purr_server_over(const purr_server *s);
 // Joins it refused because the joiner's build of the game is another, one a joiner however many times it asked
 // (a host says so where its messages go: purr/embed.h's log, purr run's)
 uint32_t purr_server_refused_builds(const purr_server *s);
@@ -1607,6 +1613,9 @@ bool purr_session_comes_late(const purr_session *s);
 // in at once. Elsewhere it is purr_session_can_reload. For a developer's
 // machine: a game that ships never calls it.
 bool purr_session_rebuild(purr_session *s, const purr_game *next);
+// Why that is never true for `next` in the match this session is in, for a setting that a match with no host keeps as it
+// was opened: a clause without a full stop. NULL for a build that can go in.
+const char *purr_session_rebuild_refusal(const purr_session *s, const purr_game *next);
 // Before a host lets go of a build it asked that of: true once nobody can go
 // by it any more. False while they still may, or as they agreed on it, and
 // then it has to be put in.

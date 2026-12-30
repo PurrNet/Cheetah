@@ -1526,6 +1526,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		d["pointed"] = true
 	if not body.is_empty():
 		d["above"] = above_in_match(root, node, simulated, pointed)
+	if carrier == "":
+		d["apart"] = PurrLowerCarried.broken(root, node, parent)
 	if not comps.is_empty():
 		d["components"] = comps
 	if spawner:

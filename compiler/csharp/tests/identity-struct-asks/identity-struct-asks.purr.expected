@@ -1,0 +1,157 @@
+settings
+{
+    title = "What structs ask of objects";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var still = Spawn(Unit);
+    Spawn(Unit { other = still });
+}
+
+component Unit
+{
+    Entity other;
+    int ticks;
+    bool mine;
+    bool others;
+    bool foe;
+    bool foes;
+    int layer;
+    Probe probe = Probe { layer = 8 };
+}
+
+[Tick]
+system Unit_Tick(mut Unit unit, mut World world)
+{
+    if (!world.Exists(unit.other)) return;
+    unit.ticks++;
+    unit.mine = unit.probe.OnLayer(world, this);
+    unit.others = unit.probe.OnLayer(world, unit.other);
+    unit.foe = unit.probe.Foe(world, this);
+    unit.foes = unit.probe.Foe(world, unit.other);
+    unit.layer = Checks_Layer(unit.other);
+    if (unit.ticks == 1) unit.probe.Lift(world, unit.other);
+    if (unit.ticks == 3) unit.probe.Mark(unit.other);
+    if (unit.ticks == 5) Checks_Promote(unit.other);
+}
+
+struct Probe
+{
+    int layer;
+
+    bool OnLayer(World world, Entity of)
+    {
+        return UnityLayer(world, of) == layer;
+    }
+
+    bool Foe(World world, Entity of)
+    {
+        return world.Has<UnityEngine.Tags.Foe>(of) || Checks_Boss(of);
+    }
+
+    void Lift(mut World world, Entity of)
+    {
+        UnitySetLayer(world, of, layer);
+    }
+
+    void Mark(Entity of)
+    {
+        UnityEngine.SetTag.Foe(of);
+    }
+}
+
+int Checks_Layer(Entity of) given (World world)
+{
+    return UnityLayer(world, of);
+}
+
+void Checks_Promote(Entity of)
+{
+    UnityEngine.SetTag.Boss(of);
+}
+
+bool Checks_Boss(Entity of) given (World world)
+{
+    return world.Has<UnityEngine.Tags.Boss>(of);
+}
+
+// An object's layer (`gameObject.layer`): the one the build gave it, where it isn't Default (UnityEngine.Layer).
+int UnityLayer(World world, Entity entity)
+{
+    return world.TryGet<UnityEngine.Layer>(entity, out var layer) ? layer.value : 0;
+}
+
+// Unity's gameObject.layer, set: the object on the layer (UnityEngine.Layer), and its colliders meeting what the
+// layer meets (UnityEngine.LayerColliders: the build's, by the physics it has). A layer outside 0 to 31 changes
+// nothing, as Unity's refuses one.
+void UnitySetLayer(mut World world, Entity entity, int layer)
+{
+    if (layer < 0 || layer > 31)
+    {
+        return;
+    }
+    if (world.Has<UnityEngine.Layer>(entity))
+    {
+        world.Edit<UnityEngine.Layer>(entity, on)
+        {
+            on.value = layer;
+        }
+    }
+    else
+    {
+        entity.Add(UnityEngine.Layer { value = layer });
+    }
+    UnityEngine.LayerColliders(world, entity, layer);
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    [Sparse, TickEnd] component Boss { }
+    [Sparse, TickEnd] component Foe { }
+}
+
+// `tag = "..."`: an object has one tag, so every other is taken off the entity
+namespace UnityEngine.SetTag
+{
+    void Boss(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Foe);
+        entity.Add(UnityEngine.Tags.Boss);
+    }
+
+    void Foe(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Add(UnityEngine.Tags.Foe);
+    }
+}
+
+// An object's layer (`gameObject.layer`), where it isn't Default
+namespace UnityEngine
+{
+    component Layer
+    {
+        int value;
+    }
+}
+
+// The Layer Collision Matrix: for each layer, a bit for each layer its colliders meet (Physics.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}
+
+// An object's colliders on the layer code set (UnitySetLayer): the filter of its own entity's, as the build
+// bakes one on its object's layer
+namespace UnityEngine
+{
+    void LayerColliders(mut World world, Entity entity, int layer)
+    {
+    }
+}
