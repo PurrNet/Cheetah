@@ -54,7 +54,7 @@ PURR_TEST(small_forms_answer_as_csharp_does)
         PURR_CHECK(p.zipped == 29);
         PURR_CHECK(p.lined == 22);
         PURR_CHECK(p.piled == 322113); // A stack is read from its top
-        PURR_CHECK(p.nested == 515);
+        PURR_CHECK(p.nested == 5527); // 500 + 12 + 3, and 5012 of the filtered loop
         PURR_CHECK(p.found == 3);
         PURR_CHECK(p.counted == 2);
         PURR_CHECK(p.needed == 10);

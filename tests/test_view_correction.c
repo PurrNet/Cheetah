@@ -562,9 +562,11 @@ typedef struct pace_result {
     uint32_t verified_tick;
     int32_t verified_pos;
     int32_t server_pos;
+    uint32_t repairs;
 } pace_result;
 
-static pace_result pace_run(uint64_t step_ns, uint32_t stop_changing_tick)
+// `drifts`: from its second second on, each tick the client runs comes out otherwise than the server's
+static pace_result pace_run(const purr_game *game, uint64_t step_ns, uint32_t stop_changing_tick, bool drifts)
 {
     correction_copies = correction_frees = correction_borrowed_freed = 0;
     pace_clock_ns = 0;
@@ -574,15 +576,15 @@ static pace_result pace_run(uint64_t step_ns, uint32_t stop_changing_tick)
     correction_observer observer = {0};
     purr_loopback *net = purr_loopback_create(99123);
     purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.085});
-    purr_server *server = purr_server_create(&(purr_server_desc){.game = &correction_game,
+    purr_server *server = purr_server_create(&(purr_server_desc){.game = game,
         .transports = {purr_loopback_endpoint(net, 1)}}, 0);
-    purr_client *client = purr_client_create(&(purr_client_desc){.game = &correction_game,
+    purr_client *client = purr_client_create(&(purr_client_desc){.game = game,
         .transport = purr_loopback_endpoint(net, 2), .server = purr_loopback_address(1),
         .sample = correction_sample_zero, .lead = 2, .user = &observer,
         .correct_views = correction_observe,
         .now_ns = pace_clock, .resim_budget = 0.004}, 0);
     observer.client = client;
-    purr_client *other = purr_client_create(&(purr_client_desc){.game = &correction_game,
+    purr_client *other = purr_client_create(&(purr_client_desc){.game = game,
         .transport = purr_loopback_endpoint(net, 3), .server = purr_loopback_address(1),
         .sample = pace_sample_changing, .lead = 2, .user = &stop_changing_tick}, 0);
     uint32_t max_delay = 0;
@@ -590,7 +592,9 @@ static pace_result pace_run(uint64_t step_ns, uint32_t stop_changing_tick)
     for (uint32_t frame = 1; frame <= 320u; frame++) {
         const double now = (double)frame / 60.0;
         purr_loopback_set_time(net, now);
+        correction_drift = drifts && frame >= 60u;
         purr_client_update(client, now);
+        correction_drift = false;
         PURR_CHECK(!correction_borrowed[0] && !correction_borrowed[1]);
         purr_client_update(other, now);
         purr_server_update(server, now);
@@ -622,6 +626,7 @@ static pace_result pace_run(uint64_t step_ns, uint32_t stop_changing_tick)
         .verified_tick = st.verified_tick,
         .verified_pos = cw ? cw->position : 0,
         .server_pos = sw ? sw->position : 0,
+        .repairs = st.repairs,
     };
     purr_client_destroy(client);
     purr_client_destroy(other);
@@ -633,14 +638,14 @@ static pace_result pace_run(uint64_t step_ns, uint32_t stop_changing_tick)
 PURR_TEST(adaptive_rollback_pacing_coalesces_heavy_rollbacks_without_adding_input_delay)
 {
     // Light ticks (5 us each) stay at 60 Hz rollback pace.
-    const pace_result light = pace_run(5000u, 1000u);
+    const pace_result light = pace_run(&correction_game, 5000u, 1000u, false);
     // So do ticks of 100 us, whose rollbacks (~1.3 ms) are under half the 4 ms budget.
-    const pace_result fair = pace_run(100000u, 1000u);
+    const pace_result fair = pace_run(&correction_game, 100000u, 1000u, false);
     // Rollbacks between half the budget and all of it (200 us ticks, ~2.6 ms) coalesce to 30 Hz.
-    const pace_result busy = pace_run(200000u, 1000u);
+    const pace_result busy = pace_run(&correction_game, 200000u, 1000u, false);
     // Heavy ticks (400 us, ~5.2 ms rollback) coalesce to 20 Hz
     // while keeping 0 ticks of local input delay and valid view corrections.
-    const pace_result heavy = pace_run(400000u, 1000u);
+    const pace_result heavy = pace_run(&correction_game, 400000u, 1000u, false);
     PURR_CHECK(light.max_delay == 0u);
     PURR_CHECK(fair.max_delay == 0u);
     PURR_CHECK(busy.max_delay == 0u);
@@ -653,7 +658,7 @@ PURR_TEST(adaptive_rollback_pacing_coalesces_heavy_rollbacks_without_adding_inpu
     PURR_CHECK(heavy.corrections > 10u);
     PURR_CHECK(heavy.borrowed_freed == heavy.corrections * 2u);
     // When remote inputs stop changing, pacing flushes promptly and returns to 0 replays.
-    const pace_result settled = pace_run(400000u, 150u);
+    const pace_result settled = pace_run(&correction_game, 400000u, 150u, false);
     PURR_CHECK(settled.max_delay == 0u);
     PURR_CHECK(settled.late_again_ticks == 0u);
     PURR_CHECK(settled.verified_pos == settled.server_pos);
@@ -808,6 +813,49 @@ static void repair_client_hashes(const void *world, const purr_player_id *player
 {
     (void)world_hash;
     for (uint32_t i = 0; i < count; i++) out[i] = repair_client_hash(world, players[i]);
+}
+
+static bool far_tagged(void *world, purr_player_id player)
+{
+    (void)world;
+    (void)player;
+    return true;
+}
+
+static bool far_near_same(const void *predicted, const void *confirmed)
+{
+    return memcmp(predicted, confirmed, sizeof(correction_world)) == 0;
+}
+
+PURR_TEST(rollbacks_are_as_far_apart_in_games_that_hide_state_or_predict_whats_near)
+{
+    purr_game hides = correction_game;
+    hides.client_state = repair_client_state;
+    hides.load_client_state = repair_load_client_state;
+    hides.client_hash = repair_client_hash;
+    hides.client_hashes = repair_client_hashes;
+    purr_game near = correction_game;
+    near.predict_far = far_tagged;
+    near.near_same = far_near_same;
+    const purr_game *games[] = {&hides, &near};
+    // Light, fair, busy and heavy ticks, as above: at every tick, every tick, 30 Hz and 20 Hz
+    static const uint64_t steps[] = {5000u, 100000u, 200000u, 400000u};
+    for (uint32_t s = 0; s < 4u; s++) {
+        const pace_result all = pace_run(&correction_game, steps[s], 1000u, false);
+        for (uint32_t g = 0; g < 2u; g++) {
+            const pace_result one = pace_run(games[g], steps[s], 1000u, false);
+            PURR_CHECK(one.max_delay == 0u && one.repairs == 0u);
+            PURR_CHECK(one.again_ticks == all.again_ticks);
+            PURR_CHECK(one.corrections > 10u && one.borrowed_freed == one.corrections * 2u);
+        }
+    }
+    const pace_result settled = pace_run(&hides, 400000u, 150u, false);
+    PURR_CHECK(settled.late_again_ticks == 0u);
+    PURR_CHECK(settled.verified_pos == settled.server_pos);
+    // What only the server can know still comes as repairs, one a round trip, and nothing has to be sent whole for it
+    const pace_result repaired = pace_run(&hides, 400000u, 1000u, true);
+    PURR_CHECK(repaired.repairs > 10u && repaired.max_delay == 0u);
+    PURR_CHECK(repaired.borrowed_freed == repaired.corrections * 2u);
 }
 
 PURR_TEST(view_corrections_match_base_across_inplace_loss_bursts_growth_and_repairs)

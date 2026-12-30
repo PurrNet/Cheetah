@@ -2370,26 +2370,31 @@ func _added_under(e: Dictionary, how: String, cls: String) -> Array:
 # ...where it's added to one of the tree's own nodes: `get_tree().root`, which no scene change frees, the scene the match has,
 # or the `owner` of a node, the root of the scene that was placed in
 func _added_in_tree(e: Dictionary, how: String, cls: String, to: String) -> Array:
-	var node := PurrLowerMade.text(e.args[0])
-	if how == "add_sibling" and to != "current_scene":
-		err(e, "PGD0061", "Nothing can be beside `%s`. Use `%s.add_child(%s)`." % [PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), node] if to == "root" else
-			"`%s` is the root of a scene, and what's beside that isn't part of it. Use `%s.add_child(%s)`, or `get_tree().root.add_child(%s)` to keep `%s` when the scene changes." % [
-				PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), node, node, node])
+	var beside := how == "add_sibling"
+	if beside and to == "root":
+		err(e, "PGD0061", "Nothing can be beside `%s`. Use `%s.add_child(%s)`." % [PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.callee.obj), PurrLowerMade.text(e.args[0])])
 		return ["", "", ""]
 	if to == "owner":
 		var of: Dictionary = PurrLowerMade.owned_by(e.callee.obj)
 		var its: Array = [me(), "Entity:" + info.get("name", "")] if of.is_empty() else expr(of)
-		if its[0] == "" or PurrLower.BASES.get(lower._classes[cls].base, "") != "":
+		var body: bool = PurrLower.BASES.get(lower._classes[cls].base, "") != ""
+		if its[0] == "" or body and not (beside and lower.levels_change):
 			return ["", its[0], ""]
 		if not its[1].begins_with("Entity"):
 			err(of, "PGD0061", "`%s` isn't a node of the match, so it has no `owner` here." % PurrLowerMade.text(of))
 			return ["", "", ""]
 		lower.asks_owner = true
 		needs.world = maxi(needs.world, 1)
-		return ["Godot.OwnerOf(world, %s%s)" % [its[0], ", true" if lower._classes.get(its[1].trim_prefix("Entity:"), {}).get("base", "") == "SimulatedComponent" else ""], its[0], ""]
+		var asked: String = its[0] + (", true" if lower._classes.get(its[1].trim_prefix("Entity:"), {}).get("base", "") == "SimulatedComponent" else "")
+		var above := "" if body else "Godot.%s(world, %s)" % ["AboveOwner" if beside else "OwnerOf", asked]
+		if not beside:
+			return [above, its[0], ""]
+		if lower.levels_change:   # (the owner may be the scene's own root)
+			lower.keeps_beside_owner = true
+		return [above, its[0], "Godot.KeepBesideOwner(world, %%s, %s);" % asked.replace("%", "%%") if lower.levels_change else ""]
 	if not lower.levels_change:   # (one scene all through)
 		return ["", "", ""]
-	if to == "root" or how == "add_sibling":
+	if to == "root" or beside:
 		return ["", "", "Godot.KeepMade(%s);"]
 	if not lower.keeps_any:
 		return ["", "", ""]
@@ -2556,6 +2561,8 @@ func _handled_by(fn: String) -> Array:
 		if b.get("fn", "") != fn:
 			continue
 		var sig: String = b.get("sig_name", "")
+		if lower._signals.get(sig, {}).has("called"):   # (its node may be another's: only what is said to all of the match is emitted by name)
+			return ["the signal `%s`" % lower.signal_said(sig), lower.signal_said(sig) if b.kind == "world_signal" else ""]
 		match b.kind:
 			"signal":
 				return ["the signal `%s`" % sig, sig]
@@ -4713,6 +4720,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			lower.uses_chunks = true
 			needs.chunks_streaming = 2 if target else maxi(needs.chunks_streaming, 1)
 			return ["chunksStreaming." + name, "float" if name == "size" else "int"]
+	var of_all := lower.shared_world_signal(_dotted(e)) if not lower.shared_events.is_empty() else ""
+	if of_all != "":   # a .purr file's event, `Duel.hit`: the whole match's
+		return ["", "WorldSignal:" + of_all]
 	# An events autoload's signal (`Events.round_over`, the script extends SimulatedEvents): the whole match's
 	if obj.k == "name" and not locals.has(obj.id) and lower._autoloads.has(obj.id):
 		if lower._signals.get(name, {}).get("world", "") == obj.id:
@@ -4918,6 +4928,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			return of_ground
 		if name == "process_mode":
 			return PurrLowerOff.read(self, e, o, target)
+		var sent := lower.shared_signal(o[1].substr(7), name) if o[1].begins_with("Entity:") else ""
+		if sent != "":
+			return [o[0], "Signal:" + sent]
 		if lower._signals.get(name, {}).has("world"):
 			err(e, "PGD0083", "`%s` is a signal of %s. Emit it with `%s.%s.emit(...)`." % [name, lower._signals[name].world, lower._signals[name].world, name])
 			return ["", ""]
@@ -4959,7 +4972,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(_gd_text(e.obj)))
 		elif other == "":
 			err(e, "PGD0060", "Can't read `%s` without the node's class. Write `(node as Target).%s` or type the variable (`var t: Target`)." % [name, name], _godots(name))
-		else:
+		elif not _without(e, other + "." + name):
 			err(e, "PGD0060", "%s has no simulated field `%s`. Fields starting with `_` are local." % [other, name])
 		return ["", ""]
 	if o[1] in ["Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Vector4i"] and name.length() > 1 and RegEx.create_from_string("^[xyzw]+$").search(name) != null:
@@ -5699,6 +5712,11 @@ func _called(e: Dictionary) -> Array:
 			var call := _other_call(e, o[0], target, name, texts, args)
 			if not call.is_empty():
 				return call
+			if lower._classes.get(target, {}).get("sent", {}).has(name):
+				err(e, "PGD0071", "`%s` is a command, which a player's machine sends the match: `Simulated.send_command(target.%s, [...])` in a script that isn't simulated. Here, change %s's fields, or call a function of the .purr file that both use." % [name, name, target])
+				return ["", ""]
+			if _without(e, target + "." + name):
+				return ["", ""]
 			var has := func(c: String) -> bool: return lower._classes.has(c) and lower._classes[c].funcs.any(func(f): return f.name == name)
 			if name.begins_with("_") and lower._classes.get(target, {}).get("chain", [target]).any(has):
 				err(e, "PGD0071", "`%s()` starts with `_`, so it is `%s`'s own, not called from another node. Remove the leading `_` to call it: `%s()`." % [name, target, name.substr(1)])
@@ -6995,12 +7013,12 @@ func _helper_call(e: Dictionary, f: Dictionary, cls: String, fn_name := "") -> A
 # whole match
 func _emit_signal(e: Dictionary, target: String, sig: String, args: Array) -> Array:
 	if worker:
-		err(e, "PGD0109", "`%s` is a worker, so it can't emit `%s`: a signal is the match's, and a worker has only what it is passed. Return what it made, and emit from the command the code that awaits it sends." % [fname, sig])
+		err(e, "PGD0109", "`%s` is a worker, so it can't emit `%s`: a signal is the match's, and a worker has only what it is passed. Return what it made, and emit from the command the code that awaits it sends." % [fname, lower.signal_said(sig)])
 		_worker_said = true
 		return ["", ""]
 	var s: Dictionary = lower._signals[sig]
 	if args.size() != s.params.size():
-		err(e, "PGD0073", "`%s` has %d parameter%s (%s). Emit it with the same number." % [sig, s.params.size(), "" if s.params.size() == 1 else "s", PurrLower._signature(s.params)])
+		err(e, "PGD0073", "`%s` has %d parameter%s (%s). Emit it with the same number." % [lower.signal_said(sig), s.params.size(), "" if s.params.size() == 1 else "s", PurrLower._signature(s.params)])
 		return ["", ""]
 	var fields := PackedStringArray()
 	for i in args.size():
@@ -7008,7 +7026,7 @@ func _emit_signal(e: Dictionary, target: String, sig: String, args: Array) -> Ar
 		var code: String = args[i][0]
 		if PurrLower.has_player_type(p_ctx) and e.args.size() == args.size():
 			note_nobody("signal:%s.%d" % [sig, i], s.params[i].name, e.args[i])
-		if PurrLower.has_player_type(args[i][1]) and PurrLower.merge_player_type(p_ctx, args[i][1]) != p_ctx:
+		if not s.has("called") and PurrLower.has_player_type(args[i][1]) and PurrLower.merge_player_type(p_ctx, args[i][1]) != p_ctx:
 			if not planning:
 				lower.note_player("signal:%s.%d" % [sig, i], p_ctx, args[i][1])
 		elif p_ctx == "PlayerID" and args[i][1] == "int":
@@ -7016,9 +7034,7 @@ func _emit_signal(e: Dictionary, target: String, sig: String, args: Array) -> Ar
 		else:
 			code = _kept_as(args[i], p_ctx)
 		fields.append("%s = %s" % [PurrLower.word(s.params[i].name), code])
-	if target == "":
-		return ["Send(Godot.Signals.%s { %s })" % [sig, ", ".join(fields)], "void"]
-	return ["%s.Send(Godot.Signals.%s { %s })" % [target, sig, ", ".join(fields)], "void"]
+	return ["%sSend(%s { %s })" % [target + "." if target != "" else "", lower.signal_event(sig), ", ".join(fields)], "void"]
 
 
 # The enum `Mode`, or `Ship.Mode`, names: its key, "" for what isn't one
@@ -8142,7 +8158,10 @@ func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> 
 			err(e, "PGD0074", "`%s` is local. Use it in a view or remove the leading underscore." % name, name)
 			return ["", ""]
 		if lower.declaring(cls, "signals", name) != "":
-			return [me(), "Signal:" + name]
+			var shared := lower.shared_signal(cls, name)
+			return [me(), "Signal:" + (shared if shared != "" else name)]
+		if _without(e, cls + "." + name):
+			return ["", ""]
 		var xf := _sys_transform(sp.base, name, e, target)
 		if not xf.is_empty():
 			return xf

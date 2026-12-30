@@ -2210,6 +2210,7 @@ purr_e2e_test(given_outs) # ...and what a call at an entity makes with an `out`,
 purr_e2e_test(given_fails) # ...and one there of a function that fails
 purr_e2e_test(given_maybe) # ...and one at a Maybe, which does nothing at all where there's nobody
 purr_e2e_test(given_loops) # ...and in a loop's condition, whose rounds each make their own
+purr_e2e_test(query_order) # A view's query handed to a function that names its components in another order
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)
@@ -2344,6 +2345,11 @@ purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses
 purr_e2e_test(expected)
 purr_e2e_test(expected_shards) # ...in a sharded world: the other shard's entity is there, a reference to nothing says so once
+# ...and the same with its C in several files. Of what's static through PURR_SHARD_FN, its code uses variables too
+purr_add_game(purrc_e2e_expected_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/expected_shards.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/expected_shards_test.c)
+target_include_directories(purrc_e2e_expected_shards_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_expected_shards_split COMMAND purrc_e2e_expected_shards_split)
 # ...in a build with its names stripped (a release's): each site says a message of no names and no place, once
 purr_add_game(purrc_e2e_expected_stripped STRIP_NAMES SOURCES e2e/expected.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/expected_test.c")
@@ -4259,6 +4265,17 @@ if(PURR_DOTNET AND NOT PURR_WEB)
         set_tests_properties(purr_docs_godot_csharp PROPERTIES FIXTURES_REQUIRED purr_csharp LABELS "docs;godot-csharp")
     endif()
 endif()
+
+# The games here whose C takes the sanitize preset's compiler half a minute or more (cmake/Purr.cmake)
+purr_long_test_games(
+    UNOPTIMIZED
+        purrc_e2e_godot_character3d purrc_e2e_identity_agent_run purrc_e2e_identity_obstacle_run
+        purrc_e2e_identity_wheels_run purrc_e2e_math purrc_e2e_players_ceiling purrc_e2e_prefabs
+        purrc_e2e_repeated_reads_random purrc_e2e_repeated_reads_random_plain purrc_e2e_row_get
+        purrc_e2e_row_get_debug purrc_e2e_view_lookup_size purrc_e2e_visibility_inputs_hides
+        purrc_e2e_visibility_inputs_shuts purrc_e2e_visibility_inputs_watched
+    NO_POINTER_OVERFLOW
+        purrc_e2e_indexed_loops purrc_e2e_row_changes)
 
 # Every test here whose program links the platform layer runs on its pool: the label `threads` (cmake/ThreadTests.cmake)
 purr_threads_tests_linking_platform()

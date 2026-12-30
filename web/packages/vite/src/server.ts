@@ -125,10 +125,10 @@ export async function buildDedicatedServer(options: BuildServerOptions): Promise
         const lines = lowered.problems.map(p => saidAt(root, "error", p.file, p.line, p.column, p.message, p.code).text);
         throw new Error(`purr: the server can't build. Fix these errors:\n${lines.join("\n")}`);
     }
-    if (lowered.empty) {
+    if (lowered.empty && !shared.file) {
         throw new Error(
             "purr: the server can't build because the project has no simulated classes. " +
-            "Add one, like export class Player extends Simulated { ... }, in a file that tsconfig.json includes.",
+            "Add one, like export class Player extends Simulated { ... }, in a file that tsconfig.json includes, or write the game in .purr files.",
         );
     }
 

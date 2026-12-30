@@ -1,0 +1,31 @@
+{
+    "name": "Duel.Setup",
+    "rootNamespace": "",
+    "references": [
+        "PurrNet.Runtime",
+        "Duel.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Game",
+        "PurrNet.Cheetah.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "PURR_GAME_TYPES"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.cheetah.generated",
+            "expression": "",
+            "define": "PURR_GAME_TYPES"
+        }
+    ],
+    "noEngineReferences": false
+}

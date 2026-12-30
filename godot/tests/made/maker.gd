@@ -105,12 +105,29 @@ func make_more() -> void:
 	k.launch(Vector3(1, 0, 0))
 	add_sibling.call_deferred(k)
 	launched = k.launch(Vector3(1, 0, 0))
+	# Beside the scene's root, and under this one's parent by a Callable
+	var q := crate.instantiate() as RigCrate
+	q.position = Vector3(0, 57, 0)
+	owner.add_sibling(q)
+	q.kind = 12
+	q.linear_velocity = Vector3(1, 0, 0)
+	var r := crate.instantiate() as RigCrate
+	r.position = Vector3(0, 60, 0)
+	r.linear_velocity = Vector3(1, 0, 0)
+	Callable(self, "add_sibling").call_deferred(r)
+	r.kind = 13
 	# By a node under it, in a field its scene sets
 	var p := POST.instantiate() as RigPost
 	add_sibling(p)
 	p.gauge.count = 3
 	p.gauge.marks.append(p.gauge.count)
 	gauged = p.gauge.raise(2) * 10 + p.gauge.count + p.gauge.marks.size() * 100
+	# Beside the root of the scene that node was made with
+	var s := crate.instantiate() as RigCrate
+	s.position = Vector3(0, 54, 0)
+	p.gauge.owner.add_sibling(s)
+	s.kind = 14
+	s.linear_velocity = Vector3(1, 0, 0)
 	# Under one twice as large, and moved on once a line has looked at what's under it
 	var t := POST.instantiate() as RigPost
 	wide.add_child(t)

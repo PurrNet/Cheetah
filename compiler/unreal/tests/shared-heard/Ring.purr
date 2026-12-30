@@ -1,0 +1,71 @@
+// What C++ hears of a .purr file's events, and sends of its commands
+namespace Ring;
+
+/// A fighter of the match.
+component Player
+{
+    int health = 100;
+    int marks;
+}
+
+component Shield { int left = 3; }
+
+enum Side { Red, Blue }
+struct Badge { int stars = 2; float3 at; Entity of; }
+
+/// What the match says to a boxer.
+event Hit
+{
+    /// How hard.
+    int damage;
+    PlayerID by;
+    Badge badge;
+}
+
+/// ...and to everyone.
+event RoundOver { int number; }
+
+singleton Round { int number; }
+
+/// Restores a boxer's health.
+command(int amount) Heal(mut Player player, with ownership)
+{
+    if (amount > 0 && amount <= 20) player.health += amount;
+}
+
+command(int damage, Entity from) Strike(mut Player player, PlayerID sender)
+{
+    player.health -= damage;
+    this.Send(Hit { damage = damage, by = sender });
+}
+
+/// Each kind of value.
+command(List<int> more, Badge badge, PlayerID who, int by = 3, Side side = Side.Blue, string name = "none", float3 off = float3(1, 2, 3)) Mark(mut Player player, PlayerID sender)
+{
+    player.marks = by + badge.stars + more.count;
+}
+
+// Its value has a name of the component's
+command(int health = 100) Set(mut Player player, PlayerID sender) { player.health = health; }
+
+command(Color tint = Color(1, 0, 0, 1)) Paint(with Player, PlayerID sender) { }
+
+// A command of two of them
+command() Raise(mut Shield shield, with Player, PlayerID sender) { shield.left -= 1; }
+
+/// The whole match's.
+command() Restart(mut Round round, PlayerID sender)
+{
+    round.number += 1;
+    Send(RoundOver { number = round.number });
+}
+
+command(int seconds = 3) Pause(PlayerID sender) { Send(Odd { spare = seconds }); }
+
+// What C++ can't have
+command(int? spare) Maybe(with Player, PlayerID sender) { }
+command(int? spare) Later(PlayerID sender) { }
+command(int by) Marks(with Player, PlayerID sender) { }
+command(int by) Activate(with Player, PlayerID sender) { }
+command(int by) Nobody(PlayerID sender, with ownership) { }
+event Odd { int? spare; }

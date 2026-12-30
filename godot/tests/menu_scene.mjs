@@ -21,6 +21,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { run as program } from "../../tools/test_program.mjs";
+import { saidWrong } from "./said_wrong.mjs";
 
 const { values } = parseArgs({ options: { godot: { type: "string" }, addon: { type: "string" }, work: { type: "string" }, purr: { type: "string" },
     case: { type: "string" }, csharp: { type: "boolean" } } });
@@ -311,8 +312,7 @@ const env = { PURR: resolve(values.purr), PURR_TOOLCHAINS: join(work, "toolchain
 async function run(what, seconds, project, args, allowed = "\0", ends = 0) {
     const ended = await program(values.godot, ["--headless", "--path", project, ...args], { what, seconds, env }), { out } = ended;
     if (ended.code !== ends) fail(`${ended.why ?? `${what} ended with 0, not ${ends}`}\n${out.slice(-4000)}`);
-    const bad = out.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line) && !line.includes(allowed)
-        && !line.includes("Unable to start the timer because it's not inside the scene tree")); // its own editor's (run.cmake)
+    const bad = saidWrong(out, (line) => line.includes(allowed));
     if (bad) fail(`${what} said: ${bad}\n${out.slice(-4000)}`);
     console.log(`${said}: ${what} (${ended.seconds.toFixed(1)} s)`);
     return out;
