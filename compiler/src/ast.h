@@ -897,6 +897,16 @@ typedef struct decl {
     // the singletons it takes; to the schedule it's the system its signature says
     bool extern_system;
     bool by_chunk; // ...with [ByChunk]: its C is asked what each chunk has for it first (purr/rows.h, By chunk)
+    // [Rests], which a package's or a front end's own system says of itself: a chunk whose rows it left as they were is
+    // left alone until something they go by is written (rest_codegen.inc)
+    bool rests;
+    loc rests_at;
+    // ...and whether its rows go by nothing but their own components (purity.c, infer_rests), and what is above them,
+    // as ABOVE_ bits. What else they go by, where they do
+    bool rests_still;
+    unsigned rests_above;
+    const char *rests_why;
+    loc rests_why_at;
     const char *c_name; // Records: the C struct name. Extern functions and systems: the C function, from [NativeName] or the name.
     const char *gen_name; // Its name in generated C (Combat_Health for Combat.Health), which codegen gives every declaration once, before it writes any
     // Overloads, as in C#: functions that share a name, a type's methods that

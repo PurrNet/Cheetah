@@ -176,7 +176,7 @@ static void copy_whole(physics *p, const purr_entities *entities, const uint64_t
         memcpy(bytes + (size_t)i * sizeof(purr_entity_slot), slots, (size_t)n * sizeof(purr_entity_slot));
         i += n;
     }
-    const uint32_t mark = purr_scratch_mark();
+    const uint64_t mark = purr_scratch_mark();
     const purr_list copy = purr_list_from(bytes, (int32_t)total, 1);
     purr_list_set(&p->topology, copy, 1, PURR_IN_MATCH);
     purr_scratch_reset(mark);

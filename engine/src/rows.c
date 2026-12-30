@@ -484,7 +484,10 @@ void purr_rows_walk_begin(purr_rows_walk *walk, void *world, const purr_entities
         words += (uint64_t)each * t->chunks;
         walk->rows += t->count;
     }
-    if (!walk->rows) return; // Nothing to ask of
+    if (!walk->rows) { // Nothing to ask of, and purr_rows_walk_next has nothing to give back
+        purr_scratch_reset(walk->mark);
+        return;
+    }
     // The bits, and a chunk's own after them
     walk->bits = purr_scratch_memory(((size_t)words + widest) * sizeof(uint64_t));
     walk->admitted = walk->bits + words;
