@@ -1925,7 +1925,7 @@ namespace PurrNet.Cheetah.CSharp
                         {
                             // ...and one called on a component the code is handed runs for that component's entity
                             // (Identity.Entities, Handed), which needs what it runs beside that (NeedsOf)
-                            changed |= HandedReach(site.Receiver, callee) | calledForAnother.Add(callee.Method);
+                            changed |= HandedReach(site.Receiver, callee) | calledOnHanded.Add(callee.Method);
                         }
                         else if (PicksItsOwnAt(f, site) || LooksItUp(site, callee))
                         {
@@ -2218,14 +2218,17 @@ namespace PurrNet.Cheetah.CSharp
             // ...and what those run without being handed what it reaches, where the entity has the component it's of, or code may
             // add one: a lone `Weapon` needs nothing of what `if (TryGetComponent(out Weapon weapon)) hit = weapon.Damage;` asks
             // of a Player's
-            var running = facts.Values.Where(f => IsUnder(identity, f.Identity) && (f.Entry || invokedLater.Contains(f.Method) || calledForAnother.Contains(f.Method))).OrderBy(f => f.Code.SpanStart).ToList();
+            var called = facts.Values.Where(f => IsUnder(identity, f.Identity)).OrderBy(f => f.Code.SpanStart).ToList();
+            var running = called.Where(f => f.Entry || invokedLater.Contains(f.Method) || calledForAnother.Contains(f.Method)).ToList();
+            var handed = called.Where(f => calledOnHanded.Contains(f.Method)).ToList();
             bool MayHave(INamedTypeSymbol type) => with == null || IsUnder(identity, type) || needs.Any(n => IsUnder(n.Type, type)) || with.Any(w => IsUnder(w, type))
                 || GameAdds().Any(add => IsUnder(add.Type, type));
             for (int before = -1; before != needs.Count;)
             {
                 before = needs.Count;
-                foreach (var body in RunBeside(running, MayHave))
-                    foreach (var bound in body.Components.Where(b => b.Needed && b.Parameter == null && !IsAbove(b.Type, body.Identity) && !IsUnder(identity, b.Type) && !needs.Any(n => Same(n.Type, b.Type))))
+                // (beside a handed component's method, what's read there alone: calledOnHanded)
+                foreach (var (body, named) in RunBeside(running, MayHave).Select(f => (f, true)).Concat(RunBeside(handed, MayHave).Select(f => (f, false))))
+                    foreach (var bound in body.Components.Where(b => b.Needed && (named || b.Use != Access.None) && b.Parameter == null && !IsAbove(b.Type, body.Identity) && !IsUnder(identity, b.Type) && !needs.Any(n => Same(n.Type, b.Type))))
                         needs.Add(new Need { Type = bound.Type, By = bound.By ?? body.Method, At = bound.At });
             }
             // (each entity with a body's class is given a Transform the body reaches: one it doesn't use is no error, as a component

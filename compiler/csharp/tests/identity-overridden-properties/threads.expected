@@ -11,6 +11,7 @@ Collar_Look (per entity): across threads
 Crab_Pinch (per entity): across threads
 Egg_Look (per entity): across threads
 Feather_Tick (per entity): across threads
+Hermit_Count (per entity): across threads
 Leaf_Tick (per entity): across threads
 Pup_Eat (per entity): across threads
 Pup_Rate (per entity): across threads

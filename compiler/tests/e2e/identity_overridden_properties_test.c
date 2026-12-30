@@ -128,7 +128,8 @@ PURR_TEST(identity_overridden_properties_read_of_their_class)
         if (purr_has_Snail(&world, e)) alone += same("the snail", "its guard", (float)purr_get_Snail(&world, e).guard, purr_has_Shell(&world, e) ? 2 + 5 : 1);
         if (purr_has_Ant(&world, e)) alone += same("the ant", "what it carried", (float)purr_get_Ant(&world, e).carried, purr_has_QueenAnt(&world, e) ? 5 * 2 * 10 : purr_has_RedAnt(&world, e) ? 5 * 2 * 3 : 0);
         if (purr_has_Crab(&world, e)) alone += same("the crab", "what it held", (float)purr_get_Crab(&world, e).held, purr_has_Claw(&world, e) ? 4 + 6 : 1);
+        if (purr_has_Hermit(&world, e)) alone += same("the hermit", "the hands it counted", (float)purr_get_Hermit(&world, e).hands, purr_has_Arm(&world, e) ? 210 : purr_has_Claw(&world, e) ? 103 : 3);
     }
-    PURR_CHECK(alone == 7);
+    PURR_CHECK(alone == 10);
     purr_world_free(&world);
 }

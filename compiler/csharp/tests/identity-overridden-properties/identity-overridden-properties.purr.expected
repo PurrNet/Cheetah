@@ -256,6 +256,17 @@ system Egg_Look(mut Egg egg, World world)
 
 component Feather { }
 
+component Hermit
+{
+    int hands;
+}
+
+[Tick]
+system Hermit_Count(mut Hermit hermit, World world)
+{
+    hermit.hands = Hands_Of(hermit, this);
+}
+
 component Leaf
 {
     float fallen;
@@ -342,6 +353,9 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Crab, Claw, Arm);
     Spawn(Crab);
     Spawn(Claw);
+    Spawn(Hermit);
+    Spawn(Hermit, Claw);
+    Spawn(Hermit, Claw, Arm);
 }
 
 component Scale
@@ -551,6 +565,11 @@ float Nest_Room() given (Transform transform)
     return transform.localScale.x * 0.5;
 }
 
+int Hands_Of(Hermit hermit, Entity hermitEntity) given (World world)
+{
+    return (Hermit_Counted() at hermitEntity with hermit);
+}
+
 void Leaf_Fall() given (mut Transform transform, mut Leaf leaf)
 {
     transform.position += float3(0, -1, 0);
@@ -609,9 +628,26 @@ int Pup_Count(int pairs)
     return pairs * 2;
 }
 
+int Hermit_Counted() given (World world, Entity self)
+{
+    mut int counted = Hands_Any(Entity<Arm>(self)) ? 10 : 3;
+    if (world.Has<Claw>(self)) counted += (Claw_Armed() at self) ? 200 : 100;
+    return counted;
+}
+
 int Crate_Boards()
 {
     return 3;
+}
+
+bool Hands_Any(Entity<Arm> arm) given (World world)
+{
+    return world.Has<Arm>(arm);
+}
+
+bool Claw_Armed() given (World world, Entity self)
+{
+    return Hands_Any(Entity<Arm>(self));
 }
 
 // `Pup.Reach` called for an entity: the body that runs for its class

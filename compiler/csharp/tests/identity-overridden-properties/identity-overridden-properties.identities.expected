@@ -113,6 +113,13 @@
       "movesTransform": true,
       "methods": [],
       "commands": [] },
+    { "name": "Hermit", "class": "Hermit", "file": "Hermit.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "hands", "key": "hands", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hermit_Count", "method": "Count", "kind": "simulate", "line": 9 }],
+      "commands": [] },
     { "name": "Leaf", "class": "Leaf", "file": "Leaf.cs", "line": 5, "transform": true,
       "fields": [
         { "name": "fallen", "key": "fallen", "kind": "state", "serialized": true, "shape": 1 }
@@ -220,11 +227,13 @@
     { "class": "Ant", "method": "Carry", "file": "Ant.cs", "line": 10 },
     { "class": "Eel", "method": "Crawl", "file": "Worm.cs", "line": 12 },
     { "class": "Feather", "method": "Fall", "file": "Feather.cs", "line": 6 },
+    { "class": "Hermit", "method": "Counted", "file": "Hermit.cs", "line": 14 },
     { "class": "Leaf", "method": "Fall", "file": "Leaf.cs", "line": 9 },
     { "class": "QueenAnt", "method": "Carry", "file": "Ant.cs", "line": 10 },
     { "class": "RedAnt", "method": "Carry", "file": "Ant.cs", "line": 10 },
     { "class": "Worm", "method": "Crawl", "file": "Worm.cs", "line": 12 }
   ],
   "classes": [
+    { "name": "Hands", "class": "Hands", "file": "Hermit.cs", "line": 23, "methods": [], "commands": [] },
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 12, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

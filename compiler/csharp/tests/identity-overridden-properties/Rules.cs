@@ -37,5 +37,8 @@ public static class Rules
         Spawn(new Crab(), new Claw(), new Arm());
         Spawn(new Crab());
         Spawn(new Claw());
+        Spawn(new Hermit());
+        Spawn(new Hermit(), new Claw());
+        Spawn(new Hermit(), new Claw(), new Arm());
     }
 }
