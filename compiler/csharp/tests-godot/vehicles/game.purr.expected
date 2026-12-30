@@ -77,6 +77,7 @@ component Marshal
 {
     Entity<Car> Pace;
     Entity Parked;
+    Prefab<Car> Spare;
     float Slowest;
 }
 
@@ -93,10 +94,7 @@ system Marshal_Step(mut Marshal marshal, query (Car car) everyCar, mut World wor
     marshal.Slowest = world.Get<Vehicles.Vehicle>(marshal.Parked).engineForce;
     if (marshal.Slowest > 100.0)
     {
-        mut Box3D.Body spareBody = GodotScene0_Box3D_Body();
-        spareBody.position = float3(5, 1, 0);
-        spareBody.rotation = GodotScene0__rotation();
-        Spawn(GodotScene0_Car(), spareBody, Vehicles.Vehicle, GodotScene { scene = 0 }); // @spawn 0 Car
+        Spawn(marshal.Spare, Box3D.Body { position = float3(5, 1, 0) });
     }
     foreach (var car in everyCar)
     {
@@ -144,12 +142,6 @@ void GodotCarSteeringSubtract(mut World world, Entity car, float value)
 {
     world.Edit<Vehicles.Vehicle>(car, edited) { Vehicles.SetSteering(edited, edited.steering - value); }
 }
-
-Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
-
-Car GodotScene0_Car() { return Car { }; } // @scene 0 Car
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
 
 // Godot's Brake of a VehicleWheel3D
 void GodotWheelBrake(mut World world, Entity wheel, float value)

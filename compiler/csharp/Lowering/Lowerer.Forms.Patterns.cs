@@ -21,6 +21,8 @@ namespace PurrNet.Cheetah.CSharp
             public string Text;
             public List<PatternValue> Parts;
             public ITypeSymbol Type;
+            public bool Prefab;     // Unity's, whose type is a GameObject's as any other
+            public string None => Prefab || IsGodotPackedScene(Type) ? "default" : "null"; // (Purr has no null of a prefab)
         }
 
         // What Purr's switch takes: a whole number, a char, an enum.
@@ -214,11 +216,12 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 return new PatternValue { Parts = parts, Type = type };
             }
+            bool prefab = IsPrefabValue(e, model);
             if (IsPlainRead(e))
-                return new PatternValue { Text = Expression(e), Type = type };
+                return new PatternValue { Text = Expression(e), Type = type, Prefab = prefab };
             // (an expression has no statement before it to keep a local in: an operator on plain reads is read again)
             if (before == null && IsRepeatable(e))
-                return new PatternValue { Text = Expression(e), Type = type };
+                return new PatternValue { Text = Expression(e), Type = type, Prefab = prefab };
             if (before == null)
             {
                 RefuseAt(e, id, $"Store `{e}` in a local before this switch: `var value = {e};`");
@@ -229,7 +232,7 @@ namespace PurrNet.Cheetah.CSharp
             string text = WithAhead(e, reads, () => Expression(e));
             before.AddRange(reads);
             before.Add("var " + name + " = " + text + ";");
-            return new PatternValue { Text = name, Type = type };
+            return new PatternValue { Text = name, Type = type, Prefab = prefab };
         }
 
         // ---- switch expressions ----
@@ -373,7 +376,7 @@ namespace PurrNet.Cheetah.CSharp
                 case UnaryPatternSyntax not:
                 {
                     if (not.Pattern is ConstantPatternSyntax unlike && value.Parts == null)
-                        return IsNull(unlike.Expression) ? value.Text + " != null" : ConstantTest(value, unlike.Expression, negated: true);
+                        return IsNull(unlike.Expression) ? value.Text + " != " + value.None : ConstantTest(value, unlike.Expression, negated: true);
                     var inner = PatternTest(not.Pattern, value, designations, id);
                     return inner == null ? null : Negated(inner);
                 }
@@ -410,7 +413,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             }
             if (IsNull(constant))
-                return value.Text + (negated ? " != null" : " == null");
+                return value.Text + (negated ? " != " : " == ") + value.None;
             if (model.GetConstantValue(constant).Value is bool truth && value.Type?.SpecialType == SpecialType.System_Boolean)
                 return truth != negated ? value.Text : Negated(value.Text);
             return OperandText(value.Text) + (negated ? " != " : " == ") + Expression(constant);

@@ -220,6 +220,11 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
                        STR_ARG(path));
             continue;
         }
+        if (existing >= 0 && child->loose) {
+            diag_error(child->at, "'loose' is for the entity's own prefab to say. Remove it here, or write it before 'entity "
+                       STR_FMT "' in the source prefab", STR_ARG(child->name));
+            continue;
+        }
         if (existing >= 0) {
             // This block targets a child contributed by the base prefab. Keep
             // its entity/order and inherited value scopes; merge written fields
@@ -240,7 +245,7 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
                            PREFAB_EXPANDED);
             break;
         }
-        const int added = prefab_append_entity(p, path, index, child->at);
+        const int added = prefab_append_entity(p, path, child->loose ? -1 : index, child->at);
         prefab_compose(c, p, added, child, scope, stack, depth + 1, false, from_base);
     }
     c->unit = saved;

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://tests/made/maker.gd" id="maker"]
+[ext_resource type="Script" path="res://tests/made/gauge.gd" id="gauge"]
 [ext_resource type="PackedScene" path="res://tests/made/crate.tscn" id="crate"]
 [ext_resource type="PackedScene" path="res://tests/made/hero.tscn" id="hero"]
 
@@ -9,10 +10,15 @@ size = Vector3(1, 6, 20)
 
 [node name="Rig" type="Node3D"]
 
-[node name="Maker" type="Node3D" parent="."]
+[node name="Maker" type="Node3D" parent="." node_paths=PackedStringArray("wide")]
 script = ExtResource("maker")
 crate = ExtResource("crate")
 hero = ExtResource("hero")
+wide = NodePath("../Wide")
+
+[node name="Wide" type="Node3D" parent="."]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 100, 0)
+script = ExtResource("gauge")
 
 [node name="Wall" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 19.5, 0)

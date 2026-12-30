@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/made/post.gd" id="post"]
+[ext_resource type="Script" path="res://tests/made/gauge.gd" id="gauge"]
+
+[sub_resource type="SphereShape3D" id="ball"]
+
+[node name="Post" type="Node3D" node_paths=PackedStringArray("gauge")]
+script = ExtResource("post")
+gauge = NodePath("Gauge")
+
+[node name="Gauge" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+script = ExtResource("gauge")
+
+[node name="Ball" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+gravity_scale = 0.0
+
+[node name="Shape" type="CollisionShape3D" parent="Ball"]
+shape = SubResource("ball")
