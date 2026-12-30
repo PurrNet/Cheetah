@@ -12,7 +12,7 @@ const EDITED := PurrLowerOrder.EDITED
 ## `var b := a` of an array or a dictionary: whether `b` was made another name of `a`'s place, or refused, so there is
 ## no more to write for it
 static func named(ctx: PurrLowerCtx, s: Dictionary) -> bool:
-	if s.value == null:
+	if s.value == null or PurrLowerCtx.says_copies:
 		return false
 	var sources := _held_by(ctx, s.value)
 	if sources.is_empty():
@@ -70,6 +70,8 @@ static func handed(ctx: PurrLowerCtx, e: Dictionary, fn: String) -> bool:
 
 
 static func _apart(ctx: PurrLowerCtx, at: Dictionary, target: Dictionary, value: Dictionary) -> bool:
+	if PurrLowerCtx.says_copies:
+		return true
 	var sources := _held_by(ctx, value)
 	var into := _last(target)
 	sources.erase(into)

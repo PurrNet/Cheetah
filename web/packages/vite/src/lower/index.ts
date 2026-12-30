@@ -10,7 +10,7 @@ import { animatorAssets } from "./animator.js";
 import { Shared, editorShared } from "../shared.js";
 import { Classes, holdsSimulated, ownName } from "./classes.js";
 import {
-    Code, floatText, intText, madeOf, maker, purrText, SUPPORT, textOf, zeroOf, type Compile, type Context,
+    Code, floatText, intText, madeOf, maker, purrText, saysCopies, SUPPORT, textOf, zeroOf, type Compile, type Context,
 } from "./code.js";
 import {
     heardByEach, OWN_ENUMS, ownEnumNames, problemAt, purrLocal, purrType, purrTypeName, purrWord, sameType, schemaName, viewCallEvent, viewCallRoot,
@@ -371,7 +371,7 @@ export class Frontend {
         });
         const assets = animatorAssets(classes.animatorControllers, classes.playedAnimators(), [...classes.animatorUses.values()]);
         const assetSources = classes.animatorControllers.flatMap(ctrl => ctrl.sources);
-        return { purr: out.text(), assets, assetSources, map: out.map(), problems: each, files: bindings, texts, families,
+        return { purr: out.text() + (saysCopies ? "\n// plain values: \n" : ""), assets, assetSources, map: out.map(), problems: each, files: bindings, texts, families,
                  empty: classes.all.length === 0 && classes.entities.length === 0, loads: loadsOf(program),
                  opensRooms: opensRooms(program) };
     }
@@ -1197,7 +1197,7 @@ class Writer {
         }
         for (const p of method.params) {
             // A component of the entity's, which super.drive(body) hands on: one that is a part goes as its own entity
-            if (!p.component) params.push(`${purrType(p.type)} ${name(p.name)}`);
+            if (!p.component) params.push(`${code.handedBack.has(p.name) ? "mut " : ""}${purrType(p.type)} ${name(p.name)}`);
             else if (p.part) params.push(`${p.type.k === "physicsComp" ? `Entity<${purrType(p.type)}>` : purrType(p.type)} ${name(p.name)}`);
             else if (needs.paramAccess.get(p.name)) own.push(`${needs.paramAccess.get(p.name) === 2 ? "mut " : ""}${asked(p)} ${name(p.name)}`);
         }

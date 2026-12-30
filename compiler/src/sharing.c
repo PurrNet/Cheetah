@@ -226,6 +226,7 @@ typedef struct val {
     const expr *lent_from; // ...all of one list's, each once: where that is
     const expr *lent_by;   // ...and the line that put them in
     set late;       // A name: where something else was put, or a list grew, since. Whether that's where it is may be the calls' to say
+    set old;        // An argument that's a value: ...since it was one, for what the call reads in it
     uint64_t whose;
     uint64_t kept;  // Parameters a task has kept
     set via;        // A name: the locals it goes through, by slot. Only in the last round, as the next
@@ -893,6 +894,13 @@ static const expr *bare(const expr *e)
 
 static bool quiet(const sharing *s, const decl *d);
 
+// What a call of `d` runs: the one that replaced a virtual one. (A dispatch is written out as the cases it asks for)
+static const decl *runs(const decl *d)
+{
+    while (d && d->replaced_by) d = d->replaced_by;
+    return d;
+}
+
 // The fields a function and what it calls write, a bit for a name, and one for a type of list whose elements it writes
 static uint64_t fields_written(const sharing *s, const decl *d)
 {
@@ -916,7 +924,7 @@ static bool steady(const sharing *s, const expr *e)
     case E_CALL: case E_METHOD: {
         const bool ours = e->call == CALL_CONSTRUCT || e->call == CALL_BUILTIN || e->call == CALL_ENUM_COUNT
             || (e->call == CALL_WORLD && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "Edit")) && !e->block)
-            || (e->call == CALL_FUNCTION && !e->object && e->method && quiet(s, e->method) && !e->arg_mut && !e->arg_out);
+            || (e->call == CALL_FUNCTION && !e->object && e->method && quiet(s, runs(e->method)) && !e->arg_mut && !e->arg_out);
         if (!ours || (e->object && !names_no_value(e->object) && !steady(s, e->object))) return false;
         for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->is_out || !steady(s, e->args.items[i])) return false;
         return true;
@@ -1659,7 +1667,7 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
 {
     sharing *const s = c->s;
     val v = o;
-    v.own = v.entry = v.value = v.early = false; // (What a list has room for is in the list's own memory)
+    v.own = v.entry = v.early = false; // (A value's elements are the list's own until one is written, which may give that a list of its own)
     v.made = -1;
     v.path = NULL;
     v.put = (set){0};
@@ -1692,6 +1700,7 @@ static val inside_value(ctx *c, const val o, const use how, const loc at)
         if (v.copy && how == U_EDIT) twice(s, v.to.items[i], because(c, F_THROUGH, at), 0);
     }
     v.object = object;
+    if (v.value) late_now(c, &v);
     if (how == U_EDIT) changed_elsewhere(c, v.by, v.to);
     followed(c, &v, how);
     if (!object) v.to = o.to; // What it was read from
@@ -2241,13 +2250,16 @@ static bool changes_by(const code *f, const int arg)
     return false;
 }
 
-// An argument the function changes, and changes where it is by another way as well: `Hit(c, c.rows[i])`, which has a line
-// `c.rows[0].n = 1;` beside `row.n += 1;`. Two names for one object, both of them written through
+// An element the function changes as its argument, and where that is by another way as well: `Hit(c, c.rows[i])`, which has
+// a line `c.rows[0].n = 1;` beside `row.n += 1;`. Two names for one object, both of them written through, and the list may
+// move what it holds meanwhile. (A field stays where it is, so both are written there: `state.Update(this)`)
 static void changed_both_ways(ctx *c, const code *f, const int fn, const handed h, const loc at)
 {
     for (int arg = 0; arg < h.count; arg++) {
         const val *v = &h.v[arg];
-        if (!v->object || !v->to.count || !changes_by(f, arg)) continue;
+        bool element = false;
+        for (int n = 0; n < v->by.count; n++) element |= c->s->places.items[v->by.items[n]]->kind == P_INSIDE;
+        if (!v->object || !v->to.count || !element || !changes_by(f, arg)) continue;
         for (int i = 0; i < f->effects.count; i++) {
             const effect *x = &f->effects.items[i];
             if (!(x->does & ~READS) || route_param(f, x->route) == arg) continue;
@@ -2290,9 +2302,10 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
     for (int i = 0; i < f->moves.count; i++) {
         const going *g = &f->moves.items[i];
         const place *to = s->places.items[g->into];
-        if (to->kind == P_LOCAL || to->kind == P_MADE) continue; // On its way
+        const bool on_its_way = to->kind == P_LOCAL || to->kind == P_MADE; // (What's kept twice still is in the local that takes it)
         const set from = theirs(c, fn, h, g->from);
-        const set into = g->into == f->result ? set_with((set){0}, made_place(c, e, e->type)) : theirs(c, fn, h, g->into);
+        const set into = on_its_way ? set_with((set){0}, g->into)
+            : g->into == f->result ? set_with((set){0}, made_place(c, e, e->type)) : theirs(c, fn, h, g->into);
         for (int a = 0; a < from.count; a++) for (int b = 0; b < into.count; b++) goes(c, from.items[a], into.items[b]);
     }
     for (int i = 0; i < f->effects.count; i++) {
@@ -2303,6 +2316,14 @@ static val call_known(ctx *c, const expr *e, const decl *d, const handed h)
         c->editor = through >= 0 ? h.v[through].through : 0;
         val seen = {.object = true, .to = to, .whose = whose, .through = c->editor};
         followed(c, &seen, U_READ);
+        if (x->does & READS && through >= 0 && h.v[through].old.count) { // Edited since it was handed
+            const set late = seen.late = h.v[through].old;
+            seen.by = set_both(h.v[through].by, to);
+            late_now(c, &seen);
+            for (int k = 0; k < to.count; k++) for (int n = 0; n < late.count; n++) {
+                if (first(s, late.items[n]) == first(s, to.items[k])) twice(s, to.items[k], because(c, F_CALL, e->at), 0);
+            }
+        }
         if (x->does & (EDITS | REPLACES | GROWS) && through >= 0 && h.v[through].copy) all_twice(s, to, because(c, h.v[through].given ? F_GIVEN : F_THROUGH, e->at)); // (It's the copy that would change)
         for (int k = 0; k < to.count; k++) {
             if (x->does & READS) place_read(c, whose, to.items[k]);
@@ -2393,6 +2414,15 @@ static val plain_place(ctx *c, const expr *a)
     return v;
 }
 
+// An argument that's only read, worked out before those after it: what changed before is in what it hands
+static void handed_early(val *v)
+{
+    v->early = true;
+    if (v->value) return;
+    v->old = v->late;
+    v->late = (set){0};
+}
+
 // Where a local that's an `out` argument gets what it's given: at its own declaration, or at the argument
 static loc made_at(const expr *a) { return a->out_local ? a->out_local->at : a->at; }
 
@@ -2420,6 +2450,7 @@ static void engine_args(ctx *c, const expr *e, const decl *d)
 static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
 {
     (void)how;
+    d = runs(d);
     sharing *const s = c->s;
     const code *f = d ? code_named(s, d) : NULL;
     if (!f) {
@@ -2438,6 +2469,7 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         }
         if (!c->code->anything) s->changed = c->code->anything = true;
         all_looked_at(c);
+        wrote(c, (written){.fields = ~0ull});
         return own_value(c, e->type, -1);
     }
     const int count = d->params.count + 1;
@@ -2452,6 +2484,7 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         if (e->object && !names_no_value(e->object)) *self = value(c, e->object, d->is_mut_method ? U_EDIT : U_READ);
         else if (c->code->own[c->code->params] >= 0) *self = slot_value(c, c->code->params, c->code->own[c->code->params], U_READ, e->at);
         else *self = whole_value(c, (type){d->owner->kind == DECL_SINGLETON ? TY_SINGLETON : TY_COMPONENT, d->owner}, BY_THIS);
+        if (!d->is_mut_method) handed_early(self);
         hold(c, &held[holding++], self);
     }
     for (int i = 0; i < d->params.count; i++) {
@@ -2463,12 +2496,17 @@ static val call_routine(ctx *c, const expr *e, const decl *d, const use how)
         const expr *path = path_of(c, a);
         vals[i] = mut && !holds(s, p->type) ? plain_place(c, a) : value(c, a, mut ? U_EDIT : U_READ);
         vals[i].path = path;
-        vals[i].early = !mut;
+        if (!mut) handed_early(&vals[i]);
         if (p->type.kind == TY_QUERY) vals[i].whose = BY_WORLD;
         hold(c, &held[holding++], &vals[i]);
     }
     while (holding--) let_go(c);
-    for (int i = 0; i < count; i++) vals[i].value = vals[i].early = false;
+    for (int i = 0; i < count; i++) {
+        const set before = vals[i].old, since = vals[i].late;
+        vals[i].old = vals[i].value || vals[i].early ? since : (set){0};
+        vals[i].late = set_both(before, since);
+        vals[i].value = vals[i].early = false;
+    }
     for (int i = 0; i < count; i++) if (vals[i].gone || vals[i].late.count) used(c, &vals[i], U_READ, e->at);
     const handed h = {vals, count};
     if (e->block) { // It runs this code's lines somewhere among its own
@@ -2691,6 +2729,7 @@ static val run(ctx *c, const expr *e, const use how)
         }
         if (!c->code->anything) s->changed = c->code->anything = true;
         all_looked_at(c);
+        wrote(c, (written){.fields = ~0ull});
         return own_value(c, e->type, -1);
     }
 }
@@ -3195,8 +3234,8 @@ static void hear_expr(const expr *e, void *with)
     hears *const h = with;
     if (e->lambda || holds_games(h->s, e->type) || (e->type_decl && whole_kind((type){TY_COMPONENT, e->type_decl})
         && holds_games(h->s, (type){TY_COMPONENT, e->type_decl}))) h->game = true;
-    if (e->method) vec_push(h->calls, e->method);
-    if (e->property && e->property->get) vec_push(h->calls, e->property->get);
+    if (e->method) vec_push(h->calls, runs(e->method));
+    if (e->property && e->property->get) vec_push(h->calls, runs(e->property->get));
     if (e->kind == E_CALL && e->call == CALL_NONE) h->game = true;
 }
 
@@ -3294,8 +3333,8 @@ static void writes_expr(const expr *e, void *with)
 {
     writing *const w = with;
     if (e->kind == E_STEP) w->fields |= writes_of(e->lhs).fields;
-    if (e->method) vec_push(w->calls, e->method);
-    if (e->property && e->property->get) vec_push(w->calls, e->property->get);
+    if (e->method) vec_push(w->calls, runs(e->method));
+    if (e->property && e->property->get) vec_push(w->calls, runs(e->property->get));
     if (e->kind != E_CALL && e->kind != E_METHOD) return;
     for (int i = 0; i < e->args.count; i++) {
         const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;

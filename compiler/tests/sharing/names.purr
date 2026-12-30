@@ -165,12 +165,12 @@ event(Spawned) FindElse_Run(mut FindElse c)
     Debug.Log($"{FindElse_Take(1)}");
 }
 
-// Two elements of one list, which may be the same: both are where they are, for as long as the call takes
+// Two elements of one list, which may be the same: what a call changes by both of them counts
 component TwoOfOne
 {
     int i;
     int j;
-    List<Slot> bag; // nobody's | nobody's
+    List<Slot> bag; // nobody's | call
 }
 void TwoOfOne_Pour(mut Slot from, mut Slot to)
 {
@@ -235,4 +235,21 @@ event(Spawned) BesideCalls_Run(mut BesideCalls c)
     c.also = c.kept;
     BesideCalls_Add(c.kept);
     BesideCalls_Add(c.alone);
+}
+
+// A field an object is in is changed where it is, by the object and by the field: a state that sets its owner's
+component Stated
+{
+    int n;
+    Slot state; // nobody's
+    List<Slot> states; // nobody's | call
+}
+void Slot_Update(mut Slot state, mut Stated owner) { state.count += 1; owner.n += 1; owner.state.item += 1; }
+void Slot_Wake(mut Slot state, mut Stated owner) { state.count += 1; owner.states[0].item += 1; }
+event(Spawned) Stated_Run(mut Stated c)
+{
+    c.states = [Slot { count = 1 }];
+    Slot_Update(c.state, c);
+    mut var first = c.states[0];
+    Slot_Wake(first, c);
 }

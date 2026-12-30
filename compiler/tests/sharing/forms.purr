@@ -3,7 +3,7 @@
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(Back, Out, Exchanged, Handed, Kept, Showing, Waves, Found, Lists, Moved, Deck);
+    Spawn(Back, Out, Exchanged, Handed, Kept, Showing, Waves, Taken, Found, Lists, Moved, Deck);
 }
 
 struct Slot
@@ -88,7 +88,7 @@ component Handed
     Slot three; // nobody's
     List<int> a; // call
     List<int> b; // nobody's
-    List<Slot> bag; // nobody's | nobody's
+    List<Slot> bag; // nobody's | call
 }
 int Handed_Both(mut Slot x, Slot y) { x.count += 1; return y.count; }
 int Handed_Lists(mut List<int> x, List<int> y) { x.Add(1); return y.count; }
@@ -142,6 +142,54 @@ event(Spawned) Waves_Run(mut Waves c)
     first.pause = 2;
     c.all = [first, Wave { size = 5 }];
     c.now = c.all[1];
+}
+
+// ...which one that's twice in the list still is, when a call takes it out in one of the two and changes it
+struct Hen
+{
+    int eggs;
+}
+struct Hut
+{
+    List<int> eggs; // nobody's
+}
+struct Egg
+{
+    int size;
+}
+component Taken
+{
+    List<Hen> hens; // nobody's | back, beside
+    List<Hut> huts; // nobody's | back, beside
+    List<Egg> eggs; // nobody's | never changed
+}
+void Lay(mut List<Hen> hens)
+{
+    mut Hen hen = hens[0];
+    hens.RemoveAt(0);
+    hen.eggs += 1;
+}
+void Fill(mut List<Hut> huts)
+{
+    mut Hut hut = huts[0];
+    huts.RemoveAt(0);
+    Put(hut);
+}
+void Put(mut Hut hut) { hut.eggs.Add(1); }
+int Sold(mut List<Egg> eggs)
+{
+    mut Egg egg = eggs[0];
+    eggs.RemoveAt(0);
+    return egg.size;
+}
+event(Spawned) Taken_Run(mut Taken c)
+{
+    c.hens.Add(c.hens[0]);
+    Lay(c.hens);
+    c.huts.Add(c.huts[0]);
+    Fill(c.huts);
+    c.eggs.Add(c.eggs[0]);
+    int size = Sold(c.eggs);
 }
 
 // A call's word for one of several places is a copy: it can be read
@@ -203,4 +251,39 @@ event(Spawned) Deck_Run(mut Deck c)
     foreach (var s in c.all) if (s.count > 0) stay.Add(s);
     c.all = stay;
     if (c.all.count > 0) c.all[0].count += 1;
+}
+
+// What is only read is handed as it was then, a list's elements too: writing one of those may give the list others of its
+// own. So an element changed by another way and read by that one after counts
+struct Crate
+{
+    int n;
+    List<int> inside; // nobody's
+}
+component HandedThen
+{
+    List<Crate> given; // nobody's | call
+    List<Crate> argument; // nobody's | call
+    List<Crate> onward; // nobody's | call
+    List<Crate> meanwhile; // nobody's | call
+    List<Crate> before; // nobody's | nobody's
+    List<Crate> reading; // nobody's | nobody's
+}
+void Crate_Show(List<Crate> crates) { Debug.Log($"{crates[0].n}"); }
+void Crate_ShowWith(List<Crate> crates, int n) { Debug.Log($"{crates[0].n} {n}"); }
+int Crate_Edit(mut List<Crate> crates) { crates[0].n = 7; return 1; }
+void HandedThen_Given(mut List<Crate> crates) given (HandedThen c) { crates[0].n = 5; Debug.Log($"{c.given[0].n}"); }
+void HandedThen_Argument(List<Crate> crates) given (mut HandedThen c) { c.argument[0].n = 5; Debug.Log($"{crates[0].n}"); }
+void HandedThen_Onward(List<Crate> crates) given (mut HandedThen c) { c.onward[0].n = 5; Crate_Show(crates); }
+void HandedThen_Reading(List<Crate> crates) given (HandedThen c) { Debug.Log($"{crates[0].n} {c.reading[0].n}"); }
+event(Spawned) HandedThen_Run(mut HandedThen c)
+{
+    HandedThen_Given(c.given);
+    HandedThen_Argument(c.argument);
+    HandedThen_Onward(c.onward);
+    Crate_ShowWith(c.meanwhile, Crate_Edit(c.meanwhile));
+    c.before = [Crate { n = 1 }];
+    Crate_Edit(c.before);
+    Crate_Show(c.before);
+    HandedThen_Reading(c.reading);
 }

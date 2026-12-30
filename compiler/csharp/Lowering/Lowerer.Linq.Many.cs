@@ -362,7 +362,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (asked && loopApart && Simple(held))
                             set = held;
                         else
-                            Before(loop, lines, (asked ? "var " : "mut Set<" + key + "> ") + set + " = " + held + ";");
+                            Before(loop, lines, (asked ? "var " : "mut Set<" + key + "> ") + set + " = " + Copied(held) + ";");
                     }
                     else
                     {

@@ -697,7 +697,7 @@ namespace PurrNet.Cheetah.CSharp
         // it is read, and the declaration writes nothing.
         string DataLocal(VariableDeclaratorSyntax v, ILocalSymbol local)
         {
-            if (!IsChanged(local.Type))
+            if (SayCopies || !IsChanged(local.Type)) // (Said as it's written, purrc works out what it names: Lowerer.Sharing.cs)
                 return null;
             string type = local.Type.Name;
             if (v.Initializer == null)
@@ -897,6 +897,12 @@ namespace PurrNet.Cheetah.CSharp
             string number = FreshName(loop, each.Name + "At"), list = Listed(source);
             dataLoops[each] = new DataLoopOf { Source = source, Number = number };
             string head = "for (int " + number + " = 0; " + number + " < " + list + ".count; " + number + "++)";
+            if (SayCopies && !found)
+            {
+                dataLoops.Remove(each);
+                NamedLoop(loop, each, list, number, tests, depth);
+                return true;
+            }
             if (tests.Count == 0)
             {
                 Embedded(head, loop.Statement, depth);
@@ -1348,6 +1354,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!AnyKept() || dataTaking.Contains(s) || !(TakenIn(s) is ExpressionSyntax within) || !(TakePlan(within) is DataTake plan) || Elsewhere(within))
                 return false;
+            if (plan.Refused != null && SayCopies)
+                return false;
             if (plan.Refused != null)
             {
                 RefuseAt(plan.At, "PCS0536", plan.Refused);
@@ -1437,6 +1445,8 @@ namespace PurrNet.Cheetah.CSharp
         bool TakenOut(ExpressionSyntax e, int depth)
         {
             if (!AnyKept() || dataTaking.Contains(e) || Elsewhere(e) || !(TakePlan(e) is DataTake plan))
+                return false;
+            if (plan.Refused != null && SayCopies)
                 return false;
             if (plan.Refused != null)
             {

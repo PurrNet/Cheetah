@@ -3204,7 +3204,7 @@ func _binary(e: Dictionary) -> Array:
 		_ahead_block("if (%s%s)" % ["" if op == "&&" else "!", both], lines, "%s = %s;" % [both, r[0]], e.line)
 		return [both, "bool"]
 	if op == "+" and l[1].begins_with("Array[") and r[1].begins_with("Array["):
-		var joined := _kept_ahead(e, l[0], l[1], "joined")
+		var joined := _kept_ahead(e, l[0] + said_copy(), l[1], "joined")
 		_join_ahead(e, joined, l[1], r)
 		return [joined, l[1]]
 	# PackedScene indices start at zero. Only -1 means no scene.
@@ -7331,9 +7331,13 @@ func _note_nobody_in(list: Dictionary, part: String, value: Dictionary) -> void:
 
 
 # For measuring what the simulation's code shares (purrc's `--sharing`): `PURR_SAY_COPIES=1` writes `a.duplicate()` as
-# the copy it is, which Purr says nothing of, as its values are copied wherever they are put
-func _said_copy() -> String:
-	return ".Copy()" if OS.get_environment("PURR_SAY_COPIES") == "1" else ""
+# the copy it is, which Purr says nothing of, as its values are copied wherever they are put, and a second name of an
+# array or a dictionary as the script has it, for purrc to follow
+static var says_copies := OS.get_environment("PURR_SAY_COPIES") == "1"
+
+
+static func said_copy() -> String:
+	return ".Copy()" if says_copies else ""
 
 
 func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, args: Array, texts: PackedStringArray, recv_node := {}) -> Array:
@@ -7402,7 +7406,7 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				return [PurrLowerRects.found(self, recv, elem_ctx, texts[0]), "int"]
 			return ["%s.IndexOf(%s)" % [recv, elem_arg.call(0)], "int"]
 		"duplicate":
-			return [recv + _said_copy(), arr_type]
+			return [recv + said_copy(), arr_type]
 		"front":
 			return ["%s[0]" % recv, elem_ctx]
 		"back":
@@ -7501,7 +7505,7 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 		"clear":
 			return ["%s.Clear()" % recv, "void"]
 		"duplicate":
-			return [recv + _said_copy(), dict_type]
+			return [recv + said_copy(), dict_type]
 		"keys":
 			if k_purr == "" or v_purr == "":
 				return ["", "Array[%s]" % k_ctx]

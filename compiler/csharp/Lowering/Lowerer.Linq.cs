@@ -708,7 +708,7 @@ namespace PurrNet.Cheetah.CSharp
                 var sourceType = chain.Source == null ? null : HandedType(chain.Source) ?? model.GetTypeInfo(chain.Source).Type;
                 // A list read as a list is one copy
                 var made = chain.Steps.Count == 0 && (IsCollection(sourceType, "List") || sourceType is IArrayTypeSymbol) && FoundSource(chain.Source, model, out _, out _) == null
-                    ? new List<string> { "var " + list + " = " + Expression(chain.Source) + ";" }
+                    ? new List<string> { "var " + list + " = " + Copied(Expression(chain.Source)) + ";" }
                     : ChainLinesFirst(chain, list, fe.Expression, list: chain.End == null);
                 if (made == null)
                     return;
@@ -1386,7 +1386,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (order != null && chain.Steps.All(step => IsOrder(StepName(step, model)) || IsThen(StepName(step, model))) && !element.Row && chain.Source != null && (IsCollection(model.GetTypeInfo(chain.Source).Type, "List") || model.GetTypeInfo(chain.Source).Type is IArrayTypeSymbol))
                     {
                         // A whole list sorted is one copy of it, sorted
-                        before.Add("mut List<" + elementType + "> " + into + " = " + Expression(chain.Source) + ";");
+                        before.Add("mut List<" + elementType + "> " + into + " = " + Copied(Expression(chain.Source)) + ";");
                         lines.Clear();
                     }
                     else

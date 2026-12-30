@@ -27,7 +27,8 @@
 //     itself or through a call, and until the code waits. Used after that, the place it names counts as kept twice.
 //     A name for one of several places can be read, and changed only if all but one are objects just made (`a ?? Item { }`).
 //  7. An argument is a passing name for as long as the call takes, a component and a method's own value too. One that is only
-//     read is handed as a value: used after another name changed it, or what it's in was replaced, it counts as kept twice.
+//     read is handed as a value, a list's elements with it: used after another name changed what is used, or what it's in was
+//     replaced, that counts as kept twice.
 //  8. Put back where it came from: `var x = bag[i]; x.n++; bag[i] = x;`, where nothing the place is said with has changed.
 //  9. Taken out: `var x = bag[i]; bag.RemoveAt(i);`, Clear, Remove, or something else put there. `x` has it alone after, if it
 //     is the one name for it.
@@ -169,7 +170,8 @@ bool sharing_param_follows(const sharing_found *found, const decl *code, int ind
 
 // Whether the function changes nothing by what it's handed there, `index` being the number of parameters for a method's own
 // value: a call that hands a copy of what a place has puts nothing back then, as the function may have changed the place by
-// another way. (One that changes it both ways keeps it twice.) False where it isn't known
+// another way. (An element changed both ways is kept twice. A field changed so isn't, and is changed where it is, by
+// either: `state.Update(this)`.) False where it isn't known
 bool sharing_only_reads(const sharing_found *found, const decl *code, int index);
 
 // What the assignment or the call at `at` does to locals and parameters, or NULL with a count of 0
