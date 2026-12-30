@@ -72,9 +72,8 @@ Welding joins only vertices whose normals, uvs and tangents are equal as well as
 by one (each with uvs from 0 to 1) never weld. A navigation mesh needs no weld: it joins triangles where their corners
 meet ([A grid with blocked cells](navigation.md#a-grid-with-blocked-cells)).
 
-A triangle's front is the side from which its corners go counterclockwise.
-
-Unreal draws the clockwise side as the front. In this machine's code, give what draws it `GetTriangles()`:
+A triangle's front is the side from which its corners go clockwise. Unreal draws the counterclockwise side as the
+front. In this machine's code, give what draws it `GetTriangles()`:
 
 ```cpp
 Mesh->CreateMeshSection(0, Ground.Vertices, Ground.GetTriangles(), Ground.Normals, Ground.UVs, {}, {}, false);   // a Procedural Mesh Component, in Tick
