@@ -704,7 +704,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var p in copied)
             {
                 string local = ChainName(p.Name, syntax);
-                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + p.Name + ";");
+                Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (workerBody != null ? Copied(p.Name) : p.Name) + ";");
                 renamed[p] = local;
             }
             BodyOf(syntax, depth);
@@ -839,7 +839,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (target.Parent is ArgumentSyntax arg && (arg.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || arg.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                         && IsKeptBody(p.Type) && HeldOf(target, code) is Held held && (held.Kind == Hold.Own || held.Kind == Hold.Lookup))
                         continue;
-                    if (CopiedParameter(p, body))
+                    if (SayCopies || CopiedParameter(p, body))
                     {
                         if (!copiedParameters.Any(known => Same(known, p)))
                             copiedParameters.Add(p);

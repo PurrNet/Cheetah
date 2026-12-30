@@ -170,6 +170,8 @@ namespace PurrNet.Cheetah.CSharp
                 case ForEachStatementSyntax fe when code != null && RegistryOf(fe.Expression, model) != null:
                     Found(fe, false, false, depth);
                     break;
+                case ForEachStatementSyntax fe when NamedLoop(fe, depth): // (Lowerer.Sharing.cs)
+                    break;
                 case ForEachStatementSyntax fe:
                     var source = fe.Expression;
                     string loop = "foreach", by = "", offset = "";
@@ -537,7 +539,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
 
             // `var items = bag.items;` in C# is bag's own list: Purr names bag.items wherever items is read.
-            if (allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
+            if (!SayCopies && allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
             {
                 if (Reassigned(local))
                 {
@@ -559,7 +561,7 @@ namespace PurrNet.Cheetah.CSharp
             if (allowMut && v.Initializer != null && d.Parent is LocalDeclarationStatementSyntax && NeverNamed(v, local))
                 return Strip(v.Initializer.Value) is DefaultExpressionSyntax ? null : "_ = " + Expression(v.Initializer.Value);
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
-            if (ChosenCollection(v.Initializer?.Value, local, v))
+            if (!SayCopies && ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
             CopyChanged(v, local);
             if (type is INamedTypeSymbol func && func.ContainingNamespace?.ToDisplayString() == "System" && (func.Name == "Func" || func.Name == "Action") && IsMatchCode() && CodeOfPlace(local) == null)

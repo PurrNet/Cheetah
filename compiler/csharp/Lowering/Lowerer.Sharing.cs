@@ -1,11 +1,15 @@
 // For measuring what the simulation's code shares (purrc's `--sharing`, compiler/src/sharing.h). C# says when an object is
 // copied (`new List<int>(a)`, `a.ToArray()`), and the Purr written for it says nothing, as the simulation's values are
 // copied wherever they are put. `purr-cs --say-copies` writes them as `a.Copy()`, and says the names of the types that are
-// plain values in C# too: its structs and its tuples.
+// plain values in C# too: its structs and its tuples. A local is then written as it is in C#, `mut var slot = bag.slots[i];`,
+// where the Purr of today has `bag.slots[i]` wherever `slot` is read, and a parameter given another object is a local of its own.
 
 #nullable disable
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace PurrNet.Cheetah.CSharp
 {
@@ -17,12 +21,13 @@ namespace PurrNet.Cheetah.CSharp
 #else
         public static bool SayCopies;
 #endif
-        // ...with what the simulation has of the structs of Unity's own, which are values in C# as well
+        // ...with what the simulation has of the structs of Unity's and Godot's own, which are values in C# as well
         static readonly ConcurrentDictionary<string, bool> plainValues = new ConcurrentDictionary<string, bool>(new[]
         {
             "UnityRay", "UnityRaycastHit", "UnityRaycastHit2D", "UnityContactPoint", "UnityContactPoint2D", "UnityContactFilter2D",
             "UnityJointLimits", "UnityJointMotor", "UnityJointSpring", "UnitySoftJointLimit", "UnitySoftJointLimitSpring", "UnityJointDrive",
             "UnityJointAngleLimits2D", "UnityJointMotor2D", "UnityJointSuspension2D", "UnityJointTranslationLimits2D", "UnityKeyframe", "UnityWheelHit",
+            "TrackedTransform", "Box3D.WheelFriction", "Godot.Rect2", "Godot.Rect2i", "Godot.AABB",
         }.ToDictionary(name => name, _ => true));
 
         // `new List<int>(a)`, whose copy is what Purr has of `a` wherever it's put
@@ -33,6 +38,33 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (SayCopies)
                 plainValues[name] = true;
+        }
+
+        // A loop that changes its elements goes by number, as Purr's `foreach` gives them to read, and each has its name in it.
+        // False for any other loop
+        bool NamedLoop(ForEachStatementSyntax loop, int depth)
+        {
+            if (!SayCopies || !(model.GetDeclaredSymbol(loop) is ILocalSymbol each) || !mutableLocals.Contains(each) || !IsShared(each.Type) && !IsDataClass(each.Type))
+                return false;
+            var source = Strip(loop.Expression);
+            if (!IsPlace(source) || !IsCollection(model.GetTypeInfo(source).Type, "List") && !IsArray(source))
+                return false;
+            NamedLoop(loop, each, Listed(source), FreshName(loop, each.Name + "At"), new List<LambdaExpressionSyntax>(), depth);
+            return true;
+        }
+
+        void NamedLoop(ForEachStatementSyntax loop, ILocalSymbol each, string list, string number, List<LambdaExpressionSyntax> tests, int depth)
+        {
+            Line(depth, "for (int " + number + " = 0; " + number + " < " + list + ".count; " + number + "++)");
+            Line(depth, "{");
+            foreach (var test in tests)
+                Line(depth + 1, "if (" + Not(AskedOf(test, list + "[" + number + "]", depth + 1, Condition)) + ") continue;");
+            Line(depth + 1, "mut var " + each.Name + " = " + list + "[" + number + "];");
+            if (loop.Statement is BlockSyntax block)
+                Statements(block.Statements, depth + 1);
+            else
+                Statement(loop.Statement, depth + 1);
+            Line(depth, "}");
         }
 
         // The last line of the Purr then, for `--sharing-values`

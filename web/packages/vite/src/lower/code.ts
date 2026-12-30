@@ -28,9 +28,11 @@ import {
 
 /**
  * For measuring what the simulation's code shares (purrc's `--sharing`): PURR_SAY_COPIES=1 writes `[...a]` as the copy it
- * is, which Purr says nothing of, as its values are copied wherever they are put.
+ * is, which Purr says nothing of, as its values are copied wherever they are put. What is refused for sharing an object is
+ * then written as it is: which places share one is purrc's to work out.
  */
-const saidCopy = globalThis.process?.env?.PURR_SAY_COPIES === "1" ? ".Copy()" : "";
+export const saysCopies = globalThis.process?.env?.PURR_SAY_COPIES === "1";
+const saidCopy = saysCopies ? ".Copy()" : "";
 
 function localPose(name: string): boolean {
     return name === "localPosition" || name === "localRotation" || name === "localScale";
@@ -476,6 +478,8 @@ export class Code {
     private line: { readonly node: ts.Node; readonly indent: number } | null = null;
     /** The parameters it gives away (Helpers.keeps) and changes before, whose own copy it has: each one's name in Purr. */
     private readonly taken = new Map<string, string>();
+    /** The parameters whose objects the method changes, which are its caller's: only with PURR_SAY_COPIES. */
+    readonly handedBack = new Set<string>();
     /** The calls that were done before their statement, and what each gave: an expression may be asked twice. */
     private readonly done = new Map<ts.Node, Value>();
 
@@ -512,7 +516,8 @@ export class Code {
                     this.capsuleParamName = p.name;
                 }
             }
-            if (p.type.k === "struct" && p.type.of.plain && this.ctx.helpers.keeps(method.node, i) && this.assigned(p.node.name as ts.Identifier)) {
+            if (saysCopies ? !p.component && this.replaced(p.node.name as ts.Identifier)
+                : p.type.k === "struct" && p.type.of.plain && this.ctx.helpers.keeps(method.node, i) && this.assigned(p.node.name as ts.Identifier)) {
                 // changeState(next) { next.enter(this); this.state = next; }: its caller gave it up, so it's this method's to change
                 const local = this.find(p.name)!;
                 this.taken.set(p.name, local.purr);
@@ -966,6 +971,21 @@ export class Code {
         this.out.line(indent, `${mutable ? "mut " : ""}${type.k === "devices" ? "var" : purrType(type)} ${purr} = ${code};`, d);
     }
 
+    /** Whether `name` itself is assigned: `x = [1];`, not `x.push(1);`. */
+    private replaced(name: ts.Identifier): boolean {
+        const symbol = this.checker.getSymbolAtLocation(name);
+        let found = false;
+        const visit = (node: ts.Node): void => {
+            const to = ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+                ? skipOuter(node.left) : ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node) ? skipOuter(node.operand) : null;
+            if (to && ts.isIdentifier(to) && this.checker.getSymbolAtLocation(to) === symbol
+                && !(ts.isPrefixUnaryExpression(node) && node.operator !== ts.SyntaxKind.PlusPlusToken && node.operator !== ts.SyntaxKind.MinusMinusToken)) found = true;
+            else if (!found) node.forEachChild(visit);
+        };
+        visit(this.method.node.body!);
+        return found;
+    }
+
     /** Whether a variable is ever changed after it's declared: assigned, or a list/map/set of it changed in place. */
     private assigned(name: ts.Identifier): boolean {
         const symbol = this.checker.getSymbolAtLocation(name);
@@ -1166,7 +1186,7 @@ export class Code {
             }
             const name = node.initializer.declarations[0]!.name as ts.Identifier;
             const changed = this.assigned(name);
-            if (changed && this.forOfPlain(node, name, indent)) return;
+            if (changed && (saysCopies ? this.forOfNamed(node, name, indent) : this.forOfPlain(node, name, indent))) return;
             if (changed) throw this.refuse("PTS0002", name, `${name.text} can't be changed. Copy it to a new variable first.`);
             const list = this.iterated(this.expression(iterated), iterated, node, indent);
             if (list.type.k !== "list") throw this.refuse("PTS0002", iterated, "for ... of only works on a list, Map, Set or Runner.findAll()");
@@ -1229,6 +1249,27 @@ export class Code {
         const over = `purrOver${++this.temps}`;
         this.out.line(indent, `${purrType(value.type)} ${over} = ${value.code};`, node);
         return { ...value, code: over, strength: undefined };
+    }
+
+    /** A loop that changes its elements, as it's written with PURR_SAY_COPIES: by number, each a name for the list's own. */
+    private forOfNamed(node: ts.ForOfStatement, name: ts.Identifier, indent: number): boolean {
+        if (this.replaced(name)) return false;
+        const list = this.iterated(this.expression(node.expression), node.expression, node, indent);
+        if (list.type.k !== "list") return false;
+        const of = list.type.of, n = ++this.temps;
+        let from = list.code;
+        if (!this.classes.isPlace(node.expression)) this.out.line(indent, `mut ${purrType(list.type)} ${from = `purrFrom${n}`} = ${list.code};`, node);
+        this.scoped(() => {
+            const purr = this.declare(name.text, of, name, list.rounded);
+            this.out.line(indent, `for (mut int purrAt${n} = 0; purrAt${n} < ${from}.count; purrAt${n}++)`, node);
+            this.out.line(indent, "{", null);
+            this.out.line(indent + 1, `mut ${purrType(of)} ${purr} = ${from}[purrAt${n}];`, name);
+            if (ts.isBlock(node.statement)) {
+                for (const s of node.statement.statements) this.statement(s, indent + 1);
+            } else this.statement(node.statement, indent + 1);
+            this.out.line(indent, "}", null);
+        });
+        return true;
     }
 
     /**
@@ -1826,7 +1867,7 @@ export class Code {
             was = { ...value, code: `purrWas${++this.temps}`, strength: undefined };
             this.out.line(indent, `var ${was.code} = ${value.code};`, node);
         }
-        if (target.element === "in" && holdsText(target.type, this.classes.shared.fields)) throw this.elementWhole(left, target.type);
+        if (target.element === "in" && !saysCopies && holdsText(target.type, this.classes.shared.fields)) throw this.elementWhole(left, target.type);
         const value = this.expression(right, target.type);
         if (operator === "=") {
             this.notShared(right, value);
@@ -1915,9 +1956,9 @@ export class Code {
                 throw this.refuse("PTS0002", node, list.type.k === "text" ? "A string's characters can't be changed. Build a new one: text.slice(0, i) + c + text.slice(i + 1)"
                     : `${spoken(list.type)} has no elements to set`);
             }
-            if (list.element === "in") throw this.elementWhole(node.expression, list.type);
+            if (list.element === "in" && !saysCopies) throw this.elementWhole(node.expression, list.type);
             const base = skipOuter(node.expression);
-            if (this.method.kind !== "native" && list.kind === "plain" && ts.isIdentifier(base) && this.find(base.text)?.given) {
+            if (this.method.kind !== "native" && list.kind === "plain" && ts.isIdentifier(base) && this.find(base.text)?.given && !this.givesBack(base)) {
                 throw this.refuse("PTS0002", node, `List parameters are copies. Set the field directly, or copy ${base.text} with [...${base.text}].`);
             }
             const index = `[${keep ? keep(this.index(node.argumentExpression), INT) : this.index(node.argumentExpression)}]`;
@@ -2194,6 +2235,10 @@ export class Code {
 
     /** Refuses a change of a struct's field, or a plain class's method that changes it, where `object` is a copy the match made. */
     private ownObject(node: ts.PropertyAccessExpression, object: ts.Expression, struct: SimStruct): void {
+        if (saysCopies) {
+            this.givesBack(object);
+            return;
+        }
         const name = node.name.text;
         if (struct.plain) {
             const root = ts.isIdentifier(object) ? this.find(object.text) : undefined;
@@ -2235,6 +2280,17 @@ export class Code {
             throw this.refuse("PTS0002", node, `${object.getText()} is ${from}'s own ${struct.said} in TypeScript and a copy in the match, so changing ` +
                 `it wouldn't change ${from}. Change it there, or put a copy back: const item = { ...${object.getText()} }; item.${name} = ...;`);
         }
+    }
+
+    /** Whether a change of what `place` is of is written as a change of the caller's own: only where the Purr says each copy (PURR_SAY_COPIES). */
+    private givesBack(place: ts.Expression): boolean {
+        if (!saysCopies) return false;
+        let root = skipOuter(place);
+        while (ts.isElementAccessExpression(root) || ts.isPropertyAccessExpression(root)) root = skipOuter(root.expression);
+        const symbol = ts.isIdentifier(root) ? this.checker.getSymbolAtLocation(root) : undefined;
+        const param = symbol && this.method.params.find(p => ["list", "map", "set", "struct"].includes(p.type.k) && this.checker.getSymbolAtLocation(p.node.name) === symbol);
+        if (param) this.handedBack.add(param.name);
+        return !!param;
     }
 
     /**
@@ -3437,7 +3493,7 @@ export class Code {
      * that changed, and the match's is a copy from before. Refuses a copy read once what it's of may have changed.
      */
     private unchangedFrom(name: ts.Identifier, places: readonly ts.Expression[], root: ts.Node): void {
-        for (const place of places) {
+        for (const place of saysCopies ? [] : places) {
             const kept = this.placeName(place), symbol = this.checker.getSymbolAtLocation(name);
             const stale = kept && symbol && this.ctx.helpers.staleAfter(symbol, root, kept, 2);
             if (!stale) continue;
@@ -3467,11 +3523,11 @@ export class Code {
                        indent: number, into?: string, args: readonly ts.Expression[] = node?.arguments ?? []): void {
         const target = this.target(place);
         if (target.type.k !== "list") throw this.refuse("PTS0002", place, `${spoken(target.type)} isn't a list`);
-        if (target.element === "in") throw this.elementWhole(place, target.type);
+        if (target.element === "in" && !saysCopies) throw this.elementWhole(place, target.type);
         const of = target.type.of;
         if (target.kind === "plain") {
             const local = ts.isIdentifier(skipOuter(place)) ? this.find((skipOuter(place) as ts.Identifier).text) : undefined;
-            if (local?.given) {
+            if (local?.given && !this.givesBack(place)) {
                 throw this.refuse("PTS0002", place, `List parameters are copies. Change the field directly, or copy ${place.getText()} first.`);
             }
         }
@@ -3583,7 +3639,7 @@ export class Code {
                 throw this.refuse("PTS0002", node, "Put delete on another entity's Map on its own line: other.scores.delete(k);");
             }
             const local = ts.isIdentifier(skipOuter(place)) ? this.find((skipOuter(place) as ts.Identifier).text) : undefined;
-            if (local?.given) {
+            if (local?.given && !this.givesBack(place)) {
                 throw this.refuse("PTS0002", place, `Map parameters are copies. Change the field directly, or copy ${place.getText()} first.`);
             }
             const [keyExpr] = this.args(node, 1);
@@ -3613,7 +3669,7 @@ export class Code {
                 throw this.refuse("PTS0002", node, "Put delete on another entity's Set on its own line: other.opened.delete(k);");
             }
             const local = ts.isIdentifier(skipOuter(place)) ? this.find((skipOuter(place) as ts.Identifier).text) : undefined;
-            if (local?.given) {
+            if (local?.given && !this.givesBack(place)) {
                 throw this.refuse("PTS0002", place, `Set parameters are copies. Change the field directly, or copy ${place.getText()} first.`);
             }
             const [keyExpr] = this.args(node, 1);
@@ -3632,10 +3688,10 @@ export class Code {
     private mapChange(node: ts.CallExpression, place: ts.Expression, name: string, statement: ts.Node, indent: number): void {
         const target = this.target(place);
         if (target.type.k !== "map") throw this.refuse("PTS0002", place, `${spoken(target.type)} isn't a Map`);
-        if (target.element === "in") throw this.elementWhole(place, target.type);
+        if (target.element === "in" && !saysCopies) throw this.elementWhole(place, target.type);
         if (target.kind === "plain") {
             const local = ts.isIdentifier(skipOuter(place)) ? this.find((skipOuter(place) as ts.Identifier).text) : undefined;
-            if (local?.given) {
+            if (local?.given && !this.givesBack(place)) {
                 throw this.refuse("PTS0002", place, `Map parameters are copies. Change the field directly, or copy ${place.getText()} first.`);
             }
         }
@@ -3672,10 +3728,10 @@ export class Code {
     private setChange(node: ts.CallExpression, place: ts.Expression, name: string, statement: ts.Node, indent: number): void {
         const target = this.target(place);
         if (target.type.k !== "set") throw this.refuse("PTS0002", place, `${spoken(target.type)} isn't a Set`);
-        if (target.element === "in") throw this.elementWhole(place, target.type);
+        if (target.element === "in" && !saysCopies) throw this.elementWhole(place, target.type);
         if (target.kind === "plain") {
             const local = ts.isIdentifier(skipOuter(place)) ? this.find((skipOuter(place) as ts.Identifier).text) : undefined;
-            if (local?.given) {
+            if (local?.given && !this.givesBack(place)) {
                 throw this.refuse("PTS0002", place, `Set parameters are copies. Change the field directly, or copy ${place.getText()} first.`);
             }
         }
@@ -3709,7 +3765,7 @@ export class Code {
      * match puts a copy, so it's a new container or a copy written as one (`[...items]`, `new Map(m)`, `new Set(s)`).
      */
     private notShared(node: ts.Expression, value: Value, named = false): void {
-        if (value.type.k !== "list" && value.type.k !== "map" && value.type.k !== "set" && value.type.k !== "struct") return;
+        if (saysCopies || value.type.k !== "list" && value.type.k !== "map" && value.type.k !== "set" && value.type.k !== "struct") return;
         let e = skipOuter(node);
         while (ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = skipOuter(e.expression);
         if (ts.isConditionalExpression(e)) {
@@ -3797,7 +3853,7 @@ export class Code {
 
     /** Refuses a new list or struct of `type` with objects in it that another place has too, once anything changes one (Sharing). */
     private notHalved(type: PType, found: () => Halved | null): void {
-        if (type.k !== "list" && type.k !== "map" && type.k !== "set" && type.k !== "struct") return;
+        if (saysCopies || type.k !== "list" && type.k !== "map" && type.k !== "set" && type.k !== "struct") return;
         const halved = found();
         if (halved) throw this.refuse("PTS0002", halved.at, halved.said);
     }
@@ -3825,7 +3881,7 @@ export class Code {
     private unchangedIn(e: ts.Expression, bodies: readonly ts.Node[], at: number): void {
         const given = skipOuter(e), whole = ts.isPropertyAccessExpression(given) || ts.isIdentifier(given) ? given : null;
         const places = [...whole ? [whole] : [], ...this.holdersOf(given).filter(p => p !== whole)];
-        for (const place of places) {
+        for (const place of saysCopies ? [] : places) {
             const kept = this.placeName(place), least = place === whole ? 1 : 2;
             if (!kept) continue;
             // A variable of this method's is changed by no other, so only by what comes after a call that nothing waits for
@@ -5128,7 +5184,7 @@ export class Code {
                 const map = (mapped.expression as ts.PropertyAccessExpression).expression;
                 const target = this.target(map);
                 const local = ts.isIdentifier(skipOuter(map)) ? this.find((skipOuter(map) as ts.Identifier).text) : undefined;
-                if (local?.given) throw this.refuse("PTS0002", map, `Map parameters are copies, so ${name} would change nothing where it came from. Call it where the Map is kept.`);
+                if (local?.given && !this.givesBack(map)) throw this.refuse("PTS0002", map, `Map parameters are copies, so ${name} would change nothing where it came from. Call it where the Map is kept.`);
                 if (target.type.k !== "map") throw new Refused();
                 const [key] = this.args(mapped, 1);
                 const kept = keep(this.typed(key!, target.type.key), target.type.key);
@@ -7953,7 +8009,7 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "/// TypeScript's [...all, ...more].",
         "List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)",
         "{",
-        "    mut List<purrItem> joined = all;",
+        `    mut List<purrItem> joined = all${saidCopy};`,
         "    foreach (var item in more) joined.Add(item);",
         "    return joined;",
         "}",

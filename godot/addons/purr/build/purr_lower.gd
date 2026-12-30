@@ -704,6 +704,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	keep_mesh_fields(mesh_fields)
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked, "tagged": layers_of_others})
 	text = PurrLowerOff.resolve(self, text)
+	if PurrLowerCtx.says_copies:
+		text += "\n// plain values: \n"   # a script's classes and containers are objects, each of them
 	lines = _from
 	_check_local_methods(ordered)
 	nobody.settle(self)
@@ -1766,6 +1768,9 @@ func _param_text(cls: String, f: Dictionary, pi: int, purr: String, pre: Array) 
 	if is_input(p.type):
 		return "%s %s" % [purr, p.name]
 	if written_params(cls, f.name).has(pi):
+		if _set_at(f.body, p.name) >= 0 and PurrLowerCtx.says_copies:
+			pre.append("mut %s %s = %s__given;" % [purr, p.name, p.name])
+			return "mut %s %s__given" % [purr, p.name]
 		if _set_at(f.body, p.name) >= 0:
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0056", "`%s` changes the `%s` it is handed, then sets `%s` to another. Give the other a name of its own: `var next_%s := ...`." % [f.name, p.name, p.name, p.name])
 		return "mut %s %s" % [purr, p.name]
@@ -7160,7 +7165,7 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 			return
 		# What it changes of what it's passed is its own: a worker has copies
 		if _assigned(f.body).has(p.name) or handed_written(f.body).has(p.name):
-			pre.append("mut %s %s = %s__given;" % [_purr_type(p.type, owner), p.name, p.name])
+			pre.append("mut %s %s = %s__given%s;" % [_purr_type(p.type, owner), p.name, p.name, PurrLowerCtx.said_copy() if by_reference(p.type) or data.holds(p.type) else ""])
 			params.append("%s %s__given" % [_purr_type(p.type, owner), p.name])
 		else:
 			params.append("%s %s" % [_purr_type(p.type, owner), p.name])
