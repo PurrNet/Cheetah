@@ -17,3 +17,8 @@ typedef struct each_in {
 } each_in;
 void each_in_expr(const expr *e, const each_in *each);
 void each_in_stmt(const stmt *s, const each_in *each);
+
+// Whether what the call `e` wrote as its argument `i` is one of `e->args` too, as the checker settled them (expr.settled).
+// Code that goes through both `args` and `written` goes through such a one once: calls in calls, 24 deep, took 13 seconds
+// when each level went through its own twice
+bool written_in_args(const expr *e, int i);

@@ -228,7 +228,7 @@ static void look_expr(look *k, expr *e)
     look_expr(k, e->rhs);
     look_expr(k, e->cond);
     for (int i = 0; i < e->args.count; i++) look_expr(k, e->args.items[i]);
-    for (int i = 0; i < e->written.count; i++) look_expr(k, e->written.items[i]);
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i)) look_expr(k, e->written.items[i]);
     for (int i = 0; i < e->inits.count; i++) look_expr(k, e->inits.items[i].value);
 }
 

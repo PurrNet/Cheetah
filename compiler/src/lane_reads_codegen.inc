@@ -202,7 +202,7 @@ static void expr_reads(const expr *e, const reads_root *root, byte_writes *r)
     expr_reads(e->lhs, root, r);
     expr_reads(e->rhs, root, r);
     expr_reads(e->cond, root, r);
-    for (int i = 0; i < e->written.count; i++) expr_reads(e->written.items[i], root, r);
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i)) expr_reads(e->written.items[i], root, r);
     for (int i = 0; i < e->inits.count; i++) expr_reads(e->inits.items[i].value, root, r);
     expr_reads(e->lambda_body, root, r);
     expr_reads(e->priority_arg, root, r);

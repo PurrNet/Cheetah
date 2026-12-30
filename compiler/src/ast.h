@@ -2816,6 +2816,9 @@ bool parse_tweaks_file(program *prog, token *toks, tweak_entries *out);
 // declaration. For recovery, which takes a '[' at column 1 as a declaration.
 bool attributes_before_field(const token *toks, int i);
 bool check(program *prog);
+// The type a name means in the file or the namespace block `from` (NULL: outside any), as it's looked up there: `Row`,
+// `Combat.Row`. NULL for none, or two
+decl *type_named(const program *prog, const unit *from, str name);
 bool takes_owner(const program *prog, comp_mask mask); // Whether an entity of `mask` takes the Owner given to one above it
 
 // A bool known from a checked expression: constants, integer and bool

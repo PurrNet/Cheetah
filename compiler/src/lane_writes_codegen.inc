@@ -211,7 +211,7 @@ static void expr_writes(const expr *e, const param *root, byte_writes *w)
     expr_writes(e->rhs, root, w);
     expr_writes(e->cond, root, w);
     for (int i = 0; i < e->args.count; i++) expr_writes(e->args.items[i], root, w);
-    for (int i = 0; i < e->written.count; i++) expr_writes(e->written.items[i], root, w);
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i)) expr_writes(e->written.items[i], root, w);
     for (int i = 0; i < e->inits.count; i++) expr_writes(e->inits.items[i].value, root, w);
     expr_writes(e->lambda_body, root, w);
     expr_writes(e->priority_arg, root, w);

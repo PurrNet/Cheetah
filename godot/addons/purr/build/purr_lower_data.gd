@@ -1117,9 +1117,8 @@ func _index(e: Dictionary) -> Dictionary:
 
 # The element `n` of `o`, at `index`
 func _at(n: Dictionary, o: Dictionary, index: Dictionary, t: String) -> Dictionary:
-	var which := "[]"
-	if index.k == "str" or (index.k == "num" and not index.text.begins_with("-")):
-		which = "[%s]" % index.text.replace("/", "|")
+	var number := PurrLowerCtx._const_int(index)   # (By its value: `0x0` is `0`. One it doesn't work out may be any)
+	var which := "[%s]" % index.text.replace("/", "|") if index.k == "str" else "[%d]" % number if number >= 0 else "[]"
 	var r := _r(n, t, "place" if o.cat == "own" else o.cat, "%s/%s" % [o.path, which] if o.path != "" else "", o.via)
 	if o.cat == "place" and not _held(t).is_empty():
 		_effect("reads", r.path)

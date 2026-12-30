@@ -9,6 +9,12 @@ typedef struct walk {
 
 static const expr *in_stmt(const walk *w, const stmt *s);
 
+bool written_in_args(const expr *e, const int i)
+{
+    for (int k = 0; k < e->args.count; k++) if (e->args.items[k] == e->written.items[i]) return true;
+    return false;
+}
+
 static const expr *in_expr(const walk *w, const expr *e)
 {
     if (!e) return NULL;
@@ -17,7 +23,7 @@ static const expr *in_expr(const walk *w, const expr *e)
     const expr *found = NULL;
     if ((found = in_expr(w, e->object)) || (found = in_expr(w, e->lhs)) || (found = in_expr(w, e->rhs)) || (found = in_expr(w, e->cond))) return found;
     for (int i = 0; i < e->args.count; i++) if ((found = in_expr(w, e->args.items[i]))) return found;
-    for (int i = 0; i < e->written.count; i++) if ((found = in_expr(w, e->written.items[i]))) return found;
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i) && (found = in_expr(w, e->written.items[i]))) return found;
     for (int i = 0; i < e->inits.count; i++) if ((found = in_expr(w, e->inits.items[i].value))) return found;
     if ((found = in_expr(w, e->lambda_body)) || (found = in_expr(w, e->priority_arg)) || (found = in_expr(w, e->callable_receiver))
         || (found = in_expr(w, e->task_source)) || (found = in_stmt(w, e->block)) || (found = in_stmt(w, e->step))

@@ -1,11 +1,10 @@
-// For measuring what the simulation's code shares (purrc's `--sharing`, compiler/src/sharing.h). C# says when an object is
+// For measuring what the simulation's code shares (purrc's `--sharing`, compiler/src/mentions.h). C# says when an object is
 // copied (`new List<int>(a)`, `a.ToArray()`), and the Purr written for it says nothing, as the simulation's values are
 // copied wherever they are put. `purr-cs --say-copies` writes them as `a.Copy()`, and says the names of the types that are
 // plain values in C# too: its structs and its tuples. A local is then written as it is in C#, `mut var slot = bag.slots[i];`,
 // where the Purr of today has `bag.slots[i]` wherever `slot` is read, and a parameter given another object is a local of its own.
 
 #nullable disable
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -21,24 +20,23 @@ namespace PurrNet.Cheetah.CSharp
 #else
         public static bool SayCopies;
 #endif
-        // ...with what the simulation has of the structs of Unity's and Godot's own, which are values in C# as well
-        static readonly ConcurrentDictionary<string, bool> plainValues = new ConcurrentDictionary<string, bool>(new[]
+        // The structs of this game that are values in C# too, by the whole names Purr has for them
+        readonly HashSet<string> plainValues = new HashSet<string>(System.StringComparer.Ordinal);
+
+        // ...and those of its helpers (Use) that stand for a struct of Unity's. The others stand for a class (UnityCollision,
+        // UnityAnimationCurve, Queue). One is named only in a game that has it: another's class of that name is an object
+        static readonly string[] unityStructs =
         {
             "UnityRay", "UnityRaycastHit", "UnityRaycastHit2D", "UnityContactPoint", "UnityContactPoint2D", "UnityContactFilter2D",
             "UnityJointLimits", "UnityJointMotor", "UnityJointSpring", "UnitySoftJointLimit", "UnitySoftJointLimitSpring", "UnityJointDrive",
             "UnityJointAngleLimits2D", "UnityJointMotor2D", "UnityJointSuspension2D", "UnityJointTranslationLimits2D", "UnityKeyframe", "UnityWheelHit",
-            "TrackedTransform", "Box3D.WheelFriction", "Godot.Rect2", "Godot.Rect2i", "Godot.AABB",
-        }.ToDictionary(name => name, _ => true));
+        };
 
         // `new List<int>(a)`, whose copy is what Purr has of `a` wherever it's put
         static string Copied(string place) => SayCopies ? place + ".Copy()" : place;
 
         // `name` is a value in C# too: a struct, a tuple
-        static void PlainValue(string name)
-        {
-            if (SayCopies)
-                plainValues[name] = true;
-        }
+        void PlainValue(string name) => plainValues.Add(name);
 
         // A loop that changes its elements goes by number, as Purr's `foreach` gives them to read, and each has its name in it.
         // False for any other loop
@@ -67,7 +65,8 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "}");
         }
 
-        // The last line of the Purr then, for `--sharing-values`
-        static string PlainValues() => SayCopies ? "// plain values: " + string.Join(",", plainValues.Keys.OrderBy(name => name, System.StringComparer.Ordinal)) + "\n" : "";
+        // The last line of the Purr then, by which purrc knows the file is of a language with objects (compiler/src/mentions.h).
+        // Purr's own structs and a package's, TrackedTransform and Godot.Rect2, are values wherever they are
+        string PlainValues() => SayCopies ? "// plain values: " + string.Join(",", plainValues.Concat(unityStructs.Where(helpers.ContainsKey)).OrderBy(name => name, System.StringComparer.Ordinal)) + "\n" : "";
     }
 }

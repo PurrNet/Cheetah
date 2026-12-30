@@ -701,6 +701,17 @@ static decl *lookup(const program *prog, const unit *from, const str text, const
     return found ? found : games;
 }
 
+decl *type_named(const program *prog, const unit *from, const str name)
+{
+    program *const asked = (program *)prog; // Asking what a name means isn't the game naming it
+    const bool was = asked->quiet_names;
+    asked->quiet_names = true;
+    decl *other;
+    decl *const found = lookup(prog, from, name, NAME_TYPE, &other);
+    asked->quiet_names = was;
+    return other ? NULL : found;
+}
+
 static void build_struct_ready(checker *c, decl *d);
 
 // `dev` declarations: code without `dev` can't use them, in a dev build as in one they're left out of. Only code
