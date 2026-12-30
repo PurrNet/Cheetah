@@ -51,7 +51,7 @@ namespace PurrNet.Cheetah.CSharp
             var member = node.FirstAncestorOrSelf<MemberDeclarationSyntax>();
             // (a constructor only gives its parameters to fields: Lowerer.Small.cs)
             return member is not ConstructorDeclarationSyntax && member?.Parent is TypeDeclarationSyntax && MayHave(node.SyntaxTree, "this")
-                && member.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(m => m.Expression is ThisExpressionSyntax && m.Name.Identifier.ValueText == name);
+                && member.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(m => Strip(m.Expression) is ThisExpressionSyntax && m.Name.Identifier.ValueText == name);
         }
 
         // What a value's name gives the part it is of a tuple (`hp` of `(hp, 2)`), written out, as another name wouldn't give it

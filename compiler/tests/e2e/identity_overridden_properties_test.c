@@ -24,14 +24,16 @@ typedef struct Wanted {
     float height;
     int fields; // Its size and its paws, read through a Pup's reference: 0 of any other
     int worth, rank; // Ten times its weight and how it walks, which each class has its own of
+    int most; // The most health it can have: some keep a value, and some work it out
+    int reach; // A Pup's, as the class it is reaches: 0 of any other
 } Wanted;
 
 static const Wanted beasts[] = {
-    {"the big pup", purr_has_BigPup, 2 * 3 + 10 + 2, 4, 5, 24, 184, 185 * 2}, // (a Pup too: asked about first)
-    {"the pup", purr_has_Pup, 2 * 3, 4, 5, 24, 64, 65},
-    {"the cat", purr_has_Cat, 9, 4, 1, 0, 90 + 4 + 9, 104},
-    {"the zoo's cat", purr_has_Zoo_Cat, 7, 1, 1, 0, 71, 72},
-    {"the blob", purr_has_Blob, 2, 0, 1, 0, 20, 21},
+    {"the big pup", purr_has_BigPup, 2 * 3 + 10 + 2, 4, 5, 24, 184, 185 * 2, 300, 2 * 3 + 100}, // (a Pup too: asked about first)
+    {"the pup", purr_has_Pup, 2 * 3, 4, 5, 24, 64, 65, 100, 2 * 3},
+    {"the cat", purr_has_Cat, 9, 4, 1, 0, 90 + 4 + 9, 104, 40},
+    {"the zoo's cat", purr_has_Zoo_Cat, 7, 1, 1, 0, 71, 72, 100},
+    {"the blob", purr_has_Blob, 2, 0, 1, 0, 20, 21, 100},
 };
 enum { BEASTS = sizeof beasts / sizeof *beasts };
 
@@ -65,6 +67,13 @@ PURR_TEST(identity_overridden_properties_read_of_their_class)
         PURR_CHECK(same(w->whose, "the worth", (float)s.worth, (float)w->worth));
         PURR_CHECK(same(w->whose, "the rank", (float)s.rank, (float)w->rank));
         PURR_CHECK(same(w->whose, "the worth a method doubles", (float)s.twice, (float)(w->worth * 2)));
+        PURR_CHECK(same(w->whose, "the most health", (float)s.most, (float)w->most));
+        PURR_CHECK(same(w->whose, "half of it", (float)s.half, (float)(w->most / 2)));
+        if (purr_has_Pup(&world, s.pal)) {
+            PURR_CHECK(same(w->whose, "the reach a command asks", (float)purr_get_Pup(&world, s.pal).reach, (float)w->reach));
+            PURR_CHECK(same(w->whose, "and asks of the component it looks up", (float)purr_get_Pup(&world, s.pal).foundReach, (float)w->reach));
+            PURR_CHECK(same(w->whose, "the Beast's reach a command asks by base", (float)purr_get_Pup(&world, s.pal).plainReach, 2));
+        }
         PURR_CHECK(same(w->whose, "the worth through the interface, and the crate's", (float)s.worthThrough, (float)(w->worth + 16000)));
         PURR_CHECK(same(w->whose, "every worth", (float)s.everyWorth, (float)worth));
         PURR_CHECK(same(w->whose, "its own worth and rank", (float)purr_get_Beast(&world, s.pal).worth, (float)(w->worth + w->rank * 1000)));

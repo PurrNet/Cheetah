@@ -6,7 +6,7 @@ public class Scale : SimulatedIdentity
     public Pup pup;
     public Crate crate;
     public int all, legs, one, asked, missing, fields, through;
-    public int worth, rank, twice, everyWorth, worthThrough;
+    public int worth, rank, twice, everyWorth, worthThrough, most, half;
     public float height, asHigh;
 
     [Simulate]
@@ -64,6 +64,8 @@ public class Scale : SimulatedIdentity
         worth = pal.Worth; // expect: PCS0938
         rank = pal.Rank;
         twice = pal.Twice();
+        most = pal.MaxHp;
+        half = pal.Half;
         IHeavy heavy = pal, other = crate;
         worthThrough = heavy.Worth + other.Worth * 1000;
         everyWorth = 0;

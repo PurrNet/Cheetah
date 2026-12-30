@@ -183,7 +183,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (e is MemberAccessExpressionSyntax m)
                 {
-                    if (m.Expression is ThisExpressionSyntax)
+                    if (IsThisOrBase(m.Expression))
                         return model.GetSymbolInfo(m).Symbol;
                     e = Strip(m.Expression);
                 }

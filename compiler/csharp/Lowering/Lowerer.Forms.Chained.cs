@@ -66,7 +66,7 @@ namespace PurrNet.Cheetah.CSharp
             var indexes = places.SelectMany(PlaceIndexes).ToList();
             var run = indexes.Append(value).Where(e => !Calm(e)).SelectMany(e => e.DescendantNodesAndSelf()).ToList();
             // What the line changes: its places, and what the code it runs writes
-            var changed = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(place => model.GetSymbolInfo(Root(place)).Symbol).Where(s => s != null), SymbolEqualityComparer.Default);
+            var changed = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(PlaceRoot).Where(s => s != null), SymbolEqualityComparer.Default);
             bool within = run.OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction });
             // Whether a name still says what it did once the places before it are written
             bool Stays(SimpleNameSyntax name) => model.GetSymbolInfo(name).Symbol is var symbol && !changed.Contains(symbol) && symbol switch

@@ -50,3 +50,11 @@ PCS0517 `Shown` reads the [Local] field `shown`, so simulated code can't use it
 PCS0517 `Kept` is a property that is an override and has a `set`
 # ...and one that calls what a class further down overrides (Hinny.cs), with a `set` that keeps it the component's own
 PCS0517 `Hurry` has a `set`, and it calls `Strides`, which a class derived from `Mount` overrides. Move the `set` into a method: `void SetHurry(int value) ...`.
+
+# ...and one with a `get` alone that does, of a component the code is handed, looks up or loops over (Stable.cs), or by
+# `base` in a command, which is one for every class (Mule.cs)
+PCS0522 `Pace` depends on the object's class, and `PaceOf` only gets the `Mount` component. Add `if (of == null) return;` to `PaceOf` to get the whole object.
+PCS0528 where `Pace` can't be read, because it depends on the entity's class. Read it on the current entity: `mount.Pace`.
+PCS0522 `Pace` depends on the object's class, and `Time` only gets the `Mount` component. Keep the `Mount` in a field, and read `Pace` from that.
+PCS0522 `Pace` depends on the object's class, and `Trot` only gets the `Mount` component. Make `Trot` a method of `Mount` that isn't static.
+PCS0522 `base.Pace` uses something a class under `Mule` overrides, and `Hasten` runs the same code for all of them. Read `base.Pace` in a method of `Mule`, and call that here.

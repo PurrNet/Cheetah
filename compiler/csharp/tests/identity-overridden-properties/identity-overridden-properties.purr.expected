@@ -9,6 +9,7 @@ component Beast
 {
     int size = 2;
     int eaten;
+    int MaxHp = 100;
     int worth;
 
     int Weight
@@ -99,6 +100,14 @@ system BigPup_Rate(mut Beast beast, with BigPup)
 component BigPup
 {
     int extra = 10;
+
+    int MaxHp
+    {
+        get
+        {
+            return 300;
+        }
+    }
 }
 
 component Blob
@@ -115,6 +124,7 @@ component Blob
 component Cat
 {
     int lives = 9;
+    int MaxHp = 40;
 
     int Weight
     {
@@ -127,7 +137,25 @@ component Cat
 
 component Crate { }
 
-component Pup { }
+component Pup
+{
+    int reach;
+    int plainReach;
+    int foundReach;
+}
+
+command() Pup_Stretch(mut Pup pup, Beast beast, World world, with ownership)
+{
+    pup.plainReach = Beast_Reach();
+    pup.reach = (Pup_Reach_any());
+    pup.foundReach = (Pup_Reach_any());
+}
+
+[Tick]
+system Pup_Wake(with Pup)
+{
+    Pup_Stretch();
+}
 
 event(EarlySpawned) Pup_Begin(mut Transform transform, with Pup)
 {
@@ -166,6 +194,8 @@ component Scale
     int twice;
     int everyWorth;
     int worthThrough;
+    int most;
+    int half;
     float height;
     float asHigh;
     Entity<Beast> passing;
@@ -236,6 +266,8 @@ system Scale_Worths(mut Scale scale, query (Beast beast) everyBeast, World world
     scale.worth = (Beast_Worth_any() at scale.pal);
     scale.rank = (Beast_Rank_any() at scale.pal);
     scale.twice = (Beast_Twice_any() at scale.pal);
+    scale.most = (Beast_MaxHp_any() at scale.pal);
+    scale.half = (Beast_Half_any() at scale.pal);
     Entity heavy = scale.pal;
     Entity other = scale.crate;
     scale.worthThrough = (IHeavy_Worth_any() at heavy) + (IHeavy_Worth_any() at other) * 1000;
@@ -278,9 +310,24 @@ int BigPup_Weight() given (BigPup bigPup, Beast beast)
     return Pup_Weight() + bigPup.extra + beast.size;
 }
 
-int BigPup_Rank() given (BigPup bigPup)
+int BigPup_Rank() given (Beast beast)
 {
     return Beast_Rank_BigPup() * 2;
+}
+
+int Beast_Reach() given (Beast beast, World world, Entity self)
+{
+    return world.ChildCount(self) * 10 + beast.size;
+}
+
+int BigPup_Reach() given (Beast beast, World world, Entity self)
+{
+    return Pup_Reach() + 100;
+}
+
+int Pup_Reach() given (Beast beast, World world, Entity self)
+{
+    return Beast_Reach() * 3;
 }
 
 float Pup_Height() given (Transform transform)
@@ -291,6 +338,11 @@ float Pup_Height() given (Transform transform)
 int Crate_Weight()
 {
     return Crate_Boards() * 5;
+}
+
+int Beast_Half() given (Beast beast)
+{
+    return beast.MaxHp / 2;
 }
 
 int Crate_Worth()
@@ -307,6 +359,9 @@ int Crate_Boards()
 {
     return 3;
 }
+
+// `Pup.Reach` called for an entity: the body that runs for its class
+int Pup_Reach_any() given (Entity<Pup> self) = BigPup: BigPup_Reach, Pup_Reach;
 
 // `Beast.Weight` called for an entity: the body that runs for its class
 int Beast_Weight_any() given (Entity<Beast> self) = BigPup: BigPup_Weight, Cat: Beast_Weight_any_Cat, Pup: Pup_Weight, Zoo.Cat: Beast_Weight_any_Zoo_Cat, Beast_Weight_any_Beast;
@@ -365,8 +420,19 @@ int Beast_Rank_any() given (Entity<Beast> self) = BigPup: BigPup_Rank, Blob: Blo
 // `Beast.Twice` called for an entity: the body that runs for its class
 int Beast_Twice_any() given (Entity<Beast> self) = BigPup: BigPup_Twice, Blob: Blob_Twice, Cat: Cat_Twice, Pup: Pup_Twice, Zoo_Cat_Twice;
 
+// `Beast.Half` called for an entity: the body that runs for its class
+int Beast_Half_any() given (Entity<Beast> self) = BigPup: BigPup_Half, Cat: Cat_Half, Beast_Half;
+
 // `IHeavy.Worth` called for an entity: the body that runs for its class
 int IHeavy_Worth_any() given (Entity self) = BigPup: BigPup_Worth, Blob: Blob_Worth, Cat: Cat_Worth, Pup: Pup_Worth, Zoo.Cat: Zoo_Cat_Worth, Crate: Crate_Worth;
+
+// `Beast.MaxHp` read of an entity: the property of its class
+int Beast_MaxHp_any() given (Entity<Beast> self, World world)
+{
+    if (world.Has<BigPup>(self)) return world.Get<BigPup>(Entity<BigPup>(self)).MaxHp;
+    if (world.Has<Cat>(self)) return world.Get<Cat>(Entity<Cat>(self)).MaxHp;
+    return world.Get<Beast>(self).MaxHp;
+}
 
 // Whether the entity is an `IHeavy`: whether it has a class that implements it
 bool IHeavy_has(Entity self, World world)
@@ -447,6 +513,16 @@ int Pup_Twice() given (Beast beast)
 int Zoo_Cat_Twice() given (Beast beast)
 {
     return Zoo_Cat_Worth() * 2;
+}
+
+int BigPup_Half() given (Beast beast, BigPup bigPup)
+{
+    return bigPup.MaxHp / 2;
+}
+
+int Cat_Half() given (Beast beast, Cat cat)
+{
+    return cat.MaxHp / 2;
 }
 
 int Beast_Rank_BigPup() given (Beast beast)

@@ -26,6 +26,7 @@ component Made
     byte small = 2;
     int found;
     int typed;
+    int summed;
     int read;
     int rounds;
     float2 aim = float2(0, 0);
@@ -113,6 +114,13 @@ system Made_Typed(mut Made made)
     made.half = [1, float(2)][made.ticks % 2] / 4;
     made.wide = [1, double(2)][made.ticks % 2] / 8;
     made.big = [1, long(2)][made.ticks % 2] << 40;
+}
+
+[Tick]
+system Made_Waves(mut Made made)
+{
+    var wave = Wave { hp = made.ticks };
+    made.summed = wave.Sum() * 2 + (wave.Over(made.ticks - 1) ? 1 : 0);
 }
 
 [Tick]
@@ -672,19 +680,24 @@ system Tables_Find(mut Tables tables)
     var at15 = tables.slots[0] % 4;
     tables.slots[0] = tables.ticks * 8;
     tables.slots[at15] = tables.slots[0];
-    var at16 = at;
-    at = 2;
-    tables.slots[at16] = at;
+    tables.found = (tables.found * 31 + Tables_Hash(tables.slots)) % 1000003;
+    var at16 = tables.slots[1] % 4;
+    int slotsNext = tables.ticks * 8 + 3;
+    tables.slots[1] = slotsNext;
+    tables.slots[at16] = slotsNext;
     var at17 = at;
+    at = 2;
+    tables.slots[at17] = at;
     var at18 = at;
-    tables.slots[at17] = Tables_Move(at);
-    tables.slots[at18] = tables.ticks * 9;
+    var at19 = at;
+    tables.slots[at18] = Tables_Move(at);
+    tables.slots[at19] = tables.ticks * 9;
     {
-        var at19 = Tables_Next();
         var at20 = Tables_Next();
-        mut var one = tables.grid[at19][at20];
+        var at21 = Tables_Next();
+        mut var one = tables.grid[at20][at21];
         Tables_Bump(one, 5);
-        tables.grid[at19][at20] = one;
+        tables.grid[at20][at21] = one;
     }
     foreach (var row in tables.grid) tables.found = (tables.found * 31 + Tables_Hash(row)) % 1000003;
     tables.found = (tables.found * 31 + Tables_Hash(tables.slots) + tables.got) % 1000003;
@@ -695,6 +708,22 @@ enum Mood
     Wander,
     Chase = 3,
     Rest,
+}
+
+struct Wave
+{
+    int hp;
+
+    bool Over(int hp_)
+    {
+        return hp > hp_;
+    }
+
+    int Sum()
+    {
+        int hp_ = hp + 4;
+        return hp_ * 100 + hp;
+    }
 }
 
 float Made_Sum(float3 of)

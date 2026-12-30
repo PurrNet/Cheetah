@@ -6,6 +6,7 @@ Cat_Eat (per entity): across threads
 Cat_Rate (per entity): across threads
 Pup_Eat (per entity): across threads
 Pup_Rate (per entity): across threads
+Pup_Wake (per entity): across threads
 Scale_All (per entity): across threads
 Scale_AsHigh (per entity): across threads
 Scale_Asked (per entity): across threads

@@ -1484,7 +1484,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 bool function = IsIdentity(owner) && IsFunctionProperty(got);
                 if (function || FunctionUnder(got, implicitly ? null : receiver, f))
-                    Got(f, got, implicitly ? null : receiver);
+                    Got(f, node, got, implicitly ? null : receiver);
                 if (function)
                     return;
             }
@@ -1533,10 +1533,11 @@ namespace PurrNet.Cheetah.CSharp
 
         // A read of a property whose `get` is a function, as the call it is: on the code's own component, on one
         // looked up through the World, or through a reference.
-        void Got(Facts f, IPropertySymbol property, ExpressionSyntax receiver)
+        void Got(Facts f, SyntaxNode at, IPropertySymbol property, ExpressionSyntax receiver)
         {
             var site = new CallSite { Callee = ((IPropertySymbol)property.OriginalDefinition).GetMethod };
-            site.Receiver = receiver == null || Strip(receiver) is ThisExpressionSyntax ? f.Self : BoundOf(receiver, f);
+            var bound = receiver == null || IsThisOrBase(receiver) ? f.Self : BoundOf(receiver, f);
+            site.Receiver = HandedComponent(f, bound) ? bound : OnOwner(f, bound, property.ContainingType, at);
             if (site.Receiver == null && f.Model.GetSymbolInfo(Strip(receiver)).Symbol is ILocalSymbol local && f.Lookups.TryGetValue(local, out var looked))
             {
                 site.Looked = looked; // (read where the callee is handed it: Reach)

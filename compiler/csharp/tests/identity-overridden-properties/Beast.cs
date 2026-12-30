@@ -16,6 +16,12 @@ public abstract class Beast : SimulatedIdentity, IHeavy
     protected virtual int Walk() => Legs;
     public int Twice() => Worth * 2;
 
+    // A value kept with the component, which some classes keep another of, and some work out
+    public virtual int MaxHp { get; } = 100;
+    public int Half => MaxHp / 2;
+
+    public virtual int Reach => transform.childCount * 10 + size;
+
     // Its own: which class's, each class's copy of the method knows
     [Simulate]
     void Eat() => eaten += Weight + this.Legs;

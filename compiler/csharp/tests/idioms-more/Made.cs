@@ -64,6 +64,23 @@ public class Made : SimulatedIdentity
         big = new long[] { 1, 2 }[ticks % 2] << 40;
     }
 
+    // `(this).hp` is the field where a parameter or a local has its name, as `this.hp` is
+    public struct Wave
+    {
+        public int hp;
+        public bool Over(int hp) => (this).hp > hp;
+        public int Sum() { int hp = (this).hp + 4; return hp * 100 + (this).hp; }
+    }
+
+    public int summed;
+
+    [Simulate]
+    void Waves()
+    {
+        var wave = new Wave { hp = ticks };
+        summed = wave.Sum() * 2 + (wave.Over(ticks - 1) ? 1 : 0);
+    }
+
     public int read;
     public int rounds;
 

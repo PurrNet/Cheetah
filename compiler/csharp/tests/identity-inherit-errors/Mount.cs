@@ -10,5 +10,6 @@ public class Mount : SimulatedIdentity
     public virtual int Shown => load;
     public virtual int Kept { get => load; set => load = value; }
     public int Hurry { get => Strides() * 2; set => load = value; } // expect: PCS0506
+    public int Pace => Strides() * 2;
     protected virtual int Strides() => 2;
 }

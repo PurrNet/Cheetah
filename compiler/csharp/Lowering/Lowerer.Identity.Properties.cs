@@ -301,19 +301,13 @@ namespace PurrNet.Cheetah.CSharp
                         walk(called, null, null);
                     if (!names.Contains(name.Identifier.ValueText) || !(m.GetSymbolInfo(name).Symbol is IPropertySymbol named))
                         continue;
-                    // Through an interface, the property of each class that implements it (Identity.Interfaces)
-                    foreach (var property in HasCode(named) ? new[] { named } : InterfaceProperties(named))
-                    {
-                        if (!HasCode(property) || !propertiesNamed.Add(property.OriginalDefinition))
-                            continue;
-                        // ...and what a property names, the simulation names, and every override of it (Identity.Inherit)
-                        foreach (var reference in property.DeclaringSyntaxReferences)
-                            todo.Enqueue((reference.GetSyntax(), ModelOf(reference.SyntaxTree)));
-                        foreach (var over in PropertyOverrides(property))
-                            if (propertiesNamed.Add(over))
-                                foreach (var reference in over.DeclaringSyntaxReferences)
+                    // Through an interface, the property of each class that implements it (Identity.Interfaces), and with each
+                    // every override of it, which may have code where it has none (`{ get; } = 100`): Identity.Inherit
+                    foreach (var read in IsSimulatedInterface(named.ContainingType) ? InterfaceProperties(named) : new[] { named })
+                        foreach (var property in PropertyOverrides(read).Prepend(read.OriginalDefinition))
+                            if (HasCode(property) && propertiesNamed.Add(property))
+                                foreach (var reference in property.DeclaringSyntaxReferences) // (what a property names, the simulation names)
                                     todo.Enqueue((reference.GetSyntax(), ModelOf(reference.SyntaxTree)));
-                    }
                 }
             }
         }
@@ -328,32 +322,54 @@ namespace PurrNet.Cheetah.CSharp
             var getter = ((IPropertySymbol)property.OriginalDefinition).GetMethod;
             var known = Known(getter);
             var receiver = at is MemberAccessExpressionSyntax access ? access.Expression : at is MemberBindingExpressionSyntax binding ? ReceiverOf(binding) : null;
-            if (receiver != null && !(Strip(receiver) is ThisExpressionSyntax) && BoundOf(receiver, code) == null)
-            {
-                var held = HeldOf(receiver, code);
-                if (held != null && held.Kind != Hold.Own && held.Kind != Hold.Lookup)
-                    return ThroughCall(at, getter, known, held, receiver, _ => Enumerable.Empty<string>());
-                // One of this entity's the code looked up, by the name it has it under
-                if (held?.Kind == Hold.Lookup && known.Self != null && known.Self.Use != Access.None)
-                {
-                    Reach(getter);
-                    // (one that may have changed since: the World's, as for another entity)
-                    return LookedUp(held.Variable) != null ? CalledAt(Reference(getter) + "()", code.Own, at) : Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
-                }
-            }
+            bool own = receiver == null || IsThisOrBase(receiver);
+            var bound = own ? null : BoundOf(receiver, code);
+            var held = own || bound != null ? null : HeldOf(receiver, code);
+            if (held != null && held.Kind != Hold.Own && held.Kind != Hold.Lookup)
+                return ThroughCall(at, getter, known, held, receiver, _ => Enumerable.Empty<string>());
+            var beside = held?.Type ?? (bound == code.Self ? null : bound?.Type);
+            if (beside != null && TurnsOnClass(getter, beside))
+                return BesideRefused(at, getter, beside, bound, receiver);
             // ...and on a component the code is handed, its entity, handed beside it (Identity.Entities, Handed)
-            if (receiver != null && !(Strip(receiver) is ThisExpressionSyntax) && BoundOf(receiver, code) is Bound handed && HandedComponent(code, handed))
+            if (HandedComponent(code, bound))
             {
-                if (HandedRefused(at, getter, known, handed, receiver) is string refused)
+                if (HandedRefused(at, getter, known, bound, receiver) is string refused)
                     return refused;
                 Reach(getter);
                 Gives(known, at);
-                return handed.EntityName == null ? Standing(at, Reference(getter) + "() with " + handed.Name) : CalledAt(Reference(getter) + "()", handed.EntityName, at, handed.Name);
+                return bound.EntityName == null ? Standing(at, Reference(getter) + "() with " + bound.Name) : CalledAt(Reference(getter) + "()", bound.EntityName, at, bound.Name);
+            }
+            // One of this entity's the code looked up, by the name it has it under
+            if (held?.Kind == Hold.Lookup && known.Self != null && known.Self.Use != Access.None)
+            {
+                Reach(getter);
+                // (one that may have changed since: the World's, as for another entity)
+                return LookedUp(held.Variable) != null ? CalledAt(Reference(getter) + "()", code.Own, at) : Called(Reference(getter), known, Enumerable.Empty<string>(), at, on);
             }
             // (a method Purr runs once for every class asks the entity which it is, as for a method: Identity.Inherit)
-            if (PicksItsOwn && Dispatches(getter, view ?? code.Identity))
-                return Standing(at, Dispatched(DispatcherOf(getter, view ?? code.Identity)) + "()");
+            if (PicksItsOwn && (own || bound != null && bound == code.Self))
+            {
+                var over = view ?? code.Identity;
+                if (receiver == null || !(Strip(receiver) is BaseExpressionSyntax))
+                {
+                    if (Dispatches(getter, over))
+                        return Standing(at, Dispatched(DispatcherOf(getter, over)) + "()");
+                }
+                else if (UsesOverridden(getter, over))
+                    return RefuseAt(at, "PCS0522", $"`base.{property.Name}` uses something a class under `{over.Name}` overrides, and `{NameSaid(code.Method)}` runs the same code for all of them. Read `base.{property.Name}` in a method of `{over.Name}`, and call that here.");
+            }
             return Called(OwnBody(getter), known, Enumerable.Empty<string>(), at);
+        }
+
+        // A property of another component the code holds, where the object's class decides what it gives: nothing here tells the class.
+        string BesideRefused(SyntaxNode at, IMethodSymbol getter, INamedTypeSymbol type, Bound bound, ExpressionSyntax receiver)
+        {
+            if (HandedComponent(code, bound))
+                return HandedLineageRefused(at, getter, bound, receiver);
+            ReachEach(getter, type);
+            string name = NameSaid(getter), function = NameSaid(code.Method);
+            return RefuseAt(at, "PCS0522", $"`{name}` depends on the object's class, and `{function}` only gets the `{type.Name}` component. "
+                + (bound?.Parameter == null ? $"Keep the `{type.Name}` in a field, and read `{name}` from that." : $"Make `{function}` a method of `{type.Name}` that isn't static."));
         }
 
         // Why a property that isn't its component's own can't be read here, said there. Null where it can.

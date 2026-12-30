@@ -863,8 +863,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (root == null || Same(root, method.ContainingType))
                 return PurrName(method);
-            // (with its namespace where another class of the tree has its name: `Zoo_Cat_Tick`)
-            string of = Subtree(method.ContainingType).Any(c => c.Name == root.Name && !Same(c, root)) ? root.ToDisplayString().Replace('.', '_') : root.Name;
+            string of = NameAmong(root, Subtree(method.ContainingType));
             foreach (var at in Lineage(root))
             {
                 if (Same(at, method.ContainingType))
@@ -874,6 +873,10 @@ namespace PurrNet.Cheetah.CSharp
             }
             return of + "_" + NameSaid(method);
         }
+
+        // A class's name in the names made of it, with its namespace where another of `classes` has the name: `Zoo_Cat_Tick`
+        static string NameAmong(INamedTypeSymbol type, IEnumerable<INamedTypeSymbol> classes) =>
+            classes.Any(other => other.Name == type.Name && !Same(other, type)) ? type.ToDisplayString().Replace('.', '_') : type.Name;
 
         // Each region's own entry: the Purr Entry writes, once for each, with its name and filters. False where the
         // entry runs in one region, as written.
@@ -1165,14 +1168,18 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!Inherits || over == null || original.IsStatic || !IsIdentity(original.ContainingType))
                 return false;
-            if (IsOpen(original, over))
-                return true;
             var target = Resolve(over, original);
-            if (!Same(target.ContainingType, over) || !Same(target, original.OriginalDefinition))
+            if (TurnsOnClass(original, over) || !Same(target.ContainingType, over) || !Same(target, original.OriginalDefinition))
                 return true;
             return facts.TryGetValue(target, out var callee) && callee.Self != null
-                && (callee.Components.Any(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, callee.Self.Type)) || Cuts(callee, over, new List<INamedTypeSymbol>()).Count > 0);
+                && callee.Components.Any(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, callee.Self.Type));
         }
+
+        // Whether the entity's own class, one under `over`, may have another body for `original`, or for something the body uses
+        bool TurnsOnClass(IMethodSymbol original, INamedTypeSymbol over) => IsOpen(original, over) || UsesOverridden(Resolve(over, original), over);
+
+        bool UsesOverridden(IMethodSymbol body, INamedTypeSymbol over) =>
+            facts.TryGetValue(body.OriginalDefinition, out var known) && known.Self != null && Cuts(known, over, new List<INamedTypeSymbol>()).Count > 0;
 
         // What the function that picks a member's body for an entity of `over` is called, which no member of `over` is
         static string AnyName(INamedTypeSymbol over, string member)
@@ -1231,7 +1238,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (target.IsAbstract)
                     continue;
                 var v = ViewOf(target, root);
-                cases.Add(new Case { Root = root, Target = target, View = v, Name = Same(v, target.ContainingType) ? PurrName(target) : ViewNameFor(target, v) });
+                cases.Add(new Case { Root = root, Target = target, View = v, Name = ViewNameFor(target, v) });
             }
             return cases;
         }
@@ -1270,13 +1277,14 @@ namespace PurrNet.Cheetah.CSharp
             // The component an Edit's block has says nothing of its entity's class
             string name = NameSaid(original);
             bool got = original.MethodKind == MethodKind.PropertyGet; // (a property's `get` that is a function: Identity.Properties)
+            bool overridden = IsOpen(original, held.Type); // (or something it uses is)
             if (held.Kind == Hold.Edited)
             {
                 ReachEach(original, held.Type);
-                return RefuseAt(call, "PCS0522", $"`{name}` is overridden, so which one runs turns on the entity's class, which this Edit can't reach from `{receiver}`. {(got ? "Read" : "Call")} `{name}` on a reference to the entity.");
+                return RefuseAt(call, "PCS0522", $"`{name}` {(overridden ? "is overridden, so which one runs turns on" : "depends on")} the entity's class, which this Edit can't reach from `{receiver}`. {(got ? "Read" : "Call")} `{name}` on a reference to the entity.");
             }
             if (held.Previous)
-                return RefuseAt(call, "PCS0528", $"`{receiver}` is the entity as the tick started, where `{name}` can't be {(got ? "read" : "called")}, because it's overridden. {(got ? "Read" : "Call")} it on the current entity: `{(receiver is InvocationExpressionSyntax prev && prev.Expression is MemberAccessExpressionSyntax from ? from.Expression : receiver)}.{name}{(got ? "" : "(...)")}`.");
+                return RefuseAt(call, "PCS0528", $"`{receiver}` is the entity as the tick started, where `{name}` can't be {(got ? "read" : "called")}, because it{(overridden ? "'s overridden" : " depends on the entity's class")}. {(got ? "Read" : "Call")} it on the current entity: `{(receiver is InvocationExpressionSyntax prev && prev.Expression is MemberAccessExpressionSyntax from ? from.Expression : receiver)}.{name}{(got ? "" : "(...)")}`.");
             var d = DispatcherOf(original, held.Type);
             MovedThrough(call, d, name, receiver, true);
             return CallAt(Dispatched(d) + "(" + string.Join(", ", arguments(d)) + ")", held, call, EntityEditing(held));
@@ -1371,9 +1379,7 @@ namespace PurrNet.Cheetah.CSharp
         string Handing(Dispatcher d, Case c)
         {
             var of = SpaceOf(c.Target);
-            // (two classes of one name, each in its own namespace, by their whole names)
-            string root = d.Cases.Any(other => other.Root.Name == c.Root.Name && !Same(other.Root, c.Root)) ? c.Root.ToDisplayString().Replace('.', '_') : c.Root.Name;
-            return HandedOn(d, c).Count > 0 || OwnOf(c) != null ? d.Name + "_" + root : of.Length == 0 || of == space ? c.Name : of + "." + c.Name;
+            return HandedOn(d, c).Count > 0 || OwnOf(c) != null ? d.Name + "_" + NameAmong(c.Root, d.Cases.Select(other => other.Root)) : of.Length == 0 || of == space ? c.Name : of + "." + c.Name;
         }
 
         // `void IHittable_Hit_any_Crate(Entity<Unit> by) given (World world) { Crate_Hit(world.Get<Unit>(by)); }`

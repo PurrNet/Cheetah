@@ -170,6 +170,8 @@ public class Tables : SimulatedIdentity
         (slots[same], got) = (ticks * 6, Move(ref at));
         (next, slots[Slot]) = ((next + 3) % slots.Length, ticks * 7);
         slots[slots[0] % 4] = slots[0] = ticks * 8;
+        found = (found * 31 + Hash(slots)) % 1000003;
+        this.slots[this.slots[1] % 4] = this.slots[1] = ticks * 8 + 3;
         slots[same] = at = 2;
         (slots[at], slots[same]) = (Move(ref at), ticks * 9);
         Bump(ref grid[Next()][Next()], 5);
