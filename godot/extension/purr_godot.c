@@ -790,8 +790,8 @@ static void m_open(purr_simulation *self, const void *const *args, void *ret)
         return;
     }
     if (process.running) {
-        say(self, "Purr: another PurrSimulation is already running a game. Call close() on it, or use one "
-                  "PurrRunner in the scene.");
+        say(self, "Purr: another PurrSimulation is already running a game. Call close() on it, or delete every PurrRunner "
+                  "but the `Purr` autoload.");
         set_bool(ret, false);
         return;
     }
