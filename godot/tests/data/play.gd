@@ -72,8 +72,9 @@ func _process(_delta: float) -> bool:
 	# A field's numbers glide from one tick to the next, as every float's do
 	if pack.zone.position.x < t - 1 or pack.zone.position.x > t or pack.zone.size != Vector2(3, 4) or pack.cells != Rect2i(1, 2, 3, t):
 		return _fail("tick %d: zone is %s, and cells %s" % [t, pack.zone, pack.cells])
-	# ...and those of a data class two places have, though one of them is a list: `slots[1]` is the script's `slot` too
-	if slot.room.position.x < t - 1 or slot.room.position.x > t or slot.room.position.y != 1.0 or slot.room.size != room.size:
+	# ...and those of a data class two places have, though one of them is a list: `slots[1]` is the script's `slot` too. The
+	# one that is there from tick 30 had no room before
+	if not _between(slot.room, AABB() if t == 30 else AABB(Vector3(t - 1, 1, 2), room.size), room):
 		return _fail("tick %d: a slot's room is %s" % [t, slot.room])
 	if pack.rooms != [room] or pack.plots != {"home": Rect2(t - 1, 1, 5, 6)}:
 		return _fail("tick %d: rooms is %s, and plots %s" % [t, pack.rooms, pack.plots])
@@ -101,6 +102,13 @@ func _process(_delta: float) -> bool:
 
 
 var told := false   # each kind of this machine's code was handed a player and nobody
+
+
+# Each number of `one` from `was` to `now`
+func _between(one: AABB, was: AABB, now: AABB) -> bool:
+	var low := AABB(was.position.min(now.position), was.size.min(now.size))
+	var high := AABB(was.position.max(now.position), was.size.max(now.size))
+	return one.position.clamp(low.position, high.position) == one.position and one.size.clamp(low.size, high.size) == one.size
 
 
 # What this machine's code reads where the match has nobody: the number the script has for it. What's wrong, "" for nothing
