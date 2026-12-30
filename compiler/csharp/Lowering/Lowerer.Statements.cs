@@ -514,6 +514,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (e is AssignmentExpressionSyntax assignment)
                 SharesCollection(assignment);
+            // `_ = new List<int> { Next() };`, `new List<int> { Next() };`
+            var dropped = e is AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier: { ValueText: "_" } } unnamed } given && model.GetSymbolInfo(unnamed).Symbol is IDiscardSymbol ? given.Right : e as BaseObjectCreationExpressionSyntax;
+            if (dropped != null && (SaysNoType(dropped) || dropped == e && model.GetTypeInfo(e).Type is { IsValueType: true, DeclaringSyntaxReferences: { Length: > 0 } }))
+                return Dropped(dropped);
             if (OnlyNames(e)) // (Identity.TestedNames)
             {
                 Because(AnotherName);
@@ -609,10 +613,12 @@ namespace PurrNet.Cheetah.CSharp
                 return array;
             if (allowMut && v.Initializer != null && d.Parent is LocalDeclarationStatementSyntax && NeverNamed(v, local))
             {
-                if (!(Strip(v.Initializer.Value) is DefaultExpressionSyntax))
-                    return "_ = " + Expression(v.Initializer.Value);
-                Because("nothing reads it");
-                return null;
+                if (IsNoValue(v.Initializer.Value))
+                {
+                    Because("nothing reads it");
+                    return null;
+                }
+                return SaysNoType(v.Initializer.Value) ? TypedAndLeft(v.Initializer.Value, v.Identifier.ValueText) : "_ = " + Expression(v.Initializer.Value);
             }
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
             if (ChosenCollection(v.Initializer?.Value, local, v))
@@ -631,6 +637,38 @@ namespace PurrNet.Cheetah.CSharp
             if (v.Initializer != null)
                 text += " = " + Expression(v.Initializer.Value);
             return text;
+        }
+
+        // `null`, `default`
+        static bool IsNoValue(ExpressionSyntax e) => IsNull(Strip(e)) || Strip(e) is DefaultExpressionSyntax || Strip(e).IsKind(SyntaxKind.DefaultLiteralExpression);
+
+        // Whether Purr gives `e` its type from where it goes, as `null` and a new list have, or one of two that are picked
+        bool SaysNoType(ExpressionSyntax e) => Strip(e) switch
+        {
+            ConditionalExpressionSyntax either => SaysNoType(either.WhenTrue) || SaysNoType(either.WhenFalse),
+            SwitchExpressionSyntax picks => picks.Arms.Any(arm => SaysNoType(arm.Expression)),
+            BinaryExpressionSyntax both when both.IsKind(SyntaxKind.CoalesceExpression) => SaysNoType(both.Right),
+            ArrayCreationExpressionSyntax _ => true,
+            ImplicitArrayCreationExpressionSyntax _ => true,
+            ExpressionSyntax value => NeedsItsType(value),
+        };
+
+        // A value that nothing takes, for what working it out does
+        string Dropped(ExpressionSyntax value)
+        {
+            if (IsNoValue(value))
+            {
+                Because("nothing reads it");
+                return null;
+            }
+            return (SaysNoType(value) ? TypedAndLeft(value, FormLocal(value, "unused")) : "_ = " + Expression(value)) + ";";
+        }
+
+        // ...of one that a local gives its type
+        string TypedAndLeft(ExpressionSyntax value, string local)
+        {
+            var info = model.GetTypeInfo(value);
+            return TypeName(info.ConvertedType ?? info.Type, value) + " " + local + " = " + Expression(value) + "; _ = " + local;
         }
 
         // `e` writes a new collection, or picks one (`c ? new List<int> { 1 } : new List<int>()`): Purr's `[1]`, which

@@ -260,10 +260,14 @@ namespace PurrNet.Cheetah.CSharp
         {
             string value() => x.Text ?? Expression(x.Value);
             var target = x.Target;
+            void unread()
+            {
+                if (x.Value != null && !Calm(x.Value) && (x.Text != null ? "_ = " + x.Text + ";" : Dropped(x.Value)) is string line)
+                    Line(depth, line);
+            }
             if (target.Discard)
             {
-                if (x.Value != null && !Calm(x.Value))
-                    Line(depth, "_ = " + value() + ";");
+                unread();
                 return;
             }
             if (target.Place != null)
@@ -277,8 +281,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             if (!NamedAfter(local, target.At))
             {
-                if (x.Value != null && !Calm(x.Value))
-                    Line(depth, "_ = " + value() + ";");
+                unread();
                 return;
             }
             bool typed = target.Type != null && !target.Type.IsVar || x.Value != null && NeedsItsType(x.Value);
