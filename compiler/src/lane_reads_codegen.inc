@@ -279,7 +279,7 @@ static bool reads_some_allowed(const gen *g, const decl *d)
     const int lanes = comp_lanes(d);
     return lanes > 1 && lanes <= LANE_MASK_MOST && decl_layout(d).size <= LANE_WRITES_MOST && !d->interpolate
         && !blend_reads_heap(d) && !sharded(g)
-        && !(far_drawn(g, d) && decl_has_text(d)); // A far one's text is retagged whole (gen_far_drawn)
+        && !(far_drawn(g, d) && decl_needs_own(d)); // A far one's text is retagged whole (gen_far_drawn)
 }
 
 static bool reads_lane_mask(const decl *d, const byte_writes *r, lane_mask *mask);

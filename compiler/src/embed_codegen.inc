@@ -1002,8 +1002,6 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
             // What this machine doesn't predict is the confirmed world's, as compiled views draw it (gen_far_drawn)
             const bool far = far_drawn(g, d);
             const bool far_blends = far && decl_blends(d);
-            const bool far_objects = far && d->plain; // Its objects are in the store of the world it's from, `purr_of`
-            if (far_objects) sb_put(&body, "            const purr_world *purr_of = w;\n");
             if (far && !sharded(g) && !comp_sparse(g, c)) {
                 sb_printf(&body, "            if (PURR_EMBED_FAR && PURR_EMBED_FAR_SAME(PURR_EMBED_SLOT)) {\n"
                                  "                value = purr_lanes_%s(purr_far_lane, purr_r);\n", name);
@@ -1014,15 +1012,11 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
                               name, name, view_blender(d), blend_reads_heap(d) ? ", purr_far_vprev, purr_far_verified" : "");
                 }
                 gen_confirmed_copy(&body, d, "value", "                ");
-                if (far_objects) sb_put(&body, "                purr_of = purr_far_verified;\n");
                 sb_put(&body, "            } else ");
             } else if (far) {
                 sb_put(&body, "            ");
             }
-            if (far_objects) {
-                sb_printf(&body, "if (PURR_EMBED_FAR && purr_far_value_%s(w, e, &value)) purr_of = purr_far_verified;\n%s", name,
-                          far_blends ? "            else {\n" : "");
-            } else if (far) sb_printf(&body, "%sPURR_EMBED_FAR && purr_far_value_%s(w, e, &value)%s\n", far_blends ? "if (!(" : "(void)(", name, far_blends ? ")) {" : ");");
+            if (far) sb_printf(&body, "%sPURR_EMBED_FAR && purr_far_value_%s(w, e, &value)%s\n", far_blends ? "if (!(" : "(void)(", name, far_blends ? ")) {" : ");");
             if (!d->is_local && decl_blends(d) && !sharded(g)) {
                 // Its value a tick ago (purr_prev_<component>), by the slot the entity's row was written with: where
                 // the tick before has the same entity in the same slot, which it nearly always has, nothing is
@@ -1063,15 +1057,7 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
             if (corrects) {
                 sb_printf(&body, "            purr_correct_packet_%s(corrections, w, e, %s, &value);\n", name, sharded(g) ? "UINT32_MAX" : "PURR_EMBED_SLOT");
             }
-            if (far_objects) {
-                sb_put(&body, "            purr_heaps *const purr_was[2] = {purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL]};\n"
-                              "            purr_stores_use((purr_store *)(uintptr_t)purr_of->purr_stores);\n");
-                if (world_heap(prog, false)) sb_put(&body, "            purr_text_use((purr_heaps *)(uintptr_t)&purr_of->heap, purr_was[1]);\n");
-            }
             const char *made = gen_embed_made(&body, d, "            ");
-            if (far_objects) {
-                sb_put(&body, "            purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n            purr_text_use(purr_was[0], purr_was[1]);\n");
-            }
             sb_printf(&body, "            rows[k] = PURR_EMBED_PLACE;\n"
                              "            memcpy(values + (size_t)k * sizeof %s, &%s, sizeof %s);\n            k++;\n", made, made, made);
             if (comp_sparse(g, c)) gen_embed_row_runs(g, c, counted.data, attributes, "            count++;\n", false, false, EMBED_KEEPS_NONE);
@@ -1385,6 +1371,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     if (predicts_near(g)) { // What this machine doesn't predict is written as confirmed (gen_far_drawn)
         sb_put(o, "    purr_far_verified = out->far_world;\n    purr_far_vprev = out->far_previous;\n    purr_far_valpha = out->far_alpha;\n");
         if (world_heap(prog, false)) sb_put(o, "    purr_text_use_verified(purr_far_verified ? &purr_far_verified->heap : &w->heap);\n");
+        if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(purr_far_verified ? purr_far_verified->purr_stores : w->purr_stores);\n");
     }
     sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
     if (sharded(g)) { // Every world the frame drew: the host gave the others again (purr_frame_shards)

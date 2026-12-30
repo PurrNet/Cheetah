@@ -185,6 +185,35 @@ static void gen_visit_scc_type(sb *o, const type t, const char *val, const int s
     }
 }
 
+// Whether a frame's code reads objects of the confirmed world, beside those of the one it shows (gen_confirm_value)
+static bool confirms_objects(const gen *g)
+{
+    if (!g->prog->uses_shared) return false;
+    for (int i = 0; i < g->prog->views.count; i++) if (g->prog->views.items[i]->takes_verified) return true;
+    return predicts_near(g);
+}
+
+// purr_sfar_<Type>_<field>: where the field of an object no place of the shown world has is to read, one of the confirmed
+// world's (PURR_STORE_CONFIRMED) or none. What the field has in that world's heap or stores says it's that world's too
+static void gen_confirmed_field(sb *o, const decl *d, const int fi)
+{
+    const field *f = &d->fields.items[fi];
+    const char *name = type_cname(d), *fn = field_cname(f), *ct = shared_column_type(f->type);
+    sb_printf(o, "PURR_STORE_COLD static const %s *purr_sfar_%s_%s(const %s h)\n{\n"
+                 "    const uint32_t idx = (h.id & ~PURR_STORE_CONFIRMED) - 1u;\n"
+                 "    const purr_store *const st = h.id & PURR_STORE_CONFIRMED && purr_confirmed_stores ? &purr_confirmed_stores[%du] : NULL;\n"
+                 "    if (!st || idx >= st->count) return &purr_snone_%s_%s;\n"
+                 "    const %s *const at = &((const %s *)(const void *)st->rcols[%du][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];\n",
+              ct, name, fn, name, d->shared_index, name, fn, ct, ct, fi);
+    if (!type_needs_own(f->type)) {
+        sb_put(o, "    return at;\n}\n\n");
+        return;
+    }
+    sb_printf(o, "    %s *const v = purr_scratch_memory(sizeof *v);\n    *v = *at;\n", ct);
+    gen_confirm_value(o, f->type, "(*v)", "    ", 0);
+    sb_put(o, "    return v;\n}\n\n");
+}
+
 // Emitted AFTER purr_own_*/purr_list*_own/etc. so nested lists/structs in shared structs can use them.
 static void gen_shared_store_accessors(gen *g)
 {
@@ -206,12 +235,19 @@ static void gen_shared_store_accessors(gen *g)
             const char *ct = shared_column_type(ft);
             const char *vt = ft.kind == TY_STRING ? "purr_str" : c_type(ft);
 
+            sb none = {0};
+            sb_printf(&none, "&purr_snone_%s_%s", name, fn);
             sb_printf(o, "static const %s purr_snone_%s_%s = {0};\n", ct, name, fn);
+            if (confirms_objects(g)) {
+                gen_confirmed_field(o, d, fi);
+                none = (sb){0};
+                sb_printf(&none, "purr_sfar_%s_%s(h)", name, fn);
+            }
             sb_printf(o, "PURR_INLINE_HELPER const %s *purr_sref_%s_%s(const purr_store *st, const %s h)\n{\n"
                          "    const uint32_t idx = h.id - 1u;\n"
-                         "    if (__builtin_expect(idx >= st->count, 0)) return &purr_snone_%s_%s;\n"
+                         "    if (__builtin_expect(idx >= st->count, 0)) return %s;\n"
                          "    return &((const %s *)(const void *)st->rcols[%du][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];\n}\n\n",
-                      ct, name, fn, name, name, fn, ct, fi);
+                      ct, name, fn, name, none.data, ct, fi);
             sb_printf(o, "PURR_INLINE_HELPER %s purr_sget_%s_%s(const purr_store *st, const %s h)\n{\n"
                          "    return %s(*purr_sref_%s_%s(st, h));\n}\n\n",
                       vt, name, fn, name, ft.kind == TY_STRING ? "purr_text_view" : "", name, fn);

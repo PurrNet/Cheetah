@@ -76,6 +76,29 @@ static inline purr_store *purr_store_active(const uint32_t index)
     return purr_active_stores ? &purr_active_stores[index] : NULL;
 }
 
+// An object of the world the server has confirmed, beside the one a frame shows: what a view takes `verified` is a copy
+// whose references say so in their top bit, as its text and lists do (purr/text.h, PURR_IN_VERIFIED), and reading one
+// goes to that world's stores. No store has that many objects, so nothing else is taken for one, and none of the
+// functions below changes or counts it.
+#define PURR_STORE_CONFIRMED 0x80000000u
+extern PURR_THREAD_LOCAL const purr_store *purr_confirmed_stores;
+
+static inline void purr_stores_use_confirmed(const purr_store *stores)
+{
+    purr_confirmed_stores = stores;
+}
+
+static inline uint32_t purr_store_confirmed(const uint32_t id)
+{
+    return id ? id | PURR_STORE_CONFIRMED : 0u;
+}
+
+// Whether two references are to one object, whichever of the two worlds each reads it in.
+static inline bool purr_store_same(const uint32_t a, const uint32_t b)
+{
+    return ((a ^ b) & ~PURR_STORE_CONFIRMED) == 0u;
+}
+
 // Active rows in chunk `c`.
 static inline uint32_t purr_store_chunk_rows(const purr_store *st, const uint32_t chunk)
 {

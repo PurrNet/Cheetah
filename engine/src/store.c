@@ -6,6 +6,7 @@
 #define FIRST_ROOM 4u
 
 PURR_THREAD_LOCAL purr_store *purr_active_stores;
+PURR_THREAD_LOCAL const purr_store *purr_confirmed_stores;
 
 static uint32_t bytes_of(const uint64_t n)
 {

@@ -910,6 +910,8 @@ static bool makes_objects(const expr *e)
 }
 
 static void gen_store_ptr(const gen *g, sb *o, int sidx);
+static bool confirms_objects(const gen *g);
+static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
 
 // The fields of objects in a store that a statement or a call changes, each by its address (stored_place)
 typedef VEC(expr *) stored_places;
@@ -5025,6 +5027,11 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
     if (lt.kind == TY_STRUCT && lt.decl->skin_kind == SKIN_BONE && (op == T_EQ || op == T_NE)) {
         sb_put(o, op == T_EQ ? "purr_skin_bone_equal(" : "!purr_skin_bone_equal(");
         gen_expr(g, o, l); sb_put(o, ", "); gen_expr(g, o, r); sb_put(o, ")");
+        return;
+    }
+    if (lt.kind == TY_STRUCT && lt.decl->is_shared && (op == T_EQ || op == T_NE) && confirms_objects(g)) {
+        sb_put(o, op == T_EQ ? "purr_store_same((" : "!purr_store_same(("); gen_expr(g, o, l); sb_put(o, ").id, (");
+        gen_expr(g, o, r); sb_put(o, ").id)");
         return;
     }
     if (lt.kind == TY_STRUCT && lt.decl->is_shared && (op == T_EQ || op == T_NE)) {
@@ -13561,7 +13568,8 @@ static void gen_list_helpers(gen *g, const bool bodies)
             const char *eq = e.kind == TY_STRING                                   ? "purr_str_eq(purr_list%d_get(l, i), v)"
                            : e.kind == TY_ENTITY || e.kind == TY_LOCAL_ENTITY      ? "purr_entity_equal(purr_list%d_get(l, i), v)"
                            : e.kind == TY_PLAYER                                   ? "purr_player_equal(purr_list%d_get(l, i), v)"
-                           : (e.kind == TY_STRUCT && e.decl && e.decl->is_shared)  ? "purr_list%d_get(l, i).id == v.id"
+                           : (e.kind == TY_STRUCT && e.decl && e.decl->is_shared)
+                             ? confirms_objects(g) ? "purr_store_same(purr_list%d_get(l, i).id, v.id)" : "purr_list%d_get(l, i).id == v.id"
                            : whole                                                 ? equal
                                                                                    : "purr_list%d_get(l, i) == v";
             sb_printf(o, "PURR_HELPER int32_t purr_list%d_index_of(const purr_list l, const %s v)\n{\n"
@@ -15456,7 +15464,7 @@ static void gen_far_drawn(gen *g, const decl *d)
 // view read of it. A component with text or lists is never read in part here (reads_some_allowed)
 static void gen_far_drawn_some(gen *g, const decl *d)
 {
-    if (!far_drawn(g, d) || !reads_some_used(g, d) || decl_has_text(d)) return;
+    if (!far_drawn(g, d) || !reads_some_used(g, d) || decl_needs_own(d)) return;
     sb *o = &g->c;
     const char *name = type_cname(d);
     sb_printf(o, "PURR_HELPER __attribute__((always_inline)) bool purr_far_drawn_some_%s(const purr_world *w, purr_entity e, %s *v, "
@@ -23986,19 +23994,20 @@ static bool joined(const decl *sys, const param *p)
 // Whether a map's or set's entries have text in them: its keys or its values.
 static bool map_entries_have_text(const decl *map)
 {
-    return type_has_text(map->fields.items[0].type) || (!map->is_set && type_has_text(map->fields.items[1].type));
+    return type_needs_own(map->fields.items[0].type) || (!map->is_set && type_needs_own(map->fields.items[1].type));
 }
 
 // Whether a `d` copied from the confirmed world takes memory of the scratch
 // area (gen_confirmed_copy): it has a list or a map whose elements hold text,
-// lists or maps.
+// lists or maps, or objects, whose own are copied as they're read.
 static bool confirmed_copies(const decl *d)
 {
+    if (decl_has_shared(d)) return true;
     path_list paths = {0};
     text_paths(d, "", &paths);
     for (int i = 0; i < paths.count; i++) {
         const heap_path *hp = &paths.items[i];
-        if (hp->list && type_has_text(list_elem(hp->list))) return true;
+        if (hp->list && type_needs_own(list_elem(hp->list))) return true;
         if (hp->map && map_entries_have_text(hp->map)) return true;
     }
     return false;
@@ -24018,7 +24027,7 @@ static void gen_confirm_decl(sb *o, const decl *d, const char *value, const char
 static void gen_confirm_value(sb *o, const type t, const char *place, const char *pad, const int depth)
 {
     if (t.kind == TY_ARRAY) { // Each element that holds text or lists, where it is
-        if (!type_has_text(t)) return;
+        if (!type_needs_own(t)) return;
         char k[24], inner[128];
         snprintf(k, sizeof k, "purr_k%d", depth);
         snprintf(inner, sizeof inner, "%s    ", pad);
@@ -24033,6 +24042,10 @@ static void gen_confirm_value(sb *o, const type t, const char *place, const char
         sb_printf(o, "%s%s.at = purr_confirmed(%s.at);\n", pad, place, place);
         return;
     }
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) { // An object, read in that world's stores (purr_sfar_*)
+        sb_printf(o, "%s%s.id = purr_store_confirmed(%s.id);\n", pad, place, place);
+        return;
+    }
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) {
         gen_confirm_decl(o, t.decl, place, pad, depth);
         return;
@@ -24042,7 +24055,7 @@ static void gen_confirm_value(sb *o, const type t, const char *place, const char
     const decl *d = t.decl;
     if (list) sb_printf(o, "%s%s.at = purr_confirmed(%s.at);\n", pad, place, place);
     else sb_printf(o, "%s%s.entries.at = purr_confirmed(%s.entries.at);\n%s%s.index.at = purr_confirmed(%s.index.at);\n", pad, place, place, pad, place, place);
-    if (list ? !type_has_text(list_elem(d)) : !map_entries_have_text(d)) return;
+    if (list ? !type_needs_own(list_elem(d)) : !map_entries_have_text(d)) return;
     char element[64];
     if (list) snprintf(element, sizeof element, "%s", elem_ctype(list_elem(d)));
     else snprintf(element, sizeof element, "purr_map%d_entry", d->index);
@@ -24080,8 +24093,8 @@ static void gen_confirm_decl(sb *o, const decl *d, const char *value, const char
     text_paths(d, prefix.data, &paths);
     for (int i = 0; i < paths.count; i++) {
         const heap_path *hp = &paths.items[i];
-        if (hp->shared) continue;
-        const type part = hp->list ? (type){TY_LIST, (decl *)hp->list}
+        const type part = hp->shared ? (type){TY_STRUCT, (decl *)hp->shared}
+                        : hp->list ? (type){TY_LIST, (decl *)hp->list}
                         : hp->map  ? (type){hp->map->is_set ? TY_SET : TY_MAP, (decl *)hp->map}
                         : hp->grid ? (type){TY_GRID, (decl *)hp->grid}
                         : hp->array ? (type){TY_ARRAY, (decl *)hp->array}
@@ -34788,6 +34801,7 @@ static void gen_api(gen *g)
         if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
         sb_put(o, "    purr_text_use(NULL, &local->heap); // The match holds no text or lists\n");
     }
+    if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(verified ? verified->purr_stores : w ? w->purr_stores : NULL);\n");
     if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache); // The frame, for the loops' indexes\n");
     // What the match sent since the last frame, first: its local handlers
     // still find the local fields of an entity that's gone since
@@ -34900,6 +34914,7 @@ static void gen_api(gen *g)
             if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
             sb_put(o, "    purr_text_use(NULL, &local->heap);\n");
         }
+        if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(verified ? verified->purr_stores : w ? w->purr_stores : NULL);\n");
         if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache);\n");
         if (predicts_near(g)) sb_put(o, far_home);
         if (!is_late) sb_put(o, "    switch (pass) {\n");

@@ -30,8 +30,7 @@ static bool heard_refused(const gen *g, const decl *event, const decl *value, co
     return true;
 }
 
-// A component from another world than the one whose store the code reads objects in, whose objects nothing reads right
-// yet: as the tick started, as the server confirmed it, or of an entity that's drawn as confirmed. Said of what's read
+// A component as the tick started, whose objects nothing reads as they were then yet. Said of what's read
 static void refuse_other_time(const gen *g, const void *source, const decl *component, const loc at, const char *name, const char *who)
 {
     if (component->kind != DECL_COMPONENT && component->kind != DECL_SINGLETON) return;
@@ -45,15 +44,11 @@ static void refuse_other_time(const gen *g, const void *source, const decl *comp
     }
 }
 
-static void refuse_other_times_of(const gen *g, const decl *code, const param *p)
+static void refuse_other_times_of(const gen *g, const param *p)
 {
     sb name = {0};
     sb_printf(&name, STR_FMT, STR_ARG(p->name));
-    if (p->verified) refuse_other_time(g, p, p->type.decl, p->at, name.data, "code that asks for what the server confirmed");
-    else if (p->previous) refuse_other_time(g, p, p->type.decl, p->at, name.data, "code that asks for the start of the tick");
-    else if (code->is_view && p->type.kind == TY_COMPONENT && far_drawn(g, p->type.decl)) {
-        refuse_other_time(g, p, p->type.decl, p->at, name.data, "a view of a game that predicts only some of its entities");
-    }
+    if (p->previous) refuse_other_time(g, p, p->type.decl, p->at, name.data, "code that asks for the start of the tick");
 }
 
 static void refuse_other_times(const gen *g)
@@ -63,9 +58,9 @@ static void refuse_other_times(const gen *g)
         const decl *d = g->prog->decls.items[i];
         for (int k = 0; k < d->params.count; k++) {
             const param *p = &d->params.items[k];
-            if (p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) refuse_other_times_of(g, d, p);
+            if (p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) refuse_other_times_of(g, p);
             for (int n = 0; p->type.kind == TY_QUERY && n < p->query.count; n++) {
-                if (param_binding(&p->query.items[n]) && p->query.items[n].type.kind == TY_COMPONENT) refuse_other_times_of(g, d, &p->query.items[n]);
+                if (param_binding(&p->query.items[n]) && p->query.items[n].type.kind == TY_COMPONENT) refuse_other_times_of(g, &p->query.items[n]);
             }
         }
     }
