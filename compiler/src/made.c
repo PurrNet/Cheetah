@@ -149,9 +149,12 @@ bool looks_under(const expr *e)
     return false;
 }
 
+// ...or for what is above one: its parent, or a place that goes by it
 static bool looks_above(const expr *e)
 {
-    return e->call == CALL_TRANSFORM && str_eq_c(e->name, "Parent");
+    static const char *const names[] = {"Parent", "LocalToWorld", "ParentToWorld", "ParentPoint"};
+    for (size_t i = 0; e->call == CALL_TRANSFORM && i < sizeof names / sizeof names[0]; i++) if (str_eq_c(e->name, names[i])) return true;
+    return false;
 }
 
 bool looks_moved(const expr *e, const bool beneath, const bool over)
@@ -488,6 +491,7 @@ static void run(program *prog, pieces *all, decl *code)
         each_in_stmt(f.code->body, &(each_in){mark_change, nothing, &f});
     }
     code->made_run = true;
+    code->made_over_own = f.over[0];
     prog->sees_made = true;
     for (int i = 0; i < 2; i++) prog->made_beneath[i] |= f.beneath[i], prog->made_over[i] |= f.over[i];
     for (int i = 0; i < f.reach.count; i++) f.reach.items[i]->code->made_in = true;
