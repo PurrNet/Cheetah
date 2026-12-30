@@ -37,6 +37,7 @@ the one every player uses.
 | **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)) | off |
 | **Authenticator** | Who may join: your `UMatchAuthenticator` class | anyone can join |
 | **Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
+| **Send Telemetry** | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | on |
 
 **Correction Smoothing**, **Unreal Collision**, **Separate Thread** and **Desync Check** are each machine's own: players can differ in them.
 

@@ -191,6 +191,7 @@ const CORRECTION_SMOOTHING_SETTING := "cheetah/correction_smoothing"
 ## Project Settings > Cheetah > Separate Thread, which an exported game carries
 const SEPARATE_THREAD_SETTING := "cheetah/separate_thread"
 const TIME_TRAVEL_SETTING := "cheetah/debug/time_travel_seconds"
+const Telemetry := preload("purr_telemetry.gd")
 
 
 ## The linked project's public key, or "" when none is linked.
@@ -4126,10 +4127,19 @@ func _hear_session() -> void:
 		if told.is_empty():
 			return
 		match int(told[0]):
-			_Told.CONNECTED: connected.emit()
-			_Told.DISCONNECTED: disconnected.emit(told[1], told[2])
-			_Told.ROOM: room_changed.emit(told[2])
-			_Told.JOINED: player_joined.emit(told[1])
+			_Told.CONNECTED:
+				_count_match()
+				connected.emit()
+			_Told.DISCONNECTED:
+				if not told[4]:   # Else an open was refused, and the match goes on with who is in it
+					_match_counted = false
+				disconnected.emit(told[1], told[2])
+			_Told.ROOM:
+				_count_match()
+				room_changed.emit(told[2])
+			_Told.JOINED:
+				_count_match()
+				player_joined.emit(told[1])
 			_Told.LEFT: player_left.emit(told[1])
 			_Told.HOST: host_changed.emit(told[1] != 0)
 			_Told.ASKED:
@@ -4137,6 +4147,22 @@ func _hear_session() -> void:
 				_asked.erase(told[3])
 				if heard.is_valid():
 					heard.call(told[4], told[1], told[2], told[5])
+
+
+# The match this machine is in was told to the telemetry
+var _match_counted := false
+
+
+# Once a match, from when it has a room or others in it
+func _count_match() -> void:
+	if _match_counted:
+		return
+	var here := players.size()
+	var transport := Telemetry.transport_of(godot_network, int(status.get("consensus", 0)), bool(status.get("server", false)), here, str(status.get("room", "")))
+	if transport == "":
+		return
+	_match_counted = true
+	Telemetry.connection(self, transport, here)
 
 
 # The game stopped: what still waits for a request hears that
