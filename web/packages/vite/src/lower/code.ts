@@ -8229,14 +8229,17 @@ export class Code {
         if ("any" in picked) this.ctx.useAny(picked.any);
         else this.ctx.use(picked.direct);
         // `other?.hurt(1);` is the test that there is one: the call runs where there is
-        const asked = !!(node.expression as ts.PropertyAccessExpression).questionDotToken && !entity.row && (this.statementCall === node || this.asksLate(node));
-        if (asked && this.statementCall === node && method.returns.k !== "void" && !this.placed((node.expression as ts.PropertyAccessExpression).expression)) {
-            // A line that leaves what the call gives has purrc work out what's in the Maybe twice
+        const { expression: on, questionDotToken } = node.expression as ts.PropertyAccessExpression;
+        const asked = !!questionDotToken && !entity.row && (this.statementCall === node || this.asksLate(node)), late = this.runsLate(on, node.arguments);
+        if (whole && (late || asked && this.statementCall === node && method.returns.k !== "void" && !this.placed(on))) {
+            // (A line that leaves what the call gives has purrc work out what's in the Maybe twice)
             const once = `purrOnce${++this.temps}`;
             this.out.line(this.line!.indent, `var ${once} = ${entity.code};`, node);
             entity = { ...entity, code: once };
         }
-        const code = `${"any" in picked ? picked.any.purr : picked.direct.purr}(${args.join(", ")}) at ${asked ? `Maybe(${entity.code})` : entity.code}`;
+        const called = "any" in picked ? picked.any.purr : picked.direct.purr, at = asked ? `Maybe(${entity.code})` : entity.code;
+        if (late && !whole && !asked) return { code: `${this.calledOn(called, cls, method)}(${[this.coerce(entity, { k: "entity", of: cls }, on), ...args].join(", ")})`, type: method.returns };
+        const code = `${called}(${args.join(", ")}) at ${at}`;
         return { code: whole ? code : `(${code})`, type: method.returns };
     }
 
@@ -8277,6 +8280,34 @@ export class Code {
             return { code: `purrWorld.Has<${cls.name}>(${value.code})`, type: BOOL };
         }
         if (value.type.k !== "entity" || !value.type.of) {
+    /**
+     * Whether what a method is called on has to be worked out before what it's handed, as JavaScript does and Purr's `F(2) at
+     * target` doesn't: `this.pick().hurt(this.hp)`, whose pick may change this.hp.
+     */
+    private runsLate(on: ts.Expression, given: readonly ts.Expression[]): boolean {
+        const worksOut = (n: ts.CallExpression) => ts.isPropertyAccessExpression(n.expression) && (n.expression.expression.getText() === "Math" ? n.expression.name.text !== "random"
+            : ["get", "has"].includes(n.expression.name.text) && this.isMap(n.expression.expression));
+        const runs = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n) || ts.isCallExpression(n) && !worksOut(n) || !!ts.forEachChild(n, runs));
+        const settled = (e: ts.Expression): boolean => {
+            e = skipOuter(e);
+            return ts.isLiteralExpression(e) || ts.isIdentifier(e) || e.kind === ts.SyntaxKind.ThisKeyword || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword
+                || e.kind === ts.SyntaxKind.NullKeyword || ts.isPrefixUnaryExpression(e) && settled(e.operand);
+        };
+        return runs(on) && !given.every(settled);
+    }
+
+    /** The function that calls `called`, a method of `cls`, on the entity it's handed first. */
+    private calledOn(called: string, cls: SimClass, method: SimMethod): string {
+        const name = this.classes.functions.of(`${called}_on`, `${called} on`), hands = handsOf(this.tree, method);
+        this.customSupport.set(name, [
+            `${purrType(method.returns)} ${name}(${[`Entity<${cls.name}> purrOn`, ...hands.map((h, i) => `${purrType(h.type)} purrGiven${i}`)].join(", ")})`,
+            "{",
+            `    return ${called}(${hands.map((_, i) => `purrGiven${i}`).join(", ")}) at purrOn;`,
+            "}",
+        ]);
+        return name;
+    }
+
             throw this.refuse("PTS0002", node.left, `instanceof needs an entity reference, like Unit | null, and this is ${spoken(value.type)}`);
         }
         const of = this.narrowed(node.left, value.type.of);
