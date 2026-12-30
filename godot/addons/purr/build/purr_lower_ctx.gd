@@ -5519,7 +5519,7 @@ func _called(e: Dictionary) -> Array:
 	if not lacks.is_empty():
 		return lacks
 	var from := _ahead.size()
-	var args := _in_turn(e.args)
+	var args := _path_given(e) if callee.k == "attr" and callee.name == "find_path" and e.args.size() > 2 and _quietly(callee.obj)[1] == "Navigation.NavMesh" else _in_turn(e.args)
 	if callee.k == "attr" and _runs_code(e.args) and _late(callee.obj) != "":
 		var changes := lower.order.changed_by(e.args, fname)
 		if changes.has(_late(callee.obj)):
@@ -8406,11 +8406,9 @@ const NAV_NEAREST := "    struct NavNearest { bool found; int triangle; float3 p
 
 # The NavMeshes baked in the editor, by the calls a NavMesh of code's own has (_nav_mesh_method)
 func _navigation_call(e: Dictionary, name: String) -> Array:
-	var args := []
-	for a in e.args:
-		args.append(expr(a))
-		if args[-1][0] == "":
-			return ["", ""]
+	var args := _path_given(e) if name == "find_path" and e.args.size() > 2 else _in_turn(e.args)
+	if args.any(func(a: Array) -> bool: return a[0] == ""):
+		return ["", ""]
 	if name == "set_ground":
 		return _set_ground(e, args)
 	var gives := PurrLowerObstacle.gives(self, e, name, args)
@@ -8429,8 +8427,7 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 		lower.navigation_asks.append(ask)
 	match name:
 		"find_path":
-			var corners := expr(e.args[2], true)   # it writes them
-			return ["", ""] if corners[0] == "" else ["Navigation.BakedPath(\"\", %s, %s, %s, %s)" % [args[0][0], args[1][0], mask, corners[0]], "Enum:Navigation.PathStatus"]
+			return ["Navigation.BakedPath(\"\", %s, %s, %s, %s)" % [args[0][0], args[1][0], mask, args[2][0]], "Enum:Navigation.PathStatus"]
 		"raycast":
 			lower._extra_helpers["NavHit_struct"] = NAV_HIT
 			lower._extra_helpers["NavBakedRaycast"] = "    NavHit NavBakedRaycast(float3 from, float3 to, int mask)\n    {\n        bool blocked = Navigation.BakedRaycast(\"\", from, to, mask, out var pt);\n        return NavHit { hit = blocked, point = pt };\n    }"
@@ -8438,6 +8435,17 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 	lower._extra_helpers["NavNearest_struct"] = NAV_NEAREST
 	lower._extra_helpers["NavBakedNearest"] = "    NavNearest NavBakedNearest(float3 p, int mask)\n    {\n        bool found = Navigation.BakedNearest(\"\", p, mask, out var pt);\n        return NavNearest { found = found, triangle = -1, point = pt };\n    }"
 	return ["Godot.NavBakedNearest(%s, %s)" % [args[0][0], mask], "Navigation.NearestPoint"]
+
+
+# What `find_path` is given, in Godot's order: where from, where to, the array it fills (where it is: whose it is, found
+# once) and the mask, which Purr takes before that
+func _path_given(e: Dictionary) -> Array:
+	if PurrLowerAliases.changes_given(self, e, e.args[2], "find_path", true):
+		return [["", ""]]
+	return _in_turn(e.args, func(i: int) -> Array:
+		if i != 2:
+			return expr(e.args[i])
+		return expr(_settled_place(e.args[2]) if _runs_code(e.args[2]) else e.args[2], true), {2: true})
 
 
 # Whose code a navigation call is: "" for a static function, whose callers may be any
@@ -8480,12 +8488,8 @@ func _nav_mesh_method(e: Dictionary, recv: String, name: String, args: Array) ->
 			if args.size() < 3 or args.size() > 4:
 				err(e, "PGD0022", "`Navigation.NavMesh.find_path(from, to, corners[, mask])` takes 3 or 4 arguments.")
 				return ["", ""]
-			# Mark corners argument as mutated so component/class fields gain `mut`
-			var corners := expr(e.args[2], true)
-			if corners[0] == "":
-				return ["", ""]
 			var mask: String = args[3][0] if args.size() == 4 else "-1"
-			return ["%s.FindPath(%s, %s, %s, %s)" % [recv, args[0][0], args[1][0], mask, corners[0]], "Enum:Navigation.PathStatus"]
+			return ["%s.FindPath(%s, %s, %s, %s)" % [recv, args[0][0], args[1][0], mask, args[2][0]], "Enum:Navigation.PathStatus"]
 		"raycast":
 			if args.size() < 2 or args.size() > 3:
 				err(e, "PGD0022", "`Navigation.NavMesh.raycast(from, to[, mask])` takes 2 or 3 arguments.")

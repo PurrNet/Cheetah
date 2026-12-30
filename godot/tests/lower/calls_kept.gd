@@ -8,6 +8,8 @@ var age := 0
 var shots := 0
 var marks: Array[int] = [6, 5, 4]
 var other: Gate
+var corners: PackedVector3Array
+var turn: Quaternion
 
 
 func bump(n: int) -> int:
@@ -95,3 +97,11 @@ func texts(_delta: float) -> void:
 		age = "123".find(said)
 	for letter in "abc".split(said):
 		age += letter.length()
+
+
+# The array a path fills is found where it's written, and which way a node's front is, is what it's given
+#@simulate
+func ways(_delta: float) -> void:
+	Navigation.find_path(Vector3.UP * bump(1), Vector3.UP * bump(2), pick(3).corners, bump(4))
+	turn = Quaternion(Basis.looking_at(Vector3.UP * bump(1), Vector3.RIGHT * bump(2), bump(3) > 2))
+	turn = Quaternion(Basis.looking_at(Vector3.FORWARD, Vector3.UP, true))

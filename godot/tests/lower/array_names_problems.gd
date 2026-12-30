@@ -26,3 +26,15 @@ func given() -> Array[int]:
 func keep(cards: Array[int]) -> void:
 	last = cards
 	last.append(1)
+
+
+var way: PackedVector3Array
+
+
+#@simulate
+func _walk(_delta: float) -> void:
+	Navigation.find_path(Vector3.ZERO, Vector3.ONE, corners(), 1)   # fills what another call gives
+
+
+func corners() -> PackedVector3Array:
+	return way

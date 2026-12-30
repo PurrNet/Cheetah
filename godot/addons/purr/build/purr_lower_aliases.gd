@@ -174,8 +174,9 @@ static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary) -> void:
 			f.name, place, name, name, place])
 
 
-## A call that changes the array another call gives, `get_tags().append(3)`: the match would change a copy
-static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name: String) -> bool:
+## A call that changes the array another call gives, `get_tags().append(3)`: the match would change a copy. `handed`: it's
+## one the call is given, `Navigation.find_path(from, to, corners())`
+static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name: String, handed := false) -> bool:
 	on = PurrLowerLists.written(on)
 	if on.k != "call" and on.k != "ternary":
 		return false
@@ -183,7 +184,7 @@ static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name
 	if sources.is_empty() and on.k == "call" and not ctx._has_script_call(on):
 		return false
 	ctx.err(e, "PGD0124", "`%s` changes what %s gives, and the match hands that out as a copy. %s" % [name, "`%s()`" % ctx._gd_text(on.callee) if on.k == "call" else "this",
-		"Change `%s` itself: `%s.%s(...)`." % [sources.keys()[0], sources.keys()[0], name] if sources.size() == 1 else "Change the array itself where it is kept, or a local that holds a copy: `var mine := ....duplicate()`."])
+		("Hand it `%s` itself." % sources.keys()[0] if handed else "Change `%s` itself: `%s.%s(...)`." % [sources.keys()[0], sources.keys()[0], name]) if sources.size() == 1 else "Change the array itself where it is kept, or a local that holds a copy: `var mine := ....duplicate()`."])
 	return true
 
 
