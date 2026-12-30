@@ -349,6 +349,10 @@ namespace PurrNet.Cheetah.CSharp
                         case INamedTypeSymbol type when KeptFamily(type) is Family family:
                             FamilyData(family);
                             break;
+                        // What a value of the game's says of itself, a method of its type (Lowerer.Text.Own.cs)
+                        case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
+                            Says(s, says);
+                            break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m:
                             Function(m, method);
                             break;
@@ -634,6 +638,32 @@ namespace PurrNet.Cheetah.CSharp
             if (added != 0 && lineSources.TryGetValue(space, out var list))
                 for (int i = list.Count - 1; i >= 0 && list[i].Key >= after; i--)
                     list[i] = new KeyValuePair<int, Location>(list[i].Key + added, list[i].Value);
+            foreach (var says in textRooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
+                textRooms[says] = (output, textRooms[says].At + with.Length - length);
+        }
+
+        // What was written last, from `from` on, put further up instead, with the C# each of its lines came from
+        void MoveUp(int from, int to)
+        {
+            string text = output.ToString(from, output.Length - from);
+            int total = LinesIn(output), first = total - text.Count(c => c == '\n'), at = output.ToString(0, to).Count(c => c == '\n');
+            var moved = new List<KeyValuePair<int, Location>>();
+            if (lineSources.TryGetValue(space, out var list))
+            {
+                int its = list.FindIndex(line => line.Key >= first);
+                if (its >= 0)
+                {
+                    moved = list.GetRange(its, list.Count - its);
+                    list.RemoveRange(its, list.Count - its);
+                }
+            }
+            output.Length = from;
+            lineCounts[output] = (from, first);
+            WriteOver(to, 0, text);
+            if (moved.Count == 0)
+                return;
+            int below = list.FindIndex(line => line.Key >= at);
+            list.InsertRange(below < 0 ? list.Count : below, moved.Select(line => new KeyValuePair<int, Location>(line.Key - first + at, line.Value)));
         }
 
         // ---- What things are ----

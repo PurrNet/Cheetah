@@ -1,0 +1,42 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Shop", "class": "Shop", "file": "Shop.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "price", "key": "price", "kind": "state", "serialized": true, "shape": 0, "default": "Price { coins = 5 }", "starts": "Price { coins = 5 }" },
+        { "name": "offer", "key": "offer", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "opened", "key": "opened", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "open", "key": "open", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "quiet", "key": "quiet", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "sold", "key": "sold", "kind": "state", "serialized": true, "shape": 7, "default": "[]" },
+        { "name": "wares", "key": "wares", "kind": "state", "serialized": true, "shape": 9, "default": "[Ware { left = 2 }]" },
+        { "name": "sign", "key": "sign", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "receipt", "key": "receipt", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "line", "key": "line", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "all", "key": "all", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "shelf", "key": "shelf", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "since", "key": "since", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "board", "key": "board", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shop_Sell", "method": "Sell", "kind": "simulate", "line": 20 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 43 }] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Price", "fields": [{ "name": "coins", "key": "coins", "shape": 1 }] },
+    { "form": "number", "type": "int" },
+    { "form": "literal", "type": "Price?" },
+    { "form": "struct", "type": "Since", "fields": [{ "name": "tick", "key": "tick", "shape": 1 }] },
+    { "form": "struct", "type": "Clock", "fields": [{ "name": "seconds", "key": "seconds", "shape": 5 }] },
+    { "form": "number", "type": "float" },
+    { "form": "struct", "type": "Quiet", "fields": [{ "name": "noise", "key": "noise", "shape": 1 }] },
+    { "form": "list", "type": "List<Price>", "element": 0 },
+    { "form": "struct", "type": "Ware", "fields": [{ "name": "price", "key": "price", "shape": 0 }, { "name": "left", "key": "left", "shape": 1 }] },
+    { "form": "list", "type": "List<Ware>", "element": 8 },
+    { "form": "string", "type": "string" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 33, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 36 }, { "purr": "Rules_Report", "method": "Report", "kind": "simulate", "line": 43 }], "commands": [] }
+  ] }

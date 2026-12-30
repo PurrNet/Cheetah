@@ -130,9 +130,11 @@ namespace PurrNet.Cheetah.CSharp
                 header.Append("local ");
             header.Append(kind).Append(' ').Append(symbol.Name).Append(TypeParameters(symbol.TypeParameters, syntax));
             // C# asks for Equals and GetHashCode beside an `==` operator; Purr's `==` is the operator alone.
-            var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && !IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
+            var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && (!IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) || IsOwnToString(method) && !IsUnasked(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
                 || m is OperatorDeclarationSyntax op && !IsOwnForm(op) || (m is PropertyDeclarationSyntax p && ModelOf(m).GetDeclaredSymbol(p) is IPropertySymbol own && !own.IsStatic && !IsAutoProperty(own) && !IsNumbered(own))).ToList();
-            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && !ScreenFieldsIn(symbol, kind))
+            // (its own `ToString` is written once text asks for it, here if that comes later: Lowerer.Text.Own.cs)
+            var unasked = parts.SelectMany(part => part.Members).OfType<MethodDeclarationSyntax>().Any(IsUnasked) ? OwnToString(symbol) : null;
+            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && unasked == null && !ScreenFieldsIn(symbol, kind))
             {
                 Line(0, header + " { }");
                 return;
@@ -171,6 +173,8 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             model = written;
+            if (unasked != null)
+                textRooms[unasked] = (output, output.Length);
             Line(0, "}");
         }
 
@@ -358,6 +362,8 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             string mut = WritesOwnFields(syntax, owner) ? "mut " : "";
+            if (mut.Length > 0 && IsOwnToString(syntax))
+                Report(syntax.Identifier, "PCS0157", $"`ToString` changes `{owner.Name}`, which it can't in simulated code. Change it in a method of its own, and let `ToString` read it.");
             Line(1, PassedAttributes(symbol) + (IsDev(symbol) && !IsDev(owner) ? "dev " : "") + mut + Signature(symbol, syntax));
             Body(syntax, 1);
         }

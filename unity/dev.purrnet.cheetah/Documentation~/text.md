@@ -52,6 +52,10 @@ A zero is written `0`, where .NET writes `-0` for the one that `-x` gives, and a
 `1e20f` is `100000000000000000000`, where .NET writes `1E+20`.
 `AppendLine` adds `"\n"` on every machine.
 
+A value of your own struct or data class is written by its own `ToString()`, as in C#. With none, the match writes its
+fields, `Price { coins = 5 }`, where C# writes the type's name. It does so for classes that derive from one another too,
+and in a generic method or type for a value of its `T`.
+
 ## What text can do
 
 | You write | What it does |

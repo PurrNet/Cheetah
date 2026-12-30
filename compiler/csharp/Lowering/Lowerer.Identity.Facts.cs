@@ -1117,6 +1117,8 @@ namespace PurrNet.Cheetah.CSharp
                 Call(f, call.Key, call.Value);
             foreach (var node in Seen(f))
             {
+                if (node is ExpressionSyntax said && SaidBy(said, m) is IMethodSymbol says)
+                    f.Calls.Add(new CallSite { Callee = says }); // (Lowerer.Text.Own.cs)
                 switch (node)
                 {
                     case IdentifierNameSyntax id when !(id.Parent is MemberAccessExpressionSyntax parent && parent.Name == id) && !(id.Parent is MemberBindingExpressionSyntax):

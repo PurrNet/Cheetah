@@ -102,12 +102,15 @@ namespace PurrNet.Cheetah.CSharp
                 parts.Literal(constant.Value.ToString());
                 return;
             }
-            parts.Value(Expression(value), format, model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_String);
+            if (MayBeNone(value))
+                parts.Value(TextPart(value, "", format), null, true);
+            else
+                parts.Value(Expression(value), format, model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_String);
         }
 
-        // A C# format as the simulation's text has it, for a value of `type`; null where it has none (said at `at`):
-        // Lowerer.Text.Formats.cs
-        string TextFormat(string format, ITypeSymbol type, SyntaxNode at) => NumberFormat(format, type, at);
+        // A C# format as the simulation's text has it, for a value of `type` or one that may be none; null where it has none
+        // (said at `at`): Lowerer.Text.Formats.cs
+        string TextFormat(string format, ITypeSymbol type, SyntaxNode at) => NumberFormat(format, IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type, at);
 
         // `string.Format("{0} of {1:F1}", a, b)`, `sb.AppendFormat(...)`: the format's text with each value in its
         // place. False where it is refused.

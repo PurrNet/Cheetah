@@ -205,12 +205,17 @@ namespace PurrNet.Cheetah.CSharp
                 string items = JoinedItems(only, type, out var element);
                 if (items == null)
                     return RefuseAt(only, "PCS0143", $"`{method.Name}` can't go through `{Short(only)}`, which is {Described(type)}. Put what you want to join in a `List<string>`.");
+                if (OwnToString(element) is IMethodSymbol says)
+                    return ItsText(says, only) == ".ToString()" ? Use("TextJoinSaid", TextJoinSaidCode) + "(" + separator + ", " + items + ")"
+                        : RefuseAt(only, "PCS0143", $"`{method.Name}` can't go through `{Short(only)}`, because its values' `ToString` asks the match for something. Put what you want to join in a `List<string>`.");
                 return IsText(element) ? Use("TextJoin", TextJoinCode) + "(" + separator + ", " + items + ")" : Use("TextJoinOf", TextJoinOfCode) + "(" + separator + ", " + items + ")";
             }
             string written(ArgumentSyntax a)
             {
                 if (IsChar(model.GetTypeInfo(a.Expression).Type))
                     return CharText(a.Expression);
+                if (MayBeNone(a.Expression))
+                    return TextPart(a.Expression);
                 string value = Expression(a.Expression);
                 return IsText(model.GetTypeInfo(a.Expression).Type) ? value : value.IndexOf('"') < 0 ? "$\"{" + value + "}\"" : "\"\" + (" + value + ")";
             }

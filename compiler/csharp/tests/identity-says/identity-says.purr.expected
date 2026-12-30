@@ -1,0 +1,143 @@
+settings
+{
+    title = "What structs say of themselves";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+singleton Closed
+{
+    string ToString()
+    {
+        return "closed";
+    }
+}
+
+singleton Bank
+{
+    Price kept;
+
+    bool Rich()
+    {
+        return kept.coins > 100;
+    }
+
+    string ToString()
+    {
+        if (Rich()) return "a full bank";
+        return $"{kept.ToString()} in the bank";
+    }
+}
+
+singleton Tally
+{
+    int sales;
+
+    int Double()
+    {
+        return sales * 2;
+    }
+}
+
+event(EarlySpawned) Rules_Setup(mut Bank bank, with Main)
+{
+    bank.kept.coins = 9;
+    Spawn(Shop);
+}
+
+[Tick]
+system Rules_Report(mut Tally tally, Bank bank, Closed closed)
+{
+    tally.sales += 1;
+    if (tally.sales == 3) Debug.Log($"{bank.ToString()}, {closed.ToString()}, {tally.Double()} sold");
+}
+
+component Shop
+{
+    Price price = Price { coins = 5 };
+    Price? offer;
+    Since opened;
+    Clock open;
+    Quiet quiet;
+    List<Price> sold = [];
+    List<Ware> wares = [Ware { left = 2 }];
+    string sign;
+    string receipt;
+    string best;
+    string line;
+    string all;
+    string shelf;
+    string since;
+}
+
+[Tick]
+system Shop_Sell(mut Shop shop, Time time)
+{
+    if (time.tick == 1) shop.opened.tick = time.tick;
+    shop.sign = $"costs {shop.price.ToString()}";
+    shop.receipt = "paid " + shop.price.ToString();
+    shop.receipt += shop.price.ToString();
+    shop.best = $"{(shop.offer != null ? $"{shop.offer!.ToString()}" : "")}" + (shop.offer != null ? $"{shop.offer!.ToString()}" : "");
+    shop.offer = shop.price;
+    shop.line = $"{shop.price.ToString()} or {shop.wares[0].ToString()}";
+    shop.sold.Add(shop.price);
+    shop.all = TextJoinSaid(", ", shop.sold);
+    mut var text = "";
+    text += $"{shop.wares[0].ToString()}.";
+    shop.shelf = text + shop.wares[0].ToString();
+    shop.since = "opened " + shop.opened.ToString(time);
+    Debug.Log($"{shop.price.ToString()}");
+    shop.open.seconds += time.delta;
+    shop.quiet.noise++;
+}
+
+struct Price
+{
+    int coins;
+
+    string ToString()
+    {
+        return coins + " gold";
+    }
+}
+
+struct Since
+{
+    int tick;
+
+    string ToString(Time time)
+    {
+        return $"{time.tick - tick} ticks ago";
+    }
+}
+
+struct Clock
+{
+    float seconds;
+}
+
+struct Quiet
+{
+    int noise;
+}
+
+struct Ware
+{
+    Price price;
+    int left;
+
+    string ToString()
+    {
+        return left == 0 ? "sold out" : $"{left} for {price.ToString()} each";
+    }
+}
+
+// .NET's string.Join, of a list of what says itself.
+string TextJoinSaid<T>(string separator, List<T> parts)
+{
+    mut string text = "";
+    for (int i = 0; i < parts.count; i++) text += i == 0 ? parts[i].ToString() : separator + parts[i].ToString();
+    return text;
+}
