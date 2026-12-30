@@ -19,7 +19,7 @@
 // functions return, and marks them:
 //
 // - expr.made: a World call that looks in the queue where its entity has no row
-// - decl.made_looked: a component such a call asks for
+// - decl.made_looked: a component such a call asks for. expr.made_through: a change through an Entity<T> of one the run made
 // - decl.made_started: an async function a run can start for one. Its first step, up to where it waits, is the run's: it has
 //   the entity's components from where the Spawn waits
 // - decl.made_run: a system, a view, a handler or an async function whose runs say where their Spawns start
@@ -31,7 +31,8 @@
 // that (decl.made_by), the EarlySpawned handler calls it, and a look at the component runs it first, so both find the same.
 //
 // One it puts under another is there at once too: after what that has under it already, in the order they were put there.
-// An entity that has a row is put under another when the tick's changes are done, but where the other is a made one.
+// An entity that has a row is put under another when the tick's changes are done, but where the other is a made one: that
+// has it at once, and what it was under doesn't.
 //
 // What the code adds to an entity waits in the queue the same way, and the code finds it there for the rest of its run
 // (made_adds.inc). What a World call of the run sees of an entity is what the entity has once the tick's changes are done:
@@ -61,6 +62,10 @@ bool made_look_goes_by(const expr *e, const decl *comp);
 
 // Whether a call asks for what is under an entity
 bool looks_under(const expr *e);
+
+// ...or what one that has a row is under or has under it, where a run can have changed that: it puts what it made under one
+// (`beneath`), or one under what it made (`over`)
+bool looks_moved(const expr *e, bool beneath, bool over);
 
 // Where a statement of `code` can look at an entity the run made, itself or in what it calls: the first such call, or NULL
 const expr *sees_made_in(const decl *code, const stmt *s);

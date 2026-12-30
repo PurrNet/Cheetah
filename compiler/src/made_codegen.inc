@@ -100,6 +100,12 @@ static void gen_added_through(gen *g, sb *o, const expr *e, const char *at)
     sb_printf(o, "purr_given_%s(%s, %s)", type_cname(e->through), e->through->is_local ? "purr_l" : "purr_w", at);
 }
 
+// Which purr_changing_<T> a change asks for its entity's T by, or for its parent's
+static const char *changing_by(const expr *e, const int which)
+{
+    return e->added & which ? "added_" : e->made_through & which ? "made_" : "";
+}
+
 // The entity of a call that asks its Entity<T>'s T for itself, `through`, or leaves that to its helper
 static void gen_call_entity(gen *g, sb *o, const expr *e, const decl *through)
 {
@@ -159,8 +165,8 @@ static void gen_made_transform(gen *g, sb *o, const expr *e, const char *at)
         sb_printf(o, "%smade_next_sibling(%s, %s)", p, world, at);
         return;
     }
-    const bool beneath = g->prog->made_beneath[e->local_world] && looks_under(e);
-    if (!beneath) sb_printf(o, "%smade_spawn(%s, %s) ? ", p, world, at);
+    const bool any = looks_moved(e, g->prog->made_beneath[e->local_world], g->prog->made_over[e->local_world]); // Of one with a row too
+    if (!any) sb_printf(o, "%smade_spawn(%s, %s) ? ", p, world, at);
     if (str_eq_c(e->name, "Parent")) sb_printf(o, "%smade_parent(%s, %s, false)", p, world, at);
     else if (str_eq_c(e->name, "FirstChild")) sb_printf(o, "%smade_first_child(%s, %s)", p, world, at);
     else if (str_eq_c(e->name, "ChildCount")) sb_printf(o, "%smade_child_count(%s, %s)", p, world, at);
@@ -175,7 +181,7 @@ static void gen_made_transform(gen *g, sb *o, const expr *e, const char *at)
         gen_as(g, o, e->args.items[2], (type){TY_BOOL, NULL});
         sb_put(o, ")");
     } else gen_made_above(g, o, e, at);
-    if (beneath) return;
+    if (any) return;
     sb_put(o, " : ");
     gen_made_other(g, o, e, 0, at);
 }
@@ -341,6 +347,19 @@ static void gen_made_component(gen *g, const decl *d)
     sb_put(o, "    default: return false;\n    }\n}\n\n");
 }
 
+// purr_changing_<T> of one the running code may have made: it knows whether it was made with a T
+static void gen_made_changing(gen *g, const decl *d)
+{
+    if (!g->prog->through_changes[d->is_local]) return;
+    bool through = false;
+    for (int i = 0; i < g->prog->through_uses.count && !through; i++) through = g->prog->through_uses.items[i].of == d;
+    if (!through) return;
+    const char *name = type_cname(d);
+    sb_printf(&g->c, "PURR_HELPER uint32_t purr_changing_made_%s(const %s *w, const purr_entity e)\n{\n"
+                     "    return !%smade_spawn(w, e) ? purr_changing_%s(w, e) : purr_made_has_%s(w, e) ? 0u : UINT32_MAX;\n}\n\n",
+              name, world_type(d->is_local), world_prefix(d->is_local), name, name);
+}
+
 // What a look gives of one it found in the queue, and puts there
 static void gen_made_values(gen *g, const decl *d)
 {
@@ -393,8 +412,21 @@ static void gen_made_hierarchy(gen *g, const decl *transform, const int side)
                  "    }\n    return at;\n}\n\n", p, w, p, p, t, t, p);
     if (!prog->children_asked[side]) return;
     // What is under a made entity: what the run put there, in that order, but what it put somewhere else after. Under one
-    // with a row, what of that it made (`beneath`), after what the links say
-    const bool beneath = prog->made_beneath[side];
+    // with a row, what of that it made (`beneath`), after what the links say, but what it put under one it made (`over`)
+    const bool beneath = prog->made_beneath[side], over = prog->made_over[side];
+    if (over) {
+        sb_printf(o, "PURR_HELPER purr_entity %smade_stays(const %s *w, purr_entity e)\n{\n"
+                     "    while (!purr_entity_is_null(e) && %smade_spawn(w, %smade_parent(w, e, false))) e = %snext_sibling(w, e);\n"
+                     "    return e;\n}\n\n", p, w, p, p, p);
+    }
+    sb links = {0}, next = {0};
+    if (over) {
+        sb_printf(&links, "%smade_stays(w, %sfirst_child(w, e))", p, p);
+        sb_printf(&next, "%smade_stays(w, %snext_sibling(w, e))", p, p);
+    } else {
+        sb_printf(&links, "%sfirst_child(w, e)", p);
+        sb_printf(&next, "%snext_sibling(w, e)", p);
+    }
     sb_printf(o, "PURR_HELPER purr_entity %smade_under(const purr_made_run *run, purr_queue_place at, const purr_entity parent)\n{\n"
                  "    for (const purr_command *c; (c = purr_queue_next(run->queue, &at));) {\n"
                  "        if (c->kind != PURR_CMD_PARENT || !purr_entity_equal(c->data.parent.parent, parent)) continue;\n", p);
@@ -404,9 +436,9 @@ static void gen_made_hierarchy(gen *g, const decl *transform, const int side)
                  "        if (!next) return c->entity;\n"
                  "    }\n    return (purr_entity){0};\n}\n\n");
     sb_printf(o, "PURR_HELPER purr_entity %smade_first_child(const %s *w, const purr_entity e)\n{\n", p, w);
-    if (beneath) sb_printf(o, "    const purr_entity first = %smade_spawn(w, e) ? (purr_entity){0} : %sfirst_child(w, e);\n"
-                              "    if (!purr_entity_is_null(first) || purr_entity_is_null(e)) return first;\n", p, p);
-    else sb_printf(o, "    if (!%smade_spawn(w, e)) return %sfirst_child(w, e);\n", p, p);
+    if (beneath) sb_printf(o, "    const purr_entity first = %smade_spawn(w, e) ? (purr_entity){0} : %s;\n"
+                              "    if (!purr_entity_is_null(first) || purr_entity_is_null(e)) return first;\n", p, links.data);
+    else sb_printf(o, "    if (!%smade_spawn(w, e)) return %s;\n", p, links.data);
     sb_printf(o, "    purr_queue_place at;\n    const purr_made_run *const run = %smade_run_of(w, e, &at);\n"
                  "    return %s%smade_under(run, at, e)%s;\n}\n\n", p, beneath ? "run ? " : "", p, beneath ? " : first" : "");
     sb_printf(o, "PURR_HELPER purr_entity %smade_next_sibling(const %s *w, const purr_entity e)\n{\n"
@@ -416,10 +448,10 @@ static void gen_made_hierarchy(gen *g, const decl *transform, const int side)
                  "        if (c->kind != PURR_CMD_PARENT || !purr_entity_equal(c->entity, e)) continue;\n"
                  "        parent = c->data.parent.parent;\n        after = at;\n    }\n"
                  "    if (!purr_entity_is_null(parent) && (%smade_spawn(w, e) || %smade_spawn(w, parent))) return %smade_under(run, after, parent);\n", p, w, p, p, p, p);
-    if (beneath) sb_printf(o, "    const purr_entity next = %snext_sibling(w, e), above = purr_entity_is_null(next) ? %sparent_of(w, e) : (purr_entity){0};\n"
+    if (beneath) sb_printf(o, "    const purr_entity next = %s, above = purr_entity_is_null(next) ? %sparent_of(w, e) : (purr_entity){0};\n"
                               "    if (!run || purr_entity_is_null(above)) return next;\n"
-                              "    at = run->from;\n    return %smade_under(run, at, above);\n}\n\n", p, p, p);
-    else sb_printf(o, "    return %snext_sibling(w, e);\n}\n\n", p);
+                              "    at = run->from;\n    return %smade_under(run, at, above);\n}\n\n", next.data, p, p);
+    else sb_printf(o, "    return %s;\n}\n\n", next.data);
     sb_printf(o, "PURR_HELPER int32_t %smade_child_count(const %s *w, const purr_entity e)\n{\n"
                  "    int32_t count = 0;\n"
                  "    for (purr_entity at = %smade_first_child(w, e); !purr_entity_is_null(at); at = %smade_next_sibling(w, at)) count++;\n"
@@ -495,7 +527,8 @@ static void gen_added_component(gen *g, const decl *d)
                      "PURR_HELPER uint32_t purr_changing_added_%s(const %s *w, purr_entity e)\n{\n"
                      "    const bool some = !purr_entity_is_null(e);\n"
                      "    if (purr_added_%s(w, &e)) return %du;\n"
-                     "    return some && purr_entity_is_null(e) ? UINT32_MAX : purr_changing_%s(w, e);\n}\n\n", name, name, w, name, d->index + 1, name);
+                     "    return some && purr_entity_is_null(e) ? UINT32_MAX : purr_changing_%s%s(w, e);\n}\n\n", name, name, w, name, d->index + 1,
+                  d->made_looked ? "made_" : "", name);
     }
 }
 
@@ -564,6 +597,7 @@ static void gen_made_helpers(gen *g)
     for (int c = 0; c < prog->components.count; c++) {
         const decl *d = prog->components.items[c];
         if (d->made_looked) gen_made_component(g, d);
+        if (d->made_looked) gen_made_changing(g, d);
         if (d->added_looked) gen_added_component(g, d);
         if (d->made_looked || d->added_looked) gen_made_values(g, d);
     }

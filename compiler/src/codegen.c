@@ -2791,6 +2791,7 @@ static bool gen_made(gen *g, sb *o, const expr *e); // made_codegen.inc
 static void gen_made_ask(gen *g, sb *o, const expr *e, const char *at);
 static void gen_added_ask(gen *g, sb *o, const expr *e, const char *at);
 static bool added_through(gen *g, const expr *e);
+static const char *changing_by(const expr *e, int which);
 static const char *place_where(const gen *g, const expr *e);
 
 // ---------------------------------------------------------------------------
@@ -6833,7 +6834,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             gen_expr(g, o, e->args.items[1]);
             for (int i = 0; through && i < 2; i++) {
                 const decl *of = i ? e->through_parent : e->through;
-                if (of) sb_printf(o, ", purr_changing_%s%s", e->added & (i ? ADDED_PARENT : ADDED_THROUGH) ? "added_" : "", type_cname(of));
+                if (of) sb_printf(o, ", purr_changing_%s%s", changing_by(e, i ? ADDED_PARENT : ADDED_THROUGH), type_cname(of));
                 else sb_put(o, ", NULL");
             }
             sb_put(o, ")");
@@ -7138,8 +7139,7 @@ static void gen_method(gen *g, const expr *e)
     // for the statement, and each command's helper goes by it)
     const char *through = e->through ? "_through" : "", *asked = e->through ? ", purr_t" : "";
     if (e->through) {
-        sb_printf(o, " const uint32_t purr_t = purr_changing_%s%s(%s, purr_e);", e->added & ADDED_THROUGH ? "added_" : "",
-                  type_cname(e->through), world);
+        sb_printf(o, " const uint32_t purr_t = purr_changing_%s%s(%s, purr_e);", changing_by(e, ADDED_THROUGH), type_cname(e->through), world);
     }
     if (e->through && e->object->expected.len) { // Untested: said where it has no T, by the same look, or isn't there
         sb_put(o, " if (purr_t && (purr_t == UINT32_MAX || ");
@@ -15961,6 +15961,8 @@ static void gen_columns(gen *g)
 //   purr_changing_<T>(w, e)   for a change recorded for `e`: 0 where it has T, UINT32_MAX where it has none (nothing
 //                             is recorded), and for a handle with no place T's number and one, which the command
 //                             keeps (purr_command.through): the T is asked for as the change is done
+//   purr_changing_made_<T>, purr_changing_added_<T>: ...of one the running code can have made, or given its T
+//                             (made_codegen.inc)
 //   purr_get_<U>_through_<T>, purr_has_, purr_world_set_, purr_world_edit_: the World calls of U with the test
 //                             made on the place their one lookup found
 static bool through_tests(gen *g, const decl *of, const decl *component)

@@ -47,6 +47,7 @@ typedef struct flow {
     VEC(decl *) looked; // The components with a [Made] function it looks at
     loc look; // ...and the first call that does
     bool beneath[2]; // It can put one it made under an entity that has a row, of the match and local
+    bool over[2];    // ...and one that has a row under one it made
     bool changed;
     bool marked;
 } flow;
@@ -146,6 +147,11 @@ bool looks_under(const expr *e)
     static const char *const names[] = {"FirstChild", "NextSibling", "ChildCount", "Child", "NextUnder"};
     for (size_t i = 0; e->call == CALL_TRANSFORM && i < sizeof names / sizeof names[0]; i++) if (str_eq_c(e->name, names[i])) return true;
     return false;
+}
+
+bool looks_moved(const expr *e, const bool beneath, const bool over)
+{
+    return ((beneath || over) && looks_under(e)) || (over && e->call == CALL_TRANSFORM && str_eq_c(e->name, "Parent"));
 }
 
 // Whether an entity is one the run made whatever happened: a Spawn, or a local that is only ever one
@@ -290,6 +296,7 @@ static void flow_expr(const expr *e, void *with)
     if (e->call == CALL_PARENT && !f->beneath[e->local_world] && e->args.items[0]->kind != E_DEFAULT && !surely_made(e->args.items[0]) && made(f, e->object)) {
         f->beneath[e->local_world] = f->changed = true;
     }
+    if (e->call == CALL_PARENT && !surely_made(e->object) && made(f, e->args.items[0])) f->over[e->local_world] = true;
     if (e->method) {
         hand(f, e, e->method);
         if (e->method->replaced_by) hand(f, e, runs(e->method));
@@ -348,13 +355,26 @@ static void mark_expr(const expr *e, void *with)
     // (Whether an entity is there is known from the table, but for one that must have a component: Exists of an Entity<T>)
     const bool asks = (e->call == CALL_WORLD && !e->world_previous) || e->call == CALL_TRANSFORM || e->call == CALL_SCENE_OF || (e->call == CALL_EXISTS && e->through);
     if (!asks) return;
-    const bool beneath = f->beneath[e->local_world] && looks_under(e);
-    if (!beneath && !any_made(f, (const expr *const *)e->args.items, e->args.count < 2 || str_eq_c(e->name, "NextUnder") ? e->args.count : 1)) return;
+    if (!looks_moved(e, f->beneath[e->local_world], f->over[e->local_world]) && !any_made(f, (const expr *const *)e->args.items, e->args.count < 2 || str_eq_c(e->name, "NextUnder") ? e->args.count : 1)) return;
     ((expr *)(uintptr_t)e)->made = true;
     if (e->type_decl && e->type_decl->kind == DECL_COMPONENT) looks_at(f, e->type_decl, made_by_of(e) != NULL, e->at);
     if (e->through) e->through->made_looked = true; // (One read through an Entity<T> has a T, or is no entity)
     f->code->sees_made = true;
     f->marked = true;
+}
+
+// A change of an entity the run made, through an Entity<T>: whether that has a T is known as the change is asked for, so what
+// the run sees of it after is what comes of it
+static void mark_change(const expr *e, void *with)
+{
+    const flow *f = with;
+    if (e->call != CALL_ADD && e->call != CALL_REMOVE && e->call != CALL_PARENT) return;
+    for (int i = 0; i < 2; i++) {
+        decl *of = i ? e->through_parent : e->through;
+        if (!of || (i && e->call != CALL_PARENT) || !made(f, i ? e->args.items[0] : e->object)) continue;
+        of->made_looked = true;
+        ((expr *)(uintptr_t)e)->made_through |= i ? ADDED_PARENT : ADDED_THROUGH;
+    }
 }
 
 // The run looks at a component whose [Made] function says what it starts as: that runs too, for the made entity
@@ -455,9 +475,13 @@ static void run(program *prog, pieces *all, decl *code)
         }
     } while (readies(&f, all, number));
     if (!f.marked) return;
+    for (int i = 0; i < f.reach.count; i++) {
+        f.code = f.reach.items[i]->code;
+        each_in_stmt(f.code->body, &(each_in){mark_change, nothing, &f});
+    }
     code->made_run = true;
     prog->sees_made = true;
-    for (int i = 0; i < 2; i++) prog->made_beneath[i] |= f.beneath[i];
+    for (int i = 0; i < 2; i++) prog->made_beneath[i] |= f.beneath[i], prog->made_over[i] |= f.over[i];
     for (int i = 0; i < f.reach.count; i++) f.reach.items[i]->code->made_in = true;
     callers_see(&f);
     for (int i = 0; i < f.looked.count; i++) {

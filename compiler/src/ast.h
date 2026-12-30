@@ -1877,6 +1877,9 @@ struct expr {
     // ADDED_* bits. Such a call, or a change to an entity: the run of the code may have added what it asks for to the entity
     // by then, and it goes to the Add, in the queue (made_adds.inc)
     unsigned char added;
+    // ...of a change (Add, Remove, SetParent): the entity can be one the run of the code has just made, which knows by itself
+    // whether that has the T (made.h)
+    unsigned char made_through;
     bool world_previous;  // CALL_WORLD: world.GetPrevious, TryGetPrevious, HasPrevious: `name` is Get, TryGet or Has, of the tick's start (previous_codegen.inc)
     bool local_world;     // CALL_SPAWN, CALL_ADD, CALL_REMOVE, CALL_DESTROY and CALL_SEND: in the local world
     // A World call's or an entity method's entity is an Entity<T> whose entity isn't known to have T: the T, which
@@ -2338,6 +2341,7 @@ typedef struct program {
     bool uses_prepared;
     bool sees_made;   // Some code looks at an entity it has just spawned (made.h)
     bool made_beneath[2]; // ...and for what is under one that has a row, where it can have put what it spawned (local_world)
+    bool made_over[2];    // ...or where it can have taken it from, to put it under what it spawned
     bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
     bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)
