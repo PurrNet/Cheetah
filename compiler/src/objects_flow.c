@@ -47,6 +47,7 @@ typedef struct flow {
     int count, room;
     VEC(pair) links; // A generic struct's type parameter in its own code, and the argument somewhere it's written
     VEC(const decl *) codes; // As their text has them: a generic's instances are one
+    VEC(int) own; // The levels of what this machine's own code made, that it has more names than one of
     bool changed;
 } flow;
 
@@ -692,6 +693,13 @@ static void flow_code(flow *f, const decl *d, const stmt *body)
     flow_stmt(&c, body);
 }
 
+static void flow_local(flow *f, const decl *d, const stmt *body)
+{
+    if (!body || !local_code(d)) return;
+    ctx c = {f, d};
+    flow_stmt(&c, body);
+}
+
 static bool with_fields(const decl *d)
 {
     return !d->builtin && !d->query_row
@@ -746,6 +754,32 @@ static void no_expr(const expr *e, void *with)
     (void)with;
 }
 
+// The same of this machine's own code: which names of what it made itself are more than one of an object that changes
+static void note_local(const stmt *l, void *with)
+{
+    const in_code *const in = with;
+    if ((l->kind != S_VAR && l->kind != S_FOREACH) || l->query || !l->type.decl) return;
+    ctx c = {in->f, in->d};
+    const shape *s = local_shape(&c, l);
+    for (int depth = 0; s && depth < 31; depth++, s = inside(s)) {
+        if (s->level >= 0 && sharing_local(in->f->prog->found, in->d, l, depth)) vec_push(in->f->own, s->level);
+    }
+}
+
+static void note_own(flow *f, const decl *d, const stmt *body)
+{
+    if (!body || !local_code(d)) return;
+    each_in_stmt(body, &(each_in){.expr = no_expr, .stmt = note_local, .with = &(in_code){f, d}});
+    if (d->kind != DECL_FUNCTION && d->kind != DECL_METHOD) return;
+    for (int i = -1; i < d->params.count; i++) {
+        const shape *s = i < 0 ? result_shape(f, d) : param_shape(f, d, i);
+        while (goes_through(s)) s = s->in[0];
+        for (int depth = 0; s && depth < 31; depth++, s = inside(s)) {
+            if (s->level >= 0 && sharing_param(f->prog->found, d, i, depth)) vec_push(f->own, s->level);
+        }
+    }
+}
+
 static void keep_code(flow *f, const decl *d, const stmt *body)
 {
     if (!body || local_code(d)) return;
@@ -785,15 +819,18 @@ static void flow_constants(flow *f)
     }
 }
 
-object_marks *objects_flow(program *prog)
+static void mark_level(const flow *f, object_marks *marks, const int id, const int kind)
 {
-    flow all = {.prog = prog}, *const f = &all;
-    for (int i = 0; i < prog->decls.count; i++) if (with_fields(prog->decls.items[i])) keep_fields(f, prog->decls.items[i]);
-    for (int i = 0; i < prog->local_parts.count; i++) keep_fields(f, prog->local_parts.items[i]);
-    each_code(f, keep_code);
-    bool any = false;
-    for (int i = 0; i < f->levels.count && !any; i++) any = f->levels.items[i].kept;
-    if (!any) return NULL;
+    const level *const x = &f->levels.items[id];
+    if (!x->at.line || !kind) return;
+    const object_mark one = {.path = diag_source(x->at.file)->path, .line = x->at.line, .col = x->at.col, .part = x->path, .kind = kind};
+    vec_push(marks->places, one);
+}
+
+// The places of the match's code
+static void flow_match(flow *f, object_marks *marks)
+{
+    const program *const prog = f->prog;
     int *groups = NULL; // A function's sets that go with what a call hands it, by number
     for (int round = 0; round < 1000; round++) {
         f->changed = false;
@@ -822,14 +859,38 @@ object_marks *objects_flow(program *prog)
         }
         if (!f->changed) break;
     }
-    object_marks *const marks = NEW(object_marks);
     for (int i = 0; i < f->levels.count; i++) {
-        const level *const x = &f->levels.items[i], *const set = &f->levels.items[first(f, i)];
-        if (!x->at.line || (!set->kept && !set->group)) continue;
-        const object_mark one = {.path = diag_source(x->at.file)->path, .line = x->at.line, .col = x->at.col, .part = x->path,
-                                 .kind = set->kept ? OBJECT_SHARED : set->group};
-        vec_push(marks->places, one);
+        const level *const set = &f->levels.items[first(f, i)];
+        mark_level(f, marks, i, set->kept ? OBJECT_SHARED : set->group);
     }
+}
+
+// ...and those of this machine's, whose names can't have one object: marked, they are refused as that (cant_keep). What it
+// reads of the match is the match's object, which it can't change
+static void mark_own(flow *f, object_marks *marks)
+{
+    each_code(f, note_own);
+    if (!f->own.count) return;
+    for (int round = 0; round < 1000; round++) {
+        f->changed = false;
+        each_code(f, flow_local);
+        if (!f->changed) break;
+    }
+    for (int i = 0; i < f->own.count; i++) if (!f->levels.items[first(f, f->own.items[i])].fixed) mark_level(f, marks, f->own.items[i], OBJECT_SHARED);
+}
+
+object_marks *objects_flow(program *prog)
+{
+    flow all = {.prog = prog}, *const f = &all;
+    for (int i = 0; i < prog->decls.count; i++) if (with_fields(prog->decls.items[i])) keep_fields(f, prog->decls.items[i]);
+    for (int i = 0; i < prog->local_parts.count; i++) keep_fields(f, prog->local_parts.items[i]);
+    each_code(f, keep_code);
+    bool any = false;
+    for (int i = 0; i < f->levels.count && !any; i++) any = f->levels.items[i].kept;
+    object_marks *const marks = NEW(object_marks);
+    if (any) flow_match(f, marks);
+    mark_own(f, marks);
+    if (!marks->places.count) return NULL;
     object_marks_sort(marks);
     return marks;
 }

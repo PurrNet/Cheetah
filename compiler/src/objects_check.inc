@@ -252,8 +252,11 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     const char *what = d && d->kind == DECL_INPUT ? "an input" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
         : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : local_code(c) || local_task(c) || (d && (d->is_local || d->part_of)) ? "local code" : "this";
-    diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
-    diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
+    const bool here = plain_code(c) && !(d && d->part_of);
+    diag_error(at, here ? "this %s has another name too, one of which changes it, and %s can't have two names for one object yet"
+                        : "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
+    diag_note(here ? "use one name for it, or give this one its own with '.Copy()' if it isn't to change with the other"
+                   : "give it one of its own with '.Copy()', or keep the index of the one it means");
     return T_ERR;
 }
 
