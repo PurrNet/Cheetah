@@ -535,8 +535,27 @@ PURR_TEST(gate_an_answer_that_comes_after_the_match_was_left_goes_nowhere)
     PURR_REQUIRE(purr_gate_next(door, &check));
     purr_server_destroy(server);
     server = NULL;
-    PURR_CHECK(!purr_gate_answer(door, check.id, "carol", 5, NULL));
+    const uint64_t late = check.id;
+    PURR_CHECK(!purr_gate_answer(door, late, "carol", 5, NULL));
     PURR_CHECK(!purr_gate_next(door, &check)); // The other's proof was whole too
+    finish();
+
+    // Nor is it another's in the next match
+    begin((purr_net_conditions){.latency = 0.02});
+    serve();
+    deaf = true;
+    join(arrive(0, "no"), 0);
+    run(0.5);
+    PURR_REQUIRE(purr_gate_next(door, &check));
+    PURR_CHECK(!purr_gate_answer(door, late, "carol", 5, NULL));
+    PURR_CHECK(purr_gate_answer(door, check.id, NULL, 0, "That ticket is no good: sign in again."));
+    // ...and a no that came goes nowhere either, once the player left
+    joiner *e = &joiners[0];
+    run(0.5);
+    PURR_CHECK(purr_gate_denied(e->gate));
+    purr_client_destroy(e->client);
+    e->client = NULL;
+    PURR_CHECK(!purr_gate_denied(e->gate));
     finish();
 }
 

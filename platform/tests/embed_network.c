@@ -1527,6 +1527,25 @@ PURR_TEST(embed_network_an_address_that_is_none_is_said)
         PURR_CHECK(status().state == PURR_SESSION_OFFLINE && status().reason == PURR_DISCONNECT_FAILED);
         PURR_CHECK(strcmp(status().message, want) == 0 && said(want));
     }
+#if !defined(__wasi__)
+    // A long one is cut between two letters, and what to do is said after it. A port of 0 is none
+    char typed[256] = "a", want[PURR_MESSAGE_BYTES];
+    while (strlen(typed) + 3u < sizeof typed) strcat(typed, "\xe3\x81\x82");
+    snprintf(want, sizeof want, "Can't find %.178s. Check the address.", typed);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CONNECT, typed, 7777u));
+    run(0.1);
+    PURR_CHECK(strcmp(status().message, want) == 0);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CONNECT, "127.0.0.1:0", 7777u));
+    run(0.1);
+    PURR_CHECK(strcmp(status().message, "Can't find 127.0.0.1:0. Check the address.") == 0);
+    // A dedicated server's room by a code that is none: said once, and the reason stays
+    (void)told(bench.e);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "nope/3", 0u));
+    run(8.0);
+    uint32_t gone = 0;
+    for (const char *at = told(bench.e); (at = strstr(at, "gone ")) != NULL; at++) gone++;
+    PURR_CHECK(gone == 1u && strstr(status().message, "'nope' isn't a room code") != NULL);
+#endif
     bench_end();
 }
 
@@ -1824,7 +1843,7 @@ PURR_TEST(embed_network_under_the_least_and_none)
     run(0.1);
     PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_IDLE);
     PURR_CHECK(status().state == PURR_SESSION_OFFLINE);
-    PURR_CHECK(said("game: gone Failed: The game's network couldn't join anywhere. Check the address.\n"));
+    PURR_CHECK(said("game: gone Failed: The game's network couldn't join anywhere.\n"));
     // Said again at run time, with what it really carries: the next match opens on it
     purr_embed_network_supply(bench.e, true, 800u);
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));

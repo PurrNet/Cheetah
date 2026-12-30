@@ -73,7 +73,6 @@ struct purr_gate {
     uint8_t secret[32]; // Tokens'
     gate_peer *peers;
     uint32_t count, room, keys;
-    uint64_t next_id;
     purr_address sealed_from; // Whose sealed hello the session is reading now
     bool sealed_now;
     // The joiner's
@@ -154,6 +153,8 @@ static void token_of(const purr_gate *g, const purr_address a, const uint64_t ep
     rtc_hmac256_end(&h, all);
     memcpy(token, all, TOKEN_BYTES);
 }
+
+static uint64_t checks; // Those of every gate, so an answer that comes after its match was left names none of the next one's
 
 static uint64_t epoch(const purr_gate *g) { return (uint64_t)(g->now / TOKEN_SECONDS) + 1u; }
 
@@ -250,7 +251,7 @@ static void on_key(purr_gate *g, const purr_address from, purr_reader *r)
     }
     forget_proof(p); // The machine starts again: whoever it was before is asked anew
     made.proof = calloc(1, PURR_PROOF_BYTES);
-    made.id = ++g->next_id;
+    made.id = ++checks;
     *p = made;
     if (!p->proof) decide(p, false, "The server is too busy to check this player. Try again.");
     say(g, p);
@@ -512,7 +513,7 @@ void purr_gate_fail(purr_gate *g, const char *message)
     if (!over(g) && g->state == JOIN_MAKING) join_out(g, message);
 }
 
-const char *purr_gate_denied(const purr_gate *g) { return g && g->state == JOIN_OUT ? g->message : NULL; }
+const char *purr_gate_denied(const purr_gate *g) { return !over(g) && g->state == JOIN_OUT ? g->message : NULL; }
 
 // --- The transport
 
