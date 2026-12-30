@@ -107,9 +107,13 @@ others later, not only what was caught in a stall. With 90 ms stalls twice a sec
 The ping doesn't show this, since it leaves out the time an input waits at the relay. If a player looks late to everyone
 while their ping is low, try a cable, or turn off what makes the Wi-Fi stall, such as AirDrop on a Mac.
 
+A player the relay hears nothing from for the game's [timeout](settings.md), 5 seconds unless you change it, leaves the
+match. They're back in it as soon as it hears them again: [When a player's game freezes](network.md#when-a-players-game-freezes).
+
 ## What a room takes
 
-- 2 to 64 players, at 1 to 120 ticks a second.
+- 2 to 64 players, at 1 to 120 ticks a second. Once every seat has had a player, somebody new gets the seat of the one
+  who left longest ago ([When a player number is reused](who-joins.md#when-a-player-number-is-reused)).
 - Up to 254 bytes of input from each player every tick.
 - Players up to about 400 ms from the room's region. Farther away, their inputs come too late to count: they move on
   their own screen and are put back. The machine it happens on warns about it. Pick a region near all the players.
