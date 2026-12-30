@@ -1,0 +1,15 @@
+// expect: write it like '[Made] void Place(mut Body body, Transform at, World world, Entity entity)'
+component Heat
+{
+    int degrees;
+}
+component Glow
+{
+    int light;
+}
+[Made] void Warm(mut Heat heat, mut Glow glow)
+{
+    heat.degrees = 20;
+    glow.light = 1;
+}
+scene Main { }

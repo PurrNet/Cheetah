@@ -16,7 +16,7 @@ struct Slot
     int count;
 }
 
-// (A plain value of its language's: --sharing-values Pair)
+// (A plain value of its language's: the last line says so)
 struct Pair
 {
     int n;
@@ -160,3 +160,5 @@ event(Spawned) Given_Run(mut Given x)
     x.b = x.a.count > 1 ? Given_Make(1) : [4];
     x.b = Given_Maybe(3) ?? x.c;
 }
+
+// plain values: Pair

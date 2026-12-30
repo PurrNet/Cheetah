@@ -32,7 +32,8 @@ export const ChaserEntity = defineEntity({
 - **It moves the object itself.** On an object with a dynamic body, make the body kinematic, or turn `updatePosition` off
   and move the object by the agent's `desiredVelocity`.
 
-- **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`.
+- **One you spawn can be sent as it comes**: `WolfEntity.spawn({ agent: { speed: 6, destination: this.den } })`. What that
+  returns has its `agent` at once too: `wolf.agent.setDestination(this.den);`.
 
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).

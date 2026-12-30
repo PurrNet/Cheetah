@@ -187,7 +187,8 @@ _Static_assert(sizeof(purr_embed_status) == 60 + PURR_NETWORK_ADDRESS_BYTES + PU
 
 // Starts the game, and the match its command line asks for or Main's, as
 // purr/run.h does. NULL when one runs already, `desc` names no game, or its
-// library_dir has no build of one that loads (it says why).
+// library_dir has no build of one that loads: each says why
+// (purr_embed_problems).
 purr_embed *purr_embed_create(const purr_embed_desc *desc);
 void purr_embed_destroy(purr_embed *e);
 

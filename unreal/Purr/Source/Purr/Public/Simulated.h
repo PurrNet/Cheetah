@@ -1358,7 +1358,7 @@ namespace Match
 	/** The World Settings' gravity, in cm/s2: -980 as Unreal has it. */
 	inline float GravityZ() { return Purr::Outside<float>(TEXT("Match::GravityZ")); }
 
-	/** Puts an Actor in the match, at this tick's end. The lines right after it can set its fields. */
+	/** Puts an Actor in the match, at this tick's end. The lines right after it can use it as any other Actor. */
 	template <typename T>
 	T* Spawn(const FTransform& Place)
 	{

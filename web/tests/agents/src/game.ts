@@ -70,6 +70,20 @@ export const PupEntity = defineEntity({ pup: Pup, agent: new PurrNavMeshAgent({ 
 const TURN = 0.5;
 
 export class Shepherd extends Simulated {
+    age: i32 = 0;
+    sent = false;
+    far = 0;
+
+    /** One is sent on the line after its spawn, and has its path on the next. */
+    @simulate send() {
+        this.age += 1;
+        if (this.age !== 10) return;
+        const last = PupEntity.spawn({ position: Shepherd.out(1, 2) });
+        last.agent.speed = 1;
+        this.sent = last.agent.setDestination(Shepherd.out(1, 6)) && last.agent.hasPath;
+        this.far = last.agent.remainingDistance;
+    }
+
     /** Another entity's agent, read and told from here. */
     @simulate herd() {
         for (const one of DogEntity.findAll()) {

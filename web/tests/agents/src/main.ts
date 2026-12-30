@@ -50,11 +50,15 @@ try {
     same("on a way that ends short", short);
     check("...which is partial", short.agent.pathStatus === PathStatus.Partial, short.agent.pathStatus);
 
-    const [sent, held] = (sim.entities(PupEntity) as unknown as (One & { pup: { age: number } })[]).sort((a, b) => b.agent.speed - a.agent.speed) as [One, One];
+    const [sent, held, last] = (sim.entities(PupEntity) as unknown as (One & { pup: { age: number } })[]).sort((a, b) => b.agent.speed - a.agent.speed) as [One, One, One];
     await until("one spawned with a destination there", () => sent.agent.remainingDistance === 0 && near(sent.position, Shepherd.out(1, 6)));
     check("...as fast as it was made", sent.agent.speed === 6, sent.agent.speed);
     check("...and one spawned stopped has its path and stands", held.agent.isStopped && held.agent.hasPath && near(held.agent.destination, Shepherd.out(3, 6)) && near(held.position, Shepherd.out(3, 2)),
         [held.agent.isStopped, held.agent.hasPath, held.agent.destination, held.position]);
+
+    const from = sim.entities(Shepherd)[0]!;
+    check("...and one sent on the line after its spawn had its path on the next", from.sent && Math.abs(from.far - 4) < 0.01 && last.agent.speed === 1 && near(last.agent.destination, Shepherd.out(1, 6)),
+        [from.sent, from.far, last.agent.speed, last.agent.destination]);
 
     const no = (run: () => void) => { try { run(); return ""; } catch (error) { return error instanceof PurrError ? error.message : String(error); } };
     const set = no(() => { round.agent.speed = 2; }), call = no(() => round.agent.setDestination(Vec3.zero));

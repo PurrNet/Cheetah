@@ -405,7 +405,10 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
 [Before(Box3D.PhysicsStages.Step)]
 system UnrealUnits() { Box3D.UseLengthUnits(100); }
 
-event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at) { UnrealPutBody(body, at); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at)
 {
     body.position = at.localPosition;
     body.rotation = at.localRotation;

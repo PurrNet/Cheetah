@@ -101,6 +101,17 @@ export class Kennel extends Simulated {
         for (const agent of agents) agent.move(Vec3.right);
     }
 
+    /** One's as it's made: set, sent, asked how far it has to go and put elsewhere, by any name it has. */
+    @simulate makes() {
+        const made = DogEntity.spawn({ position: this.position });
+        made.agent.speed = this.out + 1;
+        if (made.agent.setDestination(this.near)) made.dog.left = made.agent.remainingDistance;
+        const agent = Cart.spawn({ agent: { destination: this.near } }).agent;
+        this.sees = agent.pathPending;
+        agent.isStopped = true;
+        if (agent.warp(Vec3.zero)) this.near = agent.nextPosition;
+    }
+
     @simulate looks() {
         const way = Navigation.findPath(this.position, Vec3.zero);
         const ground = Navigation.nearest(this.position, 1);

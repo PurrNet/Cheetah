@@ -14,6 +14,7 @@ component ACar
 component AGarage
 {
     Entity Kept;
+    int First = 0;
     int Seats = 0;
     int Ticks = 0;
 }
@@ -36,7 +37,7 @@ system AGarage_Run(mut AGarage self, mut World purrWorld)
     if (self.Ticks == 1)
     {
         Entity Car = AGarage_Build(4);
-        self.Seats = purrWorld.Get<ACar>(Car).Seats;
+        self.First = purrWorld.Get<ACar>(Car).Seats;
     }
     if (self.Ticks == 2)
     {
@@ -52,10 +53,11 @@ system AGarage_Run(mut AGarage self, mut World purrWorld)
             Debug.Log($"kept has {purrWorld.Get<ACar>(self.Kept).Seats} seats");
         }
         Entity Tested = AGarage_Build(3);
-        if (!purrWorld.Has<ACar>(Tested))
+        if (purrWorld.Has<ACar>(Tested))
         {
-            Debug.Log($"a tested one is not here yet");
+            Debug.Log($"a tested one is here, with {purrWorld.Get<ACar>(Tested).Seats} seats");
         }
+        Debug.Log($"the first had {self.First} seats, and the next {self.Seats}");
     }
 }
 

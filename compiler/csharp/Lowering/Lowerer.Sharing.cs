@@ -17,7 +17,13 @@ namespace PurrNet.Cheetah.CSharp
 #else
         public static bool SayCopies;
 #endif
-        static readonly ConcurrentDictionary<string, bool> plainValues = new ConcurrentDictionary<string, bool>();
+        // ...with what the simulation has of the structs of Unity's own, which are values in C# as well
+        static readonly ConcurrentDictionary<string, bool> plainValues = new ConcurrentDictionary<string, bool>(new[]
+        {
+            "UnityRay", "UnityRaycastHit", "UnityRaycastHit2D", "UnityContactPoint", "UnityContactPoint2D", "UnityContactFilter2D",
+            "UnityJointLimits", "UnityJointMotor", "UnityJointSpring", "UnitySoftJointLimit", "UnitySoftJointLimitSpring", "UnityJointDrive",
+            "UnityJointAngleLimits2D", "UnityJointMotor2D", "UnityJointSuspension2D", "UnityJointTranslationLimits2D", "UnityKeyframe", "UnityWheelHit",
+        }.ToDictionary(name => name, _ => true));
 
         // `new List<int>(a)`, whose copy is what Purr has of `a` wherever it's put
         static string Copied(string place) => SayCopies ? place + ".Copy()" : place;

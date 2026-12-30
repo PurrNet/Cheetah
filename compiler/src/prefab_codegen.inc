@@ -303,7 +303,22 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
         const decl *placed = comp->local_placement && local ? comp->local_placement : comp;
         bool held = false; // (One given `ifPresent:` that the prefab's root has none of is set nowhere)
         for (int k = 0; k < spawn->args.count && !held; k++) held = spawn->args.items[k]->type_decl == placed;
-        if (!held) continue;
+        if (!held) {
+            // ...and a front end's is a line of the developer's that did nothing, said once as a use that misses is (untested.h)
+            // (a release says C#'s alone)
+            const diag_host host = diag_host_of(value->at);
+            if (host == DIAG_HOST_PURR || (g->opts->strip_names && host != DIAG_HOST_UNITY && host != DIAG_HOST_GODOT_CSHARP)) continue;
+            char type[128];
+            host_type_name(value->at, str_to_cstr(comp->qualified), type, sizeof type);
+            sb text = {0};
+            sb_printf(&text, host_text(value->at, HW_MISSED_MADE), str_to_cstr(p->declaration->name), type, type);
+            expr said = *value;
+            said.expected = str_from(text.data);
+            sb_put(o, "    ");
+            gen_missed(g, o, &said);
+            sb_put(o, ";\n");
+            continue;
+        }
         if (value->kind != E_LITERAL) {
             sb_printf(o, "    %s.%s = override%d;\n", at, type_cname(placed), j);
         } else {

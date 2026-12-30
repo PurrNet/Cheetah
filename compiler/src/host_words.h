@@ -35,8 +35,6 @@ typedef enum host_word {
                              // what's needed
     HW_GIVEN_SAMPLE_NOTE,    // ...its note
     HW_GIVEN_SANITIZE,       // ...its Sanitize or Extrapolate, which has the input's fields alone: the same
-    HW_GIVEN_SPAWNED,        // A method of an object this code just spawned, which reads or changes it: (int, const char *) its name
-    HW_GIVEN_SPAWNED_NOTE,   // ...its note
     HW_GIVEN_OWNERS,         // A method called on another object, which uses its owner's input or view time: (int, const char *)
                              // its name, (const char *) what
     HW_GIVEN_OWNERS_NOTE,    // ...its note
@@ -53,6 +51,7 @@ typedef enum host_word {
     HW_MISSED,               // (%s, %s, %s, %s) the reference, its class, what the use gave, the fix
     HW_MISSED_OBJECT,        // ...of an object as such, no class of it: the same
     HW_MISSED_GAVE,          // ...where the reference is what a call gave: the same
+    HW_MISSED_MADE,          // A line that sets what a new object is made with, and its prefab has none: (%s, %s, %s) the prefab, the class, the class
     HW_MISSED_NOUN,          // An object as the host calls one: no arguments
     HW_MISSED_SET,           // The fix where a field names it: (%s) the test
     HW_MISSED_FIRST,         // ...and where nothing in the editor does: (%s) the test

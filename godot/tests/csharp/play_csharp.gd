@@ -20,6 +20,7 @@ var moved_at := -1
 var move_start_x := 0.0
 var move_end_x := 0.0
 var restarted := false
+var praised := false
 var last_tick := -1
 var last_alpha := 0.0
 var last_x := 0.0
@@ -105,6 +106,10 @@ func _process(_delta: float) -> bool:
 			hud.call("OnRestartPressed")
 			restarted = true
 
+	if tick >= 110 and not praised and helper != null and scene.has_node("Arena"):
+		helper.call("Praise", scene.get_node("Arena"))
+		praised = true
+
 	# Advance the command sequence as ownership and the submitted orders reach the view.
 	if tick >= 60 and helper != null and scene.has_node("Arena"):
 		helper.call("SendTally", scene.get_node("Arena"), false)
@@ -176,6 +181,9 @@ func _process(_delta: float) -> bool:
 	elif int(arena.call("GetAnnounced")) != 1:
 		failures.append("Arena.Restart() [ViewCall] Announce(Joined) did not run on its node with the value sent (Announced=%d)" % int(arena.call("GetAnnounced")))
 	if helper != null and arena != null and runner != null:
+		var player_failure := str(helper.call("PlayerFailure", arena))
+		if not player_failure.is_empty():
+			failures.append(player_failure)
 		if int(arena.call("GetConsolePoints")) != 37:
 			failures.append("GivePoints 37 did not reach the simulated C# method")
 		var failure := str(helper.call("TallyFailure", arena, int(runner.status.get("player", 0)), true))

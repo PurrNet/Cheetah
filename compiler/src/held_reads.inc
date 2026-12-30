@@ -130,6 +130,7 @@ static void held_expr(held_walk *w, expr *e)
             w->late = true;
         } else e->held_read |= HELD_READ_FIRST;
     }
+    if ((w->changed || here) && made_look_reads(e, comp)) w->late = true;
     if (here) w->changed = true;
 }
 

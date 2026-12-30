@@ -22,8 +22,17 @@ namespace PurrNet.Cheetah.CSharp
             public string RunName;
             public BehaviorTreeNode Root;
             public readonly List<IMethodSymbol> Leaves = new List<IMethodSymbol>();
-            public bool Used;                       // run somewhere: its Run is written
         }
+
+        // A tree's function as it runs for a class: one for every class whose steps are the same bodies.
+        sealed class BehaviorTreeRun
+        {
+            public BehaviorTreeInfo Tree;
+            public INamedTypeSymbol For;            // the class, for what each step resolves to
+            public string Name;
+        }
+
+        readonly List<BehaviorTreeRun> behaviorTreeRuns = new List<BehaviorTreeRun>();
 
         sealed class BehaviorTreeNode
         {
@@ -148,7 +157,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (body is InvocationExpressionSyntax call && call.ArgumentList.Arguments.Count == 0
                 && m.GetSymbolInfo(call).Symbol is IMethodSymbol leaf && !leaf.IsStatic
-                && IsBehaviorStatus(leaf.ReturnType) && Same(leaf.ContainingType, info.AgentType))
+                && IsBehaviorStatus(leaf.ReturnType) && IsUnder(info.AgentType, leaf.ContainingType))
             {
                 return BehaviorLeaf(leaf, body, info);
             }
@@ -207,13 +216,14 @@ namespace PurrNet.Cheetah.CSharp
             if (place == null) return;
             Raise(ref place.Use, Access.Write);
             if (method.Name != "Run") return;
-            info.Used = true;
             f.Time = true;
-            // A call of every leaf, so that Settle() gives f what they need
+            // A call of every leaf, so that Settle() gives f what they need, each to the body the object's class runs
             foreach (var leaf in info.Leaves)
             {
-                Learn(leaf);
-                f.Calls.Add(new CallSite { Node = call, Callee = leaf, Receiver = f.Self });
+                var site = new CallSite { Node = call, Callee = leaf, Receiver = f.Self };
+                InheritedSite(f, site, null);
+                Learn(site.Callee);
+                f.Calls.Add(site);
             }
         }
 
@@ -256,10 +266,50 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (method.Name == "Reset")
                 return OwnerName(info.AgentType) + "." + info.PlaceField + ".Reset()";
-            info.Used = true;
+            var at = view ?? code.Identity;
+            if (PicksItsOwn && info.Leaves.Any(leaf => !leaf.IsStatic && Dispatches(leaf, at)))
+            {
+                Report(call, "PCS0595", $"A class under `{at.Name}` overrides a step of `{info.Field.Name}`, which a [Command] can't run directly. Move `{call}` into a method and call that here.");
+                return "default";
+            }
             foreach (var leaf in info.Leaves)
-                Reach(leaf);
-            return BehaviorTreeName(info, info.RunName) + "()";
+            {
+                var body = LeafBody(leaf, at);
+                if (body.Method.IsAbstract)
+                {
+                    Report(call, "PCS0501", $"`{leaf.Name}` is abstract, and no class this runs for overrides it. Override it in a class that derives from `{leaf.ContainingType.Name}` (`{OverrideOf(leaf)} {{ ... }}`), or give it a body and make it `virtual`.");
+                    return "default";
+                }
+                if (Same(body.View, body.Method.ContainingType))
+                    Reach(body.Method);
+                else
+                    Want(body.Method, body.View, false);
+            }
+            return BehaviorTreeName(info, RunFor(info, at).Name) + "()";
+        }
+
+        // What a step runs for an object of `at`, and the class it's compiled for (Identity.Inherit, ViewOf)
+        (IMethodSymbol Method, INamedTypeSymbol View) LeafBody(IMethodSymbol leaf, INamedTypeSymbol at)
+        {
+            if (leaf.IsStatic || !Inherits)
+                return (leaf, leaf.ContainingType);
+            var method = Resolve(at, leaf);
+            return (method, ViewOf(method, at));
+        }
+
+        // The tree's function for objects of `at`: that of the highest class whose steps are all the same bodies.
+        BehaviorTreeRun RunFor(BehaviorTreeInfo info, INamedTypeSymbol at)
+        {
+            bool Alike(INamedTypeSymbol above) => info.Leaves.All(leaf =>
+            {
+                var (own, theirs) = (LeafBody(leaf, at), LeafBody(leaf, above));
+                return Same(own.Method, theirs.Method) && Same(own.View, theirs.View);
+            });
+            at = Lineage(at).TakeWhile(c => IsUnder(c, info.AgentType)).Last(Alike);
+            var run = behaviorTreeRuns.FirstOrDefault(r => r.Tree == info && Same(r.For, at));
+            if (run == null)
+                behaviorTreeRuns.Add(run = new BehaviorTreeRun { Tree = info, For = at, Name = Same(at, info.AgentType) ? info.RunName : info.RunName + "_" + at.Name });
+            return run;
         }
 
         // Another object's, `Sentinel.Brain.Reset(otherSentinel)`, a statement or a method's `=>`:
@@ -292,35 +342,35 @@ namespace PurrNet.Cheetah.CSharp
 
         void EmitBehaviorTrees()
         {
-            foreach (var info in behaviorTrees.Values)
+            foreach (var run in behaviorTrees.Values.SelectMany(tree => behaviorTreeRuns.Where(r => r.Tree == tree)))
             {
-                if (!info.Used) continue;
+                var info = run.Tree;
                 Into(SpaceOf(info.Field.ContainingType));
                 if (output.Length > 0) output.Append('\n');
                 From(info.Field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax());
-                Line(0, $"BehaviorTrees.Status {info.RunName}()" + RunnerGiven(info.AgentType, info.Leaves));
+                Line(0, $"BehaviorTrees.Status {run.Name}()" + RunnerGiven(info.AgentType, info.Leaves));
                 Line(0, "{");
                 Line(1, $"tree (purrSelf.{info.PlaceField}, purrTime.tick)");
                 Line(1, "{");
-                BehaviorNodeLines(2, info.Root);
+                BehaviorNodeLines(2, info.Root, run.For);
                 Line(1, "}");
                 Line(1, $"return purrSelf.{info.PlaceField}.last;");
                 Line(0, "}");
             }
         }
 
-        void BehaviorNodeLines(int depth, BehaviorTreeNode node)
+        void BehaviorNodeLines(int depth, BehaviorTreeNode node, INamedTypeSymbol at)
         {
             From(node.At);
             if (node.Leaf != null || node.Head.StartsWith("Wait", StringComparison.Ordinal))
             {
-                Line(depth, (node.Leaf != null ? LeafCall(node.Leaf) : node.Head) + ";");
+                Line(depth, (node.Leaf != null ? LeafCall(node.Leaf, at) : node.Head) + ";");
                 return;
             }
             Line(depth, node.Head);
             Line(depth, "{");
             foreach (var child in node.Children)
-                BehaviorNodeLines(depth + 1, child);
+                BehaviorNodeLines(depth + 1, child, at);
             Line(depth, "}");
         }
 
@@ -335,8 +385,15 @@ namespace PurrNet.Cheetah.CSharp
             return Given(needs);
         }
 
-        // One leaf's call
-        string LeafCall(IMethodSymbol leaf) => Reference(leaf) + "(" + string.Join(", ", LeafArguments(leaf)) + ")";
+        // One leaf's call, for an object of `at`
+        string LeafCall(IMethodSymbol leaf, INamedTypeSymbol at)
+        {
+            var (method, compiled) = LeafBody(leaf, at);
+            var of = SpaceOf(method);
+            string name = Same(compiled, method.ContainingType) ? Reference(method)
+                : (string.IsNullOrEmpty(of) || of == space ? "" : of + ".") + ViewNameFor(method, compiled);
+            return name + "(" + string.Join(", ", LeafArguments(leaf)) + ")";
+        }
 
         List<string> LeafArguments(IMethodSymbol leaf)
         {

@@ -249,7 +249,6 @@ The page can't change a wheel: that would change it on one machine only. The err
 | A wheel on an entity with no `Physics3D.Body`, or a static one (PTS0004) | `body: new Physics3D.Body({ mass: 1500 })` |
 | `trigger`, `friction`, `bounce`, `density`, `offset`, `size` of a wheel (PTS0002) | The error names the wheel's own setting |
 | `mesh` in simulated code or in `spawn` (PTS0002) | Set it in `defineEntity`: it is what the page shows |
-| `car.frontLeft.radius = 1` on what `Car.spawn` just gave (PTS0002) | `Car.spawn({ frontLeft: { radius: 1 } })` |
 
 ## Good to know
 

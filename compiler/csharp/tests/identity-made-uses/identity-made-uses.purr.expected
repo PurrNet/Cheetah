@@ -1,0 +1,395 @@
+settings
+{
+    title = "An object the code has just spawned, read and called, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Barrel
+{
+    int heat = 1;
+    int woke;
+}
+
+event(EarlySpawned) Barrel_OnEarlySpawned(mut Barrel barrel)
+{
+    barrel.woke = barrel.heat;
+}
+
+component Bullet
+{
+    int health;
+    int maxHealth = 5;
+    int spin;
+}
+
+event(EarlySpawned) Bullet_Awake(mut Bullet bullet)
+{
+    bullet.health = bullet.maxHealth;
+    bullet.spin = 3;
+}
+
+component Gun
+{
+    int ammo = 10;
+    Entity<Barrel> barrel;
+    Entity muzzle;
+    Prefab shellPrefab;
+    Entity<Maker> owner;
+    int woke;
+    int reloaded;
+    int spare;
+    // The methods the simulation's code subscribed to `Fired`, in the order it did
+    List<PurrHeard> Fired;
+
+    int Rounds
+    {
+        get
+        {
+            return ammo;
+        }
+    }
+
+    int Pairs
+    {
+        get
+        {
+            return ammo / 2;
+        }
+        set
+        {
+            ammo = value * 2;
+        }
+    }
+}
+
+event(EarlySpawned) Gun_OnEarlySpawned(mut Gun gun)
+{
+    gun.woke = gun.ammo;
+}
+
+component Level
+{
+    Prefab court;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.court);
+}
+
+component Maker
+{
+    Prefab<Gun> gunPrefab;
+    int ticks;
+    float floor = -5;
+    int kicked;
+    int began;
+    int left;
+    int heat;
+    int rounds;
+    int chained;
+    int once;
+    Entity<Gun> gun;
+    Entity<Gun> tested;
+    int fromParts;
+    float3 muzzleAt;
+    float drop;
+    Entity<Gun> placed;
+    Entity shell;
+    int heard;
+    Entity<Gun> listened;
+    int asInterface;
+    bool isLoaded;
+    Entity<Gun> reloading;
+    int found;
+    Prefab<Bullet> bulletPrefab;
+    Entity<Bullet> bullet;
+    int spun;
+}
+
+[Tick]
+system Maker_Uses(mut Maker maker, mut World world)
+{
+    if (maker.ticks != 0) return;
+    var made = Spawn(maker.gunPrefab, Transform { localPosition = float3(1, 2, 3), localRotation = quaternion.identity });
+    maker.began = world.Get<Gun>(made).ammo;
+    world.Edit<Gun>(made, gun)
+    {
+        gun.ammo += 5;
+    }
+    world.Edit<Gun>(made, gun)
+    {
+        gun.owner = this;
+    }
+    maker.left = (Gun_Fire(2) at made);
+    maker.heat = world.Get<Barrel>(world.Get<Gun>(made).barrel).heat;
+    Barrel_Heat(3) at world.Get<Gun>(made).barrel;
+    Gun_Load(1) at made;
+    maker.rounds = world.Get<Gun>(made).Rounds;
+    maker.gun = made;
+    maker.chained = (Gun_Fire(4) at Spawn(maker.gunPrefab));
+    maker.once = world.Get<Gun>(Spawn(maker.gunPrefab)).ammo;
+}
+
+[Tick]
+system Maker_Between(mut Maker maker, mut World world)
+{
+    if (maker.ticks != 0) return;
+    var made = Spawn(maker.gunPrefab);
+    if (Maker_Ready())
+    {
+        Gun_Arm(3) at made;
+    }
+    world.Edit<Gun>(made, gun)
+    {
+        gun.spare = gun.ammo;
+    }
+    world.Edit<Gun>(made, gun)
+    {
+        gun.Pairs = 4;
+    }
+    world.Edit<Gun>(made, gun)
+    {
+        gun.ammo -= 1;
+    }
+    maker.tested = made;
+    var parts = Spawn(Gun { ammo = 2 }, Box3D.Body, Transform);
+    Gun_Load(5) at parts;
+    maker.fromParts = world.Get<Gun>(parts).ammo * 10 + world.Get<Gun>(parts).Pairs;
+    parts.Destroy();
+}
+
+[Tick]
+system Maker_Places(mut Maker maker, mut World world)
+{
+    if (maker.ticks != 0) return;
+    maker.placed = Spawn(maker.gunPrefab, Transform { localPosition = float3(0, 7, 0), localRotation = quaternion.identity }, Gun { owner = this });
+    world.Edit<Transform>(maker.placed, placedTransform)
+    {
+        placedTransform.position += float3(1, 0, 0);
+    }
+    maker.muzzleAt = (Gun_Muzzle() at maker.placed);
+    maker.drop = (Gun_Drop() at maker.placed);
+    Gun_Kick(float3(0, 1, 0)) at maker.placed;
+    maker.shell = (Gun_Eject() at maker.placed);
+}
+
+[Tick]
+system Maker_Listens(mut Maker maker, mut World world)
+{
+    if (maker.ticks != 0) return;
+    var made = Spawn(maker.gunPrefab);
+    world.Edit<Gun>(made, gun)
+    {
+        Gun_Fired_subscribe(gun.Fired, world, this, 1);
+    }
+    Gun_Fire(3) at made;
+    maker.listened = made;
+}
+
+[Tick]
+system Maker_Others(mut Maker maker, mut World world)
+{
+    if (maker.ticks != 0) return;
+    var made = Spawn(maker.gunPrefab);
+    Entity loaded = made;
+    ILoaded_Load_any(7) at loaded;
+    maker.asInterface = (ILoaded_Rounds_any() at loaded);
+    maker.isLoaded = world.Has<Gun>(made) && ILoaded_has(made, world);
+    Gun_Reload() at made;
+    maker.reloading = made;
+    Gun_Scrap() at Spawn(maker.gunPrefab);
+}
+
+[Tick]
+system Maker_Finds(mut Maker maker, World world)
+{
+    if (maker.ticks != 0) return;
+    var made = Spawn(maker.gunPrefab);
+    maker.found = world.Get<Barrel>(FirstUnderWithBarrel(world, made)).heat + world.ChildCount(made) * 10;
+}
+
+[Tick]
+system Maker_Launches(mut Maker maker, mut World world)
+{
+    if (maker.ticks != 0) return;
+    maker.bullet = Spawn(maker.bulletPrefab);
+    Bullet_Launch(float3(0, 0, 1)) at maker.bullet;
+    var hit = Spawn(maker.bulletPrefab);
+    Bullet_Launch(float3(0, 0, -1)) at hit;
+    Bullet_Hit(1) at hit;
+    maker.spun = world.Get<Bullet>(hit).spin;
+}
+
+[Tick]
+system Maker_Count(mut Maker maker)
+{
+    maker.ticks += 1;
+}
+
+scene Main { }
+
+int Gun_Fire(int shots) given (mut Gun gun, mut World world, Entity self)
+{
+    gun.ammo -= shots;
+    Barrel_Heat(shots) at gun.barrel;
+    Send(PurrShown_Game_int { self = self, line = 718621397, a0 = shots });
+    Gun_Fired_raise(gun.Fired, shots);
+    return gun.ammo;
+}
+
+void Barrel_Heat(int by) given (mut Barrel barrel)
+{
+    barrel.heat += by;
+}
+
+void Gun_Load(int rounds) given (mut Gun gun)
+{
+    gun.ammo += rounds;
+}
+
+bool Maker_Ready() given (Maker maker)
+{
+    return maker.floor < 0;
+}
+
+void Gun_Arm(int to) given (mut Gun gun)
+{
+    gun.ammo = to;
+}
+
+float3 Gun_Muzzle() given (Gun gun, World world)
+{
+    return world.LocalToWorld(gun.muzzle).c3.xyz;
+}
+
+float Gun_Drop() given (Transform transform, Gun gun, World world)
+{
+    return transform.position.y - world.Get<Maker>(gun.owner).floor;
+}
+
+void Gun_Kick(float3 by) given (Gun gun, mut Box3D.Body body, mut World world)
+{
+    body.velocity += by;
+    world.Edit<Maker>(gun.owner, owner)
+    {
+        owner.kicked += 1;
+    }
+}
+
+Entity Gun_Eject() given (Gun gun, Entity self)
+{
+    return UnityPlaced(Spawn(gun.shellPrefab), self, false);
+}
+
+void Gun_Reload() given (mut Gun gun)
+{
+    Gun_Reloading();
+}
+
+void Gun_Scrap() given (Entity self)
+{
+    self.Destroy();
+}
+
+void Bullet_Launch(float3 v) given (mut Box3D.Body body)
+{
+    body.velocity = v;
+}
+
+void Bullet_Hit(int by) given (mut Bullet bullet, Entity self)
+{
+    bullet.health -= by;
+    Bullet_Check();
+}
+
+async void Gun_Reloading() given (mut Gun gun)
+{
+    await Wait.Ticks(1);
+    gun.reloaded = gun.ammo;
+}
+
+void Bullet_Check() given (Bullet bullet, Entity self)
+{
+    if (bullet.health < -100) self.Destroy();
+}
+
+// `ILoaded.Load` called for an entity: the body that runs for its class
+void ILoaded_Load_any(int rounds) given (Entity self) = Gun: Gun_Load;
+
+// `ILoaded.Rounds` read of an entity: the property of its class
+int ILoaded_Rounds_any() given (Entity self, World world)
+{
+    return world.Get<Gun>(Entity<Gun>(self)).Rounds;
+}
+
+// Whether the entity is an `ILoaded`: whether it has the class that implements it
+bool ILoaded_has(Entity self, World world)
+{
+    return world.Has<Gun>(self);
+}
+
+// `Gun.Fired` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Gun_Fired_raise(List<PurrHeard> subscribed, int obj)
+{
+    foreach (var heard in subscribed)
+    {
+        Maker_OnFired(obj) at Maybe(Entity<Maker>(heard.who));
+    }
+}
+
+void Maker_OnFired(int shots) given (mut Maker maker)
+{
+    maker.heard += shots;
+}
+
+// `Fired += ...` in the simulation's code: the method at the end of `Gun.Fired`'s list, after the subscriptions of objects that are gone are taken off
+void Gun_Fired_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<Maker>(Entity<Maker>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+// Unity's GetComponentInChildren<Barrel>(): the first entity with a Barrel from `from` down, `from` first and then each
+// child and what is under it, depth first in Unity's order; none where there is none. The walk goes down to a child
+// only where it names the entity above as its parent, and never back to `from`, so it ends whatever links a world from
+// bytes holds.
+Entity<Barrel> FirstUnderWithBarrel(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Barrel>(at))
+            return Entity<Barrel>(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return Entity<Barrel>(none);
+}
+
+// Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.
+Entity UnityPlaced(Entity made, Entity parent, bool worldPositionStays)
+{
+    made.SetParent(parent, worldPositionStays);
+    return made;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

@@ -1,0 +1,314 @@
+settings
+{
+    title = "Player objects";
+    tickRate = 30;
+    maxPlayers = 3;
+}
+
+scene Main { }
+
+component Game
+{
+    int made;
+    int @without;
+}
+
+[Each]
+event(PlayerJoined e) Game_Joined(mut Game game, query (with Player) everyPlayer, World world)
+{
+    if (TryObjectOfPlayer(world, everyPlayer, e.player, out _)) return;
+    game.without++;
+    Game_Make(e.player, 100);
+    Spawn(Zoo.Pet, Zoo.Animal { number = game.made }, Owner { player = e.player });
+}
+
+command() Game_Another(mut Game game, PlayerID sender)
+{
+    Game_Make(sender, 1000);
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Game);
+    Spawn(Shop);
+    Spawn(Player { number = 9, coins = 5 });
+}
+
+component Player
+{
+    int number;
+    int coins;
+    int visits;
+    int taxed;
+}
+
+command(int coins) Player_Tip(mut Player player, PlayerID fromId, query (with Player) everyPlayer, mut World world)
+{
+    var from = ObjectOfPlayer(world, everyPlayer, fromId);
+    if (!world.Has<Player>(from) || from == this) return;
+    world.Edit<Player>(from, otherPlayer)
+    {
+        otherPlayer.coins -= coins;
+    }
+    player.coins += coins;
+}
+
+component Shop
+{
+    int sold;
+    int strangers;
+    int players;
+    int order;
+    int richest;
+    Entity<Player> last;
+}
+
+command(int price) Shop_Buy(mut Shop shop, PlayerID buyerId, query (with Player) everyPlayer, mut World world)
+{
+    var buyer = ObjectOfPlayer(world, everyPlayer, buyerId);
+    if (!world.Has<Player>(buyer))
+    {
+        shop.strangers++;
+        return;
+    }
+    if (world.Get<Player>(buyer).coins < price) return;
+    world.Edit<Player>(buyer, player)
+    {
+        player.coins -= price;
+    }
+    shop.last = buyer;
+    shop.sold++;
+}
+
+command(PlayerID to, int coins) Shop_Give(PlayerID sender, query (with Player) everyPlayer, mut World world, with Shop)
+{
+    var giver = ObjectOfPlayer(world, everyPlayer, sender);
+    if (!world.Has<Player>(giver) || sender == to || !TryObjectOfPlayer(world, everyPlayer, to, out var taker)) return;
+    world.Edit<Player>(giver, player)
+    {
+        player.coins -= coins;
+    }
+    world.Edit<Player>(taker, player)
+    {
+        player.coins += coins;
+    }
+}
+
+command(PlayerID to) Shop_Trade(PlayerID mineId, query (with Player) everyPlayer, World world, with Shop)
+{
+    var mine = ObjectOfPlayer(world, everyPlayer, mineId);
+    if (world.Has<Player>(mine)) mine.Add(Owner { player = to });
+}
+
+command() Shop_Quit(PlayerID mineId, query (with Player) everyPlayer, World world, with Shop)
+{
+    var mine = ObjectOfPlayer(world, everyPlayer, mineId);
+    Maybe(mine).Destroy();
+}
+
+command() Shop_Ring(mut Shop shop, PlayerID whoId)
+{
+    shop.sold += 100;
+}
+
+[Tick]
+system Shop_Count(mut Shop shop, query (with Player) everyPlayer, World world)
+{
+    shop.players = ObjectsOfPlayer(world, everyPlayer).count;
+    shop.order = 0;
+    foreach (var player in ObjectsOfPlayer(world, everyPlayer)) shop.order = shop.order * 10 + world.Get<Player>(player).number;
+    mut int greatest = -2147483647 - 1;
+    if (shop.players > 0)
+    {
+        foreach (var p in ObjectsOfPlayer(world, everyPlayer))
+        {
+            greatest = Math.Max(greatest, world.Get<Player>(p).coins);
+        }
+    }
+    shop.richest = shop.players > 0 ? greatest : 0;
+}
+
+[Tick]
+system Shop_Tax(mut World world, with Shop)
+{
+    if (!Shop_TryRichest(out var rich)) return;
+    world.Edit<Player>(rich, player)
+    {
+        player.taxed++;
+    }
+}
+
+[Tick]
+system Shop_Visit(query (with Player) everyPlayer, mut World world, with Shop)
+{
+    foreach (var player in ObjectsOfPlayer(world, everyPlayer))
+    {
+        world.Edit<Player>(player, otherPlayer)
+        {
+            otherPlayer.visits++;
+        }
+    }
+    var all = ObjectsOfPlayer(world, everyPlayer);
+    if (all.count > 0)
+    {
+        world.Edit<Player>(all[0], otherPlayer)
+        {
+            otherPlayer.visits += 100;
+        }
+    }
+}
+
+void Game_Make(PlayerID player, int coins) given (mut Game game)
+{
+    game.made++;
+    Spawn(Player { number = game.made, coins = coins }, Owner { player = player });
+}
+
+bool Shop_TryRichest(out Entity<Player> found) given (World world, query (with Player) everyPlayer)
+{
+    found = default;
+    foreach (var player in ObjectsOfPlayer(world, everyPlayer))
+    {
+        if (!world.Has<Player>(found) || world.Get<Player>(player).coins > world.Get<Player>(found).coins) found = player;
+    }
+    return world.Has<Player>(found);
+}
+
+namespace Zoo
+{
+    component Animal
+    {
+        int number;
+        int fed;
+    }
+
+    component Pet
+    {
+        int friends;
+        Entity<Pet> first;
+    }
+
+    command() Pet_Feed(PlayerID sender, query (with Pet) everyPet, query (with Animal) everyAnimal, mut World world)
+    {
+        if (TryObjectOfZooPet(world, everyPet, sender, out Entity<Pet> pet))
+        {
+            world.Edit<Animal>(pet, otherAnimal)
+            {
+                otherAnimal.fed++;
+            }
+        }
+        if (TryObjectOfZooAnimal(world, everyAnimal, sender, out var animal))
+        {
+            world.Edit<Animal>(animal, otherAnimal)
+            {
+                otherAnimal.fed += 10;
+            }
+        }
+    }
+
+    [Tick]
+    system Pet_Look(mut Pet pet, query (with Pet) everyPet, World world)
+    {
+        pet.friends = ObjectsOfZooPet(world, everyPet).count;
+        Pet_Keep(FirstOfZooPet(everyPet));
+    }
+
+    void Pet_Keep(Entity<Pet> found) given (mut Pet pet)
+    {
+        pet.first = found;
+    }
+}
+
+// The first entity that has Pet, in the order the simulation keeps its entities: no entity where there is none
+Entity<Zoo.Pet> FirstOfZooPet(query (with Zoo.Pet) rows)
+{
+    mut Entity<Zoo.Pet> found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// The Player a player owns, the oldest where they own several: no entity where they own none
+Entity<Player> ObjectOfPlayer(World world, query (with Player) rows, PlayerID id)
+{
+    mut Entity<Player> found = default;
+    if (id == default) return found;
+    foreach (var row in rows)
+    {
+        if (world.Get<Owner>(row.entity).player == id && (found == default || row.entity < found)) found = row.entity;
+    }
+    return found;
+}
+
+// The Animal a player owns, the oldest where they own several: no entity where they own none
+Entity<Zoo.Animal> ObjectOfZooAnimal(World world, query (with Zoo.Animal) rows, PlayerID id)
+{
+    mut Entity<Zoo.Animal> found = default;
+    if (id == default) return found;
+    foreach (var row in rows)
+    {
+        if (world.Get<Owner>(row.entity).player == id && (found == default || row.entity < found)) found = row.entity;
+    }
+    return found;
+}
+
+// The Pet a player owns, the oldest where they own several: no entity where they own none
+Entity<Zoo.Pet> ObjectOfZooPet(World world, query (with Zoo.Pet) rows, PlayerID id)
+{
+    mut Entity<Zoo.Pet> found = default;
+    if (id == default) return found;
+    foreach (var row in rows)
+    {
+        if (world.Get<Owner>(row.entity).player == id && (found == default || row.entity < found)) found = row.entity;
+    }
+    return found;
+}
+
+// Each player's Player, the oldest first: a list made where it is asked for
+List<Entity<Player>> ObjectsOfPlayer(World world, query (with Player) rows)
+{
+    mut List<Entity<Player>> found = [];
+    foreach (var row in rows)
+    {
+        if (ObjectOfPlayer(world, rows, world.Get<Owner>(row.entity).player) != row.entity) continue;
+        mut var at = found.count;
+        while (at > 0 && row.entity < found[at - 1]) at -= 1;
+        found.Insert(at, row.entity);
+    }
+    return found;
+}
+
+// Each player's Pet, the oldest first: a list made where it is asked for
+List<Entity<Zoo.Pet>> ObjectsOfZooPet(World world, query (with Zoo.Pet) rows)
+{
+    mut List<Entity<Zoo.Pet>> found = [];
+    foreach (var row in rows)
+    {
+        if (ObjectOfZooPet(world, rows, world.Get<Owner>(row.entity).player) != row.entity) continue;
+        mut var at = found.count;
+        while (at > 0 && row.entity < found[at - 1]) at -= 1;
+        found.Insert(at, row.entity);
+    }
+    return found;
+}
+
+bool TryObjectOfPlayer(World world, query (with Player) rows, PlayerID id, out Entity<Player> player)
+{
+    player = ObjectOfPlayer(world, rows, id);
+    return player != default;
+}
+
+bool TryObjectOfZooAnimal(World world, query (with Zoo.Animal) rows, PlayerID id, out Entity<Zoo.Animal> player)
+{
+    player = ObjectOfZooAnimal(world, rows, id);
+    return player != default;
+}
+
+bool TryObjectOfZooPet(World world, query (with Zoo.Pet) rows, PlayerID id, out Entity<Zoo.Pet> player)
+{
+    player = ObjectOfZooPet(world, rows, id);
+    return player != default;
+}

@@ -34,9 +34,9 @@
 //
 //   --only    of game (the editor's build of the game), editor (the editor's record), build, run, again, broken, kept
 //
-//             kept, of a Windows or a Linux player: one built with a menu scene first in the list and two scenes more
+//             kept, of a Windows or a Linux player: one built with a menu scene first in the list and three scenes more
 //             leaves a match that went on to the second of them and comes back to it, and what the match kept out of
-//             the first is there (Assets/Record/KeptRecord.cs)
+//             the first is there, and so for the third (Assets/Record/KeptRecord.cs)
 //             menu, asked for alone, of a Windows or a WebGL player: one built with a menu scene first in the list
 //             plays the level the menu loads, twice (Assets/Record/MenuRecord.cs)
 //             and dev, asked for alone, of a Windows or a Linux player whose scripts are .NET's (Mono's or CoreCLR's): it

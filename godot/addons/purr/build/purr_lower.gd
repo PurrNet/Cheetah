@@ -53,6 +53,7 @@ var uses_chunks := false
 ## Whether the game has cars (`VehicleBody3D`): packages/vehicles
 var uses_vehicles := false
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
+var layers_of_others := false   # Whether code sets another body's layer or mask (PurrLowerCtx._other_layer_set)
 var rays_masked := false   # Whether code sets a RayCast's `collision_mask`, which may leave layer 1 out (PurrLowerRay)
 var turns := false          # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 ## Whether a scene of the match has a wheel for the runner to show (GodotWheel)
@@ -157,6 +158,15 @@ var mesh_files := {}
 ## The last build's `mesh_fields`. A level's meshes are mostly as they were at the save before, and working out each one's
 ## again held the editor up
 static var last_mesh_fields := {}
+
+
+## Keeps a build's `mesh_fields` for the next. Other scripts call this: one that sets a static variable of this script
+## marks the script as edited, and Godot then writes and compiles it again as the next scene is saved, under a check that
+## runs it
+static func keep_mesh_fields(fields: Dictionary) -> void:
+	last_mesh_fields = fields
+
+
 var _out: PackedStringArray = []
 var _from: Array = []
 var _file := ""
@@ -172,6 +182,7 @@ var _autoloads := {}     # an events autoload's name: true
 var _input_used := {}    # Godot action names the code reads: their functions are written once
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
+var parts_hold := false  # a node under a made root has others go with it (GodotHolds)
 var moves := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
 var spawned_under := {}  # the classes code makes under another node (PurrLowerCtx._spawn_call)
@@ -208,7 +219,7 @@ var _ctx_script: Script = load("res://addons/purr/build/purr_lower_ctx.gd")   # 
 var _view_events: Array = []  # [{name, fields: [{name, purr}], file, line}] for namespace Godot.Views
 var _tick_entries: Array = [] # [{cls, fn, sys_name}]: every tick, for `.after(...)`/`.before(...)` of a function or a class
 var _event_entries := {}      # purr_event: [{cls, fn, sys_name}] for event handler ordering
-var _behavior_trees := {}     # "<Class>.<field>": {cls, field, place, run, root, leaves, used, bad, file, line, col}
+var _behavior_trees := {}     # "<Class>.<field>": {cls, field, place, run, root, leaves, runs: {class: its Run}, bad, file, line, col}
 var _animator_classes := {}       # cls: true (classes that declare a PurrAnimator field and need Animator.Animated)
 var animator_uses := []           # the names scripts use of an animator, as purr checks them (PurrBuildAnimator.write)
 var animator_players := []        # {controller, classes}: the classes of each node that plays one
@@ -670,7 +681,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
 	if _parted:
-		_emit(parts_code(moves.gives), "", 0)
+		_emit(parts_code(parts_hold), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -690,8 +701,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_screen_types()
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
-	last_mesh_fields = mesh_fields
-	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked})
+	keep_mesh_fields(mesh_fields)
+	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked, "tagged": layers_of_others})
 	text = PurrLowerOff.resolve(self, text)
 	lines = _from
 	_check_local_methods(ordered)
@@ -816,7 +827,8 @@ func host_names() -> Dictionary:
 			names["%s_%s" % [own.name, f.name]] = "%s.%s" % [own.name, f.name]
 	# ...and what runs a behavior tree, by the variable that holds it
 	for key: String in _behavior_trees:
-		names[_behavior_trees[key].run] = key + ".run"
+		for run: String in _behavior_trees[key].runs.values():
+			names[run] = key + ".run"
 	return names
 
 
@@ -3010,9 +3022,16 @@ func _expr_const(e: Dictionary, type: String, cls := "") -> String:
 ## keeps plain values in a table the match only reads, and text isn't one
 func const_list_of(t: String, cls: String) -> String:
 	var g := parse_generic(_ctx_type(t, cls)) if t.begins_with("Array[") or PACKED_ARRAYS.has(t) else []
-	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:")):
+	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:") or g[1] == "PackedScene"):
 		return ""
 	return purr_of_ctx(g[1])
+
+
+## Whether a constant is a scene, `const BULLET := preload("res://bullet.tscn")`: its number is written where its name is
+static func scene_const(k: Dictionary) -> bool:
+	var e: Variant = k.value
+	return e != null and e.k == "call" and e.callee.k == "name" and e.callee.id in ["preload", "load"] and e.args.size() == 1 and e.args[0].k == "str" \
+			and (str(e.args[0].text).ends_with(".tscn") or str(e.args[0].text).ends_with(".scn"))
 
 
 ## Whether a constant is this machine's: its name starts with `_` and it's nothing the match holds, `const _SPARKS :=
@@ -3034,7 +3053,7 @@ func _mixed(e: Variant) -> bool:
 # elsewhere as `<Class>.NAME`
 func _consts(c: Dictionary) -> void:
 	for k in c.consts:
-		if k.get("in_match", false) or shown_const(k, c.name):
+		if k.get("in_match", false) or shown_const(k, c.name) or scene_const(k):
 			continue
 		var t: String = k.type   # inferred in _declare where it wasn't written
 		var held := const_list_of(t, c.name)
@@ -3052,7 +3071,7 @@ func _consts(c: Dictionary) -> void:
 			elif k.value != null and k.value.k == "dictionary":
 				_error(k.line, k.col, "PGD0031", "A constant dictionary goes in a simulated node's or component's script, with keys of one type and values of one: `const %s: Dictionary[int, int] = {1: 50}`." % k.name)
 			elif k.value != null and k.value.k == "call" and k.value.callee.k == "name" and k.value.callee.id in ["preload", "load"]:
-				_error(k.line, k.col, "PGD0031", "`%s` holds a Resource, which a constant of the match can't. If only this machine uses it, start its name with `_`. For a scene the match makes, write `var %s: PackedScene = preload(...)`." % [k.name, k.name.to_lower()])
+				_error(k.line, k.col, "PGD0031", "`%s` holds a Resource, which a constant of the match can't. If only this machine uses it, start its name with `_`." % k.name)
 			else:
 				_error(k.line, k.col, "PGD0031", "Give `%s` a supported constant type (%s)." % [k.name, ", ".join(TYPES.keys())])
 			continue
@@ -3810,12 +3829,11 @@ func _find_levels(classes: Array) -> void:
 # Every function is lowered: says where the match's side and this machine's meet, and takes out what only this machine calls
 func _settle_sides() -> void:
 	for tree: Dictionary in _behavior_trees.values():
-		if tree.bad or not tree.used:
-			continue
-		var at := {"file": tree.file, "sites": [], "viewed": []}
-		for m in tree.leaves:
-			at.sites.append({"key": "%s.%s" % [tree.cls, m], "line": tree.line, "col": tree.get("col", 1)})
-		sides.roots.append(at)
+		for cls: String in tree.runs:
+			var at := {"file": tree.file, "sites": [], "viewed": []}
+			for m: String in tree.leaves:
+				at.sites.append({"key": "%s.%s" % [nearest_run(cls, m)[0], m], "line": tree.line, "col": tree.get("col", 1)})
+			sides.roots.append(at)
 	var out := sides.settle(self)
 	out.sort_custom(func(a: String, b: String) -> bool: return sides.helpers[a].from > sides.helpers[b].from)
 	for key: String in out:
@@ -4594,16 +4612,19 @@ func _links(n: Dictionary, names: Dictionary, scene := "") -> Array:
 				var held := paths.map(func(p): return names[p] if p != "" else "default")
 				given.append([name, "[%s]" % ", ".join(held) if links[name] is Array else held[0]])
 			if not given.is_empty():
-				out.append(link_line(names[n.path], c, given))
+				out.append(link_line(names[n.path], c, given, scene != ""))
 	return out
 
 
 ## The line that gives the entity in the variable `on` the nodes in the fields of its component `cls`, `given` as
 ## [field, its value] each, a list's in brackets, and the field's type where it says a class (C#'s
 ## `Entity<LinkedGun>`), which the event's field has too. One event and handler for every component with the same slots
-## (link_handlers): it leaves a slot alone that code already filled.
-func link_line(on: String, cls: String, given: Array) -> String:
-	return "%s.Send(%s { %s });" % [on, _link_event(cls, given), ", ".join(given.map(func(g): return "%s = %s" % [word(g[0]), g[1]]))]
+## (link_handlers): it leaves a slot alone that code already filled. `now`: in a scene that code makes, whose fields the
+## code that made it can use in its next line: a function called on the entity, and no event.
+func link_line(on: String, cls: String, given: Array, now := false) -> String:
+	if now:
+		return "Godot.Links.Put%d(%s) at %s;" % [_link_handler(cls, given, "put").id, ", ".join(given.map(func(g): return g[1])), on]
+	return "%s.Send(Godot.Links.Set%d { %s });" % [on, _link_handler(cls, given, "event").id, ", ".join(given.map(func(g): return "%s = %s" % [word(g[0]), g[1]]))]
 
 
 ## The events and handlers link_line's lines need, as Purr
@@ -4611,24 +4632,26 @@ func link_handlers() -> Array:
 	return _link_handlers.values().map(func(handler: Dictionary) -> String: return handler.code)
 
 
-func _link_event(cls: String, given: Array) -> String:
-	var key := cls + ":" + ",".join(given.map(func(g): return g[0]))
+# What fills the slots `given` of a component of class `cls`: Set<id>, an event, or Put<id>, a function (`how`)
+func _link_handler(cls: String, given: Array, how: String) -> Dictionary:
+	var key := how + ":" + cls + ":" + ",".join(given.map(func(g): return g[0]))
 	if _link_handlers.has(key):
-		return _link_handlers[key].name
+		return _link_handlers[key]
 	var id := _link_handlers.size()
-	var event_name := "Godot.Links.Set%d" % id
 	var fields := PackedStringArray()
 	var body := PackedStringArray()
 	for g in given:
 		var field: String = g[0]
 		var many: bool = g[1].begins_with("[")
-		fields.append("%s %s;" % [g[2] if g.size() > 2 else "List<Entity>" if many else "Entity", word(field)])
+		fields.append("%s %s" % [g[2] if g.size() > 2 else "List<Entity>" if many else "Entity", word(field)])
 		var unset := "linked.%s.count == 0" % field if many else "linked.%s == default" % field
-		body.append("    if (%s) linked.%s = e.%s;" % [unset, field, field])
-	var code := "\nnamespace Godot.Links { event Set%d { %s } }\nevent(%s e) Godot_Link%d(mut %s linked)\n{\n%s\n}" % [
-		id, " ".join(fields), event_name, id, cls, "\n".join(body)]
-	_link_handlers[key] = {"name": event_name, "code": code}
-	return event_name
+		body.append("    if (%s) linked.%s = %s;" % [unset, field, "e." + field if how == "event" else word(field)])
+	var code := "\nnamespace Godot.Links { event Set%d { %s; } }\nevent(Godot.Links.Set%d e) Godot_Link%d(mut %s linked)\n{\n%s\n}" % [
+		id, "; ".join(fields), id, id, cls, "\n".join(body)]
+	if how == "put":
+		code = "\nnamespace Godot.Links\n{\n    void Put%d(%s) given (mut %s linked)\n    {\n    %s\n    }\n}" % [id, ", ".join(fields), cls, "\n    ".join(body)]
+	_link_handlers[key] = {"id": id, "code": code}
+	return _link_handlers[key]
 
 
 # A node's number in GodotSource and GodotFixed, the same in every build while its path is: so a build while the game
@@ -4936,8 +4959,8 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 const PART_SCENE := 65536
 
 ## What stands under the root of a scene code makes: which node each is, and what it goes with where that isn't what it's
-## under in the match. `gives`: whether the game's code puts a node under another, which takes what it holds along
-static func parts_code(gives: bool) -> String:
+## under in the match. `hold`: whether others go with one that isn't the root, which takes them along (PurrLower.parts_hold)
+static func parts_code(hold: bool) -> String:
 	var out := """// Which node under the root of a scene code instantiated an entity stands for (-1: none shown). `holder`: what it goes
 // with, where that isn't its parent
 component GodotPart { Entity root; int node; Entity holder; }
@@ -4950,7 +4973,7 @@ event(Destroyed) Godot_PartsGo(with GodotScene, query (GodotPart part) parts)
         if (p.part.holder == this) p.entity.Destroy();
     }
 }"""
-	if gives:
+	if hold:
 		out += """
 
 [Sparse] component GodotHolds { } // One under a scene's root that others go with, wherever code puts it
@@ -5731,7 +5754,7 @@ func _scenes_code() -> void:
 			if put.contains("at, turn"):
 				_put_under = true
 				put = "        Godot_PutUnder(world, above, position, rotation, out var at, out var turn);\n" + put
-			_emit("    // Under another node, where that has it\n    Entity Spawn%sUnder(World world, Entity above, int scene, %s, %s value, bool owned, PlayerID owner)\n    {\n%s\n        return Spawn%s(scene, position, rotation, value, owned, owner);\n    }" % [
+			_emit("    // Under another node, where that has it\n    Entity Spawn%sUnder(Entity above, int scene, %s, %s value, bool owned, PlayerID owner) given (World world)\n    {\n%s\n        return Spawn%s(scene, position, rotation, value, owned, owner);\n    }" % [
 				cls, place, cls, put, cls], "", 0)
 	_emit("}", "", 0)
 	if _put_under:
@@ -7146,7 +7169,7 @@ func _discover_behavior_trees(ordered: Array) -> void:
 			var key := "%s.%s" % [c.name, sf.name]
 			var bti := {
 				"cls": c.name, "field": sf.name, "key": key, "place": "purrTree_" + sf.name, "run": "%s_%s_Run" % [c.name, sf.name],
-				"root": {}, "leaves": [], "used": false, "bad": true, "file": c.file, "line": sf.line, "col": sf.get("col", 1),
+				"root": {}, "leaves": [], "runs": {}, "bad": true, "file": c.file, "line": sf.line, "col": sf.get("col", 1),
 			}
 			# One refused stays known, so what calls it says nothing more of it
 			_behavior_trees[key] = bti
@@ -7154,7 +7177,7 @@ func _discover_behavior_trees(ordered: Array) -> void:
 				_error(sf.line, sf.col, "PGD0101", "Initialize `%s` with `BehaviorTree.selector(...)` or `BehaviorTree.sequence(...)`." % sf.name)
 				continue
 			bti.root = _parse_bt_node(sf.value, bti)
-			bti.bad = bti.root.is_empty() or not _check_form_functions(bti, bti.leaves)
+			bti.bad = bti.root.is_empty() or not _check_form_name(bti)
 
 
 # A tree's node, {head: "Selector", "Repeat (3)" or "" for a leaf, leaf, children, line}; {} after saying what's wrong.
@@ -7237,54 +7260,53 @@ func _parse_bt_leaf_lambda(e: Dictionary, bti: Dictionary) -> Dictionary:
 	return {}
 
 
-# A tree runs the functions of its own script (`used`): an override in a script under it wouldn't run, so
-# it's refused. So is a function with the name of its Run, which is one of the class's in the match and would be written
-# twice.
-func _check_form_functions(form: Dictionary, used: Array) -> bool:
-	var ok := true
+# A function with the name of a tree's Run, which is one of the class's in the match, would be written twice.
+func _check_form_name(form: Dictionary) -> bool:
 	for f in _classes[form.cls].funcs:
 		if f.name == form.field + "_Run":
 			_error(f.line, f.get("col", 1), "PGD0101", "`%s.%s` has the name of `%s`'s own function in the match. Rename one of them." % [form.cls, f.name, form.field])
-			ok = false
-	for under in _classes:
-		var chain: Array = _classes[under].chain
-		if under == form.cls or not chain.has(form.cls):
-			continue
-		for f in _classes[under].funcs:
-			if used.has(f.name):
-				var file := _file
-				_file = _classes[under].file
-				_error(f.line, f.get("col", 1), "PGD0101", "`%s` is a function %s's `%s` runs, and it runs %s's own: this one in %s wouldn't run there. Give it its own name." % [f.name, form.cls, form.field, form.cls, under])
-				_file = file
-	return ok
+			return false
+	return true
+
+
+## The Run of a tree for the nodes of `cls`, which is written: that of the highest script whose steps are all the same
+## functions
+func behavior_tree_run(form: Dictionary, cls: String) -> String:
+	var steps := func(of: String) -> Array: return form.leaves.map(func(m: String) -> String: return _form_call(of, m))
+	var chain: Array = _classes[cls].chain
+	for above: String in chain.slice(chain.find(form.cls)):
+		if steps.call(above) == steps.call(cls):
+			cls = above
+			break
+	form.runs[cls] = form.run if cls == form.cls else "%s_%s" % [form.run, cls]
+	return form.runs[cls]
 
 
 func _emit_behavior_trees() -> void:
 	for key in _behavior_trees:
 		var bti: Dictionary = _behavior_trees[key]
-		if bti.bad or not bti.used:
-			continue
-		var place := "%s.%s" % [_comp_name(bti.cls), bti.place]
-		_emit("\nBehaviorTrees.Status %s() given (mut %s %s, Time time)\n{\n    tree (%s, time.tick)\n    {" % [bti.run,
-			bti.cls, _comp_name(bti.cls), place], bti.file, bti.line)
-		_emit_bt_node(bti, bti.root, "        ")
-		_emit("    }\n    return %s.last;\n}" % place, bti.file, bti.line)
+		for cls: String in bti.runs:
+			var place := "%s.%s" % [_comp_name(bti.cls), bti.place]
+			_emit("\nBehaviorTrees.Status %s() given (mut %s %s, Time time)\n{\n    tree (%s, time.tick)\n    {" % [bti.runs[cls],
+				bti.cls, _comp_name(bti.cls), place], bti.file, bti.line)
+			_emit_bt_node(bti, cls, bti.root, "        ")
+			_emit("    }\n    return %s.last;\n}" % place, bti.file, bti.line)
 
 
-# A node and what's under it, each at the line that builds it
-func _emit_bt_node(bti: Dictionary, node: Dictionary, pad: String) -> void:
+# A node and what's under it for the nodes of `cls`, each at the line that builds it
+func _emit_bt_node(bti: Dictionary, cls: String, node: Dictionary, pad: String) -> void:
 	if node.head == "":
-		_emit("%s%s;" % [pad, _form_call(bti, node.leaf)], bti.file, node.line)
+		_emit("%s%s;" % [pad, _form_call(cls, node.leaf)], bti.file, node.line)
 		return
 	if node.head.begins_with("Wait"):
 		_emit("%s%s;" % [pad, node.head], bti.file, node.line)
 		return
 	_emit("%s%s\n%s{" % [pad, node.head, pad], bti.file, node.line)
 	for child in node.children:
-		_emit_bt_node(bti, child, pad + "    ")
+		_emit_bt_node(bti, cls, child, pad + "    ")
 	_emit(pad + "}", bti.file, node.line)
 
 
-# A call of a tree's leaf, from the tree's Run
-func _form_call(form: Dictionary, m: String) -> String:
-	return "%s_%s()" % [form.cls, m]
+# A call of a tree's leaf for a node of `cls`, from the tree's Run
+func _form_call(cls: String, m: String) -> String:
+	return "%s_%s()" % [nearest_run(cls, m)[0], m]

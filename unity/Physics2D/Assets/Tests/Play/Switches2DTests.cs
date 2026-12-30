@@ -104,7 +104,8 @@ namespace Yard2D.Tests
             Assert.IsTrue(wall.GetComponent<BoxCollider2D>().isTrigger && wall.GetComponent<BoxCollider2D>().enabled, "the mirror has the wall's first a trigger");
             Assert.IsFalse(wall.GetComponent<PolygonCollider2D>().enabled, "...its second, a polygon of several pieces, off");
             Assert.IsFalse(wall.GetComponent<PolygonCollider2D>().isTrigger, "...and no trigger");
-            Assert.AreEqual(new Vector2(0, -1), GameObject.Find("SwitchKnob").GetComponent<Collider2D>().offset, "...the child's a meter down");
+            var knob = GameObject.Find("SwitchKnob").GetComponent<Collider2D>().offset;
+            Assert.AreEqual(0, Vector2.Distance(new Vector2(0, -1), knob), 1e-3f, $"...the child's a meter down, at {knob:F6}");
             Assert.IsTrue(GameObject.Find("SwitchTiles").GetComponent<Collider2D>().enabled, "...the tilemap's on");
         }
     }

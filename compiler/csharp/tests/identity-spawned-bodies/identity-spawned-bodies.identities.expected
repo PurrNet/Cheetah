@@ -1,0 +1,70 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Level", "class": "Level", "file": "Level.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "court", "key": "court", "kind": "prefab", "serialized": true, "spawned": { "file": "Level.cs", "line": 10 }, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Post", "class": "Post", "file": "Post.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Puck", "class": "Puck", "file": "Puck.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 1, "default": "10" },
+        { "name": "woke", "key": "woke", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Puck_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Rink", "class": "Rink", "file": "Rink.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "puckPrefab", "key": "puckPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Rink.cs", "line": 21 }, "shape": 2 },
+        { "name": "postPrefab", "key": "postPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Rink.cs", "line": 73 }, "shape": 3 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "puck", "key": "puck", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "shot", "key": "shot", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "weighs", "key": "weighs", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "flies", "key": "flies", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "starts", "key": "starts", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "pushed", "key": "pushed", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "has", "key": "has", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "postHas", "key": "postHas", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "postIs", "key": "postIs", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "blade", "key": "blade", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "bladeAt", "key": "bladeAt", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "named", "key": "named", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "handed", "key": "handed", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "stopped", "key": "stopped", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "waited", "key": "waited", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "read", "key": "read", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "still", "key": "still", "kind": "state", "serialized": true, "shape": 7 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Rink_Place", "method": "Place", "kind": "simulate", "line": 18 }, { "purr": "Rink_Shoot", "method": "Shoot", "kind": "simulate", "line": 31 }, { "purr": "Rink_Push", "method": "Push", "kind": "simulate", "line": 51 }, { "purr": "Rink_Ask", "method": "Ask", "kind": "simulate", "line": 65 }, { "purr": "Rink_Name", "method": "Name", "kind": "simulate", "line": 81 }, { "purr": "Rink_Hand", "method": "Hand", "kind": "simulate", "line": 97 }, { "purr": "Rink_Stop", "method": "Stop", "kind": "simulate", "line": 114 }, { "purr": "Rink_Begin", "method": "Begin", "kind": "simulate", "line": 130 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab<Puck>", "of": "Puck" },
+    { "form": "prefab", "type": "Prefab<Post>", "of": "Post" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "number", "type": "float" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "Puck" }
+  ],
+  "enums": [],
+  "childrenOfAny": true,
+  "movesTransforms": true,
+  "changes": [
+    { "class": "Rink", "method": "Launch", "file": "Rink.cs", "line": 104 },
+    { "class": "Rink", "method": "Wait", "file": "Rink.cs", "line": 136 }
+  ] }

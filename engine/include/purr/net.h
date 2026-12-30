@@ -363,6 +363,30 @@ static inline uint64_t purr_hash_u64x2(uint64_t h, const uint64_t a, const uint6
     return purr_hash_add_word(h, purr_hash_one_nan(b));
 }
 
+// Inline equivalent of purr_hash for small or compile-time-sized buffers.
+static inline uint64_t purr_hash_inline_seeded(const uint64_t seed, const void *data, const size_t size, const bool check_nan)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    uint64_t h = purr_hash_add_word(seed, (uint64_t)size);
+    size_t i = 0;
+    for (; i + 8u <= size; i += 8u) {
+        uint64_t word;
+        memcpy(&word, p + i, 8u);
+        h = purr_hash_add_word(h, check_nan ? purr_hash_one_nan(word) : word);
+    }
+    if (i < size) {
+        uint64_t tail = 0;
+        for (size_t k = 0; i + k < size; k++) tail |= (uint64_t)p[i + k] << (8u * k);
+        h = purr_hash_add_word(h, check_nan ? purr_hash_one_nan(tail) : tail);
+    }
+    return purr_hash_finish(h);
+}
+
+static inline uint64_t purr_hash_inline(const void *data, const size_t size)
+{
+    return purr_hash_inline_seeded(PURR_HASH_START, data, size, true);
+}
+
 // A hash for a run that's long, like a page of a world: another number than
 // purr_hash's of the same bytes, and the same on every platform too. It's
 // XXH3's accumulation, 64 bytes a stripe into eight sums of 32 by 32-bit

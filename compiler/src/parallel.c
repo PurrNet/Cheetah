@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "ast.h"
+#include "made.h"
 #include "say.h"
 #include "schedule_text.h"
 

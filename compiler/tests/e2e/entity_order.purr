@@ -1,0 +1,20 @@
+// Two entities compared by age: the older is the lesser
+component Made { int number; Entity last; int answers; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 6; i++) Spawn(Made { number = i });
+}
+
+int Answers(Entity a, Entity<Made> b) { return (a < b ? 1 : 0) + (a <= b ? 10 : 0) + (a > b ? 100 : 0) + (a >= b ? 1000 : 0); }
+
+// What each one is against the one numbered 2, and one made in a later tick against it
+system Ask(mut Made made, query (with Made) every, World world, Time time)
+{
+    foreach (var row in every)
+    {
+        if (world.Get<Made>(row.entity).number == 2) made.answers = Answers(this, Entity<Made>(row.entity));
+    }
+    if (time.tick == 1 && made.number == 0) Spawn(Made { number = 6 });
+}

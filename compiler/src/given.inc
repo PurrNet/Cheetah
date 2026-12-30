@@ -112,7 +112,6 @@ typedef struct given_walk {
     VEC(str) held_named; // The local the entity is to be worked out in before the Edit, where something in it has to say whose
     VEC(stmt *) before;  // What goes before the statement being written: values worked out once
     int moves, call_moves; // How many there were, by now and as the call being written began
-    VEC(str) spawned; // The locals that are what this code spawned, with nothing awaited since
     loc said; // The last call refused for what its entity's owner has
     bool found_stale; // GIVEN_ASK: a function it calls has come to need `stale`
     bool found;       // GIVEN_ASK: the code has come to need whose a component is that it's handed
@@ -1443,26 +1442,13 @@ static void given_children(given_walk *w, expr *e)
     w->mine_before = mine;
 }
 
-// What a Spawn of this code's makes is there once the tick ends: a call that reads or changes it finds nothing
+// The entity that is asked for as one with a component: `one` of Entity<Unit>(one)
 static const expr *given_uncast(const expr *e)
 {
     const expr *mark = given_marked(e);
     if (mark) e = mark->args.items[0];
     while (given_is_cast(e)) e = e->args.items[0];
     return e;
-}
-
-static bool given_is_spawn(const expr *e) { return e && e->kind == E_CALL && str_eq_c(e->name, "Spawn"); }
-
-static void given_refuse_spawned(given_walk *w, const expr *call, const given_code *to)
-{
-    const expr *of = given_uncast(given_in(call)->entity);
-    bool spawned = given_is_spawn(of), reads = false;
-    for (int i = 0; of->kind == E_NAME && !spawned && i < w->spawned.count; i++) spawned = str_eq(w->spawned.items[i], of->name);
-    for (int i = 0; spawned && i < to->needs.count; i++) reads |= !to->needs.items[i].fixed && to->needs.items[i].kind == GIVEN_COMPONENT;
-    if (!reads) return;
-    diag_error_host(call->at, HW_GIVEN_SPAWNED, STR_ARG(to->code->name));
-    diag_note_host(call->at, HW_GIVEN_SPAWNED_NOTE);
 }
 
 static const char *given_what(const given_need *need)
@@ -1719,7 +1705,6 @@ static void given_value_here(given_walk *w, expr *e, const bool statement)
     if (given_above_own(w, e)) return;
     given_children(w, e);
     if (e->kind == E_STEP) given_place_changed(w, e->lhs);
-    if (e->kind == E_AWAIT) w->spawned.count = 0;
     if (e->kind == E_METHOD) given_place_changed(w, e->object); // list.Add(one), or a `mut` method of its own
     if (e->kind == E_CALL || e->kind == E_METHOD) {
         given_code *to = given_in(e)->callee;
@@ -1761,7 +1746,6 @@ static void given_value_here(given_walk *w, expr *e, const bool statement)
         }
         if (to && w->mode == GIVEN_WRITE && given_in(e)->held) given_refuse_copy(w, e, to);
         if (to && w->mode == GIVEN_WRITE && given_in(e)->entity) {
-            given_refuse_spawned(w, e, to);
             given_refuse_previous(e, to);
             given_refuse_owners(w, e, to);
         }
@@ -1971,9 +1955,6 @@ static stmt *given_stmt(given_walk *w, stmt *s)
         given_note_name(w, s->name);
         if (s->is_mut && w->mode == GIVEN_COLLECT) vec_push(w->code->assigned, s->name);
         given_expr(w, s->value);
-        for (int i = w->spawned.count - 1; i >= 0; i--) // Another block's, of the same name
-            if (str_eq(w->spawned.items[i], s->name)) w->spawned.items[i] = (str){0};
-        if (s->value && !s->is_mut && given_is_spawn(given_uncast(s->value))) vec_push(w->spawned, s->name);
         if (s->value && w->mode == GIVEN_COLLECT && given_reads_component(w, s->value)) {
             vec_push(w->code->got, s->name);
             vec_push(w->code->got_of, given_world_of(w, s->value));
@@ -2310,6 +2291,17 @@ static void given_refuse(checker *c, given_code *code)
         if (code->method) {
             diag_error(need->at, "this needs %s, and a method can't be given anything", given_what(need));
             diag_note("make '" STR_FMT "' a function", STR_ARG(d->name));
+            return;
+        }
+        const given_need *reads = NULL; // Its own World, which only reads, where what it calls changes something through it
+        for (int k = 0; need->kind == GIVEN_WORLD && k < code->needs.count; k++)
+            if (code->needs.items[k].kind == GIVEN_WORLD && code->needs.items[k].fixed) reads = &code->needs.items[k];
+        if (reads) {
+            diag_error(need->at, "'" STR_FMT "' changes a component of the entity it's called at, and the World of '" STR_FMT "' only reads",
+                       STR_ARG(need->asks->name), STR_ARG(d->name));
+            diag_note("write 'mut World " STR_FMT "', which whoever calls '" STR_FMT "' passes, or 'given (World " STR_FMT ")' after its parameters",
+                      STR_ARG(reads->as.name), STR_ARG(d->name), STR_ARG(reads->as.name));
+            code->needs.items[i].refused = code->code->params.items[reads->place].given_refused = true;
             return;
         }
         // A player's input, or what they saw: only code of one entity that's over by the tick's end has its owner's. A

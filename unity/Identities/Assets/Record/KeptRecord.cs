@@ -1,8 +1,10 @@
 // A player joins a match again after it went on to another scene (Assets/Game/Trunk.cs), in a player's own build: what
 // the match kept out of the first scene is there, whether a prefab made it, it was placed in the scene or it is the
 // scene's own, though this machine loads that scene no more. For unity/tests/players.mjs --only kept, whose player opens
-// in an empty Menu scene and has the Attic and Loft scenes (Identities.Editor.PlayerBuilds, -purr-menu -purr-kept).
-// KeptTests.cs asks more of the same in the editor, where the copies are made another way.
+// in an empty Menu scene and has the Attic, Loft and Office scenes (Identities.Editor.PlayerBuilds, -purr-menu
+// -purr-kept). Then the same of the Office's managers, which come out from under their parents as they keep themselves
+// (Steward.cs, Janitor.cs, Doorman.cs). KeptTests.cs and OfficeTests.cs ask more of the same in the editor, where the
+// copies are made another way.
 //
 //   Identities.exe -purr-kept <file>    writes "ok", or "failed: ..." there, then quits: 0 where all of it was there
 
@@ -42,6 +44,7 @@ namespace Identities
                 if ((type == LogType.Error || type == LogType.Exception) && failed == null) failed = said;
             };
             yield return Play();
+            if (failed == null) yield return PlayTheOffice();
             var said = failed == null ? "ok" : "failed: " + failed;
             Debug.Log("[KeptRecord] " + said);
             File.WriteAllText(path, said);
@@ -100,6 +103,76 @@ namespace Identities
             {
                 if (one == null && failed == null) failed = "a Trunk made for the player who came back went with the next scene";
             }
+        }
+
+        // The managers of the Office: from their scene, to one after it, and for one who joins there
+        IEnumerator PlayTheOffice()
+        {
+            Session.Leave();
+            SceneManager.LoadScene("Menu");
+            yield return Until(() => In("Menu") && PurrRunner.current.state == PurrSessionState.Offline, "the menu, before the Office");
+            yield return new WaitForSeconds(0.5f);
+            if (failed != null) yield break;
+            Session.Start();
+            SceneManager.LoadScene("Office");
+            yield return Until(() => In("Office") && Keeper().ticks > 10, "the match in the Office");
+            yield return ManagersThere("the player in the Office");
+            if (failed != null) yield break;
+            Keeper().Go("Loft");
+            yield return Until(() => In("Loft"), "the match to go on from the Office");
+            yield return ManagersThere("the player who left the Office");
+            if (failed != null) yield break;
+            var match = PurrRunner.current.SaveCheckpoint(out var why);
+            if (match == null) failed = why;
+            if (failed != null) yield break;
+
+            Session.Leave();
+            SceneManager.LoadScene("Menu");
+            yield return Until(() => In("Menu") && PurrRunner.current.state == PurrSessionState.Offline, "the menu, after the Office");
+            yield return new WaitForSeconds(0.5f);
+            if (failed == null && Count<Janitor>() + Count<Steward>() + Count<Doorman>() != 0) failed = "managers of the Office are in the menu";
+            if (failed != null) yield break;
+            Session.Start();
+            SceneManager.LoadScene("Loft");
+            yield return Until(() => In("Loft") && Keeper().ticks > 10, "a match of the Loft alone, again");
+            if (failed == null && !PurrRunner.current.LoadCheckpoint(match, out why)) failed = why;
+            yield return Until(() => Count<Janitor>() > 0 && In("Loft"), "the match that has the Office's managers");
+            yield return ManagersThere("the player who joined after the Office");
+        }
+
+        IEnumerator ManagersThere(string who)
+        {
+            yield return new WaitForSeconds(1);
+            Manager<Steward>(who, new Vector3(1, 0, 10));
+            Manager<Janitor>(who, new Vector3(2, 0, 10));
+            Manager<Porter>(who, new Vector3(3, 0, 0));
+            Manager<Doorman>(who, new Vector3(4, 1, 0));
+            if (failed == null && (Janitor.Instance == null || !Shows(Janitor.Instance))) failed = $"for {who}, Janitor.Instance isn't the match's";
+        }
+
+        void Manager<T>(string who, Vector3 at) where T : Component
+        {
+            if (failed != null) return;
+            var what = $"for {who}, the {typeof(T).Name}";
+            if (Count<T>() != 1)
+            {
+                failed = $"{what} is there {Count<T>()} times";
+                return;
+            }
+            var one = FindAnyObjectByType<T>();
+            if (!Shows(one)) failed = what + " shows nothing of the match";
+            else if (one.transform.parent != null) failed = $"{what} is under {one.transform.parent.name}";
+            else if (Vector3.Distance(one.transform.position, at) > 1e-4f) failed = $"{what} is at {one.transform.position}";
+        }
+
+        // The ones awake, whether they show the match's or not
+        static int Count<T>() where T : Component
+        {
+#if UNITY_6000_5_OR_NEWER
+            return FindObjectsByType<T>().Length;
+#else
+            return FindObjectsByType<T>(FindObjectsSortMode.None).Length;
+#endif
         }
 
         IEnumerator AllThere(string who)

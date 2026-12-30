@@ -2,13 +2,9 @@
 # a comment what `purrc --sharing` finds of it: `nobody's`, `never changed` of a class nothing changes, or the forms that make it count
 # as kept twice, and after a `|` the same of what is in it.
 #
-#   cmake -DPURRC=<purrc> -DSOURCE=<file.purr> -DOUT=<folder> [-DVALUES=<types that are plain values>] -P sharing.cmake
+#   cmake -DPURRC=<purrc> -DSOURCE=<file.purr> -DOUT=<folder> -P sharing.cmake
 file(MAKE_DIRECTORY "${OUT}")
-set(values)
-if(VALUES)
-    set(values --sharing-values "${VALUES}")
-endif()
-execute_process(COMMAND "${PURRC}" "${SOURCE}" -o "${OUT}" --sharing "${OUT}/sharing.json" ${values} RESULT_VARIABLE status OUTPUT_VARIABLE said ERROR_VARIABLE said)
+execute_process(COMMAND "${PURRC}" "${SOURCE}" -o "${OUT}" --sharing "${OUT}/sharing.json" RESULT_VARIABLE status OUTPUT_VARIABLE said ERROR_VARIABLE said)
 if(NOT status EQUAL 0)
     message(FATAL_ERROR "purrc --sharing ended with ${status}:\n${said}")
 endif()

@@ -402,12 +402,12 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool IsIdentityBase(ITypeSymbol type) =>
             type is INamedTypeSymbol n && NamespaceEquals(n.ContainingNamespace, "PurrNet.Cheetah")
-            && (n.Name == "SimulatedIdentity" || IsGodotNodeBase(n));
+            && (n.Name == "SimulatedIdentity" || n.Name == "SimulatedPlayerIdentity" || IsGodotNodeBase(n));
 
         // A class that derives from SimulatedIdentity: a component, and the code that runs for the entities that have it.
         static bool IsIdentity(ITypeSymbol type)
         {
-            if (type == null || type.TypeKind != TypeKind.Class)
+            if (type == null || type.TypeKind != TypeKind.Class || IsIdentityBase(type))
                 return false;
             for (var b = type.BaseType; b != null; b = b.BaseType)
                 if (IsIdentityBase(b))
@@ -1068,6 +1068,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!OfAction(call.Key, m))
                     Asked(f, call.Key, call.Value);
             TagsUsed(f);
+            PlayersUsed(f); // (Identity.Players)
             foreach (var call in calls)
                 Call(f, call.Key, call.Value);
             foreach (var node in Seen(f))

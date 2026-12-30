@@ -482,9 +482,9 @@ if(MODE MATCHES "^spawner(_csharp)?$")
 endif()
 
 # The rig of collision shapes code turns off and on (tests/shapes), of bodies under nodes that move (tests/carried), or of
-# plain nodes that fields are set to (tests/pointed), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), or of who it tells the way (tests/agents), as this copy's main scene, its 3D scene or its 2D one; the same scenes
+# plain nodes that fields are set to (tests/pointed), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), or of who it tells the way (tests/agents), as this copy's main scene, its 3D scene or its 2D one; the same scenes
 # for GDScript's scripts and for C#'s
-if(MODE MATCHES "^(shapes|carried|pointed|rays|disabled|navigation|agents)(2d)?(_csharp)?$")
+if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(2d)?(_csharp)?$")
     set(rigs "${CMAKE_MATCH_1}")
     file(GLOB arena_files "${project}/*.gd" "${project}/*.gd.uid" "${project}/*.tscn")
     file(REMOVE ${arena_files})
@@ -500,6 +500,9 @@ if(MODE MATCHES "^(shapes|carried|pointed|rays|disabled|navigation|agents)(2d)?(
         set(rig "rig2d")
     endif()
     file(REMOVE ${other})
+    if(MODE MATCHES "2d|_csharp$")
+        file(REMOVE_RECURSE "${project}/tests/${rigs}/gdscript")   # what only GDScript's 3D rig has
+    endif()
     if(MODE MATCHES "_csharp$")
         file(GLOB scripts RELATIVE "${project}/tests/${rigs}" "${project}/tests/${rigs}/*.gd")
         list(REMOVE_ITEM scripts play_${rigs}.gd)
@@ -534,9 +537,9 @@ if(MODE MATCHES "^(shapes|carried|pointed|rays|disabled|navigation|agents)(2d)?(
                 endforeach()
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
-                    Counter Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island ${walked})   # as C# spells them
+                    Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island ${walked})   # as C# spells them
                 string(TOLOWER "${field}" name)
-                if(NOT field MATCHES "Crate|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island|Crew")   # (a scene, not a node's path)
+                if(NOT field MATCHES "Crate|Hero|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island|Crew")   # (a scene, not a node's path)
                     string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")
                 endif()
                 string(REPLACE "\n${name} = " "\n${field} = " scene "${scene}")
@@ -1159,7 +1162,7 @@ elseif(MODE STREQUAL "physics")
     # Record each simulated tick even when the machine cannot draw a real-time frame per tick.
     godot("play" 120 --fixed-fps 120 --script res://tests/physics/play_physics.gd)
     shown_both_ways(360)
-elseif(MODE MATCHES "^(shapes|carried|pointed|rays|disabled|navigation|agents)(2d)?(_csharp)?$")
+elseif(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents)(2d)?(_csharp)?$")
     if(NOT DEFINED PURR OR NOT EXISTS "${PURR}")
         message(FATAL_ERROR "MODE=${MODE} needs -DPURR=<purr executable>, an installed purr that builds games")
     endif()

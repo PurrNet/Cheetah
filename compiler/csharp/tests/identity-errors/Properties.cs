@@ -116,11 +116,6 @@ public class Properties : SimulatedIdentity
     void Makes(Hit hit)
     {
         Spawn(new Properties { Health = 3 }); // expect: PCS0517 PCS0505
-        // ...so one set on the line after a Spawn is no part of the Spawn, as a field's would be
-        var made = Spawn(new Properties()).GetComponent<Properties>(); // expect: PCS0505
-        made.Health = 3; // expect: PCS0524
-        // ...nor one set on the line that makes the entity
-        Spawn(new Properties()).GetComponent<Properties>().Health = 3; // expect: PCS0524
     }
 
     // (One first named in a function named as a value, which the simulation once found late, is found with the

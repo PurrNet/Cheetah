@@ -1,5 +1,3 @@
-'Car' names no ACar here: it was never set, it was spawned this tick (it is there once the tick ends), its Actor was destroyed, or it is one of another class, so this read gave zeros. Test it first: if (!IsValid(Car)) return;
-'Big' names no ACar here: it was never set, it was spawned this tick (it is there once the tick ends), its Actor was destroyed, or it is one of another class, so this read gave zeros. Test it first: if (!IsValid(Big)) return;
-'Big' names no ACar here: it was never set, it was spawned this tick (it is there once the tick ends), its Actor was destroyed, or it is one of another class, so this change did nothing. Test it first: if (!IsValid(Big)) return;
-kept has 8 seats
-a tested one is not here yet
+kept has 9 seats
+a tested one is here, with 3 seats
+the first had 4 seats, and the next 8

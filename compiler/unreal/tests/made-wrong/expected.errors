@@ -1,0 +1,4 @@
+Wagon.h:32:3: error: PUE0005: a pointer to a body names the one its Actor has, and can't be set to another's in simulated code
+   32 | 		Theirs = Made->FindComponentByClass<UPurrBodyComponent>();
+      | 		^
+      = note: keep the Actor in a TObjectPtr to its class, and use the one it has from there: Puck->Body->SetPhysicsLinearVelocity(Velocity)

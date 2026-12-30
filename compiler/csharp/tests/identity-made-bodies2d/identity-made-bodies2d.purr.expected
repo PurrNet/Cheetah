@@ -23,9 +23,9 @@ system Faceoff2D_Run(mut Faceoff2D faceoff2D, World world)
     faceoff2D.ticks++;
     if (faceoff2D.ticks != 1) return;
     var spawned = Spawn(faceoff2D.puckPrefab);
-    faceoff2D.puck = Entity<Box2D.Body>(spawned);
-    faceoff2D.second = Entity<Box2D.Body>(Spawn(faceoff2D.puckPrefab));
-    faceoff2D.frozen = Entity<Box2D.Body>(Spawn(faceoff2D.puckPrefab, ifPresent: Box2D.Body { velocity = float2(0, 1), spin = Math.Radians(90), type = UnityKinematic2D(true), paused = !(false) }));
+    faceoff2D.puck = UnityRigidbody2DOn(world, spawned);
+    faceoff2D.second = UnityRigidbody2DOn(world, Spawn(faceoff2D.puckPrefab));
+    faceoff2D.frozen = UnityRigidbody2DOn(world, Spawn(faceoff2D.puckPrefab, ifPresent: Box2D.Body { velocity = float2(0, 1), spin = Math.Radians(90), type = UnityKinematic2D(true), paused = !(false) }));
     Faceoff2D_Late();
 }
 

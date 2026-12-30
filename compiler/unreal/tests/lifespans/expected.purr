@@ -47,7 +47,8 @@ void UnrealLast(mut UnrealLifeSpan life, float seconds, double now, Time time)
     life.due = seconds > 0 ? now + UnrealTimerTicks(seconds, time.dt) : 0;
 }
 
-float UnrealLifeSpanLeft(UnrealLifeSpan life, double now, Time time, float delta) { return life.due > 0 ? float(Math.Max(life.due - now, 0.0)) * time.dt + (life.since == time.tick ? 0.0 : delta) : 0.0; }
+// One that spawns at the end of this tick has all of its own left
+float UnrealLifeSpanLeft(UnrealLifeSpan life, double now, Time time, float delta) { return life.due > 0 ? float(Math.Max(life.due - now, 0.0)) * time.dt + (life.since == time.tick ? 0.0 : delta) : life.seconds; }
 
 event(EarlySpawned) UnrealLifeSpanStarts(mut UnrealLifeSpan life, Time time)
 {
@@ -87,6 +88,7 @@ system AGrenade_purrLifeSpan(mut UnrealLifeSpan self_UnrealLifeSpan, with AGrena
 {
     if (self_UnrealLifeSpan.due == 0 || self_UnrealLifeSpan.due - 0.001 > purrTime.ticks) return;
     self_UnrealLifeSpan.due = 0;
+    self_UnrealLifeSpan.seconds = 0;
     AGrenade_LifeSpanExpired();
 }
 
@@ -95,6 +97,7 @@ system AFlash_purrLifeSpan(mut UnrealLifeSpan self_UnrealLifeSpan, with AFlash, 
 {
     if (self_UnrealLifeSpan.due == 0 || self_UnrealLifeSpan.due - 0.001 > purrTime.ticks) return;
     self_UnrealLifeSpan.due = 0;
+    self_UnrealLifeSpan.seconds = 0;
     AFlash_LifeSpanExpired();
 }
 

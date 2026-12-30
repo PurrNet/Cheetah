@@ -207,6 +207,11 @@ can read the previous owner. The first claim sets `taken` immediately, so the se
 and returns. For a repeatable swap, use a [revision](#two-players-changing-one-switch) instead.
 :::
 
+:::unity godot-csharp
+To change something of the sender's own, take their object: `[Sender] Player buyer = null`
+([A player's own object](spawning.md#a-players-own-object)).
+:::
+
 ## Sending a command from this machine's code
 
 An unowned scene object can receive a command from any player when the command takes the sender.

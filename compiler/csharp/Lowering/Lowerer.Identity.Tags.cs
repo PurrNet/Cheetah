@@ -411,7 +411,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string count = "CountOf" + QueryHelper(query);
                 helpers[count] = "// How many entities have " + what + "\n" +
-                    $"int {count}(query (with {QueryComponent(query)}) rows)\n" +
+                    $"int {count}(query (with {HelperComponent(query)}) rows)\n" +
                     "{\n" +
                     "    mut var count = 0;\n" +
                     "    foreach (var row in rows)\n" +
@@ -423,12 +423,12 @@ namespace PurrNet.Cheetah.CSharp
             string name = (first ? "FirstOf" : "AllOf") + QueryHelper(query);
             if (first)
                 Said(name, call.ToString());
-            string entity = SearchEntity(query, call);
+            string entity = HelperEntity(query);
             helpers[name] = first
                 ? "// The first entity that has " + what + ", in the order the simulation keeps its entities: no entity where there is none\n" +
                     // (a `break`, not a `return` in the loop: the loop of a function a system that runs once a tick
                     // hands its query goes at once with a break, and in order with a return)
-                    $"{entity} {name}(query (with {QueryComponent(query)}) rows)\n" +
+                    $"{entity} {name}(query (with {HelperComponent(query)}) rows)\n" +
                     "{\n" +
                     $"    mut {entity} found = default;\n" +
                     "    foreach (var row in rows)\n" +
@@ -439,7 +439,7 @@ namespace PurrNet.Cheetah.CSharp
                     "    return found;\n" +
                     "}\n"
                 : "// Every entity that has " + what + ", in the order the simulation keeps its entities: a list made where it is asked for\n" +
-                    $"List<{entity}> {name}(query (with {QueryComponent(query)}) rows)\n" +
+                    $"List<{entity}> {name}(query (with {HelperComponent(query)}) rows)\n" +
                     "{\n" +
                     $"    mut List<{entity}> found = [];\n" +
                     "    foreach (var row in rows)\n" +
@@ -450,6 +450,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         string QueryHelper(FoundQuery query) => query.Tag != null ? (query.Named ? "Named" : "Tagged") + TagIdentifier(query.Tag) : Qualified(query.Type).Replace(".", "");
+
+        // A query's component and what it finds, as a function made for them names them: in no namespace, whatever the
+        // namespace of the code that asks.
+        string HelperComponent(FoundQuery query) => query.Tag != null ? QueryComponent(query) : Qualified(query.Type);
+        string HelperEntity(FoundQuery query) => query.Type != null ? "Entity<" + Qualified(query.Type) + ">" : "Entity";
 
         // What a search finds, as its type is written: a reference that says its class where the search is by a
         // class (a row of the class's query is known to have it), and any entity where it is by a tag.
