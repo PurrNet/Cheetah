@@ -258,6 +258,7 @@ endif()
 # ...in random runs held against a model, and what such runs see above and under what they move
 purr_e2e_test(added_random)
 purr_e2e_test(under_random)
+purr_e2e_test(parent_made) # ...and that a parent it has just spawned is one it can read and change
 # ...in loops over a query's rows, which still go at once on the tick's threads
 purr_e2e_test(added_rows)
 if(PURR_PLATFORM)
