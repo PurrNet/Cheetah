@@ -67,6 +67,7 @@ static map_component physics_components[PHYSICS_KINDS];
 #define PHYSICS_TYPE "@type"   // A 2D component's key, as the bake names it, and the key of a body or a wheel of Unity's own
 #define PHYSICS_TWIN "@twin"   // The package's class one of its own was read from ("PurrRigidbody"), which the record lists it by
 #define PHYSICS_FROM "@from"   // The GUID of the file whose document it is: what it's said of there, and only there
+#define PHYSICS_TILED "@tiled" // The GUID of the last file whose instance changed what Auto Tiling makes a 2D collider of
 #define PHYSICS_TWICE "@twice" // "1" where the object has two of a kind that isn't a shape: the first in the Inspector is read
 
 // A kind's name as a message says it: the package's class where the match's is one (PurrRigidbody, PurrHingeJoint)
@@ -348,10 +349,13 @@ static void physics_read(struct expansion *x)
     }
 }
 
+static bool physics2d_tiles(const owned *o, const char *path);
+
 // A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID; a
 // MeshCollider's mesh kept in the instance's own file (`file`), as that file's
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file)
 {
+    if (physics2d_tiles(o, path)) set_flat(o, PHYSICS_TILED, file);
     char guid[33];
     const int64_t id = yaml_reference(reference, guid);
     if (!id && !guid[0]) {
