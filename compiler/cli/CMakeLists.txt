@@ -339,6 +339,39 @@ if(PURR_DOTNET)
     set_tests_properties(purr_cli_unity_layer_steps PROPERTIES RESOURCE_LOCK purr_csharp_build TIMEOUT 600)
 endif()
 
+# The C# purr unity writes of a game's types compiles, with no Unity and no installation of purr
+# (tests/unity_data_test.cmake): of a game with each kind of field beside another, and of the navigation package's with links,
+# whose lists and values that may not be there are many
+if(PURR_DOTNET AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
+    set(navigation "${PROJECT_SOURCE_DIR}/packages/navigation")
+    purr_add_game(purr_cli_unity_data_shapes EMBED SOURCES tests/unity_data/shapes.purr NAME game HOST tests/unity_data/schema.c)
+    purr_add_game(purr_cli_unity_data_links EMBED SOURCES "${navigation}/test/link.purr" "${navigation}/test/levels.purrbake"
+        "${navigation}/test/ledge.purrbake" NAME game
+        PACKAGES Navigation "${navigation}/navigation.purr" "${navigation}/walker.purr" "${navigation}/avoidance.purr"
+        "${navigation}/agent.purr" "${navigation}/follower.purr" "${navigation}/cut.purr" "${navigation}/obstacle.purr"
+        "${navigation}/link.purr" Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr"
+        HOST tests/unity_data/schema.c)
+    add_executable(purr_cli_unity_data_write tests/unity_data/write.c libraries.c fetch.c hulls.c line.c sys.c unity_assets.c unity_code.c
+        unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c"
+        "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c")
+    target_include_directories(purr_cli_unity_data_write PRIVATE . ../lsp "${PROJECT_SOURCE_DIR}/platform/src/rtc")
+    target_link_libraries(purr_cli_unity_data_write PRIVATE purr purrc_core purr_cli_hull)
+    if(NOT WIN32)
+        target_link_libraries(purr_cli_unity_data_write PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    endif()
+    foreach(game shapes links)
+        add_test(NAME purr_cli_unity_data_${game}
+            COMMAND "${CMAKE_COMMAND}" "-DGAME=$<TARGET_FILE:purr_cli_unity_data_${game}>"
+                    "-DSOURCES=${CMAKE_CURRENT_BINARY_DIR}/purr/purr_cli_unity_data_${game}.sources" "-DPURRC=$<TARGET_FILE:purrc>"
+                    "-DWRITE=$<TARGET_FILE:purr_cli_unity_data_write>" "-DDOTNET=${PURR_DOTNET}"
+                    "-DPURR_CS=${PROJECT_BINARY_DIR}/compiler/tests/csharp/purr-cs.dll" "-DSOURCE=${PROJECT_SOURCE_DIR}"
+                    "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_data_${game}"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_data_test.cmake")
+        set_tests_properties(purr_cli_unity_data_${game} PROPERTIES FIXTURES_REQUIRED purr_csharp TIMEOUT 600 LABELS "cli;unity")
+    endforeach()
+endif()
+
 # purr port against a project as Unity's compile leaves it (Library/Bee or Library/MSBuild), with no Unity: the porter
 # built from its sources (compiler/csharp/PortTool) where the package ships it, run on this machine's .NET with its SDK's Roslyn
 # standing in for Unity's, the project referencing the stand-ins purr_csharp_build makes (its fixture). Nothing of a
