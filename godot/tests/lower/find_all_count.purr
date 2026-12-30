@@ -19,9 +19,9 @@ component Counter
 [Tick]
 system Counter__step(mut Counter counter, query (Coin coin) everyCoin)
 {
-    counter.left = Godot.CountCoin(everyCoin);
-    counter.none = Godot.NoneCoin(everyCoin);
-    if (!Godot.NoneCoin(everyCoin) && Godot.CountCoin(everyCoin) > 2)
+    counter.left = Count_Coin(everyCoin);
+    counter.none = None_Coin(everyCoin);
+    if (!None_Coin(everyCoin) && Count_Coin(everyCoin) > 2)
     {
         counter.worth = 0;
     }
@@ -48,18 +48,15 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
+int Count_Coin(query (with Coin) rows)
 {
-    int CountCoin(query (with Coin) rows)
-    {
-        mut int n = 0;
-        foreach (var row in rows) n += 1;
-        return n;
-    }
-    bool NoneCoin(query (with Coin) rows)
-    {
-        foreach (var row in rows) return false;
-        return true;
-    }
+    mut int n = 0;
+    foreach (var row in rows) n += 1;
+    return n;
+}
+
+bool None_Coin(query (with Coin) rows)
+{
+    foreach (var row in rows) return false;
+    return true;
 }
