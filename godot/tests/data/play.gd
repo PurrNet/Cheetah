@@ -72,8 +72,11 @@ func _process(_delta: float) -> bool:
 	# A field's numbers glide from one tick to the next, as every float's do
 	if pack.zone.position.x < t - 1 or pack.zone.position.x > t or pack.zone.size != Vector2(3, 4) or pack.cells != Rect2i(1, 2, 3, t):
 		return _fail("tick %d: zone is %s, and cells %s" % [t, pack.zone, pack.cells])
-	if pack.rooms != [room] or slot.room != room or pack.plots != {"home": Rect2(t - 1, 1, 5, 6)}:
-		return _fail("tick %d: rooms is %s, a slot's room %s, and plots %s" % [t, pack.rooms, slot.room, pack.plots])
+	# ...and those of a data class two places have, though one of them is a list: `slots[1]` is the script's `slot` too
+	if slot.room.position.x < t - 1 or slot.room.position.x > t or slot.room.position.y != 1.0 or slot.room.size != room.size:
+		return _fail("tick %d: a slot's room is %s" % [t, slot.room])
+	if pack.rooms != [room] or pack.plots != {"home": Rect2(t - 1, 1, 5, 6)}:
+		return _fail("tick %d: rooms is %s, and plots %s" % [t, pack.rooms, pack.plots])
 	if pack._seen != "%s %s" % [room, Vector2(t + 3, 6)]:
 		return _fail("tick %d: the view was handed \"%s\"" % [t, pack._seen])
 	if not claimed:
