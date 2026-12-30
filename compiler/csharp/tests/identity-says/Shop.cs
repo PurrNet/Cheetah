@@ -11,9 +11,10 @@ public class Shop : SimulatedIdentity
     public Since opened;
     public Clock open;
     public Quiet quiet;
+    public Tag tag;
     public List<Price> sold = new List<Price>();
     public List<Ware> wares = new List<Ware> { new Ware { left = 2 } };
-    public string sign, receipt, best, line, all, shelf, since;
+    public string sign, receipt, best, sure, line, all, shelf, since;
     public Text board;
 
     [Simulate]
@@ -26,6 +27,7 @@ public class Shop : SimulatedIdentity
         receipt += price;
         best = $"{offer}" + offer.ToString();
         offer = price;
+        sure = $"{offer!} {wares[0]!}" + offer! + offer!.ToString() + tag.ToString();
         line = string.Format("{0} or {1}", price, wares[0]);
         sold.Add(price);
         all = string.Join(", ", sold);

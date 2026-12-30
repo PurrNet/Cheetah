@@ -82,9 +82,9 @@ static partial class Program
         }
         var analyzer = (DiagnosticAnalyzer)Activator.CreateInstance(type);
 
-        // The one hint that is a warning, which Unity's Console shows: the code won't do what it reads as
+        // The two hints that are warnings, which Unity's Console shows: the code won't do what it reads as
         foreach (var d in analyzer.SupportedDiagnostics.Where(d => LoweringDiagnostic.IsHintId(d.Id)))
-            if (d.DefaultSeverity != (d.Id == "PCS0944" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info))
+            if (d.DefaultSeverity != (d.Id is "PCS0944" or "PCS0946" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info))
                 problems.Add($"{d.Id} is {d.DefaultSeverity}");
 
         // What the analyzer says of `of` with `files` handed to it: each hint as `ID file:line`, in the files' order

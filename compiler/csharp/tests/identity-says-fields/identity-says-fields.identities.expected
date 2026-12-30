@@ -1,0 +1,29 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Runner", "class": "Runner", "file": "Runner.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "clock", "key": "clock", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lap", "key": "lap", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "record", "key": "record", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "board", "key": "board", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Runner_Run", "method": "Run", "kind": "simulate", "line": 13 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 25 }] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Clock", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
+    { "form": "number", "type": "float" },
+    { "form": "struct", "type": "Lap", "fields": [{ "name": "number", "key": "number", "shape": 3 }, { "name": "time", "key": "time", "shape": 0 }] },
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "Record", "fields": [{ "name": "best", "key": "best", "shape": 5 }] },
+    { "form": "struct", "type": "Late", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Struck", "type": "Struck", "float": null, "int": "damage", "string": null }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 50, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 53 }, { "purr": "Rules_Heard", "method": "Heard", "kind": "on", "line": 56 }], "commands": [] }
+  ] }

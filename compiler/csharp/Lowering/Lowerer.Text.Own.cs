@@ -2,7 +2,8 @@
 // text: `$"costs {price}"`, `"costs " + price`, `string.Format`, `string.Join`, a StringBuilder, a log. Purr has a text of
 // its own for every value (`Price { coins = 5 }`), so the call is written: `$"costs {price.ToString()}"`. The method is
 // written into its type once the simulation's text asks for it. One that only plain C# asks isn't, as it may use what the
-// simulation hasn't.
+// simulation hasn't. Where the simulation asks for such a one, or for an event's, which has no methods in Purr, the text
+// is Purr's own, and a warning says so (PCS0946).
 
 using System.Collections.Generic;
 using System.Linq;
@@ -20,25 +21,35 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether the game has any, asked before a line is bound for it
         bool AnySaysItself => anySaysItself ??= GameTrees("ToString").Any(tree => tree.Declared<MethodDeclarationSyntax>().Any(method =>
-            IsOwnToString(method) && ModelOf(tree).GetDeclaredSymbol(method) is IMethodSymbol says && OwnToString(says.ContainingType) != null));
+            IsOwnToString(method) && ModelOf(tree).GetDeclaredSymbol(method) is IMethodSymbol says && ItsToString(says.ContainingType) != null));
         bool? anySaysItself;
 
         // The `ToString` of a type of the game's that says itself. Null for any other. (Of classes under one another the
         // value's kind would pick one: none of those is written)
-        static IMethodSymbol OwnToString(ITypeSymbol type) =>
+        static IMethodSymbol ItsToString(ITypeSymbol type) =>
             type is INamedTypeSymbol named && named.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(named) && !IsPurrApi(named) && !IsApiSpace(named.ContainingNamespace)
                 && (named.TypeKind == TypeKind.Struct || IsDataClass(named) && FamilyOf(named) == null)
                 ? named.OriginalDefinition.GetMembers("ToString").OfType<IMethodSymbol>().FirstOrDefault(m => m.IsOverride && m.Parameters.Length == 0 && m.DeclaringSyntaxReferences.Length > 0) : null;
 
+        // ...where the simulation can run it. `written` is the code that asks for its text, as that is written
+        IMethodSymbol OwnToString(ITypeSymbol type, SyntaxNode written = null) => Sayable(ItsToString(type), written);
+
+        IMethodSymbol Sayable(IMethodSymbol says, SyntaxNode written = null)
+        {
+            if (says != null && written != null)
+                textsAsked.Add((says, written));
+            return says != null && !unsaid.ContainsKey(says) && Kind(says.ContainingType) is "struct" or "component" or "singleton" ? says : null;
+        }
+
         // The `ToString` C# calls on `e`, a value written where text goes: its own, that of the value a `Price?` has, or
         // that of each value of a list a `string.Join` takes. Null where it calls none of the game's, and for
         // `price.ToString()`, which names it
-        IMethodSymbol SaidBy(ExpressionSyntax e, CachedModel m)
+        IMethodSymbol SaidBy(ExpressionSyntax e, CachedModel m, bool written = false)
         {
-            if (!AnySaysItself || e is ParenthesizedExpressionSyntax)
+            if (!AnySaysItself || Strip(e) != e)
                 return null;
             var whole = e;
-            while (whole.Parent is ParenthesizedExpressionSyntax held)
+            while (whole.Parent is ExpressionSyntax held && Strip(held) == e)
                 whole = held;
             var call = (whole.Parent as ArgumentSyntax)?.Parent?.Parent as InvocationExpressionSyntax;
             bool sum = whole.Parent is BinaryExpressionSyntax plus && plus.IsKind(SyntaxKind.AddExpression)
@@ -53,10 +64,10 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             var maker = call == null ? null : m.GetSymbolInfo(call).Symbol as IMethodSymbol;
             bool joined = maker?.Name is "Join" or "Concat" && IsText(maker.ContainingType) && !IsText(type) && ElementOf(type) != null;
-            var says = OwnToString(maybe ?? (joined ? ElementOf(type) : type));
+            var says = ItsToString(maybe ?? (joined ? ElementOf(type) : type));
             if (says == null || sum && !(m.GetSymbolInfo(whole.Parent).Symbol is IMethodSymbol { MethodKind: MethodKind.BuiltinOperator, ReturnType: { SpecialType: SpecialType.System_String } }))
                 return null;
-            return call == null || joined || MakesText(maker) && m.GetTypeInfo(whole).ConvertedType?.SpecialType == SpecialType.System_Object ? says : null;
+            return call == null || joined || MakesText(maker) && m.GetTypeInfo(whole).ConvertedType?.SpecialType == SpecialType.System_Object ? Sayable(says, written ? e : null) : null;
         }
 
         // Whether what a call takes as any object is there to be written: `string.Format`, `sb.Append`, `Debug.Log`, `GD.Print`
@@ -66,7 +77,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // `.ToString()` after a value that becomes text, `text` being the value
         string AsText(ExpressionSyntax e, string text) =>
-            SaidBy(e, model) is IMethodSymbol says && Same(says.ContainingType, model.GetTypeInfo(e).Type?.OriginalDefinition) ? (Loosest(text) == Binds.Primary ? text : "(" + text + ")") + ItsText(says, e) : text;
+            SaidBy(e, model, written: true) is IMethodSymbol says && Same(says.ContainingType, model.GetTypeInfo(e).Type?.OriginalDefinition) ? (Loosest(text) == Binds.Primary ? text : "(" + text + ")") + ItsText(says, e) : text;
 
         string ItsText(IMethodSymbol says, SyntaxNode at)
         {
@@ -113,6 +124,70 @@ namespace PurrNet.Cheetah.CSharp
                 output.Append('\n');
             Method(syntax, type, Kind(type));
             MoveUp(from, room.At);
+        }
+
+        // ---- One the simulation can't run ----
+
+        // Those this lowering goes without, each with what the one before it said of their code (Lower)
+        Dictionary<ISymbol, LoweringDiagnostic> unsaid = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
+
+        // Each `ToString` that text asked for, and where
+        readonly List<(IMethodSymbol Says, SyntaxNode At)> textsAsked = new List<(IMethodSymbol, SyntaxNode)>();
+
+        // Whether an error is in the code of a `ToString` that text asked for, or in what that calls: the game builds without
+        bool AnyUnsaid()
+        {
+            int before = unsaid.Count;
+            if (AnySaysItself && diagnostics.Any(d => !d.IsHint))
+                foreach (var says in queued.OfType<IMethodSymbol>().Where(method => Same(ItsToString(method.ContainingType), method)).ToList())
+                    if (ErrorIn(says, new HashSet<ISymbol>(SymbolEqualityComparer.Default)) is LoweringDiagnostic error)
+                        unsaid[says] = error;
+            return unsaid.Count > before;
+        }
+
+        LoweringDiagnostic ErrorIn(ISymbol code, HashSet<ISymbol> seen)
+        {
+            foreach (var syntax in code.DeclaringSyntaxReferences.Select(r => r.GetSyntax()))
+            {
+                if (diagnostics.FirstOrDefault(d => !d.IsHint && d.Location.SourceTree == syntax.SyntaxTree && syntax.Span.Contains(d.Location.SourceSpan)) is LoweringDiagnostic error)
+                    return error;
+                var m = ModelOf(syntax.SyntaxTree);
+                foreach (var name in syntax.Under<SimpleNameSyntax>())
+                    // (a struct is written whole, whatever is asked of it)
+                    if (Definition(m.GetSymbolInfo(name).Symbol) is ISymbol named && (named is IMethodSymbol || named is IPropertySymbol || named is INamedTypeSymbol type && (type.TypeKind == TypeKind.Struct || IsDataClass(type)))
+                        && !IsPurrApi(named) && seen.Add(named) && ErrorIn(named, seen) is LoweringDiagnostic below)
+                        return below;
+            }
+            return null;
+        }
+
+        // Where the match's text is no longer what C# makes of the value
+        void UnsaidText()
+        {
+            foreach (var asked in textsAsked.Where(asked => Sayable(asked.Says) == null).GroupBy(asked => (ISymbol)asked.Says, SymbolEqualityComparer.Default).ToList())
+            {
+                var at = asked.Select(one => one.At).FirstOrDefault(code => MatchRuns(code, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));
+                if (at == null)
+                    continue;
+                string name = asked.Key.ContainingType.Name, kind = Kind(asked.Key.ContainingType), so = $"so the text at {PlaceOf(at)} has the fields of `{name}` instead.";
+                if (unsaid.TryGetValue(asked.Key, out var error))
+                    Report(error.Location, "PCS0946", $"Simulated code can't run the `ToString` of `{name}` because of this, {so} {error.Message}", $"Simulated code can't run the `ToString` of `{name}` because of this, {so} {error.Summary}");
+                else
+                    Report(asked.Key.Locations[0], "PCS0946", $"{(kind == "scene" ? "A" : "An")} {kind} has no `ToString` of its own in simulated code, {so} Make the text in a static method that takes the {kind}: `static string Words({name} {char.ToLowerInvariant(kind[0])}) => $\"...\";`.");
+            }
+        }
+
+        // Whether the match runs the code `at` is in: each method of a struct is written, also one that only plain C# calls
+        bool MatchRuns(SyntaxNode at, HashSet<ISymbol> seen)
+        {
+            var m = ModelOf(at.SyntaxTree);
+            if (!OnSimulation(at, m))
+                return false;
+            var member = at.FirstAncestorOrSelf<MemberDeclarationSyntax>();
+            if (!(member is PropertyDeclarationSyntax || member is MethodDeclarationSyntax method && (method.Parent is StructDeclarationSyntax || IsOwnToString(method))) || !(m.GetDeclaredSymbol(member) is ISymbol symbol)
+                || Kind(symbol.ContainingType) == "input" && symbol.Name is "Sample" or "Sanitize" or "Extrapolate")
+                return true;
+            return seen.Add(symbol) && UsesOf(symbol).Select(use => (SyntaxNode)use.Key).Concat(textsAsked.Where(asked => Same(asked.Says, symbol)).Select(asked => asked.At).ToList()).Any(use => MatchRuns(use, seen));
         }
     }
 }

@@ -100,6 +100,22 @@ public class It
     void Run() { var n = new ItPair<int> { a = 1, b = 2 }; Say($"{n}"); prices.b.coins = 3; Say($"{prices.b} {prices.b.ToString()}"); }
 }
 
+### SaysSurely
+public struct ItPrice { public int coins; public override string ToString() => coins + " gold"; }
+public struct ItTag { public int number; public new string ToString() => "#" + number; }
+public class It
+{
+    ItPrice price; ItTag tag;
+    ItPrice? Best(int least) => price.coins >= least ? price : null;
+    void Run()
+    {
+        price.coins = 5; tag.number = 3;
+        ItPrice? some = Best(1), none = Best(9);
+        Say($"{some!}|{none!}|{price!}|{(some!)}|{some!.ToString()}|{some!.Value}");
+        string a = "a" + some! + "|" + none! + price!, b = tag.ToString() + this.tag.ToString() + new ItTag { number = 4 }.ToString(), c = string.Format("{0} {1}", some!, price!); Say($"{a}|{b}|{c}");
+    }
+}
+
 ### SaysOfData
 public class ItWare : object { public int left; public override string ToString() => "ware " + left; }
 public class It

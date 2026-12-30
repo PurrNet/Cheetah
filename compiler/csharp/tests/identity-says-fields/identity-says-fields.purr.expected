@@ -1,0 +1,80 @@
+settings
+{
+    title = "Texts that have the fields instead";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event Struck
+{
+    int damage;
+}
+
+input Pad
+{
+    float steer;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Runner);
+}
+
+event(Struck struck) Rules_Heard()
+{
+    Debug.Log($"{struck}, {Rules_Words(struck)}");
+}
+
+component Runner
+{
+    Clock clock;
+    Lap lap;
+    Record record;
+}
+
+[Tick]
+system Runner_Run(mut Runner runner, Pad pad, Time time)
+{
+    runner.clock.seconds += time.delta;
+    runner.lap.time = runner.clock;
+    if (time.tick == 2) Debug.Log($"{runner.clock} {runner.lap.ToString()} {pad}");
+    if (time.tick == 3) Send(Struck { damage = 2 });
+}
+
+string Rules_Words(Struck struck)
+{
+    return $"hit for {struck.damage}";
+}
+
+struct Clock
+{
+    float seconds;
+}
+
+struct Lap
+{
+    int number;
+    Clock time;
+
+    string ToString()
+    {
+        return $"lap {number} in {time}";
+    }
+}
+
+struct Record
+{
+    Late best;
+
+    string Board()
+    {
+        return $"best {best}";
+    }
+}
+
+struct Late
+{
+    float seconds;
+}

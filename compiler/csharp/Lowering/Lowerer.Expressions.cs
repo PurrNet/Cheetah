@@ -1264,7 +1264,7 @@ namespace PurrNet.Cheetah.CSharp
         bool MayBeNone(ExpressionSyntax e) => !(Strip(e) is ConditionalAccessExpressionSyntax) && IsNullable(model.GetTypeInfo(Strip(e)).Type);
 
         string TextPart(ExpressionSyntax e, string none = "", string format = null) =>
-            MissingText(e) is string missing ? "(" + missing + " != null ? $\"{" + missing + "!" + ItsText(SaidBy(Strip(e), model), e) + (format == null ? "" : ":" + format) + "}\" : " + Quote(none) + ")" : Expression(e);
+            MissingText(e) is string missing ? "(" + missing + " != null ? $\"{" + missing + "!" + ItsText(SaidBy(Strip(e), model, written: true), e) + (format == null ? "" : ":" + format) + "}\" : " + Quote(none) + ")" : Expression(e);
 
         // What a log says of a value that is no text, `text` being the value. Unity and Godot have a word for none.
         string Logged(ExpressionSyntax e, string text) => MissingText(e) == null ? "$\"{" + text + "}\"" : TextPart(e, IsGodotHost ? "<null>" : "Null");

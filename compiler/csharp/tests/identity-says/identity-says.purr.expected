@@ -61,11 +61,13 @@ component Shop
     Since opened;
     Clock open;
     Quiet quiet;
+    Tag tag;
     List<Price> sold = [];
     List<Ware> wares = [Ware { left = 2 }];
     string sign;
     string receipt;
     string best;
+    string sure;
     string line;
     string all;
     string shelf;
@@ -81,6 +83,7 @@ system Shop_Sell(mut Shop shop, Time time)
     shop.receipt += shop.price.ToString();
     shop.best = $"{(shop.offer != null ? $"{shop.offer!.ToString()}" : "")}" + (shop.offer != null ? $"{shop.offer!.ToString()}" : "");
     shop.offer = shop.price;
+    shop.sure = $"{(shop.offer != null ? $"{shop.offer!.ToString()}" : "")} {shop.wares[0].ToString()}" + (shop.offer != null ? $"{shop.offer!.ToString()}" : "") + (shop.offer != null ? $"{shop.offer!.ToString()}" : "") + shop.tag.ToString();
     shop.line = $"{shop.price.ToString()} or {shop.wares[0].ToString()}";
     shop.sold.Add(shop.price);
     shop.all = TextJoinSaid(", ", shop.sold);
@@ -121,6 +124,16 @@ struct Clock
 struct Quiet
 {
     int noise;
+}
+
+struct Tag
+{
+    int number;
+
+    string ToString()
+    {
+        return "#" + number;
+    }
 }
 
 struct Ware

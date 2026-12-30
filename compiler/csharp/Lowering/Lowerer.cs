@@ -51,10 +51,10 @@ namespace PurrNet.Cheetah.CSharp
             id != null && id.Length == 7 && id.StartsWith("PCS09", StringComparison.Ordinal) && id != "PCS0999";
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
-        // off on this machine only: Identity.Active.Plain)
+        // off on this machine only: Identity.Active.Plain; text of a value whose own `ToString` the match can't run: Text.Own)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id == "PCS0944";
+        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946";
 
         public override string ToString()
         {
@@ -219,16 +219,23 @@ namespace PurrNet.Cheetah.CSharp
             // place said again where the game's text has it
             var reading = new Reading(compilation, root, inProject, cancel, models, checkedTreePaths == null ? null : new HashSet<SyntaxTree>(compilation.SyntaxTrees.Where(tree => checkedTreePaths.Contains(tree.FilePath ?? ""))), ahead: true);
             var sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
-            try
+            var unsaid = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
+            Lowerer lowerer;
+            do
             {
-                lowerer.Run(studied);
+                lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting, unsaid = unsaid };
+                try
+                {
+                    lowerer.Run(studied);
+                }
+                catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
+                {
+                }
+                if (lowerer.ReachedErrors())
+                    return new LoweringResult("", Array.Empty<LoweringDiagnostic>(), new Dictionary<int, Location>(), hasCSharpError: true);
+                studied = null;
             }
-            catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
-            {
-            }
-            if (lowerer.ReachedErrors())
-                return new LoweringResult("", Array.Empty<LoweringDiagnostic>(), new Dictionary<int, Location>(), hasCSharpError: true);
+            while (lowerer.AnyUnsaid()); // Once more without a `ToString` that turned out to use what the simulation hasn't (Lowerer.Text.Own.cs)
             lowerer.NameThreadHints();
             var text = lowerer.Text();
             GC.KeepAlive(reading); // (the files' lists of nodes)
@@ -322,6 +329,7 @@ namespace PurrNet.Cheetah.CSharp
             ScanSubscriptions(); Did?.Invoke("ScanSubscriptions");
             ViewCallRules(); Did?.Invoke("ViewCallRules"); // What a [ViewCall] can't be or take (Identity.ViewCall)
             DevRules(); Did?.Invoke("DevRules");
+            UnsaidText();
             Unview(); Did?.Invoke("Unview"); // The facts as studied, for what is written of them after (Identity.Inherit)
         }
 

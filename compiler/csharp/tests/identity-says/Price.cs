@@ -29,6 +29,13 @@ public struct Clock
     public override string ToString() => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");
 }
 
+// Says so only where the code calls it: as text it has the fields, since this one isn't an override
+public struct Tag
+{
+    public int number;
+    public new string ToString() => "#" + number;
+}
+
 // Nothing makes text of one
 public struct Quiet
 {
