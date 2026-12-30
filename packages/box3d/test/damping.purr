@@ -1,6 +1,6 @@
 using Box3D;
 
-// Bodies with damping as Unity has it (DampOnce): each does in the match what it did in Unity 6000.3 (damping_test.c)
+// Bodies with damping as Unity has it (Physics.dampOnce): each does in the match what it did in Unity 6000.3 (damping_test.c)
 scene Main { }
 
 enum Way { Pushed, Thrown, Falling, Turned, Spun, Kinematic }
@@ -14,17 +14,12 @@ component Damped
 
 const float[6] DAMPINGS = [0, 0.05, 1, 5, 20, 60];
 
-[Before(PhysicsStages.Step)]
-system Damping()
-{
-    DampOnce();
-}
-
 // Far enough from each other that none meet
 event(EarlySpawned) Setup(with Main, mut Physics physics)
 {
     physics.gravity = float3(0, -9.81, 0);
     physics.sleeping = false;
+    physics.dampOnce = true;
     for (int i = 0; i < DAMPINGS.count; i++)
     {
         float damping = DAMPINGS[i];

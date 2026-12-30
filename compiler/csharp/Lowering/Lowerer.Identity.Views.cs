@@ -623,7 +623,10 @@ namespace PurrNet.Cheetah.CSharp
                 if (value.Parent is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression or (int)SyntaxKind.CoalesceAssignmentExpression } kept && kept.Right == value
                     && model.GetSymbolInfo(Strip(kept.Left)).Symbol is ISymbol here && Has(here, "Local"))
                     return null;
-                return IsIdentity(made) ? $"`{Brief(call)}` makes a simulated scene (`{Describe(made)}` is a simulated class), which {view} can't do. Put it in {simulation}, or use a scene with no simulated class." : null;
+                if (IsIdentity(made))
+                    return $"`{Brief(call)}` makes a simulated scene (`{Describe(made)}` is a simulated class), which {view} can't do. Put it in {simulation}, or use a scene with no simulated class.";
+                // (a `View(...)`'s is said with the other values it reads: Identity.Shown)
+                return view == "`View(...)`" ? null : Sources(ReceiverOf(call), model).Where(GodotSceneChanged).Select(scene => GodotSceneChangedWords(scene, view)).FirstOrDefault();
             }
             if (method.Name == "Instantiate" && IsMaking(method) && call.ArgumentList.Arguments.Count > 0)
             {

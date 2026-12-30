@@ -310,8 +310,9 @@ move, the place forgotten. `FindObjectsOfType<PurrRigidbody>()` leaves it out, a
 
 - **3D**: it keeps its speeds while off and comes back moving with them, or with what your code set while it was off.
   Neither it nor what it touched hears `OnCollisionExit` or `OnTriggerExit` as it goes off, as in Unity.
-- **2D**: it comes back still. Both it and what it touched hear `OnCollisionExit2D` and `OnTriggerExit2D` as it goes
-  off, as in Unity (`Physics2D.callbacksOnDisable`).
+- **2D**: it comes back still, or with the speed your code sets in the tick that turns it on, after `SetActive(true)`.
+  Both it and what it touched hear `OnCollisionExit2D` and `OnTriggerExit2D` as it goes off, as in Unity
+  (`Physics2D.callbacksOnDisable`).
 
 Both hear the enter again as it comes back touching. An object saved off in a scene or prefab is out of the physics until
 your code turns it on.

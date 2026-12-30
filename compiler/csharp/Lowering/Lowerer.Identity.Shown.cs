@@ -457,6 +457,9 @@ namespace PurrNet.Cheetah.CSharp
             // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), and `Node.PropertyName.ProcessMode`
             if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name == "ProcessMode" && IsGodot(names.ContainingType)))
                 return Wants.Nothing;
+            // A scene by its path is the prefab the build makes of it (Godot.Prefabs)
+            if (IsGodotHost && (e.Parent is InvocationExpressionSyntax calls && calls.Expression == e ? calls : e) is var load && IsGodotLoad(load, m, out _) && IsGodotPackedScene(m.GetTypeInfo(WithCasts(load)).Type))
+                return Wants.Nothing;
             if (symbol != null && symbol.IsStatic && (symbol is IMethodSymbol || symbol is IPropertySymbol || symbol is IFieldSymbol) && symbol.ContainingType is INamedTypeSymbol owner)
             {
                 if (IsGodotHost && IsGodot(owner) && GodotSimulatedStatics.Contains(owner.Name))
@@ -504,8 +507,10 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a new collection of them, `new Transform[n]`, `new List<GameObject>()`: entities, none yet (Identity.Children)
             if ((e is ArrayCreationExpressionSyntax || e is BaseObjectCreationExpressionSyntax || e is ArrayTypeSyntax && e.Parent is ArrayCreationExpressionSyntax) && HoldsEntityObject(type))
                 return Wants.Nothing;
+            if (e is BaseObjectCreationExpressionSyntax or ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax or ArrayTypeSyntax { Parent: ArrayCreationExpressionSyntax _ } && IsGodotPackedScene(PrefabOf(type)) || IsGodotHost && HoldsGodotTuple(type))
+                return Wants.Nothing;
             // ...and one it keeps as the prefab it makes entities from, or a list of them (Identity.Prefabs)
-            if (prefabs.Count > 0 && (IsPrefabValue(e, m) || HoldsPrefabs(e, m)))
+            if (HasPrefabs && (IsPrefabValue(e, m) || HoldsPrefabs(e, m)))
                 return Wants.Nothing;
             // Another object's Transform is that object's place in the world, which the simulation has: the lowering's
             // own to read or refuse (`target.position`, `spawnPoint.transform.position`)
@@ -1239,7 +1244,12 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 if (ReadsHeld(root, m, out string does))
                     continue;
-                Refuse(line, root, "PCS0547", $"`{field.Name}` (`{Describe(type)}`) holds Unity's objects, so a View may only read it, and {does}. Keep what changes in simulated state, such as a `List<int>` of indices into `{field.Name}`.");
+                if (HoldsGodotScene(type))
+                {
+                    Refuse(line, root, "PCS0547", GodotScenesHeldWords(field, type));
+                    return;
+                }
+                Refuse(line, root, "PCS0547", $"`{field.Name}` (`{Describe(type)}`) holds {(IsGodotHost ? "Godot" : "Unity")}'s objects, so a View may only read it, and {does}. Keep what changes in simulated state, such as a `List<int>` of indices into `{field.Name}`.");
                 return;
             }
         }
@@ -1742,6 +1752,13 @@ namespace PurrNet.Cheetah.CSharp
                     shownThrough.Add(symbol);
                     return;
                 case "prefab":
+                    // (a Godot View has its node's own PackedScene, which is the match's where only the Inspector sets it)
+                    if (IsGodotHost)
+                    {
+                        if (GodotSceneChanged(symbol))
+                            Refuse(line, root, "PCS0544", GodotSceneChangedWords(symbol, ShownWords.Of(line)));
+                        return;
+                    }
                     Refuse(line, root, "PCS0544", $"`{symbol.Name}` holds a prefab that simulated code spawns, so {ShownWords.Of(line)} can't use it. Use a separate field for a prefab you only show.");
                     return;
             }
@@ -1784,6 +1801,8 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
                 string before = "Read the value you need on the line before (`var value = ...;`) and use `value` here";
+                if (IsGodotHost && IsGodotPackedScene(type))
+                    before = "Use this node's own `[Export] public PackedScene` field here, or load the scene here: `GD.Load<PackedScene>(\"res://spark.tscn\")`";
                 Refuse(line, root, "PCS0544", Sentence($"`{what}` is {Said(type)}, which {ShownWords.Of(line)} can't capture whole. {before}{HandedUnitysWords(root, m)}")); // (Identity.Active.Handed)
                 return;
             }

@@ -14,18 +14,16 @@ scene Main { }
 
 component Shop
 {
+    Prefab<Player> PlayerScene;
     int Sold;
     int Players;
 }
 
 [Each]
-event(PlayerJoined e) Shop_Joined(query (with Player) everyPlayer, World world, with Shop)
+event(PlayerJoined e) Shop_Joined(Shop shop, query (with Player) everyPlayer, World world)
 {
     if (TryObjectOfPlayerNow(world, everyPlayer, e.player, out _)) return;
-    mut Box3D.Body madeBody = GodotScene0_Box3D_Body();
-    madeBody.position = GodotScene0__position();
-    madeBody.rotation = GodotScene0__rotation();
-    Spawn(Player, madeBody, GodotScene0_Godot_Character3D(), GodotScene { scene = 0 }, Owner { player = e.player }); // @spawn 0 Player
+    Spawn(shop.PlayerScene, Owner { player = e.player });
 }
 
 command(int price) Shop_Buy(mut Shop shop, PlayerID buyerId, query (Owner owner, with Player) everyOwnedPlayer, mut World world)
@@ -58,14 +56,6 @@ system Shop_Count(mut Shop shop, query (Owner owner, with Player) everyOwnedPlay
         }
     }
 }
-
-Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
-
-Godot.Character3D GodotScene0_Godot_Character3D() { return Godot.Character3D { }; } // @scene 0 Godot.Character3D
-
-float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
 
 // The Player a player owns, the oldest where they own several: no entity where they own none
 Entity<Player> ObjectOfPlayer(query (Owner owner, with Player) rows, PlayerID id)

@@ -80,6 +80,9 @@ void CheckInterfaces(class UPurrMatch* Match, class UWorld* World);
 /** ...and those drawn in Blueprints, with what a child Blueprint overrides. */
 void CheckAnswers(class UPurrMatch* Match, class UWorld* World);
 
+/** What a Blueprint's function changes in what it's given by reference. */
+void CheckReferences(class UPurrMatch* Match, class UWorld* World);
+
 /** An Actor's tags, FNames and Unreal's own ways to find Actors, in C++ and in a graph. */
 void CheckTags(class UPurrMatch* Match, class UWorld* World);
 

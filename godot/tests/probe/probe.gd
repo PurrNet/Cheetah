@@ -21,6 +21,7 @@ var _poked_verified := 0
 var _joined := []                  # the players Simulated.player_joined named
 var _rejoined := []                # ...and of each, whether they were in the match before
 @export var blip: PackedScene      # tests/probe/blip.tscn: one is spawned, and frees itself
+const _MARK := preload("res://tests/probe/blip.tscn")   # ...and one this machine's view makes for itself
 var blipped := false
 var picked_at := Vector3.ZERO      # where the picked target is, read as another node's place
 var rung := 0                     # what ProbeEvents.rang, sent to the whole match, brought each Probe
@@ -109,7 +110,10 @@ func tag(_sender: int, label: String, scores: Array[int]) -> void:
 	tag_matched = label == "elite"
 	for s in scores:
 		score_sum += s
-	Simulated.view(func(): _viewed += tag_len)
+	Simulated.view(func():
+		var mark := _MARK.instantiate()
+		_viewed += tag_len if mark is Blip else 0
+		mark.free())
 	Simulated.view_verified(func(): _viewed_verified += score_sum)
 	_show_tag(tag_len)
 	_show_sum(score_sum)

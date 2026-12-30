@@ -1,0 +1,26 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_ball   // res://ball.tscn
+    {
+        Game.Ball; Box3D.Body; GodotScene { scene = 0 };
+        loose entity part_1 { Box3D.Body { position = float3(0, 1, 0) }; Godot.ScenePart { root = this.root, node = 0, holder = this.root }; }
+    }
+    prefab Scene_boss   // res://boss.tscn
+    {
+        Transform; Game.Unit { Hp = 20 }; Game.Boss { Rage = 1 }; GodotScene { scene = 1 };
+    }
+    prefab Scene_crate   // res://crate.tscn
+    {
+        Transform; Game.Crate; GodotScene { scene = 4 };
+    }
+    prefab Scene_pickups__coin_x2d_2   // res://pickups/coin-2.tscn
+    {
+        Transform; Game.Unit; GodotScene { scene = 2 };
+    }
+    prefab Scene_unit   // res://unit.tscn
+    {
+        Transform; Game.Unit { Hp = 3, Gun = Gun }; GodotScene { scene = 3 };
+        entity Gun { Transform { localPosition = float3(0, 1, 0) }; Game.Unit { Hp = 1 }; Godot.ScenePart { root = this.root, node = 0 }; }
+    }
+}

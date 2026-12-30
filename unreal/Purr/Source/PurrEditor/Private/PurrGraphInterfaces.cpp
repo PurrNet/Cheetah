@@ -91,7 +91,7 @@ bool FPurrGraphWriter::Signature(const UFunction* Of, FString& Gives, TArray<FSt
 		{
 			Gives = Type;
 		}
-		else if (IsGiven(**It))
+		else if (IsGiven(**It) || ByReference(Of, It->GetFName()))
 		{
 			Takes.Add(Type + TEXT("& ") + Name);
 		}
@@ -149,7 +149,7 @@ TArray<FString> FPurrGraphWriter::Handed(const UK2Node_CallFunction* Node, const
 		const UEdGraphPin* Pin = Node->FindPin(It->GetFName());
 		if (!It->HasAnyPropertyFlags(CPF_ReturnParm) && Pin && Pin != Given(Node))
 		{
-			All.Add(Pin->Direction == EGPD_Output ? Keep(Pin) : In(Pin));
+			All.Add(Pin->Direction == EGPD_Output ? Keep(Pin) : ByReference(Function, It->GetFName()) ? Place(Pin) : In(Pin));
 		}
 	}
 	return All;

@@ -1,0 +1,7 @@
+// expect: purr:7:53: error: this needs the World, and a method can't be given anything
+// expect: make 'Sum' a function
+scene Main { }
+float Off(float a) { return a; }
+float Off(float2 a) given (World world) { return a.x; }
+// The first of the two needs nothing
+struct Two { float x; float Sum() { return Off(x) + Off(float2(x, x)); } }

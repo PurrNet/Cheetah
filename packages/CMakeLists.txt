@@ -1166,6 +1166,14 @@ target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tes
 target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
 
+# Where the bodies of a scene code spawns are, in the tick that spawns it and after
+purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/scenes.purr godot/process.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/scenes_test.c)
+target_include_directories(purr_godot_scene_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_scene_bodies PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_scene_bodies COMMAND purr_godot_scene_bodies)
+
 # A NavigationObstacle3D by each of its settings, on a node and from code, and a NavigationRegion3D that's switched
 purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/test/obstacles.purr NAME obstacles
     PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
@@ -1298,7 +1306,7 @@ endif()
 add_test(NAME purr_box3d_off COMMAND purr_box3d_off)
 set_tests_properties(purr_box3d_off PROPERTIES TIMEOUT 120)
 
-# Bodies damped once a step, beside what Unity did with the same (DampOnce)
+# Bodies damped once a step, beside what Unity did with the same (Physics.dampOnce)
 purr_add_game(purr_box3d_damping SOURCES box3d/bridge.c box3d/test/damping.purr NAME damping PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/damping_test.c)
 target_include_directories(purr_box3d_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -1322,6 +1330,19 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_off_threads COMMAND purr_box3d_off_threads)
 set_tests_properties(purr_box3d_off_threads PROPERTIES TIMEOUT 120)
+
+# Three hundred of each kind that look (every hit of a ray), feel (of a swept shape) and touch (an overlap), and write
+# what they meet into text and lists of their own as they move, on one thread and on the tick's threads
+purr_add_game(purr_box3d_seers SOURCES box3d/bridge.c box3d/test/seers.purr NAME seers PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/seers_test.c)
+target_include_directories(purr_box3d_seers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_seers PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_seers PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_seers PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_seers COMMAND purr_box3d_seers)
+set_tests_properties(purr_box3d_seers PROPERTIES TIMEOUT 120)
 
 purr_add_game(purr_box3d_off_join SOURCES box3d/bridge.c box3d/test/off.purr NAME offs PACKAGES Box3D box3d/box3d.purr
     HOST box3d/test/join_test.c)

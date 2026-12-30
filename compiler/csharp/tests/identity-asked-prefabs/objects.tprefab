@@ -1,0 +1,19 @@
+prefab Watch
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Guard { hp = 5 };
+}
+prefab Tent
+{
+    offered Transform { localPosition = float3(1, 0, 0) };
+}
+prefab Fort
+{
+    offered Transform { localPosition = float3(2, 0, 0) };
+    Camp { guardPrefab = Watch, tentPrefab = Tent };
+}
+prefab Lookout
+{
+    offered Transform { localPosition = float3(3, 0, 0) };
+    Scout;
+}

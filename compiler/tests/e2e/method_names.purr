@@ -1,0 +1,58 @@
+// A name in a type's method is the type's own before it's anything declared outside, as in C#: another of its methods, a field, a
+// property. What's outside here either gives something else or needs something no method can be given
+
+settings { title = "method names"; }
+scene Main { }
+
+int Add(int a) { return a + 1000; }
+int Over(int a) given (Unit unit) { return unit.hp + 1000; }
+int Over(string a) { return 2000; }
+void Put(int a) given (mut Unit unit) { unit.hp += 1000; }
+int Same<T>(T a) given (Unit unit) { return unit.hp + 1000; }
+int low(int a) given (mut Unit unit) { unit.hp += 1; return 5000; }
+int Half(int a) { return 6000; }
+int press(int a) given (Unit unit) { return unit.hp + 7000; }
+int Pick(int a) { return a; }
+int Pick(float a) { return 8000; }
+int Double(int a) { return a * 2; }
+
+component Unit
+{
+    int hp;
+    int low;
+    int Half { get { return hp / 2; } }
+    int Add(int a) { return a + hp; }
+    int Uses() { return Add(1) * 100 + Pick(low) * 10 + Pick(Half); }
+    int Reads() { return low + Half; }
+}
+struct Bag
+{
+    int x;
+    int Uses(int a) { return Add(Add(a)); }
+    int Add(int a) { return a + x; }
+    mut void Runs() { Put(1); Twice() { Put(2); } }
+    mut void Put(int a) { x += a; }
+    int Over(int a) { return x; }
+    int Overs() { return Over(1) + Over("a"); }
+    int Over(string a) { return 1; }
+    int Same<T>(T a) { return x; }
+    int Sames<T>(T a) { return Same(a) + Over(1) + Add(1); }
+    int Counts(List<int> all) { return all.Count(one) { return Add(one) > 10; }; }
+}
+struct Box<T> { T one; int Add(int a) { return a + 5; } int Uses() { return Add(1); } int Many<U>(U a) { return Add(2); } int Manys() { return Many(one); } }
+struct Button { Func<int, int> press; int Runs(int a) { return press(a); } }
+void Twice(Action does) { does(); does(); }
+
+event(EarlySpawned) Start(with Main) { Spawn(Unit { hp = 8, low = 3 }); }
+
+[Tick] system Uses(Unit unit, Time time)
+{
+    if (time.tick != 1) return;
+    mut var bag = Bag { x = 2 };
+    bag.Runs(); // 7
+    Debug.Log($"{bag.Uses(1)} {bag.x} {bag.Overs()} {bag.Sames("a")} {bag.Counts([1, 5, 9])}"); // 15 7 8 22 2
+    Debug.Log($"{Box<int> { one = 1 }.Uses()} {Box<int> { one = 1 }.Manys()} {unit.Uses()} {unit.Reads()} {unit.hp}"); // 6 7 934 7 8
+}
+
+local singleton Heard { int ran; }
+view Shows(with Unit, mut Heard heard) { heard.ran = Button { press = Double }.Runs(4); }
