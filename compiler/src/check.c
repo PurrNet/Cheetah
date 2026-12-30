@@ -6020,9 +6020,10 @@ static bool type_arg_ok(const type t, const loc at, const str param)
 // Binds the type parameters `pattern` names to what `actual` has in their
 // places: `List<T>` against a List<Corner> makes T Corner. False where a
 // parameter is already something else, which `clash` says.
-static bool infer_type(const decl *g, const type_ref *pattern, const type actual, type *bound, bool *set, int *clash)
+static bool infer_type(const decl *g, const type_ref *pattern, type actual, type *bound, bool *set, int *clash)
 {
     if (actual.kind == TY_ERROR || !pattern) return true;
+    if (is_box(actual) && (pattern->args.count || pattern->sizes.count)) actual = unkept(actual); // A list that's an object, by what it holds
     if (pattern->optional) {
         type_ref inner = *pattern;
         inner.optional = false;
@@ -6038,6 +6039,10 @@ static bool infer_type(const decl *g, const type_ref *pattern, const type actual
     if (pattern->args.count == 0) {
         for (int k = 0; k < g->type_params.count; k++) {
             if (!str_eq(g->type_params.items[k], pattern->name)) continue;
+            if (set[k] && same_but_kept(bound[k], actual)) { // An object in one place, and one made for this in the other
+                if (!has_kept(bound[k])) bound[k] = actual;
+                continue;
+            }
             if (set[k] && !same_type(bound[k], actual)) {
                 *clash = k;
                 return false;

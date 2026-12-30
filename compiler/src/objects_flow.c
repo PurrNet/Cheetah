@@ -561,7 +561,10 @@ static shape *flow_value(ctx *c, const expr *e)
         return all;
     }
     case E_LITERAL: {
-        shape *const all = made_shape(c, e, e->type);
+        placing at = within(f, c->code);
+        at.of = e;
+        shape *const all = e->type_arg_ref ? cached(f, hash_in(43, (uint64_t)(uintptr_t)e), e->type, e->type_arg_ref, &at) // `Line<Row> { }`: written
+                                           : made_shape(c, e, e->type);
         const type t = unwrapped(e->type);
         const decl *of = t.decl ? t.decl : e->type_decl;
         for (int i = 0; i < e->inits.count; i++) {
