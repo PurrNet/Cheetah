@@ -10,7 +10,7 @@ export class It extends Simulated {
     s = ""; b = false; f: f32 = 0; kind: ItKind = ItKind.None;
     pair: ItPair = { a: 0, b: 0 }; at = new Vec3(0, 0, 0); cell = new ItCell();
     list: i32[] = []; map = new Map<i32, i32>(); set = new Set<i32>();
-    age: i32 = 0; shots: i32 = 0; open = false; marks: i32[] = []; other: It | null = null;
+    age: i32 = 0; shots: i32 = 0; open = false; marks: i32[] = []; other: It | null = null; near: It | null = null;
     bump(k: i32): i32 { this.trace = this.trace % 10000000 * 10 + k; this.n += 1; return k; }
     fire(k: i32): boolean { this.bump(k); return k % 2 === 1; }
     text(k: i32): string { this.bump(k); return "n" + k; }
@@ -29,7 +29,7 @@ ${places.map(({ name, members, lines }) => `${members && members.replace(/^(?=.)
         this.s = ""; this.b = false; this.f = 0; this.kind = ItKind.None;
         this.pair = { a: 0, b: 0 }; this.at = new Vec3(0, 0, 0); this.cell.a = 0; this.cell.b = 0;
         this.list = [5, 6, 7]; this.map.clear(); this.map.set(1, 10); this.map.set(2, 20); this.map.set(3, 30); this.set.clear(); this.set.add(1); this.set.add(2);
-        this.age = 2; this.shots = 3; this.open = false; this.marks = [6, 5, 4]; this.other = null;
+        this.age = 2; this.shots = 3; this.open = false; this.marks = [6, 5, 4]; this.other = null; this.near = this;
     }
     tell(name: string, got: i32) {
         this.out.push(\`\${name} \${this.trace} \${this.n} \${got} \${this.r} [\${this.s}] \${this.b} \${this.f * 8} \${this.kind as i32} \${this.pair.a} \${this.pair.b} \${this.at.x * 8} \${this.at.y * 8}\`);
@@ -59,6 +59,9 @@ const calls = {
     maybe: ["this.found(@)?.age"],
     line: ["this.bump(@);", "this.n++;", "this.r = this.bump(@);"],
 };
+
+// What the calls change, and an object that no call gives
+const reads = { int: ["this.trace", "1"], bool: ["(this.trace !== 1)"], text: ["`n${this.trace}`"], float: ["(this.trace * 0.5)"], pair: ["{ a: this.trace, b: this.n }"], vector: ["new Vec3(this.trace, this.n, 0)"], gate: ["this.near!"], found: ["this.near"], maybe: ["this.near?.trace"] };
 
 const nothing = { found: "this.found(@ * 2)" };
 
@@ -125,4 +128,4 @@ const places = {
     ],
 };
 
-export default effects({ places, calls, nothing, shows, source, declares: /^(?:const|let|class|function) / });
+export default effects({ places, calls, reads, nothing, shows, source, declares: /^(?:const|let|class|function) / });

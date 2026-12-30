@@ -13,6 +13,9 @@
 //              the front end, which must stay so: one that is taken now has its mark left out.
 //   calls      { int: [call, ...], ... }: what fills a hole where no place does, with @ for its number. The first is a
 //              plain call, which each place is tried with once
+//   reads      { int: [read, ...], ... }: what does nothing: a field that the calls change, a value, another object's reference.
+//              Each place is tried with it in one hole and calls in the others, so what is read too late shows, and a call that
+//              is only made for some values of what is beside it
 //   nothing    { found: call, ... }: a call that gives none of what it looks for. Each place with a hole of the type is
 //              tried with it too, as most languages then leave out what comes after it in the line
 //   shows      { int: line, ... }: the statement that an expression of a type is tried in
@@ -33,7 +36,7 @@ const holes = place => parts(place).flatMap(text => [...text.matchAll(HOLE)].map
 const loose = place => /[ +]/.test(place.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\[[^\]]*\]|"[^"]*"/g, ""));
 const alone = (part, from, to) => /(?:[(\[]|, |[^=!<>]= |\breturn )$/.test(part.slice(0, from)) && /^(?:[)\],;\n]|$)/.test(part.slice(to));
 
-export function effects({ places, calls, nothing = {}, shows, source, changes, declares, comment = "//", names = ["E", "M"] }) {
+export function effects({ places, calls, reads = {}, nothing = {}, shows, source, changes, declares, comment = "//", names = ["E", "M"] }) {
     const refused = new Set(); // Of the table's places, those marked with ?
     const unmarked = place => {
         if (parts(place)[0][0] !== "?" && place[0] !== "?") return place;
@@ -57,7 +60,11 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, d
         const every = [...Object.entries(places).flatMap(([type, list]) => list.map(place => ({ ...shown(type, filled(place)), refused: refused.has(place) }))),
             ...Object.entries(calls).flatMap(([type, list]) => list.slice(1).map(place => shown(type, filled(place)))),
             ...Object.entries(places).flatMap(([type, list]) => list.filter(place => holes(place).some(of => nothing[of])).map(place =>
-                ({ ...shown(type, filled(place, of => (nothing[of] ? { place: nothing[of], of: [] } : call(of)))), refused: refused.has(place) })))];
+                ({ ...shown(type, filled(place, of => (nothing[of] ? { place: nothing[of], of: [] } : call(of)))), refused: refused.has(place) }))),
+            // (a place that is refused with calls in it may be taken with this)
+            ...Object.entries(places).flatMap(([type, list]) => list.filter(place => !/^#\w+;?$/.test(place)).flatMap(place => holes(place).flatMap((read, i, all) =>
+                (all.length > 1 || read === "gate" ? reads[read] ?? [] : []).map(text =>
+                    ({ ...shown(type, filled(place, (of, k) => (k === i ? { place: text, of: [] } : call(of)))), either: refused.has(place), read: true })))))];
         const mixed = Array.from({ length: count }, (_, i) => {
             const pick = randomOf((Math.imul(seed, 0x9E3779B1) ^ Math.imul(i + 1, 0x27D4EB2F)) >>> 0);
             const one = list => list[pick(list.length)];
@@ -67,7 +74,7 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, d
             const node = depth => type => (depth && inner[type]?.length && pick(10) < 6 ? filled(taken(inner[type]), node(depth - 1)) : filled(one(leaves[type]), node(0)));
             return filled(taken([...places.line, ...Object.values(shows)]), node(2));
         });
-        return [...every.map((body, i) => ({ name: names[0] + (i + 1), body, every: true })), ...mixed.map((body, i) => ({ name: names[1] + (i + 1), body, mixed: true }))];
+        return [...every.map((body, i) => ({ name: names[0] + (i + 1), body, every: !body.either, mixed: body.read, either: body.either })), ...mixed.map((body, i) => ({ name: names[1] + (i + 1), body, mixed: true }))];
     }
 
     // A place with its holes filled, each call with the next number from 1 to 9

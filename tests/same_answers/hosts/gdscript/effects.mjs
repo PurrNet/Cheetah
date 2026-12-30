@@ -25,6 +25,7 @@ var shots := 0
 var open := false
 var marks: Array[int] = []
 var other: It = null
+var near: It = null
 var wide: int:
 	get:
 		return shots * 2
@@ -80,6 +81,7 @@ func reset() -> void:
 	open = false
 	marks = [6, 5, 4]
 	other = null
+	near = self
 func tell(called: String, got: int) -> void:
 	print(called, " ", trace, " ", n, " ", got, " ", r, " [", s, "] ", b, " ", int(f * 8), " ", int(kind), " ", int(at.x), " ", int(at.y), " ", spot.x, " ", spot.y)
 	print(called, " ", cell.a, " ", cell.b, " ", age, " ", shots, " ", open, " ", other == null)
@@ -108,6 +110,9 @@ const calls = {
     found: ["found(@)"],
     line: ["bump(@)", "n += 1", "r = bump(@)"],
 };
+
+// What the calls change, and an object that no call gives
+const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["(\"n%d\" % trace)"], float: ["(trace * 0.5)"], vector: ["Vector3(trace, n, 0)"], gate: ["near"], found: ["near"] };
 
 const nothing = { found: "found(@ * 2)" };
 
@@ -165,4 +170,4 @@ const places = {
     ],
 };
 
-export default effects({ places, calls, nothing, shows, source, comment: "#" });
+export default effects({ places, calls, reads, nothing, shows, source, comment: "#" });

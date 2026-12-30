@@ -6,7 +6,8 @@ extends SceneTree
 ## local, and in a condition nothing can be written before, with a call in each place. The Purr has each call once, in GDScript's
 ## order, or the line is refused. The other hosts have the same (compiler/csharp/Cli/EffectsCoverage.cs, web/tests/effects_coverage.mjs).
 ##
-## Run in a copy of the demo by tests/run.cmake (MODE=effects), headless, with `-- <what godot --dump-extension-api writes>`.
+## Run in a copy of the demo by tests/run.cmake (MODE=effects), headless, with `-- <what godot --dump-extension-api writes>`, and
+## `<k>/<n>` after it for one of `n` parts.
 
 const TYPES := ["bool", "int", "float", "String", "Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Rect2", "Rect2i",
 	"Transform2D", "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Color", "StringName", "Array", "Dictionary"]
@@ -211,9 +212,13 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var from := Time.get_ticks_msec()
 	_members(JSON.parse_string(FileAccess.get_file_as_string(args[0])))
+	const EACH := 400
+	if args.size() > 1:
+		var part := int(args[1].get_slice("/", 0)) - 1
+		var parts := int(args[1].get_slice("/", 1))
+		uses.assign(range(uses.size()).filter(func(i: int) -> bool: return i / EACH % parts == part).map(func(i: int) -> Dictionary: return uses[i]))
 	var failed := 0
 	var at := 0
-	const EACH := 400
 	while at < uses.size():
 		var some := uses.slice(at, at + EACH)
 		at += EACH
@@ -231,10 +236,12 @@ func _initialize() -> void:
 			if use.refused != "":
 				continue
 			var body: String = bodies.get(i, "")
+			var own: String = use.code.replace(" and ", " && ").replace(" or ", " || ")
 			var after := -1
 			for call: int in use.order:
 				var came := RegEx.create_from_string("\\bUses_(?:t\\d+|of)\\((?:\\w+, )?%d\\)" % call).search_all(body)
-				var wrong := "loses a call" if came.is_empty() else "makes a call more than once" if came.size() > 1 else "makes its calls in another order" if came[0].get_start() < after else ""
+				var wrong := "loses a call" if came.is_empty() else "makes a call more than once" if came.size() > 1 else "makes its calls in another order" if came[0].get_start() < after \
+						else "makes a call only sometimes" if _sometimes(body, came[0].get_start()) and not _sometimes(own, own.find("(%d)" % call)) else ""
 				if wrong != "":
 					failed += 1
 					printerr("FAIL %s: `%s` %s:\n%s" % [use.member, _plain(use.code), wrong, body])
@@ -247,6 +254,37 @@ func _initialize() -> void:
 	var refused := uses.filter(func(use: Dictionary) -> bool: return use.refused != "").size()
 	print("%d uses of Godot's members: %d refused, %d wrong, the others with each call once and in order, in %d ms" % [uses.size(), refused, failed, Time.get_ticks_msec() - from])
 	quit(1 if failed > 0 else 0)
+
+
+# Whether what is at `at` is only done for some values of what is beside it, or more than once: after a `?`, `&&`, `||` or
+# `??` of the expression it's in, or under an `if` or a loop (tests/same_answers/sometimes.mjs, in GDScript)
+static func _sometimes(code: String, at: int) -> bool:
+	var deep := 0
+	var beside := false   # What is here is another argument, or another line
+	for i in range(at - 1, -1, -1):
+		var c := code[i]
+		if c in ")]" or c == "}" and deep > 0:
+			deep += 1
+		elif c in "([{":
+			var head := code.substr(0, i).strip_edges(false)
+			var under: bool = ["if", "while", "for", "foreach"].any(func(word: String) -> bool: return head == word or head.ends_with(" " + word) or head.ends_with("\n" + word))
+			if deep > 0:
+				deep -= 1
+				if deep == 0 and not beside and c == "(" and under:
+					return true
+				continue
+			if c == "(" and (head.ends_with("while") or head.ends_with(" for")) or c == "{" and head.ends_with("else"):
+				return true
+			beside = false
+		elif deep > 0:
+			continue
+		elif c in ",;}":
+			beside = true
+			if c == "}":
+				deep += 1
+		elif not beside and (code.substr(i, 3) in ["&& ", "|| ", "?? "] or code.substr(maxi(i - 1, 0), 3) == " ? " or code.substr(i, 5) == "else "):
+			return true
+	return false
 
 
 static func _plain(code: String) -> String:

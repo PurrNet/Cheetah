@@ -37,7 +37,7 @@ public class It
     public HashSet<int> set = new HashSet<int>();
     public Queue<int> queue = new Queue<int>();
     public Stack<int> stack = new Stack<int>();
-    public ItGate gate;
+    public ItGate gate, near;
     int Bump(int k) { trace = trace % 10000000 * 10 + k; n++; return k; }
     bool Fire(int k) { Bump(k); return k % 2 == 1; }
     string Name(int k) { Bump(k); return "n" + k; }
@@ -82,7 +82,7 @@ ${places.map(({ name, members, lines }) => `${members && members + "\n"}    int 
     }
     void Run()
     {
-        gate = GetComponent<ItGate>();
+        gate = near = GetComponent<ItGate>();
 ${places.map(({ name }) => `        Reset();\n        Tell("${name}", Go${name}());`).join("\n")}
     }
 }
@@ -99,6 +99,9 @@ const calls = {
     found: ["Found(@)"],
     line: ["Bump(@);", "n++;", "r = Bump(@);"],
 };
+
+// What the calls change, and an object that no call gives
+const reads = { int: ["trace", "1"], bool: ["(trace != 1)"], text: ["$\"n{trace}\""], pair: ["new ItPair(trace, n)"], maybe: ["near.may"], gate: ["near"], found: ["near"] };
 
 const nothing = { found: "Found(@ * 2)" };
 
@@ -121,7 +124,7 @@ const places = {
         "(r = #int)", "(r += #int)", "(array[#int % 3] = #int)", "array[#int % 3]++", "++list[#int % 3]", "list[#int % 3] += #int", "?#gate.age++",
         "#gate.age", "#gate.Raise(#int)", "#gate.Raise(#int, #int)", "#gate.Raise(more: #int, by: #int)", "#gate.Size", "#gate.marks[#int % 3]", "#gate.marks.Count", "#gate.pair.a",
         "#pair.a", "#pair.Sum(#int)", "new ItPair(#int, #int).Sum(#int)", "new ItPair { a = #int, b = #int }.b", "(#pair + #pair).a", "(-#pair).b",
-        "(#found?.age ?? #int)", "(#found?.may ?? #int)", "?((int?)#int).Value", "?++#gate.age", "(#found?.Raise(#int) ?? #int)", "(#maybe ?? #int)", "?#maybe.GetValueOrDefault(#int)", "#maybe.GetValueOrDefault()", "(#found ?? #gate).age",
+        "(#found?.age ?? #int)", "(#found?.may ?? #int)", "?((int?)#int).Value", "?++#gate.age", "(#found?.Raise(#int) ?? #int)", "(#maybe ?? #int)", "#maybe.GetValueOrDefault(#int)", "#maybe.GetValueOrDefault()", "(#found ?? #gate).age",
         "(#found?.marks[#int % 3] ?? 1)", "(#found?.pair.a ?? 1)", "(#found?.marks.Count ?? 1)",
         "#int switch { 1 => #int, 2 => #int, _ => #int }", "?#int switch { > 1 when #bool => #int, _ => #int }", "?#pair switch { { a: 1 } => #int, _ => 4 }", "?#pair switch { var x => x.a }",
         "?(#int, #int) switch { (1, 2) => #int, _ => 4 }", "#kind switch { ItKind.One => #int, _ => #int }", "?(#int is var y ? y : 3)", "?(#int is int z && #bool ? z : 3)", "?(n is int z && n > #int ? z : 3)",
@@ -129,7 +132,7 @@ const places = {
         "System.Math.Max(#int, #int)", "System.Math.Min(#int, #int)", "System.Math.Abs(#int)", "System.Math.Clamp(#int, #int, #int + 9)", "System.Math.Sign(#int)",
         "new List<int> { #int, #int }.Count", "new List<int>(#int).Count", "new int[#int].Length", "new[] { #int, #int }[1]", "new int[] { #int, #int }.Length",
         "list.IndexOf(#int)", "?list.Count(x => x > #int)", "?list.Sum(x => x + #int)", "?list.Where(x => x > #int).Count()", "?list.FirstOrDefault(x => x == #int)", "?list.Select(x => x * #int).Sum()", "?list.Take(#int).Sum()", "?list.Skip(#int).Count()", "list.ElementAt(#int % 3)", "?list.Max(x => x - #int)",
-        "?list.FindIndex(x => x > #int)", "?list.Find(x => x > #int)", "Array.IndexOf(array, #int)", "queue.Peek() + #int", "stack.Pop() + #int", "queue.Dequeue()", "?map.GetValueOrDefault(#int, #int)",
+        "?list.FindIndex(x => x > #int)", "?list.Find(x => x > #int)", "Array.IndexOf(array, #int)", "queue.Peek() + #int", "stack.Pop() + #int", "queue.Dequeue()", "map.GetValueOrDefault(#int, #int)",
         "checked(#int + #int)", "unchecked(#int + #int)", "(#int > 3 ? n : r)", "(int)MathF.Round(#int * 1.5f)", "?BitConverter.SingleToInt32Bits(#int)", "?HashCode.Combine(#int) * 0",
     ],
     bool: [
@@ -168,7 +171,7 @@ const places = {
         "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (int i = 0; i < 3; i++) if (#bool) return #int;",
         "Take(#int, out r);", "Take(#int, out var x); r = x + #int;", "Take(#int, out _);", "Grow(ref r, #int);", "?Grow(ref array[#int % 3], #int);", "Grow(ref pair.a, #int);", "?Grow(ref #gate.age, #int);", "Grow(by: #int, what: ref r);",
         "list.Add(#int);", "list.Insert(#int % 3, #int);", "list.RemoveAt(#int % 3);", "list.Remove(#int);", "list.AddRange(#gate.marks);", "list.AddRange(new[] { #int, #int });", "list.RemoveRange(#int % 2, #int % 2);", "?list.RemoveAll(x => x > #int + 4);", "list.Capacity = 10 + #int;", "#gate.marks.Capacity = 10;", "#gate.marks.Clear();", "?#gate.marks.TrimExcess();", "list.EnsureCapacity(#int);", "list.TrimExcess();", "list.Sort((x, y) => y - x);", "list.Reverse();", "list.ForEach(x => r += x + #int);", "?#gate.marks.Sort();", "?#gate.marks.Reverse();", "list.InsertRange(#int % 3, #gate.marks);",
-        "map.Add(10 + #int, #int);", "map.Remove(#int);", "?map.TryAdd(#int, #int);", "if (map.TryGetValue(#int, out var x)) r = x; else #line", "if (map.Remove(#int, out var x)) r = x;", "set.Add(#int);", "set.Remove(#int);", "set.UnionWith(new[] { #int, #int });", "queue.Enqueue(#int);", "stack.Push(#int);", "map.EnsureCapacity(#int);", "queue.EnsureCapacity(#int);", "Array.Fill(array, #int);", "Array.Resize(ref array, 3 + #int);", "Array.Clear(array, #int % 2, #int % 2);",
+        "map.Add(10 + #int, #int);", "map.Remove(#int);", "map.TryAdd(#int, #int);", "if (map.TryGetValue(#int, out var x)) r = x; else #line", "if (map.Remove(#int, out var x)) r = x;", "set.Add(#int);", "set.Remove(#int);", "set.UnionWith(new[] { #int, #int });", "queue.Enqueue(#int);", "stack.Push(#int);", "map.EnsureCapacity(#int);", "queue.EnsureCapacity(#int);", "Array.Fill(array, #int);", "Array.Resize(ref array, 3 + #int);", "Array.Clear(array, #int % 2, #int % 2);",
         "var made = new List<int>(#int); r = made.Count;", "var made = new List<int>(#int) { #int }; r = made[0];", "var made = new Queue<int>(#int); r = made.Count;", "var made = new Stack<int>(#int); r = made.Count;", "var made = new HashSet<int>(#int); r = made.Count;", "var made = new Dictionary<int, int>(#int); r = made.Count;", "var made = new List<int>(#gate.marks); r = made.Count;", "var made = new Dictionary<int, int> { [#int] = #int }; r = made.Count;", "var made = new Dictionary<int, int> { { #int, #int } }; r = made.Count;", "var made = new int[#int]; r = made.Length;", "int[] made = { #int, #int }; r = made[1];", "List<int> made = [#int, #int]; r = made[1];", "var made = new int[2, 3]; made[#int % 2, #int % 3] = #int; r = made[1, 2];", "var made = new ItPair[2]; made[#int % 2].a = #int; r = made[1].a;", "var made = new HashSet<int> { #int, #int }; r = made.Count;", "list = new List<int>(#int);", "list = new List<int> { #int };",
         "checked { r = #int; }", "unchecked { r = #int; }", ";", "int late; late = #int; r = late;", "int never = #int;", "bool kept = #bool; if (kept) r = 1;", "Bump(#int); Bump(#int);", "{ int x = #int; r = x; } { int x = #int; r += x; }",
         "int F(int x) => x + #int; r = F(#int) + F(1);", "int F(int x) { r += x; return #int; } F(#int); F(1);", "Func<int, int> f = x => x + #int; r = f(#int) + f(2);", "Func<int> f = () => #int; r = f() + f();", "Func<int> f = () => #int; list = new List<int>(f());", "Func<int> f = () => #gate.Raise(more: #int, by: #int); r = f();", "int F(int x) => System.Math.Max(val2: x, val1: #int); r = F(#int);", "Action f = () => Bump(#int); f(); f();", "Action<int> f = x => { r += x; #line }; f(#int);", "Func<int, int> f = Bump; r = f(#int);",
@@ -178,4 +181,4 @@ const places = {
     ],
 };
 
-export default effects({ places, calls, nothing, shows, source, declares: /^(?:const |using |var |ref |\([^()]*\) \w+ = |(?:[A-Z]\w*(?:<[^>]*>)?|int|bool)(?:\[,?\]|\?)? \w+(?: =|;|\())/ });
+export default effects({ places, calls, reads, nothing, shows, source, declares: /^(?:const |using |var |ref |\([^()]*\) \w+ = |(?:[A-Z]\w*(?:<[^>]*>)?|int|bool)(?:\[,?\]|\?)? \w+(?: =|;|\())/ });

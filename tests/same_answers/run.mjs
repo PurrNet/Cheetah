@@ -165,7 +165,7 @@ async function main() {
     if (bad.length > 3) console.log(`...and ${bad.length - 3} more generated:\n${bad.slice(3).map(c => `    ${c.name}: ${c.why}`).join("\n")}`);
     const ran = results.filter(c => c.generated), refused = ran.filter(c => c.plays?.refused);
     for (const by of kinds) {
-        const free = ran.filter(c => c.by === by && !c.every), no = free.filter(c => c.plays?.refused || !(c.answers?.length > 0)), most = by.refusable ?? MOST_REFUSED;
+        const free = ran.filter(c => c.by === by && !c.every && !c.either), no = free.filter(c => c.plays?.refused || !(c.answers?.length > 0)), most = by.refusable ?? MOST_REFUSED;
         if (free.length < 50 || no.length <= free.length * most) continue;
         console.log(`FAIL ${no.length} of ${free.length} generated programs are refused or not the language, more than ${most * 100} in a hundred: the test holds too little. The first, ${no[0].name}: ${no[0].plays?.refused ? said(no[0].plays.refused) : no[0].answers?.error ?? "it says nothing"}`);
         wrong.push(no[0]);

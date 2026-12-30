@@ -111,7 +111,8 @@ static partial class Program
             for (int call = place.From; call <= place.To; call++)
             {
                 var came = Regex.Matches(body, @"\bUses_(?:T\d+|Of)\((?:\w+, )?" + call + @"\)");
-                string wrong = came.Count == 0 ? "loses a call" : came.Count > 1 ? "makes a call more than once" : came[0].Index < after ? "makes its calls in another order" : null;
+                string wrong = came.Count == 0 ? "loses a call" : came.Count > 1 ? "makes a call more than once" : came[0].Index < after ? "makes its calls in another order"
+                    : Sometimes(body, came[0].Index) && !Sometimes(place.Code, Regex.Match(place.Code, @"\(" + call + @"\)").Index) ? "makes a call only sometimes" : null;
                 if (wrong != null)
                 {
                     problems.Add(place.Said + " " + wrong + ":\n" + body.TrimEnd());
@@ -280,5 +281,43 @@ static partial class Program
             }
         }
         return game;
+    }
+
+    // Whether what is at `at` is only done for some values of what is beside it, or more than once: after a `?`, `&&`, `||`
+    // or `??` of the expression it's in, or under an `if` or a loop (tests/same_answers/sometimes.mjs, in C#)
+    static bool Sometimes(string code, int at)
+    {
+        int deep = 0;
+        bool beside = false; // What is here is another argument, or another line
+        for (int i = at - 1; i >= 0; i--)
+        {
+            char c = code[i];
+            if (c == ')' || c == ']' || c == '}' && deep > 0)
+                deep++;
+            else if (c == '(' || c == '[' || c == '{')
+            {
+                string head = code.Substring(0, i).TrimEnd(), word = Regex.Match(head, @"\b(if|while|for|foreach|else)$").Value;
+                if (deep > 0)
+                {
+                    if (--deep == 0 && !beside && c == '(' && word.Length > 0)
+                        return true;
+                    continue;
+                }
+                if (c == '(' && (word == "while" || word == "for") || c == '{' && word == "else")
+                    return true;
+                beside = false;
+            }
+            else if (deep > 0)
+                continue;
+            else if (c == ',' || c == ';' || c == '}')
+            {
+                beside = true;
+                if (c == '}')
+                    deep++;
+            }
+            else if (!beside && Regex.IsMatch(code.Substring(Math.Max(i - 1, 0), Math.Min(5, code.Length - Math.Max(i - 1, 0))), @"^.(?:&& |\|\| |\?\? )|^ \? |^\Welse"))
+                return true;
+        }
+        return false;
     }
 }

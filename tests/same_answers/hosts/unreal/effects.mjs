@@ -35,6 +35,7 @@ struct FPair
 	UPROPERTY() bool bOpen = false;
 	UPROPERTY() TArray<int32> Marks;
 	UPROPERTY() AIt* Other = nullptr;
+	UPROPERTY() AIt* Near = nullptr;
 	int32 Hit(int32 K)
 	{
 		static const int32 Tens[] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000};
@@ -79,6 +80,7 @@ ${places.map(({ name, members, lines }) => `${members && members + "\n"}	int32 G
 		bOpen = false;
 		Marks = {6, 5, 4};
 		Other = nullptr;
+		Near = this;
 	}
 	void Tell(const FString& Called, int32 Got)
 	{
@@ -107,6 +109,9 @@ const calls = {
     found: ["Found(@)"],
     line: ["Hit(@);", "N++;", "R = Hit(@);"],
 };
+
+// An object that no call gives. (What the calls change has either value here, as C++ gives an expression no order.)
+const reads = { int: ["1"], gate: ["Near"], found: ["Near"] };
 
 const nothing = { found: "Found(@ * 2)" };
 
@@ -172,4 +177,4 @@ const places = {
 
 const changes = /(^|[^=!<>])=(?!=)|\+\+|--|\b(Raise|Add|AddUnique|Insert|Remove|RemoveAll|Pop|FindOrAdd)\(/;
 
-export default effects({ places, calls, nothing, shows, source, changes });
+export default effects({ places, calls, reads, nothing, shows, source, changes });

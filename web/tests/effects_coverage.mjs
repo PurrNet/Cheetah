@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sometimes } from '../../tests/same_answers/sometimes.mjs';
 import { said as saidBy } from '../../tools/lost_lines.mjs';
 
 const [by, program] = process.argv.slice(2);
@@ -278,7 +279,8 @@ for (const some of games) {
         let after = -1;
         for (const call of u.calls) {
             const came = [...body.matchAll(new RegExp(`\\b${call}\\b`, 'g'))].map(m => m.index);
-            const what = came.length === 0 ? 'loses a call' : came.length > 1 ? 'makes a call more than once' : came[0] < after ? 'makes its calls in another order' : '';
+            const what = came.length === 0 ? 'loses a call' : came.length > 1 ? 'makes a call more than once' : came[0] < after ? 'makes its calls in another order'
+                : sometimes(body, came[0]) && !sometimes(u.code, u.code.search(new RegExp(`\\b${call}\\b`))) ? 'makes a call only sometimes' : '';
             if (what) { wrong.push(`FAIL ${u.member}: \`${u.code}\` ${what}:\n${body}`); break; }
             after = came[0];
         }

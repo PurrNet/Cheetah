@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sometimes } from '../../../tests/same_answers/sometimes.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const option = name => process.argv.includes(name) ? resolve(process.argv[process.argv.indexOf(name) + 1]) : undefined;
@@ -205,7 +206,8 @@ async function look(at) {
     const bodies = new Map([...game.matchAll(/^system \w*?_Case(\d+)\b[^\n]*\n\{\n([^]*?)^\}/gm)].map(m => [Number(m[1]), m[2]]));
     for (const u of some.filter(u => !u.refused)) {
         const body = bodies.get(uses.indexOf(u)) ?? '', places = u.calls.map(call => [...body.matchAll(new RegExp(`\\b${call}\\b`, 'g'))].map(m => m.index));
-        const what = places.some(p => !p.length) ? 'loses a call' : places.some(p => p.length > 1) ? 'makes a call more than once' : u.first && places.some(p => p[0] < places[0][0]) ? 'makes its calls in another order' : '';
+        const what = places.some(p => !p.length) ? 'loses a call' : places.some(p => p.length > 1) ? 'makes a call more than once' : u.first && places.some(p => p[0] < places[0][0]) ? 'makes its calls in another order'
+            : u.calls.some((call, i) => sometimes(body, places[i][0]) && !sometimes(u.code, u.code.search(new RegExp(`\\b${call}\\b`)))) ? 'makes a call only sometimes' : '';
         if (what) wrong.push(`FAIL ${u.member}: \`${u.code}\` ${what}:\n${body}`);
     }
 }
