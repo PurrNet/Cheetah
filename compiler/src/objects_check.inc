@@ -439,6 +439,13 @@ static type made_again(checker *c, expr *e, type want);
 static bool same_but_kept(type a, type b);
 static bool untyped_list_side(const expr *e);
 
+// Whether `e` is a place that this machine's code, which only reads the match, may give a name with a written type. That
+// name then has what the place has: which places keep objects is worked out from the match's code alone (objects_flow.h)
+static bool names_match_object(const checker *c, const expr *e)
+{
+    return c->prog->objects == OBJECTS_MARKED && local_code(c) && (e->kind == E_NAME || e->kind == E_MEMBER || e->kind == E_INDEX);
+}
+
 // Whether the checked expression `e`, a plain value, goes where the match keeps objects, though something has a name for it:
 // the name should keep an object too, as each place one can come through does (objects_flow.h). Said, as a copy would be
 // another object
