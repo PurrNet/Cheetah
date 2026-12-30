@@ -714,6 +714,7 @@ bool purr_store_unpack_delta(purr_store *st, const purr_store *base, const purr_
                 for (uint32_t m = 0; m < k; m++) purr_page_release(st->pages[(size_t)c * tc + m], 1u);
                 return false;
             }
+            if (p == b) base->wcols[k][c] = NULL; // Two have it now, so the base's next write is to a page of its own
             st->pages[(size_t)c * tc + k] = p;
             st->rcols[k][c] = (uint8_t *)purr_page_data(p);
             st->wcols[k][c] = NULL;
@@ -757,6 +758,7 @@ void purr_store_need_pages(const purr_store *base, const purr_store_desc *desc, 
         const uint32_t k = i % hashed_cols;
         const bool have = c < base->chunks;
         const uint32_t used = have ? col_used_bytes(desc, k, purr_store_chunk_rows(base, c)) : 0u;
+        if (have) base->wcols[k][c] = NULL; // Its hash is kept with the page until the next write asks for the page again
         purr_needs_put(n, have, have ? purr_page_hash(base->pages[(size_t)c * tc + k], used) : 0u);
     }
 }

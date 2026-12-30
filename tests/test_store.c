@@ -175,6 +175,54 @@ PURR_TEST(store_copy_hash_pack_delta)
     purr_store_free(&patched, &slot_desc);
 }
 
+// A world that was loaded from another has that one's pages where they're the same, and that one goes on being written: so
+// does one whose pages were hashed to say what it lacks. Neither may write what the other has, or keep the hash of what was
+PURR_TEST(store_a_deltas_base_goes_on)
+{
+    purr_store base = {0}, now = {0}, loaded = {0};
+    for (uint32_t i = 0; i < 1500u; i++) slot_set(&base, purr_store_alloc_owned(&base, &slot_desc), (int32_t)i, (int32_t)i, 1.5f);
+    purr_store_copy(&now, &base, &slot_desc);
+    slot_set(&now, 1200u, 5, 6, 7.0f);
+    const uint64_t hash = purr_store_hash(PURR_HASH_START, &now, &slot_desc);
+    slot_set(&base, 3u, 1, 2, 3.0f); // Its pages are its own again, which it writes with no question asked
+    slot_set(&now, 3u, 1, 2, 3.0f);
+
+    purr_delta_writer d;
+    purr_delta_begin(&d, true, NULL, 0u, hash);
+    purr_store_pack_delta(&now, &base, &slot_desc, &d);
+    uint32_t size = 0u;
+    uint8_t *bytes = purr_delta_end(&d, &size);
+    purr_delta_reader r;
+    uint64_t said = 0u;
+    PURR_REQUIRE(purr_delta_open(&r, bytes, size, true, &said) && purr_store_unpack_delta(&loaded, &base, &slot_desc, &r));
+    PURR_CHECK(purr_store_read_at(&loaded, 1u, 4u, 3u) == purr_store_read_at(&base, 1u, 4u, 3u)); // One page, of both
+    slot_set(&base, 3u, 9, 9, 9.0f);
+    PURR_CHECK(slot_count_of(&base, 3u) == 9 && slot_count_of(&loaded, 3u) == 2);
+    slot_set(&loaded, 4u, 8, 8, 8.0f);
+    PURR_CHECK(slot_count_of(&base, 4u) == 3 && slot_count_of(&loaded, 4u) == 8);
+
+    // What it lacks of `now`: its first page of counts, which it wrote. Then it writes it as `now` has it, and lacks nothing
+    uint8_t hashes[512], lacks[2][64];
+    purr_writer w = {hashes, sizeof hashes, 0u, false, false};
+    purr_store_hash_pages(&now, &slot_desc, &w);
+    PURR_REQUIRE(!w.overflow);
+    slot_set(&base, 1200u, 5, 6, 7.0f);
+    uint32_t lacked[2];
+    for (int time = 0; time < 2; time++) {
+        purr_needs n;
+        purr_needs_begin(&n, hashes, w.size, lacks[time], sizeof lacks[time]);
+        purr_store_need_pages(&base, &slot_desc, &n);
+        lacked[time] = purr_needs_end(&n);
+        slot_set(&base, 3u, 1, 2, 3.0f);
+    }
+    PURR_CHECK(lacked[0] != lacked[1] || memcmp(lacks[0], lacks[1], lacked[0]) != 0);
+    PURR_CHECK(purr_store_hash(PURR_HASH_START, &base, &slot_desc) == purr_store_hash(PURR_HASH_START, &now, &slot_desc));
+    free(bytes);
+    purr_store_free(&base, &slot_desc);
+    purr_store_free(&now, &slot_desc);
+    purr_store_free(&loaded, &slot_desc);
+}
+
 #if !defined(__wasm__)
 typedef struct {
     void (*work)(void *context, uint32_t thread);
