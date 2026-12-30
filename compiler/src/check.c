@@ -19780,7 +19780,7 @@ static void resolve_field_types(const checker *c, const decl *d)
                                : t.kind == TY_SINGLETON ? "singletons"
                                : t.kind == TY_EVENT     ? "events"
                                                         : "inputs";
-            diag_error(at, "fields can't hold %s", what);
+            diag_error_rule(at, "fields can't hold %s", what);
             diag_note("to share fields between types, use a struct: 'struct Name { ... }'");
             break;
         }
