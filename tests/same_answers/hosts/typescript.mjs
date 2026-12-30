@@ -94,7 +94,7 @@ function source(body) {
 // What the module's import gives a program run as plain JavaScript
 const PAGE = `const on = () => () => {}, simulate = () => {}, Events = {}, Match = { nextTick: () => new Promise(setImmediate) };
 class Vec3 {
-    constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+    constructor(x = 0, y = 0, z = 0) { this.x = Math.fround(x); this.y = Math.fround(y); this.z = Math.fround(z); } // (an f32 each)
     add(o) { return new Vec3(this.x + o.x, this.y + o.y, this.z + o.z); }
     sub(o) { return new Vec3(this.x - o.x, this.y - o.y, this.z - o.z); }
     scale(s) { return new Vec3(this.x * s, this.y * s, this.z * s); }

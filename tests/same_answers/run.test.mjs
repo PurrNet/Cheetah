@@ -3,6 +3,7 @@
 //   node --test tests/same_answers/run.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { effects } from "./effects.mjs";
 import { FIELDS, generate, smaller, writer } from "./generate.mjs";
 import { limited } from "./limited.mjs";
 import { purrcSaid } from "./purrc_said.mjs";
@@ -122,6 +123,25 @@ test("what builds a program may take more memory than the program", async () => 
     const [built, ran] = await Promise.all([node(`${takes} console.log("begun");`), node(`console.log("begun"); setTimeout(() => { ${takes} }, 500);`)]);
     assert.deepEqual(built, { status: 0, said: "begun\n", over: null });
     assert.equal(ran.over, "1 GB of memory");
+});
+
+test("a place whose program throws has no answer, and those after it have theirs", async () => {
+    const table = effects({ places: { line: ["Set(#int);", "Stop(#int);", "Go(#int);"], int: [] }, calls: { int: ["Bump(@)"] }, shows: { int: "Show(#int);" }, source: list => list.map(c => c.name).join(" ") });
+    const list = table.made(1, 0).map(c => ({ ...c, source: table.source(c.body) }));
+    assert.equal(list.length, 3);
+    // Each program says two lines, and the second throws after its first
+    const run = stops => async some => new Map(some.map(({ name, source }) => {
+        const said = [];
+        for (const at of source.split(" ")) {
+            said.push(`${at} 1`);
+            if (stops && at === list[1].name) { said.push("throws Exception"); break; }
+            said.push(`${at} 2`);
+        }
+        return [name, said];
+    }));
+    const answers = await table.both({ host: run(true), match: run(false) }, list);
+    assert.deepEqual(answers.map(c => c.answers), [["1", "2"], [], ["1", "2"]]);
+    assert.deepEqual(answers.map(c => judge({ ...c, mixed: true }, c.answers, c.plays)), [null, null, null]);
 });
 
 test("what purrc says of Purr written wrong is the error's own words", () => {

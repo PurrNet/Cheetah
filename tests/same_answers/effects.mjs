@@ -110,9 +110,11 @@ export function effects({ places, calls, nothing = {}, shows, source, changes, d
             for (const { name, list } of asked) {
                 const answer = said.get(name) ?? {};
                 if (Array.isArray(answer)) {
+                    // One that stops with an exception takes those after it along: each is tried alone. What it said until then is no answer
+                    const told = c => answer.filter(line => line.startsWith(c.name + " "));
+                    const stops = answer.some(line => line.startsWith("throws ")) ? list.findLast(c => told(c).length) : undefined;
                     for (const c of list) {
-                        const its = answer.filter(line => line.startsWith(c.name + " ")).map(line => line.slice(c.name.length + 1));
-                        // One that stops with an exception takes those after it along: each is tried alone
+                        const its = c === stops ? [] : told(c).map(line => line.slice(c.name.length + 1));
                         if (its.length || list.length === 1) found.set(c.name, its); else groups.push([c]);
                     }
                     continue;
