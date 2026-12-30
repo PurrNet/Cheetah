@@ -3248,6 +3248,22 @@ static const attribute *attribute_named(const decl *d, const char *name);
 // Whether the code being checked is of a language with objects
 static bool in_objects(const checker *c) { return c->prog->of_objects && objects_unit(c->prog, c->unit); }
 
+// Whether `root` is a foreach's variable, a name after `is` or one an `out` argument declares, in a language with
+// objects: a name for the object itself, so what the code changes in it is that object's (the proof, sharing.h). In
+// Purr's own code it's a copy, which changing would do nothing for. Of a map's entry it's what's in its value: the
+// entry itself has a copy of the key, and the map's value changes by `items[key] = ...`.
+static bool names_object(const checker *c, const expr *root, const expr *target, const bool called)
+{
+    if (!in_objects(c) || root->bind != BIND_LOCAL) return false;
+    const stmt *l = root->local;
+    if (l->kind != S_FOREACH) return l->out_decl || (l->kind == S_VAR && !l->value && !l->delayed);
+    const type_kind over = l->value->type.kind;
+    if (over != TY_MAP) return over == TY_LIST || over == TY_ARRAY;
+    const expr *part = target;
+    while (part->kind != E_NAME && part->object != root) part = part->object;
+    return part->kind == E_MEMBER && str_eq_c(part->member, "value") && (part != target || called);
+}
+
 // Whether a list's element, a map's value or an array's element that a call of `m` changes is handed to it as a copy
 // that's put back once it returns (call_around). Only in a language with objects, where the line changes the element
 // itself: nothing else has it then, or the proof keeps it in the store. In Purr's own it's an error that says so.
@@ -14686,6 +14702,10 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
                    root->local->value->type.kind == TY_LIST ? "list" : "grid");
         diag_note("copy it into a 'mut var' to work with another place");
         return false;
+    }
+    if (names_object(c, root, target, called || arg_of)) {
+        ((stmt *)root->local)->is_mut = true;
+        return true;
     }
     if (root->bind == BIND_LOCAL && root->local->kind == S_FOREACH) {
         diag_error(root->at, "'" STR_FMT "' is a read-only copy of a foreach element", STR_ARG(root->name));

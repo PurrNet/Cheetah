@@ -10006,7 +10006,7 @@ static bool borrow_followed(const gen *g, const expr *src)
 // with no list in it there's nothing to copy, and it says false.
 static bool foreach_borrows(const gen *g, const stmt *s, const type held)
 {
-    if (!type_has_list(held) || g->task) return false;
+    if (!type_has_list(held) || g->task || s->is_mut) return false;
     // A place's list is read where it is (foreach_value); any other is the loop's own copy
     const expr *src = is_place(s->value) && !s->value->kept ? s->value : NULL;
     if (src && !borrow_followed(g, src)) return false;
@@ -11138,7 +11138,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const int round = task_mark(g);
         // Each element is a copy, or borrowed where nothing in the body can change it (foreach_borrows)
         const bool copy = type_has_list(s->type) && !borrows;
-        line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
+        line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task || s->is_mut ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
              copy ? element_copy_open(s->type) : "", k, list, index, copy ? ")" : "");
         line(g, o, "(void)%s;", local_cname(g, s->name));
         task_declare_local(g, local_cname(g, s->name), s->type, s);
@@ -22231,7 +22231,7 @@ static void gen_map_foreach(gen *g, const stmt *s)
         // The value is a copy, its lists too, unless the body can't change them (foreach_borrows)
         const type value = m->fields.items[1].type;
         const bool copy = type_has_list(value) && !foreach_borrows(g, s, value);
-        line(g, o, "%s%s %s = {.key = %s->key, .value = %s%s->value%s};", g->task ? "" : "const ", type_cname(m->entry), var, entry,
+        line(g, o, "%s%s %s = {.key = %s->key, .value = %s%s->value%s};", g->task || s->is_mut ? "" : "const ", type_cname(m->entry), var, entry,
              copy ? element_copy_open(value) : "", entry, copy ? ")" : "");
     }
     line(g, o, "(void)%s;", var);

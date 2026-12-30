@@ -4077,7 +4077,7 @@ static bool gen_indexed_list(gen *g, const stmt *s)
     const char *index = made_up(g, "i");
     line(g, o, "const int32_t %s = purr_xo ? (int32_t)purr_xo[purr_xk] : (int32_t)purr_xk;", index);
     const bool copy = type_has_list(s->type) && !borrows;
-    line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
+    line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task || s->is_mut ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
          copy ? element_copy_open(s->type) : "", k, list, index, copy ? ")" : "");
     line(g, o, "(void)%s;", local_cname(g, s->name));
     task_declare_local(g, local_cname(g, s->name), s->type, s);
