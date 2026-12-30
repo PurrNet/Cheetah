@@ -335,6 +335,7 @@ typedef struct project {
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
     bool parts_sized_3d, parts_sized_2d; // ...and one whose own size code may set (codes_size): its "partsSizedSource" too
+    const asset *tiled_said;             // The last file a box with Auto Tiling was said of whose size code may use
     bool bone_bodies_3d, bone_bodies_2d; // A body on an animated bone, or under one (body_at_bone): its "boneSource"
     bool parts_switch_3d; // ...one in 3D whose collider code may make a trigger, or solid: its "partsSwitchedSource" too
     struct input_names *input; // The Input Manager's names the code reads and what it reads them by (unity_input.inc)
