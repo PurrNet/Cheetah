@@ -239,7 +239,7 @@ life/makes/one_that_lives_at_once: differs: an Actor made in a tick lives from t
 # Many Actors
 crowds/train: differs: an Actor that reads another of its class gets what it had before the method ran for any
 crowds/read_each_other: differs: an Actor that reads another of its class gets what it had before the method ran for any
-crowds/write_what_they_see: broken: the match crashes where many Actors write texts of changing length in one tick
+crowds/write_what_they_see: broken: the match crashes where 300 Actors each write down all that a trace met in one tick
 crowds/make_and_destroy: differs: an Actor made in a tick lives from the next one
 
 # Small games

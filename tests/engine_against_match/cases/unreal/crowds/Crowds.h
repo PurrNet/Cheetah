@@ -20,6 +20,22 @@ public:
 	}
 };
 
+// Writes a line anew each tick, a number at a time
+UCLASS()
+class AScribe : public AOneOfMany
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() FString Said = TEXT("");
+	SIMULATE() void Write()
+	{
+		Ticks++;
+		Said = TEXT("");
+		for (int32 i = 0; i < (Ticks + Which) % 6; i++) Said += FString::Printf(TEXT(" %d%s"), i * Ticks, i % 2 == 0 ? TEXT("!") : TEXT(""));
+		Value = Said.Len();
+	}
+};
+
 // Writes down whom it sees along its X, as one that looks for something to use or to shoot at
 UCLASS()
 class ASeer : public AOneOfMany

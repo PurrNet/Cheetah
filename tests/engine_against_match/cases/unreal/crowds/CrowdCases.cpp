@@ -21,6 +21,7 @@ namespace
 CASES(crowds)
 {
 	LevelOfItsOwn(TEXT("write_text"), 2, TEXT("400 write themselves another name each tick."), [] { Crowd<ANamed>(400, [](ANamed&, int32) {}, TEXT("Value Said")); });
+	LevelOfItsOwn(TEXT("write_in_pieces"), 2, TEXT("400 write a line anew each tick, a number at a time."), [] { Crowd<AScribe>(400, [](AScribe&, int32) {}, TEXT("Value Said")); });
 	LevelOfItsOwn(TEXT("write_what_they_see"), 2, TEXT("300 trace along a row of posts and write down how far off each is, in a text of their own."), []
 	{
 		for (int32 i = 0; i < 5; i++) Block(TEXT("Cube"), V(600 + 100 * i, 0, 0), V(20, 2000, 100 + 60 * i));
