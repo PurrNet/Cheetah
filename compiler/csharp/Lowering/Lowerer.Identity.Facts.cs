@@ -185,9 +185,10 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
-            // It changes the match with no component it has to say so: it sets a tag, sends an event, adds a component or a
-            // joint, turns an object on or off, destroys one. Itself, or through what it calls
-            public bool Alters;
+            // It asks or sets what an entity has beside its class's fields: its tag, its layer, Godot's `Entity`. One it's handed
+            // is enough for that, so a static helper's `Entity` stays false, but neither a query's test nor plain C# can call
+            // it, as one that needs its own
+            public bool Looks;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
             public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
             // Core packages: Chunks.Streaming
@@ -250,7 +251,7 @@ namespace PurrNet.Cheetah.CSharp
 
             // The parameters a helper is handed beside its own: what its callers pass, in this order
             public bool Hidden => Transform != Access.None || Self != null && Self.Use != Access.None || Components.Any(b => b.Parameter == null && b.Use != Access.None)
-                || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity
+                || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity || Looks
                 || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null
                 || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None
                 || ChunksStreaming != Access.None;
@@ -1182,7 +1183,6 @@ namespace PurrNet.Cheetah.CSharp
                     f.World = Max(f.World, Access.Read);
                 return;
             }
-            f.Alters |= api is Api.AddComponent or Api.AddComponentValue or Api.RemoveComponent or Api.GiveOwnership or Api.RemoveOwnership or Api.Send or Api.DestroyObject;
             switch (api)
             {
                 case Api.GetComponent when self && method.TypeArguments[0] is INamedTypeSymbol type && IsComponentType(type):
@@ -1247,7 +1247,6 @@ namespace PurrNet.Cheetah.CSharp
             // that reads another entity's place goes through too
             var original = (method.ReducedFrom ?? method).OriginalDefinition;
             f.Snaps |= IsEntitySnap(original);
-            f.Alters |= f.Snaps || MatchChange(original, out bool mine) != null && !mine || original.Name == "Destroy" && IsPurr(original.ContainingType, "Entity");
             RigidbodyFacts(f, call, original);
             Rigidbody2DFacts(f, call, original);
             ControllerFacts(f, call, original);
@@ -1357,6 +1356,7 @@ namespace PurrNet.Cheetah.CSharp
         static void Asks(Facts f, Access use)
         {
             f.World = Max(f.World, use);
+            f.Looks = true;
             f.Entity |= HasOwn(f);
         }
 
@@ -1888,7 +1888,6 @@ namespace PurrNet.Cheetah.CSharp
                         changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
                         if (callee.WorldParameter == null)
                             changed |= Raise(ref f.World, callee.World);
-                        changed |= Altered(f, callee);
                         if (callee.Switches2D && !f.Switches2D)
                         {
                             f.Switches2D = true;
@@ -1963,6 +1962,8 @@ namespace PurrNet.Cheetah.CSharp
                                 f.Entity = true;
                                 changed = true;
                             }
+                            if (callee.Looks && !f.Looks)
+                                f.Looks = changed = true;
                             if (callee.Self != null && site.Receiver != null)
                                 changed |= Raise(ref site.Receiver.Use, callee.Self.Use);
                             foreach (var need in callee.Components.Where(b => b.Parameter == null || callee.Entry))
@@ -2003,14 +2004,6 @@ namespace PurrNet.Cheetah.CSharp
                     changed |= ReachCopies(f); // (Identity.Copies)
                 }
             }
-        }
-
-        // What a method it calls changes with no component to say so (`Alters`), it changes too
-        static bool Altered(Facts f, Facts callee)
-        {
-            if (f.Alters || !callee.Alters)
-                return false;
-            return f.Alters = true;
         }
 
         // A property of a component the code looked up, or that the entity may lack: what it reads of the entity is the

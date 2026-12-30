@@ -366,7 +366,7 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         case ForEachStatementSyntax loop when loop.SyntaxTree == e.SyntaxTree:
                             return IsEntityValue(loop.Expression, m);
-                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree:
+                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree && made.Span.End <= e.SpanStart:
                             return IsSimulated(made.Initializer.Value, m) || IsEntityValue(made.Initializer.Value, m)
                                 || IsMadeCollection(made.Initializer.Value) && !AskedOfUnity(local); // (Identity.Collections)
                     }
