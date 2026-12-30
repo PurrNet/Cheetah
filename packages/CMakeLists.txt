@@ -393,6 +393,13 @@ target_include_directories(purr_box2d_centered PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box2d_centered PRIVATE purr_box2d)
 add_test(NAME purr_box2d_centered COMMAND purr_box2d_centered)
 
+# A body and a collider skip a disabled shape (box2d/test/shape_disabled_test.c)
+purr_add_game(purr_box2d_shape_disabled SOURCES box2d/bridge.c box2d/test/shape_disabled.purr NAME shape_disabled PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/shape_disabled_test.c)
+target_include_directories(purr_box2d_shape_disabled PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_shape_disabled PRIVATE purr_box2d)
+add_test(NAME purr_box2d_shape_disabled COMMAND purr_box2d_shape_disabled)
+
 # A collider's and a body's casts and a collider's ray (Physics.CastAll and RaycastAll of an entity and a body; Unity's
 # Collider2D.Cast and Raycast, Rigidbody2D.Cast): as Unity's own answered of the same colliders
 purr_add_game(purr_box2d_casts SOURCES box2d/bridge.c box2d/test/casts.purr NAME casts PACKAGES Box2D box2d/box2d.purr

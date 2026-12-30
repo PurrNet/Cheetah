@@ -736,6 +736,7 @@ public class Reacher : SimulatedIdentity
 ```
 
 - **`OverlapPoint`** has no skin: a point on the edge is in, one 5 mm out isn't.
+- **A disabled collider** is skipped, as in Unity.
 - **`ClosestPoint`** gives the point of the collider (or of the body's colliders, the nearest) nearest the point, or
   the point itself where it's inside. **`Distance`** gives a `ColliderDistance2D`: `distance` between the nearest
   points, less than nothing by how deep they overlap (`isOverlapped`), `pointA` on the first and `pointB` on the
