@@ -78,7 +78,7 @@ typedef struct body {
     bool rewind;
     bool settings_applied;
     bool automatic_center_of_mass;
-    uint8_t weighed; // What Box3D has of the two below, from Weigh (WEIGHED_MASS, WEIGHED_CENTER)
+    uint8_t weighed; // What Box3D has of the two below, from Weigh (WEIGHED_MASS, WEIGHED_CENTER), and SENT
     float mass;
     purr_float3 center_of_mass;
     float step_sleep_time;
@@ -244,6 +244,11 @@ _Static_assert(offsetof(body, step_position) - SET == SETTINGS * sizeof(float) &
 #define WEIGHT offsetof(body, rewind)
 #define WEIGHT_BYTES 20
 enum { WEIGHED_MASS = 1, WEIGHED_CENTER = 2 };
+
+// ...and in the same byte, of a kinematic body, that the last step took it to a place it was sent to (targets.inc):
+// its speeds say how fast it went there, as every engine's do, and Box3D's own body is still, so that it goes nowhere
+// by itself in the next step. They're Box3D's only once the body is let go, which it then goes on at.
+enum { SENT = 4 };
 
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
                    && offsetof(body, weighed) == WEIGHT + 3 && offsetof(body, mass) == WEIGHT + 4
@@ -412,6 +417,7 @@ typedef struct left {
     float place[PLACE]; // Its place and speeds, as its component keeps them, if it's awake
     float sleep_time;   // How long Box3D has seen it still, if it's awake
     bool awake;         // Still awake after the step
+    bool sent;          // Its speeds are the ones it was sent at (SENT)
 } left;
 
 static left *lefts;
@@ -1219,13 +1225,17 @@ static bool sync_body(body *b)
     const body was = *b;
     uint16_t did = 0; // What was done, a bit each
     b3BodyId id;
+    // The speeds that are only how fast it was sent (SENT), and that code didn't write another over since
+    const bool sent = (b->weighed & SENT) != 0;
+    const bool goes_as_sent = sent && same(b->velocity, b->step_velocity);
+    const bool turns_as_sent = sent && same(b->angular_velocity, b->step_angular_velocity);
     if (b->id == 0) {
         b3BodyDef def = b3DefaultBodyDef();
         def.type = (b3BodyType)b->type;
         def.position = b3ToPos(vec(b->position));
         def.rotation = quat(b->rotation);
-        def.linearVelocity = vec(b->velocity);
-        def.angularVelocity = vec(b->angular_velocity);
+        if (!goes_as_sent || b->type != b3_kinematicBody) def.linearVelocity = vec(b->velocity);
+        if (!turns_as_sent || b->type != b3_kinematicBody) def.angularVelocity = vec(b->angular_velocity);
         def.linearDamping = b->linear_damping;
         def.angularDamping = b->angular_damping;
         def.gravityScale = b->gravity_scale;
@@ -1262,20 +1272,29 @@ static bool sync_body(body *b)
             }
         }
         if (b->type != b->step_type) {
+            // One let go of goes on as fast as it was sent, which Box3D has of it now, and turns from then on about
+            // where its weight is, whose speed is what's kept
+            if (goes_as_sent) b3Body_SetLinearVelocity(id, vec(b->velocity));
+            if (turns_as_sent) b3Body_SetAngularVelocity(id, vec(b->angular_velocity));
             b3Body_SetType(id, (b3BodyType)b->type);
+            if (goes_as_sent) b->velocity = float3(b3Body_GetLinearVelocity(id));
+            if (turns_as_sent) b->angular_velocity = float3(b3Body_GetAngularVelocity(id));
+            b->weighed &= (uint8_t)~SENT;
             retyped = true;
             did |= 64u;
         }
+        const bool own_speed = !goes_as_sent || !(b->weighed & SENT);
+        const bool own_turn = !turns_as_sent || !(b->weighed & SENT);
         if (!same(float3(b3ToVec3(b3Body_GetPosition(id))), b->position) || !same_turn(turn(b3Body_GetRotation(id)), b->rotation)) {
             b3Body_SetTransform(id, b3ToPos(vec(b->position)), quat(b->rotation));
             wake_moved(id);
             did |= 2u;
         }
-        if (!same(float3(b3Body_GetLinearVelocity(id)), b->velocity)) {
+        if (own_speed && !same(float3(b3Body_GetLinearVelocity(id)), b->velocity)) {
             b3Body_SetLinearVelocity(id, vec(b->velocity));
             did |= 4u;
         }
-        if (!same(float3(b3Body_GetAngularVelocity(id)), b->angular_velocity)) {
+        if (own_turn && !same(float3(b3Body_GetAngularVelocity(id)), b->angular_velocity)) {
             b3Body_SetAngularVelocity(id, vec(b->angular_velocity));
             did |= 8u;
         }
@@ -1955,6 +1974,7 @@ static void note_left(const world *w, const b3BodyEvents events)
         const b3BodyMoveEvent *event = &events.moveEvents[i];
         left *l = left_at((uint32_t)event->bodyId.index1);
         l->id = handle(event->bodyId.index1, event->bodyId.generation);
+        l->sent = false;
         l->awake = !event->fellAsleep;
         if (!l->awake) {
             l->sleep_time = 0.0f;
@@ -1973,6 +1993,7 @@ static void note_left(const world *w, const b3BodyEvents events)
         l->id = id;
         l->sleep_time = 0.0f;
         l->awake = false;
+        l->sent = false;
     }
     synced_count = 0;
 }
@@ -2273,6 +2294,17 @@ static body_places places_of(purr_rows *rows)
     return to;
 }
 
+// For Leave: whether a kinematic body's speeds are the ones it was sent at (SENT), from here on, written where its
+// component doesn't say so. Whether it did say another
+static bool sent_as(purr_rows *rows, const uint32_t row, const bool sent)
+{
+    const uint32_t flags = (uint32_t)purr_rows_ints(rows, 0, WEIGHT)[row];
+    const uint32_t bit = (uint32_t)SENT << 24; // `weighed` is the last of the four bytes
+    if (((flags & bit) != 0) == sent) return false;
+    purr_rows_ints_mut(rows, 0, WEIGHT)[row] = (int32_t)(flags ^ bit);
+    return true;
+}
+
 // The system Leave: where the step left each body, into its component, for the
 // bodies the step says something of (note_left). Of any other, a field is read
 // to find that out, and nothing else: a world with little moving costs it
@@ -2356,8 +2388,18 @@ void b3t_leave(purr_rows *rows, const physics *p)
             want_sleep = l->sleep_time;
         } else {
             const b3BodyId body_id = body_of(active, id);
-            // One that's out of the world is as its component says (sync_body)
-            if (!b3Body_IsValid(body_id) || !b3Body_IsEnabled(body_id)) continue;
+            if (!b3Body_IsValid(body_id)) continue;
+            // One that's out of the world is as its component says (sync_body), but one that was sent somewhere as it
+            // went out, which is still now
+            if (!b3Body_IsEnabled(body_id)) {
+                if (types[i] != b3_kinematicBody || !sent_as(rows, i, false)) continue;
+                if (!writing) {
+                    to = places_of(rows);
+                    writing = true;
+                }
+                for (int k = STILL; k < PLACE; k++) to.now[k][i] = to.step[k][i] = 0;
+                continue;
+            }
             asleep = b3Body_GetType(body_id) != b3_staticBody && !b3Body_IsAwake(body_id);
             if (!l && !asleep) continue; // Awake, and the step would have said so
             // Its fields as they are now, the ones this run wrote to among them: asked for here, as it's rare
@@ -2393,6 +2435,7 @@ void b3t_leave(purr_rows *rows, const physics *p)
             writing = true;
         }
         for (int k = 0; k < PLACE; k++) to.now[k][i] = to.step[k][i] = where[k];
+        if (types[i] == b3_kinematicBody) (void)sent_as(rows, i, l && l->awake && l->sent);
     }
 }
 

@@ -12,7 +12,8 @@
 //
 // Box3D keeps no speed for a body that's out, and puts one back still. Unity's 3D physics keeps a body's speeds through
 // its object being off (6000.0.85f2), and a body's component says them all along: a body comes back
-// with the speeds its component has, which is also what the component always said the next step starts from.
+// with the speeds its component has, which is also what the component always said the next step starts from. A
+// kinematic one that was on its way to a place is still, as Unity's is (put_out).
 //
 // What it costs: an entity that's off, a call a tick (TurnOff's) and a bit; a body that's out, a bit looked at a tick
 // (TurnOn's, over Box3D's set of bodies that are out). A world with no body out reads that set's count once a tick.
@@ -72,6 +73,15 @@ static void bring_in(const b3BodyId id, const int64_t on, const purr_float3 velo
     if (finite3(angular) && !none(angular)) b3Body_SetAngularVelocity(id, vec(angular));
 }
 
+// ...and out of it. Its component keeps the speeds it has, but for the ones a kinematic body was sent at, which Leave
+// takes from it: it's told of the body as of one Enter wrote to
+static void put_out(const b3BodyId id, const int64_t on)
+{
+    b3Body_Disable(id);
+    synced = grown(synced, synced_count, &synced_room, sizeof *synced);
+    synced[synced_count++] = on;
+}
+
 // The system TurnOff, for each entity that's off whose body Box3D has: seen this tick, and whether Box3D still has it
 // in the world
 bool b3t_still_in(const int64_t on)
@@ -91,7 +101,7 @@ void b3t_take_out(const int64_t on, purr_resident *state)
     const b3BodyId id = body_of(active, on);
     if (!b3Body_IsValid(id) || !b3Body_IsEnabled(id)) return;
     note('Q', &on, sizeof on);
-    b3Body_Disable(id);
+    put_out(id, on);
 }
 
 // The system TurnOn: the bodies Box3D has out of the world that neither an Off nor their BodySettings kept out this

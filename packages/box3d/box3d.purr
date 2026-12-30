@@ -91,7 +91,7 @@ component Body
     // weight, so it turns as they make it turn, as much heavier or lighter as `mass` makes it. Only a dynamic
     // body has a mass.
     bool automaticCenterOfMass = true; // Its weight is centered where its shapes put it, not at centerOfMass
-    byte weighed; // The package's own: which of the two below Box3D has (Weigh)
+    byte weighed; // The package's own: which of the two below Box3D has (Weigh), and whether it was sent (OwnVelocity)
     float mass; // In kilograms, whatever its shapes' volumes: 0 is what their densities make it
     float3 centerOfMass; // From where the body is, in its own frame, where automaticCenterOfMass is false
     float stepSleepTime = -1; // The package's own: -1 before its first step, then time still (for projections)
@@ -2678,7 +2678,7 @@ system TurnOn(World world, mut Physics physics)
     {
         long id = ReturningBody(i);
         if (physics.owners.TryGet(id, out var owner) && world.TryGet<Body>(owner, out var body))
-            BringBack(id, body.velocity, body.angularVelocity, physics.state);
+            BringBack(id, OwnVelocity(body), OwnAngularVelocity(body), physics.state);
         else
             BringBack(id, default, default, physics.state);
     }
@@ -2730,8 +2730,8 @@ extern system CheckBodies(Body body, mut Physics physics);
 
 // Where a body is to be after the next step, which takes it there (Unity's Rigidbody.MovePosition and MoveRotation):
 // a kinematic body goes there over the step, as fast as that takes, so it carries what rides it and pushes what's in
-// its way, and is left there, to the bit, with no speed; any other is put there as the step starts, as writing its
-// place would. `moves` and `turns` say which of the two the code set, and the step spends them: one it doesn't say
+// its way, and is left there, to the bit; any other is put there as the step starts, as writing its
+// place would. Its body says how fast it went there until the next step, as Unity's does, and goes no further by it. `moves` and `turns` say which of the two the code set, and the step spends them: one it doesn't say
 // stays as it is. An entity that's to be moved this way is spawned with one, set when it's to move: an entity that
 // has none pays nothing for any of it, and one that has one moves to no other archetype for it.
 [Before(PhysicsStages.Step)]
@@ -2741,10 +2741,19 @@ component Target
     quaternion rotation = quaternion.identity;
     bool moves; // `position` is where the body is to be
     bool turns; // `rotation` is how it's to be turned
-#if PACKAGE_NAMED_TouchVelocity
-    float3 sent; // How fast the step takes a kinematic body there...
-    float3 sentBefore; // ...and the last one took it, by which the step found what it touches (Physics.TouchVelocity)
-#endif
+}
+
+// How fast a body goes on by itself in the next step: its velocity, but none for a kinematic one that the last step took
+// to a place it was sent to (Target), whose velocity says how fast it went there
+float3 OwnVelocity(Body body)
+{
+    return (body.weighed & 4) != 0 && body.velocity == body.stepVelocity ? default : body.velocity;
+}
+
+// ...and the same of how it turns
+float3 OwnAngularVelocity(Body body)
+{
+    return (body.weighed & 4) != 0 && body.angularVelocity == body.stepAngularVelocity ? default : body.angularVelocity;
 }
 
 // A level box moving sideways or turning into an upright capsule. In box space the
@@ -2812,10 +2821,6 @@ float3 IncomingCapsulePush(World world, Entity entity, Body obstacle, Box box, f
 [Stage(PhysicsStages.Step, 2)]
 system DropTargets(mut Target target, with Off)
 {
-#if PACKAGE_NAMED_TouchVelocity
-    if (target.sent != default) target.sent = default;
-    if (target.sentBefore != default) target.sentBefore = default;
-#endif
     if (!(target.moves || target.turns)) return;
     target.moves = false;
     target.turns = false;
@@ -2826,18 +2831,6 @@ system DropTargets(mut Target target, with Off)
 extern system PlaceTargets(mut Body body, Target target);
 
 #if PACKAGE_NAMED_TouchVelocity // Only in a game that asks how fast two came together
-// How fast each body is sent, ahead of its sending: nothing for one that isn't, that only turns, or that's sent to no
-// place (MoveTo)
-[Stage(PhysicsStages.Step, 19)]
-system KeepSent(Body body, mut Target target, Time time, without Far, without Off)
-{
-    if (!time.stepping) return;
-    float3 way = body.type == BodyType.Kinematic && body.id != 0 && target.moves ? target.position - body.position : float3(0, 0, 0);
-    float3 sent = Math.LengthSq(way) < 1e38 ? way / time.dt : float3(0, 0, 0);
-    if (target.sentBefore != target.sent) target.sentBefore = target.sent;
-    if (target.sent != sent) target.sent = sent;
-}
-
 [NativeName("b3t_keep_starts")]
 extern void KeepStarts();
 
@@ -2846,21 +2839,24 @@ extern float3 Started(long body, float3 was);
 
 // How fast the body an entity's touches are of (its own, or the one it's a part of) was as the step found it:
 // what the step before left, with what the tick's code wrote in it (starts.inc), and of a kinematic one a Target sends,
-// how fast the last step took it, which the touch was found by. Nothing for a collider that never moves, nor for a
-// character, however it's moved: Unity's own from 6000.3 on counts one as still (6000.0's counts its Move).
+// how fast the last step took it, which the touch was found by and its velocity says. Nothing for a collider that never
+// moves, nor for a character, however it's moved: Unity's own from 6000.3 on counts one as still (6000.0's counts its
+// Move).
 float3 SpeedAtTouch(World world, Entity entity)
 {
     mut Entity of = entity;
     if (!world.Has<Body>(of) && world.TryGet<Part>(of, out var part)) of = part.of;
     if (!world.TryGet<Body>(of, out var body) || body.type == BodyType.Static || world.Has<CharacterController>(of)) return default;
-    float3 speed = Started(body.id, world.TryGetPrevious<Body>(of, out var before) ? before.velocity : default);
-    return body.type == BodyType.Kinematic && world.TryGet<Target>(of, out var target) ? speed + target.sentBefore : speed;
+    if (!world.TryGetPrevious<Body>(of, out var before)) return Started(body.id, default);
+    float3 own = OwnVelocity(before);
+    float3 speed = Started(body.id, own);
+    return body.type == BodyType.Kinematic ? speed + (before.velocity - own) : speed;
 }
 #endif
 
 // A kinematic body given the speeds that take it where its target says over this step (b3Body_SetTargetTransform),
-// once Enter has it where its component says: after the step it's put there and stilled (targets.inc). Last of this
-// offset's, so that a body made able to move this tick moves. What's far is held, and goes nowhere.
+// once Enter has it where its component says: after the step it's put there, and goes no further (targets.inc). Last of
+// this offset's, so that a body made able to move this tick moves. What's far is held, and goes nowhere.
 [NativeName("b3t_move_to")]
 extern void MoveTo(long body, float3 position, quaternion rotation, float dt, mut Resident state);
 
