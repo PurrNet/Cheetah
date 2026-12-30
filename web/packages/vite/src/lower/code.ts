@@ -5,6 +5,7 @@ import ts from "@typescript/typescript6";
 import { NAV_PARTS, navHeld, navNamed, navReferenced, navText, type NavMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { copyOf, ownName, type Classes } from "./classes.js";
+import { Effects, isAssignment, isEffect, skipOuter } from "./effects.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
     articled, CARRIED, heardByEach, isEnum, isNav, NAV, navSlot, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
@@ -496,6 +497,8 @@ export class Code {
     private readonly outside = new Set<ts.Node>();
     /** How many lines the statements inside the one being lowered wrote, which aren't its own. */
     private nested = 0;
+    /** The calls and changes of the body being lowered, each held to account. None outside one. */
+    private effects: Effects | null = null;
     /** Why the one being lowered writes no line, once said (because). */
     private reason = false;
     /** The innermost statement that was refused. */
@@ -561,7 +564,17 @@ export class Code {
 
     /** The body's statements, each a line or more of `out`. False once something in it was refused. */
     body(indent: number): boolean {
-        const body = this.method.node.body!;
+        const { effects } = this.out;
+        this.effects = this.out.effects = new Effects();
+        try {
+            return this.bodyOf(this.method.node.body!, indent);
+        } finally {
+            this.effects = null;
+            this.out.effects = effects;
+        }
+    }
+
+    private bodyOf(body: ts.Block, indent: number): boolean {
         const chunk = this.form === "entry" && this.method.eventChunk && heardByEach(this.method)
             ? this.method.params.find(p => p.type.k === "chunk") : undefined;
         if (chunk) this.out.line(indent, `Chunks.Chunk ${this.purrName(chunk.name)} = Chunks.ChunkOf(purrHeard.chunk);`, chunk.node);
@@ -599,7 +612,10 @@ export class Code {
                 this.out.lost(this.refusedAt ?? statement); // Unless why was said, here or where what it uses is declared
             }
         }
-        if (ok) this.neverReached(body);
+        if (ok) {
+            this.neverReached(body);
+            this.effectsLost(body);
+        }
         return ok;
     }
 
@@ -608,17 +624,22 @@ export class Code {
      * nothing for a reason given to because(). One that ends as none of them is marked, and purrc says so at its line.
      */
     private told(node: ts.Node, run: () => void): void {
-        const { out, nested, reason } = this, before = out.lines.length;
+        const { out, nested, reason } = this, { own } = out, before = out.lines.length;
         this.reached.add(node);
         this.nested = 0;
         this.reason = false;
+        out.own = [];
         try {
             run();
+            if (out.lines.length - before > this.nested) this.effects?.wroteWith(node);
+            else if (!this.reason) out.lost(node);
+            this.effects?.wroteByName(node, out.own);
         } catch (e) {
             if (e instanceof Refused) this.refusedAt ??= node;
             throw e;
+        } finally {
+            out.own = own;
         }
-        if (out.lines.length - before === this.nested && !this.reason) out.lost(node);
         this.nested = nested + out.lines.length - before;
         this.reason = reason;
     }
@@ -626,13 +647,52 @@ export class Code {
     /** The statement being lowered writes no line of its own, and this is why. */
     private because(node: ts.Node, why: string): void {
         this.reason = true;
+        this.effects?.wroteWith(node);
         this.out.nothing(node, why);
     }
 
     /** `node`, which is never lowered, and why. */
     private leftOut(node: ts.Node, why: string): void {
         this.outside.add(node);
+        this.effects?.excuse(node);
         this.out.nothing(node, why);
+    }
+
+    /** `node`'s Purr by `make`, with its mark in it where it does something: Effects. */
+    private effect(node: ts.Expression, make: () => Value): Value {
+        const { effects, out } = this;
+        if (!effects) return make();
+        return effects.made(node, () => out.lines.length, make, (value, mark) => {
+            const { missing } = value;
+            const [code, found] = missing ? mark(value.code, missing.value.code) : mark(value.code);
+            return code === value.code ? value : { ...value, code: code!, ...(missing ? { missing: { ...missing, value: { ...missing.value, code: found! } } } : {}) };
+        }, () => ts.isCallExpression(node) && this.givenCall(node));
+    }
+
+    /** Whether something in `node` that is still to be worked out does something. */
+    private acts(node: ts.Node): boolean {
+        return !this.done.has(node) && (isEffect(node) && !this.onlyAsks(node) || !!ts.forEachChild(node, n => this.acts(n) || undefined));
+    }
+
+    /** Whether a call is the engine's or TypeScript's own, and runs no method or constructor of the game's. */
+    private givenCall(node: ts.CallExpression | ts.NewExpression): boolean {
+        const of = this.checker.getResolvedSignature(node)?.declaration;
+        return !of || of.getSourceFile().isDeclarationFile;
+    }
+
+    /** Whether nothing is lost with `node`: a call that only works out a value or looks something up, a `new` that runs none of the game's code. */
+    private onlyAsks(node: ts.Node): boolean {
+        if (ts.isNewExpression(node)) return this.givenCall(node);
+        return ts.isCallExpression(node) && this.givenCall(node) && (this.onlyGives(node) || node.expression.getText().endsWith(".findAll"));
+    }
+
+    /** Marks each call or change in `body` that was dropped from the line it's in. */
+    private effectsLost(body: ts.Node): void {
+        const within = (f: ts.Node) => {
+            const its = (f as ts.FunctionLikeDeclaration).body;
+            return !!its && (!ts.isBlock(its) || !its.statements.length || its.statements.some(s => this.reached.has(s)));
+        };
+        for (const node of this.effects?.lost(body, within, n => this.onlyAsks(n)) ?? []) this.out.lost(node);
     }
 
     /** Marks each statement in `node` that the lowering never came to. A function's are the match's where one of them is. */
@@ -1582,6 +1642,7 @@ export class Code {
         if (!arrow || !ts.isArrowFunction(arrow) || arrow.parameters.length) {
             throw this.refuse("PTS0002", arrow ?? node, "View needs an arrow function with no parameters: View(() => sound.play())");
         }
+        this.effects?.excuse(arrow); // The page's
         let verified = false;
         if (options) {
             const property = ts.isObjectLiteralExpression(options) && options.properties.length === 1
@@ -1980,6 +2041,7 @@ export class Code {
         if (this.wheelAssignment(cleanLeft, operator, right, node, indent)) return;
         if (ts.isPropertyAccessExpression(cleanLeft) || ts.isElementAccessExpression(cleanLeft)) this.staysDuring(cleanLeft.expression, [right]);
         if (this.navAssignment(cleanLeft, operator, right, node, indent)) return;
+        this.placeFirst(left, right, node, indent);
         const target = this.target(left);
         // `this.gold += await ...`: added to what it was before the wait, as in TypeScript
         let was: Value | null = null;
@@ -2050,6 +2112,27 @@ export class Code {
             this.out.line(indent, "}", null);
         }
         if (guard) this.out.line(indent - 1, "}", null);
+    }
+
+    /**
+     * `this.nearest().hp = this.roll()`, `this.at(1).items[this.next()] = 2`: whose place it is comes first in TypeScript,
+     * then each index, then the value. Another entity's is changed once its value is known, so those are kept before it.
+     */
+    private placeFirst(left: ts.Expression, right: ts.Expression, node: ts.Node, indent: number): void {
+        const parts: ts.Expression[] = [];
+        let at = skipOuter(left);
+        for (; ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at); at = skipOuter(at.expression)) {
+            if (ts.isElementAccessExpression(at)) parts.unshift(at.argumentExpression);
+        }
+        if (!this.acts(at)) return;
+        parts.unshift(at);
+        const last = this.acts(right) ? parts.length : parts.map(p => this.acts(p)).lastIndexOf(true);
+        for (const part of parts.slice(0, last)) {
+            if (this.placed(part)) continue;
+            const value = this.expression(part), name = `purrOnce${++this.temps}`;
+            this.out.line(indent, `var ${name} = ${value.code};`, node);
+            this.done.set(part, { ...value, code: name, strength: undefined });
+        }
     }
 
     /** What `left op= right` changes a number by, refused where the place can't have what JavaScript gives: `this.hp *= 1.5` of an i32. */
@@ -3315,6 +3398,7 @@ export class Code {
         if (value.missing) {
             // target?.hp: there is one, and it isn't 0. One that can't be asked twice gives zero where there is none
             const { value: found, tests, once } = value.missing;
+            if (once && this.runsOn(skipOuter(node))) throw this.inConstFirst(once); // It would run on nothing
             const is = this.truth(node, found, true);
             const all = once || !tests.length ? is : joined(allOf(tests), "&&", is, BOOL);
             return names ? all : not(all);
@@ -3380,10 +3464,10 @@ export class Code {
     }
 
     private expression(node: ts.Expression, want?: PType): Value {
-        if (!this.worker) return this.expressionOf(node, want);
+        if (!this.worker) return this.effect(node, () => this.expressionOf(node, want));
         // What a statement reached before this (an assignment's target) is the statement's to say
         const before = this.needs.reached();
-        const value = this.expressionOf(node, want);
+        const value = this.effect(node, () => this.expressionOf(node, want));
         if (!before) this.alone(node);
         return value;
     }
@@ -4509,7 +4593,7 @@ export class Code {
             throw this.refuse("PTS0002", node, `${struct.said} is made with every field. Add ${missing.join(", ")}: ` +
                 `{ ${struct.fields.map(f => f.name + ": ...").join(", ")} }`);
         }
-        return { code: `${struct.name} { ${struct.fields.map(f => `${purrWord(f.name)} = ${given.get(f.name)!}`).join(", ")} }`, type };
+        return { code: `${struct.name} { ${[...given].map(([name, code]) => `${purrWord(name)} = ${code}`).join(", ")} }`, type }; // Worked out as they're written
     }
 
     /** `{ r: 1, g: 0, b: 0, a: 1 }` where a shared library has a value the page has no class for, or `{ ...stats.tint }`. */
@@ -5160,10 +5244,11 @@ export class Code {
 
     /**
      * `this.nearest()?.hp ?? 0`, `this.nearest()?.hp === 3`: whether there is one is asked beside what it has, so what has
-     * a call in it is worked out once, on a line before. A condition alone needs none (truth).
+     * a call in it is worked out once, on a line before. A condition alone needs none (truth), but for one that runs
+     * something on what there is: `if (this.nearest()?.hurt(1))`.
      */
     private askOnce(node: ts.PropertyAccessExpression | ts.CallExpression): void {
-        if (!ts.isOptionalChain(node) || this.goesOn(node) || this.statementCall === node || !this.besideChain(node) || !this.first(node)) return;
+        if (!ts.isOptionalChain(node) || this.goesOn(node) || this.statementCall === node || !this.besideChain(node) && !this.runsOn(node) || !this.first(node)) return;
         const asked: ts.Expression[] = [];
         for (let at: ts.Expression = node; ts.isPropertyAccessExpression(at) || ts.isCallExpression(at); at = skipOuter(at.expression)) {
             if (at.questionDotToken && ts.isPropertyAccessExpression(at) && !this.placed(at.expression)) asked.unshift(skipOuter(at.expression));
@@ -5175,6 +5260,13 @@ export class Code {
             this.out.line(this.line!.indent, `var ${name} = ${value.code};`, this.line!.node);
             this.done.set(e, { ...value, code: name, strength: undefined });
         }
+    }
+
+    /** Whether a chain runs a method of what it finds that may change something, or works out what does to ask it: nothing of it runs where it finds none. */
+    private runsOn(node: ts.Expression): boolean {
+        if (!ts.isOptionalChain(node)) return false;
+        return ts.isCallExpression(node) && (!this.onlyAsks(node) || node.arguments.some(a => this.acts(a)))
+            || !(ts.isPropertyAccessExpression(node) && node.questionDotToken) && this.runsOn(node.expression);
     }
 
     /** Whether the reference `entity`, of `cls`, names one. */
@@ -5765,6 +5857,7 @@ export class Code {
                 if (isAssignment(up.operatorToken.kind) ? up.right === at : up.left === at) continue;
                 return false;
             }
+            if (ts.isConditionalExpression(up) && up.condition === at) continue;
             if (ts.isVariableDeclaration(up)) return ts.isVariableDeclarationList(up.parent) && ts.isVariableStatement(up.parent.parent) && up.parent.declarations[0] === up;
             return (ts.isExpressionStatement(up) || ts.isReturnStatement(up) || ts.isIfStatement(up) || ts.isForOfStatement(up)) && up.expression === at;
         }
@@ -8090,11 +8183,17 @@ export class Code {
     /** `target?.next === undefined`, `target?.next == null` (`either`): of a chain, with nothing on its other side. */
     private chainIsNone(chain: Missing, one: ts.Expression, equal: boolean, nullWritten: boolean, either: boolean, node: ts.Node): Value {
         if (chain.once) throw this.inConstFirst(chain.once);
-        const there = allOf(chain.tests), { type } = chain.value, family = type.k === "struct" ? type.of.family : undefined;
+        let there = allOf(chain.tests);
+        const { type } = chain.value, family = type.k === "struct" ? type.of.family : undefined;
         const strict = nullWritten && !(ts.isBinaryExpression(node) && [ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(node.operatorToken.kind));
         if (!either || type.k !== "entity" && !family) {
             if (strict) {
                 throw this.refuse("PTS0002", node, `${one.getText()} is undefined where there is no ${this.familyIn(skipOuter(one))}, and never null. Use ${equal ? "===" : "!=="} undefined.`);
+            }
+            // Only whether there is one is asked, and what the chain does is done all the same
+            if (this.acts(one)) {
+                this.support.add("purrDone");
+                there = joined(there, "&&", { code: `purrDone(${chain.value.code})`, type: BOOL }, BOOL);
             }
             return equal ? not(there) : there;
         }
@@ -8365,10 +8464,6 @@ export class Code {
     }
 }
 
-function isAssignment(kind: ts.SyntaxKind): boolean {
-    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
-}
-
 /** An enum's value as the number it is, and any other as it is. */
 function counted(value: Value): Value {
     return isEnum(value.type) && !value.optional ? { code: `int(${value.code})`, type: INT, missing: value.missing } : value;
@@ -8565,6 +8660,13 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "{",
         "    int whole = a / b;",
         "    return a % b != 0 && (a < 0) == (b < 0) ? whole + 1 : whole;",
+        "}",
+    ],
+    purrDone: [
+        "/// Works out a value where only that it's worked out matters.",
+        "bool purrDone<purrValue>(purrValue value)",
+        "{",
+        "    return true;",
         "}",
     ],
     purrTextSlice: [
@@ -8951,11 +9053,6 @@ function lineOf(node: ts.Node): number {
 /** "Hero.ts:12" */
 function fileLine(node: ts.Node): string {
     return `${node.getSourceFile().fileName.replace(/^.*[\\/]/, "")}:${lineOf(node)}`;
-}
-
-function skipOuter(node: ts.Expression): ts.Expression {
-    while (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)) node = node.expression;
-    return node;
 }
 
 /** Whether a case's statements end where the next case can't be reached from it. */

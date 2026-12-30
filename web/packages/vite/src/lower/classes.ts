@@ -70,16 +70,24 @@ export function ownName(checker: ts.TypeChecker, symbol: ts.Symbol | undefined):
     return symbol.name;
 }
 
+/** Whether holdsSimulated may find something in a file of this text. */
+export function mayHoldSimulated(text: string): boolean {
+    return SIMULATED_TEXT.test(text) || /\bextends\b|@\w/.test(text);
+}
+
 /** A file's text names what the lowering reads: a base of the framework's, a defined entity or an animator controller. */
-export const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity|AnimatorController)\b|@(?:simulate|on|onChanged|command|viewCall|matchResult|native)\b/;
+const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity|AnimatorController)\b|@(?:simulate|on|onChanged|command|viewCall|matchResult|native)\b/;
 
 /**
  * A file the lowering reads: one SIMULATED_TEXT finds, or one whose top-level class extends a simulated class of
- * another file (`class Coin extends Pickup`), which names none of those words.
+ * another file (`class Coin extends Pickup`), or that marks something by another name (`import { simulate as tick }`),
+ * which names none of those words.
  */
 export function holdsSimulated(checker: ts.TypeChecker, file: ts.SourceFile): boolean {
     if (SIMULATED_TEXT.test(file.text)) return true;
-    if (!/\bextends\b/.test(file.text)) return false;
+    if (!mayHoldSimulated(file.text)) return false;
+    const marked = (node: ts.Node): boolean => ts.canHaveDecorators(node) && !!ts.getDecorators(node)?.some(d => markOf(checker, d)) || !!ts.forEachChild(node, n => marked(n) || undefined);
+    if (file.statements.some(marked)) return true;
     for (const node of file.statements) {
         if (!ts.isClassDeclaration(node)) continue;
         const heritage = node.heritageClauses?.find(h => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0];
@@ -100,6 +108,12 @@ export const EVENTS = ["Started", "EarlySpawned", "Spawned", "Destroyed", "Playe
 const HEARD = ["Spawned", "Destroyed", "PlayerJoined", "PlayerLeft", "Shown", "Hidden"];
 /** What this machine alone hears: it starts or stops showing an entity. */
 const SHOWN = ["Shown", "Hidden"];
+
+/** What @purrnet/cheetah calls a decorator, whatever name the file imported it by, or undefined for one of anything else. */
+function markOf(checker: ts.TypeChecker, decorator: ts.Decorator): string | undefined {
+    const expression = decorator.expression;
+    return ownName(checker, checker.getSymbolAtLocation(ts.isCallExpression(expression) ? expression.expression : expression));
+}
 
 /** A decorator of @purrnet/cheetah's on a member: its name, and what it's handed. */
 interface Mark {
@@ -1724,8 +1738,7 @@ export class Classes {
 
     /** The decorator's name where it's one of the framework's. */
     private markOf(decorator: ts.Decorator): string | undefined {
-        const expression = decorator.expression;
-        return ownName(this.checker, this.checker.getSymbolAtLocation(ts.isCallExpression(expression) ? expression.expression : expression));
+        return markOf(this.checker, decorator);
     }
 
     /** The match runs nothing of a class that isn't simulated, so what is marked in one would be lost without a word. */

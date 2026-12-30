@@ -49,7 +49,7 @@ const PAGE_CAMERA = [
 
 export { originAt, type Origin } from "./out.js";
 export type { Problem } from "./model.js";
-export { holdsSimulated, SIMULATED_TEXT } from "./classes.js";
+export { holdsSimulated, mayHoldSimulated } from "./classes.js";
 export { bindPacket, holdsPacket, packagedPackets, PACKET_TEXT, type PacketBinding, type PacketShape } from "./packets.js";
 
 /** The game's settings (Purr's `settings`): the title always, the rest where the project says them. */

@@ -1,0 +1,38 @@
+// A call that does something is done wherever in a line it's written, in TypeScript's order, and only where TypeScript does it
+import { Events, on, Simulated, simulate as tick, type i32 } from "@purrnet/cheetah";
+
+type Pair = { a: i32; b: i32 };
+
+export class Gate extends Simulated {
+    shots: i32 = 0;
+    age: i32 = 0;
+    pair: Pair = { a: 0, b: 0 };
+    marks: i32[] = [1, 2, 3];
+    other: Gate | null = null;
+
+    bump(by: i32): i32 { this.shots = this.shots * 10 + by; return by; }
+    found(by: i32): Gate | null { this.bump(by); return this.other; }
+    pick(by: i32): Gate { this.bump(by); return this; }
+    raise(by: i32): i32 { this.age += by; return this.age; }
+
+    @on(Events.Started) static begin() { Gate.spawn({}); }
+
+    // What's asked is only whether there is one, or what it gives, and what it does is done all the same
+    @tick asks() {
+        if (this.other?.raise(this.bump(1)) === undefined) this.age++;
+        if (this.found(1)?.raise(this.bump(2)) !== undefined) this.age++;
+        if (this.found(1)?.raise(this.bump(2))) this.age++;
+        if (!this.other?.raise(this.bump(1))) this.age++;
+        this.age = this.found(1)?.raise(2) ? 3 : 4;
+    }
+
+    // Whose it is comes before what it's given
+    @tick order() {
+        this.age = this.pick(1).raise(this.bump(2));
+        this.pick(1).age = this.bump(2);
+        this.pick(1).age += this.bump(2);
+        this.pick(1).marks[this.bump(2) % 3] = this.bump(3);
+        this.pick(1).pair.a = this.bump(2);
+        this.pair = { b: this.bump(1), a: this.bump(2) };
+    }
+}

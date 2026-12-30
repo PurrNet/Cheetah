@@ -1,0 +1,116 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "calls-kept";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Gate
+{
+    int shots;
+    int age;
+    Pair pair;
+    List<int> marks = [1, 2, 3];
+    Entity<Gate> other;
+}
+
+int Gate_bump(int by) given (mut Gate purrSelf)
+{
+    purrSelf.shots = purrSelf.shots * 10 + by;
+    return by;
+}
+
+Entity<Gate> Gate_found(int by) given (Gate purrSelf)
+{
+    Gate_bump(by);
+    return purrSelf.other;
+}
+
+Entity<Gate> Gate_pick(int by) given (Entity<Gate> purrEntity)
+{
+    Gate_bump(by);
+    return purrEntity;
+}
+
+int Gate_raise(int by) given (mut Gate purrSelf)
+{
+    purrSelf.age += by;
+    return purrSelf.age;
+}
+
+event(EarlySpawned) Gate_begin(with Main)
+{
+    Spawn(Gate, Transform);
+}
+
+[Tick]
+system Gate_asks(mut Gate purrSelf, World purrWorld)
+{
+    if (!(purrWorld.Has<Gate>(purrSelf.other) && purrDone((Gate_raise(Gate_bump(1)) at purrSelf.other))))
+    {
+        purrSelf.age += 1;
+    }
+    var purrOnce1 = Gate_found(1);
+    if (purrWorld.Has<Gate>(purrOnce1) && purrDone((Gate_raise(Gate_bump(2)) at purrOnce1)))
+    {
+        purrSelf.age += 1;
+    }
+    var purrOnce2 = Gate_found(1);
+    if (purrWorld.Has<Gate>(purrOnce2) && (Gate_raise(Gate_bump(2)) at purrOnce2) != 0)
+    {
+        purrSelf.age += 1;
+    }
+    if (!(purrWorld.Has<Gate>(purrSelf.other) && (Gate_raise(Gate_bump(1)) at purrSelf.other) != 0))
+    {
+        purrSelf.age += 1;
+    }
+    var purrOnce3 = Gate_found(1);
+    purrSelf.age = purrWorld.Has<Gate>(purrOnce3) && (Gate_raise(2) at purrOnce3) != 0 ? 3 : 4;
+}
+
+[Tick]
+system Gate_order(mut Gate purrSelf, mut World purrWorld)
+{
+    purrSelf.age = (Gate_raise(Gate_bump(2)) at Gate_pick(1));
+    var purrOnce1 = Gate_pick(1);
+    int purrValue2 = Gate_bump(2);
+    purrWorld.Edit<Gate>(purrOnce1, purrEdit2)
+    {
+        purrEdit2.age = purrValue2;
+    }
+    var purrOnce3 = Gate_pick(1);
+    int purrValue4 = Gate_bump(2);
+    purrWorld.Edit<Gate>(purrOnce3, purrEdit4)
+    {
+        purrEdit4.age += purrValue4;
+    }
+    var purrOnce5 = Gate_pick(1);
+    var purrOnce6 = Gate_bump(2) % 3;
+    int purrValue7 = Gate_bump(3);
+    purrWorld.Edit<Gate>(purrOnce5, purrEdit7)
+    {
+        purrEdit7.marks[purrOnce6] = purrValue7;
+    }
+    var purrOnce8 = Gate_pick(1);
+    int purrValue9 = Gate_bump(2);
+    purrWorld.Edit<Gate>(purrOnce8, purrEdit9)
+    {
+        purrEdit9.pair.a = purrValue9;
+    }
+    purrSelf.pair = Pair { b = Gate_bump(1), a = Gate_bump(2) };
+}
+
+/// Works out a value where only that it's worked out matters.
+bool purrDone<purrValue>(purrValue value)
+{
+    return true;
+}
+
+struct Pair
+{
+    int a;
+    int b;
+}

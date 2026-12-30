@@ -3,6 +3,7 @@
 // its hints at the TypeScript's lines and in its names.
 
 import ts from "@typescript/typescript6";
+import type { Effects } from "./effects.js";
 import { PACKAGE } from "./model.js";
 
 /** Where a line of the Purr came from. */
@@ -19,12 +20,18 @@ const LOST = "//purr:lost";
 
 export class Out {
     readonly lines: string[] = [];
+    /** What holds a body to account while it's lowered here (effects.ts): each line's marks are taken out of it. */
+    effects: Effects | null = null;
+    /** The lines the statement being lowered wrote itself, without those of the statements in it (Code.told). */
+    own: string[] | null = null;
     private readonly origins: (Origin | null)[] = [];
     private readonly names = new Map<string, string>();
     private readonly reasons = new Set<string>();
 
     /** A line, and the TypeScript that wrote it: null for a brace or one that goes with the line before it. */
     line(indent: number, text: string, node: ts.Node | null): void {
+        if (this.effects) text = this.effects.out(text);
+        this.own?.push(text);
         this.lines.push("    ".repeat(indent) + text);
         this.origins.push(node ? originOf(node) : null);
     }
