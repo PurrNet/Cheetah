@@ -1089,7 +1089,7 @@ static bool given_makes(const given_walk *w, const expr *call)
 static bool given_moves(const expr *call, const expr *entity)
 {
     while (given_is_cast(entity)) entity = entity->args.items[0];
-    return entity->kind == E_MEMBER && given_passed_acts(call);
+    return entity->kind != E_NAME && entity->kind != E_THIS && given_passed_acts(call);
 }
 
 // F(...) at entity where its value is used
@@ -1097,8 +1097,8 @@ static void given_call_value(given_walk *w, expr *e, given_code *to)
 {
     const expr *mark = given_marked(given_in(e)->entity);
     const expr *of = mark ? mark->args.items[0] : given_in(e)->entity;
-    const bool plain = given_plain(of) && !given_moves(e, of);
-    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to)) {
+    const bool moves = given_moves(e, of), plain = given_plain(of) && !moves;
+    if ((plain || (given_once(of, to) && !moves)) && !given_holds(w, e, of, to)) {
         given_exprs none = {0};
         given_call_at(w, e, to, given_in(e)->entity, &none);
         return;
