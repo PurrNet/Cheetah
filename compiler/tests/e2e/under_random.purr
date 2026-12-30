@@ -151,8 +151,31 @@ system Play(mut Board board, World world, with Main)
         for (var i = 0; i < 9; i++) Look(board, world, i);
         return;
     }
-    if (board.step == 3)
+    if (board.step == 3) Settled(board, world);
+}
+// The same looks in code that spawns nothing, so has no run open: it sees what was there as the tick started
+[Tick]
+[After(Play)]
+system Watch(mut Board board, World world, with Main)
+{
+    if (board.step == 2) for (var i = 0; i < 5; i++) Check(board, NumberOf(board, world.Parent(board.on[i])) == board.row[i], 8000 + i);
+    if (board.step == 3) Settled(board, world);
+}
+// With the changes done, in whatever order they left the children
+void Settled(mut Board board, World world)
+{
+    for (var p = 0; p < 9; p++)
     {
-        for (var i = 0; i < 9; i++) Check(board, NumberOf(board, world.Parent(board.on[i])) == Ends(board, i), 9000 + i);
+        Check(board, NumberOf(board, world.Parent(board.on[p])) == Ends(board, p), 9000 + p);
+        mut var count = 0;
+        for (var i = 0; i < 9; i++) if (Ends(board, i) == p) count++;
+        Check(board, world.ChildCount(board.on[p]) == count, 9100 + p);
+        mut var at = world.FirstChild(board.on[p]);
+        for (var i = 0; i < count; i++)
+        {
+            Check(board, at != default && Ends(board, NumberOf(board, at)) == p && world.Child(board.on[p], i) == at, 9200 + p);
+            at = world.NextSibling(at);
+        }
+        Check(board, at == default, 9300 + p);
     }
 }
