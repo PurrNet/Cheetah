@@ -3178,7 +3178,6 @@ export class Classes {
 export const CONTAINER_CHANGES = new Set(["push", "pop", "shift", "splice", "sort", "set", "add", "delete", "clear", "remove", "build",
     "addBox", "addGrid", "addSphere", "addCylinder", "append", "weld", "recalculateNormals", "recalculateTangents", "transform", "flipWinding"]);
 
-/** The page has a struct as an object, which has these two names itself. */
 /** What `[...this.bag]` or `this.bag.slice()` copies. */
 export function copyOf(e: ts.Expression): ts.Expression | null {
     while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
@@ -3187,6 +3186,7 @@ export function copyOf(e: ts.Expression): ts.Expression | null {
     return ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "slice" ? e.expression.expression : null;
 }
 
+/** The page has a struct as an object, which has these two names itself. */
 function keptByJavaScript(name: string, field: string): string {
     return `Rename ${name}.${field}: a JavaScript object keeps the name ${field}. Use another, like ${field === "constructor" ? "maker" : "proto"}.`;
 }

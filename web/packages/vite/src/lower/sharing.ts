@@ -793,7 +793,7 @@ export class Sharing {
 
     private why(s: Shared, to: Place, by: ts.Node, value: ts.Expression): string {
         const { from } = s, [into, of] = [to, from].map(p => p.texts[p.texts.length - 1]!) as [string, string];
-        const line = lineOf(by);
+        const line = lineOf(by) === lineOf(s.said) ? "the same line" : lineOf(by);
         const code = s.said.getText();
         if (!s.path.length) return this.whyWhole(s, to, into, of, line, value);
         if (s.path[s.path.length - 1] === "[]") {
