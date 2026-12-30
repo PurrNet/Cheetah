@@ -4127,6 +4127,14 @@ static const char *integer_said(const char *v)
     return strcmp(v, "-2147483648") == 0 ? "0x80000000" : strcmp(v, "-9223372036854775808") == 0 ? "0x8000000000000000" : v;
 }
 
+// A number Unity saved as `Infinity` is the largest float, as `Mathf.Infinity` is in the simulation's code: a field that
+// starts at infinity is one value in an entity spawned by code and in one baked. False for any other.
+static bool put_infinity(text *t, double d)
+{
+    if (isinf(d)) puts_(t, d > 0 ? "3.4028235E+38" : "-3.4028235E+38");
+    return isinf(d);
+}
+
 // A number Unity wrote, as Purr writes it: an integer as itself (integer_said), else as `number` does; false for none.
 static bool put_number(text *t, const char *v)
 {
@@ -4141,14 +4149,7 @@ static bool put_number(text *t, const char *v)
     char *end = NULL;
     const double d = strtod(v, &end);
     if (end == v) return false;
-    // A float Unity saved as `Infinity` is the largest float, as `Mathf.Infinity` is in the simulation's code:
-    // a field that starts at infinity is one value in an
-    // entity spawned by code and in one baked. What is no number is 0, as `number` has it.
-    if (isinf(d)) {
-        puts_(t, d > 0 ? "3.4028235E+38" : "-3.4028235E+38");
-        return true;
-    }
-    number(t, d);
+    if (!put_infinity(t, d)) number(t, d);
     return true;
 }
 
@@ -4159,8 +4160,8 @@ static bool put_double(text *t, const char *v)
     char *end = NULL;
     double d = v ? strtod(v, &end) : 0;
     if (!v || end == v) return false;
-    if (!isfinite(d)) d = 0;
-    if (d == 0) d = 0; // No -0
+    if (put_infinity(t, d)) return true;
+    if (isnan(d) || d == 0) d = 0; // No -0
     char s[64];
     snprintf(s, sizeof s, "%.17gd", d);
     puts_(t, s);

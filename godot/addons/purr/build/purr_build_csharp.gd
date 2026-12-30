@@ -2186,22 +2186,16 @@ static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	return ""
 
 
-# A field's float with every digit str() has. Infinity is the largest float, as `Mathf.Inf` is in the simulation's code
+# A field's float, all its digits. Infinity is the largest float, as `Mathf.Inf` is in the simulation's code
 static func _field_float(v: float) -> String:
 	if not is_finite(v):
 		return "0.0" if is_nan(v) else "3.4028235E+38" if v > 0 else "-3.4028235E+38"
-	var s := str(v)
-	if not ("." in s) and not ("e" in s) and not ("E" in s):
-		s += ".0"
-	return s
+	return PurrLower._float(v)
 
 
-# A `double`'s, all its digits and the `d` without which Purr reads a float
+# A `double`'s, with the `d` without which Purr reads a float
 static func _field_double(v: float) -> String:
-	if not is_finite(v):
-		return "0d"
-	var s := var_to_str(v)   # (as short as a float where it's one: 0.12345679)
-	return (s if s.to_float() == v else JSON.stringify(v, "", true, true)) + "d"
+	return String.num_scientific(v) + "d" if is_finite(v) else _field_float(v)
 
 
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)

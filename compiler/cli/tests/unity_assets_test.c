@@ -1199,18 +1199,17 @@ PURR_TEST(unity_simulated_class_struct_saved_before_it_had_a_field)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
-// A float Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in the
-// simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
-// a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0. A
-// double's infinity is 0 too: the simulation's code has no infinity of a double to hold it against.
+// A float or a double Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in
+// the simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
+// a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0.
 PURR_TEST(unity_simulated_class_infinity_is_the_largest_float)
 {
     static const char floats[] = FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", "{\"form\": \"number\", \"type\": \"float\"}");
     static const char doubles[] = FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs", "{\"form\": \"number\", \"type\": \"double\"}");
     static const struct { const char *facts, *saved, *read; } values[] = {
         {floats, "Infinity", "3.4028235E+38"}, {floats, "-Infinity", "-3.4028235E+38"}, {floats, "NaN", "0"},
-        {floats, "0.5", "0.5"}, {floats, "3.4028235e+38", "3.4028235e+38"}, {doubles, "Infinity", "0d"},
-        {doubles, "-Infinity", "0d"},
+        {floats, "0.5", "0.5"}, {floats, "3.4028235e+38", "3.4028235e+38"}, {doubles, "Infinity", "3.4028235E+38"},
+        {doubles, "-Infinity", "-3.4028235E+38"}, {doubles, "NaN", "0d"},
     };
     for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
         char expected[256];
