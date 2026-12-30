@@ -66,8 +66,28 @@ namespace Yard2D.EditorTests
             Assert.AreEqual(0, PurrBuild.Messages.Count, "the build has nothing to say:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
         }
 
-        // A tile's Collider Type is in no file purr reads, only in the shapes the editor exports of the scenes that have
-        // the tile: the game is built again for it all the same, so Play has the level as it's shown
+        // A checkout or a copy gives a file a new date and the same content. Unity goes by the content, so nothing is
+        // exported again for it, and purr by the dates: what was exported before them all isn't called old for it, in
+        // this build or any after
+        [Test]
+        public void AnAnimatorsFilesWithNewDatesAreNoChange()
+        {
+            var exports = Directory.GetFiles(Path.Combine(Project, "Library/Purr/animators"), "*.json");
+            Assert.IsNotEmpty(exports, "the Swings2D scene's PurrAnimator has its controller and its clip exported");
+            var texts = exports.Select(File.ReadAllText).ToArray();
+            foreach (var export in exports) File.SetLastWriteTimeUtc(export, DateTime.UtcNow.AddHours(-2));
+            foreach (var name in new[] { "Figure.controller", "Swing.anim", "FigureModel.prefab" })
+            {
+                foreach (var file in new[] { name, name + ".meta" })
+                    File.SetLastWriteTimeUtc(Path.Combine(Project, "Assets/Swings", file), DateTime.UtcNow.AddHours(-1));
+            }
+            Assert.IsTrue(PurrBuild.Now(), "the game builds");
+            Assert.AreEqual(0, PurrBuild.Messages.Count, "nothing is said of their dates:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
+            CollectionAssert.AreEqual(texts, exports.Select(File.ReadAllText).ToArray(), "what was exported is as it was");
+        }
+
+        // A tile's Collider Type is in no file purr reads, only in the shapes the editor exports of the scenes and prefabs
+        // that have the tile: the game is built again for it all the same, so Play has the level as it's shown
         [Test]
         public void ATilesChangedColliderOwesABuild()
         {
@@ -106,7 +126,7 @@ namespace Yard2D.EditorTests
             Assert.IsTrue(PurrBuild.Now(), "put back, it builds");
         }
 
-        // The tile of every tilemap in the project's scenes, whose Collider Type is Grid
+        // The tile of every tilemap in the project's scenes and prefabs, whose Collider Type is Grid
         const string GroundPath = "Assets/Tiles/Ground.asset";
 
         static void Ground(Tile.ColliderType type)
@@ -117,14 +137,18 @@ namespace Yard2D.EditorTests
             AssetDatabase.SaveAssets();
         }
 
-        static string[] Exports() => Directory.GetFiles(Path.Combine(Project, "Library/Purr/meshes"), "*.shapes2d");
+        // Those the last build asked for: a Library that was another checkout's keeps the exports of colliders that are gone,
+        // which no build reads
+        static string[] Exports() => File.ReadAllLines(Path.Combine(Project, "Library/Purr/meshes/wanted.txt")).Where(line => line.EndsWith(" shapes2d"))
+            .Select(line => line.Split(' ')).Select(asked => Path.Combine(Project, $"Library/Purr/meshes/{asked[0]}_{asked[1]}.shapes2d")).ToArray();
 
         // How many shapes the project's tilemaps and composites are exported with
         static int Shapes() => Exports().Sum(file => File.ReadAllLines(file).Length - 1);
 
         const string UnitysKey = "Yard2D.UnitysShapes";
 
-        // How many shapes Unity's own colliders have that those exports are of, their scenes opened as they are. With no
+        // How many shapes Unity's own colliders have that those exports are of, their scenes opened as they are, and an
+        // instance made of each prefab, its tiles as they are now, as in Play. With no
         // collider on the tile that's none, but in 2022.3: Unity 6 saved these scenes, and 2022.3 doesn't read which
         // colliders it had their composites merge (m_CompositeOperation). They merge nothing there and keep the shapes in
         // the scene's file, in Play too, so the match has them
@@ -135,20 +159,26 @@ namespace Yard2D.EditorTests
             {
                 var ids = exports.Select(name => long.Parse(name[1], CultureInfo.InvariantCulture)).ToList();
                 var path = AssetDatabase.GUIDToAssetPath(exports.Key);
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 var loaded = SceneManager.GetSceneByPath(path).isLoaded;
-                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                var scene = prefab != null ? EditorSceneManager.NewPreviewScene() : EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                if (prefab != null)
+                {
+                    foreach (var tiles in ((GameObject)PrefabUtility.InstantiatePrefab(prefab, scene)).GetComponentsInChildren<Tilemap>(true)) tiles.RefreshAllTiles();
+                }
                 var colliders = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Collider2D>(true)).ToList();
                 foreach (var map in colliders.OfType<TilemapCollider2D>()) map.ProcessTilemapChanges(); // (a composite merges what these have)
                 foreach (var c in colliders)
                 {
-                    if (!ids.Contains(unchecked((long)GlobalObjectId.GetGlobalObjectIdSlow(c).targetObjectId))) continue;
+                    if (!ids.Contains(prefab != null ? PurrShapes2D.IdInPrefab(c) : PurrShapes2D.IdInScene(c))) continue;
                     var on = c.enabled;
                     c.enabled = true; // One that's off has no shapes to count, and is exported all the same
                     if (c is TilemapCollider2D off && !on) off.ProcessTilemapChanges();
                     count += c.shapeCount;
                     c.enabled = on;
                 }
-                if (!loaded) EditorSceneManager.CloseScene(scene, true);
+                if (prefab != null) EditorSceneManager.ClosePreviewScene(scene);
+                else if (!loaded) EditorSceneManager.CloseScene(scene, true);
             }
             return count;
         }

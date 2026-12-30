@@ -1,0 +1,10 @@
+PGC0097 `SetNavigationMap()` of a NavigationObstacle3D isn't part of the match. >> The match has no maps and no RIDs: each obstacle is in the way on every ground it stands on.
+PGC0097 Set all of `Wall.AvoidanceLayers` at once: `Wall.AvoidanceLayers = ...;`
+PGC0097 `Wall.Vertices` hands out a copy, so this changes nothing of the obstacle. >> Change an array of your own and set that: `Wall.Vertices = corners;`.
+PGC0097 Set `Wall.Height` in its own statement: `Wall.Height = ...;`
+PGC0097 `TravelCost` of a NavigationRegion3D isn't part of the match. >> code can set its `Enabled` and `NavigationLayers`.
+PGC0097 `BakeNavigationMesh()` of a NavigationRegion3D isn't part of the match. >> For ground that code makes, write `Navigation.SetGround(this, Navigation.NavMesh.FromMesh(floor))`.
+PGC0097 To choose one as the game runs, hold them in a field: `[Export] public NavigationObstacle3D[] Walls`.
+PGC0097 `GetNode` finds a NavigationRegion3D under this script's own node only. >> `[Export] public NavigationRegion3D`
+PGC0097 `new NavigationObstacle3D` makes a node that the match hasn't got. >> write `Navigation.SetObstacle(this, new Navigation.Obstacle { Radius = 1f });`.
+PCS0506 `_Process` runs only on this machine, so it can't change `Wall`.

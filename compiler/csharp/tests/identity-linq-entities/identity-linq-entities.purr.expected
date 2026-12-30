@@ -25,6 +25,9 @@ component Roster
     int pairTeam;
     int groupOrder;
     Entity<Unit> mostOwned;
+    int copied;
+    int keyed;
+    Entity<Unit> lastCopied;
 }
 
 event(Spawned) Roster_OnSpawned(mut Roster roster, World world, without UnityEngine.Inactive)
@@ -88,13 +91,13 @@ system Roster_Count(mut Roster roster, query (Unit unit, without UnityEngine.Ina
         last = item;
     }
     roster.lastPresent = last;
-    mut Entity<Unit> first = default;
+    mut Entity<Unit> first2 = default;
     foreach (var item in roster.units)
     {
-        first = item;
+        first2 = item;
         break;
     }
-    roster.firstListed = first;
+    roster.firstListed = first2;
     mut int count6 = 0;
     foreach (var item in roster.objects)
     {
@@ -158,14 +161,14 @@ system Roster_Count(mut Roster roster, query (Unit unit, without UnityEngine.Ina
         }
         groupCounts[groupPlace2] += 1;
     }
-    mut int first2 = default;
+    mut int first3 = default;
     for (int g = 0; g < groupKeys2.count; g++)
     {
         if (!(groupCounts[g] == 2)) continue;
-        first2 = groupKeys2[g];
+        first3 = groupKeys2[g];
         break;
     }
-    roster.pairTeam = first2;
+    roster.pairTeam = first3;
     roster.groupOrder = 0;
     mut Map<int, int> groupOf3 = [];
     mut List<int> groupKeys3 = [];
@@ -220,6 +223,11 @@ system Roster_Count(mut Roster roster, query (Unit unit, without UnityEngine.Ina
         }
     }
     roster.mostOwned = greatest;
+    List<Entity<Unit>> more = ListAnd<Entity<Unit>>(roster.units, [roster.units[2]]);
+    roster.copied = more.count;
+    roster.lastCopied = more[more.count - 1];
+    Map<int, Entity<Unit>> first = [1: roster.units[0]];
+    roster.keyed = MapAnd<int, Entity<Unit>>(first, [2: roster.lastCopied]).count;
 }
 
 scene Main { }
@@ -239,12 +247,28 @@ component Unit
     Entity<Unit> owner;
 }
 
+// A List made from another and from what its braces list (`new List<T>(other) { a, b }`): the other's, then those.
+List<T> ListAnd<T>(List<T> from, List<T> more)
+{
+    mut List<T> all = from;
+    foreach (var item in more) all.Add(item);
+    return all;
+}
+
+// A Dictionary made from another and from what its braces list (`new Dictionary<K, V>(other) { [key] = value }`).
+Map<K, V> MapAnd<K, V>(Map<K, V> from, Map<K, V> more)
+{
+    mut Map<K, V> all = from;
+    foreach (var entry in more) all[entry.key] = entry.value;
+    return all;
+}
+
 // Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
 // `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
 // Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
 namespace UnityEngine
 {
-    [Sparse] component InactiveSelf { }
-    component Inactive { }
+    [Sparse, TickEnd] component InactiveSelf { }
+    [TickEnd] component Inactive { }
     [Sparse] component Unawoken { }
 }

@@ -6,10 +6,12 @@ using PurrNet.Cheetah;
 public partial class RigWatch : Node
 {
     [Export] public Node3D Walker;
+    [Export] public Node3D Meets;
     public int Frames, Walking;
     public Godot.Collections.Array<string> Wrong = new Godot.Collections.Array<string>();
     public Godot.Collections.Array<int> Heard = new Godot.Collections.Array<int> { 0, 0, 0, 0 };
     public bool Changes;
+    public Godot.Collections.Array<Vector3> Safe = new Godot.Collections.Array<Vector3>();
 
     PurrNavigationAgent3D agent;
 
@@ -17,9 +19,10 @@ public partial class RigWatch : Node
     {
         agent = Walker.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
         agent.PathChanged += () => Heard[0]++;
-        agent.WaypointReached += at => Heard[1] += at != Vector3.Zero ? 1 : 100;
+        agent.WaypointReached += details => Heard[1] += (Vector3)details["position"] != Vector3.Zero ? 1 : 100;
         agent.TargetReached += () => Heard[2]++;
         agent.NavigationFinished += () => Heard[3]++;
+        Meets.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").VelocityComputed += safe => Safe.Add(safe);
     }
 
     public override void _Process(double delta)

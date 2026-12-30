@@ -71,9 +71,9 @@ Collision > Add Box Simplified Collision), and a Purr Body with no collision.
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
 weighs), `SetPhysicsLinearVelocity`, `GetPhysicsLinearVelocity`, `GetMass`, `SetMassOverrideInKg`, `SetEnableGravity`,
-`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic), `WakeAllRigidBodies` and the rest;
-[a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are Unreal's:
-centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
+`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and
+the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are
+Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
 way, so a lift is a kinematic body whose method calls `AddActorWorldOffset`. `SetActorEnableCollision(false)` takes a
@@ -550,7 +550,8 @@ Acceleration, Ground Friction, Max Step Height, Walkable Floor Angle, Jump Z Vel
 Orient Rotation To Movement and more), on any simulated Actor whose root is a Capsule Collision. It accelerates, jumps
 (held up to Jump Max Hold Time), crouches with `Crouch` and `UnCrouch`, is thrown by `Launch`, and goes where the lift it
 stands on goes. `Velocity`, `IsMovingOnGround()`, `IsFalling()` and `IsCrouching()` read it, and `ON(Landed)` hears how
-fast it landed. In a Blueprint: Add > Purr Character Movement, and its nodes.
+fast it landed. With Use RVOAvoidance they [go around each other](navigation.md#going-around-each-other). In a Blueprint:
+Add > Purr Character Movement, and its nodes.
 
 `ACharacter` isn't simulated. Put its Skeletal Mesh and Animation Blueprint on the simulated Actor ([Animation](animator.md)).
 

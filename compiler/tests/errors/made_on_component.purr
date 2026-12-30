@@ -1,0 +1,6 @@
+// expect: a [Made] function changes one component of a new entity, and can also take its other components, the World and the entity
+[Made] component Heat
+{
+    int degrees;
+}
+scene Main { }

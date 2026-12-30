@@ -268,7 +268,60 @@ static uint32_t pieces_for(const uint32_t chunks, const uint64_t work, const uin
 
 static PURR_THREAD_LOCAL task_context *running;
 PURR_THREAD_LOCAL purr_queue *purr_task_queue;
+PURR_THREAD_LOCAL purr_made_run *purr_made_now;
 PURR_THREAD_LOCAL purr_gather *purr_task_gather;
+
+// A run's changes by entity and component: an open table, never more than half full
+typedef struct made_note {
+    purr_entity entity;
+    void *change; // NULL in a place that's free
+    uint32_t component;
+} made_note;
+
+typedef struct purr_made_notes {
+    made_note *at;
+    uint32_t count, room;
+} purr_made_notes;
+
+static made_note *made_note_at(const purr_made_notes *notes, const purr_entity e, const uint32_t component)
+{
+    uint64_t h = (e.birth ^ (e.lineage * UINT64_C(0x9E3779B97F4A7C15)) ^ component) * UINT64_C(0xD6E8FEB86659FD93);
+    h ^= h >> 32;
+    for (uint32_t i = (uint32_t)h & (notes->room - 1u);; i = (i + 1u) & (notes->room - 1u)) {
+        made_note *note = &notes->at[i];
+        if (!note->change || (note->component == component && purr_entity_equal(note->entity, e))) return note;
+    }
+}
+
+void purr_made_note(purr_made_run *run, const purr_entity e, const uint32_t component, void *change)
+{
+    if (!run->notes) run->notes = purr_alloc_zeroed(1, sizeof *run->notes);
+    purr_made_notes *notes = run->notes;
+    if (notes->count * 2u >= notes->room) {
+        const purr_made_notes was = *notes;
+        notes->room = was.room ? was.room * 2u : 64u;
+        notes->at = purr_alloc_zeroed(notes->room, sizeof *notes->at);
+        for (uint32_t i = 0; i < was.room; i++) {
+            if (was.at[i].change) *made_note_at(notes, was.at[i].entity, was.at[i].component) = was.at[i];
+        }
+        free(was.at);
+    }
+    made_note *note = made_note_at(notes, e, component);
+    if (!note->change) notes->count++;
+    *note = (made_note){e, change, component};
+}
+
+void *purr_made_noted(const purr_made_run *run, const purr_entity e, const uint32_t component)
+{
+    return run->notes ? made_note_at(run->notes, e, component)->change : NULL;
+}
+
+void purr_made_forget(purr_made_run *run)
+{
+    free(run->notes->at);
+    free(run->notes);
+    run->notes = NULL;
+}
 
 // A done system's tasks' logs, while its `done` runs (purr_gathered)
 static PURR_THREAD_LOCAL const purr_gather *gathered;

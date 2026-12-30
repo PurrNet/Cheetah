@@ -1,0 +1,6 @@
+// expect: [Made] can't be on a function that changes 'Owner', which is the engine's own
+[Made] void Give(mut Owner owner)
+{
+    owner.player = PlayerID(1);
+}
+scene Main { }

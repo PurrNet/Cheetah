@@ -1,0 +1,179 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+const List<int> NodesThrough_KINDS = [0, 1];
+
+component NodesThrough
+{
+    Entity target;
+    int hp = 0;
+    List<Entity> many;
+    float3 aim = float3(0, 0, 0);
+    List<int> bag;
+}
+
+[Tick]
+system NodesThrough__fields(NodesThrough nodesThrough, mut World world)
+{
+    world.Edit<NodesThrough>(world.Get<NodesThrough>(nodesThrough.target).target, edited) { edited.hp = 1; }
+    world.Edit<NodesThrough>(nodesThrough.target, edited) { edited.hp = 2; }
+    world.Edit<NodesThrough>(nodesThrough.many[0], edited) { edited.hp = 3; }
+    world.Edit<NodesThrough>(world.Get<NodesThrough>(nodesThrough.many[0]).target, edited) { edited.hp += 4; }
+    world.Edit<NodesThrough>(world.Get<NodesThrough>(nodesThrough.target).many[1], edited) { edited.hp = 5; }
+    world.Edit<NodesThrough>(world.Get<NodesThrough>((nodesThrough.target)).target, edited) { edited.hp = 6; }
+    mut Entity node__24_2 = NodesThrough_nearest();
+    world.Edit<NodesThrough>(node__24_2, edited) { edited.hp = 7; }
+    world.Edit<NodesThrough>(world.Get<NodesThrough>(nodesThrough.target).target, edited) { edited.aim.x = 8; }
+    Godot.SetLocalPositionOf(world, world.Get<NodesThrough>(nodesThrough.target).target, float3(1, 1, 1));
+    { mut var placed_27_16 = Godot.LocalPositionOf(world, world.Get<NodesThrough>(nodesThrough.target).target); placed_27_16.y = 9; Godot.SetLocalPositionOf(world, world.Get<NodesThrough>(nodesThrough.target).target, placed_27_16); }
+}
+
+[Tick]
+system NodesThrough__parts(mut NodesThrough nodesThrough, mut World world)
+{
+    world.Edit<NodesThrough>(nodesThrough.target, edited)
+    {
+        edited.bag[0] = 1;
+    }
+    world.Edit<NodesThrough>(nodesThrough.target, edited)
+    {
+        edited.bag.Add(2);
+    }
+    mut int given__34_20 = world.Get<NodesThrough>(nodesThrough.target).hp;
+    mut int given__34_34 = world.Get<NodesThrough>(nodesThrough.target).hp;
+    world.Edit<NodesThrough>(nodesThrough.target, edited)
+    {
+        edited.bag[Godot.At(given__34_20, edited.bag.count)] += given__34_34;
+    }
+    mut int given__35_28 = world.Get<NodesThrough>(nodesThrough.many[1]).hp;
+    world.Edit<NodesThrough>(nodesThrough.target, edited)
+    {
+        edited.bag.Add(given__35_28);
+    }
+    world.Edit<NodesThrough>(world.Get<NodesThrough>(nodesThrough.many[0]).target, edited)
+    {
+        edited.bag.Sort(a, b) { return a < b; }
+    }
+    mut Entity node__37_2 = NodesThrough_nearest();
+    world.Edit<NodesThrough>(node__37_2, edited)
+    {
+        edited.bag.Remove(3);
+    }
+    mut List<int> out__38_14_0 = world.Get<NodesThrough>(nodesThrough.target).bag;
+    mut int gave__38_18 = Godot.PopBack_int(out__38_14_0);
+    world.Edit<NodesThrough>(nodesThrough.target, edited) { edited.bag = out__38_14_0; }
+    nodesThrough.hp = gave__38_18;
+    mut List<int> out__39_12_0 = world.Get<NodesThrough>(nodesThrough.target).bag;
+    mut int gave__39_16 = Godot.PopFront_int(out__39_12_0);
+    world.Edit<NodesThrough>(nodesThrough.target, edited) { edited.bag = out__39_12_0; }
+    if (gave__39_16 > 3)
+    {
+        nodesThrough.bag.Add(world.Get<NodesThrough>(nodesThrough.target).bag[0]);
+    }
+}
+
+[Tick]
+system NodesThrough__made(NodesThrough nodesThrough, mut World world)
+{
+    mut NodesThrough made = GodotScenes.NodesThrough(0, out var made__position, out var made__rotation);
+    mut Entity<NodesThrough> made__ent = Entity<NodesThrough>(GodotScenes.SpawnNodesThrough(0, made__position, made__rotation, made, false, default));
+    Godot.PutUnder(world, made__ent, this);
+    world.Edit<NodesThrough>(world.Get<NodesThrough>(made__ent).target, edited) { edited.hp = 1; }
+    world.Edit<NodesThrough>(made__ent, edited)
+    {
+        edited.bag.Add(2);
+    }
+    world.Edit<NodesThrough>(world.Get<NodesThrough>(made__ent).target, edited)
+    {
+        edited.bag.Add(3);
+    }
+    NodesThrough other = GodotScenes.NodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], out var other__position, out var other__rotation);
+    var other__ent = GodotScenes.SpawnNodesThrough(NodesThrough_KINDS[Godot.At(nodesThrough.hp, NodesThrough_KINDS.count)], other__position, other__rotation, other, false, default);
+    Godot.PutUnder(world, other__ent, this);
+}
+
+Entity NodesThrough_nearest() given (NodesThrough nodesThrough)
+{
+    return nodesThrough.target;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace GodotScenes
+{
+    NodesThrough NodesThrough(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return NodesThrough {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return NodesThrough { };
+    }
+    Entity SpawnNodesThrough(int scene, float3 position, quaternion rotation, NodesThrough value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a NodesThrough at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+    int PopBack_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+    int PopFront_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+}

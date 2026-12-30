@@ -5,9 +5,9 @@
 
 // What a project's shared .purr files and packages declare, for whoever says it in a language that code around the
 // match is written in: C++ (unreal_api.c), GDScript and TypeScript (script_api.c), C# (csharp_api.c). The declarations
-// are gone through once here, one table has what each language calls a type, and what a language can't have is
-// refused in the same words in all of them:
-//   Combat.purr:4:6: error: Combat.Wait: GDScript can't have a function that waits
+// are gone through once here, one table has what each language calls a type, and what a language can't have is left out
+// of what it's told, as the match may have it for itself. Whoever uses it there is told why in the same words in all of them:
+//   Combat.wait: GDScript can't have a function that waits
 //     = note: share one that gives its value at once, and says in it what went wrong
 
 typedef enum shared_language {
@@ -34,14 +34,23 @@ typedef struct shared_no {
     const char *why; // NULL: it can
     const char *fix;
     loc at;
-    bool follows; // Because it can't have another, which is said
+    bool follows; // Because it can't have another, whose reason `fix` ends with
 } shared_no;
+
+// A field or a method of a type that the language has without it
+typedef struct shared_part {
+    const char *called; // cells, and alive for the method Alive in GDScript
+    shared_no no;
+} shared_part;
 
 typedef struct shared {
     const decl *d;
     int space;          // Its namespace's place in shared_api.spaces, -1 for one in none the language can have
     const char *called; // Its own name there, without its namespace: CalculateDamage is calculate_damage in GDScript
+    const char *node;   // A component's in Godot, which is a script of its own that a scene's node has: DuelPlayer, what
+                        // Godot calls it where a dot can't be, and Player for one in no namespace. NULL for the rest
     shared_no no;
+    VEC(shared_part) without;
     bool written, writing;
 } shared;
 
@@ -50,31 +59,69 @@ typedef struct shared_space {
     const char *file;  // The first of the project's own that declares it, NULL for a package's
     const decl *first;
     VEC(int) uses;     // Other namespaces whose types it holds
+    VEC(const decl *) points; // C++: components of others it only points at, which its header names and doesn't include
     int seen;          // In a search for a circle: 1 while it's gone through, 2 after
     bool reflects;     // C++: it has something Unreal's header tool writes code for
+    bool alone;        // C++: no namespace, but the header of a component that is in none, by the component's name
 } shared_space;
 
 typedef struct shared_api {
     const program *prog;
     shared_language to;
+    const char *taken; // As shared_find is given it
+    bool csharp_nodes; // The components' nodes are C# scripts, which GDScript has as its own too
     VEC(shared) all; // Structs, components, enums, functions and generics, as they're declared
     VEC(shared_space) spaces;
 } shared_api;
 
 // Every declaration of the checked program that a host's language may have, each with why it can't where that is known
-// without its types: no namespace, a generic, a method, a name the language has for itself, two of one name.
-void shared_find(shared_api *api, const program *prog, shared_language to);
+// without its types: no namespace, a generic, a name the language has for itself, two of one name. `taken` is what the
+// host alone knows it has, a line for each (NULL for none): `class Timer`, which no namespace or type can be called,
+// `global Music`, which no first name of a namespace can, and `member get`, which nothing inside one can. For C#, which has
+// the rest from csharp_api.c, the components alone, each with its node.
+void shared_find(shared_api *api, const program *prog, shared_language to, const char *taken);
 shared *shared_of(const shared_api *api, const decl *d);
 bool shared_is_function(const decl *d);
+// The file of a component's script: purr.generated/Duel.Player.gd, and in C#, which names one as its class is,
+// purr.generated/Duel/DuelPlayer.cs
+const char *shared_node_file(const decl *d, bool csharp);
+// Whether Godot's Inspector can set a field of the type, in a node's script or (`node` false) in a value the script holds
+bool shared_can_export(type t, bool node);
+// The property that Godot's Inspector sets a field by where it can't be the field: `stats__armor` of a struct's, and `target_`
+// in C# of a type it has none for. NULL where the component `d` has a field of that name
+const char *shared_inspected(const decl *d, const char *name);
+// A field's name as Godot's Inspector says one, for the group its struct's are in: maxHp and max_hp as Max Hp
+const char *shared_title(str name);
+
+// The field of `s`, a struct or a component, before `at` that C++ reads as one of the same name: Unreal's tools tell no hp
+// from an Hp. NULL for none
+const field *shared_cased_twin(const decl *d, int at);
 
 // The language can't have it, for this reason: false. The first said of it stands.
 bool shared_refuse(shared *s, loc at, const char *why, const char *fix);
 // ...`what` ("the field 'cells'") for its type. `api` says which types it has instead.
 bool shared_refuse_type(const shared_api *api, shared *s, loc at, const char *what, type t);
-// Every reason as an error at its place, but one that follows another's. Whether there were any
-bool shared_say(const shared_api *api);
-// The words of one: `Combat.Hurt: GDScript can't have ...` with its note
-void shared_say_no(const decl *d, const shared_no *no, bool warning);
+// The language has `s` without this part of it. `called` as it would write it
+void shared_leave_out(shared *s, const char *called, shared_no no);
+// ...without each method of its own, and without a field for its type, or for its name (true: its name is free)
+void shared_leave_methods(const shared_api *api, shared *s);
+void shared_leave_type(const shared_api *api, shared *s, const field *f);
+bool shared_field_fits(const shared_api *api, shared *s, const field *f);
+// What is left out and why, in the order it's declared: `name` as the language would write it, whole ("Combat.Stats.cells"),
+// `says` a sentence that starts with the name in the library, and `fix` one that says what to do
+typedef struct shared_left {
+    const char *name, *says, *fix;
+    const decl *d; // It, or the type it's a part of
+    loc at;
+} shared_left;
+typedef VEC(shared_left) shared_lefts;
+void shared_left_out(const shared_api *api, shared_lefts *out);
+bool shared_has_field(const shared *s, str name); // Whether the language has that one of its fields
+// Whether two namespaces have one file on Windows and macOS: Combat and combat. GDScript's is by the first name alone
+bool shared_same_file(shared_language to, const char *a, const char *b);
+bool shared_has_space(const shared_api *api, int space); // ...and anything of a namespace, by its place in api.spaces
+// The words of one: "Combat.Hurt: GDScript can't have a function that changes what it's given, as 'hp'. Take it by value, ..."
+const char *shared_said(const decl *d, const shared_no *no);
 // ...of what each language is asked for by itself, for the one whose declarations are written elsewhere (csharp_api.c)
 shared_no shared_no_generic(shared_language to, const decl *d);
 shared_no shared_no_method(shared_language to, const decl *m);
@@ -89,8 +136,16 @@ const char *shared_type(shared_api *api, int from, type t);
 // ...as the GDScript lowering names it, which GDScript has two types of its own for: a PlayerID, which is an int, and
 // an Entity, which is a Node
 const char *shared_type_lowered(shared_api *api, int from, type t);
-// ...and a shared struct's or enum's name in it: Combat.Stats, FCombatStats
+// ...and a shared type's name in it: Combat.Stats, FCombatStats. In C++ a component's is UCombatPlayer, and of one in no
+// namespace USpin
 const char *shared_type_name(const shared_api *api, const decl *d);
+// A type of `kind` (U, F or E) in C++, with Purr in front of its name where Unreal has a type called that: UPurrPlayer, beside
+// Unreal's UPlayer
+const char *shared_unreal_name(const char *kind, const char *name);
+// Whether Unreal's header tool would take two types for one: UShot and FShot, which it knows as Shot
+bool shared_unreal_same(const char *a, const char *b);
+// The class of a namespace's functions as Blueprint nodes: UDuelFunctions
+const char *shared_nodes_class(const shared_space *space);
 
 // A constant expression's value, as each language writes it: a field's or a parameter's default
 typedef enum shared_value_kind {
@@ -121,10 +176,10 @@ shared_value shared_value_of(const expr *e, type t);
 int shared_parts(type_kind kind);
 bool shared_whole_parts(type_kind kind); // ...ints
 
-const char *shared_format(const char *fmt, ...);
+char *shared_format(const char *fmt, ...);
 const char *shared_whole_name(const decl *d); // Combat.Stats
 type shared_item(type t, int which);          // A list's or a set's item, and a map's key and value
 bool shared_contains(type t);                 // A list, a set or a map
 // Whether a field's, a parameter's or an enum member's name is one the language leaves free
-bool shared_name_free(const shared_api *api, str name);
+bool shared_name_free(const shared_api *api, const shared *s, str name);
 bool shared_name_fits(const shared_api *api, shared *s, loc at, str name); // ...or it can't have `s`

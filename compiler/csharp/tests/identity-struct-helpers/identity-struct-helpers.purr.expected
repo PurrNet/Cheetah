@@ -1,0 +1,196 @@
+component Blinker
+{
+    float time;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Transform { localPosition = float3(0, 1, 0) }, Walker);
+    Spawn(Transform, Lamp);
+    Spawn(Transform, Blinker);
+}
+
+component Lamp { }
+
+component Walker
+{
+    Entity friend;
+    bool ground;
+    bool deep;
+    bool seen;
+    float moved;
+    int walkers;
+    Feet feet;
+}
+
+[Tick]
+system Walker_Tick(Transform transform, mut Walker walker, query (with Walker) everyWalker, Time time, Box3D.Physics physics, mut World world, mut WalkerStatics walkerStatics)
+{
+    walker.ground = walker.feet.Direct(physics, transform.position) && walker.feet.ViaHelper(physics, transform.position);
+    walker.deep = walker.feet.Deep(physics, transform.position);
+    walker.moved = walker.feet.Step(time, 2.0);
+    walker.walkers = walker.feet.Others(walkerStatics, everyWalker);
+    if (world.Exists(walker.friend) && UnityKept<Entity>(walker.friend, out var look) && ILook_has(look, world)) walker.seen = walker.feet.Sees(time, physics, world, look);
+}
+
+struct Feet
+{
+
+    bool Direct(Box3D.Physics physics, float3 p)
+    {
+        return UnityRaycast(physics, UnityRay { origin = p, direction = float3(0, -1, 0) }, 1.0, -5, true, out _);
+    }
+
+    bool ViaHelper(Box3D.Physics physics, float3 p)
+    {
+        return Helper_Raycast(p);
+    }
+
+    bool Deep(Box3D.Physics physics, float3 p)
+    {
+        return Helper_Far(p);
+    }
+
+    float Step(Time time, float speed)
+    {
+        return Helper_Scaled(speed);
+    }
+
+    int Others(mut WalkerStatics walkerStatics, query (with Walker) everyWalker)
+    {
+        return Helper_Count();
+    }
+
+    bool Sees(Time time, Box3D.Physics physics, mut World world, Entity look)
+    {
+        return Helper_Ask(look);
+    }
+}
+
+bool Helper_Raycast(float3 p) given (Box3D.Physics physics)
+{
+    return UnityRaycast(physics, UnityRay { origin = p, direction = float3(0, -1, 0) }, 1.0, -5, true, out _);
+}
+
+bool Helper_Far(float3 p) given (Box3D.Physics physics)
+{
+    return Helper_Down(p, 100.0);
+}
+
+float Helper_Scaled(float speed) given (Time time)
+{
+    return speed * time.delta;
+}
+
+int Helper_Count() given (mut WalkerStatics walkerStatics, query (with Walker) everyWalker)
+{
+    walkerStatics.Asked++;
+    return CountOfWalker(everyWalker);
+}
+
+bool Helper_Ask(Entity look) given (Time time, Box3D.Physics physics, mut World world)
+{
+    return (ILook_Look_any() at look);
+}
+
+bool Helper_Down(float3 p, float reach) given (Box3D.Physics physics)
+{
+    return UnityRaycast(physics, UnityRay { origin = p, direction = float3(0, -1, 0) }, reach, -5, true, out _);
+}
+
+bool Blinker_Look() given (mut Blinker blinker, Time time)
+{
+    blinker.time += time.delta;
+    return blinker.time > 1.0;
+}
+
+bool Lamp_Look() given (Transform transform, Box3D.Physics physics)
+{
+    return UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, 0, 1) }, 5.0, -5, true, out _);
+}
+
+// `ILook.Look` called for an entity: the body that runs for its class
+bool ILook_Look_any() given (Entity self) = Blinker: Blinker_Look, Lamp: Lamp_Look;
+
+// Whether the entity is an `ILook`: whether it has a class that implements it
+bool ILook_has(Entity self, World world)
+{
+    return world.Has<Blinker>(self) || world.Has<Lamp>(self);
+}
+
+// The statics of `Walker` that the simulation's code reads or writes: one value each for the match
+singleton WalkerStatics
+{
+    int Asked;
+}
+
+// How many entities have Walker
+cached int CountOfWalker(query (with Walker) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}

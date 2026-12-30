@@ -161,14 +161,29 @@ public:
 ```
 
 :::unity
-`Instantiate` takes a prefab set in the Inspector (`public Player playerPrefab;`, or a `GameObject` field). The lines
-right after it that set the new object's fields and its transform are what it is made with; a line of something else
-between them is an error that says so. Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the
-end of the tick, after those lines (Unity runs `Awake` inside `Instantiate`, before them).
+`Instantiate` takes a prefab set in the Inspector: a `GameObject` field, or one of a component on the prefab's root (`public
+Player playerPrefab;`, `public PurrRigidbody puckPrefab;`), which gives back the new object's. For the rest of its run, the
+code that made an object can use it as any other: its fields, its methods, its transform, its body and its children. All of
+that is part of the spawn:
 
-You can read a saved struct field here (`island.stock = saved.stock;`). If a value needs a helper you wrote,
-compute it before `Instantiate` and assign the local afterwards. A call such as `island.seed = MakeSeed(x, z);`
-ends the initializer sequence, so PCS0524 can also appear on the field assignments that follow.
+```csharp unity
+public class Rink : SimulatedIdentity
+{
+    public GameObject puckPrefab;
+    public PurrRigidbody puck;
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        var spawnedPuck = Instantiate(puckPrefab, transform.position, Quaternion.identity);
+        puck = spawnedPuck.GetComponent<PurrRigidbody>();
+        puck.isKinematic = true;
+    }
+}
+```
+
+Its `[On<Events.EarlySpawned>]` and `[On<Events.Spawned>]` methods run at the end of the tick, after those lines (Unity
+runs `Awake` inside `Instantiate`, before them), so a field that they set still has the prefab's value until then.
 
 An object of the match can't be copied: `Instantiate` of one is refused (PCS0523). Instantiate a prefab asset.
 
@@ -269,12 +284,11 @@ when you override only its position. If you override only the rotation, its loca
 :::
 
 :::godot
-In simulated GDScript, the local returned by `instantiate()` is only for setting up and adding the node.
-You can write `p.number = joined` before adding it. You can't save the node itself in a field
-(`last_player = p`), either before or after `add_child(p)` or `add_sibling(p)` (PGD0065).
+A scene with nothing to set is added in one line: `add_child(crate_scene.instantiate() as Crate)`.
 
-To find that player later, save its number when you spawn it. On a later tick, loop over
-`Simulated.find_all(Player)` and compare each player's `number` with the saved number.
+For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
+(`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
+Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
 :::
 
 :::godot-csharp
@@ -283,20 +297,16 @@ Leave an exported reference from the root to that component empty. If the child 
 entity (for example, a clue with separate visibility), make it a `SimulatedIdentity` on a Node3D
 and reassign the exported field in the Inspector.
 
-Put `[Export] public PackedScene PlayerScene;` on the node that spawns the player and assign the scene in
-the Inspector. Call `PlayerScene.Instantiate<Player>()` or `this.PlayerScene.Instantiate<Player>()`.
-The bake can't follow another node's field such as `arena.PlayerScene` (PGC0003).
+The scene is an `[Export] public PackedScene` field set in the Inspector, or named in the code by its path:
+`GD.Load<PackedScene>("res://player.tscn")`, with the path written out (PGC0003). It's a value like any other: keep scenes in a
+`PackedScene[]`, pass one to a method, pick one (`rare ? Rare : Usual`), or read another node's (`arena.PlayerScene`).
 
-Keep `Instantiate<T>()`, the assignments and `AddSibling` or `AddChild` together in one block. Decide whether to
-spawn before calling `Instantiate<T>()`. If a value depends on a condition, compute it first.
+Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
+(PGC0003).
 
-In Godot C#, you can save the reference after adding the node. GDScript doesn't support this step. For example, a crane with a `public Cargo Hooked;`
-field can write `AddSibling(crate); Hooked = crate;` and use `Hooked` on later ticks.
-
-What you set on the lines right after `AddSibling(crate);` is part of the spawn too, as in Godot:
-`AddSibling(crate); crate.GlobalPosition = hookPoint;`. The node is in the match from the end of the tick, so moving it
-or calling its methods later in the same method is refused (PCS0524). Do that in the node's own
-`[On<Events.EarlySpawned>]` method.
+For the rest of its run, the code that made a node can use it as any other: its fields, its methods, its place, its body
+(`crate.LinearVelocity = Vector3.Up;`) and the nodes in its exported fields (`tank.Gun.Ammo = 3;`). All of that is part of the
+spawn. Its own `[On<Events.EarlySpawned>]` runs at the end of the tick, after those lines.
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -307,7 +317,8 @@ Where it goes is the line that adds it, as in Godot:
 | `Course.AddChild(p)`, `Course` another simulated node | `Course` | `Course` |
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
-stays at the top of the scene, where its `Position` put it.
+stays at the top of the scene, where its `Position` put it. Inside a scene, what's under a plain `Node` goes along too,
+which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `Node2D` in its place does the same in both.
 :::
 
 :::godot
@@ -320,24 +331,25 @@ Where it goes is the line that adds it, as in Godot:
 | `course.add_child(p)`, `course` another simulated node | `course` | `course` |
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
-stays at the top of the scene, where its `position` put it.
+stays at the top of the scene, where its `position` put it. Inside a scene, what's under a plain `Node` goes along too,
+which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `Node2D` in its place does the same in both.
 :::
 
 :::web
-`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. You can pass the returned
-reference into another spawn immediately. The new object's fields become available at the end of the tick.
-Set initial values in the call, as in `Player.spawn({ owner: e.player, number: Arena.joined })` above.
-A separate assignment to `player.number` immediately after spawning would arrive before the field exists.
+`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. For the rest of its run, the code that
+spawned an entity can use it as any other: its fields, its methods, its place and its body
+(`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn. Its own `@on(Events.EarlySpawned)` runs at the
+end of the tick, after those lines.
 :::
 
 :::unreal
 `Match::Spawn` takes a `TSubclassOf` set in Details, or the C++ class itself (`Match::Spawn<ABullet>(At)`), where it goes and
-how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. What it gives is a simulated
-Actor: set its fields, its scale and its owner on the lines right after it, before anything else happens. A Blueprint's
-Details, and what a class's constructor sets, are what it starts with.
+how it's turned (`Match::Spawn<ABullet>(At, GetActorRotation())`), or an `FTransform`. A Blueprint graph spawns with
+**Match Spawn**. A Blueprint's Details, and what a class's constructor sets, are what the Actor starts with.
 
-It's in the match from the end of the tick, so its methods, its place and what it touches can't be asked before that: an
-`ON(Spawned)` method of its own does what it starts with. A Blueprint graph spawns with **Match Spawn**.
+For the rest of its run, the code that spawned an Actor can use it as any other: its fields, its methods, its place, its
+owner, its body (`Puck->Body->SetPhysicsLinearVelocity(Aim * 1200)`) and its wheels, colliders and constraints. All of that
+is part of the spawn. Its own `ON(EarlySpawned)` runs at the end of the tick, after those lines.
 :::
 
 ## Removing it when they leave
@@ -608,9 +620,10 @@ public:
   declared it as an `int`. Initialize it with `var second := 0` and wait for `board.second != 0` in a test.
   A negative value such as `-1` also means nobody in the simulation and reads back as 0, so
   `board.second != -1` can pass before the guest arrives.
-- `give_ownership(player)` and `remove_ownership()` queue ownership changes. In the same handler,
-  `owner_id` can still read the previous owner. To give a player both an explorer and a compass that isn't
-  its child, call `explorer.give_ownership(player)` and `compass.give_ownership(player)` with the same argument.
+- After `give_ownership(player)`, `owner_id` reads the new owner at once in the code that gave it, and in the rest of
+  the match from the end of the tick. After `remove_ownership()` it reads the previous owner until the tick ends. To
+  give a player both an explorer and a compass that isn't its child, call `explorer.give_ownership(player)` and
+  `compass.give_ownership(player)` with the same argument.
 :::
 
 :::godot-csharp
@@ -1179,7 +1192,8 @@ Target->Hurt(1);
 
 ## Changing the parent
 
-An object can be put under another, and taken out again. The parent changes at the end of the tick.
+An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has
+just made one of the two, that code finds the one under the other at once.
 
 ```csharp unity
 public class Rider : SimulatedIdentity

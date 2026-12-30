@@ -218,7 +218,7 @@ namespace
 
 	void LifeSpans(UPurrMatch* Match, UWorld* World)
 	{
-		FFlowDrawing Short(TEXT("BP_Short"), ASimulatedActor::StaticClass());
+		FFlowDrawing Short(TEXT("BP_ShortLived"), ASimulatedActor::StaticClass());
 		CastChecked<AActor>(Short.Compile()->GetDefaultObject())->InitialLifeSpan = 0.5f; // Its Class Defaults
 		FFlowDrawing Long(TEXT("BP_Long"), ASimulatedActor::StaticClass());
 		Long.Variable(TEXT("Ticks"), FDrawing::Type(S::PC_Int));

@@ -18,6 +18,8 @@ static void asks(lowering *l, const field *f)
 {
     asks_collider(l, f);
     asks_scene(l, f);
+    asks_area(l, f);
+    if (!l->avoids && of_avoidance(l, f)) l->avoids = l->grew = true;
     if (!holds_plain(f->type)) return;
     l->grew |= !f->asked || !l->plains;
     ((field *)(uintptr_t)f)->asked = l->plains = true;
@@ -26,7 +28,7 @@ static void asks(lowering *l, const field *f)
 // Whether a class's UPROPERTY is of what the match has only where its code names it, and none does
 static bool unasked(const field *f)
 {
-    return !f->asked && (holds_placed(f->type) || holds_plain(f->type));
+    return !f->asked && (holds_placed(f->type) || holds_plain(f->type) || holds_area(f->type));
 }
 
 // Cast<ASimulatedActor>(Spot), nullptr where its class isn't simulated

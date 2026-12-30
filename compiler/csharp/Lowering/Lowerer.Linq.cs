@@ -302,6 +302,11 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- Whether the loop may stand before its statement ----
 
+        // Whether an assignment gives a new object one of its own fields, which changes nothing that was there:
+        // `new Row { score = s }`, `new Dictionary<int, int> { [s] = 1 }` (and no property whose `set` runs code)
+        bool SetsNew(AssignmentExpressionSyntax set) => set.Parent is InitializerExpressionSyntax { Parent: BaseObjectCreationExpressionSyntax _ }
+            && model.GetSymbolInfo(set.Left).Symbol is ISymbol given && (given is IFieldSymbol || given is IPropertySymbol property && (IsAutoProperty(property) || property.DeclaringSyntaxReferences.Length == 0));
+
         // Whether a lambda only works a value out: no assignment, no call that changes or rolls, no lambda of its own.
         bool ChainQuiet(SyntaxNode body, bool lambdas = false)
         {
@@ -310,7 +315,7 @@ namespace PurrNet.Cheetah.CSharp
                 switch (node)
                 {
                     case AnonymousFunctionExpressionSyntax _ when !lambdas:
-                    case AssignmentExpressionSyntax _:
+                    case AssignmentExpressionSyntax set when !SetsNew(set):
                     case AwaitExpressionSyntax _:
                     case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
                     case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
@@ -343,7 +348,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (Known(original) is Facts callee)
                         {
                             if (callee.World == Access.Write || callee.Transform == Access.Write || callee.Self != null && callee.Self.Use == Access.Write
-                                || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity)
+                                || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity || callee.Alters)
                                 return false;
                             break;
                         }
@@ -505,7 +510,7 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 switch (node)
                 {
-                    case AssignmentExpressionSyntax _:
+                    case AssignmentExpressionSyntax set when !SetsNew(set):
                     case AwaitExpressionSyntax _:
                     case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
                     case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
@@ -868,7 +873,7 @@ namespace PurrNet.Cheetah.CSharp
             else if (rows != null)
             {
                 var type = (model.GetSymbolInfo(rows).Symbol as IMethodSymbol)?.TypeArguments[0] as INamedTypeSymbol;
-                var query = type == null ? null : code.Queries.FirstOrDefault(q => q.Tag == null && Same(q.Type, type) && q.Inactive == FindsInactive(rows, model));
+                var query = type == null ? null : code.Queries.FirstOrDefault(q => q.Tag == null && Same(q.Type, type) && q.Inactive == FindsInactive(rows, model) && !q.Owned);
                 if (query == null)
                 {
                     RefuseAt(rows, "PCS0525", $"`FindAll<{type?.Name}>()` needs a class that derives from SimulatedIdentity, and `{type?.Name}` doesn't.");
@@ -970,7 +975,8 @@ namespace PurrNet.Cheetah.CSharp
                     ?? (lastSelect && chain.End != null && LambdaOf(chain.End) is LambdaExpressionSyntax endLambda ? ParameterOf(endLambda, model) : null);
                 string selected = lastSelect && wanted != null ? wanted
                     : ChainName(next?.Name ?? LastName(StepBody(step)) ?? "value", step, own: next != null);
-                lines.Add("    var " + selected + " = " + value + ";");
+                // (a new collection, `[s: s * 2]`, doesn't say what it is)
+                lines.Add("    " + (value.StartsWith("[", StringComparison.Ordinal) ? TypeName(model.GetTypeInfo(StepBody(step)).Type, step) : "var") + " " + selected + " = " + value + ";");
                 element = new Element { Name = selected };
             }
             opened = loop;

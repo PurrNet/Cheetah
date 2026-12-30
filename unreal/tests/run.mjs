@@ -50,21 +50,32 @@ copy(join(here, "PurrTest"), project);
 copy(join(here, "..", "Purr"), plugin);
 copy(join(here, "..", "PurrNet"), installer);
 // The C++ purr is tested to lower (compiler/unreal/tests) compiles in Unreal as it is
-for (const name of ["actions", "animator", "animator-body", "arrays", "attached", "cameras", "cars", "cells", "changed", "channels", "choices", "chunks", "clock", "clock-forces", "collision-enabled", "collision-sizes", "colors", "component-places", "constants", "constraints", "curves", "data-assets", "data-tables", "forces", "functions", "functions-apart", "geometry", "hero", "interfaces", "joints", "levels", "levels-joins", "library", "lifespans", "lists", "machines", "machines-more", "maps", "native-events", "navigation", "orders", "parts", "paths", "physics", "planes", "rescale", "resize", "result", "rewind", "rewind-waits", "runs", "set-input", "shared", "smooth", "spawner", "streams","strings", "sums", "tags", "texts", "tick-order", "timers", "traces", "transforms", "trees", "virtual", "visibility", "waits", "walks", "wheels"]) {
+for (const name of ["actions", "animator", "animator-body", "arrays", "attached", "avoids", "cameras", "cars", "cells", "changed", "channels", "choices", "chunks", "clock", "clock-forces", "collision-enabled", "collision-sizes", "colors", "component-places", "constants", "constraints", "curves", "data-assets", "data-tables", "forces", "functions", "functions-apart", "geometry", "hero", "interfaces", "joints", "levels", "levels-joins", "library", "lifespans", "lists", "machines", "machines-more", "made", "maps", "native-events", "navigation", "obstacles", "obstacles-asked", "obstacles-bodiless", "obstacles-code", "obstacles-doors", "orders", "packets", "parts", "paths", "physics", "planes", "rescale", "resize", "result", "rewind", "rewind-waits", "runs", "set-input", "shared", "shared-parts", "smooth", "spawner", "streams", "strings", "sums", "tags", "texts", "tick-order", "timers", "traces", "transforms", "trees", "virtual", "visibility", "waits", "walks", "wheels"]) {
     const to = join(project, "Source", "PurrTest", name);
     copy(join(here, "..", "..", "compiler", "unreal", "tests", name), to);
     for (const file of readdirSync(to, { recursive: true })) if (/^(expected\.|rig\.purr)|\.purr\.h$/.test(basename(file))) rmSync(join(to, file));
 }
-// Said another way for an Unreal without a function that C++ calls
 const { MajorVersion: major, MinorVersion: minor } = JSON.parse(readFileSync(join(engine, "Build", "Build.version"), "utf8"));
 const older = (than) => major === 5 && minor < than;
+// The compiler has what this Unreal calls types of its own, or it's an older one, some of whose types are gone
+if (!older(8) && (!share || share.startsWith("1/")) && !args.has("--only") && !args.has("--pressed")) {
+    const names = join(work, "names.log");
+    if (await run("the names' check", process.execPath, [join(here, "..", "..", "tools", "unreal_names.mjs"), dirname(engine), "--check"], names, 300)) {
+        console.error(readFileSync(names, "utf8"));
+        process.exit(1);
+    }
+}
+// Said another way for an Unreal without a function that C++ calls
 const instead = (file, line, by) => {
     const at = join(project, "Source", "PurrTest", file), text = readFileSync(at, "utf8");
     if (!text.includes(line)) throw new Error(`${file} doesn't have ${line} anymore. Change unreal/tests/run.mjs too.`);
     writeFileSync(at, text.replace(line, by));
 };
 if (older(8)) instead("lists/Sorter.cpp", "Seen.SymmetricDifference(Even)", "Seen.Difference(Even).Union(Even.Difference(Seen))");
-if (older(7)) for (const line of ['Say(TEXT("in degrees"), K::Quat_ToRotationVector(Turn));', 'Say(TEXT("of degrees"), K::Quat_MakeFromRotationVector(FVector(10, 20, 30)));']) instead("library/Abacus.cpp", line, "");
+// Before 5.7 a hue below 0 came out another color, and one past 360 a digit less exact
+if (older(7)) instead("colors/Painter.cpp", "for (int32 Hue = -60; Hue < 480; Hue += 45)", "for (int32 Hue = 0; Hue < 360; Hue += 20)");
+if (older(7)) instead("colors/Painter.cpp", "i < 5; i++) Say(TEXT(\"its own\")", "i < 2; i++) Say(TEXT(\"its own\")");
+if (older(7)) for (const line of ['const FQuat Turn = FRotator(10, 200, 30).Quaternion();', 'Say(TEXT("in degrees"), K::Quat_ToRotationVector(Turn));', 'Say(TEXT("of degrees"), K::Quat_MakeFromRotationVector(FVector(10, 20, 30)));']) instead("library/Abacus.cpp", line, "");
 // What the editor leaves a project once it has run on a machine, by which Unreal's build writes the headers of its .purr
 // files before it compiles what includes them. Its own is compared below
 const shared = join(project, "Intermediate", `PurrShared.${windows ? "bat" : "sh"}`);
@@ -122,9 +133,9 @@ const noTriangles = "the match has only on scenery and Actors with no Purr Body"
 // What Play does: the project's own C++ and a level built by purr and played. A process of its own, as one plays one build
 log = join(work, "play.log");
 for (const folder of ["Purr", "PurrSource"]) rmSync(join(project, "Intermediate", folder), { recursive: true, force: true });
-if (plays) ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", ...only, ...quiet], log, 5400, env), log, ["Type the function's name in Function Name", "Type the level's name in Level Name","have no places by number", "which simulated code may move, and in the match", "turns as its player looks (Use Pawn Control Rotation)", "the loop is already over", "each time round a loop","its two swings differ", "has a motor that turns nothing", "both implement IDamageable", "both implement ICarried", "both implement BPI_Answers", "node 'Destroy Actor'", "It's a command", "no State Machine node named Nope", "comes back to its own State Machine node", "Step is Transient", "BP_Talk doesn't compile", "BP_Miscounts, EventGraph", "A method that returns an FMatchTask is for simulated code", "FMatchTask::IsRunning is for simulated code", "Wire a Make Array to Object Types", "Choose the simulated component's class", "Max Rewind is 0", "nothing it shoots at keeps its past", "uses the variable \"Sped\"", "AStrider hears Stumbled", "BP_TimedWrong, EventGraph", "BP_SlidesWrong, EventGraph", "BP_SlidesHere, EventGraph", "BP_SlidesNever, EventGraph", "BP_Teller, EventGraph", "BP_Wrapper, EventGraph", "BP_Idle, EventGraph", "BP_Clerk, EventGraph", "BP_Idle, Patch", "so it's sent as none", "node 'Set Shown'", "node 'Break S Item'", "has the tag Boss, which simulated code asks for, but isn't in the match", "has no Player Class", "BP_Looter, EventGraph",
+if (plays) ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", ...only, ...quiet], log, 5400, env), log, ["Type the function's name in Function Name", "the system ended purr before it was done", "Type the level's name in Level Name","have no places by number", "which simulated code may move, and in the match", "turns as its player looks (Use Pawn Control Rotation)", "the loop is already over", "each time round a loop","its two swings differ", "has a motor that turns nothing", "both implement IDamageable", "both implement ICarried", "both implement BPI_Answers", "node 'Destroy Actor'", "what it's attached to changes as the tick ends", "It's a command", "no State Machine node named Nope", "comes back to its own State Machine node", "Step is Transient", "BP_Talk doesn't compile", "BP_Miscounts, EventGraph", "A method that returns an FMatchTask is for simulated code", "FMatchTask::IsRunning is for simulated code", "Wire a Make Array to Object Types", "Choose the simulated component's class", "Max Rewind is 0", "nothing it shoots at keeps its past", "uses the variable \"Sped\"", "AStrider hears Stumbled", "BP_TimedWrong, EventGraph", "BP_SlidesWrong, EventGraph", "BP_SlidesHere, EventGraph", "BP_SlidesNever, EventGraph", "BP_Teller, EventGraph", "BP_Wrapper, EventGraph", "BP_Idle, EventGraph", "BP_Clerk, EventGraph", "BP_Idle, Patch", "so it's sent as none", "node 'Set Shown'", "node 'Break S Item'", "has the tag Boss, which simulated code asks for, but isn't in the match", "has no Player Class", "BP_Looter, EventGraph",
     "which the match doesn't have. Point it at an Actor", "FVector can't be the player's input", "This machine sets its player's input", "A match has one result, and another graph has", "can't be the match's result with its Holder",
-    "Set Match Result is for simulated code", "changed Match::Result<FRaceResult>(), which is this machine's copy", "both derive from FMatchResult", "asks a baked NavMesh, and the match has none", "asks the NavMesh of the agent \"Huge\"", "walks the NavMesh of the agent \"Tiny\"", "walks a baked NavMesh, and the match has none", "has a Purr Path Following and no Purr Character Movement", "none of the match's baked ground is UNavArea_LowHeight", noServer, noBody, noWheel, noTriangles]);
+    "Set Match Result is for simulated code", "changed Match::Result<FRaceResult>(), which is this machine's copy", "both derive from FMatchResult", "asks a baked NavMesh, and the match has none", "asks the NavMesh of the agent \"Huge\"", "walks the NavMesh of the agent \"Tiny\"", "walks a baked NavMesh, and the match has none", "has a Purr Path Following and no Purr Character Movement", "none of the match's baked ground is UNavArea_LowHeight", "nobody in the match has Use RVOAvoidance on", "blocks the ground where it stood when paths were built", "BP_Gate, EventGraph", "BP_Advice, EventGraph, node", "so FRemark wasn't sent", "purrtest.remark takes ", "already hears FRemark with that method", "Subscribe to FRemark was given no object", "Every machine runs this graph, so each would send one", "BP_Gossip", "SendPacket: FWave has a number", "SendPacket: FPointing has ", "Packets of FSpoken can't be sent or heard", noServer, noBody, noWheel, noTriangles]);
 else ended(await run("Unreal", editor, [join(project, "PurrTest.uproject"), "-run=PurrBridge", "-Play", "-Share=rest", ...quiet], log, 400, env), log); // The level that the project's C++ streams
 const withKeys = plays && (args.has("--only") ? args.get("--only").split(",").includes("Packages") : !share || share.startsWith("1/"));
 for (const [ok, what] of withKeys ? site.keyChecks() : []) {
@@ -172,7 +183,7 @@ log = join(work, "editor.log");
 const scoring = join(project, "Source", "PurrTest", "shared", "Rules", "Scoring.purr.h"), written = existsSync(scoring) && readFileSync(scoring, "utf8");
 for (const file of [shared, scoring]) rmSync(file, { force: true });
 const consensus = await createConsensus({ kept: ["unlinked:"] });
-const pressed = await run("Unreal's editor", editor, whole(presses?.map((t) => "Purr." + t).join("+") ?? "Purr."), log, 1200, { ...env, PURR_RELAY: consensus.url });
+const pressed = await run("Unreal's editor", editor, whole(presses?.map((t) => "Purr." + t).join("+") ?? "Purr."), log, 1800, { ...env, PURR_RELAY: consensus.url });
 consensus.close();
 await site.close();
 const played = readFileSync(log, "utf8");

@@ -148,7 +148,7 @@ static purr_writer packet_begin(packet_peer *p, uint8_t type)
     purr_writer w = {p->data, sizeof p->data, 0, false, false};
     purr_write_u16(&w, 0x5449u);
     if (type == 1u || type == 2u || type == 3u || type == 16u) {
-        purr_write_u8(&w, 39u); // PROTOCOL
+        purr_write_u8(&w, 41u); // PROTOCOL
         purr_write_u8(&w, type);
     } else {
         purr_write_u8(&w, (uint8_t)(0x80u | type));
@@ -727,7 +727,7 @@ static void frames_read(packet_peer *p, frames_seen *seen)
         const uint8_t pcode = (uint8_t)((sflags >> 3) & 3u);
         const uint8_t pieces = pcode == 3u ? purr_read_u8(&r) : pcode;
         for (uint32_t i = 0; i < pieces; i++) {
-            const uint32_t back = purr_read_varint(&r);
+            const uint32_t back = purr_read_varint(&r) >> 1u; // (Its lowest bit: without what came early)
             const uint32_t total = purr_read_varint(&r);
             PURR_REQUIRE(!r.failed && back > 0 && back <= seen->tick && total > 0 && total <= 1000u);
             PURR_REQUIRE(purr_read_bytes(&r, total) != NULL);
@@ -1123,8 +1123,17 @@ PURR_TEST(session_frames_a_lost_datagram_stalls_nobody_and_two_cost_a_round_trip
     PURR_CHECK(steady >= 3 && steady <= 8);
     PURR_CHECK(frames_lossy_pieces(&m->lossy) == 2); // The tick just made and the one before
 
-    // One datagram lost: the tick it had is in the next one too. And one lost of so few is a loss three
-    // datagrams are for, until as many are counted with none lost
+    // One datagram lost: the tick it had is in the next one too. One alone says nothing of how many are lost, so
+    // ticks still go in two
+    m->lossy.lose = 1;
+    PURR_CHECK(frames_run(m, 40) <= steady + 1u);
+    PURR_CHECK(frames_lossy_pieces(&m->lossy) == 2);
+    frames_run(m, 1100);
+    PURR_CHECK(frames_lossy_pieces(&m->lossy) == 2);
+    // Two lost, some datagrams apart: each tick was in another. Two of so few is a loss three datagrams are for,
+    // until as many are counted with none lost
+    m->lossy.lose = 1;
+    PURR_CHECK(frames_run(m, 20) <= steady + 1u);
     m->lossy.lose = 1;
     PURR_CHECK(frames_run(m, 40) <= steady + 1u);
     PURR_CHECK(frames_lossy_pieces(&m->lossy) == 3);
@@ -1371,4 +1380,143 @@ PURR_TEST(session_a_match_left_for_another_says_no_disconnected)
     PURR_CHECK(purr_session_status_of(s).disconnects == 2u);
     purr_session_destroy(s);
     purr_loopback_destroy(net);
+}
+
+static void packet_write_bits(const void *input, const void *previous, purr_bits *b)
+{
+    const uint8_t now = *(const uint8_t *)input;
+    purr_bits_put_bool(b, now != *(const uint8_t *)previous);
+    if (now != *(const uint8_t *)previous) purr_bits_put(b, now, 8);
+}
+
+static void packet_read_bits(purr_bits *b, const void *previous, void *input)
+{
+    const bool changed = purr_bits_get_bool(b);
+    *(uint8_t *)input = changed ? (uint8_t)purr_bits_get(b, 8) : *(const uint8_t *)previous;
+}
+
+// How many of the packets between players have come to a machine since it was last asked
+static uint32_t packet_passed_to(purr_transport *t)
+{
+    uint8_t data[PURR_NET_MTU];
+    purr_address from;
+    uint32_t passed = 0, size;
+    while ((size = t->receive(t->self, &from, data, sizeof data))) passed += size > 3u && data[2] == (0x80u | 13u); // PACKET
+    return passed;
+}
+
+// A packet that names a player more than once comes to it once, as one that names it once does
+PURR_TEST(session_packets_a_packet_comes_once_to_each_it_names)
+{
+    purr_game game = packet_game;
+    game.max_players = 3;
+    packet_peer p[3] = {{.net = purr_loopback_create(1234)}};
+    p[0].server = purr_server_create(&(purr_server_desc){.game = &game, .wait_for_first = true,
+        .transports = {purr_loopback_endpoint(p[0].net, 1)}}, 0);
+    PURR_REQUIRE(p[0].server);
+    for (uint32_t i = 0; i < 3u; i++) {
+        p[i].net = p[0].net;
+        p[i].server = p[0].server;
+        p[i].nonce = 123u + i;
+        p[i].transport = purr_loopback_endpoint(p[0].net, 2u + i);
+        purr_writer w = packet_hello(&p[i], p[i].nonce, 0);
+        packet_send(&p[i], &w);
+        p[i].cookie = purr_server_cookie(p[0].server, (purr_player_id){i + 1u});
+        w = packet_client(&p[i], 0, 0, 0);
+        packet_send(&p[i], &w);
+        PURR_REQUIRE(purr_server_connected(p[0].server, (purr_player_id){i + 1u}));
+        w = packet_begin(&p[i], 12); // PACKET_TYPES
+        purr_write_u8(&w, 1);
+        purr_write_u32(&w, 77u);
+        packet_send(&p[i], &w);
+    }
+    // Whom it names, by index: none is everyone
+    static const struct { uint32_t count; uint8_t to[6]; uint32_t second, third; } cases[] = {
+        {0, {0}, 1, 1}, {1, {1}, 1, 0}, {2, {1, 2}, 1, 1}, {6, {1, 1, 1, 1, 1, 1}, 1, 0}, {6, {1, 2, 1, 2, 0, 1}, 1, 1},
+        {1, {1}, 1, 0}, // The next one comes as well
+    };
+    for (uint32_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        for (uint32_t handed = 0; handed < 2u; handed++) { // From its sender, or from another of the match's servers
+            (void)packet_passed_to(&p[1].transport);
+            (void)packet_passed_to(&p[2].transport);
+            uint8_t body[32];
+            purr_writer b = {body, sizeof body, 0, false, false};
+            purr_write_u32(&b, 77u);
+            purr_write_varint(&b, cases[i].count);
+            for (uint32_t k = 0; k < cases[i].count; k++) purr_write_varint(&b, cases[i].to[k]);
+            purr_write_u8(&b, 9);
+            if (handed) {
+                uint8_t data[40];
+                purr_writer w = {data, sizeof data, 0, false, false};
+                purr_write_u32(&w, 1u + b.size);
+                purr_write_varint(&w, 0); // The first player's
+                purr_write_bytes(&w, body, b.size);
+                PURR_CHECK(purr_server_hand_packets(p[0].server, data, w.size));
+            } else {
+                purr_writer w = packet_begin(&p[0], 13); // PACKET
+                purr_write_bytes(&w, body, b.size);
+                packet_send(&p[0], &w);
+            }
+            PURR_CHECK(packet_passed_to(&p[1].transport) == cases[i].second);
+            PURR_CHECK(packet_passed_to(&p[2].transport) == cases[i].third);
+        }
+    }
+    packet_finish(&p[0]);
+}
+
+static void packet_still(void *user, uint32_t tick, void *input) { (void)user, (void)tick; *(uint8_t *)input = 0; }
+static bool packet_sure(void *self, const purr_address to) { (void)self, (void)to; return true; }
+
+// The others were told a player's input before its tick, and it sends another for that same tick: the tick has the last one,
+// so the others have to be sent it, and nobody's world can be made another than the server's this way. On a connection that
+// brings everything, where a tick goes without all that was told of it.
+PURR_TEST(session_packets_an_input_sent_again_as_another_splits_no_world)
+{
+    purr_game game = packet_game;
+    game.max_players = 2;
+    game.max_input_bytes = 2;
+    game.early_inputs = true;
+    game.write_input_delta_bits = packet_write_bits;
+    game.read_input_delta_bits = packet_read_bits;
+    packet_peer p = {.nonce = 123u, .net = purr_loopback_create(1234)};
+    p.server_transport = purr_loopback_endpoint(p.net, 1);
+    p.server_transport.reliable = packet_sure;
+    p.server = purr_server_create(&(purr_server_desc){.game = &game, .wait_for_first = true, .transports = {p.server_transport}}, 0);
+    p.transport = purr_loopback_endpoint(p.net, 2);
+    purr_writer w = packet_hello(&p, 123u, 0);
+    packet_send(&p, &w);
+    p.cookie = purr_server_cookie(p.server, (purr_player_id){1});
+    purr_transport other = purr_loopback_endpoint(p.net, 3);
+    other.reliable = packet_sure;
+    p.client = purr_client_create(&(purr_client_desc){.game = &game, .transport = other, .server = purr_loopback_address(1),
+        .sample = packet_still, .lead = 2}, 0);
+    PURR_REQUIRE(p.server && p.cookie && p.client);
+    uint32_t told = 0, ran = 0;
+    for (uint32_t step = 0; step < 1200; step++) {
+        p.now += 1.0 / 240.0;
+        purr_loopback_set_time(p.net, p.now);
+        const uint32_t tick = purr_server_tick(p.server);
+        if (step % 4u == 2u) { // Two ticks' inputs, each a tick after it went first: every eighth is another by then
+            w = packet_client(&p, tick, 2, 2);
+            packet_input(&w, (uint8_t)((tick + 2u) % 8u ? (tick + 2u) % 100u : 100u + tick % 100u));
+            packet_input(&w, (uint8_t)((tick + 3u) % 100u));
+            packet_send(&p, &w);
+        }
+        purr_address from;
+        while (p.transport.receive(p.transport.self, &from, p.data, sizeof p.data)) {}
+        purr_server_update(p.server, p.now);
+        purr_client_update(p.client, p.now);
+        const packet_world *server = purr_server_world(p.server), *shown = purr_client_world(p.client);
+        const purr_client_status status = purr_client_status_of(p.client);
+        if (step < 400 || !server || !shown || status.state != PURR_SESSION_CONNECTED) continue;
+        ran += server->input >= 100u;
+        const uint32_t of = shown->ticks - 1u; // Whose input it shows
+        told += of % 8u == 0 && shown->ticks > server->ticks && shown->input == of % 100u;
+    }
+    const purr_client_status status = purr_client_status_of(p.client);
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(purr_server_tick(p.server) - status.verified_tick < 10u);
+    PURR_CHECK(status.resyncs == 0 && status.world_resends == 0);
+    PURR_CHECK(ran > 40 && told > 40); // The second ones went in, and the first ones were told
+    packet_finish(&p);
 }

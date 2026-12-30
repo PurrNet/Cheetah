@@ -40,7 +40,7 @@ static value audience_call(lowering *l, const expr *call, const value v, const s
 // which Actors have it: those with any do
 static char *typed(const decl *d, const char *e)
 {
-    return d->component ? text("Entity<USimulatedComponent>(%s)", e) : text("Entity<" STR_FMT ">(%s)", STR_ARG(d->name), e);
+    return d->component ? text("Entity<USimulatedComponent>(%s)", e) : text("Entity<%s>(%s)", part_name(d), e);
 }
 
 // The Actor whose visibility is set, by a pointer to it or to a component of it, and its class: NULL after an error
@@ -201,9 +201,9 @@ static void put_visibility(lowering *l)
                 decl *part = l->prog.decls.items[n];
                 if (!part->component || !part->used || !hides_with(d, part)) continue;
                 part->hidden = true;
-                sb_printf(&edits, reset ? " seen.Reset<" STR_FMT ">();" : " seen.Set<" STR_FMT ">(by);", STR_ARG(part->name));
-                sb_printf(&sets, " seen.Set<" STR_FMT ">(by);", STR_ARG(part->name));
-                sb_printf(&patches, " %s.PatchVisibility<" STR_FMT ">(%s);", one, STR_ARG(part->name), reset ? "Visibility" : "seen");
+                sb_printf(&edits, reset ? " seen.Reset<%s>();" : " seen.Set<%s>(by);", part_name(part));
+                sb_printf(&sets, " seen.Set<%s>(by);", part_name(part));
+                sb_printf(&patches, " %s.PatchVisibility<%s>(%s);", one, part_name(part), reset ? "Visibility" : "seen");
             }
             put(l, (loc){0}, "    Expected(e);");
             put(l, (loc){0}, "    if (world.Has<Visibility>(e))");

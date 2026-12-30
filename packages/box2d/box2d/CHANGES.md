@@ -11,6 +11,22 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### Joints torn apart by code (2026-12-30)
+
+A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together
+with a speed that grows with the distance, so 12 m threw a car a few hundred meters off, and a wheel joint's speeds
+grew until they weren't numbers, which ended the program.
+
+- **`b2GetJointTear`** (`joint.c`) says how far a joint's sides are from where it holds them. Past half a meter
+  `b2PrepareJoint` lowers the joint's `biasRate` (and a wheel joint's spring's) so that it pulls no faster than at half
+  a meter.
+- **`b2SolveWheelJoint`** (`wheel_joint.c`) counts `axialMass` and `perpMass` again in each substep while the wheel is over
+  a meter off, as the prismatic joint always does. The ones from the step's start are too large by then.
+- **`b2IntegratePositionsTask`** (`solver.c`) stops a body whose speed isn't a number, where it asserted.
+
+What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
+`purr_box2d_stretched` tests it.
+
 ### Bullets against bullets
 
 Upstream sweeps a bullet against every body but the other bullets, as they are swept on many threads and each writes
@@ -569,3 +585,11 @@ linear constraints do. Upstream's switch omitted these valid joint types and
 asserted when the package read their reaction loads. The package's complete
 fixture steps all nine joint types, reads each load and replays snapshots on
 native and WASI. No solver equations or snapshot representation changed.
+
+## A point in a polygon (2026-12-30)
+
+`geometry.c`, `b2PointInPolygon`: this function checks the edges first. A point on the inner side of every edge is in the
+polygon. Upstream (3fb7f9d too) uses `b2ShapeDistance` only, and for a box the distance must be exactly 0. The centre of
+a box is on a diagonal. Rounding puts the point about 2e-8 from the diagonal, and `b2SolveSimplex3` can then round the
+side of the diagonal to 0. The simplex keeps two vertices, so the result is the distance to the diagonal and not 0. The
+physics step and the snapshots do not change. The test is `purr_box2d_box_centre`.

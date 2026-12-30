@@ -1,0 +1,129 @@
+Lines that most games with a list of objects have. What moves an object, or only reads a copy, is C#'s own answer; one object
+in two places is refused. (`: object` makes a class the game's data, and no component.)
+
+### StackAdd
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>();
+    void Add(int item, int n) { var s = bag.Find(x => x.item == item); if (s != null) s.count += n; else bag.Add(new ItSlot { item = item, count = n }); }
+    void Run() { Add(1, 2); Add(1, 3); Add(2, 1); Say($"{bag.Count} {bag[0].count}"); }
+}
+
+### MoveToChest
+public class ItSlot : object { public int item; public int count; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>(); List<ItSlot> chest = new List<ItSlot>();
+    void Run() { bag.Add(new ItSlot { item = 1, count = 2 }); var s = bag[0]; bag.RemoveAt(0); chest.Add(s); chest[0].count += 1; Say($"{bag.Count} {chest[0].count}"); }
+}
+
+### EquipFromBag: refused PCS0534
+public class ItSword : object { public int id; public int wear; }
+public class It
+{
+    List<ItSword> bag = new List<ItSword>(); ItSword equipped;
+    void Run() { bag.Add(new ItSword { id = 1, wear = 9 }); equipped = bag[0]; equipped.wear -= 1; Say($"{bag[0].wear}"); }
+}
+
+### DrawCard
+public class ItCard : object { public int id; public int cost; }
+public class It
+{
+    List<ItCard> deck = new List<ItCard>(); List<ItCard> hand = new List<ItCard>();
+    void Run() { deck.Add(new ItCard { id = 1, cost = 2 }); deck.Add(new ItCard { id = 2, cost = 3 }); var c = deck[deck.Count - 1]; deck.RemoveAt(deck.Count - 1); hand.Add(c); hand[0].cost -= 1; Say($"{deck.Count} {hand[0].cost}"); }
+}
+
+### KeptTarget: refused PCS0534
+public class ItFoe : object { public int id; public int hp; }
+public class It
+{
+    List<ItFoe> foes = new List<ItFoe>(); ItFoe target;
+    void Run() { foes.Add(new ItFoe { id = 1, hp = 9 }); foes.Add(new ItFoe { id = 2, hp = 5 }); target = foes.Find(f => f.hp < 8); if (target != null) target.hp -= 2; Say($"{foes[1].hp}"); }
+}
+
+### BuffsTick
+public class ItBuff : object { public int left; public int power; }
+public class It
+{
+    List<ItBuff> buffs = new List<ItBuff>();
+    void Run() { buffs.Add(new ItBuff { left = 1, power = 3 }); buffs.Add(new ItBuff { left = 4, power = 5 }); foreach (var b in buffs) b.left -= 1; buffs.RemoveAll(b => b.left <= 0); Say($"{buffs.Count} {buffs[0].left}"); }
+}
+
+### ActiveQuests: refused PCS0534
+public class ItQuest : object { public int id; public bool done; public int steps; }
+public class It
+{
+    List<ItQuest> quests = new List<ItQuest>(); List<ItQuest> active = new List<ItQuest>();
+    void Run() { quests.Add(new ItQuest { id = 1, done = true }); quests.Add(new ItQuest { id = 2 }); active = quests.Where(q => !q.done).ToList(); active[0].steps += 1; Say($"{quests[1].steps}"); }
+}
+
+### GridCells
+public class ItCell : object { public bool wall; public int heat; }
+public class It
+{
+    List<ItCell> cells = new List<ItCell>();
+    void Run() { for (int i = 0; i < 9; i++) cells.Add(new ItCell { heat = i }); var c = cells[4]; c.wall = true; c.heat += cells[3].heat; Say($"{cells[4].heat} {(cells[4].wall ? 1 : 0)}"); }
+}
+
+### PathParent: refused PCS0548
+public class ItNode : object { public int x; public ItNode from; }
+public class It
+{
+    void Run() { var a = new ItNode(); var b = new ItNode { x = 1, from = a }; Say($"{b.from.x}"); }
+}
+
+### Leaderboard
+public class ItScore : object { public int who; public int points; }
+public class It
+{
+    List<ItScore> scores = new List<ItScore>();
+    void Run() { scores.Add(new ItScore { who = 1, points = 3 }); scores.Add(new ItScore { who = 2, points = 8 }); var top = scores.OrderByDescending(s => s.points).ToList(); Say($"{top[0].who}"); scores[0].points += 9; }
+}
+
+### BuyFromShop: refused PCS0534
+public class ItOffer : object { public int id; public int stock; }
+public class It
+{
+    List<ItOffer> shop = new List<ItOffer>(); List<ItOffer> cart = new List<ItOffer>();
+    void Run() { shop.Add(new ItOffer { id = 7, stock = 3 }); var o = shop[0]; cart.Add(o); o.stock -= 1; Say($"{shop[0].stock} {cart.Count}"); }
+}
+
+### TurnOrder: refused PCS0534
+public class ItUnit : object { public int speed; public int hp; }
+public class It
+{
+    List<ItUnit> units = new List<ItUnit>(); List<ItUnit> order = new List<ItUnit>();
+    void Run() { units.Add(new ItUnit { speed = 1, hp = 9 }); units.Add(new ItUnit { speed = 5, hp = 9 }); order = units.OrderByDescending(u => u.speed).ToList(); order[0].hp -= 3; Say($"{units[1].hp}"); }
+}
+
+### CurrentWave: refused PCS0534
+public class ItWave : object { public int left; }
+public class It
+{
+    List<ItWave> waves = new List<ItWave>(); ItWave current;
+    void Run() { waves.Add(new ItWave { left = 3 }); waves.Add(new ItWave { left = 5 }); current = waves[1]; current.left -= 1; Say($"{current.left}"); }
+}
+
+### ListAndMap: refused PCS0534
+public class ItItem : object { public int id; public int count; }
+public class It
+{
+    List<ItItem> items = new List<ItItem>(); Dictionary<int, ItItem> byId = new Dictionary<int, ItItem>();
+    void Run() { var it = new ItItem { id = 3, count = 1 }; items.Add(it); byId[3] = it; byId[3].count += 1; Say($"{items[0].count}"); }
+}
+
+### LastHand
+public class It
+{
+    List<int> hand = new List<int> { 1, 2 }; List<int> last = new List<int>();
+    void Run() { last = hand; hand = new List<int>(); hand.Add(5); Say($"{last.Count} {hand.Count}"); }
+}
+
+### SameThing: refused PCS0535
+public class ItSlot : object { public int item; }
+public class It
+{
+    List<ItSlot> bag = new List<ItSlot>();
+    void Run() { bag.Add(new ItSlot { item = 1 }); bag.Add(new ItSlot { item = 1 }); var a = bag[0]; int n = 0; foreach (var s in bag) if (s != a) n++; Say($"{n}"); }
+}

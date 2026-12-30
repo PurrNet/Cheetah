@@ -1,5 +1,6 @@
 // Shapes sized again at the scale their entity is spawned at (scaled.purr; box3d.purr, MadeAt): each kind by the axes it
-// goes by, one spawned at the scale it was made at to the bit, and a hull and a mesh as what lands on them finds them.
+// goes by, one spawned at the scale it was made at to the bit, a hull and a mesh as what lands on them finds them, and
+// wheels that keep what they were sized by as the body on them sleeps.
 
 #include <math.h>
 #include <stdbool.h>
@@ -60,6 +61,8 @@ PURR_TEST(box3d_a_shape_is_sized_by_the_scale_its_spawned_at)
     const Box3D_Wheel wheel = purr_get_Box3D_Wheel(&w, made(&w, 8));
     PURR_CHECK(near(wheel.radius, 1.5f) && near(wheel.suspensionDistance, 0.75f) && near(wheel.forceAppPointDistance, 1.5f));
     PURR_CHECK(is(wheel.center, 2, 3, 4));
+    const Box3D_Wheel sized = purr_get_Box3D_Wheel(&w, w.Scaled.wheel);
+    PURR_CHECK(near(w.Scaled.wheelSeen, 1.5f) && near(sized.radius, 0.7f) && near(sized.suspensionDistance, 0.75f));
     PURR_CHECK(is(purr_get_Box3D_HullCollider(&w, made(&w, 9)).scale, 2, 2, 2));
     PURR_CHECK(is(purr_get_Box3D_HullCollider(&w, made(&w, 9)).offset, 0, 1, 0));
     PURR_CHECK(is(purr_get_Box3D_MeshCollider(&w, made(&w, 10)).scale, 3, 3, 3));
@@ -79,5 +82,38 @@ PURR_TEST(box3d_what_lands_on_a_hull_or_a_mesh_spawned_larger_finds_it_so)
     printf("    after 120 ticks the box on the hull is at %.3f, the one on the mesh at %.3f\n", (double)on_hull, (double)on_mesh);
     PURR_CHECK(fabsf(on_hull - 2.25f) < 0.02f);
     PURR_CHECK(fabsf(on_mesh - 0.25f) < 0.02f);
+    purr_world_free(&w);
+}
+
+static void check_cart_wheels(purr_world *w)
+{
+    const purr_entity on[2] = {w->Scaled.cart, w->Scaled.cartWheel};
+    for (int i = 0; i < 2; i++) {
+        const Box3D_Wheel wheel = purr_get_Box3D_Wheel(w, on[i]);
+        PURR_CHECK(near(wheel.radius, 0.4f) && wheel.madeAtX == 2 && wheel.madeAtY == 2 && wheel.madeAtZ == 2);
+        PURR_CHECK(wheel.grounded && wheel.spin == 0);
+    }
+}
+
+// A wheel here is longer than in a game where nothing is sized by a scale: C reads the whole of one whose body sleeps,
+// and the whole of one that code puts to sleep, which it writes back too
+PURR_TEST(box3d_a_body_sleeps_on_wheels_sized_by_a_scale)
+{
+    static purr_world w;
+    start(&w, 300);
+    PURR_CHECK(purr_get_Box3D_Body(&w, w.Scaled.cart).asleep);
+    check_cart_wheels(&w);
+    Box3D_Body body = purr_get_Box3D_Body(&w, w.Scaled.cart);
+    body.asleep = false;
+    body.velocity.z = 1;
+    purr_set_Box3D_Body(&w, w.Scaled.cart, body);
+    for (int i = 0; i < 5; i++) purr_world_tick(&w);
+    body = purr_get_Box3D_Body(&w, w.Scaled.cart);
+    PURR_CHECK(!body.asleep && body.velocity.z > 0.1f);
+    body.asleep = true;
+    purr_set_Box3D_Body(&w, w.Scaled.cart, body);
+    for (int i = 0; i < 10; i++) purr_world_tick(&w);
+    PURR_CHECK(purr_get_Box3D_Body(&w, w.Scaled.cart).asleep);
+    check_cart_wheels(&w);
     purr_world_free(&w);
 }

@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_ledges()
 	_speeds()
 	_spawned()
+	_spawned_tiles()
 	_scaled_root()
 	_mirrored()
 	_spawned_character_masks()
@@ -495,7 +496,53 @@ func _spawned() -> void:
 	_case("a 2D scene code instantiates, its body of two boxes: the second a Box2D.Part", _lower(_root([layer]),
 		[{"path": "res://tests/layer2d.gd", "text": text}, {"path": "res://tests/slab2d.gd", "text": slab_text}]),
 		["Box2D.Target", "system Godot_Animate2D(", "body.position = body.stepPosition;", "body.angle = body.stepAngle;",
-			"Spawn(Box2D.Part { of = ownedBody }, Box2D.Box {", "Spawn(Box2D.Part { of = body }, Box2D.Box {"])
+			"loose entity more_0 // .\n        {\n            Box2D.Part { of = this.root };\n            Box2D.Box {"])
+
+
+# A TileMapLayer in a scene: its tiles collide where the scene is an instance in the main scene, and where code
+# instantiates it
+func _spawned_tiles() -> void:
+	var set := TileSet.new()
+	set.tile_size = Vector2i(64, 64)
+	set.add_physics_layer()
+	set.set_physics_layer_collision_layer(0, 1)
+	var source := TileSetAtlasSource.new()
+	source.texture = load("res://addons/purrnet/icons/purricon.png")
+	source.texture_region_size = Vector2i(32, 32)
+	set.add_source(source, 0)
+	source.create_tile(Vector2i(0, 0))
+	var square: TileData = source.get_tile_data(Vector2i(0, 0), 0)
+	square.add_collision_polygon(0)
+	square.set_collision_polygon_points(0, 0, PackedVector2Array([Vector2(-32, -32), Vector2(32, -32), Vector2(32, 32), Vector2(-32, 32)]))
+	var wall_text := "class_name Wall2D\nextends SimulatedIdentity2D\n"
+	_write("res://tests/wall2d.gd", wall_text)
+	var wall := Node2D.new()
+	wall.name = "Wall"
+	wall.set_script(load("res://tests/wall2d.gd"))
+	var ground := TileMapLayer.new()
+	ground.name = "Ground"
+	ground.tile_set = set
+	ground.set_cell(Vector2i(1, 0), 0, Vector2i(0, 0))
+	wall.add_child(ground)
+	ground.owner = wall
+	var packed := PackedScene.new()
+	packed.pack(wall)
+	ResourceSaver.save(packed, "res://tests/wall2d.tscn")
+	wall.free()
+	var chain := "Box2D.Chain { points = [float2(64.0, 0.0), float2(128.0, 0.0), float2(128.0, 64.0), float2(64.0, 64.0)], loop = true, friction = 1.0 }"
+	var placed: Node2D = load("res://tests/wall2d.tscn").instantiate()
+	placed.position = Vector2(500, 0)
+	_case("a TileMapLayer in a scene placed in the main scene", _lower(_root([placed]), [{"path": "res://tests/wall2d.gd", "text": wall_text}]),
+		["Box2D.Body { type = Box2D.BodyType.Static, position = float2(500.0, 0.0) }", chain])
+	var text := "extends SimulatedIdentity2D\n\n@export var wall: PackedScene\n\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\tvar made := wall.instantiate() as Wall2D\n\tmade.position = position\n\tget_parent().add_child(made)\n"
+	_write("res://tests/waller2d.gd", text.get_slice("#@simulate", 0))
+	var waller := Node2D.new()
+	waller.name = "Waller"
+	waller.set_script(load("res://tests/waller2d.gd"))
+	waller.set("wall", load("res://tests/wall2d.tscn"))
+	_case("a TileMapLayer in a scene code instantiates", _lower(_root([waller]),
+		[{"path": "res://tests/waller2d.gd", "text": text}, {"path": "res://tests/wall2d.gd", "text": wall_text}]),
+		["Box2D.Body { type = Box2D.BodyType.Static", chain])
 
 
 # What is under the scaled root of a scene code instantiates is as far from it as Godot shows it
@@ -528,7 +575,7 @@ func _scaled_root() -> void:
 	for path: String in texts:
 		scripts.append({"path": path, "text": texts[path]})
 	_case("a node under the scaled root of a scene code instantiates is as far from it as it's shown", _lower(_root([builder]), scripts),
-		["localScale = float3(2.0, 2.0, 2.0) }, value", "Transform { localPosition = float3(1.0, 3.0, 0.0), ", "part_0.SetParent(root, false);"])
+		["localScale = float3(2.0, 2.0, 2.0) };\n        Tower3D", "        entity part_0 // Flag\n        {\n            Transform { localPosition = float3(1.0, 3.0, 0.0), "])
 
 
 # A node mirrored by a negative scale has its shapes where they're shown: under a scaled node, and as a scene's root, which
@@ -898,7 +945,7 @@ script = ExtResource("2")
 		var root := packed.instantiate()
 		var cs := PurrBuildCSharp.new()
 		var nodes := []
-		cs._read_scene(root, by_path, {}, [{"form": "entity"}], nodes, [], [], {})
+		cs._read_scene(root, by_path, {}, [{"form": "entity"}], nodes, [], [])
 		cs._check_unresolved_links(packed, nodes)
 		root.free()
 		if cs.diagnostics.size() != lower.errors.size() or (not cs.diagnostics.is_empty() and
@@ -948,11 +995,11 @@ func _set_before_added(component: bool) -> void:
 		scripts.append({"path": aim_path, "text": FileAccess.get_file_as_string(aim_path)})
 	var lower := _lower(_root([maker, enemy]), scripts)
 	if component:
-		_case("a link to a component on the spawned root needs no GodotPart handlers", lower,
-			["root.Send(Godot.Links.", "target = root", "PurrEmbed_Hidden_GodotScene"], [], ["GodotPart"])
+		_case("a link to a component on the spawned root is said in its prefab", lower,
+			["target = this.root, marks = [this.root] };", "GodotLinks.Give1(value, given) at made;", "PurrEmbed_Hidden_GodotScene"])
 		return
 	_case("a slot code set before adding a scene it instantiates keeps the code's node; the Inspector's fills only an empty one",
-		lower, ["if (linked.target == default) linked.target = e.target;", "if (linked.marks.count == 0) linked.marks = e.marks;",
+		lower, ["made__given |= 1;", "if ((given & 1) == 0 && linked.target == default) linked.target = was.target;", "if (linked.marks.count == 0) linked.marks = was.marks;",
 			"PurrEmbed_Destroyed_GodotPart", "PurrEmbed_Shown_GodotPart", "PurrEmbed_Hidden_GodotPart"])
 
 

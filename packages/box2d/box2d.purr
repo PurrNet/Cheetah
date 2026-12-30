@@ -159,7 +159,7 @@ component OwnBody { }
 // into it then is gone at the step. A body that's `paused` stays out when its entity is on again, until it isn't. On a
 // Part, its own shapes are out of its body, which goes on without them (TakePartsOff). An entity that's never off pays
 // nothing for it.
-[Sparse]
+[Sparse, TickEnd]
 component Off { }
 
 
@@ -3744,6 +3744,20 @@ system TurnOn(World world, mut Physics physics)
         else
             BringBack(id, default, 0, physics.stamp);
     }
+}
+
+// ...and what pushed a body while it was out of the world: given it in the step it's back for, or gone (off.inc)
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b2t_give_pushes")]
+extern system GivePushes(mut Body body, mut Physics physics);
+
+// A push of the tick before on a body whose entity is off still: gone, as Unity's is for an object that's off
+[Before(PhysicsStages.Step)]
+system DropPushes(mut Body body, with Off)
+{
+    if (body.impulse.x == 0 && body.impulse.y == 0 && body.turn == 0) return;
+    body.impulse = default;
+    body.turn = 0;
 }
 
 // Two entities whose shapes never meet, sensors' too (Unity's Physics2D.IgnoreCollision): one of a list of a game's

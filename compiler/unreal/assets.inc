@@ -320,8 +320,7 @@ static bool each_of_asset(lowering *l, const stmt *s, const value v)
     item->constant = true;
     of_asset(s, item, v);
     put(l, s->at, "%s %s = purrRow%d%s[%s];", type_name(l, item->type, s->at), item->out, number, of, at);
-    if (s->body->kind == S_BLOCK) lower_list(l, s->body);
-    else lower_stmt(l, s->body);
+    lower_lines(l, s->body);
     l->depth--;
     put(l, (loc){0}, "}");
     l->locals.count = had;

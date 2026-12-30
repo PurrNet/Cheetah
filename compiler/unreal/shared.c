@@ -153,8 +153,8 @@ static bool write_header(const header *h, const header *all, const int count, co
         sb_putn(&text, p++, 1);
     }
     if (sys_exists(h->path) && !is_ours(h->path)) {
-        say_error("%s isn't purr's, and the C++ of the shared namespace %s goes there", h->path, h->name);
-        say_note("rename your file, or the namespace");
+        say_error("%s isn't purr's, and the C++ of your .purr files' %s goes there", h->path, h->name);
+        say_note("rename your file, or %s in the .purr file", h->name);
         return false;
     }
     return stage_write(h->path, text.data, text.len);

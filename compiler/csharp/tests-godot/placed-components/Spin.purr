@@ -1,0 +1,1 @@
+component Spin { float speed = 1; } // In no namespace

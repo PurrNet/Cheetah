@@ -11,22 +11,25 @@ component SpawnPlaces
     int made_of = 0;
 }
 
-event(Spawned) SpawnPlaces__begin(SpawnPlaces spawnPlaces, World world)
+event(Spawned) SpawnPlaces__begin(SpawnPlaces spawnPlaces, mut World world)
 {
-    SpawnPlaces under = Godot.Scenes.SpawnPlaces(0, out mut var under__position, out var under__rotation);
+    SpawnPlaces under = GodotScenes.SpawnPlaces(0, out mut var under__position, out var under__rotation);
     under__position = float3(1, 0, 0);
-    Godot.Scenes.SpawnSpawnPlacesUnder(world, this, 0, under__position, under__rotation, under, false, default);
-    SpawnPlaces beside = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], out var beside__position, out var beside__rotation);
-    Godot.Scenes.SpawnSpawnPlacesUnder(world, world.Parent(this), spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], beside__position, beside__rotation, beside, false, default);
-    SpawnPlaces above = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[1], out var above__position, out var above__rotation);
-    Godot.Scenes.SpawnSpawnPlacesUnder(world, world.Parent(this), spawnPlaces.scenes[1], above__position, above__rotation, above, false, default);
+    var under__ent = GodotScenes.SpawnSpawnPlaces(0, under__position, under__rotation, under, false, default);
+    Godot.PutUnder(world, under__ent, this);
+    SpawnPlaces beside = GodotScenes.SpawnPlaces(spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], out var beside__position, out var beside__rotation);
+    var beside__ent = GodotScenes.SpawnSpawnPlaces(spawnPlaces.scenes[Godot.At(spawnPlaces.made_of, spawnPlaces.scenes.count)], beside__position, beside__rotation, beside, false, default);
+    Godot.PutBeside(world, beside__ent, this);
+    SpawnPlaces above = GodotScenes.SpawnPlaces(spawnPlaces.scenes[1], out var above__position, out var above__rotation);
+    var above__ent = GodotScenes.SpawnSpawnPlaces(spawnPlaces.scenes[1], above__position, above__rotation, above, false, default);
+    Godot.PutBeside(world, above__ent, this);
     if (!world.Exists(spawnPlaces.other))
     {
         return;
     }
-    SpawnPlaces others = Godot.Scenes.SpawnPlaces(spawnPlaces.scenes[spawnPlaces.scenes.count - 1], out var others__position, out var others__rotation);
-    var others__ent = Godot.Scenes.SpawnSpawnPlacesUnder(world, spawnPlaces.other, spawnPlaces.scenes[spawnPlaces.scenes.count - 1], others__position, others__rotation, others, false, default);
-    others__ent.SetParent(spawnPlaces.other, false);
+    SpawnPlaces others = GodotScenes.SpawnPlaces(spawnPlaces.scenes[spawnPlaces.scenes.count - 1], out var others__position, out var others__rotation);
+    var others__ent = GodotScenes.SpawnSpawnPlaces(spawnPlaces.scenes[spawnPlaces.scenes.count - 1], others__position, others__rotation, others, false, default);
+    Godot.PutUnder(world, others__ent, spawnPlaces.other);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -34,7 +37,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     SpawnPlaces SpawnPlaces(int scene, out float3 position, out quaternion rotation)
     {
@@ -52,22 +55,11 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a SpawnPlaces at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnSpawnPlacesUnder(World world, Entity above, int scene, float3 position, quaternion rotation, SpawnPlaces value, bool owned, PlayerID owner)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnSpawnPlaces(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        return SpawnSpawnPlaces(scene, position, rotation, value, owned, owner);
     }
 }
 

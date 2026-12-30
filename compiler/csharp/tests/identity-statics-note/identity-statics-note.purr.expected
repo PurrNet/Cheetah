@@ -159,7 +159,7 @@ event(EarlySpawned) GameManager_KeepsInstance(World world, mut GameManagerStatic
         return;
     }
     gameManagerStatics.Instance = this;
-    Scene.Keep(this, "GameManager (GameManager.cs:18) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+    Scene.Keep(this, "GameManager (GameManager.cs:18) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
 }
 
 // The statics of `Haunt` that the simulation's code reads or writes: one value each for the match
@@ -169,7 +169,7 @@ singleton HauntStatics
 }
 
 // How many entities have a Creep: what counting a list every Creep adds itself to gives
-int CountOfCreep(query (with Creep) rows)
+cached int CountOfCreep(query (with Creep) rows)
 {
     mut var count = 0;
     foreach (var row in rows)
@@ -178,7 +178,7 @@ int CountOfCreep(query (with Creep) rows)
 }
 
 // How many entities have a Ghost: what counting a list every Ghost adds itself to gives
-int CountOfGhost(query (with Ghost) rows)
+cached int CountOfGhost(query (with Ghost) rows)
 {
     mut var count = 0;
     foreach (var row in rows)

@@ -280,15 +280,6 @@ void sys_hide(const char *path)
 #endif
 }
 
-bool sys_enter(const char *folder)
-{
-#ifdef _WIN32
-    return SetCurrentDirectoryA(folder) != 0;
-#else
-    return chdir(folder) == 0;
-#endif
-}
-
 bool sys_rename(const char *from, const char *to)
 {
 #ifdef _WIN32
@@ -1156,6 +1147,28 @@ bool sys_process_alive(const uint32_t pid)
 
 #else
 
+// A program started here has nothing of this one's open but what it reads and prints. A pipe another thread is making
+// at that moment would be open in it too, and what reads that pipe to its end would wait for this program as well: on
+// macOS, where popen's pipes are handed on, a fetch waited so for a whole compile.
+static void let_go_of_files(void)
+{
+    for (int file = 3; file < 1024; file++) close(file); // More than purr has open
+}
+
+// A pipe the programs started here don't get, but as what they read or print
+static bool own_pipe(int ends[2])
+{
+#ifdef __linux__
+    return pipe2(ends, O_CLOEXEC) == 0;
+#else
+    if (pipe(ends) != 0) return false;
+    if (fcntl(ends[0], F_SETFD, FD_CLOEXEC) == 0 && fcntl(ends[1], F_SETFD, FD_CLOEXEC) == 0) return true;
+    close(ends[0]);
+    close(ends[1]);
+    return false;
+#endif
+}
+
 int sys_run(const char *const *argv, const char *cwd, const bool quiet)
 {
     if (heard_by && !quiet && !cwd) return run_heard(argv);
@@ -1170,6 +1183,7 @@ int sys_run(const char *const *argv, const char *cwd, const bool quiet)
                 dup2(null_file, 2);
             }
         }
+        let_go_of_files();
         execvp(argv[0], (char *const *)argv);
         _exit(127);
     }
@@ -1196,6 +1210,7 @@ sys_process *sys_start(const char *const *argv, const char *cwd)
     if (pid < 0) return NULL;
     if (pid == 0) {
         if (cwd && chdir(cwd) != 0) _exit(127);
+        let_go_of_files();
         execvp(argv[0], (char *const *)argv);
         _exit(127);
     }
@@ -1209,17 +1224,7 @@ sys_process *sys_start(const char *const *argv, const char *cwd)
 static sys_process *start_kept(const char *const *argv, const bool family)
 {
     int fds[2];
-    // A simultaneous asset fetch must not keep the compiler's pipe alive.
-#ifdef __linux__
-    if (pipe2(fds, O_CLOEXEC) != 0) return NULL;
-#else
-    if (pipe(fds) != 0) return NULL;
-    if (fcntl(fds[0], F_SETFD, FD_CLOEXEC) < 0 || fcntl(fds[1], F_SETFD, FD_CLOEXEC) < 0) {
-        close(fds[0]);
-        close(fds[1]);
-        return NULL;
-    }
-#endif
+    if (!own_pipe(fds)) return NULL;
     const pid_t pid = fork();
     if (pid < 0) {
         close(fds[0]);
@@ -1234,8 +1239,7 @@ static sys_process *start_kept(const char *const *argv, const bool family)
         }
         dup2(fds[1], 1);
         dup2(fds[1], 2);
-        close(fds[0]);
-        close(fds[1]);
+        let_go_of_files();
         execvp(argv[0], (char *const *)argv);
         _exit(127);
     }
@@ -1352,16 +1356,12 @@ void sys_kill(sys_process *p)
 static int capture(const char *const *argv, const char *cwd, const char *fed, char *out, const size_t size, const bool errors)
 {
     int fds[2], input[2] = {-1, -1};
-    if (pipe(fds) != 0) return -1;
-    fcntl(fds[0], F_SETFD, FD_CLOEXEC);
-    fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+    if (!own_pipe(fds)) return -1;
     bool ok = true;
     if (fed) {
-        ok = pipe(input) == 0;
+        ok = own_pipe(input);
         if (ok) {
             const size_t len = strlen(fed);
-            fcntl(input[0], F_SETFD, FD_CLOEXEC);
-            fcntl(input[1], F_SETFD, FD_CLOEXEC);
             ok = write(input[1], fed, len) == (ssize_t)len;
             close(input[1]);
         }
@@ -1383,8 +1383,7 @@ static int capture(const char *const *argv, const char *cwd, const char *fed, ch
             const int null_file = open("/dev/null", O_WRONLY);
             if (null_file >= 0) dup2(null_file, 2);
         }
-        close(fds[0]);
-        close(fds[1]);
+        let_go_of_files();
         execvp(argv[0], (char *const *)argv);
         _exit(127);
     }

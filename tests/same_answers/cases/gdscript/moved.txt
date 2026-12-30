@@ -1,0 +1,5322 @@
+Lines that take an object, or a number, out of the array a loop goes over, or out of one that a variable names it by. GDScript's
+loop over an array sees what its lines do to it, one over a copy (`slots.duplicate()`) sees nothing of it, and an object taken out
+by name (`slots.erase(s)`) is nobody's until it's put somewhere. Where the match can't say the same, the line is refused.
+
+### MovedInACondition: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	if turn():
+		slots.remove_at(0)
+		s.count += 1
+		low.append(s)
+
+### MovedInAConditionByName: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("b ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	if turn():
+		slots.erase(s)
+		s.count += 1
+		low.append(s)
+
+### PutInAConditionThenTaken: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("c ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	if turn():
+		low.append(s)
+	slots.remove_at(0)
+	if low.size() > 0:
+		low[0].count = 9
+
+### IndexAskedThenTaken
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("d ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	var at := slots.find(s)
+	if at >= 0:
+		slots.remove_at(at)
+	low.append(s)
+	low[0].count = 9
+
+### IndexAskedThenTakenInside
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("e ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	var at := slots.find(s)
+	if at != -1:
+		slots.remove_at(at)
+		low.append(s)
+	low[0].count = 9
+
+### IndexAskedTheWrongWay: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("f ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	var at := slots.find(s)
+	if at > 0:
+		slots.remove_at(at)
+	low.append(s)
+	low[0].count = 9
+
+### PutThenTakenInsideAnIf
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("g ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	low.append(s)
+	var at := slots.find(s)
+	if at >= 0:
+		rolls += 1
+		slots.remove_at(at)
+	low[0].count = 9
+
+### PutChangedThenTakenByName: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("h ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	low.append(s)
+	s.count += 1
+	slots.erase(s)
+
+### FoundChangedPutThenTakenByName
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("i ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var i := slots.find_custom(func(x: Slot) -> bool: return x.count == 5)
+	if i < 0:
+		return
+	var s := slots[i]
+	s.count += 1
+	low.append(s)
+	slots.erase(s)
+	low[0].count += 9
+
+### PutTwiceThenTakenByName: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("j ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	for i in 2:
+		low.append(s)
+	slots.erase(s)
+	low[0].count = 9
+
+### TakenByNameEachTurn
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("k ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for i in 2:
+		var s := slots[0]
+		low.append(s)
+		slots.erase(s)
+	low[0].count = 9
+
+### TakenByItsOtherName: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("l ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var a := slots[1]
+	var b := a
+	slots.erase(b)
+	low.append(a)
+	low[0].count = 9
+
+### TakenByTheOtherName: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("m ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var a := slots[1]
+	var b := slots[1]
+	slots.erase(b)
+	low.append(a)
+	low[0].count = 9
+
+### TakenByNamePutThenChanged: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("n ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	slots.erase(s)
+	low.append(s)
+	s.count += 3
+
+### AllChangedThenTakenByName
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("p ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	bump()
+	slots.erase(s)
+	low.append(s)
+	low[0].count += 1
+
+### FoundAllChangedThenTakenByName
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("q ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var i := slots.find_custom(func(x: Slot) -> bool: return x.count == 5)
+	if i < 0:
+		return
+	var s := slots[i]
+	bump()
+	slots.erase(s)
+	low.append(s)
+	low[0].count += 1
+
+### HasAskedThenTaken
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("r ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	if slots.has(s):
+		slots.erase(s)
+	low.append(s)
+	low[0].count = 9
+
+### NumberMovesOnThenTakenByName
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("s ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	rolls = 1
+	var s := slots[rolls]
+	rolls = 0
+	slots.erase(s)
+	low.append(s)
+	low[0].count = 9
+
+### TakenByNameTwice: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("t ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	slots.erase(s)
+	slots.erase(s)
+	low.append(s)
+
+### HasAskedAfterAFilter: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("u ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	slots = slots.filter(func(x: Slot) -> bool: return x.count > 1)
+	if slots.has(s):
+		rolls = 3
+
+### PutAndTakenButForABreak: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("v ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for i in 3:
+		var s := slots[0]
+		low.append(s)
+		var at := slots.find(s)
+		if at >= 0:
+			if i == 1:
+				break
+			slots.remove_at(at)
+	low[1].count = 9
+
+### SetInACondition: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("w ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	if turn():
+		slots[0] = Slot.new(7)
+	s.count += 1
+
+### FoundNoneToTakeByName
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("y ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var i := slots.find_custom(func(x: Slot) -> bool: return x.count == 77)
+	if i >= 0:
+		var s := slots[i]
+		slots.erase(s)
+		low.append(s)
+	rolls = 3
+
+### MovedInAnotherVariable: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("z ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	var n := 0 if turn() else 1
+	slots.remove_at(n)
+	s.count += 1
+	low.append(s)
+
+### TakenByNameThenBreak
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("za ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots:
+		if s.count == 5:
+			slots.erase(s)
+			low.append(s)
+			break
+	low[0].count = 9
+
+### CopyLoopTakesOut
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("zb ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count < 3:
+			slots.erase(s)
+			low.append(s)
+	low[0].count = 9
+
+### MovedInALoopTest: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("zd ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	var i := 0
+	while i < 1 and turn():
+		slots.remove_at(0)
+		s.count += 1
+		low.append(s)
+		i += 1
+
+### MovedInAConditionBefore: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("ze ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[0]
+	if turn():
+		rolls = 1
+	else:
+		rolls = 2
+	slots.remove_at(0)
+	s.count += 1
+	low.append(s)
+
+### CopyLoopChangesThenTakes
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("b ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots.duplicate():
+		s.count += 1
+		if s.count < 4:
+			slots.erase(s)
+			rolls += 1
+
+### BackwardsLoopTakes
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("c ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for i in range(slots.size() - 1, -1, -1):
+		var s := slots[i]
+		if s.count < 3:
+			slots.remove_at(i)
+			low.append(s)
+	low[0].count += 5
+
+### TakenByNameChangedThenBreak
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("d ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots:
+		if s.count == 5:
+			slots.erase(s)
+			s.count += 1
+			low.append(s)
+			break
+	low[0].count += 5
+
+### PutTakenByNameThenBreak
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("f ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots:
+		if s.count == 5:
+			low.append(s)
+			slots.erase(s)
+			break
+	low[0].count += 5
+
+### LiveLoopTakesByName
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("g ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots:
+		if s.count < 3:
+			slots.erase(s)
+			low.append(s)
+
+### TakenPutThenChangedThenBreak: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("h ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots:
+		if s.count == 5:
+			slots.erase(s)
+			low.append(s)
+			s.count += 1
+			break
+
+### AllChangedTakenThenChanged
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("j ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	bump()
+	slots.remove_at(1)
+	s.count += 1
+	low.append(s)
+	bump()
+
+### TakenInsideAnIfThenChanged
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("k ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	bump()
+	if s.count > 3:
+		slots.remove_at(1)
+		s.count += 1
+		low.append(s)
+
+### TakenInAnIfThenChangedAfterIt: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("l ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	bump()
+	if s.count > 3:
+		slots.remove_at(1)
+	s.count += 1
+
+### TwoNamesOneTakenOneChanged: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("m ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	bump()
+	var b := slots[1]
+	slots.remove_at(1)
+	b.count += 2
+	low.append(s)
+
+### TakenHereOrChangedThere
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("n ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	s.count += 2
+	bump()
+	if rolls == 0:
+		slots.remove_at(1)
+		rolls = s.count
+	else:
+		s.count += 1
+
+### AllChangedThenSetToANewOne
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("o ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	bump()
+	slots[1] = Slot.new(70)
+	low.append(s)
+
+### FoundAllChangedThenFiltered: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	run()
+	print("q ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var i := slots.find_custom(func(x: Slot) -> bool: return x.count > 4)
+	if i < 0:
+		return
+	var s := slots[i]
+	bump()
+	slots = slots.filter(func(x: Slot) -> bool: return x.count < 15)
+	low.append(s)
+
+### LoopedPlaceNumberChangesOnce
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in rows[at].items:
+		s.count += 1
+		if s.count == 4:
+			at = 1
+
+### LoopedPlaceNumberChangesRead
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("b ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in rows[at].items:
+		rolls += s.count
+		at = 1
+
+### LoopedPlaceShifts: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("c ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in rows[0].items:
+		s.count += 1
+		if rows.size() > 1:
+			rows.remove_at(0)
+
+### LoopedPlaceShiftsRead
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("d ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in rows[0].items:
+		rolls += s.count
+		if rows.size() > 1:
+			rows.remove_at(0)
+
+### NumberChangesThenLoopTakes: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("e ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var r := rows[at]
+	at = 1
+	for s in r.items:
+		s.count += 1
+		if s.count == 5:
+			r.items.erase(s)
+			low.append(s)
+			break
+
+### NumberChangesInACountedLoop
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("f ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for i in rows[at].items.size():
+		var s := rows[at].items[i]
+		at = 1
+		s.count += 1
+
+### CopyLoopOfAnInnerList: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("g ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in rows[at].items.duplicate():
+		if s.count == 3:
+			rows[at].items.erase(s)
+			low.append(s)
+
+### CopyLoopOfAnInnerListMovesOn: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("h ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in rows[at].items.duplicate():
+		at = 1
+		if s.count == 3:
+			rows[at].items.remove_at(0)
+			low.append(s)
+
+### SortedInALoopRead: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("i ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots:
+		slots.sort_custom(func(a: Slot, b: Slot) -> bool: return a.count > b.count)
+		rolls = rolls * 10 + s.count
+
+### ChangedThenSortedInALoop
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("j ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots:
+		s.count += 1
+		slots.sort_custom(func(a: Slot, b: Slot) -> bool: return a.count > b.count)
+
+### CopyLoopsInALoop: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("k ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for r in rows:
+		for s in r.items.duplicate():
+			if s.count % 2 == 0:
+				r.items.erase(s)
+				low.append(s)
+
+### CopyLoopTakesThenGoesOn
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("l ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count == 1:
+			slots.erase(s)
+			continue
+		if s.count == 2:
+			slots.erase(s)
+			low.append(s)
+
+### TakenInBothBranches
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("m ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func run() -> void:
+	var s := slots[1]
+	s.count += 1
+	if s.count > 5:
+		slots.remove_at(1)
+		low.append(s)
+	else:
+		slots.remove_at(1)
+		more.append(s)
+
+### CopyLoopTakesAll
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		slots.erase(s)
+		low.append(s)
+
+### CopyLoopChangesTakesChanges
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		s.count += 1
+		if s.count < 4:
+			slots.erase(s)
+			s.count += 5
+			low.append(s)
+
+### CopyLoopTakesThenReads: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count == 5:
+			slots.erase(s)
+		rolls += s.count
+
+### CopyLoopTakesAnother: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count == 1:
+			slots.erase(slots[1])
+		else:
+			s.count += 1
+
+### CopyLoopAddsAndChanges: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		slots.append(Slot.new(9))
+		s.count += 1
+
+### CopyLoopChangesAll
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		low.append(Slot.new(s.count))
+		s.count += 1
+
+### CopyLoopInItself
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		for t in slots.duplicate():
+			if t.count == s.count + 1:
+				slots.erase(t)
+
+### CopyLoopSetsAnother: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count == 1:
+			slots = []
+		else:
+			s.count += 1
+
+### CopyLoopTakesAtFind
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		slots.remove_at(slots.find(s))
+		low.append(s)
+
+### CopyLoopTakesAtItsNumber
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		var at := slots.find(s)
+		if at >= 0:
+			slots.remove_at(at)
+			low.append(s)
+
+### CopyLoopTakesWhereHas
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		if slots.has(s):
+			slots.erase(s)
+		low.append(s)
+
+### HasNotThenReturn
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	var s := slots[1]
+	if not slots.has(s):
+		return
+	slots.erase(s)
+	low.append(s)
+
+### ThereThenTaken
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	var s := slots[1]
+	if s != null:
+		slots.erase(s)
+		low.append(s)
+
+### LoopedPlaceShiftsThenBreak
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in rows[0].items:
+		s.count += 1
+		if rows.size() > 1:
+			rows.remove_at(0)
+			break
+
+### LoopedPlaceShiftsByCall
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in rows[0].items:
+		rolls = rolls * 10 + s.count
+		drop()
+
+### LoopedPlaceShiftsByCallChanged: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in rows[0].items:
+		s.count += 1
+		drop()
+
+### LoopedPlaceSetToAnother
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in rows[0].items:
+		rolls = rolls * 10 + s.count
+		rows[0].items = [Slot.new(9), Slot.new(8), Slot.new(6)]
+
+### LoopedPlaceShiftsAndGrows: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in rows[0].items:
+		rolls = rolls * 10 + s.count
+		rows[0].items.append(Slot.new(9))
+		if rows.size() > 1:
+			rows.remove_at(0)
+		if rolls > 90000:
+			break
+
+### LoopedPlaceShiftsAndChanges: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in rows[0].items:
+		rolls = rolls * 10 + s.count
+		rows[0].items[1].count = 6
+		if rows.size() > 1:
+			rows.remove_at(0)
+
+### LoopedNameShifts
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	var r := rows[0]
+	for s in r.items:
+		rolls = rolls * 10 + s.count
+		if rows.size() > 1:
+			rows.remove_at(0)
+
+### CopyLoopTakesOrChanges: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for r in rows:
+		for s in r.items.duplicate():
+			if s.count % 2 == 1:
+				r.items.erase(s)
+				low.append(s)
+			else:
+				s.count += 1
+
+### LoopedPlacesInLoops
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for r in rows:
+		for s in r.items:
+			rolls = rolls * 10 + s.count
+			if rows.size() > 1:
+				rows.remove_at(0)
+
+### CopyLoopOfRows
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for r in rows.duplicate():
+		if r.items[0].count == 3:
+			rows.erase(r)
+		else:
+			r.items[0].count += 1
+
+### CopyLoopPutsItBack: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count == 1:
+			slots.erase(s)
+			slots.append(s)
+
+### CopyLoopMayTakeTwice: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count == 1:
+			slots.erase(s)
+		if s.count == 5:
+			slots.erase(s)
+			low.append(s)
+
+### CopyLoopTakesInALoop: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		for i in 2:
+			slots.erase(s)
+
+### CopyLoopTakesByCall
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		shed()
+		rolls += s.count
+
+### CopyLoopReadsChanged
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		slots[0].count += 1
+		rolls = rolls * 10 + s.count
+
+### CopyLoopReadsReplaced
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		slots[0] = Slot.new(7)
+		rolls = rolls * 10 + s.count
+
+### CopyLoopSorts
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		slots.sort_custom(func(a: Slot, b: Slot) -> bool: return a.count > b.count)
+		rolls = rolls * 10 + s.count
+
+### CopyKeptThenLooped: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	var all := slots.duplicate()
+	for s in all:
+		if s.count == 1:
+			slots.erase(s)
+
+### CopyLoopTakesOnOnePathOrOther
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		if s.count == 1:
+			slots.erase(s)
+			continue
+		s.count += 1
+		if s.count == 3:
+			slots.erase(s)
+			low.push_front(s)
+
+### CopyLoopPutsNewOnes: refused PGD0126
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		var at := slots.find(s)
+		slots.remove_at(at)
+		slots.append(Slot.new(at))
+
+### CopyLoopAsksItsNumber
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func shed() -> void:
+	slots.pop_back()
+func run() -> void:
+	for s in slots.duplicate():
+		var at := slots.find(s)
+		rolls = rolls * 10 + at
+		if at == 0:
+			slots.erase(s)
+			rolls = rolls * 10 + slots.size()
+
+### NumbersCopyLoopTakes
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for n in nums.duplicate():
+		nums.erase(n)
+		total = total * 10 + n
+
+### NumbersCopyLoopAdds
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for n in nums.duplicate():
+		if n == 3:
+			nums.append(9)
+		total = total * 10 + n
+
+### NumbersCopyLoopSets
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for n in nums.duplicate():
+		nums[1] = 7
+		total = total * 10 + n
+
+### NumbersCopyLoopTakesByCall
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for n in nums.duplicate():
+		cut()
+		total = total * 10 + n
+
+### KeysCopyLoopTakes
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for k in by.duplicate():
+		by.erase(k)
+		total = total * 10 + k
+
+### KeysLoopTakes
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for k in by.keys():
+		by.erase(k)
+		total = total * 10 + k
+
+### NumbersCopyHandedOver
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	sum(nums.duplicate())
+
+### NumbersPlaceShifts
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for n in rows[0].nums:
+		total = total * 10 + n
+		if rows.size() > 1:
+			rows.remove_at(0)
+
+### NumbersCopyOfAPlaceShifts
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for n in rows[0].nums.duplicate():
+		total = total * 10 + n
+		if rows.size() > 1:
+			rows.remove_at(0)
+
+### NumbersPlaceNumberChanges
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for n in rows[at].nums:
+		total = total * 10 + n
+		at = 1
+
+### NumbersLoopGrows
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for i in nums.size():
+		total = total * 10 + i
+		nums.append(3)
+
+### NumbersCopyByAnotherName
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	var mine := nums
+	for n in mine.duplicate():
+		nums.erase(n)
+		total = total * 10 + n
+
+### PackedCopyLoopSets
+class Row:
+	var nums: Array[int] = [1, 2]
+	func _init(first: int) -> void:
+		nums[0] = first
+		nums[1] = first + 1
+var nums: Array[int] = [4, 3, 5]
+var by: Dictionary[int, int] = {4: 1, 7: 2}
+var ticks: PackedFloat32Array = [1.5, 2.5]
+var rows: Array[Row] = []
+var at := 0
+var total := 0
+func cut() -> void:
+	if nums.size() > 1:
+		nums.remove_at(0)
+func sum(list: Array[int]) -> void:
+	nums.remove_at(0)
+	for n in list:
+		total = total * 10 + n
+func go() -> void:
+	rows.append(Row.new(3))
+	rows.append(Row.new(6))
+	run()
+	print("t ", total)
+	for n in nums:
+		print("n ", n)
+func run() -> void:
+	for t in ticks.duplicate():
+		ticks[0] = 9.5
+		total += int(t)
+
+### GrownThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	hand.append(9)
+	hand = []
+
+### SetThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	hand[0] = 9
+	hand = []
+
+### GrownByCallThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	grow()
+	hand = []
+
+### TheOtherGrownThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	last.append(3)
+	hand = []
+
+### PutInThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	low = slots
+	slots.append(Slot.new(8))
+	slots = []
+
+### GivenUpThenChanged
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	low = slots
+	turns += 1
+	slots = []
+	low[0].count += 4
+
+### TakenOutOfThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	low = slots
+	slots.remove_at(0)
+	slots = []
+
+### PutInAnIfThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	low = slots
+	if turns == 0: slots.append(Slot.new(8))
+	slots = []
+
+### GivenThenBothReplaced: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	low = slots
+	low = []
+	slots = [Slot.new(3)]
+
+### SortedThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	hand.sort()
+	hand = []
+
+### AskedThenGivenUp
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	turns += hand.size() + last.size()
+	hand = []
+
+### GrownInALoopThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	for i in 2: hand.append(i)
+	hand = []
+
+### NamedGrownThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	var h := hand
+	h.append(9)
+	last = h
+	hand = []
+
+### NamedGivenThenGrown: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	var h := hand
+	last = h
+	h.append(9)
+	hand = []
+
+### NamedGivenThenGrownByCall: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	var h := hand
+	last = h
+	grow()
+	hand = []
+
+### NamedGivenUpThenGrown: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	var h := hand
+	last = h
+	hand = []
+	h.append(7)
+
+### EmptiedThenGivenUp: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+var hand: Array[int] = [1, 4]
+var last: Array[int] = []
+var turns := 0
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+func grow() -> void:
+	hand.append(6)
+func more() -> void:
+	slots.append(Slot.new(6))
+	for s in slots:
+		s.count += 10
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	run()
+	print("t ", turns, hand, last)
+	for s in slots:
+		print("s ", s.count)
+	for s in low:
+		print("w ", s.count)
+func run() -> void:
+	last = hand
+	hand.clear()
+	hand = []
+
+### RotatedThenChanged
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	slots.append(slots[0])
+	slots.remove_at(0)
+	slots[2].count += 5
+
+### RotatedButChangedFirst: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	slots.append(slots[0])
+	slots[0].count += 1
+	slots.remove_at(0)
+
+### RotatedButTheNewOneChanged: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	slots.append(slots[0])
+	slots[3].count += 1
+	slots.remove_at(0)
+
+### RotatedButTheNextTaken: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	slots.append(slots[0])
+	slots.remove_at(1)
+
+### RotatedInALoop
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	for i in 2:
+		slots.append(slots[0])
+		slots.remove_at(0)
+	slots[0].count += 5
+
+### RotatedAskedHowMany
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	slots.append(slots[0])
+	rolls = slots.size()
+	slots.remove_at(0)
+	slots[2].count += rolls
+
+### RotatedByAName: refused PGD0125
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	var s := slots[0]
+	slots.append(s)
+	slots.remove_at(0)
+	slots[2].count += 5
+	rolls = s.count
+
+### RotatedByNameErased
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	var s := slots[0]
+	slots.append(s)
+	slots.erase(s)
+	slots[2].count += 5
+
+### PutTwiceInOneArray: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	slots.append(slots[0])
+
+### RowsOwnRotated
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	rows[0].items.append(rows[0].items[0])
+	rows[0].items.remove_at(0)
+	rows[0].items[1].count += 2
+
+### FromRowToRow
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	rows[0].items.append(rows[1].items[0])
+	rows[1].items.remove_at(0)
+	rows[0].items[2].count += 2
+
+### FromRowToRowTheOtherTaken: refused PGD0124
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	rows[0].items.append(rows[1].items[0])
+	rows[0].items.remove_at(0)
+	rows[0].items[1].count += 2
+
+### RowsRotated
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	rows.append(rows[0])
+	rows.remove_at(0)
+	rows[1].items[0].count += 2
+
+### SwappedThenChanged
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	var a := slots[0]
+	slots[0] = slots[1]
+	slots[1] = a
+	slots[0].count += 3
+
+### RotatedByPop
+class Slot:
+	var count := 0
+	func _init(first: int) -> void:
+		count = first
+class Row:
+	var items: Array[Slot] = []
+var at := 0
+var rows: Array[Row] = []
+var slots: Array[Slot] = []
+var low: Array[Slot] = []
+var more: Array[Slot] = []
+var rolls := 0
+func bump() -> void:
+	for s in slots:
+		s.count += 10
+func turn() -> bool:
+	var f: Slot = slots.pop_front()
+	slots.append(f)
+	return true
+func go() -> void:
+	slots.append(Slot.new(1))
+	slots.append(Slot.new(5))
+	slots.append(Slot.new(2))
+	rows.append(Row.new())
+	rows.append(Row.new())
+	rows[0].items.append(Slot.new(3))
+	rows[0].items.append(Slot.new(4))
+	rows[1].items.append(Slot.new(7))
+	rows[1].items.append(Slot.new(8))
+	run()
+	for r in rows:
+		for z in r.items:
+			print("r ", z.count)
+	print("a ", rolls)
+	for s in low:
+		print("l ", s.count)
+	for s in slots:
+		print("s ", s.count)
+func drop() -> void:
+	if rows.size() > 1:
+		rows.remove_at(0)
+func run() -> void:
+	slots.append(slots[0])
+	slots.pop_front()
+	slots[2].count += 5

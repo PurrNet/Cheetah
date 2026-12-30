@@ -26,6 +26,10 @@ component Dog
     int turns;
     Navigation.PathStatus way;
     float left;
+    bool enraged;
+    int rank = 200;
+    Navigation.Avoidance quality = Navigation.Avoidance.Medium;
+    Map<Navigation.PathStatus, int> ways;
 }
 
 component Kennel
@@ -33,6 +37,7 @@ component Kennel
     int out;
     float3 near;
     bool sees;
+    Navigation.Avoidance calm;
 }
 
 component DogEntity { }
@@ -74,7 +79,7 @@ system Dog_chase(mut Dog purrSelf, mut Navigation.Agent agent, World purrWorld)
             Navigation.ResetPath(agent);
         }
     }
-    purrSelf.arrived = agent.way.route.any && !false && Navigation.Remaining(agent) <= agent.stoppingDistance;
+    purrSelf.arrived = agent.way.route.any && !Navigation.PathPending(agent) && Navigation.Remaining(agent) <= agent.stoppingDistance;
     purrSelf.way = Navigation.StatusOf(agent);
     purrSelf.left = Navigation.Remaining(agent);
     purrSelf.turns = Navigation.CornersOf(agent).count;
@@ -120,19 +125,68 @@ void Dog_halt(Entity<Navigation.Agent> agent) given (mut World purrWorld)
     }
 }
 
-command() Dog_home(with Dog, mut Navigation.Agent agent, with ownership)
+/// Who goes around whom. A priority that's known is set as it is, and one worked out here is kept from 0 to 99.
+[Tick]
+system Dog_push(mut Dog purrSelf, mut Navigation.Agent agent)
+{
+    agent.priority = purrSelf.enraged ? 0 : 50;
+    if (purrSelf.rank > 5)
+    {
+        agent.priority = Math.Clamp(purrSelf.rank, 0, 99);
+    }
+    else
+    {
+        agent.priority = Math.Clamp(purrSelf.enraged ? int(Rank.Boss) : purrSelf.rank * 10, 0, 99);
+    }
+    agent.priority = Math.Clamp(agent.priority - (5), 0, 99);
+    agent.priority = Math.Clamp(agent.priority + (1), 0, 99);
+    agent.avoidance = purrSelf.enraged ? Navigation.Avoidance.None : purrSelf.quality;
+    if (agent.avoidance != Navigation.Avoidance.High)
+    {
+        purrSelf.quality = agent.avoidance;
+    }
+    if (purrSelf.quality >= Navigation.Avoidance.Good)
+    {
+        purrSelf.ways[Navigation.StatusOf(agent)] = purrSelf.rank;
+    }
+    purrSelf.rank = agent.priority;
+    switch (purrSelf.quality)
+    {
+        case Navigation.Avoidance.Low:
+        case Navigation.Avoidance.Medium:
+            purrSelf.quality = Navigation.Avoidance.Good;
+            break;
+        default:
+            agent.stopped = false;
+            break;
+    }
+    switch (Navigation.StatusOf(agent))
+    {
+        case Navigation.PathStatus.Invalid:
+            Navigation.ResetPath(agent);
+            break;
+    }
+}
+
+event(Spawned) Dog_start(with Dog, mut Navigation.Agent agent)
+{
+    agent.priority = int(Rank.Boss);
+}
+
+command(int rank) Dog_home(with Dog, mut Navigation.Agent agent, with ownership)
 {
     if (agent.enabled)
     {
         Navigation.Warp(agent, this, float3(0, 0, 0));
     }
+    agent.priority = Math.Clamp(rank, 0, 99);
 }
 
 event(PlayerJoined e) Kennel_joined()
 {
     Spawn(Floor, Transform);
-    Spawn(DogEntity, Dog, Transform { localPosition = float3(1.0, 0.0, 1.0) }, Navigation.Agent { speed = 2.0, stoppingDistance = 1.5, way = Navigation.Walker { mask = 3 } }, Owner { player = e.player });
-    Spawn(Cart, Prey, Body { type = BodyType.Kinematic }, Box, Navigation.Agent { angularSpeed = 360.0, stopped = true, sent = float3(2.0, 0.0, 3.0) });
+    Spawn(DogEntity, Dog, Transform { localPosition = float3(1.0, 0.0, 1.0) }, Navigation.Agent { speed = 2.0, stoppingDistance = 1.5, priority = 0, way = Navigation.Walker { mask = 3 } }, Owner { player = e.player });
+    Spawn(Cart, Prey, Body { type = BodyType.Kinematic }, Box, Navigation.Agent { avoidance = Navigation.Avoidance.Low, angularSpeed = 360.0, stopped = true, sent = float3(2.0, 0.0, 3.0) });
     Spawn(Kennel, Transform);
 }
 
@@ -155,10 +209,30 @@ system Kennel_call(mut Kennel purrSelf, Transform purrTransform, query (with Dog
             purrEdit3.speed *= 1.5;
         }
         purrAgent_set_areaMask(purrWorld, agent, purrWorld.Get<Navigation.Agent>(agent).way.mask | (2));
-        float3 purrValue4 = purrWorld.Get<Navigation.Agent>(agent).desired;
+        int purrValue4 = purrWorld.Get<Dog>(Entity<Dog>(purrRow1.entity)).enraged ? 0 : 50;
         purrWorld.Edit<Navigation.Agent>(agent, purrEdit4)
         {
-            purrEdit4.velocity = purrValue4;
+            purrEdit4.priority = purrValue4;
+        }
+        purrWorld.Edit<Navigation.Agent>(agent, purrEdit5)
+        {
+            purrEdit5.priority = Math.Clamp(purrEdit5.priority + (purrSelf.out), 0, 99);
+        }
+        if (purrWorld.Get<Navigation.Agent>(Entity<Navigation.Agent>(purrRow1.entity)).priority < 10)
+        {
+            purrSelf.calm = purrWorld.Get<Navigation.Agent>(agent).avoidance;
+        }
+        else
+        {
+            purrWorld.Edit<Navigation.Agent>(agent, purrEdit6)
+            {
+                purrEdit6.avoidance = purrSelf.calm;
+            }
+        }
+        float3 purrValue7 = purrWorld.Get<Navigation.Agent>(agent).desired;
+        purrWorld.Edit<Navigation.Agent>(agent, purrEdit7)
+        {
+            purrEdit7.velocity = purrValue7;
         }
         if (purrAgent_setDestination(purrWorld, Entity<Navigation.Agent>(purrRow1.entity), purrTransform.localPosition))
         {
@@ -170,6 +244,42 @@ system Kennel_call(mut Kennel purrSelf, Transform purrTransform, query (with Dog
     foreach (var agent in agents)
     {
         purrAgent_move(purrWorld, agent, float3(1, 0, 0));
+    }
+}
+
+/// One made with what's worked out here.
+command(int rank) Kennel_breed(Kennel purrSelf, with ownership)
+{
+    Spawn(DogEntity, Dog, Transform, Navigation.Agent { speed = 5.0, stoppingDistance = 1.5, priority = Math.Clamp(rank, 0, 99), avoidance = purrSelf.calm, way = Navigation.Walker { mask = 7 } });
+}
+
+/// One's as it's made: set, sent, asked how far it has to go and put elsewhere, by any name it has.
+[Tick]
+system Kennel_makes(mut Kennel purrSelf, Transform purrTransform, mut World purrWorld)
+{
+    Entity<DogEntity> made = Spawn(DogEntity, Dog, Transform { localPosition = purrTransform.localPosition }, Navigation.Agent { speed = 5.0, stoppingDistance = 1.5, priority = 10, way = Navigation.Walker { mask = 7 } });
+    float purrValue1 = purrSelf.out + 1;
+    purrWorld.Edit<Navigation.Agent>(Entity<Navigation.Agent>(made), purrEdit1)
+    {
+        purrEdit1.speed = purrValue1;
+    }
+    if (purrAgent_setDestination(purrWorld, Entity<Navigation.Agent>(made), purrSelf.near))
+    {
+        float purrValue2 = Navigation.Remaining(purrWorld.Get<Navigation.Agent>(Entity<Navigation.Agent>(made)));
+        purrWorld.Edit<Dog>(made, purrEdit2)
+        {
+            purrEdit2.left = purrValue2;
+        }
+    }
+    Entity<Navigation.Agent> agent = Entity<Navigation.Agent>(Spawn(Cart, Prey, Body { type = BodyType.Kinematic }, Box, Navigation.Agent { avoidance = Navigation.Avoidance.Low, sent = purrSelf.near }));
+    purrSelf.sees = Navigation.PathPending(purrWorld.Get<Navigation.Agent>(agent));
+    purrWorld.Edit<Navigation.Agent>(agent, purrEdit3)
+    {
+        purrEdit3.stopped = true;
+    }
+    if (purrAgent_warp(purrWorld, agent, float3(0, 0, 0)))
+    {
+        purrSelf.near = purrAgent_nextPosition(purrWorld, agent);
     }
 }
 
@@ -222,6 +332,11 @@ void purrAgent_move(mut World world, Entity<Navigation.Agent> entity, float3 to)
     }
 }
 
+float3 purrAgent_nextPosition(World world, Entity<Navigation.Agent> entity)
+{
+    return Navigation.NextPosition(world.Get<Navigation.Agent>(entity), entity);
+}
+
 void purrAgent_resetPath(mut World world, Entity<Navigation.Agent> entity)
 {
     world.Edit<Navigation.Agent>(entity, agent)
@@ -259,4 +374,20 @@ void purrAgent_set_destination(mut World world, Entity<Navigation.Agent> entity,
 float3 purrAgent_steeringTarget(World world, Entity<Navigation.Agent> entity)
 {
     return Navigation.SteeringTarget(world.Get<Navigation.Agent>(entity), entity);
+}
+
+bool purrAgent_warp(mut World world, Entity<Navigation.Agent> entity, float3 to)
+{
+    mut bool said = default;
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        said = Navigation.Warp(agent, entity, to);
+    }
+    return said;
+}
+
+enum Rank
+{
+    Boss = 3,
+    Pup = 99
 }

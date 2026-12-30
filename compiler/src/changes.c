@@ -1,6 +1,7 @@
 #include "changes.h"
 
 #include "find.h"
+#include "made.h"
 #include "purity.h"
 #include "types.h"
 
@@ -209,6 +210,7 @@ bool change_meets(const change *c, const expr *e)
         return meets_parts(c, e->object);
     }
     if ((e->kind == E_CALL || e->kind == E_METHOD) && e->call == CALL_TRANSFORM && e->type_decl == c->of) return true;
+    if (made_look_goes_by(e, c->of)) return true; // One just spawned is as what it goes by has it: a body where its Transform is
     if (e->method) {
         for (int i = 0; i < e->method->world_uses.count; i++) if (e->method->world_uses.items[i].component == c->of) return true;
     }

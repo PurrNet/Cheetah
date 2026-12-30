@@ -215,8 +215,8 @@ namespace PurrNet.Cheetah.CSharp
             var m = f.Model;
             switch (node)
             {
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left) != IsNull(b.Right):
-                    return IsSimulatedInterface(m.GetTypeInfo(Strip(IsNull(b.Right) ? b.Left : b.Right)).Type);
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && NamesNone(b.Left) != NamesNone(b.Right):
+                    return IsSimulatedInterface(m.GetTypeInfo(Strip(NamesNone(b.Right) ? b.Left : b.Right)).Type);
                 case IsPatternExpressionSyntax pattern:
                     return IsSimulatedInterface(m.GetTypeInfo(Strip(pattern.Expression)).Type);
                 case BinaryExpressionSyntax tested when tested.IsKind(SyntaxKind.IsExpression):
@@ -377,8 +377,6 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0513", $"`{member.Name}` needs {An(type.Name)} to call it on, like `target.{member.Name}(...)`.");
             if (ImplementationRefused(call, type, member) is string refused)
                 return refused;
-            if (JustMade(new Held { Kind = Hold.Reference, Entity = receiver }, call))
-                return "default";
             var d = InterfaceDispatcherOf(member);
             MovedThrough(call, d, member.Name, receiver, false);
             return CalledAt(Dispatched(d) + "(" + string.Join(", ", CallArguments(call, method, d)) + ")", EntityText(receiver), call);
@@ -394,8 +392,9 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(m, "PCS0522", $"`{member.Name}` can't be read, because it has no `get`. Add one.");
             if (ImplementationRefused(m, type, member) is string refused)
                 return refused;
-            if (JustMade(new Held { Kind = Hold.Reference, Entity = m.Expression }, m))
-                return "default";
+            // (one that is a function for some class is picked as a method is: Identity.Inherit)
+            if (PickedAsMethod(m, InterfaceCases(member), out var unread))
+                return unread ?? CalledAt(Dispatched(InterfaceDispatcherOf(member.GetMethod)) + "()", EntityText(m.Expression), m);
             var d = InterfacePropertyOf(member);
             var of = SpaceOf(member);
             return "(" + DispatchedRead(d) + " at " + EntityText(m.Expression) + ")";
@@ -470,7 +469,7 @@ namespace PurrNet.Cheetah.CSharp
             string key = member.ToDisplayString() + " through the interface";
             if (dispatchers.TryGetValue(key, out var made))
                 return made;
-            var d = new Dispatcher { Method = member, Over = type, Name = AnyName(type, member.Name) };
+            var d = new Dispatcher { Method = member, Over = type, Name = AnyName(type, NameSaid(member)) };
             dispatchers[key] = d;
             foreach (var top in Implementers(type))
                 if (ImplementationOf(top, member) is IMethodSymbol implementation)
@@ -488,11 +487,19 @@ namespace PurrNet.Cheetah.CSharp
                 return made;
             var d = new PropertyDispatcher { Property = member, Over = type, Name = AnyName(type, member.Name) };
             propertyDispatchers[key] = d;
-            foreach (var top in Implementers(type))
-                if (ImplementationOf(top, member) is IPropertySymbol implementation)
-                    d.Cases.AddRange(PropertyCasesOf(implementation, top));
+            d.Cases.AddRange(InterfaceCases(member));
             propertyQueue.Enqueue(d);
             return d;
+        }
+
+        // The property each class that implements the interface gives for it, and each class under one that overrides it
+        List<(INamedTypeSymbol Root, IPropertySymbol Read)> InterfaceCases(IPropertySymbol member)
+        {
+            var cases = new List<(INamedTypeSymbol Root, IPropertySymbol Read)>();
+            foreach (var top in Implementers(member.OriginalDefinition.ContainingType))
+                if (ImplementationOf(top, member.OriginalDefinition) is IPropertySymbol implementation)
+                    cases.AddRange(PropertyCasesOf(implementation, top));
+            return cases;
         }
 
         readonly Dictionary<INamedTypeSymbol, string> interfaceTests = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);

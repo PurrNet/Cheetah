@@ -5,8 +5,8 @@ using UnityEngine;
 
 public class Wrong : SimulatedIdentity
 {
-    public PurrNavMeshAgent agent;
     public GameObject prefab;
+    public PurrNavMeshAgent agent;
     public Vector3 goal;
     public float far;
 
@@ -16,26 +16,16 @@ public class Wrong : SimulatedIdentity
         var made = new PurrNavMeshAgent(); // expect: PCS0533
     }
 
-    // One whose object comes as the tick ends is set and sent on the lines right after the Instantiate, and nothing more
+    // A priority goes from 0 to 99, which is said where it's known
     [Simulate]
-    void TooSoon()
+    void Ranks(PurrNavMeshAgent mine)
     {
+        mine.avoidancePriority = 100; // expect: PCS0533
+        mine.avoidancePriority = far > 5 ? -1 : 50; // expect: PCS0533
+        far = Mathf.Max(far, mine.avoidancePriority++); // expect: PCS0533
         var made = Instantiate(prefab).GetComponent<PurrNavMeshAgent>();
-        made.speed = 5;
-        made.Warp(goal); // expect: PCS0524
-        far = made.remainingDistance; // expect: PCS0524
+        made.avoidancePriority = 1000; // expect: PCS0533
     }
-
-    [Simulate]
-    void WorkedOut()
-    {
-        var made = Instantiate(prefab);
-        made.GetComponent<PurrNavMeshAgent>().speed = Fast(2); // expect: PCS0524
-        agent = Instantiate(prefab).GetComponent<PurrNavMeshAgent>();
-        if (agent.SetDestination(goal)) far = 1; // expect: PCS0524
-    }
-
-    static float Fast(float by) => by * 2;
 
     // As it was at the start of the tick: what it was set to and how far it had to go, and no place on the ground of now
     [Simulate]
@@ -60,8 +50,22 @@ public class Wrong : SimulatedIdentity
     }
 
     [View]
+    void Ranked(PurrNavMeshAgent mine)
+    {
+        mine.avoidancePriority = 1; // expect: PCS0553
+    }
+
+    [View]
     void Sends(PurrNavMeshAgent mine)
     {
         bool went = mine.SetDestination(goal); // expect: PCS0553
+    }
+
+    // A prefab is held by the match's own agent, and not by Unity's
+    public UnityEngine.AI.NavMeshAgent unitysPrefab;
+    [Simulate]
+    void Makes()
+    {
+        Instantiate(unitysPrefab); // expect: PCS0523
     }
 }

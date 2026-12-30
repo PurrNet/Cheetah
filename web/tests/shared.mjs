@@ -83,27 +83,53 @@ export class Fighter extends Simulated {
     await buildDedicatedServer({ root, outDir: custom, title: "Shared", purr: cli, dryRun: true });
     await prepare();
     assert.equal(declarations(), valid, "Vite ignores generated .purr files in custom server outputs");
-    writeFileSync(file, "int Bare() { return 1; }");
-    await assert.rejects(prepare, /Bare: TypeScript can't have what is shared outside a namespace/);
-    for (const [extra, expected] of [
-        ["struct Incomplete {", /error/],
-        ["void Mutate(mut Stats s) { s.health += 1; }", /Combat\.Mutate: TypeScript can't have a function that changes what it's given, as 's'/],
-        ["struct Bad { long score; }", /Combat\.Bad: TypeScript can't have the field 'score', a long/],
-        ["int New() { return 1; }", /Combat\.New: TypeScript has 'new' for itself/],
-        ["int calculateDamage(int a) { return a; }", /TypeScript can't have two of the name 'calculateDamage'/],
-        ["T Identity<T>(T a) { return a; }", /Combat\.Identity: TypeScript can't have a generic one/],
-        ["struct Pair<T> { T a; T b; }", /Combat\.Pair: TypeScript can't have a generic one/],
-        ["struct Thing { int hp; bool Alive() { return hp > 0; } }", /Combat\.Thing: TypeScript can't have the method 'Alive'/],
-    ]) {
-        writeFileSync(file, original + "\n" + extra);
-        await assert.rejects(prepare, error => {
-            assert.match(error.message, /rules\/Combat\.purr:\d+:\d+:/);
-            assert.doesNotMatch(error.message, /node_modules/);
-            assert.match(error.message, expected);
+    writeFileSync(file, original + "\nstruct Incomplete {");
+    await assert.rejects(prepare, error => {
+        assert.match(error.message, /rules\/Combat\.purr:\d+:\d+:/);
+        assert.doesNotMatch(error.message, /node_modules/);
+        return true;
+    });
+    assert.equal(declarations(), valid, "failed edits leave the last known declarations intact");
+    // What TypeScript can't have is left out, and the rest works. The line that uses one is told why, once and in no other words
+    const fighterText = readFileSync(fighter, "utf8");
+    const lacking = original + `
+void Mutate(mut Stats s) { s.health += 1; }
+struct Bad { long score; int kept; }
+int New() { return 1; }
+int Half(int a) { return a; }
+int half(int a) { return a; }
+T Identity<T>(T a) { return a; }
+struct Pair<T> { T a; T b; }
+struct Thing { int hp; bool Alive() { return hp > 0; } }
+`;
+    writeFileSync(file, lacking);
+    writeFileSync(join(root, "rules/Bare.purr"), "int Bare() { return 1; }");
+    await server();
+    assert.match(declarations(), /kept/, "a type has the rest of its fields");
+    const uses = [
+        ["Combat.mutate(this.stats);", "Combat.Mutate: TypeScript can't have a function that changes what it's given, as 's'"],
+        ["this.stats.health = this.bad.score;", "Combat.Bad: TypeScript can't have the field 'score', a long"],
+        ["this.stats.health = Combat.half(4);", "TypeScript can't have two of the name 'half'"],
+        ["this.stats.health = Combat.identity(4);", "Combat.Identity: TypeScript can't have a generic one"],
+        ["const pair = new Combat.Pair();", "Combat.Pair: TypeScript can't have a generic one"],
+        ["let pair: Combat.Pair;", "Combat.Pair: TypeScript can't have a generic one"],
+        ["if (this.thing.alive()) this.stats.health = 1;", "Combat.Thing: TypeScript can't have the method 'Alive'"],
+        ["this.stats.health = bare();", "Bare: TypeScript can't have what is shared outside a namespace"],
+    ];
+    const using = line => writeFileSync(fighter, fighterText.replace("kind: Combat", "bad: Combat.Bad = new Combat.Bad();\n    thing: Combat.Thing = new Combat.Thing();\n    kind: Combat")
+        .replace("@simulate tick() {", "@simulate tick() {\n" + line));
+    using("this.stats.health = this.bad.kept;");
+    await server();
+    for (const [line, expected] of uses) {
+        using(line);
+        await assert.rejects(server, error => {
+            assert.ok(error.message.includes(expected) && /\(rules\/(Combat|Bare)\.purr:\d+\)/.test(error.message), line + "\n" + error.message);
+            assert.equal(error.message.match(/PT[SC]\d+/g)?.join(), "PTS0099", line + "\n" + error.message);
             return true;
         });
-        assert.equal(declarations(), valid, "failed edits leave the last known declarations intact");
     }
+    writeFileSync(fighter, fighterText);
+    unlinkSync(join(root, "rules/Bare.purr"));
     // All that a library may hold: a namespace in its own, a parameter left out, lists, Maps and Sets, a player, and the
     // values a page has as plain objects
     writeFileSync(file, original + `

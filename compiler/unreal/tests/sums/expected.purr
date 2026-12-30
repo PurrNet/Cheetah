@@ -60,6 +60,12 @@ void ASums_Work() given (mut ASums self)
         self.Numbers.Add(Math.Lerp(1.0, 3.0, UnrealEaseOut(Alpha, 2.0)));
         self.Numbers.Add(Math.Lerp(1.0, 3.0, UnrealEaseInOut(Alpha, 2.0)));
         self.Numbers.Add((1.0 / Math.Sqrt(X + 4)));
+        byte Few = byte(i);
+        byte Many = byte(250);
+        self.Wholes.Add(byte((Few - 6)));
+        self.Wholes.Add(byte((Few + Many)));
+        self.Wholes.Add(byte((Few * Many)));
+        self.Wholes.Add(byte((5 - 14)));
         ASums_Vectors(X);
         ASums_Turns(X);
     }
@@ -103,6 +109,27 @@ void ASums_Vectors(float X) given (mut ASums self)
     self.Wholes.Add(UnrealEquals(A, float3(1, 0, 0), 0.6) ? 1 : 0);
     self.Wholes.Add(UnrealEquals(A, float3(0, 0, 0), 1.6) ? 1 : 0);
     self.Wholes.Add((Math.Abs(1.0 - Math.LengthSq(UnrealSafeNormal(A, 0.00000001))) < 0.01) ? 1 : 0);
+    float2 Short = float2(X, 2);
+    float2 Unit = UnrealSafeNormal2D(Short, 5.0);
+    mut float2 Made = Short;
+    bool purrLong1 = Math.LengthSq(Made) > 5.0;
+    Made = purrLong1 ? Math.Normalize(Made) : float2(0);
+    self.Wholes.Add(purrLong1 ? 1 : 0);
+    mut float3 Kept = A;
+    bool purrLong2 = Math.LengthSq(Kept) > 1.5;
+    Kept = purrLong2 ? Math.Normalize(Kept) : Kept;
+    self.Wholes.Add(purrLong2 ? 1 : 0);
+    mut quaternion Turn = quaternion(0.5 * X, 0, 0, 1);
+    self.Places.Add(UnrealSafeNormal(A, 1.5));
+    self.Places.Add(UnrealSafeNormal(float3(A.xy, 0), 5.0));
+    self.Places.Add(float3(Unit.x, Unit.y, Made.x));
+    self.Places.Add(Kept);
+    self.Places.Add(Math.Rotate(UnrealSafeTurn(Turn, 2.0), float3(0, 1, 0)));
+    Turn = UnrealSafeTurn(Turn, 2.0);
+    self.Places.Add(Math.Rotate(Turn, float3(0, 0, 1)));
+    self.Places.Add(Math.Rotate(UnrealSafeTurn(quaternion(0.00001 * X, 0, 0, 0), 0.00000001), float3(0, 1, 0)));
+    self.Places.Add(Math.Rotate(UnrealBetween(float3(0.005, 0, 0), float3(0, 0.005, 0)), float3(1, 0, 0)));
+    self.Places.Add(UnrealReflected(A, float3(0, 0, 0.00005)));
 }
 
 void ASums_Turns(float X) given (mut ASums self, Entity purrMe, mut Transform purrPlace, World purrWorld)
@@ -159,7 +186,9 @@ void ASums_Angles(float3 R) given (mut ASums self)
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
 float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one
-float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }
+float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }
 float UnrealFloorMod(float x, float by) { return x - by * Math.Floor(x / by); }
 float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
 float UnrealWrap(float x, float from, float to)
@@ -202,6 +231,13 @@ quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw an
     float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
     return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
 }
+quaternion UnrealBetween(float3 a, float3 b) { return UnrealBetweenOf(a, b, Math.Sqrt(Math.LengthSq(a) * Math.LengthSq(b))); }
+quaternion UnrealBetweenOf(float3 a, float3 b, float long) // `long`: their lengths multiplied
+{
+    float w = long + Math.Dot(a, b);
+    if (w >= 0.000001 * long) return UnrealSafeTurn(quaternion(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, w), 0.00000001);
+    return UnrealSafeTurn(Math.Abs(a.x) > Math.Abs(a.y) && Math.Abs(a.x) > Math.Abs(a.z) ? quaternion(-a.z, 0.0, a.x, 0.0) : quaternion(0.0, -a.z, a.y, 0.0), 0.00000001); // They point away from each other
+}
 float3 UnrealRLerp(float3 a, float3 b, float t) { return a + UnrealNormalized(b - a) * t; }
 float UnrealFindDeltaAngleDegrees(float a, float b) { return UnrealWrap(b - a, -180.0, 180.0); }
 float UnrealClampAngle(float a, float from, float to)
@@ -230,6 +266,11 @@ float UnrealEaseOut(float alpha, float exp) { return 1.0 - Math.Pow(1.0 - alpha,
 float UnrealEaseInOut(float alpha, float exp)
 {
     return alpha < 0.5 ? Math.Pow(alpha * 2.0, exp) * 0.5 : UnrealEaseOut(alpha * 2.0 - 1.0, exp) * 0.5 + 0.5;
+}
+float3 UnrealReflected(float3 way, float3 surface)
+{
+    float3 normal = UnrealSafeNormal(surface, 0.00000001);
+    return way - normal * (2.0 * Math.Dot(way, normal));
 }
 float3 UnrealTurnedAbout(float3 v, float angle, float3 axis) // FVector::RotateAngleAxis, of any axis
 {

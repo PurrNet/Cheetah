@@ -1,6 +1,5 @@
-// The PurrRigidbody2D of an object this tick made, kept: the object itself, which has the body once the tick ends
-// (identity-made-bodies runs the 3D one). After a wait, and where another object may have been given to the name since,
-// the object is there to be asked, as any other's is.
+// The PurrRigidbody2D of an object this tick made, kept (identity-made-bodies runs the 3D one): asked of it as any other
+// object's is, at once, after a wait, and where another object may have been given to the name since.
 
 using System.Collections;
 using PurrNet.Cheetah;

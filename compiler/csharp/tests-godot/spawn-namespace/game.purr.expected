@@ -15,6 +15,7 @@ namespace Game
 
     component Spawner
     {
+        Prefab<Projectile> ProjectileScene;
         bool Done;
     }
 
@@ -24,27 +25,16 @@ namespace Game
     }
 
     [Tick]
-    system Spawner_Fire(mut Spawner spawner, World world)
+    system Spawner_Fire(mut Spawner spawner, mut World world)
     {
         if (spawner.Done) return;
         spawner.Done = true;
-        Entity<Projectile> shot = Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
-        shot.SetParent(world.Parent(this), false);
-        mut Projectile fastProjectile = GodotScene0_Game_Projectile();
-        fastProjectile.Speed = 40.0;
-        Entity<Projectile> fast = Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
-        fast.SetParent(world.Parent(this), false);
+        Entity<Projectile> shot = Spawn(spawner.ProjectileScene);
+        Godot.PutBeside(world, shot, this);
+        Entity<Projectile> fast = Spawn(spawner.ProjectileScene, Projectile { Speed = 40.0 });
+        Godot.PutBeside(world, fast, this);
     }
 }
 
-Game.Projectile GodotScene0_Game_Projectile() { return Game.Projectile { }; } // @scene 0 Game.Projectile
-
-float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
-
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
-
-// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
-component GodotUnder { Entity node; }

@@ -53,24 +53,41 @@ namespace PurrNet.Cheetah.CSharp
         // are written after it, so what finds them is kept in locals first, where anything could change it.
         List<ExpressionSyntax> ChainIndexes(AssignmentExpressionSyntax outer, int depth)
         {
-            var kept = new List<ExpressionSyntax>();
             var chain = new List<AssignmentExpressionSyntax>();
             for (var a = outer; a != null; a = ChainedIn(a))
                 chain.Add(a);
-            bool Quiet(AssignmentExpressionSyntax a) => PlaceIndexes(a.Left).All(Calm);
-            if (chain.All(Quiet) && Calm(chain[chain.Count - 1].Right))
-                return kept;
-            foreach (var a in chain)
-                foreach (var index in PlaceIndexes(a.Left))
-                {
-                    // (a local and a constant are what they were, whatever runs)
-                    if (Calm(index) && index.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(name => model.GetSymbolInfo(name).Symbol is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None } or IFieldSymbol { IsConst: true }))
-                        continue;
-                    string name = FormLocal(index, "at");
-                    LineOf(depth, index, () => "var " + name + " = " + Expression(index) + ";");
-                    chainKept[index] = name;
-                    kept.Add(index);
-                }
+            return IndexesFirst(chain.Select(a => a.Left), chain[chain.Count - 1].Right, depth);
+        }
+
+        // What finds `places`, kept in locals before the line, where anything the line does could change it
+        List<ExpressionSyntax> IndexesFirst(IEnumerable<ExpressionSyntax> places, ExpressionSyntax value, int depth)
+        {
+            var kept = new List<ExpressionSyntax>();
+            var indexes = places.SelectMany(PlaceIndexes).ToList();
+            var run = indexes.Append(value).Where(e => !Calm(e)).SelectMany(e => e.DescendantNodesAndSelf()).ToList();
+            // What the line changes: its places, and what the code it runs writes
+            var changed = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(PlaceRoot).Where(s => s != null), SymbolEqualityComparer.Default);
+            bool within = run.OfType<InvocationExpressionSyntax>().Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.LocalFunction });
+            // Whether a name still says what it did once the places before it are written
+            bool Stays(SimpleNameSyntax name) => model.GetSymbolInfo(name).Symbol is var symbol && !changed.Contains(symbol) && symbol switch
+            {
+                IFieldSymbol { IsConst: true } => true,
+                ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } => !within,
+                ILocalSymbol or IParameterSymbol => false, // (a `ref`, which may be one of the places)
+                IPropertySymbol or IMethodSymbol when symbol.DeclaringSyntaxReferences.Length > 0 => false, // (the game's own code may read one)
+                _ => run.Count == 0,
+            };
+            foreach (var index in indexes)
+            {
+                bool end = Strip(index).IsKind(SyntaxKind.IndexExpression);
+                if (chainKept.ContainsKey(index) || model.GetConstantValue(index).HasValue
+                    || Calm(index) && !(end && run.Count > 0) && index.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(Stays))
+                    continue;
+                string name = FormLocal(index, "at");
+                LineOf(depth, index, () => "var " + name + " = " + (end ? FromEnd(index.FirstAncestorOrSelf<ElementAccessExpressionSyntax>()) : Expression(index)) + ";");
+                chainKept[index] = name;
+                kept.Add(index);
+            }
             return kept;
         }
 

@@ -806,6 +806,10 @@ namespace Yard2D.Editor
             Bodies2DSetup.Make();
             // The Tilemap2D scene, whose levels are Tilemaps with a TilemapCollider2D (TilemapSetup2D.cs)
             TilemapSetup2D.Make();
+            // The Walls2D scene, whose levels of tiles are prefabs, placed in it and spawned by code (WallsSetup2D.cs)
+            WallsSetup2D.Make();
+            // ...and bodies of merged colliders, beside Unity's own (Tests/Play/Blocks2DTests.cs)
+            BlocksSetup2D.Make();
             // The Switches2D scene, whose colliders another object's code changes (SwitchesSetup2D.cs)
             SwitchesSetup2D.Make();
             // The ActiveParts2D scene, children of a body turned off and on by code (ActivePartsSetup2D.cs)

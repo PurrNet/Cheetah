@@ -9,6 +9,7 @@ component Box
     int Hp;
     int Armor = 4;
     VisibilityGroup Group;
+    Entity<Box> Next;
 }
 
 [Tick]
@@ -19,85 +20,143 @@ system Box_Count(mut Box box)
 
 component Crate
 {
+    Prefab<Box> BoxScene;
     int Hp;
 }
 
-event(Spawned) Crate_Begin(with Crate)
+event(Spawned) Crate_Begin(Crate crate)
 {
-    Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+    Spawn(crate.BoxScene);
 }
 
-component Dropper { }
-
-event(Spawned) Dropper_Drop(with Dropper)
+component Dropper
 {
-    Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+    Prefab<Box> BoxScene;
+}
+
+event(Spawned) Dropper_Drop(Dropper dropper)
+{
+    Spawn(dropper.BoxScene);
 }
 
 component Maker
 {
+    Prefab<Box> BoxScene;
+    Prefab<Crate> CrateScene;
     Entity<Box> Other;
     int Seen;
     Entity<Box> Last;
+    Entity<Crate> Pushes;
+    List<Entity<Crate>> Crates = [];
+    bool Skip;
 }
 
-event(Spawned) Maker_Places(Maker maker, World world)
+event(Spawned) Maker_Places(Maker maker, mut World world)
 {
-    Entity<Box> under = Spawn(Box, Transform { localPosition = float3(1.0, 0.0, 0.0), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this });
-    under.SetParent(this, false);
-    Entity<Box> beside = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
-    beside.SetParent(world.Parent(this), false);
-    Entity<Box> above = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
-    above.SetParent(world.Parent(this), false);
+    Entity<Box> under = Spawn(maker.BoxScene, ifPresent: Transform { localPosition = float3(1.0, 0.0, 0.0) }, ifPresent: Box3D.Body { position = float3(1.0, 0.0, 0.0) });
+    Godot.PutUnder(world, under, this);
+    Entity<Box> beside = Spawn(maker.BoxScene);
+    Godot.PutBeside(world, beside, this);
+    Entity<Box> above = Spawn(maker.BoxScene);
+    Godot.PutBeside(world, above, this);
     if (!world.Has<Box>(maker.Other)) return;
-    Entity<Box> others = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = maker.Other });
-    others.SetParent(maker.Other, false);
-    Entity<Box> next = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(maker.Other) });
-    next.SetParent(world.Parent(maker.Other), false);
+    Entity<Box> others = Spawn(maker.BoxScene);
+    Godot.PutUnder(world, others, maker.Other);
+    Entity<Box> next = Spawn(maker.BoxScene);
+    Godot.PutBeside(world, next, maker.Other);
 }
 
 [Tick]
-system Maker_Cased(Maker maker, World world)
+system Maker_Cased(Maker maker, mut World world)
 {
     switch (maker.Seen)
     {
         case 1:
-            Entity<Box> first = Spawn(Box, Transform { localPosition = float3(0, 1, 0), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
-            first.SetParent(world.Parent(this), false);
+            Entity<Box> first = Spawn(maker.BoxScene, ifPresent: Transform { localPosition = float3(0, 1, 0) }, ifPresent: Box3D.Body { position = float3(0, 1, 0) });
+            Godot.PutBeside(world, first, this);
             break;
     }
 }
 
 event(Spawned) Maker_Bodies(Maker maker)
 {
-    Spawn(Crate { Hp = maker.Seen }, Box3D.Body { position = float3(0, 1, 0), rotation = GodotScene1__rotation(), velocity = float3(0, 1, 0) }, GodotScene { scene = 1 });
-    Spawn(Crate, Box3D.Body { position = GodotScene1__position(), rotation = GodotScene1__rotation() }, GodotScene { scene = 1 });
+    Spawn(maker.CrateScene, Crate { Hp = maker.Seen }, Box3D.Body { position = float3(0, 1, 0), velocity = float3(0, 1, 0) });
+    Spawn(maker.CrateScene);
 }
 
-event(Spawned) Maker_After(mut Maker maker, World world)
+event(Spawned) Maker_Pushed(mut Maker maker, mut World world)
+{
+    Entity<Crate> crate = Spawn(maker.CrateScene, Box3D.Body { position = float3(0, 1, 0), velocity = float3(0, 1, 0) });
+    GodotPushOther3D(world, crate, float3(1, 0, 0));
+    Godot.SetLayer(world, crate, long(4) & 0xFFFFFFFFL);
+    world.Edit<Box3D.Body>(crate, purrEd) { purrEd.velocity += float3(1, 0, 0); }
+    float up = world.Get<Box3D.Body>(crate).position.y;
+    world.Edit<Crate>(crate, otherCrate)
+    {
+        otherCrate.Hp = maker.Seen;
+    }
+    GodotPushOther3D(world, crate, float3(0, 1, 0) * up);
+    world.Edit<Box3D.Body>(crate, purrEd) { purrEd.velocity *= 0.5; }
+    Godot.SetMask(world, crate, long(2) & 0xFFFFFFFFL);
+    maker.Pushes = crate;
+    world.Edit<Box3D.Body>(maker.Pushes, purrEd) { purrEd.angularVelocity = float3(0, 1, 0); }
+    if (world.Get<Crate>(crate).Hp > 3) Maker_Slow(crate);
+    maker.Seen = world.Get<Crate>(crate).Hp + int(Math.Length(world.Get<Box3D.Body>(crate).velocity));
+}
+
+event(Spawned) Maker_KeptFirst(mut Maker maker, mut World world)
+{
+    Entity<Crate> crate = Spawn(maker.CrateScene, Box3D.Body { velocity = float3(0, 1, 0) });
+    maker.Pushes = crate;
+    maker.Crates.Add(crate);
+    Maker_Slow(crate);
+    maker.Seen = world.Get<Crate>(crate).Hp;
+    world.Edit<Crate>(crate, otherCrate)
+    {
+        otherCrate.Hp++;
+    }
+    world.Edit<Box3D.Body>(crate, purrEd) { purrEd.position = float3(0, 1, 0); }
+    world.Edit<Crate>(maker.Pushes, Pushes)
+    {
+        Pushes.Hp += 1;
+    }
+}
+
+event(Spawned) Maker_Moved(mut Maker maker, mut World world)
+{
+    Entity<Box> box = Spawn(maker.BoxScene, ifPresent: Transform { localPosition = float3(0, 1, 0) }, ifPresent: Box3D.Body { position = float3(0, 1, 0) });
+    world.Edit<Transform>(box, purrEd) { purrEd.localPosition += float3(1, 0, 0); }
+    Godot.PutUnder(world, box, this);
+    world.Edit<Transform>(box, purrEd) { purrEd.localPosition += float3(1, 0, 0); }
+    world.Edit<Transform>(box, purrEd) { purrEd.position += float3(0, 1, 0); }
+    maker.Seen = world.Get<Transform>(box).localPosition.x > 0.0 ? 1 : 0;
+}
+
+event(Spawned) Maker_After(mut Maker maker, mut World world)
 {
     float up = 2.0;
-    Box boxBox = Box { Hp = 5 };
-    Entity<Box> box = Spawn(boxBox, Transform { localPosition = GodotPlaceUnder(world, this, float3(0, 1, 0) * up), localRotation = GodotTurnUnder(world, this, quaternion.Euler(float3(0, 1, 0))) }, GodotScene { scene = 0 }, GodotUnder { node = this }, Owner { player = default });
-    box.SetParent(this, false);
-    maker.Seen = boxBox.Hp + boxBox.Armor;
+    float3 boxPosition = GodotPlaceUnder(world, this, float3(0, 1, 0) * up);
+    quaternion boxRotation = GodotTurnUnder(world, this, quaternion.Euler(float3(0, 1, 0)));
+    Entity<Box> box = Spawn(maker.BoxScene, Box { Hp = 5 }, ifPresent: Transform { localPosition = boxPosition, localRotation = boxRotation }, ifPresent: Box3D.Body { position = boxPosition, rotation = boxRotation }, Owner { player = default });
+    Godot.PutUnder(world, box, this);
+    maker.Seen = world.Get<Box>(box).Hp + world.Get<Box>(box).Armor;
     maker.Last = box;
-    if (boxBox.Hp > 3) maker.Seen++;
-    box.Add(Visibility { group = boxBox.Group });
+    if (world.Get<Box>(box).Hp > 3) maker.Seen++;
+    box.Add(Visibility { group = world.Get<Box>(box).Group });
 }
 
-event(Spawned) Maker_Shown(Transform transform, mut Maker maker, World world)
+event(Spawned) Maker_Shown(Transform transform, mut Maker maker, mut World world)
 {
-    Box boxBox = Box { };
-    Entity<Box> box = Spawn(boxBox, Transform { localPosition = GodotPlaceUnder(world, world.Parent(this), transform.position), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
-    box.SetParent(world.Parent(this), false);
-    maker.Seen = boxBox.Armor;
+    float3 boxPosition = GodotPlaceUnder(world, world.Parent(this), transform.position);
+    Entity<Box> box = Spawn(maker.BoxScene, ifPresent: Transform { localPosition = boxPosition }, ifPresent: Box3D.Body { position = boxPosition });
+    Godot.PutBeside(world, box, this);
+    maker.Seen = world.Get<Box>(box).Armor;
 }
 
 async event(Spawned) Maker_Later(mut Maker maker, mut World world)
 {
-    Entity<Box> box = Spawn(Box { Hp = 3 }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this });
-    box.SetParent(this, false);
+    Entity<Box> box = Spawn(maker.BoxScene, Box { Hp = 3 });
+    Godot.PutUnder(world, box, this);
     await Wait.Seconds(1.0);
     if (!world.Has<Box>(box)) return;
     world.Edit<Box>(box, otherBox)
@@ -107,6 +166,77 @@ async event(Spawned) Maker_Later(mut Maker maker, mut World world)
     world.Edit<Transform>(box, purrEd) { purrEd.localPosition = float3(0, 1, 0); }
     maker.Seen = world.Get<Box>(box).Hp;
     Box_Heal(3) at box;
+}
+
+event(Spawned) Maker_Between(Transform transform, mut Maker maker, mut World world)
+{
+    int oneHp = maker.Seen;
+    maker.Seen++;
+    if (maker.Skip) return;
+    float3 onePosition = transform.localPosition;
+    int twoHp = maker.Seen;
+    Entity<Box> one = Spawn(maker.BoxScene, Box { Hp = oneHp, Armor = 7 }, ifPresent: Transform { localPosition = onePosition }, ifPresent: Box3D.Body { position = onePosition });
+    Godot.PutUnder(world, one, this);
+    Box_Heal(2) at one;
+    Entity<Box> two = Spawn(maker.BoxScene, Box { Hp = twoHp, Next = one });
+    world.Edit<Box>(two, box)
+    {
+        Box_Heal(world.Get<Box>(box.Next).Hp) at two with box;
+    }
+    Godot.PutUnder(world, two, this);
+    maker.Seen = (Box_Heal(1) at two) + world.Get<Box>(one).Hp;
+}
+
+event(Spawned) Maker_Branches(mut Maker maker, mut World world)
+{
+    int oneHp = maker.Seen;
+    if (maker.Skip)
+    {
+        Entity<Box> one = Spawn(maker.BoxScene, Box { Hp = oneHp });
+        Godot.PutUnder(world, one, this);
+    }
+    else if (world.Has<Box>(maker.Other))
+    {
+        float3 onePosition = GodotPlaceUnder(world, maker.Other, float3(0, 1, 0));
+        Entity<Box> one = Spawn(maker.BoxScene, Box { Hp = 4 }, ifPresent: Transform { localPosition = onePosition }, ifPresent: Box3D.Body { position = onePosition });
+        Godot.PutUnder(world, one, maker.Other);
+    }
+    else
+    {
+    }
+    Entity<Box> two = Spawn(maker.BoxScene);
+    maker.Last = two;
+    var under = maker.Other;
+    switch (maker.Seen)
+    {
+        case 1:
+            Godot.PutUnder(world, two, this);
+            break;
+        case 2:
+            two.Destroy();
+            return;
+        default:
+            Godot.PutUnder(world, two, under);
+            break;
+    }
+    world.Edit<Box>(two, box)
+    {
+        box.Hp++;
+    }
+}
+
+event(Spawned) Maker_Whole(Maker maker, mut World world)
+{
+    Entity<Box> made = Spawn(maker.BoxScene);
+    Godot.PutUnder(world, made, this);
+    Spawn(maker.CrateScene);
+}
+
+event(Spawned) Maker_Handed(Maker maker, mut World world)
+{
+    var box = Maker_Boxed(3);
+    Box_Heal(1) at box;
+    Godot.PutUnder(world, box, this);
 }
 
 [Tick]
@@ -122,12 +252,24 @@ scene Main { }
 event(EarlySpawned) Setup_Begin(with Main)
 {
     Spawn(Maker, Dropper, Transform);
-    Spawn(Crate, Box3D.Body);
+    Spawn(Crate, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
 }
 
-void Box_Heal(int by) given (mut Box box)
+void Maker_Slow(Entity<Crate> crate) given (mut World world)
+{
+    world.Edit<Box3D.Body>(crate, purrEd) { purrEd.velocity = purrEd.velocity * 0.5; }
+}
+
+int Box_Heal(int by) given (mut Box box)
 {
     box.Hp += by;
+    return box.Hp;
+}
+
+Entity<Box> Maker_Boxed(int hp) given (Maker maker)
+{
+    Entity<Box> box = Spawn(maker.BoxScene, Box { Hp = hp });
+    return box;
 }
 
 // A place in the world as a node put under another has it
@@ -136,13 +278,11 @@ float3 GodotPlaceUnder(World world, Entity above, float3 at)
     return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
 }
 
-float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
-
-float3 GodotScene1__position() { return default; } // @scene 1 @position float3
-
-quaternion GodotScene1__rotation() { return quaternion.identity; } // @scene 1 @rotation quaternion
+// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
+void GodotPushOther3D(mut World world, Entity other, float3 push)
+{
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+}
 
 // A turn in the world as a node put under another has it
 quaternion GodotTurnUnder(World world, Entity above, quaternion turn)
@@ -168,6 +308,3 @@ event PurrShown_Game_float3
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
-
-// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
-component GodotUnder { Entity node; }

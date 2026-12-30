@@ -1,0 +1,106 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "obstacles-bodiless"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ASluice
+{
+    Entity Gate;
+    bool bOpen = false;
+    bool bWas = false;
+}
+
+// On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
+// place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
+// box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
+// once what it's of changed, which a tick does before the NavMeshes are cut
+[Before(Navigation.ObstacleStages.Cut)]
+component UnrealCut { Entity Of; float3 At; quaternion Turn = quaternion.identity; Entity By; int Form; bool Fits; }
+
+// ...and on one of what's solid, which cuts while it blocks a Pawn or a Vehicle: which of the two it does
+[Before(Navigation.ObstacleStages.Cut)]
+component UnrealSolid { long Blocks; }
+
+// What a component the code names cuts by: whether it does, a Dynamic Obstacle or a Nav Modifier that's relevant, whether it
+// may, and as what area
+[Before(Navigation.ObstacleStages.Cut)]
+component UnrealCuts { bool On; bool Affects = true; int Area; }
+
+// One as its component is now. One that just spawned doesn't fit yet, as its Actor's first lines ran before it was there
+[Stage(Navigation.ObstacleStages.Cut, -1)]
+system UnrealFitCut(mut UnrealCut cut, mut Navigation.Obstacle obstacle, World world)
+{
+    if (cut.Fits) return;
+    cut.Fits = true;
+    if (!world.Has<UnrealSolid>(this) && world.TryGet<UnrealCuts>(cut.By, out var says))
+    {
+        obstacle.enabled = says.On && says.Affects && says.Area != 0;
+        obstacle.area = says.Area > 0 ? says.Area - 1 : -1;
+    }
+}
+
+// Each that an Actor has
+void UnrealFitCuts(mut World world, Entity on)
+{
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+        if (world.Has<UnrealCut>(one)) world.Edit<UnrealCut>(one, its) { its.Fits = false; }
+}
+
+UnrealCuts UnrealCutsOf(World world, Entity e)
+{
+    return world.Get<UnrealCuts>(Expected(e, "What a component cuts the NavMesh by was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+}
+
+void UnrealSetCuts(mut World world, Entity e, UnrealCuts to)
+{
+    world.Edit<UnrealCuts>(e, its) { its.On = to.On; its.Affects = to.Affects; its.Area = to.Area; }
+    UnrealFitCuts(world, world.Parent(e));
+}
+
+void UnrealSetCutOn(mut World world, Entity e, bool on) { mut var its = UnrealCutsOf(world, e); its.On = on; UnrealSetCuts(world, e, its); }
+void UnrealSetCutAffects(mut World world, Entity e, bool affects) { mut var its = UnrealCutsOf(world, e); its.Affects = affects; UnrealSetCuts(world, e, its); }
+void UnrealSetCutArea(mut World world, Entity e, int area) { mut var its = UnrealCutsOf(world, e); its.Area = area; UnrealSetCuts(world, e, its); }
+
+// What's solid is gone round while queries find it and it blocks who walks, as Unreal asks of a component. One that's a Dynamic
+// Obstacle is that alone
+[Stage(Navigation.ObstacleStages.Cut, -1)]
+system UnrealCutSolid(UnrealCut cut, UnrealSolid solid, mut Navigation.Obstacle obstacle, World world)
+{
+    mut bool cuts = solid.Blocks != 0;
+    if (world.TryGet<UnrealCuts>(cut.Of, out var says)) cuts = cuts && says.Affects && !says.On;
+    if (obstacle.enabled != cuts) obstacle.enabled = cuts;
+}
+
+[Tick]
+system ASluice_Work(mut ASluice self, mut World purrWorld)
+{
+    mut List<float3> Corners = default;
+    bool bWay = UnrealBakedPath(default, float3(100, 500, 0), float3(700, 500, 0), Corners, -1) == Navigation.PathStatus.Complete;
+    if (bWay != self.bWas)
+    {
+        Debug.Log($"{(bWay ? "there" : "no way")}");
+    }
+    if ((bWay != self.bWas) && purrWorld.Has<UPrimitiveComponent>(self.Gate))
+    {
+        self.bOpen = !self.bOpen;
+        UnrealSetCutOn(purrWorld, self.Gate, self.bOpen);
+    }
+    self.bWas = bWay;
+}
+
+component UPrimitiveComponent { long Which; int Enabled; } // A pointer to a collision component, of which what it cuts by alone is asked
+
+string UnrealAgentNamed(Navigation.AgentType agent)
+{
+    string name = agent.name.ToLower();
+    return name == "none" ? "" : name;
+}
+Navigation.PathStatus UnrealBakedPath(Navigation.AgentType agent, float3 from, float3 to, mut List<float3> corners, int mask)
+{
+    Navigation.PathStatus status = Navigation.BakedPath(UnrealAgentNamed(agent), from.xzy / 100, to.xzy / 100, mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;
+    return status;
+}

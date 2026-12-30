@@ -4466,6 +4466,10 @@ static void describe(const occurrence *o, sb *out)
                                    "was true, and numbers are added up."},
             {"Snap", "[Snap]", "Views see this field as it is at the latest tick, not blended between the last two. "
                                "Use it for angles that wrap and values that jump."},
+            {"Made", "[Made]", "Says what the one component this function changes starts as in a new entity. Its EarlySpawned handler calls "
+                               "it, and code that has just spawned the entity has it run before it reads or changes that component."},
+            {"TickEnd", "[TickEnd]", "Code that adds this component to an entity has it at the tick's end, as all other code does. Without it, "
+                                     "the code that adds a component finds it there for the rest of its run."},
             {"Kind", "[Kind(\"Hunt\", \"Wander\")]",
                      "For a struct's int field that says what the struct is one of. Where it isn't what it was a tick ago, views see the "
                      "struct's fields as they are, and one kind's values aren't blended into another's. The names are those of 1, 2 and "
@@ -10386,6 +10390,12 @@ void analysis_completion(const int line, const int character, jbuf *out)
             item(&c, "Channel", CK_FUNCTION, "[Channel(Channels.Uploads)]",
                  "Puts the command in a channel. Commands in one channel run in order, but not across channels.",
                  "Channel($1)");
+            item(&c, "Made", CK_FUNCTION, "[Made]",
+                 "The function says what the component it changes starts as in a new entity, also for the code that has just "
+                 "spawned it. Call it in an EarlySpawned handler.",
+                 "Made");
+            item(&c, "TickEnd", CK_FUNCTION, "[TickEnd]",
+                 "Code that adds this component to an entity has it at the tick's end, as all other code does.", "TickEnd");
             item(&c, "Unordered", CK_FUNCTION, "[Unordered]",
                  "The command has no order. It runs once, in the tick it arrives, before or after commands sent "
                  "earlier.",

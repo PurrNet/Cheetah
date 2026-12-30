@@ -1,0 +1,21 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// hero.gd in C#: a character that goes on as the code that made it says
+public partial class RigHero : SimulatedCharacterBody3D
+{
+    [Export] public int Kind;
+    public Vector3 Began;
+
+    [On<Events.EarlySpawned>]
+    void Begin()
+    {
+        Began = Velocity;
+    }
+
+    [Simulate]
+    void Step()
+    {
+        MoveAndSlide();
+    }
+}

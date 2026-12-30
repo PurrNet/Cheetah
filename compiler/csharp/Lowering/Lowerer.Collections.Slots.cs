@@ -47,14 +47,21 @@ namespace PurrNet.Cheetah.CSharp
             var args = call.ArgumentList.Arguments;
             if (args.Count != 2 || !args[1].RefKindKeyword.IsKind(SyntaxKind.OutKeyword) || !(args[1].Expression is DeclarationExpressionSyntax d)
                 || !(d.Designation is SingleVariableDesignationSyntax single) || !(model.GetDeclaredSymbol(single) is ILocalSymbol local)
-                || !IsShared(local.Type) || !ChangedThrough(local))
+                || !IsShared(local.Type))
                 return null;
             var map = call.Expression is MemberAccessExpressionSyntax access ? access.Expression : null;
+            bool changed = ChangedThrough(local);
+            // (...or where the dictionary's own is changed before `list` is read)
+            var stale = changed || map == null || !IsPlace(map) ? null : ChangedIn(ScopeOf(local), call, Deeper(KeptAt(map)), NamesOf(local, single));
+            if (!changed && stale == null)
+                return null;
             var key = args[0].Expression;
             string name = single.Identifier.ValueText;
             StatementSyntax insert = null;
             ExpressionSyntax both = null;
             string why = map != null ? SlotRefused(call, map, key, local, out insert, out both) : null;
+            if (stale != null && why != null)
+                return RefuseAt(call, "PCS0403", $"`{name}` is a copy in simulated code, so it misses the change `{Short(stale)}` makes ({why}). Ask for it again after that change.");
             if (map == null || why != null)
             {
                 string place = (map != null ? map.ToString() : "map") + "[" + key + "]";

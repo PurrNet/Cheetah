@@ -100,7 +100,7 @@ static bool sets_constraint(lowering *l, const loc at, const value v)
 {
     if (v.of && holds_placed(v.type)) {
         SAY(l, at, "PUE0006: a UPROPERTY of a %s is the one its class or Details gives it, and simulated code can't make it another", placed_kind(v.type));
-        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
+        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_modifier(v.type) ? "UNavModifierComponent" : holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
         return true;
     }
     if (!v.of || !holds_constraint(v.type)) return false;
@@ -145,7 +145,7 @@ static const char *holder_of(lowering *l, const expr *e)
         if (of && of->simulated && (roots || (f && ((f->type->kind == K_BAD && f->type->name.ptr[0] == 'U') || is_collider(f->type) || is_scene(f->type))))) {
             if (mine) return me(l);
             const value a = lower_expr(l, what->a);
-            return too_early(l, a, e->at) ? NULL : by_name(l, e->at, a);
+            return by_name(l, e->at, a);
         }
     }
     SAY(l, e->at, "PUE0005: a component of one of the two Actors goes here, each of which is one body in the match: a UPROPERTY of it, as Door->Box");
@@ -254,6 +254,7 @@ static value constraint_call(lowering *l, const expr *call, const str n, const v
 static void needs_apart(lowering *l, const decl *d)
 {
     if (d->wheel) l->physics = l->uses_wheel = true;
+    else if (d->modifier) use_modifiers(l);
     else use_constraints(l); // apart_own says no to the rest
 }
 
@@ -295,6 +296,7 @@ static void put_constraints(lowering *l)
         "    bool Broken;  // BreakConstraint",
         "    bool Changed; // ...since its joint was made",
         "    byte Kind;    // What its joint is",
+        "    byte Moved;   // ...and which of its two physics moved as it was made: 1 the first, 2 the second, 3 both",
         "    byte Wrong;   // Why it has none, or a motor that turns nothing, which was said",
         "    float BreakForce = 3.4028235e38;",
         "    float BreakTorque = 3.4028235e38;",
@@ -475,16 +477,26 @@ static void put_constraints(lowering *l)
         "    return kind == 3 && axis == 1 ? quaternion(-HALF, 0, 0, HALF) : quaternion.identity;",
         "}",
         "",
+        "bool UnrealSimulates(World world, Entity e) { return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic; }",
+        "",
+        "// Which of its two physics moves, where it's held from there (UnrealJointOf)",
+        "byte UnrealMoved(World world, UPhysicsConstraintComponent its)",
+        "{",
+        "    if (its.First == default || its.Second == default || its.Turns != int3(2, 2, 2)) return 0;",
+        "    return byte((UnrealSimulates(world, its.First) ? 1 : 0) + (UnrealSimulates(world, its.Second) ? 2 : 0));",
+        "}",
+        "",
         "Box3D.Joint UnrealJointOf(UPhysicsConstraintComponent its, quaternion frame, Entity a, Entity b)",
         "{",
         "    mut float3 onA = its.OnSecond;",
         "    mut float3 onB = its.OnFirst;",
         "    if (its.Turns == int3(2, 2, 2) && its.BreakTorque >= 3.4e38)",
         "    {",
-        "        // What can't turn is held the same from anywhere, and stiffest from where it is: not at the end of a long arm",
+        "        // What can't turn is held the same from anywhere, and stiffest from where it is: not at the end of a long arm. Of two,",
+        "        // from where the one is that physics moves",
         "        float3 first = Math.Rotate(Math.Inverse(its.TurnFirst), -its.OnFirst);",
         "        float3 second = Math.Rotate(Math.Inverse(its.TurnSecond), -its.OnSecond);",
-        "        float3 to = its.Second == default ? first : its.First == default ? second : (first + second) * 0.5;",
+        "        float3 to = its.Second == default || its.Moved == 1 ? first : its.First == default || its.Moved == 2 ? second : (first + second) * 0.5;",
         "        onA = onA + Math.Rotate(its.TurnSecond, to);",
         "        onB = onB + Math.Rotate(its.TurnFirst, to);",
         "    }",
@@ -591,11 +603,13 @@ static void put_constraints(lowering *l)
         "    Debug.Log($\"The Physics Constraint at {at.x:F0}, {at.y:F0}, {at.z:F0} holds nothing: {what}.\");",
         "}",
         "",
-        "// What code changed of it since the last step, on its joint",
+        "// What code changed of it since the last step, on its joint, and which of its two physics moves",
         "[Before(Box3D.PhysicsStages.Step)]",
         "system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)",
         "{",
-        "    if (!its.Changed) return;",
+        "    byte moved = UnrealMoved(world, its);",
+        "    if (!its.Changed && (its.Joint == default || moved == its.Moved)) return;",
+        "    its.Moved = moved;",
         "    its.Changed = false;",
         "    if (!its.Holds || (its.Joint != default && !world.Has<Box3D.Joint>(its.Joint))) return; // It holds nothing yet, or broke",
         "    byte kind = UnrealJointKind(its, out var axis, out var why);",
@@ -644,6 +658,9 @@ static void put_constraints(lowering *l)
         "    if (kind == 4) world.Edit<Box3D.SphericalJoint>(on, now) { now = UnrealBall(its, frame); }",
         "    if (kind > 1 && kind < 5) world.Edit<Box3D.JointDrive>(on, now) { now = UnrealDrive(its, kind, axis, frame); }",
         "}",
+        "",
+        "// Its joint goes with it, one made in the very tick that destroys its Actor too",
+        "event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }",
         "",
         "// One that its class has hold its own Actor",
         "event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World world)",

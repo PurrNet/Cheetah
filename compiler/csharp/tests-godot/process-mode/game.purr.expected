@@ -4,6 +4,7 @@ component Lantern
 {
     Entity<Lantern> Other;
     Entity Crate;
+    Prefab<Lantern> Made;
     int Ticks;
     bool Lit;
 }
@@ -31,8 +32,8 @@ system Lantern_Burn(mut Lantern lantern, query (with Lantern) everyLantern, mut 
     }
     if (lantern.Ticks == 30)
     {
-        Entity<Lantern> made = Spawn(GodotScene0_Lantern(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }, Godot.ProcessMode { process_mode = 4 });
-        made.SetParent(this, false);
+        Entity<Lantern> made = Spawn(lantern.Made, Godot.ProcessMode { process_mode = 4 });
+        Godot.PutUnder(world, made, this);
     }
     foreach (var one in everyLantern)
     {
@@ -51,14 +52,5 @@ void Lantern_Wake(Entity<Lantern> one) given (mut World world)
     Godot.SetProcessMode(world, one, 3);
 }
 
-Lantern GodotScene0_Lantern() { return Lantern { }; } // @scene 0 Lantern
-
-float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
-
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
-
-// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
-component GodotUnder { Entity node; }

@@ -6,9 +6,12 @@ public partial class Box : SimulatedIdentity
     public int Armor = 4;
     public VisibilityGroup Group;
 
-    public void Heal(int by)
+    public Box Next;
+
+    public int Heal(int by)
     {
         Hp += by;
+        return Hp;
     }
 
     [Simulate]

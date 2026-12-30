@@ -115,6 +115,56 @@ public class Drowse : State
     }
 }
 
+// `base.Enter(guard)` runs the base's own body and none that overrides it: the base's replaces nothing, though this one does
+public class Startled : State
+{
+    public override void Enter(Guard guard)
+    {
+        base.Enter(guard);
+        elapsed = 1;
+        if (guard.seesPlayer)
+            guard.ChangeState(new Chase());
+    }
+
+    // ...and one whose own body does replace it
+    public override void Tick(Guard guard)
+    {
+        if (elapsed > 3)
+            guard.ChangeState(new Rest());
+        else
+            Look(guard);
+    }
+
+    protected virtual void Look(Guard guard) { }
+}
+
+public class Shaken : Startled
+{
+    public override void Tick(Guard guard)
+    {
+        base.Tick(guard);
+        elapsed++; // expect: PCS0536
+    }
+}
+
+// ...or whose body calls what a class below it overrides
+public class Wary : State
+{
+    public override void Tick(Guard guard) => Listen(guard);
+    protected virtual void Listen(Guard guard) { }
+}
+
+public class Cornered : Wary
+{
+    protected override void Listen(Guard guard) => guard.ChangeState(new Patrol());
+
+    public override void Tick(Guard guard)
+    {
+        base.Tick(guard);
+        elapsed++; // expect: PCS0536
+    }
+}
+
 // ...another class's object, which a change of the state doesn't touch
 [System.Serializable]
 public class Timer

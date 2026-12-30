@@ -98,7 +98,7 @@ namespace Identities.Editor
                 with.AddRange(listed);
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "-purr-kept") >= 0)
                 {
-                    foreach (var scene in new[] { "Attic", "Loft" }) with.Add(new EditorBuildSettingsScene($"Assets/Scenes/{scene}.unity", true));
+                    foreach (var scene in new[] { "Attic", "Loft", "Office" }) with.Add(new EditorBuildSettingsScene($"Assets/Scenes/{scene}.unity", true));
                 }
                 EditorBuildSettings.scenes = with.ToArray();
                 AssetDatabase.SaveAssets(); // purr reads the file

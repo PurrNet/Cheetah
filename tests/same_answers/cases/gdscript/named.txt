@@ -1,0 +1,1052 @@
+An array made of another's objects, and an object taken out of its place. Each is a move, or a copy that is only read, or
+refused. Most of these try to have the match change one and read the other.
+
+### top_sorted
+class Score:
+	var who := 1
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new(), Score.new()]
+func go() -> void:
+	scores[1].points = 8
+	scores[1].who = 2
+	scores[2].points = 5
+	scores[2].who = 3
+	var top := scores.duplicate()
+	top.sort_custom(func(a: Score, b: Score) -> bool: return a.points > b.points)
+	var text := ""
+	for s in top:
+		text += str(s.who)
+	print("top_sorted ", text, " ", top[0].points, " ", top.size())
+	scores[0].points += 9
+	print("top_sorted ", scores[0].points)
+
+### top_after: refused PGD0125
+class Score:
+	var who := 1
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	top.reverse()
+	scores[0].points += 9
+	print("top_after ", top[1].points)
+
+### top_index: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	top.reverse()
+	var best: Score = top[0]
+	scores[1].points += 9
+	print("top_index ", best.points)
+
+### top_changed: refused PGD0124
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	top[0].points = 9
+	print("top_changed ", scores[0].points)
+
+### top_popped
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	scores[1].points = 7
+	var top := scores.duplicate()
+	var last: Score = top.pop_back()
+	print("top_popped ", last.points, " ", top.size(), " ", scores.size())
+
+### top_popped_changed: refused PGD0124
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	var last: Score = top.pop_back()
+	last.points = 9
+	print("top_popped_changed ", scores[1].points)
+
+### top_popped_kept: refused PGD0124
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+var out: Array[Score] = []
+func go() -> void:
+	var top := scores.duplicate()
+	out.append(top.pop_back())
+	out[0].points = 9
+	print("top_popped_kept ", scores[1].points)
+
+### top_loop: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	for t in top:
+		print("top_loop ", t.points)
+		scores[1].points += 1
+
+### filter_loop: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	for t in scores.filter(func(s): return s.points > 0):
+		print("filter_loop ", t.points)
+		scores[1].points += 1
+
+### top_in_loop
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	for i in 3:
+		var top := scores.duplicate()
+		top.sort_custom(func(a: Score, b: Score) -> bool: return a.points > b.points)
+		print("top_in_loop ", top[0].points)
+		scores[i % 2].points += i
+
+### top_before_loop: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	for i in 3:
+		print("top_before_loop ", top[0].points)
+		scores[0].points += i
+
+### top_branch: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	if scores.size() > 1:
+		scores[0].points = 8
+	print("top_branch ", top[0].points)
+
+### top_call: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func bump() -> void:
+	scores[0].points += 1
+func go() -> void:
+	var top := scores.duplicate()
+	bump()
+	print("top_call ", top[0].points)
+
+### top_given
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func total(of: Array[Score]) -> int:
+	var n := 0
+	for s in of:
+		n += s.points
+	return n
+func go() -> void:
+	var top := scores.filter(func(s): return s.points > 2)
+	print("top_given ", total(top))
+	scores[0].points = 1
+
+### top_given_stale: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func total(of: Array[Score]) -> int:
+	scores[0].points = 50
+	var n := 0
+	for s in of:
+		n += s.points
+	return n
+func go() -> void:
+	print("top_given_stale ", total(scores.filter(func(s): return s.points > 2)))
+
+### top_given_kept: refused PGD0124
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+var best: Array[Score] = []
+func keep(of: Array[Score]) -> void:
+	best = of
+func go() -> void:
+	var top := scores.duplicate()
+	keep(top)
+	best[0].points = 9
+	print("top_given_kept ", scores[0].points)
+
+### top_replaced
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	scores[1].points = 5
+	var top := scores.duplicate()
+	scores = []
+	print("top_replaced ", top[1].points, " ", scores.size())
+
+### filter_self
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
+func go() -> void:
+	buffs[1].left = 0
+	buffs = buffs.filter(func(b): return b.left > 0)
+	buffs[1].left += 5
+	print("filter_self ", buffs.size(), " ", buffs[0].left, " ", buffs[1].left)
+
+### filter_self_named
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
+func go() -> void:
+	buffs[1].left = 0
+	var kept := buffs.filter(func(b): return b.left > 0)
+	buffs = kept
+	buffs[1].left += 5
+	print("filter_self_named ", buffs.size(), " ", buffs[1].left)
+
+### filter_self_named_after: refused PGD0125
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
+func go() -> void:
+	var kept := buffs.filter(func(b): return b.left > 0)
+	buffs = kept
+	buffs[1].left += 5
+	print("filter_self_named_after ", kept[1].left)
+
+### filter_self_changed_between: refused PGD0125
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
+func go() -> void:
+	var kept := buffs.filter(func(b): return b.left > 0)
+	buffs[0].left = 7
+	buffs = kept
+	print("filter_self_changed_between ", buffs[0].left)
+
+### filter_self_name_kept: refused PGD0125
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
+func go() -> void:
+	var b := buffs[2]
+	buffs = buffs.filter(func(x): return x.left > 0)
+	b.left += 5
+	print("filter_self_name_kept ", buffs[2].left)
+
+### filter_nested
+class Buff:
+	var left := 2
+class Unit:
+	var buffs: Array[Buff] = []
+var units: Array[Unit] = [Unit.new(), Unit.new()]
+func go() -> void:
+	for u in units:
+		u.buffs.append(Buff.new())
+		u.buffs.append(Buff.new())
+		u.buffs[0].left = 0
+	for u in units:
+		for b in u.buffs:
+			b.left -= 1
+		u.buffs = u.buffs.filter(func(b): return b.left > 0)
+	units[1].buffs[0].left = 6
+	print("filter_nested ", units[0].buffs.size(), " ", units[0].buffs[0].left, " ", units[1].buffs[0].left)
+
+### filter_nested_other: refused PGD0124
+class Buff:
+	var left := 2
+class Unit:
+	var buffs: Array[Buff] = []
+var units: Array[Unit] = [Unit.new(), Unit.new()]
+func go() -> void:
+	units[0].buffs.append(Buff.new())
+	var i := 0
+	var j := 1
+	units[j].buffs = units[i].buffs.filter(func(b): return b.left > 0)
+	units[1].buffs[0].left = 6
+	print("filter_nested_other ", units[0].buffs[0].left)
+
+### filter_index_moved: refused PGD0124
+class Buff:
+	var left := 2
+class Unit:
+	var buffs: Array[Buff] = []
+var units: Array[Unit] = [Unit.new(), Unit.new()]
+func go() -> void:
+	units[0].buffs.append(Buff.new())
+	var i := 0
+	var kept := units[i].buffs.filter(func(b): return b.left > 0)
+	i += 1
+	units[i].buffs = kept
+	units[1].buffs[0].left = 6
+	print("filter_index_moved ", units[0].buffs[0].left)
+
+### filter_more: refused PGD0124
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new()]
+var other: Array[Buff] = [Buff.new()]
+func go() -> void:
+	buffs = buffs + other
+	other[0].left = 9
+	print("filter_more ", buffs[2].left)
+
+### filter_twice: refused PGD0124
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new()]
+func go() -> void:
+	buffs = buffs + buffs
+	buffs[0].left = 9
+	print("filter_twice ", buffs[2].left)
+
+### plus_new: refused PGD0124
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new()]
+func go() -> void:
+	var more: Array[Buff] = [Buff.new()]
+	buffs = buffs + more
+	buffs[0].left = 9
+	print("plus_new ", buffs.size(), " ", buffs[0].left, " ", buffs[2].left)
+
+### filter_chain
+class Buff:
+	var left := 2
+var buffs: Array[Buff] = [Buff.new(), Buff.new(), Buff.new()]
+func go() -> void:
+	buffs[1].left = 5
+	buffs = buffs.filter(func(b): return b.left > 0).slice(1)
+	buffs[0].left += 1
+	print("filter_chain ", buffs.size(), " ", buffs[0].left)
+
+### take_out
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	bag[1].item = 2
+	var s := bag[0]
+	bag.remove_at(0)
+	chest.append(s)
+	chest[0].count += 1
+	print("take_out ", bag.size(), " ", bag[0].item, " ", chest[0].item, " ", chest[0].count)
+
+### take_out_later: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	var s := bag[1]
+	s.count += 3
+	print("take_out_later ", bag[1].count)
+	bag.pop_back()
+	s.count += 1
+	chest.append(s)
+	print("take_out_later ", bag.size(), " ", chest[0].count)
+
+### take_out_other: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	bag[1].item = 2
+	var s := bag[0]
+	bag.remove_at(1)
+	s.count += 1
+	print("take_out_other ", bag[0].item, " ", bag[0].count)
+
+### take_out_shifted: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	bag[1].item = 2
+	var s := bag[1]
+	bag.remove_at(0)
+	s.count += 1
+	print("take_out_shifted ", bag[0].item, " ", bag[0].count)
+
+### take_out_index
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	bag[1].item = 7
+	var at := -1
+	for i in bag.size():
+		if bag[i].item == 7:
+			at = i
+	if at >= 0:
+		var s := bag[at]
+		bag.remove_at(at)
+		chest.append(s)
+	chest[0].count += 1
+	print("take_out_index ", bag.size(), " ", chest[0].item, " ", chest[0].count)
+
+### take_out_index_moved: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+func go() -> void:
+	bag[1].item = 7
+	var at := 1
+	var s := bag[at]
+	at = 0
+	bag.remove_at(at)
+	s.count += 1
+	print("take_out_index_moved ", bag[0].count)
+
+### take_out_branch: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	bag[1].item = 7
+	var s := bag[0]
+	if s.item == 2:
+		bag.remove_at(0)
+	s.count += 1
+	print("take_out_branch ", bag[0].count)
+
+### take_out_loop
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	for i in 2:
+		bag[0].item = i + 4
+		var s := bag[0]
+		bag.remove_at(0)
+		s.count += i
+		chest.append(s)
+	print("take_out_loop ", bag.size(), " ", chest[0].item, chest[1].item, " ", chest[0].count, chest[1].count)
+
+### take_out_loop_outside: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+func go() -> void:
+	var s := bag[0]
+	for i in 2:
+		s.count += 1
+		bag.remove_at(0)
+	print("take_out_loop_outside ", bag.size(), " ", bag[0].count, " ", s.count)
+
+### take_out_two_names: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	var a := bag[0]
+	var b := bag[0]
+	bag.remove_at(0)
+	a.count = 9
+	print("take_out_two_names ", b.count)
+
+### take_out_twice: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	var s := bag[0]
+	bag.remove_at(0)
+	chest.append(s)
+	chest.append(s)
+	chest[0].count = 9
+	print("take_out_twice ", chest[1].count)
+
+### take_out_given_back: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	var s := bag[0]
+	chest.append(bag.pop_at(0))
+	s.count = 9
+	print("take_out_given_back ", chest[0].count)
+
+### cleared
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	var s := bag[1]
+	bag.clear()
+	s.count += 1
+	chest.append(s)
+	print("cleared ", bag.size(), " ", chest[0].count)
+
+### unequip
+class Slot:
+	var item := 1
+	var count := 2
+var held: Slot = Slot.new()
+var chest: Array[Slot] = []
+func go() -> void:
+	if held != null:
+		var s := held
+		held = null
+		s.count += 1
+		chest.append(s)
+	print("unequip ", held == null, " ", chest[0].count)
+
+### swap
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	bag[1].item = 2
+	var t := bag[0]
+	bag[0] = bag[1]
+	bag[1] = t
+	bag[0].count += 1
+	print("swap ", bag[0].item, bag[1].item, " ", bag[0].count, bag[1].count)
+
+### swap_index
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+func go() -> void:
+	bag[1].item = 2
+	for i in 2:
+		var j := i + 1
+		var t := bag[i]
+		bag[i] = bag[j]
+		bag[j] = t
+	bag[2].count += 1
+	print("swap_index ", bag[0].item, bag[1].item, bag[2].item, " ", bag[2].count)
+
+### moved_straight
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	bag[0].item = 5
+	chest.append(bag[0])
+	bag.remove_at(0)
+	chest[0].count += 1
+	print("moved_straight ", bag.size(), " ", chest[0].item, " ", chest[0].count)
+
+### moved_other: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	chest.append(bag[0])
+	bag.remove_at(1)
+	chest[0].count += 1
+	print("moved_other ", bag[0].count)
+
+### moved_front: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+func go() -> void:
+	bag[1].item = 5
+	bag.insert(0, bag[1])
+	bag.remove_at(1)
+	bag[0].count += 1
+	print("moved_front ", bag[0].count, bag[1].count, " ", bag[0].item, bag[1].item)
+
+### last_hand_objects
+class Card:
+	var cost := 1
+var hand: Array[Card] = [Card.new(), Card.new()]
+var last: Array[Card] = []
+func go() -> void:
+	last = hand
+	hand = []
+	hand.append(Card.new())
+	last[0].cost = 4
+	print("last_hand_objects ", last.size(), " ", hand.size(), " ", last[0].cost, hand[0].cost)
+
+### last_hand_cleared: refused PGD0124
+class Card:
+	var cost := 1
+var hand: Array[Card] = [Card.new(), Card.new()]
+var last: Array[Card] = []
+func go() -> void:
+	last = hand
+	hand.clear()
+	print("last_hand_cleared ", last.size())
+
+### last_hand_kept: refused PGD0124
+class Card:
+	var cost := 1
+var hand: Array[Card] = [Card.new(), Card.new()]
+var last: Array[Card] = []
+func go() -> void:
+	last = hand
+	hand[0].cost = 5
+	hand = []
+	print("last_hand_kept ", last[0].cost)
+
+### last_hand_ints_later: refused PGD0124
+var hand: Array[int] = [1, 2]
+var last: Array[int] = []
+func go() -> void:
+	last = hand
+	hand.append(9)
+	hand = []
+	print("last_hand_ints_later ", last.size())
+
+### all_moved
+class Card:
+	var cost := 1
+var hand: Array[Card] = [Card.new(), Card.new()]
+var pile: Array[Card] = [Card.new()]
+func go() -> void:
+	pile.append_array(hand)
+	hand.clear()
+	pile[1].cost = 4
+	print("all_moved ", pile.size(), " ", hand.size(), " ", pile[1].cost)
+
+### all_moved_loop
+class Card:
+	var cost := 1
+var hand: Array[Card] = [Card.new(), Card.new()]
+var pile: Array[Card] = [Card.new()]
+func go() -> void:
+	for c in hand:
+		pile.append(c)
+	hand.clear()
+	pile[1].cost = 4
+	print("all_moved_loop ", pile.size(), " ", hand.size(), " ", pile[1].cost)
+
+### map_take
+class Slot:
+	var count := 2
+var by_id: Dictionary[int, Slot] = {}
+var chest: Array[Slot] = []
+func go() -> void:
+	by_id[3] = Slot.new()
+	by_id[4] = Slot.new()
+	var s := by_id[3]
+	by_id.erase(3)
+	s.count += 1
+	chest.append(s)
+	print("map_take ", by_id.size(), " ", chest[0].count)
+
+### picked_read
+class Slot:
+	var count := 2
+var a: Slot = Slot.new()
+var b: Slot = Slot.new()
+func go() -> void:
+	b.count = 5
+	var s := a if a.count > b.count else b
+	print("picked_read ", s.count)
+	b.count = 1
+
+### picked_changed: refused PGD0124
+class Slot:
+	var count := 2
+var a: Slot = Slot.new()
+var b: Slot = Slot.new()
+func go() -> void:
+	b.count = 5
+	var s := a if a.count > b.count else b
+	s.count = 1
+	print("picked_changed ", b.count)
+
+### top_taken: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	var s := scores[0]
+	scores.remove_at(0)
+	s.points = 9
+	print("top_taken ", top[0].points)
+
+### top_popped_away: refused PGD0125
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+var out: Array[Score] = []
+func go() -> void:
+	var top := scores.duplicate()
+	out.append(scores.pop_at(0))
+	out[0].points = 9
+	print("top_popped_away ", top[0].points)
+
+### top_removed: refused PGD0124
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	var top := scores.duplicate()
+	scores[0].points = 4
+	top = []
+	print("top_removed ", scores[0].points)
+
+### top_after_removal
+class Score:
+	var points := 3
+var scores: Array[Score] = [Score.new(), Score.new()]
+func go() -> void:
+	scores[0].points = 4
+	var top := scores.duplicate()
+	scores.remove_at(0)
+	scores.append(Score.new())
+	print("top_after_removal ", top[0].points, " ", top.size())
+
+### moved_break
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	bag[1].item = 2
+	for s in bag:
+		chest.append(s)
+		if s.item == 2:
+			break
+	bag.clear()
+	chest[1].count += 1
+	print("moved_break ", chest.size(), " ", chest[1].count, " ", bag.size())
+
+### moved_return: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func move() -> void:
+	for s in bag:
+		chest.append(s)
+		if s.item == 1:
+			return
+	bag.clear()
+func go() -> void:
+	move()
+	chest[0].count += 1
+	print("moved_return ", bag[0].count)
+
+### moved_twice: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	for s in bag:
+		for i in 2:
+			chest.append(s)
+	bag.clear()
+	chest[0].count += 1
+	print("moved_twice ", chest[1].count)
+
+### moved_seen: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	for s in bag:
+		chest.append(s)
+		chest[0].count += 1
+		print("moved_seen ", bag[0].count)
+	bag.clear()
+
+### picked_change: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new()]
+func go() -> void:
+	bag.pick_random().count = 9
+	print("picked_change ", bag[0].count)
+
+### last_filtered: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var last: Array[Slot] = []
+func go() -> void:
+	last = bag
+	bag = bag.filter(func(s): return s.count > 0)
+	bag[0].count = 9
+	print("last_filtered ", last[0].count)
+
+### moved_end: refused PGD0124
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	bag.append(bag[-2])
+	bag.remove_at(-2)
+	bag[0].count = 9
+	print("moved_end ", bag[1].count)
+
+### moved_round
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	bag[0].item = 5
+	bag.append(bag[0])
+	bag.remove_at(0)
+	bag[1].count = 9
+	print("moved_round ", bag[0].item, bag[1].item, " ", bag[0].count, bag[1].count)
+
+### take_function
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func take(i: int) -> Slot:
+	var s := bag[i]
+	bag.remove_at(i)
+	return s
+func go() -> void:
+	bag[1].item = 4
+	chest.append(take(1))
+	chest[0].count = 9
+	print("take_function ", bag.size(), " ", chest[0].item, " ", chest[0].count)
+
+### replaced_by_call: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var held: Slot = Slot.new()
+var chest: Array[Slot] = []
+func other() -> Slot:
+	held.count = 7
+	return Slot.new()
+func go() -> void:
+	var old := held
+	held = other()
+	chest.append(old)
+	print("replaced_by_call ", chest[0].count, " ", held.count)
+
+### replaced_by_new
+class Slot:
+	var item := 1
+	var count := 2
+var held: Slot = Slot.new()
+var chest: Array[Slot] = []
+func other() -> Slot:
+	var s := Slot.new()
+	s.count = 7
+	return s
+func go() -> void:
+	var old := held
+	held = other()
+	old.count += 1
+	chest.append(old)
+	print("replaced_by_new ", chest[0].count, " ", held.count)
+
+### take_last: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	bag[1].item = 8
+	var s: Slot = bag.back()
+	s.count += 3
+	print("take_last ", bag[1].count)
+	bag.pop_back()
+	s.count += 1
+	chest.append(s)
+	print("take_last ", bag.size(), " ", chest[0].item, " ", chest[0].count)
+
+### take_last_grown: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	var s := bag[-1]
+	bag.append(Slot.new())
+	bag.pop_back()
+	s.count += 1
+	print("take_last_grown ", bag[1].count)
+
+### take_while
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var chest: Array[Slot] = []
+func go() -> void:
+	while not bag.is_empty():
+		var s := bag[0]
+		bag.pop_front()
+		s.count += chest.size()
+		chest.append(s)
+	print("take_while ", chest.size(), " ", chest[0].count, chest[1].count)
+
+### handed_both: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func hit(one: Slot, all: Array[Slot]) -> int:
+	one.count = 9
+	return all[0].count
+func go() -> void:
+	print("handed_both ", hit(bag[0], bag.duplicate()))
+
+### handed_on: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func inner(all: Array[Slot]) -> int:
+	bag[0].count = 9
+	return all[0].count
+func outer(all: Array[Slot]) -> int:
+	return inner(all)
+func go() -> void:
+	print("handed_on ", outer(bag.duplicate()))
+
+### handed_order: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func hit() -> int:
+	bag[0].count = 9
+	return 1
+func of(all: Array[Slot], n: int) -> int:
+	return all[0].count + n
+func go() -> void:
+	print("handed_order ", of(bag.duplicate(), hit()))
+
+### handed_read_first
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func pay(all: Array[Slot]) -> int:
+	var n := 0
+	for s in all:
+		n += s.count
+	bag[0].count = 9
+	return n
+func go() -> void:
+	print("handed_read_first ", pay(bag.filter(func(s): return s.count > 1)))
+
+### handed_loop: refused PGD0125
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func pay(all: Array[Slot]) -> int:
+	var n := 0
+	for s in all:
+		n += s.count
+		bag[1].count = 9
+	return n
+func go() -> void:
+	print("handed_loop ", pay(bag.filter(func(s): return s.count > 1)))
+
+### swap_names
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new(), Slot.new()]
+func swap(i: int, j: int) -> void:
+	var a := bag[i]
+	var b := bag[j]
+	bag[i] = b
+	bag[j] = a
+func go() -> void:
+	bag[0].item = 5
+	swap(0, 2)
+	bag[2].count = 9
+	swap(1, 1)
+	print("swap_names ", bag[0].item, bag[2].item, " ", bag[0].count, bag[1].count, bag[2].count)
+
+### gem
+class Gem:
+	var item := 1
+	var count := 2
+class Slot:
+	var gem: Gem = Gem.new()
+	var gems: Array[Gem] = [Gem.new()]
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	var top := bag.duplicate()
+	var g: Gem = top[1].gem
+	var many: Array[Gem] = top[1].gems.duplicate()
+	print("gem ", g.count, " ", many[0].count)
+	bag[1].gem = Gem.new()
+	bag[1].gems.append(Gem.new())
+	print("gem ", many.size())
+	bag[1].gem.count = 4
+
+### gem_stale: refused PGD0125
+class Gem:
+	var item := 1
+	var count := 2
+class Slot:
+	var gem: Gem = Gem.new()
+	var gems: Array[Gem] = [Gem.new()]
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+func go() -> void:
+	var g: Gem = bag.duplicate()[1].gems[0]
+	bag[1].gems[0].count = 4
+	print("gem_stale ", g.count)
+
+### equip_swap
+class Slot:
+	var item := 1
+	var count := 2
+var bag: Array[Slot] = [Slot.new(), Slot.new()]
+var held: Slot = Slot.new()
+func go() -> void:
+	held.item = 9
+	var old := held
+	held = bag[1]
+	bag[1] = old
+	held.count = 5
+	print("equip_swap ", held.item, bag[1].item, " ", held.count, bag[1].count)

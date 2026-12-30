@@ -21,12 +21,18 @@ namespace PurrNet.Cheetah
             ("m_Acceleration", new GUIContent("Acceleration", "How fast it gains and loses speed, in meters per second each second."), null),
             ("m_StoppingDistance", new GUIContent("Stopping Distance", "With this much of its path left it begins to stop."), null),
             ("m_AutoBraking", new GUIContent("Auto Braking", "Slow down when it comes to the destination."), null),
-            ("m_Radius", new GUIContent("Radius", "How near a corner of its path it comes before it turns to the next."), "Size"),
-            ("m_Height", new GUIContent("Height", "How tall it is. It's put on ground up to four times as far off as this, and 8 meters at least."), null),
-            ("m_WalkableMask", new GUIContent("Area Mask", "The areas it walks."), "Path Finding"),
+            ("m_Radius", new GUIContent("Radius", "How wide it is to other agents, from its middle, and how near a corner of its path it comes before it turns to the next."), "Obstacle Avoidance"),
+            ("m_Height", new GUIContent("Height", "How tall it is: agents one above the other don't go around each other. It's put on ground up to four times as far off as this, and 8 meters at least."), null),
+            ("m_ObstacleAvoidanceType", new GUIContent("Quality", "How well it goes around other agents and obstacles. A lower quality minds fewer of those near it. With None it goes straight on, and is only kept from standing in them."), null),
+            ("m_AvoidancePriority", new GUIContent("Priority", "Who goes around whom, from 0, who matters most, to 99: it doesn't go around agents with a higher number, and they go all the way around it."), null),
+            ("m_AutoRepath", new GUIContent("Auto Repath", "Find a new path when the ground its path leads over changes, as when a carving obstacle shuts the way."), "Path Finding"),
+            ("m_WalkableMask", new GUIContent("Area Mask", "The areas it walks."), null),
             ("m_UpdatePosition", new GUIContent("Update Position", "Move the object. Turn it off to move the object in code, by nextPosition."), "Object"),
             ("m_UpdateRotation", new GUIContent("Update Rotation", "Turn the object the way it walks."), null),
         };
+
+        // Unity's names of its ObstacleAvoidanceType, in its order
+        static readonly GUIContent[] Qualities = { new GUIContent("None"), new GUIContent("Low Quality"), new GUIContent("Medium Quality"), new GUIContent("Good Quality"), new GUIContent("High Quality") };
 
         static bool infoOpen;
 
@@ -48,6 +54,7 @@ namespace PurrNet.Cheetah
                 var p = serializedObject.FindProperty(field);
                 if (field == "m_AgentTypeID") AgentType(p, label);
                 else if (field == "m_WalkableMask") Areas(p, label);
+                else if (field == "m_ObstacleAvoidanceType") Quality(p, label);
                 else EditorGUILayout.PropertyField(p, label);
             }
             serializedObject.ApplyModifiedProperties();
@@ -63,11 +70,25 @@ namespace PurrNet.Cheetah
                 EditorGUILayout.Toggle("Is On NavMesh", shown.isOnNavMesh);
                 EditorGUILayout.Toggle("Has Path", shown.hasPath);
                 EditorGUILayout.EnumPopup("Path Status", shown.pathStatus);
+                EditorGUILayout.Toggle("Path Is Stale", shown.isPathStale);
                 EditorGUILayout.Toggle("Is Stopped", shown.isStopped);
                 EditorGUILayout.Vector3Field("Destination", shown.destination);
                 EditorGUILayout.FloatField("Remaining Distance", shown.remainingDistance);
                 EditorGUILayout.Vector3Field("Velocity", shown.velocity);
                 EditorGUI.indentLevel--;
+            }
+        }
+
+        static void Quality(SerializedProperty p, GUIContent label)
+        {
+            var place = EditorGUILayout.GetControlRect();
+            using (var property = new EditorGUI.PropertyScope(place, label, p))
+            {
+                EditorGUI.BeginChangeCheck();
+                EditorGUI.showMixedValue = p.hasMultipleDifferentValues;
+                var at = EditorGUI.Popup(place, property.content, p.intValue, Qualities);
+                EditorGUI.showMixedValue = false;
+                if (EditorGUI.EndChangeCheck()) p.intValue = at;
             }
         }
 

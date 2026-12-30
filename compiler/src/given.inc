@@ -55,11 +55,18 @@ typedef struct given_handed {
     bool valued; // Some call passes one that is nobody's: a copy
 } given_handed;
 
+// A `mut` parameter that some call passes a place in the caller's own component: `Add(bag.slots)`
+typedef struct given_lent {
+    const decl *of;
+    int arg;
+} given_lent;
+
 struct given_code {
     decl *code;
     stmt **body;
     VEC(given_need) needs;
     VEC(given_handed) handed;
+    VEC(given_lent) lent;
     VEC(expr *) calls;          // Every call in its text of a function there's a given_code for
     VEC(given_code *) callers;
     VEC(given_code *) alike;     // The other functions of its name
@@ -112,7 +119,6 @@ typedef struct given_walk {
     VEC(str) held_named; // The local the entity is to be worked out in before the Edit, where something in it has to say whose
     VEC(stmt *) before;  // What goes before the statement being written: values worked out once
     int moves, call_moves; // How many there were, by now and as the call being written began
-    VEC(str) spawned; // The locals that are what this code spawned, with nothing awaited since
     loc said; // The last call refused for what its entity's owner has
     bool found_stale; // GIVEN_ASK: a function it calls has come to need `stale`
     bool found;       // GIVEN_ASK: the code has come to need whose a component is that it's handed
@@ -1443,26 +1449,13 @@ static void given_children(given_walk *w, expr *e)
     w->mine_before = mine;
 }
 
-// What a Spawn of this code's makes is there once the tick ends: a call that reads or changes it finds nothing
+// The entity that is asked for as one with a component: `one` of Entity<Unit>(one)
 static const expr *given_uncast(const expr *e)
 {
     const expr *mark = given_marked(e);
     if (mark) e = mark->args.items[0];
     while (given_is_cast(e)) e = e->args.items[0];
     return e;
-}
-
-static bool given_is_spawn(const expr *e) { return e && e->kind == E_CALL && str_eq_c(e->name, "Spawn"); }
-
-static void given_refuse_spawned(given_walk *w, const expr *call, const given_code *to)
-{
-    const expr *of = given_uncast(given_in(call)->entity);
-    bool spawned = given_is_spawn(of), reads = false;
-    for (int i = 0; of->kind == E_NAME && !spawned && i < w->spawned.count; i++) spawned = str_eq(w->spawned.items[i], of->name);
-    for (int i = 0; spawned && i < to->needs.count; i++) reads |= !to->needs.items[i].fixed && to->needs.items[i].kind == GIVEN_COMPONENT;
-    if (!reads) return;
-    diag_error_host(call->at, HW_GIVEN_SPAWNED, STR_ARG(to->code->name));
-    diag_note_host(call->at, HW_GIVEN_SPAWNED_NOTE);
 }
 
 static const char *given_what(const given_need *need)
@@ -1719,7 +1712,6 @@ static void given_value_here(given_walk *w, expr *e, const bool statement)
     if (given_above_own(w, e)) return;
     given_children(w, e);
     if (e->kind == E_STEP) given_place_changed(w, e->lhs);
-    if (e->kind == E_AWAIT) w->spawned.count = 0;
     if (e->kind == E_METHOD) given_place_changed(w, e->object); // list.Add(one), or a `mut` method of its own
     if (e->kind == E_CALL || e->kind == E_METHOD) {
         given_code *to = given_in(e)->callee;
@@ -1761,7 +1753,6 @@ static void given_value_here(given_walk *w, expr *e, const bool statement)
         }
         if (to && w->mode == GIVEN_WRITE && given_in(e)->held) given_refuse_copy(w, e, to);
         if (to && w->mode == GIVEN_WRITE && given_in(e)->entity) {
-            given_refuse_spawned(w, e, to);
             given_refuse_previous(e, to);
             given_refuse_owners(w, e, to);
         }
@@ -1971,9 +1962,6 @@ static stmt *given_stmt(given_walk *w, stmt *s)
         given_note_name(w, s->name);
         if (s->is_mut && w->mode == GIVEN_COLLECT) vec_push(w->code->assigned, s->name);
         given_expr(w, s->value);
-        for (int i = w->spawned.count - 1; i >= 0; i--) // Another block's, of the same name
-            if (str_eq(w->spawned.items[i], s->name)) w->spawned.items[i] = (str){0};
-        if (s->value && !s->is_mut && given_is_spawn(given_uncast(s->value))) vec_push(w->spawned, s->name);
         if (s->value && w->mode == GIVEN_COLLECT && given_reads_component(w, s->value)) {
             vec_push(w->code->got, s->name);
             vec_push(w->code->got_of, given_world_of(w, s->value));
@@ -2312,6 +2300,17 @@ static void given_refuse(checker *c, given_code *code)
             diag_note("make '" STR_FMT "' a function", STR_ARG(d->name));
             return;
         }
+        const given_need *reads = NULL; // Its own World, which only reads, where what it calls changes something through it
+        for (int k = 0; need->kind == GIVEN_WORLD && k < code->needs.count; k++)
+            if (code->needs.items[k].kind == GIVEN_WORLD && code->needs.items[k].fixed) reads = &code->needs.items[k];
+        if (reads) {
+            diag_error(need->at, "'" STR_FMT "' changes a component of the entity it's called at, and the World of '" STR_FMT "' only reads",
+                       STR_ARG(need->asks->name), STR_ARG(d->name));
+            diag_note("write 'mut World " STR_FMT "', which whoever calls '" STR_FMT "' passes, or 'given (World " STR_FMT ")' after its parameters",
+                      STR_ARG(reads->as.name), STR_ARG(d->name), STR_ARG(reads->as.name));
+            code->needs.items[i].refused = code->code->params.items[reads->place].given_refused = true;
+            return;
+        }
         // A player's input, or what they saw: only code of one entity that's over by the tick's end has its owner's. A
         // machine's own code reads its own devices whenever it runs
         const bool seen = given_is_view_time(need);
@@ -2466,6 +2465,33 @@ static void given_hand_changes(given_codes *line, const given_code *code, given_
     if (more) given_queue(line, to);
 }
 
+// What a call passes `to` to change may be in the very component `to` is given to read, and it would read a copy, as it was
+// before the call: it's given the component itself. `to` hands it on in the same way
+static void given_lend(given_codes *line, const given_code *code, const expr *call, given_code *to)
+{
+    if (given_in(call)->entity || given_in(call)->held || to->code->is_async) return;
+    for (int i = 0; i < to->code->params.count; i++) {
+        const int at = to->code->params.items[i].mode == PARAM_MUT ? given_argument(call, to, i) : -1;
+        const expr *place = at < 0 ? NULL : call->args.items[at];
+        const decl *of = NULL;
+        const bool inside = place && (place->kind == E_MEMBER || place->kind == E_INDEX);
+        while (place && (place->kind == E_MEMBER || place->kind == E_INDEX)) place = place->object;
+        if (!place || place->kind != E_NAME) continue;
+        for (int k = 0; k < code->lent.count && !of; k++)
+            if (str_eq(code->code->params.items[code->lent.items[k].arg].name, place->name)) of = code->lent.items[k].of;
+        for (int k = 0; k < code->needs.count && inside && !of; k++) {
+            const given_need *need = &code->needs.items[k];
+            if (need->kind == GIVEN_COMPONENT && !need->fixed && str_eq(need->as.name, place->name)) of = need->of;
+        }
+        bool known = !of;
+        for (int k = 0; k < to->lent.count && !known; k++) known = to->lent.items[k].arg == i && to->lent.items[k].of == of;
+        if (known) continue;
+        const given_lent lent = {.of = of, .arg = i};
+        vec_push(to->lent, lent);
+        given_queue(line, to);
+    }
+}
+
 // Goes through the codes in `line`, and their callers while they come to need more. The first `all` are every one there
 // is, whose callers hear of what they needed to begin with
 static void given_settle(checker *c, given_codes *line, const int all)
@@ -2481,6 +2507,15 @@ static void given_settle(checker *c, given_codes *line, const int all)
         for (int k = 0; k < code->calls.count; k++) {
             given_code *to = given_in(code->calls.items[k])->callee;
             if (to) given_hand_changes(line, code, to);
+            if (to) given_lend(line, code, code->calls.items[k], to);
+        }
+        for (int k = 0; k < code->lent.count; k++) {
+            for (int n = 0; n < code->needs.count; n++) {
+                given_need *need = &code->needs.items[n];
+                if (need->kind != GIVEN_COMPONENT || need->fixed || need->of != code->lent.items[k].of || need->as.mode != PARAM_READ) continue;
+                need->as.mode = PARAM_MUT;
+                more = true;
+            }
         }
         for (int k = 0; k < code->overloads.count; k++) {
             given_code *other = code->overloads.items[k];

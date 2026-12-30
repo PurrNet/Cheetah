@@ -24,6 +24,8 @@ scene Main { }
 
 component Turret
 {
+    Prefab<Shell> ShellScene;
+    Prefab<Turret> MarkScene;
     Entity<Post> Other;
     Entity<Shell> Aim;
     Entity Muzzle;
@@ -80,17 +82,19 @@ event(PlayerJoined) Turret_Turn(query (with Turret) everyTurret, query (with She
 }
 
 [Tick]
-system Turret_Fire(Transform transform, World world, with Turret)
+system Turret_Fire(Transform transform, Turret turret, mut World world)
 {
-    Spawn(Shell { Damage = 3 }, Box2D.Body { position = transform.position.xy, angle = Godot.Angle(transform.localRotation), velocity = float2(1, 0), spin = 2.0 }, GodotScene { scene = 0 });
-    Entity<Turret> mark = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(transform.position.xy), localRotation = Godot.Turn(1.0) }, GodotScene { scene = 1 }, GodotUnder { node = world.Parent(this) });
-    mark.SetParent(world.Parent(this), false);
-    Entity<Turret> saved = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(GodotScene1__rotation()) }, GodotScene { scene = 1 }, GodotUnder { node = this });
-    saved.SetParent(this, false);
-    Entity<Turret> straight = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(0.0) }, GodotScene { scene = 1 }, GodotUnder { node = this });
-    straight.SetParent(this, false);
-    Entity<Turret> aimed = Spawn(GodotScene1_Turret(), Transform { localPosition = GodotPlaceUnder(world, this, Godot.Place(float2(0, -1))), localRotation = GodotTurnUnder2D(world, this, Godot.Turn(1.0)) }, GodotScene { scene = 1 }, GodotUnder { node = this });
-    aimed.SetParent(this, false);
+    Spawn(turret.ShellScene, Shell { Damage = 3 }, Box2D.Body { position = transform.position.xy, angle = Godot.Angle(transform.localRotation), velocity = float2(1, 0), spin = 2.0 });
+    Entity<Turret> mark = Spawn(turret.MarkScene, ifPresent: Transform { localPosition = Godot.Place(transform.position.xy), localRotation = Godot.Turn(1.0) }, ifPresent: Box2D.Body { position = transform.position.xy, angle = 1.0 });
+    Godot.PutBeside(world, mark, this);
+    Entity<Turret> saved = Spawn(turret.MarkScene);
+    Godot.PutUnder(world, saved, this);
+    Entity<Turret> straight = Spawn(turret.MarkScene, ifPresent: Transform { localRotation = Godot.Turn(0.0) }, ifPresent: Box2D.Body { angle = 0.0 });
+    Godot.PutUnder(world, straight, this);
+    float3 aimedPosition = GodotPlaceUnder(world, this, Godot.Place(float2(0, -1)));
+    quaternion aimedRotation = GodotTurnUnder2D(world, this, Godot.Turn(1.0));
+    Entity<Turret> aimed = Spawn(turret.MarkScene, ifPresent: Transform { localPosition = aimedPosition, localRotation = aimedRotation }, ifPresent: Box2D.Body { position = aimedPosition.xy, angle = Godot.Angle(aimedRotation) });
+    Godot.PutUnder(world, aimed, this);
 }
 
 // A place in the world as a node put under another has it
@@ -98,12 +102,6 @@ float3 GodotPlaceUnder(World world, Entity above, float3 at)
 {
     return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
 }
-
-Turret GodotScene1_Turret() { return Turret { }; } // @scene 1 Turret
-
-float2 GodotScene1__position() { return default; } // @scene 1 @position float2
-
-float GodotScene1__rotation() { return default; } // @scene 1 @rotation float
 
 // A 2D node's rotation in the world as one put under another has it
 quaternion GodotTurnUnder2D(World world, Entity above, quaternion turn)
@@ -113,6 +111,3 @@ quaternion GodotTurnUnder2D(World world, Entity above, quaternion turn)
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
-
-// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
-component GodotUnder { Entity node; }

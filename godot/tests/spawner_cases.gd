@@ -21,7 +21,7 @@ func _initialize() -> void:
 	_case("none of it in a game with no spawner", [Node3D.new()], [], [], ["GodotPlayerSpawner"])
 	_case("a spawner with no points has an entity where it stands", [_spawner("3d", "walker", Vector3(1, 2, 3))],
 		["Transform { localPosition = float3(1.0, 2.0, 3.0)", "GodotPlayerSpawner { scene = 0 }", "event(PlayerJoined e) Godot_SpawnPlayer(",
-		"if (scene == 0) return Godot.Scenes.SpawnCaseWalker(0, position, rotation, ", "true, owner);"])
+		"if (scene == 0) return GodotScenes.SpawnCaseWalker(0, position, rotation, ", "true, owner);"])
 
 	var turned := _spawner("3d", "walker", Vector3(10, 0, 0))
 	turned.rotation.y = PI / 2
@@ -35,7 +35,7 @@ func _initialize() -> void:
 		["GodotPlayerSpawner { scene = 0, despawn = false, places = [float3(0.0, 0.0, -2.0)], turns = [quaternion(0.0, 0.70710677, 0.0, 0.70710677)] }"])
 
 	_case("two spawners of two scenes, each its own", [_spawner("3d", "walker"), _spawner("3d", "ghost")],
-		["scene = 0", "scene = 1", "if (scene == 0) return Godot.Scenes.SpawnCaseWalker(0", "if (scene == 1) return Godot.Scenes.SpawnCaseGhost(1"])
+		["scene = 0", "scene = 1", "if (scene == 0) return GodotScenes.SpawnCaseWalker(0", "if (scene == 1) return GodotScenes.SpawnCaseGhost(1"])
 	_case("two spawners of one scene, made one way", [_spawner("3d", "walker"), _spawner("3d", "walker")],
 		["if (scene == 0)"], [], ["if (scene == 1)"])
 
@@ -44,7 +44,7 @@ func _initialize() -> void:
 	spot.position = Vector2(5, 0)
 	flat.add_child(spot)
 	flat.spawn_points = [spot] as Array[Node2D]
-	_case("a 2D one", [flat], ["places = [float3(5.0, 0.0, 0.0)]", "Godot.Scenes.SpawnCaseBug(0, flatPosition, flatRotation, "])
+	_case("a 2D one", [flat], ["places = [float3(5.0, 0.0, 0.0)]", "GodotScenes.SpawnCaseBug(0, flatPosition, flatRotation, "])
 
 	_case("no Player Scene is a warning", [_spawner("3d", "")], ["GodotPlayerSpawner { scene = -1 }"], ["PGD0129 Spawner has no Player Scene"])
 	_case("a scene with no simulated script on its root", [_spawner("3d", "plain")], [],
@@ -67,7 +67,7 @@ func _initialize() -> void:
 	_scene("level", level)
 	var door_to := _made("CaseGate", "SimulatedIdentity", Node3D.new(), "\tif steps == 5:\n\t\tget_tree().change_scene_to_file(\"res://tests/case_level.tscn\")\n")
 	door_to.name = "Gate"
-	_case("one in a level code changes to", [door_to], ["GodotPlayerSpawner { scene = 0 }", "if (scene == 0) return Godot.Scenes.SpawnCaseWalker(0"])
+	_case("one in a level code changes to", [door_to], ["GodotPlayerSpawner { scene = 0 }", "if (scene == 0) return GodotScenes.SpawnCaseWalker(0"])
 	print("%d of %d player spawner scenes as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 

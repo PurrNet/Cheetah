@@ -65,14 +65,15 @@ namespace PurrNet.Cheetah.CSharp
         static string Given(IReadOnlyCollection<string> needs) => needs.Count == 0 ? "" : " given (" + string.Join(", ", needs) + ")";
 
         // Whether a function reaches anything of the entity it runs for: a call of one that doesn't is for no entity
-        bool OfEntity(Facts f)
+        bool OfEntity(Facts f) => f != null && (f.Self != null && f.Self.Use != Access.None || OfMoreThanSelf(f));
+
+        // ...and whether it reaches more of it than the component it's a method of
+        bool OfMoreThanSelf(Facts f)
         {
-            if (f == null)
-                return false;
             bool raw = false;
             if (IsGodotHost)
                 GodotEachBinding(f, (_, __, ___) => raw = true);
-            return raw || f.Entity || f.Above || f.Transform != Access.None || f.Self != null && f.Self.Use != Access.None || f.Components.Any(b => b.Parameter == null && b.Use != Access.None);
+            return raw || f.Entity || f.Above || f.Transform != Access.None || f.Components.Any(b => b.Parameter == null && b.Use != Access.None);
         }
 
         // ---- What a call says ----
@@ -143,6 +144,8 @@ namespace PurrNet.Cheetah.CSharp
                 list.Add(code.ScreenName ?? "default");
             if (callee.World != Access.None && callee.WorldParameter == null)
                 list.Add(code.WorldName);
+            if (callee.Entity || callee.Above)
+                list.Add(code.Own);
             foreach (var owner in callee.Statics.Keys.OrderBy(Qualified, StringComparer.Ordinal))
                 list.Add(code.StaticsNames.TryGetValue(owner, out var name) ? name : "default");
             foreach (var query in callee.Queries)

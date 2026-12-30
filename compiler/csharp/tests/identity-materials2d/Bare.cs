@@ -51,6 +51,8 @@ public class Bare : SimulatedIdentity
         var copy = made;
         if (made == ice || made == Made() || Made() == Made() || made != copy)
             same += 10000;
+        if (none is { } || none != default || ice is not { } || ice == default(PhysicsMaterial2D))
+            same += 1000000;
         friction = own.friction;
         bounciness = own.bounciness;
     }

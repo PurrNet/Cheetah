@@ -1,5 +1,6 @@
 // PurrNavMeshAgent in a page: agents walk ground that code laid, sent by their own code and another's, and what the page
-// reads of them (page-agent.ts) is what simulated code has (packages/navigation).
+// reads of them (page-agent.ts) is what simulated code has (packages/navigation). And PurrNavMeshObstacle in another: a door
+// that shuts and opens on someone's way, and what's gone around (page-obstacle.ts).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -12,14 +13,15 @@ const { values } = parseArgs({ options: { purr: { type: 'string' }, browser: { t
 if (!values.purr) throw new Error('pass --purr <installed purr>');
 process.env.PURR_COMMAND = resolve(values.purr);
 const web = fileURLToPath(new URL('../', import.meta.url));
-const root = join(web, 'tests', 'agents');
-const out = join(web, 'tests', '.out', 'agents');
-const dist = join(out, 'dist');
-await build({ root, logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
 const browser = resolveBrowser(values.browser);
 if (!browser) throw new Error('pass --browser <Chrome or Edge>');
-const result = spawnSync(process.execPath, [
-    join(web, '..', 'cmake', 'run_web_served_test.mjs'), browser, join(dist, 'index.html'), join(out, 'browser'),
-    '--routes', join(web, 'tests', 'dist-routes.mjs'), '--seconds', '45',
-], { stdio: 'inherit', env: { ...process.env, PURR_TEST_DIST: dist } });
-assert.equal(result.status, 0, 'agents on a page');
+for (const page of ['agents', 'obstacles']) {
+    const out = join(web, 'tests', '.out', page);
+    const dist = join(out, 'dist');
+    await build({ root: join(web, 'tests', page), logLevel: 'error', build: { outDir: dist, emptyOutDir: true } });
+    const result = spawnSync(process.execPath, [
+        join(web, '..', 'cmake', 'run_web_served_test.mjs'), browser, join(dist, 'index.html'), join(out, 'browser'),
+        '--routes', join(web, 'tests', 'dist-routes.mjs'), '--seconds', '45',
+    ], { stdio: 'inherit', env: { ...process.env, PURR_TEST_DIST: dist } });
+    assert.equal(result.status, 0, `${page} on a page`);
+}

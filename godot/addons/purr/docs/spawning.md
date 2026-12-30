@@ -52,12 +52,11 @@ simulated parent and neither is a physics body, both values are local to that pa
 For example, a 2D stamp saved at (36, 22) with a rotation of 0.75 radians keeps that rotation
 when you override only its position. If you override only the rotation, its local offset stays (36, 22).
 
-In simulated GDScript, the local returned by `instantiate()` is only for setting up and adding the node.
-You can write `p.number = joined` before adding it. You can't save the node itself in a field
-(`last_player = p`), either before or after `add_child(p)` or `add_sibling(p)` (PGD0065).
+A scene with nothing to set is added in one line: `add_child(crate_scene.instantiate() as Crate)`.
 
-To find that player later, save its number when you spawn it. On a later tick, loop over
-`Simulated.find_all(Player)` and compare each player's `number` with the saved number.
+For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
+(`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
+Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
 
 Where it goes is the line that adds it, as in Godot:
 
@@ -68,7 +67,8 @@ Where it goes is the line that adds it, as in Godot:
 | `course.add_child(p)`, `course` another simulated node | `course` | `course` |
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
-stays at the top of the scene, where its `position` put it.
+stays at the top of the scene, where its `position` put it. Inside a scene, what's under a plain `Node` goes along too,
+which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `Node2D` in its place does the same in both.
 
 ## Removing it when they leave
 
@@ -154,9 +154,10 @@ func _on_player_joined(player: int) -> void:
   declared it as an `int`. Initialize it with `var second := 0` and wait for `board.second != 0` in a test.
   A negative value such as `-1` also means nobody in the simulation and reads back as 0, so
   `board.second != -1` can pass before the guest arrives.
-- `give_ownership(player)` and `remove_ownership()` queue ownership changes. In the same handler,
-  `owner_id` can still read the previous owner. To give a player both an explorer and a compass that isn't
-  its child, call `explorer.give_ownership(player)` and `compass.give_ownership(player)` with the same argument.
+- After `give_ownership(player)`, `owner_id` reads the new owner at once in the code that gave it, and in the rest of
+  the match from the end of the tick. After `remove_ownership()` it reads the previous owner until the tick ends. To
+  give a player both an explorer and a compass that isn't its child, call `explorer.give_ownership(player)` and
+  `compass.give_ownership(player)` with the same argument.
 
 ### Its children get the owner too
 
@@ -255,7 +256,8 @@ target.hurt(1)
 
 ## Changing the parent
 
-An object can be put under another, and taken out again. The parent changes at the end of the tick.
+An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has
+just made one of the two, that code finds the one under the other at once.
 
 ```gdscript
 class_name Rider

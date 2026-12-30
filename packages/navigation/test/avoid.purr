@@ -1,0 +1,519 @@
+using Navigation;
+
+scene Main;
+
+// Agents, followers and avoiders going around each other (avoidance.purr). The host (avoid_test.c) picks a scenario and reads
+// how near they came to each other, who arrived and who's stuck.
+enum Play
+{
+    None,
+    Pair, // two swap places, straight at each other
+    Groups, // two groups of 25 through each other
+    Doorway, // 6 from either side of a wall with a door in it
+    OneGoal, // 30 to one place
+    Through, // one who matters most through 49 who stand 1.4 m apart
+    Bridge, // two over a road as two go along it, and one down a slope against one up it
+    Ferry, // two on a deck that drives by two on the shore, and turns
+    Flyers, // 16 across a ball, each to the other side
+    Followers, // 25 against 25, moved by what they're told is safe, as Godot's code does
+    Driven, // an avoider that never steps aside through 49 who stand
+    Heap, // 20 made in one place
+    Standing, // stopped, at rest and put aside
+    Corner, // round a wall's end that someone stands at
+    Seen, // who's gone, off, disabled and warped
+    Odd, // numbers that are none
+    Many, // `count` over a hall, spread or packed
+    Alone, // one round a wall, along its edge
+    Mixed, // one object with two of them
+    Most, // one through more of them than it looks at
+    Walled, // 10 against 10 in a corridor, moved by their own code, which asks for what's safe over their walkers' ground
+    Layers, // pairs of followers that see each other, or don't, and that go up
+    Jump, // one in the air, `room` up, comes by one on the ground at an edge of it, both moved by their own code
+    Straight, // each kind exactly straight at one who stands: one of its kind, and three that others' code keeps where they are
+    Points, // two with no radius, made in one place and going to one, with nobody wider about
+}
+
+singleton Setup
+{
+    Play play;
+    Avoidance quality = Avoidance.High;
+    float half; // of the corridor along x, or 0 for open ground
+    int count;
+    float room;
+    int priority; // of the first of a pair
+    int most = 10; // that followers look at
+    bool volume;
+    int seed; // each stands a little off its place by it
+    bool made;
+    int order; // done this tick, to the unit `who`
+    int who;
+    float3 to;
+}
+
+// Moved by its own code over the ground its walker is on
+component Strider { Walker way; }
+
+component Unit
+{
+    int id;
+    float3 goal;
+    float speed;
+    bool agent;
+    bool sent;
+    float radius = 0.5;
+    int searched; // how often its whole path was searched for
+    float3 from; // where that was last
+    float3 was;
+    float turned; // how much its velocity has turned in all
+    int arrived = -1; // the tick it did in
+}
+component Deck { }
+
+struct Seen
+{
+    int id;
+    float3 at;
+    float3 velocity;
+    float3 over; // over its ground
+    float3 desired;
+    float remaining;
+    bool any;
+    bool placed;
+    int searched;
+    float turned;
+    float3 seen; // what others see of its velocity
+    int layers;
+    float off; // how far it is off the ground
+}
+
+singleton Log
+{
+    List<Seen> all;
+    // Now, of all pairs on one floor
+    float deepest; // the most two stand in each other, as a share of how far apart they'd stand
+    int overlaps; // how many do by more than a fiftieth
+    int there; // how many are at their goals
+    int arrived; // ...and have been
+    int last; // the tick the last of them came in
+    float speed; // the mean
+}
+
+// ---------------------------------------------------------------- the ground
+
+// A floor of tiles of `cell`, from (x, z), without those whose middle is in one of `holes` (x, z, width, depth)
+NavMesh Floor(float x, float z, float width, float depth, float cell, List<float4> holes)
+{
+    mut Geometry.Mesh floor = default;
+    int across = int(Math.Round(width / cell));
+    int along = int(Math.Round(depth / cell));
+    for (var i = 0; i < along; i++)
+        for (var j = 0; j < across; j++)
+        {
+            float2 at = float2(x + (float(j) + 0.5) * cell, z + (float(i) + 0.5) * cell);
+            mut bool open = true;
+            foreach (var hole in holes) open = open && (at.x < hole.x || at.x > hole.x + hole.z || at.y < hole.y || at.y > hole.y + hole.w);
+            if (open) floor.AddGrid(float3(at.x, 0, at.y), float2(cell), int2(1, 1), []);
+        }
+    return FromMesh(floor);
+}
+
+// One rectangle of two triangles, up from `low` to `high` along x
+void Slope(mut NavMesh mesh, float x, float z, float width, float depth, float low, float high)
+{
+    int first = mesh.vertices.count;
+    mesh.vertices.Add(float3(x, low, z));
+    mesh.vertices.Add(float3(x, low, z + depth));
+    mesh.vertices.Add(float3(x + width, high, z + depth));
+    mesh.vertices.Add(float3(x + width, high, z));
+    mesh.indices.Add(first);
+    mesh.indices.Add(first + 1);
+    mesh.indices.Add(first + 2);
+    mesh.indices.Add(first);
+    mesh.indices.Add(first + 2);
+    mesh.indices.Add(first + 3);
+}
+
+void Lay(NavMesh mesh, float3 at) { SetGround(Spawn(Transform { localPosition = at }), mesh); }
+
+float3 Near(Setup setup, int id, float3 place)
+{
+    mut var dice = Random(setup.seed * 100 + id);
+    return setup.seed > 0 ? place + float3(dice.NextFloat(-0.2, 0.2), 0, dice.NextFloat(-0.2, 0.2)) : place;
+}
+
+void Walk(Setup setup, int id, float3 place, float3 goal)
+{
+    float3 at = Near(setup, id, place);
+    Spawn(Transform { localPosition = at }, Unit { id = id, goal = goal, agent = true, was = at }, Agent { avoidance = setup.quality });
+}
+
+[Tick]
+system Make(with Main, mut Setup setup)
+{
+    if (setup.made) return;
+    setup.made = true;
+    Setup s = setup;
+    switch (s.play)
+    {
+        case Play.Pair:
+            Lay(s.half > 0 ? Floor(-20, -s.half, 40, s.half * 2, s.half, []) : Floor(-20, -10, 40, 20, 2, []), float3(0));
+            Spawn(Transform { localPosition = float3(-8, 0, 0) }, Unit { id = 0, goal = float3(8, 0, 0), agent = true }, Agent { avoidance = s.quality, priority = s.priority });
+            Walk(s, 1, float3(8, 0, 0), float3(-8, 0, 0));
+            break;
+        case Play.Groups:
+            Lay(s.half > 0 ? Floor(-40, -s.half, 80, s.half * 2, 0.5, []) : Floor(-40, -20, 80, 40, 2, []), float3(0));
+            for (var i = 0; i < 50; i++)
+            {
+                float by = i < 25 ? -1 : 1;
+                float3 at = float3(by * (10 + float(i / 5 % 5) * 1.5), 0, (float(i % 5) - 2) * 1.5);
+                Walk(s, i, at, at - float3(by * 26, 0, 0));
+            }
+            break;
+        case Play.Doorway: // a door 2.4 wide at z = 0
+            Lay(Floor(-15, -10, 30, 20, 0.4, [float4(-0.3, -20, 0.6, 18.8), float4(-0.3, 1.2, 0.6, 20)]), float3(0));
+            for (var i = 0; i < 12; i++)
+            {
+                float by = i < 6 ? -1 : 1;
+                float3 at = float3(by * (5 + float(i % 6 / 3) * 1.5), 0, (float(i % 3) - 1) * 1.5);
+                Walk(s, i, at, at - float3(by * 13, 0, 0));
+            }
+            break;
+        case Play.OneGoal:
+            Lay(Floor(-20, -20, 40, 40, 2, []), float3(0));
+            for (var i = 0; i < 30; i++) Walk(s, i, float3(float(i % 6) * 2 - 18, 0, float(i / 6) * 2 - 4), float3(0));
+            break;
+        case Play.Through:
+        case Play.Driven:
+            Lay(Floor(-20, -20, 40, 40, 2, []), float3(0));
+            for (var i = 0; i < 49; i++)
+            {
+                float3 at = float3(float(i % 7) * 1.4 - 4.2, 0, float(i / 7) * 1.4 - 4.2);
+                Spawn(Transform { localPosition = at }, Unit { id = i, goal = at }, Agent { avoidance = s.quality });
+            }
+            if (s.play == Play.Through) Spawn(Transform { localPosition = float3(-12, 0, 0) }, Unit { id = 49, goal = float3(12, 0, 0), agent = true }, Agent { avoidance = s.quality, priority = 0 });
+            else Spawn(Transform { localPosition = float3(-12, 0, 0) }, Unit { id = 49, goal = float3(12, 0, 0), speed = 4 }, Avoider { seen = Presence { at = float3(-12, 0, 0), weight = 1 }, speed = 4 });
+            break;
+        case Play.Bridge:
+        {
+            mut NavMesh mesh = default;
+            Slope(mesh, -10, -1.5, 20, 3, 0, 0); // the road along x, and a bridge over it along z that's no part of it
+            Slope(mesh, -1.5, -10, 3, 20, 3, 3);
+            Slope(mesh, 20, -2, 10, 4, 0, 10); // a slope of 45 degrees
+            Slope(mesh, 10, -2, 10, 4, 0, 0);
+            Slope(mesh, 30, -2, 10, 4, 10, 10);
+            Lay(mesh, float3(0));
+            Walk(s, 0, float3(-8, 0, 0), float3(8, 0, 0));
+            Walk(s, 1, float3(0, 3, -8), float3(0, 3, 8));
+            Walk(s, 2, float3(18, 0, 0), float3(32, 10, 0));
+            Walk(s, 3, float3(32, 10, 0), float3(18, 0, 0));
+            break;
+        }
+        case Play.Ferry:
+        {
+            Lay(Floor(-30, -12, 60, 10, 2, []), float3(0));
+            Entity deck = Spawn(Transform { localPosition = float3(-15, 0, 3) }, Deck);
+            SetGround(deck, Floor(-5, -5, 10, 10, 1, []));
+            Walk(s, 0, float3(-18, 0, 3), float3(3, 0, 0)); // on the deck, there and back: their goals are the deck's
+            Walk(s, 1, float3(-12, 0, 3), float3(-3, 0, 0));
+            Walk(s, 2, float3(-10, 0, -2.2), float3(-10, 0, -2.2)); // on the shore beside it
+            Walk(s, 3, float3(5, 0, -2.4), float3(-20, 0, -2.4)); // ...and along it
+            Walk(s, 4, float3(-15, 0, -1.6), float3(0, 0, -4.6)); // at rest by the deck's edge, that goes by the shore's
+            break;
+        }
+        case Play.Flyers:
+            for (var i = 0; i < 16; i++)
+            {
+                float turn = float(i) * 2.3999632;
+                float y = 1 - (float(i) + 0.5) / 8;
+                float3 at = float3(Math.Cos(turn) * Math.Sqrt(1 - y * y), y, Math.Sin(turn) * Math.Sqrt(1 - y * y)) * 8;
+                Spawn(Transform { localPosition = at }, Unit { id = i, goal = -at, speed = 4 },
+                    Follower { avoids = true, volume = true, maxSpeed = 5, height = 0, sight = Sight { mask = 1, range = 50, horizon = 2, edges = 0 } });
+            }
+            break;
+        case Play.Followers:
+            for (var i = 0; i < 50; i++)
+            {
+                float by = i < 25 ? -1 : 1;
+                float3 at = float3(by * (10 + float(i / 5 % 5) * 1.5), 0, (float(i % 5) - 2) * 1.5);
+                Spawn(Transform { localPosition = Near(s, i, at) }, Unit { id = i, goal = at - float3(by * 26, 0, 0), speed = 3.5 },
+                    Follower { avoids = true, maxSpeed = 5, sight = Sight { mask = 1, range = 50, horizon = 2, edges = 0, most = s.most } });
+            }
+            break;
+        case Play.Heap:
+            Lay(Floor(-20, -20, 40, 40, 2, []), float3(0));
+            for (var i = 0; i < 20; i++) Walk(s, i, float3(0), float3(0));
+            break;
+        case Play.Standing:
+            Lay(Floor(-20, -20, 40, 40, 2, []), float3(0));
+            Walk(s, 0, float3(-6, 0, 0), float3(6, 0, 0)); // comes by two at rest, one that was told to stop, and one that matters more
+            for (var i = 1; i < 6; i++) Spawn(Transform { localPosition = float3(float(i) * 1.5 - 4.5, 0, 0) }, Unit { id = i, goal = float3(float(i) * 1.5 - 4.5, 0, 0) }, Agent { avoidance = s.quality, priority = i == 5 ? 10 : 50 });
+            Spawn(Transform { localPosition = float3(10, 0, 10) }, Unit { id = 6 }, Agent { }); // touching one another, with nobody near
+            Spawn(Transform { localPosition = float3(10.6, 0, 10) }, Unit { id = 7 }, Agent { });
+            break;
+        case Play.Corner: // a wall from z = -10 to 0, whose end is the corner of the path round it
+            Lay(Floor(-10, -10, 20, 20, 0.5, [float4(-0.5, -20, 1, 20)]), float3(0));
+            Walk(s, 0, float3(-6, 0, -6), float3(6, 0, -6));
+            Spawn(Transform { localPosition = float3(-0.5, 0, 0) }, Unit { id = 1, goal = float3(-0.5, 0, 0) }, Agent { priority = s.priority });
+            break;
+        case Play.Alone:
+            Lay(Floor(-10, -10, 20, 20, 0.5, [float4(-0.5, -20, 1, 20)]), float3(0));
+            Walk(s, 0, float3(-0.5, 0, -9), float3(0.5, 0, -9));
+            break;
+        case Play.Seen:
+            Lay(Floor(-20, -20, 40, 40, 2, []), float3(0));
+            Walk(s, 0, float3(0), float3(0));
+            Walk(s, 1, float3(3, 0, 0), float3(3, 0, 0));
+            break;
+        case Play.Odd:
+            Lay(Floor(-20, -20, 40, 40, 2, []), float3(0));
+            for (var i = 0; i < 8; i++)
+            {
+                float3 at = float3(float(i % 4) * 0.4, 0, float(i / 4) * 0.4);
+                Spawn(Transform { localPosition = at }, Unit { id = i, goal = -at, agent = true }, Agent
+                {
+                    radius = i == 0 ? 0 : 0.5, speed = i == 1 ? 0 : 3.5, acceleration = i == 2 ? 0 : 8, height = i == 3 ? 0 : 2,
+                    avoidance = i == 4 ? Avoidance.None : Avoidance.High, stoppingDistance = i == 5 ? 100 : 0
+                });
+            }
+            for (var i = 0; i < 6; i++)
+            {
+                float none = 0.0 / (Random.seed == -1 ? 1.0 : 0.0);
+                Spawn(Transform { localPosition = float3(float(i) * 0.3, 0, 5) }, Unit { id = 10 + i, goal = float3(9, 0, 5), speed = 3 }, Follower
+                {
+                    avoids = true, volume = s.volume, radius = i == 0 ? none : (i == 1 ? 0 : 0.5), maxSpeed = i == 2 ? 0 : (i == 3 ? none : 5),
+                    sight = Sight { mask = 1, range = i == 4 ? none : 1e30, horizon = i == 5 ? 0 : (i == 4 ? none : 1), most = i == 5 ? 1000000 : 3 }
+                });
+            }
+            break;
+        case Play.Points:
+            for (var i = 0; i < 2; i++)
+                Spawn(Transform { localPosition = float3(0) }, Unit { id = i, goal = float3(3, 0, 0), speed = 3 },
+                    Avoider { seen = Presence { radius = 0, volume = s.volume }, speed = 3 });
+            break;
+        case Play.Many:
+        {
+            mut List<float4> holes = [];
+            float whole = Math.Ceil(s.room / 8) * 8;
+            for (var i = 0; i < int(whole) / 8 * (int(whole) / 8); i++) holes.Add(float4(float(i % (int(whole) / 8)) * 8 + 4, float(i / (int(whole) / 8)) * 8 + 4, 1, 1));
+            Lay(Floor(0, 0, whole, whole, 1, holes), float3(0));
+            mut var dice = Random(7);
+            for (var i = 0; i < s.count; i++)
+                Walk(s, i, float3(dice.NextFloat(1, s.room), 0, dice.NextFloat(1, s.room)), float3(dice.NextFloat(1, s.room), 0, dice.NextFloat(1, s.room)));
+            break;
+        }
+        case Play.Mixed:
+            Lay(Floor(-20, -20, 40, 40, 2, []), float3(0));
+            Spawn(Transform { localPosition = float3(0) }, Unit { id = 0 }, Agent { }, Avoider { seen = Presence { at = float3(9, 0, 9), layers = 2 } });
+            Spawn(Transform { localPosition = float3(5, 0, 0) }, Unit { id = 1 }, Agent { }, Follower { avoids = true, layers = 4 });
+            break;
+        case Play.Walled:
+            Lay(Floor(-20, -s.half, 40, s.half * 2, 0.5, []), float3(0));
+            for (var i = 0; i < 20; i++)
+            {
+                float by = i < 10 ? -1 : 1;
+                float3 at = float3(by * (4 + float(i / 3 % 4) * 1.5), 0, (float(i % 3) - 1) * 1.2);
+                Spawn(Transform { localPosition = Near(s, i, at) }, Unit { id = i, goal = at - float3(by * 20, 0, 0), speed = 3 }, Strider,
+                    Avoider { seen = Presence { at = Near(s, i, at) }, speed = 3.5 });
+            }
+            break;
+        case Play.Layers: // in lanes 10 apart
+            for (var i = 0; i < 10; i++)
+            {
+                int lane = i / 2;
+                float by = i % 2 == 0 ? -1 : 1;
+                float3 at = float3(by * 5, 0, float(lane) * 10);
+                Spawn(Transform { localPosition = at }, Unit { id = i, goal = float3(-at.x, lane < 2 ? 3 : 0, at.z), speed = 3 }, Follower
+                {
+                    avoids = lane != 4 || by > 0, maxSpeed = 5, keepsHeight = lane == 0, priority = lane == 3 && by > 0 ? 1 : 0, layers = lane == 1 ? 2 : 1,
+                    sight = Sight { mask = 1, ignored = lane == 2 ? 1 : 0, range = 50, edges = 0 }
+                });
+            }
+            break;
+        case Play.Jump:
+            Lay(Floor(-20, -3, 40, 4.5, 0.5, []), float3(0));
+            for (var i = 0; i < 2; i++)
+            {
+                float by = i == 0 ? -1 : 1;
+                float3 at = float3(by * 4, i == 0 ? s.room : 0, s.half - (i == 0 ? 0 : 0.3));
+                Spawn(Transform { localPosition = at }, Unit { id = i, goal = float3(-at.x, at.y, at.z), speed = 3 }, Strider, Avoider { seen = Presence { at = at }, speed = 3 });
+            }
+            break;
+        case Play.Straight: // turned by the seed: 4 agents, 4 followers, 4 avoiders and 4 of those over their walkers' ground
+            Lay(Floor(-30, -30, 60, 60, 2, []), float3(0));
+            for (var i = 0; i < 32; i++)
+            {
+                int lane = i / 2;
+                bool stands = i % 2 == 1;
+                float2 toward = float2(Math.Cos(float(s.seed) * 0.4), Math.Sin(float(s.seed) * 0.4));
+                float2 middle = float2(float(lane % 4) * 14 - 21, float(lane / 4) * 14 - 21);
+                float2 from = stands ? middle : middle - toward * 5;
+                float2 to = stands ? middle : middle + toward * 5;
+                Entity one = Spawn(Transform { localPosition = float3(from.x, 0, from.y) }, Unit { id = i, goal = float3(to.x, 0, to.y), speed = stands ? 0 : 3, agent = !stands && lane < 4 });
+                Presence seen = Presence { at = float3(from.x, 0, from.y), weight = stands && lane % 4 == 2 ? 1 : 0.5, priority = stands && lane % 4 == 3 ? 1 : 0 };
+                if (stands && lane % 4 > 0) one.Add(Avoider { seen = seen });
+                else if (lane < 4) one.Add(Agent { avoidance = s.quality, speed = 3, priority = 0 });
+                else if (lane < 8) one.Add(Follower { avoids = true, maxSpeed = 5, priority = 0, sight = Sight { mask = 1, range = 50, horizon = 2, edges = 0 } });
+                else
+                {
+                    one.Add(Avoider { seen = seen, speed = 3 });
+                    if (lane >= 12) one.Add(Strider);
+                }
+            }
+            break;
+        case Play.Most: // a ring of 24 closes in on one, that looks at `most`
+            for (var i = 0; i < 25; i++)
+            {
+                float turn = float(i) * 0.2617994;
+                float3 at = i == 0 ? float3(0) : float3(Math.Cos(turn), 0, Math.Sin(turn)) * 6;
+                Spawn(Transform { localPosition = at }, Unit { id = i, goal = float3(0), speed = i == 0 ? 0 : 1 },
+                    Follower { avoids = true, maxSpeed = 5, priority = i == 0 ? 0 : 1, sight = Sight { mask = 1, range = 50, horizon = 2, edges = 0, most = s.most } });
+            }
+            break;
+    }
+}
+
+// ---------------------------------------------------------------- what moves them
+
+[Tick, After(Make)]
+system Sail(with Deck, mut Transform at, Time time)
+{
+    at.localPosition.x += 3 * time.delta;
+    if (at.localPosition.x > 0) at.localRotation = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), 0.5 * time.delta), at.localRotation);
+}
+
+[Tick, After(Sail)]
+system Sends(mut Unit unit, mut Agent agent, Setup setup, query (Transform deck, with Deck) decks)
+{
+    if (!unit.agent || unit.sent || !agent.way.placed) return;
+    unit.sent = true;
+    mut float3 to = unit.goal;
+    if (setup.play == Play.Ferry && (unit.id < 2 || unit.id == 4))
+        foreach (var d in decks) to = d.deck.localPosition + Math.Rotate(d.deck.localRotation, unit.goal);
+    SetDestination(agent, this, to);
+}
+
+[Tick, After(Sail)]
+system Obey(mut Unit unit, mut Agent agent, mut Transform at, mut Setup setup)
+{
+    if (setup.order == 0 || setup.who != unit.id) return;
+    switch (setup.order)
+    {
+        case 1: SetDestination(agent, this, setup.to); break;
+        case 2: agent.stopped = true; break;
+        case 3: agent.stopped = false; break;
+        case 4: Warp(agent, this, setup.to); break;
+        case 5: at.localPosition = setup.to; break;
+        case 6: agent.enabled = false; break;
+        case 7: agent.enabled = true; break;
+        case 8: this.Add(Off); break;
+        case 9: this.Remove(Off); break;
+        case 10: this.Destroy(); break;
+        case 11: this.Remove(Agent); break;
+    }
+    unit.agent = unit.agent && setup.order != 4;
+    setup.order = 0;
+}
+
+// As Godot's code does: how it wants to go, and once that's made safe, going so
+[Tick, After(Make)]
+system Want(Unit unit, mut Follower follower, Transform at, Time time)
+{
+    float3 to = unit.goal - at.localPosition;
+    float far = Math.Length(to);
+    SetVelocity(follower, far > 0.001 ? to / far * Math.Min(unit.speed, far / time.delta * 0.2) : float3(0));
+}
+
+[Tick, After(AvoidanceStages.Solve)]
+system Go(with Unit, Follower follower, mut Transform at, Time time, without Agent) { if (Computed(follower)) at.localPosition += follower.safe * time.delta; }
+
+[Tick, After(Make)]
+system Steer(Unit unit, mut Avoider avoider, mut Strider strider, mut Transform at, Time time, Setup setup)
+{
+    if (unit.speed == 0) return;
+    if (setup.volume && !strider.way.placed) Settle(strider.way, at.localPosition, 8); // its walker stays where that put it
+    float3 to = unit.goal - at.localPosition;
+    float3 velocity = Around(avoider, strider.way, this, Math.Length(to) > 0.05 ? Math.Normalize(to) * Math.Min(unit.speed, Math.Length(to) / time.delta * 0.2) : float3(0), time.delta);
+    at.localPosition += velocity * time.delta;
+    avoider.seen.at = at.localPosition;
+    avoider.seen.velocity = velocity;
+    avoider.seen.wish = to;
+}
+
+[Tick, After(Make)]
+system Drive(Unit unit, mut Avoider avoider, mut Transform at, Time time, without Agent, without Strider)
+{
+    if (unit.speed == 0) return; // it's told nothing, and stays where it is
+    float3 to = unit.goal - at.localPosition;
+    float3 wish = Math.Length(to) > 0.1 ? Math.Normalize(to) * unit.speed : float3(0);
+    float3 velocity = Around(avoider, this, wish, time.delta);
+    at.localPosition += velocity * time.delta;
+    avoider.seen.at = at.localPosition;
+    avoider.seen.velocity = velocity;
+}
+
+// ---------------------------------------------------------------- what the host reads
+
+[Tick(Last)]
+system Clear(mut Log log)
+{
+    log.all.Clear();
+    log.deepest = 0;
+    log.overlaps = 0;
+    log.there = 0;
+    log.arrived = 0;
+    log.last = 0;
+    log.speed = 0;
+}
+
+[Tick(Last), After(Clear)]
+system Tell(mut Unit unit, Transform at, World world, Time time, Setup setup, mut Log log)
+{
+    if (setup.play == Play.Many) return;
+    mut Seen seen = Seen { id = unit.id, at = at.localPosition, velocity = (at.localPosition - unit.was) / Math.Max(time.delta, 0.0001) };
+    float3 before = seen.velocity;
+    unit.was = at.localPosition;
+    if (world.TryGet<Agent>(this, out var agent))
+    {
+        if (agent.way.route.any && (agent.way.route.corners[0] != unit.from))
+        {
+            unit.from = agent.way.route.corners[0];
+            unit.searched++;
+        }
+        seen.over = agent.velocity;
+        seen.desired = agent.desired;
+        seen.remaining = Remaining(agent);
+        seen.any = agent.way.route.any;
+        seen.placed = agent.way.placed;
+    }
+    if (world.Has<Agent>(this) || world.Has<Strider>(this)) { if (BakedNearest("", seen.at, -1, out var ground)) seen.off = Math.Distance(ground, seen.at); }
+    seen.searched = unit.searched;
+    if (world.TryGet<Avoided>(this, out var avoided))
+    {
+        seen.seen = avoided.seen.velocity;
+        seen.layers = avoided.seen.layers;
+    }
+    log.all.Add(seen);
+    log.speed += Math.Length(before);
+    if (Math.Distance(seen.at, unit.goal) < 0.6) log.there++;
+    if (unit.arrived < 0 && (unit.agent ? unit.sent && !seen.any : Math.Distance(seen.at, unit.goal) < 0.6)) unit.arrived = time.tick;
+    if (unit.arrived >= 0) log.arrived++;
+    log.last = Math.Max(log.last, unit.arrived);
+}
+
+[Tick(Last), After(Tell)]
+system Count(mut Log log, Setup setup, query (Unit unit, Transform at) units, query (Unit unit, Transform at) others)
+{
+    if (setup.play == Play.Many) return;
+    foreach (var a in units)
+        foreach (var b in others)
+        {
+            if (b.unit.id <= a.unit.id) continue;
+            float3 off = a.at.localPosition - b.at.localPosition;
+            if (setup.play != Play.Flyers && Math.Abs(off.y) > 1.5) continue;
+            float stands = a.unit.radius + b.unit.radius;
+            float into = 1 - (setup.play == Play.Flyers ? Math.Length(off) : Math.Length(off.xz)) / stands;
+            log.deepest = Math.Max(log.deepest, into);
+            if (into > 0.02) log.overlaps++;
+        }
+    log.speed /= Math.Max(float(log.all.count), 1);
+}

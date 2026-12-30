@@ -32,6 +32,13 @@ static void put_doc(sb *out, const writer *w, const int depth, const char *doc, 
     sb_put(out, w->gd ? "\n" : " */\n");
 }
 
+// Where one that the language can't have would be, a line for whoever looks for it
+static void put_without(sb *out, const writer *w, const int depth, const char *called, const shared_no *no)
+{
+    indent(out, w, depth);
+    sb_printf(out, "%s No %s: %s (%s)\n", w->gd ? "#" : "//", called, no->why, no->fix);
+}
+
 // ---------------------------------------------------------------------------
 // GDScript's values
 
@@ -68,7 +75,7 @@ static void put_value(sb *out, writer *w, const type t, const shared_value *v, c
     }
     static const double none[4] = {0};
     switch (t.kind) {
-    case TY_STRUCT: case TY_COMPONENT: sb_printf(out, "%s.new()", name); return; // A variable of a class is null in GDScript, and a struct's never is
+    case TY_STRUCT: sb_printf(out, "%s.new()", name); return; // A variable of a class is null in GDScript, and a struct's never is
     case TY_QUATERNION: case TY_COLOR: put_parts(out, t.kind, name, none); return;
     default: break;
     }
@@ -77,7 +84,7 @@ static void put_value(sb *out, writer *w, const type t, const shared_value *v, c
     case TY_BOOL: sb_put(out, "false"); return;
     case TY_FLOAT: sb_put(out, "0.0"); return;
     case TY_STRING: sb_put(out, "\"\""); return;
-    case TY_ENTITY: sb_put(out, "null"); return;
+    case TY_ENTITY: case TY_COMPONENT: sb_put(out, "null"); return;
     case TY_LIST: sb_put(out, "[]"); return;
     case TY_MAP: sb_put(out, "{}"); return;
     case TY_ENUM:
@@ -95,7 +102,7 @@ static void put_value(sb *out, writer *w, const type t, const shared_value *v, c
 }
 
 // ---------------------------------------------------------------------------
-// What each is. False for one the language can't have, once `s` says why
+// What each is, without what the language can't have of it. False for one it can't have at all, once `s` says why
 
 static bool put_enum(sb *out, writer *w, shared *s, const int depth)
 {
@@ -119,33 +126,87 @@ static bool put_enum(sb *out, writer *w, shared *s, const int depth)
     return true;
 }
 
-static bool put_struct(sb *out, writer *w, shared *s, const int depth)
+// The Inspector's fields of a struct that a component's node holds, which GDScript has no `@export` for: each a property that is
+// the struct's own field, in a group named for it, and what's in a struct inside it in one under that
+static void put_inspected(sb *out, writer *w, const shared *s, const decl *d, const char *path, const char *name, const bool inside)
+{
+    const shared *of = shared_of(w->api, d);
+    for (int i = 0; of && !of->no.why && i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        const char *type = f->hidden || f->is_local ? NULL : shared_type(w->api, s->space, f->type);
+        const shared_value value = shared_value_of(f->default_value, f->type);
+        if (!type || value.kind == SHARED_UNSAID || !shared_name_free(w->api, of, f->name)) continue; // The struct is without it
+        const char *at = shared_format("%s." STR_FMT, path, STR_ARG(f->name)), *called = shared_format("%s__" STR_FMT, name, STR_ARG(f->name));
+        if (f->type.kind == TY_STRUCT) {
+            sb parts = {0};
+            put_inspected(&parts, w, s, f->type.decl, at, called, true);
+            if (parts.len) sb_printf(out, "%s%s", inside ? "" : shared_format("@export_subgroup(\"%s\", \"%s__\")\n", shared_title(f->name), called), parts.data);
+        } else if (shared_can_export(f->type, false) && shared_inspected(s->d, called)) {
+            sb start = {0};
+            put_value(&start, w, f->type, &value, false);
+            sb_printf(out, "@export var %s: %s%s%s:\n\tget:\n\t\treturn %s\n\tset(value):\n\t\t%s = value\n", called, type, start.len ? " = " : "", start.len ? start.data : "", at, at);
+        }
+    }
+}
+
+// The fields of `of`, a struct or a component or (`local`) what of it is this machine's alone. How many there are
+static int put_fields(sb *out, writer *w, shared *s, const decl *of, const int depth, const bool local)
 {
     const decl *d = s->d;
     const char *whole = outline_doc(d->unit->src, d->at, false);
-    put_doc(out, w, depth, whole, NULL);
-    indent(out, w, depth);
-    sb_printf(out, w->gd ? "class %s:\n" : "class %s {\n", s->called);
     int count = 0;
-    for (int i = 0; i < d->fields.count; i++) {
-        const field *f = &d->fields.items[i];
-        if (f->hidden || f->is_local) continue;
+    for (int i = 0; of && i < of->fields.count; i++) {
+        const field *f = &of->fields.items[i];
+        if (f->hidden || (f->is_local && !local)) continue;
         const char *type = shared_type(w->api, s->space, f->type);
-        if (!type) return shared_refuse_type(w->api, s, f->at, shared_format("the field '" STR_FMT "'", STR_ARG(f->name)), f->type);
-        if (!shared_name_fits(w->api, s, f->at, f->name)) return false;
+        if (!type) {
+            shared_leave_type(w->api, s, f);
+            continue;
+        }
+        if (!shared_field_fits(w->api, s, f)) continue;
         const shared_value value = shared_value_of(f->default_value, f->type);
-        if (w->gd && value.kind == SHARED_UNSAID)
-            return shared_refuse(s, f->at, shared_format("%s can't have the default of '" STR_FMT "'", shared_language_name(w->api->to), STR_ARG(f->name)), SHARED_DEFAULT_FIX);
+        if (w->gd && value.kind == SHARED_UNSAID) {
+            shared_leave_out(s, str_to_cstr(f->name), (shared_no){shared_format("%s can't have the default of '" STR_FMT "'", shared_language_name(w->api->to), STR_ARG(f->name)),
+                SHARED_DEFAULT_FIX, f->at, false});
+            continue;
+        }
         const char *doc = outline_doc(d->unit->src, f->at, true);
-        put_doc(out, w, depth + 1, doc && (!whole || strcmp(doc, whole) != 0) ? doc : NULL, NULL);
-        indent(out, w, depth + 1);
+        const bool set = !local && shared_can_export(f->type, s->node);
+        const char *more = local ? "This machine's alone: the match and the other players don't have it."
+            : s->node && !set && f->type.kind != TY_STRUCT ? "The Inspector has none of it: simulated code sets it." : NULL;
+        put_doc(out, w, depth, doc && (!whole || strcmp(doc, whole) != 0) ? doc : NULL, more);
+        indent(out, w, depth);
+        if (w->gd && s->node && set) sb_put(out, "@export ");
         sb_printf(out, w->gd ? "var " STR_FMT ": %s" : STR_FMT ": %s;", STR_ARG(f->name), type);
         sb start = {0};
         if (w->gd) put_value(&start, w, f->type, &value, false);
         if (start.len) sb_printf(out, " = %s", start.data);
         sb_put(out, "\n");
         count++;
+        if (!w->gd || !s->node || local || f->type.kind != TY_STRUCT) continue;
+        sb parts = {0};
+        const char *name = str_to_cstr(f->name);
+        put_inspected(&parts, w, s, f->type.decl, name, name, false);
+        if (parts.len) sb_printf(out, "@export_group(\"%s\", \"%s__\")\n%s", shared_title(f->name), name, parts.data);
     }
+    return count;
+}
+
+// ...and each that the language can't have, with its methods
+static void put_lacking(sb *out, writer *w, shared *s, const int depth)
+{
+    shared_leave_methods(w->api, s);
+    for (int i = 0; i < s->without.count; i++) put_without(out, w, depth, s->without.items[i].called, &s->without.items[i].no);
+}
+
+static bool put_struct(sb *out, writer *w, shared *s, const int depth)
+{
+    put_doc(out, w, depth, outline_doc(s->d->unit->src, s->d->at, false), NULL);
+    indent(out, w, depth);
+    sb_printf(out, w->gd ? "class %s:\n" : "class %s {\n", s->called);
+    s->without.count = 0; // Said of it the time before
+    const int count = put_fields(out, w, s, s->d, depth + 1, false);
+    put_lacking(out, w, s, depth + 1);
     if (!count && w->gd) {
         indent(out, w, depth + 1);
         sb_put(out, "pass\n");
@@ -157,16 +218,36 @@ static bool put_struct(sb *out, writer *w, shared *s, const int depth)
     return true;
 }
 
+#define PLUGIN "res://addons/purr/"
+
+// A component in GDScript: a node's script, which the entity's own node has a child with, and its fields in the Inspector
+static void put_node(sb *out, writer *w, shared *s)
+{
+    sb_put(out, "#" SCRIPT_API_MARK "\n");
+    sb_put(out, "@icon(\"" PLUGIN "icons/SimulatedComponent.svg\")\n");
+    put_doc(out, w, 0, outline_doc(s->d->unit->src, s->d->at, false), NULL);
+    sb_printf(out, "class_name %s\nextends SimulatedComponent\n\n", s->node);
+    s->without.count = 0;
+    put_fields(out, w, s, s->d, 0, false);
+    put_fields(out, w, s, s->d->local_part, 0, true);
+    put_lacking(out, w, s, 0);
+}
+
 static bool put_function(sb *out, writer *w, shared *s, const int depth)
 {
     const decl *d = s->d;
     const bool gives = d->return_type.kind != TY_VOID;
     const char *result = gives ? shared_type(w->api, s->space, d->return_type) : "void";
     if (!result) return shared_refuse_type(w->api, s, d->at, "what it gives", d->return_type);
+    if (w->gd && d->return_type.kind == TY_COMPONENT)
+        return shared_refuse(s, d->at, shared_format("GDScript can't have what it gives, a component by itself, which is a node's (%s)", result),
+            "give a struct with the values, or the Entity that has it");
     sb params = {0}, unsaid = {0};
     for (int i = 0; i < d->params.count; i++) {
         const param *p = &d->params.items[i];
-        if (p->mode == PARAM_MUT || p->is_out)
+        // A component is its node there, which every variable of it is the same one of: a change is seen as in Purr
+        const bool of_node = w->gd && p->type.kind == TY_COMPONENT && !p->is_out;
+        if ((p->mode == PARAM_MUT && !of_node) || p->is_out)
             return shared_refuse(s, p->at, shared_format("%s can't have a function that changes what it's given, as '" STR_FMT "'", shared_language_name(w->api->to), STR_ARG(p->name)),
                 "take it by value, and give back the changed one");
         const char *type = shared_type(w->api, s->space, p->type);
@@ -208,6 +289,12 @@ static bool put_shared(sb *out, writer *w, shared *s, const int depth)
     if (s->no.why) return true; // Said, or to be
     if (s->d->kind == DECL_ENUM) return put_enum(out, w, s, depth);
     if (s->d->kind == DECL_FUNCTION) return put_function(out, w, s, depth);
+    if (s->node) {
+        put_doc(out, w, depth, outline_doc(s->d->unit->src, s->d->at, false), NULL);
+        indent(out, w, depth);
+        sb_printf(out, "const %s = preload(\"res://%s\")\n", s->called, shared_node_file(s->d, w->api->csharp_nodes));
+        return true;
+    }
     return put_struct(out, w, s, depth);
 }
 
@@ -248,7 +335,10 @@ static bool put_space(sb *out, writer *w, const char *name, const int depth)
         if (s->space < 0 || strcmp(w->api->spaces.items[s->space].name, name) != 0) continue;
         sb text = {0};
         ok &= put_shared(&text, w, s, depth);
-        if (s->no.why || !text.len) continue;
+        if (s->no.why) {
+            text.len = 0;
+            put_without(&text, w, depth, s->called, &s->no);
+        }
         apart(out, from);
         sb_putn(out, text.data, text.len);
     }
@@ -270,6 +360,7 @@ static bool put_space(sb *out, writer *w, const char *name, const int depth)
 static void gdshared_texts(writer *w, shared_texts *out, bool *ok)
 {
     for (int i = 0; i < w->api->spaces.count; i++) {
+        if (!shared_has_space(w->api, i)) continue; // One this can't have the name of, whose file may be another's
         const char *whole = w->api->spaces.items[i].name;
         const char *top = str_to_cstr((str){whole, (int)strcspn(whole, ".")});
         const char *path = shared_format("%s.purr.gd", top);
@@ -280,6 +371,13 @@ static void gdshared_texts(writer *w, shared_texts *out, bool *ok)
         sb_printf(&text, "#" SCRIPT_API_MARK "\nclass_name %s\nextends RefCounted\n\n", top);
         *ok &= put_space(&text, w, top, 0);
         vec_push(*out, ((shared_text){path, text.data}));
+    }
+    for (int i = 0; i < w->api->all.count && !w->api->csharp_nodes; i++) {
+        shared *s = &w->api->all.items[i];
+        if (!s->node || s->no.why) continue;
+        sb text = {0};
+        put_node(&text, w, s);
+        vec_push(*out, ((shared_text){shared_node_file(s->d, false), text.data}));
     }
 }
 
@@ -295,7 +393,7 @@ static void typescript_file(writer *w, shared_texts *out, bool *ok)
     vec_push(*out, ((shared_text){"purr.generated.d.ts", text.data}));
 }
 
-bool script_api_texts(shared_api *api, shared_texts *out)
+void script_api_texts(shared_api *api, shared_texts *out)
 {
     writer w = {.api = api, .gd = api->to == SHARED_GDSCRIPT};
     for (bool ok = false; !ok;) { // What holds one that is refused is too, wherever each is declared
@@ -304,5 +402,4 @@ bool script_api_texts(shared_api *api, shared_texts *out)
         if (w.gd) gdshared_texts(&w, out, &ok);
         else typescript_file(&w, out, &ok);
     }
-    return !shared_say(api);
 }

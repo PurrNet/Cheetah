@@ -15,6 +15,7 @@ export { workerHost } from "./simulation.js";
 export { bindWorkers, bindEntity, bindEvent, bindInput, bindSimulated, boundEntities, entityInfo, simulatedInfo } from "./authoring.js";
 export type { AskedComponent, DefinedEntityInfo, DefinedEntitySlotInfo, EventInfo, HeardInfo, InputInfo, SimulatedInfo } from "./authoring.js";
 export { bindFamilies, bindPlain } from "./values.js";
+export { bindPacket } from "./packets.js";
 export { bindLocal, trackLocal } from "./local-commands.js";
 
 export { bindNative } from "./native.js";

@@ -31,6 +31,7 @@ namespace PurrNet.Cheetah.CSharp
             ["PathChanged"] = "Navigation.PathChanged",
             ["WaypointReached"] = "Navigation.WaypointReached",
             ["TargetReached"] = "Navigation.TargetReached",
+            ["VelocityComputed"] = VelocityComputed, // (which is no event of the match's: HearsVelocity)
             ["NavigationFinished"] = "Navigation.PathFinished",
         };
 
@@ -109,7 +110,8 @@ namespace PurrNet.Cheetah.CSharp
                 return true; // Said there (TouchedMember)
             if (field.Name == "relativeVelocity" || field.Name == "contacts")
             {
-                Asks(f, Access.Read); // ...of its own entity's body: a helper is handed the entity
+                Asks(f, Access.Read);
+                f.Entity = true; // ...of its own entity's body: a helper is handed the entity
                 if (IsTouch2D(field.ContainingType))
                     Raise(ref f.Physics2D, Access.Read);
                 else
@@ -213,7 +215,7 @@ namespace PurrNet.Cheetah.CSharp
         // `new Events.Touched()`: a touch is what the physics found. Null for any other type
         string TouchedCreation(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type) =>
             TouchHeard(type) != null
-                ? RefuseAt(creation, "PCS0533", $"`new Events.{type.Name}()` isn't allowed, because only the physics creates it. Receive it in `[On<Events.{type.Name}>] void On{type.Name}(Events.{type.Name} t)`.")
+                ? RefuseAt(creation, "PCS0533", $"`new Events.{type.Name}()` isn't allowed, because only {(TouchHeard(type).StartsWith("Navigation.", StringComparison.Ordinal) ? "an agent" : "the physics")} creates it. Receive it in `[On<Events.{type.Name}>] void On{type.Name}(Events.{type.Name} t)`.")
                 : null;
 
         // ---- Heard on this machine, as plain C# (an instance's [On<T>, Local]: Identity.Views, PlainEntry) ----

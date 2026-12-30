@@ -34,8 +34,7 @@ export class Maker extends Simulated {
 
     @simulate go(keys: Keys) {
         const crate = Crate.spawn({});
-        crate.wear(2); // expect: PURR includes: finds nothing here: what it's called on is spawned at the end of the tick
-        this.x += Crate.spawn({}).wear(2); // expect: PURR includes: finds nothing here
+        crate.hp = 3;
         this.x += crate.kept();
         if (keys.near) this.x += 1;
         if (this.crate !== null && this.crate.aimed()) this.x += 1; // expect: PURR includes: uses the world as its player saw it

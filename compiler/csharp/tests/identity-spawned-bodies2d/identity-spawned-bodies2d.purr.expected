@@ -1,0 +1,288 @@
+settings
+{
+    title = "Unity's Rigidbody2D of an object just spawned, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Level
+{
+    Prefab court;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.court);
+}
+
+component Post { }
+
+component Puck
+{
+    int health = 10;
+    int woke;
+}
+
+event(EarlySpawned) Puck_OnEarlySpawned(mut Puck puck)
+{
+    puck.woke = puck.health;
+}
+
+component Rink
+{
+    Prefab<Puck> puckPrefab;
+    Prefab<Post> postPrefab;
+    int ticks;
+    Entity<Box2D.Body> puck;
+    Entity<Box2D.Body> shot;
+    float weighs;
+    float2 flies;
+    float2 starts;
+    float2 moved;
+    Entity<Box2D.Body> pushed;
+    bool has;
+    bool postHas;
+    bool postIs;
+    Entity<Box2D.Body> blade;
+    float2 bladeAt;
+    Entity<Puck> named;
+    Entity<Puck> kept;
+    Entity<Box2D.Body> handed;
+    Entity<Box2D.Body> stopped;
+    int waited;
+    int read;
+    bool still;
+}
+
+[Tick]
+system Rink_Place(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    var spawnedPuck = Spawn(rink.puckPrefab, Transform { localPosition = float3(1, 2, 3), localRotation = quaternion.identity });
+    rink.puck = UnityRigidbody2DOn(world, spawnedPuck);
+    world.Edit<Box2D.Body>(rink.puck, puck)
+    {
+        puck.type = Box2D.BodyType.Kinematic;
+    }
+}
+
+[Tick]
+system Rink_Shoot(mut Rink rink, Box2D.Physics physics2D, mut World world)
+{
+    if (rink.ticks != 0) return;
+    var made = Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 10, 0), localRotation = quaternion.identity });
+    rink.shot = UnityRigidbody2DOn(world, made);
+    rink.starts = world.Get<Box2D.Body>(rink.shot).position;
+    world.Edit<Box2D.Body>(rink.shot, shot)
+    {
+        shot.gravityScale = 0;
+    }
+    world.Edit<Box2D.Weight>(rink.shot, weight)
+    {
+        UnitySetMass2D(weight, 4);
+    }
+    world.Edit<Box2D.Weight>(rink.shot, weight)
+    {
+        UnitySetMass2D(weight, UnityMass2D(world.Get<Box2D.Body>(rink.shot), weight, physics2D) * (2));
+    }
+    world.Edit<Box2D.Body>(rink.shot, shot)
+    {
+        shot.velocity = float2(3, 0);
+    }
+    world.Edit<Box2D.Body>(rink.shot, shot)
+    {
+        shot.velocity += float2(0, 1);
+    }
+    rink.weighs = UnityMass2D(world.Get<Box2D.Body>(rink.shot), world.Get<Box2D.Weight>(rink.shot), physics2D);
+    rink.flies = world.Get<Box2D.Body>(rink.shot).velocity;
+    world.Edit<Transform>(made, madeTransform)
+    {
+        madeTransform.position = float3(0, 20, 0);
+    }
+    rink.moved = world.Get<Box2D.Body>(rink.shot).position;
+}
+
+[Tick]
+system Rink_Push(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    rink.pushed = UnityRigidbody2DOn(world, Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 30, 0), localRotation = quaternion.identity }, ifPresent: Box2D.Body { gravityScale = 0 }));
+    world.Edit<Box2D.Body>(rink.pushed, pushed)
+    {
+        pushed.impulse += float2(8, 0);
+    }
+    world.Edit<Box2D.Weight>(rink.pushed, weight)
+    {
+        UnitySetMass2D(weight, 4);
+    }
+}
+
+[Tick]
+system Rink_Ask(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    var made = Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 40, 0), localRotation = quaternion.identity });
+    rink.has = UnityRigidbody2DTried(world, made, out Entity<Box2D.Body> body);
+    if (rink.has)
+    {
+        world.Edit<Box2D.Body>(body, rigidbody2D)
+        {
+            rigidbody2D.type = Box2D.BodyType.Kinematic;
+        }
+    }
+    rink.blade = UnityRigidbody2DOn(world, world.Child(made, 0));
+    rink.bladeAt = world.Get<Box2D.Body>(rink.blade).position;
+    var post = Spawn(rink.postPrefab);
+    rink.postHas = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, post));
+    rink.postIs = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, post));
+}
+
+[Tick]
+system Rink_Name(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    var made = Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 50, 0), localRotation = quaternion.identity });
+    world.Edit<Box2D.Body>(UnityRigidbody2DOn(world, made), rigidbody2D)
+    {
+        rigidbody2D.type = Box2D.BodyType.Kinematic;
+    }
+    world.Edit<Puck>(made, puck)
+    {
+        puck.health = 50;
+    }
+    rink.named = made;
+    var other = Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 60, 0), localRotation = quaternion.identity });
+    rink.kept = other;
+    world.Edit<Box2D.Body>(UnityRigidbody2DOn(world, rink.kept), rigidbody2D)
+    {
+        rigidbody2D.type = Box2D.BodyType.Kinematic;
+    }
+    world.Edit<Puck>(rink.kept, kept)
+    {
+        kept.health = 60;
+    }
+}
+
+[Tick]
+system Rink_Hand(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    rink.handed = UnityRigidbody2DOn(world, Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 70, 0), localRotation = quaternion.identity }));
+    Rink_Launch(rink.handed, 5);
+}
+
+[Tick]
+system Rink_Stop(mut Rink rink, mut World world)
+{
+    if (rink.ticks != 0) return;
+    var made = UnityRigidbody2DOn(world, Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 90, 0), localRotation = quaternion.identity }, ifPresent: Box2D.Body { velocity = float2(0, 1) }));
+    world.Edit<Box2D.Weight>(made, weight)
+    {
+        UnitySetMass2D(weight, Rink_Heavy(2));
+    }
+    rink.stopped = made;
+    world.Edit<Box2D.Body>(rink.stopped, stopped)
+    {
+        stopped.type = UnityKinematic2D(true);
+    }
+}
+
+[Tick]
+system Rink_Begin(mut Rink rink, mut World world)
+{
+    if (rink.ticks == 0) Rink_Wait();
+    rink.ticks += 1;
+}
+
+scene Main { }
+
+void Rink_Launch(Entity<Box2D.Body> body, float speed) given (mut World world)
+{
+    world.Edit<Box2D.Body>(body, rigidbody2D)
+    {
+        rigidbody2D.gravityScale = 0;
+    }
+    world.Edit<Box2D.Body>(body, rigidbody2D)
+    {
+        rigidbody2D.velocity = float2(1, 0) * speed;
+    }
+}
+
+float Rink_Heavy(float mass)
+{
+    return mass * 2;
+}
+
+async void Rink_Wait() given (mut Rink rink, mut World world)
+{
+    var made = Spawn(rink.puckPrefab, Transform { localPosition = float3(0, 80, 0), localRotation = quaternion.identity }, Puck { health = 80 });
+    var body = UnityRigidbody2DOn(world, made);
+    world.Edit<Box2D.Body>(body, rigidbody2D)
+    {
+        rigidbody2D.type = Box2D.BodyType.Kinematic;
+    }
+    await Wait.Steps(1);
+    rink.waited = world.Get<Puck>(made).woke;
+    rink.still = world.Get<Box2D.Body>(body).type == Box2D.BodyType.Kinematic;
+    world.Edit<Puck>(made, puck)
+    {
+        puck.health -= 5;
+    }
+    rink.read = world.Get<Puck>(made).health;
+}
+
+// Unity's Rigidbody2D.isKinematic as the body's type: Kinematic, or Dynamic, as Unity's sets it. A body made
+// Kinematic goes on at the speed it had, as Unity's 2D one does.
+Box2D.BodyType UnityKinematic2D(bool kinematic)
+{
+    if (kinematic)
+    {
+        return Box2D.BodyType.Kinematic;
+    }
+    return Box2D.BodyType.Dynamic;
+}
+
+// Unity's Rigidbody2D.mass, read: the body's Weight's, or with Use Auto Mass a Dynamic body's colliders', as Box2D works
+// it out of them, and 1 where they weigh nothing. Before Box2D has the body (the tick it's made), what the build
+// worked out of them.
+float UnityMass2D(Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics)
+{
+    if (!weight.automatic || body.type != Box2D.BodyType.Dynamic)
+    {
+        return weight.mass;
+    }
+    float3 shapes = physics.ShapesWeightOf(body);
+    if (shapes.z == 0)
+    {
+        return weight.mass;
+    }
+    return shapes.x > 0 ? shapes.x : 1;
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}
+
+// Unity's TryGetComponent(out Rigidbody2D body) of an object: whether it has a body UnityRigidbody2DOn finds, and that body.
+bool UnityRigidbody2DTried(World world, Entity entity, out Entity<Box2D.Body> body)
+{
+    body = UnityRigidbody2DOn(world, entity);
+    return body != default;
+}
+
+// Unity's Rigidbody2D.mass, set: kept in the body's Weight, which Box2D is given before the step (Box2D.Weigh), from a
+// ten-thousandth of a kilogram to a million, as Unity's clamps it. One that isn't a number or is infinite changes
+// nothing, nor does any with Use Auto Mass, as in Unity.
+void UnitySetMass2D(mut Box2D.Weight weight, float mass)
+{
+    if (weight.automatic || !(Math.Abs(mass) <= 3.4028235E+38))
+    {
+        return;
+    }
+    weight.mass = Math.Clamp(mass, 0.0001, 1000000);
+}

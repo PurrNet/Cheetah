@@ -35,8 +35,6 @@ typedef enum host_word {
                              // what's needed
     HW_GIVEN_SAMPLE_NOTE,    // ...its note
     HW_GIVEN_SANITIZE,       // ...its Sanitize or Extrapolate, which has the input's fields alone: the same
-    HW_GIVEN_SPAWNED,        // A method of an object this code just spawned, which reads or changes it: (int, const char *) its name
-    HW_GIVEN_SPAWNED_NOTE,   // ...its note
     HW_GIVEN_OWNERS,         // A method called on another object, which uses its owner's input or view time: (int, const char *)
                              // its name, (const char *) what
     HW_GIVEN_OWNERS_NOTE,    // ...its note
@@ -53,6 +51,7 @@ typedef enum host_word {
     HW_MISSED,               // (%s, %s, %s, %s) the reference, its class, what the use gave, the fix
     HW_MISSED_OBJECT,        // ...of an object as such, no class of it: the same
     HW_MISSED_GAVE,          // ...where the reference is what a call gave: the same
+    HW_MISSED_MADE,          // A line that sets what a new object is made with, and its prefab has none: (%s, %s, %s) the prefab, the class, the class
     HW_MISSED_NOUN,          // An object as the host calls one: no arguments
     HW_MISSED_SET,           // The fix where a field names it: (%s) the test
     HW_MISSED_FIRST,         // ...and where nothing in the editor does: (%s) the test
@@ -78,6 +77,9 @@ void diag_note_host(loc at, int w, ...); // Nothing where the host's text is ""
 const char *host_type_name(loc at, const char *qualified, char *out, size_t room);
 // ...as `host` does, into `out`: false where the table has no name for it
 bool host_type_of(diag_host host, const char *qualified, char *out, size_t room);
+// A prefab as `at`'s host names it, by its name in Purr: in Godot it is a scene, `Scene_pickups__coin_x2d_2` for
+// res://pickups/coin-2.tscn (PurrLowerScene.prefab_of). Its own name in any other. Into `out`, which it returns
+const char *host_prefab_name(loc at, const char *name, char *out, size_t room);
 // `w`'s text for `host`, as host_text gives it for a place's
 const char *host_text_in(diag_host host, host_word w);
 

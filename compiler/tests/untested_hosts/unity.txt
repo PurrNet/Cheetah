@@ -40,6 +40,8 @@
 192: 'target' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its object was destroyed, or it lost that component, so this read gave zeros. Set it in the Inspector, or test it first: if (target == null) return;
 198: 'spare' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its object was destroyed, or it lost that component, so this read gave zeros. Set it in the Inspector, or test it first: if (spare == null) return;
 386: 'who' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its object was destroyed, or it lost that component, so this read gave zeros. Test it first: if (who == null) return;
+446: 'target' names no Armor here: it was never set, it was spawned this tick (it is there once the tick ends), its object was destroyed, or it lost that component, so this read gave zeros. Set it in the Inspector, or test it first: if (!world.Has<Armor>(target)) return;
+459: The prefab 'Bare' has no Health, so setting it on the new object did nothing. Add a Health to it, or remove the line that sets it.
 ---- hints ----
 30: Seeker.Reads: 'target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (target == null) return;
 35: Seeker.Changes: 'target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (target == null) return;
@@ -80,3 +82,4 @@
 184: Seeker.Cuts: 'target' may have no Health here. If so, this does nothing and logs an error once. Test it first: if (target == null) return;
 198: Seeker.Takes: 'spare' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (spare == null) return;
 386: Seeker.Help: 'who' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (who == null) return;
+446: Seeker.Some: 'target' may have no Armor here. If so, this read gives zeros and logs an error once. Test it first: if (!world.Has<Armor>(target)) return;

@@ -51,7 +51,18 @@ export async function page(program, config = {}) {
         RuntimeError: WebAssembly.RuntimeError, Memory: WebAssembly.Memory,
         Module: class { static customSections() { return []; } static imports() { return []; } },
         // Its main asks for frames, which leaves it (platform.run)
-        Instance: class { constructor(_, { purr }) { this.exports = { _start: () => purr.run(0), ...program }; } },
+        Instance: class {
+            constructor(_, { purr, wasi_snapshot_preview1: wasi }) {
+                this.exports = { _start: () => purr.run(0), ...program };
+                program.print = text => { // As its C prints to stderr
+                    const bytes = Buffer.from(text), at = program.purr_page_buffer(bytes.length + 12), view = new DataView(program.memory.buffer);
+                    new Uint8Array(program.memory.buffer).set(bytes, at + 12);
+                    view.setUint32(at, at + 12, true);
+                    view.setUint32(at + 4, bytes.length, true);
+                    wasi.fd_write(2, at, 1, at + 8);
+                };
+            }
+        },
     };
     new Function('window', 'document', 'location', 'Purr', 'PURR_PROGRAM', 'WebAssembly', 'addEventListener', read('platform/web/purr.js'))(
         window, document, { hash: '', search: '' }, Purr, Buffer.from('\0asm\x01\0\0\0', 'latin1').toString('base64'), wasm, () => {});

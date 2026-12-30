@@ -382,11 +382,11 @@ namespace PurrNet.Cheetah.CSharp
         bool RunBySystem()
         {
             if (code.Entry)
-                return Has(code.Method, "Simulate");
+                return RunsAsTick(code.Method);
             var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
             bool reaches(Facts from) => from.Calls.Any(site => Same(site.Callee, code.Method)
                 || seen.Add(site.Callee) && facts.TryGetValue(site.Callee, out var callee) && reaches(callee));
-            return facts.Values.Where(f => f.Entry && Has(f.Method, "Simulate")).ToList().Any(reaches);
+            return facts.Values.Where(f => f.Entry && RunsAsTick(f.Method)).ToList().Any(reaches);
         }
 
         // A plain method that starts a coroutine, or calls one that does (`void Hurt() { hp -= 1; StartCoroutine(Flash()); }`).
@@ -545,7 +545,7 @@ namespace PurrNet.Cheetah.CSharp
             var target = InvokedMethod(f.Model, f.Identity, call, out _);
             if (target == null)
                 return;
-            f.Entity = true;
+            f.Entity = f.Alters = true;
             f.Later.Add(target);
             invokedLater.Add(target);
         }

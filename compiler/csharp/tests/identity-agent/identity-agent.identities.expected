@@ -9,7 +9,7 @@
       "movesTransform": true,
       "methods": [{ "purr": "Cart_Begin", "method": "Begin", "kind": "on", "line": 12 }, { "purr": "Cart_Rolls", "method": "Rolls", "kind": "simulate", "line": 20 }],
       "commands": [] },
-    { "name": "Chaser", "class": "Chaser", "file": "Chaser.cs", "line": 8, "transform": false,
+    { "name": "Chaser", "class": "Chaser", "file": "Chaser.cs", "line": 9, "transform": false,
       "fields": [
         { "name": "agent", "key": "agent", "kind": "unity", "serialized": false, "own": true },
         { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 2 },
@@ -27,26 +27,40 @@
         { "name": "waits", "key": "waits", "kind": "state", "serialized": true, "shape": 1 },
         { "name": "turns", "key": "turns", "kind": "state", "serialized": true, "shape": 3 },
         { "name": "how", "key": "how", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "minds", "key": "minds", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "quality", "key": "quality", "kind": "state", "serialized": true, "shape": 6 },
         { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "none", "shape": 4 },
         { "name": "left", "key": "left", "kind": "local", "serialized": true, "lowered": "none", "shape": 4 },
-        { "name": "drawn", "key": "drawn", "kind": "local", "serialized": true, "lowered": "none", "shape": 3 }
+        { "name": "drawn", "key": "drawn", "kind": "local", "serialized": true, "lowered": "none", "shape": 3 },
+        { "name": "order", "key": "order", "kind": "local", "serialized": true, "lowered": "none", "shape": 3 },
+        { "name": "avoids", "key": "avoids", "kind": "local", "serialized": true, "lowered": "none", "shape": 6 }
       ],
       "requires": ["Navigation.Agent"],
-      "methods": [{ "purr": "Chaser_Chase", "method": "Chase", "kind": "simulate", "line": 26 }, { "purr": "Chaser_Ask", "method": "Ask", "kind": "simulate", "line": 37 }, { "purr": "Chaser_Tune", "method": "Tune", "kind": "simulate", "line": 57 }],
+      "methods": [{ "purr": "Chaser_Chase", "method": "Chase", "kind": "simulate", "line": 30 }, { "purr": "Chaser_Ask", "method": "Ask", "kind": "simulate", "line": 41 }, { "purr": "Chaser_Tune", "method": "Tune", "kind": "simulate", "line": 69 }],
       "commands": [],
-      "views": [{ "method": "Shows", "kind": "view", "takes": ["own"], "line": 82 }] },
-    { "name": "Den", "class": "Den", "file": "Den.cs", "line": 7, "transform": true,
+      "views": [{ "method": "Shows", "kind": "view", "takes": ["own"], "line": 101 }] },
+    { "name": "Den", "class": "Den", "file": "Den.cs", "line": 8, "transform": true,
       "fields": [
-        { "name": "wolfPrefab", "key": "wolfPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Den.cs", "line": 25 }, "shape": 6 },
+        { "name": "wolfPrefab", "key": "wolfPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Den.cs", "line": 29 }, "shape": 7 },
         { "name": "prey", "key": "prey", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "opens", "key": "opens", "kind": "state", "serialized": true, "shape": 1 },
         { "name": "sends", "key": "sends", "kind": "state", "serialized": true, "shape": 1 },
-        { "name": "wolf", "key": "wolf", "kind": "state", "serialized": true, "shape": 7 },
-        { "name": "sent", "key": "sent", "kind": "state", "serialized": true, "shape": 7 },
-        { "name": "hunts", "key": "hunts", "kind": "state", "serialized": true, "shape": 1 }
+        { "name": "asks", "key": "asks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 3, "default": "150" },
+        { "name": "wolf", "key": "wolf", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "sent", "key": "sent", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "put", "key": "put", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "hunts", "key": "hunts", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "way", "key": "way", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lands", "key": "lands", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "back", "key": "back", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "stands", "key": "stands", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Den_Hunt", "method": "Hunt", "kind": "simulate", "line": 17 }, { "purr": "Den_Send", "method": "Send", "kind": "simulate", "line": 31 }],
+      "methods": [{ "purr": "Den_Hunt", "method": "Hunt", "kind": "simulate", "line": 21 }, { "purr": "Den_Send", "method": "Send", "kind": "simulate", "line": 35 }, { "purr": "Den_Ask", "method": "Ask", "kind": "simulate", "line": 56 }],
       "commands": [] },
     { "name": "Island", "class": "Island", "file": "Island.cs", "line": 7, "transform": true,
       "fields": [
@@ -59,11 +73,22 @@
       "commands": [] },
     { "name": "Lent", "class": "Lent", "file": "Lent.cs", "line": 7, "transform": false,
       "fields": [
-        { "name": "to", "key": "to", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "to", "key": "to", "kind": "state", "serialized": true, "shape": 9 },
         { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": ["Navigation.Agent"],
       "methods": [{ "purr": "Lent_Hand", "method": "Hand", "kind": "on", "line": 13 }],
+      "commands": [] },
+    { "name": "Meeting", "class": "Meeting", "file": "Meeting.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "walkerPrefab", "key": "walkerPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Meeting.cs", "line": 29 }, "shape": 7 },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 3, "default": "50" },
+        { "name": "starts", "key": "starts", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "one", "key": "one", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 8 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Meeting_Lays", "method": "Lays", "kind": "on", "line": 16 }, { "purr": "Meeting_Starts", "method": "Starts", "kind": "simulate", "line": 23 }],
       "commands": [] },
     { "name": "Prey", "class": "Prey", "file": "Prey.cs", "line": 4, "transform": true,
       "fields": [
@@ -73,10 +98,10 @@
       "movesTransform": true,
       "methods": [{ "purr": "Prey_Runs", "method": "Runs", "kind": "simulate", "line": 9 }],
       "commands": [] },
-    { "name": "Shepherd", "class": "Shepherd", "file": "Shepherd.cs", "line": 8, "transform": false,
+    { "name": "Shepherd", "class": "Shepherd", "file": "Shepherd.cs", "line": 9, "transform": false,
       "fields": [
-        { "name": "dog", "key": "dog", "kind": "state", "serialized": true, "shape": 7 },
-        { "name": "flock", "key": "flock", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "dog", "key": "dog", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "flock", "key": "flock", "kind": "state", "serialized": true, "shape": 10 },
         { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 2 },
         { "name": "home", "key": "home", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "pasture", "key": "pasture", "kind": "state", "serialized": true, "shape": 0 },
@@ -88,8 +113,8 @@
         { "name": "agents", "key": "agents", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Shepherd_Sends", "method": "Sends", "kind": "simulate", "line": 19 }, { "purr": "Shepherd_Gathers", "method": "Gathers", "kind": "simulate", "line": 38 }, { "purr": "Shepherd_Counts", "method": "Counts", "kind": "simulate", "line": 48 }],
-      "commands": [] }
+      "methods": [{ "purr": "Shepherd_Sends", "method": "Sends", "kind": "simulate", "line": 20 }, { "purr": "Shepherd_Gathers", "method": "Gathers", "kind": "simulate", "line": 51 }, { "purr": "Shepherd_Counts", "method": "Counts", "kind": "simulate", "line": 61 }],
+      "commands": [{ "purr": "Shepherd_Rank", "method": "Rank", "payload": [3, 6], "line": 42 }] }
   ],
   "shapes": [
     { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
@@ -98,17 +123,18 @@
     { "form": "number", "type": "int" },
     { "form": "number", "type": "float" },
     { "form": "enum", "type": "Navigation.PathStatus", "enum": "PurrNet.Cheetah.PathStatus" },
+    { "form": "number", "type": "int", "cs": "UnityEngine.AI.ObstacleAvoidanceType" },
     { "form": "prefab", "type": "Prefab" },
     { "form": "entity", "type": "Entity", "of": "PurrNavMeshAgent" },
     { "form": "entity", "type": "Entity", "of": "Shepherd" },
-    { "form": "list", "type": "List<Entity>", "element": 7 }
+    { "form": "list", "type": "List<Entity>", "element": 8 }
   ],
   "enums": [
     { "name": "PurrNet.Cheetah.PathStatus", "members": ["Complete", "Partial", "Invalid"], "values": [0, 1, 2] }
   ],
   "movesTransforms": true,
   "navigation_agents": true,
-  "navigation_ground": [null],
+  "navigation_ground": [null, "Meeting"],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 16, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
   ] }

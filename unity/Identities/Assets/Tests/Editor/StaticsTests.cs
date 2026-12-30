@@ -25,7 +25,10 @@ namespace Identities.EditorTests
             foreach (var name in new[] { "Sold", "Newest", "Sales", "Stalls" })
                 StringAssert.Contains($"{{ \"name\": \"{name}\", \"key\": \"{name}\", \"kind\": \"state\"", facts, $"Market.{name} is the match's");
             // `Market.Instance` is set by an Awake Unity runs and used by no code of the simulation's: plain C#'s own
-            StringAssert.DoesNotContain("\"name\": \"Instance\"", facts, "a static the simulation's code doesn't use is none of the match's");
+            string Of(string singleton) => facts.Split('\n').First(line => line.Contains($"\"singleton\": \"{singleton}\""));
+            StringAssert.DoesNotContain("\"name\": \"Instance\"", Of("Identities.MarketStatics"), "a static the simulation's code doesn't use is none of the match's");
+            // `Janitor.Instance` says there is one, where its Awake keeps the first across scene loads: the match goes by it too
+            StringAssert.Contains("\"name\": \"Instance\"", Of("Identities.JanitorStatics"), "a static that a kept singleton goes by is the match's");
         }
 
         [Test]

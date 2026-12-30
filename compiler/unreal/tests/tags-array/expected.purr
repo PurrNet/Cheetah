@@ -16,7 +16,10 @@ component AWearer
 }
 
 // What the line that spawned it added to the tags its class has
-event(EarlySpawned) UnrealGivesTags(mut ASimulatedActor actor)
+event(EarlySpawned) UnrealGivesTags(mut ASimulatedActor actor) { UnrealGiveTags(actor); }
+
+// The code that spawned it finds them at once
+[Made] void UnrealGiveTags(mut ASimulatedActor actor)
 {
     if (actor.TagsGiven.count == 0) return;
     foreach (var one in actor.TagsGiven) actor.Tags.Add(one);

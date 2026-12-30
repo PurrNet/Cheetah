@@ -216,8 +216,8 @@ static void put_timer_named(lowering *l, const loc at, const value v, const char
         const decl *d = l->prog.decls.items[i];
         if (!d->times) continue;
         const char *not_own = d == first ? text("%s.on != %s && ", handle, me(l)) : "";
-        put(l, at, "if (%s%s.list == %d && %s.Has<" STR_FMT ">(%s.on)) %s.Edit<" STR_FMT ">(%s.on, purrTimed) { purrTimed.purrTimers.%s; }", not_own, handle, d->times,
-            world(l, false), STR_ARG(d->name), handle, world(l, true), STR_ARG(d->name), handle, does);
+        put(l, at, "if (%s%s.list == %d && %s.Has<%s>(%s.on)) %s.Edit<%s>(%s.on, purrTimed) { purrTimed.purrTimers.%s; }", not_own, handle, d->times,
+            world(l, false), part_name(d), handle, world(l, true), part_name(d), handle, does);
     }
 }
 
@@ -252,7 +252,7 @@ static value set_timer(lowering *l, const expr *call, const bool next)
     if (!next && !timer_handle(l, call, true, &handle)) return lost(l);
     const expr *who = made_of ? made_of->args.items[0] : args[object], *what = made_of ? made_of->args.items[1] : args[object + 1];
     value on = lower_expr(l, who);
-    if (on.type->kind == K_BAD || too_early(l, on, who->at)) return lost(l);
+    if (on.type->kind == K_BAD) return lost(l);
     if (on.type->kind != K_OBJECT || !on.type->of || !on.type->of->simulated) {
         SAY(l, who->at, "PUE0019: a timer of the match's calls a method of a simulated object: this, one of its components, or another Actor");
         return lost(l);
@@ -315,7 +315,7 @@ static value clear_timers(lowering *l, const expr *call)
     if (!takes(l, call, 1, 1)) return lost(l);
     const expr *who = call->args.items[0];
     value on = lower_expr(l, who);
-    if (on.type->kind == K_BAD || too_early(l, on, who->at)) return lost(l);
+    if (on.type->kind == K_BAD) return lost(l);
     if (on.type->kind != K_OBJECT || !on.type->of || !on.type->of->simulated) {
         SAY(l, who->at, "PUE0019: ClearAllTimersForObject takes a simulated object: this, one of its components, or another Actor");
         return lost(l);
@@ -588,7 +588,7 @@ static void put_timers(lowering *l)
     put(l, (loc){0}, "{");
     for (int i = 0; i < l->prog.decls.count; i++) {
         const decl *d = l->prog.decls.items[i];
-        if (d->times) put(l, (loc){0}, "    if (handle.list == %d && world.Has<" STR_FMT ">(handle.on)) return world.Get<" STR_FMT ">(handle.on).purrTimers.Of(handle.id);", d->times, STR_ARG(d->name), STR_ARG(d->name));
+        if (d->times) put(l, (loc){0}, "    if (handle.list == %d && world.Has<%s>(handle.on)) return world.Get<%s>(handle.on).purrTimers.Of(handle.id);", d->times, part_name(d), part_name(d));
     }
     put(l, (loc){0}, "    return default;");
     put(l, (loc){0}, "}");

@@ -8,7 +8,7 @@ Wrong.h:20:66: error: PUE0005: FindPath fills this in, so it's a TArray of yours
 Wrong.h:21:3: error: PUE0007: FMatchNavigation has no FindNearest simulated code can call
    21 | 		FMatchNavigation::FindNearest(FVector(0, 0, 0), Ground);
       | 		^
-      = note: it has FindPath, Nearest, Raycast, For, MaskOf and SetGround
+      = note: it has FindPath, Nearest, Raycast, For, MaskOf, SetGround, SetObstacle and RemoveObstacle
 Wrong.h:22:25: error: PUE0005: this is int32, and FName goes here
    22 | 		FMatchNavigation::For(3).FindPath(FVector(0, 0, 0), FVector(1, 1, 1), Corners);
       | 		                      ^
@@ -24,14 +24,14 @@ Wrong.h:25:7: error: PUE0007: FMatchNavAgent has no For simulated code can call
    25 | 		Big.For(TEXT("Large"));
       | 		    ^
       = note: it has FindPath, Nearest and Raycast
-Wrong.h:26:35: error: PUE0005: MaskOf takes the area's class by its name, which is made a number as the match is built
+Wrong.h:26:35: error: PUE0005: MaskOf takes an area's class
    26 | 		Hits = FMatchNavigation::MaskOf(Hits);
       | 		                                ^
-      = note: write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), and choose between two of those where it changes
-Wrong.h:27:35: error: PUE0005: MaskOf takes the area's class by its name, which is made a number as the match is built
+      = note: write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), or name one that Details sets: UPROPERTY(EditAnywhere) TSubclassOf<UNavArea> Area;
+Wrong.h:27:35: error: PUE0002: simulated code can't call UNavArea_Obstacle
    27 | 		Hits = FMatchNavigation::MaskOf(UNavArea_Obstacle());
       | 		                                ^
-      = note: write FMatchNavigation::MaskOf(UNavArea_Obstacle::StaticClass()), and choose between two of those where it changes
+      = note: it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is reached from Tick, which runs every frame on this machine
 Wrong.h:28:10: error: PUE0005: it takes 1 value, not 0
    28 | 		Hits = FMatchNavigation::MaskOf();
       | 		       ^

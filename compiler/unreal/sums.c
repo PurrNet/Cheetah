@@ -36,8 +36,8 @@ static const unreal_sum sums[] = {
     {"#", "MIN_dbl", "", NULL, 'd', "2.2250738585072014e-308d"},
     {"#", "LOWEST_dbl", "", NULL, 'd', "-1.7976931348623157e308d"},
     {"#", "MAX_int32", "", NULL, 'i', "2147483647"},
-    {"#", "MIN_int32", "", NULL, 'i', "-2147483648"},
-    {"#", "LOWEST_int32", "", NULL, 'i', "-2147483648"},
+    {"#", "MIN_int32", "", NULL, 'i', "0x80000000"}, // (`-2147483648` is the long 2147483648 made negative)
+    {"#", "LOWEST_int32", "", NULL, 'i', "0x80000000"},
     {"#", "MAX_int8", "", NULL, 'i', "127"},
     {"#", "MAX_int16", "", NULL, 'i', "32767"},
     {"#", "MAX_uint16", "", NULL, 'i', "65535"},
@@ -238,8 +238,9 @@ static const struct {
     {"UnrealFmodOfDouble", "double UnrealFmodOfDouble(double x, double y)\n{\n    double by = Math.Abs(y);\n    if (!(by > 0.00000001d) || !(Math.Abs(x) <= 1.7e308d)) return 0.0d;\n"
                            "    mut double left = Math.Abs(x);\n    mut double part = by;\n    while (part <= left * 0.5d) part *= 2.0d;\n"
                            "    for (; part >= by; part *= 0.5d)\n    {\n        if (left >= part) left -= part;\n    }\n    return x < 0.0d ? -left : left;\n}"}, // Each step of it is exact
-    {"UnrealSafeNormal2D", "float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) < least ? float2(0) : Math.Normalize(way); }"},
-    {"UnrealSafeNormal", "float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least ? float3(0) : Math.Normalize(way); }"},
+    {"UnrealSafeNormal2D", "float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }"},
+    {"UnrealSafeNormal", "float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }"}, // Unreal gives one of length 1 back, whatever the least
+    {"UnrealSafeTurn", "quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }"},
     {"UnrealAcosOfDouble", "double UnrealAcosOfDouble(double x) { return Math.Acos(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }"},
     {"UnrealAsinOfDouble", "double UnrealAsinOfDouble(double x) { return Math.Asin(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }"},
     {"UnrealFractionalOfDouble", "double UnrealFractionalOfDouble(double x) { return x - Math.Trunc(x); }"},
@@ -266,8 +267,8 @@ static const struct {
     {"UnrealAxisOf", "float3 UnrealAxisOf(quaternion turn)\n{\n    float s = Math.Sqrt(Math.Max(1.0 - turn.value.w * turn.value.w, 0.0));\n    return s >= 0.0001 ? turn.value.xyz / s : float3(1, 0, 0);\n}"},
     {"UnrealBetween", "quaternion UnrealBetween(float3 a, float3 b) { return UnrealBetweenOf(a, b, Math.Sqrt(Math.LengthSq(a) * Math.LengthSq(b))); }"},
     {"UnrealBetweenOf", "quaternion UnrealBetweenOf(float3 a, float3 b, float long) // `long`: their lengths multiplied\n{\n    float w = long + Math.Dot(a, b);\n"
-                      "    if (w >= 0.000001 * long) return Math.Normalize(quaternion(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, w));\n"
-                      "    return Math.Normalize(Math.Abs(a.x) > Math.Abs(a.y) && Math.Abs(a.x) > Math.Abs(a.z) ? quaternion(-a.z, 0.0, a.x, 0.0) : quaternion(0.0, -a.z, a.y, 0.0)); // They point away from each other\n}"},
+                      "    if (w >= 0.000001 * long) return UnrealSafeTurn(quaternion(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, w), 0.00000001);\n"
+                      "    return UnrealSafeTurn(Math.Abs(a.x) > Math.Abs(a.y) && Math.Abs(a.x) > Math.Abs(a.z) ? quaternion(-a.z, 0.0, a.x, 0.0) : quaternion(0.0, -a.z, a.y, 0.0), 0.00000001); // They point away from each other\n}"},
     {"UnrealOfAxes", "quaternion UnrealOfAxes(float3 x, float3 y, float3 z) // FQuat(FMatrix), by where its axes go\n{\n    float all = x.x + y.y + z.z;\n"
                      "    if (all > 0.0)\n    {\n        float w = Math.Sqrt(all + 1.0); float s = 0.5 / w;\n        return Math.Normalize(quaternion((y.z - z.y) * s, (z.x - x.z) * s, (x.y - y.x) * s, 0.5 * w));\n    }\n"
                      "    if (x.x >= y.y && x.x >= z.z)\n    {\n        float r = Math.Sqrt(x.x - y.y - z.z + 1.0); float s = 0.5 / r;\n        return Math.Normalize(quaternion(0.5 * r, (x.y + y.x) * s, (x.z + z.x) * s, (y.z - z.y) * s));\n    }\n"
@@ -299,7 +300,7 @@ static const struct {
                         "    return UnrealClampAxis(left < 180.0 ? at + Math.Min(left, most) : at - Math.Min(360.0 - left, most));\n}"},
     {"UnrealMovingAverage", "float UnrealMovingAverage(float now, float past, float far, float least, float most)\n{\n"
                             "    float weight = far > 0.0 ? Math.Lerp(least, most, Math.Saturate(Math.Abs(now - past) / far)) : least;\n    return Math.Lerp(past, now, Math.Saturate(weight));\n}"},
-    {"UnrealReflected", "float3 UnrealReflected(float3 way, float3 surface)\n{\n    float3 normal = Math.Normalize(surface);\n    return way - normal * (2.0 * Math.Dot(way, normal));\n}"},
+    {"UnrealReflected", "float3 UnrealReflected(float3 way, float3 surface)\n{\n    float3 normal = UnrealSafeNormal(surface, 0.00000001);\n    return way - normal * (2.0 * Math.Dot(way, normal));\n}"},
     {"UnrealNormal3", "float4 UnrealNormal3(float4 v, float least) // FVector4::GetSafeNormal: a W of 1 where it has no length, as FVector4(0) has\n{\n    float size = Math.LengthSq(v.xyz);\n    return size > least ? float4(v.xyz / Math.Sqrt(size), 0.0) : float4(0, 0, 0, 1);\n}"},
     {"UnrealReflected3", "float4 UnrealReflected3(float4 way, float4 normal) { return normal * (2.0 * Math.Dot(way.xyz, normal.xyz)) - way; }"},
     {"UnrealOnLine", "float3 UnrealOnLine(float3 point, float3 origin, float3 way)\n{\n    float3 along = Math.Normalize(way);\n    return origin + along * Math.Dot(point - origin, along);\n}"},

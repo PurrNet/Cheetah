@@ -32,6 +32,8 @@ namespace Game
 
     component Spawner
     {
+        Prefab<Enemy> EnemyScene;
+        Prefab<Enemy> GhostScene;
         bool Done;
     }
 
@@ -41,18 +43,16 @@ namespace Game
     }
 
     [Tick]
-    system Spawner_Fire(mut Spawner spawner, World world)
+    system Spawner_Fire(mut Spawner spawner, mut World world)
     {
         if (spawner.Done) return;
         spawner.Done = true;
-        mut Enemy firstEnemy = GodotScene0_Game_Enemy();
-        firstEnemy.Health = 9;
-        Entity<Enemy> first = Spawn(firstEnemy, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Game.Enemy
-        first.SetParent(world.Parent(this), false);
-        Entity<Enemy> second = Spawn(GodotScene1_Game_Enemy(), Transform { localPosition = GodotScene1__position(), localRotation = GodotScene1__rotation() }, GodotScene { scene = 1 }, GodotUnder { node = this }); // @spawn 1 Game.Enemy
-        second.SetParent(this, false);
-        Entity<Ghost> third = Spawn(GodotScene1_Game_Enemy(), GodotScene1_Game_Ghost(), Transform { localPosition = GodotScene1__position(), localRotation = GodotScene1__rotation() }, GodotScene { scene = 1 }, GodotUnder { node = world.Parent(this) });
-        third.SetParent(world.Parent(this), false);
+        Entity<Enemy> first = Spawn(spawner.EnemyScene, Enemy { Health = 9 });
+        Godot.PutBeside(world, first, this);
+        Entity<Enemy> second = Spawn(spawner.GhostScene);
+        Godot.PutUnder(world, second, this);
+        Entity<Ghost> third = Entity<Ghost>(Spawn(spawner.GhostScene));
+        Godot.PutBeside(world, third, this);
     }
 
     int Enemy_Strength()
@@ -66,22 +66,5 @@ namespace Game
     }
 }
 
-Game.Enemy GodotScene0_Game_Enemy() { return Game.Enemy { }; } // @scene 0 Game.Enemy
-
-float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
-
-Game.Enemy GodotScene1_Game_Enemy() { return Game.Enemy { }; } // @scene 1 Game.Enemy
-
-Game.Ghost GodotScene1_Game_Ghost() { return Game.Ghost { }; } // @scene 1 Game.Ghost
-
-float3 GodotScene1__position() { return default; } // @scene 1 @position float3
-
-quaternion GodotScene1__rotation() { return quaternion.identity; } // @scene 1 @rotation quaternion
-
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
-
-// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
-component GodotUnder { Entity node; }

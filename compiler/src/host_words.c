@@ -129,16 +129,6 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_PURR] = "'%.*s' is checked and guessed from its own fields, and this needs %s",
         [HOST_ANY] = "'%.*s' is checked and guessed from its own fields, and this needs %s",
     },
-    [HW_GIVEN_SPAWNED] = {
-        [DIAG_HOST_PURR] = "'%.*s' finds nothing here: its entity is there once the tick ends, when the Spawn is made",
-        [HOST_ANY] = "'%.*s' finds nothing here: what it's called on is spawned at the end of the tick",
-    },
-    [HW_GIVEN_SPAWNED_NOTE] = {
-        [DIAG_HOST_PURR] = "give its components their values in the Spawn, or call it in its own 'event(EarlySpawned)'",
-        [HOST_ANY] = "set its fields where it's spawned, or call it later",
-        [DIAG_HOST_WEB] = "set its fields in spawn({ ... }), or call it in a later tick",
-        [DIAG_HOST_GODOT] = "set its variables where it's made, or call it in a later tick",
-    },
     [HW_GIVEN_OWNERS] = {
         [DIAG_HOST_PURR] = "'%.*s' takes %s, which here is the owner's of this code's own entity, not of the one it's 'at'",
         [HOST_ANY] = "'%.*s' uses %s, and here that is the player who owns this, not the one who owns what it's called on",
@@ -213,6 +203,12 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
     [HW_MISSED_GAVE] = {
         [DIAG_HOST_PURR] = "%s gave no %s here (one spawned this tick is there once the tick ends), so %s. %s",
         [HOST_ANY] = "%s gave no %s here (one spawned this tick is there once the tick ends), so %s. %s",
+    },
+    [HW_MISSED_MADE] = {
+        [DIAG_HOST_PURR] = "The prefab '%s' has no %s, so setting it on the new entity did nothing. Add %s to it, or remove the line that sets it.",
+        [HOST_ANY] = "The prefab '%s' has no %s, so setting it on the new object did nothing. Add a %s to it, or remove the line that sets it.",
+        [DIAG_HOST_GODOT] = "The scene %s has no %s on its root, so setting it on the new node did nothing. Give its root a %s, or remove the line that sets it.",
+        [DIAG_HOST_GODOT_CSHARP] = "The scene %s has no %s on its root, so setting it on the new node did nothing. Give its root a %s, or remove the line that sets it.",
     },
     [HW_MISSED_NOUN] = {
         [DIAG_HOST_PURR] = "entity",
@@ -294,6 +290,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Box3D.Body", "PurrRigidbody"},
     {DIAG_HOST_UNITY, "Box3D.Wheel", "PurrWheelCollider"},
     {DIAG_HOST_UNITY, "Box3D.Car", "PurrCar"},
+    {DIAG_HOST_UNITY, "Box3D.MeshCollider", "PurrMeshCollider"},
     {DIAG_HOST_UNITY, "Box3D.CharacterController", "PurrCharacterController"},
     {DIAG_HOST_UNITY, "Box3D.Joint", "PurrJoint"},
     {DIAG_HOST_UNITY, "Box3D.RevoluteJoint", "PurrHingeJoint"},
@@ -309,6 +306,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Box2D.MotorJoint", "PurrFrictionJoint2D"},
     {DIAG_HOST_UNITY, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_UNITY, "Navigation.Agent", "PurrNavMeshAgent"},
+    {DIAG_HOST_UNITY, "Navigation.Obstacle", "NavMeshObstacle"},
     // Godot's: a body's node type (the lowering's components for them, by name in whatever namespace it puts them)
     {DIAG_HOST_GODOT, "Godot.Character3D", "SimulatedCharacterBody3D"},
     {DIAG_HOST_GODOT, "Godot.Character2D", "SimulatedCharacterBody2D"},
@@ -334,6 +332,7 @@ static const struct {
     {DIAG_HOST_WEB, "Box3D.Car", "Physics3D.Car"},
     {DIAG_HOST_WEB, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_WEB, "Navigation.Agent", "PurrNavMeshAgent"},
+    {DIAG_HOST_WEB, "Navigation.Obstacle", "PurrNavMeshObstacle"},
     {DIAG_HOST_UNREAL, "Box3D.Body", "UPurrBodyComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Wheel", "UPurrWheelComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Car", "UPurrCarComponent"},
@@ -576,6 +575,29 @@ bool host_type_of(const diag_host host, const char *qualified, char *out, const 
         }
     }
     return false;
+}
+
+const char *host_prefab_name(const loc at, const char *name, char *out, const size_t room)
+{
+    const diag_host host = diag_host_of(at);
+    if ((host != DIAG_HOST_GODOT && host != DIAG_HOST_GODOT_CSHARP) || strncmp(name, "Scene_", 6) != 0) {
+        snprintf(out, room, "%s", name);
+        return out;
+    }
+    size_t n = 0;
+    for (const char *p = name + 6; *p && n + 1 < room; p++) {
+        unsigned code = 0;
+        int end = 0;
+        if (p[0] == '_' && p[1] == '_') {
+            out[n++] = '/';
+            p++;
+        } else if (sscanf(p, "_x%x_%n", &code, &end) == 1 && end > 0 && code < 128) {
+            out[n++] = (char)code;
+            p += end - 1;
+        } else out[n++] = *p;
+    }
+    out[n] = 0;
+    return out;
 }
 
 const char *host_method_name(const loc at, const char *name, char *out, const size_t room)

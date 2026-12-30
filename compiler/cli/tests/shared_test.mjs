@@ -39,9 +39,10 @@ for (const name of ["Combat.purr", "Rules.purr"]) cpSync(join(here, name), join(
 {
     const { json, said } = await run("--bindings-gdscript", "--bindings-csharp");
     assert.equal(said, "");
-    assert.deepEqual(json.files.map(f => f.path), ["Combat.purr.gd", "PurrShared.g.cs"]);
+    assert.deepEqual(json.files.map(f => f.path), ["Combat.purr.gd", "purr.generated/Combat.Marked.gd", "PurrShared.g.cs"]);
     expect("expected.gd", json.files[0].text);
-    expect("expected.cs", json.files[1].text.replaceAll(project.replaceAll("\\", "/") + "/", ""));
+    expect("expected.node.gd", json.files[1].text);
+    expect("expected.cs", json.files[2].text.replaceAll(project.replaceAll("\\", "/") + "/", ""));
     const make = json.declarations.find(d => d.name === "Combat.CreateStats");
     assert.equal(make.called, "create_stats");
     assert.deepEqual(make.params.map(p => [p.name, p.as, !!p.default]), [["health", "int", false], ["speed", "float", true],
@@ -69,7 +70,9 @@ for (const [language, flag] of Object.entries(HOSTS)) {
         && f.type === `Map<${long}.ReplenishmentKind, ${long}.ReplenishmentOrderLine>`)), `${language}: the type's whole name`);
 }
 
-// What each can't have, and in one sentence: the language alone differs. null where it can
+// What each can't have is left out of what it's told, and never stops the build. Why is said in one sentence, where the
+// language alone differs: in `without` for the front ends that read it, and in C# at the name itself. null where it can.
+// The name is as the language would write it
 const all = why => ({ GDScript: why, TypeScript: why, "C#": why });
 const scripts = why => ({ GDScript: why, TypeScript: why, "C#": null });
 const cases = [
@@ -98,12 +101,20 @@ async function refused(at) {
     const [text, whole, why, fix] = cases[at], folder = join(work, "refused", String(at));
     put("rules/Combat.purr", "namespace Combat;\n" + text, folder);
     for (const [language, flag] of Object.entries(HOSTS)) {
-        const { code, said } = await runIn(folder, flag);
-        if (!why[language]) assert.equal(code, 0, `${language} has ${text}\n${said}`);
+        const { code, said, json } = await runIn(folder, flag);
+        assert.equal(code, 0, `${language}: ${text}\n${said}`);
+        assert.equal(said, "", `${language}: ${text}`);
+        const reason = `Combat.${whole}: ${language} ${why[language]}`;
+        const told = json.files.find(f => /\.(gd|ts|cs)$/.test(f.path)).text;
+        if (!why[language]) assert.doesNotMatch(told + (json.without ? "left out" : ""), /can't have|for itself|left out/, `${language} has ${text}`);
         else {
-            assert.notEqual(code, 0, `${language} has no ${text}`);
-            assert.ok(said.includes("rules/Combat.purr:2:") && said.includes(`error: Combat.${whole}: ${language} ${why[language]}`) && said.includes(fix), `${language}: ${text}\n${said}`);
-            assert.equal(said.match(/error:/g).length, 1, `one thing is said once\n${said}`);
+            assert.ok(told.includes(language === "C#" ? reason : `${language} ${why[language]}`) && told.toLowerCase().includes(fix.toLowerCase()), `${language} is told why it has no ${text}\n${told}`);
+            if (language === "C#") continue;
+            const left = json.without;
+            assert.equal(new Set(left.map(w => w.name)).size, 1, `one thing is left out, and two of one name both are\n${JSON.stringify(left)}`);
+            const { name, says, fix: todo, file, line } = left.at(-1);
+            assert.ok(says.startsWith(reason) && todo.toLowerCase().includes(fix.toLowerCase()) && file.endsWith("rules/Combat.purr") && line === 2 && name.startsWith("Combat."),
+                `${language}: ${text}\n${JSON.stringify(left)}`);
         }
     }
 }
@@ -114,28 +125,130 @@ assert.ok(!wrong.length, wrong.join("\n\n"));
 rmSync(project, { recursive: true });
 put("Loose.purr", "int Bare() { return 1; }\nint Other() { return 2; }");
 for (const language of ["GDScript", "TypeScript"]) {
-    const { code, said } = await run(HOSTS[language]);
-    assert.notEqual(code, 0);
-    assert.ok(said.includes(`Loose.purr:1:5: error: Bare: ${language} can't have what is shared outside a namespace`) && said.includes("write `namespace Combat;`"), said);
-    assert.equal(said.match(/error:/g).length, 1, said);
+    const { code, said, json } = await run(HOSTS[language]);
+    assert.equal(code, 0, said);
+    assert.deepEqual(json.without.map(w => [w.name, w.says, w.fix, w.line, w.column]), ["Bare", "Other"].map((name, i) => [name.toLowerCase(),
+        `${name}: ${language} can't have what is shared outside a namespace`, "Write `namespace Combat;` at the top of the file.", i + 1, 5]));
 }
-// All that is wrong at once, and what only holds another isn't
+// A type has the rest of its fields, what holds one the language has none of says whose reason it is, and nothing else goes
 rmSync(project, { recursive: true });
-put("Combat.purr", "namespace Combat;\nstruct Stats { long hp; }\nstruct Pair { Stats first; }\nint Of(Pair pair) { return 1; }\nint Wrong(byte b) { return 1; }");
+put("Combat.purr", "namespace Combat;\nstruct Stats { long hp; int armor; }\nstruct Pair { Stats first; Basis second; }\nint Of(Pair pair) { return 1; }\n"
+    + "int Wrong(byte b) { return 1; }\nstruct Basis { int turn; }");
 {
-    const { said } = await run("--bindings-gdscript");
-    assert.deepEqual(said.match(/error: Combat\.\w+/g), ["error: Combat.Stats", "error: Combat.Wrong"], said);
+    const { json } = await run("--bindings-gdscript");
+    assert.deepEqual(json.without.map(w => w.name), ["Combat.Stats.hp", "Combat.Pair.second", "Combat.wrong", "Combat.Basis"]);
+    assert.match(json.without[1].fix, /Combat\.Basis: GDScript has 'Basis' for itself/, "the reason is the type's own");
+    const [stats, pair] = json.declarations.filter(d => d.kind === "struct");
+    assert.deepEqual([...stats.fields, ...pair.fields].map(f => !!f.as), [false, true, true, false]);
+    assert.match(json.files[0].text, /var armor: int/);
+    assert.doesNotMatch(json.files[0].text, /var (hp|second)\b/);
 }
+
+// A component is a node's in GDScript: a script of its own for each, in a namespace or in none, and a function takes its node,
+// one that changes it too
+rmSync(project, { recursive: true });
+put("Duel.purr", "namespace Duel;\nstruct Stats { float armor = 2; }\ncomponent Player { int health = 100; Stats stats; long score; string name; Entity target; local int heard; }\n"
+    + "bool Alive(Player p) { return p.health > 0; }\nvoid Harden(mut Player p, float by) { p.stats.armor += by; }\nPlayer Fresh() { return Player { health = 5 }; }\n"
+    + "bool Take(out Player p) { p = default; return true; }");
+put("Spin.purr", "component Spin { float speed = 1; }");
+{
+    const names = join(work, "nodes.txt");
+    writeFileSync(names, "node name\n");
+    const { json } = await run("--bindings-gdscript", "--taken", names);
+    assert.deepEqual(json.files.map(f => f.path), ["Duel.purr.gd", "purr.generated/Duel.Player.gd", "purr.generated/Spin.gd"]);
+    assert.deepEqual(json.declarations.filter(d => d.kind === "component").map(d => [d.name, d.node]), [["Duel.Player", "DuelPlayer"], ["Spin", "Spin"]]);
+    const [space, node, loose] = json.files.map(f => f.text);
+    assert.match(space, /const Player = preload\("res:\/\/purr\.generated\/Duel\.Player\.gd"\)/);
+    assert.match(space, /func alive\(_p: Duel\.Player\) -> bool:/);
+    assert.match(space, /func harden\(_p: Duel\.Player, _by: float\) -> void:/, "a node is the same one in every variable, so what changes it can be had");
+    assert.match(node, /class_name DuelPlayer\nextends SimulatedComponent/);
+    assert.match(node, /@export var health: int = 100/);
+    assert.match(node, /@export var target: Node3D|@export var target: Node/);
+    assert.match(loose, /class_name Spin\nextends SimulatedComponent\n\n@export var speed: float = 1\.0/);
+    assert.deepEqual(json.without.map(w => w.name), ["Duel.Player.score", "Duel.Player.name", "Duel.fresh", "Duel.take"]);
+    assert.match(json.without[2].says, /can't have what it gives, a component by itself/);
+    assert.match(json.without[3].says, /can't have a function that changes what it's given, as 'p'/, "an `out` one is made, not a node's");
+}
+// ...and in a C# game a class: a file for each, in a folder for its namespace, with each kind of field for Godot's Inspector or
+// this addon's own, and a function beside the one that takes the component's struct. Named as the engine names something
+// already, it's told where code uses it
+rmSync(project, { recursive: true });
+put("Duel.purr", `namespace Duel;
+enum Team { Red, Blue }
+struct Inner { int small = 6; }
+struct Stats { float armor = 2; Inner inner; }
+/// Who fights
+component Fighter {
+    int health = 100; Team team = Team.Blue; Stats stats; Entity target; List<Entity> seen; Map<Team, int> worth; PlayerID captain;
+    Color tint = Color(1, 0.5, 0); string said = "hi \\"you\\""; float3 place = float3(1, 2, 3); long big = 5000000000; int name; List<Stats> rounds;
+}
+component Timer { int left; }
+void Hurt(mut Fighter f, int by) { f.health -= by; }
+bool Alive(Fighter f) { return f.health > 0; }`);
+put("Spin.purr", "component Spin { float speed = 1; }");
+{
+    const names = join(work, "nodes.txt");
+    writeFileSync(names, "node name\nglobal DuelTimer\n");
+    const { json, said } = await run("--bindings-csharp-nodes", "--taken", names);
+    assert.equal(said, "");
+    assert.deepEqual(json.files.map(f => f.path), ["purr.generated/Duel/DuelFighter.cs", "purr.generated/Spin.cs", "PurrShared.g.cs"]);
+    expect("expected.node.cs", json.files[0].text.replaceAll(project.replaceAll("\\", "/") + "/", ""));
+    assert.match(json.files[1].text, /namespace PurrNet\.Cheetah\.Authoring\n[^]*PurrNode\("Spin"\)\]\n    public partial class Spin : /);
+    const shared = json.files[2].text;
+    assert.match(shared, /static void Hurt\(ref global::PurrNet\.Cheetah\.Game\.Duel\.Fighter f, int by\)/);
+    assert.match(shared, /static void Hurt\(global::PurrNet\.Cheetah\.Game\.Duel\.DuelFighter f, int by\)/);
+    assert.match(shared, /static bool Alive\(global::PurrNet\.Cheetah\.Game\.Duel\.DuelFighter f\)/);
+    assert.match(shared, /Obsolete\("Duel\.Timer: Godot has 'DuelTimer' for itself\. Rename it\.", true\)\] public class DuelTimer/);
+    // Unity's have no nodes: their authoring components are its own (csharp_api.c)
+    const unity = (await run("--bindings-csharp")).json;
+    assert.deepEqual(unity.files.map(f => f.path), ["PurrShared.g.cs"]);
+    assert.doesNotMatch(unity.files[0].text, /DuelFighter/);
+}
+rmSync(project, { recursive: true });
+put("Duel.purr", "namespace Duel; component Player { int health; }");
+// Two that would be one node class: neither takes the other's name, and the reason names both
+put("Pair.purr", "namespace Duel; component Shot { int a; }");
+put("Loose.purr", "component DuelShot { int b; }");
+{
+    const { json } = await run("--bindings-gdscript");
+    assert.equal(json.without.filter(w => /Shot/.test(w.name)).length, 1, JSON.stringify(json.without));
+    assert.match(json.without.find(w => /Shot/.test(w.name)).says, /DuelShot/);
+}
+
+// What runs on entities only a level makes, reaches a component only one gives them, or hears what only a script sends is
+// right as it is: these files are read for what they declare
+rmSync(project, { recursive: true });
+put("Duel.purr", "namespace Duel; component Spin { int turns; } component Player { Entity<Player> target; int seen; } event Struck { int by; }\n[Tick] system Look(mut Player player, World world) { if (world.Has<Spin>(player.target)) player.seen++; }\nevent(Struck struck) Hear(mut Player player) { player.seen += struck.by; }");
+for (const host of ["--bindings-gdscript", "--bindings-typescript", "--bindings-csharp", "--bindings-csharp-nodes"]) assert.equal((await run(host)).said, "", host);
 
 // A file for each namespace, whose names can't differ by case alone
 rmSync(project, { recursive: true });
 put("A.purr", "namespace Combat; int One() { return 1; }");
 put("B.purr", "namespace combat; int Two() { return 1; }\nint Three() { return 1; }");
 {
-    const { said } = await run("--bindings-gdscript");
-    assert.ok(said.includes("B.purr:1:23: error: combat.Two: GDScript can't have the namespace combat beside Combat, as their files have one name"), said);
-    assert.equal(said.match(/error:/g).length, 1, said);
-    assert.equal((await run("--bindings-typescript")).code, 0);
+    const { json } = await run("--bindings-gdscript");
+    assert.deepEqual(json.files.map(f => f.path), ["Combat.purr.gd"]);
+    assert.match(json.files[0].text, /func one\(/);
+    assert.deepEqual(json.without.map(w => w.name), ["combat.two", "combat.three"]);
+    assert.ok(json.without[0].says.startsWith("combat.Two: GDScript can't have the namespace combat beside Combat, as their files have one name"), json.without[0].says);
+    assert.equal((await run("--bindings-typescript")).json.without, undefined);
+}
+// The names only the host knows it has, a line each: for a namespace or a type, for a namespace alone, and for what's in one
+rmSync(project, { recursive: true });
+put("A.purr", "namespace Combat; struct Mob { int hp; int owner; } int Get() { return 1; } int Hit() { return 1; }");
+put("B.purr", "namespace Music; int Play() { return 1; }");
+put("C.purr", "namespace Mob; int One() { return 1; }");
+{
+    const names = join(work, "taken.txt");
+    writeFileSync(names, "class Mob\nglobal Music\nmember get\nmember owner\n");
+    const { json, said } = await run("--bindings-gdscript", "--taken", names);
+    assert.equal(said, "");
+    assert.deepEqual(json.without.map(w => w.name), ["Combat.Mob", "Combat.get", "Music.play", "Mob.one"]);
+    assert.deepEqual(json.files.map(f => f.path), ["Combat.purr.gd"]);
+    writeFileSync(names, "member owner\n");
+    assert.deepEqual((await run("--bindings-gdscript", "--taken", names)).json.without.map(w => w.name), ["Combat.Mob.owner"]);
+    const missing = await run("--bindings-gdscript", "--taken", join(work, "none.txt"));
+    assert.ok(missing.code !== 0 && missing.said.includes("none.txt"), missing.said);
 }
 
 // The copies: as the project's lie, without what isn't its own, each written when it changes
@@ -150,8 +263,9 @@ const graph = { purrgraph: 1, nextId: 20, decls: [{ kind: "function", id: 11, na
         { id: 15, k: "name", x: -100, y: 80, name: "x" }, { id: 16, k: "int", x: -100, y: 160, text: "2" }] } }] };
 put("C.purrgraph", JSON.stringify(graph));
 {
-    const { code, said } = await stage();
-    assert.ok(code !== 0 && said.includes("TypeScript can't have what is shared outside a namespace") && said.includes('give the graph one: "namespace": "Combat"'), said);
+    const { json, said } = await stage();
+    assert.equal(said, "");
+    assert.deepEqual(json.without.map(w => [w.name, w.fix]), [["twice", 'Give the graph one: "namespace": "Combat".']]);
 }
 put("C.purrgraph", JSON.stringify({ ...graph, namespace: "Graphs" }));
 put("made/D.purr", one("D"));

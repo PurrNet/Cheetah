@@ -73,14 +73,14 @@ static bool filter_call(lowering *l, const expr *call, const str n, const char *
 
 // Lines of the match's: `T` first, one only where it hears Touched or Parted, `C`, only where code turns collision components
 // off and on, `Z` where it sizes one and `N` where it doesn't, `Y` where it moves a component and `X` where it doesn't, `Q` where
-// it does either and `M` where it does neither. `$O` is the channels that are kinds of object
+// it does either and `M` where it does neither, and `O` where something cuts the NavMeshes. `$O` is the channels that are kinds of object
 static void put_filter_lines(lowering *l, const char *const *lines, const size_t count, const bool touches)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i], *const o = strstr(line, "$O");
-        if ((*line == 'T' && !touches) || (*line == 'C' && !l->collider->used) || (*line == 'Z' && !l->sizes) || (*line == 'N' && l->sizes)
+        if ((*line == 'O' && !l->obstacles) || (*line == 'T' && !touches) || (*line == 'C' && !l->collider->used) || (*line == 'Z' && !l->sizes) || (*line == 'N' && l->sizes)
             || (*line == 'Y' && !l->shifts) || (*line == 'X' && l->shifts) || (*line == 'M' && (l->sizes || l->shifts)) || (*line == 'Q' && !l->sizes && !l->shifts)) continue;
-        line += strchr("TCZNXYMQ", *line) && *line;
+        line += strchr("OTCZNXYMQ", *line) && *line;
         if (o) put(l, (loc){0}, "%.*s%lldL%s", (int)(o - line), line, l->objects, o + 2);
         else put(l, (loc){0}, "%s", line);
     }
@@ -144,8 +144,18 @@ static void put_filters(lowering *l, const bool touches)
         "{",
         "    Expected(e);",
         "    UnrealAnswerShape(world, e, channels, how);",
+        "O    UnrealCutAnswers(world, e, channels, how);",
         "    if (!world.TryGet<UnrealShapes>(e, out var more)) return;",
+        "    if (more.all.count == 0) e.Send(UnrealAnswers { channels = channels, how = how });",
         "    foreach (var shape in more.all) UnrealAnswerShape(world, shape, channels, how);",
+        "}",
+        "",
+        "// The rest of the shapes of one just spawned come with it, and are told then",
+        "event UnrealAnswers { long channels; int how; }",
+        "",
+        "event(UnrealAnswers told) UnrealAnswerRest(UnrealShapes more, mut World world)",
+        "{",
+        "    foreach (var shape in more.all) UnrealAnswerShape(world, shape, told.channels, told.how);",
         "}",
         "",
     };
@@ -168,6 +178,12 @@ static void put_filters(lowering *l, const bool touches)
         "{",
         "    Expected(e);",
         "    UnrealBecomeShape(world, e, kind);",
+        "    if (world.FirstChild(e) == default) e.Send(UnrealBecomes { kind = kind });",
+        "    else UnrealBecomeUnder(world, e, kind);",
+        "}",
+        "",
+        "void UnrealBecomeUnder(mut World world, Entity e, long kind)",
+        "{",
         "    for (var part = world.FirstChild(e); part != default; part = world.NextSibling(part))",
         "    {",
         "        if (world.Has<Box3D.Wheel>(part)) world.Edit<Box3D.Wheel>(part, wheel) { wheel.category = kind; }",
@@ -175,6 +191,11 @@ static void put_filters(lowering *l, const bool touches)
         "    if (!world.TryGet<UnrealShapes>(e, out var more)) return;",
         "    foreach (var shape in more.all) UnrealBecomeShape(world, shape, kind);",
         "}",
+        "",
+        "// The wheels and the rest of the shapes of one just spawned come with it, and are told then",
+        "event UnrealBecomes { long kind; }",
+        "",
+        "event(UnrealBecomes told) UnrealBecomeRest(with Box3D.CollisionFilter, mut World world) { UnrealBecomeUnder(world, this, told.kind); }",
         "",
     };
     static const struct {

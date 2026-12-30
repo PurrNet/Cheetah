@@ -257,37 +257,10 @@ public class Lifter : SimulatedIdentity
 }
 ```
 
-An object you just made can have its body kept right away. The object is there from the end of the tick, so the field is
-`null` until then and names the body from the next tick on. It stays `null` for a prefab with no `PurrRigidbody`
-and no collider. With a collider alone it isn't `null`, so keep the bodies of prefabs that have a `PurrRigidbody`.
-
-```csharp
-public class Faceoff : SimulatedIdentity
-{
-    public GameObject puckPrefab;
-    public PurrRigidbody puck;
-
-    void NewPuck()
-    {
-        var made = Instantiate(puckPrefab, Vector3.up, Quaternion.identity);
-        puck = made.GetComponent<PurrRigidbody>();
-        puck.isKinematic = true;                 // what it is made with, over the prefab's
-    }
-
-    [Simulate]
-    void Run()
-    {
-        if (puck == null && Input.GetKeyDown(KeyCode.Space))
-            NewPuck();
-    }
-}
-```
-
-The lines right after `Instantiate` can set the new body's `isKinematic`, `linearVelocity`, `angularVelocity`, `mass`,
-`useGravity`, `linearDamping` and `angularDamping`. The prefab keeps its other values, and one with no body still gets none.
-Set `isKinematic` before a velocity. Of a `PurrRigidbody2D` they can set the same but `mass` and `useGravity`, and also
-`gravityScale`, `simulated` and `freezeRotation`. Anything else of a body made this tick, `AddForce` too, is an error
-(PCS0524): do it in the object's own `[On<Events.EarlySpawned>]` method, or on a later tick.
+The code that makes an object can use its body at once, and keep it in a field: `puck = made.GetComponent<PurrRigidbody>();`
+right after `Instantiate`, then `puck.isKinematic = true;` ([Spawning](spawning.md) has the whole class). It is `null` for a
+prefab with no `PurrRigidbody`. A method that sets the new body's values on the lines right after `Instantiate` keeps its
+threads. One that pushes it, or changes it further down, runs on one thread.
 
 ### Unity's own `Rigidbody` and joints in simulated code
 
@@ -579,11 +552,10 @@ public class Sticky : SimulatedIdentity
 }
 ```
 
-The joint is made at the end of the tick, as a spawned object is, so the tick never sees it half made: from the next
-tick `GetComponent<PurrFixedJoint>()` finds it. A line further down that sets it in the same tick is refused, with
-where to move it. `Destroy(joint)` takes it away at the end of the tick. A joint kept in a field (`PurrHingeJoint
-door;`, private or `[NonSerialized]`) is the match's like any field: a snapshot, a rollback and a player who joins have
-it.
+The code that adds a joint can use it at once: any later line can read it, set it, or find it with
+`GetComponent<PurrFixedJoint>()`. The rest of the match has it from the end of the tick, when it starts to hold.
+`Destroy(joint)` takes it away at the end of the tick. A joint kept in a field (`PurrHingeJoint door;`, private or
+`[NonSerialized]`) is the match's like any field: a snapshot, a rollback and a player who joins have it.
 
 | Member | In the simulation |
 |---|---|
@@ -1101,7 +1073,8 @@ to use where plain C# (a HUD, a landing sound, a `[View]`) reads `isGrounded`, `
 is off while the match moves the object, and tells plain C# it never touches the ground.
 
 `Move` moves it at the call: the next line reads the new `transform.position` and `isGrounded`. It climbs ground up to
-Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches.
+Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches,
+closer only where it fits no other way, as in a narrow corridor or a low door.
 `SimpleMove`, `velocity`, `collisionFlags` and the settings are read and set as in Unity. Off (`enabled = false`, or
 unticked in the Inspector), a `Move` doesn't move it and everything passes through it; `detectCollisions = false` lets
 bodies through while its own moves still meet them. A body that comes at it is stopped by it, and none pushes it. It
@@ -1178,6 +1151,8 @@ world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var w
   **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
   bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
 - **A cast stops within 5 millimeters of the touch**: a sphere or a capsule that far into what it meets, a box that far
   short (Box3D's tolerance), where PhysX stops at the touch. A `SweepTest` is such a cast too. Along a way that grazes

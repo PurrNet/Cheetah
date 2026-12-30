@@ -17,10 +17,10 @@ func _whose() -> String:
 	return "PurrNavigationAgent3D, which the match tells the way"
 
 
-## One of its settings, by the package's name for it, or `own` where the match shows none
+## One of its settings, by the package's name for it (`sight.range`), or `own` where the match shows none
 func setting(agent: Node, field: String, own: Variant) -> Variant:
-	var now = _field(agent, field)
-	return now if now != null else own
+	var now = _field(agent, field.get_slice(".", 0))
+	return own if now == null else now if not field.contains(".") else now[field.get_slice(".", 1)]
 
 
 func layers(agent: Node, own: int) -> int:
@@ -31,6 +31,16 @@ func layers(agent: Node, own: int) -> int:
 func target(agent: Node) -> Vector3:
 	var way = _field(agent, "way")
 	return _vector(way.destination) if way != null else Vector3.ZERO
+
+
+func wanted(agent: Node) -> Vector3:
+	var now = _field(agent, "velocity")
+	return _vector(now) if now != null else Vector3.ZERO
+
+
+## How it's to go, null where nothing in the match hears of that this tick (Navigation.Computed)
+func safe(agent: Node) -> Variant:
+	return _vector(_field(agent, "safe")) if setting(agent, "avoids", false) or setting(agent, "moved", false) else null
 
 
 ## Every corner of its path in the world, those it passed too

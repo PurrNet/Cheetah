@@ -1,0 +1,3 @@
+component Duel { int x; }
+
+component Spin { int turns; }

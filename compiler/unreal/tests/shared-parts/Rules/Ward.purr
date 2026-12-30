@@ -1,0 +1,8 @@
+/// Nobody in this level has one, and another level's Actors may: its system isn't said to never run.
+component Ward { int left = 3; }
+
+[Tick]
+system Wane(mut Ward ward) { ward.left -= 1; }
+
+/// ...nor what hears of it.
+event(Changed<Ward.left>) Waned(mut Ward ward) { if (ward.left < 0) ward.left = 3; }

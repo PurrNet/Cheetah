@@ -10,6 +10,10 @@ singleton Scaled
     Entity onHull;
     Entity onMesh;
     Entity part;
+    Entity wheel; // Sized by the code that spawned it
+    float wheelSeen;
+    Entity cart; // On a wheel of its own and one that's a part, on ground of its own
+    Entity cartWheel;
 }
 
 component Kept { }
@@ -21,7 +25,7 @@ prefab Holder
     entity Held { Transform { localScale = float3(1, 3, 1) }; Kept; Part; Box { size = float3(1, 1, 1), offset = float3(1, 1, 1) }; MadeAt { scale = float3(1, 3, 1) }; }
 }
 
-event(EarlySpawned) Setup(with Main, mut Scaled all)
+event(EarlySpawned) Setup(with Main, mut Scaled all, mut World world)
 {
     MadeAt one = MadeAt { };
     var turned = quaternion.Euler(float3(0.3, 0.7, 0.2));
@@ -55,6 +59,17 @@ event(EarlySpawned) Setup(with Main, mut Scaled all)
     all.made.Add(Spawn(Transform { localPosition = float3(10, 0, 0), localScale = float3(3, 3, 3) }, Body { type = BodyType.Static, position = float3(10, 0, 0) },
                        MeshCollider { vertices = [float3(-0.5, 0, -0.5), float3(0.5, 0, -0.5), float3(0.5, 0, 0.5), float3(-0.5, 0, 0.5)], indices = [0, 2, 1, 0, 3, 2] }, one));
     all.onMesh = Spawn(Body { position = float3(11.1, 2, 1.1) }, Box { size = float3(0.5, 0.5, 0.5) });
+    // A wheel the code that spawned it finds as it is at its scale, whose size it sets
+    all.wheel = Spawn(Transform { localPosition = float3(100, 50, 0), localScale = float3(2, 3, 4) }, Body { type = BodyType.Static, position = float3(100, 50, 0) },
+                      Wheel { radius = 0.5, suspensionDistance = 0.25 }, one);
+    all.wheelSeen = world.Get<Wheel>(all.wheel).radius;
+    world.Edit<Wheel>(all.wheel, wheel) { wheel.radius = 0.7; }
+    // A cart twice as large, which comes to rest on its two wheels
+    Spawn(Body { type = BodyType.Static, position = float3(200, -0.5, 0) }, Box { size = float3(20, 1, 20) });
+    all.cart = Spawn(Transform { localPosition = float3(200, 1, 0), localScale = float3(2, 2, 2) }, Body { position = float3(200, 1, 0), mass = 300 },
+                     BodySettings { lockRotationX = true, lockRotationY = true, lockRotationZ = true }, Box { size = float3(0.5, 0.1, 1) },
+                     Wheel { radius = 0.2, center = float3(0, 0, 0.4) }, one);
+    all.cartWheel = Spawn(Transform { localScale = float3(2, 2, 2) }, Part { of = all.cart }, Wheel { radius = 0.2, center = float3(0, 0, -0.4) }, one);
     // One under another, whose scale in the world is the product
     Spawn(Holder, Transform { localPosition = float3(90, 50, 0), localRotation = turned, localScale = float3(2, 2, 2) });
 }

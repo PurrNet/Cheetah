@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using PurrNet.Cheetah;
 using UnityEngine;
+using UnityEngine.AI;
 
 public class Shepherd : SimulatedIdentity
 {
@@ -30,8 +31,20 @@ public class Shepherd : SimulatedIdentity
             calls = false;
             dog.destination = home;
             dog.speed = 6;
+            dog.avoidancePriority = flock.Count;
+            dog.obstacleAvoidanceType = dog.avoidancePriority < 10 ? ObstacleAvoidanceType.HighQualityObstacleAvoidance : ObstacleAvoidanceType.NoObstacleAvoidance;
         }
         was = dog.Previous().remainingDistance;
+    }
+
+    // A player's to say
+    [Command, WithOwnership]
+    void Rank(int to, ObstacleAvoidanceType quality)
+    {
+        if (dog == null)
+            return;
+        dog.avoidancePriority = to;
+        dog.obstacleAvoidanceType = quality;
     }
 
     [Simulate]

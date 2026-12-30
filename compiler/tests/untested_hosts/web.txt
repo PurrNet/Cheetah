@@ -46,6 +46,7 @@
 305: 'this.spare' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its object was destroyed, or it is one of another class, so this read gave nothing. Set it before this line, or test it first: if (!this.spare?.alive) return;
 386: 'who' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its object was destroyed, or it is one of another class, so this read gave zeros. Test it first: if (!who?.alive) return;
 404: 'found' names no Health here: it was never set, it was spawned this tick (it is there once the tick ends), its object was destroyed, or it is one of another class, so this read gave zeros. Test it first: if (!found?.alive) return;
+459: The prefab 'Bare' has no Health, so setting it on the new object did nothing. Add a Health to it, or remove the line that sets it.
 ---- hints ----
 30: Seeker.Reads: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
 35: Seeker.Changes: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;

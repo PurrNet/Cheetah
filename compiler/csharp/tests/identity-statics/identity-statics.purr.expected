@@ -274,7 +274,7 @@ event(EarlySpawned) Keeper_OnEarlySpawned(World world, mut KeeperStatics keeperS
         return;
     }
     keeperStatics.Instance = this;
-    Scene.Keep(this, "Keeper (Keeper.cs:22) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+    Scene.Keep(this, "Keeper (Keeper.cs:22) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
 }
 
 event(Destroyed) Keeper_OnDestroyed(mut KeeperStatics keeperStatics, with Keeper)
@@ -325,7 +325,7 @@ event(EarlySpawned) Manager_Init(World world, mut ManagerStatics managerStatics,
         return;
     }
     managerStatics.Instance = this;
-    Scene.Keep(this, "Manager (Manager.cs:25) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+    Scene.Keep(this, "Manager (Manager.cs:25) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
 }
 
 [Tick]
@@ -752,7 +752,7 @@ event(EarlySpawned) Hub_KeepsInstance(World world, mut HubStatics hubStatics, wi
         return;
     }
     hubStatics.Instance = this;
-    Scene.Keep(this, "Hub (Hub.cs:29) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+    Scene.Keep(this, "Hub (Hub.cs:29) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, move this one to the top of the scene, or call `transform.SetParent(null)` before it.");
 }
 
 // The statics of `Keeper` that the simulation's code reads or writes: one value each for the match
@@ -793,7 +793,7 @@ singleton WispStatics
 }
 
 // How many entities have a Creep: what counting a list every Creep adds itself to gives
-int CountOfCreep(query (with Creep) rows)
+cached int CountOfCreep(query (with Creep) rows)
 {
     mut var count = 0;
     foreach (var row in rows)
@@ -802,7 +802,7 @@ int CountOfCreep(query (with Creep) rows)
 }
 
 // How many entities have a Wisp: what counting a list every Wisp adds itself to gives
-int CountOfWisp(query (with Wisp) rows)
+cached int CountOfWisp(query (with Wisp) rows)
 {
     mut var count = 0;
     foreach (var row in rows)

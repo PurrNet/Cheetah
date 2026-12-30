@@ -414,6 +414,25 @@ namespace PurrNet.Cheetah.Unity
                 return owned ?? any;
             }
 
+            // Its frame's packet, where each object's row is in it, which show one, and whose game it is
+            internal int Moves = 1;
+            PurrRunner movesOf;
+            internal override int ShownAt
+            {
+                get
+                {
+                    var runner = Runner;
+                    if (runner == null) return 0;
+                    if (!ReferenceEquals(movesOf, runner))
+                    {
+                        movesOf = runner;
+                        Moved();
+                    }
+                    return Moves;
+                }
+            }
+            internal void Moved() => Moves = Moves == int.MaxValue ? 1 : Moves + 1;
+
             readonly Dictionary<Type, (SimulatedIdentity[] All, int Binds)> shownOf = new Dictionary<Type, (SimulatedIdentity[], int)>();
             readonly List<SimulatedIdentity> showing = new List<SimulatedIdentity>();
 
@@ -708,6 +727,7 @@ namespace PurrNet.Cheetah.Unity
             StopSwitched();
             IdentityWeave.Forget(); // ...and nothing it wrote is waiting to be sent
             PurrRunner.ViewBound = Bound;
+            PurrRunner.ClassesFit = Fit;
             PurrRunner.ViewUnbound = Unbound;
             PurrRunner.ViewDestroyed = Destroyed;
             PurrRunner.SchemaBound = Numbered;
@@ -762,6 +782,7 @@ namespace PurrNet.Cheetah.Unity
         // The rows a PurrWheelCollider reads are other ones, until the frame's entities are placed (Placed)
         static void PacketMoved(PurrRunner runner)
         {
+            host.Moved();
             if (ReferenceEquals(host.Runner, runner)) host.WheelsAt = 0;
         }
 
@@ -885,11 +906,25 @@ namespace PurrNet.Cheetah.Unity
         static void Bound(PurrEntity view)
         {
             Binds++;
+            host.Moved();
             host.WheelsAt = 0;
             if (view.entity.local) return;
             view.GetComponents(found);
             if (found.Count == 0) return;
             Tell(view);
+        }
+
+        // How the classes on an object go with an entity (PurrRunner.ClassesFit)
+        static int Fit(PurrRunner runner, UnityEngine.Transform at, int row)
+        {
+            at.GetComponents(found);
+            var fit = found.Count == 0 ? 0 : row < 0 ? 1 : -1;
+            for (var i = 0; i < found.Count && fit < 0; i++)
+            {
+                if (IdentityWeave.Classes.TryGetValue(found[i].GetType(), out var c) && c.Schema >= 0 && runner.RowOf(c.Schema, row) >= 0) fit = 1;
+            }
+            found.Clear();
+            return fit;
         }
 
         // Each class in `found` (the ones on `view`'s GameObject) is told the entity and which classes are beside
@@ -914,6 +949,7 @@ namespace PurrNet.Cheetah.Unity
             }
             found.Clear();
             Binds++; // What was found of a class before these were told is found again
+            host.Moved();
         }
 
         // Lists an instance where the frame goes through its class, and through each class above its own (a
@@ -1008,6 +1044,7 @@ namespace PurrNet.Cheetah.Unity
         // ...and no more: what plain C# wrote of its [Local] fields and wasn't sent was that entity's, and goes with it
         static void Unbound(PurrEntity view)
         {
+            host.Moved();
             host.WheelsAt = 0;
             listing++;
             view.Identities = null;
@@ -1103,6 +1140,7 @@ namespace PurrNet.Cheetah.Unity
         // filled, in one more round.
         static void Placed(PurrRunner runner)
         {
+            host.Moved();
             if (ReferenceEquals(host.Runner, runner))
             {
                 if (++wheelsAt == 0) wheelsAt = 1;
@@ -1900,6 +1938,7 @@ namespace PurrNet.Cheetah.Unity
                 // own class's list: the entity that has its own class has this one too
                 if (!ReferenceEquals(one.listed, c)) continue;
                 one.lost = !has;
+                host.Moved();
                 one.enabled = has && !one.off; // The game's own code runs here: what it lets go is out of the list by the next look
                 changed = true;
             }

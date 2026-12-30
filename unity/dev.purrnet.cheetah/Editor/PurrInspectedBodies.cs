@@ -1,8 +1,8 @@
 // A PurrRigidbody's, a PurrRigidbody2D's, a PurrWheelCollider's, a PurrCar's and a PurrNavMeshAgent's own fields in an
-// Inspector in Play: what the match has of the body, the wheel, the car or the agent, as the bake wrote each from them
-// (compiler/cli/unity_physics.inc, unity_physics2d.inc and unity_navmeshes.inc, which the table here is the other way
-// round), and one changed there written into the match. A field the bake only reads as it makes the object is put back
-// where it was, and said.
+// Inspector in Play, and those of Unity's NavMeshObstacle: what the match has of the body, the wheel, the car, the agent or
+// the obstacle, as the bake wrote each from them (compiler/cli/unity_physics.inc, unity_physics2d.inc and
+// unity_navmeshes.inc, which the table here is the other way round), and one changed there written into the match. A field
+// the bake only reads as it makes the object is put back where it was, and said.
 
 using System;
 using System.Collections.Generic;
@@ -22,7 +22,8 @@ namespace PurrNet.Cheetah.Editor
             public string path;
             public int bit;            // The bit of it that this is, 0 for all of it
             public string type, field; // The match's
-            public int axis;           // ...a vector's, or which of a struct's fields
+            public int axis;           // ...a vector's
+            public string part;        // ...a struct's, by its name
             public bool long_;         // A length of the object's, which the match has as large as the object is
             public bool placed;        // A point of the object's, which the match has from its body
             public Func<PurrValue, double, double> shown;   // What Unity saves for the match's value, from what is saved now
@@ -32,6 +33,17 @@ namespace PurrNet.Cheetah.Editor
         static Setting Same(string path, string type, string field, int axis = 0) => new Setting
         {
             path = path, type = type, field = field, axis = axis, shown = (v, had) => Get(v, axis), written = (v, now) => now,
+        };
+
+        static Setting Part(string path, string type, string field, string part) => new Setting
+        {
+            path = path, type = type, field = field, part = part, shown = (v, had) => Get(v, At(v, part)), written = (v, now) => now,
+        };
+
+        // An obstacle's is kept as half of it
+        static Setting Half(string path, string field, int axis = 0) => new Setting
+        {
+            path = path, type = Obstacle, field = field, axis = axis, shown = (v, had) => Get(v, axis) / 2, written = (v, now) => now * 2,
         };
 
         static Setting Bit(string path, int bit, string type, string field) => new Setting
@@ -57,7 +69,7 @@ namespace PurrNet.Cheetah.Editor
             path = path, type = Wheel, field = "center", axis = axis, placed = true, shown = (v, had) => Get(v, axis), written = (v, now) => now,
         };
 
-        const string Wheel = "Box3D.Wheel", Car = "Box3D.Car", Agent = "Navigation.Agent";
+        const string Wheel = "Box3D.Wheel", Car = "Box3D.Car", Agent = "Navigation.Agent", Obstacle = "Navigation.Obstacle";
         static readonly string[] Driven = { "Rear", "Front", "All" }; // As PurrNet.Cheetah.CarDrive has them
         const string Body = "Box3D.Body", Locks = "Box3D.BodySettings", Body2D = "Box2D.Body";
 
@@ -150,20 +162,50 @@ namespace PurrNet.Cheetah.Editor
                 Same("m_BaseOffset", Agent, "baseOffset"),
                 Same("m_Radius", Agent, "radius"),
                 Same("m_Height", Agent, "height"),
-                Same("m_WalkableMask", Agent, "way", 1), // Its Walker's mask, after its agent type (packages/navigation/walker.purr)
+                Same("m_ObstacleAvoidanceType", Agent, "avoidance"),
+                Same("m_AvoidancePriority", Agent, "priority"),
+                Part("m_WalkableMask", Agent, "way", "mask"),
+                Part("m_AutoRepath", Agent, "way", "repaths"),
                 Same("m_UpdatePosition", Agent, "updatePosition"),
                 Same("m_UpdateRotation", Agent, "updateRotation"),
             },
+            [UnitysObstacle] = new[]
+            {
+                Same(Enabled, Obstacle, "enabled"),
+                new Setting { path = "m_Shape", type = Obstacle, field = "shape", shown = (v, had) => Get(v, 0) == Member(v, "Box") ? 1 : 0, written = (v, now) => Member(v, now == 1 ? "Box" : "Round") },
+                // (it has one size, whatever its shape)
+                Same("m_Extents.x", Obstacle, "radius"),
+                Half("m_Extents.x", "size"),
+                Half("m_Extents.y", "height"),
+                Half("m_Extents.y", "size", 1),
+                Half("m_Extents.z", "size", 2),
+                Same("m_Center.x", Obstacle, "center"),
+                Same("m_Center.y", Obstacle, "center", 1),
+                Same("m_Center.z", Obstacle, "center", 2),
+                Same("m_Carve", Obstacle, "carves"),
+                Same("m_CarveOnlyStationary", Obstacle, "onlyStationary"),
+                Same("m_MoveThreshold", Obstacle, "moveThreshold"),
+                Same("m_TimeToStationary", Obstacle, "timeToStationary"),
+            },
         };
 
-        const string Enabled = "m_Enabled";
+        const string Enabled = "m_Enabled", UnitysObstacle = "UnityEngine.AI.NavMeshObstacle";
 
-        internal static bool Is(Component one) => Settings.ContainsKey(one.GetType().FullName);
+        internal static bool Is(Component one) => Settings.ContainsKey(one.GetType().FullName) && IsTheMatchs(one);
+
+        // An obstacle is Unity's own component: where the match has none of it, it's only this machine's
+        static bool IsTheMatchs(Component one)
+        {
+            if (one.GetType().FullName != UnitysObstacle) return true;
+            if (!one.TryGetComponent<PurrEntity>(out var view) || !view.showing) return false;
+            var type = view.runner.schema?.TypeIndex(Obstacle) ?? -1;
+            return type >= 0 && view.runner.RowOf(type, view.Row) >= 0;
+        }
 
         // Whether a change of what Unity saves at `path` is the match's to take: a wheel's checkbox is, which a body has
         // none of; its Wheel Mesh is this machine's own
         internal static bool Takes(Component one, string path) =>
-            Settings.TryGetValue(one.GetType().FullName, out var settings) && path != "m_WheelMesh" && (path != Enabled || settings[0].path == Enabled);
+            Settings.TryGetValue(one.GetType().FullName, out var settings) && path != "m_WheelMesh" && (path != Enabled || settings[0].path == Enabled) && IsTheMatchs(one);
 
         static readonly Type BodyClass = Type.GetType("PurrNet.Cheetah.PurrRigidbody, PurrNet.Cheetah.Api");
 
@@ -192,6 +234,8 @@ namespace PurrNet.Cheetah.Editor
         }
 
         static Vector3 Point(PurrValue v) => new Vector3((float)Get(v, 0), (float)Get(v, 1), (float)Get(v, 2));
+
+        static int At(PurrValue v, string part) => v.fields.FindIndex(one => one.field.name == part);
 
         static double Get(PurrValue v, int axis)
         {
@@ -303,7 +347,7 @@ namespace PurrNet.Cheetah.Editor
                         at = ToBody(one, at);
                         for (var i = 0; i < 3; i++) Set(v, i, at[i]);
                     }
-                    else Set(v, setting.axis, setting.written(v, now));
+                    else Set(v, setting.part != null ? At(v, setting.part) : setting.axis, setting.written(v, now));
                     return null;
                 }, out why)) continue;
                 break;

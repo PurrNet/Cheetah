@@ -94,12 +94,12 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        // `other.TryGetComponent(out Truck truck);`, whose answer nothing asks for: the name is all of it
+        // `other.TryGetComponent(out Truck truck);`, or `out truck`, whose answer nothing asks for: the name is all of it
         bool OnlyNames(ExpressionSyntax e)
         {
-            if (code == null || !(e is InvocationExpressionSyntax call) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || ApiOf(method) != Api.TryGetComponent || SelfEntity(ReceiverOf(call), code)
-                || !(call.ArgumentList.Arguments.Last().Expression is DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax _ })
-                || !(method.TypeArguments[0] is INamedTypeSymbol type) || !(IsIdentity(type) || IsSimulatedInterface(type) || IsKeptAlone(type)))
+            if (code == null || !(e is InvocationExpressionSyntax call) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method) || ApiOf(method) != Api.TryGetComponent || SelfEntity(ReceiverOf(call), code) && !code.Asked.Contains(call)
+                || GivesNothing(call.ArgumentList.Arguments.Last()) || !(method.TypeArguments[0] is INamedTypeSymbol type) || !(IsIdentity(type) || IsSimulatedInterface(type) || IsKeptAlone(type))
+                || !(call.ArgumentList.Arguments.Last().Expression is DeclarationExpressionSyntax) && !IsIdentity(type))
                 return false;
             Expression(call);
             return true;

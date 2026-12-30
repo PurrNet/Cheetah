@@ -82,15 +82,51 @@ purr_add_game(purr_navigation_baked SOURCES navigation/test/baked.purr navigatio
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/baked_test.c)
 target_include_directories(purr_navigation_baked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_navigation_baked COMMAND purr_navigation_baked)
+# ...and holes cut in them, where doors shut and crates come to rest
+purr_add_game(purr_navigation_cut SOURCES navigation/test/cut.purr navigation/test/levels.purrbake NAME cut
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/cut_test.c)
+target_include_directories(purr_navigation_cut PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_navigation_cut COMMAND purr_navigation_cut)
 # ...and who walks them by itself, on what was baked, on ground that moves and on what code made
 purr_add_game(purr_navigation_agent SOURCES navigation/test/agent.purr navigation/test/levels.purrbake NAME agent
-    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_test.c)
 target_include_directories(purr_navigation_agent PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_navigation_agent COMMAND purr_navigation_agent)
+# ...going around each other, with followers and avoiders
+purr_add_game(purr_navigation_avoid SOURCES navigation/test/avoid.purr NAME avoid
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/avoid_test.c)
+target_include_directories(purr_navigation_avoid PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    # A crowd on the tick's threads
+    target_compile_definitions(purr_navigation_avoid PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_avoid PRIVATE purr_platform)
+endif()
+add_test(NAME purr_navigation_avoid COMMAND purr_navigation_avoid)
+# (Its crowds are quick, but not under a sanitizer)
+set_tests_properties(purr_navigation_avoid PROPERTIES TIMEOUT 300)
+# ...and obstacles: holes in the ground that they find their way round, and what they go around by themselves
+purr_add_game(purr_navigation_obstacle SOURCES navigation/test/obstacle.purr navigation/test/levels.purrbake navigation/test/rooms.purrbake NAME obstacle
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/obstacle_test.c)
+target_include_directories(purr_navigation_obstacle PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    target_compile_definitions(purr_navigation_obstacle PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_obstacle PRIVATE purr_platform)
+endif()
+add_test(NAME purr_navigation_obstacle COMMAND purr_navigation_obstacle)
+set_tests_properties(purr_navigation_obstacle PROPERTIES TIMEOUT 300)
+# ...and ground that's closed and opened, in a game with nothing else in the way
+purr_add_game(purr_navigation_layers SOURCES navigation/test/layers.purr navigation/test/rooms.purrbake NAME layers
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/layers_test.c)
+target_include_directories(purr_navigation_layers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_navigation_layers COMMAND purr_navigation_layers)
 # ...in a game with bodies, which are their objects' places
 purr_add_game(purr_navigation_agent_bodies SOURCES box3d/bridge.c navigation/test/agent_bodies.purr NAME agent_bodies
-    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/agent.purr Geometry geometry/geometry.purr
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr Geometry geometry/geometry.purr
         Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/agent_bodies_test.c)
 target_include_directories(purr_navigation_agent_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -350,12 +386,26 @@ target_include_directories(purr_box2d_points PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box2d_points PRIVATE purr_box2d)
 add_test(NAME purr_box2d_points COMMAND purr_box2d_points)
 
+# The centre of a box is in the box, wherever its body flies (box2d/test/box_centre_test.c)
+purr_add_game(purr_box2d_box_centre SOURCES box2d/bridge.c box2d/test/box_centre.purr NAME box_centre PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/box_centre_test.c)
+target_include_directories(purr_box2d_box_centre PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_box_centre PRIVATE purr_box2d)
+add_test(NAME purr_box2d_box_centre COMMAND purr_box2d_box_centre)
+
 # ...of round shapes about one point, which have no one shortest way out, and of a body where code put it
 purr_add_game(purr_box2d_centered SOURCES box2d/bridge.c box2d/test/centered.purr NAME centered PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/centered_test.c)
 target_include_directories(purr_box2d_centered PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_centered PRIVATE purr_box2d)
 add_test(NAME purr_box2d_centered COMMAND purr_box2d_centered)
+
+# A body and a collider skip a disabled shape (box2d/test/shape_disabled_test.c)
+purr_add_game(purr_box2d_shape_disabled SOURCES box2d/bridge.c box2d/test/shape_disabled.purr NAME shape_disabled PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/shape_disabled_test.c)
+target_include_directories(purr_box2d_shape_disabled PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_shape_disabled PRIVATE purr_box2d)
+add_test(NAME purr_box2d_shape_disabled COMMAND purr_box2d_shape_disabled)
 
 # A collider's and a body's casts and a collider's ray (Physics.CastAll and RaycastAll of an entity and a body; Unity's
 # Collider2D.Cast and Raycast, Rigidbody2D.Cast): as Unity's own answered of the same colliders
@@ -487,6 +537,20 @@ purr_add_game(purr_box2d_switched SOURCES box2d/bridge.c box2d/test/switched.pur
 target_include_directories(purr_box2d_switched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_switched PRIVATE purr_box2d)
 add_test(NAME purr_box2d_switched COMMAND purr_box2d_switched)
+
+# A push given in the tick that changes what a body is, or puts it back in the world (box2d/test/pushes_test.c)
+purr_add_game(purr_box2d_pushes SOURCES box2d/bridge.c box2d/test/pushes.purr NAME pushes PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/pushes_test.c)
+target_include_directories(purr_box2d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_pushes PRIVATE purr_box2d)
+add_test(NAME purr_box2d_pushes COMMAND purr_box2d_pushes)
+
+# A car moved to another place without its wheels, on each kind of joint (box2d/test/stretched_test.c)
+purr_add_game(purr_box2d_stretched SOURCES box2d/bridge.c box2d/test/stretched.purr NAME stretched PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/stretched_test.c)
+target_include_directories(purr_box2d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_stretched PRIVATE purr_box2d)
+add_test(NAME purr_box2d_stretched COMMAND purr_box2d_stretched)
 
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
@@ -927,6 +991,20 @@ target_link_libraries(purr_box3d_switched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_switched COMMAND purr_box3d_switched)
 set_tests_properties(purr_box3d_switched PROPERTIES TIMEOUT 120)
 
+# A push given in the tick that changes what a body is, or puts it back in the world (box3d/test/pushes_test.c)
+purr_add_game(purr_box3d_pushes SOURCES box3d/bridge.c box3d/test/pushes.purr NAME pushes PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/pushes_test.c)
+target_include_directories(purr_box3d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_pushes PRIVATE purr_box3d)
+add_test(NAME purr_box3d_pushes COMMAND purr_box3d_pushes)
+
+# A car moved to another place without its wheels, on each kind of joint (box3d/test/stretched_test.c)
+purr_add_game(purr_box3d_stretched SOURCES box3d/bridge.c box3d/test/stretched.purr NAME stretched PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/stretched_test.c)
+target_include_directories(purr_box3d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_stretched PRIVATE purr_box3d)
+add_test(NAME purr_box3d_stretched COMMAND purr_box3d_stretched)
+
 # A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
 purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/parts_off_test.c)
@@ -1088,6 +1166,22 @@ target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tes
 target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
 
+# Where the bodies of a scene code spawns are, in the tick that spawns it and after
+purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/scenes.purr godot/process.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/scenes_test.c)
+target_include_directories(purr_godot_scene_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_scene_bodies PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_scene_bodies COMMAND purr_godot_scene_bodies)
+
+# A NavigationObstacle3D by each of its settings, on a node and from code, and a NavigationRegion3D that's switched
+purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/test/obstacles.purr NAME obstacles
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+        Godot godot/obstacles.purr godot/process.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/obstacles_test.c)
+target_include_directories(purr_godot_obstacles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_godot_obstacles COMMAND purr_godot_obstacles)
+
 # What 1,000 of its characters cost a tick, in each dimension
 purr_add_game(purr_godot_crowd SOURCES box2d/bridge.c box3d/bridge.c godot/test/crowd.purr NAME crowd
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1111,6 +1205,20 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_mover COMMAND purr_box3d_mover)
 set_tests_properties(purr_box3d_mover PROPERTIES TIMEOUT 120)
+
+# Characters and round ground: rocks and a log too steep to walk on stop them, a stone under the step offset and a dome don't
+purr_add_game(purr_box3d_rocks SOURCES box3d/bridge.c box3d/test/rocks.purr NAME rocks PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/rocks_test.c)
+target_include_directories(purr_box3d_rocks PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_rocks PRIVATE purr_box3d)
+add_test(NAME purr_box3d_rocks COMMAND purr_box3d_rocks)
+
+# Characters in corridors and doors hardly wider or higher than they are: what they fit through they go through
+purr_add_game(purr_box3d_tight SOURCES box3d/bridge.c box3d/test/tight.purr NAME tight PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/tight_test.c)
+target_include_directories(purr_box3d_tight PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_tight PRIVATE purr_box3d)
+add_test(NAME purr_box3d_tight COMMAND purr_box3d_tight)
 
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
@@ -1197,6 +1305,18 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_off COMMAND purr_box3d_off)
 set_tests_properties(purr_box3d_off PROPERTIES TIMEOUT 120)
+
+# Bodies damped once a step, beside what Unity did with the same (DampOnce)
+purr_add_game(purr_box3d_damping SOURCES box3d/bridge.c box3d/test/damping.purr NAME damping PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/damping_test.c)
+target_include_directories(purr_box3d_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_damping PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_damping PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_damping PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_damping COMMAND purr_box3d_damping)
+set_tests_properties(purr_box3d_damping PROPERTIES TIMEOUT 120)
 
 # Bodies going out and back every tick beside joints C's world is told of in the same ticks, on one thread and with
 # the steps shared out on the tick's threads: TurnOff and SynchronizeJoints one after the other
@@ -1290,6 +1410,61 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity COMMAND purr_box${dimension}d_unity)
     set_tests_properties(purr_box${dimension}d_unity PROPERTIES TIMEOUT 120)
+endforeach()
+# ...and in one whose code looks at bodies it has just spawned, and moves them (box3d/test/unity_made.purr and box2d's)
+foreach(dimension 2 3)
+    purr_add_game(purr_box${dimension}d_unity_made
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_made.purr
+        NAME unity_made PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_made_test.c)
+    target_include_directories(purr_box${dimension}d_unity_made PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_made PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_made PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_made COMMAND purr_box${dimension}d_unity_made)
+endforeach()
+# ...and one written in Unity's C#, which sets a Rigidbody right after its Instantiate (compiler/csharp/tests/
+# identity-spawned-bodies and identity-spawned-bodies2d, whose .purr.expected this is)
+foreach(dimension 2 3)
+    set(made_csharp identity-spawned-bodies)
+    if(dimension EQUAL 2)
+        set(made_csharp identity-spawned-bodies2d)
+    endif()
+    set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
+    set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/box${dimension}d")
+    configure_file("${made_from}/${made_csharp}.purr.expected" "${made_to}/game.purr" COPYONLY)
+    configure_file("${made_from}/objects.tprefab" "${made_to}/objects.tprefab" COPYONLY)
+    purr_add_game(purr_box${dimension}d_unity_made_csharp
+        SOURCES box${dimension}d/bridge.c "${made_to}/game.purr" "${made_to}/objects.tprefab"
+            "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/identity_purr_joints2d_run_scene.purr"
+        NAME game PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_made_csharp_test.c)
+    target_include_directories(purr_box${dimension}d_unity_made_csharp PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_made_csharp PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_made_csharp PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_made_csharp COMMAND purr_box${dimension}d_unity_made_csharp)
+endforeach()
+# ...and three more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
+# identity-made-uses), one that does so with a component it has just added (identity-added-uses), and one whose prefabs
+# are held by a body, a collider or an agent of theirs (identity-part-prefabs)
+foreach(made made_uses added_uses part_prefabs)
+    string(REPLACE "_" "-" made_csharp "identity-${made}")
+    set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
+    set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/${made}")
+    configure_file("${made_from}/${made_csharp}.purr.expected" "${made_to}/game.purr" COPYONLY)
+    configure_file("${made_from}/objects.tprefab" "${made_to}/objects.tprefab" COPYONLY)
+    purr_add_game(purr_unity_${made}
+        SOURCES box3d/bridge.c box2d/bridge.c "${made_to}/game.purr" "${made_to}/objects.tprefab"
+            "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/identity_purr_joints2d_run_scene.purr"
+        NAME game
+        PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr"
+            Box2D box2d/box2d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box2D.purr"
+            Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_${made}_test.c)
+    target_include_directories(purr_unity_${made} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
+    add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
 endforeach()
 # ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
 foreach(dimension 2 3)

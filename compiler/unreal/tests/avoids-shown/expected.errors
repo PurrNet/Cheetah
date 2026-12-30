@@ -1,0 +1,16 @@
+Zombie.h:19:13: error: PUE0006: Tick is this machine's, and bUseRVOAvoidance is the match's, which writes over this
+   19 | 		Movement->bUseRVOAvoidance = true;
+      | 		          ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Zombie.h:20:13: error: PUE0006: Tick is this machine's, and AvoidanceGroup is the match's, which writes over this
+   20 | 		Movement->AvoidanceGroup.bGroup1 = true;
+      | 		          ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Zombie.h:21:13: error: PUE0006: Tick is this machine's, and AvoidanceGroup is the match's, which writes over this
+   21 | 		Movement->AvoidanceGroup.SetGroup(1);
+      | 		          ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Zombie.h:22:13: error: PUE0006: Tick is this machine's, and what SetAvoidanceEnabled changes (bUseRVOAvoidance) is the match's, which writes over this
+   22 | 		Movement->SetAvoidanceEnabled(true);
+      | 		          ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

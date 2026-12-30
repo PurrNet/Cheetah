@@ -41,15 +41,18 @@ component Spawner
     List<int> scenes;
 }
 
-event(Spawned) Spawner__begin(Spawner spawner, World world)
+event(Spawned) Spawner__begin(Spawner spawner, mut World world)
 {
-    mut Enemy first = Godot.Scenes.Enemy(0, out var first__position, out var first__rotation);
+    mut Enemy first = GodotScenes.Enemy(0, out var first__position, out var first__rotation);
     first.health = 9;
-    Godot.Scenes.SpawnEnemyUnder(world, world.Parent(this), 0, first__position, first__rotation, first, false, default);
-    Enemy second = Godot.Scenes.Enemy(1, out var second__position, out var second__rotation);
-    Godot.Scenes.SpawnEnemyUnder(world, this, 1, second__position, second__rotation, second, false, default);
-    Ghost third = Godot.Scenes.Ghost(spawner.scenes[0], out var third__position, out var third__rotation);
-    Godot.Scenes.SpawnGhostUnder(world, world.Parent(this), spawner.scenes[0], third__position, third__rotation, third, false, default);
+    var first__ent = GodotScenes.SpawnEnemy(0, first__position, first__rotation, first, false, default);
+    Godot.PutBeside(world, first__ent, this);
+    Enemy second = GodotScenes.Enemy(1, out var second__position, out var second__rotation);
+    var second__ent = GodotScenes.SpawnEnemy(1, second__position, second__rotation, second, false, default);
+    Godot.PutUnder(world, second__ent, this);
+    Ghost third = GodotScenes.Ghost(spawner.scenes[0], out var third__position, out var third__rotation);
+    var third__ent = GodotScenes.SpawnGhost(spawner.scenes[0], third__position, third__rotation, third, false, default);
+    Godot.PutBeside(world, third__ent, this);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -57,7 +60,7 @@ event(EarlySpawned) FillMain(with Main)
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
-namespace Godot.Scenes
+namespace GodotScenes
 {
     Enemy Enemy(int scene, out float3 position, out quaternion rotation)
     {
@@ -81,33 +84,16 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Ghost {  }, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Ghost {  }, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Ghost {  }, GodotScene { scene = 0 });
         }
         if (scene == 1)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 1 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 1 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 1 });
         }
         Debug.Log($"Purr: no scene with a Enemy at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnEnemyUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Enemy value, bool owned, PlayerID owner)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnEnemy(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        if (scene == 1)
-        {
-            var node = SpawnEnemy(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        return SpawnEnemy(scene, position, rotation, value, owned, owner);
     }
     Ghost Ghost(int scene, out float3 position, out quaternion rotation)
     {
@@ -125,22 +111,11 @@ namespace Godot.Scenes
     {
         if (scene == 0)
         {
-            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, Enemy {  }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, Enemy {  }, value, GodotScene { scene = 0 }, Owner { player = owner });
             return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, Enemy {  }, value, GodotScene { scene = 0 });
         }
         Debug.Log($"Purr: no scene with a Ghost at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
-    }
-    // Under another node, where that has it
-    Entity SpawnGhostUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Ghost value, bool owned, PlayerID owner)
-    {
-        if (scene == 0)
-        {
-            var node = SpawnGhost(scene, position, rotation, value, owned, owner);
-            if (world.Has<Transform>(above)) node.SetParent(above, false);
-            return node;
-        }
-        return SpawnGhost(scene, position, rotation, value, owned, owner);
     }
 }
 

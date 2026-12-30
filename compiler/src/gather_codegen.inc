@@ -1976,6 +1976,14 @@ static const gather_plan *system_gather_plan(const program *prog, const decl *sy
         }
         plain = own;
     }
+    // What it has just spawned is in the queue of the thread its rows run on, and there no longer once they have run
+    const expr *look = sys->made_run ? sees_made_in(sys, sys->body) : NULL;
+    const expr *const added = sys->made_run && !look ? sees_added_in(sys, sys->body) : NULL;
+    if (added) look = added;
+    if (look) {
+        plain = false;
+        if (world) gather_keeps(&w, WORLD_KEPT_WORDS, NULL, NULL, added ? "it looks at components it has just added" : "it looks at entities it has just spawned", look->at);
+    }
     if (world) {
         w.reach_plan = &plan;
         gather_world_rules(&w);

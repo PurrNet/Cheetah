@@ -71,8 +71,11 @@ namespace PurrNet.Cheetah.Unity
                     Connected?.Invoke();
                     break;
                 case PurrEmbedSessionKind.Disconnected:
-                    NoPlayers();
-                    matchCounted = false;
+                    if (told.ok == 0) // Else an open was refused, and the match goes on with who is in it
+                    {
+                        NoPlayers();
+                        matchCounted = false;
+                    }
                     Disconnected?.Invoke((PurrDisconnect)number, text);
                     break;
                 case PurrEmbedSessionKind.Room:
@@ -170,7 +173,7 @@ namespace PurrNet.Cheetah.Unity
             menuScenes.Clear();
             if (its) NoPlayers();
             if (PlayEnds) return;
-            foreach (var done in open) done(false, PurrDisconnect.Left, "This machine's game ended first.", "");
+            foreach (var done in open) Ends(() => done(false, PurrDisconnect.Left, "This machine's game ended first.", ""));
         }
 
         // ---- A menu that gives way to the level (Session.JoinAsync(code, scene: "Race")) ----

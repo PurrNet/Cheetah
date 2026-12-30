@@ -511,6 +511,8 @@ static bool purr_run_supplied_consensus;
 static bool purr_run_supplied_opens;
 // The port the Session.Open being served said, for a network that has ports (the supplied one)
 static uint32_t purr_run_open_port = PURR_PORT_UNSAID;
+// The port the last Open said and this machine couldn't take, so its match is in its room alone: 0 for none
+static uint32_t purr_run_port_missed;
 // ...and the code, for one whose matches are joined by a name the game can choose, which that program says of it. "" for none
 static char purr_run_open_code[PURR_NETWORK_ADDRESS_BYTES];
 static bool purr_run_supplied_codes;
@@ -710,7 +712,7 @@ static bool purr_run_consensus; // Consensus, not Player Hosted
 // ...or meets nobody: a game for one player, and one whose matches are all a dedicated server's, which this machine joins
 // and never opens
 static enum { PURR_RUN_MEETS, PURR_RUN_SINGLE, PURR_RUN_SERVED } purr_run_mode;
-static uint32_t purr_run_listens; // The UDP port this machine's match was last opened on
+static uint32_t purr_run_listens; // The UDP port this machine's match was last opened on: 0 where another program has it
 static char purr_run_region[64]; // Where a room opens: "" for the region that answers first
 static bool purr_run_registers; // The program registers a build the project doesn't know (purr/embed.h)
 static enum { CONSENSUS_OUT, CONSENSUS_OPENING, CONSENSUS_IN } purr_run_consensus_room;
@@ -770,8 +772,8 @@ static inline bool purr_run_consensus_begin(const char *code, const bool opens)
     uint32_t opening_bytes = 0;
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .opens = purr_run_room_asked, .players = purr_game_players(game),
-                                .region = purr_run_region, .tick_rate = purr_run_rate(), .registers = purr_run_registers,
-                                .late_join = purr_run_late_join(),
+                                .region = purr_run_region, .tick_rate = purr_run_rate(), .early = purr_game_hears_early(game),
+                                .registers = purr_run_registers, .late_join = purr_run_late_join(),
                                 .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);
@@ -918,6 +920,49 @@ static inline bool purr_run_udp_to(const purr_address server, purr_transport *ou
     return server.host >> 24 == 127u ? purr_platform_udp_open_local(0, out) : purr_platform_udp_open(0, out);
 }
 
+// How many bytes of what the player typed a message shows: all of it, or up to `most`, between two letters
+static inline int purr_run_shown(const char *typed, const int most)
+{
+    int n = 0;
+    while (n < most && typed[n]) n++;
+    while (n && ((unsigned char)typed[n] & 0xC0u) == 0x80u) n--;
+    return n;
+}
+
+// The server at `address`, on `port` where that says none, and a network to reach it by. Where there's none, false and `why`,
+// in words to show the player
+static inline bool purr_run_reach(const char *address, const uint32_t port, purr_transport *network, purr_address *server,
+                                  char why[PURR_MESSAGE_BYTES])
+{
+    const uint16_t said = port <= 65535u ? (uint16_t)port : 0u;
+    const bool players = purr_platform_players() != 0u;
+    const int shown = purr_run_shown(address, 180);
+#if defined(__wasi__)
+    if (!players) { // The web has no UDP, whatever the address
+        snprintf(why, PURR_MESSAGE_BYTES, "A game in a browser can't join by address. Join with a room's code.");
+        return false;
+    }
+#endif
+    if (!said && !strchr(address, ':')) {
+        snprintf(why, PURR_MESSAGE_BYTES, "%u is no port. Give one from 1 to 65535.", (unsigned)port);
+    } else if (!(players ? purr_platform_players_connect(address, said, network, server)
+                         : purr_platform_resolve(address, said, server) && server->port)) {
+        snprintf(why, PURR_MESSAGE_BYTES, "Can't find %.*s. Check the address.", shown, address);
+    } else if (players || purr_run_udp_to(*server, network)) {
+        return true;
+    } else {
+        snprintf(why, PURR_MESSAGE_BYTES, "This machine couldn't open a connection to %.*s. Try again.", shown, address);
+    }
+    return false;
+}
+
+// A join that failed before anything was sent, and why. The match it was asked in goes with no Left: this says Disconnected
+static inline void purr_run_join_failed(const char why[PURR_MESSAGE_BYTES])
+{
+    fprintf(stderr, "purr: %s\n", why);
+    purr_session_fail_message(purr_run_session, PURR_DISCONNECT_FAILED, why);
+}
+
 static inline bool purr_run_hosted_request(const purr_session_request *request)
 {
     const char *slash = strrchr(request->text, '/');
@@ -937,9 +982,10 @@ static inline bool purr_run_hosted_request(const purr_session_request *request)
     purr_transport transport = {0};
     purr_address server;
     const bool room = request->kind == PURR_REQUEST_JOIN;
+    char why[PURR_MESSAGE_BYTES];
+    snprintf(why, sizeof why, "Couldn't join %.*s. Try again.", purr_run_shown(purr_run_hosting_endpoint, 180), purr_run_hosting_endpoint);
     const bool opened = room ? purr_platform_room_join(purr_run_hosting_endpoint, &transport, &server)
-                            : purr_platform_resolve(purr_run_hosting_endpoint, (uint16_t)request->port, &server)
-                              && purr_run_udp_to(server, &transport);
+                            : purr_run_reach(purr_run_hosting_endpoint, request->port, &transport, &server, why);
     if (opened) transport = purr_run_around(NULL, purr_run_conditioned(transport), false, server);
     purr_session_leave_for_another(purr_run_session);
     const uint64_t nonce = purr_platform_entropy();
@@ -949,7 +995,7 @@ static inline bool purr_run_hosted_request(const purr_session_request *request)
     purr_run_hosting = opened ? purr_hosting_client_create(&d, purr_run_now) : NULL;
     if (!purr_run_hosting) {
         if (opened) transport.close(transport.self);
-        purr_session_fail(purr_run_session, PURR_DISCONNECT_FAILED);
+        purr_run_join_failed(why);
     }
     return true;
 }
@@ -1028,6 +1074,8 @@ static inline bool purr_run_joins_own(const purr_session_request *request)
 }
 
 static inline bool purr_run_opens_room(const purr_session_request *open);
+
+static inline void purr_run_say_refused(char text[PURR_REFUSAL_BYTES], purr_refusal why, const purr_session_request *request);
 
 // Whether `code` can be what a match on the program's network is joined by, as Session.room says that: any text up to
 // that long, as it's written. What makes a name is that network's to know
@@ -1272,6 +1320,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         // On the game's own network, where it registered one, and on nothing else: no port, and no room
         if (own) {
             purr_run_open_port = request->port;
+            purr_run_port_missed = 0u;
             snprintf(purr_run_open_code, sizeof purr_run_open_code, "%s", request->text);
             if (!purr_network_match_host(&purr_run_network, own, &network)) return PURR_REFUSED_NETWORK;
             purr_run_opening.failure[0] = '\0'; // What was denied before it
@@ -1282,8 +1331,14 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         if (!(purr_platform_players() ? purr_platform_players_open(port, &network)
                                       : purr_platform_host_open(request->text[0] ? request->text : NULL, port, &network)))
             return PURR_REFUSED_PORT_TAKEN;
+        purr_run_port_missed = 0u;
+        if (request->port != PURR_PORT_UNSAID && !purr_platform_players() && purr_platform_host_port_taken()) {
+            purr_run_port_missed = port;
+            char text[PURR_REFUSAL_BYTES]; // It's open all the same: whoever joins by its code never needs the port
+            purr_run_say_refused(text, PURR_REFUSED_PORT_ONLY, request);
+        }
         snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", request->text);
-        purr_run_listens = port;
+        purr_run_listens = purr_platform_players() || !purr_platform_host_port_taken() ? port : 0u;
         purr_session_open(s, network);
         break;
     case PURR_REQUEST_CLOSE: {
@@ -1332,8 +1387,10 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         if (!(own ? purr_network_match_join(&purr_run_network, own, request->text, &network, &server)
               : purr_platform_players() ? purr_platform_players_join(request->text, &network, &server)
                                         : purr_platform_room_join(request->text, &network, &server))) {
-            fprintf(stderr, own ? "purr: the game's network can't join '%s'\n" : "purr: can't join room '%s'\n", request->text);
-            purr_session_fail(s, PURR_DISCONNECT_FAILED); // Its match goes with no Left: the failure says Disconnected
+            char why[PURR_MESSAGE_BYTES];
+            if (own) snprintf(why, sizeof why, "The game's network couldn't join %.*s.", purr_run_shown(request->text, 180), request->text);
+            else snprintf(why, sizeof why, "Couldn't join the room %.*s. Check the code and try again.", purr_run_shown(request->text, 32), request->text);
+            purr_run_join_failed(why);
             break;
         }
         if (own) purr_session_name_server(s, request->text); // The other program's address, as the player gave it
@@ -1347,14 +1404,12 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     case PURR_REQUEST_CONNECT:
         purr_run_discard_commands();
         purr_network_match_leave(&purr_run_network);
-        if (!port || !(purr_platform_players()
-                           ? purr_platform_players_connect(request->text, port, &network, &server)
-                           : purr_platform_resolve(request->text, port, &server) && purr_run_udp_to(server, &network))) {
-            fprintf(stderr, "purr: can't reach '%s'\n", request->text);
-            purr_session_fail(s, PURR_DISCONNECT_FAILED); // Its match goes with no Left: the failure says Disconnected
-            break;
-        }
         {
+            char why[PURR_MESSAGE_BYTES];
+            if (!purr_run_reach(request->text, request->port, &network, &server, why)) {
+                purr_run_join_failed(why);
+                break;
+            }
             char named[PURR_SERVER_NAME_BYTES]; // The name the player gave, where it was one ("localhost:7777")
             if (strchr(request->text, ':')) snprintf(named, sizeof named, "%s", request->text);
             else snprintf(named, sizeof named, "%s:%u", request->text, (unsigned)port);
@@ -1443,6 +1498,13 @@ static inline void purr_run_open_first(const purr_session_request *open)
     purr_run_room_seen = purr_run_now;
     snprintf(purr_run_room_asked, sizeof purr_run_room_asked, "%s", open->text);
     purr_run_request(open, NULL);
+}
+
+// Whether players can connect to a port of this machine for the match it has open: its own, or the game's network's. A run
+// of several players has none
+static inline bool purr_run_on_port(void)
+{
+    return purr_run_registered() || (!purr_platform_players() && purr_platform_host_on_port());
 }
 
 // --host [port], --join code or --connect address, from the command line.
@@ -3214,6 +3276,7 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
     } else if (purr_platform_room_failed()) {
         char why[PURR_MESSAGE_BYTES]; // The room it's from goes with the match
         snprintf(why, sizeof why, "%s", purr_platform_room_why());
+        if (!purr_run_hosting_joined) purr_run_hosting_leave(); // A dedicated server's room, not the session's yet: closed, so it's said once
         purr_session_room_lost(s, why); // A player in the match hears its host left; a host, or one joining, why it failed
     }
     // What the match's ticks send, for the game's local handlers: asked for
