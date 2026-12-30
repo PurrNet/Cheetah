@@ -78,6 +78,46 @@ static func handed(ctx: PurrLowerCtx, e: Dictionary, fn: String) -> bool:
 			for into in kept[i]:
 				if not _apart(ctx, e.args[i], {"k": "attr", "obj": {"k": "name", "id": "self"}, "name": into}, e.args[i]):
 					return false
+	return _waited(ctx, e, fn)
+
+
+## ...and a function that waits, which has a copy from when it starts: `volley(targets)`, where `volley` reads `targets` after
+## an `await`, or changes it
+static func _waited(ctx: PurrLowerCtx, e: Dictionary, fn: String) -> bool:
+	var uses := ctx.lower.order.waiting(fn)
+	for i in uses:
+		if i >= e.args.size():
+			continue
+		var value: Dictionary = e.args[i]
+		var sources := _held_by(ctx, value)
+		if sources.is_empty() or not PurrLower.by_reference(_type_of(ctx, value)):
+			continue
+		var from := PurrLowerLists.written(value)
+		var only: String = sources.keys()[0] if sources.size() == 1 and sources.values()[0] == PurrLowerOrder.LOCAL else ""
+		if _gone(ctx, sources, _after(ctx, only), from, ""):
+			continue
+		var now: Dictionary = ctx._frames.back() if not ctx._frames.is_empty() else {}
+		var over: bool = not now.is_empty() and PurrLowerOrder._awaits(now.stmts[now.at])   # (it is over before the next line)
+		var is_local := false
+		var lost := false
+		var missed := false
+		for name: String in sources:
+			if sources[name] == PurrLowerOrder.LOCAL and ctx.locals.has(name):
+				var after := _after(ctx, name)
+				is_local = true
+				lost = lost or uses[i].edits and (ctx.is_given(name) or _mentions(after, name))
+				missed = missed or uses[i].late and not over and ctx.lower.order.changed_in(after, ctx.fname).get(name, 0) & EDITED != 0
+			else:
+				lost = lost or uses[i].edits
+				missed = missed or uses[i].late and ctx.lower.order.edited(name)
+		if not lost and not missed:
+			continue
+		var by: String = uses[i]["in"]
+		var of := PurrLowerOrder.text(from)
+		var instead := "Keep it in a variable of the script and use that in `%s`" % by if is_local else "Use `%s` in `%s` instead" % [of, by]
+		ctx.err(value, "PGD0124", "`%s` gets a copy of `%s` when it starts, so %s" % [by, of,
+			"what it changes in it is lost. %s." % instead if lost else "it misses later changes to it. %s, or hand over a copy: `%s.duplicate()`." % [instead, of]])
+		return false
 	return true
 
 

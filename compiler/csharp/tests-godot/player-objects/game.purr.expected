@@ -22,13 +22,13 @@ component Shop
 [Each]
 event(PlayerJoined e) Shop_Joined(Shop shop, query (with Player) everyPlayer, World world)
 {
-    if (TryObjectOfPlayer(world, everyPlayer, e.player, out _)) return;
+    if (TryObjectOfPlayerNow(world, everyPlayer, e.player, out _)) return;
     Spawn(shop.PlayerScene, Owner { player = e.player });
 }
 
-command(int price) Shop_Buy(mut Shop shop, PlayerID buyerId, query (with Player) everyPlayer, mut World world)
+command(int price) Shop_Buy(mut Shop shop, PlayerID buyerId, query (Owner owner, with Player) everyOwnedPlayer, mut World world)
 {
-    var buyer = ObjectOfPlayer(world, everyPlayer, buyerId);
+    var buyer = ObjectOfPlayer(everyOwnedPlayer, buyerId);
     if (!world.Has<Player>(buyer) || world.Get<Player>(buyer).Coins < price) return;
     world.Edit<Player>(buyer, player)
     {
@@ -38,17 +38,17 @@ command(int price) Shop_Buy(mut Shop shop, PlayerID buyerId, query (with Player)
 }
 
 [Tick]
-system Shop_Count(mut Shop shop, query (with Player) everyPlayer, mut World world)
+system Shop_Count(mut Shop shop, query (Owner owner, with Player) everyOwnedPlayer, mut World world)
 {
-    shop.Players = ObjectsOfPlayer(world, everyPlayer).count;
-    if (TryObjectOfPlayer(world, everyPlayer, world.Get<Owner>(this).player, out Entity<Player> mine))
+    shop.Players = ObjectsOfPlayer(everyOwnedPlayer).count;
+    if (TryObjectOfPlayer(everyOwnedPlayer, world.Get<Owner>(this).player, out Entity<Player> mine))
     {
         world.Edit<Player>(mine, otherPlayer)
         {
             otherPlayer.Visits++;
         }
     }
-    foreach (var player in ObjectsOfPlayer(world, everyPlayer))
+    foreach (var player in ObjectsOfPlayer(everyOwnedPlayer))
     {
         world.Edit<Player>(player, otherPlayer)
         {
@@ -58,34 +58,54 @@ system Shop_Count(mut Shop shop, query (with Player) everyPlayer, mut World worl
 }
 
 // The Player a player owns, the oldest where they own several: no entity where they own none
-Entity<Player> ObjectOfPlayer(World world, query (with Player) rows, PlayerID id)
+Entity<Player> ObjectOfPlayer(query (Owner owner, with Player) rows, PlayerID id)
 {
     mut Entity<Player> found = default;
     if (id == default) return found;
     foreach (var row in rows)
     {
-        if (world.Get<Owner>(row.entity).player == id && (found == default || row.entity < found)) found = row.entity;
+        if (row.owner.player != id) continue;
+        found = row.entity;
+        break;
     }
     return found;
 }
 
-// Each player's Player, the oldest first: a list made where it is asked for
-List<Entity<Player>> ObjectsOfPlayer(World world, query (with Player) rows)
+// The Player a player owns, the oldest where they own several: no entity where they own none, where the code may have just given one an owner
+Entity<Player> ObjectOfPlayerNow(World world, query (with Player) rows, PlayerID id)
 {
-    mut List<Entity<Player>> found = [];
+    mut Entity<Player> found = default;
+    if (id == default) return found;
     foreach (var row in rows)
     {
-        if (ObjectOfPlayer(world, rows, world.Get<Owner>(row.entity).player) != row.entity) continue;
-        mut var at = found.count;
-        while (at > 0 && row.entity < found[at - 1]) at -= 1;
-        found.Insert(at, row.entity);
+        if (world.Get<Owner>(row.entity).player != id) continue;
+        found = row.entity;
+        break;
     }
     return found;
 }
 
-bool TryObjectOfPlayer(World world, query (with Player) rows, PlayerID id, out Entity<Player> player)
+// Each player's Player, the oldest first: one list, kept until they or their owners change
+cached List<Entity<Player>> ObjectsOfPlayer(query (Owner owner, with Player) rows)
 {
-    player = ObjectOfPlayer(world, rows, id);
+    mut List<Entity<Player>> found = [];
+    mut Set<PlayerID> seen = [];
+    foreach (var row in rows)
+    {
+        if (row.owner.player != default && seen.Add(row.owner.player)) found.Add(row.entity);
+    }
+    return found;
+}
+
+bool TryObjectOfPlayer(query (Owner owner, with Player) rows, PlayerID id, out Entity<Player> player)
+{
+    player = ObjectOfPlayer(rows, id);
+    return player != default;
+}
+
+bool TryObjectOfPlayerNow(World world, query (with Player) rows, PlayerID id, out Entity<Player> player)
+{
+    player = ObjectOfPlayerNow(world, rows, id);
     return player != default;
 }
 

@@ -19,6 +19,12 @@ static const char *made_context(const decl *d)
     return d->made_by && takes_world_bindings(d->made_by) ? ", purr_bindings" : "";
 }
 
+// The copies a look above a made entity goes by, for its Transforms and for what their [Made] function reads
+static const char *made_bindings(const gen *g, const expr *e)
+{
+    return *made_context(e->type_decl) || read_looks(g, e) ? "purr_bindings" : "NULL";
+}
+
 // Runs the [Made] function of a component on what an entity of archetype `a` is spawned with, where it has all that takes
 static void gen_made_by(gen *g, sb *o, const decl *d, const int a)
 {
@@ -130,8 +136,8 @@ static void gen_made_above(gen *g, sb *o, const expr *e, const char *at)
     sb whole = {0};
     sb_printf(&whole, "%slocal_to_world%s(%s, %s%s)", p, e->type_decl->above_read && read_looks(g, e) ? "_held" : "", world,
               e->type_decl->above_read && read_looks(g, e) ? "purr_bindings, " : "", up);
-    sb_printf(o, "__extension__({ purr_float4x4 %s; bool %s = false; const purr_entity %s = %smade_above(%s%s, %s, %s, &%s, &%s); ", m, any, up, p,
-              world, made_context(e->type_decl), at, own ? "true" : "false", m, any);
+    sb_printf(o, "__extension__({ purr_float4x4 %s; bool %s = false; const purr_entity %s = %smade_above(%s, %s, %s, %s, &%s, &%s); ", m, any, up, p,
+              world, made_bindings(g, e), at, own ? "true" : "false", m, any);
     sb_printf(o, "if (!purr_entity_is_null(%s)) { %s = %s ? purr_mul_f4x4(%s, %s) : %s; %s = true; } ", up, m, any, whole.data, m, whole.data, any);
     if (point) {
         const char *value = made_up(g, "made_point");
@@ -182,7 +188,15 @@ static void gen_made_transform(gen *g, sb *o, const expr *e, const char *at)
         sb_put(o, ", ");
         gen_as(g, o, e->args.items[2], (type){TY_BOOL, NULL});
         sb_put(o, ")");
-    } else gen_made_above(g, o, e, at);
+    } else {
+        // (Transform.position's own code is one for all who read it, and most of them are in no run that spawns)
+        if (any) sb_put(o, "purr_made_now ? ");
+        gen_made_above(g, o, e, at);
+        if (any) {
+            sb_put(o, " : ");
+            gen_made_other(g, o, e, 0, at);
+        }
+    }
     if (any) return;
     sb_put(o, " : ");
     gen_made_other(g, o, e, 0, at);
@@ -408,18 +422,43 @@ static void gen_made_hierarchy(gen *g, const decl *transform, const int side)
                  "    for (const purr_command *c; (c = purr_queue_next(run->queue, &at));) {\n"
                  "        if (c->kind == PURR_CMD_PARENT && purr_entity_equal(c->entity, e) && !(place && c->data.parent.keep)) parent = c->data.parent.parent;\n"
                  "    }\n    return %smade_spawn(w, e) || %smade_spawn(w, parent) ? parent : %sparent_of(w, e);\n}\n\n", p, w, p, p, p, p, p);
+    // Under one it made there can be others with a row, where the run put one of those there (`over`): theirs are multiplied
+    // too, up to the last made one, and where there is none above `e` it's all as the links say
     sb_printf(o, "// The made entities' Transforms from `e` up, multiplied, and the first entity above them that has a row\n"
-                 "PURR_HELPER purr_entity %smade_above(const %s *w%s, const purr_entity e, const bool own, purr_float4x4 *matrix, bool *any)\n{\n"
+                 "PURR_HELPER purr_entity %smade_above(const %s *w, const purr_component_binding *bindings, const purr_entity e, const bool own,\n"
+                 "                                   purr_float4x4 *matrix, bool *any)\n{\n"
+                 "    (void)bindings;\n"
                  "    *matrix = purr_identity_f4x4();\n"
-                 "    purr_entity at = own ? e : %smade_parent(w, e, true);\n"
-                 "    for (uint32_t left = purr_made_now ? purr_made_now->queue->count + 1u : 0u; left && %smade_spawn(w, at); left--) {\n"
+                 "    purr_entity at = own ? e : %smade_parent(w, e, true);\n", p, w, p);
+    if (prog->made_over[side]) {
+        sb_printf(o, "    purr_entity last = {0};\n"
+                     "    uint32_t steps = purr_entity_slots_used(&w->entities) + (purr_made_now ? purr_made_now->queue->count : 0u) + 1u;\n"
+                     "    for (purr_entity up = at; purr_made_now && steps && !purr_entity_is_null(up); steps--) {\n"
+                     "        if (%smade_spawn(w, up)) last = up;\n"
+                     "        up = %smade_parent(w, up, true);\n"
+                     "    }\n"
+                     "    while (!purr_entity_is_null(last)) {\n"
+                     "        %s row;\n"
+                     "        const %s *t = purr_made_at_%s(w%s, at);\n"
+                     "        if (!t && !%smade_spawn(w, at) && (", p, p, t, t, t, *made_context(transform) ? ", bindings" : "", p);
+        if (transform->world_held) sb_printf(o, "purr_bound_load_%s(bindings, w, at, &row) || ", t);
+        sb_printf(o, "purr_load_%s(w, at, &row))) t = &row;\n"
+                     "        if (t) {\n"
+                     "            const purr_float4x4 local = purr_trs_f4x4(t->localPosition, purr_normalize_q(t->localRotation), t->localScale);\n"
+                     "            *matrix = *any ? purr_mul_f4x4(local, *matrix) : local;\n"
+                     "            *any = true;\n        }\n"
+                     "        const bool done = purr_entity_equal(at, last);\n"
+                     "        at = %smade_parent(w, at, true);\n"
+                     "        if (done) break;\n"
+                     "    }\n    return at;\n}\n\n", t, p);
+    } else sb_printf(o, "    for (uint32_t left = purr_made_now ? purr_made_now->queue->count + 1u : 0u; left && %smade_spawn(w, at); left--) {\n"
                  "        const %s *const t = purr_made_at_%s(w%s, at);\n"
                  "        if (t) {\n"
                  "            const purr_float4x4 local = purr_trs_f4x4(t->localPosition, purr_normalize_q(t->localRotation), t->localScale);\n"
                  "            *matrix = *any ? purr_mul_f4x4(local, *matrix) : local;\n"
                  "            *any = true;\n        }\n"
                  "        at = %smade_parent(w, at, true);\n"
-                 "    }\n    return at;\n}\n\n", p, w, made_context(transform)[0] ? ", const purr_component_binding *purr_bindings" : "", p, p, t, t, made_context(transform), p);
+                 "    }\n    return at;\n}\n\n", p, t, t, *made_context(transform) ? ", bindings" : "", p);
     if (!prog->children_asked[side]) return;
     // What is under a made entity: what the run put there, in that order, but what it put somewhere else after. Under one
     // with a row, what of that it made (`beneath`), after what the links say, but what it put under one it made (`over`)

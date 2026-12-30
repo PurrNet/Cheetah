@@ -51,9 +51,6 @@ void say_warning_at(const char *file, int line, int column, const char *fmt, ...
 void say_info_at(const char *file, int line, int column, const char *fmt, ...) SAY_FORMAT(4, 5);
 // More about the message before it: what to do.
 void say_note(const char *fmt, ...) SAY_FORMAT(1, 2);
-// While it's on, a warning or an info isn't said, nor what's under it: for code compiled a second time in one command,
-// whose warnings the first said.
-void say_errors_alone(bool on);
 // What a command was asked for and couldn't do, as an error whose `code` is a word of the command's own list, which the
 // program that ran it goes by (purr register's "sign-in"). In a terminal it's the command's answer, on stdout:
 // `sign-in: Nobody is signed in to PurrNet.`

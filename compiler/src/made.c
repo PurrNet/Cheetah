@@ -157,9 +157,17 @@ bool looks_under(const expr *e)
     return false;
 }
 
+// ...or for what is above one: its parent, or a place that goes by it
+static bool looks_above(const expr *e)
+{
+    static const char *const names[] = {"Parent", "LocalToWorld", "ParentToWorld", "ParentPoint"};
+    for (size_t i = 0; e->call == CALL_TRANSFORM && i < sizeof names / sizeof names[0]; i++) if (str_eq_c(e->name, names[i])) return true;
+    return false;
+}
+
 bool looks_moved(const expr *e, const bool beneath, const bool over)
 {
-    return ((beneath || over) && looks_under(e)) || (over && e->call == CALL_TRANSFORM && str_eq_c(e->name, "Parent"));
+    return ((beneath || over) && looks_under(e)) || (over && looks_above(e));
 }
 
 // Whether an entity is one the run made whatever happened: a Spawn, or a local that is only ever one
@@ -192,6 +200,7 @@ static bool made(const flow *f, const expr *e)
         if (e->call == CALL_SPAWN || e->call == CALL_LOAD) return true;
         if (e->method) return held(f, returned(e->method));
         if (f->beneath[e->local_world] && looks_under(e)) return true;
+        if (f->over[e->local_world] && looks_above(e)) return true; // (The parent of one with a row, too)
         return made(f, e->object) || any_made(f, (const expr *const *)e->args.items, e->args.count);
     case E_LITERAL: // Its fields hold what it's given
     case E_IS:
@@ -304,7 +313,9 @@ static void flow_expr(const expr *e, void *with)
     if (e->call == CALL_PARENT && !f->beneath[e->local_world] && e->args.items[0]->kind != E_DEFAULT && !surely_made(e->args.items[0]) && made(f, e->object)) {
         f->beneath[e->local_world] = f->changed = true;
     }
-    if (e->call == CALL_PARENT && !surely_made(e->object) && made(f, e->args.items[0])) f->over[e->local_world] = true;
+    if (e->call == CALL_PARENT && !f->over[e->local_world] && !surely_made(e->object) && made(f, e->args.items[0])) {
+        f->over[e->local_world] = f->changed = true;
+    }
     if (e->method) {
         hand(f, e, e->method);
         if (e->method->replaced_by) hand(f, e, runs(e->method));
@@ -496,6 +507,7 @@ static void run(program *prog, pieces *all, decl *code)
         each_in_stmt(f.code->body, &(each_in){mark_change, nothing, &f});
     }
     code->made_run = true;
+    code->made_over_own = f.over[0];
     prog->sees_made = true;
     for (int i = 0; i < 2; i++) prog->made_beneath[i] |= f.beneath[i], prog->made_over[i] |= f.over[i];
     for (int i = 0; i < f.reach.count; i++) f.reach.items[i]->code->made_in = true;

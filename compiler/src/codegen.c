@@ -402,6 +402,7 @@ typedef struct gen {
     // Whether the forms of functions handed a query are kept apart by whether a system that runs once a tick
     // hands it (query_codegen.inc, borrow_once)
     bool rows_split;
+    bool kept_split; // ...and by what the systems that hand it its query write of it (same_borrow_writes)
     // The statements being written in order, and which of them is: what comes after a local is where it's read
     // (local_borrows)
     struct stmt *const *run;
@@ -2661,6 +2662,12 @@ static void gen_long_literal(sb *o, int64_t v);
 static void gen_value_of(gen *g, sb *o, expr *e, type want);
 static bool cached_routine(const gen *g, const decl *m);
 static bool cached_any(const gen *g);
+static bool kept_any(const gen *g);
+static bool kept_variant(const gen *g, const borrow_variant *v);
+static const char *kept_name(const borrow_variant *v, const char *what);
+static void gen_routine_signature(gen *g, sb *o, const decl *m);
+static void gen_kept_types(gen *g);
+static void gen_kept_wrapper(gen *g, const decl *m);
 static bool local_prefab_roots(const gen *g); // prefab_codegen.inc
 static void gen_data_rows(gen *g);              // data_codegen.inc
 static bool places_many(const gen *g, stmt *const *run, int count); // spawn_codegen.inc
@@ -22373,6 +22380,7 @@ static bool query_asks_rows(const gen *g, const param *q, const int c)
 static void gen_query_walk(gen *g, const stmt *s, const char *gather);
 
 #include "index_codegen.inc"
+#include "kept_codegen.inc"
 
 static void gen_query_foreach(gen *g, const stmt *s)
 {
@@ -25377,7 +25385,7 @@ static void callees_first(const decl **items, const int count)
 // The name in C of the form of `m` being written (gen.borrow, cached_run, root_form, put_off)
 static const char *routine_form_cname(const gen *g, const decl *m)
 {
-    return m->borrows_queries ? borrow_cname(g->borrow) : g->cached_run ? cached_name(m, "run")
+    return m->borrows_queries && g->cached_run ? kept_name(g->borrow, "run") : m->borrows_queries ? borrow_cname(g->borrow) : g->cached_run ? cached_name(m, "run")
          : g->root_form ? root_cname(m, g->put_off) : g->put_off ? put_off_cname(m) : routine_cname(m);
 }
 
@@ -25544,7 +25552,7 @@ static void gen_routine(gen *g, const decl *m)
     sb_put(o, g->put_off ? ", as a system's rows call it where its World writes are put off until the rows are done\n" : "\n");
     code_start(g, m->at);
     // A cached function's code has a name of its own: its wrapper, which has the function's, comes after it
-    const bool cached = !g->borrow && cached_routine(g, m);
+    const bool kept = g->borrow && kept_variant(g, g->borrow), cached = kept || (!g->borrow && cached_routine(g, m));
     g->typing_params = true;
     g->cached_run = cached;
     // Its code is the form handed its caches; its wrapper, after it, has its name (declare_list_caches)
@@ -25635,7 +25643,8 @@ static void gen_routine(gen *g, const decl *m)
         g->typing_params = false;
         if (g->opts->split_code && m->inline_code) line_reset(g);
     }
-    if (cached) gen_cached_wrapper(g, m);
+    if (kept) gen_kept_wrapper(g, m);
+    else if (cached) gen_cached_wrapper(g, m);
     gen_sort_functions(g, NULL, m);
     if (m->is_worker || rows) {
         if (rows) { // Its rows' tasks spawn into the scene its own code does
@@ -33247,44 +33256,15 @@ static void want_levels(gen *g)
     mesh_lod_make_wanted();
 }
 
-static void note_path(char ***paths, int *count, const char *path)
-{
-    *paths = realloc(*paths, sizeof(char *) * (size_t)(*count + 1));
-    if (!*paths) abort();
-    char *copy = malloc(strlen(path) + 1);
-    if (!copy) abort();
-    strcpy(copy, path);
-    (*paths)[(*count)++] = copy;
-}
-
 static void note_watched(void *user, const char *path)
 {
     game_info *info = user;
-    note_path(&info->asset_paths, &info->asset_count, path);
-}
-
-// The files the game is made of besides its code (game_info.read_files): of every asset it declares, before a server's or a
-// release's pack leaves any out, as its Purr doesn't compile without them.
-static void note_read(const program *prog, game_info *info)
-{
-    for (int i = 0; i < prog->assets.count; i++) {
-        const decl *d = prog->assets.items[i];
-        for (int k = 0; d->asset && k < d->asset->count; k++) {
-            const asset_match *m = &d->asset->items[k];
-            if (m->built || !m->abs || !d->unit) continue; // What build code made is of the assets it reads
-            const bool fetched = asset_path_is_url(m->key, strlen(m->key));
-            note_path(&info->read_files, &info->read_count, fetched ? "" : d->unit->src->path);
-            note_path(&info->read_files, &info->read_count, m->abs);
-            for (int s = 0; s < m->side_count; s++) {
-                note_path(&info->read_files, &info->read_count, d->unit->src->path);
-                note_path(&info->read_files, &info->read_count, m->sides[s]);
-            }
-        }
-    }
-    for (int i = 0; i < prog->tweak_files.count; i++) {
-        note_path(&info->read_files, &info->read_count, "");
-        note_path(&info->read_files, &info->read_count, prog->tweak_files.items[i]);
-    }
+    info->asset_paths = realloc(info->asset_paths, sizeof(char *) * (size_t)(info->asset_count + 1));
+    if (!info->asset_paths) abort();
+    char *copy = malloc(strlen(path) + 1);
+    if (!copy) abort();
+    strcpy(copy, path);
+    info->asset_paths[info->asset_count++] = copy;
 }
 
 // The pack of the game's assets, as the files `opts` asks for: the file the
@@ -38373,7 +38353,6 @@ bool codegen(program *prog, const codegen_options *opts)
     const int declared_assets = prog->assets.count;
     decl **declared = reported ? arena_alloc(sizeof *declared * (size_t)(declared_assets ? declared_assets : 1)) : NULL;
     if (declared && declared_assets) memcpy(declared, prog->assets.items, sizeof *declared * (size_t)declared_assets);
-    if (opts->info && opts->list_read) note_read(prog, opts->info);
     if (opts->strip_unused_assets) program_strip_unused_assets(prog);
     order_arrays(prog);
     if (opts->info) {
@@ -38573,13 +38552,6 @@ bool codegen(program *prog, const codegen_options *opts)
     char simulation[65];
     for (int i = 0; i < 32; i++) snprintf(simulation + i * 2, 3, "%02x", g.simulation[i]);
     if (opts->info) memcpy(opts->info->simulation, simulation, sizeof simulation);
-    if (opts->simulation) { // Built again: the match it was
-        for (int i = 0; i < 32; i++) {
-            const char pair[3] = {opts->simulation[2 * i], opts->simulation[2 * i + 1], '\0'};
-            g.simulation[i] = (uint8_t)strtoul(pair, NULL, 16);
-        }
-        snprintf(simulation, sizeof simulation, "%s", opts->simulation);
-    }
 
     // Compatibility describes the complete client program. A server changes
     // only what is loaded, after the identity and public types are fixed.

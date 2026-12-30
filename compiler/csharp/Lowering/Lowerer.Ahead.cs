@@ -90,7 +90,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original) || !(Known(original) is Facts callee))
                             return false;
                         if (callee.World == Access.Write || callee.Transform == Access.Write || callee.Self != null && callee.Self.Use == Access.Write
-                            || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity)
+                            || callee.Components.Any(b => b.Use == Access.Write) || callee.Entity || callee.Alters)
                             return false;
                         break;
                     }

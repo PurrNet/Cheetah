@@ -258,6 +258,8 @@ endif()
 # ...in random runs held against a model, and what such runs see above and under what they move
 purr_e2e_test(added_random)
 purr_e2e_test(under_random)
+purr_e2e_test(parent_made) # ...and that a parent it has just spawned is one it can read and change
+purr_e2e_test(position_made) # ...with everything under it where it is then
 # ...in loops over a query's rows, which still go at once on the tick's threads
 purr_e2e_test(added_rows)
 if(PURR_PLATFORM)
@@ -2171,6 +2173,14 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_index_follow PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_index_follow PRIVATE PURR_IX_THREADS=1)
 endif()
+# Cached functions that go through a query's rows, each beside a loop that works the same out, and how often one was kept
+purr_e2e_test(kept_rows)
+target_compile_definitions(purrc_e2e_kept_rows PRIVATE PURR_INDEX_STATS)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_kept_rows PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_kept_rows PRIVATE PURR_KEPT_THREADS=1)
+endif()
+purr_test_parallel_work(purrc_e2e_kept_rows 1)
 string(REPLACE ";" "|" PURR_IX_EMULATOR "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME purrc_indexed_loops_same
     COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_indexed_loops>"
@@ -3969,7 +3979,9 @@ endforeach()
 # calls, and ones that read a field of the class above, each handed what it reaches as a method is
 # (identity-reach-properties), and ones that classes under theirs override, each read of an entity its own class's
 # (identity-overridden-properties), and functions handed another object's component, each handed its entity beside it
-# for the component's methods: a shown line, a Send and a Destroy on the Bag's object (identity-handed-entity), and
+# for the component's methods: a shown line, a Send and a Destroy on the Bag's object (identity-handed-entity), and a
+# struct's method and a static one that ask the object they are handed for its layer and its tag, and set them
+# (identity-struct-asks), and
 # changes through a reference in a loop, each turn's on the unit that turn names: by the `for`'s own variable, a local
 # of its block or a `switch`'s section, a counter its incrementors or its body move on (identity-loop-edits), and
 # effect prefabs, each `Instantiate` a shown line heard once as its line runs, handed the place, and no entity made
@@ -3987,7 +3999,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
-        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_loop_edits identity_effects
+        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_struct_asks identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"

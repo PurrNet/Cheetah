@@ -50,6 +50,7 @@ namespace PurrNet.Cheetah.CSharp
             public bool Read;                   // A loop reads the rows' own fields: the component is a binding
             public bool Inactive;               // It finds the objects that are off too (Identity.Active)
             public bool Named;                  // `Tag` is a name the code finds by, not a tag (Identity.Names)
+            public bool Owned;                  // The players' objects: its rows have an Owner, and are read with it (Identity.Players)
             public bool Changed;                // This machine's code changes its rows' [Local] fields where they are: `mut`
         }
 

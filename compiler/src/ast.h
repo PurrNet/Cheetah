@@ -1155,6 +1155,9 @@ typedef struct decl {
     // (check.c, settle_position_walks): position of its own Transform, read and set, and world.ParentToWorld(this).
     // And of Transform's rowPosition accessors, `row_above`: they are handed the row's walk (purr_above_row).
     bool row_walk, row_above;
+    // ...but not where its code puts an entity that has a row under one it has just spawned (made.h): what is above the
+    // row's own can then change as it runs
+    bool made_over_own;
     // ...and whose rows read nothing above their entities that another of its rows writes: it writes no Transform,
     // or none of its entities can be above another of its own. A run of its rows keeps what is above the last
     // parent it walked up from (its matrix, and that matrix's inverse) for the next row under the same parent.
@@ -1289,6 +1292,9 @@ typedef struct decl {
     // ...or that, but that it also reads other entities through a World it's handed and can't change (infer_looks): it
     // gives the same again until something it reads there is changed
     bool looks;
+    // ...or that, but that it goes through the rows of the queries it's handed, and takes nothing else, in a `cached`
+    // function: it gives the same again until one of those rows is changed (kept_codegen.inc)
+    bool keeps;
     unsigned char ends;   // Whether it's pure and always ends soon (gather_ends): 0 not asked yet, 1 yes, 2 no, or being asked
     int inline_candidate; // Index + 1 in the split helper pass, or zero
     bool inline_code; // Small pure helper kept static inline in calling split partitions (bounded fanout)
