@@ -716,9 +716,11 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         }
     }
 
-    // What an engine or an inspector is given of the objects the match keeps in more places than one
-    if (prog->uses_shared && prog->objects != OBJECTS_VALUES && !opts->declarations_only && !opts->build_program) {
-        plain_settle(prog);
+    // What an engine or a dev build's inspector is given of the objects the match keeps in more places than one
+    bool inspected = false;
+    for (int i = 0; i < prog->events.count; i++) inspected |= prog->events.items[i]->inspect_set;
+    if (prog->uses_shared && prog->objects != OBJECTS_VALUES && !opts->declarations_only && !opts->build_program && (opts->embed || inspected)) {
+        plain_settle(prog, opts->embed);
         if (diag_error_count()) return false;
     }
 

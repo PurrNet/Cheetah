@@ -89,10 +89,30 @@ static void shared_add_match_heap(decl *fn)
     vec_push(fn->heap_owners, NULL);
 }
 
-// `fn` reads objects of the type `d`
-static void shared_note_reads(decl *fn, const decl *d)
+// `fn` reads the field `f` of objects of the type `d`, or all of theirs (NULL)
+static void shared_note_reads(decl *fn, const decl *d, const field *f)
 {
-    if (d && d->is_shared && d->shared_index >= 0) fn->shared_reads = mask_or(fn->shared_reads, mask_bit(d->shared_index));
+    if (!d || !d->is_shared || d->shared_index < 0) return;
+    fn->shared_reads = mask_or(fn->shared_reads, mask_bit(d->shared_index));
+    for (int i = 0; i < fn->shared_fields.count; i++) {
+        const shared_read had = fn->shared_fields.items[i];
+        if (had.of == d && (had.field == f || !had.field)) return;
+    }
+    const shared_read one = {d, f};
+    vec_push(fn->shared_fields, one);
+}
+
+// `fn` reads a value of type `t` through, as its text does: every object in it, with those in them
+static void shared_note_whole(decl *fn, const type t, const int depth)
+{
+    if (!t.decl || depth > 32 || !mask_any(shared_type_mask_in(t, 0))) return;
+    if (t.kind == TY_STRUCT && t.decl->is_shared) {
+        for (int i = 0; i < fn->shared_fields.count; i++) {
+            if (fn->shared_fields.items[i].of == t.decl && !fn->shared_fields.items[i].field) return; // Been through
+        }
+        shared_note_reads(fn, t.decl, NULL);
+    }
+    for (int i = 0; i < t.decl->fields.count; i++) shared_note_whole(fn, t.decl->fields.items[i].type, depth + 1);
 }
 
 // `fn` hands a place to code that changes it: where that is an object's text or list, the match's heap is written
@@ -111,14 +131,15 @@ static comp_mask shared_every;
 static void shared_note_unknown(decl *fn)
 {
     fn->shared_reads = fn->shared_writes = fn->shared_allocs = fn->shared_rcs = shared_every;
+    fn->shared_unknown = true;
     shared_add_match_heap(fn);
 }
 
-static void shared_note_writes(decl *fn, const decl *owner, const bool reads)
+static void shared_note_writes(decl *fn, const decl *owner, const field *f, const bool reads)
 {
     if (owner->shared_index < 0) return;
     fn->shared_writes = mask_or(fn->shared_writes, mask_bit(owner->shared_index));
-    if (reads) shared_note_reads(fn, owner);
+    if (reads) shared_note_reads(fn, owner, f);
 }
 
 static void shared_walk_stmt(decl *fn, const stmt *s);
@@ -173,8 +194,8 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
     if (e->kind == E_NAME || e->kind == E_MEMBER) {
         const decl *owner = e->kind == E_NAME ? (e->bind == BIND_FIELD && fn->owner && fn->owner->is_shared ? fn->owner : NULL)
                           : e->object->type.kind == TY_STRUCT && e->object->type.decl->is_shared ? e->object->type.decl : NULL;
-        if (owner && write_target) shared_note_writes(fn, owner, compound);
-        else if (owner) shared_note_reads(fn, owner);
+        if (owner && write_target) shared_note_writes(fn, owner, e->field, compound);
+        else if (owner) shared_note_reads(fn, owner, e->field);
         if (e->property && e->property->get) shared_note_call(fn, e->property->get);
         // (Which object it is of is read, never written)
         if (e->kind == E_MEMBER) shared_walk_expr(fn, e->object, write_target && !owner, compound && !owner);
@@ -186,11 +207,17 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
         return;
     }
     if (e->lambda) shared_note_unknown(fn);
+    if (e->type.kind == TY_STRING) { // The text of what's in it, however it is asked for
+        for (int i = 0; !e->method && i < e->args.count; i++) shared_note_whole(fn, e->args.items[i]->type, 0);
+        if (e->object && !e->method) shared_note_whole(fn, e->object->type, 0);
+        if (e->kind == E_BINARY && e->lhs) shared_note_whole(fn, e->lhs->type, 0);
+        if (e->kind == E_BINARY && e->rhs) shared_note_whole(fn, e->rhs->type, 0);
+    }
     if (e->method) shared_note_call(fn, e->method);
     if (e->kind == E_LITERAL) {
         const decl *d = e->type_decl ? e->type_decl : e->type.decl;
         if (d->is_shared) shared_note_object(fn, d);
-        if (e->of_value && !d->is_shared) shared_note_reads(fn, e->inits.items[0].value->type.decl); // The plain value of an object
+        if (e->of_value && !d->is_shared) shared_note_reads(fn, e->inits.items[0].value->type.decl, NULL); // The plain value of an object
         for (int i = 0; !e->of_value && i < d->fields.count; i++) {
             const field *f = &d->fields.items[i];
             bool said = false;
@@ -1459,6 +1486,8 @@ static void shared_effects(program *prog)
             decl *code = k < 0 ? d : d->methods.items[k];
             code->shared_reads = code->shared_writes = code->shared_allocs = code->shared_rcs = mask_none();
             code->shared_calls.count = 0;
+            code->shared_fields.count = 0;
+            code->shared_unknown = false;
             if (code->body) shared_walk_stmt(code, code->body);
         }
     }

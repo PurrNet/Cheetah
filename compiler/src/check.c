@@ -17585,7 +17585,7 @@ static void check_var(checker *c, stmt *s)
                 else diag_note("use a list: 'List<int> " STR_FMT " = [1, 2];'", STR_ARG(s->name));
             }
             value = check_list_literal(c, s->value, s->type, false);
-        } else if (names_match_object(c, s->value)) { // `Row b = c.best;` in a view: as with `var`, whichever way the match keeps it
+        } else if (names_match_object(c, s->value, s->type)) { // `Row b = c.best;` in a view: as with `var`, whichever way the match keeps it
             value = check_expr_any(c, s->value);
             if (same_but_kept(s->type, value)) s->type = value;
             else value = check_expr_want_checked(c, s->value, s->type, true);
@@ -17873,7 +17873,7 @@ static void check_stmt(checker *c, stmt *s)
                 diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
                 diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)
-                       && !(names_match_object(c, s->value) && same_but_kept(declared, element))) {
+                       && !(names_match_object(c, s->value, declared) && same_but_kept(declared, element))) {
                 diag_error(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
                 diag_note("write 'foreach (var " STR_FMT " in ...)'", STR_ARG(s->name));
             }

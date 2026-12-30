@@ -1,10 +1,11 @@
 // Code generation for `shared struct` stores (purr/store.h).
 // Zero effect on programs that declare no `shared struct` (prog->uses_shared == false).
 
-// Emits a pointer to shared store `sidx`: works in systems/handlers (`purr_w`) AND functions/methods (`purr_stores`).
+// Emits a pointer to shared store `sidx`: works in systems/handlers (`purr_w`) AND functions/methods (`purr_stores`), which
+// local handlers have too, as the objects of what they hear are in stores of its own (gen_heard_stores).
 static void gen_store_ptr(const gen *g, sb *o, const int sidx)
 {
-    if (own_routine(g) && !g->task) sb_printf(o, "&purr_stores[%du]", sidx); // (A function's code copied into a system's is the system's)
+    if ((own_routine(g) && !g->task) || !has_world(g)) sb_printf(o, "&purr_stores[%du]", sidx); // (A function's code copied into a system's is the system's)
     else sb_printf(o, "&purr_w->purr_stores[%du]", sidx);
 }
 

@@ -49,6 +49,9 @@ static decl *found(const program *prog, const decl *p)
     return NULL;
 }
 
+// Whether an engine is given them (plain_settle)
+static bool for_engine;
+
 static bool make(program *prog, decl *d, const making *outer)
 {
     if (d->plain_made) return true;
@@ -57,9 +60,11 @@ static bool make(program *prog, decl *d, const making *outer)
     const bool written = d->kind != DECL_LIST && d->kind != DECL_MAP && d->kind != DECL_ARRAY && !d->optional_of;
     bool other = false;
     for (int i = 0; i < d->fields.count; i++) {
-        const field *f = &d->fields.items[i];
+        field *f = &d->fields.items[i];
         if (!make_type(prog, f->type, &here)) {
             if (!written) return false; // The field it's in says so
+            f->plain_left = other = true;
+            if (!for_engine) continue; // An inspector shows the rest
             diag_error(f->at, "'" STR_FMT "' can come to hold the object it's in, and the engine can't be given one of those yet", STR_ARG(f->name));
             diag_note("keep the entity it means, or its index in a list of the component's");
             continue;
@@ -77,6 +82,7 @@ static bool make(program *prog, decl *d, const making *outer)
     p->fields.count = p->fields.cap = 0;
     for (int i = 0; i < d->fields.count; i++) {
         field f = d->fields.items[i];
+        if (f.plain_left) continue;
         f.type = plain_type(f.type);
         vec_push(p->fields, f);
     }
@@ -87,8 +93,9 @@ static bool make(program *prog, decl *d, const making *outer)
     return true;
 }
 
-void plain_settle(program *prog)
+void plain_settle(program *prog, const bool engine)
 {
+    for_engine = engine;
     for (int i = 0; i < prog->components.count; i++) make(prog, prog->components.items[i], NULL);
     for (int i = 0; i < prog->local_parts.count; i++) make(prog, prog->local_parts.items[i], NULL);
     for (int i = 0; i < prog->singletons.count; i++) make(prog, prog->singletons.items[i], NULL);

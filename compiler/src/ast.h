@@ -304,6 +304,12 @@ typedef struct sig_item {
 
 typedef VEC(sig_item) sig_items;
 
+// A field of objects of the type `of` that code reads, or all of them (`field` NULL)
+typedef struct shared_read {
+    const struct decl *of;
+    const struct field *field;
+} shared_read;
+
 // A version of a function that keeps objects a call hands it, where the function itself has plain values (objects.h)
 typedef struct object_version {
     uint64_t groups; // The groups of its places that do, a bit each from group 1 on
@@ -405,6 +411,8 @@ typedef struct field {
     // An input's, hidden (keep_tracked): what its field number last_of - 1 was the tick before the last, or, of the game's
     // several inputs in it, field number last_part - 1 of that one
     int last_of, last_part;
+    bool plain_left; // It can come to hold the object it's in, so an inspector's value has none of it (plain.h)
+    bool heard; // An object's: a local handler's code may read it, so an event's record has it (heard_heap_codegen.inc)
 } field;
 
 typedef enum param_mode {
@@ -854,6 +862,8 @@ typedef struct decl {
     comp_mask shared_allocs; // Systems/functions: shared stores allocated into (Slot { ... })
     comp_mask shared_rcs;    // Systems/functions: shared stores retained/released
     comp_mask shared_locals; // Routines: shared stores held by any local variable or value param
+    VEC(shared_read) shared_fields; // ...and which fields, by this routine's own code
+    bool shared_unknown;     // Runs code that isn't followed, which may read or change anything of any object
     VEC(struct decl *) shared_calls; // Routines: the ones their code calls, whose reads and writes of objects are theirs too
     comp_mask shared_caller_live; // Functions/methods: shared stores live in a local/value-param across any call site
     bool gathers_shared_store; // Per-entity system whose shared-store field writes run via sharded gather

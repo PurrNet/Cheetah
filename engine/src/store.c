@@ -1,4 +1,5 @@
 #include "purr/store.h"
+#include "purr/text.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +8,48 @@
 
 PURR_THREAD_LOCAL purr_store *purr_active_stores;
 PURR_THREAD_LOCAL const purr_store *purr_confirmed_stores;
+
+void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const uint32_t id)
+{
+    if (refs->count == refs->room) {
+        const uint32_t room = refs->room ? refs->room * 2u : 16u;
+        purr_object_ref *items = purr_scratch_memory((size_t)room * sizeof *items);
+        if (refs->count) memcpy(items, refs->items, (size_t)refs->count * sizeof *items);
+        refs->items = items;
+        refs->room = room;
+    }
+    refs->items[refs->count++] = (purr_object_ref){store, id};
+}
+
+static uint32_t ref_place(const uint32_t store, const uint32_t id)
+{
+    const uint64_t n = ((uint64_t)store << 32 | id) * UINT64_C(0x9E3779B97F4A7C15);
+    return (uint32_t)(n >> 32);
+}
+
+uint32_t purr_object_refs_number(purr_object_refs *refs, const uint32_t store, const uint32_t id)
+{
+    if (!refs->places || refs->count * 2u > refs->mask) {
+        const uint32_t mask = refs->places ? refs->mask * 2u + 1u : 31u;
+        uint32_t *places = purr_scratch_memory(((size_t)mask + 1u) * sizeof *places);
+        memset(places, 0, ((size_t)mask + 1u) * sizeof *places);
+        for (uint32_t i = 0; i < refs->count; i++) {
+            uint32_t at = ref_place(refs->items[i].store, refs->items[i].id) & mask;
+            while (places[at]) at = (at + 1u) & mask;
+            places[at] = i + 1u;
+        }
+        refs->places = places;
+        refs->mask = mask;
+    }
+    uint32_t at = ref_place(store, id) & refs->mask;
+    for (; refs->places[at]; at = (at + 1u) & refs->mask) {
+        const purr_object_ref had = refs->items[refs->places[at] - 1u];
+        if (had.store == store && had.id == id) return refs->places[at];
+    }
+    purr_object_refs_add(refs, store, id);
+    refs->places[at] = refs->count;
+    return refs->count;
+}
 
 static uint32_t bytes_of(const uint64_t n)
 {

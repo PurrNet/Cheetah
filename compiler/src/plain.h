@@ -13,8 +13,9 @@
 // fields by the same names, with values in the objects' places (decl.plain). A type with none in it is its own.
 
 // Makes them (program.plains), of what the game keeps in its match and sends. An object that can come to hold itself has
-// no value that says it whole, which is said where the field is
-void plain_settle(program *prog);
+// no value that says it whole: for an `engine` that's said where the field is, and an inspector shows the others
+// (field.plain_left)
+void plain_settle(program *prog, bool engine);
 
 // `d` as another program has it
 static inline const decl *plain_decl(const decl *d) { return d->plain ? d->plain : d; }

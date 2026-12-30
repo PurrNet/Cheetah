@@ -83,6 +83,11 @@ static void gen_plain_show_head(sb *o, const decl *d)
     else sb_printf(o, "PURR_HELPER void purr_plain_show_%s(const %s *v, %s *to, purr_packet *out)", name, name, type_cname(d->plain));
 }
 
+static bool plain_leaves(const decl *d, const int field)
+{
+    return (d->is_object ? d->value_of : d)->fields.items[field].plain_left;
+}
+
 static void gen_plain_show(sb *o, const decl *d)
 {
     gen_plain_show_head(o, d);
@@ -90,6 +95,7 @@ static void gen_plain_show(sb *o, const decl *d)
     if (d->is_object) sb_printf(o, "    const purr_store *const purr_st = purr_store_active(%du);\n    (void)purr_st;\n", d->shared_index);
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
+        if (plain_leaves(d, i)) continue;
         const char *name = field_cname(f);
         sb from = {0}, to = {0};
         if (d->is_object) sb_printf(&from, "(*purr_sref_%s_%s(purr_st, v))", type_cname(d), name);
@@ -133,6 +139,7 @@ static void gen_plain_at(sb *o, const decl *d)
         const type t = d->fields.items[i].type;
         const char *f = field_cname(&d->fields.items[i]);
         const bool differs = plain_differs(t);
+        if (plain_leaves(d, i)) continue;
         if (differs && (t.decl->is_box || t.kind != TY_STRUCT)) continue;
         sb_printf(o, "    if (offset - (uint32_t)offsetof(%s, %s) < (uint32_t)sizeof(((%s *)0)->%s)) {\n        const uint32_t in = offset - (uint32_t)offsetof(%s, %s);\n",
                   pname, f, pname, f, pname, f);

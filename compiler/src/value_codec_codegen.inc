@@ -6,7 +6,10 @@ static int client_codec_type(client_codec *codec, const type t)
     }
     const int id = codec->count;
     vec_push(*codec, t);
-    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return id;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) { // The fields read of an object: its number says which it is
+        for (int i = 0; i < t.decl->fields.count; i++) if (t.decl->fields.items[i].heard) client_codec_type(codec, t.decl->fields.items[i].type);
+        return id;
+    }
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD
         || t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET
         || t.kind == TY_ARRAY || t.kind == TY_GRID) {
@@ -58,7 +61,7 @@ static uint64_t client_codec_minbytes(const program *prog, const type t)
     if (t.kind == TY_ARRAY) return (uint64_t)t.decl->array_length * client_codec_minbytes(prog, t.decl->fields.items[0].type);
     if (t.kind == TY_RECORD && t.decl->array_of)
         return (uint64_t)t.decl->array_length * client_codec_minbytes(prog, (type){TY_RECORD, t.decl->array_of});
-    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return 4;
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return 1;
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         uint64_t bytes = 0;
         for (int i = 0; i < t.decl->fields.count; i++) {
@@ -128,6 +131,8 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
     } else if (t.kind == TY_RECORD && t.decl->array_of) {
         sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) purr_client_put%d(out, &v->at[i], depth + 1u);\n",
                   t.decl->array_length, client_codec_id(codec, (type){TY_RECORD, t.decl->array_of}));
+    } else if (t.kind == TY_STRUCT && t.decl->is_shared) {
+        sb_printf(o, "    purr_write_varint(out, v->id ? purr_object_refs_number(&purr_value_objects, %du, v->id) : 0u);\n", t.decl->shared_index);
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -222,6 +227,19 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
     } else if (t.kind == TY_RECORD && t.decl->array_of) {
         sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) if (!purr_client_get%d(in, &v->at[i], where, depth + 1u, budget)) return false;\n",
                   t.decl->array_length, client_codec_id(codec, (type){TY_RECORD, t.decl->array_of}));
+    } else if (t.kind == TY_STRUCT && t.decl->is_shared) {
+        // One met before, of the same type, or the next, which is made here and gets its fields after (purr_client_get_objects)
+        sb_printf(o, "    const uint32_t number = purr_read_varint(in);\n"
+                     "    v->id = 0u;\n"
+                     "    if (!number) return !in->failed;\n"
+                     "    if (number <= purr_value_objects.count) {\n"
+                     "        if (purr_value_objects.items[number - 1u].store != %du) return false;\n"
+                     "        v->id = purr_value_objects.items[number - 1u].id;\n"
+                     "        return true;\n    }\n"
+                     "    if (number != purr_value_objects.count + 1u || !purr_client_budget(budget, sizeof(purr_shared_data_%s) + 64u)) return false;\n"
+                     "    v->id = purr_store_alloc_raw(purr_store_active(%du), &purr_store_desc_%s, false);\n"
+                     "    purr_object_refs_add(&purr_value_objects, %du, v->id);\n", t.decl->shared_index, type_cname(t.decl), t.decl->shared_index,
+                  type_cname(t.decl), t.decl->shared_index);
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -367,6 +385,8 @@ static void gen_client_codec_skip(gen *g, const client_codec *codec, const int i
     } else if (t.kind == TY_RECORD && t.decl->array_of) {
         sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) if (!purr_client_skip%d(in, depth + 1u)) return false;\n",
                   t.decl->array_length, client_codec_id(codec, (type){TY_RECORD, t.decl->array_of}));
+    } else if (t.kind == TY_STRUCT && t.decl->is_shared) {
+        sb_put(o, "    purr_read_varint(in);\n");
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -422,9 +442,50 @@ static void gen_client_codec_skip(gen *g, const client_codec *codec, const int i
     sb_put(o, "    return !in->failed;\n}\n\n");
 }
 
+static bool client_codec_objects(const client_codec *codec)
+{
+    for (int i = 0; i < codec->count; i++) if (codec->items[i].kind == TY_STRUCT && codec->items[i].decl->is_shared) return true;
+    return false;
+}
+
+// The objects a value refers to, after it: what's read of each, which can refer to more. A list of them isn't gone
+// through by calls within calls, so a long chain of objects takes no more of the stack than one
+static void gen_client_codec_objects(gen *g, const client_codec *codec)
+{
+    if (!client_codec_objects(codec)) return;
+    sb *o = &g->c;
+    for (int get = 0; get < 2; get++) {
+        sb_put(o, get ? "PURR_HELPER bool purr_client_get_objects(purr_reader *in, uint64_t *budget)\n{\n"
+                      : "PURR_HELPER void purr_client_put_objects(purr_writer *out)\n{\n");
+        sb_put(o, "    for (; purr_value_objects.done < purr_value_objects.count; purr_value_objects.done++) {\n"
+                  "        const purr_object_ref one = purr_value_objects.items[purr_value_objects.done];\n"
+                  "        switch (one.store) {\n");
+        for (int i = 0; i < codec->count; i++) {
+            const decl *d = codec->items[i].decl;
+            if (codec->items[i].kind != TY_STRUCT || !d->is_shared) continue;
+            bool any = false;
+            for (int k = 0; k < d->fields.count; k++) {
+                const field *f = &d->fields.items[k];
+                if (!f->heard) continue;
+                if (!any) sb_printf(o, "        case %du: { // " STR_FMT "\n            purr_store *const st = purr_store_active(%du);\n", d->shared_index,
+                                    STR_ARG((d->value_of ? d->value_of : d)->qualified), d->shared_index);
+                any = true;
+                const int id = client_codec_id(codec, f->type);
+                const char *name = type_cname(d), *fn = field_cname(f);
+                if (get) sb_printf(o, "            { %s v = {0}; if (!purr_client_get%d(in, &v, PURR_IN_MATCH, 0u, budget)) return false; *purr_smut_%s_%s(st, (%s){one.id}) = v; }\n",
+                                   shared_column_type(f->type), id, name, fn, name);
+                else sb_printf(o, "            purr_client_put%d(out, purr_sref_%s_%s(st, (%s){one.id}), 0u);\n", id, name, fn, name);
+            }
+            if (any) sb_put(o, "            break;\n        }\n");
+        }
+        sb_printf(o, "        default: break;\n        }\n    }\n%s}\n\n", get ? "    return true;\n" : "");
+    }
+}
+
 static void gen_client_codecs(gen *g, client_codec *codec)
 {
     sb *o = &g->c;
+    if (client_codec_objects(codec)) sb_put(o, "// The objects in the value being written or read, which it says by their numbers here\nstatic _Thread_local purr_object_refs purr_value_objects;\n\n");
     sb_put(o, "PURR_HELPER bool purr_client_budget(uint64_t *remaining, uint64_t bytes)\n{\n"
               "    if (bytes > *remaining) return false;\n    *remaining -= bytes;\n    return true;\n}\n\n");
     // purr_write_bytes and purr_read_bytes with their usual case (room, no
@@ -485,6 +546,7 @@ static void gen_client_codecs(gen *g, client_codec *codec)
         gen_client_codec_value(g, codec, i);
         gen_client_codec_skip(g, codec, i);
     }
+    gen_client_codec_objects(g, codec);
 }
 
 // Whether a value of `t` holds anything in the heap (text, lists, maps, sets,

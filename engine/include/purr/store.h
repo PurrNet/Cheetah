@@ -99,6 +99,24 @@ static inline bool purr_store_same(const uint32_t a, const uint32_t b)
     return ((a ^ b) & ~PURR_STORE_CONFIRMED) == 0u;
 }
 
+// The objects a value going into bytes refers to, or one read back from them: each once, in the order it's first met, so
+// a value says one by its number there (1 and up) and two names for one object stay that. `done` is how many of them had
+// their own fields written or read, which can add more. In the scratch area, for as long as the value takes.
+typedef struct purr_object_ref {
+    uint32_t store, id;
+} purr_object_ref;
+
+typedef struct purr_object_refs {
+    purr_object_ref *items;
+    uint32_t count, room, done;
+    uint32_t *places, mask; // Which number an object has, by its hash: 0 where there's none
+} purr_object_refs;
+
+// Adds one that's new, as reading does.
+void purr_object_refs_add(purr_object_refs *refs, uint32_t store, uint32_t id);
+// The number of object `id` of `store`, added if it's new.
+uint32_t purr_object_refs_number(purr_object_refs *refs, uint32_t store, uint32_t id);
+
 // Active rows in chunk `c`.
 static inline uint32_t purr_store_chunk_rows(const purr_store *st, const uint32_t chunk)
 {

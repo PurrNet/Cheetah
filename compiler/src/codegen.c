@@ -357,6 +357,7 @@ typedef struct gen {
     client_codec value_codec;
     uint32_t value_schema;
     bool heard_heap;
+    bool heard_objects;                       // ...and some of what it records says objects of the match's stores
     bool list_caches;      // The function being generated has purr_lc, a run cache for each list it indexes (declare_list_caches)
     bool grid_caches;      // ...and purr_gc, a chunk cache for each grid type (gen_grid_caches). A default's value has none
     // The lists the loops being generated index through a view found before the loop (purr_list_loop, loop_views):
@@ -911,6 +912,7 @@ static bool makes_objects(const expr *e)
 
 static void gen_store_ptr(const gen *g, sb *o, int sidx);
 static bool confirms_objects(const gen *g);
+static const char *shared_column_type(type t);
 static void gen_frame_stores(gen *g, const char *pad);
 static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
 
@@ -12135,12 +12137,12 @@ static void gen_fields(const gen *g, sb *o, const decl *d)
     (void)g;
 }
 
-// Whether an array's element type has been written: a built-in type or an
-// enum always, a struct once it is, an array once it is.
+// Whether an array's element type has been written: a built-in type, an enum
+// or an object's number always, a struct once it is, an array once it is.
 static bool array_element_written(const gen *g, const type t, const bool *array_done, const bool *struct_done)
 {
     if (t.kind == TY_ARRAY) return array_done[t.decl->index];
-    if (t.kind != TY_STRUCT) return true;
+    if (t.kind != TY_STRUCT || t.decl->is_shared) return true;
     for (int i = 0; i < g->prog->structs.count; i++) {
         if (g->prog->structs.items[i] == t.decl) return struct_done[i];
     }
@@ -19311,6 +19313,7 @@ static void gen_hear_rows(gen *g)
         sb_printf(o, "        if (most > (UINT32_MAX - 64u) / sizeof(purr_heard_rows%d)) purr_out_of_memory();\n", n);
         if (heap) {
             sb_put(o, "        purr_writer purr_captured = {.grows = true};\n");
+            gen_heard_objects(g, o, "begin");
             sb_printf(o, "        purr_heard_rows%d *const rows = purr_alloc_zeroed(most, sizeof *rows);\n        uint32_t count = 0;\n", n);
         } else {
             sb_printf(o, "        purr_heard *r = purr_event_log_push(log, (uint32_t)(sizeof *r + most * sizeof(purr_heard_rows%d)), "
@@ -19369,10 +19372,12 @@ static void gen_hear_rows(gen *g)
                 gen_heard_plain(o, p->type.decl, place.data);
                 if (journals_clients(prog)) gen_heard_recipient_plain(g, p->type.decl, place.data);
             }
+            if (heap) gen_heard_objects(g, o, "put");
             sb_put(o, "                }\n            }\n        }\n");
         }
         if (heap) {
             sb_printf(o, "        const uint32_t purr_fixed = (uint32_t)(sizeof(purr_heard) + count * sizeof(purr_heard_rows%d));\n", n);
+            gen_heard_objects(g, o, "end");
             gen_heard_tail(o, "purr_fixed");
             sb_put(o, "        purr_heard *r = purr_event_log_push(log, purr_fixed + 4u + purr_captured.size, PURR_HEARD_BUILD);\n"
                       "        if (count) memcpy(r + 1, rows, purr_fixed - sizeof *r);\n        free(rows);\n");
@@ -19611,7 +19616,9 @@ static void gen_hear(gen *g)
                       "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                       "    purr_text_use(&w->heap, saved_local);\n");
             sb_put(o, "    purr_writer purr_captured = {.grows = true};\n");
+            gen_heard_objects(g, o, "begin");
             gen_heard_capture(g, o, event, event, "v.event", NULL, 0, false);
+            gen_heard_objects(g, o, "put");
             if (heard_value_heap(g, event, event)) sb_put(o, "    const uint32_t purr_event_bytes = purr_captured.size;\n");
             gen_heard_plain(o, event, "v.event");
         }
@@ -19656,6 +19663,8 @@ static void gen_hear(gen *g)
             }
         }
         if (heap) {
+            gen_heard_objects(g, o, "put");
+            gen_heard_objects(g, o, "end");
             gen_heard_tail(o, "(sizeof(purr_heard) + sizeof v)");
             sb_put(o, "    purr_heard *r = purr_event_log_push(purr_listening, (uint32_t)(sizeof *r + sizeof v + 4u + purr_captured.size), PURR_HEARD_BUILD);\n");
         } else sb_put(o, "    purr_heard *r = purr_event_log_push(purr_listening, (uint32_t)(sizeof *r + sizeof v), PURR_HEARD_BUILD);\n");
@@ -23690,6 +23699,8 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     names_start(g);
     g->routine = NULL;
     g->code = sys;
+    if (g->prog->uses_shared && !has_world(g)) line(g, o, "purr_store *const purr_stores = purr_active_stores;");
+    if (g->prog->uses_shared && !has_world(g)) line(g, o, "(void)purr_stores;");
     if (logs) line(g, o, "(void)purr_log;");
     if (guard) {
         if (g->has_scene) line(g, o, "(void)purr_scene;");
@@ -25501,6 +25512,18 @@ static void gen_forget(gen *g)
 // sent to.
 #include "availability_codegen.inc"
 
+// The objects of the events being delivered are in stores of their own, as their text is in a heap of its own: what their
+// handlers read objects in, until all have run
+static void gen_heard_stores(gen *g, const bool begin)
+{
+    if (!g->heard_objects) return;
+    const int stores = g->prog->shared_structs.count;
+    if (begin) sb_printf(&g->c, "    purr_store *const saved_stores = purr_active_stores;\n    purr_store captured_stores[%d] = {0};\n"
+                                "    purr_stores_use(captured_stores);\n", stores);
+    else sb_printf(&g->c, "    for (uint32_t i = 0; i < %du; i++) purr_store_free(&captured_stores[i], purr_store_descs[i]);\n"
+                          "    purr_stores_use(saved_stores);\n", stores);
+}
+
 static void gen_heard(gen *g)
 {
     const program *prog = g->prog;
@@ -25600,7 +25623,9 @@ static void gen_heard(gen *g)
                   "    const uint64_t captured_mark = purr_scratch_mark();\n"
                   "    purr_text_use(&captured, saved_local);\n"
                   "    uint64_t budget = SIZE_MAX;\n"
-                  "    bool valid = true;\n"
+                  "    bool valid = true;\n");
+        gen_heard_stores(g, true);
+        sb_put(o,
                   "    for (const purr_heard *r; valid && (r = purr_event_log_next(&l->purr_heard, &at));)\n"
                   "        valid = purr_heard_heap_decode(*r, (const uint8_t *)r, (uint8_t *)(uintptr_t)r, &budget);\n"
                   "    if (!valid) purr_event_log_clear(&l->purr_heard);\n"
@@ -25620,6 +25645,7 @@ static void gen_heard(gen *g)
                   event_reads_rows(event) ? ", &l->purr_heard, at" : "");
     }
     sb_put(o, "        default: break;\n        }\n    }\n    purr_event_log_clear(&l->purr_heard);\n");
+    if (g->heard_heap) gen_heard_stores(g, false);
     if (g->heard_heap) sb_put(o, "    purr_heaps_free(&captured);\n    purr_scratch_reset(captured_mark);\n"
                                "    purr_text_use(saved_match, saved_local);\n");
     sb_put(o, "}\n\n");
@@ -37263,8 +37289,11 @@ static void gen_client_event_check(gen *g)
                   "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
                   "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                   "    const uint64_t mark = purr_scratch_mark();\n"
-                  "    purr_text_use(&captured, saved_local);\n"
-                  "    const bool ok = purr_game_check_client_events_inner(data, size, build, count);\n"
+                  "    purr_text_use(&captured, saved_local);\n");
+        gen_heard_stores(g, true);
+        sb_put(o, "    const bool ok = purr_game_check_client_events_inner(data, size, build, count);\n");
+        gen_heard_stores(g, false);
+        sb_put(o,
                   "    purr_heaps_free(&captured);\n    purr_scratch_reset(mark);\n"
                   "    purr_text_use(saved_match, saved_local);\n    return ok;\n}\n\n");
     }
@@ -38966,6 +38995,7 @@ static void codegen_side(void *context, const uint32_t i)
     if (i == 0) {
         collect_heard_reads(g);
         refuse_other_times(g);
+        collect_heard_objects(g);
         collect_heard_codecs(g);
         collect_shard_codecs(g);
         return;
