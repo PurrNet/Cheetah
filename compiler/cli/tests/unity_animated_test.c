@@ -1,0 +1,513 @@
+// A collider that an Animator or an Animation of Unity's moves, baked (unity_animated.inc): the match plays neither, so
+// the collider stays where the scene has it while the platform goes up and down, and the build says so. Nothing is baked
+// another way for it.
+
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L // fileno, dup
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "packages.h"
+#include "sys.h"
+#include "purr_test.h"
+#include "unity_assets.h"
+#include "unity_twin_yaml.h"
+
+#ifdef _WIN32
+#include <io.h>
+#define test_dup _dup
+#define test_dup2 _dup2
+#define test_fileno _fileno
+#define test_close _close
+#else
+#include <unistd.h>
+#define test_dup dup
+#define test_dup2 dup2
+#define test_fileno fileno
+#define test_close close
+#endif
+
+static const char *text_of(const unity_sources *s, const char *path)
+{
+    for (int i = 0; i < s->count; i++) {
+        if (strcmp(s->items[i].path, path) == 0) return s->items[i].text;
+    }
+    return NULL;
+}
+
+// The bake of the project whose Assets folder is `assets`, and what it said on stderr, into `said` (its line ends '\n'
+// alone). Gives whether it read it.
+static bool bake_saying(const char *assets, unity_sources *s, char *said, const size_t capacity)
+{
+    static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
+    said[0] = '\0';
+    FILE *capture = tmpfile();
+    if (!capture) return false;
+    fflush(stderr);
+    const int saved = test_dup(test_fileno(stderr));
+    test_dup2(test_fileno(capture), test_fileno(stderr));
+    const bool read = unity_assets_read(assets, packages, 2, s);
+    fflush(stderr);
+    test_dup2(saved, test_fileno(stderr));
+    test_close(saved);
+    rewind(capture);
+    size_t n = 0;
+    for (int c; (c = fgetc(capture)) != EOF;) {
+        if (c != '\r' && n + 1 < capacity) said[n++] = (char)c;
+    }
+    said[n] = '\0';
+    fclose(capture);
+    return read;
+}
+
+// Whether the bake of `root` says `expected` and nothing else, printing what it said where it doesn't
+static bool bakes_saying(const char *root, const char *expected)
+{
+    static char said[8192];
+    char *assets = path_join(root, "Assets");
+    unity_sources s = {0};
+    const bool read = bake_saying(assets, &s, said, sizeof said);
+    unity_sources_free(&s);
+    free(assets);
+    if (read && strcmp(said, expected) == 0) return true;
+    printf("    the bake said:\n%s\n    not:\n%s\n", said, expected);
+    return false;
+}
+
+static void put(const char *root, const char *file, const char *text)
+{
+    char *path = path_join(root, file);
+    char *dir = path_dir(path);
+    sys_mkdirs(dir);
+    sys_write_text(path, text);
+    free(dir);
+    free(path);
+}
+
+static char *scratch(const char *name)
+{
+    char *root = path_join(PURR_UNITY_ANIMATED_SCRATCH, name);
+    sys_remove_tree(root);
+    sys_mkdirs(root);
+    return root;
+}
+
+#define YAML_HEAD "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+#define LIFT_GUID "7e570000000000000000000000000001"
+#define YARD_GUID "7e570000000000000000000000000002"
+#define UP_GUID "7e570000000000000000000000000011"    // A clip
+#define STILL_GUID "7e570000000000000000000000000012" // ...and another
+#define PLAYS_GUID "7e570000000000000000000000000021" // A controller
+#define OTHER_GUID "7e570000000000000000000000000022" // ...and another
+#define ASSET(id, guid) "{fileID: " id ", guid: " guid ", type: 2}"
+#define CLIP(guid) ASSET("7400000", guid)
+#define NONE "{fileID: 0}"
+
+// ---- Clips and controllers, as Unity saves them ----
+
+#define A_KEY(time, value) "      - serializedVersion: 3\n        time: " time "\n        value: {" value "}\n        tangentMode: 0\n"
+#define A_CURVE_ORDERED(path, order, keys)                                                                             \
+    "  - curve:\n      serializedVersion: 2\n      m_Curve:\n" keys "      m_PreInfinity: 2\n      m_PostInfinity: 2\n"  \
+    "      m_RotationOrder: " order "\n    path: " path "\n"
+#define A_CURVE(path, keys) A_CURVE_ORDERED(path, "4", keys)
+#define UP(path) A_CURVE(path, A_KEY("0", "x: 0, y: 0, z: 0") A_KEY("1", "x: 0, y: 3, z: 0"))
+#define KEPT_AT(path, value) A_CURVE(path, A_KEY("0", value) A_KEY("1", value))
+#define TURNED(path, axis) A_CURVE(path, A_KEY("0", "x: 0, y: 0, z: 0, w: 1") A_KEY("1", axis ": 0.70710677, w: 0.70710677"))
+#define ROUND(path, axis) A_CURVE(path, A_KEY("0", "x: 0, y: 0, z: 0") A_KEY("1", axis ": 360"))
+
+// A clip's own curves, each sort's or NULL
+typedef struct clip {
+    const char *moves, *turns, *angles, *sizes;
+    bool legacy; // One an Animation plays, and an Animator doesn't
+} clip;
+
+static void clip_lines(char *out, const size_t size, const char *id, const char *name, const clip c)
+{
+    snprintf(out, size, "--- !u!74 &%s\nAnimationClip:\n  m_Name: %s\n  serializedVersion: 7\n  m_Legacy: %d\n"
+                        "  m_RotationCurves:%s%s  m_CompressedRotationCurves: []\n  m_EulerCurves:%s%s  m_PositionCurves:%s%s  m_ScaleCurves:%s%s"
+                        "  m_FloatCurves:\n  - curve:\n      m_Curve:\n      - time: 0\n        value: 1\n    attribute: m_Intensity\n    path: Lamp\n"
+                        "    classID: 108\n",
+             id, name, c.legacy, c.turns ? "\n" : " []\n", c.turns ? c.turns : "", c.angles ? "\n" : " []\n", c.angles ? c.angles : "",
+             c.moves ? "\n" : " []\n", c.moves ? c.moves : "", c.sizes ? "\n" : " []\n", c.sizes ? c.sizes : "");
+}
+
+static void meta(const char *root, const char *file, const char *guid)
+{
+    char path[128], text[128];
+    snprintf(path, sizeof path, "Assets/%s.meta", file);
+    snprintf(text, sizeof text, "fileFormatVersion: 2\nguid: %s\n", guid);
+    put(root, path, text);
+}
+
+static void clip_file(const char *root, const char *name, const char *guid, const clip c)
+{
+    char lines[4096], text[4300], file[64], path[128];
+    clip_lines(lines, sizeof lines, "7400000", name, c);
+    snprintf(text, sizeof text, "%s%s", YAML_HEAD, lines);
+    snprintf(file, sizeof file, "%s.anim", name);
+    snprintf(path, sizeof path, "Assets/%s", file);
+    put(root, path, text);
+    meta(root, file, guid);
+}
+
+// A controller of one state, which plays `motion`, and `more` in its file
+static void controller_file(const char *root, const char *name, const char *guid, const char *motion, const char *more)
+{
+    char text[8192], file[64], path[128];
+    snprintf(text, sizeof text, "%s--- !u!91 &9100000\nAnimatorController:\n  m_Name: %s\n  m_AnimatorParameters: []\n  m_AnimatorLayers:\n"
+                                "  - serializedVersion: 5\n    m_Name: Base Layer\n    m_StateMachine: {fileID: 1107}\n    m_Motions: []\n"
+                                "--- !u!1107 &1107\nAnimatorStateMachine:\n  m_ChildStates:\n  - m_State: {fileID: 1102}\n"
+                                "--- !u!1102 &1102\nAnimatorState:\n  m_Name: Plays\n  m_Motion: %s\n%s", YAML_HEAD, name, motion, more);
+    snprintf(file, sizeof file, "%s.controller", name);
+    snprintf(path, sizeof path, "Assets/%s", file);
+    put(root, path, text);
+    meta(root, file, guid);
+}
+
+// ---- A lift, and a yard with some ----
+
+// Object `id`00, its Transform `id`01 under `father` with `children`, and its other components' lines
+#define AN_OBJECT(id, name, active, components, children, father)                                                      \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n" components                 \
+    "  m_Name: " name "\n  m_IsActive: " active "\n"                                                                   \
+    "--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children:" children "\n"              \
+    "  m_Father: {fileID: " father "}\n"
+#define A_COMPONENT(id) "  - component: {fileID: " #id "}\n"
+#define A_COLLIDER(class, kind, id, object, more)                                                                      \
+    "--- !u!" class " &" #id "\n" kind ":\n  m_GameObject: {fileID: " #object "}\n  m_IsTrigger: 0\n  m_Enabled: 1\n" more
+#define A_BOX(id, object) A_COLLIDER("65", "BoxCollider", id, object, "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n")
+#define A_BOX_2D(id, object) A_COLLIDER("61", "BoxCollider2D", id, object, "  m_Density: 1\n  m_Offset: {x: 0, y: 0}\n  m_Size: {x: 1, y: 1}\n")
+#define A_CIRCLE(id, object, offset) A_COLLIDER("58", "CircleCollider2D", id, object, "  m_Density: 1\n  m_Offset: {" offset "}\n  m_Radius: 0.5\n")
+#define A_SPHERE(id, object, center) A_COLLIDER("135", "SphereCollider", id, object, "  m_Radius: 0.5\n  m_Center: {" center "}\n")
+#define A_CAPSULE(id, object, axis) A_COLLIDER("136", "CapsuleCollider", id, object, "  m_Radius: 0.5\n  m_Height: 2\n  m_Direction: " axis "\n  m_Center: {x: 0, y: 1, z: 0}\n")
+#define A_CONTROLLER(id, object)                                                                                       \
+    "--- !u!143 &" #id "\nCharacterController:\n  m_GameObject: {fileID: " #object "}\n  m_Enabled: 1\n  m_Height: 2\n"   \
+    "  m_Radius: 0.5\n  m_SlopeLimit: 45\n  m_StepOffset: 0.3\n  m_SkinWidth: 0.08\n  m_MinMoveDistance: 0.001\n"        \
+    "  m_Center: {x: 0, y: 0, z: 0}\n"
+#define AN_ANIMATOR_WITH(enabled, avatar, controller, steps)                                                           \
+    "--- !u!95 &104\nAnimator:\n  m_GameObject: {fileID: 100}\n  m_Enabled: " enabled "\n  m_Avatar: " avatar "\n"        \
+    "  m_Controller: " controller "\n  m_CullingMode: 0\n  m_ApplyRootMotion: " steps "\n"
+#define AN_ANIMATOR AN_ANIMATOR_WITH("1", NONE, ASSET("9100000", PLAYS_GUID), "0")
+#define AN_ANIMATION(clip, clips)                                                                                      \
+    "--- !u!111 &104\nAnimation:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  serializedVersion: 4\n"                \
+    "  m_Animation: " clip "\n  m_Animations:" clips "\n  m_PlayAutomatically: 1\n"
+
+// What Lift has, and Panel under it, each its own component's lines or ""
+typedef struct lift {
+    const char *collider, *player, *more, *panel;
+    bool off, panel_off; // The object is
+} lift;
+
+static void lift_prefab(const char *root, const lift l)
+{
+    char text[8192];
+    snprintf(text, sizeof text, "%s"
+             AN_OBJECT(1, "Lift", "%d", "%s%s%s", "\n  - {fileID: 201}", "0") "%s%s%s"
+             AN_OBJECT(2, "Panel", "%d", "%s", " []", "101") "%s",
+             YAML_HEAD, l.collider ? A_COMPONENT(103) : "", l.player ? A_COMPONENT(104) : "", l.more ? A_COMPONENT(105) : "", !l.off,
+             l.collider ? l.collider : "", l.player ? l.player : "", l.more ? l.more : "", l.panel ? A_COMPONENT(203) : "", !l.panel_off, l.panel ? l.panel : "");
+    put(root, "Assets/Lift.prefab", text);
+    meta(root, "Lift.prefab", LIFT_GUID);
+}
+
+#define SAYS(file, object, what, write)                                                                                \
+    file ": warning: " object " has " what ", but the simulation doesn't play it, so the collider stays put. " write     \
+    ", or if only its looks should move, animate a child that has no collider\n"
+#define LIFT_SAYS(what, write) SAYS("Assets/Lift.prefab", "Lift (\"\")", what, write)
+#define YARD_SAYS(object, what, write) SAYS("Assets/Yard.unity", object " (\"" object "\")", what, write)
+#define MOVE_IT "Move it in a [Simulate] method with MovePosition on a kinematic PurrRigidbody instead"
+#define TURN_IT "Turn it in a [Simulate] method with MoveRotation on a kinematic PurrRigidbody instead"
+#define SIZE_IT "Set its transform.localScale in a [Simulate] method instead"
+#define LIFT_SAYS_UP LIFT_SAYS("an Animator whose clip Up moves its BoxCollider", MOVE_IT)
+
+static const clip MOVES_UP = {.moves = UP("")};
+
+// The clip a controller's state plays moves Lift, and its box in the match doesn't go along: in 3D and in 2D, a character
+// too. An Animation's clip does the same, the one it starts with or another of its list
+PURR_TEST(unity_a_collider_an_animator_moves_is_said)
+{
+    char *root = scratch("said");
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP));
+    lift_prefab(root, (lift){.collider = A_BOX_2D(103, 100), .player = AN_ANIMATOR});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animator whose clip Up moves its BoxCollider2D", "Move it in a [Simulate] method with MovePosition on a kinematic PurrRigidbody2D instead")));
+    lift_prefab(root, (lift){.collider = A_CONTROLLER(103, 100), .player = AN_ANIMATOR});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animator whose clip Up moves its CharacterController", "Move it in a [Simulate] method with the CharacterController's Move instead")));
+    clip_file(root, "Up", UP_GUID, (clip){.moves = UP(""), .legacy = true});
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATION(CLIP(UP_GUID), " []")});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves its BoxCollider", MOVE_IT)));
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATION(NONE, "\n  - " NONE "\n  - " CLIP(UP_GUID))});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animation whose clip Up moves its BoxCollider", MOVE_IT)));
+    free(root);
+}
+
+// A clip moves an object by its path, and what is under it goes along; it can turn one and size one too, and one that
+// keeps an object in another place than the scene's takes it there
+PURR_TEST(unity_a_collider_an_animator_takes_along_turns_or_sizes_is_said)
+{
+    char *root = scratch("along");
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    lift_prefab(root, (lift){.player = AN_ANIMATOR, .panel = A_BOX(203, 200)});
+    static const struct {
+        clip c;
+        const char *said;
+    } cases[] = {
+        {{.moves = UP("")}, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)},
+        {{.moves = UP("Panel")}, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)},
+        {{.moves = KEPT_AT("Panel", "x: 0, y: 2, z: 0")}, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)},
+        {{.turns = TURNED("Panel", "x: 0, y: 0, z")}, LIFT_SAYS("an Animator whose clip Up turns the BoxCollider of Panel", TURN_IT)},
+        {{.angles = ROUND("Panel", "x: 0, z: 0, y")}, LIFT_SAYS("an Animator whose clip Up turns the BoxCollider of Panel", TURN_IT)},
+        {{.angles = KEPT_AT("Panel", "x: 0, y: 90, z: 0")}, LIFT_SAYS("an Animator whose clip Up turns the BoxCollider of Panel", TURN_IT)},
+        {{.sizes = KEPT_AT("", "x: 2, y: 1, z: 1")}, LIFT_SAYS("an Animator whose clip Up resizes the BoxCollider of Panel", SIZE_IT)},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        clip_file(root, "Up", UP_GUID, cases[i].c);
+        PURR_CHECK(bakes_saying(root, cases[i].said));
+    }
+    free(root);
+}
+
+// An Animator with an Avatar can be made the match's, which then plays its clips: its own object goes along by root motion
+PURR_TEST(unity_a_collider_an_animator_with_an_avatar_moves_is_said)
+{
+#define PLAY_IT "To play it there too, replace the Animator with a PurrAnimator (right-click > Make Simulated)"
+    char *root = scratch("avatar");
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR_WITH("1", ASSET("9000000", STILL_GUID), ASSET("9100000", PLAYS_GUID), "0")});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animator whose clip Up moves its BoxCollider", PLAY_IT " with Apply Root Motion on")));
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR_WITH("1", ASSET("9000000", STILL_GUID), ASSET("9100000", PLAYS_GUID), "1")});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animator whose clip Up moves its BoxCollider", PLAY_IT)));
+    clip_file(root, "Up", UP_GUID, (clip){.sizes = KEPT_AT("", "x: 2, y: 2, z: 2")});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animator whose clip Up resizes its BoxCollider", SIZE_IT)));
+    clip_file(root, "Up", UP_GUID, (clip){.moves = UP("Panel")});
+    lift_prefab(root, (lift){.player = AN_ANIMATOR_WITH("1", ASSET("9000000", STILL_GUID), ASSET("9100000", PLAYS_GUID), "0"), .panel = A_BOX(203, 200)});
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animator whose clip Up moves the BoxCollider of Panel", PLAY_IT)));
+#undef PLAY_IT
+    free(root);
+}
+
+// Nothing is said of a clip that leaves every collider as it is, nor where nothing plays one that doesn't
+PURR_TEST(unity_a_collider_an_animator_leaves_alone_is_not_said)
+{
+    char *root = scratch("silent");
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    // A lamp under the lift, and the lift where it is: a place, a turn (its angles one whole turn on) and a size
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR});
+    static const clip still[] = {
+        {.moves = UP("Panel")},
+        {.moves = UP("Panel/Lamp")}, // (no object has that path)
+        {.moves = KEPT_AT("", "x: 0, y: 0, z: 0"), .angles = KEPT_AT("", "x: 0, y: 360, z: 0"), .sizes = KEPT_AT("", "x: 1, y: 1, z: 1")},
+        {.angles = A_CURVE_ORDERED("", "2", A_KEY("0", "x: 10, y: 20, z: 30"))}, // (angles not in the Inspector's order: not read)
+        {.legacy = true, .moves = UP("")}, // Unity plays it in an Animation alone
+        {0},
+    };
+    for (size_t i = 0; i < sizeof still / sizeof still[0]; i++) {
+        clip_file(root, "Up", UP_GUID, still[i]);
+        PURR_CHECK(bakes_saying(root, ""));
+    }
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP));
+    static const lift alone[] = {
+        {.collider = A_BOX(103, 100), .player = AN_ANIMATOR_WITH("0", NONE, ASSET("9100000", PLAYS_GUID), "0")}, // Unticked
+        {.collider = A_BOX(103, 100), .player = AN_ANIMATOR_WITH("1", NONE, NONE, "0")},
+        {.collider = A_BOX(103, 100), .player = AN_ANIMATOR_WITH("1", NONE, ASSET("9100000", OTHER_GUID), "0")}, // (a controller the project hasn't)
+        {.collider = A_BOX(103, 100), .player = AN_ANIMATION(CLIP(UP_GUID), " []")}, // Unity has an Animation play legacy clips alone
+        {.player = AN_ANIMATOR},
+        {.player = AN_ANIMATOR, .panel = A_BOX(203, 200), .panel_off = true},
+        {.collider = A_BOX(103, 100), .player = AN_ANIMATOR, .off = true},
+        {.collider = A_BOX(103, 100), .player = AN_ANIMATOR, .more = "--- !u!54 &105\nRigidbody:\n  m_GameObject: {fileID: 100}\n  m_IsKinematic: 1\n"}, // Unity's own physics
+    };
+    for (size_t i = 0; i < sizeof alone / sizeof alone[0]; i++) {
+        lift_prefab(root, alone[i]);
+        PURR_CHECK(bakes_saying(root, ""));
+    }
+    free(root);
+}
+
+// A ball that turns about its middle is where it was, and so is an upright capsule that turns about itself
+PURR_TEST(unity_a_round_collider_an_animator_turns_is_not_said)
+{
+    char *root = scratch("round");
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    static const struct {
+        const char *collider;
+        clip c;
+        const char *said;
+    } cases[] = {
+        {A_SPHERE(103, 100, "x: 0, y: 0, z: 0"), {.angles = ROUND("", "x: 0, y: 0, z")}, ""},
+        {A_SPHERE(103, 100, "x: 0, y: 1, z: 0"), {.angles = ROUND("", "x: 0, z: 0, y")}, ""},
+        {A_SPHERE(103, 100, "x: 0, y: 1, z: 0"), {.angles = ROUND("", "x: 0, y: 0, z")}, LIFT_SAYS("an Animator whose clip Up turns its SphereCollider", TURN_IT)},
+        {A_SPHERE(103, 100, "x: 1, y: 0, z: 0"), {.angles = ROUND("", "x: 0, z: 0, y")}, LIFT_SAYS("an Animator whose clip Up turns its SphereCollider", TURN_IT)},
+        {A_CAPSULE(103, 100, "1"), {.turns = TURNED("", "x: 0, z: 0, y")}, ""},
+        {A_CAPSULE(103, 100, "1"), {.turns = TURNED("", "y: 0, z: 0, x")}, LIFT_SAYS("an Animator whose clip Up turns its CapsuleCollider", TURN_IT)},
+        {A_CAPSULE(103, 100, "0"), {.turns = TURNED("", "x: 0, z: 0, y")}, LIFT_SAYS("an Animator whose clip Up turns its CapsuleCollider", TURN_IT)},
+        {A_CIRCLE(103, 100, "x: 0, y: 0"), {.angles = ROUND("", "x: 0, y: 0, z")}, ""},
+        {A_CIRCLE(103, 100, "x: 1, y: 0"), {.angles = ROUND("", "x: 0, y: 0, z")},
+         LIFT_SAYS("an Animator whose clip Up turns its CircleCollider2D", "Turn it in a [Simulate] method with MoveRotation on a kinematic PurrRigidbody2D instead")},
+        {A_CONTROLLER(103, 100), {.turns = TURNED("", "x: 0, z: 0, y")}, ""}, // (it never turns)
+        {A_SPHERE(103, 100, "x: 0, y: 0, z: 0"), {.moves = UP("")}, LIFT_SAYS("an Animator whose clip Up moves its SphereCollider", MOVE_IT)},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        clip_file(root, "Up", UP_GUID, cases[i].c);
+        lift_prefab(root, (lift){.collider = cases[i].collider, .player = AN_ANIMATOR});
+        PURR_CHECK(bakes_saying(root, cases[i].said));
+    }
+    free(root);
+}
+
+// With Apply Root Motion a clip that keeps the animator's own object in one place takes it nowhere, while one that goes
+// up still takes it along
+PURR_TEST(unity_a_collider_an_animator_steps_with_is_said_where_it_goes)
+{
+    char *root = scratch("steps");
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    for (int steps = 0; steps < 2; steps++) {
+        lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = steps ? AN_ANIMATOR_WITH("1", NONE, ASSET("9100000", PLAYS_GUID), "1") : AN_ANIMATOR});
+        clip_file(root, "Up", UP_GUID, (clip){.moves = KEPT_AT("", "x: 0, y: 2, z: 0")});
+        PURR_CHECK(bakes_saying(root, steps ? "" : LIFT_SAYS_UP));
+        clip_file(root, "Up", UP_GUID, MOVES_UP);
+        PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP));
+    }
+    free(root);
+}
+
+// What a controller plays: a clip a blend tree has, one in its own file, and an override controller's in another's place
+PURR_TEST(unity_every_clip_a_controller_plays_is_looked_at)
+{
+    char *root = scratch("plays");
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR});
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    clip_file(root, "Still", STILL_GUID, (clip){.moves = UP("Panel")});
+    controller_file(root, "Plays", PLAYS_GUID, "{fileID: 206}",
+                    "--- !u!206 &206\nBlendTree:\n  m_Childs:\n  - serializedVersion: 2\n    m_Motion: " CLIP(STILL_GUID) "\n    m_Threshold: 0\n"
+                    "  - serializedVersion: 2\n    m_Motion: {fileID: 207}\n    m_Threshold: 1\n"
+                    "--- !u!206 &207\nBlendTree:\n  m_Childs:\n  - serializedVersion: 2\n    m_Motion: " CLIP(UP_GUID) "\n    m_Threshold: 0\n");
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP));
+    char inside[4096];
+    clip_lines(inside, sizeof inside, "7400002", "Rise", MOVES_UP);
+    controller_file(root, "Plays", PLAYS_GUID, "{fileID: 7400002}", inside);
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS("an Animator whose clip Rise moves its BoxCollider", MOVE_IT)));
+    // Other plays Up in Still's place, or Still in Up's; one it names none for stays
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR_WITH("1", NONE, ASSET("22100000", OTHER_GUID), "0")});
+#define OVERRIDES(was, now)                                                                                            \
+    YAML_HEAD "--- !u!221 &22100000\nAnimatorOverrideController:\n  m_Name: Other\n  m_Controller: " ASSET("9100000", PLAYS_GUID) "\n" \
+              "  m_Clips:\n  - m_OriginalClip: " was "\n    m_OverrideClip: " now "\n"
+    meta(root, "Other.overrideController", OTHER_GUID);
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(STILL_GUID), "");
+    put(root, "Assets/Other.overrideController", OVERRIDES(CLIP(STILL_GUID), CLIP(UP_GUID)));
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP));
+    put(root, "Assets/Other.overrideController", OVERRIDES(CLIP(STILL_GUID), NONE));
+    PURR_CHECK(bakes_saying(root, ""));
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP));
+    put(root, "Assets/Other.overrideController", OVERRIDES(CLIP(UP_GUID), CLIP(STILL_GUID)));
+    PURR_CHECK(bakes_saying(root, ""));
+#undef OVERRIDES
+    free(root);
+}
+
+// A file that isn't there, or that isn't text, is left alone: the build goes on, and says nothing
+PURR_TEST(unity_a_clip_the_build_cannot_read_is_left_alone)
+{
+    char *root = scratch("unread");
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR});
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    PURR_CHECK(bakes_saying(root, ""));
+    put(root, "Assets/Up.anim", "\x01\x02 not text");
+    meta(root, "Up.anim", UP_GUID);
+    PURR_CHECK(bakes_saying(root, ""));
+    put(root, "Assets/Up.anim", "");
+    PURR_CHECK(bakes_saying(root, ""));
+    put(root, "Assets/Up.anim", YAML_HEAD "--- !u!74 &7400000\nAnimationClip:\n  m_Name: Up\n  m_PositionCurves:\n  - curve\n  - curve:\n      m_Curve: 3\n    path: \n");
+    PURR_CHECK(bakes_saying(root, ""));
+    put(root, "Assets/Up.fbx", "Kaydara FBX Binary");
+    meta(root, "Up.fbx", UP_GUID);
+    char *anim = path_join(root, "Assets/Up.anim"), *its = path_join(root, "Assets/Up.anim.meta");
+    remove(anim);
+    remove(its);
+    PURR_CHECK(bakes_saying(root, ""));
+    free(anim);
+    free(its);
+    free(root);
+}
+
+// Yard, a scene of five of the prefab: One as it is; Two whose controller is another; Three with none; Four with its
+// Animator unticked; and Five with a box on Panel
+static void yard_scene(const char *root)
+{
+#define AN_INSTANCE(id, changes)                                                                                       \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:"  \
+    changes "\n    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " LIFT_GUID ", type: 3}\n"
+#define A_CHANGE(of, path, value, reference)                                                                           \
+    "\n    - target: {fileID: " #of ", guid: " LIFT_GUID ", type: 3}\n"                                                \
+    "      propertyPath: " path "\n      value: " value "\n      objectReference: " reference
+#define A_NAME(name) A_CHANGE(100, "m_Name", name, NONE)
+    put(root, "Assets/Yard.unity", YAML_HEAD
+        AN_INSTANCE(700, A_NAME("One") A_CHANGE(104, "m_CullingMode", "1", NONE))
+        AN_INSTANCE(800, A_NAME("Two") A_CHANGE(104, "m_Controller", "", ASSET("9100000", OTHER_GUID)))
+        AN_INSTANCE(900, A_NAME("Three") A_CHANGE(104, "m_Controller", "", NONE))
+        AN_INSTANCE(1000, A_NAME("Four") A_CHANGE(104, "m_Enabled", "0", NONE))
+        AN_INSTANCE(1100, A_NAME("Five"))
+        "--- !u!1 &1101 stripped\nGameObject:\n  m_CorrespondingSourceObject: {fileID: 200, guid: " LIFT_GUID ", type: 3}\n"
+        "  m_PrefabInstance: {fileID: 1100}\n  m_PrefabAsset: {fileID: 0}\n" A_BOX(1102, 1101)
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 700}\n  - {fileID: 800}\n"
+        "  - {fileID: 900}\n  - {fileID: 1000}\n  - {fileID: 1100}\n");
+#undef A_NAME
+#undef A_CHANGE
+#undef AN_INSTANCE
+    meta(root, "Yard.unity", YARD_GUID);
+}
+
+// What the prefab has moves a collider in each scene it's in, and is said once, at the prefab. A scene says what it
+// changes: another controller, or a collider where the prefab has none
+PURR_TEST(unity_a_collider_an_animator_moves_is_said_where_it_is_made_so)
+{
+    char *root = scratch("scene");
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    clip_file(root, "Still", STILL_GUID, (clip){.angles = ROUND("Panel", "x: 0, z: 0, y"), .sizes = KEPT_AT("", "x: 2, y: 2, z: 2")});
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    controller_file(root, "Other", OTHER_GUID, CLIP(STILL_GUID), "");
+    lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = AN_ANIMATOR});
+    yard_scene(root);
+    PURR_CHECK(bakes_saying(root, LIFT_SAYS_UP YARD_SAYS("Two", "an Animator whose clip Still resizes its BoxCollider", SIZE_IT)
+                                      YARD_SAYS("Five", "an Animator whose clip Up moves the BoxCollider of Panel", MOVE_IT)));
+    free(root);
+}
+
+// The warning alone: every file the bake writes is the same, byte for byte, as with an Animator that plays nothing, and as
+// with none
+PURR_TEST(unity_what_an_animator_moves_is_baked_as_before)
+{
+    char *root = scratch("same");
+    char *assets = path_join(root, "Assets");
+    static char said[8192];
+    clip_file(root, "Up", UP_GUID, MOVES_UP);
+    clip_file(root, "Still", STILL_GUID, MOVES_UP);
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    controller_file(root, "Other", OTHER_GUID, CLIP(STILL_GUID), "");
+    yard_scene(root);
+    static const char *const players[] = {AN_ANIMATOR, AN_ANIMATOR_WITH("1", NONE, NONE, "0"), NULL};
+    unity_sources baked[3] = {0};
+    for (int i = 0; i < 3; i++) {
+        lift_prefab(root, (lift){.collider = A_BOX(103, 100), .player = players[i], .panel = A_BOX(203, 200)});
+        PURR_REQUIRE(bake_saying(assets, &baked[i], said, sizeof said));
+        PURR_CHECK((strstr(said, LIFT_SAYS_UP) != NULL) == (i == 0) && (said[0] == '\0') == (i == 2));
+    }
+    for (int i = 1; i < 3; i++) {
+        PURR_CHECK(baked[0].count == baked[i].count && strcmp(baked[0].map, baked[i].map) == 0);
+        for (int k = 0; k < baked[0].count; k++) {
+            const char *other = text_of(&baked[i], baked[0].items[k].path);
+            PURR_CHECK(other && strcmp(baked[0].items[k].text, other) == 0);
+        }
+    }
+    PURR_CHECK(strstr(text_of(&baked[0], "Assets/Lift.prefab"), "Box3D.") != NULL);
+    for (int i = 0; i < 3; i++) unity_sources_free(&baked[i]);
+    free(assets);
+    free(root);
+}

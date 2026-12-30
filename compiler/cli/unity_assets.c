@@ -23,6 +23,8 @@ DISK_READS_ONLY
 
 #define UNITY_GAME_OBJECT 1
 #define UNITY_TRANSFORM 4
+#define UNITY_ANIMATOR 95
+#define UNITY_ANIMATION 111
 #define UNITY_MONO_BEHAVIOUR 114
 #define UNITY_RECT_TRANSFORM 224
 #define UNITY_PREFAB_INSTANCE 1001
@@ -126,6 +128,7 @@ typedef struct asset {
     int simulation; // Whether it holds an object of the simulation's, which an effect's mustn't (unity_effects.inc): as
                     // `relevant`, less Unity's physics
     bool model_wanted, model_said; // A model an instance adds to, whose objects the editor exports (unity_models.inc)
+    struct animated_file *animated; // What its clips move, or what its controller plays, once asked for (unity_animated.inc)
 } asset;
 
 // The game's components as Unity has them (UNITY_COMPONENTS_FILE, which purr unity writes with their C#: unity_code.h): each one's script GUID, and how each field of it is serialized, which its YAML is read by. A
@@ -3066,6 +3069,10 @@ static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkV
 static const map_component car_component = {.name = (char *)"PurrCar"};
 static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
 static const map_component obstacle_component = {.name = (char *)"NavMeshObstacle"}; // Unity's own
+// Unity's own Animator and Animation, kept for what their clips move alone, by names no component of a game's has
+static const map_component unitys_animator = {.name = (char *)"Unity's Animator"}, unitys_animation = {.name = (char *)"Unity's Animation"};
+static bool animated_component(const map_component *c); // Whether it's one of the two (unity_animated.inc)
+static void animated_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3123,6 +3130,10 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
         const ident *id = id_table_find_id(inner_ids, guid, target, 3, 0, &owner);
         if (!id || !id->component || owner != n) return;
         if (script_modified(n, id->component, path, number)) return; // A script's Enabled (unity_active.inc)
+        if (animated_component(id->component)) {
+            animated_modified(&n->owned[owned_slot(n, id->component)], path, value, yaml_get(m, "objectReference"), x->file->guid);
+            return;
+        }
         if (physics_component(id->component)) { // Unity's own, by its property path
             const int at = owned_slot(n, id->component);
             // A joint's Connected Body, the object of the Rigidbody it names, which may be an object of this file; and a
@@ -3478,6 +3489,7 @@ static void animator_read(struct expansion *x); // The package's PurrAnimator (u
 static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
 static void agent_read(owned *o, const yaml_node *body, const char *file); // ...the package's PurrNavMeshAgent
 static void obstacle_read(owned *o, const yaml_node *body, const char *file); // ...and Unity's NavMeshObstacle
+static void animated_read(struct expansion *x, const yaml_document *d); // ...its Animator and Animation (unity_animated.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3498,6 +3510,7 @@ static void purr_extras_read(struct expansion *x)
             add_id_indexed(x, n, x->file->guid, d->file_id, 3, &obstacle_component);
             continue;
         }
+        if (!d->stripped && (d->class_id == UNITY_ANIMATOR || d->class_id == UNITY_ANIMATION)) animated_read(x, d);
         if (d->stripped || d->class_id != UNITY_MONO_BEHAVIOUR) continue;
         char guid[33];
         yaml_reference(yaml_get(d->body, "m_Script"), guid);
@@ -5549,6 +5562,7 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_animated.inc"
 #include "unity_navmeshes.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
@@ -5909,6 +5923,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         physics_said(&e, top); // Unity's own physics components (unity_physics.inc)
         obstacles_said(&e, top); // ...its NavMeshObstacles that aren't the match's (unity_navmeshes.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
+        animated_said(&e, top); // ...or on what an Animator of Unity's moves (unity_animated.inc)
         hints_asset(&e, true); // ...and the editor's record of each object (unity_hints.inc)
         wired_said(&e); // ...and what a click calls that changes the match (unity_wired.inc)
         top->child_count = 0; // The roots are the caller's
@@ -5921,6 +5936,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         physics_said(&e, roots[0]);
         obstacles_said(&e, roots[0]);
         hides_said(&e, roots[0]);
+        animated_said(&e, roots[0]);
         hints_asset(&e, false);
         wired_said(&e);
     }
@@ -6794,6 +6810,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
             free(a->root_has);
             free(a->root_ids);
             free_kept_source(a);
+            animated_free(a);
         }
         free(g->items);
     }

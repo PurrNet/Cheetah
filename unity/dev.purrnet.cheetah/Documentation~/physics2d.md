@@ -113,7 +113,9 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 A collider with no material, of its own or its `PurrRigidbody2D`'s, has Unity's default: a friction of 0.4 and no
 bounce. A body moves in x and y and turns about z; its object's z stays where you put it. An inactive object and a
 disabled collider are left out, and a body that isn't **Simulated** is out of the physics until its code puts it in.
-An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own.
+An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own. An
+`Animator` or `Animation` of Unity's moves no collider in the match, and the build warns of one that would, as
+[in 3D](physics.md#what-purr-bakes).
 
 Colliders are as large as their objects are, as Unity's: `transform.localScale = ...` in simulated code, on an object
 or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`; an
