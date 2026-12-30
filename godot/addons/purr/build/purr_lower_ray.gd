@@ -182,20 +182,20 @@ static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> v
 						_fill(lower, at, holder, fields[name], name, c, file)
 		for path: String in lower._linked(n):
 			named[path] = true
-	settle(nodes, named, func(problem: Dictionary) -> void: lower.errors.append(problem))
+	settle(nodes, named, func(said: Dictionary) -> void: (lower.errors if said.severity == "error" else lower.warnings).append(said))
 	if nodes.any(func(n: Dictionary) -> bool: return n.has("ray")):
 		lower.physics = true
 
 
 ## Leaves out of a scene's nodes the rays that are there only as code might name them, where it doesn't: what was under one
-## is under what that was. `say`: takes what's wrong with where one is, of those that stay
+## is under what that was. `say`: takes each thing the build has to say of one, of those that stay
 static func settle(nodes: Array, named: Dictionary, say: Callable) -> void:
 	for n: Dictionary in nodes.duplicate():
 		if not n.has("ray") or not n.ray.has("asked"):
 			continue
 		if named.has(n.path):
-			if n.ray.has("moved"):
-				say.call(n.ray.moved)
+			for one: Dictionary in n.ray.get("said", []):
+				say.call(one)
 			continue
 		nodes.erase(n)
 		for other: Dictionary in nodes:

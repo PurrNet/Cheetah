@@ -1035,14 +1035,16 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 	if _is_component_node(node, simulated) and (above.is_empty() or above.has("joint")):
 		_stray_component(root, node)
 	var d := describe(root, node, simulated, pointed)
+	var before := diagnostics.size()
 	_unplayed(root, node, d)
 	if not d.is_empty():
 		if d.get("pointed", false):
 			var moved := _animated(root, node, d, pointed[node] if pointed[node] != "" else "A field of simulated code")
-			if not moved.is_empty() and d.get("ray", {}).has("asked"):   # Said if code does name it (PurrLowerRay.settle)
-				d.ray["moved"] = moved
-			elif not moved.is_empty() and not diagnostics.has(moved):
+			if not moved.is_empty() and not diagnostics.has(moved):
 				diagnostics.append(moved)
+		if d.get("ray", {}).has("asked"):   # Said if code does name it (PurrLowerRay.settle)
+			d.ray["said"] = diagnostics.slice(before)
+			diagnostics.resize(before)
 		out.append(d)
 		out.append_array(d.get("more", []))   # a TileMapLayer's other physics layers, each a body of its own
 		d.erase("more")
@@ -1193,7 +1195,7 @@ func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
 	var on: Dictionary = d.get("bone", d.get("posed", {}))
 	if not on.is_empty():
 		if on.has("loose"):
-			_warn(root, "%s has Top Level on, which the match doesn't do for what's on a bone: there that goes along with %s. Turn Top Level off." % [
+			_warn(root, "%s has Top Level on, which the match doesn't do for what's on a bone: that still goes along with %s. Turn Top Level off." % [
 				_named(root, root.get_node(NodePath(on.loose))), _named(root, root.get_node(NodePath(on.animator)))])
 		return
 	var made := root.has_meta(MADE_BY_CODE)
@@ -1203,16 +1205,17 @@ func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
 		top = top.get_parent()
 	if not top.get("top_level") or top == root and (node != root or body != "" or not made):
 		return
-	var said := "%s has Top Level on, which" % _named(root, top)
+	var said := "%s has Top Level on, " % _named(root, top)
 	if top == root:
-		_warn(root, said + " the match does for bodies only: there it goes along with any simulated node that code adds it to. Turn Top Level off, and add it to a node that isn't simulated.")
+		_warn(root, said + "which the match does for bodies only: there it goes along with any simulated node that code adds it to. Turn Top Level off, and add it to a node that isn't simulated.")
 		return
 	var own := top == node
 	var it := "it" if own else "%s, which is under it," % root.get_path_to(node)
 	if body != "":
 		if made and d.get("carried", "") == "":
-			_warn(root, said + " in a scene that code makes doesn't say where %s begins: in the match that's from where %s is put, and turned as %s is. Keep Top Level on, and set %s `%s` and `%s` in code." % [
-				it, root.name, root.name, "its" if own else "%s's" % node.name, _in_code("global_position"), _in_code("global_rotation")])
+			# (that's right too once Top Level is off above it, which a bone there may need)
+			_warn(root, said + "but in a scene that code makes, the match places %s from where %s is put, and turned as %s is. %s Top Level%s, and set its `%s` and `%s` in code." % [
+				it, root.name, root.name, "Keep" if own else "Turn on %s's own" % node.name, " on" if own else "", _in_code("global_position"), _in_code("global_rotation")])
 		return
 	var above: Node = root.get_node(NodePath(d.parent)) if d.get("parent", "") != "" else root if made else null
 	if above == null or not above.is_ancestor_of(top):   # (or both go with it)
@@ -1220,12 +1223,13 @@ func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
 	var short := "it" if own else str(node.name)
 	var out := "move %s out from under %s" % [short, root.get_path_to(above)] if above != root else "give the scene a plain root, with both under that"
 	if made and d["class"] == "":
-		out = "%sset its `%s` each tick" % ["" if own else "move %s out from under %s, and " % [short, root.get_path_to(top)], _in_code("global_position")]
+		out = "%sset its `%s` and `%s` each tick" % ["" if own else "move %s out from under %s, and " % [short, root.get_path_to(top)],
+			_in_code("global_position"), _in_code("global_rotation")]
 	elif made:   # (code can only add a scene whose root has a simulated script)
 		out = "make %s a scene of its own, which code adds beside %s" % [short, root.name]
 	# (off on a node above, the bodies under that would go along too)
 	out = "Turn Top Level off, and " + out if own else out[0].to_upper() + out.substr(1)
-	_warn(root, said + " the match does for bodies only: there %s goes along with %s. %s." % [it, _named(root, above), out])
+	_warn(root, said + "which the match does for bodies only: there %s goes along with %s. %s." % [it, _named(root, above), out])
 
 
 # A property as the game's scripts name it: a C# game's are in PascalCase
