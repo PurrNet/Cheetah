@@ -568,10 +568,12 @@ namespace PurrNet.Cheetah.CSharp
             e = Strip(e);
             if (e is ThisExpressionSyntax || e is BaseExpressionSyntax)
                 return f.Identity != null;
-            // ...a field the class keeps its own body in (Unity.Physics.Kept)
+            // ...a field the class keeps its own body in (Unity.Physics.Kept), which the locals are read before (OwnBodies)
             if (!(e is InvocationExpressionSyntax) && f.Inline.ContainsKey(e))
                 return true;
             var symbol = f.Model.GetSymbolInfo(e).Symbol;
+            if (symbol is IFieldSymbol keeps && f.Identity != null && (e is IdentifierNameSyntax || e is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax or BaseExpressionSyntax }) && IsOwnBody(keeps))
+                return true;
             if (symbol is ILocalSymbol || symbol is IParameterSymbol)
                 return f.Aliases.ContainsKey(symbol) || f.Candidates.ContainsKey(symbol) || f.TransformAliases.Contains(symbol);
             if (symbol is IPropertySymbol p && (p.Name == "transform" || p.Name == "gameObject") && IsUnity(p.ContainingType))

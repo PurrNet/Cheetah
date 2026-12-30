@@ -87,3 +87,11 @@ PCS0200 `Godot.Node2D.MoveLocalX()` >> Write `Position += Vector2.Right.Rotated(
 PCS0200 `Godot.Node2D.MoveLocalX()` >> `Position += Vector2.Right.Rotated(Rotation) * Scale.X * delta;`
 PCS0200 `Godot.Node2D.MoveLocalY()` >> `Position += Vector2.Down.Rotated(Rotation) * Scale.Y * delta;`
 PCS0200 `Godot.Node2D.MoveLocalY()` >> Write `Position += Vector2.Down.Rotated(Rotation) * delta;`.
+PCS0200 `Vector3[...]` can't use an index in simulated code. Use named components like `.X` or `.R`
+PCS0200 Wrap each part on its own, like `Mathf.PosMod(Speed.X, 2f)`
+PCS0200 Wrap each part on its own, like `Mathf.PosMod(Flat.X, 2f)`
+PCS0200 only where that is a constant, like `new Color("ff8800")`. Use `new Color(r, g, b)`
+PCS0200 `oringe` isn't a color
+PCS0200 can't use a whole `Transform3D` here. To move a point by it, write its parts: `position + rotation * point`
+PCS0130 an `AnimatableBody3D`. Give those nodes a script, like `class Lift : SimulatedAnimatableBody3D`, and test for that: `Touched is Lift lift`
+PCS0130 a `MeshInstance3D`. Give those nodes a script, like `class Lift : SimulatedIdentity`

@@ -1,0 +1,18 @@
+# What a message advises: `<ID> <text>`, a diagnostic of that id whose message has the text (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Cells.cs raises each.
+
+PCS0156 Add one that takes a `Cell` to `Cell`: `public bool Equals(Cell other) => x == other.x && y == other.y;`
+PCS0156 Add one that takes a `Box` to `Box`, and use `one.Equals(two)`: `public bool Equals(Box other) => size == other.size;`
+PCS0156 Use `n == 3`
+PCS0156 Use `team == other`
+PCS0156 Use `friend == this`
+PCS0103 Use `string.IsNullOrEmpty(title)`
+PCS0103 Use `!string.IsNullOrEmpty(title)`
+PCS0103 Use `""` for no text
+PCS0103 Test for `""` instead
+PCS0566 each `Shot` in it has an AnimationCurve, `curve`. Make `Shot` a ScriptableObject of its own, and list those
+PCS0566 it is a list of AnimationCurve. Put each in a ScriptableObject of its own, and list those
+PCS0503 keep it in a field (`public GameObject prefab;`) and use `Instantiate(prefab)`
+PCS0403 Loop over `bags` and change `bag.gems`: `foreach (var bag in bags) ...`
+PCS0403 `bag` is a copy here, so this change is lost. Loop by index: `for (int i = 0; i < bags.Count; i++)`, and use `bags[i]` instead of `bag`. Test each inside the loop.
+PCS0403 Start it with `var bag = racks[i];` and end it with `racks[i] = bag;`

@@ -3305,6 +3305,8 @@ static void null_error(const expr *e, const type want)
         diag_note("for the null %s, use 'default'", want.kind == TY_PLAYER ? "player" : "entity");
     } else if (is_prefab_value(want)) {
         diag_note("for no prefab, use 'default'");
+    } else if (want.kind == TY_STRING) {
+        diag_note("text always has a value, which is empty (\"\") where it's given none");
     } else if (want.kind != TY_VOID && want.kind != TY_FAILABLE) {
         diag_note("to allow no value, make it '%s?'", type_name(want));
     }
@@ -4336,17 +4338,18 @@ static type check_construct(checker *c, expr *e, const type target)
         return target;
     }
 
-    // Rect(x, y, width, height), from the top left.
+    // Rect(x, y, width, height), from the top left, any two of them as a vector: Rect(corner, size).
     if (target.kind == TY_RECT) {
-        bool scalars = argc == 4;
+        int total = 0;
         for (int i = 0; i < argc; i++) {
-            if (!is_scalar_number(e->args.items[i]->type)) scalars = false;
+            const type t = e->args.items[i]->type;
+            total += type_is_numeric(t) && !type_is_double_based(t) ? type_dim(t) : 5;
         }
-        if (scalars) {
+        if (total == 4) {
             e->ctor = CTOR_RECT;
             return target;
         }
-        diag_error(e->at, "Rect takes (x, y, width, height), with y down from the top left");
+        diag_error(e->at, "Rect takes (x, y, width, height) or (position, size), with y down from the top left");
         return T_ERR;
     }
 
@@ -6131,10 +6134,13 @@ static void place_generic_instance(checker *c, decl *d)
     merge_nested(c, &nested);
 }
 
+static bool written_values(expr *e);
+static type written_type(checker *c, expr *e, bool set);
+
 // The instantiation of generic `g` that call `e` means: its type arguments as
 // written in <>, or from its arguments' types, which are checked. NULL where
 // there's none, which `loud` says.
-static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool loud)
+static decl *instantiate_for_call(checker *c, expr *e, decl *g, const bool loud)
 {
     const int n = g->type_params.count;
     type *bound = arena_alloc(sizeof(type) * (size_t)n);
@@ -6173,6 +6179,21 @@ static decl *instantiate_for_call(checker *c, const expr *e, decl *g, const bool
                       STR_ARG(g->name), type_name(bound[clash]));
         }
         return NULL;
+    }
+    // A list written in place, `Count([1, 2])`, says by its values what no other argument does
+    bool missing = false;
+    for (int k = 0; k < n; k++) missing |= !set[k];
+    for (int i = 0; missing && i < e->args.count; i++) {
+        expr *arg = e->args.items[i];
+        if (param_of[i] < 0 || !untyped_list_side(arg) || !written_values(arg)) continue;
+        const type_ref *takes = g->params.items[param_of[i]].type_ref;
+        const type written = written_type(c, arg, takes && str_eq_c(takes->name, "Set"));
+        if (written.kind == TY_ERROR) {
+            c->met_unknown = true;
+            return NULL;
+        }
+        int clash = -1;
+        if (written.kind != TY_VOID) infer_type(g, takes, written, bound, set, &clash);
     }
     for (int k = 0; k < n; k++) {
         if (set[k]) {
@@ -6252,7 +6273,7 @@ static bool rule_met(const type t, const int bit)
 {
     switch (bit) {
     case RULE_EQUATABLE: return equatable(t) || struct_has_operator(t, T_EQ);
-    case RULE_COMPARABLE: return is_scalar_number(t) || t.kind == TY_ENUM || struct_has_operator(t, T_LT);
+    case RULE_COMPARABLE: return is_scalar_number(t) || t.kind == TY_ENUM || t.kind == TY_STRING || struct_has_operator(t, T_LT);
     default:
         return t.kind == TY_BYTE || t.kind == TY_CHAR || t.kind == TY_INT || t.kind == TY_LONG || t.kind == TY_INT2 || t.kind == TY_INT3
             || t.kind == TY_INT4 || t.kind == TY_ENUM || t.kind == TY_ENTITY || t.kind == TY_LOCAL_ENTITY || t.kind == TY_PLAYER
@@ -6274,7 +6295,7 @@ static void rule_unmet(const decl *g, const type t, const int param, const int b
         diag_note("these have '==': numbers, bools, enums, vectors, colors, text, Entity, PlayerID, and structs with "
                   "their own 'operator =='");
     } else {
-        diag_note("these have '<': numbers, enums, and structs with their own 'operator <'");
+        diag_note("these have '<': numbers, enums, text, and structs with their own 'operator <'");
     }
 }
 
@@ -11344,7 +11365,9 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
     if (l.kind == TY_STRING || r.kind == TY_STRING) {
         const type other = l.kind == TY_STRING ? r : l;
         if (op == T_PLUS && text_can_hold(prog, other)) return (type){TY_STRING, NULL};
-        if ((op == T_EQ || op == T_NE) && l.kind == TY_STRING && r.kind == TY_STRING) return T_BOOL_;
+        // Two texts, by their order too (a.CompareTo(b)'s): so a generic's `<` works for text
+        if (l.kind == TY_STRING && r.kind == TY_STRING
+            && (op == T_EQ || op == T_NE || op == T_LT || op == T_LE || op == T_GT || op == T_GE)) return T_BOOL_;
         if (op == T_PLUS) {
             text_cant_show(at, other);
         } else {
@@ -11352,7 +11375,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
             if (other.kind == TY_CHAR) {
                 diag_note("compare a char with a char, in single quotes: 'a', not \"a\"");
             } else {
-                diag_note("text joins with '+' and compares with '==' and '!='");
+                diag_note("text joins with '+', and compares with other text");
             }
         }
         return T_ERR;
@@ -12841,11 +12864,17 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
 
 // The type every value of a list written in place has, already checked: the widest of theirs, 'float' for '[1, 2.5]'.
 // `step` is 2 for a map's keys, and its values from 1. TY_VOID where none says it: '[]', '[default]'
-static type items_type(const expr *list, const int from, const int step)
+static type items_type(checker *c, const expr *list, const int from, const int step)
 {
     type held = T_VOID_;
     for (int i = from; i < list->args.count; i += step) {
-        const expr *item = list->args.items[i];
+        expr *item = list->args.items[i];
+        if (untyped_list_side(item) && written_values(item)) { // [[1, 2], [3]]
+            const type inner = written_type(c, item, false);
+            if (inner.kind == TY_ERROR) return T_ERR;
+            if (held.kind == TY_VOID || (!type_assignable(held, inner) && type_assignable(inner, held))) held = inner;
+            continue;
+        }
         if (untyped_arg(item)) continue;
         if (item->type.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the list");
         if (item->type.kind == TY_ERROR || item->type.kind == TY_VOID) return T_ERR; // Reported
@@ -12876,39 +12905,55 @@ static void add_written_lists(expr *e, written_lists *to)
     }
 }
 
-// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])', and one
-// of '(c ? [a, b] : [])'. One written there has no place that says its type, so its values do. `set`: a set is read, by
-// its Has
-static type check_read(checker *c, expr *e, const bool set)
+// Whether a list written in place has values to say its type: not '[]' or '[default; n]'
+static bool written_values(expr *e)
 {
-    if (!untyped_list_side(e)) return check_expr(c, e);
     written_lists lists = {0};
     add_written_lists(e, &lists);
-    bool sized = false, entries = false;
     int values = 0;
     for (int i = 0; i < lists.count; i++) {
-        sized |= lists.items[i]->sized;
-        entries |= lists.items[i]->entries;
+        if (lists.items[i]->sized) return false;
         values += lists.items[i]->args.count;
     }
-    if (sized || !values) return check_expr(c, e);
-    check_untyped_items(c, e);
+    return values > 0;
+}
+
+// The type the values of a list written in place say, once they are checked (check_untyped_items). TY_VOID where none
+// does ('[default]'), and TY_ERROR where one is wrong, which is said
+static type written_type(checker *c, expr *e, const bool set)
+{
+    written_lists lists = {0};
+    add_written_lists(e, &lists);
+    bool entries = false;
+    for (int i = 0; i < lists.count; i++) entries |= lists.items[i]->entries;
     type first = T_VOID_, value = T_VOID_;
     for (int i = 0; i < lists.count; i++) {
         const expr *list = lists.items[i];
-        first = wider_type(first, items_type(list, 0, list->entries ? 2 : 1));
-        value = list->entries ? wider_type(value, items_type(list, 1, 2)) : entries ? value : first;
+        first = wider_type(first, items_type(c, list, 0, list->entries ? 2 : 1));
+        value = list->entries ? wider_type(value, items_type(c, list, 1, 2)) : entries ? value : first;
     }
-    if (first.kind == TY_ERROR || value.kind == TY_ERROR) return e->type = T_ERR;
-    if (first.kind == TY_VOID || value.kind == TY_VOID) {
+    if (first.kind == TY_ERROR || value.kind == TY_ERROR) return T_ERR;
+    if (first.kind == TY_VOID || value.kind == TY_VOID) return T_VOID_;
+    if ((set || entries) && !map_key_ok(first, e->at, !entries)) return T_ERR;
+    if ((!set || entries) && !element_ok(value, e->at, entries ? &first : NULL, false)) return T_ERR;
+    return entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true) : list_of(c->prog, first);
+}
+
+// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])', and one
+// of '(c ? [a, b] : [])', and what a 'var' is given. One written there has no place that says its type, so its values
+// do. `set`: a set is read, by its Has
+static type check_read(checker *c, expr *e, const bool set)
+{
+    if (!untyped_list_side(e) || !written_values(e)) return check_expr(c, e);
+    check_untyped_items(c, e);
+    const type written = written_type(c, e, set);
+    if (written.kind == TY_ERROR) return e->type = T_ERR;
+    if (written.kind == TY_VOID) {
         diag_error(e->at, "a list's type comes from where it goes, or from its values, and these have none of their own");
         diag_note("keep it in a local first: 'List<int> scores = [default];'");
         return e->type = T_ERR;
     }
-    if ((set || entries) && !map_key_ok(first, e->at, !entries)) return e->type = T_ERR;
-    if ((!set || entries) && !element_ok(value, e->at, entries ? &first : NULL, false)) return e->type = T_ERR;
-    return check_expr_want_checked(c, e, entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true)
-                                                 : list_of(c->prog, first), true);
+    return check_expr_want_checked(c, e, written, true);
 }
 
 // scores.Has(k), scores.Get(k), scores.Remove(k), scores.Clear(), and a
@@ -17316,7 +17361,8 @@ static void check_var(checker *c, stmt *s)
         diag_error(s->value->at, "'var' can't take its type from 'null'");
         diag_note("write the type: 'int? " STR_FMT " = null;'", STR_ARG(s->name));
     } else if (s->type_name.len == 0) {
-        value = check_expr_any(c, s->value); // `var` holds a failable call's result, or a T?, as it is
+        // `var` holds a failable call's result, or a T?, as it is
+        value = untyped_list_side(s->value) ? check_read(c, s->value, false) : check_expr_any(c, s->value);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
 

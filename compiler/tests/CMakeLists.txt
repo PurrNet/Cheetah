@@ -776,6 +776,10 @@ foreach(file identity-made-inherited.purr.expected objects.tprefab)
 endforeach()
 purr_e2e_test(identity_made_inherited SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_made_inherited/objects.tprefab" e2e/identity_made_inherited_scene.purr)
+# Small forms C# takes, each a line or two (compiler/csharp/tests/small-forms)
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/small-forms/small-forms.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/small_forms/game.purr" COPYONLY)
+purr_e2e_test(small_forms SOURCES "${CMAKE_CURRENT_BINARY_DIR}/small_forms/game.purr")
 # The corpus's TowerDefense path (compiler/csharp/tests/identity-waypoints): a static array of the Waypoints object's
 # children, empty objects with no script, filled in its Awake by childCount and GetChild, and a creep that walks them
 foreach(file identity-waypoints.purr.expected objects.tprefab)
@@ -978,6 +982,9 @@ if(NOT PURR_TOOLS_ONLY)
         PACKAGES Godot ${godot_package})
     # Colors, rects and stripped strings as text, each answer Godot's own (godot/tests/lower/written.gd and .answers)
     purr_e2e_test(godot_written SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/written.purr" e2e/godot_written.purr
+        PACKAGES Godot ${godot_package})
+    # Colors from text or another color, turns between two directions, vectors by their order (godot/tests/lower/made_values.gd)
+    purr_e2e_test(godot_made_values SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/made_values.purr" e2e/godot_made_values.purr
         PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
@@ -2878,6 +2885,7 @@ purr_e2e_test(chars)
 target_compile_definitions(purrc_e2e_chars PRIVATE CHARS_HASH=1185612214163706362ull)
 purr_e2e_test(show_values)
 purr_e2e_test(text_fields)
+purr_e2e_test(written_values) # `var x = [1, 2]`, `Count([1, 2])`, `Rect(corner, size)`: a list's type and a rect's sides from what is written
 purr_e2e_test(text_order) # `a.CompareTo(b)`: ordinal by code point, a sort by it, case ignored, text from bytes and the scratch area
 add_test(NAME purrc_text_order_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_text_order/game.c"

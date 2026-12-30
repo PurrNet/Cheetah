@@ -1543,8 +1543,19 @@ namespace PurrNet.Cheetah.CSharp
             if (negated && inner is DeclarationPatternSyntax) return null;
             // In `is not Orb` Roslyn can parse Orb as a constant pattern and bind it to a type.
             var named = (inner as DeclarationPatternSyntax)?.Designation is SingleVariableDesignationSyntax single ? model.GetDeclaredSymbol(single) as ILocalSymbol : null;
-            string test = GodotNodeTypeTest(pattern, pattern.Expression, ClassOf(inner, model), named);
-            return negated && test != null ? "!" + test : test;
+            var asked = ClassOf(inner, model);
+            string test = GodotNodeTypeTest(pattern, pattern.Expression, asked, named);
+            return test == null ? GodotTypeUntested(pattern, pattern.Expression, asked) : negated ? "!" + test : test;
+        }
+
+        // `Touched is AnimatableBody3D lift`: the match has no word of which of Godot's nodes this was
+        string GodotTypeUntested(SyntaxNode at, ExpressionSyntax value, ITypeSymbol asked)
+        {
+            if (asked == null || asked.TypeKind != TypeKind.Class || !(IsGodot(asked) || asked.Name.StartsWith("Simulated", StringComparison.Ordinal) && asked.DeclaringSyntaxReferences.Length == 0))
+                return null;
+            string based = asked.Name.StartsWith("Simulated", StringComparison.Ordinal) ? asked.Name
+                : asked.Name is "AnimatableBody3D" or "AnimatableBody2D" or "StaticBody3D" or "Area3D" or "Area2D" ? "Simulated" + asked.Name : "SimulatedIdentity";
+            return RefuseAt(at, "PCS0130", $"Simulated code can't ask whether a node is {(asked.Name[0] is 'A' or 'O' ? "an" : "a")} `{asked.Name}`. Give those nodes a script, like `class Lift : {based}`, and test for that: `{Short(Strip(value))} is Lift lift`.");
         }
 
         string GodotIsType(BinaryExpressionSyntax b)
@@ -1553,7 +1564,8 @@ namespace PurrNet.Cheetah.CSharp
             var exprType = model.GetTypeInfo(b.Left).Type;
             if (exprType == null || (!IsGodotEntityNode(exprType) && !IsIdentity(exprType)))
                 return null;
-            return GodotNodeTypeTest(b, b.Left, model.GetTypeInfo(b.Right).Type);
+            var asked = model.GetTypeInfo(b.Right).Type;
+            return GodotNodeTypeTest(b, b.Left, asked) ?? GodotTypeUntested(b, b.Left, asked);
         }
 
         string GodotNodeTypeTest(ExpressionSyntax at, ExpressionSyntax value, ITypeSymbol targetType, ILocalSymbol named = null)

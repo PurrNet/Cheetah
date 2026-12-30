@@ -534,6 +534,11 @@ namespace PurrNet.Cheetah.CSharp
             ? "Write the transform as a node's `GlobalTransform`, that `.Translated(offset)`, or `new Transform2D(angle, position)`."
             : "Write the transform as a node's `GlobalTransform`, that `.Translated(offset)`, or `new Transform3D(new Basis(rotation), position)`.";
 
+        // `at * point`, or anything else of a whole transform the code made
+        static string GodotWholeTransform(ITypeSymbol type) =>
+            $"Simulated code can't use a whole `{type.Name}` here. To move a point by it, write its parts: "
+            + (type.Name == "Transform2D" ? "`position + point.Rotated(rotation)`." : "`position + rotation * point`, where `rotation` is a `Quaternion`.");
+
         // `var at = GlobalTransform;`: its place and its turn, each a local, or what it is where it is constant and never set
         void GodotTransformLocal(ILocalSymbol of, ExpressionSyntax init, int depth)
         {

@@ -12184,7 +12184,7 @@ static const struct {
                "Color(float2 rg, float b)", "Color(float3 rgb, float a = 1)"},
      "Channels from 0 to 1. Pass numbers and vectors adding up to 3 or 4 channels; with three, alpha is 1. Ints and "
      "int vectors widen to floats."},
-    {"Rect", {"Rect(float x, float y, float width, float height)"}, "x and y are its top left corner, and y goes down."},
+    {"Rect", {"Rect(float x, float y, float width, float height)", "Rect(float2 position, float2 size)"}, "x and y are its top left corner, and y goes down."},
     {"PlayerID", {"PlayerID(int index)"}, "A player by index, for local play and tests."},
     {"Random", {"Random(long seed)"}, RANDOM_SEEDED_DOC},
     {"Spawn", {"Spawn(components...)"}, "Creates an entity with these components. It's added at the end of the tick."},

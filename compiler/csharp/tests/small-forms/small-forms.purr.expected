@@ -1,0 +1,225 @@
+settings
+{
+    title = "Small forms";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Board
+{
+    string said;
+    string joined;
+    string smaller;
+    int lower;
+    int middle;
+    int counted;
+    int same;
+    int sums;
+    int cut;
+    int kept;
+    int full;
+    int emptied;
+    int mapped;
+    int deep;
+    int woken;
+    List<Tool> tools = [];
+    List<Bag> bags = [];
+    List<Bag> racks = [default, default];
+    Map<int, Bag> byId = [];
+    Map<int, List<List<int>>> rows = [];
+    Threat foe = Threat { };
+}
+
+event(Spawned) Board_OnSpawned(mut Board board)
+{
+    Board_Texts();
+    Board_Lists();
+    Board_Tools();
+    Board_Bags();
+    Board_Threats();
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Board);
+}
+
+struct Tool
+{
+    [Kind("Tool", "Axe")] int kind;
+    int edge;
+
+    int Tool_Use()
+    {
+        return edge;
+    }
+
+    mut void Sharpen(int by)
+    {
+        edge += by;
+    }
+
+    int Axe_Use()
+    {
+        return edge * 2;
+    }
+
+    int Use()
+    {
+        if (kind == 1) return Tool_Use();
+        if (kind == 2) return Axe_Use();
+        return default;
+    }
+}
+
+struct Bag
+{
+    List<int> gems;
+
+
+}
+
+struct Threat
+{
+    int anger;
+}
+
+void Board_Texts() given (mut Board board)
+{
+    board.said = "Say \"hi\" twice";
+    board.joined = TextJoinOf(", ", [1, 2, 3]);
+    board.smaller = Bag_Smaller("pear", "fig");
+    board.lower = Bag_Smaller(4, 3);
+}
+
+void Board_Lists() given (mut Board board)
+{
+    List<int> all = [1, 2, 3, 4];
+    mut List<int> part = ListRange(all, 1, 3 - 1);
+    part[0]++;
+    board.middle = all[1] * 1000 + part.count * 100 + part[0] * 10 + part[1];
+    board.counted = Bag_CountOf([1, 2]);
+    var others = [board.lower, 1, 4];
+    mut bool same = true;
+    mut int matched = 0;
+    foreach (var item in [3, 1, 4])
+    {
+        if (matched >= others.count || !(item == others[matched]))
+        {
+            same = false;
+            break;
+        }
+        matched += 1;
+    }
+    if (matched < others.count) same = false;
+    if (same) board.same++;
+    board.sums = Board_Sum([1, 2]) * 10 + Board_Sum_ListInt32([1, 2]);
+}
+
+void Board_Tools() given (mut Board board)
+{
+    mut Tool tool = Tool { kind = 2, edge = 1 };
+    (tool).Sharpen(2);
+    board.cut = tool.Use();
+    board.tools.Add(Tool { kind = 2 });
+    for (int oneAt = 0; oneAt < board.tools.count; oneAt++)
+    {
+        mut var one = board.tools[oneAt];
+        (one).Sharpen(2);
+        board.tools[oneAt] = one;
+    }
+    board.kept = board.tools[0].Use();
+}
+
+void Board_Bags() given (mut Board board)
+{
+    board.bags.Add(Bag { gems = [1] });
+    board.bags.Add(Bag { gems = [] });
+    for (int i = 0; i < board.bags.count; i++) board.bags[i].gems.Add(7);
+    board.full = board.bags[0].gems.count * 100 + board.bags[1].gems.count * 10 + board.bags[1].gems[0];
+    board.racks[0] = Bag { gems = [5, 6] };
+    board.racks[1] = Bag { gems = [5] };
+    for (int i2 = 0; i2 < board.racks.count; i2++)
+    {
+        if (board.racks[i2].gems.count > 1) continue;
+        board.racks[i2].gems.Clear();
+    }
+    board.emptied = board.racks[0].gems.count * 10 + board.racks[1].gems.count;
+    board.byId[4] = Bag { gems = [] };
+    foreach (var entry in board.byId) board.byId[entry.key].gems.Add(entry.key);
+    board.mapped = board.byId[4].gems[0];
+    board.rows[1] = [[], [3]];
+    foreach (var entry2 in board.rows)
+    {
+        for (int i3 = 0; i3 < board.rows[entry2.key].count; i3++)
+        {
+            board.rows[entry2.key][i3].Add(1);
+        }
+    }
+    board.deep = board.rows[1][0].count * 10 + board.rows[1][1].count;
+}
+
+void Board_Threats() given (mut Board board)
+{
+    Board_Threats_Wake(board.foe, 50);
+    Board_Threats_Again(board.foe);
+    board.woken = board.foe.anger;
+}
+
+int Bag_CountOf<T>(List<T> list)
+{
+    return list.count;
+}
+
+T Bag_Smaller<T>(T a, T b) where T : comparable
+{
+    return (a < b ? -1 : a > b ? 1 : 0) < 0 ? a : b;
+}
+
+int Board_Sum(List<int> of)
+{
+    mut int sum = 0;
+    foreach (int one in of) sum += one;
+    return sum;
+}
+
+int Board_Sum_ListInt32(List<int> of)
+{
+    mut int sum = 0;
+    foreach (int one in of) sum += one * 2;
+    return sum;
+}
+
+void Board_Threats_Wake(mut Threat threat, int by)
+{
+    threat.anger += by;
+}
+
+void Board_Threats_Again(mut Threat threat)
+{
+    Board_Threats_Wake(threat, 5);
+    Board_Threats_Wake(threat, 1);
+}
+
+// .NET's List<T>.GetRange: a copy of `count` elements from `index`. Where .NET throws (a range past either end
+// of the list), the part of the range that is in the list.
+List<T> ListRange<T>(List<T> list, int index, int count)
+{
+    mut List<T> part = [];
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    for (int i = from; i < to; i++) part.Add(list[i]);
+    return part;
+}
+
+// .NET's string.Join, of a list of what is no text: each as text shows it.
+string TextJoinOf<T>(string separator, List<T> parts)
+{
+    mut string text = "";
+    for (int i = 0; i < parts.count; i++) text += i == 0 ? $"{parts[i]}" : separator + $"{parts[i]}";
+    return text;
+}

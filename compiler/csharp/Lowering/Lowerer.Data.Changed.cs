@@ -38,18 +38,27 @@ namespace PurrNet.Cheetah.CSharp
         readonly HashSet<ISymbol> dataReplaced = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
         // The members a place names, from the last to the first: `a.b[i].c` gives `a.b[i].c`, `a.b[i]`, `a.b`, `a`.
-        static IEnumerable<ExpressionSyntax> Chain(ExpressionSyntax e)
+        IEnumerable<ExpressionSyntax> Chain(ExpressionSyntax e)
         {
-            for (e = Strip(e); e != null;)
+            for (e = ObjectOf(e); e != null;)
             {
                 yield return e;
                 e = e switch
                 {
-                    MemberAccessExpressionSyntax member => Strip(member.Expression),
-                    ElementAccessExpressionSyntax element => Strip(element.Expression),
+                    MemberAccessExpressionSyntax member => ObjectOf(member.Expression),
+                    ElementAccessExpressionSyntax element => ObjectOf(element.Expression),
                     _ => null,
                 };
             }
+        }
+
+        // An expression without its parentheses, and without a cast to one of the game's data classes: `((Axe)tool)` is
+        // the object `tool` is, and what is changed through it is changed there
+        ExpressionSyntax ObjectOf(ExpressionSyntax e)
+        {
+            for (e = Strip(e); e is CastExpressionSyntax cast && ModelOf(cast.SyntaxTree).GetTypeInfo(cast.Type).Type is INamedTypeSymbol to && IsDataClass(to);)
+                e = Strip(cast.Expression);
+            return e;
         }
 
         // A list's or a map's change that moves its elements or takes one away: every one but an Add at the end.
@@ -1548,7 +1557,8 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (CodeArgumentChanged(argument))
                 return true;
-            dataHanding ??= new HashSet<string>(DataTakers().Select(taker => taker.Method.Name), StringComparer.Ordinal);
+            dataHanding ??= new HashSet<string>(DataTakers().Select(taker => taker.Method.Name)
+                .Concat(GameTrees().SelectMany(tree => tree.All<LocalFunctionStatementSyntax>()).Where(f => f.ParameterList.Parameters.Count > 0).Select(f => f.Identifier.ValueText)), StringComparer.Ordinal);
             if (dataHanding.Count == 0 || CalledName((InvocationExpressionSyntax)argument.Parent.Parent) is string called && !dataHanding.Contains(called))
                 return false;
             if (dataArguments.TryGetValue(argument, out var known))
@@ -1724,6 +1734,12 @@ namespace PurrNet.Cheetah.CSharp
                 ListParameters(body, method);
                 DataReplaced(body, method); // (Lowerer.Data.Replaced.cs)
             }
+            foreach (var within in body.Under<LocalFunctionStatementSyntax>())
+                if (model.GetDeclaredSymbol(within) is IMethodSymbol local)
+                {
+                    DataParameters(within, local);
+                    ListParameters(within, local);
+                }
             PickRefused(body);
             CopiesRefused(body); // (Lowerer.Data.Copies.cs)
             // What a loop over a dictionary or a TryGetValue names can't be: its names say no more of it

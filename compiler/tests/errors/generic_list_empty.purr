@@ -1,0 +1,5 @@
+// expect: the arguments don't say what 'T' of 'Count' is
+scene Main { }
+int Count<T>(List<T> list) { return list.count; }
+singleton S { int x; }
+system Run(mut S s) { s.x = Count([]); }

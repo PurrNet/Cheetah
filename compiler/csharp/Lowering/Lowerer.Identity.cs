@@ -54,7 +54,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             // A property's `get` that is a function has the property's name, as a method would
             var named = symbol is IMethodSymbol get && get.MethodKind == MethodKind.PropertyGet && get.AssociatedSymbol != null && BesideItsClass(symbol) ? get.AssociatedSymbol : symbol;
-            return BesideItsClass(symbol) ? ClassInNames(symbol.ContainingType) + "_" + named.Name : symbol.Name;
+            // ...and one that takes what another of its name does there has its parameters' types in its name too (Lowerer.Overloads.cs)
+            string mark = symbol is IMethodSymbol method ? OverloadMark(method) : "";
+            return (BesideItsClass(symbol) ? ClassInNames(symbol.ContainingType) + "_" + named.Name : symbol.Name) + mark;
         }
 
         static bool BesideItsClass(ISymbol symbol)
@@ -1634,7 +1636,7 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             if (IsMarked(p.Type))
                 return false;
-            return !(p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "PlayerID"));
+            return !(p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "PlayerID") && !IsPurr(t, "TrackedTransform"));
         }
 
         // A value's shape, as components.json has it: its form, its Purr type, and what it is made of. `cs` is the C#

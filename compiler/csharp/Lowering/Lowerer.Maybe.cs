@@ -358,6 +358,33 @@ namespace PurrNet.Cheetah.CSharp
             return named.There == null ? entity : "(" + named.There + " ? " + Arm(left, entity) + " : " + Arm(b.Right, ObjectEntity(b.Right)) + ")";
         }
 
+        // `null` where text goes, which is said with what to write: text is never null in the match, and Unity shows a
+        // field that has none as empty, so nothing could tell the two apart. False where it isn't text's.
+        bool TextNull(LiteralExpressionSyntax none)
+        {
+            SyntaxNode at = none;
+            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is PostfixUnaryExpressionSyntax || at.Parent is CastExpressionSyntax)
+                at = at.Parent;
+            var info = model.GetTypeInfo(none);
+            if (at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)))
+            {
+                var text = b.Left == at ? b.Right : b.Left;
+                if (!IsText(model.GetTypeInfo(text).Type))
+                    return false;
+                TextNever(b, text, b.IsKind(SyntaxKind.NotEqualsExpression));
+                return true;
+            }
+            if (!IsText(ConvertedTo(info) ?? info.Type))
+                return false;
+            RefuseAt(none, "PCS0103", at.Parent is PatternSyntax || at.Parent is SwitchLabelSyntax
+                ? "Text is never `null` in simulated code: with no value it is empty. Test for `\"\"` instead."
+                : "Text is never `null` in simulated code. Use `\"\"` for no text.");
+            return true;
+        }
+
+        string TextNever(SyntaxNode at, ExpressionSyntax text, bool present) =>
+            RefuseAt(at, "PCS0103", $"Text is never `null` in simulated code: with no value it is empty. Use `{(present ? "!" : "")}string.IsNullOrEmpty({Short(Strip(text))})`.");
+
         // `target ??= other;`: set where the reference names nothing (a `T?`: where it has none). A statement in
         // Purr, so as a value it is refused.
         string CoalesceAssignment(AssignmentExpressionSyntax a)

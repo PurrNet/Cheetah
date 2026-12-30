@@ -1588,7 +1588,7 @@ typedef enum ctor_form {
     CTOR_MAT_FROM_ROT_T, // float4x4(float3x3 rotation, float3 translation)
     CTOR_PLAYER,         // PlayerID(index)
     CTOR_COLOR,          // Color(v.xy, b): 3 or 4 components from scalars and vectors; alpha 1 for 3
-    CTOR_RECT,           // Rect(x, y, width, height)
+    CTOR_RECT,           // Rect(corner, w, h): 4 components from scalars and vectors
     CTOR_ENUM,           // Card(number), Combat.Stance(number): the enum's value with that number; type_decl is the enum
     CTOR_CHAR,           // char(number): the character with that code point, or '\0' for a number none has
     CTOR_ENTITY_OF,      // Entity<Enemy>(e): the same handle, said to be an Enemy's; nothing is checked or made

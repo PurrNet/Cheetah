@@ -26,20 +26,6 @@ namespace PurrNet.Cheetah.CSharp
             ["Basis"] = "float3x3",
         };
 
-        static readonly Dictionary<string, string> GodotNamedColors = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["White"] = "Color(1, 1, 1, 1)",
-            ["Black"] = "Color(0, 0, 0, 1)",
-            ["Red"] = "Color(1, 0, 0, 1)",
-            ["Green"] = "Color(0, 1, 0, 1)",
-            ["Blue"] = "Color(0, 0, 1, 1)",
-            ["Yellow"] = "Color(1, 1, 0, 1)",
-            ["Cyan"] = "Color(0, 1, 1, 1)",
-            ["Magenta"] = "Color(1, 0, 1, 1)",
-            ["Gray"] = "Color(0.5, 0.5, 0.5, 1)",
-            ["Transparent"] = "Color(0, 0, 0, 0)",
-        };
-
         static readonly Dictionary<string, string[]> GodotVectorDirs3 = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Zero"] = new[] { "0", "0", "0" },
@@ -117,7 +103,7 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(m, "PCS0588",
                     $"`Godot.Time.{name}` differs between machines. Use `Match.DeltaTime`, `Match.Time` or `Match.Tick`.");
 
-            if (type == "Colors" && symbol.IsStatic && GodotNamedColors.TryGetValue(name, out var color))
+            if (type == "Colors" && symbol.IsStatic && GodotNamedColor(name) is string color) // (Lowerer.Godot.Colors.cs)
                 return color;
 
             if (type == "Mathf" && symbol.IsStatic)
@@ -313,6 +299,8 @@ namespace PurrNet.Cheetah.CSharp
                 return Refused(call, $"`Godot.Mathf.{name}` isn't supported in simulated code. Use `PurrNet.Cheetah.Math` or write your own helper.");
             }
 
+            if (type == "Color" && method.IsStatic && name == "FromHtml" && model.GetConstantValue(call.ArgumentList.Arguments[0].Expression).Value is string html && GodotTextColor(html) is string fromHtml)
+                return fromHtml;
             if (type == "Vector2" && method.IsStatic && name == "FromAngle")
                 return "Godot.FromAngle(" + Expression(call.ArgumentList.Arguments[0].Expression) + ")";
 
@@ -490,16 +478,19 @@ namespace PurrNet.Cheetah.CSharp
                 case "Vector3I":
                     return GodotValueTypes[type.Name] + "(" + string.Join(", ", given) + ")";
                 case "Color":
-                    if (given.Count == 3) given.Add("1");
-                    return "Color(" + string.Join(", ", given) + ")";
+                    return GodotColorCreated(creation, given);
+                case "Transform3D":
+                case "Transform2D":
+                    return Refused(creation, GodotWholeTransform(type));
                 case "Rect2":
-                    if (given.Count == 2)
-                        return "Rect(" + given[0] + ".x, " + given[0] + ".y, " + given[1] + ".x, " + given[1] + ".y)";
                     return "Rect(" + string.Join(", ", given) + ")";
                 case "Quaternion":
                     // `new Quaternion(Basis.LookingAt(dir))` -> Godot.LookingAt(dir, up)
                     if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is INamedTypeSymbol b && b.Name == "Basis" && IsGodot(b))
                         return GodotBasisQuaternion(args[0].Expression);
+                    // `new Quaternion(Vector3.Up, normal)`: the turn that takes the one to the other
+                    if (args.Count == 2 && model.GetTypeInfo(args[1].Expression).Type?.Name == "Vector3")
+                        return "Godot.Arc(" + given[0] + ", " + given[1] + ")";
                     if (args.Count == 2)
                         return "quaternion.AxisAngle(" + given[0] + ", " + given[1] + ")";
                     if (args.Count == 4)
