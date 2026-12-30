@@ -1,0 +1,76 @@
+// Where objects that were there already are once the code has put one of them under a parent it has just spawned: at once
+// where they are when the tick is done. position_made_test.c runs it, a tick at a time.
+component Post { }
+component Mover { }
+singleton Seen
+{
+    int step;
+    Entity post;
+    Entity under;    // under `post` from the start
+    Entity kept;     // put under one too, where it stands
+    List<float> before; // Each place before that, as the code sees it then, and when the tick is done
+    List<float> now;
+    List<float> after;
+}
+scene Main;
+event(EarlySpawned) Init(with Main, mut Seen s)
+{
+    s.post = Spawn(Post, Transform { localPosition = float3(3, 0, 0) });
+    s.under = Spawn(Transform { localPosition = float3(1, 0, 0) });
+    s.under.SetParent(s.post, false);
+    s.kept = Spawn(Transform { localPosition = float3(5, 0, 0) });
+    Spawn(Mover, Transform { localPosition = float3(2, 0, 0) });
+}
+
+[Tick]
+system Step(mut Seen s, with Main) { s.step++; }
+
+[Tick, After(Step)]
+system Run(mut Seen s, World world, with Main)
+{
+    if (s.step == 2)
+    {
+        s.after.Add(world.LocalToWorld(s.post).c3.x);
+        s.after.Add(world.ParentToWorld(s.post).c3.x);
+        s.after.Add(world.Get<Transform>(s.post).position.x);
+        s.after.Add(world.LocalToWorld(s.under).c3.x);
+        s.after.Add(world.ParentToWorld(s.under).c3.x);
+        s.after.Add(world.LocalToWorld(s.kept).c3.x);
+    }
+    if (s.step != 1) return;
+    var top = Spawn(Transform { localPosition = float3(10, 0, 0), localScale = float3(2) });
+    s.before.Add(world.LocalToWorld(s.post).c3.x);
+    s.before.Add(world.ParentToWorld(s.post).c3.x);
+    s.before.Add(world.Get<Transform>(s.post).position.x);
+    s.before.Add(world.LocalToWorld(s.under).c3.x);
+    s.post.SetParent(top, false);
+    s.kept.SetParent(top, true);
+    s.now.Add(world.LocalToWorld(s.post).c3.x);
+    s.now.Add(world.ParentToWorld(s.post).c3.x);
+    s.now.Add(world.Get<Transform>(s.post).position.x);
+    s.now.Add(world.LocalToWorld(s.under).c3.x);
+    s.now.Add(world.ParentToWorld(s.under).c3.x);
+    s.now.Add(world.LocalToWorld(s.kept).c3.x);
+    var bottom = Spawn(Transform { localPosition = float3(7, 0, 0) });
+    bottom.SetParent(s.under, false);
+    s.now.Add(world.LocalToWorld(bottom).c3.x);
+}
+
+// ...and by code that has changed the object's own place before, for its row
+[Tick, After(Run)]
+system Move(mut Transform transform, with Mover, mut Seen s, World world)
+{
+    if (s.step == 2)
+    {
+        s.after.Add(transform.position.x);
+        s.after.Add(world.LocalToWorld(this).c3.x);
+    }
+    if (s.step != 1) return;
+    transform.localPosition = float3(4, 0, 0);
+    var top = Spawn(Transform { localPosition = float3(100, 0, 0) });
+    s.before.Add(transform.position.x);
+    s.before.Add(world.LocalToWorld(this).c3.x);
+    this.SetParent(top, false);
+    s.now.Add(transform.position.x);
+    s.now.Add(world.LocalToWorld(this).c3.x);
+}

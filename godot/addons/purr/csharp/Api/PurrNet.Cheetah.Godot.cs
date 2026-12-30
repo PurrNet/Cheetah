@@ -709,6 +709,7 @@ namespace PurrNet.Cheetah
         readonly long step; // The frame the bytes are of, by the runner's count
         internal Found(T[] items) { this.items = items; bytes = null; step = 0; }
         internal Found(byte[] bytes, long step) { items = null; this.bytes = bytes; this.step = step; }
+        internal T[] Items => items;
         ReadOnlySpan<T> Rows => bytes == null ? default : PurrGodotBridge.Component<T>.Cast(bytes);
         public int Count => items?.Length ?? Rows.Length;
         public T this[int i] => items != null ? items[i] : Rows[i];

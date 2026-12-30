@@ -1395,6 +1395,75 @@ static void packet_read_bits(purr_bits *b, const void *previous, void *input)
     *(uint8_t *)input = changed ? (uint8_t)purr_bits_get(b, 8) : *(const uint8_t *)previous;
 }
 
+// How many of the packets between players have come to a machine since it was last asked
+static uint32_t packet_passed_to(purr_transport *t)
+{
+    uint8_t data[PURR_NET_MTU];
+    purr_address from;
+    uint32_t passed = 0, size;
+    while ((size = t->receive(t->self, &from, data, sizeof data))) passed += size > 3u && data[2] == (0x80u | 13u); // PACKET
+    return passed;
+}
+
+// A packet that names a player more than once comes to it once, as one that names it once does
+PURR_TEST(session_packets_a_packet_comes_once_to_each_it_names)
+{
+    purr_game game = packet_game;
+    game.max_players = 3;
+    packet_peer p[3] = {{.net = purr_loopback_create(1234)}};
+    p[0].server = purr_server_create(&(purr_server_desc){.game = &game, .wait_for_first = true,
+        .transports = {purr_loopback_endpoint(p[0].net, 1)}}, 0);
+    PURR_REQUIRE(p[0].server);
+    for (uint32_t i = 0; i < 3u; i++) {
+        p[i].net = p[0].net;
+        p[i].server = p[0].server;
+        p[i].nonce = 123u + i;
+        p[i].transport = purr_loopback_endpoint(p[0].net, 2u + i);
+        purr_writer w = packet_hello(&p[i], p[i].nonce, 0);
+        packet_send(&p[i], &w);
+        p[i].cookie = purr_server_cookie(p[0].server, (purr_player_id){i + 1u});
+        w = packet_client(&p[i], 0, 0, 0);
+        packet_send(&p[i], &w);
+        PURR_REQUIRE(purr_server_connected(p[0].server, (purr_player_id){i + 1u}));
+        w = packet_begin(&p[i], 12); // PACKET_TYPES
+        purr_write_u8(&w, 1);
+        purr_write_u32(&w, 77u);
+        packet_send(&p[i], &w);
+    }
+    // Whom it names, by index: none is everyone
+    static const struct { uint32_t count; uint8_t to[6]; uint32_t second, third; } cases[] = {
+        {0, {0}, 1, 1}, {1, {1}, 1, 0}, {2, {1, 2}, 1, 1}, {6, {1, 1, 1, 1, 1, 1}, 1, 0}, {6, {1, 2, 1, 2, 0, 1}, 1, 1},
+        {1, {1}, 1, 0}, // The next one comes as well
+    };
+    for (uint32_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        for (uint32_t handed = 0; handed < 2u; handed++) { // From its sender, or from another of the match's servers
+            (void)packet_passed_to(&p[1].transport);
+            (void)packet_passed_to(&p[2].transport);
+            uint8_t body[32];
+            purr_writer b = {body, sizeof body, 0, false, false};
+            purr_write_u32(&b, 77u);
+            purr_write_varint(&b, cases[i].count);
+            for (uint32_t k = 0; k < cases[i].count; k++) purr_write_varint(&b, cases[i].to[k]);
+            purr_write_u8(&b, 9);
+            if (handed) {
+                uint8_t data[40];
+                purr_writer w = {data, sizeof data, 0, false, false};
+                purr_write_u32(&w, 1u + b.size);
+                purr_write_varint(&w, 0); // The first player's
+                purr_write_bytes(&w, body, b.size);
+                PURR_CHECK(purr_server_hand_packets(p[0].server, data, w.size));
+            } else {
+                purr_writer w = packet_begin(&p[0], 13); // PACKET
+                purr_write_bytes(&w, body, b.size);
+                packet_send(&p[0], &w);
+            }
+            PURR_CHECK(packet_passed_to(&p[1].transport) == cases[i].second);
+            PURR_CHECK(packet_passed_to(&p[2].transport) == cases[i].third);
+        }
+    }
+    packet_finish(&p[0]);
+}
+
 static void packet_still(void *user, uint32_t tick, void *input) { (void)user, (void)tick; *(uint8_t *)input = 0; }
 static bool packet_sure(void *self, const purr_address to) { (void)self, (void)to; return true; }
 

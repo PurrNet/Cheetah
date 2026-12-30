@@ -12,3 +12,5 @@ PCS0402 `shown` would have a copy of each list in `rows` >> `shown.Clear(); fore
 PCS0402 `last` would have a copy of the list `counts` (by `Counts()`) >> Store a copy: `new List<int>(Counts())`.
 PCS0401 `heavy` would have a copy of each `Bag` in `bags` >> (`bags[0].items.Add(2)`) changes one. In C# both would change. Make `heavy` after that line, or use `bags` itself.
 PCS0401 `copy` would have a copy of each `Bag` in `bags` >> (`Fill(copy)`) changes one.
+PCS0401 `bag` is a copy, so this change to `bag.items[0]` is lost. >> Take it as `ref Bag bag` to change the caller's.
+PCS0401 `With` gets a copy of `bag`, so its change to `bag.items` is lost here. >> Store what it returns: `bag = With(bag, 2);`, or take it as `ref Bag bag` to change the caller's.

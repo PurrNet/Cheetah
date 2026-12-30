@@ -36,6 +36,7 @@ typedef enum purr_refusal {
     PURR_REFUSED_NETWORK_ROOMS, // ...or with a code on the game's own network, which names its matches itself
     PURR_REFUSED_NETWORK_CODE, // ...or with one no player could be shown, on a network that takes any other
     PURR_REFUSED_FULL,       // This machine's player joining the match it runs with nobody on it, which has no place left
+    PURR_REFUSED_PORT_ONLY,  // An open's port alone, which another program has: the match is open, to whoever has its code
 } purr_refusal;
 
 #define PURR_REFUSAL_BYTES 512u

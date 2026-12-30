@@ -290,8 +290,10 @@ namespace PurrNet.Cheetah.CSharp
         // What a method's code asks for to do the above: its own entity, for a `SetActive` of it.
         void ActiveAsked(Facts f, InvocationExpressionSyntax call, IMethodSymbol method)
         {
-            if (switchable && method.Name == "SetActive" && IsActiveMember(method) && SelfEntity(ReceiverOf(call), f) && IsEntityValue(ReceiverOf(call), f.Model))
-                f.Entity = true;
+            if (!switchable || method.Name != "SetActive" || !IsActiveMember(method) || !IsEntityValue(ReceiverOf(call), f.Model))
+                return;
+            f.Entity |= SelfEntity(ReceiverOf(call), f);
+            f.Alters = true;
         }
 
         // ...and the World, for an `activeSelf` or an `activeInHierarchy` (and its own entity, for its own).

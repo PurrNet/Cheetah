@@ -101,7 +101,7 @@ PURR_TEST(identity_touches_run_contacts)
 // How fast the floor came at what landed on it, as the tick began: up, as fast as each fell (the crate's bottom
 // 2.5 meters, sqrt(2 * 10 * 2.5) = 7.07 meters a second at the floor; the ball's 3.75, 8.66), give or take what a
 // tick's fall adds (0.2 meters a second at 50 ticks a second), and nothing like the none it has once the step stopped
-// it. The ball's is read in a method it hands the Collision to
+// it. The ball's is read in a method it hands the Collision to, and in a struct's
 PURR_TEST(identity_touches_run_relative_velocity)
 {
     play();
@@ -115,6 +115,7 @@ PURR_TEST(identity_touches_run_relative_velocity)
     PURR_CHECK(within("Crate.came.x", c.came.x, -0.001f, 0.001f) && within("Crate.came.z", c.came.z, -0.001f, 0.001f));
     PURR_CHECK(within("Crate.speed", c.speed, c.came.y - 0.001f, c.came.y + 0.001f));
     PURR_CHECK(within("Ball.rise", b.rise, 8.45f, 8.9f));
+    PURR_CHECK(b.blow.up == b.rise && same("Ball.blow.points", b.blow.points, 1));
     purr_world_free(&world);
 }
 

@@ -1194,6 +1194,7 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
                 && (has_hash ? g->client_hash(world, player) == hash : same_half(g->client_hash(world, player), hash));
         }
         if (ok && apart) take_own_journals(&journal, own, alike);
+        if (ok && apart && g->client_doubt_waits) g->client_doubt_waits(world, own->world, base, player);
         free(now);
         free(was);
         changes = true;
@@ -1651,6 +1652,7 @@ typedef struct connection {
     uint32_t hear_count;
     double hears_until;    // ...which it says again and again
     purr_packet_credit packets; // What the server passes on of its own
+    uint64_t packet_had; // The last packet that named it, of the server's packets_named
     share_stream share; // The tools' messages with it (purr_session_share)
 
     // The world it's being sent
@@ -2327,6 +2329,7 @@ struct purr_server {
     purr_player_set admitted; // Players of a sharded world it takes though closed (purr_server_admit)
     bool carries;             // Its players' packets are for other servers' too (purr_server_carry_packets)...
     purr_writer carried;      // ...and these, each its size, its sender and what they sent, wait to be taken to them
+    uint64_t packets_named;   // How many packets have named whom they're for
     // Its players on transports[0] (`local`) are its session's own, whose
     // worlds are its own (purr_client.mirror): nothing is sent or worked out
     // for them that only a world of their own would need (mirrors)
@@ -3333,7 +3336,7 @@ static void send_lacking(purr_server *s, connection *c, const uint8_t *lacks, co
 // after its sending (a player too far behind for the ticks kept).
 static void prepare_wanted(purr_server *s)
 {
-    if (!s->whole_waiting || s->ended) return;
+    if (!s->whole_waiting || s->over) return;
     const purr_engine *const engine = purr_engine_of(s->game);
     const purr_jobs *const loops = engine->loops_enter(s->desc.jobs); // A whole projection is read on the pool (client_state)
     while (s->whole_waiting && s->whole_work < WHOLE_UPDATE_MOST) {
@@ -4501,7 +4504,7 @@ static bool packet_whole(const purr_server *s, purr_reader *r)
     return !all.failed && all.size - all.at <= PURR_PACKET_BYTES;
 }
 
-// ...to those of this server's players who hear it
+// ...to those of this server's players who hear it, once to each however often it names them
 static void pass_packet(purr_server *s, const uint32_t from, purr_reader *r)
 {
     const uint32_t type = purr_read_u32(r), count = purr_read_varint(r);
@@ -4510,7 +4513,13 @@ static void pass_packet(purr_server *s, const uint32_t from, purr_reader *r)
     const uint8_t *bytes = r->data + r->at;
     const uint32_t size = r->size - r->at;
     if (!count) for (uint32_t i = 0; i < s->players; i++) pass_to(s, from, i, type, bytes, size);
-    for (uint32_t i = 0; i < count; i++) pass_to(s, from, purr_read_varint(&named), type, bytes, size);
+    if (count) s->packets_named++;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t player = purr_read_varint(&named);
+        if (s->connections[player].packet_had == s->packets_named) continue;
+        s->connections[player].packet_had = s->packets_named;
+        pass_to(s, from, player, type, bytes, size);
+    }
 }
 
 static void on_packet(purr_server *s, connection *c, purr_reader *r)
@@ -7696,6 +7705,8 @@ uint32_t purr_server_tick(const purr_server *s)
 }
 
 uint32_t purr_server_refused_builds(const purr_server *s) { return s->refused_builds; }
+
+bool purr_server_over(const purr_server *s) { return s && s->over; }
 
 uint32_t purr_server_player_count(const purr_server *s)
 {
@@ -12694,6 +12705,12 @@ static void run_client(purr_client *c, const double now)
         go_offline(c, PURR_DISCONNECT_TIMED_OUT);
         return;
     }
+    // A server says goodbye in every update once this player has the match's last tick, and is gone soon after: where all
+    // of those were lost, its silence says it
+    if (c->loaded && now - c->last_heard > ENDING_WAIT && finished_at(c, c->verified)) {
+        go_offline(c, PURR_DISCONNECT_ENDED);
+        return;
+    }
     // Nothing came after the server's welcome: it let go of this player before it wrote back, as of one whose game stood
     // still loading its level, and answers nothing but another hello
     if (c->welcomed && !c->loaded && !c->chunks_had && now - c->last_heard > HELLO_TIMEOUT) c->welcomed = false;
@@ -14754,9 +14771,17 @@ bool purr_session_can_reload(const purr_session *s)
     return !s->shards || purr_shards_quiet(s->shards);
 }
 
+const char *purr_session_rebuild_refusal(const purr_session *s, const purr_game *next)
+{
+    if (!purr_session_hostless(s) || !s->client->consensus->early || purr_game_hears_early(next)) return NULL;
+    // The relay goes on telling them, and whoever comes back with this build would be refused (consensus_welcome)
+    return "it turns Early Inputs off, and a room keeps that setting as it was opened";
+}
+
 bool purr_session_rebuild(purr_session *s, const purr_game *next)
 {
     if (!purr_session_hostless(s)) return purr_session_can_reload(s);
+    if (purr_session_rebuild_refusal(s, next)) return false;
     purr_client *c = s->client;
     consensus_client *room = c->consensus;
     if (consensus_takes(c, next)) return true;

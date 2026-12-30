@@ -82,7 +82,7 @@ namespace PurrNet.Cheetah.Editor
                 return false;
             }
             var from = $"PURRANIM {Version} " + Dependencies(controller, avatarPath, out var depFiles);
-            if (Current(pair, from)) return false;
+            if (Current(pair, from, depFiles)) return false;
             try
             {
                 Directory.CreateDirectory(Folder);
@@ -195,12 +195,8 @@ namespace PurrNet.Cheetah.Editor
                 if (lines.Length < 2 || !lines[1].StartsWith("clips", StringComparison.Ordinal)) return false;
                 var deps = File.ReadAllLines(depsFile);
                 if (Array.IndexOf(deps, controllerPath) < 0 || Array.IndexOf(deps, avatarPath) < 0) return false;
-                if (lines[0] != $"PURRANIM {Version} " + HashFiles(deps)) return false;
-                foreach (var clip in lines[1].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (clip == "clips") continue;
-                    if (!File.Exists(Path.Combine(Folder, clip + ".clip")) || !File.Exists(Path.Combine(Folder, clip + ".json"))) return false;
-                }
+                if (lines[0] != $"PURRANIM {Version} " + HashFiles(deps) || !HasClips(lines[1])) return false;
+                Redate(pair, lines[1], deps);
                 return true;
             }
             catch (IOException)
@@ -227,25 +223,65 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // Whether the pair's export says it is of what it is now, and each clip it plays is there
-        static bool Current(string pair, string from)
+        static bool Current(string pair, string from, IEnumerable<string> deps)
         {
             try
             {
                 var beside = Path.Combine(Folder, pair + ".txt");
                 if (!File.Exists(Path.Combine(Folder, pair + ".json")) || !File.Exists(beside)) return false;
                 var lines = File.ReadAllLines(beside);
-                if (lines.Length < 2 || lines[0] != from || !lines[1].StartsWith("clips", StringComparison.Ordinal)) return false;
-                foreach (var clip in lines[1].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (clip == "clips") continue;
-                    if (!File.Exists(Path.Combine(Folder, clip + ".clip")) || !File.Exists(Path.Combine(Folder, clip + ".json"))) return false;
-                }
+                if (lines.Length < 2 || lines[0] != from || !lines[1].StartsWith("clips", StringComparison.Ordinal) || !HasClips(lines[1])) return false;
+                Redate(pair, lines[1], deps);
                 return true;
             }
             catch (IOException)
             {
                 return false;
             }
+        }
+
+        // The names of a pair's clips, from the line of its export that lists them ("clips a b")
+        static IEnumerable<string> ClipsOf(string line)
+        {
+            var names = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 1; i < names.Length; i++) yield return names[i];
+        }
+
+        static bool HasClips(string line)
+        {
+            foreach (var clip in ClipsOf(line))
+            {
+                if (!File.Exists(Path.Combine(Folder, clip + ".clip")) || !File.Exists(Path.Combine(Folder, clip + ".json"))) return false;
+            }
+            return true;
+        }
+
+        // The bake can't ask Unity for an asset's hash: it calls an export stale that is older than what it's of
+        // (animator_newer, compiler/cli/unity_animators.inc). A checkout or a copy gives a file a new date and the same
+        // content, so an export that is right as it is gets a date after its files', or every build would warn of it
+        static void Redate(string pair, string clips, IEnumerable<string> deps)
+        {
+            var newest = DateTime.MinValue;
+            foreach (var file in deps)
+            {
+                if (string.IsNullOrEmpty(file)) continue;
+                var at = FileUtil.GetPhysicalPath(file);
+                foreach (var one in new[] { at, at + ".meta" })
+                {
+                    if (!File.Exists(one)) continue;
+                    var date = File.GetLastWriteTimeUtc(one);
+                    if (date > newest) newest = date;
+                }
+            }
+            var now = DateTime.UtcNow;
+            if (newest > now) now = newest; // (a file dated ahead of this machine's clock)
+            void Date(string name)
+            {
+                var file = Path.Combine(Folder, name + ".json");
+                if (File.GetLastWriteTimeUtc(file) < newest) File.SetLastWriteTimeUtc(file, now);
+            }
+            Date(pair);
+            foreach (var clip in ClipsOf(clips)) Date(clip);
         }
 
         // ---------------------------------------------------------------------------------------------------- text

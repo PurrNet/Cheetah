@@ -127,7 +127,7 @@ singleton WalkerStatics
 }
 
 // How many entities have Walker
-int CountOfWalker(query (with Walker) rows)
+cached int CountOfWalker(query (with Walker) rows)
 {
     mut var count = 0;
     foreach (var row in rows)

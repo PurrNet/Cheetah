@@ -35,6 +35,7 @@ typedef struct pctx {
     decl *code;
     bool native; // Checking the standalone call graph, independently of purity for call merging
     bool looks;  // Finding what only reads entities (decl.looks): a read through the World is let
+    bool rows;   // Finding what a `cached` function can keep (decl.keeps): going through a query's rows is let
     VEC(called) calls; // The functions and methods the code calls, where it first calls each
 } pctx;
 
@@ -116,6 +117,17 @@ static bool native_value(const type t, const int depth)
         || t.kind == TY_COLOR || t.kind == TY_RECT || t.kind == TY_ENUM;
 }
 
+// Whether a component's state is all in its own rows: text and lists are elsewhere, where they change alone
+static bool whole_in_row(const type t, const int depth)
+{
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_ARRAY) return pure_plain_value(t);
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const field *f = &t.decl->fields.items[i];
+        if (!f->is_local && (depth > 16 || !whole_in_row(f->type, depth + 1))) return false;
+    }
+    return true;
+}
+
 static void walk_stmt(pctx *c, const stmt *s);
 
 static void walk_expr(pctx *c, const expr *e)
@@ -136,7 +148,7 @@ static void walk_expr(pctx *c, const expr *e)
         }
     }
     const char *outside = outside_type(e->type);
-    if (outside && !(c->looks && e->type.kind == TY_WORLD)) {
+    if (outside && !(c->looks && e->type.kind == TY_WORLD) && !(c->rows && e->type.kind == TY_QUERY && e->kind == E_NAME)) {
         impure(c, e->at, outside);
         return;
     }
@@ -316,7 +328,7 @@ static void walk_stmt(pctx *c, const stmt *s)
         impure(c, s->at, "runs a parallel loop");
         return;
     }
-    if (s->query) {
+    if (s->query && !(c->rows && s->kind == S_FOREACH)) {
         impure(c, s->at, "reads a query's entities");
         return;
     }
@@ -352,10 +364,18 @@ static void check_signature(pctx *c)
     else if (d->is_worker) impure(c, d->worker_at, "is a worker");
     else if (d->is_mut_method) impure(c, d->at, "is a 'mut' method, so it changes the value it's called on");
     else if (d->takes_action) impure(c, d->at, "runs an Action");
-    else if (d->borrows_queries) impure(c, d->at, "reads a query's entities");
+    else if (d->borrows_queries && !c->rows) impure(c, d->at, "reads a query's entities");
     for (int i = 0; i < d->params.count && d->pure; i++) {
         const param *p = &d->params.items[i];
-        if (p->is_out) {
+        if (c->rows) { // Its queries alone: what it keeps is found by where their rows are, and by nothing else
+            if (p->type.kind != TY_QUERY) impure(c, p->at, text("takes '" STR_FMT "' beside a query, and one that goes through rows takes queries alone", STR_ARG(p->name)));
+            for (int k = 0; k < p->query.count && d->pure; k++) {
+                const param *of = &p->query.items[k];
+                if (of->mode == PARAM_MUT) impure(c, of->at, text("can change the rows of '" STR_FMT "'", STR_ARG(p->name)));
+                else if (of->previous || of->verified) impure(c, of->at, "reads rows as they were before");
+                else if (of->name.len && !whole_in_row(of->type, 0)) impure(c, of->at, text("reads '" STR_FMT "', which holds text or lists", STR_ARG(of->type_name)));
+            }
+        } else if (p->is_out) {
             impure(c, p->at, text("sets its 'out' parameter '" STR_FMT "'", STR_ARG(p->name)));
         } else if (p->mode != PARAM_READ) {
             impure(c, p->at, text("takes '" STR_FMT "' as 'mut', so it can change the caller's value", STR_ARG(p->name)));
@@ -388,7 +408,7 @@ static void check_flags(pctx *c)
     if (d->uses_workers) impure(c, d->worker_at, "awaits a worker");
     if (d->reaches_extern) impure(c, d->at, "reaches a function written in C");
     if (d->calls_c) impure(c, d->at, "makes engine calls that must keep their order");
-    if (c->looks ? d->world_local || d->world_sets : d->world_match || d->world_local || d->world_sets || d->world_uses.count) impure(c, d->at, "reads the World");
+    if (c->looks || c->rows ? d->world_local || d->world_sets : d->world_match || d->world_local || d->world_sets || d->world_uses.count) impure(c, d->at, "reads the World");
     if (d->uses_this || d->uses_owner_world) impure(c, d->at, "reads the entity it runs for");
     if (d->loads_scenes || d->preparation_reads) impure(c, d->at, "loads or reads scenes");
     for (int i = 0; i < DEVICE_WORDS; i++) {
@@ -474,6 +494,32 @@ static void infer_looks(const program *prog, decl *const *code, const int count)
     }
 }
 
+// The `cached` functions that aren't pure but give the same while the rows they go through are the same (decl.keeps)
+static void infer_keeps(const program *prog, decl *const *code, const int count)
+{
+    for (int i = 0; i < count; i++) {
+        decl *d = code[i];
+        d->keeps = false;
+        if (!d->is_cached || d->pure || !d->borrows_queries || d->kind != DECL_FUNCTION) continue;
+        decl *copy = NEW(decl);
+        *copy = *d;
+        copy->pure = true;
+        pctx c = {.prog = prog, .code = copy, .rows = true};
+        check_signature(&c);
+        walk_stmt(&c, copy->body);
+        check_flags(&c);
+        for (int k = 0; k < c.calls.count && copy->pure; k++) {
+            const decl *to = c.calls.items[k].to;
+            if (!has_code(to) || !to->pure) impure(&c, c.calls.items[k].at, text("calls '" STR_FMT "', which isn't pure", STR_ARG(to->name)));
+        }
+        d->keeps = copy->pure;
+        if (copy->pure) continue;
+        d->impure_why = copy->impure_why;
+        d->impure_at = copy->impure_at;
+        d->impure_through = NULL;
+    }
+}
+
 static void say_cached_errors(const program *prog);
 
 void infer_purity(program *prog)
@@ -527,6 +573,7 @@ void infer_purity(program *prog)
         for (int i = 0; pass == 0 && i < code.count; i++) check_flags(&each[i]);
     }
     infer_looks(prog, code.items, code.count);
+    infer_keeps(prog, code.items, code.count);
     say_cached_errors(prog);
 }
 
@@ -558,6 +605,13 @@ static void say_cached_errors(const program *prog)
             diag_error(d->cached_at, "'" STR_FMT "' is cached, but it returns nothing", STR_ARG(d->name));
             diag_note("give it a return type, or remove 'cached'");
             suggest_replacement(str_from("cached "), "");
+            continue;
+        }
+        if (d->keeps) {
+            const type of = d->return_type.kind == TY_LIST ? d->return_type.decl->fields.items[0].type : d->return_type;
+            if (pure_plain_value(of)) continue;
+            diag_error(d->cached_at, "'" STR_FMT "' is cached and goes through a query's rows, so it returns a plain value or a list of them", STR_ARG(d->name));
+            diag_note("return entities or numbers, such as List<Entity>, or remove 'cached'");
             continue;
         }
         if (!d->pure) {
@@ -599,6 +653,7 @@ static void say_cached_errors(const program *prog)
 const char *purity_summary(const decl *d)
 {
     if (!d || !has_code(d)) return NULL;
+    if (d->keeps) return "Cached: a repeated call gives the result it remembers, until a row it goes through changes.";
     if (d->pure) {
         return d->is_cached ? "Pure and cached: a repeated call with the same arguments gives the result it "
                               "remembers."
@@ -777,6 +832,11 @@ static bool plain_routine_call(const expr *e)
 {
     return (e->kind == E_CALL || e->kind == E_METHOD) && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method
         && has_code(e->method) && e->method->fails.kind == TY_VOID && !e->block && !e->task_start_value && !e->lambda;
+}
+
+bool pure_plain_value(const type t)
+{
+    return plain_number(t);
 }
 
 bool pure_call(const expr *e)

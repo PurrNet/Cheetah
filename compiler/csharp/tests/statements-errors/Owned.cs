@@ -11,6 +11,7 @@ public class Health : SimulatedIdentity
     public int[] slots = new int[3];
 
     static System.IDisposable Held() => null;
+    static void Drop(Health its) => its.tag = "Dead";
 
     [Simulate]
     void Tick()
@@ -23,6 +24,10 @@ public class Health : SimulatedIdentity
         Health other = target;
         int Peek() { int None() => 0; return other.hp + None(); } // expect: PCS0112
         hp += Peek();
+        void Take(Health its) { Drop(its); } // expect: PCS0112
+        Take(target);
+        void Hand(Health its) { var one = its; Drop(one); } // expect: PCS0112
+        Hand(target);
         // (Read as a method of the class, and said of where it is written)
         void Guarded(int by)
         {
