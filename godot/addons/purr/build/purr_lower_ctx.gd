@@ -1858,7 +1858,7 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 				_ahead_block("if (%s)" % takes, lines, "%s = %s;" % [takes, g[0]], b.line)
 				cond = takes
 			else:
-				cond = "%s && %s" % [cond, g[0]]
+				cond = "%s && %s" % [cond, _under(g[0], _HOLDS["&&"])]
 		# What a pattern names is a local of its branch: its value as the branch began
 		var names := []
 		for n in binds:
