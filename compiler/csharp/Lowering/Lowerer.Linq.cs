@@ -550,7 +550,7 @@ namespace PurrNet.Cheetah.CSharp
 
         void ChainForeach(ForEachStatementSyntax fe, LinqChain chain, int depth)
         {
-            foreach (var line in Named(() => Handing(chain, () => ChainForeachLines(fe, chain))) ?? new List<string>())
+            foreach (var line in Named(() => Handing(chain, null, () => ChainForeachLines(fe, chain))) ?? new List<string>())
                 WriteBodied(depth, line);
         }
 
@@ -975,7 +975,7 @@ namespace PurrNet.Cheetah.CSharp
             var (saved, made) = (groupLines, groupMade);
             try
             {
-                return Named(() => Handing(chain, () => chain.Steps.Any(step => StepName(step, model) == "GroupBy")
+                return Named(() => Handing(chain, null, () => chain.Steps.Any(step => StepName(step, model) == "GroupBy")
                     ? GroupWrite(chain, at, list, tail => ChainLines(tail, into, declared, at, list)) : ChainWritten(chain, into, declared, at, list)));
             }
             finally

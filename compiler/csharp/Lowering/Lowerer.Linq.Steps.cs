@@ -166,27 +166,34 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // What a chain is handed beside its lambdas (its source, how many, a second source, what is sought), where any of it
-        // calls something: worked out first and kept, in the order it is written, as C# works it out before the loop.
+        // calls something: worked out first and kept, in the order it is written, as C# works it out before the loop. Of
+        // `[..a, Next()]` (`at`, or the chain's end) C# works out what comes up to its last spread, then adds it all, and the
+        // rest one by one; and each in turn where it can't tell how many a spread has (Lowerer.ReadAs.Listed.cs).
         // `write` then writes the chain, which reads what is kept. (A `Prepend`'s value goes through the lambdas before the
         // loop over the source, which is worked out ahead of that too.)
-        List<string> Handing(LinqChain chain, Func<List<string>> write)
+        List<string> Handing(LinqChain chain, SyntaxNode at, Func<List<string>> write)
         {
-            var handed = chain.Steps.OfType<InvocationExpressionSyntax>().Append(chain.End).Where(call => call != null).SelectMany(call => call.ArgumentList.Arguments)
-                .Select(argument => Strip(argument.Expression)).Where(e => !(e is LambdaExpressionSyntax) && !SortComparer(e)
-                    && !(ChainOf(e, model) is LinqChain { End: null, Steps: { Count: > 0 } })).ToList(); // (a query nothing ends is the step's to refuse)
+            if ((chain.End ?? at as InvocationExpressionSyntax) is InvocationExpressionSyntax end && end.ArgumentList.OpenParenToken.TrailingTrivia.ToString() == ListedInTurn)
+                return write();
+            var handed = HandedTo(chain).ToList();
+            if (handed.Count > 0 && handed[handed.Count - 1].GetTrailingTrivia().ToString() == ListedMark)
+                handed.RemoveAt(handed.Count - 1);
             var kept = new List<ExpressionSyntax>();
             var lines = new List<string>();
             if (handed.Any(e => !Calm(e)) || chain.Steps.Any(step => StepName(step, model) == "Prepend"))
             {
                 if (chain.Source != null && FoundSource(chain.Source, model, out _, out _) == null)
                     handed.Insert(0, chain.Source);
-                foreach (var e in handed.SelectMany(e => RangeOf(e) is InvocationExpressionSyntax range ? range.ArgumentList.Arguments.Select(a => Strip(a.Expression)) : new[] { e }))
+                if (Replaced(handed))
+                    return null;
+                foreach (var e in handed.SelectMany(Lazily).SelectMany(e => RangeOf(e) is InvocationExpressionSyntax range ? range.ArgumentList.Arguments.Select(a => Strip(a.Expression)) : new[] { e }))
                 {
                     var type = model.GetTypeInfo(e).Type;
                     if (chainKept.ContainsKey(e) || model.GetConstantValue(e).HasValue || Calm(e) && (e == chain.Source || ElementOf(type) != null))
                         continue;
                     string name = ChainName(e == chain.Source ? "source" : "handed", e);
-                    lines.Add("var " + name + " = " + Expression(e) + ";");
+                    string value = Expression(e);
+                    lines.Add((value.StartsWith("[", StringComparison.Ordinal) ? TypeName(type, e) : "var") + " " + name + " = " + value + ";");
                     kept.Add(e);
                     chainKept[e] = name;
                 }
@@ -196,6 +203,29 @@ namespace PurrNet.Cheetah.CSharp
                 chainKept.Remove(e);
             return written == null ? null : lines.Concat(written).ToList();
         }
+
+        IEnumerable<ExpressionSyntax> HandedTo(LinqChain chain) => chain.Steps.OfType<InvocationExpressionSyntax>().Append(chain.End).Where(call => call != null)
+            .SelectMany(call => call.ArgumentList.Arguments).Select(argument => Strip(argument.Expression)).Where(e => !(e is LambdaExpressionSyntax) && !SortComparer(e)
+                && !(ChainOf(e, model) is LinqChain { End: null, Steps: { Count: > 0 } })); // (a query nothing ends is the step's to refuse)
+
+        // Whether what is worked out after one of these lists gives its place another list, where the loop would read that: said
+        // where it does.
+        bool Replaced(List<ExpressionSyntax> handed)
+        {
+            for (int i = 0; i < handed.Count; i++)
+                if (Calm(handed[i]) && IsPlace(handed[i]) && model.GetSymbolInfo(handed[i]).Symbol is ISymbol place
+                    && handed.Skip(i + 1).FirstOrDefault(e => !Calm(e) && MayRead(e, (at, m) => at.Parent is AssignmentExpressionSyntax set && set.Left == at && Same(m.GetSymbolInfo(at).Symbol, place), model)) is ExpressionSyntax gives)
+                {
+                    RefuseAt(gives, "PCS0550", $"`{Short(gives)}` may change what `{Short(handed[i])}` reads. Store one of them in a local on the line before.");
+                    return true;
+                }
+            return false;
+        }
+
+        // What of `e` is worked out where it's written: all of it, but of a query spread in a `[..]`, which runs when its items
+        // are read, only what it's handed (Lowerer.ReadAs.Listed.cs).
+        IEnumerable<ExpressionSyntax> Lazily(ExpressionSyntax e) => OfListed(e as InvocationExpressionSyntax) && ChainOf(e, model) is LinqChain query && query.Source != null
+            ? HandedTo(query).Prepend(query.Source).SelectMany(Lazily) : new[] { e };
 
         // Whether one of a chain's lambdas (or clauses) calls something.
         bool Works(LinqChain chain) => chain.Steps.Append(chain.End).Any(Works);
@@ -254,7 +284,8 @@ namespace PurrNet.Cheetah.CSharp
         string Kept(ExpressionSyntax e, string wanted, bool bodied, SyntaxNode at, Action<string> before)
         {
             string text = Expression(e);
-            if (e is LiteralExpressionSyntax || Strip(e) is PrefixUnaryExpressionSyntax minus && minus.Operand is LiteralExpressionSyntax || !bodied && Simple(text))
+            if (e is LiteralExpressionSyntax || Strip(e) is PrefixUnaryExpressionSyntax minus && minus.Operand is LiteralExpressionSyntax
+                || !bodied && Simple(text) && !(adding && text.EndsWith(".count", StringComparison.Ordinal)))
                 return text;
             string name = ChainName(wanted, at);
             before("var " + name + " = " + text + ";");
@@ -454,7 +485,7 @@ namespace PurrNet.Cheetah.CSharp
             string add = body.Count == 2 && body[1] == "}" && body[0].EndsWith(".Add(" + loop.Name + ");", StringComparison.Ordinal) ? body[0].Substring(0, body[0].Length - loop.Name.Length - 2).Trim() : null;
             bool Added(ExpressionSyntax source)
             {
-                if (add == null || !(ArrayElements(source) is InitializerExpressionSyntax written) || RankOf(model.GetTypeInfo(source).Type) != 1)
+                if (add == null || chainKept.ContainsKey(source) || !(ArrayElements(source) is InitializerExpressionSyntax written) || RankOf(model.GetTypeInfo(source).Type) != 1)
                     return false;
                 joined.AddRange(written.Expressions.Select(element => add + Expression(element) + ");"));
                 return true;
