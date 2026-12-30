@@ -2,11 +2,11 @@
   "host": "godot-csharp",
   "physics": "none",
   "prefabFields": [
-    { "class": "Game.Order", "field": "A", "of": "Game.Unit", "shape": "one" },
-    { "class": "Game.Order", "field": "B", "of": "Game.Unit", "shape": "one", "made": "B.Instantiate<Unit>()", "file": "Order.cs", "line": 115 },
-    { "class": "Game.Order", "field": "Waves", "of": "Game.Unit", "shape": "list", "set": true },
-    { "class": "Game.Order", "field": "Next", "of": "Game.Unit", "shape": "one", "set": true },
-    { "class": "Game.Unit", "field": "Gun", "of": "Game.Unit", "shape": "one", "set": true }
+    { "class": "Game.Order", "field": "A", "of": "Game.Unit", "shape": "one", "made": "A.Instantiate<Unit>()", "file": "Order.cs", "line": 27 },
+    { "class": "Game.Order", "field": "B", "of": "Game.Unit", "shape": "one", "made": "(A ?? B).Instantiate<Unit>()", "file": "Order.cs", "line": 41 },
+    { "class": "Game.Order", "field": "Waves", "of": "Game.Unit", "shape": "list", "set": true, "made": "scene.Instantiate<Unit>()", "file": "Order.cs", "line": 43 },
+    { "class": "Game.Order", "field": "Next", "of": "Game.Unit", "shape": "one", "set": true, "made": "next.Instantiate<Unit>()", "file": "Order.cs", "line": 107 },
+    { "class": "Game.Unit", "field": "Gun", "of": "Game.Unit", "shape": "one", "set": true, "made": "(Near()?.Gun ?? Pick()).Instantiate<Unit>()", "file": "Order.cs", "line": 47 }
   ],
   "loaded": ["res://_é/𝄞.tscn", "res://a_x2d.tscn", "res://coin-2.tscn", "res://player_x.tscn", "res://tests/made/post.tscn", "res://tests__made__post.tscn", "res://unit.scn", "res://unit.tscn"],
   "loadedAs": [

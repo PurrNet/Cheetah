@@ -730,8 +730,8 @@ func _check_loaded(loaded: Array, resolved: Array) -> void:
 
 
 # What is wrong with the fields code makes scenes from (`fields`, purr-cs's: {class, field, of (the class it asks of the
-# scene's root, "" for any), set (whether code assigns it), made (a line that makes one), file, line}): one that no node has a scene
-# in, and a scene whose root isn't of the class
+# scene's root, "" for any), set (whether code assigns it), needed (whether code makes what it has and never asks if it has one),
+# made (a line that makes one), file, line}): one needed that no node has a scene in, and a scene whose root isn't of the class
 func _check_made(fields: Array, holds: Dictionary, resolved: Array, outside: Callable) -> void:
 	var roots := _roots_of(resolved)
 	var elsewhere: Variant = null
@@ -739,12 +739,14 @@ func _check_made(fields: Array, holds: Dictionary, resolved: Array, outside: Cal
 		var held: Array = holds.get("%s.%s" % [its["class"], its.field], [])
 		var says := _said_at(its)
 		if held.all(func(h: Array) -> bool: return h[2].is_empty()) and not its.get("set", false):
+			if not its.get("needed", false):
+				continue
 			# Code instantiates a scene no node gives it: the match would spawn nothing
 			if held.is_empty() and elsewhere == null:
 				elsewhere = outside.call()
 			if held.is_empty() and elsewhere == "":
 				continue   # (no node has the class, so its code never runs)
-			diagnostics.append(says.merged({"message": "Purr: `%s` has no scene: %s. %s" % [its.get("made", "%s.Instantiate()" % its.field),
+			diagnostics.append(says.merged({"message": "Purr: `%s` has no scene: %s. %s" % [its.made,
 				"the %s field is empty on %s" % [its.field, ", ".join(held.map(func(h: Array) -> String: return "%s in %s" % [h[0], h[1]] if h[0] != "." else "the root of %s" % h[1]))] if not held.is_empty()
 					else "no node of the match has a scene in a %s field" % its.field,
 				elsewhere if held.is_empty() else "Drag the .tscn it makes into that field in the Inspector, and build again."]}))
@@ -756,7 +758,7 @@ func _check_made(fields: Array, holds: Dictionary, resolved: Array, outside: Cal
 					continue
 				said[path] = true
 				diagnostics.append(says.merged({"message": "Purr: %s on %s holds %s, whose root isn't a %s, which `%s` asks for. Attach the %s script to that scene's root, or drag in a scene whose root has it." % [
-					its.field, h[0] if h[0] != "." else "the root of %s" % h[1], path, its.of, its.get("made", "%s.Instantiate()" % its.field), its.of]}))
+					its.field, h[0] if h[0] != "." else "the root of %s" % h[1], path, its.of, its.made, its.of]}))
 
 
 # A scene that code makes, as the match has it: its root ({root, body, position, rotation, or in 2D angle, scale}) and what's under it, each from the root

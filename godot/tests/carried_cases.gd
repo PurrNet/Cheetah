@@ -233,7 +233,8 @@ func _made_larger_2d() -> void:
 func _named_apart() -> void:
 	var names := {"res://tests/made/post.tscn": "Scene_tests__made__post", "res://tests__made__post.tscn": "Scene_tests_x5f__x5f_made_x5f__x5f_post",
 		"res://coin-2.tscn": "Scene_coin_x2d_2", "res://coin_2.tscn": "Scene_coin_2", "res://a_x2d.tscn": "Scene_a_x5f_x2d", "res://player_x.tscn": "Scene_player_x",
-		"res://unit.scn": "Scene_unit_x2e_scn", "res://_unit.tscn": "Scene__x5f_unit"}
+		"res://unit.scn": "Scene_unit_x2e_scn", "res://_unit.tscn": "Scene__x5f_unit",
+		"res://_%s/%s.tscn" % [char(0xe9), char(0x1d11e)]: "Scene__x5f__xe9____x1d11e_"}
 	for path: String in names:
 		cases += 1
 		if PurrLowerScene.prefab_of(path) == names[path]:

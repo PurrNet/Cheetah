@@ -199,26 +199,29 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // The names one value goes through, by the one that stands for them all
+        readonly Dictionary<ISymbol, ISymbol> godotSceneOver = new Dictionary<ISymbol, ISymbol>(SymbolEqualityComparer.Default);
+
+        ISymbol GodotSceneTop(ISymbol symbol)
+        {
+            while (godotSceneOver.TryGetValue(symbol, out var next))
+                symbol = next;
+            return symbol;
+        }
+
         // The class each name's scenes have at their root: the names one value goes through hold one type
         void GodotSceneClasses()
         {
             if (!IsGodotHost)
                 return;
-            var over = new Dictionary<ISymbol, ISymbol>(SymbolEqualityComparer.Default);
-            ISymbol top(ISymbol symbol)
-            {
-                while (over.TryGetValue(symbol, out var next))
-                    symbol = next;
-                return symbol;
-            }
             void join(ISymbol one, ISymbol other)
             {
                 if (!prefabs.Contains(one) || !prefabs.Contains(other))
                     return;
-                one = top(one);
-                other = top(other);
+                one = GodotSceneTop(one);
+                other = GodotSceneTop(other);
                 if (!Same(one, other))
-                    over[one] = other;
+                    godotSceneOver[one] = other;
             }
             foreach (var (value, m, to) in prefabHanded)
                 foreach (var from in Sources(value, m))
@@ -233,12 +236,12 @@ namespace PurrNet.Cheetah.CSharp
             }
             var asked = new Dictionary<ISymbol, INamedTypeSymbol>(SymbolEqualityComparer.Default);
             foreach (var made in godotInstantiations)
-                foreach (var name in made.From.Where(prefabs.Contains).Select(top).Distinct<ISymbol>(SymbolEqualityComparer.Default))
+                foreach (var name in made.From.Where(prefabs.Contains).Select(GodotSceneTop).Distinct<ISymbol>(SymbolEqualityComparer.Default))
                     asked[name] = asked.TryGetValue(name, out var before) ? InCommon(before, made.Asked) : made.Asked;
             foreach (var name in godotUntold)
-                asked[top(name)] = null;
+                asked[GodotSceneTop(name)] = null;
             foreach (var symbol in prefabs)
-                if (IsGodotPackedScene(PrefabOf(TypeHeld(symbol))) && asked.TryGetValue(top(symbol), out var type) && type != null)
+                if (IsGodotPackedScene(PrefabOf(TypeHeld(symbol))) && asked.TryGetValue(GodotSceneTop(symbol), out var type) && type != null)
                     prefabClass[symbol] = type;
         }
 
@@ -599,7 +602,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var symbol = model.GetSymbolInfo(e).Symbol;
                 if (IsGodotCollections(TypeHeld(symbol)))
-                    return RefuseAt(at, "PGC0003", $"Simulated code can't read the scenes of `{symbol.Name}`, {An(Describe(TypeHeld(symbol)))}. Make it an array, which the Inspector shows the same: `[Export] public PackedScene[] {symbol.Name};`.");
+                    return RefuseAt(at, "PGC0003", $"Simulated code can't read the scenes of `{symbol.Name}`, {An(Describe(TypeHeld(symbol)))}. " + (TypeHeld(symbol) is INamedTypeSymbol { TypeArguments: { Length: 2 } } map
+                        ? $"Make it two arrays, one of its keys: `[Export] public {map.TypeArguments[0].ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}[] {symbol.Name}Keys;`, `[Export] public PackedScene[] {symbol.Name};`."
+                        : $"Make it an array, which the Inspector shows the same: `[Export] public PackedScene[] {symbol.Name};`."));
                 if (!(symbol is IFieldSymbol || symbol is IPropertySymbol { IsIndexer: false }))
                     continue;
                 if (symbol.IsStatic)
@@ -988,17 +993,54 @@ namespace PurrNet.Cheetah.CSharp
             return ", \"made\": " + Json(Short(call)) + ", \"file\": " + Json(path(at.Path)) + ", \"line\": " + (at.StartLinePosition.Line + 1);
         }
 
-        // The name a scene is read from and nothing else: `Rare` of `Rare`, `Waves[i]`, `Waves.Dequeue()`. null for one of several
-        ISymbol GodotHeldBy(ExpressionSyntax scene, CachedModel m)
+        // The names a scene goes to from each name that has it (`Make(Rare)`, `var next = Rare;`), and whether it goes there only
+        // where there is one: from a list by a loop over it, or by `TryDequeue(out var next)`
+        Dictionary<ISymbol, List<(ISymbol To, bool Tried)>> godotPassed;
+
+        Dictionary<ISymbol, List<(ISymbol To, bool Tried)>> GodotPassed()
         {
-            var e = Uncast(scene);
-            e = GodotTakenFrom(e, m) ?? e;
-            while (Uncast(e) is ElementAccessExpressionSyntax element)
-                e = element.Expression;
-            return Uncast(e) is IdentifierNameSyntax or MemberAccessExpressionSyntax ? Definition(m.GetSymbolInfo(Uncast(e)).Symbol) : null;
+            if (godotPassed != null)
+                return godotPassed;
+            godotPassed = new Dictionary<ISymbol, List<(ISymbol, bool)>>(SymbolEqualityComparer.Default);
+            void goes(ISymbol from, ISymbol to, bool tried)
+            {
+                if (!godotPassed.TryGetValue(from, out var all))
+                    godotPassed[from] = all = new List<(ISymbol, bool)>();
+                all.Add((to, tried));
+            }
+            foreach (var (value, m, to) in prefabHanded)
+            {
+                var within = WithCasts(value).Parent;
+                if (within is BinaryExpressionSyntax
+                    || within is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax asks } } && CalledName(asks) is "Contains" or "Remove" or "IndexOf" or "ContainsValue")
+                    continue; // (compared with, taken where another is none, or looked for)
+                bool tried = GodotOfRound(value, m) || within is CommonForEachStatementSyntax || within is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "TryGetValue" or "TryDequeue" or "TryPop" or "TryPeek" } } };
+                foreach (var from in Sources(value, m))
+                    goes(from, Definition(to), tried);
+            }
+            foreach (var (to, from) in prefabTaken)
+                goes(Definition(from), Definition(to), !IsGodotPackedScene(TypeHeld(from)));
+            return godotPassed;
         }
 
-        // Whether simulated code asks if a field has a scene: `Rare == null`, `Rare is null`, `Rare ?? Usual`, `Rare ??= Usual`
+        // Whether a scene is one of a loop's over a map: `pair.Value`
+        bool GodotOfRound(ExpressionSyntax scene, CachedModel m) => GodotTakenFrom(Uncast(scene), m)?.Parent is CommonForEachStatementSyntax;
+
+        // A name and every one its scene goes to; `tried`: those it goes to only where there is one too
+        HashSet<ISymbol> GodotPassedTo(ISymbol name, bool tried)
+        {
+            var reached = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { name };
+            var left = new Queue<ISymbol>(reached);
+            while (left.Count > 0)
+                if (GodotPassed().TryGetValue(left.Dequeue(), out var on))
+                    foreach (var to in on)
+                        if ((tried || !to.Tried) && reached.Add(to.To))
+                            left.Enqueue(to.To);
+            return reached;
+        }
+
+        // Whether simulated code asks if a name has a scene: `Rare == null`, `Rare is null`, `Rare ?? Usual`, `Rare ??= Usual`; and
+        // how many one has: `Waves.Count > 0`
         bool GodotMayBeNone(ISymbol field)
         {
             foreach (var tree in GameTrees(field.Name))
@@ -1009,10 +1051,15 @@ namespace PurrNet.Cheetah.CSharp
                     if (name.Identifier.ValueText != field.Name)
                         continue;
                     ExpressionSyntax value = WithReceiver(name);
-                    while (value.Parent is ElementAccessExpressionSyntax element && element.Expression == value || value.Parent is ParenthesizedExpressionSyntax || value.Parent is ConditionalAccessExpressionSyntax past && past.WhenNotNull == value)
+                    while (value.Parent is ElementAccessExpressionSyntax element && element.Expression == value || value.Parent is ParenthesizedExpressionSyntax || value.Parent is ConditionalAccessExpressionSyntax past && past.WhenNotNull == value
+                        || field is IMethodSymbol && value.Parent is InvocationExpressionSyntax)
                         value = (ExpressionSyntax)value.Parent;
                     value = WithCasts(value);
-                    bool asked = value.Parent switch
+                    bool many = value.Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Count" or "Length" } } } counted && counted.Expression == value;
+                    if (many)
+                        value = WithCasts((ExpressionSyntax)value.Parent);
+                    bool asked = many ? value.Parent is BinaryExpressionSyntax { RawKind: var how } && (SyntaxKind)how is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or SyntaxKind.LessThanExpression
+                        or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression || value.Parent is IsPatternExpressionSyntax : value.Parent switch
                     {
                         BinaryExpressionSyntax b => b.IsKind(SyntaxKind.CoalesceExpression) || b.IsKind(SyntaxKind.IsExpression) ? b.Left == value : (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left == value ? b.Right : b.Left),
                         AssignmentExpressionSyntax set => set.IsKind(SyntaxKind.CoalesceAssignmentExpression) && set.Left == value,
@@ -1029,10 +1076,15 @@ namespace PurrNet.Cheetah.CSharp
 
         // The manifest's `"prefabFields"` and `"loaded"`: each field that holds scenes the match instantiates, by its class's and its
         // own name, with the class each has at its root (`of`, "" for any), how it holds them, whether code gives it a scene
-        // itself, and a line that instantiates it; and every path code names, and each class one is instantiated as. A tuple's
-        // element is no field a node can have one in
+        // itself, whether it needs one (`needed`: code instantiates what it has, and never asks if it has any), and a line that
+        // instantiates it; and every path code names, and each class one is instantiated as. A tuple's element is no field a node
+        // can have one in
         string GodotPrefabsFile(Func<string, string> path)
         {
+            // The first line that instantiates what one of some names has: the field's own name before any it goes to
+            GodotInstantiation GodotMakes(HashSet<ISymbol> names, bool tried = true) =>
+                names.Select(name => godotInstantiations.FirstOrDefault(made => made.From.Contains(name, SymbolEqualityComparer.Default)
+                    && (tried || !GodotOfRound(ReceiverOf(made.Call), ModelOf(made.Call.SyntaxTree))))).FirstOrDefault(made => made != null);
             var json = new StringBuilder("\"prefabFields\": [");
             bool first = true;
             foreach (var field in prefabs.Where(s => (s is IFieldSymbol { ContainingType: { IsTupleType: false } } || s is IPropertySymbol property && IsAutoProperty(property)) && IsGodotPackedScene(PrefabOf(TypeHeld(s))))
@@ -1045,8 +1097,13 @@ namespace PurrNet.Cheetah.CSharp
                 first = false;
                 if (GodotSceneSet(field) || GodotSceneDeclared(field))
                     json.Append(", \"set\": true");
-                // (one left empty is no mistake where the code asks whether there is one, or takes another: `Rare ?? Usual`)
-                if (godotInstantiations.FirstOrDefault(made => Same(GodotHeldBy(ReceiverOf(made.Call), ModelOf(made.Call.SyntaxTree)), field)) is GodotInstantiation one && !GodotMayBeNone(field))
+                var always = GodotPassedTo(field, false);
+                var one = GodotMakes(always, false);
+                if (one != null && !always.Any(GodotMayBeNone))
+                    json.Append(", \"needed\": true");
+                // (one that is only compared with a scene code instantiates is of that one's class)
+                one ??= GodotMakes(GodotPassedTo(field, true)) ?? GodotMakes(new HashSet<ISymbol>(prefabs.Where(other => Same(GodotSceneTop(other), GodotSceneTop(field))), SymbolEqualityComparer.Default));
+                if (one != null)
                     json.Append(GodotMadeAt(one.Call, path));
                 json.Append(" }");
             }

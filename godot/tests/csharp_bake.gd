@@ -1308,9 +1308,10 @@ func _values_of_scenes() -> void:
 	var ball := _made("res://tests/ball.tscn", false, {"root": {"chain_comps": [{"class": "Ball", "fields": {}, "links": {}}]}})
 	var crate := _made("res://tests/crate-2.tscn", false)
 	var none := func() -> String: return ""
-	bake._check_made([{"class": "Maker", "field": "BallScene", "of": "Ball"}, {"class": "Maker", "field": "Spare", "of": "Ball", "set": true}, {"class": "Absent", "field": "Its", "of": "Ball"}], holds, [ball, crate], none)
-	_check("...with nothing to say of one code assigns, and of a class no node has", bake.diagnostics.is_empty(), str(bake.diagnostics))
-	bake._check_made([{"class": "Maker", "field": "Spare", "of": "Ball", "made": "Spare.Instantiate()", "file": "Maker.cs", "line": 7}, {"class": "Maker", "field": "More", "of": "Ball", "made": "More[i].Instantiate()"}], holds, [ball, crate], none)
+	bake._check_made([{"class": "Maker", "field": "BallScene", "of": "Ball"}, {"class": "Maker", "field": "Spare", "of": "Ball", "set": true, "needed": true}, {"class": "Maker", "field": "Spare", "of": "Ball", "made": "Spare.Instantiate()"},
+		{"class": "Absent", "field": "Its", "of": "Ball", "needed": true}], holds, [ball, crate], none)
+	_check("...with nothing to say of one code assigns, of an empty one it asks about first, and of a class no node has", bake.diagnostics.is_empty(), str(bake.diagnostics))
+	bake._check_made([{"class": "Maker", "field": "Spare", "of": "Ball", "needed": true, "made": "Spare.Instantiate()", "file": "Maker.cs", "line": 7}, {"class": "Maker", "field": "More", "of": "Ball", "made": "More[i].Instantiate()"}], holds, [ball, crate], none)
 	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s:%d %s" % [d.file, d.line, d.message])
 	bake.diagnostics.clear()
 	bake._check_loaded([{"path": "res://tests/ball.tscn", "of": "Ball", "made": "Loaded.Instantiate<Ball>()", "file": "Maker.cs", "line": 9},
