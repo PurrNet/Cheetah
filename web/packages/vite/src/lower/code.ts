@@ -5,7 +5,7 @@ import ts from "@typescript/typescript6";
 import { NAV_PARTS, navHeld, navNamed, navReferenced, navText, type NavMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { copyOf, ownName, type Classes } from "./classes.js";
-import { Effects, isAssignment, isEffect, skipOuter } from "./effects.js";
+import { Effects, holdsChain, isAssignment, isEffect, readsState, skipOuter } from "./effects.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
     articled, CARRIED, heardByEach, isEnum, isNav, NAV, navSlot, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
@@ -2124,15 +2124,26 @@ export class Code {
         for (; ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at); at = skipOuter(at.expression)) {
             if (ts.isElementAccessExpression(at)) parts.unshift(at.argumentExpression);
         }
-        if (!this.acts(at)) return;
-        parts.unshift(at);
-        const last = this.acts(right) ? parts.length : parts.map(p => this.acts(p)).lastIndexOf(true);
-        for (const part of parts.slice(0, last)) {
-            if (this.placed(part)) continue;
-            const value = this.expression(part), name = `purrOnce${++this.temps}`;
-            this.out.line(indent, `var ${name} = ${value.code};`, node);
-            this.done.set(part, { ...value, code: name, strength: undefined });
+        if (!this.acts(at)) {
+            // Its own list's: what the value finds with `?.` is asked for on a line before, which may change the index
+            if (!this.acts(right) || !holdsChain(right)) return;
+            for (const part of parts.filter(p => this.acts(p) || readsState(p))) this.keptFirst(part, node, indent);
+            return;
         }
+        parts.unshift(at);
+        // (a value of more than a name is worked out before the Edit too: what it reads is what the place left)
+        const value = skipOuter(right), own = ts.isPropertyAccessExpression(value) && value.expression.kind === ts.SyntaxKind.ThisKeyword;
+        const last = this.acts(right) || !own && readsState(right) ? parts.length : parts.map(p => this.acts(p)).lastIndexOf(true);
+        for (const part of parts.slice(0, last)) {
+            if (!this.placed(part)) this.keptFirst(part, node, indent);
+        }
+    }
+
+    /** Works `part` out on a line before the one it's in. */
+    private keptFirst(part: ts.Expression, node: ts.Node, indent: number): void {
+        const value = this.expression(part), name = `purrOnce${++this.temps}`;
+        this.out.line(indent, `var ${name} = ${value.code};`, node);
+        this.done.set(part, { ...value, code: name, strength: undefined });
     }
 
     /** What `left op= right` changes a number by, refused where the place can't have what JavaScript gives: `this.hp *= 1.5` of an i32. */

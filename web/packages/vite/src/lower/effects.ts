@@ -18,6 +18,17 @@ export function skipOuter(node: ts.Expression): ts.Expression {
     return node;
 }
 
+/** Whether a value is made of anything a call before it could have changed: a field, an element. */
+export function readsState(node: ts.Node): boolean {
+    return (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && !(ts.isCallExpression(node.parent) && node.parent.expression === node)
+        || !!ts.forEachChild(node, n => readsState(n) || undefined);
+}
+
+/** Whether something in it is asked with `?.`. */
+export function holdsChain(node: ts.Node): boolean {
+    return ts.isOptionalChain(node) || !!ts.forEachChild(node, n => holdsChain(n) || undefined);
+}
+
 export function isEffect(node: ts.Node): boolean {
     if (ts.isPostfixUnaryExpression(node)) return true;
     if (ts.isPrefixUnaryExpression(node)) return node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken;

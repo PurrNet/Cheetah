@@ -34,5 +34,8 @@ export class Gate extends Simulated {
         this.pick(1).marks[this.bump(2) % 3] = this.bump(3);
         this.pick(1).pair.a = this.bump(2);
         this.pair = { b: this.bump(1), a: this.bump(2) };
+        this.marks[this.shots % 3] = this.found(1)?.raise(2) ?? 0;
+        this.pick(1).age = this.shots;
+        this.other!.marks[this.age % 3] = this.shots;
     }
 }

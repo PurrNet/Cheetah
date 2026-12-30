@@ -101,6 +101,17 @@ system Gate_order(mut Gate purrSelf, mut World purrWorld)
         purrEdit9.pair.a = purrValue9;
     }
     purrSelf.pair = Pair { b = Gate_bump(1), a = Gate_bump(2) };
+    var purrOnce10 = purrSelf.shots % 3;
+    var purrOnce11 = Gate_found(1);
+    purrSelf.marks[purrOnce10] = (purrWorld.Has<Gate>(purrOnce11) ? (Gate_raise(2) at purrOnce11) : 0);
+    purrWorld.Edit<Gate>(Gate_pick(1), purrEdit12)
+    {
+        purrEdit12.age = purrSelf.shots;
+    }
+    purrWorld.Edit<Gate>(purrSelf.other, purrEdit13)
+    {
+        purrEdit13.marks[purrSelf.age % 3] = purrSelf.shots;
+    }
 }
 
 /// Works out a value where only that it's worked out matters.
