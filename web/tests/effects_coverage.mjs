@@ -41,8 +41,9 @@ let calls = 100000, through = false, turned = false;
 // A call that gives a `type`, and does something: it's found by its number. `through`: one that gives an entity, whose field
 // of that type is asked
 function callOf(type) {
+    if (type === 'NavMesh') type = 'Navigation.NavMesh';
     // What an entity has beside its class is asked for in a method's parameters, and a mesh is made where it's used
-    if (/^(Physics\dD\.(Body|\w*Collider|CharacterController|Car|\w*Joint)|PurrNavMeshAgent|PurrAnimator|PlayerCamera)$/.test(type)) return `its${type.replaceAll('.', '')}`;
+    if (/^(Physics\dD\.(Body|\w*Collider|CharacterController|Car|\w*Joint)|PurrNavMesh(Agent|Obstacle)|PurrAnimator|PlayerCamera)$/.test(type)) return `its${type.replaceAll('.', '')}`;
     if (/^(Geometry\.Mesh|Navigation\.NavMesh)$/.test(type)) return `made${type.replaceAll('.', '')}`;
     calls++;
     if (type === 'Uses') return `this.of(${calls})`;
@@ -116,7 +117,9 @@ function argument(node, given, most) {
     if (given_as === 'SimulatedClass') return () => 'Uses';
     const fields = at && (ts.isInterfaceDeclaration(at) && /Options$/.test(at.name.text) || ts.isTypeLiteralNode(at)) ? at.members.filter(m => ts.isPropertySignature(m) && ts.isIdentifier(m.name)) : null;
     if (fields) {
-        const some = fields.filter(m => most || !m.questionToken).map(m => [m.name.text, argument(m.type, given, most)]);
+        // (an obstacle is given a `size`, or how wide and high it is)
+        const either = fields.some(m => m.name.text === 'size') && fields.some(m => m.name.text === 'radius') ? turned ? ['radius', 'height', 'shape'] : ['size', 'shape'] : [];
+        const some = fields.filter(m => (most || !m.questionToken) && !either.includes(m.name.text)).map(m => [m.name.text, argument(m.type, given, most)]);
         if (some.some(([, made]) => !made) && !most) return null;
         return () => {
             const its = some.filter(([, made]) => made);
@@ -133,9 +136,9 @@ function called(member, method, on, given, make) {
     for (const [count, most, other] of [[method.parameters.length, true, false], [method.parameters.length, true, true], [least, false, false]]) {
         const objects = method.parameters.some(p => p.type && /Options$|^\{/.test(p.type.getText()));
         if (!objects && (other || !most && least === method.parameters.length)) continue;
-        const takes = method.parameters.slice(0, count).map(p => p.dotDotDotToken ? argument(p.type.elementType ?? p.type.type?.elementType ?? p.type, given, most) : argument(p.type, given, most));
-        if (takes.includes(null)) continue;
         turned = other;
+        const takes = method.parameters.slice(0, count).map(p => p.dotDotDotToken ? argument(p.type.elementType ?? p.type.type?.elementType ?? p.type, given, most) : argument(p.type, given, most));
+        if (takes.includes(null)) { turned = false; continue; }
         use(member, make ? make : said(method.type, given), () => `${make ? 'new ' : ''}${on()}(${takes.map(t => t()).join(', ')})`, !make);
         turned = false;
     }
@@ -208,6 +211,7 @@ use('Array[] set', null, () => `${callOf('i32[]')}[${callOf('i32')}] += ${callOf
 for (const [type, signs] of [['i32', ['+', '-', '*', '%', '&', '|', '^', '<<', '>>', '===', '<']], ['f32', ['+', '-', '*', '/', '===', '<']], ['boolean', ['&&', '||', '===']], ['string', ['+', '===', '<']]]) {
     for (const sign of signs) use(`${type} ${sign}`, null, () => `const kept = ${callOf(type)} ${sign} ${callOf(type)}`);
 }
+use('Navigation.setObstacle', null, () => `Navigation.setObstacle(${callOf('Uses')}, (new PurrNavMeshObstacle({ radius: ${callOf('f32')}, center: ${callOf('Vec3')}, height: ${callOf('f32')} })))`);
 use('text', 'string', () => `\`\${${callOf('i32')}} \${${callOf('f32')}} \${${callOf('Vec3')}}\``, false);
 
 // ---------------------------------------------------------------------------
@@ -225,8 +229,8 @@ function lowered(some) {
     const line = (code, whose) => code.split('\n').forEach(l => { text.push(l); of.push(whose); });
     const left = some.filter(u => !u.refused), all = left.map(u => u.code).join('\n');
     const used = types.map((type, i) => ({ type, i, call: new RegExp(`\\.t${i}\\(`).test(all), field: new RegExp(`\\.w${i}\\b`).test(all) }));
-    line(`import { ${imported.filter(n => new RegExp(`\\b(?:its|made)?${n}(?![a-z])`).test(all + ' ' + used.filter(u => u.call || u.field).map(u => u.type).join(' '))).concat('Simulated', 'simulate', 'type i32', 'type f32').filter((n, i, l) => l.indexOf(n) === i && !(['i32', 'f32'].includes(n))).join(', ')} } from "@purrnet/cheetah";`);
-    line('export class Uses extends Simulated {\n    number: i32 = 0;\n    other: Uses | null = null;\n    of(n: i32): Uses { this.number += n; return this.other!; }');
+    line(`import { ${imported.filter(n => new RegExp(`\\b(?:its|made)?${n}(?![a-z])`).test(all + ' ' + used.filter(u => u.call || u.field).map(u => u.type).join(' '))).concat('Simulated', 'simulate', 'on', 'Events', 'Navigation', 'type i32', 'type f32').filter((n, i, l) => l.indexOf(n) === i && !(['i32', 'f32'].includes(n))).join(', ')} } from "@purrnet/cheetah";`);
+    line('export class Uses extends Simulated {\n    number: i32 = 0;\n    other: Uses | null = null;\n    of(n: i32): Uses { this.number += n; return this.other!; }\n    @on(Events.Spawned) lies() { Navigation.setGround(this, new Navigation.NavMesh()); }');
     for (const { type, i, call, field } of used) {
         if (field) line(`    w${i}: ${type} = ${first(type)};`, `.w${i}`);
         if (call) line(`    of${i}: ${type} = ${first(type)};\n    t${i}(n: i32): ${type} { this.number += n; return this.of${i}; }`, `.t${i}(`);

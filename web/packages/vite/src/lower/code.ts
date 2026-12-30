@@ -3491,8 +3491,12 @@ export class Code {
         const known = this.done.get(node);
         if (known) return known;
         if (want?.k === "obstacleSettings") {
-            const options = this.obstacleOptions(node);
-            if (options) return { code: componentValue(this.obstacleMade(options)), type: want };
+            const options = this.obstacleOptions(node), its = skipOuter(node);
+            const made = (): Value => ({ code: componentValue(this.obstacleMade(options!)), type: want });
+            let up = its.parent;
+            while (skipOuter(up as ts.Expression) === its) up = up.parent;
+            // (what one of the engine's own calls is given is that call's to put in turn)
+            if (options) return this.isNewObstacle(its) && !(ts.isCallExpression(up) && this.givenCall(up)) ? this.inTurn(its, want, made) : made();
         }
         switch (node.kind) {
         case ts.SyntaxKind.NumericLiteral: return this.number((node as ts.NumericLiteral).text, node, want);
@@ -3566,7 +3570,7 @@ export class Code {
             this.askOnce(node);
             return this.chained(node, this.inTurn(node, want));
         }
-        if (ts.isNewExpression(node)) return this.construct(node, want);
+        if (ts.isNewExpression(node)) return this.inTurn(node, want);
         if (ts.isBinaryExpression(node)) return this.binary(node, want);
         if (ts.isPrefixUnaryExpression(node)) return this.prefix(node, want);
         if (ts.isConditionalExpression(node)) {
@@ -5350,13 +5354,13 @@ export class Code {
     }
 
     /**
-     * A call, with what the engine's own members are given worked out as TypeScript does: once, and in the order it's written.
+     * A call, or a `new`, with what the engine's own members are given worked out as TypeScript does: once, and in the order it's written.
      * The Purr one becomes may have it twice (`animator.play(name, layer)`), or in another order (`Physics3D.sweep(body, by,
      * { from })`), so where a call in it changes something, all up to that is worked out on lines before.
      */
-    private inTurn(node: ts.CallExpression, want?: PType): Value {
+    private inTurn(node: ts.CallExpression | ts.NewExpression, want?: PType, work = (): Value => ts.isNewExpression(node) ? this.construct(node, want) : this.call(node, want)): Value {
         const { temps, edits } = this, wrote = this.out.lines.length, had = edits.length;
-        const value = this.call(node, want);
+        const value = work();
         if (!this.givenCall(node) || this.out.lines.length > wrote) return value;
         const parts = this.partsOf(node).filter(p => this.made.has(p) && (this.acts(p) || readsState(p)));
         const last = parts.map(p => this.changesMatch(p)).lastIndexOf(true);
@@ -5368,7 +5372,7 @@ export class Code {
                 if (code) this.done.set(part, { ...this.made.get(part)!, code, strength: undefined });
             });
             edits.length = had;
-            return this.call(node, want);
+            return work();
         };
         const shape = again((_, i) => `purrPart${i}_`).code, places = parts.map((_, i) => shape.split(`purrPart${i}_`).length - 1);
         for (const part of parts) this.done.delete(part);
@@ -5392,20 +5396,21 @@ export class Code {
     }
 
     /** What a call of the engine's is given, in the order it's written: what it's called on, where that is a value, each argument, and each of an object's and a list's own. */
-    private partsOf(node: ts.CallExpression): ts.Expression[] {
+    private partsOf(node: ts.CallExpression | ts.NewExpression): ts.Expression[] {
         const parts: ts.Expression[] = [];
         const add = (e: ts.Expression): void => {
             const at = skipOuter(e);
             if (ts.isObjectLiteralExpression(at)) at.properties.forEach(p => { if (ts.isPropertyAssignment(p)) add(p.initializer); });
             else if (ts.isArrayLiteralExpression(at)) at.elements.forEach(add);
+            else if (this.isNewObstacle(at)) at.arguments?.forEach(add);
             else if (!ts.isFunctionLike(at) && !ts.isSpreadElement(at)) parts.push(at);
         };
         const callee = skipOuter(node.expression);
-        if (ts.isPropertyAccessExpression(callee)) {
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(callee)) {
             const on = this.made.get(skipOuter(callee.expression))?.type.k;
             if (on && ["int", "float", "bool", "text", "vec2", "vec3", "quat", "player", "entity"].includes(on)) add(callee.expression);
         }
-        node.arguments.forEach(add);
+        node.arguments?.forEach(add);
         return parts;
     }
 
