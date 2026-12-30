@@ -60,12 +60,12 @@ component AJoiner
     Entity Made;
 }
 
-float3 FTransform_TransformPosition(FTransform self, float3 At)
+float3 FTransform_TransformPosition(purr_ref FTransform self, purr_ref float3 At)
 {
     return Math.Rotate(self.Rotation, self.Scale3D * At) + self.Translation;
 }
 
-string purrFn_Near(float3 At)
+string purrFn_Near(purr_ref float3 At)
 {
     return $"{int(UnrealRound(At.x))} {int(UnrealRound(At.y))} {int(UnrealRound(At.z))}";
 }

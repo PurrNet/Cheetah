@@ -143,12 +143,12 @@ Color UKismetMathLibrary_SelectColor(Color A, Color B, bool bPickA)
     return bPickA ? A : B;
 }
 
-Color FLinearColor_FromSRGBColor(FColor Color_)
+Color FLinearColor_FromSRGBColor(purr_ref FColor Color_)
 {
     return Color(FColor_PurrLinear[Color_.R], FColor_PurrLinear[Color_.G], FColor_PurrLinear[Color_.B], float(Color_.A) * 0.003921569);
 }
 
-Color FLinearColor_FromPow22Color(FColor Color_)
+Color FLinearColor_FromPow22Color(purr_ref FColor Color_)
 {
     float purrGiven1 = FColor_PurrPower[Color_.R];
     float purrGiven2 = FColor_PurrPower[Color_.G];
@@ -157,7 +157,7 @@ Color FLinearColor_FromPow22Color(FColor Color_)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color FLinearColor_Op_add(Color self, Color Other)
+Color FLinearColor_Op_add(purr_ref Color self, purr_ref Color Other)
 {
     float purrGiven1 = self.r + Other.r;
     float purrGiven2 = self.g + Other.g;
@@ -166,7 +166,7 @@ Color FLinearColor_Op_add(Color self, Color Other)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color FLinearColor_Op_sub(Color self, Color Other)
+Color FLinearColor_Op_sub(purr_ref Color self, purr_ref Color Other)
 {
     float purrGiven1 = self.r - Other.r;
     float purrGiven2 = self.g - Other.g;
@@ -175,7 +175,7 @@ Color FLinearColor_Op_sub(Color self, Color Other)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color FLinearColor_Op_mul(Color self, Color Other)
+Color FLinearColor_Op_mul(purr_ref Color self, purr_ref Color Other)
 {
     float purrGiven1 = self.r * Other.r;
     float purrGiven2 = self.g * Other.g;
@@ -184,7 +184,7 @@ Color FLinearColor_Op_mul(Color self, Color Other)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color FLinearColor_Op_div(Color self, Color Other)
+Color FLinearColor_Op_div(purr_ref Color self, purr_ref Color Other)
 {
     float purrGiven1 = self.r / Other.r;
     float purrGiven2 = self.g / Other.g;
@@ -193,7 +193,7 @@ Color FLinearColor_Op_div(Color self, Color Other)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color FLinearColor_Op_mul__2(Color self, float By)
+Color FLinearColor_Op_mul__2(purr_ref Color self, float By)
 {
     float purrGiven1 = self.r * By;
     float purrGiven2 = self.g * By;
@@ -202,7 +202,7 @@ Color FLinearColor_Op_mul__2(Color self, float By)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color FLinearColor_Op_div__2(Color self, float By)
+Color FLinearColor_Op_div__2(purr_ref Color self, float By)
 {
     float Part = 1.0 / By;
     float purrGiven1 = self.r * Part;
@@ -212,22 +212,22 @@ Color FLinearColor_Op_div__2(Color self, float By)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-void FLinearColor_Op_addeq(mut Color self, Color Other)
+void FLinearColor_Op_addeq(mut Color self, purr_ref Color Other)
 {
     self = FLinearColor_Op_add(self, Other);
 }
 
-void FLinearColor_Op_subeq(mut Color self, Color Other)
+void FLinearColor_Op_subeq(mut Color self, purr_ref Color Other)
 {
     self = FLinearColor_Op_sub(self, Other);
 }
 
-void FLinearColor_Op_muleq(mut Color self, Color Other)
+void FLinearColor_Op_muleq(mut Color self, purr_ref Color Other)
 {
     self = FLinearColor_Op_mul(self, Other);
 }
 
-void FLinearColor_Op_diveq(mut Color self, Color Other)
+void FLinearColor_Op_diveq(mut Color self, purr_ref Color Other)
 {
     self = FLinearColor_Op_div(self, Other);
 }
@@ -242,22 +242,22 @@ void FLinearColor_Op_diveq__2(mut Color self, float By)
     self = FLinearColor_Op_div__2(self, By);
 }
 
-bool FLinearColor_Op_eqeq(Color self, Color Other)
+bool FLinearColor_Op_eqeq(purr_ref Color self, purr_ref Color Other)
 {
     return (self.r == Other.r) && (self.g == Other.g) && (self.b == Other.b) && (self.a == Other.a);
 }
 
-bool FLinearColor_Op_noteq(Color self, Color Other)
+bool FLinearColor_Op_noteq(purr_ref Color self, purr_ref Color Other)
 {
     return (self.r != Other.r) || (self.g != Other.g) || (self.b != Other.b) || (self.a != Other.a);
 }
 
-bool FLinearColor_Equals(Color self, Color Other, float Tolerance)
+bool FLinearColor_Equals(purr_ref Color self, purr_ref Color Other, float Tolerance)
 {
     return (Math.Abs(self.r - Other.r) < Tolerance) && (Math.Abs(self.g - Other.g) < Tolerance) && (Math.Abs(self.b - Other.b) < Tolerance) && (Math.Abs(self.a - Other.a) < Tolerance);
 }
 
-Color FLinearColor_GetClamped(Color self, float Min, float Max)
+Color FLinearColor_GetClamped(purr_ref Color self, float Min, float Max)
 {
     float purrGiven1 = Math.Clamp(self.r, Min, Max);
     float purrGiven2 = Math.Clamp(self.g, Min, Max);
@@ -266,43 +266,43 @@ Color FLinearColor_GetClamped(Color self, float Min, float Max)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color FLinearColor_CopyWithNewOpacity(Color self, float Opacity)
+Color FLinearColor_CopyWithNewOpacity(purr_ref Color self, float Opacity)
 {
     return Color(self.r, self.g, self.b, Opacity);
 }
 
-float FLinearColor_GetMax(Color self)
+float FLinearColor_GetMax(purr_ref Color self)
 {
     return Math.Max(Math.Max(Math.Max(self.r, self.g), self.b), self.a);
 }
 
-float FLinearColor_GetMin(Color self)
+float FLinearColor_GetMin(purr_ref Color self)
 {
     return Math.Min(Math.Min(Math.Min(self.r, self.g), self.b), self.a);
 }
 
-bool FLinearColor_IsAlmostBlack(Color self)
+bool FLinearColor_IsAlmostBlack(purr_ref Color self)
 {
     return (self.r * self.r < 0.00001) && (self.g * self.g < 0.00001) && (self.b * self.b < 0.00001);
 }
 
-float FLinearColor_GetLuminance(Color self)
+float FLinearColor_GetLuminance(purr_ref Color self)
 {
     return self.r * 0.212639 + self.g * 0.71516865 + self.b * 0.07219232;
 }
 
-Color FLinearColor_Desaturate(Color self, float By)
+Color FLinearColor_Desaturate(purr_ref Color self, float By)
 {
     float Grey = FLinearColor_GetLuminance(self);
     return FLinearColor_PurrLerp(self, Color(Grey, Grey, Grey, float(0)), By);
 }
 
-float FLinearColor_Dist(Color V1, Color V2)
+float FLinearColor_Dist(purr_ref Color V1, purr_ref Color V2)
 {
     return Math.Sqrt(UnrealSquare(V2.r - V1.r) + UnrealSquare(V2.g - V1.g) + UnrealSquare(V2.b - V1.b) + UnrealSquare(V2.a - V1.a));
 }
 
-Color FLinearColor_LinearRGBToHSV(Color self)
+Color FLinearColor_LinearRGBToHSV(purr_ref Color self)
 {
     float Least = Math.Min(Math.Min(self.r, self.g), self.b);
     float Most = Math.Max(Math.Max(self.r, self.g), self.b);
@@ -316,7 +316,7 @@ Color FLinearColor_LinearRGBToHSV(Color self)
     return Color(Hue, purrGiven1, Most, self.a);
 }
 
-Color FLinearColor_HSVToLinearRGB(Color self)
+Color FLinearColor_HSVToLinearRGB(purr_ref Color self)
 {
     mut float Hue = UnrealFmod(self.r, 360.0);
     if (Hue < 0)
@@ -361,7 +361,7 @@ Color FLinearColor_IntToDistinctColor(int Seed, float Saturation, float Value, f
     return FLinearColor_HSVToLinearRGB(Color(purrGiven1, Saturation, Value, float(1)));
 }
 
-Color FLinearColor_LerpUsingHSV(Color From, Color To, float Progress)
+Color FLinearColor_LerpUsingHSV(purr_ref Color From, purr_ref Color To, float Progress)
 {
     Color Old = FLinearColor_LinearRGBToHSV(From);
     Color New = FLinearColor_LinearRGBToHSV(To);
@@ -406,7 +406,7 @@ Color FLinearColor_MakeFromColorTemperature(float Temp)
     return Color(purrGiven1, purrGiven2, purrGiven3, float(1));
 }
 
-FColor FLinearColor_QuantizeRound(Color self)
+FColor FLinearColor_QuantizeRound(purr_ref Color self)
 {
     byte purrGiven1 = FColor_QuantizeUNormFloatTo8(self.r);
     byte purrGiven2 = FColor_QuantizeUNormFloatTo8(self.g);
@@ -415,7 +415,7 @@ FColor FLinearColor_QuantizeRound(Color self)
     return FColor { B = purrGiven3, G = purrGiven2, R = purrGiven1, A = purrGiven4 };
 }
 
-FColor FLinearColor_QuantizeFloor(Color self)
+FColor FLinearColor_QuantizeFloor(purr_ref Color self)
 {
     byte purrGiven1 = byte(FLinearColor_Clamp01NansTo0(self.r) * 255.0);
     byte purrGiven2 = byte(FLinearColor_Clamp01NansTo0(self.g) * 255.0);
@@ -424,7 +424,7 @@ FColor FLinearColor_QuantizeFloor(Color self)
     return FColor { B = purrGiven3, G = purrGiven2, R = purrGiven1, A = purrGiven4 };
 }
 
-FColor FLinearColor_ToFColorSRGB(Color self)
+FColor FLinearColor_ToFColorSRGB(purr_ref Color self)
 {
     byte purrGiven1 = FColor_PurrGamma(self.r);
     byte purrGiven2 = FColor_PurrGamma(self.g);
@@ -433,7 +433,7 @@ FColor FLinearColor_ToFColorSRGB(Color self)
     return FColor { B = purrGiven3, G = purrGiven2, R = purrGiven1, A = purrGiven4 };
 }
 
-FColor FLinearColor_ToFColor(Color self, bool bSRGB)
+FColor FLinearColor_ToFColor(purr_ref Color self, bool bSRGB)
 {
     return bSRGB ? FLinearColor_ToFColorSRGB(self) : FLinearColor_QuantizeRound(self);
 }
@@ -444,22 +444,22 @@ float FLinearColor_Clamp01NansTo0(float Value)
     return (Low < 1) ? Low : 1.0;
 }
 
-float3 FLinearColor_Op_FVector(Color self)
+float3 FLinearColor_Op_FVector(purr_ref Color self)
 {
     return float3(self.r, self.g, self.b);
 }
 
-string FLinearColor_ToString(Color self)
+string FLinearColor_ToString(purr_ref Color self)
 {
     return $"(R={double(self.r):F6},G={double(self.g):F6},B={double(self.b):F6},A={double(self.a):F6})";
 }
 
-Color FLinearColor_PurrLerp(Color From, Color To, float Alpha)
+Color FLinearColor_PurrLerp(purr_ref Color From, purr_ref Color To, float Alpha)
 {
     return FLinearColor_Op_add(From, FLinearColor_Op_mul__2(FLinearColor_Op_sub(To, From), Alpha));
 }
 
-Color FLinearColor_PurrInterpTo(Color Is, Color To, float DeltaTime, float Speed)
+Color FLinearColor_PurrInterpTo(purr_ref Color Is, purr_ref Color To, float DeltaTime, float Speed)
 {
     if ((Speed <= 0) || (FLinearColor_Dist(To, Is) < 1.0e-4))
     {
@@ -468,17 +468,17 @@ Color FLinearColor_PurrInterpTo(Color Is, Color To, float DeltaTime, float Speed
     return FLinearColor_Op_add(Is, FLinearColor_Op_mul__2(FLinearColor_Op_sub(To, Is), Math.Clamp(DeltaTime * Speed, 0.0, 1.0)));
 }
 
-bool FColor_Op_eqeq(FColor self, FColor Other)
+bool FColor_Op_eqeq(purr_ref FColor self, purr_ref FColor Other)
 {
     return (self.R == Other.R) && (self.G == Other.G) && (self.B == Other.B) && (self.A == Other.A);
 }
 
-bool FColor_Op_noteq(FColor self, FColor Other)
+bool FColor_Op_noteq(purr_ref FColor self, purr_ref FColor Other)
 {
     return (self.R != Other.R) || (self.G != Other.G) || (self.B != Other.B) || (self.A != Other.A);
 }
 
-void FColor_Op_addeq(mut FColor self, FColor Other)
+void FColor_Op_addeq(mut FColor self, purr_ref FColor Other)
 {
     self.R = byte(Math.Min(int(self.R) + int(Other.R), 255));
     self.G = byte(Math.Min(int(self.G) + int(Other.G), 255));
@@ -486,12 +486,12 @@ void FColor_Op_addeq(mut FColor self, FColor Other)
     self.A = byte(Math.Min(int(self.A) + int(Other.A), 255));
 }
 
-FColor FColor_WithAlpha(FColor self, byte Alpha)
+FColor FColor_WithAlpha(purr_ref FColor self, byte Alpha)
 {
     return FColor { B = self.B, G = self.G, R = self.R, A = Alpha };
 }
 
-Color FColor_ReinterpretAsLinear(FColor self)
+Color FColor_ReinterpretAsLinear(purr_ref FColor self)
 {
     float purrGiven1 = float(self.R) * 0.003921569;
     float purrGiven2 = float(self.G) * 0.003921569;
@@ -500,22 +500,22 @@ Color FColor_ReinterpretAsLinear(FColor self)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-long FColor_ToPackedARGB(FColor self)
+long FColor_ToPackedARGB(purr_ref FColor self)
 {
     return long(self.A) << 24 | long(self.R) << 16 | long(self.G) << 8 | long(self.B);
 }
 
-long FColor_ToPackedABGR(FColor self)
+long FColor_ToPackedABGR(purr_ref FColor self)
 {
     return long(self.A) << 24 | long(self.B) << 16 | long(self.G) << 8 | long(self.R);
 }
 
-long FColor_ToPackedRGBA(FColor self)
+long FColor_ToPackedRGBA(purr_ref FColor self)
 {
     return long(self.R) << 24 | long(self.G) << 16 | long(self.B) << 8 | long(self.A);
 }
 
-long FColor_ToPackedBGRA(FColor self)
+long FColor_ToPackedBGRA(purr_ref FColor self)
 {
     return long(self.B) << 24 | long(self.G) << 16 | long(self.R) << 8 | long(self.A);
 }
@@ -542,24 +542,24 @@ FColor FColor_MakeFromColorTemperature(float Temp)
     return FLinearColor_ToFColor(FLinearColor_MakeFromColorTemperature(Temp), true);
 }
 
-string FColor_ToHex(FColor self)
+string FColor_ToHex(purr_ref FColor self)
 {
     return $"{UnrealPadZeros($"{int(self.R):X}", 2)}{UnrealPadZeros($"{int(self.G):X}", 2)}{UnrealPadZeros($"{int(self.B):X}", 2)}{UnrealPadZeros($"{int(self.A):X}", 2)}";
 }
 
-string FColor_ToString(FColor self)
+string FColor_ToString(purr_ref FColor self)
 {
     return $"(R={int(self.R)},G={int(self.G)},B={int(self.B)},A={int(self.A)})";
 }
 
-int FColor_PurrDigit(string Text, int At)
+int FColor_PurrDigit(purr_ref string Text, int At)
 {
     string Digits = "0123456789ABCDEF";
     int Is = Digits.ToLower().IndexOf(UnrealMid(Text, At, 1).ToLower());
     return (Is < 0) ? 0 : Is;
 }
 
-FColor FColor_FromHex(string HexString)
+FColor FColor_FromHex(purr_ref string HexString)
 {
     int First = HexString.StartsWith("#") ? 1 : 0;
     int Digits = HexString.length - First;
@@ -601,12 +601,12 @@ int FColor_FindIn(List<FColor> all, FColor one)
     return -1;
 }
 
-Color purrFn_Op_mul(float Scalar, Color Color_)
+Color purrFn_Op_mul(float Scalar, purr_ref Color Color_)
 {
     return FLinearColor_Op_mul__2(Color_, Scalar);
 }
 
-float FLacquer_GetMax(FLacquer self)
+float FLacquer_GetMax(purr_ref FLacquer self)
 {
     return Math.Max(Math.Max(Math.Max(self.R, self.G), self.B), self.A);
 }
@@ -620,7 +620,7 @@ system APainter_Step(APainter self)
         return;
     }
     APainter_Work();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -695,29 +695,29 @@ void APainter_Kept() given (mut APainter self)
     }
     self.Pots[1] = FLinearColor_Op_add(self.Pots[2], self.Pots[3]);
     self.Pots[2].g = 2;
-    foreach (var Pot in self.Pots)
+    foreach (purr_ref var Pot in self.Pots)
     {
         APainter_Say__2("pot", Pot);
     }
     self.Tins = [FColor_White, FColor_Black, FColor_Transparent];
     self.Tins.Add(FColor_Turquoise);
     self.Tins[0].A = byte(7);
-    foreach (var Tin in self.Tins)
+    foreach (purr_ref var Tin in self.Tins)
     {
         APainter_Say__3("tin", Tin);
     }
     APainter_Say__5("found", (FColor_FindIn(self.Tins, FColor_Black) >= 0));
-    foreach (var One in Warnings)
+    foreach (purr_ref var One in Warnings)
     {
         APainter_Say__3("warning", One);
     }
     List<Color> Named = [FLinearColor_Gray, FLinearColor_Black, FLinearColor_Transparent, FLinearColor_Red, FLinearColor_Green, FLinearColor_Blue, FLinearColor_Yellow];
-    foreach (var One in Named)
+    foreach (purr_ref var One in Named)
     {
         APainter_Say__2("named", One);
     }
     List<FColor> Bright = [FColor_Green, FColor_Blue, FColor_Yellow, FColor_Cyan, FColor_Magenta, FColor_Orange, FColor_Purple, FColor_Silver, FColor_Emerald];
-    foreach (var One in Bright)
+    foreach (purr_ref var One in Bright)
     {
         APainter_Say__3("bright", One);
     }
@@ -771,7 +771,7 @@ void APainter_Sums()
 void APainter_Hues()
 {
     List<Color> All = [Color(0.8, 0.3, 0.1, float(1)), Color(0.2, 0.9, 0.4, float(1)), Color(0.1, 0.2, 0.7, float(1)), Color(0.9, 0.1, 0.8, float(1)), Color(0.5, 0.5, 0.5, float(1)), Color(float(0), float(0), float(0), float(1)), Color(float(3), 1.5, 0.2, float(1))];
-    foreach (var One in All)
+    foreach (purr_ref var One in All)
     {
         Color Hsv = FLinearColor_LinearRGBToHSV(One);
         APainter_Say__2("as hue", Hsv);
@@ -898,17 +898,17 @@ void APainter_Say(string What, float Number) given (mut APainter self)
     self.Said.Add($"{What} {double(Number):F7}");
 }
 
-void APainter_Say__2(string What, Color C) given (mut APainter self)
+void APainter_Say__2(string What, purr_ref Color C) given (mut APainter self)
 {
     self.Said.Add($"{What} {double(C.r):F7} {double(C.g):F7} {double(C.b):F7} {double(C.a):F7}");
 }
 
-void APainter_Say__3(string What, FColor C) given (mut APainter self)
+void APainter_Say__3(string What, purr_ref FColor C) given (mut APainter self)
 {
     self.Said.Add($"{What} {C.R} {C.G} {C.B} {C.A}");
 }
 
-void APainter_Say__4(string What, string Is) given (mut APainter self)
+void APainter_Say__4(string What, purr_ref string Is) given (mut APainter self)
 {
     self.Said.Add($"{What} '{Is}'");
 }

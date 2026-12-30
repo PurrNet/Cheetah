@@ -60,7 +60,7 @@ event(PlayerJoined purrHeard) AMember_Meet(mut AMember self, AKind self_AKind)
     self.Marks.Add(self_AKind.Kind);
 }
 
-bool AMember_IsNear(float3 At, float Within) given (Transform purrPlace)
+bool AMember_IsNear(purr_ref float3 At, float Within) given (Transform purrPlace)
 {
     return Math.Distance(purrPlace.position, At) < Within;
 }
@@ -96,7 +96,7 @@ system AMember_Total(mut AMember self, AKind self_AKind, Time purrTime, World pu
     self.Hp -= 100;
 }
 
-void AMember_Log(FCall Call) given (AMember self, AKind self_AKind, Transform purrPlace)
+void AMember_Log(purr_ref FCall Call) given (AMember self, AKind self_AKind, Transform purrPlace)
 {
     Debug.Log($"{self.Name} of {self_AKind.Kind} hears {Call.Number} at {double(purrPlace.position.x):F2}");
 }
@@ -172,7 +172,7 @@ event(FCall Call) AWatch_Ring(with AWatch, query (AMember purrAMember, with AKin
     }
 }
 
-Entity AWatch_Nearest(float3 To, int Kind) given (query (AMember purrAMember, with AKind, Transform purrWhere) everyAMember)
+Entity AWatch_Nearest(purr_ref float3 To, int Kind) given (query (AMember purrAMember, with AKind, Transform purrWhere) everyAMember)
 {
     mut Entity Found = default;
     mut float Least = 1000000;

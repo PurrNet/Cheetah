@@ -71,7 +71,7 @@ void ACellBoard_Whole() given (mut ACellBoard self)
     float Halves = 2.5;
     self.Way = [A, B, int2(-1)];
     self.Way.Add(int2(int(Halves), 9));
-    foreach (var One in self.Way)
+    foreach (purr_ref var One in self.Way)
     {
         Debug.Log($"{One.x},{One.y}");
     }
@@ -109,7 +109,7 @@ void ACellBoard_Keyed() given (mut ACellBoard self, Entity purrMe, Transform pur
     }
     self.Tiles.Remove(At + int2(1, 0));
     self.Tiles[int2(0, 0)] += 50;
-    foreach (var purrPair2 in self.Tiles)
+    foreach (purr_ref var purrPair2 in self.Tiles)
     {
         Debug.Log($"{UnrealText(purrPair2.key)}: {purrPair2.value}");
     }
@@ -125,7 +125,7 @@ void ACellBoard_Keyed() given (mut ACellBoard self, Entity purrMe, Transform pur
     Send(PurrShown_ACellBoard_ShowCell { self = purrMe, line = 0, a0 = self.Mark.Cell, a1 = self.Corner, a2 = self.Tint });
 }
 
-int2 ACellBoard_CellOf(float3 At, float Across)
+int2 ACellBoard_CellOf(purr_ref float3 At, float Across)
 {
     return int2(int(Math.Floor(At.x / Across)), int(Math.Floor(At.y / Across)));
 }
