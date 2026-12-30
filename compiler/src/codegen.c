@@ -9007,6 +9007,25 @@ static bool in_slot(const expr *e)
     return false;
 }
 
+// Whether a place is in an object of a store, which is changed through the address its field has there
+static bool in_object(const expr *e)
+{
+    for (; !stored_field(e); e = e->object) if (e->kind != E_MEMBER && e->kind != E_INDEX) return false;
+    return true;
+}
+
+// Whether `e` can make an object, or let one go: the fields of the others may be somewhere else after it, so none of their
+// addresses is taken before
+static bool moves_objects(const expr *e)
+{
+    if (!e) return false;
+    if (e->kind == E_BLOCK || makes_objects(e) || changes_objects(e->method) || moves_objects(e->object) || moves_objects(e->lhs)
+        || moves_objects(e->rhs) || moves_objects(e->cond) || moves_objects(e->priority_arg)) return true;
+    for (int i = 0; i < e->args.count; i++) if (moves_objects(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (moves_objects(e->inits.items[i].value)) return true;
+    return false;
+}
+
 static void operand_push(operand_list *ops, expr *e, const operand_role role)
 {
     const operand op = {e, role};
@@ -9135,6 +9154,10 @@ static void collect_operands(ordering *out, const operand_list *ops, const bool 
             collect_ordered(e, out, after);
             // (rows[0].Add(Grow(rows)): the row's slot is found once the call has run)
             if ((ops->items[i].role == USED || in_slot(e)) && first >= 0 && (first != i || last != i)) out->forced = true;
+            // (bag.items.Add(Item { }): the new item is made before bag's list is reached)
+            if (ops->items[i].role == PLACE && in_object(e)) {
+                for (int k = 0; k < ops->count; k++) if (k != i && moves_objects(ops->items[k].e)) out->forced = true;
+            }
             continue;
         }
         const int had = out->items.count;
@@ -9589,6 +9612,7 @@ static void hoist_assign(gen *g, const stmt *s)
     if (target_writes && !waits && !settled(s->value)) ordered.forced = true;
     // rows[0].x = Grow(rows): the target's slot is found once the value's calls have run
     if (value_writes && (s->target->kind == E_MEMBER || s->target->kind == E_INDEX) && in_slot(s->target->object)) ordered.forced = true;
+    if (in_object(s->target) && moves_objects(s->value)) ordered.forced = true; // bag.items[0] = Item { }
     hoist_ordered(g, &ordered);
 }
 
