@@ -11,6 +11,8 @@
 // - Down: the motion's fall and the step taken, as one sweep, that slides down nothing. What stops it is Below, where
 //   the motion doesn't rise. A step that left it standing on something higher than the step offset above its feet,
 //   or on a face too steep, is undone: the move again without it.
+// - Where that gets it nowhere, it goes sideways without the skin, so long as that takes it on past what stopped it: a
+//   corridor or a door it fits in with less than two skins to spare lets it by, as PhysX's does. Ahead it keeps the skin.
 //
 // The capsule is the entity's Capsule, upright whatever its rotation, grown by the skin width (and Box3D's slop, which
 // its mover keeps out of what it touches: the capsule rests the skin width from what it stands on). Its own body,
@@ -39,6 +41,7 @@ typedef struct mover_plane {
     int64_t shape;
     int32_t index; // Its place among its shape's
     bool dynamic;  // A dynamic body's, which doesn't push it
+    bool still;    // A static body's
     b3Plane plane;
     b3Vec3 point; // Where on the shape it touches, from the mover's place
 } mover_plane;
@@ -48,9 +51,12 @@ typedef struct mover {
     asked a; // What's passed by: its own body, sensors, what's gone
     b3QueryFilter filter;
     b3Capsule shape; // Around its place, grown by the skin
+    float skin;      // How much of its radius is that
+    b3Vec3 start;    // Where the move began
     bool z_up;       // Up is +z, and +y where not
     b3Vec3 across;   // The normal of the upright plane it's held to, or zero
     float walkable;  // The cosine of the slope limit: ground whose normal is less up than this is too steep
+    bool pushed;     // What moves and isn't dynamic pushed it on its sides
     bool body;       // What stopped it on its sides, or turned it, is a dynamic body
     mover_plane planes[MOVER_PLANES];
     int32_t count;
@@ -86,7 +92,8 @@ static bool mover_gather(const b3ShapeId shape, const b3PlaneResult *planes, con
     mover *m = context;
     if (passed(&m->a, shape)) return true;
     const int64_t named = handle(shape.index1, shape.generation);
-    const bool dynamic = b3Body_GetType(b3Shape_GetBody(shape)) == b3_dynamicBody;
+    const b3BodyType type = b3Body_GetType(b3Shape_GetBody(shape));
+    const bool dynamic = type == b3_dynamicBody;
     for (int32_t i = 0; i < count; i++) {
         int32_t at = m->count;
         while (at > 0 && (m->planes[at - 1].shape > named || (m->planes[at - 1].shape == named && m->planes[at - 1].index > i))) at--;
@@ -97,7 +104,7 @@ static bool mover_gather(const b3ShapeId shape, const b3PlaneResult *planes, con
         // A dynamic body's plane is no deeper in the skin than Box3D's slop: it holds it from going deeper, and doesn't
         // push it out
         if (dynamic && plane.offset > B3_LINEAR_SLOP) plane.offset = B3_LINEAR_SLOP;
-        m->planes[at] = (mover_plane){named, i, dynamic, plane, planes[i].point};
+        m->planes[at] = (mover_plane){named, i, dynamic, type == b3_staticBody, plane, planes[i].point};
         if (m->count < MOVER_PLANES) m->count++;
     }
     return true;
@@ -133,10 +140,25 @@ static bool mover_lift(mover *m, b3Vec3 *p, const float rise)
         const b3Plane plane = m->planes[i].plane;
         const float up = up_of(m, plane.normal);
         if (rise > 0 ? up > -1.0e-3f : up < 1.0e-3f) continue; // Moving this way takes it no deeper
-        const float bound = (plane.offset - B3_LINEAR_SLOP) / up;
+        float bound = (plane.offset - B3_LINEAR_SLOP) / up;
+        // Ground too steep in its skin holds it, and doesn't lift it up its face
+        if (rise <= 0 && bound > 0 && up < m->walkable && m->planes[i].still) {
+            const float bare = (plane.offset - m->skin - B3_LINEAR_SLOP) / up;
+            bound = bare > 0 ? bare : 0;
+        }
         if (rise > 0 ? bound < y : bound > y) {
             y = bound;
             stopped = true;
+        }
+    }
+    if (rise > 0 ? y < 0 : y > 0) {
+        // Pushed back out: no farther than what's on that side lets it without its skin
+        for (int32_t i = 0; i < m->count; i++) {
+            const b3Plane plane = m->planes[i].plane;
+            const float up = up_of(m, plane.normal);
+            if (y > 0 ? up > -1.0e-3f : up < 1.0e-3f) continue;
+            const float room = (plane.offset - m->skin - B3_LINEAR_SLOP) / up;
+            if (y > 0 ? room < y : room > y) y = (y > 0 ? room > 0 : room < 0) ? room : 0;
         }
     }
     if (y == 0) return stopped;
@@ -150,12 +172,24 @@ static bool mover_lift(mover *m, b3Vec3 *p, const float rise)
     return stopped;
 }
 
+// Whether no place keeps its skin from all of what it meets, as between two walls: what `delta`, the planes' own answer,
+// leaves it in
+static bool mover_wedged(const mover *m, const b3Vec3 delta)
+{
+    for (int32_t i = 0; i < m->count && m->skin > 0; i++) {
+        const b3CollisionPlane *plane = &m->solving[i];
+        if (plane->pushLimit > 0 && b3PlaneSeparation(plane->plane, delta) < -3 * B3_LINEAR_SLOP) return true;
+    }
+    return false;
+}
+
 // Along `motion`, sliding along what it meets, with ground too steep a wall. Whether something stopped it or turned it.
 static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
 {
     bool met = false;
     const b3Vec3 target = b3Add(*p, motion);
     const float tolerance = B3_LINEAR_SLOP;
+    const bool rests = motion.x == 0 && motion.y == 0 && motion.z == 0;
     for (int32_t iteration = 0; iteration < MOVER_ITERATIONS; iteration++) {
         mover_collide(m, *p);
         for (int32_t i = 0; i < m->count; i++) {
@@ -169,6 +203,9 @@ static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
                     plane.offset = plane.offset / across;
                 }
             }
+            // What stands still in its skin leaves it where it is, as PhysX's does: a fall between two moves into a
+            // doorway would take it back out. What moves pushes it on, a skin ahead.
+            if (rests && m->planes[i].still) plane.offset -= m->skin;
             float most = FLT_MAX;
             if (is_held(m)) {
                 const b3Vec3 in = b3MulSub(plane.normal, b3Dot(plane.normal, m->across), m->across);
@@ -178,8 +215,15 @@ static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
             }
             m->solving[i] = (b3CollisionPlane){plane, most, 0, true};
         }
-        const b3PlaneSolverResult solved = b3SolvePlanes(b3Sub(target, *p), m->solving, m->count);
+        b3PlaneSolverResult solved = b3SolvePlanes(b3Sub(target, *p), m->solving, m->count);
+        if (mover_wedged(m, solved.delta)) {
+            for (int32_t i = 0; i < m->count; i++) {
+                if (!m->planes[i].dynamic) m->solving[i].plane.offset -= m->skin;
+            }
+            solved = b3SolvePlanes(b3Sub(target, *p), m->solving, m->count);
+        }
         for (int32_t i = 0; i < m->count; i++) {
+            m->pushed |= m->solving[i].push > 0 && !m->planes[i].still && !m->planes[i].dynamic;
             if (!(m->solving[i].push > 0 && b3Dot(m->solving[i].plane.normal, motion) < 0)) continue;
             met = true;
             m->body |= m->planes[i].dynamic;
@@ -219,8 +263,8 @@ static bool mover_unfit(mover *m, const b3Vec3 p, const float highest)
 }
 
 // The three passes from where it is, with or without the step: where it ends, what it touched, how much of the step it
-// took and whether the way down ended on something
-static int32_t mover_passes(mover *m, b3Vec3 *p, const b3Vec3 motion, const float step, float *stepped, bool *landed)
+// took and whether the way down ended on something. `bare`, it goes sideways without its skin.
+static int32_t mover_passes(mover *m, b3Vec3 *p, const b3Vec3 motion, const float step, const bool bare, float *stepped, bool *landed)
 {
     int32_t flags = 0;
     const float rise = up_of(m, motion);
@@ -233,10 +277,55 @@ static int32_t mover_passes(mover *m, b3Vec3 *p, const b3Vec3 motion, const floa
     *stepped = risen > up ? (risen - up < step ? risen - up : step) : 0; // What of the rise was the step's
     const bool sideways = side.x != 0 || side.y != 0 || side.z != 0;
     m->body = false;
+    const float skin = bare ? m->skin : 0;
+    m->shape.radius -= skin;
     if (mover_slide(m, p, side) && sideways) flags |= m->body && m->z_up ? MOVER_SIDES | MOVER_BODY : MOVER_SIDES;
+    m->shape.radius += skin;
     *landed = down + *stepped > 0 && mover_lift(m, p, -(down + *stepped));
     if (*landed && rise <= 0) flags |= MOVER_BELOW;
     return flags;
+}
+
+// The passes from `p`, and again without the step where that put it where it can't stand, which it would climb a step at a
+// time
+static int32_t mover_steps(mover *m, b3Vec3 *p, const b3Vec3 motion, const float step, const bool bare)
+{
+    const b3Vec3 start = *p;
+    float stepped = 0;
+    bool landed = false;
+    const int32_t flags = mover_passes(m, p, motion, step, bare, &stepped, &landed);
+    const float feet = up_of(m, start) + up_of(m, m->shape.center1) - (m->shape.radius - m->skin - B3_LINEAR_SLOP);
+    if (!(stepped > 0 && landed && mover_unfit(m, *p, feet + step + 1.0e-4f * b3GetLengthUnitsPerMeter()))) return flags;
+    *p = start;
+    return mover_passes(m, p, motion, 0, bare, &stepped, &landed);
+}
+
+// Where the skin alone stopped it: the move without it, sideways. Only where that takes it farther than the skin it
+// keeps ahead, so that it comes no closer to a wall or into a corner. So too where the skin threw it on farther than it
+// was to go, as at the end of a corridor it only just fits in.
+static bool mover_squeeze(mover *m, b3Vec3 *p, const b3Vec3 motion, const float step, int32_t *flags)
+{
+    const b3Vec3 side = level(m, motion);
+    const float length = b3Length(side);
+    if (m->skin == 0 || length == 0) return false;
+    const b3Vec3 ahead = b3MulSV(1 / length, side);
+    const float went = b3Dot(b3Sub(*p, m->start), ahead);
+    const bool thrown = went > length + B3_LINEAR_SLOP && !m->pushed;
+    if (went > 0.1f * length && !thrown) return false;
+    for (int32_t i = 0; i < 2; i++) {
+        const float up = i == 0 ? step : 0; // The step may be what lifts its head into a door
+        if (i == 1 && step == 0) break;
+        b3Vec3 q = m->start;
+        if (!thrown) mover_steps(m, &q, b3MulAdd(motion, 2.5f * m->skin, ahead), up, true);
+        if (!thrown && b3Dot(b3Sub(q, m->start), ahead) < 1.25f * m->skin + 0.5f * length) continue;
+        q = m->start;
+        const int32_t touched = mover_steps(m, &q, motion, up, true);
+        if (b3Dot(b3Sub(q, m->start), ahead) < 0.5f * length) continue;
+        *p = q;
+        *flags = touched;
+        return true;
+    }
+    return false;
 }
 
 static bool mover_within(const purr_float3 v)
@@ -292,19 +381,13 @@ moved b3t_move_character(const int64_t stamp, const capsule *s, const purr_float
                .filter = {.categoryBits = (uint64_t)query_category, .maskBits = (uint64_t)query_mask},
                .z_up = z_up,
                .across = across,
+               .skin = mover_size(skin),
+               .start = vec(from),
                .walkable = walkable == walkable ? walkable : 1};
-    m.shape = (b3Capsule){b3Sub(vec(s->offset), upward(&m, reach)), b3Add(vec(s->offset), upward(&m, reach)), radius + mover_size(skin) + B3_LINEAR_SLOP};
-    const b3Vec3 start = vec(from);
-    b3Vec3 p = start;
-    float stepped = 0;
-    bool landed = false;
-    out.flags = mover_passes(&m, &p, along, step, &stepped, &landed);
-    // A step that put it where it can't stand, which it would climb a step at a time: the move again without it
-    const float feet = up_of(&m, start) + up_of(&m, m.shape.center1) - radius;
-    if (stepped > 0 && landed && mover_unfit(&m, p, feet + step + 1.0e-4f * b3GetLengthUnitsPerMeter())) {
-        p = start;
-        out.flags = mover_passes(&m, &p, along, 0, &stepped, &landed);
-    }
+    m.shape = (b3Capsule){b3Sub(vec(s->offset), upward(&m, reach)), b3Add(vec(s->offset), upward(&m, reach)), radius + m.skin + B3_LINEAR_SLOP};
+    b3Vec3 p = m.start;
+    out.flags = mover_steps(&m, &p, along, step, false);
+    mover_squeeze(&m, &p, along, step, &out.flags);
     out.position = float3(p);
     // Whatever the planes gave, a place that isn't a number never reaches the match: it stays where it was
     if (!finite3(out.position)) out = (moved){from, 0};

@@ -2718,7 +2718,8 @@ to use where plain C# (a HUD, a landing sound, a `[View]`) reads `isGrounded`, `
 is off while the match moves the object, and tells plain C# it never touches the ground.
 
 `Move` moves it at the call: the next line reads the new `transform.position` and `isGrounded`. It climbs ground up to
-Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches.
+Slope Limit and a step up to Step Offset, slides along what it meets, and stays Skin Width from what it touches,
+closer only where it fits no other way, as in a narrow corridor or a low door.
 `SimpleMove`, `velocity`, `collisionFlags` and the settings are read and set as in Unity. Off (`enabled = false`, or
 unticked in the Inspector), a `Move` doesn't move it and everything passes through it; `detectCollisions = false` lets
 bodies through while its own moves still meet them. A body that comes at it is stopped by it, and none pushes it. It
