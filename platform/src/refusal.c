@@ -159,6 +159,10 @@ void purr_refusal_text(char out[PURR_REFUSAL_BYTES], const purr_front front, con
         SAY("%s: the match this machine runs has no player's place left, so this machine's player can't join it. Try again "
             "once somebody leaves.", call);
         break;
+    case PURR_REFUSED_PORT_ONLY:
+        SAY("%s: this machine can't take players on port %u, so they can only join by the room's code. Another program may have the "
+            "port: close it, or give another port.", call, port);
+        break;
     }
 #undef SAY
 }

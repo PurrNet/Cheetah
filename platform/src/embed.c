@@ -8,6 +8,7 @@
 
 #include "purr/embed.h"
 
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -1622,6 +1623,7 @@ void purr_embed_destroy(purr_embed *e)
         purr_run_supplied_network = NULL;
         purr_run_supplied_consensus = purr_run_supplied_opens = purr_run_supplied_codes = false;
         purr_run_open_port = PURR_PORT_UNSAID;
+        purr_run_port_missed = 0u;
         purr_platform_room_want(NULL);
     }
 #if !defined(__wasm__)
@@ -3393,6 +3395,14 @@ bool purr_embed_late_views(purr_embed *e, const purr_entity *entities, const uin
     return rebuild ? purr_embed_view_again(e) : true;
 }
 
+// For the player, of a match whose port another program has: with a room, and with none, `none` saying why once it's known
+static void port_missed(char out[PURR_MESSAGE_BYTES], const char *room, const char *none)
+{
+    const int size = snprintf(out, PURR_MESSAGE_BYTES, "Port %u isn't open on this machine (another program may have it)%s",
+                              (unsigned)purr_run_port_missed, room[0] ? ". Players can join by the room's code." : ", so nobody can join yet.");
+    if (!room[0] && none[0]) snprintf(out + size, PURR_MESSAGE_BYTES - (size_t)size, " %c%s", toupper((unsigned char)none[0]), none + 1);
+}
+
 void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
 {
     *out = (purr_embed_status){0};
@@ -3439,6 +3449,9 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
                                                                : !s.open && (s.server || c->state == PURR_SESSION_OFFLINE))) {
         out->reason = purr_run_opening.reason;
         memcpy(out->message, purr_run_opening.failure, sizeof out->message);
+    } else if (s.server && s.open && purr_run_port_missed) {
+        const char *why = purr_platform_room_why();
+        port_missed(out->message, out->room, why[0] ? why : purr_platform_room_unreached());
     } else if (s.server && s.open && purr_platform_room_why()[0]) {
         // It goes on on its port, where nobody has a code to join it by
         snprintf(out->message, sizeof out->message, "This match has no room code%s. %s",
