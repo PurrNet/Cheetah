@@ -86,8 +86,15 @@ purrnet.dev can play a room's match again, on your project's **Matches** page. I
 with your project linked. One build for any platform is enough. If the match's code was changed while it ran, it plays up to
 the change.
 
-That build sends us the match's code, compiled and as Purr, so we can validate matches and hotfix broken ones. Nothing else
-in your project is sent. If it can't be sent, a warning says why, and your build is still made. Build again to send it.
+That build sends us what the match is made of, so we can validate matches and hotfix broken ones:
+
+- its code, compiled and as Purr, with the simulated code of packages you added
+- its scenes and prefabs, and the files of the assets it names
+- C and C++ files of your own or an added package's that are built into the match, and the headers beside them, used or not
+- values you give `purr` with `--define`, so keep secrets out of those
+
+The rest of your project isn't sent, and a build with no project linked sends nothing. If it can't be sent, a warning says
+why, and your build is still made. Build again to send it.
 
 ## When a player's Wi-Fi stalls
 
