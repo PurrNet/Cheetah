@@ -262,7 +262,7 @@ typedef struct shows {
     bool used, held, leaves;
     uint64_t birth, lineage;
     int kind; // By which it's shown
-    int32_t as, owner;
+    int32_t as, also, owner; // `also`: what a part says of that beside its class (says_more), -1 for nothing
     bool mine, has[KINDS];
     int32_t values[KINDS][6];
     uint32_t parent, waited, which, root; // `which`: the how manieth it made. `root`: which its root was then
@@ -273,6 +273,7 @@ static shows has_shown[SLOTS];
 static uint32_t made;
 static int32_t store_shown;
 static const int shown_by[] = {SCENE, NODE, PART};
+static bool says_more; // Where the program has its Score say what shows an entity, too
 
 static uint32_t follow(const build *b, purr_shown_class *out, const bool more)
 {
@@ -283,11 +284,14 @@ static uint32_t follow(const build *b, purr_shown_class *out, const bool more)
     out[n++] = (purr_shown_class){.type = b->type[TRANSFORM], .part = true};
     out[n++] = (purr_shown_class){.type = b->type[BODY], .part = true};
     out[n++] = (purr_shown_class){.type = b->store, .part = true};
-    if (more) {
-        out[n++] = (purr_shown_class){.type = b->type[SCORE], .part = true};
-        out[n++] = (purr_shown_class){.type = b->type[LOOKS], .part = true};
-    }
+    if (more) out[n++] = (purr_shown_class){.type = b->type[LOOKS], .part = true};
+    if (more || says_more) out[n++] = (purr_shown_class){.type = b->type[SCORE], .part = true, .as_size = says_more ? 3 : 0};
     return n;
+}
+
+static bool read_now(const int kind, const bool more)
+{
+    return kind != OWNER && (more || (kind != LOOKS && (kind != SCORE || says_more)));
 }
 
 static int kind_of(const entity *e, int32_t *as)
@@ -296,6 +300,14 @@ static int kind_of(const entity *e, int32_t *as)
     if (e->has[NODE] && e->values[NODE][0] != -1) return *as = e->values[NODE][0], NODE;
     if (e->has[SCENE] && e->values[SCENE][0] != -1) return *as = e->values[SCENE][0], SCENE;
     return -1;
+}
+
+// The first bytes of its Score, as many as its class and which part it is leave room for beside a PART's
+static int32_t also_of(const entity *e)
+{
+    int32_t also = -1;
+    if (says_more && e->has[SCORE]) also = e->values[SCORE][0] & 0xffffff;
+    return also;
 }
 
 static uint32_t shows_it(const uint64_t birth, const uint64_t lineage, const bool local)
@@ -350,10 +362,13 @@ static bool tell(purr_shown *s, build *b, const purr_view_packet *packet, const 
         const shows had = has_shown[slot]; // Said again until it's held, and still the one it was
         int32_t as;
         const int kind = shown_by[of->class_index];
-        memcpy(&as, now.as[slot] + (kind == PART ? 16 : 0), 4);
-        const bool named = had.birth == of->birth && had.lineage == of->lineage, still = named && had.kind == kind && had.as == as;
+        const uint8_t *says = now.as[slot] + (kind == PART ? 16 : 0);
+        memcpy(&as, says, 4);
+        const int32_t also = says[4] ? says[5] | says[6] << 8 | says[7] << 16 : -1;
+        const bool named = had.birth == of->birth && had.lineage == of->lineage;
+        const bool still = named && had.kind == kind && had.as == as && had.also == also;
         SAME(i == 0 || of->row > now.shown[now.came[i - 1]].row);
-        has_shown[slot] = (shows){.used = true, .birth = of->birth, .lineage = of->lineage, .kind = kind, .as = as, .owner = of->owner,
+        has_shown[slot] = (shows){.used = true, .birth = of->birth, .lineage = of->lineage, .kind = kind, .as = as, .also = also, .owner = of->owner,
                                   .mine = of->mine != 0, .parent = now.parents[slot], .waited = named ? had.waited : 0, .which = still ? had.which : ++made};
         places_of((int)of->row, has_shown[slot].places);
         SAME(purr_shown_slot(s, of->birth, of->lineage) == slot && purr_shown_waits(s, of->birth, of->lineage));
@@ -372,7 +387,7 @@ static bool tell(purr_shown *s, build *b, const purr_view_packet *packet, const 
     const uint8_t *value = NULL, *before = NULL;
     uint32_t of_type = 0;
     for (int k = 0; k < KINDS; k++) {
-        if (k == OWNER || (!more && (k == SCORE || k == LOOKS))) continue;
+        if (!read_now(k, more)) continue;
         purr_shown_values rows;
         purr_shown_values_of(s, b->type[k], &rows);
         much->values += rows.count;
@@ -419,7 +434,7 @@ static bool tell(purr_shown *s, build *b, const purr_view_packet *packet, const 
         if (kind < 0) continue;
         due++;
         const shows *is = &has_shown[slot];
-        SAME(is->kind == kind && is->as == as && now.shown[slot].row == (uint32_t)i && purr_shown_slot(s, e->birth, e->lineage) == slot);
+        SAME(is->kind == kind && is->as == as && is->also == also_of(e) && now.shown[slot].row == (uint32_t)i && purr_shown_slot(s, e->birth, e->lineage) == slot);
         if (kind == PART) { // It's shown with what its root is shown with now
             const part *of = (const part *)(const void *)e->values[PART];
             uint32_t root = shows_it(of->birth, of->lineage, false);
@@ -428,7 +443,7 @@ static bool tell(purr_shown *s, build *b, const purr_view_packet *packet, const 
         }
         if (!is->held) continue;
         for (int k = 0; k < KINDS; k++) {
-            if (k == OWNER || (!more && (k == SCORE || k == LOOKS))) continue;
+            if (!read_now(k, more)) continue;
             SAME(is->has[k] == e->has[k] && (!e->has[k] || memcmp(is->values[k], e->values[k], sizes[k]) == 0));
         }
         SAME(is->owner == (e->has[OWNER] ? e->values[OWNER][0] : 0) && is->mine == e->mine);
@@ -515,7 +530,10 @@ static bool play(const uint32_t from, const int others, const uint32_t flags)
         if (frame == 100 || frame == 250) { // The program reads more, or less
             more = !more;
             again = true;
-            if (more) for (uint32_t i = 0; i < SLOTS; i++) has_shown[i].has[SCORE] = has_shown[i].has[LOOKS] = false;
+            for (uint32_t i = 0; more && i < SLOTS; i++) {
+                has_shown[i].has[LOOKS] = false;
+                if (!says_more) has_shown[i].has[SCORE] = false; // Else it was read all along
+            }
         }
         if (again) purr_shown_follow(s, builds[is].schema, classes, follow(&builds[is], classes, more), flags);
         write_packet(&raw, &builds[is], (uint32_t)frame);
@@ -545,6 +563,17 @@ PURR_TEST(embed_shown_says_what_changed)
 PURR_TEST(embed_shown_among_many_others)
 {
     for (uint32_t game = 21; game <= 28; game++) PURR_REQUIRE(play(game, 700, game % 2 ? PURR_SHOWN_PLACES | PURR_SHOWN_LOCAL : 0));
+}
+
+// A level's own Actor is shown by its class and by which of the level's it is, which another component says: an entity whose
+// other component says another comes anew
+PURR_TEST(embed_shown_as_a_part_says)
+{
+    says_more = true;
+    bool right = true;
+    for (uint32_t game = 41; game <= 52 && right; game++) right = play(game, game % 3 ? 0 : 700, game % 2 ? PURR_SHOWN_PLACES : PURR_SHOWN_LOCAL);
+    says_more = false;
+    PURR_CHECK(right);
 }
 
 // A game with nothing a program shows (its match is data alone) follows no class: no entity comes, and nothing fails.

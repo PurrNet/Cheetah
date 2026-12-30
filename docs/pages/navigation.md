@@ -224,7 +224,8 @@ A search costs far more than a step. With many walkers, use agents, which search
 
 :::unity
 A **PurrNavMeshAgent** walks its object to where you send it, as Unity's `NavMeshAgent` does, with the same names and defaults.
-Right-click a `NavMeshAgent` in the Inspector and choose **Make Simulated** to swap it, or use **Add Component**.
+Right-click a `NavMeshAgent` in the Inspector and choose **Make Simulated** to swap it, or use **Add Component**. On a
+prefab, its variants and the ones placed in your scenes keep the settings they changed.
 :::
 
 :::godot godot-csharp

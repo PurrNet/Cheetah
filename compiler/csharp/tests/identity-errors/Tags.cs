@@ -58,7 +58,7 @@ public class Tags : SimulatedIdentity
         // ...and text nobody can know when the code is compiled, which the words say how to pick among tags by
         enemyTag = seen.ToString(); // expect: PCS0538
         // Set inside a larger expression: its value there would be the tag's name
-        if ((other.tag = "Dead") != null) seen++; // expect: PCS0538
+        if ((other.tag = "Dead") != "") seen++; // expect: PCS0538
     }
 
     [Simulate]

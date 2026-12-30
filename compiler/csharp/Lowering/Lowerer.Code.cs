@@ -54,7 +54,8 @@ namespace PurrNet.Cheetah.CSharp
                 lowered.Add(symbol.OriginalDefinition);
                 // Code nothing Purr runs was seen to call (a function named as a value) is taken as the simulation's
                 // (A worker is this machine's: Identity.Workers)
-                if (code != null && !code.Match && !code.Local)
+                // (...and what an input's `Sample` reads of Godot's actions is its own: Godot.InputMap)
+                if (code != null && !code.Match && !code.Local && !code.SampledReads)
                 {
                     Mark(code, !IsWorker(symbol), IsWorker(symbol));
                     Settle();
@@ -286,7 +287,7 @@ namespace PurrNet.Cheetah.CSharp
                     Report(at, "PCS0027", $"[Sender] must be on a `PlayerID`, or on the simulated class of the player's object: `[Sender] PlayerID {p.Name}`.");
                 return "PlayerID " + p.Name;
             }
-            if (IsMarked(p.Type) && !IsRow(p.Type) || (p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType))
+            if (IsMarked(p.Type) && !IsRow(p.Type) || (p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "TrackedTransform")))
             {
                 if (p.RefKind == RefKind.Out)
                 {
@@ -566,6 +567,12 @@ namespace PurrNet.Cheetah.CSharp
             CoroutineMark(syntax, method);
             Line(0, Signature(method, syntax));
             Body(syntax, 0);
+            SampledCopy(method, () =>
+            {
+                Begin(syntax, "function");
+                Line(0, Signature(method, syntax));
+                Body(syntax, 0);
+            });
         }
 
         // `[async ]Type Name<T>(parameters)[ given (needs)][ fails E][ where ...]`
@@ -587,7 +594,7 @@ namespace PurrNet.Cheetah.CSharp
                 fails = TypeName(error, at);
                 returns = value;
             }
-            text.Append(returns == null ? "void" : TypeOf(method, returns, at)).Append(' ').Append(Word(ViewName(method))).Append(TypeParameters(method.TypeParameters, at));
+            text.Append(returns == null ? "void" : TypeOf(method, returns, at)).Append(' ').Append(Word(ViewName(method) + SampledSuffix(method))).Append(TypeParameters(method.TypeParameters, at));
             // What its code needs with no parameter written: said after its own, where its callers pass nothing for it, and
             // before them in a struct's method, which is passed it (Identity.Given)
             var needs = HiddenParameters(facts.TryGetValue(method.OriginalDefinition, out var known) ? known : null);
@@ -819,6 +826,7 @@ namespace PurrNet.Cheetah.CSharp
             SharedStores(body);
             ChangedCopies(body);
             CopiedRows(body);
+            PartsRefused(body);
             HandedStructs(body);
             HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             foreach (var target in Writes(body))
@@ -1002,12 +1010,13 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        static ExpressionSyntax Root(ExpressionSyntax e)
+        ExpressionSyntax Root(ExpressionSyntax e)
         {
             while (true)
             {
                 switch (e)
                 {
+                    case CastExpressionSyntax cast when ObjectOf(cast) != cast: e = ObjectOf(cast); continue;
                     case MemberAccessExpressionSyntax m: e = m.Expression; continue;
                     case ElementAccessExpressionSyntax el: e = el.Expression; continue;
                     case ParenthesizedExpressionSyntax p: e = p.Expression; continue;

@@ -500,6 +500,12 @@ typedef struct param {
     bool task_fields;    // A view's or handler's that starts a task with it, which uses its local fields: both write the entity's row
     bool match_write;    // A helper's: it changes the match's fields of it, itself or through another helper
     loc match_write_at;  // ...where it first does
+    // A match singleton a local event's handler takes: the event comes in a match and out of one, so there's no value of
+    // the match's to read, and its local fields are all the handler has of it (check_param_side)
+    bool fields_alone;
+    VEC(struct expr *) named; // A match singleton's: each place the code names it (expr.fields_only)
+    bool match_use;      // ...and whether one uses more of it than its local fields, itself or through a function (spread_match_use)
+    loc match_use_at;    // ...where it first does
     VEC(struct param) query; // PARAM_QUERY's read-only bindings and component filters
     comp_mask query_need_mask;
     comp_mask query_without_mask;
@@ -1333,6 +1339,7 @@ typedef struct decl {
     VEC(loc) await_at;          // ...and where it first awaits each
     VEC(struct decl *) callees; // Functions it calls, once each
     VEC(loc) callee_at;         // ...and where it first calls each
+    bool comes_back;            // It can come back to itself through what it calls, in a development build (endless.h)
     uint64_t device_uses[DEVICE_WORDS]; // Device values it reads through parameters, a bit per device leaf
     loc position_at;     // ...where it first reads a position on the screen that way (the mouse's, a touch's)
     const char *position_what; // ...whose: "the mouse's position"
@@ -1588,7 +1595,7 @@ typedef enum ctor_form {
     CTOR_MAT_FROM_ROT_T, // float4x4(float3x3 rotation, float3 translation)
     CTOR_PLAYER,         // PlayerID(index)
     CTOR_COLOR,          // Color(v.xy, b): 3 or 4 components from scalars and vectors; alpha 1 for 3
-    CTOR_RECT,           // Rect(x, y, width, height)
+    CTOR_RECT,           // Rect(corner, w, h): 4 components from scalars and vectors
     CTOR_ENUM,           // Card(number), Combat.Stance(number): the enum's value with that number; type_decl is the enum
     CTOR_CHAR,           // char(number): the character with that code point, or '\0' for a number none has
     CTOR_ENTITY_OF,      // Entity<Enemy>(e): the same handle, said to be an Enemy's; nothing is checked or made
@@ -1829,6 +1836,7 @@ struct expr {
     bool enum_shorthand;   // .Title: object is an implicit enum type, supplied by the expected type
     bool typed_text;       // keyboard.text: what was typed, which C keeps as code points
     bool local_field;      // box.verts: a local field of a match component or singleton, in its local part (`field` is that one's)
+    bool fields_only;      // The `stats` of stats.shown, a local field of a singleton, and of a call that hands it to a function
     bool sent_whole;       // The `aim` of aim.viewTime, one of several inputs: all its player sent (program.input), which has the field
 
     // A call of a command, `PickCard(0)` or `fighter.PickCard(0)`: a CALL_SEND whose one argument is the payload

@@ -116,6 +116,54 @@ public class AgentEditorTests
         }
     }
 
+    // A variant of the prefab and one placed in a scene have what they changed (PurrOverrides; the Physics project's
+    // MakeSimulatedPrefabTests has the rest)
+    [Test]
+    public void AVariantsAgentKeepsItsOwn()
+    {
+        const string folder = "Assets/MakeSimulatedAgents";
+        static void Set(GameObject o, float speed, int priority, bool on)
+        {
+            var agent = new SerializedObject(o.GetComponent<NavMeshAgent>());
+            agent.FindProperty("m_Speed").floatValue = speed;
+            agent.FindProperty("avoidancePriority").intValue = priority;
+            agent.FindProperty("m_Enabled").boolValue = on;
+            agent.ApplyModifiedPropertiesWithoutUndo();
+        }
+        static void Is(GameObject o, float speed, int priority, bool on)
+        {
+            var agent = new SerializedObject(o.GetComponent<PurrNavMeshAgent>());
+            Assert.AreEqual((speed, priority, on), (agent.FindProperty("m_Speed").floatValue, agent.FindProperty("m_AvoidancePriority").intValue, agent.FindProperty("m_Enabled").boolValue), o.name);
+            Assert.IsFalse(o.TryGetComponent<NavMeshAgent>(out _), $"{o.name}'s NavMeshAgent is gone");
+        }
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        AssetDatabase.CreateFolder("Assets", "MakeSimulatedAgents");
+        try
+        {
+            var made = new GameObject("Enemy", typeof(NavMeshAgent));
+            Set(made, 3, 40, false);
+            var enemy = PrefabUtility.SaveAsPrefabAsset(made, folder + "/Enemy.prefab");
+            Object.DestroyImmediate(made);
+            var boss = (GameObject)PrefabUtility.InstantiatePrefab(enemy);
+            Set(boss, 6, 20, true);
+            PrefabUtility.SaveAsPrefabAsset(boss, folder + "/Boss.prefab");
+            Object.DestroyImmediate(boss);
+            var placed = (GameObject)PrefabUtility.InstantiatePrefab(enemy);
+            Set(placed, 9, 10, true);
+
+            PurrAgentMenu.MakeSimulated(enemy.GetComponent<NavMeshAgent>(), true);
+            AssetDatabase.SaveAssets();
+            Is(enemy, 3, 40, false);
+            Is(AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/Boss.prefab"), 6, 20, true);
+            Is(placed, 9, 10, true);
+        }
+        finally
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetDatabase.DeleteAsset(folder);
+        }
+    }
+
     // A box the package's has none of. Unticked, it asked for something the match's agents don't do
     [Test]
     public void WhatTheMatchsAgentsDontDoIsSaid()

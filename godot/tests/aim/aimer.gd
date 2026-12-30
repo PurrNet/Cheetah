@@ -15,9 +15,10 @@ var zoom := 0.0
 var shots := 0
 var was_fire := false
 var marked: SimulatedIdentity
-# ...its owner's presses, of T and of "fire" (the left mouse button and a pad's A too)
+# ...its owner's presses, of T and of "fire" (the left mouse button and a pad's A too), and whether it's held
 var keyed := 0
 var fired := 0
+var held := false
 var was_keyed := false
 # ...and the camera every input carries
 var eye := Vector3.ZERO
@@ -44,6 +45,7 @@ func _step(_delta: float, look: Look) -> void:
 	was_keyed = key
 	if Input.is_action_just_pressed("fire"):
 		fired += 1
+	held = Input.is_action_pressed("fire")
 	var seen := PlayerCamera.of(owner_id)
 	eye = seen.position
 	facing = seen.rotation * Vector3.FORWARD

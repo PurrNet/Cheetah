@@ -19,6 +19,7 @@ typedef struct followed {
     // rows that gave, the stamp that says it, and in which of those packets it was last, and where
     uint32_t from, of, kept, matches, said, packet, at;
     uint32_t next;   // The next class of its type and one, 0 for none
+    uint32_t says;   // Of a part whose bytes say what shows an entity (`as_size`): the next such one and one, 0 for none
     uint32_t looked; // The asking its rows were last gone through in, and whether some entity had it no more
     bool lost;
 } followed;
@@ -50,6 +51,7 @@ struct purr_shown {
     uint32_t class_count, flags;
     bool follows;                    // It was told what to follow, which may be no class at all
     uint32_t *of_type, of_types;     // By type, the first class of it and one, 0 for none
+    uint32_t says;                   // The first part that says what shows an entity, and one, 0 for none
     uint32_t place, owner, owner_at; // The types Transform and Owner, and its player's place
     followed places, owners;         // ...as sections, where no class of the program's is those
 
@@ -318,6 +320,12 @@ bool purr_shown_follow(purr_shown *s, const purr_view_schema *schema, const purr
         if (classes[i].type >= schema->type_count) continue;
         now[i].next = of_type[classes[i].type];
         of_type[classes[i].type] = i + 1;
+    }
+    s->says = 0;
+    for (uint32_t i = count; fits && i-- > 0;) {
+        if (!now[i].is.part || !now[i].is.as_size) continue;
+        now[i].says = s->says;
+        s->says = i + 1;
     }
     // What is shown by a class is by the one of its name, wherever it's in the list now
     for (uint32_t slot = 0; fits && !anew && slot < s->slots; slot++) {
@@ -714,6 +722,34 @@ static bool rooted_still(const purr_shown *s, const uint32_t slot, const uint8_t
     return s->states[root].active && s->states[root].since == s->states[slot].root_since && s->table[root].birth == of.birth && s->table[root].lineage == of.lineage;
 }
 
+// What an entity is shown as: its class's bytes, then for each part that says it which one that is, and its bytes
+static void shown_as(const purr_shown *s, const look *at, uint8_t as[PURR_SHOWN_AS])
+{
+    const purr_shown_class *is = &s->classes[at->class_index].is;
+    uint32_t size = is->as_size;
+    memset(as, 0, PURR_SHOWN_AS);
+    memcpy(as, at->value + is->as_at, size);
+    uint8_t which = 1;
+    for (uint32_t i = s->says; i; i = s->classes[i - 1].says, which++) {
+        const purr_shown_class *part = &s->classes[i - 1].is;
+        const uint32_t place = purr_view_index_place(&s->index, part->type, at->row);
+        if (place == NONE || size + 1u + part->as_size > PURR_SHOWN_AS) continue;
+        const purr_view_section *section = purr_view_index_section(&s->index, part->type);
+        as[size++] = which;
+        memcpy(as + size, section->values + (size_t)place * section->stride + part->as_at, part->as_size);
+        size += part->as_size;
+    }
+}
+
+static bool as_it_was(const purr_shown *s, const uint32_t slot, const look *at)
+{
+    const purr_shown_class *is = &s->classes[at->class_index].is;
+    if (!s->says) return memcmp(s->as[slot], at->value + is->as_at, is->as_size) == 0;
+    uint8_t as[PURR_SHOWN_AS];
+    shown_as(s, at, as);
+    return memcmp(s->as[slot], as, sizeof as) == 0;
+}
+
 // Slots for the `count` entities that are shown otherwise than they were
 static bool give_slots(purr_shown *s, const purr_view_packet *packet, const uint32_t count)
 {
@@ -734,8 +770,7 @@ static bool give_slots(purr_shown *s, const purr_view_packet *packet, const uint
         s->parents[slot] = NONE;
         s->roots[slot] = is->rooted ? root_of(s, at.value, is) : NONE;
         if (s->roots[slot] != NONE) s->states[slot].root_since = s->states[s->roots[slot]].since;
-        memset(s->as[slot], 0, sizeof s->as[slot]);
-        memcpy(s->as[slot], at.value + is->as_at, is->as_size);
+        shown_as(s, &at, s->as[slot]);
         stands(s, slot, &e);
         s->states[slot].whose = false; // Said as it comes
         put_found(s, slot);
@@ -781,7 +816,7 @@ static bool classify(purr_shown *s, const purr_view_packet *packet)
             rooted += !with && is->rooted;
             if (is->rooted != (with != 0)) continue;
             const uint32_t slot = s->slot_of[at.row];
-            if (slot != NONE && s->table[slot].class_index == at.class_index && memcmp(s->as[slot], at.value + is->as_at, is->as_size) == 0
+            if (slot != NONE && s->table[slot].class_index == at.class_index && as_it_was(s, slot, &at)
                 && (!is->rooted || rooted_still(s, slot, at.value, is))) s->states[slot].active = true;
             else s->newly[differ++] = i;
         }
@@ -804,7 +839,7 @@ static bool others(purr_shown *s, bool *fits)
     bool differ = false;
     for (uint32_t i = 0; i < s->class_count; i++) {
         followed *f = &s->classes[i];
-        if (f->is.part) continue;
+        if (f->is.part && !f->is.as_size) continue;
         const purr_view_section *section = purr_view_index_section(&s->index, f->is.type);
         const uint32_t count = section ? section->count : 0, stamp = section ? section->stamp : 0;
         const bool still = count == f->count && stamp && stamp == f->stamp;

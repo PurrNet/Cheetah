@@ -1,0 +1,138 @@
+settings
+{
+    title = "InputActions";
+    tickRate = 60;
+}
+
+component Hero
+{
+    float2 At;
+    float3 Origin;
+    int N;
+}
+
+event(PlayerJoined joined) Hero_Arrive()
+{
+    Spawn(Hero, Owner { player = joined.player });
+}
+
+[Tick]
+system Hero_Go(mut Hero hero, Controls input, Time time, Devices devices)
+{
+    hero.At += input.Move;
+    if (input.Dash || input.Aim || Trigger { }.Held(input)) hero.N += input.Slot;
+    if (Pressed_Any("x")) hero.N++;
+    hero.At.x += input.action0 * time.delta + input.action0;
+    if (input.action1.down && input.action1) hero.N++;
+    hero.At = Math.Clamp(input.action2, 0.0, 1.0) * Godot.Vector(input.action3, 0.0);
+    hero.Origin = input.screen0;
+    if (devices.keyboard.k.pressed) hero.N++;
+}
+
+scene Main { }
+
+input Controls
+{
+    float2 Move;
+    bool Dash;
+    bool Aim;
+    int Slot;
+    // What the code asks of the player's camera and screen (GodotScreen)
+    [Reads("GetViewport().GetCamera3D().ProjectRayOrigin(GetViewport().GetMousePosition() + Input.GetVector(\"left\", \"right\", \"ui_up\", \"ui_down\") * 4f)")] [Absolute] float3 screen0;
+    // The Input Map's actions the code reads (GodotActions)
+    [Reads("Input.GetAxis(\"left\", \"right\")")] [Clamp(-1.0, 1.0)] float action0;
+    [Reads("Input.IsActionPressed(Fire)")] bool action1;
+    [Reads("Input.GetActionRawStrength(\"fire\")")] [Clamp(0.0, 1.0)] float action2;
+    [Reads("Input.GetVector(\"left\", \"right\", \"ui_up\", \"ui_down\")")] [Clamp(-1.0, 1.0)] float2 action3;
+    [Reads("Input.GetActionStrength(\"fire\")")] [Clamp(0.0, 1.0)] float action4;
+    [Reads("Input.IsActionPressed(\"zap wide\")")] bool action5;
+
+    Sample(Devices devices, GodotScreen purrScreen, GodotActions purrActions)
+    {
+        screen0 = purrScreen.screen0;
+        action0 = purrActions.action0;
+        action1 = purrActions.action1;
+        action2 = purrActions.action2;
+        action3 = purrActions.action3;
+        action4 = purrActions.action4;
+        action5 = purrActions.action5;
+        Move = Pressed_Steer();
+        Dash = (purrActions.action6 > 0) && !(purrActions.action7 > 0);
+        Aim = Pressed_AnySampled("x") || devices.mouse.right.pressed;
+        if (purrActions.action8) Slot = 2;
+        if (Trigger { Way = 0.5 }.HeldSampled(purrActions)) Slot = 3;
+    }
+}
+
+struct Trigger
+{
+    float Way;
+
+    bool Held(Controls playerInput)
+    {
+        return playerInput.action4 > Way;
+    }
+    bool HeldSampled(GodotActions purrActions)
+    {
+        return purrActions.action4 > Way;
+    }
+}
+
+bool Pressed_Any(string of) given (Controls playerInput)
+{
+    return playerInput.action1.down || Pressed_Deeper();
+}
+bool Pressed_AnySampled(string of) given (GodotActions purrActions)
+{
+    return (purrActions.action6 > 0) || Pressed_DeeperSampled();
+}
+
+float2 Pressed_Steer() given (GodotActions purrActions)
+{
+    return purrActions.action9;
+}
+
+bool Pressed_Deeper() given (Controls playerInput)
+{
+    return playerInput.action5;
+}
+bool Pressed_DeeperSampled() given (GodotActions purrActions)
+{
+    return purrActions.action5;
+}
+
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
+{
+    // Input.GetAxis("left", "right") (Hero.cs line 24)
+    float action0;
+    // Input.IsActionPressed(Fire) (Hero.cs line 26)
+    [Gather] bool action1;
+    // Input.GetActionRawStrength("fire") (Hero.cs line 27)
+    float action2;
+    // Input.GetVector("left", "right", "ui_up", "ui_down") (Hero.cs line 27)
+    float2 action3;
+    // Input.GetActionStrength("fire") (Main.cs line 31)
+    float action4;
+    // Input.IsActionPressed("zap wide") (Main.cs line 38)
+    [Gather] bool action5;
+    // Input.IsActionJustPressed("fire") (Main.cs line 19)
+    [Gather] int action6;
+    // Input.IsActionJustReleased("zap wide") (Main.cs line 20)
+    [Gather] int action7;
+    // Input.IsActionPressed("fire", true) (Main.cs line 22)
+    [Gather] bool action8;
+    // Input.GetVector("left", "right", "ui_up", "ui_down", 0.3f) (Main.cs line 36)
+    float2 action9;
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (the runner's sampler, godot.json's "screen") and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton GodotScreen
+{
+    // GetViewport().GetCamera3D().ProjectRayOrigin(GetViewport().GetMousePosition() + Input.GetVector("left", "right", "ui_up", "ui_down") * 4f) (Hero.cs line 28), worked out as `camera_3d.project_ray_origin(mouse + Input.get_vector("left", "right", "ui_up", "ui_down") * 4.0)`
+    float3 screen0;
+}

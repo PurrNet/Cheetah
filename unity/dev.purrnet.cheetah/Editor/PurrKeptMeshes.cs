@@ -145,6 +145,12 @@ namespace PurrNet.Cheetah.Editor
         {
             var global = GlobalObjectId.GetGlobalObjectIdSlow(o);
             if (global.identifierType == 2 && global.targetPrefabId == 0 && global.targetObjectId != 0) return unchecked((long)global.targetObjectId);
+            return NumberInFile(o);
+        }
+
+        // ...as the Inspector's Debug mode shows it, which an object of a prefab open in Prefab Mode has too
+        internal static long NumberInFile(UnityEngine.Object o)
+        {
             if (inspectorMode == null) return 0;
             using var serialized = new SerializedObject(o);
             inspectorMode.SetValue(serialized, InspectorMode.Debug);

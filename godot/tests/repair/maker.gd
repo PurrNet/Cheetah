@@ -1,9 +1,10 @@
 class_name RepairMaker
 extends SimulatedIdentity
 
-# Test-only: makes a crate (crate.tscn) as the match begins, and takes everything away when it's told to.
+# Test-only: makes a crate (crate.tscn) and a scout (scout.tscn) as the match begins, and takes everything away when it's told to.
 
 @export var crate_scene: PackedScene
+@export var scout_scene: PackedScene
 var ticks := 0
 
 
@@ -14,6 +15,8 @@ func _step(_delta: float) -> void:
 		var crate := crate_scene.instantiate() as RepairTower
 		crate.position = Vector3(-10.0, 0.0, 0.0)
 		add_sibling(crate)
+		var scout := scout_scene.instantiate() as RepairOgre
+		add_sibling(scout)
 
 
 # Takes the crates' lids off, and the crates away

@@ -1,0 +1,12 @@
+scene Main { }
+
+async void Spread(int left)
+{
+    await Wait.Ticks(1);
+    if (left > 0) await Spread(left - 1);
+}
+
+system Start()
+{
+    Spread(3);
+}

@@ -727,8 +727,8 @@ async function targetTests(purr, installation, root, target, embedded) {
     put(c, originalC);
     const args = ["build", game, ...(target === "web" ? ["--web"] : [])];
     const cache = join(game, ".purr", `${target}-debug`);
-    async function build(extra = [], failure = null) {
-        const result = await run(purr, [...args, ...extra], game);
+    async function build(extra = [], failure = null, env = {}) {
+        const result = await run(purr, [...args, ...extra], game, env);
         if (failure) check(result.code !== 0 && result.said.includes(failure), `expected compile failure '${failure}':\n${result.said}`);
         else check(result.code === 0, `purr build failed:\n${result.said}`);
     }
@@ -741,6 +741,13 @@ async function targetTests(purr, installation, root, target, embedded) {
     check(before.has("game_plumbing.o"), "debug build did not compile the generated plumbing apart");
     await build();
     expectWrites(cache, before, [], "unchanged build reuses every object");
+
+    // An editor's tests have the plumbing compiled without optimization, and nothing else another way
+    await build([], null, { PURR_TEST_QUICK_BUILD: "1" });
+    expectWrites(cache, before, ["game_plumbing.o"], "PURR_TEST_QUICK_BUILD compiles the plumbing alone again");
+    before = mark(cache);
+    await build();
+    expectWrites(cache, before, ["game_plumbing.o"], "a build without it has the plumbing optimized again");
 
     // An old engine policy must invalidate only engine objects, even if the
     // compiler timestamp and every source/header timestamp are unchanged.

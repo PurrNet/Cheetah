@@ -167,14 +167,15 @@ namespace PurrNet.Cheetah.CSharp
                 return (Array.Empty<ShownPart>(), new ScreenStudy());
             var reading = new Reading(compilation, null, false, cancel);
             var sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel, sentMessages = sent };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            if (needShown)
-                lowerer.Events();
-            lowerer.Study();
-            return lowerer.Studied(needShown, needScreen);
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = cancel, sentMessages = sent }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                if (needShown)
+                    lowerer.Events();
+                lowerer.Study();
+            }).Studied(needShown, needScreen);
         }
 
         // ...and of the lowering that does both (BegunLowering)
@@ -185,15 +186,16 @@ namespace PurrNet.Cheetah.CSharp
         static IReadOnlyList<ShownPart> ShownParts(Reading reading, out SentMessages sent)
         {
             sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = reading.Cancel };
-            lowerer.Prefabs();
-            lowerer.Objects();
-            lowerer.DataFields();
-            // What the simulation's code subscribes to (Identity.Events): the lowering's study has it, and a test of a
-            // list it keeps (`onDeath != null`) is no line of Unity's, so the runs are the same
-            lowerer.Events();
-            lowerer.Study();
-            return lowerer.shownParts;
+            return Studying(() => new Lowerer(reading.Compilation, null, false, models: reading.Models) { cancel = reading.Cancel }, lowerer =>
+            {
+                lowerer.Prefabs();
+                lowerer.Objects();
+                lowerer.DataFields();
+                // What the simulation's code subscribes to (Identity.Events): the lowering's study has it, and a test of a
+                // list it keeps (`onDeath != null`) is no line of Unity's, so the runs are the same
+                lowerer.Events();
+                lowerer.Study();
+            }).shownParts;
         }
 
         /// <summary>
@@ -231,8 +233,11 @@ namespace PurrNet.Cheetah.CSharp
         static readonly HashSet<string> SimulatedStatics = new HashSet<string>(StringComparer.Ordinal)
         {
             "Object", "Component", "Behaviour", "MonoBehaviour", "GameObject", "Transform", "Time", "Random", "Debug", "Mathf", "Input",
-            "Physics", "Physics2D", "SceneManager", "Application",
+            "Physics", "Physics2D", "SceneManager",
         };
+
+        // Debug's own lines on this machine's screen (`Debug.DrawLine`): its log is the match's too
+        static bool DrawsOnly(ISymbol of) => of.ContainingType.Name == "Debug" && !of.Name.StartsWith("Log", StringComparison.Ordinal) && !of.Name.StartsWith("Assert", StringComparison.Ordinal);
 
         // Unity's classes an identity is, whose members named on the entity itself are the lowering's (Identity.Code)
         static readonly HashSet<string> OwnBases = new HashSet<string>(StringComparer.Ordinal) { "Object", "Component", "Behaviour", "MonoBehaviour", "Transform", "GameObject" };
@@ -467,7 +472,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsGodotHost && IsGodot(owner) && GodotSimulatedStatics.Contains(owner.Name))
                     return Wants.Nothing;
                 // SimulatedIdentity is a MonoBehaviour, and its statics (Spawn, Send, FindAll, Destroy) are the simulation's
-                if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name)))
+                if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name) && !DrawsOnly(symbol)))
                     return Wants.Unity;
                 if (e is InvocationExpressionSyntax && symbol is IMethodSymbol called && (!helpersKnown || wideAsk) && PlainMethod(called))
                     return Wants.Unity;
@@ -484,6 +489,9 @@ namespace PurrNet.Cheetah.CSharp
                 return Wants.Nothing;
             if (IsPurrMeshCollider(type) || IsPurrChunkViewer(type))
                 return Wants.Nothing;
+            // A component asked for by an interface the match can't find one by: the lowering says why
+            if (AskedInterfaceAdvice(e, m) != null)
+                return Wants.Others;
             if (IsGodotHost && (HoldsEntityObject(type) || type is INamedTypeSymbol gtype && (IsGodot(gtype) && GodotSimulatedTypes.Contains(gtype.Name) || IsGodotCollections(gtype) && (gtype.Name == "Dictionary" || gtype.Name == "Array"))))
                 return Wants.Nothing;
             if (IsSimulated(e, m))

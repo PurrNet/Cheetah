@@ -214,7 +214,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaycastHit(type))
                 return Operand(e) + ".entity";
             if (IsCollider(type) && !(model.GetSymbolInfo(e).Symbol is ITypeSymbol))
-                return ColliderObject(Expression(e));
+                return ColliderObject(NamedByTest(e) ?? Expression(e));
             return CollisionEntityText(e);
         }
 

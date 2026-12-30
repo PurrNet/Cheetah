@@ -1,0 +1,128 @@
+settings
+{
+    title = "Unshown";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Guard);
+}
+
+event Paid
+{
+    int count;
+    Bag bag;
+}
+
+component Guard
+{
+    Mood mood;
+    MoodKind kind;
+    Bag bag = Bag { };
+    Purse purse;
+    Queue<int> orders = Queue<int> { };
+}
+
+[Tick]
+system Guard_Tick(mut Guard guard)
+{
+    guard.mood = Mood { kind = 2, heat = 1 };
+    guard.kind = MoodKind.Angry;
+    guard.bag.gold += 1;
+    guard.purse.count += 1;
+    guard.purse.bag = Bag { gold = 2 };
+    guard.orders.Enqueue(1);
+    this.Send(Paid { count = 1, bag = Bag { gold = 1 } });
+}
+
+event(Changed<Guard.bag> purrChange) Guard_Rose(mut Guard guard)
+{
+    Bag now = purrChange.value;
+    guard.kind = now.gold > 3 ? MoodKind.Calm : guard.kind;
+}
+
+struct Bag
+{
+    int gold;
+}
+
+struct Mood
+{
+    [Kind("Calm", "Angry")] int kind;
+    float since;
+    int heat;
+}
+
+enum MoodKind
+{
+    Calm,
+    Angry,
+}
+
+struct Purse
+{
+    int count;
+    Bag bag;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// What purrc --embed hears for the C# that hears `Changed<Guard.bag>` on this machine ([On<T>, Local])
+[Embed]
+local event(verified Changed<Guard.bag> heard) PurrEmbed_Changed_Guard_bag__Guard_Verified(with Guard) { }
+
+// What purrc --embed hears for the C# that hears `Changed<Guard.kind>` on this machine ([On<T>, Local])
+[Embed]
+local event(Changed<Guard.kind> heard) PurrEmbed_Changed_Guard_kind__Guard(with Guard) { }
+
+// What purrc --embed hears for the C# that hears `Changed<Guard.mood>` on this machine ([On<T>, Local])
+[Embed]
+local event(Changed<Guard.mood> heard) PurrEmbed_Changed_Guard_mood__Guard(with Guard) { }
+
+// What purrc --embed hears for the C# that hears `Changed<Guard.purse>` on this machine ([On<T>, Local])
+[Embed]
+local event(Changed<Guard.purse> heard) PurrEmbed_Changed_Guard_purse__Guard(with Guard) { }
