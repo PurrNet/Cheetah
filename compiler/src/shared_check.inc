@@ -278,6 +278,9 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
     if (e->kind == E_INDEX) {
         shared_walk_expr(fn, e->object, write_target, compound);
         shared_walk_expr(fn, e->lhs, false, false);
+        // An element's place, or a map's new entry, is in the heap of whose list or map it is, whatever it holds
+        const decl *const owner = write_target && e->object->type.kind != TY_ARRAY ? shared_member_owner(fn, e->object) : NULL;
+        if (owner) shared_add_heap(fn, owner);
         if (write_target && e->object->type.kind == TY_MAP) shared_note_default(fn, e->type); // A new entry's, for a key it hasn't
         return;
     }
