@@ -78,6 +78,8 @@ function(godot what limit)
     # Godot's .NET editor starts its own timer for assemblies that changed, at times before it is in the tree
     # (GodotTools.HotReloadAssemblyWatcher, 4.7.2): that one is Godot's
     string(REGEX REPLACE "ERROR: Unable to start the timer because it's not inside the scene tree[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*GodotTools\\.HotReloadAssemblyWatcher" "" said "${out}${err}")
+    # Its 4.5.2 at times reads a setting once it let go of them all, as it ends an import: only Godot's C++ calls _EDITOR_GET
+    string(REGEX REPLACE "ERROR: Condition \"!EditorSettings::get_singleton\\(\\) [^\n]*\n[^\n]*_EDITOR_GET" "" said "${said}")
     # The changes that ask.gd and ask_csharp.gd make to see them refused, and read what was said themselves
     string(REGEX REPLACE "ERROR: Purr: this machine's code can't [^\n]* on Asked's PurrAnimator" "" said "${said}")
     if(what STREQUAL "C# build" AND said MATCHES "(ERROR|WARNING): |leaked at exit|still in use at exit")
@@ -87,8 +89,14 @@ function(godot what limit)
         message(FATAL_ERROR "${what}: this rig must build and play without errors or warnings")
     endif()
     # Godot 4.5 can crash on Windows once it has ended, unloading scripts that name each other's types (docs/pages/testing.md):
-    # let be where the test said it passed and Godot then said it still held scripts
-    if(code STREQUAL "Access violation" AND "${out}${err}" MATCHES "Godot Engine v4\\.5\\..*\nok: .*resources still in use at exit")
+    # let be where the test said it passed (`ok: ...`, or `37 of 37 ... as they should be`) and Godot then said it still held scripts
+    set(passed OFF)
+    if("${out}${err}" MATCHES "\nok: .*resources still in use at exit")
+        set(passed ON)
+    elseif("${out}${err}" MATCHES "\n([0-9]+) of ([0-9]+) [^\n]*as they should be[\r\n].*resources still in use at exit" AND CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+        set(passed ON)
+    endif()
+    if(code STREQUAL "Access violation" AND passed AND "${out}${err}" MATCHES "Godot Engine v4\\.5\\.")
         message("--- ${what}: Godot 4.5 crashed as it unloaded the test's scripts")
         set(code 0)
     endif()
@@ -330,9 +338,9 @@ if(MODE MATCHES "^(physics|aim|attributes|scenes|linked_csharp|crowd_csharp|memb
             endforeach()
             string(REGEX REPLACE "generated/Duel\\.([A-Za-z]+)\\.gd" "generated/Duel/Duel\\1.cs" text "${text}")
             string(REPLACE "generated/Spin.gd" "generated/Spin.cs" text "${text}")
-            string(REPLACE "\"foe\", \"mate\"" "\"Foe\", \"Mate\"" text "${text}")
+            string(REPLACE "\"foe\", \"mate\", \"tank\"" "\"Foe\", \"Mate\", \"Tank\"" text "${text}")
             string(REPLACE "Array(\"shield\")" "Array(\"Shield\")" text "${text}")
-            foreach(field foe:Foe mate:Mate bullet:Bullet fuel:Fuel shield:Shield)
+            foreach(field foe:Foe mate:Mate tank:Tank bullet:Bullet fuel:Fuel shield:Shield)
                 string(REPLACE ":" ";" pair "${field}")
                 list(GET pair 0 snake)
                 list(GET pair 1 pascal)

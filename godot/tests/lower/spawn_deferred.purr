@@ -52,6 +52,21 @@ system SpawnDeferred__tree(SpawnDeferred spawnDeferred, mut World world)
     GodotScenes.SpawnSpawnDeferred(0, made__new__position, made__new__rotation, made__new, false, default);
 }
 
+[Tick]
+system SpawnDeferred__by_lambda(SpawnDeferred spawnDeferred, mut World world)
+{
+    SpawnDeferred one = GodotScenes.SpawnDeferred(0, out var one__position, out var one__rotation);
+    var one__ent = GodotScenes.SpawnSpawnDeferred(0, one__position, one__rotation, one, false, default);
+    Godot.PutUnder(world, one__ent, this);
+    SpawnDeferred two = GodotScenes.SpawnDeferred(0, out var two__position, out var two__rotation);
+    var two__ent = GodotScenes.SpawnSpawnDeferred(0, two__position, two__rotation, two, false, default);
+    Godot.PutBeside(world, two__ent, spawnDeferred.target);
+    mut SpawnDeferred three = GodotScenes.SpawnDeferred(0, out var three__position, out var three__rotation);
+    three.hp = 9;
+    var three__ent = GodotScenes.SpawnSpawnDeferred(0, three__position, three__rotation, three, false, default);
+    Godot.PutUnder(world, three__ent, spawnDeferred.target);
+}
+
 event(EarlySpawned) FillMain(with Main)
 {
 }

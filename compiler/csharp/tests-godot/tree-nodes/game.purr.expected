@@ -79,6 +79,41 @@ namespace Game
     }
 
     [Tick]
+    system Turret_Beside(mut Turret turret, mut World world)
+    {
+        float3 onePosition = GodotPlaceUnder(world, Godot.AboveOwner(world, this), float3(0, 3, 0));
+        Entity<Turret> one = Spawn(turret.Flare, ifPresent: Transform { localPosition = onePosition }, ifPresent: Box3D.Body { position = onePosition });
+        Godot.PutBesideOwner(world, one, this);
+        Godot.KeepBesideOwner(world, one, this);
+        Entity<Turret> made = Spawn(turret.Flare);
+        Godot.PutBesideOwner(world, made, this);
+        Godot.KeepBesideOwner(world, made, this);
+        Entity<Shell> shell = Spawn(turret.ShellScene, Shell { Speed = 5.0 });
+        Godot.KeepBesideOwner(world, shell, this);
+        Entity madeSibling = Turret_Near();
+        Entity<Turret> made2 = Spawn(turret.Flare);
+        Godot.PutBesideOwner(world, made2, madeSibling);
+        Godot.KeepBesideOwner(world, made2, madeSibling);
+        Entity<Shell> made3 = Spawn(turret.ShellScene);
+        Godot.KeepBesideOwner(world, made3, Turret_Near());
+        turret.Last = Spawn(turret.Flare);
+        Entity madeSibling2 = Turret_Near();
+        Godot.PutBesideOwner(world, turret.Last, madeSibling2);
+        Godot.KeepBesideOwner(world, turret.Last, madeSibling2);
+    }
+
+    [Tick]
+    system Turret_BesideOther(Turret turret, mut World world)
+    {
+        if (!world.Has<Turret>(turret.Other)) return;
+        Entity<Turret> made = Spawn(turret.Flare);
+        Godot.PutBesideOwner(world, made, turret.Other);
+        Godot.KeepBesideOwner(world, made, turret.Other);
+        Entity<Shell> made2 = Spawn(turret.ShellScene);
+        Godot.KeepBesideOwner(world, made2, turret.Other);
+    }
+
+    [Tick]
     system Turret_Named(mut Turret turret, SceneLoads.Scenes loadedScenes)
     {
         if (turret.Heat > 1.0)
@@ -111,6 +146,15 @@ namespace Game
         Entity<Turret> three = Spawn(turret.Flare, Turret { Heat = 5.0 });
         Godot.KeepMade(three);
         Spawn(turret.ShellScene);
+        Entity<Turret> four = Spawn(turret.Flare);
+        Godot.PutUnder(world, four, this);
+        Entity<Turret> made4 = Spawn(turret.Flare);
+        Godot.PutUnder(world, made4, turret.Other);
+        Entity<Turret> made5 = Spawn(turret.Flare);
+        Godot.PutBesideOwner(world, made5, this);
+        Godot.KeepBesideOwner(world, made5, this);
+        Entity<Turret> made6 = Spawn(turret.Flare);
+        Godot.KeepMade(made6);
     }
 
     [Tick]
@@ -121,8 +165,14 @@ namespace Game
 
     event(EarlySpawned) Turret_Stay(with Turret)
     {
-        Scene.Keep(this, "Turret (Turret.cs:100) keeps itself with `Reparent(GetTree().Root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
+        Scene.Keep(this, "Turret (Turret.cs:136) keeps itself with `Reparent(GetTree().Root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
         Godot.KeepParts(this);
+    }
+
+    Entity<Turret> Turret_Near() given (mut Turret turret)
+    {
+        turret.Heat += 1.0;
+        return turret.Other;
     }
 
     void Turret_Drop() given (Turret turret, SceneLoads.Scenes loadedScenes)

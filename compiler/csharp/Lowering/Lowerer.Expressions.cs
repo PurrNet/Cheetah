@@ -926,7 +926,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsPlainSubscriptionMethod(method))
             {
-                string target = IsPurr(method.ContainingType, "PurrEvents") ? "PurrEvents" : "SimulatedIdentity";
+                string target = !IsPurr(method.ContainingType, "PurrEvents") ? "SimulatedIdentity" : OnPurrComponent(method) ? "PurrComponent" : "PurrEvents";
                 Report(call, "PCS0553", $"`{target}.{method.Name}` is for plain C# only. In simulated code, use an `[On<T>]` method, or `[On<T>, Local]` for this machine only.");
                 return "default";
             }

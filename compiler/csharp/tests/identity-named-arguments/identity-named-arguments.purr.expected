@@ -1,0 +1,221 @@
+component Shooter
+{
+    Prefab<Shot> shotPrefab;
+    int calls;
+    float reach;
+    float3 at;
+    quaternion turned;
+    bool seen;
+}
+
+[Tick]
+system Shooter_Moves(Transform transform, mut Shooter shooter)
+{
+    var z2 = Shooter_Next();
+    var x2 = Shooter_Next();
+    shooter.at = float3(x2, 0, z2);
+    var t2 = Shooter_Next() / 100;
+    var a2 = shooter.reach;
+    var b2 = Shooter_Next();
+    shooter.reach = UnityMathfLerp(a2, b2, t2);
+    shooter.at += (shooter.at + (transform.position - shooter.at) * UnityMathfClamp(0.5, 0, 1)) * UnityMathfClamp(Shooter_InOrder4(Shooter_Next(), Shooter_Next(), Shooter_Next(), out var min2, out var max2), min2, max2);
+    shooter.turned = quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), Shooter_Next() * 0.017453292);
+}
+
+[Tick]
+system Shooter_Pushes(mut Transform transform, mut Shooter shooter, mut Box3D.Body rb, Time time, Box3D.Physics physics, World world)
+{
+    UnityPushAt(rb, physics, (Shooter_InOrder3(transform.position + float3(0, 1, 0) * Shooter_Next(), float3(0, 0, 1) * Shooter_Next(), out var position3)) * time.dt, position3);
+    rb.impulse += float3(0, 1, 0) * Shooter_Next();
+    UnityExplode(rb, physics, (Shooter_Next()) * time.dt, float3(0, 0, 0), 5, 0);
+    var z2 = Shooter_Next();
+    var y2 = Shooter_Next();
+    var x2 = Shooter_Next();
+    var rotation2 = quaternion.Euler(float3(x2, y2, z2) * 0.017453292);
+    var position2 = shooter.at;
+    transform.position = position2;
+    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), rotation2);
+}
+
+[Tick]
+system Shooter_Looks(Transform transform, mut Shooter shooter, Box3D.Physics physics)
+{
+    var maxDistance2 = Shooter_Next() * 2;
+    var direction2 = float3(0, -1, 0) * Shooter_Next();
+    var origin2 = transform.position;
+    shooter.seen = UnityRaycast(physics, UnityRay { origin = origin2, direction = direction2 }, maxDistance2, -5, true, out UnityRaycastHit hit) && hit.distance < Math.Max(Shooter_InOrder2(Shooter_Next(), Shooter_Next(), out var b3), b3);
+    while (shooter.reach > Math.Min(Shooter_InOrder2(Shooter_Next(), Shooter_Next(), out var b2), b2) && shooter.calls < 500) shooter.reach -= 1;
+    if (!shooter.seen && UnityCheckSphere(physics, Shooter_InOrder(Shooter_Next(), transform.position + float3(0, 1, 0) * Shooter_Next(), out var radius2), radius2, -5, true)) shooter.seen = true;
+}
+
+[Tick]
+system Shooter_Shoots(mut Shooter shooter)
+{
+    var z2 = Shooter_Next();
+    var x2 = Shooter_Next();
+    var rotation2 = quaternion.Euler(float3(x2, 0, z2) * 0.017453292);
+    var position2 = shooter.at * Shooter_Next();
+    var original2 = shooter.shotPrefab;
+    Spawn(original2, Transform { localPosition = position2, localRotation = rotation2 }, Shot { power = 2 });
+    var maxDelta2 = Shooter_Next();
+    var current2 = Shooter_Next();
+    shooter.reach = UnityMathfMoveTowards(current2, 5, maxDelta2);
+}
+
+scene Main { }
+
+component Shot
+{
+    float power;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Shooter, Box3D.Body, Transform);
+}
+
+float Shooter_Next() given (mut Shooter shooter)
+{
+    return ++shooter.calls;
+}
+
+float Shooter_InOrder4(float max, float min, float value, out float minOut, out float maxOut)
+{
+    minOut = min;
+    maxOut = max;
+    return value;
+}
+
+float3 Shooter_InOrder3(float3 position, float3 force, out float3 positionOut)
+{
+    positionOut = position;
+    return force;
+}
+
+float Shooter_InOrder2(float b, float a, out float bOut)
+{
+    bOut = b;
+    return a;
+}
+
+float3 Shooter_InOrder(float radius, float3 position, out float radiusOut)
+{
+    radiusOut = radius;
+    return position;
+}
+
+// Unity's Physics.CheckSphere: whether a collider is in the sphere or touches it.
+bool UnityCheckSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    return physics.Overlap(Box3D.Sphere { radius = radius }, position, quaternion.identity, out _, triggers, UnityQueryFilter(layers));
+}
+
+// Unity's Rigidbody.AddExplosionForce with ForceMode.Impulse (Force: a tick's worth): the package's push of the
+// blast, as Unity gives it, at the point it gives it; nothing where the body is farther than the radius.
+void UnityExplode(mut Box3D.Body body, Box3D.Physics physics, float force, float3 at, float radius, float upwards)
+{
+    if (physics.Explosion(body, force, at, radius, upwards, out var push, out var point)) UnityPushAt(body, physics, push, point);
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Mathf.Lerp: t kept between 0 and 1.
+float UnityMathfLerp(float a, float b, float t)
+{
+    return a + (b - a) * UnityMathfClamp(t, 0, 1);
+}
+
+// Unity's Mathf.MoveTowards: current moved toward target by at most maxDelta.
+float UnityMathfMoveTowards(float current, float target, float maxDelta)
+{
+    if (Math.Abs(target - current) <= maxDelta) return target;
+    return current + UnityMathfSign(target - current) * maxDelta;
+}
+
+// Unity's Mathf.Sign: 1 for zero too.
+float UnityMathfSign(float value)
+{
+    return value >= 0 ? 1.0 : -1.0;
+}
+
+// Unity's Rigidbody.AddForceAtPosition with ForceMode.Impulse (Force: a tick's worth): the push at the body's
+// center of mass, and the turn it makes about it, which the package gives the body at the next step, divided by
+// its mass and its inertia, and wakes it; a kinematic or a static body takes none, as Unity's.
+void UnityPushAt(mut Box3D.Body body, Box3D.Physics physics, float3 push, float3 point)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(point - physics.CenterOf(body), push);
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Unity's Vector3.LerpUnclamped, for an `a` that is worked out: once.
+float3 UnityVector3LerpUnclamped(float3 a, float3 b, float t)
+{
+    return a + (b - a) * t;
+}

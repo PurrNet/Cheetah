@@ -77,6 +77,9 @@ decided by what two players do in the same tick.
 node. Before, it was worked out from how the node is turned, so `Rotation.X` stayed within 90 degrees and the others within
 180. If your code counts on that, wrap the angle where you read it: `Mathf.Wrap(Rotation.Y, -Mathf.Pi, Mathf.Pi)`.
 
+**`PurrEvents.Subscribe`** now hears every one of the event sent in the match, as in Unity, where it heard only those sent to
+no node. For one node's, use `node.Subscribe<T>`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

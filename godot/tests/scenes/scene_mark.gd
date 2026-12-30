@@ -1,8 +1,8 @@
 class_name SceneMark
 extends SimulatedRigidBody3D
 
-# Test-only: a body that SceneKeeper, which is in no scene, adds to the tree's root, where it stays through every change
-# (`stays`), and one to each scene the match has, which goes with it.
+# Test-only: a body that SceneKeeper adds to the tree's root, and one beside the first level's own root, which stay there through
+# every change (`stays`), and one that it adds, once it's in no scene, to each scene the match has, which goes with it.
 
 var stays := false
 var born := -1

@@ -582,6 +582,8 @@ namespace PurrNet.Cheetah.CSharp
             // Through an interface classes of the simulation implement: the method of the entity's class (Identity.Interfaces)
             if (!original.IsStatic && original.MethodKind == MethodKind.Ordinary && IsSimulatedInterface(owner))
                 return InterfaceCall(call, method, original, receiver);
+            if (PurrCommandCall(call, method, receiver) is string queued) // (Godot.Components)
+                return queued;
             if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original) || original.MethodKind != MethodKind.Ordinary || !IsIdentity(owner) || original.IsStatic)
                 return null;
 

@@ -1312,6 +1312,8 @@ namespace PurrNet.Cheetah.CSharp
             // A [ViewCall]'s is a send, and its method this machine's: nothing of it is followed (Identity.ViewCall)
             if (CalledViewLearned(f, call, original, receiver))
                 return;
+            if (CommandOf(original) != null && SelfEntity(receiver, f))
+                f.Entity = true; // (a .purr file's command, for this entity)
             if (!IsWritten(original) || original.MethodKind != MethodKind.Ordinary)
                 return;
             // (`base.Tick()` of an entry runs its body as a function: Identity.Inherit)
