@@ -1,0 +1,8 @@
+// expect: 'Twice' changes what it's given, so it can't be called for an entity as it was
+scene Main { }
+component Unit { int hp; Entity<Unit> next; }
+int Hit(int a) given (mut Unit unit) { unit.hp -= a; return unit.hp; }
+int Hit(float2 a) { return 0; }
+int Twice(int a) { return Hit(a * 2); }
+int Twice(float2 a) { return Hit(a); }
+system Tick(mut Unit unit) { unit.hp = Twice(float2(1, 2)) at Previous(unit.next); unit.hp += Twice(int(Twice(float2(1, 2)))) at Previous(unit.next); }

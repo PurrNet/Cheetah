@@ -71,6 +71,7 @@ struct FPurrGraphWriter
 
 	// Interfaces (PurrGraphInterfaces.cpp)
 	static const UClass* FaceOf(const UFunction* Function); // The interface whose function this is, or whose a Blueprint's own is, null for none
+	static bool DoesChange(const UFunction* Function, FName Name); // What its input is given (PurrGraphReferences.cpp)
 	static bool IsFace(const UClass* Class);                // One made in the editor, or the project's C++
 	static FString NameOfFace(const UClass* Face, const TCHAR* First = TEXT("I"));
 	/** A function as C++ declares it: what it returns, and each it takes. False where it takes what the match can't, which Why then says. */
@@ -136,11 +137,18 @@ private:
 	static FName StandardMacro(const UEdGraphNode* Node); // One of Unreal's this writer has a form for, like For Loop
 	static FString Named(const UEdGraphNode* Node);
 	static bool InEvents(const UEdGraphNode* Node); // ...and not in a function
-	static bool IsCopy(const UEdGraphPin* Pin);
 	FString Remembered(const UEdGraphNode* Node, const FString& What, const FString& Type);
 	FString Temporary(const UK2Node_TemporaryVariable* Node);
-	FString Place(const UEdGraphPin* Pin);
 	const UEdGraphPin* RunGate(const UK2Node_MultiGate* Node, const UEdGraphPin* By, const FStops& Stops);
+
+	// What's given by reference (PurrGraphReferences.cpp)
+	static bool Changes(const FEdGraphPinType& Is);
+	static bool Changes(const UEdGraphPin* Pin, bool bDoes = false);
+	static bool IsChanged(const UEdGraphPin* Input, bool bDoes = false);
+	static const UFunction* Declared(const UFunction* Function);
+	static bool ByReference(const UFunction* Function, FName Name);
+	static bool IsCopy(const UEdGraphPin* Pin);
+	FString Place(const UEdGraphPin* Pin);
 
 	// Data Tables (PurrGraphTables.cpp)
 	const UEdGraphPin* RunRow(const UK2Node_GetDataTableRow* Node, const FStops& Stops);

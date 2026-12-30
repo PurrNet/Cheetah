@@ -63,6 +63,18 @@ public:
 	void FireSecond();
 };
 
+// Has one too, whose method has nothing to do with its own class
+UCLASS()
+class AFlareTurret : public ATwinTurret
+{
+	GENERATED_BODY()
+
+public:
+	ON(Spawned) void Lights();
+	virtual void Fire() override;
+	void Flare();
+};
+
 // Changes timers that aren't its own
 UCLASS()
 class AJammer : public ASimulatedActor

@@ -4018,7 +4018,7 @@ static bool gen_indexed_list(gen *g, const stmt *s)
     const int mark = task_mark(g);
     line(g, o, "{ // Through an index: %s", loop_index_summary(s));
     g->indent++;
-    const char *list = foreach_value(g, s->value);
+    const char *list = foreach_value(g, s);
     gen_ix_bounds(g, plan, "purr_xlo", "purr_xhi");
     line(g, o, "purr_index_hits %s;", hits);
     line(g, o, "purr_index_hits_init(&%s);", hits);

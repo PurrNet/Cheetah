@@ -75,3 +75,53 @@ PURR_TEST(predict_kept_while_guesses_are_right)
     purr_server_destroy(server);
     purr_loopback_destroy(net);
 }
+
+// A build whose world has more in it
+#define WIDER 4096u
+static void copy_wider(void *to, const void *from)
+{
+    purr_game_api.copy_world(to, from);
+    memcpy((uint8_t *)to + purr_game_api.world_size, (const uint8_t *)from + purr_game_api.world_size, WIDER);
+}
+
+static bool widen(void *user, const void *from, void *to)
+{
+    (void)user;
+    purr_game_api.copy_world(to, from);
+    return true;
+}
+
+// The world a kept prediction is compared with is the build's: another layout's is made anew
+PURR_TEST(predict_kept_after_a_build_with_a_bigger_world_comes_in)
+{
+    purr_game wider = purr_game_api;
+    wider.hash++;
+    wider.world_size += WIDER;
+    wider.copy_world = copy_wider;
+    double now = 0.0;
+    purr_loopback *net = purr_loopback_create(31);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.1});
+    purr_session *host = purr_session_create(&(purr_session_desc){.game = &purr_game_api, .sample = sample, .tick_rate = 60});
+    purr_session *guest = purr_session_create(&(purr_session_desc){.game = &purr_game_api, .sample = sample, .tick_rate = 60});
+    purr_session_start(host, NULL, now);
+    PURR_REQUIRE(purr_session_open(host, purr_loopback_endpoint(net, 1)));
+    purr_session_join(guest, purr_loopback_endpoint(net, 2), purr_loopback_address(1), now);
+    uint32_t before = 0;
+    for (int frame = 0; frame < 360; frame++) {
+        now += 1.0 / 60.0;
+        purr_loopback_set_time(net, now);
+        if (frame == 180) {
+            before = purr_session_status_of(guest).client.near_kept;
+            PURR_REQUIRE(purr_session_migrate(host, &wider, widen, NULL));
+            PURR_REQUIRE(purr_session_migrate(guest, &wider, widen, NULL));
+        }
+        purr_session_update(guest, now);
+        purr_session_update(host, now);
+    }
+    const purr_client_status status = purr_session_status_of(guest).client;
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(before > 50 && status.near_kept > before + 50);
+    purr_session_destroy(guest);
+    purr_session_destroy(host);
+    purr_loopback_destroy(net);
+}

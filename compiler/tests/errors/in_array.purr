@@ -1,0 +1,4 @@
+// expect: 'in' is for a component a function is handed
+// expect: remove 'in': a Purr function's parameters are already read-only
+scene Main { }
+int First(in int[2] ends) { return ends[0]; }

@@ -478,7 +478,18 @@ void FPurrShownGraphs::Look(const UEdGraphNode* Node)
 	const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
 	const UFunction* Function = Call ? Call->GetTargetFunction() : nullptr;
 	const UClass* Of = Function ? Function->GetOwnerClass()->GetAuthoritativeClass() : nullptr;
-	if (!Of || !Of->ClassGeneratedBy) // A Blueprint's own function is looked into
+	if (Of && Of->ClassGeneratedBy) // A Blueprint's own function is looked into, where what it's handed has no name of the match's
+	{
+		for (const UEdGraphPin* Pin : Node->Pins)
+		{
+			const UK2Node_VariableGet* Get = Pin->Direction == EGPD_Input && Pin->LinkedTo.Num() ? Given(Pin) : nullptr;
+			if (Get && FPurrGraphWriter::DoesChange(Function, Pin->PinName))
+			{
+				Sets(Node, Get);
+			}
+		}
+	}
+	else
 	{
 		// Whose pins don't say that they change it: a map's and a set's, and before Unreal 5.7 an array's
 		const bool bCollection = Of == UBlueprintMapLibrary::StaticClass() || Of == UBlueprintSetLibrary::StaticClass() || Of == UKismetArrayLibrary::StaticClass();
