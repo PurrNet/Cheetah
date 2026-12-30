@@ -1,0 +1,3 @@
+component Cymbal { float speed = 1; }
+event Bang { int loud; }
+command(float speed) Strike(mut Cymbal cymbal, PlayerID sender) { cymbal.speed = speed; this.Send(Bang { loud = 2 }); }

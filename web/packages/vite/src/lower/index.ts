@@ -260,7 +260,7 @@ export class Frontend {
         const classes = new Classes(checker, files, shared, sources, definesFields(config.options), config.options);
         addConstructors(checker, classes);
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
-        const refusals = [...withClasses].flatMap(file => shared.refusals(checker, file));
+        const refusals = sources.filter(file => withClasses.has(file) || shared.named(file.text)).flatMap(file => shared.refusals(checker, file));
         for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
@@ -353,22 +353,22 @@ export class Frontend {
                 waits: [], workers: [], heard: [], shown: [], called: [], ...(packet ? { packet } : {}) });
             bindings.set(file.fileName, list);
         }
-        // The declarations have no JavaScript implementation. Only allow runtime references in source
+        // The library's functions are the match's alone: the page has no JavaScript for them. Only allow them in source
         // ranges the Vite transform removes, including the simulated part around an inline View.
-        if (shared.file) {
+        if (shared.helpers.size) {
             for (const file of program.getSourceFiles()) {
-                if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
+                if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file) || !shared.named(file.text)) continue;
                 const own = bindings.get(file.fileName) ?? [];
                 const blank = own.flatMap(b => b.blank);
                 const shown = own.flatMap(b => b.shown);
                 const visit = (node: ts.Node): void => {
                     if (ts.isTypeNode(node)) return;
-                    if (ts.isIdentifier(node) && shared.namespaces.has(node.text)
-                        && shared.name(checker, checker.getSymbolAtLocation(node)) === node.text) {
+                    if ((ts.isPropertyAccessExpression(node) || ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node.parent))
+                        && shared.helpers.has(shared.name(checker, checker.getSymbolAtLocation(node)))) {
                         const at = node.getStart(file);
                         const inside = (r: { start: number; end: number }) => r.start <= at && at < r.end;
                         if (!blank.some(inside) && (!shown.some(s => inside(s.in)) || shown.some(s => inside(s.arrow)))) {
-                            problems.push(problemAt("PTS0007", node, node.text + " is a shared simulation library. " +
+                            problems.push(problemAt("PTS0007", node, node.getText(file).replace(/\s/g, "") + " is simulation code of a .purr file. " +
                                 "Call it in simulated code and read the result from a field on the page."));
                         }
                     }

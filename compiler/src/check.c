@@ -26162,6 +26162,31 @@ static void check_attributes(checker *c)
                 }
                 continue;
             }
+            if (str_eq_c(attr->name, "ByChunk")) { // Its C is asked about whole chunks first (purr/rows.h, By chunk)
+                if (!d->extern_system || !d->per_entity) {
+                    diag_error(attr->at, "ByChunk only works on a system written in C that goes through entities, not '" STR_FMT "'",
+                               STR_ARG(d->name));
+                    diag_note("it goes before one with a component: '[ByChunk] extern system Move(mut Position position);'");
+                } else if (attr->values.count > 0 || attr->args.count > 0) {
+                    diag_error(attr->at, "ByChunk takes no arguments: '[ByChunk]'");
+                } else {
+                    d->by_chunk = true;
+                }
+                continue;
+            }
+            if (str_eq_c(attr->name, "Rests")) { // Its chunks it leaves as they were are left alone (rest_codegen.inc)
+                if (d->kind != DECL_SYSTEM || d->is_view || d->is_handler || d->extern_system || !d->per_entity) {
+                    diag_error(attr->at, "Rests only works on a system written in Purr that goes through entities, not '" STR_FMT "'",
+                               STR_ARG(d->name));
+                    diag_note("it goes before one with a component: '[Rests] system Follow(mut Position position, Goal goal)'");
+                } else if (attr->values.count > 0 || attr->args.count > 0) {
+                    diag_error(attr->at, "Rests takes no arguments: '[Rests]'");
+                } else {
+                    d->rests = true;
+                    d->rests_at = attr->at;
+                }
+                continue;
+            }
             if (str_eq_c(attr->name, "Name")) {
                 if (d->kind != DECL_ASSET || d->asset_kind != ASSET_ANIMATION)
                     diag_error(attr->at, "Name only works on an Animation asset: [Name(\"Root|Run\")] asset Animation "
@@ -26311,6 +26336,8 @@ static void check_attributes(checker *c)
                 suggest_consider_c(&s, "Tick");
                 suggest_consider_c(&s, "Native");
                 suggest_consider_c(&s, "NativeName");
+                suggest_consider_c(&s, "ByChunk");
+                suggest_consider_c(&s, "Rests");
                 suggest_consider_c(&s, "Name");
                 suggest_consider_c(&s, "Retarget");
                 suggest_consider_c(&s, "Sparse");
@@ -29370,6 +29397,7 @@ bool check(program *prog)
     derive_under(prog);
     settle_position_roots(&c);
     analyze_parallelism(prog);
+    infer_rests(prog);
     diag_phase("scheduling");
     return true;
 }

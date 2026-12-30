@@ -851,28 +851,14 @@ static void split_put_external(split_out *o, const split_cut *cut, const split_i
     split_copy(o, cut, it, at, to);
 }
 
-// A variable's declaration for a file that doesn't define it: `extern`, without `static` (or a shard's macro meaning it)
-// or its initializer.
+// A variable's declaration for a file that doesn't define it: `extern`, without its initializer.
 static void split_put_extern(split_out *o, const split_cut *cut, const split_item *it)
 {
-    static const char *const words[] = {"static", "PURR_SHARD_FN"};
-    split_put(o, it->is_static ? "extern PURR_SPLIT " : "extern ");
-    const char *t = cut->t, *c = split_clean(t, it->start, it->name);
-    size_t at = it->start;
-    for (size_t i = 0; i < it->name - it->start && at == it->start; i++) {
-        if (i > 0 && split_ident_char(c[i - 1])) continue;
-        size_t e = i;
-        while (e < it->name - it->start && split_ident_char(c[e])) e++;
-        for (size_t k = 0; k < sizeof words / sizeof words[0]; k++) {
-            if (!split_word_is(c + i, e - i, words[k])) continue;
-            split_copy(o, cut, it, at, it->start + i);
-            at = it->start + e;
-            break;
-        }
-    }
+    const char *t = cut->t;
     size_t end = it->init;
-    while (end > at && (t[end - 1] == ' ' || t[end - 1] == '\t' || t[end - 1] == '\n')) end--;
-    split_copy(o, cut, it, at, end);
+    while (end > it->start && (t[end - 1] == ' ' || t[end - 1] == '\t' || t[end - 1] == '\n')) end--;
+    split_put(o, "extern ");
+    split_put_external(o, cut, it, end);
     split_put(o, ";");
 }
 

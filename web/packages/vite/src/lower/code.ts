@@ -5533,8 +5533,11 @@ export class Code {
     private call(node: ts.CallExpression, want?: PType): Value {
         const callee = node.expression;
         const shared = this.classes.shared;
-        if (shared.helpers.size) {
-            const helper = shared.helpers.get(shared.name(this.checker, this.checker.getSymbolAtLocation(callee)));
+        if (shared.helpers.size || shared.commands.size) {
+            const name = shared.name(this.checker, this.checker.getSymbolAtLocation(callee)), command = shared.commands.get(name);
+            if (command && this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
+            if (command && this.worker) throw this.workerCant(node, `send ${name}, a command of the match's`, "Send it where the page awaits the worker.");
+            const helper = command ?? shared.helpers.get(name);
             if (helper) {
                 const args = this.args(node, [helper.required, helper.params.length]);
                 const values = args.map((a, i) => this.typed(a, helper.params[i]!));
@@ -6140,7 +6143,7 @@ export class Code {
 
     /** The event class `node` names, or undefined. */
     private eventAt(node: ts.Expression): SimClass | undefined {
-        if (!ts.isIdentifier(node) || this.find(node.text)) return undefined;
+        if (!(ts.isIdentifier(node) ? !this.find(node.text) : ts.isPropertyAccessExpression(node))) return undefined;
         const cls = this.classes.classOf(this.checker.getSymbolAtLocation(node));
         return cls?.kind === "event" ? cls : undefined;
     }

@@ -1135,10 +1135,10 @@ export class Helpers {
         if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression)) {
             const own = ownName(this.checker, this.checker.getSymbolAtLocation(n.expression));
             if (own === "Match" && MATCH_CLOCKS.has(n.name.text)) return { node: n, said: `reads Match.${n.name.text}` };
-            const root = n.expression.text;
-            if (this.classes.shared.namespaces.has(root) && this.classes.shared.name(this.checker, this.checker.getSymbolAtLocation(n.expression)) === root) {
-                return { node: n, said: `uses ${root}` };
-            }
+        }
+        if (ts.isPropertyAccessExpression(n)) {
+            const { shared } = this.classes;
+            if (shared.helpers.has(shared.name(this.checker, this.checker.getSymbolAtLocation(n)))) return { node: n, said: `uses ${n.getText().replace(/\s+/g, "")}` };
         }
         const made = ts.isNewExpression(n) ? this.classes.classOf(this.checker.getSymbolAtLocation(n.expression)) : undefined;
         if (made?.kind === "simulated") return { node: n, said: `makes a new ${made.name}` };

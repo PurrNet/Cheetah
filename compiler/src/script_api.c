@@ -107,17 +107,15 @@ static void put_value(sb *out, writer *w, const type t, const shared_value *v, c
 static bool put_enum(sb *out, writer *w, shared *s, const int depth)
 {
     const decl *d = s->d;
-    const char *whole = outline_doc(d->unit->src, d->at, false);
-    put_doc(out, w, depth, whole, NULL);
+    put_doc(out, w, depth, outline_doc(d->unit->src, d->at, false), NULL);
     indent(out, w, depth);
-    sb_printf(out, "enum %s {\n", s->called);
+    sb_printf(out, "%senum %s {\n", w->gd ? "" : "export ", s->called);
     for (int i = 0; i < d->members.count; i++) {
         const enum_member *m = &d->members.items[i];
         if (memchr(m->name.ptr, ' ', (size_t)m->name.len))
             return shared_refuse(s, d->at, shared_format("%s can't have an enum of kinds of data", shared_language_name(w->api->to)), "share an enum of names alone, and a struct beside it");
         if (!shared_name_fits(w->api, s, m->at, m->name)) return false;
-        const char *doc = outline_doc(d->unit->src, m->at, true); // One line's is the enum's own
-        if (doc && (!whole || strcmp(doc, whole) != 0)) put_doc(out, w, depth + 1, doc, NULL);
+        put_doc(out, w, depth + 1, outline_member_doc(d, m->at), NULL);
         indent(out, w, depth + 1);
         sb_printf(out, STR_FMT " = %lld,\n", STR_ARG(m->name), (long long)m->number);
     }
@@ -153,7 +151,6 @@ static void put_inspected(sb *out, writer *w, const shared *s, const decl *d, co
 static int put_fields(sb *out, writer *w, shared *s, const decl *of, const int depth, const bool local)
 {
     const decl *d = s->d;
-    const char *whole = outline_doc(d->unit->src, d->at, false);
     int count = 0;
     for (int i = 0; of && i < of->fields.count; i++) {
         const field *f = &of->fields.items[i];
@@ -170,11 +167,10 @@ static int put_fields(sb *out, writer *w, shared *s, const decl *of, const int d
                 SHARED_DEFAULT_FIX, f->at, false});
             continue;
         }
-        const char *doc = outline_doc(d->unit->src, f->at, true);
         const bool set = !local && shared_can_export(f->type, s->node);
         const char *more = local ? "This machine's alone: the match and the other players don't have it."
             : s->node && !set && f->type.kind != TY_STRUCT ? "The Inspector has none of it: simulated code sets it." : NULL;
-        put_doc(out, w, depth, doc && (!whole || strcmp(doc, whole) != 0) ? doc : NULL, more);
+        put_doc(out, w, depth, outline_member_doc(d, f->at), more);
         indent(out, w, depth);
         if (w->gd && s->node && set) sb_put(out, "@export ");
         sb_printf(out, w->gd ? "var " STR_FMT ": %s" : STR_FMT ": %s;", STR_ARG(f->name), type);
@@ -199,13 +195,97 @@ static void put_lacking(sb *out, writer *w, shared *s, const int depth)
     for (int i = 0; i < s->without.count; i++) put_without(out, w, depth, s->without.items[i].called, &s->without.items[i].no);
 }
 
+// What a command is called with: `_amount: int, _of: int = 1` in GDScript, and `amount: i32, of?: i32`
+static const char *values_of(writer *w, const decl *command, const int space)
+{
+    sb takes = {0};
+    const int needed = shared_values_needed(w->api, command);
+    for (int i = 0; i < command->fields.count; i++) {
+        const field *f = &command->fields.items[i];
+        if (f->hidden) continue;
+        sb_printf(&takes, "%s%s" STR_FMT "%s: %s", takes.len ? ", " : "", w->gd ? "_" : "", STR_ARG(f->name), !w->gd && i >= needed ? "?" : "", shared_type(w->api, space, f->type));
+        if (!w->gd || i < needed) continue;
+        const shared_value value = shared_value_of(f->default_value, f->type);
+        sb_put(&takes, " = ");
+        put_value(&takes, w, f->type, &value, true);
+    }
+    return takes.data ? takes.data : "";
+}
+
+#define PLUGIN "res://addons/purr/"
+
+// A command, as a method of the component it's sent to (`of` as code writes one) or, `alone`, a function of its namespace. In
+// GDScript it's what Simulated.send_command is given, and says so where it's called
+static void put_command(sb *out, writer *w, const shared *s, const int space, const int depth, const char *of, const bool alone)
+{
+    const decl *d = s->d;
+    put_doc(out, w, depth, outline_doc(d->unit->src, d->at, false), NULL);
+    indent(out, w, depth);
+    if (!w->gd) {
+        sb_printf(out, "%s%s(%s): void;\n", alone ? "export function " : "", s->called, values_of(w, d, space));
+        return;
+    }
+    sb_printf(out, "%sfunc %s(%s) -> void:\n", alone ? "static " : "", s->called, values_of(w, d, space));
+    indent(out, w, depth + 1);
+    sb_printf(out, "preload(\"" PLUGIN "runtime/simulated_only.gd\").say_command(\"%s.%s\", %d)\n", of, s->called, d->fields.count);
+}
+
+// An event as a signal, with its values in their order
+static void put_signal(sb *out, writer *w, const shared *s, const int space, const int depth)
+{
+    const decl *d = s->d;
+    put_doc(out, w, depth, outline_doc(d->unit->src, d->at, false), NULL);
+    indent(out, w, depth);
+    sb_printf(out, "signal %s", s->called);
+    bool any = false;
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (f->hidden) continue;
+        sb_printf(out, "%s%s" STR_FMT ": %s", any ? ", " : "(", shared_name_free(w->api, s, f->name) ? "" : "_", STR_ARG(f->name), shared_type(w->api, space, f->type));
+        any = true;
+    }
+    sb_put(out, any ? ")\n" : "\n");
+}
+
+// The commands a component's node is sent and, in GDScript, a signal for each event it hears. Which of the match's each is, by
+// its name there, is what the runner sends a command by, and emits a signal by
+static void put_members(sb *out, writer *w, shared *s, const int depth, const bool signals)
+{
+    const int left = s->without.count;
+    shared_find_members(w->api, s);
+    if (signals) s->without.count = left; // Said once, with the commands
+    sb names = {0};
+    for (int i = 0; i < s->members.count; i++) {
+        const shared_member *m = &s->members.items[i];
+        if (shared_is_event(m->of->d) != signals) continue;
+        if (w->gd) sb_put(out, "\n");
+        if (signals) put_signal(out, w, m->of, s->space, depth);
+        else put_command(out, w, m->of, s->space, depth, shared_whole_name(s->d), false);
+        const char *whole = shared_whole_name(m->of->d);
+        sb_printf(&names, "%s\"%s\": \"%s\"", names.len ? ", " : "", signals ? whole : m->called, signals ? m->called : whole);
+    }
+    if (w->gd && names.len) sb_printf(out, "\nconst %s := {%s}\n", signals ? "_PURR_EVENTS" : "_PURR_COMMANDS", names.data);
+}
+
+// What a class of TypeScript's extends, which takes a name and no import("..."): one the namespace has for itself alone
+#define TS_EVENT "$MatchEvent"
+#define TS_COMPONENT "$SharedComponent"
+
+static void put_extended(sb *out, const char *inside, const char *name)
+{
+    if (strstr(inside, shared_format(" extends %s {", name))) sb_printf(out, "    const %s: typeof import(\"@purrnet/cheetah\").%s;\n", name, name + 1);
+}
+
 static bool put_struct(sb *out, writer *w, shared *s, const int depth)
 {
+    const bool event = shared_is_event(s->d), component = s->d->kind == DECL_COMPONENT;
     put_doc(out, w, depth, outline_doc(s->d->unit->src, s->d->at, false), NULL);
     indent(out, w, depth);
-    sb_printf(out, w->gd ? "class %s:\n" : "class %s {\n", s->called);
+    if (w->gd) sb_printf(out, "class %s:\n", s->called);
+    else sb_printf(out, "export %sclass %s%s {\n", event || component ? "abstract " : "", s->called, event ? " extends " TS_EVENT : component ? " extends " TS_COMPONENT : "");
     s->without.count = 0; // Said of it the time before
     const int count = put_fields(out, w, s, s->d, depth + 1, false);
+    if (component) put_members(out, w, s, depth + 1, false);
     put_lacking(out, w, s, depth + 1);
     if (!count && w->gd) {
         indent(out, w, depth + 1);
@@ -218,8 +298,6 @@ static bool put_struct(sb *out, writer *w, shared *s, const int depth)
     return true;
 }
 
-#define PLUGIN "res://addons/purr/"
-
 // A component in GDScript: a node's script, which the entity's own node has a child with, and its fields in the Inspector
 static void put_node(sb *out, writer *w, shared *s)
 {
@@ -228,8 +306,12 @@ static void put_node(sb *out, writer *w, shared *s)
     put_doc(out, w, 0, outline_doc(s->d->unit->src, s->d->at, false), NULL);
     sb_printf(out, "class_name %s\nextends SimulatedComponent\n\n", s->node);
     s->without.count = 0;
+    sb signals = {0};
+    put_members(&signals, w, s, 0, true);
+    if (signals.len) sb_printf(out, "%s\n", signals.data + 1);
     put_fields(out, w, s, s->d, 0, false);
     put_fields(out, w, s, s->d->local_part, 0, true);
+    put_members(out, w, s, 0, false);
     put_lacking(out, w, s, 0);
 }
 
@@ -268,7 +350,7 @@ static bool put_function(sb *out, writer *w, shared *s, const int depth)
     indent(out, w, depth);
     const char *takes = params.data ? params.data : "";
     if (!w->gd) {
-        sb_printf(out, "function %s(%s): %s;\n", s->called, takes, result);
+        sb_printf(out, "export function %s(%s): %s;\n", s->called, takes, result);
         return true;
     }
     sb_printf(out, "static func %s(%s) -> %s:\n", s->called, takes, result);
@@ -289,6 +371,15 @@ static bool put_shared(sb *out, writer *w, shared *s, const int depth)
     if (s->no.why) return true; // Said, or to be
     if (s->d->kind == DECL_ENUM) return put_enum(out, w, s, depth);
     if (s->d->kind == DECL_FUNCTION) return put_function(out, w, s, depth);
+    if (shared_is_command(s->d)) return put_command(out, w, s, s->space, depth, w->api->spaces.items[s->space].name, true), true;
+    if (w->gd && shared_is_event(s->d)) { // Its signal is of the namespace's own object, as a class has none
+        put_doc(out, w, depth, outline_doc(s->d->unit->src, s->d->at, false), NULL);
+        indent(out, w, depth);
+        sb_printf(out, "static var %s: Signal:\n", s->called);
+        indent(out, w, depth + 1);
+        sb_printf(out, "get: return preload(\"" PLUGIN "runtime/shared_events.gd\").of(\"%s\", _PurrEvents).%s\n", w->api->spaces.items[s->space].name, s->called);
+        return true;
+    }
     if (s->node) {
         put_doc(out, w, depth, outline_doc(s->d->unit->src, s->d->at, false), NULL);
         indent(out, w, depth);
@@ -330,6 +421,26 @@ static bool put_space(sb *out, writer *w, const char *name, const int depth)
 {
     bool ok = true;
     const size_t from = out->len;
+    sb signals = {0}, events = {0}, commands = {0};
+    for (int i = 0; i < w->api->all.count && w->gd; i++) {
+        const shared *s = &w->api->all.items[i];
+        if (s->space < 0 || s->no.why || strcmp(w->api->spaces.items[s->space].name, name) != 0) continue;
+        if (shared_is_event(s->d)) {
+            put_signal(&signals, w, s, s->space, depth + 1);
+            sb_printf(&events, "%s\"%s\": \"%s\"", events.len ? ", " : "", shared_whole_name(s->d), s->called);
+        }
+        if (shared_is_command(s->d)) sb_printf(&commands, "%s\"%s\": \"%s\"", commands.len ? ", " : "", s->called, shared_whole_name(s->d));
+    }
+    if (signals.len) {
+        indent(out, w, depth);
+        sb_printf(out, "class _PurrEvents:\n%s", signals.data);
+        indent(out, w, depth + 1);
+        sb_printf(out, "const _PURR_EVENTS := {%s}\n\n", events.data);
+    }
+    if (commands.len) {
+        indent(out, w, depth);
+        sb_printf(out, "const _PURR_COMMANDS := {%s}\n", commands.data);
+    }
     for (int i = 0; i < w->api->all.count; i++) {
         shared *s = &w->api->all.items[i];
         if (s->space < 0 || strcmp(w->api->spaces.items[s->space].name, name) != 0) continue;
@@ -388,7 +499,13 @@ static void typescript_file(writer *w, shared_texts *out, bool *ok)
     for (int i = 0; i < w->api->spaces.count; i++) {
         sb inside = {0};
         *ok &= put_space(&inside, w, w->api->spaces.items[i].name, 1);
-        if (inside.len) sb_printf(&text, "\ndeclare namespace %s {\n%s}\n", w->api->spaces.items[i].name, inside.data);
+        if (!inside.len) continue;
+        sb extended = {0};
+        put_extended(&extended, inside.data, TS_EVENT);
+        put_extended(&extended, inside.data, TS_COMPONENT);
+        sb_printf(&text, "\ndeclare namespace %s {\n", w->api->spaces.items[i].name);
+        if (extended.len) sb_printf(&text, "%s    export {}; // Only what says export is seen outside\n\n", extended.data);
+        sb_printf(&text, "%s}\n", inside.data);
     }
     vec_push(*out, ((shared_text){"purr.generated.d.ts", text.data}));
 }
@@ -397,7 +514,7 @@ void script_api_texts(shared_api *api, shared_texts *out)
 {
     writer w = {.api = api, .gd = api->to == SHARED_GDSCRIPT};
     for (bool ok = false; !ok;) { // What holds one that is refused is too, wherever each is declared
-        ok = true;
+        ok = shared_values_fit(api);
         out->count = 0;
         if (w.gd) gdshared_texts(&w, out, &ok);
         else typescript_file(&w, out, &ok);

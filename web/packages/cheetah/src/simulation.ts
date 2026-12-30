@@ -8,6 +8,7 @@ import {
     definedEntityObject,
     entityInfo,
     entityOfObject,
+    eventInfo,
     eventMaker,
     fieldsAreComponents,
     fieldsOfClass,
@@ -26,7 +27,9 @@ import {
     type EntityDefinition,
     type EntityInstance,
     type EventInfo,
+    type MatchEvent,
     type PlayerID,
+    SharedComponent,
     type Simulated,
     type SimulatedHost,
     type WorkerHost,
@@ -46,7 +49,7 @@ import { hearPacket, hearPackets, sendPacket, type MatchPacket, type PacketClass
 import { f32, textAt, u32, utf8, type PageCalls, type PageHost, type PageWork } from "./page.js";
 import { ComponentRows } from "./rows.js";
 import { countMatch, transportOf, type Counts } from "./telemetry.js";
-import type { Command, Component, Entity, Game, Singleton } from "./types.js";
+import type { Command, Component, Entity, Game, GameEvent, Singleton } from "./types.js";
 import { hasClasses, keepStructs, Values, type FieldAt, type SchemaEnum, type SchemaShape, type SchemaType } from "./values.js";
 
 declare const __PURR_CONSOLE__: boolean;
@@ -514,20 +517,34 @@ class WorkQueue implements WorkerHost {
 /** A page's method that hears an event, handed the event's record and its values. */
 type Hearer = (event: HeardEvent) => void;
 
+/** What `sim.on` was given: the event's name in the game, and what makes its hearer for the types that run. */
+interface Asked {
+    readonly event: string;
+    readonly verified: boolean;
+    readonly hearer: () => Hearer;
+}
+
+/** How `sim.on` hears an event. */
+export interface ListenOptions {
+    /** Hears each event once the server confirmed its tick, and not as this machine predicts it. Default: false. */
+    readonly verified?: boolean;
+}
+
 /** The arguments `send` takes after the command: its values, which may be left out when all have defaults, then the
  * entity it's for, when its code takes an entity's components. */
 type SendArguments<V> = {} extends V ? [values?: V, target?: Entity] : [values: V, target?: Entity];
 
-/** What `entities`, `get` and a binding's `models` take: one of the module's components, a simulated class, or a defined entity. */
-export type ComponentOf<V> = Component<V> | (abstract new (...args: never[]) => Simulated & V) | DefinedEntity;
+/** What `entities`, `get` and a binding's `models` take: one of the module's components, a simulated class, a .purr component, or a defined entity. */
+export type ComponentOf<V> = Component<V> | (abstract new (...args: never[]) => (Simulated | SharedComponent) & V) | DefinedEntity;
+
+/** The names of `V`'s fields, without its methods and what every `Base` has. */
+type OwnFields<V, Base> = { [K in Exclude<keyof V, keyof Base>]: V[K] extends (...given: never[]) => unknown ? never : K }[Exclude<keyof V, keyof Base>] & string;
 
 /**
  * The names `get` takes for one field of `V`: a component's fields, or a simulated class's own and those of the classes
  * above it. Not its methods, nor what every object has (`position`, `owner`), which are read from the object itself.
  */
-export type FieldOf<V> = V extends Simulated
-    ? { [K in Exclude<keyof V, keyof Simulated>]: V[K] extends (...given: never[]) => unknown ? never : K }[Exclude<keyof V, keyof Simulated>] & string
-    : keyof V & string;
+export type FieldOf<V> = V extends Simulated ? OwnFields<V, Simulated> : V extends SharedComponent ? OwnFields<V, SharedComponent> : keyof V & string;
 
 /** The page's one simulation, while it's loading or running: purr.js runs one program a page. */
 let current: Simulation | "loading" | null = null;
@@ -600,6 +617,8 @@ export class Simulation implements SimulatedHost {
     /** Those that hear it once the server confirmed its tick (@verified). */
     private verifiedHearers = new Map<number, Hearer[]>();
     private hearersOf = -1;
+    /** What the page asked to hear with `on`, for as long as it does. */
+    private readonly askedToHear: Asked[] = [];
     private readonly staticViews: (() => void)[] = [];
     /** Each static `@view async` method's waits, by `Class.method`: kept when the hearers are bound again. */
     private readonly viewWaits = new Map<string, ViewWaits>();
@@ -1541,6 +1560,56 @@ export class Simulation implements SimulatedHost {
         this.lastHeard = null;
     }
 
+    /**
+     * Calls `hear` with each `event` of the match, and the entity it was sent to, or null for one sent to the match. This
+     * machine's prediction sends them; `{ verified: true }` waits until the server confirmed their tick. Returns a function
+     * that stops it.
+     */
+    on<E extends MatchEvent>(event: abstract new () => E, hear: (event: E, target: Entity | null) => void, options?: ListenOptions): () => void;
+    on<V>(event: GameEvent<V>, hear: (event: V, target: Entity | null) => void, options?: ListenOptions): () => void;
+    on(event: GameEvent | (abstract new () => MatchEvent), hear: (event: never, target: Entity | null) => void, options?: ListenOptions): () => void {
+        const type = this.typeNumber(event, "on", "event");
+        if (typeof hear !== "function") throw new PurrError("PWB0010", `on(${labelOf(event)}, ...) needs a function to call with each one, not ${described(hear)}`);
+        checkListenOptions(options);
+        let hears = true;
+        const call = hear as (event: unknown, target: Entity | null) => void;
+        const asked: Asked = {
+            event: this.schema.types[type]!.name,
+            verified: options?.verified === true,
+            hearer: () => {
+                const info = eventInfo(event, "on");
+                if (info) {
+                    const made = this.eventsOf(event as Function, info, info.name);
+                    return heard => {
+                        if (!hears) return;
+                        const target = heard.target(this.packet);
+                        call(made(heard)[0], target && this.entityObject(target) as Entity);
+                    };
+                }
+                // One of game.js: as its module's types say it, like `get`'s
+                return heard => { if (hears) call(Object.freeze(this.values.read(this.packet, heard.type, heard.value)), heard.target(this.packet)); };
+            },
+        };
+        this.askedToHear.push(asked);
+        if (this.hearersOf === boundClasses.length) {
+            this.addHearer(asked.event, asked.verified, asked.hearer());
+            this.syncWantAfterBind();
+        }
+        return () => {
+            hears = false;
+            const i = this.askedToHear.indexOf(asked);
+            if (i >= 0) this.askedToHear.splice(i, 1);
+        };
+    }
+
+    private addHearer(name: string, verified: boolean, hearer: Hearer): void {
+        const number = this.typeOf.get(name);
+        if (number === undefined) return; // A program of another build: PWB0007 says so where it matters
+        this.markWanted(number);
+        const hearers = verified ? this.verifiedHearers : this.hearers;
+        hearers.set(number, [...hearers.get(number) ?? [], hearer]);
+    }
+
     /** What `event` carries, a record of its fields made once for all who hear it. */
     private valuesHeard(event: HeardEvent): Record<string, unknown> {
         if (this.lastHeard !== event) {
@@ -1650,15 +1719,7 @@ export class Simulation implements SimulatedHost {
             return n;
         };
         this.classes.sort((a, b) => depth(b.type) - depth(a.type));
-        const add = (name: string, verified: boolean, hearer: Hearer) => {
-            const number = this.typeOf.get(name);
-            if (number === undefined) return; // A program of another build: PWB0007 says so where it matters
-            this.markWanted(number);
-            const hearers = verified ? this.verifiedHearers : this.hearers;
-            const list = hearers.get(number) ?? [];
-            list.push(hearer);
-            hearers.set(number, list);
-        };
+        const add = (name: string, verified: boolean, hearer: Hearer) => this.addHearer(name, verified, hearer);
         for (const { type, info, component } of this.classes) {
             const methods = type as unknown as Record<string, (...args: unknown[]) => void>;
             // Resolve once per layout. Static handlers need no instance of the declaring class.
@@ -1782,6 +1843,7 @@ export class Simulation implements SimulatedHost {
                 });
             }
         }
+        for (const asked of this.askedToHear) add(asked.event, asked.verified, asked.hearer());
     }
 
     /** What a handler of `type`'s events is called with: the event, its fields read from the packet one by one. */
@@ -1859,11 +1921,12 @@ export class Simulation implements SimulatedHost {
     }
 
     /**
-     * Entities with `component` in the last frame, as a new array. For a simulated class (`sim.entities(Runner)`) or
-     * defined entity (`sim.entities(Crate)`), gives its live objects, the same one per entity each frame.
+     * Entities with `component` in the last frame, as a new array. For a simulated class (`sim.entities(Runner)`), a .purr
+     * component (`sim.entities(Duel.Player)`) or a defined entity (`sim.entities(Crate)`), gives its live objects, the same
+     * one per entity each frame.
      */
     entities<D extends EntityDefinition>(def: DefinedEntity<D>): EntityInstance<D>[];
-    entities<T extends Simulated>(type: abstract new (...args: never[]) => T): T[];
+    entities<T extends Simulated | SharedComponent>(type: abstract new (...args: never[]) => T): T[];
     entities<V>(component: Component<V>): Entity[];
     entities(component: ComponentOf<unknown>): Entity[] {
         const def = entityInfo(component, "entities");
@@ -1872,7 +1935,7 @@ export class Simulation implements SimulatedHost {
         this.wantType(type);
         const entities: Entity[] = this.packet.entitiesWith(type, []);
         if (def) for (let i = 0; i < entities.length; i++) entities[i] = this.definedObjectOf(def, entities[i] as PacketEntity);
-        else if (typeof component === "function") for (let i = 0; i < entities.length; i++) entities[i] = this.objectOf(component, entities[i] as PacketEntity);
+        else if (typeof component === "function") for (let i = 0; i < entities.length; i++) entities[i] = this.objectOf(component, entities[i] as PacketEntity) as Entity;
         return entities;
     }
 
@@ -2063,32 +2126,35 @@ export class Simulation implements SimulatedHost {
      * @internal A binding's: the packet's number for one of the game's types, or a refusal that says what to do.
      * `kind`, where given, is the one it must be.
      */
-    typeNumber(type: ComponentOf<unknown> | Singleton | Command | string, asking: string,
-               kind?: "component" | "singleton" | "command"): number {
+    typeNumber(type: ComponentOf<unknown> | Singleton | Command | GameEvent | (abstract new () => MatchEvent) | string, asking: string,
+               kind?: "component" | "singleton" | "command" | "event"): number {
         this.check();
-        let resolved: Component | Singleton | Command | string;
+        let resolved: Component | Singleton | Command | GameEvent | string;
         if (typeof type === "function") {
-            const info = simulatedInfo(type, asking);
-            if (!info || kind === "singleton" || kind === "command") {
-                const what = info ? `${info.name}, a simulated class` : described(type);
+            const info = simulatedInfo(type, asking), event = info ? null : eventInfo(type, asking);
+            if (event && kind === "event") {
+                resolved = { kind: "event", name: event.name, game: event.game };
+            } else if (info && (kind ?? "component") === "component") {
+                resolved = info.component;
+            } else {
+                const what = event ? `${event.name}, an event` : info ? `${info.name}, a ${type.prototype instanceof SharedComponent ? "component" : "simulated class"}` : described(type);
                 throw new PurrError("PWB0006", `${asking} needs one of the game's ${kind ?? "component"}s, not ${what}`);
             }
-            resolved = info.component;
         } else if (typeof type === "object" && type !== null && entityInfo(type, asking)) {
             const def = entityInfo(type, asking)!;
-            if (kind === "singleton" || kind === "command") {
+            if (kind && kind !== "component") {
                 throw new PurrError("PWB0006", `${asking} needs one of the game's ${kind}s, not ${def.name}, a defined entity`);
             }
             resolved = def.component;
         } else {
-            resolved = type as Component | Singleton | Command | string;
+            resolved = type as Component | Singleton | Command | GameEvent | string;
         }
         if (typeof resolved !== "string") {
-            const kinds = kind ? [kind] : ["component", "singleton", "command"];
+            const kinds = kind ? [kind] : ["component", "singleton", "command", "event"];
             if (!resolved || !kinds.includes(resolved.kind) || typeof resolved.name !== "string") {
-                const example = kind === "singleton" ? "Tally" : kind === "command" ? "Mark" : "Runner";
+                const example = kind === "singleton" ? "Tally" : kind === "command" ? "Mark" : kind === "event" ? "Hit" : "Runner";
                 const what = resolved && typeof resolved === "object" && "kind" in resolved && typeof resolved.name === "string"
-                    ? `${resolved.name}, a ${resolved.kind}` : described(resolved);
+                    ? `${resolved.name}, ${resolved.kind === "event" ? "an" : "a"} ${resolved.kind}` : described(resolved);
                 throw new PurrError("PWB0006", `${asking} needs one of the game's ${kind ?? "component"}s, like ` +
                     `\`import { ${example} } from "./game/game.js"\`, not ${what}`);
             }
@@ -2506,8 +2572,17 @@ export class Simulation implements SimulatedHost {
 }
 
 /** How a refusal names what `get` was given. */
-function labelOf(component: ComponentOf<unknown>): string {
-    return entityInfo(component, "get")?.name ?? simulatedInfo(component, "get")?.name ?? (component as Component).name;
+function labelOf(component: ComponentOf<unknown> | GameEvent | (abstract new () => MatchEvent)): string {
+    return entityInfo(component, "get")?.name ?? simulatedInfo(component, "get")?.name ?? eventInfo(component, "on")?.name ?? (component as Component | GameEvent).name;
+}
+
+function checkListenOptions(options: ListenOptions | undefined): void {
+    if (options === undefined) return;
+    if (!options || typeof options !== "object") throw new PurrError("PWB0010", `on's options are an object, like { verified: true }, not ${described(options)}`);
+    for (const key of Object.keys(options)) if (key !== "verified") throw new PurrError("PWB0010", `on has no option "${key}". It has verified.`);
+    if (options.verified !== undefined && typeof options.verified !== "boolean") {
+        throw new PurrError("PWB0010", `on's verified is true or false, not ${described(options.verified)}`);
+    }
 }
 
 function checkGame(game: Game): void {

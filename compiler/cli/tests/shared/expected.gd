@@ -2,6 +2,13 @@
 class_name Combat
 extends RefCounted
 
+class _PurrEvents:
+	## A blow landed.
+	signal struck(damage: int, how: Combat.Stance, by: int)
+	const _PURR_EVENTS := {"Combat.Struck": "struck"}
+
+const _PURR_COMMANDS := {"restart": "Combat.Restart"}
+
 ## How a fighter stands.
 enum Stance {
 	Guard = 0,
@@ -35,6 +42,10 @@ class Empty:
 
 const Marked = preload("res://purr.generated/Combat.Marked.gd")
 
+## A blow landed.
+static var struck: Signal:
+	get: return preload("res://addons/purr/runtime/shared_events.gd").of("Combat", _PurrEvents).struck
+
 ## Fresh ones, of that much health.
 static func create_stats(_health: int, _speed: float = 2.5, _at: Vector3 = Vector3(1.0, 2.0, 3.0), _stance: Combat.Stance = Combat.Stance.Strike, _hits: Array[int] = []) -> Combat.Stats:
 	preload("res://addons/purr/runtime/simulated_only.gd").say("Combat.create_stats")
@@ -53,6 +64,10 @@ static func http_2_code() -> int:
 	preload("res://addons/purr/runtime/simulated_only.gd").say("Combat.http_2_code")
 	var purr_result: int
 	return purr_result
+
+## Starts over.
+static func restart(_round: int = 2) -> void:
+	preload("res://addons/purr/runtime/simulated_only.gd").say_command("Combat.restart", 1)
 
 class Rules:
 	enum Zone {

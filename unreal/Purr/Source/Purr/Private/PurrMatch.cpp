@@ -790,7 +790,7 @@ void UPurrMatch::AskByFlags()
 	{
 		return;
 	}
-	const bool bOn = GetState() != EPurrSessionState::Offline || StatusNow().start_held; // Play goes on with the last one's (Starting)
+	const bool bOn = GetState() != EPurrSessionState::Offline; // Play goes on with the last one's (Starting)
 	switch (Settings->HostingMode)
 	{
 	case EPurrHostingMode::SinglePlayer:
@@ -885,7 +885,7 @@ void UPurrMatch::FollowServer()
 	else if (Is == IPurrLocalServer::EState::Listens && Server == EServer::Joined)
 	{
 		Server = EServer::Watched;
-		if (GetState() == EPurrSessionState::Offline && !Early.IsSet() && !StatusNow().start_held) // Else the game's own code asked meanwhile
+		if (GetState() == EPurrSessionState::Offline && !Early.IsSet()) // Else the game's own code asked meanwhile
 		{
 			const UPurrSettings* Settings = GetDefault<UPurrSettings>();
 			Early = FAsked{ PURR_UNREAL_CONNECT, Settings->ServerAddress.TrimStartAndEnd(), Settings->ServerPort };
@@ -1867,6 +1867,10 @@ purr_unreal_status UPurrMatch::StatusNow() const
 	if (Match)
 	{
 		Native().status(Match, &Status);
+	}
+	if (Status.start_held && EPurrSessionState(Status.state) == EPurrSessionState::Offline)
+	{
+		Status.state = uint32(EPurrSessionState::Connecting); // As a start that isn't held is at once
 	}
 	return Status;
 }
