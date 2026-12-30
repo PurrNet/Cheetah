@@ -623,10 +623,17 @@ static void nm_first(checker *c, stmts_of *all, expr *e, const str name)
     *e = *lb_name(e->at, name);
 }
 
+// A checked place, to check again: without the step into what an object in the store has, which checking puts there
 static expr *nm_again(const expr *place)
 {
     expr *same = given_copy(place);
-    for (expr *e = same; e; e = e->object) e->around = e->prechecked = false;
+    for (expr *e = same; e; e = e->object, place = place->object) {
+        e->around = e->prechecked = false;
+        if (place->object && place->object->kind == E_MEMBER && is_box(place->object->object->type)) {
+            e->object = e->object->object;
+            place = place->object;
+        }
+    }
     return same;
 }
 
