@@ -361,9 +361,33 @@ static bool reserve(purr_list *l, const uint32_t more, const uint32_t size, cons
     return true;
 }
 
+// purr_list_add where nothing is made or moved for it: to a world's own list with room for one more, in its block or its
+// last chunk. It leaves what the whole way does, with the list's block found once. NULL for any other
+static void *add_in_room(const purr_list l, const uint32_t size, const uint32_t where)
+{
+    if (!l.at || purr_pack_holds(l.at) || !in_world(where) || !purr_handle_in(l.at, where)) return NULL;
+    purr_heap *heap = purr_heap_of(purr_handle_where(l.at));
+    if (!heap) return NULL;
+    const uint64_t block = OFFSET(l.at);
+    purr_page *const *pages = __atomic_load_n(&heap->page, __ATOMIC_ACQUIRE);
+    purr_page *p = __atomic_load_n(&pages[block >> PURR_HEAP_PAGE_SHIFT], __ATOMIC_ACQUIRE);
+    const purr_block *b = (const purr_block *)(const void *)((const uint8_t *)purr_page_data(p) + (size_t)(block - ((uint64_t)p->first << PURR_HEAP_PAGE_SHIFT)));
+    if (b->b == PURR_LIST_ASSET) return NULL;
+    const bool chunked = (b->b & PURR_LIST_CHUNKED) != 0;
+    const uint32_t per = chunked ? PURR_LIST_CHUNK / size : 0u;
+    if (b->a >= (chunked ? (uint64_t)(b->b & ~PURR_LIST_CHUNKED) * per : b->b)) return NULL;
+    purr_block *own = purr_heap_write_in(heap, p, block);
+    const uint32_t i = own->a++;
+    char *at = chunked ? (char *)items(purr_heap_write(heap, directory(own)[i / per])) + (size_t)(i % per) * size
+                       : (char *)items(own) + (size_t)i * size;
+    memset(at, 0, size);
+    return at;
+}
+
 void *purr_list_add(purr_list *l, const uint32_t size, const uint32_t where)
 {
-    return purr_list_insert(l, purr_list_count(*l), size, where);
+    void *at = add_in_room(*l, size, where);
+    return at ? at : purr_list_insert(l, purr_list_count(*l), size, where);
 }
 
 void purr_list_add_zeros(purr_list *l, uint32_t more, const uint32_t size, const uint32_t where)
