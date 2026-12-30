@@ -399,10 +399,27 @@ export interface SimField {
     readonly name: string;
     /** Its name in Purr: a Purr keyword gets a _. */
     readonly purr: string;
-    readonly node: ts.PropertyDeclaration;
+    /** `speed = 2;`, or a constructor's parameter that is a field too (`constructor(private speed: f32)`), whose default is the parameter's. */
+    readonly node: ts.PropertyDeclaration | ts.ParameterDeclaration;
     readonly type: PType;
     readonly doc: string;
     readonly isStatic: boolean;
+    /** Its start is no constant, `shots = this.barrels * 2`: worked out as each object is made (making.ts). */
+    worked?: true;
+}
+
+/** What makes an object of a simulated class (making.ts). */
+export interface Begins {
+    /** The class's constructor as it's written: null where it has none, and only has its fields start or the one above it run. */
+    readonly written: ts.ConstructorDeclaration | null;
+    /** Whether one of its parameters is refused, which is said there and at none of its uses. */
+    readonly refused?: true;
+    /** The fields of the class that it gives their starts, in the order they're written: a constant in Purr (`value`), nothing, or what is worked out (SimField.worked). */
+    readonly starts: { readonly field: SimField; readonly value: string | null }[];
+    /** The parameters that are fields too, and the class that has each: its own, or one above it that declares it already. */
+    readonly kept: readonly { readonly param: SimParam; readonly field: SimField; readonly owner: SimClass }[];
+    /** Whether those are set before the starts: what TypeScript did before JavaScript had fields. */
+    keptFirst: boolean;
 }
 
 /**
@@ -510,6 +527,8 @@ export interface SimMethod {
     tick?: "First" | "Last";
     /** `abstract armor(): i32;`: no body, a class under gives it one. */
     readonly isAbstract: boolean;
+    /** A simulated class's constructor, which runs on the entity as it's made. `node` is the class where none is written. */
+    readonly begins?: Begins;
     /** A plain class's constructor: a function that gives the struct it made. */
     readonly makes?: SimStruct;
     /** ...or where the class is of a family, one handed the value, which `new` and a class under it (`super(speed)`) run. */

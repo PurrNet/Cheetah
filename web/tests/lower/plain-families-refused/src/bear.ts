@@ -5,7 +5,7 @@ export class Bear extends Simulated {
     state: State | null = null;
     kept: State = new Sleep();
     literal: State = { timer: 0, tick() {}, enter() {}, label() { return ""; }, again() { return 0; } }; // expect: PTS0002
-    worked: State = new Eat(Math.max(1, 2)); // expect: PTS0002
+    worked: State = new Eat(Math.max(1, 2));
     label: string = "";
     count: i32 = 0;
     states: State[] = [];

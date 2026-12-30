@@ -50,9 +50,9 @@ export class Uses extends Simulated {
     untyped = { x: 0, y: 0 }; // expect: PTS0001
     keyed: Map<Cell, i32> = new Map(); // expect: PTS0001
 
-    // A field's starting value is a constant with every field
-    computed: Cell = { x: Uses.one(), y: 0 }; // expect: PTS0002
-    copied: Cell = Uses.origin(); // expect: PTS0002
+    // A static field's starting value is a constant with every field
+    static computed: Cell = { x: Uses.one(), y: 0 }; // expect: PTS0002
+    static copied: Cell = Uses.origin(); // expect: PTS0002
 
     home: Cell = { x: 0, y: 0 };
     spot: Point = { x: 0, y: 0 };

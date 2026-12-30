@@ -408,6 +408,11 @@ export class Sharing {
             const left = bare(n.left), name = ts.isIdentifier(left) ? this.checker.getSymbolAtLocation(left) : undefined;
             return [{ value: n.right, to: name && ts.isIdentifier(left) ? [{ name, path: [], texts: [left.text], exact: left.text }] : this.places(n.left) }];
         }
+        // A field that a constructor starts: `path: Vec3[] = Route.points;`
+        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && this.classes.byNode.get(n.parent as ts.ClassDeclaration)?.fields.some(f => f.node === n && f.worked)) {
+            const name = this.checker.getSymbolAtLocation(n.name)!, text = `this.${n.name.text}`;
+            return [{ value: n.initializer, to: [{ name, path: [], texts: [text], exact: text }] }];
+        }
         if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return [];
         const { expression: on, name: { text: name } } = n.expression;
         const value = name === "push" ? n.arguments[0] : name === "splice" ? n.arguments[2] : name === "set" ? n.arguments[1] : undefined;

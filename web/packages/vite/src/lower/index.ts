@@ -11,6 +11,7 @@ import { Shared, editorShared } from "../shared.js";
 import { Classes, holdsSimulated, ownName } from "./classes.js";
 import {
     Code, floatText, intText, maker, SUPPORT, zeroOf, type Compile, type Context,
+    type SupportLines,
 } from "./code.js";
 import {
     heardByEach, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, viewCallEvent, viewCallRoot,
@@ -18,6 +19,7 @@ import {
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
 import { Constants } from "./constants.js";
+import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
 import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
@@ -256,6 +258,7 @@ export class Frontend {
         const sources = program.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
         const files = sources.filter(f => holdsSimulated(checker, f));
         const classes = new Classes(checker, files, shared, sources);
+        addConstructors(checker, classes, definesFields(config.options));
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
         const refusals = [...withClasses].flatMap(file => shared.refusals(checker, file));
         for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
@@ -518,7 +521,7 @@ class Writer {
     /** Whether an input's sample reads the page's camera or screen: PurrPageCamera is declared. */
     private camera = false;
     /** Generated per-type support helpers (e.g. Visibility component wrappers), written once after SUPPORT. */
-    private readonly customSupport = new Map<string, readonly string[]>();
+    private readonly customSupport = new Map<string, SupportLines>();
     /** Defined entities with compound parts / tilemaps that need a `purrAttachParts_<Name>` helper. */
     private readonly attachParts = new Set<SimEntity>();
     /** The Views, as their methods were lowered. */
@@ -620,7 +623,9 @@ class Writer {
         }
         for (const name of [...this.customSupport.keys()].sort()) {
             out.blank();
-            for (const line of this.customSupport.get(name)!) out.line(0, line, null);
+            const lines = this.customSupport.get(name)!;
+            if (lines.is) out.name(name, lines.is.named, lines.is.at);
+            for (const line of lines) out.line(0, line, lines.is?.at ?? null);
         }
         // A method body can be the only reference to an enum. Emit after all bodies have been visited.
         if (this.classes.enums.size) {
@@ -868,7 +873,7 @@ class Writer {
 
     private field(field: SimField, withDefault: boolean): void {
         this.out.doc(1, field.doc, field.node);
-        const value = (withDefault || field.guess === "Accumulate") && field.node.initializer ? this.constants.constant(field.node.initializer, field.type) : null;
+        const value = (withDefault || field.guess === "Accumulate") && field.node.initializer && !field.worked && !ts.isParameter(field.node) ? this.constants.constant(field.node.initializer, field.type) : null;
         if (value && field.guess === "Accumulate") {
             const zero = field.type.k === "bool" ? "false" : field.type.k === "vec2" ? "Vec2.zero" : field.type.k === "vec3" ? "Vec3.zero" : field.type.k === "int3" ? "Int3.zero" : "0";
             this.problems.push(problemAt("PTS0004", field.node.initializer!, `An @accumulate field starts at ${zero}, which a tick with nothing new has. Write ${field.name} = ${zero}.`));
@@ -959,7 +964,7 @@ class Writer {
         const needs = code.needs;
         const cls = method.owner;
         const out = this.out;
-        const name = (n: string) => code.purrName(n);
+        const name = (n: string) => code.purrName(n), at = method.begins ? method.begins.written ?? cls.node.name ?? cls.node : method.makes || method.inits ? method.node : method.node.name;
         const params: string[] = [], own: string[] = [];
         if (cls.kind === "plain" && !method.isStatic && !method.makes) {
             params.push(`${method.inits || this.helpers.changesOwn(method.node) ? "mut " : ""}${this.classes.structs.get(cls.node)!.name} purrMe`);
@@ -979,11 +984,10 @@ class Writer {
                 (variant.view === cls ? "" : `, run for ${variant.view.name}`), method.node.name);
         } else if (variant.view !== cls) {
             out.line(0, `/// ${cls.name}.${method.name}, run for ${variant.view.name}: its calls on this run ` +
-                `${variant.view.name}'s overrides`, method.node.name);
+                `${variant.view.name}'s overrides`, at);
         } else {
             out.doc(0, method.doc, method.node);
         }
-        const at = method.makes || method.inits ? method.node : method.node.name;
         out.name(variant.purr, `${cls.name}.${method.name}`, at);
         out.line(0, `${method.isAsync ? "async " : ""}${purrType(method.returns)} ${variant.purr}(${params.join(", ")})${needs.clause(cls, own)}`, at);
         out.line(0, "{", null);
@@ -1349,7 +1353,7 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
         const of = p.type.k === "physicsComp" ? `Box${p.type.dim}D.${p.type.purr}` : p.type.k === "wheel" ? WHEEL_COMPONENT : asked(p);
         return p.part ? { part: p.part, of } : of;
     });
-    const withViews = new Set(shown.map(s => s.in.node));
+    const withViews = new Set<ts.Node>(shown.map(s => s.in.node));
     for (const member of cls.node.members) {
         const decorators = ts.canHaveDecorators(member) ? ts.getDecorators(member) ?? [] : [];
         const name = member.name && ts.isIdentifier(member.name) ? member.name.text : "";
@@ -1361,6 +1365,8 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
             const isStaticSim = cls.statics.some(f => f.name === name);
             if (cls.locals.includes(name) || isStaticSim) decorators.forEach(whole);
             else whole(member);
+        } else if (ts.isConstructorDeclaration(member)) {
+            if (cls.kind === "simulated" && !withViews.has(member)) whole(member); // The match's: the page's object is made of an entity
         } else if (ts.isMethodDeclaration(member)) {
             if (classes.localCommands.has(member)) continue;
             const method = cls.methods.find(m => m.node === member);

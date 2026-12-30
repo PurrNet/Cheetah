@@ -42,11 +42,11 @@ export class Crate extends Simulated {
     frozen: readonly number[] = []; // expect: PTS0001
     tagged = "a\u0001b"; // expect: PTS0002
     later?: Date; // expect: PTS0001
-    start = Math.random(); // expect: PTS0002
+    static start = Math.random(); // expect: PTS0002
     @local glow = 0;
     @local static shared = 0; // expect: PTS0004
 
-    constructor() { // expect: PTS0008
+    constructor() {
         super();
     }
 

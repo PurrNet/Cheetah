@@ -110,6 +110,10 @@ interface Mark {
     readonly args: readonly ts.Expression[];
 }
 
+/** What a constructor can't take: a part of an entity, which isn't there before it's made, and what only a method the match runs is handed. */
+const ENTITYS_OWN: ReadonlySet<PType["k"]> = new Set(["physicsComp", "animator"]);
+const NOT_MADE_WITH: ReadonlySet<PType["k"]> = new Set(["event", "input", "devices", "camera", "screen", "playerCamera", "obstacleSettings"]);
+
 /** What a class extends, among @purrnet/cheetah's: what it is to the match. */
 const BASES = { Simulated: "simulated", Input: "input", MatchEvent: "event" } as const;
 
@@ -869,7 +873,8 @@ export class Classes {
     /** Whether the field `name` of `cls` is there and refused, which is said where it's declared and at none of its uses. */
     refusedField(cls: SimClass, name: string): boolean {
         for (let at: SimClass | undefined | null = cls; at; at = at.base) {
-            const made = at.node.members.find(m => ts.isPropertyDeclaration(m) && m.name.getText() === name);
+            const made = at.node.members.flatMap((m): readonly ts.Node[] => ts.isPropertyDeclaration(m) ? m.name.getText() === name ? [m] : []
+                : ts.isConstructorDeclaration(m) ? m.parameters.filter(p => ts.getModifiers(p)?.length && p.name.getText() === name) : [])[0];
             if (!made) continue;
             const file = made.getSourceFile(), line = (at: number) => file.getLineAndCharacterOfPosition(at).line + 1;
             return this.problems.some(p => p.file === file.fileName && p.line >= line(made.getStart(file)) && p.line <= line(made.end));
@@ -1153,15 +1158,15 @@ export class Classes {
         return found;
     }
 
-    /** The classes the game spawns by themselves, `Spin.spawn()`: an entity with a Transform and no body. */
+    /** The classes the game spawns by themselves, `Spin.spawn()` or `new Spin()`: an entity with a Transform and no body. */
     private alone(): Set<SimClass> {
         if (this.spawnedAlone) return this.spawnedAlone;
         const alone = this.spawnedAlone = new Set<SimClass>();
         const visit = (node: ts.Node): void => {
-            if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "spawn") {
-                const cls = this.classOf(this.checker.getSymbolAtLocation(node.expression.expression));
-                if (cls) alone.add(cls);
-            }
+            const made = ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "spawn" ? node.expression.expression
+                : ts.isNewExpression(node) ? node.expression : undefined;
+            const cls = made && this.classOf(this.checker.getSymbolAtLocation(made));
+            if (cls) alone.add(cls);
             node.forEachChild(visit);
         };
         for (const file of this.files) visit(file);
@@ -1240,6 +1245,7 @@ export class Classes {
         };
         for (const cls of this.all) {
             if (cls.kind !== "simulated") continue;
+            for (const field of cls.fields) if (field.node.initializer) visit(field.node.initializer);
             for (const m of cls.methods) {
                 if (m.kind === "view" || m.kind === "local" || m.kind === "viewCall" || !m.node.body) continue;
                 visit(m.node.body);
@@ -1887,12 +1893,12 @@ export class Classes {
         for (const member of cls.node.members) {
             if (ts.isPropertyDeclaration(member)) this.field(cls, member);
         }
+        // (...and those that a constructor's parameters are)
+        for (const member of cls.node.members) if (ts.isConstructorDeclaration(member)) this.constructorOf(cls, member);
         for (const member of cls.node.members) {
-            if (ts.isPropertyDeclaration(member)) continue;
+            if (ts.isPropertyDeclaration(member) || ts.isConstructorDeclaration(member)) continue;
             if (ts.isMethodDeclaration(member)) this.method(cls, member);
-            else if (ts.isConstructorDeclaration(member)) {
-                this.problems.push(problemAt("PTS0008", member, `Remove the constructor. Initialize fields directly or use ${cls.name}.spawn({ ... }).`));
-            } else if (ts.isGetAccessor(member) || ts.isSetAccessor(member)) {
+            else if (ts.isGetAccessor(member) || ts.isSetAccessor(member)) {
                 this.problems.push(problemAt("PTS0002", member, "Simulated classes can't have getters or setters. Use a method."));
             } else if (ts.isClassStaticBlockDeclaration(member)) {
                 this.problems.push(problemAt("PTS0002", member, "Simulated classes can't have static blocks. Use a static @on(Events.Started) method."));
@@ -1900,6 +1906,67 @@ export class Classes {
                 this.problems.push(problemAt("PTS0002", member, "This member isn't supported in a simulated class"));
             }
         }
+    }
+
+    /** A simulated class's constructor: the match runs it as it makes one (making.ts). */
+    private constructorOf(cls: SimClass, node: ts.ConstructorDeclaration): void {
+        const { name } = cls;
+        if (!node.body) return; // An overload's signature
+        if (cls.kind === "input") {
+            this.problems.push(problemAt("PTS0008", node, `An input starts as its fields do, for every player and tick, so ${name} can't have a constructor. Give each field its value where it's declared.`));
+            return;
+        }
+        const params: SimParam[] = [], kept: { param: SimParam; field: SimField; owner: SimClass }[] = [];
+        for (const p of node.parameters) {
+            if (!ts.isIdentifier(p.name)) {
+                this.problems.push(problemAt("PTS0002", p, `${name}'s constructor takes each value by a plain name. Write options: ${p.type?.getText() ?? "Options"}, and read options.speed in it.`));
+                continue;
+            }
+            if (p.dotDotDotToken) {
+                this.problems.push(problemAt("PTS0002", p, `${name}'s constructor can't take any number of values. Take a list: ${p.name.text}: ${p.type?.getText() ?? "i32[]"}.`));
+                continue;
+            }
+            if (!p.type && !p.initializer) {
+                this.problems.push(problemAt("PTS0001", p.name, `${p.name.text} needs a type, like : f32 or : Vec3`));
+                continue;
+            }
+            const type = this.typeOfParam(p, p.name), param = type && this.mayLeaveOut(p, p.name, type);
+            if (!param) continue;
+            const why = ENTITYS_OWN.has(type.k) ? `An entity's own ${spoken(type).replace(/^an? /, "")} is there once it's made. Ask for it in a method, like @on(Events.Spawned) begin(${p.name.text}: ${p.type?.getText() ?? "Physics3D.Body"}).`
+                : NOT_MADE_WITH.has(type.k) ? "Pass the values it needs, like numbers, vectors and entities." : null;
+            if (why) {
+                this.problems.push(problemAt("PTS0001", p.name, `${name}'s constructor can't take ${spoken(type)}. ${why}`));
+                continue;
+            }
+            params.push(param);
+            if (!ts.getModifiers(p)?.length) continue;
+            const field = this.fieldOfParam(cls, p, p.name, param.type);
+            if (field) kept.push({ param, ...field });
+        }
+        cls.methods.push({
+            // (What lowers a method reads its name, its parameters and its body, which a constructor has the last two of)
+            name: "constructor", node: node as unknown as ts.MethodDeclaration, owner: cls, kind: "helper", isStatic: false, event: null, eventOf: null, verified: false,
+            withOwnership: false, isAsync: false, params, sender: null, returns: VOID, doc: docOf(node), purr: this.functions.method(cls, "constructor", false),
+            after: [], before: [], isAbstract: false,
+            begins: { written: node, starts: [], kept, keptFirst: false, ...params.length < node.parameters.length ? { refused: true as const } : {} },
+        });
+    }
+
+    /** The field a constructor's parameter is, `constructor(private speed: f32)`: a new one of `cls`, or one above it that it declares again. */
+    private fieldOfParam(cls: SimClass, p: ts.ParameterDeclaration, at: ts.Identifier, type: PType): { readonly field: SimField; readonly owner: SimClass } | null {
+        const name = at.text;
+        for (let owner = cls.base; owner; owner = owner.base) {
+            const field = owner.fields.find(f => f.name === name);
+            if (field && sameType(field.type, type)) return { field, owner };
+            if (!field && !owner.statics.some(f => f.name === name) && !owner.locals.includes(name)) continue;
+            this.problems.push(problemAt("PTS0008", at, field ? `${owner.name}.${name} is ${spoken(field.type)}, and ${cls.name}'s is ${spoken(type)}. Give it the same type, or rename it in ${cls.name}.`
+                : `${owner.name} already declares ${name}. Rename it in ${cls.name}.`));
+            return null;
+        }
+        if (this.cantKeep(at, name, type)) return null;
+        const field: SimField = { name, purr: purrWord(name), node: p, type, doc: docOf(p), isStatic: false, correction: undefined };
+        cls.fields.push(field);
+        return { field, owner: cls };
     }
 
     /** An event's class holds its fields, which it carries, and nothing else. */
@@ -2028,29 +2095,7 @@ export class Classes {
             return;
         }
         const written = this.fieldType(node), type = node.questionToken ? this.mayBeLeftOut(written, node.name) : written;
-        if (!type) return;
-        if (type.k === "event" || type.k === "input") {
-            this.problems.push(problemAt("PTS0001", node.name, `${spoken(type)} can't be a field. Handle events with @on and take inputs as a @simulate parameter.`));
-            return;
-        }
-        const part = holdsPart(type);
-        if (part) {
-            this.problems.push(problemAt("PTS0001", node.name, part === "wheel"
-                ? `${name} can't keep a wheel: it's a part of its car. Ask for it by its name where you use it, ` +
-                    "like drive(frontLeft: Physics3D.WheelCollider), or keep the car and use car.frontLeft."
-                : `${name} can't keep an ${part}: it's its entity's. Ask for this entity's where you use it, like ${NAV_PARTS[part].like}, ` +
-                    "or keep the other entity's own class and call a method of it."));
-            return;
-        }
-        if (type.k === "obstacleSettings") {
-            this.problems.push(problemAt("PTS0001", node.name, `${name} can't keep an obstacle's settings. Write them where you call Navigation.setObstacle, and keep what differs, like radius: f32 = 1.`));
-            return;
-        }
-        if (type.k === "rayHit") {
-            this.problems.push(problemAt("PTS0001", node.name, `${name} can't keep ${spoken(type)}: it's what this tick found. Keep what you need of it, ` +
-                `like ${type.wheel ? "slip: f32 = 0" : "distance: f32 = 0"} or ${name}Point = ${type.dim === 3 ? "Vec3" : "Vec2"}.zero.`));
-            return;
-        }
+        if (!type || this.cantKeep(node.name, name, type)) return;
         if (cls.kind === "input" && ["text", "list", "map", "set"].includes(valueOf(type).k)) {
             this.problems.push(problemAt("PTS0001", node.name, `An input can't hold ${spoken(type)}. Use numbers, booleans or Vec2, or send it with a @command.`));
             return;
@@ -2087,6 +2132,22 @@ export class Classes {
             this.matchResultOf = cls;
         }
         (isStatic ? cls.statics : cls.fields).push(field);
+    }
+
+    /** Whether the field `name` can't be of `type`, after saying at `at` what to write instead. */
+    private cantKeep(at: ts.Node, name: string, type: PType): boolean {
+        const part = holdsPart(type);
+        const why = type.k === "event" || type.k === "input" ? `${spoken(type)} can't be a field. Handle events with @on and take inputs as a @simulate parameter.`
+            : part === "wheel" ? `${name} can't keep a wheel: it's a part of its car. Ask for it by its name where you use it, ` +
+                "like drive(frontLeft: Physics3D.WheelCollider), or keep the car and use car.frontLeft."
+            : part ? `${name} can't keep an ${part}: it's its entity's. Ask for this entity's where you use it, like ${NAV_PARTS[part].like}, ` +
+                "or keep the other entity's own class and call a method of it."
+            : type.k === "obstacleSettings" ? `${name} can't keep an obstacle's settings. Write them where you call Navigation.setObstacle, and keep what differs, like radius: f32 = 1.`
+            : type.k === "rayHit" ? `${name} can't keep ${spoken(type)}: it's what this tick found. Keep what you need of it, ` +
+                `like ${type.wheel ? "slip: f32 = 0" : "distance: f32 = 0"} or ${name}Point = ${type.dim === 3 ? "Vec3" : "Vec2"}.zero.`
+            : null;
+        if (why) this.problems.push(problemAt("PTS0001", at, why));
+        return !!why;
     }
 
     /** Why a static marked @matchResult can be no result, with what to write instead; null where it can. */

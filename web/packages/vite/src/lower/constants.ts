@@ -10,6 +10,17 @@ import { OWN_ENUMS, ownEnumNames, problemAt, purrWord, sameType, type Problem, t
 export class Constants {
     constructor(private readonly checker: ts.TypeChecker, private readonly classes: Classes, private readonly problems: Problem[]) {}
 
+    /** Where code gives the field that starts at `node` a value it works out. */
+    private elsewhere(node: ts.Node): string {
+        let field = node;
+        while (field.parent && !ts.isPropertyDeclaration(field)) field = field.parent;
+        if (!ts.isPropertyDeclaration(field)) return "Give it a value that is known before the match.";
+        const name = field.name.getText(), kind = this.classes.byNode.get(field.parent as ts.ClassDeclaration)?.kind;
+        if (kind === "event") return `Give ${name} its value where the event is sent.`;
+        if (kind === "input") return `Give ${name} its value in sample(...).`;
+        return ts.getCombinedModifierFlags(field) & ts.ModifierFlags.Static ? `Give ${name} its value in a static @on(Events.Started) method.` : `Give ${name} its value in the constructor.`;
+    }
+
     /** What the fields of an object of `plain` start as, those of the classes above it first, up to `last` where it's given. */
     startsOf(plain: SimPlain, last: SimPlain = plain): Map<string, ts.Expression> {
         const starts = new Map<string, ts.Expression>();
@@ -131,13 +142,13 @@ export class Constants {
             if (nothing(node)) return null;
             const before = this.problems.length, constant = this.constant(node, type.of) ?? typedZero(type.of);
             if (constant === null && this.problems.length === before) {
-                this.problems.push(problemAt("PTS0002", node, `A field that may be null can't start at ${node.getText()}. Start it at null, and set ${node.getText()} in @on(Events.EarlySpawned).`));
+                this.problems.push(problemAt("PTS0002", node, `A field that may be null can't start at ${node.getText()}. Start it at null. ${this.elsewhere(node)}`));
             }
             return constant;
         }
         if (namesNone(type) && nothing(node) === "undefined") return null;
         const refuse = (why: string) => {
-            this.problems.push(problemAt("PTS0002", node, `Expected a constant: ${why}. Set computed values in @on(Events.EarlySpawned) or spawn.`));
+            this.problems.push(problemAt("PTS0002", node, `Expected a constant: ${why}. ${this.elsewhere(node)}`));
             return null;
         };
         switch (type.k) {

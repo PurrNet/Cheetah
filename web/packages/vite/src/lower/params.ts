@@ -33,7 +33,7 @@ function wider(a: PType, b: PType): PType | null {
 
 /** The method `name` of each class that stands in for the same one: the topmost's first. */
 function standingIn(tree: Tree, method: SimMethod): SimMethod[] {
-    if (method.isStatic || method.kind !== "helper" || method.owner.kind === "plain") return [method];
+    if (method.isStatic || method.kind !== "helper" || method.owner.kind === "plain" || method.begins) return [method];
     const own = (cls: SimMethod["owner"]) => cls.methods.find(m => m.name === method.name && !m.isStatic && m.kind === "helper");
     let root = method;
     for (let at = method.owner.base; at; at = at.base) root = own(at) ?? root;

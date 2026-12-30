@@ -12,9 +12,9 @@ export class Fox extends Simulated {
     empty = new Empty();
     odd = new Odd();
     hud = new Hud();
-    busy = new Busy(4); // expect: PTS0002
-    made = new Busy(0); // expect: PTS0002
-    started = Fox.first(); // expect: PTS0002
+    busy = new Busy(4);
+    made = new Busy(0);
+    started = Fox.first();
     static first(): Mind { return new Mind(); }
 
     @simulate tick() {
