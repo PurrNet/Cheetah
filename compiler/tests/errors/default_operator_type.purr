@@ -1,0 +1,8 @@
+// expect: field 'cost' is float, not Money
+struct Money
+{
+    int cents;
+    Money operator +(Money a, Money b) { return Money { cents = a.cents + b.cents }; }
+}
+component Shop { float cost = Money { cents = 1 } + Money { cents = 2 }; }
+scene Main { }
