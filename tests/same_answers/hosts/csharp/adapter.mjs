@@ -28,6 +28,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
 import { purrcSaid } from "../../purrc_said.mjs";
+import effects from "./effects.mjs";
 import * as handed from "./handed.mjs";
 import * as objects from "../../named.mjs";
 
@@ -237,6 +238,7 @@ export function csharp(options, { engine, print }) {
         return [[c.name, usings + text.slice(USINGS.length)], ...others];
     }
 
+    const lineOf = (path, line) => readFileSync(join(src, basename(path.replaceAll("\\", "/"))), "utf8").split("\n")[line - 1];
     const of = new Map(); // A file of the last game's -> its case
     function lower(list) {
         fresh(src);
@@ -276,11 +278,11 @@ export function csharp(options, { engine, print }) {
         while (left.length) {
             const lowered = lower(left);
             const refused = new Map();
-            for (const [line, path, code, message] of lowered.said.matchAll(/^(.*?\.cs)\(\d+,\d+\): error (\w+): (.*)$/gm)) {
+            for (const [line, path, at, code, message] of lowered.said.matchAll(/^(.*?\.cs)\((\d+),\d+\): error (\w+): (.*)$/gm)) {
                 const name = of.get(basename(path.replaceAll("\\", "/"), ".cs"));
                 if (!left.some(c => c.name === name)) throw Error(line);
                 if (!refused.has(name)) refused.set(name, { refused: [] });
-                refused.get(name).refused.push({ code, message });
+                refused.get(name).refused.push({ code, message, at: lineOf(path, at) });
             }
             if (refused.size) {
                 without([...refused]);
@@ -297,7 +299,9 @@ export function csharp(options, { engine, print }) {
             const leaks = new Map();
             for (const [, path, line, message] of purrcSaid(run.said).matchAll(/^(.*?\.(?:cs|purr))[:(](\d+)[:,]\d+\)?: error: (.*)$/gm)) {
                 const name = path.endsWith(".cs") ? of.get(basename(path.replaceAll("\\", "/"), ".cs")) : at.filter(([l]) => l <= Number(line)).pop()?.[1];
-                if (left.some(c => c.name === name) && !leaks.has(name)) leaks.set(name, { leak: message });
+                if (!left.some(c => c.name === name)) continue;
+                if (!leaks.has(name)) leaks.set(name, { leak: message, leaks: [] });
+                leaks.get(name).leaks.push({ message, at: path.endsWith(".cs") ? lineOf(path, line) : undefined });
             }
             if (leaks.size) {
                 without([...leaks]);
@@ -314,5 +318,5 @@ export function csharp(options, { engine, print }) {
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
         also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller },
-            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }] };
+            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }], effects };
 }
