@@ -226,9 +226,11 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
 
 static type kept_part(const checker *c, const type t, const type_place place, const loc written, const int part, const loc at)
 {
-    if (!is_value_of_object(t) || (c->prog->objects == OBJECTS_MARKED && !marked_kept(c, written, part, t))) return t;
+    if (!is_value_of_object(t) || (c->prog->objects == OBJECTS_MARKED && !marked_kept(c, written, part, t)) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
-    if (c->prog->objects == OBJECTS_MARKED) return cant_keep(c, t, place, at);
+    int kind;
+    if (c->prog->objects == OBJECTS_MARKED
+        || (c->prog->shared_marks && object_marked(c->prog->shared_marks, written, part, &kind) && kind == OBJECT_SHARED)) return cant_keep(c, t, place, at);
     return t;
 }
 
@@ -449,13 +451,36 @@ static bool names_match_object(const checker *c, const expr *e, type declared)
     return holds && c->prog->objects == OBJECTS_MARKED && local_code(c) && (e->kind == E_NAME || e->kind == E_MEMBER || e->kind == E_INDEX);
 }
 
+// What has the checked expression `e` for good, which every line that names it means: NULL when nothing has
+static const char *lasting_place(const expr *e)
+{
+    for (; e; e = e->object) {
+        if (e->kind != E_NAME && e->kind != E_MEMBER && e->kind != E_INDEX) return NULL;
+        if (e->mesh_part || (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_MESH)) return NULL; // `mesh.vertices` is another list each time
+        if (e->bind == BIND_CONST) return "a constant";
+        if (e->bind == BIND_ASSET) return "an asset";
+        if (e->kind == E_MEMBER && e->data_field) return "a data row";
+        if (e->property) return NULL;
+    }
+    return NULL;
+}
+
 // Whether the checked expression `e`, a plain value, goes where the match keeps objects, though something has a name for it:
 // the name should keep an object too, as each place one can come through does (objects_flow.h). Said, as a copy would be
 // another object
 static bool lost_object(const checker *c, const expr *e)
 {
-    if (c->prog->objects != OBJECTS_MARKED) return false;
     while (e->kind == E_DEFAULTED || e->kind == E_TRY) e = e->lhs;
+    if (!e->copied && !e->taken && !local_code(c)) {
+        const char *of = lasting_place(e);
+        if (of) {
+            diag_error(e->at, "the match would have this %s in more than one place, as an object, and %s can't hold one of those yet",
+                       type_name(e->type), of);
+            diag_note("give the place one of its own with '.Copy()'");
+            return true;
+        }
+    }
+    if (c->prog->objects != OBJECTS_MARKED) return false;
     const bool named = (e->kind == E_NAME && (e->bind == BIND_LOCAL || e->bind == BIND_PARAM || e->bind == BIND_FIELD))
         || (e->kind == E_MEMBER && e->field && !e->property) || e->kind == E_INDEX;
     if (!named || e->copied || e->taken) return false;

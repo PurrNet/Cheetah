@@ -73,6 +73,7 @@ typedef struct codegen_options {
     int objects;             // Every list, map and class of the game's languages is an object in a store: for comparisons.
     const char *object_marks; // ...or those of the places this file lists (object_marks_read)
     const struct object_marks *marks; // ...or these: what compiling it the first time found
+    const struct object_marks *shared_marks; // With OBJECTS_STORED: the same, whose objects can't be left plain values
     const struct names *names; // ...and the locals that are names for places (names.h)
     const struct sharing_found *proof; // ...and all the proof found (sharing.h)
     bool again; // It's that second time

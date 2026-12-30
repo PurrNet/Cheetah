@@ -136,8 +136,10 @@ static bool map_entry(const program *prog, const decl *d)
     return false;
 }
 
+// (-1 in Purr's own code, a package's: a list there is a value, whatever a call hands it)
 static int level_at(flow *f, const placing *p, const loc at, const int path)
 {
+    if (at.line && !objects_source(f->prog, diag_source(at.file))) return -1;
     uint64_t key = at.line ? hash_in(hash_in(hash_in(11, (uint64_t)at.file), (uint64_t)at.line), (uint64_t)at.col) : hash_in(13, (uint64_t)(uintptr_t)p->of);
     entry *const e = entry_of(f, hash_in(key, (uint64_t)path));
     if (!e->value) {
@@ -189,7 +191,7 @@ static shape *shape_of(flow *f, const type of, const type_ref *r, const placing 
         const int value = t.kind == TY_MAP ? 1 : 0;
         inner[count].t = t.decl->fields.items[value].type;
         inner[count++].r = written && value < r->args.count ? r->args.items[value] : NULL;
-        if (t.kind != TY_GRID) s->level = level_at(f, p, at, path);
+        if (t.kind != TY_GRID && !object_plain_list(f->prog, t)) s->level = level_at(f, p, at, path);
         break;
     }
     case TY_FAILABLE:
@@ -199,7 +201,8 @@ static shape *shape_of(flow *f, const type of, const type_ref *r, const placing 
         break;
     case TY_STRUCT:
         if (t.decl->task_handle) {
-            inner[count++].t = t.decl->task_value;
+            inner[count].t = t.decl->task_value;
+            inner[count++].r = written && r->args.count ? r->args.items[0] : NULL;
         } else if (map_entry(f->prog, t.decl)) {
             inner[count++].t = t.decl->fields.items[1].type;
         } else {
@@ -423,6 +426,8 @@ static shape *flow_call(ctx *c, const expr *e, const decl *d)
     }
     shape *const gives = made_shape(c, e, e->type);
     hand(&all, result_shape(f, d), gives);
+    // A task holds what its function gave until the match reads it: that is one object, whoever awaits it
+    if (e->type.kind == TY_STRUCT && e->type.decl->task_handle) unite(f, result_shape(f, d), gives);
     if (d->owner && d->owner->generic_of) {
         shape *const *own = own_args(f, d->owner);
         const bool other = self && self->t.decl == d->owner;

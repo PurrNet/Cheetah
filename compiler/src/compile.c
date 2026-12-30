@@ -533,9 +533,11 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     else diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
-    prog->objects_proved = opts->objects == OBJECTS_PROVED;
+    // (Every object in a store: what can't have one there is still an error where the proof says it needs it)
+    prog->objects_proved = opts->objects == OBJECTS_PROVED || (opts->objects == OBJECTS_STORED && !opts->again);
     prog->objects = prog->objects_proved ? OBJECTS_VALUES : opts->objects;
     prog->marks = opts->marks;
+    prog->shared_marks = opts->shared_marks;
     prog->names = opts->names;
     prog->proof = opts->proof;
     prog->of_objects = opts->objects || opts->sharing || opts->again;
@@ -689,6 +691,12 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     if (prog->objects_proved && opts->objects_to) object_marks_write(prog->objects_found, opts->objects_to);
     // Something is kept twice, a local is a name for a place, or a call changes an element that it may move: the game
     // again, with those places keeping objects, those locals written as what they name, and those elements put back
+    if (opts->objects == OBJECTS_STORED && !opts->again) {
+        codegen_options again = *opts;
+        again.shared_marks = prog->objects_found;
+        again.again = true;
+        return compile_inputs_impl(inputs, count, &again, schedule);
+    }
     if (prog->objects_found || (prog->names_found && prog->names_found->any) || prog->goes_around) {
         codegen_options again = *opts;
         again.objects = prog->objects_found ? OBJECTS_MARKED : OBJECTS_VALUES;

@@ -39,6 +39,10 @@ bool object_class(const program *prog, const decl *d);
 
 // Whether the code of `u` is of a language with objects: the game's own, and not a package's or Purr's
 bool objects_unit(const program *prog, const unit *u);
+bool objects_source(const program *prog, const source *src);
+
+// Whether `t` is a list its language has as a plain value: who a C# event tells (`// plain values: List<PurrHeard>`)
+bool object_plain_list(const program *prog, type t);
 
 // The structs that are plain values in the language a file was written in, which its front end says on the file's last
 // line, `// plain values: Row,Cell`, and `length` is then what's before it; NULL where it says nothing, and the file is

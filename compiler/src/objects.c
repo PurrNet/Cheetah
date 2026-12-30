@@ -2,6 +2,7 @@
 #include "objects.h"
 
 #include "say.h"
+#include "types.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,11 +34,13 @@ const char *objects_said(const char *text, size_t *length)
     return names;
 }
 
-bool objects_unit(const program *prog, const unit *u)
+bool objects_source(const program *prog, const source *src)
 {
-    if (prog->objects_said) return u && u->src && u->src->objects;
-    return u && u->src && !u->src->package && strncmp(u->src->path, "<purr", 5) != 0;
+    if (prog->objects_said) return src && src->objects;
+    return src && !src->package && strncmp(src->path, "<purr", 5) != 0;
 }
+
+bool objects_unit(const program *prog, const unit *u) { return u && objects_source(prog, u->src); }
 
 // Whether the type `name` is a plain value in the language it was written in: C#'s structs and tuples, which its front
 // end lists (`// plain values: Row,Cell`)
@@ -50,6 +53,12 @@ static bool plain_value(const program *prog, const str name)
         at = end ? end + 1 : NULL;
     }
     return false;
+}
+
+bool object_plain_list(const program *prog, const type t)
+{
+    if (t.kind != TY_LIST || !prog->plain_values || !strchr(prog->plain_values, '<')) return false;
+    return plain_value(prog, str_from(type_name(t)));
 }
 
 bool object_class(const program *prog, const decl *d)

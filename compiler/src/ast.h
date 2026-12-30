@@ -2509,6 +2509,7 @@ typedef struct program {
     bool objects_proved;       // Which are kept twice is to be found (sharing.h), and which places have to keep objects for that:
     const struct sharing_found *proof; // What the proof found when the game was compiled the first time, for the second
     bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
+    const struct object_marks *shared_marks; // Every object is in a store: those that have to be, for the errors where one can't
     bool objects_said;         // ...which those files say themselves (objects_said)
     bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (names_check.inc)
     const struct names *names; // Which locals are names for places, compiled as those (names.h): what the first compile found
