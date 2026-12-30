@@ -323,6 +323,10 @@ namespace PurrNet.Cheetah.CSharp
             };
         }
 
+        // `Func<int> next = () => count += 1;`: what the lambda gives. (An Action's is a line of its own)
+        bool IsLambdaValue(AssignmentExpressionSyntax a) =>
+            Unwrapped(a).Parent is AnonymousFunctionExpressionSyntax lambda && model.GetSymbolInfo(lambda).Symbol is IMethodSymbol { ReturnsVoid: false } gives && !(IsTask(gives.ReturnType, out var result) && result == null);
+
         static string AssignmentValueRefused(AssignmentExpressionSyntax a) =>
             $"`{a}` can't be used as a value in the middle of a line in simulated code. Write `{a};` on its own line first, then use `{a.Left}`.";
     }

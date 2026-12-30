@@ -307,7 +307,7 @@ namespace PurrNet.Cheetah.CSharp
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    if (IsAssignmentValue(a) && Refusals == said)
+                    if ((IsAssignmentValue(a) || IsLambdaValue(a)) && Refusals == said)
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
