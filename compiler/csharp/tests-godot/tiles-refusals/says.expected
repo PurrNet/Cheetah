@@ -1,2 +1,25 @@
-PCS0548 `View(() => Tiles.EraseCell(new Vector2I(Dug, 0)));`. If the tiles have collision, this changes only what players see: the match keeps their collision as it was built. Make each tile that can change a scene with a simulated class and a collision shape, and spawn or free it instead.
-PCS0548 `View(() => Tiles.Visible = false);`.
+PGC0207 `Visible` of a TileMapLayer isn't part of the match. >> set it in `_Process`, from what simulated code keeps in a field. >> set its `Enabled` here.
+PGC0207 `Hide()` of a TileMapLayer isn't part of the match.
+PGC0207 `TileSet` of a TileMapLayer isn't part of the match. >> Put what tiles it's to have in one TileSet, or use a layer for each.
+PGC0207 `SetPattern()` of a TileMapLayer isn't part of the match. >> `SetCell` each.
+PGC0207 `UpdateInternals()` of a TileMapLayer isn't part of the match. >> so leave this out.
+PGC0207 `FixInvalidTiles()` of a TileMapLayer isn't part of the match. >> Simulated code can call `SetCell`, `EraseCell`, >> and set its `Enabled` and `CollisionEnabled`.
+PGC0207 `SetCellsTerrainConnect()` of a TileMapLayer isn't part of the match. >> Give each cell its tile, those beside it too: `Ground.SetCell(cell, sourceId, atlasCoords);`.
+PGC0207 `GetCoordsForBodyRid()` of a TileMapLayer isn't part of the match. >> `Ground.LocalToMap(Ground.ToLocal(point - normal))`.
+PGC0207 `GetCellSourceId()` in the match takes the cell alone
+PGC0207 Set all of `Ground.Enabled` at once: `Ground.Enabled = ...;`
+PGC0207 `GetSourceCount()` of a TileSet isn't part of the match >> read its `TileSize`
+PGC0207 `Terrain` is what the TileSet says of this tile wherever it is >> give it another tile, or an alternative of this one
+PGC0207 `ZIndex` of a TileData isn't part of the match >> `GetCustomData("name")`
+PGC0207 Say what type `data.GetCustomData("hardness")` is where you read it: `(int)data.GetCustomData("hardness")`
+PGC0207 `GetCustomData()` takes the name of a custom data layer, written there: `data.GetCustomData("hardness")`.
+PGC0207 Simulated code can't read a tile's custom data as `PackedScene`.
+PGC0207 `GetCollisionPolygonsCount()` takes a layer's number, written there: `data.GetCollisionPolygonsCount(0)`.
+PGC0207 To choose one as the game runs, hold them in a field: `[Export] public TileMapLayer[] Grounds`.
+PGC0207 `GetNode` finds a TileMapLayer under this script's own node only. >> `[Export] public TileMapLayer`
+PGC0207 `new TileMapLayer` makes a node that the match hasn't got. >> `GetParent().AddChild(RoomScene.Instantiate());`
+PCS0548 If the tiles have collision, this changes only what players see >> choose Extract TileMap layers as individual TileMapLayer nodes
+PCS0544 so a View can't use it as Godot's node. >> do it in `_Process`
+PCS0510 `Kept` can't keep a tile's data from one tick to another. >> Keep the cell it's in
+PCS0510 `Cells` is Godot's own array >> Make it `List<Vector2I> Cells`
+PCS0506 `_Process` runs only on this machine, so it can't change `Ground`.

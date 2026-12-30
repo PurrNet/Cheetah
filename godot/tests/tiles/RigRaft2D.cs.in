@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// raft2d.gd in C#: goes to and fro with a layer on it
+public partial class RigRaft2D : SimulatedAnimatableBody2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Position += new Vector2(Match.DeltaTime * (Ticks % 120 < 60 ? 60f : -60f), 0f);
+    }
+}

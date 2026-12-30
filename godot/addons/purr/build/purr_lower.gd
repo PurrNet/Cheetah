@@ -244,6 +244,8 @@ var animator_uses := []           # the names scripts use of an animator, as pur
 var animator_players := []        # {controller, classes}: the classes of each node that plays one
 var baked_animators := {}         # controller's row: what PurrBuildAnimator.describe said of it
 var navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the scenes, which the build reads
+var tiles := PurrBuildTiles.new()    # ...and their TileMapLayers, where simulated code uses one
+var tile_sets_finder := Callable()   # The project's TileSets, asked for the type of a custom data layer
 var navigation_asks := []         # where simulated code asks a baked NavMesh, as purr checks it (PurrBuildNavigation.write)
 var met := {}                     # what the match's scenes can come to have, once it's lowered (_reach)
 var _code_scenes := {}            # the scenes simulated code names: {whose it is, as navigation_asks has it: {path: true}}
@@ -602,7 +604,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for k in range(1, levels.size()):
 		everywhere.append_array(levels[k].scene)
 	var spawners := _spawners(scene)   # before the scenes' own physics is looked at: what they spawn may have it
+	if not scripts.any(func(s: Dictionary) -> bool: return PurrLowerTiles.may_use(s.text)):   # A TileMapLayer with no tiles in it stays so
+		everywhere = everywhere.filter(func(n: Dictionary) -> bool: return not n.has("only"))
 	for n in everywhere:
+		tiles.colliding = tiles.colliding or n.get("tilemap", {}).get("collides", false)
 		if n.get("body", {}).size() > 0:
 			physics = true
 	for name in _classes:
@@ -699,6 +704,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	if tiles.used:
+		_emit(tiles.text(self), "", 0)
 	if not navigation.named.is_empty():
 		_emit(PurrLowerObstacle.said(navigation.named), "", 0)
 	met = _reach(everywhere)
@@ -903,7 +910,7 @@ const MAP_KEY_PURR := ["int", "string", "int2", "int3", "PlayerID", "Entity"]
 const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D", "SimulatedRigidBody3D", "SimulatedAnimatableBody3D",
 	"SimulatedVehicleBody3D", "VehicleBody3D", "VehicleWheel3D", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "CollisionShape",
 	"SimulatedCharacterBody3D", "SimulatedArea3D", "PhysicsBody3D", "RigidBody3D", "CollisionObject3D", "Area3D", "StaticBody3D", "AnimatableBody3D", "CharacterBody3D",
-	"RayCast3D", "RayCast2D", "RayCast", "NavigationObstacle3D", "NavigationRegion3D", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
+	"RayCast3D", "RayCast2D", "RayCast", "NavigationObstacle3D", "NavigationRegion3D", "TileMapLayer", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
 	"PhysicsBody2D", "RigidBody2D", "CollisionObject2D", "Area2D", "StaticBody2D", "AnimatableBody2D", "CharacterBody2D"]
 
 
@@ -1494,6 +1501,9 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 		return "Navigation.NavMesh"
 	if t == PurrLowerObstacle.VALUE:
 		return PurrLowerObstacle.STRUCT
+	if t == PurrLowerTiles.DATA:
+		PurrLowerTiles.uses(self)
+		return "Tiles.Tile"
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
 	if t == "Navigation.NearestPoint":
@@ -1568,8 +1578,10 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Entity:" + t
 	if t == "SimulatedVehicleBody3D":
 		return PurrLowerVehicle.CAR
-	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES or t in PurrLowerObstacle.TYPES:
-		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay, PurrLowerObstacle)
+	if t in ["VehicleBody3D", "VehicleWheel3D", PurrLowerTiles.LAYER] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES or t in PurrLowerObstacle.TYPES:
+		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay, PurrLowerObstacle, PurrLowerTiles)
+	if t == PurrLowerTiles.DATA:
+		return t
 	if moving_body(t) != "":
 		return "Entity:" + t   # ...and a body's speed
 	if t in NODE_TYPES:
@@ -1606,6 +1618,10 @@ func purr_of_ctx(t: String) -> String:
 		return t
 	if t == PurrLowerObstacle.VALUE:
 		return PurrLowerObstacle.STRUCT
+	if t == PurrLowerTiles.DATA:
+		return "Tiles.Tile"
+	if t == PurrLowerTiles.SET:   # (what a layer's `tile_set` is asked by)
+		return "Entity"
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
 	if t == "Navigation.NearestPoint":
@@ -4468,7 +4484,7 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			# how it looks
 			if PurrLowerShape.SHAPES.has(base):
 				return j > start and PurrLowerShape.SIZES.has(field)
-			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == "VehicleWheel3D" and \
+			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == PurrLowerTiles.LAYER and field in PurrLowerTiles.SETTINGS) or (base == "VehicleWheel3D" and \
 				[PurrLowerVehicle.SAID, PurrLowerVehicle.TAKES, PurrLowerVehicle.SETTINGS].any(func(names: Dictionary) -> bool: return names.has(field))))
 		if field == "owner_id" or (base != "SimulatedComponent" and placed):
 			return true
@@ -4685,6 +4701,7 @@ func _scene(scene: Array, level := 0) -> void:
 	PurrLowerVehicle.link(self, scene, scene_file)
 	PurrLowerShape.link(self, scene, scene_file, true)
 	PurrLowerRay.link(self, scene, scene_file)
+	tiles.settle(scene, scene_file)
 	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked), scene_file)
 	navigation.settle(scene_file, scene)
 	for n in scene:
@@ -4783,7 +4800,7 @@ func _links_on(n: Dictionary) -> Dictionary:
 # Whether a node is scenery, which nothing moves but a node above it and no code of the match's is on: the runner has
 # nothing to show of it
 static func _still(n: Dictionary) -> bool:
-	return not n.has("wheel") and not n.has("moved") and not n.has("spawner") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
+	return not n.has("wheel") and not n.has("moved") and not n.has("spawner") and not PurrBuildTiles.has(n) and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
 
 
 # The components of a node's SimulatedComponent children, which go on its entity, with the Inspector's values; each is
@@ -5406,6 +5423,8 @@ func _character(n: Dictionary) -> String:
 # A 2D body's shapes as Box2D's, grouped as _shapes' are: each solid one weighing the body's mass over its area (Box2D
 # weighs a shape by its density and area, Godot spreads a body's mass over its shapes by their areas)
 func _shapes_2d(n: Dictionary) -> Array:
+	if PurrBuildTiles.has(n):
+		return tiles.shapes(self, n)
 	var body: Dictionary = n.get("body", {})
 	var area := 0.0
 	for s in body.get("shapes", []):
@@ -5981,6 +6000,9 @@ func scene_of(path: String) -> int:
 	_scene_info.append(info)
 	if info.get("body", {}).size() > 0:
 		physics = true
+	if ([info] + info.get("nested", [])).any(func(n: Dictionary) -> bool: return n.get("tilemap", {}).get("collides", false)):
+		tiles.colliding = true
+		physics = physics or tiles.used
 	# Its own scene fields name scenes too
 	if _classes.has(info.get("class", "")):
 		_field_values(info.class, info.get("fields", {}))
@@ -6028,6 +6050,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 	PurrLowerVehicle.link(self, [info] + nested, path)
 	PurrLowerShape.link(self, [info] + nested, path)
 	PurrLowerRay.link(self, nested, path, info)
+	tiles.settle(nested, path, info)
 	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked), path)
 	navigation.settle(path, nested, info)
 	_on_a_body(info, path)
@@ -6118,6 +6141,7 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	if not comps.is_empty():
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)
 	parts.append_array(navigation.of_made_root(scenes[i].path))
+	parts.append_array(tiles.components(self, info))
 	parts.append("GodotScene { scene = %d }" % i)
 	if not info.get("body", {}).is_empty() and BASES.get(_classes[root].base, "") == "":
 		parts.append("Godot.BodyRoot")

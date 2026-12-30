@@ -126,6 +126,7 @@ var _authentication := PurrAuthentication.new()
 var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(self)
 ## ...and a PurrNavigationAgent3D
 var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
+var _tiles := preload("res://addons/purr/runtime/tiles_shown.gd").new(self)
 ## The packets of Session.send_packet and Session.subscribe, GDScript's and C#'s
 var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
@@ -741,6 +742,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_removed = PackedStringArray(data.get("removed", []))
 	_pixels = float(data.get("pixels", 0))
 	_load_screen(data.get("screen", {}))
+	_tiles.next_build(data)
 	_load_actions(data.get("actions", {}))
 	_collect_watched_classes()
 
@@ -1562,7 +1564,7 @@ func _sync_view_want() -> void:
 	if schema != null:
 		for t in schema.types:
 			var tname: String = t.get("name", "")
-			if (tname in ["Animator.Animated", "Navigation.Follower"] or AGENT_SIGNALS.has(tname) or tname.begins_with(VIEWS) or tname.begins_with("PurrShown_") or tname.begins_with("PurrShownVerified_") or tname.begins_with("Changed<")) and not wanted_seen.has(tname):
+			if (tname in ["Animator.Animated", "Navigation.Follower", _tiles.TYPE] or AGENT_SIGNALS.has(tname) or tname.begins_with(VIEWS) or tname.begins_with("PurrShown_") or tname.begins_with("PurrShownVerified_") or tname.begins_with("Changed<")) and not wanted_seen.has(tname):
 				wanted_seen[tname] = true
 				wanted.append(tname)
 			else:
@@ -1942,6 +1944,8 @@ func _unbind_slot(s: int, outlived := {}) -> void:
 	_slot_node[s] = null
 	if was != null and is_instance_valid(was):
 		_slot_of.erase(was.get_instance_id())
+		if was is TileMapLayer:
+			_tiles.left(was)
 	if _heard_here:
 		for node in [was] + (_slot_comp_nodes[s] if _slot_comp_nodes[s] != null else []):
 			_hush_here(node)
@@ -2476,6 +2480,8 @@ func _apply_step(step: Array) -> void:
 			_hear_here(s)
 			_bind_place(s)
 			_bind_script(s, node)
+			if node is TileMapLayer:
+				_tiles.came(node, birth, lineage)
 			_register_views(s, node, birth, lineage)
 			if not _system_views.is_empty():
 				_bind_system_views(s, node, cls)
@@ -2590,6 +2596,7 @@ func _apply_step(step: Array) -> void:
 		var rest: Array = simulation._write_fields()
 		if not rest.is_empty():
 			_write_changes(rest)
+	_tiles.frame()
 
 	var singleton_changes = step[20] if step.size() > 20 else null
 	if singleton_changes != null:
@@ -3835,10 +3842,10 @@ func _show_shape(node: Node, fname: StringName, v) -> void:
 		node.shape.set(fname, v)
 
 
-# What the match has of an obstacle (Godot.NavigationObstacle) or a region that code switches (Godot.NavigationRegion), on the
-# node's own members. C#'s come here too (PurrGodotBridge.Ground)
+# What the match has of an obstacle (Godot.NavigationObstacle), a region that code switches (Godot.NavigationRegion) or a
+# TileMapLayer (Godot.TileMapLayer), on the node's own members. C#'s come here too (PurrGodotBridge.Ground)
 func _show_ground(node: Node, fname: StringName, v) -> void:
-	var its: Dictionary = _convert_val(v) if fname == &"shape" else {fname: v} if fname in [&"enabled", &"navigation_layers", &"process_mode"] else {}
+	var its: Dictionary = _convert_val(v) if fname == &"shape" else {fname: v} if fname in [&"enabled", &"collision_enabled", &"navigation_layers", &"process_mode"] else {}
 	for name in its:
 		var value = PackedVector3Array(its[name]) if name == "vertices" else its[name] & 0xFFFFFFFF if its[name] is int else its[name]
 		if node.get(name) != value:
@@ -3846,7 +3853,7 @@ func _show_ground(node: Node, fname: StringName, v) -> void:
 
 
 static func _is_ground(node: Object) -> bool:
-	return node is NavigationObstacle3D or node is NavigationRegion3D
+	return node is NavigationObstacle3D or node is NavigationRegion3D or node is TileMapLayer
 
 
 func _write_field(node: Object, fname: StringName, v) -> void:

@@ -203,7 +203,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
 | A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
-| A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Tiles your code changes in a match don't change them |
+| A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Where simulated code changes the tiles, its colliders follow ([Tilemaps](tilemaps.md)) |
 | A `CompositeCollider2D` on a body that moves | One body of its merged shapes: give the object a `PurrRigidbody2D` (Make Simulated does). Unity's `Rigidbody2D` stays beside it, because the composite requires one, and the match doesn't use it |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics 2D) | The same, set as the match starts |
@@ -609,7 +609,7 @@ public class Hauler : SimulatedIdentity
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
 | A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
-| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is |
+| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is. Simulated code can change the tiles ([Tilemaps](tilemaps.md)) |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
 
@@ -659,7 +659,8 @@ rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `lo
 `Physics2D.TilemapCollider` is a level of square tiles: cell `(col, row)` is `solid[row * columns + col]`, with its
 lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
 are. On a static or kinematic body their surface is one outline, so nothing catches on the seams between tiles that lie
-flat; a trigger's tiles, and a dynamic body's, are boxes side by side.
+flat; a trigger's tiles, and a dynamic body's, are boxes side by side. Simulated code can change its tiles
+([Tilemaps](tilemaps.md)).
 :::
 
 ## One-way platforms
@@ -1713,7 +1714,8 @@ added by code to a child collider's object.
   steps a tick.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.
 - **A `TileMapLayer`'s tiles are one surface only where a tile's one polygon is its whole square**, in a square TileSet;
-  slopes and isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row.
+  slopes and isometric and hexagonal sets' tiles are each their own. In a game whose simulated code
+  uses a layer, all that touch are one ([Tilemaps](tilemaps.md)). Whole-square one-way tiles are merged along a row.
 - **A 2D node's `hidden` signal** is sent as the entity goes, as the 3D bases' is; Godot also sends it as the node is
   hidden.
 - **The runner freezes each `RigidBody2D` it shows** and sets each node's place from its body.

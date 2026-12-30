@@ -59,6 +59,11 @@ namespace PurrNet.Cheetah.CSharp
                 string place = Expression(on);
                 value = Tested(place + " != null", place + " == null");
             }
+            else if (IsAsset(type) && Calm(on)) // An asset, or none (ScriptableObjects, Unity.Tilemaps)
+            {
+                string asset = OperandText(Expression(on));
+                value = Tested(asset + " != default", asset + " == default");
+            }
             else
             {
                 return null;
@@ -227,6 +232,8 @@ namespace PurrNet.Cheetah.CSharp
                 return node;
             if (GodotLoaded(binding, model) is string path)
                 return GodotLoadedName(path);
+            if (model.GetTypeInfo(on).Type is INamedTypeSymbol asset && IsAsset(asset) && !symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol))
+                return AssetReadOf(binding, symbol, asset, Expression(on));
             if (code != null && IsReference(model.GetTypeInfo(on).Type) && ReachedMember(binding, symbol) is string reached)
                 return reached;
             // (a collider's Transform and its GameObject are the object it is on)
@@ -334,9 +341,14 @@ namespace PurrNet.Cheetah.CSharp
                 Report(maybe.OperatorToken, "PCS0132", $"`?.` isn't supported on a scene. Use `if ({Short(on)} != null)`, then `{Short(on)}.` in it.");
                 return "default";
             }
+            if (IsAsset(type) && !Calm(on))
+            {
+                Report(maybe.OperatorToken, "PCS0132", $"Store `{on}` in a local first: `var {Lower(type.Name)} = {on};`, then use `{Lower(type.Name)}?.` here.");
+                return "default";
+            }
             if (AskedInterfaceAdvice(on, model) is string face)
                 return RefuseAt(on, "PCS0504", face);
-            Report(maybe.OperatorToken, "PCS0132", IsReference(type) && Named(on)?.There != null
+            Report(maybe.OperatorToken, "PCS0132", IsAsset(type) || IsReference(type) && Named(on)?.There != null
                 ? "This `?.` may give no value. Add a default (`target?.health ?? 0`), store it (`int? health = target?.health;`), or check `if (target != null)` first."
                 : IsNullable(type)
                     ? "This `?.` may give no value. Add a default (`aim?.x ?? 0`), store it (`float? x = aim?.x;`), or check `if (aim != null)` and read `aim.Value.x`."
@@ -381,6 +393,14 @@ namespace PurrNet.Cheetah.CSharp
                     || model.GetSymbolInfo(Strip(b.Right)).Symbol is IFieldSymbol { Name: "Empty", ContainingType: { SpecialType: SpecialType.System_String } })
                     return Expression(left);
                 return RefuseAt(b, "PCS0103", $"Text is never `null` in simulated code: with no value it is empty. {(Calm(left) && IsPlace(left) ? $"Use `{left}.Length > 0 ? {left} : {Short(b.Right)}`" : $"Store `{Short(left)}` in a local, then use its `Length`: `found.Length > 0 ? found : {Short(b.Right)}`")}.");
+            }
+            // An asset, or another where it's none
+            if (IsAsset(model.GetTypeInfo(left).Type))
+            {
+                if (!Calm(left))
+                    return RefuseAt(left, "PCS0132", $"Store `{left}` in a local first: `var found = {left};`, then write `found ?? {Short(b.Right)}`.");
+                string asset = OperandText(Expression(left));
+                return "(" + asset + " != default ? " + asset + " : " + Arm(b.Right) + ")";
             }
             if (code == null || !IsReference(model.GetTypeInfo(left).Type) || !(Named(left) is Maybe named))
                 return null;
@@ -439,8 +459,8 @@ namespace PurrNet.Cheetah.CSharp
             if (KeptBodyAssigned(a) is string own)
                 return own;
             // A Godot scene's name is a value that may be none (Godot.Prefabs)
-            bool reference = IsReference(type), scene = IsGodotHost && IsPrefabValue(a.Left, model);
-            if (!reference && !scene && !IsNullable(type))
+            bool reference = IsReference(type), scene = IsGodotHost && IsPrefabValue(a.Left, model), asset = IsAsset(type);
+            if (!reference && !scene && !asset && !IsNullable(type))
             {
                 Report(a.OperatorToken, "PCS0103", $"`{a.Left}` is never `null` in simulated code. {(IsShared(type) ? $"The {CollectionKind(type)} starts empty, so remove this line." : "Remove this line, or store a `bool` for whether it was set.")}");
                 return "default";
@@ -456,7 +476,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(a.OperatorToken, "PCS0132", $"`??=` reads `{a.Left}` and then sets it, and working out where that is does something each time. Write `{FoundFrom(a.Left)}` on a line before, in a local, and use the local here.");
                 return "default";
             }
-            string missing = scene ? PrefabText(a.Left) + " == default" : reference ? (Named(a.Left) is Maybe named ? named.There == null ? "false" : named.Missing : null) : Expression(a.Left) + " == null";
+            string missing = scene ? PrefabText(a.Left) + " == default" : asset ? Expression(a.Left) + " == default" : reference ? (Named(a.Left) is Maybe named ? named.There == null ? "false" : named.Missing : null) : Expression(a.Left) + " == null";
             if (missing == null)
             {
                 Report(a.OperatorToken, "PCS0132", $"`??=` isn't supported on `{a.Left}`. Use `if ({a.Left} == null)`.");
