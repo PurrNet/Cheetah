@@ -144,7 +144,7 @@ public:
 	UPROPERTY() FVector Middle = FVector::ZeroVector;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrBodyComponent> Body;
 
-	AIsland() { Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body")); }
+	AIsland() { Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body")); }   // #include "PurrBody.h"
 
 	ON(Spawned) void Build()
 	{
