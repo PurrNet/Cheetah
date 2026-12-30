@@ -127,6 +127,7 @@ void ASums_Vectors(float X) given (mut ASums self)
     self.Places.Add(Math.Rotate(UnrealSafeTurn(Turn, 2.0), float3(0, 1, 0)));
     Turn = UnrealSafeTurn(Turn, 2.0);
     self.Places.Add(Math.Rotate(Turn, float3(0, 0, 1)));
+    self.Places.Add(Math.Rotate(UnrealSafeTurn(quaternion(0.00001 * X, 0, 0, 0), 0.00000001), float3(0, 1, 0)));
 }
 
 void ASums_Turns(float X) given (mut ASums self, Entity purrMe, mut Transform purrPlace, World purrWorld)

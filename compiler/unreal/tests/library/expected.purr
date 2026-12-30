@@ -90,7 +90,7 @@ void FTransform_Blend(mut FTransform self, FTransform From, FTransform To, float
         }
         else
         {
-            quaternion purrGiven1 = Math.Normalize(UnrealFastLerp(From.Rotation, To.Rotation, Alpha));
+            quaternion purrGiven1 = UnrealSafeTurn(UnrealFastLerp(From.Rotation, To.Rotation, Alpha), 0.00000001);
             float3 purrGiven2 = Math.Lerp(From.Translation, To.Translation, Alpha);
             float3 purrGiven3 = Math.Lerp(From.Scale3D, To.Scale3D, Alpha);
             self = FTransform { Rotation = purrGiven1, Translation = purrGiven2, Scale3D = purrGiven3 };
@@ -102,22 +102,22 @@ FTransform UKismetMathLibrary_TLerp(FTransform A, FTransform B, float Alpha, ELe
 {
     if (InterpMode == ELerpInterpolationMode.EulerInterp)
     {
-        float3 purrGiven1 = UKismetMathLibrary_RLerp(UnrealDegrees(Math.Normalize(FTransform_GetRotation(A))), UnrealDegrees(Math.Normalize(FTransform_GetRotation(B))), Alpha, false);
+        float3 purrGiven1 = UKismetMathLibrary_RLerp(UnrealDegrees(UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001)), UnrealDegrees(UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001)), Alpha, false);
         float3 purrGiven2 = Math.Lerp(FTransform_GetTranslation(A), FTransform_GetTranslation(B), Alpha);
         float3 purrGiven3 = Math.Lerp(FTransform_GetScale3D(A), FTransform_GetScale3D(B), Alpha);
         return FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 };
     }
     mut FTransform Out = FTransform { };
-    quaternion purrGiven4 = Math.Normalize(FTransform_GetRotation(A));
+    quaternion purrGiven4 = UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001);
     float3 purrGiven5 = FTransform_GetTranslation(A);
     float3 purrGiven6 = FTransform_GetScale3D(A);
-    quaternion purrGiven7 = Math.Normalize(FTransform_GetRotation(B));
+    quaternion purrGiven7 = UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001);
     float3 purrGiven8 = FTransform_GetTranslation(B);
     float3 purrGiven9 = FTransform_GetScale3D(B);
     FTransform_Blend(Out, FTransform { Rotation = purrGiven4, Translation = purrGiven5, Scale3D = purrGiven6 }, FTransform { Rotation = purrGiven7, Translation = purrGiven8, Scale3D = purrGiven9 }, Alpha);
     if (InterpMode == ELerpInterpolationMode.DualQuatInterp)
     {
-        FTransform_SetTranslation(Out, UnrealHelix(FTransform_GetTranslation(A), Math.Normalize(FTransform_GetRotation(A)), FTransform_GetTranslation(B), Math.Normalize(FTransform_GetRotation(B)), Alpha));
+        FTransform_SetTranslation(Out, UnrealHelix(FTransform_GetTranslation(A), UnrealSafeTurn(FTransform_GetRotation(A), 0.00000001), FTransform_GetTranslation(B), UnrealSafeTurn(FTransform_GetRotation(B), 0.00000001), Alpha));
     }
     return Out;
 }
@@ -1196,6 +1196,7 @@ double UnrealFmodOfDouble(double x, double y)
 }
 float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }
 float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }
 double UnrealAcosOfDouble(double x) { return Math.Acos(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
 double UnrealAsinOfDouble(double x) { return Math.Asin(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
 float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }

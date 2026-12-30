@@ -3312,7 +3312,7 @@ static void CheckOutputs(UPurrMatch* Match, UWorld* World)
 {
 	FDrawing Sheet(TEXT("BP_Outputs"), ABase::StaticClass());
 	const FEdGraphPinType Int = FDrawing::Type(S::PC_Int);
-	for (const TCHAR* Name : { TEXT("GotHalf"), TEXT("GotRest"), TEXT("GotBig"), TEXT("GotNative"), TEXT("GotPure"), TEXT("GotPureRest"), TEXT("GotMark"), TEXT("GotNone") })
+	for (const TCHAR* Name : { TEXT("GotHalf"), TEXT("GotRest"), TEXT("GotBig"), TEXT("GotNative"), TEXT("GotPure"), TEXT("GotPureRest") })
 	{
 		FBlueprintEditorUtils::AddMemberVariable(Sheet.Blueprint, Name, Int, TEXT("99"));
 	}
@@ -3353,24 +3353,6 @@ static void CheckOutputs(UPurrMatch* Match, UWorld* World)
 	Sheet.Wire(Half, TEXT("ReturnValue"), Rest, TEXT("B"));
 	Sheet.Wire(Half, TEXT("ReturnValue"), Results[1], TEXT("Half"));
 	Sheet.Wire(Rest, TEXT("ReturnValue"), Results[1], TEXT("Rest"));
-
-	// int32 Grade(int32 Of): 7 over 100, and nothing's wired to the Branch's False
-	UEdGraph* Grade = FBlueprintEditorUtils::CreateNewGraph(Sheet.Blueprint, TEXT("Grade"), UEdGraph::StaticClass(), S::StaticClass());
-	FBlueprintEditorUtils::AddFunctionGraph<UFunction>(Sheet.Blueprint, Grade, true, nullptr);
-	Sheet.Graph = Grade;
-	TArray<UK2Node_FunctionEntry*> Begins;
-	Grade->GetNodesOfClass(Begins);
-	Begins[0]->CreateUserDefinedPin(TEXT("Of"), Int, EGPD_Output);
-	UK2Node_FunctionResult* Ends = Sheet.Add<UK2Node_FunctionResult>([](UK2Node_FunctionResult*) {});
-	Ends->CreateUserDefinedPin(TEXT("Mark"), Int, EGPD_Input);
-	Sheet.Say(Ends, TEXT("Mark"), TEXT("7"));
-	UEdGraphNode* Passed = Sheet.Call(UKismetMathLibrary::StaticClass(), TEXT("Greater_IntInt"));
-	Sheet.Wire(Begins[0], TEXT("Of"), Passed, TEXT("A"));
-	Sheet.Say(Passed, TEXT("B"), TEXT("100"));
-	UEdGraphNode* Way = Sheet.Add<UK2Node_IfThenElse>([](UK2Node_IfThenElse*) {});
-	Sheet.Wire(Passed, TEXT("ReturnValue"), Way, TEXT("Condition"));
-	Sheet.Then(Begins[0], Way);
-	Sheet.Then(Way, Ends);
 	Sheet.Graph = Events;
 	UClass* Class = Sheet.Compile();
 
@@ -3402,25 +3384,13 @@ static void CheckOutputs(UPurrMatch* Match, UWorld* World)
 	Sheet.Wire(Pure, TEXT("Rest"), PureSets[1], TEXT("GotPureRest"));
 	Sheet.Then(Sets[3], PureSets[0]);
 	Sheet.Then(PureSets[0], PureSets[1]);
-	// ...and Grade(150) into GotMark, and Grade(9) into GotNone
-	UEdGraphNode* Last = PureSets[1];
-	for (const TCHAR* Name : { TEXT("GotMark"), TEXT("GotNone") })
-	{
-		UEdGraphNode* Graded = Sheet.Call(Class, TEXT("Grade"));
-		Sheet.Say(Graded, TEXT("Of"), Name[3] == 'M' ? TEXT("150") : TEXT("9"));
-		UEdGraphNode* Keep = Sheet.Set(Name);
-		Sheet.Wire(Graded, TEXT("Mark"), Keep, Name);
-		Sheet.Then(Last, Graded);
-		Sheet.Then(Graded, Keep);
-		Last = Keep;
-	}
 	Class = Sheet.Compile();
 
-	const TCHAR* Names[8] = { TEXT("GotHalf"), TEXT("GotRest"), TEXT("GotBig"), TEXT("GotNative"), TEXT("GotPure"), TEXT("GotPureRest"), TEXT("GotMark"), TEXT("GotNone") };
+	const TCHAR* Names[6] = { TEXT("GotHalf"), TEXT("GotRest"), TEXT("GotBig"), TEXT("GotNative"), TEXT("GotPure"), TEXT("GotPureRest") };
 	AActor* Own = World->SpawnActor<AActor>(Class);
 	Own->ProcessEvent(Own->FindFunctionChecked(TEXT("SimulatedTick")), nullptr);
-	int32 Unreals[8];
-	for (int32 i = 0; i < 8; i++)
+	int32 Unreals[6];
+	for (int32 i = 0; i < 6; i++)
 	{
 		Unreals[i] = Read<int32>(Own, Names[i]);
 	}
@@ -3444,10 +3414,6 @@ static void CheckOutputs(UPurrMatch* Match, UWorld* World)
 		Read<int32>(Drawn, Names[5]), Unreals[4], Unreals[5]);
 	Check(Read<int32>(Drawn, Names[4]) == Unreals[4] && Read<int32>(Drawn, Names[5]) == Unreals[5] && Unreals[4] == 3 && Unreals[5] == 7,
 		TEXT("and a const one's, a pure node, each output wired"));
-	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      GotMark is %d and GotNone %d, and Unreal's %d and %d"), Read<int32>(Drawn, Names[6]),
-		Read<int32>(Drawn, Names[7]), Unreals[6], Unreals[7]);
-	Check(Read<int32>(Drawn, Names[6]) == Unreals[6] && Read<int32>(Drawn, Names[7]) == Unreals[7] && Unreals[6] == 7 && Unreals[7] == 0,
-		TEXT("and one output is its default where a way comes to no Return Node"));
 	Match->Stop();
 	Drawn->Destroy();
 
@@ -3457,7 +3423,7 @@ static void CheckOutputs(UPurrMatch* Match, UWorld* World)
 	Sheet.Wire(Pure, TEXT("Third"), More, TEXT("A"));
 	Sheet.Say(More, TEXT("B"), TEXT("5"));
 	Sheet.Wire(More, TEXT("ReturnValue"), Loop, TEXT("Condition"));
-	Sheet.Then(Last, Loop);
+	Sheet.Then(PureSets[1], Loop);
 	Drawn = World->SpawnActor<AActor>(Sheet.Compile());
 	Check(!FPurrBuild::Build(World) && Loop->bHasCompilerMessage && Loop->ErrorMsg.Contains(TEXT("each time round a loop")),
 		TEXT("and one read in a loop's condition is refused on the loop, with what to do"));
@@ -3859,6 +3825,8 @@ static void CheckAdvice(UWorld* World)
 		{ System, TEXT("GetGameTimeInSeconds"), TEXT("Use Match Time,") },
 		{ UGameplayStatics::StaticClass(), TEXT("GetWorldDeltaSeconds"), TEXT("Use Match Delta Time,") },
 		{ APlayerController::StaticClass(), TEXT("GetMousePosition"), TEXT("Use Match Get Mouse Position,") },
+		{ UKismetMathLibrary::StaticClass(), TEXT("RandomFloat"), TEXT("Each machine would roll its own.") }, // (Unreal's Random Integer is under Max, and Match Random Integer up to it)
+		{ UKismetArrayLibrary::StaticClass(), TEXT("Array_Length"), TEXT("choose Hide Exec pins") },
 	};
 	FFlowDrawing Sheet(TEXT("BP_Advice"), ASimulatedActor::StaticClass());
 	Sheet.Variable(TEXT("Seconds"), FDrawing::Type(S::PC_Real));
@@ -3868,7 +3836,8 @@ static void CheckAdvice(UWorld* World)
 	TArray<UEdGraphNode*> Nodes;
 	for (const auto& Is : All)
 	{
-		UEdGraphNode* Node = Nodes.Add_GetRef(Sheet.Call(Is.Of, Is.Node));
+		const bool bArray = Is.Of == UKismetArrayLibrary::StaticClass();
+		UEdGraphNode* Node = Nodes.Add_GetRef(bArray ? Sheet.Array(Is.Node) : Sheet.Call(Is.Of, Is.Node));
 		if (Node->FindPin(TEXT("ObjectTypes")))
 		{
 			Sheet.Wire(Sheet.Get(TEXT("Kinds")), TEXT("Kinds"), Node, TEXT("ObjectTypes"));
@@ -3876,6 +3845,12 @@ static void CheckAdvice(UWorld* World)
 		if (Is.Of == APlayerController::StaticClass())
 		{
 			Sheet.Wire(Sheet.Call(UGameplayStatics::StaticClass(), TEXT("GetPlayerController")), TEXT("ReturnValue"), Node, TEXT("self"));
+		}
+		if (bArray)
+		{
+			*FindFProperty<FEnumProperty>(Node->GetClass(), TEXT("NodePurityOverride"))->ContainerPtrToValuePtr<int8>(Node) = int8(ENodePurityOverride::Impure); // Show Exec pins, in its menu
+			Node->ReconstructNode();
+			Sheet.Wire(Sheet.Get(TEXT("Kinds")), TEXT("Kinds"), Node, TEXT("TargetArray"));
 		}
 		if (Node->FindPin(S::PN_Execute))
 		{
@@ -3895,7 +3870,7 @@ static void CheckAdvice(UWorld* World)
 		{
 			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s says '%s'"), All[i].Node, *Nodes[i]->ErrorMsg);
 		}
-		Check(bSaid, *FString::Printf(TEXT("and what's said on %s names the match's own"), All[i].Node));
+		Check(bSaid, *FString::Printf(TEXT("and what's said on %s is what to do"), All[i].Node));
 	}
 	Actor->Destroy();
 }

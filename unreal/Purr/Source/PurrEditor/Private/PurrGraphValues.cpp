@@ -39,6 +39,7 @@
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 #include "Kismet/DataTableFunctionLibrary.h"
+#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetArrayLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetStringLibrary.h"
@@ -1076,18 +1077,19 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	if (!Form && !bOwn && !bBody && !bShared)
 	{
 		const FString Said = Name.ToString();
-		if (const FString Own = OwnNode(Function); !Own.IsEmpty())
+		const bool bSystem = Of == UKismetSystemLibrary::StaticClass(); // (a Widget has a Set Visibility too, which isn't the match's)
+		if (const FString Own = bSystem || Of == APlayerController::StaticClass() ? OwnNode(Function) : FString(); !Own.IsEmpty())
 		{
 			return Fail(Node, FString::Printf(TEXT("It asks this machine alone. Use %s, which asks the match."), *Own));
 		}
-		if (const TCHAR* Own = OwnTime(Said))
+		if (const TCHAR* Own = bSystem || Of == UGameplayStatics::StaticClass() ? OwnTime(Said) : nullptr)
 		{
 			return Fail(Node, FString::Printf(TEXT("It's this machine's time. Use %s, which is the same on every machine."), Own));
 		}
 		return Fail(Node, Of == UPurrInputNodes::StaticClass() ? TEXT("This machine sets its player's input: put Set Input in Event Tick, or after an input event. A simulated graph reads it from the Simulated Tick node that has the struct's name.")
 			: Said.Contains(TEXT("SpawnActor")) ? TEXT("Spawn with Match Spawn, so every machine has it.")
 			: Said == TEXT("PrintText") ? TEXT("The match has no Text. Use Print String.")
-			: Of == UKismetSystemLibrary::StaticClass() && (Said.Contains(TEXT("TraceSingle")) || Said.Contains(TEXT("TraceMulti")) || Said.Contains(TEXT("Overlap")))
+			: bSystem && (Said.Contains(TEXT("TraceSingle")) || Said.Contains(TEXT("TraceMulti")) || Said.Contains(TEXT("Overlap")))
 				? TEXT("It asks this machine alone. The match has Match Line Trace By Channel and its like, and Match Sphere, Box and Capsule Overlap Actors.")
 			: Said.Contains(TEXT("TimeDilation")) || Said == TEXT("SetGamePaused") ? TEXT("That's this machine's alone. Use Match Set Time Scale, which slows the match down on every machine: 0 pauses it and 1 is its normal speed.")
 			: Said == TEXT("HasAuthority") || Said == TEXT("IsServer") || Said == TEXT("IsDedicatedServer") || Said == TEXT("IsStandalone")

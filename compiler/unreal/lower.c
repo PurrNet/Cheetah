@@ -3431,8 +3431,7 @@ static value vector_call(lowering *l, const expr *call, const value v, const str
 // An FQuat of length 1. One that's too short to be is no turn
 static char *unit_quat(lowering *l, const expr *call, const value on)
 {
-    if (!call->args.count) return text("Math.Normalize(%s)", on.s);
-    char *const its = text("UnrealSafeTurn(%s, %s)", on.s, arg(l, call, 0, &t_float));
+    char *const its = text("UnrealSafeTurn(%s, %s)", on.s, call->args.count ? arg(l, call, 0, &t_float) : SHORTEST);
     unreal_sum_need(its, &l->sums);
     return its;
 }
