@@ -15,8 +15,9 @@ namespace PurrNet.Cheetah.CSharp
     {
         // ---- Facts learned for Godot node members & calls ----
 
-        static bool IsGodotInstantiateDecl(LocalDeclarationStatementSyntax decl, CachedModel m) =>
-            decl.Declaration.Variables.Count == 1 && GodotInstantiates(decl.Declaration.Variables[0].Initializer?.Value, m, out _);
+        // `var node = Scene.Instantiate<T>();` of a local that is this one node all through: one given another later is a name like any other
+        bool IsGodotInstantiateDecl(LocalDeclarationStatementSyntax decl, CachedModel m) =>
+            decl.Declaration.Variables.Count == 1 && GodotInstantiates(decl.Declaration.Variables[0].Initializer?.Value, m, out _) && !GodotGivenAgain(m.GetDeclaredSymbol(decl.Declaration.Variables[0]), m);
 
         static bool ReferencesLocal(SyntaxNode node, ISymbol local, CachedModel m)
         {
@@ -40,7 +41,7 @@ namespace PurrNet.Cheetah.CSharp
                 said = sure;
             if (said is AssignmentExpressionSyntax assign && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
                 && Strip(assign.Left) is MemberAccessExpressionSyntax set && names(set.Expression))
-                return IsGodotChanged(m.GetSymbolInfo(set).Symbol) || ReferencesLocal(assign.Right, local, m) ? null : assign.Left;
+                return IsGodotChanged(m.GetSymbolInfo(set).Symbol) || ReferencesLocal(assign.Right, local, m) || assign.Right.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>().Any() ? null : assign.Left;
             if (!(said is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol method))
                 return null;
             var arguments = call.ArgumentList.Arguments;
@@ -126,7 +127,7 @@ namespace PurrNet.Cheetah.CSharp
             public readonly List<ExpressionSyntax> Parts = new List<ExpressionSyntax>();        // The part of each line it's made with (GodotSpawnPart)
             public readonly List<ExpressionSyntax> Under = new List<ExpressionSyntax>();        // ...of which these are said once it's added
             public StatementSyntax Left;                                                        // The first of Before that a way on from leaves it out
-            public IParameterSymbol LeftBy;                                                     // ...and the method's parameter whose ways are why (Godot.Added)
+            public ISymbol LeftBy;                                                              // ...and what of a method's has it whose own ways are why (Godot.Added)
         }
 
         // The lines of a block, of a `case`, or of a branch that is one line
@@ -230,7 +231,7 @@ namespace PurrNet.Cheetah.CSharp
                     spawn.Parts.Add(GodotAddsCall(add.Expression));
                 }
                 var ways = GodotWaysOf(rest, local, m);
-                if (ways.Placed && ways.Left && spawn.Left == null)
+                if (ways.Left && ways.Loops == null && ways.Maybe == null && spawn.Left == null) // (one added twice is said by GodotSaySeen)
                 {
                     spawn.Left = lines[j];
                     spawn.LeftBy = ways.By;
@@ -1090,6 +1091,8 @@ namespace PurrNet.Cheetah.CSharp
         string GodotUnfinishedSpawn(InvocationExpressionSyntax attach, string name)
         {
             var node = attach.ArgumentList.Arguments.Count > 0 ? attach.ArgumentList.Arguments[0].Expression : null;
+            if (node != null && model.GetSymbolInfo(Uncast(node)).Symbol is ISymbol said && godotAgain.Contains(said))
+                return "default";
             if (node != null && !(Strip(node) is BaseObjectCreationExpressionSyntax) && !IsNull(node) && (IsInstantiatedLocal(node) || IsGodotEntityValue(node)))
                 return Refused(attach, $"`{Short(node)}` may be in the scene already, so `{Short(attach)}` can't add it. To put it under another node, use `{Short(node)}.Reparent(parent, false);`.");
             if (GodotInstantiates(node, model, out var made) && !IsGodotSpawned(made))
@@ -1138,6 +1141,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || code == null) return false;
             var said = (line as ExpressionStatementSyntax)?.Expression;
+            if (GodotAddsElsewhere(said))
+                return true;
             var makings = godotMaking.Values.Where(of => of.From.SpanStart < line.SpanStart && FollowsIn(line, of.From)).ToList();
             if (makings.Any(making => making.Taken.Contains(line)))
                 return true;
@@ -1226,7 +1231,7 @@ namespace PurrNet.Cheetah.CSharp
         bool GodotAsksFirst(ExpressionSyntax line, int depth)
         {
             if (!(line is ConditionalAccessExpressionSyntax maybe && GodotAddsCall(line) is InvocationExpressionSyntax call && GodotAddedNode(call) is ExpressionSyntax node)
-                || !GodotIsMade(node, model) && !SelfEntity(node, code) && !IsGodotEntityValue(node))
+                || GodotIsMade(node, model) == GodotMade.Never && !SelfEntity(node, code) && !IsGodotEntityValue(node))
                 return false;
             var before = new List<string>();
             string there = WithAhead(line, before, () => GodotAsked(maybe));
@@ -1275,10 +1280,45 @@ namespace PurrNet.Cheetah.CSharp
             string node = local.Name;
             if (GodotMayAdd(line, local, model) is ConditionalAccessExpressionSyntax maybe)
                 GodotSayMayAdd(maybe, node);
-            else if (line is ForStatementSyntax or WhileStatementSyntax or DoStatementSyntax or CommonForEachStatementSyntax && GodotAddsIn(line, local, model))
-                RefuseAt(line, "PGC0003", $"`{node}` is one node, and this loop adds it each time it runs. Move `var {node} = ...Instantiate<{local.Type.Name}>();` into the loop, for a node each time.");
+            else if (GodotAddsIn(line, local, model))
+                RefuseAt(line, "PGC0003", $"Not every way through `{Short(line)}` adds `{node}` to the scene. Instantiate the scene where the node is added, or call `{node}.QueueFree()` on each of the other ways.");
             else
                 RefuseAt(line, "PGC0003", $"`{Short(line is ExpressionStatementSyntax said ? said.Expression : (SyntaxNode)line)}` needs `{node}` in the match, and not every way on from there adds it to the scene. Move this line below the one that adds `{node}`, or have each way call `AddChild({node})` or `{node}.QueueFree()`, with no return or wait before that.");
+        }
+
+        // Says how to add a scene's node where a line asks this machine's tree to: `GetTree().Root.AddChild(node)`,
+        // `Owner.AddChild(node)`, `CallDeferred("add_child", node)`. False for any other line
+        bool GodotAddsElsewhere(ExpressionSyntax line)
+        {
+            if (!(GodotElsewhereWords(line, model) is string words))
+                return false;
+            if (!line.DescendantNodes().OfType<SimpleNameSyntax>().Any(name => name.Identifier.ValueText == "Root" && model.GetSymbolInfo(name).Symbol is IPropertySymbol { ContainingType: { Name: "SceneTree" } }))
+                RefuseAt(line, "PGC0009", words); // (a line with the root is PCS0548's: Identity.Apart)
+            return true;
+        }
+
+        static string GodotElsewhereWords(SyntaxNode line, CachedModel m)
+        {
+            if (!(line is ExpressionSyntax said && GodotAddsCall(said) is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsGodot(method.ContainingType)))
+                return null;
+            ExpressionSyntax receiver = ReceiverOf(call), node = GodotAddedNode(call, method);
+            string late = null;
+            if (method.Name == "CallDeferred" && call.ArgumentList.Arguments is { Count: > 1 } given && IsIdentity(m.GetTypeInfo(given[1].Expression).Type))
+            {
+                string name = m.GetConstantValue(given[0].Expression).Value as string ?? (given[0].Expression as MemberAccessExpressionSyntax)?.Name.Identifier.ValueText;
+                name = name switch { "add_child" => "AddChild", "add_sibling" => "AddSibling", _ => name };
+                if (!(name is "AddChild" or "AddSibling"))
+                    return null;
+                node = given[1].Expression;
+                late = $"`{Short(call)}` waits for this machine's frame. Write `{(receiver == null ? "" : receiver + ".")}{name}({node})`: the match adds the node as the tick ends.";
+            }
+            if (node == null || !IsIdentity(m.GetTypeInfo(node).Type))
+                return null;
+            if (!(receiver != null && m.GetSymbolInfo(Strip(receiver)).Symbol is IPropertySymbol of && IsGodot(of.ContainingType)
+                && (of.Name is "Root" or "CurrentScene" && of.ContainingType.Name == "SceneTree" || of.Name == "Owner" && of.ContainingType.Name == "Node")))
+                return late;
+            string its = Uncast(node) is InvocationExpressionSyntax ? "node" : Short(node);
+            return $"`{receiver}` is this machine's node, which simulated code doesn't hold. Use `AddSibling({its})` to add it beside this node, or `AddChild({its})` to add it under this one.";
         }
 
         // `AddChild(Scene.Instantiate<T>())`: what instantiates it. null for anything else
@@ -1294,7 +1334,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || code == null)
                 return false;
-            if (GodotAsksFirst(line, depth))
+            if (GodotAddsElsewhere(line) || GodotAsksFirst(line, depth))
                 return true;
             if (!(GodotAddsNew(line, out var call, out var type) is ExpressionSyntax node))
                 return GodotAddsMade(line, depth);
@@ -1476,8 +1516,8 @@ namespace PurrNet.Cheetah.CSharp
         // so is what is beside it
         string GodotPut(GodotMadeWith above, string node, SyntaxNode at) => $"Godot.{(above.Beside ? "PutBeside" : "PutUnder")}({TheWorld(at)}, {node}, {above.Text});";
 
-        // A local or a parameter, which only the method's own lines change
-        bool IsGodotSteadyName(ExpressionSyntax e) => e != null && NamedByTest(Strip(e)) != null || e != null && model.GetSymbolInfo(Strip(e)).Symbol is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None };
+        // A local or a parameter that is one thing all through: no line gives it another
+        bool IsGodotSteadyName(ExpressionSyntax e) => e != null && (NamedByTest(Strip(e)) != null || model.GetSymbolInfo(Strip(e)).Symbol is ISymbol name && name is ILocalSymbol or IParameterSymbol { RefKind: RefKind.None } && !GodotGivenAgain(name, model));
 
         // `AddChild(node, ...)` of a node that is in the match already
         void GodotPutThere(InvocationExpressionSyntax call, INamedTypeSymbol type, int depth)
@@ -1497,8 +1537,9 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var one in said)
                 if (one.Name == "" || one == made && above == null)
                 {
-                    if (one.Does)
-                        Line(depth, one == made && Uncast(node) is InvocationExpressionSyntax ? one.Text + ";" : GodotDone(one));
+                    // (a call of the game's is a line as it is, and `if (Held.TryGetValue(id, out var ball)) AddChild(ball);` names it here alone)
+                    if (one.Does || one == made && GodotOnlyHere(node))
+                        Line(depth, one == made && Uncast(node) is InvocationExpressionSyntax asked && model.GetSymbolInfo(asked).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } } ? one.Text + ";" : GodotDone(one));
                 }
                 else if (!one.Steady && last != null && (one == made ? said.IndexOf(one) < said.IndexOf(last) : one != last || !made.Steady))
                 {
@@ -1507,6 +1548,12 @@ namespace PurrNet.Cheetah.CSharp
             if (above != null)
                 Line(depth, GodotPut(above, made.Text, call));
         }
+
+        // `node`, a local from an `out var` that nothing else reads
+        bool GodotOnlyHere(ExpressionSyntax node) =>
+            Uncast(node) is IdentifierNameSyntax name && model.GetSymbolInfo(name).Symbol is ILocalSymbol local
+            && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SingleVariableDesignationSyntax { Parent: DeclarationExpressionSyntax }
+            && name.FirstAncestorOrSelf<MemberDeclarationSyntax>() is SyntaxNode within && within.DescendantNodes().OfType<IdentifierNameSyntax>().Count(id => id.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(id).Symbol, local)) == 1;
 
         GodotMaking GodotBegin(SyntaxNode at, LocalDeclarationStatementSyntax decl, ILocalSymbol local, ExpressionSyntax instantiated, INamedTypeSymbol spawned, int depth)
         {
@@ -1521,6 +1568,7 @@ namespace PurrNet.Cheetah.CSharp
                     making.Refused = true;
                     return making;
                 }
+                GodotSaySeen(GodotWaysOf(lines.Skip(lines.IndexOf(decl) + 1), local, model), model);
             }
             GodotSayScene(making, at, instantiated, depth);
             return making;

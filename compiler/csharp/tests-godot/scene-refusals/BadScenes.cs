@@ -42,7 +42,7 @@ public partial class BadScenes : SimulatedIdentity
     {
         A.Instantiate<BadScenes>(); // expect: PGC0003
         A.Instantiate<BadScenes>().QueueFree(); // expect: PGC0003
-        Kept = A.Instantiate<BadScenes>();
+        Kept = A.Instantiate<BadScenes>(); // expect: PGC0003
         AddChild(A?.Instantiate<BadScenes>()); // expect: PCS0132
         AddChild(Level > 2 ? A.Instantiate<BadScenes>() : Kept); // expect: PGC0003
         if (A.Instantiate() is BadScenes made) AddChild(made); // expect: PGC0003

@@ -21,6 +21,7 @@ namespace Game
         Prefab<Unit> Kept;
         Prefab<Unit> Listed;
         Prefab<Unit> Returned;
+        Prefab<Unit> Second;
         Prefab<Unit> Asked;
         Prefab<Unit> Maybe;
         Prefab<Unit> Usual;
@@ -30,6 +31,9 @@ namespace Game
         List<Prefab<Unit>> ByIndex = [];
         List<Prefab<Unit>> Looped = [];
         List<Prefab<Unit>> Counted = [];
+        List<Prefab<Unit>> AnyOf = [];
+        List<Prefab<Unit>> CountOf = [];
+        List<Prefab<Unit>> Measured = [];
         Map<string, Prefab<Unit>> Pairs = [];
         Map<string, Prefab<Unit>> Tried = [];
         int Seen;
@@ -81,6 +85,31 @@ namespace Game
         {
             Entity<Unit> made10 = Spawn(boss);
             Godot.PutUnder(world, made10, this);
+        }
+    }
+
+    [Tick]
+    system Maker_More(Maker maker, mut World world)
+    {
+        mut var unit = Spawn(maker.Needed);
+        Godot.PutUnder(world, unit, this);
+        unit = Spawn(maker.Second);
+        Godot.PutUnder(world, unit, this);
+        if ((maker.AnyOf.count > 0))
+        {
+            Entity<Unit> made = Spawn(maker.AnyOf[0]);
+            Godot.PutUnder(world, made, this);
+        }
+        if (maker.CountOf.count > 0)
+        {
+            Entity<Unit> made2 = Spawn(maker.CountOf[0]);
+            Godot.PutUnder(world, made2, this);
+        }
+        int length = maker.Measured.count;
+        if (length > 0)
+        {
+            Entity<Unit> made3 = Spawn(maker.Measured[length - 1]);
+            Godot.PutUnder(world, made3, this);
         }
     }
 

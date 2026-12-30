@@ -52,6 +52,8 @@ simulated parent and neither is a physics body, both values are local to that pa
 For example, a 2D stamp saved at (36, 22) with a rotation of 0.75 radians keeps that rotation
 when you override only its position. If you override only the rotation, its local offset stays (36, 22).
 
+A scene with nothing to set is added in one line: `add_child(crate_scene.instantiate() as Crate)`.
+
 For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
 (`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
 Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.

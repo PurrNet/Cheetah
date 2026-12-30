@@ -91,6 +91,7 @@ var _put := 0            # how many were put back so far: a value read before on
 var _kept := {}          # the locals _kept_ahead wrote, which hold what they were given
 var screen_locals := {}  # a local given the camera, the viewport or what they work out: its value, read where it's used
 var _blocks_done := 0    # how many blocks were lowered to their end
+var _kept_in_var := {}   # the value of the `var` being lowered, without its cast: the one place a scene is instantiated
 var _frames := []        # the blocks being lowered, each {stmts, at}: what comes after a statement (PurrLowerAliases)
 var _untyped := {}       # locals written `var x = 3`: Godot lets one hold any type later
 var _own_place := ""     # the node's own Transform place the target being lowered is in (_transform), "" for none
@@ -215,6 +216,7 @@ func block(stmts: Array, depth: int) -> Array:
 
 
 func _block(stmts: Array, depth: int) -> Array:
+	stmts = PurrLowerMade.named(self, stmts)
 	var out := []
 	var pad := "    ".repeat(depth)
 	var had := []
@@ -234,8 +236,8 @@ func _block(stmts: Array, depth: int) -> Array:
 		if not _spawns.is_empty():
 			PurrLowerMade.before(self, s, pad, out)
 			s = PurrLowerMade.out_of_tree(self, s)
-		if s.k in ["if", "match"] and not _spawns.is_empty():
-			frame.merge({"made": PurrLowerMade.state(self), "ends": []}, true)
+		if s.k in ["if", "match", "while", "for", "for_place"] and not _spawns.is_empty():
+			frame.made = PurrLowerMade.state(self)
 		began = out.size()
 		if i > 0:
 			_note_firsts(stmts[i - 1], had)
@@ -312,6 +314,9 @@ func _block(stmts: Array, depth: int) -> Array:
 							var vcode: String = _as_player_id(pv[1]) if vt == "PlayerID" and pv[1][1] == "int" else pv[1][0]
 							out.append({"text": "%s%s[%s] = %s;" % [pad, s.name, kcode, vcode], "line": s.line})
 						continue
+				_kept_in_var = s.value if s.value != null else {}
+				while _kept_in_var.get("k", "") == "paren" or _kept_in_var.get("k", "") == "binary" and _kept_in_var.op == "as":
+					_kept_in_var = _kept_in_var.e if _kept_in_var.k == "paren" else _kept_in_var.l
 				var r := expr(s.value) if s.value != null else ["", ""]
 				if type == "" and r[0] == "" and s.value != null and _is_worker_start(s.value.e if s.value.k == "await" else s.value):
 					continue   # `var task := Simulated.start_worker(...)`: said by _worker_start, and nothing else of the line is
@@ -652,8 +657,6 @@ func _block(stmts: Array, depth: int) -> Array:
 		_said_of_made(stmts.back(), frame, pad, out)
 		PurrLowerMade.over(self, stmts)
 	_frames.pop_back()
-	if not _frames.is_empty() and _frames[-1].has("made"):
-		_frames[-1].ends.append(PurrLowerMade.state(self))
 	_ahead = outer_ahead
 	if not stmts.is_empty():
 		_note_firsts(stmts.back(), had)
@@ -661,11 +664,11 @@ func _block(stmts: Array, depth: int) -> Array:
 	return out
 
 
-# What a line that was just lowered says of the scenes being made: a branch's are what any of its blocks left them, the Spawn
+# What a line that was just lowered says of the scenes being made: a branch's are what its blocks left them, the Spawn
 # that waits for the line is written, and after a wait what was made is in the match
 func _said_of_made(s: Dictionary, frame: Dictionary, pad: String, out: Array) -> void:
 	if frame.has("made"):
-		PurrLowerMade.end(self, frame.made, frame.ends)
+		PurrLowerMade.end(self, frame.made, s)
 		frame.erase("made")
 	if not _spawns.is_empty():
 		PurrLowerMade.after(self, s, pad, out)
@@ -2161,7 +2164,8 @@ func _worker_reach(next: Dictionary) -> void:
 
 func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: String, out: Array) -> void:
 	if not lower._classes.has(cls):
-		err(s, "PGD0064", "Type the scene root, e.g. `var %s := scene.instantiate() as Enemy`." % s.name)
+		err(s, "PGD0064", "Type the scene root, e.g. `%s`." % ("add_child(scene.instantiate() as Enemy)" if s.has("unnamed") else "var %s := scene.instantiate() as Enemy" % s.name))
+		locals[s.name] = "Failed"
 		return
 	if _emitting() and not lower._spawned.has(cls):
 		lower._spawned[cls] = {"file": lower._file, "line": s.line, "col": s.col}
@@ -2171,6 +2175,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 		"owner": "", "fields": false,
 		"viewer": "", "needs_ent": false, "ent": "%s__ent" % s.name, "parent": "",
 		"line": s.line, "col": s.col, "done": false, "made": false, "flat": flat, "spawns": [], "outer": false, "asked": [], "gives": false}
+	PurrLowerMade.once(self, sp, rest, s.name)
 	PurrLowerMade.plan(self, sp, rest, s.name)
 	# What the lines after it set, before the node is added, in a branch or a loop too
 	# Both APIs write the same group. Capture the last executed value before add_child,
@@ -2341,6 +2346,9 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 	if e.k != "call" or (e.callee.k != "attr" and e.callee.k != "name"):
 		return false
 	var name: String = e.callee.name if e.callee.k == "attr" else e.callee.id
+	for made: String in _spawns:
+		if PurrLowerMade.elsewhere(self, e, made):
+			return true
 	if e.callee.k == "attr" and e.callee.obj.k == "name" and _spawns.has(e.callee.obj.id) and not _spawns[e.callee.obj.id].made:
 		var sp: Dictionary = _spawns[e.callee.obj.id]
 		if name == "set_multiplayer_authority":
@@ -5327,6 +5335,8 @@ func _called(e: Dictionary) -> Array:
 					name, name, "" if e.args.is_empty() else "..."], name)
 				return ["", ""]
 			extra_hint = " A function under `#@simulate` or `#@on(...)` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls."
+		if PurrLowerMade.other(self, e, name):
+			return ["", ""]
 		if _without(e, name):
 			return ["", ""]
 		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
@@ -5366,6 +5376,9 @@ func _called(e: Dictionary) -> Array:
 	if o[1].begins_with("WorldSignal:") and name == "emit":
 		return _emit_signal(e, "", o[1].substr(12), args)
 	if o[1] == "PackedScene" and name == "instantiate":
+		if not is_same(e, _kept_in_var):
+			err(e, "PGD0064", "Keep the node that `instantiate()` makes in a `var` of its own: `var made := scene.instantiate() as Enemy`, then `add_child(made)`. From there on it is a node as any other (`target = made`).")
+			return ["", ""]
 		return [o[0], "Instance"]
 	if o[1].begins_with("Row:"):
 		var row := _other_call(e, o[0] + ".entity", o[1].substr(4), name, texts, args)
@@ -5431,6 +5444,8 @@ func _called(e: Dictionary) -> Array:
 			var has := func(c: String) -> bool: return lower._classes.has(c) and lower._classes[c].funcs.any(func(f): return f.name == name)
 			if name.begins_with("_") and lower._classes.get(target, {}).get("chain", [target]).any(has):
 				err(e, "PGD0071", "`%s()` starts with `_`, so it is `%s`'s own, not called from another node. Remove the leading `_` to call it: `%s()`." % [name, target, name.substr(1)])
+				return ["", ""]
+			if PurrLowerMade.other(self, e, name):
 				return ["", ""]
 			err(e, "PGD0071", "`%s` has no function `%s()` simulated code can call on another node. Write the function in `%s`'s script, or change the node's fields." % [target, name, target])
 			return ["", ""]

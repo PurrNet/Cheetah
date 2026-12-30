@@ -328,6 +328,75 @@ namespace Game
         }
     }
 
+    [Tick]
+    system Order_Leaves(mut Order order, mut World world)
+    {
+        if (!world.Has<Unit>(order.Held)) return;
+        for (int i = 0; i < 3; i++)
+        {
+            Entity<Unit> one = Spawn(order.A);
+            if (i == order.Seen)
+            {
+                Godot.PutUnder(world, one, order.Held);
+                continue;
+            }
+            world.Edit<Unit>(one, unit)
+            {
+                unit.Hp = i;
+            }
+            Godot.PutUnder(world, one, this);
+        }
+        Entity<Unit> made = Spawn(order.A);
+        switch (order.Seen)
+        {
+            case 1:
+                Godot.PutUnder(world, made, order.Held);
+                return;
+            case 2:
+                world.Edit<Unit>(made, unit)
+                {
+                    unit.Hp = 2;
+                }
+                break;
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == order.Seen)
+            {
+                Godot.PutBeside(world, made, this);
+                return;
+            }
+        }
+        Godot.PutUnder(world, made, this);
+        order.Held = made;
+    }
+
+    [Tick]
+    system Order_Both(Order order, mut World world)
+    {
+        mut var last = order.Held;
+        Entity<Unit> unit = Spawn(order.A);
+        last = order.Kept;
+        world.Edit<Unit>(unit, otherUnit)
+        {
+            otherUnit.Target = last;
+        }
+        Godot.PutUnder(world, unit, this);
+        if (world.Has<Unit>(last))
+        {
+            world.Edit<Unit>(last, otherUnit)
+            {
+                otherUnit.Hp = 3;
+            }
+        }
+        if (order.Next == default)
+        {
+            return;
+        }
+        Entity<Unit> made = Spawn(order.Next);
+        Godot.PutUnder(world, made, this);
+    }
+
     event(EarlySpawned) Setup_Begin(with Main)
     {
         Spawn(Order);

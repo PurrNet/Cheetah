@@ -225,6 +225,51 @@ public partial class Order : SimulatedIdentity
         if (other != null) AddChild(other);
     }
 
+    // A way that adds the node and leaves is past: the lines after are for one that isn't added
+    [Simulate]
+    void Leaves()
+    {
+        if (Held == null) return;
+        for (int i = 0; i < 3; i++)
+        {
+            var one = A.Instantiate<Unit>();
+            if (i == Seen)
+            {
+                Held.AddChild(one);
+                continue;
+            }
+            one.Hp = i; // expect: PCS0906
+            AddChild(one);
+        }
+        var made = A.Instantiate<Unit>();
+        switch (Seen)
+        {
+            case 1: Held.AddChild(made); return;
+            case 2: made.Hp = 2; break; // expect: PCS0906
+        }
+        for (int i = 0; i < 3; i++)
+            if (i == Seen)
+            {
+                AddSibling(made);
+                return;
+            }
+        AddChild(made);
+        Held = made;
+    }
+
+    // Two places set in a line, and a scene that a `switch` asks for
+    [Simulate]
+    void Both()
+    {
+        var unit = A.Instantiate<Unit>();
+        var last = Held;
+        unit.Target = last = Kept; // expect: PCS0906
+        AddChild(unit);
+        if (last != null) last.Hp = 3;
+        switch (Next) { case null: return; }
+        AddChild(Next.Instantiate<Unit>());
+    }
+
     void Add(Unit node)
     {
         if (Seen > 0) AddChild(node);

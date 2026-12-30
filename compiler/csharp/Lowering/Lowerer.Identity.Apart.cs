@@ -60,6 +60,8 @@ namespace PurrNet.Cheetah.CSharp
             if (EngineAsked(node, m) is (Helper engines, var called))
                 return CallsEngine(engines, node, called, false);
             string asked = Brief(FirstAsked(node, m));
+            if (IsGodotHost && GodotElsewhereWords((node as ExpressionStatementSyntax)?.Expression ?? node, m) is string elsewhere)
+                return elsewhere;
             if (IsGodotHost && GodotNavigationWords(node, m, asked) is string navigation)
                 return navigation;
             if (IsGodotHost && GodotScenesHeldWords(node, m) is string scenes)

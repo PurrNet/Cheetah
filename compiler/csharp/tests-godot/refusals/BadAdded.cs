@@ -60,8 +60,8 @@ public partial class BadAdded : SimulatedIdentity
     void Looped()
     {
         var made = Scene.Instantiate<BadAdded>();
-        for (int i = 0; i < 3; i++) // expect: PGC0003
-            AddChild(made);
+        for (int i = 0; i < 3; i++)
+            AddChild(made); // expect: PGC0003
     }
 
     public void Move(float by)

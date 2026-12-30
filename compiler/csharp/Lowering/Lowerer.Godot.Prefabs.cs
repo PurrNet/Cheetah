@@ -645,7 +645,8 @@ namespace PurrNet.Cheetah.CSharp
             string name = whole.Parent is AssignmentExpressionSyntax given ? Short(given.Left) : whole.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax declared } ? declared.Identifier.ValueText : null;
             if (!GodotGoesOn(whole, model))
                 return RefuseAt(call, "PGC0003", GodotNeverAdded(name));
-            if (whole.Parent is AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax line } set && GodotSayLeft(call, model.GetSymbolInfo(Uncast(set.Left)).Symbol, line, model))
+            if (whole.Parent is AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax line } set && GodotSayLeft(call, model.GetSymbolInfo(Uncast(set.Left)).Symbol, line, model)
+                || whole.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: { Parent: LocalDeclarationStatementSyntax decl } } one } && GodotSayLeft(call, model.GetDeclaredSymbol(one), decl, model))
                 return "default";
             string scene = GodotSceneText(call, IsIdentity(type) ? type : null, out var root);
             return scene == null ? "default" : GodotAs(type, root, scene, "Spawn(" + scene + ")");
@@ -729,16 +730,30 @@ namespace PurrNet.Cheetah.CSharp
                     var place = Uncast(set.Left);
                     while (place is ElementAccessExpressionSyntax element)
                         place = Uncast(element.Expression);
-                    return set.Right == value && GodotGoesOn(m.GetSymbolInfo(place).Symbol, set, set.Span.End, m, seen);
+                    // (`Kept = Held.Target = Scene.Instantiate<T>();`: by either)
+                    return set.Right == value && (GodotGoesOn(m.GetSymbolInfo(place).Symbol, set, set.Span.End, m, seen)
+                        || WithCasts(set).Parent is AssignmentExpressionSyntax or EqualsValueClauseSyntax or ArgumentSyntax or MemberAccessExpressionSyntax && GodotGoesOn(set, m, seen));
+                }
+                case IsPatternExpressionSyntax asks:
+                    return GodotNamed(asks.Pattern) is SingleVariableDesignationSyntax named && GodotGoesOn(m.GetDeclaredSymbol(named), asks, asks.Span.End, m, seen);
+                case SwitchExpressionArmSyntax arm:
+                    return arm.Expression == value && GodotGoesOn((ExpressionSyntax)arm.Parent, m, seen);
+                case ArgumentSyntax { Parent: TupleExpressionSyntax many } element:
+                {
+                    // `(Kept, count) = (Scene.Instantiate<T>(), 3);`. (Where one that is handed on goes isn't followed)
+                    var to = many.Parent is AssignmentExpressionSyntax set && set.Right == many ? set.Left : null;
+                    int index = many.Arguments.IndexOf(element);
+                    var into = to is TupleExpressionSyntax places && index < places.Arguments.Count ? places.Arguments[index].Expression is DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax its } ? m.GetDeclaredSymbol(its) : m.GetSymbolInfo(Uncast(places.Arguments[index].Expression)).Symbol
+                        : to is DeclarationExpressionSyntax { Designation: ParenthesizedVariableDesignationSyntax names } && index < names.Variables.Count ? m.GetDeclaredSymbol(names.Variables[index]) : null;
+                    return into == null || GodotGoesOn(into, many, many.Span.End, m, seen);
                 }
                 case CommonForEachStatementSyntax loop:
                     return loop.Expression == value && GodotGoesOn(loop is ForEachStatementSyntax each ? m.GetDeclaredSymbol(each) : null, loop, loop.Statement.SpanStart, m, seen);
                 case ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } argument when m.GetSymbolInfo(call).Symbol is IMethodSymbol method:
-                    if (method.DeclaringSyntaxReferences.Length > 0) // (the game's: what it does with it)
-                        return ParameterOf(argument, method) is IParameterSymbol parameter
-                            && method.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is var of && GodotGoesOn(parameter, of, 0, ModelOf(r.SyntaxTree), seen));
-                    if (IsGodot(method.ContainingType) || IsChunksType(method.ContainingType))
-                        return GodotAddedNode(call, method) == argument.Expression;
+                    if (method.DeclaringSyntaxReferences.Length > 0) // (the game's: what it does with it, or with what it gives back)
+                        return GodotParameter(argument, method) is IParameterSymbol parameter && (GodotGoesOn(parameter, method, seen) || GodotGivesBack(parameter, method) && GodotGoesOn(call, m, seen));
+                    if (IsGodot(method.ContainingType) || IsChunksType(method.ContainingType)) // (a `CallDeferred` is refused for what it is)
+                        return GodotAddedNode(call, method) == argument.Expression || method.Name is "CallDeferred" or "Call";
                     return !(method.Name is "Add" or "Insert" or "Enqueue" or "Push" && ReceiverOf(call) is ExpressionSyntax held)
                         || GodotGoesOn(m.GetSymbolInfo(Uncast(held)).Symbol, call, call.Span.End, m, seen);
                 case ReturnStatementSyntax _:
@@ -747,12 +762,41 @@ namespace PurrNet.Cheetah.CSharp
                     var calls = GodotCallsOf(BodyAround(value) is SyntaxNode of ? m.GetDeclaredSymbol(of) as IMethodSymbol : null);
                     return calls.Count == 0 || calls.All(back => GodotGoesOn(back.Call, back.Model, seen));
                 }
-                case MemberAccessExpressionSyntax of when of.Expression == value && of.Parent is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol method:
-                    // (one that is freed is no node Godot adds later, a method of its own may add it, and a list's gives one of those it holds)
-                    return GodotPlacesItself(method) || method.DeclaringSyntaxReferences.Length > 0 || !IsGodot(method.ContainingType) && !method.ReturnsVoid && GodotGoesOn(call, m, seen);
+                case MemberAccessExpressionSyntax of when of.Expression == value && of.Parent is InvocationExpressionSyntax call && call.Expression == of:
+                    return GodotCalledGoesOn(call, m, seen);
+                case MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Value" or "Values" } } } of when of.Expression == value: // (a map's)
+                    return GodotGoesOn(of, m, seen);
+                case ConditionalAccessExpressionSyntax maybe when maybe.Expression == value && GodotFirstAsked(maybe) is InvocationExpressionSyntax call:
+                    return GodotCalledGoesOn(call, m, seen);
             }
             return false;
         }
+
+        // ...one that a method is called on: freed, it is no node Godot adds later, a method of its own may add it, and a list's gives
+        // one of those it holds
+        bool GodotCalledGoesOn(InvocationExpressionSyntax call, CachedModel m, Dictionary<(SyntaxNode, int, string), bool> seen)
+        {
+            if (!(m.GetSymbolInfo(call).Symbol is IMethodSymbol method))
+                return false;
+            if (IsGodot(method.ContainingType))
+                return method.Name is "QueueFree" or "Free";
+            if (method.DeclaringSyntaxReferences.Length == 0 && method.ReducedFrom?.DeclaringSyntaxReferences.Length is not > 0)
+                return !method.ReturnsVoid && GodotGoesOn(call, m, seen)
+                    || call.ArgumentList.Arguments.Any(argument => argument.Expression is DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax its } && GodotGoesOn(m.GetDeclaredSymbol(its), call, call.Span.End, m, seen)); // (`TryGetValue(key, out var node)`)
+            var on = GodotCalledOn(method);
+            return GodotGoesOn(on, method, seen) || GodotGivesBack(on, method) && GodotGoesOn(call, m, seen);
+        }
+
+        // ...one a method of the game's has: as a parameter, or as the node it's called on, by the method's own symbol
+        bool GodotGoesOn(ISymbol name, IMethodSymbol method, Dictionary<(SyntaxNode, int, string), bool> seen)
+        {
+            method = (method.ReducedFrom ?? method).OriginalDefinition;
+            var runs = GodotRuns(method);
+            return runs.All(run => run.IsAbstract) || runs.Any(run => run.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is var of
+                && GodotGoesOn(name is IMethodSymbol ? run : name is IParameterSymbol parameter ? run.Parameters[parameter.Ordinal] : name, of, 0, ModelOf(r.SyntaxTree), seen)));
+        }
+
+        bool GodotGoesOn(ISymbol name, SyntaxNode at, int from, CachedModel m) => GodotGoesOn(name, at, from, m, new Dictionary<(SyntaxNode, int, string), bool>());
 
         // ...of one a name is given: whether the lines after that, up to a wait, or those after each call of the method, have it go on
         bool GodotGoesOn(ISymbol name, SyntaxNode at, int from, CachedModel m, Dictionary<(SyntaxNode, int, string), bool> seen)
@@ -761,7 +805,7 @@ namespace PurrNet.Cheetah.CSharp
             if (name == null || body == null)
                 return true;
             name = Definition(name);
-            var key = (body, from, name.Name);
+            var key = (body, from, name is IMethodSymbol ? "this" : name.Name);
             if (godotGoes.TryGetValue(key, out bool goes) || seen.TryGetValue(key, out goes))
                 return goes;
             bool first = seen.Count == 0;
@@ -777,20 +821,36 @@ namespace PurrNet.Cheetah.CSharp
         bool GodotGoesOn(ISymbol name, SyntaxNode at, SyntaxNode body, int from, CachedModel m, Dictionary<(SyntaxNode, int, string), bool> seen)
         {
             int wait = body.DescendantNodes().Where(node => node.SpanStart >= from && (node is AwaitExpressionSyntax || node is YieldStatementSyntax)).Select(node => node.SpanStart).DefaultIfEmpty(int.MaxValue).Min();
-            bool own = name is ILocalSymbol || name is IParameterSymbol;
+            bool itself = name is IMethodSymbol, own = itself || name is ILocalSymbol || name is IParameterSymbol;
+            // (one that the method gives back is asked of by the call that has it: GodotGivesBack)
+            bool goes(ExpressionSyntax use) => !((itself || name is IParameterSymbol) && GodotWhole(use).Parent is ReturnStatementSyntax or ArrowExpressionClauseSyntax) && GodotGoesOn(use, m, seen);
+            if (itself && body.DescendantNodes().OfType<ThisExpressionSyntax>().Any(self => self.SpanStart < wait && goes(self)))
+                return true;
             foreach (var id in body.DescendantNodes().OfType<SimpleNameSyntax>().Where(id => id.SpanStart >= from && id.SpanStart < wait))
             {
-                if (id.Identifier.ValueText == name.Name && Same(Definition(m.GetSymbolInfo(id).Symbol), name)
-                    && GodotGoesOn(WithReceiver(id), m, seen))
+                if (!itself && id.Identifier.ValueText == name.Name && Same(Definition(m.GetSymbolInfo(id).Symbol), name) && goes(WithReceiver(id)))
                     return true;
-                if (!own && CallOf(id) != null && Definition(m.GetSymbolInfo(id).Symbol) is IMethodSymbol called
-                    && called.DeclaringSyntaxReferences.Any(r => GodotGoesOn(name, r.GetSyntax(), 0, ModelOf(r.SyntaxTree), seen)))
+                if (!(CallOf(id) is InvocationExpressionSyntax call) || !(m.GetSymbolInfo(id).Symbol is IMethodSymbol called))
+                    continue;
+                bool inside = called.MethodKind == MethodKind.LocalFunction;
+                if (itself && !inside)
+                {
+                    if (call.Expression == id && !called.IsStatic && GodotCalledGoesOn(call, m, seen)) // (`Enter();`)
+                        return true;
+                }
+                else if ((!own || inside) && Definition(called).DeclaringSyntaxReferences.Any(r => GodotGoesOn(name, r.GetSyntax(), 0, ModelOf(r.SyntaxTree), seen)))
+                {
                     return true;
+                }
             }
-            if (own || wait != int.MaxValue)
+            bool handed = name is IParameterSymbol { RefKind: RefKind.Out or RefKind.Ref };
+            if (own && !handed || wait != int.MaxValue)
                 return false;
             var calls = GodotCallsOf(m.GetDeclaredSymbol(body) as IMethodSymbol);
-            return calls.Count > 0 && calls.All(call => GodotGoesOn(name, call.Call, call.Call.Span.End, call.Model, seen));
+            return calls.Count > 0 && calls.All(call => handed
+                ? call.Call.ArgumentList.Arguments.FirstOrDefault(argument => Same(GodotParameter(argument, (IMethodSymbol)call.Model.GetSymbolInfo(call.Call).Symbol), name)) is ArgumentSyntax to
+                    && GodotGoesOn(to.Expression is DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax its } ? call.Model.GetDeclaredSymbol(its) : call.Model.GetSymbolInfo(Uncast(to.Expression)).Symbol, call.Call, call.Call.Span.End, call.Model, seen)
+                : GodotGoesOn(name, call.Call, call.Call.Span.End, call.Model, seen));
         }
 
         // Every call of a method of the game's
@@ -827,50 +887,84 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- Whether a node is one that code has made ----
 
-        readonly Dictionary<ISymbol, bool> godotMadeNames = new Dictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
+        readonly Dictionary<ISymbol, GodotMade?> godotMadeNames = new Dictionary<ISymbol, GodotMade?>(SymbolEqualityComparer.Default);
         readonly HashSet<ISymbol> godotMadeAsked = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
-        // Whether a value is always a node code instantiated: by the `Instantiate` itself, or by a name, a list or a method that
-        // is given nothing else. `AddChild` of one is what puts it in the scene; any other node is there already
-        bool GodotIsMade(ExpressionSyntax e, CachedModel m)
+        // Whether a value is a node code instantiated: by the `Instantiate` itself, or by a name, a list or a method that is given
+        // one. `AddChild` of one is what puts it in the scene; any other node is there already
+        enum GodotMade { Never, Sometimes, Always }
+
+        GodotMade GodotIsMade(ExpressionSyntax e, CachedModel m) => GodotMadeOf(e, m) ?? GodotMade.Never;
+
+        static GodotMade? GodotEither(GodotMade? one, GodotMade? other) => one == null ? other : other == null || one == other ? one : GodotMade.Sometimes;
+
+        // ...null for what says nothing: `null`, and a name given itself
+        GodotMade? GodotMadeOf(ExpressionSyntax e, CachedModel m)
         {
-            switch (e = Uncast(e))
+            switch (e = e == null ? null : Uncast(e))
             {
+                case null:
+                    return GodotMade.Never;
+                case LiteralExpressionSyntax _:
+                case DefaultExpressionSyntax _:
+                    return null;
                 case ConditionalExpressionSyntax either:
-                    return GodotIsMade(either.WhenTrue, m) && GodotIsMade(either.WhenFalse, m);
+                    return GodotEither(GodotMadeOf(either.WhenTrue, m), GodotMadeOf(either.WhenFalse, m));
+                case BinaryExpressionSyntax either when either.IsKind(SyntaxKind.CoalesceExpression):
+                    return GodotEither(GodotMadeOf(either.Left, m), GodotMadeOf(either.Right, m));
+                case SwitchExpressionSyntax picks:
+                    return picks.Arms.Select(arm => GodotMadeOf(arm.Expression, m)).Aggregate((GodotMade?)null, GodotEither);
+                case AssignmentExpressionSyntax set:
+                    return GodotMadeOf(set.Right, m);
                 case ElementAccessExpressionSyntax element:
-                    return m.GetSymbolInfo(element).Symbol is IPropertySymbol || m.GetTypeInfo(element.Expression).Type is IArrayTypeSymbol ? GodotIsMade(element.Expression, m) : false;
+                    return m.GetSymbolInfo(element).Symbol is IPropertySymbol || m.GetTypeInfo(element.Expression).Type is IArrayTypeSymbol ? GodotMadeOf(element.Expression, m) : GodotMade.Never;
+                case MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Value" or "Values" } } } held when m.GetSymbolInfo(held).Symbol is IPropertySymbol { ContainingType: var map } && (IsCollection(map, "Dictionary") || IsCollection(map, "KeyValuePair") || map.Name is "ValueCollection"):
+                    return GodotMadeOf(held.Expression, m);
             }
             if (IsGodotInstantiate(e, m))
-                return true;
+                return GodotMade.Always;
             var symbol = Definition(m.GetSymbolInfo(e).Symbol);
-            return symbol != null && GodotMadeName(symbol);
+            if (!(symbol is IMethodSymbol) || !(e is InvocationExpressionSyntax call) || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol method))
+                return symbol == null ? GodotMade.Never : GodotMadeName(symbol);
+            // One of those a list has, or some of them: `Units.Last()`, `Units.Where(unit => unit.Hp > 0)`
+            if (method.DeclaringSyntaxReferences.Length == 0 && method.ReducedFrom?.DeclaringSyntaxReferences.Length is not > 0)
+                return !IsGodot(method.ContainingType) && !(method.Name is "Select" or "SelectMany") && ReceiverOf(call) is ExpressionSyntax held && HoldsOf(m.GetTypeInfo(held).Type, m.GetTypeInfo(call).Type) ? GodotMadeOf(held, m) : GodotMade.Never;
+            // One that a method gives back: `node.With(3)`
+            var back = GodotMadeName(symbol);
+            if (GodotGivesBack(GodotCalledOn(method), method) && ReceiverOf(call) is ExpressionSyntax on)
+                back = GodotEither(back, GodotMadeOf(on, m));
+            foreach (var argument in call.ArgumentList.Arguments)
+                if (GodotParameter(argument, method) is IParameterSymbol parameter && GodotGivesBack(parameter, method))
+                    back = GodotEither(back, GodotMadeOf(argument.Expression, m));
+            return back;
         }
 
-        bool GodotMadeName(ISymbol name)
+        // Whether a list holds what a call of one of its methods gives, or gives more of
+        static bool HoldsOf(ITypeSymbol list, ITypeSymbol given)
         {
-            if (godotMadeNames.TryGetValue(name, out bool known))
+            ITypeSymbol one(ITypeSymbol type) => type is IArrayTypeSymbol array ? array.ElementType : type is INamedTypeSymbol { TypeArguments: { Length: > 0 } of } ? of[of.Length - 1] : null;
+            return one(list) is ITypeSymbol its && (Same(its, given) || Same(its, one(given)));
+        }
+
+        GodotMade? GodotMadeName(ISymbol name)
+        {
+            if (godotMadeNames.TryGetValue(name, out var known))
                 return known;
             if (!(name is ILocalSymbol || name is IFieldSymbol { IsStatic: false } || name is IPropertySymbol { IsStatic: false } property && IsAutoProperty(property) || name is IParameterSymbol { IsThis: false }
                     || name is IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.LocalFunction }) || name.DeclaringSyntaxReferences.Length == 0 || IsGodotExported(name))
-                return false;
+                return GodotMade.Never;
             if (!godotMadeAsked.Add(name))
-                return true; // (a name given itself, by whatever way: the others say)
-            bool any = false, all = true;
+                return null; // (a name given itself, by whatever way: the others say)
+            GodotMade? made = null;
             foreach (var (value, m) in GodotGiven(name))
-            {
-                if (value != null && (IsNull(value) || Strip(value) is DefaultExpressionSyntax || Strip(value).IsKind(SyntaxKind.DefaultLiteralExpression)))
-                    continue;
-                any = true;
-                if (all = value != null && GodotIsMade(value, m))
-                    continue;
-                break;
-            }
+                // (what a method gives back of its own is the call's to say)
+                if (!(name is IMethodSymbol of && value != null && (Uncast(value) is ThisExpressionSyntax || m.GetSymbolInfo(Uncast(value)).Symbol is IParameterSymbol its && Same(its.ContainingSymbol, of))))
+                    made = GodotEither(made, GodotMadeOf(value, m));
             godotMadeAsked.Remove(name);
             // (what was asked inside another's question may rest on it, and is asked again)
             if (godotMadeAsked.Count == 0)
-                godotMadeNames[name] = any && all;
-            return any && all;
+                godotMadeNames[name] = made;
+            return made;
         }
 
         // Every value a name is given, or each of a list's: null for one the code doesn't say
@@ -900,13 +994,23 @@ namespace PurrNet.Cheetah.CSharp
                     case ForEachStatementSyntax loop:
                         given.Add((loop.Expression, m));
                         break;
-                    case SingleVariableDesignationSyntax _:
-                        given.Add((null, m)); // (`out var node`, `x is Box node`)
+                    case SingleVariableDesignationSyntax named:
+                        given.AddRange(GodotGivenBy(named, m));
                         break;
                 }
             }
             given.AddRange(GodotScenesGiven(name));
             return given;
+        }
+
+        // ...one that is named where it's found: `x is Box node`, `Boxes.TryGetValue(3, out var node)`, `TryMake(out var node)`
+        IEnumerable<(ExpressionSyntax Value, CachedModel Model)> GodotGivenBy(SingleVariableDesignationSyntax named, CachedModel m)
+        {
+            if (named.FirstAncestorOrSelf<IsPatternExpressionSyntax>() is IsPatternExpressionSyntax asks && GodotNamed(asks.Pattern) == named)
+                return new[] { (asks.Expression, m) };
+            if (!(named.Parent is DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } argument }) || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol method))
+                return new[] { ((ExpressionSyntax)null, m) };
+            return method.DeclaringSyntaxReferences.Length == 0 ? new[] { (IsGodot(method.ContainingType) ? null : ReceiverOf(call), m) } : GodotScenesGiven(GodotParameter(argument, method));
         }
 
         // A list written with its elements gives each; one made empty, none
@@ -965,14 +1069,15 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `AddChild(node);` and `AddSibling(node);` of a node code has made that no Spawn's own lines add (Godot.Nodes): one a
-        // field or a list keeps, a method gives, or a local is given in another line. null for any other
+        // field or a list keeps, a method gives, or a local is given in another line. One that is so only at times is put there the
+        // same, but for a body, which can't be if the match has had it. null for any other
         INamedTypeSymbol GodotAddedMade(ExpressionSyntax line)
         {
             if (!(GodotAddsCall(line) is InvocationExpressionSyntax call) || !(CalledName(call) is "AddChild" or "AddSibling") || !(GodotAddedNode(call) is ExpressionSyntax node)
-                || IsInstantiatedLocal(node) || !GodotIsMade(node, model))
+                || IsInstantiatedLocal(node))
                 return null;
             var type = GodotInstantiates(node, model, out var made) ? made : model.GetTypeInfo(node).Type as INamedTypeSymbol;
-            return IsGodotSpawned(type) ? type : null;
+            return IsGodotSpawned(type) && GodotIsMade(node, model) is var its && (its == GodotMade.Always || its == GodotMade.Sometimes && !IsGodotBodyNode(type)) ? type : null;
         }
 
         // ...written: what it's added under has it. A body is under nothing in the match, where it is from its Spawn on
@@ -994,32 +1099,32 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The names a scene goes to from each name that has it (`Make(Rare)`, `var next = Rare;`), and whether it goes there only
-        // where there is one: from a list by a loop over it, or by `TryDequeue(out var next)`
-        Dictionary<ISymbol, List<(ISymbol To, bool Tried)>> godotPassed;
+        // where there is one: from a list by a loop over it, or by `TryDequeue(out var next)`. `At`: the value that is given
+        Dictionary<ISymbol, List<(ISymbol To, bool Tried, SyntaxNode At)>> godotPassed;
 
-        Dictionary<ISymbol, List<(ISymbol To, bool Tried)>> GodotPassed()
+        Dictionary<ISymbol, List<(ISymbol To, bool Tried, SyntaxNode At)>> GodotPassed()
         {
             if (godotPassed != null)
                 return godotPassed;
-            godotPassed = new Dictionary<ISymbol, List<(ISymbol, bool)>>(SymbolEqualityComparer.Default);
-            void goes(ISymbol from, ISymbol to, bool tried)
+            godotPassed = new Dictionary<ISymbol, List<(ISymbol, bool, SyntaxNode)>>(SymbolEqualityComparer.Default);
+            void goes(ISymbol from, ISymbol to, bool tried, SyntaxNode at)
             {
                 if (!godotPassed.TryGetValue(from, out var all))
-                    godotPassed[from] = all = new List<(ISymbol, bool)>();
-                all.Add((to, tried));
+                    godotPassed[from] = all = new List<(ISymbol, bool, SyntaxNode)>();
+                all.Add((to, tried, at));
             }
             foreach (var (value, m, to) in prefabHanded)
             {
                 var within = WithCasts(value).Parent;
-                if (within is BinaryExpressionSyntax
+                if (within is BinaryExpressionSyntax || within is ConditionalExpressionSyntax || within is SwitchExpressionArmSyntax
                     || within is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax asks } } && CalledName(asks) is "Contains" or "Remove" or "IndexOf" or "ContainsValue")
-                    continue; // (compared with, taken where another is none, or looked for)
+                    continue; // (compared with, one of two of which the whole is given, or looked for)
                 bool tried = GodotOfRound(value, m) || within is CommonForEachStatementSyntax || within is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "TryGetValue" or "TryDequeue" or "TryPop" or "TryPeek" } } };
                 foreach (var from in Sources(value, m))
-                    goes(from, Definition(to), tried);
+                    goes(from, Definition(to), tried, value);
             }
             foreach (var (to, from) in prefabTaken)
-                goes(Definition(from), Definition(to), !IsGodotPackedScene(TypeHeld(from)));
+                goes(Definition(from), Definition(to), !IsGodotPackedScene(TypeHeld(from)), null);
             return godotPassed;
         }
 
@@ -1039,10 +1144,46 @@ namespace PurrNet.Cheetah.CSharp
             return reached;
         }
 
-        // Whether simulated code asks if a name has a scene: `Rare == null`, `Rare is null`, `Rare ?? Usual`, `Rare ??= Usual`; and
-        // how many one has: `Waves.Count > 0`
+        // Whether simulated code asks if a field has a scene, by its name or one that its scene goes to from there on
         bool GodotMayBeNone(ISymbol field)
         {
+            if (GodotAsked(field).Count > 0)
+                return true;
+            var reached = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { field };
+            var left = new Queue<ISymbol>(reached);
+            while (left.Count > 0)
+                if (GodotPassed().TryGetValue(left.Dequeue(), out var on))
+                    foreach (var (to, tried, at) in on)
+                    {
+                        if (tried)
+                            continue;
+                        if (GodotAsked(to).Any(asks => at == null || !GodotAskedOfOther(asks, at, to)))
+                            return true;
+                        if (reached.Add(to))
+                            left.Enqueue(to);
+                    }
+            return false;
+        }
+
+        // Whether a name that is asked isn't given the scene at `at` by then: `if (scene == null) scene = Usual;`, `Next ??= Usual`
+        static bool GodotAskedOfOther(SyntaxNode asks, SyntaxNode at, ISymbol name)
+        {
+            foreach (var around in at.Ancestors())
+                if (around is IfStatementSyntax test && test.Condition.Span.Contains(asks.Span) || around is AssignmentExpressionSyntax set && set.IsKind(SyntaxKind.CoalesceAssignmentExpression) && set.Left.Span.Contains(asks.Span)
+                    || around is ConditionalExpressionSyntax either && either.Condition.Span.Contains(asks.Span))
+                    return asks.SyntaxTree == at.SyntaxTree;
+            return name is ILocalSymbol && asks.SpanStart < at.SpanStart && !at.Ancestors().Any(around => around is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax && around.Span.Contains(asks.Span));
+        }
+
+        readonly Dictionary<ISymbol, List<SyntaxNode>> godotAsked = new Dictionary<ISymbol, List<SyntaxNode>>(SymbolEqualityComparer.Default);
+
+        // Where simulated code asks if a name has a scene: `Rare == null`, `Rare is null`, `Rare ?? Usual`, `Rare ??= Usual`; and
+        // whether a list has any: `Waves.Count > 0`, `Waves.Any()`
+        List<SyntaxNode> GodotAsked(ISymbol field)
+        {
+            if (godotAsked.TryGetValue(field, out var places))
+                return places;
+            places = godotAsked[field] = new List<SyntaxNode>();
             foreach (var tree in GameTrees(field.Name))
             {
                 CachedModel m = null;
@@ -1055,24 +1196,31 @@ namespace PurrNet.Cheetah.CSharp
                         || field is IMethodSymbol && value.Parent is InvocationExpressionSyntax)
                         value = (ExpressionSyntax)value.Parent;
                     value = WithCasts(value);
+                    bool any = value.Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Any" or "FirstOrDefault" or "LastOrDefault" or "TryGetValue" } } } found && found.Expression == value;
                     bool many = value.Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Count" or "Length" } } } counted && counted.Expression == value;
                     if (many)
-                        value = WithCasts((ExpressionSyntax)value.Parent);
-                    bool asked = many ? value.Parent is BinaryExpressionSyntax { RawKind: var how } && (SyntaxKind)how is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or SyntaxKind.LessThanExpression
-                        or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression || value.Parent is IsPatternExpressionSyntax : value.Parent switch
+                        value = WithCasts(value.Parent.Parent is InvocationExpressionSyntax counts && counts.Expression == value.Parent ? counts : (ExpressionSyntax)value.Parent);
+                    bool asked = any || (many ? GodotCompared(value) || value.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax kept } && GodotSpelledCompared(kept) : value.Parent switch
                     {
                         BinaryExpressionSyntax b => b.IsKind(SyntaxKind.CoalesceExpression) || b.IsKind(SyntaxKind.IsExpression) ? b.Left == value : (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && IsNull(b.Left == value ? b.Right : b.Left),
                         AssignmentExpressionSyntax set => set.IsKind(SyntaxKind.CoalesceAssignmentExpression) && set.Left == value,
                         IsPatternExpressionSyntax _ => true,
                         ConditionalAccessExpressionSyntax maybe => maybe.Expression == value,
                         _ => false,
-                    };
+                    });
                     if (asked && Same(Definition((m ??= ModelOf(tree)).GetSymbolInfo(name).Symbol), field) && OnSimulation(name, m))
-                        return true;
+                        places.Add(name);
                 }
             }
-            return false;
+            return places;
         }
+
+        static bool GodotCompared(ExpressionSyntax value) => value.Parent is IsPatternExpressionSyntax || value.Parent is BinaryExpressionSyntax b && b.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression
+            or SyntaxKind.LessThanExpression or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression;
+
+        // `int count = Waves.Length;`, which a line after that compares
+        static bool GodotSpelledCompared(VariableDeclaratorSyntax kept) =>
+            BodyAround(kept)?.DescendantNodes().OfType<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == kept.Identifier.ValueText && GodotCompared(WithCasts(name))) == true;
 
         // The manifest's `"prefabFields"` and `"loaded"`: each field that holds scenes the match instantiates, by its class's and its
         // own name, with the class each has at its root (`of`, "" for any), how it holds them, whether code gives it a scene
@@ -1099,7 +1247,7 @@ namespace PurrNet.Cheetah.CSharp
                     json.Append(", \"set\": true");
                 var always = GodotPassedTo(field, false);
                 var one = GodotMakes(always, false);
-                if (one != null && !always.Any(GodotMayBeNone))
+                if (one != null && !GodotMayBeNone(field))
                     json.Append(", \"needed\": true");
                 // (one that is only compared with a scene code instantiates is of that one's class)
                 one ??= GodotMakes(GodotPassedTo(field, true)) ?? GodotMakes(new HashSet<ISymbol>(prefabs.Where(other => Same(GodotSceneTop(other), GodotSceneTop(field))), SymbolEqualityComparer.Default));

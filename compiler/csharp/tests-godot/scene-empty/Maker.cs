@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using PurrNet.Cheetah;
 
@@ -8,9 +9,9 @@ namespace Game;
 // if it has one), with the line that makes it
 public partial class Maker : SimulatedIdentity
 {
-    [Export] public PackedScene Needed, Handed, Picked, Kept, Listed, Returned;
+    [Export] public PackedScene Needed, Handed, Picked, Kept, Listed, Returned, Second;
     [Export] public PackedScene Asked, Maybe, Usual, AskedLater, Compared, AskedReturned;
-    [Export] public PackedScene[] ByIndex = [], Looped = [], Counted = [];
+    [Export] public PackedScene[] ByIndex = [], Looped = [], Counted = [], AnyOf = [], CountOf = [], Measured = [];
     public Dictionary<string, PackedScene> Pairs = new(), Tried = new();
     public int Seen;
 
@@ -45,6 +46,22 @@ public partial class Maker : SimulatedIdentity
             AddChild(pair.Value.Instantiate<Unit>());
         if (Tried.TryGetValue("boss", out var boss))
             AddChild(boss.Instantiate<Unit>());
+    }
+
+    [Simulate]
+    void More()
+    {
+        var unit = Needed.Instantiate<Unit>();
+        AddChild(unit);
+        unit = Second.Instantiate<Unit>();
+        AddChild(unit);
+        if (AnyOf.Any())
+            AddChild(AnyOf[0].Instantiate<Unit>());
+        if (CountOf.Count() > 0)
+            AddChild(CountOf[0].Instantiate<Unit>());
+        int length = Measured.Length;
+        if (length > 0)
+            AddChild(Measured[length - 1].Instantiate<Unit>());
     }
 
     void Make(PackedScene scene) => AddChild(scene.Instantiate<Unit>());

@@ -30,7 +30,7 @@ PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
 PGC0003 `Scale` of a physics body >> give it a collision shape of each size
 PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that
 PGC0003 `Under = made` needs `made` in the match, and not every way on from there adds it to the scene >> `AddChild(made)` or `made.QueueFree()`
-PGC0003 `made` is one node, and this loop adds it each time it runs >> into the loop
+PGC0003 `AddChild(made)` adds one node each time its loop runs >> Instantiate the scene in the loop
 PGC0003 `made` is never added to the scene in the tick that makes it. Call `AddChild(made);` or `AddSibling(made);` after it, with no wait before that.
 PCS0200 A simulated query's shape is a BoxShape3D, SphereShape3D or CapsuleShape3D >> `Shape = new SphereShape3D
 PCS0200 always hits bodies >> Remove `CollideWithBodies`

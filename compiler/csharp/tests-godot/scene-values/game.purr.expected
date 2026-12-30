@@ -250,6 +250,8 @@ namespace Game
         List<Entity<Unit>> Held = [];
         int Seen;
         bool Lucky;
+        List<Entity<Ball>> Thrown = [];
+        Map<int, Entity<Ball>> ById = [];
     }
 
     event(Spawned) Spawner_FromOther(Spawner spawner, mut World world)
@@ -330,6 +332,17 @@ namespace Game
         spawner.Queue.Add(GodotScenes.Scene_pickups__coin_x2d_2);
         spawner.Next = GodotScenes.Scene_pickups__coin_x2d_2;
         if (spawner.Next == GodotScenes.Scene_pickups__coin_x2d_2) spawner.Seen++;
+    }
+
+    event(Spawned) Spawner_Taken(mut Spawner spawner)
+    {
+        spawner.Thrown.Add(Spawn(spawner.BallScene));
+        _ = spawner.Thrown[spawner.Thrown.count - 1];
+        spawner.ById[2] = Spawn(spawner.BallScene);
+        if (spawner.ById.TryGet(2, out var ball))
+        {
+            _ = ball;
+        }
     }
 
     event(Spawned) Spawner_Under(mut Spawner spawner, mut World world)

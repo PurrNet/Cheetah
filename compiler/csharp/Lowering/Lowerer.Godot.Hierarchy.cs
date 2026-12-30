@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah.CSharp
                 var made = GodotInstantiates(node, f.Model, out var its) ? its : f.Model.GetTypeInfo(node).Type;
                 var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
                 bool under = !IsGodotBodyNode(made) && !IsGodotBodyNode(of) && !(method.Name == "AddSibling" && IsGodotComponent(of));
-                if (under && GodotIsMade(node, f.Model))   // (Godot.PutUnder, Godot.PutBeside)
+                if (under && GodotIsMade(node, f.Model) != GodotMade.Never)   // (Godot.PutUnder, Godot.PutBeside)
                 {
                     f.World = Access.Write;
                     f.Entity |= self;

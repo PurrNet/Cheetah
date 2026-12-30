@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using PurrNet.Cheetah;
 using static PurrNet.Cheetah.Match;
@@ -113,6 +114,19 @@ public partial class Spawner : SimulatedIdentity
         Queue.Add(Coin);
         Next = GD.Load<PackedScene>("res://pickups/coin-2.tscn");
         if (Next == Coin) Seen++;
+    }
+
+    // A body from where it was kept: it has a place in the match from its Spawn on, and `AddChild` says nothing more
+    public List<Ball> Thrown = new();
+    public Dictionary<int, Ball> ById = new();
+
+    [On<Events.Spawned>]
+    void Taken()
+    {
+        Thrown.Add(BallScene.Instantiate<Ball>());
+        AddChild(Thrown.Last());
+        ById[2] = BallScene.Instantiate<Ball>();
+        if (ById.TryGetValue(2, out var ball)) AddChild(ball);
     }
 
     // What is under a made root is there in the line after, before it's added and after

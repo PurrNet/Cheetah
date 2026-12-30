@@ -20,3 +20,11 @@ PGC0003 This node is never added to the scene in the tick that makes it
 PGC0003 `made` is in the match from this line on, and not every way on from here adds it >> `made.QueueFree()`
 PGC0003 `Kept` is in the match from this line on, and not every way on from here adds it >> `Kept.QueueFree()`
 PGC0003 `Home?.Gun.Instantiate<BadWays>()` makes no node where `Home` is null >> `if (Home != null)`
+PGC0003 `Kept = kept` needs `kept` in the match, and not every way on from there adds it to the scene
+PGC0003 Not every way through `for (int i = 0; i < 3; i++) >> Instantiate the scene where the node is added
+PGC0003 The node `All.Add(A.Instantiate<BadWays>())` keeps is in the match already, and not every way through the loop over it adds it
+PGC0003 `made` is in the scene already, so `Home.AddChild(made)` can't add it >> `made.Reparent(parent, false);`
+PGC0003 `asked.GetParent() == null` can't tell whether the node was added >> keep that in a `bool`
+PCS0548 `GetTree().Root` is this machine's node >> `AddSibling(root)` to add it beside this node
+PGC0009 `Owner` is this machine's node, which simulated code doesn't hold >> `AddSibling(node)`
+PGC0009 `Home.CallDeferred("add_child", late)` waits for this machine's frame >> `Home.AddChild(late)`
