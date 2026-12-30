@@ -136,7 +136,8 @@ static value mask_made(lowering *l, const expr *e)
         if (!strcmp(is, "true")) known |= 1u << group;
         else if (strcmp(is, "false") != 0) sb_printf(&out, " | ((%s) ? 1 << %d : 0)", is, group);
     }
-    value v = made(text("%d%s", (int)known, out.data ? out.data : ""), e->type);
+    const char *const bits = known == 1u << 31 ? "0x80000000" : text("%d", (int)known); // (`-2147483648` is a long)
+    value v = made(text("%s%s", bits, out.data ? out.data : ""), e->type);
     v.compound = out.len || (int)known < 0;
     return v;
 }

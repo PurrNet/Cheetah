@@ -8324,7 +8324,7 @@ func _form_run(form: Dictionary) -> String:
 # PurrAnimator (packages/animator)
 
 static func _anim_hash_text(h: int) -> String:
-	return "(-2147483647 - 1)" if h == -2147483648 else str(h)
+	return PurrLower._whole(h)
 
 
 func _mark_animator(sys_pid: String, write: bool) -> void:

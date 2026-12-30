@@ -49,6 +49,8 @@ func _initialize() -> void:
 	_spawned_whole()
 	_spawned_body()
 	_text_lines()
+	_lowest_numbers()
+	_doubles()
 	_assembly_named()
 	_static_physics()
 	_filters()
@@ -1366,6 +1368,28 @@ func _spawned_body() -> void:
 func _text_lines() -> void:
 	var lit := PurrBuildCSharp._purr_literal("Hello,\n\tworld\r", -1)
 	_check("Inspector text with a newline, a tab and a return is escaped", lit == "\"Hello,\\n\\tworld\\r\"", lit)
+
+
+# The lowest int and the lowest long are their bits, as Purr's `-2147483648` is a long (as a GDScript game's: PurrLower._whole)
+func _lowest_numbers() -> void:
+	var modes := [{"form": "enum", "type": "Mode"}, {"form": "list", "element": 0}]
+	for one: Array in [[-2147483648, -1, "0x80000000"], [-2147483647, -1, "-2147483647"], [-9223372036854775807 - 1, -1, "0x8000000000000000"],
+			[Vector2i(-2147483648, 3), -1, "int2(0x80000000, 3)"], [-2147483648, 0, "Mode(0x80000000)"], [[-2147483648, 4], 1, "[Mode(0x80000000), Mode(4)]"]]:
+		var said := PurrBuildCSharp._purr_literal(one[0], one[1], modes)
+		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
+
+
+# A `double` is all its digits with a `d`, without which Purr reads a float. Infinity is the largest float, as in code
+func _doubles() -> void:
+	var shapes := [{"form": "number", "type": "double"}, {"form": "array", "element": 0, "length": 2}, {"form": "number", "type": "float"}]
+	var one_float: float = PackedFloat32Array([0.123456789])[0]
+	for one: Array in [[0.1, 0, "0.1d"], [3.0, 0, "3d"], [0.1 + 0.2, 0, "0.30000000000000004d"], [-1e+300, 0, "-1e+300d"], [INF, 0, "3.4028235E+38"], [1e-300, 0, "1e-300d"],
+			[[0.1, 2.0], 1, "[0.1d, 2d]"], [0.5, 2, "0.5"], [PackedFloat32Array([6.6743e-11])[0], 2, "6.6743e-11"], [3.0, 2, "3.0"], [INF, 2, "3.4028235E+38"], [-INF, 2, "-3.4028235E+38"], [NAN, 2, "0.0"],
+			[1e+39, 2, "3.4028235E+38"], [Vector3(INF, 0.5, -INF), -1, "float3(3.4028235E+38, 0.5, -3.4028235E+38)"]]:
+		var said := PurrBuildCSharp._purr_literal(one[0], one[1], shapes)
+		_check("Inspector number %s is %s" % [one[0], one[2]], said == one[2], said)
+	var full := PurrBuildCSharp._purr_literal(one_float, 0, shapes)
+	_check("a double that a float holds too keeps its digits", full == "0.12345679104328156d", full)
 
 
 # Nodes dragged into an array field: an empty slot is the null entity, and the others keep their index (as

@@ -7002,7 +7002,7 @@ static void put_physics(lowering *l)
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %g);", (double)l->gravity);
+    put(l, (loc){0}, "    physics.gravity = float3(0, 0, %.9g);", (double)l->gravity);
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
