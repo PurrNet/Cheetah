@@ -649,12 +649,6 @@ bool diag_one_place(const loc a, const loc b)
     return diag_one_line(a, b) && lowered_entry_at(a)->col == lowered_entry_at(b)->col;
 }
 
-bool diag_from_cpp(const loc at)
-{
-    const lines_place *e = lowered_entry_at(at);
-    return e && lines_path_host(e->file) == DIAG_HOST_UNREAL;
-}
-
 bool diag_from_csharp(const loc at)
 {
     return lowered_entry_at(at) != NULL;

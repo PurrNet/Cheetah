@@ -285,7 +285,9 @@ static decl *found_class(lowering *l, const expr *e)
     decl *d = e->type ? e->type->of : NULL;
     if (d && d->apart && !apart_own(l, e->at, d->name, d)) return NULL;
     if (!d || (!d->simulated && !d->apart)) {
-        SAY(l, e->at, "PUE0005: Match::FindAll takes a simulated class: Match::FindAll<AHero>()");
+        const char *const why = e->type ? not_shared(l, e->type->name) : NULL;
+        if (why) SAY(l, e->at, "PUE0004: %s", why);
+        else SAY(l, e->at, "PUE0005: Match::FindAll takes a simulated class: Match::FindAll<AHero>()");
         return NULL;
     }
     if (d->constraint) use_constraints(l);

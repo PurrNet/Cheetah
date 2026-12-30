@@ -412,7 +412,7 @@ func _tab(path: String) -> String:
 
 
 func _class(path: String) -> String:
-	return _headers[path].name if _headers[path].name != "" else PurrGDParser._pascal(path.get_file().get_basename())
+	return _headers[path].name if _headers[path].name != "" else PurrSchema.class_of_file(path)
 
 
 # Whether a function of `path`'s changes the match, itself or in one it calls, or whether the lines of it between two tokens do

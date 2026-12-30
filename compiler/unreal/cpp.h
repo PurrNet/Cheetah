@@ -111,6 +111,7 @@ typedef struct param {
     bool changes; // T&, not const T&
     bool refers;  // T& or const T&
     bool reads;   // ...and it's read first: UPARAM(ref)
+    bool fixed;   // const T, const T& or const T*
     const tok *value; // Where its default starts, NULL for none
     loc at;
 } param;
@@ -287,6 +288,7 @@ typedef struct decl {
     bool hidden;    // ...or of a class it shares its fields with
     bool library; // The plugin's own, which the match has once its code uses it
     bool unreals; // A type of Unreal's, which the lowering has the code of
+    const char *plain_purr; // ...that is one of Purr's own there, "Color", whose fields are that one's and whose methods are Unreal's (colors.inc)
     bool made; // A class whose prefab the code names: spawned, or what a TSubclassOf is of
     const char *purr; // The type of a package's it is, "Geometry.Mesh", NULL for the project's own (geometry.inc)
     bool declared;    // The plugin's headers have it, and its methods say what each is there

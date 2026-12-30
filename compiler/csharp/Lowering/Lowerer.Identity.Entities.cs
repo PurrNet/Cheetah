@@ -25,9 +25,10 @@ namespace PurrNet.Cheetah.CSharp
                 return IsNull(e)
                     ? RefuseAt(e, "PCS0528", $"`{parameter.ContainingSymbol.Name}` needs a `{parameter.Type.Name}`, and this passes null. Test first: `if (x != null) {parameter.ContainingSymbol.Name}(x);`")
                     : Expression(e);
-            // The code's own, of a class under the one asked: the entity's component of that class (Identity.Inherit)
+            // One of a class under the one asked: the entity's component of that class (Identity.Inherit)
+            held = HandedAs(held, parameter.Type, e, code);
             if (held.Kind != Hold.Reference)
-                return ComponentText(parameter.Type is INamedTypeSymbol asked ? Rebase(held, asked, code) ?? held : held, e);
+                return ComponentText(held, e);
             var edit = EditingOf(held);
             if (edit != null)
                 return edit.Name;

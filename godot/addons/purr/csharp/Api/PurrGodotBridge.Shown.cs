@@ -84,7 +84,8 @@ namespace PurrNet.Cheetah
             // A SimulatedComponent whose component the match took off stays in the scene
             var type = found.GetType();
             ClassTypes.TryGetValue(type, out var numbered);
-            bool kept = Ask(ref numbered, QualifiedName(type), type.Name, "class", out var shown);
+            string name = QualifiedName(type);
+            bool kept = Ask(ref numbered, name, ShortName(name), "class", out var shown);
             ClassTypes[type] = numbered;
             // One the match keeps nothing of has no component to lose
             if (shown == null || kept && !shown.Call(Asks.Has, unchecked((long)entity.birth), unchecked((long)entity.lineage), numbered.Id).AsBool()) return false;
@@ -92,26 +93,34 @@ namespace PurrNet.Cheetah
             return true;
         }
 
-        static string QualifiedName(Type type) => (type.FullName ?? type.Name).Replace('+', '.');
+        // What the match has a class or a struct as: a .purr component's node by the component's own name
+        static string QualifiedName(Type type) =>
+            ((PurrNodeAttribute)Attribute.GetCustomAttribute(type, typeof(PurrNodeAttribute), false))?.Component ?? (type.FullName ?? type.Name).Replace('+', '.');
+
+        static string ShortName(string qualified) => qualified.Substring(qualified.LastIndexOf('.') + 1);
+
+        // What a field of type `type` holds of the entity that `node` shows: the node, or the SimulatedComponent under it
+        static GodotObject Shows(GodotObject node, Type type) =>
+            node == null || type.IsInstanceOfType(node) ? node : node is Node over ? Under(over, type) : null;
 
         static bool Beside<T>(Node node, out T found)
         {
             while (node is SimulatedComponent && node.GetParent() is Node up) node = up;
-            if (node is T here) { found = here; return true; }
-            return Under(node, out found);
+            if (Shows(node, typeof(T)) is T here) { found = here; return true; }
+            found = default;
+            return false;
         }
 
-        static bool Under<T>(Node node, out T found)
+        static Node Under(Node node, Type type)
         {
             for (int i = 0, count = node.GetChildCount(); i < count; i++)
             {
                 var child = node.GetChild(i);
-                if (child is SimulatedComponent && child is T here) { found = here; return true; }
+                if (child is SimulatedComponent && type.IsInstanceOfType(child)) return child;
                 // Another simulated node's components are its own entity's
-                if ((child is not ISimulatedNode || child is SimulatedComponent) && Under(child, out found)) return true;
+                if ((child is not ISimulatedNode || child is SimulatedComponent) && Under(child, type) is Node found) return found;
             }
-            found = default;
-            return false;
+            return null;
         }
 
         static bool HasRow<T>(Entity entity) => entity != default && Struct<T>.Ask(out var shown)

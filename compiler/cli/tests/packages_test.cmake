@@ -696,25 +696,30 @@ set(binding_args schedule stage --project-packages project)
 purr("${api}" ARGS ${binding_args} --bindings EXPECT
      "\"name\": \"Combat.Stats\"" "\"methods\": [\"Alive\"]" "\"package\": \"Combat\""
      "\"generic\": true" "\"values\": [0, 5]" "\"name\": \"x\", \"type\": \"int\", \"line\": 3, \"column\": 12")
-purr("${api}" ARGS ${binding_args} --bindings-csharp FAILS EXPECT
+purr("${api}" ARGS ${binding_args} --bindings-csharp EXPECT
      "Combat.Stats: C# can't have the method 'Alive'" "Combat.Identity: C# can't have a generic one"
-     "Combat.Pair: C# can't have a generic one")
+     "Combat.Pair: C# can't have a generic one" "public static int Damage(")
 
-# Godot's C# types apply inside containers too. A bad edit gives a source error
-# without breaking the last good generated assembly and the IDE's completions.
+# Godot's C# types apply inside containers too. What C# can't have says why where a script uses it,
+# and an error in the library doesn't break the last good generated assembly and the IDE's completions.
 file(WRITE "${shared}" "namespace Combat; struct Route { List<float3> nodes; Rect area; }")
 purr("${api}" ARGS ${binding_args} --bindings-csharp --write api.cs)
 expect_file("${api}/api.cs" "global::System.Collections.Generic.List<global::Godot.Vector3>" "global::Godot.Rect2")
 file(READ "${api}/api.cs" previous_api)
+file(WRITE "${shared}" "namespace Combat; int Hit() { return Missing(); }")
+purr("${api}" ARGS ${binding_args} --bindings-csharp --write api.cs FAILS EXPECT "file.purr:1:" "Missing")
+expect_exact("${api}/api.cs" "${previous_api}")
 function(refuse_shared text error)
-    file(WRITE "${shared}" "namespace Combat; ${text}")
-    purr("${api}" ARGS ${binding_args} --bindings-csharp --write api.cs FAILS EXPECT "file.purr:1:" "${error}")
-    expect_exact("${api}/api.cs" "${previous_api}")
+    file(WRITE "${shared}" "namespace Combat; ${text} int Rest() { return 1; }")
+    purr("${api}" ARGS ${binding_args} --bindings-csharp --write api.cs)
+    expect_file("${api}/api.cs" "${error}" "public static int Rest()")
 endfunction()
+file(WRITE "${shared}" "namespace Combat; enum Combat { Normal, Heavy } int Hit() { return 1; }") # Its functions' class would have the enum's name
+purr("${api}" ARGS ${binding_args} --bindings-csharp --write api.cs)
+expect_file("${api}/api.cs" "public enum Combat" "Combat.Combat: C# can't have the functions of a namespace beside its enum 'Combat'")
 refuse_shared("int Combat() { return 1; }" "Combat.Combat: C# can't have it beside the namespace Combat")
-refuse_shared("enum Combat { Normal, Heavy } int Hit() { return 1; }" "Combat.Combat: C# can't have it beside the namespace Combat")
 refuse_shared("struct Combat { int Value; } int Value() { return 1; }" "Combat.Value: C# can't have two of the name 'Value'")
-refuse_shared("struct Stats { int Stats; }" "Combat.Stats: C# can't have the field 'Stats' in a struct of that name")
+refuse_shared("struct Stats { int Stats; }" "Combat.Stats: C# can't have the field 'Stats' in a type of that name")
 refuse_shared("enum Kind { value__ }" "Combat.Kind: C# has 'value__' for itself")
 refuse_shared("struct Stats { int[2][3] cells; }" "Combat.Stats: C# can't have the field 'cells'")
 refuse_shared("int Get(Time t) { return 1; }" "Combat.Get: C# can't have the parameter 't'")

@@ -22,6 +22,38 @@ var _accumulates := {}   # an input's name: its fields that add up between two t
 var _owners := {}  # a local-fields type's place: the name of the type whose local fields they are
 
 
+## Where purr writes the script of each component of the project's .purr files, which a node has: a file for each, named
+## as the match names it, where its class can only be DuelPlayer: Duel.Player.gd, and in C#, whose files Godot wants named
+## as their classes, Duel/DuelPlayer.cs
+const NODES := "res://purr.generated"
+
+
+## The component of a .purr file whose script is at `path`, by its name in the match: "" for any other script
+static func node_component(path: String) -> String:
+	if not path.begins_with(NODES + "/"):
+		return ""
+	var file := path.trim_prefix(NODES + "/").trim_suffix("." + path.get_extension())
+	var space := file.get_base_dir()
+	return file if space == "" else space + "." + file.get_file().trim_prefix(space.replace(".", ""))
+
+
+## The name a script's class has in the match
+static func class_of(script: Script) -> String:
+	var component := node_component(script.resource_path)
+	if component != "":
+		return component
+	var name := script.get_global_name()
+	return name if name != "" else class_of_file(script.resource_path)
+
+
+## ...of one with no class_name: its file's
+static func class_of_file(path: String) -> String:
+	var out := ""
+	for part in path.get_file().get_basename().replace("-", "_").split("_", false):
+		out += part.substr(0, 1).to_upper() + part.substr(1)
+	return out
+
+
 static func parse(text: String) -> PurrSchema:
 	var json = JSON.parse_string(text)
 	if typeof(json) != TYPE_DICTIONARY:
