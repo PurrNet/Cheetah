@@ -429,6 +429,34 @@ func sources(e, held := {}, inside := "") -> Dictionary:
 	return {}
 
 
+## Whether the array `e` gives, of which `sources` knows no holder, may be one that a list or a dictionary holds:
+## `rows.get(1)`, `rows.values()[0]`, or a call of a function that gives such a one. Godot has only packed arrays in those
+func is_element(e, seen := {}) -> bool:
+	match e.k:
+		"paren":
+			return is_element(e.e, seen)
+		"ternary":
+			return is_element(e.a, seen) or is_element(e.b, seen)
+		"index":
+			return sources(e.obj).is_empty()
+		"call":
+			var fn: String = e.callee.id if e.callee.k == "name" else (e.callee.name if e.callee.k == "attr" else "")
+			if not lower.has_function(fn):
+				return e.callee.k == "attr" and fn in ["front", "back", "get", "get_or_add", "pick_random"]
+			if seen.has(fn):
+				return false
+			seen[fn] = true
+			of("")   # (_bodies)
+			return _bodies.get(fn, []).any(func(f: Dictionary) -> bool: return PurrLower.PACKED_ARRAYS.has(f.ret) and _has_element(f.body, seen))
+	return false
+
+
+func _has_element(node, seen: Dictionary) -> bool:
+	if node is Array:
+		return node.any(func(part) -> bool: return _has_element(part, seen))
+	return node is Dictionary and (node.has("k") and is_element(node, seen) or node.values().any(func(part) -> bool: return _has_element(part, seen)))
+
+
 ## The fields whose arrays a call of `fn` may return, and by number the parameters it may give back
 func gives(fn: String) -> Dictionary:
 	_look(fn)

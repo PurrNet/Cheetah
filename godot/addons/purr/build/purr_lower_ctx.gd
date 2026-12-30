@@ -874,7 +874,7 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 			continue
 		var done := _done_to(parts[i], said[i][1], parts.slice(i + 1))
 		if done != PurrLowerOrder.EDITED and (puts.back() > puts[i] or done == PurrLowerOrder.SET or _only_here(parts[i], said[i][1])):
-			said[i] = _kept_before(said[i], parts[i], ends[i], "before")
+			said[i] = _items_kept(said[i], parts[i], ends[i])
 	return said
 
 
@@ -901,7 +901,9 @@ func _done_to(e: Dictionary, type: String, after: Array) -> int:
 # Whether nothing but the line has what was read of `e`. Not so for an array, a dictionary or an object that is held somewhere:
 # Godot hands over that one, as it is by then
 func _only_here(e: Dictionary, type: String) -> bool:
-	return lower.order.sources(e).is_empty() if PurrLower.by_reference(type) else not lower.data.types.has(type.trim_suffix("?"))
+	if not PurrLower.by_reference(type):
+		return not lower.data.types.has(type.trim_suffix("?"))
+	return lower.order.sources(e).is_empty() and not lower.order.is_element(e) and not PurrLower.parse_generic(type).slice(1).any(_has_arrays)
 
 
 # A dictionary's keys and values, in that order: [[key, value], ...]
@@ -913,15 +915,18 @@ func _pairs_in_turn(pairs: Array) -> Array:
 	return range(pairs.size()).map(func(i: int) -> Array: return [flat[i * 2], flat[i * 2 + 1]])
 
 
-# The node's own field that `e` is alone, `hp` or `self.hp`: "" for anything else
+# The node's own field that `e` is alone, `hp` or `self.hp`, or an object's in a function of its class: "" for anything else
 func _late(e: Dictionary) -> String:
+	var at := PurrLowerLists.written(e)
+	if at.k == "attr" and at.obj.k == "name" and at.obj.id == "self__":
+		return at.name
 	var name := PurrLowerOrder.own_name(e)
 	if name == "" or info.is_empty() or (PurrLowerLists.written(e).k == "name" and (locals.has(name) or renamed.has(name))):
 		return ""
 	return name if lower.declaring(info.name, "fields", name) != "" else ""
 
 
-# Whether `e` is the same whatever runs beside it: a number, a vector of them, or a local that holds a value
+# Whether `e` is the same whatever runs beside it: a number, a vector or a list of them, or a local that holds a value
 func _stays(e: Dictionary) -> bool:
 	match e.k:
 		"num", "str", "bool", "null":
@@ -930,6 +935,8 @@ func _stays(e: Dictionary) -> bool:
 			return _stays(e.e)
 		"call":
 			return e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i"] and e.args.all(_stays)
+		"array":
+			return e.items.all(_stays)
 		"name":
 			return locals.has(e.id) and locals[e.id] != "Alias" and not renamed.has(e.id) and not PurrLower.by_reference(locals[e.id])
 	return false
@@ -1002,6 +1009,25 @@ func _kept_before(r: Array, e: Dictionary, from: int, name: String) -> Array:
 	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.insert(from, {"text": "%s %s = %s;" % [lower.purr_of_ctx(r[1]), kept, r[0]], "line": e.line})
 	return [kept, r[1]]
+
+
+# The same of what is handed on: a list written there by its items, as the list is of the type it's handed as (`[hp, 2]`, of
+# floats)
+func _items_kept(r: Array, e: Dictionary, from: int) -> Array:
+	var list := PurrLowerLists.written(e)
+	if list.k != "array" or not list.has("texts") or r[0] != "[%s]" % ", ".join(list.texts):
+		return _kept_before(r, e, from, "before")
+	var texts := PackedStringArray()
+	for i in list.items.size():
+		var type: String = list.types[i]
+		if type == "int" and r[1] == "Array[PlayerID]" or type == "Null":
+			type = r[1].substr(6).trim_suffix("]")
+		elif r[1] in ["Array[int]", "Array[float]"]:
+			type = _number(["", type])[1]
+		var had := _ahead.size()
+		texts.append(list.texts[i] if _stays(list.items[i]) else _kept_before([list.texts[i], type], list.items[i], from, "before")[0])
+		from += _ahead.size() - had
+	return ["[%s]" % ", ".join(texts), r[1]]
 
 
 # Writes what the statement at `at` asked to have done before it (_ahead), and starts over

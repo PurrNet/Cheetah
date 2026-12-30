@@ -260,6 +260,7 @@ func inside() -> void:
 	near.merge({1: self})
 	near.merge({2: self, 3: self} if hp > 0 else {})
 	said.append(near.size())
+	piled()
 
 
 func held() -> Array[int]:
@@ -276,3 +277,74 @@ func dropped() -> Array[int]:
 
 func firsts(a: Array[int], b: Array[int]) -> int:
 	return a[0] * 10 + b[0]
+
+
+var pile := Pile.new()
+var rows: Dictionary[int, PackedInt32Array] = {1: PackedInt32Array([1, 2, 3])}
+
+
+# A field alone is read once what's beside it has run, an object's own in a function of its class too
+class Pile:
+	var count := 1
+	var cards: Array[int] = [1, 2, 3]
+
+	func counted() -> int:
+		return count + tidy(more()).size() * 10
+
+	func handed() -> int:
+		return pair(count, tidy(more()))
+
+	func left() -> int:
+		return pair(cards.size(), tidy(fresh())) * 1000 + both(cards, tidy(fresh()))
+
+	func raised() -> int:
+		count = up()
+		count += up() + count
+		return count
+
+	func more() -> Array[int]:
+		count += 1
+		return [2, 1]
+
+	func fresh() -> Array[int]:
+		cards = [5]
+		return [2, 1]
+
+	func up() -> int:
+		count += 1
+		return 10
+
+	static func tidy(list: Array[int]) -> Array[int]:
+		list.sort()
+		return list
+
+	static func pair(n: int, list: Array[int]) -> int:
+		return n * 100 + list.size()
+
+	static func both(a: Array[int], b: Array[int]) -> int:
+		return a.size() * 100 + b.size()
+
+
+# A list that a dictionary holds is still the same in a function's hands. One written there is of the type it's handed as
+func piled() -> void:
+	said.append(pile.counted())
+	said.append(pile.handed())
+	said.append(pile.left())
+	said.append(pile.raised())
+	said.append(packed(rows[1], sorted(cut())))
+	said.append(packed(rows.get(1), sorted(cut())))
+	hand.cards = [1, 2, 3]
+	said.append(floats([1, hp * 2], sorted(dropped())))
+
+
+func cut() -> Array[int]:
+	rows[1].append(4)
+	return [8]
+
+
+func packed(a: PackedInt32Array, b: Array[int]) -> int:
+	return a.size() * 10 + b.size()
+
+
+func floats(a: Array[float], b: Array[int]) -> int:
+	return int((a[0] + a[1]) * 10.0) * 10 + b.size()

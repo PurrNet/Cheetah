@@ -11,6 +11,12 @@ struct ListsInPlace_Hand
     List<int> cards = [3, 1, 2];
 }
 
+struct ListsInPlace_Pile
+{
+    int count = 1;
+    List<int> cards = [1, 2, 3];
+}
+
 component ListsInPlace
 {
     List<int> said;
@@ -23,6 +29,8 @@ component ListsInPlace
     List<int> tags = [5, 6];
     ListsInPlace_Hand hand = ListsInPlace_Hand { };
     List<ListsInPlace_Hand> hands;
+    ListsInPlace_Pile pile = ListsInPlace_Pile { };
+    Map<int, List<int>> rows = [1: [1, 2, 3]];
 }
 
 [Tick]
@@ -428,6 +436,7 @@ void ListsInPlace_inside() given (mut ListsInPlace listsInPlace, Entity me)
     }
     Godot.Merge_int_Entity(near, one__261_32, false);
     listsInPlace.said.Add(near.count);
+    ListsInPlace_piled();
 }
 
 List<int> ListsInPlace_held() given (ListsInPlace listsInPlace)
@@ -448,6 +457,105 @@ List<int> ListsInPlace_dropped() given (mut ListsInPlace listsInPlace)
 int ListsInPlace_firsts(List<int> a, List<int> b)
 {
     return a[0] * 10 + b[0];
+}
+
+void ListsInPlace_piled() given (mut ListsInPlace listsInPlace)
+{
+    listsInPlace.said.Add(ListsInPlace_Pile__counted(listsInPlace.pile));
+    listsInPlace.said.Add(ListsInPlace_Pile__handed(listsInPlace.pile));
+    listsInPlace.said.Add(ListsInPlace_Pile__left(listsInPlace.pile));
+    listsInPlace.said.Add(ListsInPlace_Pile__raised(listsInPlace.pile));
+    mut List<int> handed__334_37 = ListsInPlace_cut();
+    listsInPlace.said.Add(ListsInPlace_packed(listsInPlace.rows[1], ListsInPlace_sorted(handed__334_37)));
+    mut List<int> handed__335_41 = ListsInPlace_cut();
+    listsInPlace.said.Add(ListsInPlace_packed((listsInPlace.rows.Get(1)!), ListsInPlace_sorted(handed__335_41)));
+    listsInPlace.hand.cards = [1, 2, 3];
+    int before__337_28 = listsInPlace.hp * 2;
+    mut List<int> handed__337_41 = ListsInPlace_dropped();
+    listsInPlace.said.Add(ListsInPlace_floats([1, before__337_28], ListsInPlace_sorted(handed__337_41)));
+}
+
+List<int> ListsInPlace_cut() given (mut ListsInPlace listsInPlace)
+{
+    listsInPlace.rows[1].Add(4);
+    return [8];
+}
+
+int ListsInPlace_packed(List<int> a, List<int> b)
+{
+    return a.count * 10 + b.count;
+}
+
+int ListsInPlace_floats(List<float> a, List<int> b)
+{
+    return int((a[0] + a[1]) * 10.0) * 10 + b.count;
+}
+
+int ListsInPlace_Pile__counted(mut ListsInPlace_Pile self__)
+{
+    mut List<int> handed__292_23 = ListsInPlace_Pile__more(self__);
+    mut int first__292_38 = ListsInPlace_Pile__tidy(handed__292_23).count * 10;
+    return self__.count + first__292_38;
+}
+
+int ListsInPlace_Pile__handed(mut ListsInPlace_Pile self__)
+{
+    mut List<int> handed__295_27 = ListsInPlace_Pile__more(self__);
+    mut List<int> first__295_22 = ListsInPlace_Pile__tidy(handed__295_27);
+    return ListsInPlace_Pile__pair(self__.count, first__295_22);
+}
+
+int ListsInPlace_Pile__left(mut ListsInPlace_Pile self__)
+{
+    int before__298_21 = self__.cards.count;
+    mut List<int> handed__298_34 = ListsInPlace_Pile__fresh(self__);
+    int before__298_44 = ListsInPlace_Pile__pair(before__298_21, ListsInPlace_Pile__tidy(handed__298_34)) * 1000;
+    mut List<int> handed__298_70 = ListsInPlace_Pile__fresh(self__);
+    mut List<int> first__298_65 = ListsInPlace_Pile__tidy(handed__298_70);
+    return before__298_44 + ListsInPlace_Pile__both(self__.cards, first__298_65);
+}
+
+int ListsInPlace_Pile__raised(mut ListsInPlace_Pile self__)
+{
+    mut int given__301_11 = ListsInPlace_Pile__up(self__);
+    self__.count = given__301_11;
+    mut int given__302_17 = ListsInPlace_Pile__up(self__) + self__.count;
+    self__.count += given__302_17;
+    return self__.count;
+}
+
+List<int> ListsInPlace_Pile__more(mut ListsInPlace_Pile self__)
+{
+    self__.count += 1;
+    return [2, 1];
+}
+
+List<int> ListsInPlace_Pile__fresh(mut ListsInPlace_Pile self__)
+{
+    self__.cards = [5];
+    return [2, 1];
+}
+
+int ListsInPlace_Pile__up(mut ListsInPlace_Pile self__)
+{
+    self__.count += 1;
+    return 10;
+}
+
+List<int> ListsInPlace_Pile__tidy(mut List<int> list)
+{
+    list.Sort(a, b) { return a < b; }
+    return list;
+}
+
+int ListsInPlace_Pile__pair(int n, List<int> list)
+{
+    return n * 100 + list.count;
+}
+
+int ListsInPlace_Pile__both(List<int> a, List<int> b)
+{
+    return a.count * 100 + b.count;
 }
 
 event(EarlySpawned) FillMain(with Main)
