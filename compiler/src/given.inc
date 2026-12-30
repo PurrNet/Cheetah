@@ -640,27 +640,7 @@ static bool given_plain(const expr *e)
     return e->kind == E_NAME || e->kind == E_THIS || (given_is_cast(e) && given_plain(e->args.items[0]));
 }
 
-static expr *given_copy(const expr *e)
-{
-    expr *copy = NEW(expr);
-    *copy = *e;
-    if (e->given) *(copy->given = NEW(given_call)) = *e->given;
-    if (e->object) copy->object = given_copy(e->object);
-    if (e->lhs) copy->lhs = given_copy(e->lhs);
-    if (e->rhs) copy->rhs = given_copy(e->rhs);
-    if (e->cond) copy->cond = given_copy(e->cond);
-    copy->args.items = NULL;
-    copy->args.count = copy->args.cap = 0;
-    for (int i = 0; i < e->args.count; i++) vec_push(copy->args, given_copy(e->args.items[i]));
-    copy->inits.items = NULL;
-    copy->inits.count = copy->inits.cap = 0;
-    for (int i = 0; i < e->inits.count; i++) {
-        field_init init = e->inits.items[i];
-        if (init.value) init.value = given_copy(init.value);
-        vec_push(copy->inits, init);
-    }
-    return copy;
-}
+static expr *given_copy(const expr *e) { return copied_expr(e); }
 
 // world.Get<C>(entity), world.Has<C>(entity), and world.Edit<C>(entity, held) with its block to come. `entity` is the
 // call's own, no node of what a developer wrote

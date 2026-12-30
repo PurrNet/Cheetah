@@ -2211,7 +2211,7 @@ static void gen_ix_bucket(gen *g, const stmt *s, const ix_query *x, const ix_dir
         g->indent++;
     }
     gen_query_fresh(g, x->q, d->name);
-    if (d->causes) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", causal_at(g, s->causal_site));
+    if (d->causes) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", rows_place(g, s));
     line(g, o, "%suint32_t purr_xstop = purr_xfirst - 1u;", g->ix_quick ? "" : "const ");
     line(g, o, "uint32_t purr_xfound = 0u;");
     if (dense) {
@@ -2826,7 +2826,7 @@ static bool gen_indexed_query(gen *g, const stmt *s, const char *gather)
     line(g, o, "} else {");
     g->indent++;
     gen_query_fresh(g, x.q, name);
-    if (causes && !gather) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", causal_at(g, s->causal_site));
+    if (causes && !gather) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", rows_place(g, s));
     line(g, o, "const uint64_t *const purr_xo = %s.items;", hits);
     line(g, o, "const uint32_t purr_xn = %s.count;", hits);
     sb cleanup = {0};

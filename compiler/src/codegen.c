@@ -2538,6 +2538,12 @@ static void gen_tweaks_built(gen *g)
     sb_put(o, ";\n        purr_made = true;\n    }\n    return &purr_v;\n}\n\n");
 }
 
+// `place.Count++` where its value is taken, of a property: the call that sets it, which only the assignment it makes has
+static expr *step_setter(const expr *e)
+{
+    return e->kind == E_STEP ? e->step->property_set : NULL;
+}
+
 // Whether code rolls with Random, itself or through a function it calls: a
 // loop's steps and a comparison that do have a generator of their own.
 static bool stmt_rolls(const stmt *s);
@@ -2547,7 +2553,7 @@ static bool expr_rolls(const expr *e)
     if (!e) return false;
     if (e->call == CALL_ROLL) return true;
     if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method && e->method->rolls) return true;
-    if (expr_rolls(e->object) || expr_rolls(e->lhs) || expr_rolls(e->rhs) || expr_rolls(e->cond)) return true;
+    if (expr_rolls(step_setter(e)) || expr_rolls(e->object) || expr_rolls(e->lhs) || expr_rolls(e->rhs) || expr_rolls(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) if (expr_rolls(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_rolls(e->inits.items[i].value)) return true;
     return e->block && stmt_rolls(e->block);
@@ -2584,7 +2590,7 @@ static bool heard_expr(const expr *e)
     if (e->method && (e->method->acts[0] || e->method->acts[1] || e->method->is_async || e->method->starts_tasks) && !shows_only(e->method)) return false;
     for (int i = 0; i < e->args.count; i++) if (!heard_expr(e->args.items[i])) return false;
     for (int i = 0; i < e->inits.count; i++) if (!heard_expr(e->inits.items[i].value)) return false;
-    return heard_expr(e->object) && heard_expr(e->lhs) && heard_expr(e->rhs) && heard_expr(e->cond) && heard_stmt(e->block);
+    return heard_expr(step_setter(e)) && heard_expr(e->object) && heard_expr(e->lhs) && heard_expr(e->rhs) && heard_expr(e->cond) && heard_stmt(e->block);
 }
 static bool heard_stmt(const stmt *s)
 {
@@ -2665,7 +2671,7 @@ static bool expr_makes_keyed(const expr *e)
 {
     if (!e) return false;
     if (makes_keyed(e) || keyed_call(e->method)) return true;
-    if (expr_makes_keyed(e->object) || expr_makes_keyed(e->lhs) || expr_makes_keyed(e->rhs) || expr_makes_keyed(e->cond)) return true;
+    if (expr_makes_keyed(step_setter(e)) || expr_makes_keyed(e->object) || expr_makes_keyed(e->lhs) || expr_makes_keyed(e->rhs) || expr_makes_keyed(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) if (expr_makes_keyed(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_makes_keyed(e->inits.items[i].value)) return true;
     return block_makes_keyed(e->block);
@@ -2685,9 +2691,14 @@ static bool sort_makes_keyed(const expr *sort) { return causal_keyed && block_ma
 // A generic itself: only what's made of it is checked, so nothing here has a type, and none of it is generated
 static bool as_written(const decl *d) { return d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT; }
 static void causal_stmt(stmt *s, uint32_t *sites);
-static void causal_expr(expr *e, uint32_t *sites)
+// An error of purrc's own: two things would have one place, or something has none
+static void place_unknown(const loc at)
 {
-    if (!e) return;
+    diag_error(at, "unexpected line: Cheetah doesn't know the place of what this makes; report it with this code");
+}
+// An expression's own places, whatever is in it
+static void causal_own(expr *e, uint32_t *sites)
+{
     const bool acts = e->prefab || e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SEND || e->storage_await
         || (e->method && (e->method->acts[0] || e->method->acts[1] || e->method->is_async || e->method->starts_tasks));
     const bool heard = acts && !e->prefab && e->call != CALL_SPAWN && e->call != CALL_LOAD && !e->storage_await && heard_site(e);
@@ -2697,6 +2708,8 @@ static void causal_expr(expr *e, uint32_t *sites)
         if (sites_now == SITES_KEYED ? keyed : heard && !keyed) e->causal_site = (*sites)++;
         if (makes) e->made_site = ++*sites;
     } else {
+        if (e->placed_in && !e->shared_place && (acts || keyed || makes)) place_unknown(e->at); // (In two places of the code)
+        e->placed_in = causal_numbering;
         e->causal_site = *sites;
         e->made_site = 0;
         if (acts && !heard) (*sites)++;
@@ -2704,8 +2717,19 @@ static void causal_expr(expr *e, uint32_t *sites)
         if (takes || e->call == CALL_ACTION || (e->method && e->method->takes_action)) causal_takers++;
         if (e->method && e->method->takes_action && causal_numbering) vec_push(causal_copies, ((causal_copy){causal_numbering, e}));
     }
+}
+static void causal_expr(expr *e, uint32_t *sites)
+{
+    if (!e) return;
+    causal_own(e, sites);
+    if (step_setter(e)) causal_own(step_setter(e), sites); // (What's in it is in the step itself: what it sets, and one)
     causal_expr(e->object, sites); causal_expr(e->lhs, sites); causal_expr(e->rhs, sites); causal_expr(e->cond, sites);
-    for (int i = 0; i < e->args.count; i++) causal_expr(e->args.items[i], sites);
+    for (int i = 0; i < e->args.count; i++) {
+        // What a call leaves out is its parameter's default, one expression for every call: each makes its objects itself
+        expr **const arg = &e->args.items[i];
+        if (e->method && i < e->method->params.count && *arg == e->method->params.items[i].default_value && expr_makes_keyed(*arg)) *arg = copied_expr(*arg);
+        causal_expr(*arg, sites);
+    }
     for (int i = 0; i < e->inits.count; i++) causal_expr(e->inits.items[i].value, sites);
     causal_stmt(e->block, sites);
 }
@@ -2714,6 +2738,7 @@ static void causal_stmt(stmt *s, uint32_t *sites)
     if (!s) return;
     if (sites_now == SITES_MATCH) {
         s->causal_site = *sites;
+        s->placed_in = causal_numbering;
         if (s->query || s->kind == S_PARALLEL) (*sites)++;
     }
     const uint32_t before = causal_takers;
@@ -2798,6 +2823,18 @@ static uint32_t causal_at(const gen *g, const uint32_t site)
     if (!f) return site;
     return site < f->split ? f->match_base + site : site < f->split_heard ? f->keyed_base + (site - f->split) : f->heard_base + (site - f->split_heard);
 }
+// ...and the number of one: an expression's or a statement's, which the numbering gave it as part of the code that's being
+// written. One it never went to, or went to in another declaration's code, has a number that something else has too, and what
+// either makes would then go by how often the other had run.
+static uint32_t place_of(const gen *g, const decl *in, const loc at, const uint32_t site)
+{
+    const decl *now = g->frame ? g->frame->routine : g->routine ? g->routine : g->task ? g->task->info->fn : g->code;
+    if (in != now) place_unknown(at);
+    return causal_at(g, site);
+}
+static uint32_t cause_place(const gen *g, const expr *e) { return place_of(g, e->placed_in, e->at, e->causal_site); }
+static uint32_t rows_place(const gen *g, const stmt *s) { return place_of(g, s->placed_in, s->at, s->causal_site); }
+static uint32_t making_place(const gen *g, const expr *e) { return place_of(g, e->placed_in, e->at, e->made_site - 1u); }
 // A context of `d`'s code. Where that's a function's code copied into a call (a loop of the function's, whose
 // rows have contexts of their own), its places are numbers of the declaration all of it is written into, and
 // so are those of a block the loop's step runs: the room is that declaration's.
@@ -2963,7 +3000,7 @@ static const decl *operator_by(gen *g, const stmt *s)
 {
     if (!keyed_call(s->operator_decl) || g->by.given || !has_cause(g)) return s->operator_decl;
     sb of = {0};
-    sb_printf(&of, "purr_causal_next(&purr_causal, %uu)", causal_at(g, s->made_site));
+    sb_printf(&of, "purr_causal_next(&purr_causal, %uu)", place_of(g, s->placed_in, s->at, s->made_site));
     g->by = (made_by){of.data, 0, false};
     return s->operator_decl;
 }
@@ -2979,7 +3016,7 @@ static by_open gen_by_open(gen *g, sb *o, const expr *e)
     sb name = {0};
     open.n = g->by_names++;
     sb_printf(&name, "purr_by%d", open.n);
-    sb_printf(o, "__extension__({ const uint64_t %s = purr_causal_next(&purr_causal, %uu); ", name.data, causal_at(g, e->made_site - 1u));
+    sb_printf(o, "__extension__({ const uint64_t %s = purr_causal_next(&purr_causal, %uu); ", name.data, making_place(g, e));
     // (A constant's value isn't this code's: nothing in it has a place here)
     g->by = (made_by){name.data, 0, e->bind == BIND_CONST};
     return open;
@@ -4437,7 +4474,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
     if (e->spawns_value) {
         const bool scene = g->has_scene && g->scene_local == e->local_world;
         sb_printf(o, "purr_prefab_choice%d(%s, %s", g->prefab_choice_same ? g->prefab_choice_same[e->prefab_choice] : e->prefab_choice, e->local_world ? "purr_l" : "purr_w", scene ? scene_expr(g) : "(purr_entity){0}");
-        if (!e->local_world) sb_printf(o, ", purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
+        if (!e->local_world) sb_printf(o, ", purr_causal_next(&purr_causal, %uu)", cause_place(g, e));
         sb_put(o, ", ");
         gen_expr(g, o, e->args.items[0]);
         for (int i = 1; i < e->args.count; i++) {
@@ -4455,7 +4492,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
         if (e->switches_scene) sb_printf(o, "(%scmd_unload_all(%s), ", world_prefix(e->local_world), e->local_world ? "purr_l" : "purr_w");
         prefab_recorder_name(g, o, p->index);
         sb_printf(o, "(%s, %s", e->local_world ? "purr_l" : "purr_w", scene ? scene_expr(g) : "(purr_entity){0}");
-        if (!e->local_world) sb_printf(o, ", purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
+        if (!e->local_world) sb_printf(o, ", purr_causal_next(&purr_causal, %uu)", cause_place(g, e));
         for (int i = 0; i < p->overrides.count; i++) {
             const expr *value = p->overrides.items[i];
             sb_put(o, ", ");
@@ -4471,7 +4508,7 @@ static void gen_spawn(gen *g, sb *o, const expr *e)
     const int a = e->spawn_archetype;
     const bool in_scene = g->has_scene && g->scene_local == e->local_world;
     sb_printf(o, "purr_cmd_spawn%d(%s, %s, ", a, e->local_world ? "purr_l" : "purr_w", in_scene ? scene_expr(g) : "(purr_entity){0}");
-    if (!e->local_world) sb_printf(o, "(purr_entity){purr_w->purr_identity_clock, purr_causal_next(&purr_causal, %uu)}, ", causal_at(g, e->causal_site));
+    if (!e->local_world) sb_printf(o, "(purr_entity){purr_w->purr_identity_clock, purr_causal_next(&purr_causal, %uu)}, ", cause_place(g, e));
     if (g->placed) {
         sb_printf(o, "%s)", g->placed);
         return;
@@ -4498,7 +4535,7 @@ static void gen_load(gen *g, sb *o, const expr *e)
     // Scene.Switch: the scenes loaded by its turn go first, and this one after
     if (e->switches_scene) sb_printf(o, "(%scmd_unload_all(%s), ", world_prefix(e->local_world), e->local_world ? "purr_l" : "purr_w");
     sb_printf(o, "purr_cmd_load%d(%s, ", a, e->local_world ? "purr_l" : "purr_w");
-    if (!e->local_world) sb_printf(o, "(purr_entity){purr_w->purr_identity_clock, purr_causal_next(&purr_causal, %uu)}, ", causal_at(g, e->causal_site));
+    if (!e->local_world) sb_printf(o, "(purr_entity){purr_w->purr_identity_clock, purr_causal_next(&purr_causal, %uu)}, ", cause_place(g, e));
     sb_printf(o, "(purr_spawn%d){", a);
     for (int i = 0; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
@@ -6630,7 +6667,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     if (mask_any(mask_or(m->shared_reads, mask_or(m->shared_writes, mask_or(m->shared_allocs, m->shared_rcs))))) stores_named = true;
     if (takes_cause(m)) {
         sb_put(o, args++ ? ", " : "");
-        if (has_cause(g) && !g->by.given) sb_printf(o, "purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
+        if (has_cause(g) && !g->by.given) sb_printf(o, "purr_causal_next(&purr_causal, %uu)", cause_place(g, e));
         else gen_by(g, o); // (It makes objects, in code that isn't the game's own)
     }
     if (m->rolls) sb_printf(o, "%spurr_dice", args++ ? ", " : ""); // The generator this code rolls with
@@ -8253,7 +8290,7 @@ static void gen_send(gen *g, const expr *e)
     const expr *arg = e->args.items[0];
     if (g->reserved_send) { // Its place in a run its loop pushed (gen_chunk), or NULL
         line(g, o, "if (purr_reserved) {");
-        line(g, o, "purr_reserved->cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, e->causal_site));
+        line(g, o, "purr_reserved->cause = purr_causal_next(&purr_causal, %uu);", cause_place(g, e));
         g->indent++;
         indent(g, o);
         sb_put(o, "purr_reserved->target = ");
@@ -8282,7 +8319,7 @@ static void gen_send(gen *g, const expr *e)
         gen_value(g, o, event, NULL, 0);
         gen_by_close(g, o, &by);
     } else gen_expr(g, o, arg);
-    if (!submitted) sb_printf(o, ", purr_causal_next(&purr_causal, %uu)", causal_at(g, e->causal_site));
+    if (!submitted) sb_printf(o, ", purr_causal_next(&purr_causal, %uu)", cause_place(g, e));
     sb_put(o, ");\n");
     if (g->reserved_send) {
         g->indent--;
@@ -8684,7 +8721,7 @@ static void gen_stored_await(gen *g, expr *e, const char *name, const int k)
     else sb_put(o, "(purr_str){0}");
     sb_put(o, ";\n");
     line(g, o, "purr_f->purr_stored_op = (purr_entity){purr_w->purr_identity_clock, purr_causal_next(&purr_causal, %uu)};",
-         causal_at(g, call->causal_site));
+         cause_place(g, call));
     line(g, o, "purr_f->purr_stored_kind = %s;", kind);
     line(g, o, "purr_f->purr_stored_answered = 0;");
     line(g, o, "purr_text_set(&purr_f->purr_stored_key, purr_stored_key%d, PURR_IN_MATCH);", k);
@@ -8900,7 +8937,7 @@ static void gen_await(gen *g, expr *e, const char *name)
     sb child = {0};
     sb_printf(&child, "purr_f->purr_await_%s", task_id(callee));
     line(g, o, "memset(&%s, 0, sizeof %s);", child.data, child.data);
-    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", child.data, causal_at(g, call->causal_site));
+    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", child.data, cause_place(g, call));
     if (callee->rolls) line(g, o, "%s.purr_dice = purr_random_fork(purr_dice);", child.data);
     if (!t->local) gen_task_start_side(g, call, callee, child.data);
     for (int i = 0; i < call->args.count; i++) {
@@ -9012,7 +9049,7 @@ static void gen_task_start_in(gen *g, const expr *call, const bool local, const 
     line(g, o, "{ // " STR_FMT, STR_ARG(fn->qualified));
     g->indent++;
     line(g, o, "%s purr_start = {0};", type_cname(task_of(g, fn)->frame));
-    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", causal_at(g, call->causal_site));
+    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", cause_place(g, call));
     if (fn->rolls) line(g, o, "purr_start.purr_dice = purr_random_fork(purr_dice);"); // A sequence of its own, from the code that starts it
     if (!local) gen_task_start_side(g, call, fn, "purr_start");
     const char *where = world_where(local);
@@ -11301,7 +11338,7 @@ static void gen_inline(gen *g, const expr *e)
     const borrow_variant *inline_borrow = fn->borrows_queries ? borrow_call(g, borrow_caller(g), g->borrow, e) : NULL;
     const char *prefix = made_up(g, "in");
     gen_frame frame = {fn, arena_alloc(strlen(prefix) + 2), NULL, false, g->containers.count, g->frame, g->routine, e->block,
-                       true, causal_at(g, e->copy_match), causal_at(g, e->copy_keyed), causal_at(g, e->copy_heard), fn->causal_match, fn->causal_keyed};
+                       true, place_of(g, e->placed_in, e->at, e->copy_match), causal_at(g, e->copy_keyed), causal_at(g, e->copy_heard), fn->causal_match, fn->causal_keyed};
     strcpy((char *)frame.prefix, prefix);
     strcat((char *)frame.prefix, "_");
     sb end = {0};
@@ -12233,7 +12270,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 if (g->code && g->code->gathers_shared_alloc && !g->routine) {
                     const char *sys_name = decl_cname(g->code);
                     const int sidx = sd->shared_index;
-                    if (sd->key_field) sb_printf(o, "const uint64_t purr_made_by = purr_causal_next(&purr_causal, %uu); ", causal_at(g, s->value->made_site - 1u));
+                    if (sd->key_field) sb_printf(o, "const uint64_t purr_made_by = purr_causal_next(&purr_causal, %uu); ", making_place(g, s->value));
                     sb_printf(o, "const purr_shared_data_%s purr_sd = ", sn);
                     g->shared_literal_data = true;
                     gen_expr(g, o, s->value);
@@ -21860,7 +21897,7 @@ static void gen_sort_call(gen *g, const expr *sort)
     if (sort_makes_keyed(sort)) {
         line(g, o, "uint64_t purr_compared[1] = {0};");
         line(g, o, "purr_causal_context purr_comparing = {purr_causal_next(&purr_causal, %uu), purr_compared, 1u, 0u, {0}, NULL}, *const purr_compares = &purr_comparing;",
-             causal_at(g, sort->made_site - 1u));
+             making_place(g, sort));
     }
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {0", name);
@@ -22514,7 +22551,7 @@ static void gen_parallel_query_call(gen *g, const stmt *s, const char *name, con
     line(g, o, "if (purr_per < %uu) purr_per = %uu;", least, least);
     line(g, o, "const uint32_t purr_tasks = (uint32_t)(((uint64_t)purr_rown + purr_per - 1u) / purr_per);");
     if (sends) line(g, o, "purr_queue *const purr_queues = purr_tasks ? purr_alloc_zeroed(purr_tasks, sizeof(purr_queue)) : NULL;");
-    if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
+    if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", rows_place(g, s));
     if (stmt_rolls(s->then_stmt)) line(g, o, "const purr_random purr_par_dice = purr_random_fork(purr_dice);");
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {purr_rows, purr_rown, purr_per, %s", name, sends ? "purr_queues" : "NULL");
@@ -22613,7 +22650,7 @@ static void gen_parallel_call_at(gen *g, const stmt *s)
             line(g, o, "const %s *const purr_in = purr_pl.tasks ? purr_list_flatten(*purr_pl.list, sizeof(%s), false, &purr_copied) : NULL;",
                  elem_ctype(list_elem(grid)), elem_ctype(list_elem(grid)));
         }
-        if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
+        if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", rows_place(g, s));
     if (stmt_rolls(s->then_stmt)) line(g, o, "const purr_random purr_par_dice = purr_random_fork(purr_dice);");
         const bool marks = ix_par_list(g, s);
         if (marks) gen_ix_par_marks(g, s); // Before the steps: which can pass
@@ -22668,7 +22705,7 @@ static void gen_parallel_call_at(gen *g, const stmt *s)
         sb_printf(o, "), &%s, %s, purr_block, purr_offset);\n", grid_shape_name(grid), place_where(g, s->value));
     }
     // Steps that roll run at once, so each has a generator of its own, made from this one and its place
-    if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", causal_at(g, s->causal_site));
+    if (steps_cause(code, s)) line(g, o, "const uint64_t purr_parallel_cause = purr_causal_next(&purr_causal, %uu);", rows_place(g, s));
     if (stmt_rolls(s->then_stmt)) line(g, o, "const purr_random purr_par_dice = purr_random_fork(purr_dice);");
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {&purr_pl", name);
@@ -23841,7 +23878,7 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
     const int rows_call = !gather && canonical && !g->rows_task && !rows_few && s->kind == S_FOREACH ? par_index(g, s) : -1;
     line(g, o, "{"); g->indent++;
     gen_query_fresh(g, q, name);
-    if (causes && !gather && !rows_task && !rows_few) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", causal_at(g, s->causal_site));
+    if (causes && !gather && !rows_task && !rows_few) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", rows_place(g, s));
     if (selection->query_rows) { // The rows it was handed, retaining the caller's timing.
         // Found by name
         const int qi = borrowed ? source.index : query_index(g->code, q);

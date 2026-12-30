@@ -73,3 +73,25 @@ void each_in_stmt(const stmt *s, const each_in *each)
 {
     in_stmt(&(walk){.each = each}, s);
 }
+
+expr *copied_expr(const expr *e)
+{
+    expr *copy = NEW(expr);
+    *copy = *e;
+    if (e->given) *(copy->given = NEW(given_call)) = *e->given;
+    if (e->object) copy->object = copied_expr(e->object);
+    if (e->lhs) copy->lhs = copied_expr(e->lhs);
+    if (e->rhs) copy->rhs = copied_expr(e->rhs);
+    if (e->cond) copy->cond = copied_expr(e->cond);
+    copy->args.items = NULL;
+    copy->args.count = copy->args.cap = 0;
+    for (int i = 0; i < e->args.count; i++) vec_push(copy->args, copied_expr(e->args.items[i]));
+    copy->inits.items = NULL;
+    copy->inits.count = copy->inits.cap = 0;
+    for (int i = 0; i < e->inits.count; i++) {
+        field_init init = e->inits.items[i];
+        if (init.value) init.value = copied_expr(init.value);
+        vec_push(copy->inits, init);
+    }
+    return copy;
+}

@@ -1,7 +1,8 @@
 // A game of random programs that make objects wherever an expression can stand, each with calls in between that make objects
 // only a hidden entity has: Dig(dens, n) gives `n`, and makes as many of those as the test says. Two matches that differ in
 // how many are the same to a player who may not see that entity (e2e/objects_hidden_places_test.c), so nothing an object
-// says of itself may come of what ran before it.
+// says of itself may come of what ran before it. Some loops run as often as the hidden entity makes objects (Unseen(dens)):
+// all that such a one makes, it lets go of.
 //
 //   node compiler/tests/objects_hidden_random.mjs <game.purr> <seed>
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -17,6 +18,10 @@ function program(seed, index) {
     const pick = list => list[rnd(list.length)], pickOf = list => pick(list)();
     // What's in reach by name: locals of the program, by their type
     let vars = [];
+    // Whether what's written may change anything: not in a loop that runs as often as something hidden says
+    let quiet = false;
+    let self = "this"; // What code has the entity by
+    const quietly = write => { const was = quiet; quiet = true; const text = write(); quiet = was; return text; };
     const local = t => { const all = vars.filter(v => v.t === t); return all.length ? pick(all).id : null; };
     const inBlock = write => { const were = vars; vars = [...vars]; const text = write(); vars = were; return text; };
     const n = () => String(rnd(9)), dig = () => `Dig(dens, ${n()})`;
@@ -33,6 +38,8 @@ function program(seed, index) {
             () => `${box(d + 1)}.of`,
             () => `Total(${list(d + 1)})`,
             () => "open.sum.Last",
+            () => quiet ? "open.sum.Last" : pick(["open.sum.Last++", "++open.sum.Last", "open.sum.Last--"]),
+            () => `Given(${rnd(2) ? int(d + 1) : ""}).hp`,
             () => `((${int(d + 1)} % 3) switch { 0 => ${int(d + 1)}, 1 => ${int(d + 1)}, _ => ${int(d + 1)} })`,
         ]);
     }
@@ -61,6 +68,7 @@ function program(seed, index) {
             () => local("Item") ?? "open.item", () => "open.item", () => `open.pair[${rnd(2)}]`,
             () => `Fresh(${int(d + 1)}, ${text(d + 1)})`,
             () => `Late(dens, ${int(d + 1)})`,
+            () => pickOf([() => "Given()", () => `Given(${int(d + 1)})`, () => `Given(one: ${item(d + 1)})`, () => `Given(one: ${item(d + 1)}, more: ${int(d + 1)})`]),
             () => `Past(dens, ${item(d + 1)})`,
             () => `(${yes(d + 1)} ? ${item(d + 1)} : ${item(d + 1)})`,
             () => `(open.maybe ?? ${item(d + 1)})`,
@@ -106,6 +114,12 @@ function program(seed, index) {
         for (let i = 0; i < count; i++) text += `${pad(depth)}${line(depth)}\n`;
         return text;
     }
+    // As many times as the hidden entity makes objects: what's made there is let go of
+    const unseen = depth => quietly(() => {
+        const i = `i${names++}`, own = `s${names++}`, inside = pad(depth + 1);
+        return `for (int ${i} = 0; ${i} < Unseen(dens); ${i}++)\n${pad(depth)}{\n${inside}if (${item()}.hp < -999) return;\n${inside}mut Sum ${own} = ${sum(1)};\n`
+            + `${inside}if (${own}.Last++ < -999 || ${own}.of < -999) return;\n${inside}if (${int()} < -999 || ${box(1)}.of < -999) return;\n${pad(depth)}}`;
+    });
     // A local's declaration, once its value is written: nothing in that names it. And a read of it, as nothing else may
     const READS = { Item: "hp", Box: "of", "List<Item>": "count" };
     const declare = (t, value) => { const id = `v${names++}`; vars.push({ id, t }); return `mut ${t} ${id} = ${value}; open.n += ${id}.${READS[t]} % 5;`; };
@@ -127,11 +141,13 @@ function program(seed, index) {
             () => declare("Item", item()), () => declare("Box", box()), () => declare("List<Item>", list()),
             () => `Keep(open, ${item()}, ${int()});`,
             () => `open.items.Sort(a, b) { return Fresh(a.hp, "sorted").hp < Fresh(b.hp, "sorted").hp; }`,
-            () => `this.Send(Ping { n = ${int()}, item = ${item()} });`, () => `this.Send(Ping { n = ${int()} });`,
+            () => `${self}.Send(Ping { n = ${int()}, item = ${item()} });`, () => `${self}.Send(Ping { n = ${int()} });`,
             () => `Spawn(Seen { n = ${int()}, item = ${item()} });`, () => `Spawn(Seen { n = ${int()} });`, () => "Spawn(Seen);",
             () => `Spawn(Case, Seen { n = ${int()} });`, () => `Spawn(Case, Seen { item = ${item()} });`, () => "Spawn(Case);",
             () => { const id = `p${names++}`; return `Prefab ${id} = ${yes(2)} ? Case : Crate;\n${pad(depth)}Spawn(${id}, Seen { n = ${int()} });`; },
             () => `Later(open, ${item()}, ${int()});`,
+            () => unseen(depth), () => unseen(depth),
+            () => { const id = `k${names++}`; return `var ${id} = SeenOne() at Maybe(${self});\n${pad(depth)}if (${id} is Item one${id}) open.item = one${id};`; },
         ];
         if (depth > 2) return pickOf(simple);
         return pickOf([
@@ -151,10 +167,25 @@ function program(seed, index) {
         ]);
     }
     const body = lines(0, 3 + rnd(6));
-    return `system Program${index}(Time time, mut Open open, query (Den den, Digs digs) dens)
+    // A coroutine of the same kind of code, that waits in between
+    vars = [];
+    self = "me";
+    const waits = Array.from({ length: 2 + rnd(2) }, () => {
+        const part = inBlock(() => lines(0, 1 + rnd(3)));
+        return `${part}    await ${rnd(3) ? `Wait.Ticks(${1 + rnd(2)})` : "Rests(open, dens)"};\n`;
+    }).join("");
+    return `async void Task${index}(mut Open open, Entity me, query (Den den, Digs digs) dens)
+{
+    for (int round = 0; round < 2; round++)
+    {
+${waits.replace(/^(?=.)/gm, "    ")}    }
+}
+
+system Program${index}(Time time, mut Open open, query (Den den, Digs digs) dens)
 {
     if (open.kind != ${index} || time.tick < 2) return;
     open.n = time.tick + Dig(dens, 0);
+    if (time.tick < 5) Task${index}(open, this, dens);
 ${body}    if (open.items.count > 6) open.items.Clear();
     if (open.boxes.count > 6) open.boxes.Clear();
     if (open.by.count > 6) open.by.Clear();
@@ -225,6 +256,31 @@ Item Fresh(int hp, string name)
     mut Item one = Item { hp = hp, name = name };
     one.log.Add(hp);
     return one;
+}
+
+// How many it has the hidden entity make each time
+int Unseen(query (Den den, Digs digs) dens)
+{
+    mut int n = 0;
+    foreach (var row in dens) n += row.digs.makes;
+    return n;
+}
+
+Item Given(int more = 2, Item one = Item { hp = 11, name = "left out" })
+{
+    return more % 2 == 0 ? one : Item { hp = (one.hp + more) % 100, name = one.name };
+}
+
+enum Missing { All }
+Item SeenOne() given (Seen seen) fails Missing { return seen.item; }
+
+async void Rests(mut Open open, query (Den den, Digs digs) dens)
+{
+    for (int i = 0; i < Unseen(dens); i++) if (Fresh(i, "hidden").hp < 0) return;
+    open.box.item = Fresh(1, "rests");
+    if (open.n % 2 == 0) await Wait.Ticks(1);
+    for (int i = 0; i < Unseen(dens); i++) if (Fresh(i, "hidden").hp < 0) return;
+    open.box.item = Fresh(2, "rested");
 }
 
 Item Late(query (Den den, Digs digs) dens, int hp)

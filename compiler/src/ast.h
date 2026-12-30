@@ -1820,6 +1820,9 @@ struct expr {
 
     uint32_t causal_site;
     uint32_t made_site; // 1 + the place of the objects it makes itself (makes_keyed), or 0
+    // The declaration whose places those are: the code generator's numbering went to it as part of that one's code, and
+    // nothing else may be written with them (place_of in codegen.c)
+    const struct decl *placed_in;
     // A call of a function that takes a block: where the function's places start among the caller's, those the
     // match can follow, those that make objects and those only local code hears
     uint32_t copy_match, copy_keyed, copy_heard;
@@ -1926,7 +1929,8 @@ struct expr {
     // `args` as written. Where a call names arguments or leaves some out, the
     // checker makes `args` what each parameter gets, in the parameters' order
     // (a parameter's own default where the call wrote nothing, the same
-    // expression at every such call), and keeps what was written in `written`.
+    // expression at every such call, until the code generator numbers places: a call whose default makes objects then has a copy
+    // of its own), and keeps what was written in `written`.
     VEC(str) arg_names;   // Each argument's name as written, empty for one without; no items when none has one
     VEC(loc) arg_name_at;
     bool settled;         // `args` is in the parameters' order, defaults filled in: `written` has what the call wrote
@@ -2164,6 +2168,7 @@ struct stmt {
     // (causal_inside, codegen.c)
     uint32_t causal_within;
     uint32_t made_site; // The place of what it makes objects by, itself or through a helper (makes_keyed)
+    const struct decl *placed_in; // Whose places those are, as an expression's
     bool causal_counted;
 
     // S_BLOCK
