@@ -32,7 +32,7 @@ event(Godot.Signals.requested e) Market_accept_bid(mut Lot lot, mut Receipt rece
     lot.buyer = e.player;
     lot.price = e.amount;
     receipt.amount = e.amount;
-    Godot.VisSetComp_Receipt_Aud(world, this, Audience.Only(e.player));
+    VisSetComp_Receipt_Aud(world, this, Audience.Only(e.player));
 }
 
 [Each]
@@ -40,7 +40,7 @@ event(PlayerLeft e) Market_revoke(mut Lot lot, mut Receipt receipt, mut World wo
 {
     if (lot.buyer == e.player)
     {
-        Godot.VisSetComp_Receipt_Aud(world, this, Audience.None);
+        VisSetComp_Receipt_Aud(world, this, Audience.None);
         receipt.amount = 0;
         lot.buyer = default;
     }
@@ -59,21 +59,17 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
+void VisSetComp_Receipt_Aud(mut World world, Entity e, Audience val)
 {
-    void VisSetComp_Receipt_Aud(mut World world, Entity e, Audience val)
+    Expected(e);
+    if (world.Has<Visibility>(e))
     {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Set<Receipt>(val); }
-        }
-        else
-        {
-            mut Visibility v = default;
-            v.Set<Receipt>(val);
-            e.PatchVisibility<Receipt>(v);
-        }
+        world.Edit<Visibility>(e, v) { v.Set<Receipt>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<Receipt>(val);
+        e.PatchVisibility<Receipt>(v);
     }
 }

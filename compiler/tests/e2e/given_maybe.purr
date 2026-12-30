@@ -1,0 +1,149 @@
+// `F(...) at Maybe(entity)` as C#'s `entity?.F(...)`: where there's nobody, or it hasn't what the function takes of it, the
+// function isn't run, nothing it's passed is worked out, and what it would have made stays as it was. Its value is the
+// type's default, and so is a local an `out` declares there. Whatever the function does, and wherever the call is
+
+settings { title = "given maybe"; }
+scene Main { }
+component Unit { int hp; List<int> hits; }
+component Aura { int a; }
+component Links { Entity<Unit> unit; Entity bare; Entity none; int n; }
+struct Report { int left = 4; string words = "fresh"; }
+struct Pair { int a; int b; }
+enum Why { None, Low }
+
+event(EarlySpawned) Start(with Main)
+{
+    var unit = Spawn(Unit { hp = 500 }, Aura { a = 5 });
+    var bare = Spawn(Aura { a = 1 });
+    Spawn(Links { unit = unit, bare = bare });
+}
+
+// What is passed: each counts, in ones and in tens
+int Next() given (mut Links links) { links.n += 1; return links.n; }
+Entity Find(Entity which) given (mut Links links) { links.n += 10; return which; }
+
+void Hit(int by, out int left) given (mut Unit unit) { unit.hp -= by; left = unit.hp; }
+void See(int more, out int seen) given (Unit unit) { seen = unit.hp + more; }
+bool Take(int by, out int left) given (mut Unit unit) { left = unit.hp - by; if (left < 0) return false; unit.hp = left; return true; }
+bool Sees(int more, out int seen) given (Unit unit) { seen = unit.hp + more; return true; }
+int Peek(int more) given (Unit unit) { return unit.hp + more; }
+int Heal(int by) given (mut Unit unit) { unit.hp += by; return unit.hp; }
+int? Over(int least) given (Unit unit) { if (unit.hp < least) return null; return unit.hp; }
+Report Tells() given (Unit unit) { return Report { left = unit.hp, words = "told" }; }
+void Adds(mut int to, int more) given (Unit unit) { to += more; }
+void Tell(int by, out Report report, out List<int> all, out string words) given (mut Unit unit)
+{
+    unit.hp -= by;
+    unit.hits.Add(by);
+    report = Report { left = unit.hp, words = "hit" };
+    all = unit.hits;
+    words = $"by {by}";
+}
+void Two(int by, out int left, out int right) given (mut Unit unit, mut Aura aura) { unit.hp -= by; aura.a += by; left = unit.hp; right = aura.a; }
+T Keeps<T>(T one, out T other) given (mut Unit unit) { unit.hp += 1; other = one; return one; }
+T Shows<T>(T one) given (Unit unit) { return one; }
+int Found(int by, out int had) given (mut Unit unit) fails Why { had = unit.hp; if (by > unit.hp) fail .Low; unit.hp -= by; return by; }
+int Left(int by) given (Unit unit) fails Why { if (by > unit.hp) fail .Low; return unit.hp - by; }
+T Either<T>(T one, int by) given (mut Unit unit) fails Why { if (by > unit.hp) fail Why.Low; unit.hp -= by; return one; }
+
+[Tick] system Asks(mut Links links, Time time)
+{
+    if (time.tick != 1) return;
+    for (var k = 0; k < 3; k++)
+    {
+        mut Entity at = links.unit;
+        if (k == 1) at = links.bare;
+        if (k == 2) at = links.none;
+        links.n = 0;
+        // Statements
+        mut var left = 7;
+        Hit(Next(), out left) at Maybe(at);
+        See(Next(), out var seen) at Maybe(at);
+        Take(Next(), out left) at Maybe(Find(at));
+        Adds(left, Next()) at Maybe(at);
+        Debug.Log($"{k} said {left} {seen} n {links.n}");
+        mut var report = Report { left = 3, words = "mine" };
+        mut List<int> all = [1, 2, 3];
+        mut var words = "own";
+        Tell(Next(), out report, out all, out words) at Maybe(at);
+        Tell(Next(), out var report2, out var all2, out var words2) at Maybe(at);
+        Debug.Log($"{k} told {report.left} {report.words} {all.count} {words}, {report2.left} {report2.words} {all2.count} {words2} n {links.n}");
+        mut var pair = Pair { a = 7, b = 8 };
+        Two(Next(), out pair.a, out _) at Maybe(at);
+        Two(Next(), out _, out pair.b) at Maybe(at);
+        Debug.Log($"{k} two {pair.a} {pair.b} n {links.n}");
+        // Values
+        links.n = 0;
+        Debug.Log($"{k} is {Peek(Next()) at Maybe(at)} {Heal(Next()) at Maybe(at)} {(Over(1) at Maybe(at)) ?? -1} {(Over(900) at Maybe(at)) ?? -1} n {links.n}");
+        var tells = Tells() at Maybe(at);
+        Debug.Log($"{k} tells {tells.left} {tells.words} {Peek(Next()) at Maybe(Find(at))} n {links.n}");
+        links.n = 0;
+        if (Take(Next(), out var taken) at Maybe(at)) Debug.Log($"{k} took {taken}");
+        else Debug.Log($"{k} took none {taken}");
+        if (k < 9 && Sees(Next(), out left) at Maybe(at)) Debug.Log($"{k} sees {left}");
+        else Debug.Log($"{k} sees none {left}");
+        mut var rounds = 0;
+        while (rounds < 2 && Take(Next(), out var round) at Maybe(at)) rounds += round > 0 ? 1 : 5;
+        var sum = (Take(Next(), out var one) at Maybe(at) ? one : -1) + (Sees(Next(), out var two) at Maybe(Find(at)) ? two : -1);
+        Debug.Log($"{k} rounds {rounds} sum {sum} {one} {two} n {links.n}");
+        links.n = 0;
+        var kept = Keeps(Next(), out left) at Maybe(at);
+        var text = Keeps($"x{Next()}", out var other) at Maybe(at);
+        Debug.Log($"{k} keeps {kept} {left} '{text}' '{other}' '{Shows("s") at Maybe(at)}' n {links.n}");
+        // ...that can fail: where it isn't run nothing did
+        links.n = 0;
+        Debug.Log($"{k} left {Left(Next()) at Maybe(at) ?? -1} {Left(900 + Next()) at Maybe(at) ?? -1} {Either("e", 1) at Maybe(at) ?? "none"} {Either(1.5, 900) at Maybe(at) ?? -1.0} n {links.n}");
+        mut var got = Found(Next(), out left) at Maybe(at);
+        got = Found(900 + Next(), out var had) at Maybe(at);
+        if (Found(Next(), out _) at Maybe(Find(at)) is int found) Debug.Log($"{k} found {found}");
+        (Found(Next(), out left) at Maybe(at))!;
+        Debug.Log($"{k} got {got ?? -1} {had} {left} n {links.n}");
+    }
+}
+
+// The same without a mark, or with what to say where it has none: a statement works nothing out either, and what it would
+// have made is the type's default, as something has to be read of it after
+[Tick] system Has(mut Links links, Time time)
+{
+    if (time.tick != 2) return;
+    for (var k = 0; k < 2; k++)
+    {
+        mut Entity at = links.unit;
+        if (k == 1) at = links.bare;
+        links.n = 0;
+        mut var left = 7;
+        Hit(Next(), out left) at at;
+        int once;
+        Hit(Next(), out once) at Expected(at, "it has no Unit");
+        Take(Next(), out var made) at at;
+        mut var pair = Pair { a = 7, b = 8 };
+        Two(Next(), out pair.a, out pair.b) at at;
+        Debug.Log($"{k} has {left} {once} {made} {pair.a} {pair.b} n {links.n}");
+        Debug.Log($"{k} either {Either("e", 1) at at ?? "none"} {Either(1.5, 900) at at ?? -1.0}");
+    }
+}
+
+// A row's entity, whose query says what it has, and one that a row names
+[Tick] system Rows(mut Links links, query(Aura aura) auras, Time time)
+{
+    if (time.tick != 3) return;
+    links.n = 0;
+    foreach (var row in auras)
+    {
+        mut var left = 7;
+        Hit(Next(), out left) at Maybe(row.entity);
+        Debug.Log($"row {row.aura.a} {left} {Peek(Next()) at Maybe(row.entity)} n {links.n}");
+    }
+}
+
+// A call's `out` that the code hands on is its own caller's: made on every way out of it
+bool Handed(int by, Entity at, out int left) { left = -1; return Take(by, out left) at Maybe(at); }
+// ...and where what it gives says it ran
+int Known(Entity at) { int left; if (Take(1, out left) at Maybe(at)) return left; return -5; }
+[Tick] system Hands(Links links, Time time)
+{
+    if (time.tick != 4) return;
+    var ran = Handed(1, links.unit, out var left);
+    var not = Handed(1, links.none, out var kept);
+    Debug.Log($"handed {ran} {left} {not} {kept} {Known(links.unit)} {Known(links.bare)}");
+}

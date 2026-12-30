@@ -2251,13 +2251,12 @@ static char *physics_project_source(const project *p)
                            "setting on (Project Settings > Physics)");
         }
         puts_(&t, "\nnamespace UnityEngine\n{\n    // Gravity and Bounce Threshold (ProjectSettings/DynamicsManager.asset), as the "
-                  "match starts: code that\n    // sets Physics.gravity goes over it\n"
+                  "match starts: code that\n    // sets Physics.gravity goes over it. And Linear and Angular Damping slow a body once a step, as in Unity\n"
                   "    event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)\n    {\n        physics.gravity = ");
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
-        puts_(&t, ";\n    }\n\n    // Linear and Angular Damping slow a body once a step in Unity\n"
-                  "    [Before(Box3D.PhysicsStages.Step)]\n    system ProjectDamping()\n    {\n        Box3D.DampOnce();\n    }\n}\n");
+        puts_(&t, ";\n        physics.dampOnce = true;\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;

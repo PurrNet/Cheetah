@@ -391,6 +391,10 @@ singleton Physics
     float bounceSpeed = 1; // Slower than this, in meters a second, nothing bounces
     float hitSpeed = 1; // Faster than this, two bodies that meet are sent Hit
     bool sleeping = true; // Bodies at rest fall asleep
+    // Bodies are damped once a step, as Unity's are: the velocity a body has, with what the step's forces and gravity
+    // add, times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it.
+    // Kinematic bodies, which Box3D damps too, then go as fast as they're told
+    bool dampOnce;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `state` is, by all that was ever done to the world: what C's world is told apart by
@@ -1085,16 +1089,9 @@ extern long AttachCapsule(long body, in Capsule capsule);
 [NativeName("b3t_length_units")]
 extern void UseLengthUnits(float units);
 
-// Bodies are damped once a step, as Unity's are: the velocity a body has, with what the step's forces and gravity add,
-// times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it. Kinematic
-// bodies, which Box3D damps too, then go as fast as they're told. It holds for every world of the program, and a game that
-// wants it calls it before each step ([Before(PhysicsStages.Step)]).
-[NativeName("b3t_damp_once")]
-extern void DampOnce();
-
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce);
 
 
 [NativeName("b3t_touches")]
@@ -1580,7 +1577,7 @@ system RecordParts(mut Part part, Physics physics)
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
-                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping);
+                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce);
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;

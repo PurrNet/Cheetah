@@ -351,6 +351,17 @@ PURR_TEST(console_editor)
     char saved[4096];
     strcpy(saved, purr_embed_console(e, "", PURR_CONSOLE_DUMP));
     PURR_CHECK(!strcmp(saved, "F6 GiveAmmo 5*6\nF7 SetLabel \"hello there\""));
+    // A key that opens the console takes no shortcut, and one it had says it doesn't run and is kept
+    purr_embed_console(e, "Tilde F6 F10", PURR_CONSOLE_KEYS);
+    PURR_CHECK(!strcmp(purr_embed_console(e, "bind F10 hash", 6), "!F10 opens the console. Choose another key."));
+    PURR_CHECK(*purr_embed_console(e, "bind F6 hash", 6) == '!');
+    PURR_CHECK(!strcmp(purr_embed_console(e, "bind F1", 2), "bind F1 "));
+    PURR_CHECK(!strcmp(purr_embed_console(e, "bind F1 ", 2), "bind F11 "));
+    PURR_CHECK(strstr(purr_embed_console(e, "binds", 0), "F6 GiveAmmo 5*6  (doesn't run: F6 opens the console)\nF7 SetLabel"));
+    PURR_CHECK(!*purr_embed_console(e, "F6", PURR_CONSOLE_SHORTCUT) && *purr_embed_console(e, "F7", PURR_CONSOLE_SHORTCUT));
+    PURR_CHECK(!strcmp(purr_embed_console(e, "", PURR_CONSOLE_DUMP), saved));
+    purr_embed_console(e, "", PURR_CONSOLE_KEYS);
+    PURR_CHECK(!strcmp(purr_embed_console(e, "binds", 0), saved));
     PURR_CHECK(!*purr_embed_console(e, "Camera.SetFov float value", PURR_CONSOLE_LOCAL));
     PURR_CHECK(*purr_embed_console(e, "Camera.SetFov", PURR_CONSOLE_LOCAL));
     PURR_CHECK(*purr_embed_console(e, "Camera.Invalid object scene", PURR_CONSOLE_LOCAL));

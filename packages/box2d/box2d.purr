@@ -3740,8 +3740,8 @@ system TurnOff(Body body, mut Physics physics, with Off)
 
 // ...and back, awake, in the tick its entity has no Off: every body out of the world that neither TurnOff, before it,
 // saw nor ConfigureBodies kept out for being paused, in the order Box2D's set of them has them (the match's state),
-// with the speeds its component has. An entity's that was off says none, as Leave wrote what Box2D had of it while it
-// was out, and a paused one's says what it kept (off.inc)
+// with the speeds its component has. An entity's that was off says those written in the tick that turned it on, or none
+// (DropPushes), and a paused one's says what it kept (off.inc)
 [NativeName("b2t_returning")]
 extern int Returning();
 [NativeName("b2t_returning_body")]
@@ -3768,10 +3768,16 @@ system TurnOn(World world, mut Physics physics)
 [NativeName("b2t_give_pushes")]
 extern system GivePushes(mut Body body, mut Physics physics);
 
-// A push of the tick before on a body whose entity is off still: gone, as Unity's is for an object that's off
+// A push of the tick before on a body whose entity is off still, and a speed written in it, which Leave kept as one it
+// didn't leave: gone, as Unity's are for an object that's off
 [Before(PhysicsStages.Step)]
 system DropPushes(mut Body body, with Off)
 {
+    if (body.velocity.x != body.stepVelocity.x || body.velocity.y != body.stepVelocity.y || body.spin != body.stepSpin)
+    {
+        body.velocity = default;
+        body.spin = 0;
+    }
     if (body.impulse.x == 0 && body.impulse.y == 0 && body.turn == 0) return;
     body.impulse = default;
     body.turn = 0;

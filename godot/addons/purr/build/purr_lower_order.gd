@@ -13,6 +13,9 @@ const MOVERS := ["move_and_slide", "move_and_collide", "translate", "global_tran
 	"rotate_z", "look_at", "apply_impulse", "apply_central_impulse", "apply_torque_impulse", "reparent"]
 const MOVED := ["position", "global_position", "velocity", "linear_velocity", "angular_velocity", "rotation", "global_rotation", "quaternion"]
 
+# ...and those that make an array or a dictionary each time
+const MAKERS := ["duplicate", "filter", "keys", "map", "merged", "range", "slice", "split", "values"]
+
 var lower: PurrLower
 var _bodies := {}    # a function's name: every function of the game called that
 var _changes := {}   # a function's name: what a call of it may change
@@ -34,8 +37,10 @@ func _calls_in(node, inside: String, out: Dictionary) -> void:
 		for part in node:
 			_calls_in(part, inside, out)
 		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
+	if not node is Dictionary:
 		return
+	if node.get("k", "") == "lambda":   # Handed to `map` and its like, which run it there
+		_merge(out, changed_in(node.get("body", []), inside))
 	if node.get("k", "") == "call":
 		_merge(out, _call(node, inside))
 	for key in node:
@@ -426,6 +431,39 @@ func sources(e, held := {}, inside := "") -> Dictionary:
 					out[name] = FIELD
 			return out
 	return {}
+
+
+## Whether the array or the dictionary `e` gives is surely one made there, which nothing else has: `[1, 2]`, `tags.slice(1)`,
+## or a call of a function whose every `return` is such a one
+func makes(e, seen := {}) -> bool:
+	match e.k if e != null else "":
+		"paren":
+			return makes(e.e, seen)
+		"ternary":
+			return makes(e.a, seen) and makes(e.b, seen)
+		"array", "dictionary":
+			return true
+		"binary":
+			return e.op == "+"
+		"call":
+			var fn: String = e.callee.id if e.callee.k == "name" else (e.callee.name if e.callee.k == "attr" else "")
+			if not lower.has_function(fn):
+				return fn in MAKERS or e.callee.k == "name" and PurrLower.PACKED_ARRAYS.has(fn)
+			if seen.has(fn) or e.callee.k == "attr" and own_name(e.callee) == "":   # (`rows.back()` may be Godot's own)
+				return false
+			seen[fn] = true
+			of(fn)   # (_bodies)
+			return _bodies.get(fn, []).all(func(f: Dictionary) -> bool: return f.read and _returned(f.body).all(func(value) -> bool: return makes(value, seen)))
+	return false
+
+
+# What each `return` in these statements gives
+static func _returned(node) -> Array:
+	if not node is Array and not node is Dictionary or node is Dictionary and node.get("k", "") == "lambda":
+		return []
+	if node is Dictionary and node.get("k", "") == "return":
+		return [node.value]
+	return (node if node is Array else node.values()).reduce(func(out: Array, part) -> Array: return out + _returned(part), [])
 
 
 ## The fields whose arrays a call of `fn` may return, and by number the parameters it may give back

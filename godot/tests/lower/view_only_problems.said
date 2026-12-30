@@ -1,2 +1,4 @@
 6:7 start its name with `_`.
 7:7 If only this machine uses `MIXED`, start its name with `_`
+31:35 can't capture `burst` (PackedScene), which the match has as a number. If only views use it, start its name with `_`
+33:35 can't capture `burst` (PackedScene)
