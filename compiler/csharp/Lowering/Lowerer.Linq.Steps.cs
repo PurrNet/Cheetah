@@ -22,6 +22,7 @@ namespace PurrNet.Cheetah.CSharp
         sealed class OpenLoop
         {
             public int At, End;
+            public LinqChain Of;
             public string Name;
             public bool Bodied;
             public bool Works;              // Whether a lambda of the chain calls something, which could change what the loop reads
@@ -172,7 +173,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             var handed = chain.Steps.OfType<InvocationExpressionSyntax>().Append(chain.End).Where(call => call != null).SelectMany(call => call.ArgumentList.Arguments)
                 .Select(argument => Strip(argument.Expression)).Where(e => !(e is LambdaExpressionSyntax) && !SortComparer(e)
-                    && !(ChainOf(e, model) is LinqChain { End: null })).ToList(); // (a query nothing ends is the step's to refuse)
+                    && !(ChainOf(e, model) is LinqChain { End: null, Steps: { Count: > 0 } })).ToList(); // (a query nothing ends is the step's to refuse)
             var kept = new List<ExpressionSyntax>();
             var lines = new List<string>();
             if (handed.Any(e => !Calm(e)) || chain.Steps.Any(step => StepName(step, model) == "Prepend"))
@@ -197,8 +198,10 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether one of a chain's lambdas (or clauses) calls something.
-        bool Works(LinqChain chain) => chain.Steps.Append(chain.End).Where(step => step != null).Any(step => step is InvocationExpressionSyntax call
-            ? call.ArgumentList.Arguments.Any(argument => Strip(argument.Expression) is LambdaExpressionSyntax lambda && !Calm(lambda)) : !Calm(step));
+        bool Works(LinqChain chain) => chain.Steps.Append(chain.End).Any(Works);
+
+        bool Works(SyntaxNode step) => step is InvocationExpressionSyntax call
+            ? call.ArgumentList.Arguments.Any(argument => Strip(argument.Expression) is LambdaExpressionSyntax lambda && !Calm(lambda)) : step != null && !Calm(step);
 
         // A source the loop reads by its places: kept first, where it is worked out.
         string Once(string source, ExpressionSyntax from, List<string> lines) =>

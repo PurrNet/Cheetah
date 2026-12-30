@@ -212,3 +212,26 @@ public class It
         Say($"{sum}");
     }
 }
+
+### QueryRunsOncePerElement
+public class It
+{
+    public List<int> xs = new List<int> { 12, 4, 7, 3, 12 }, ys = new List<int> { 9, 6, 10, 10 };
+    public int calls, order, hp = 5;
+    int Note(int tag, int v) { order = (order * 31 + tag * 7 + v) % 99991; calls++; return v; }
+    int Hit(int by) { calls++; hp = (hp + by) % 97; return hp; }
+    void Run()
+    {
+        Say($"{(xs.Select(c => 5 + c).Except(ys).All(d => Note(1, d) < 99) ? 1 : 0)} {calls} {order}");
+        Say($"{(xs.Distinct().Any(d => Note(2, d) > 99) ? 1 : 0)} {xs.Distinct().FirstOrDefault(d => Note(3, d) > 99)} {calls} {order}");
+        Say($"{xs.Distinct().Select(d => Note(4, d)).Max()} {xs.Intersect(xs).Min(d => Note(5, d))} {calls} {order}");
+        Say($"{ys.LastOrDefault(f => Hit(f) > 3)} {ys.OrderBy(f => f).LastOrDefault(f => Hit(f) > 3)} {ys.Distinct().LastOrDefault(f => Hit(f) > 3)} {hp} {calls}");
+        Say($"{ys.GroupBy(k => Note(6, k) % 3).Select(g => g.Key * 20 + g.Sum(w => Note(7, w))).Prepend(3).Sum(c => c + Note(8, c))} {calls} {order}");
+        Say($"{ys.GroupBy(k => Note(6, k) % 3).Select(g => g.Key).Prepend(3).First(c => Note(8, c) > 2)} {calls} {order}");
+        Say($"{xs.OrderBy(x => Note(9, x)).Prepend(3).Sum(c => c + Note(8, c))} {xs.OrderBy(x => Note(9, x)).Prepend(3).First()} {calls} {order}");
+        int sum = 0;
+        foreach (var s in xs.OrderBy(x => Note(9, x)).Prepend(1)) { sum = sum * 3 + s + calls; if (s == 7) break; }
+        foreach (var s in ys.GroupBy(k => Note(6, k) % 3).Select(g => g.Key).OrderBy(k => Note(7, k)).Prepend(1)) sum = sum * 3 % 9973 + s + calls;
+        Say($"{sum} {calls} {order}");
+    }
+}

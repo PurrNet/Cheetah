@@ -152,7 +152,7 @@ namespace PurrNet.Cheetah.CSharp
             tail.Steps.AddRange(chain.Steps.Skip(place + 1));
             if (!GroupEnd(tail, listed))
                 return null;
-            var lines = new List<string>();
+            var lines = MakingOf(chain);
             // A sort before the GroupBy: the sorted list first, which the groups are made from in its order
             head = SortedFirst(head, step, lines, at);
             if (head == null)
@@ -241,11 +241,7 @@ namespace PurrNet.Cheetah.CSharp
             tail = GroupOrdered(tail, lines, at, listed);
             if (tail == null)
                 return null;
-            var more = rest(tail);
-            if (more == null)
-                return null;
-            lines.AddRange(more);
-            return lines;
+            return Making(lines, tail, () => rest(tail));
         }
 
         // A chain sorted before its GroupBy: the sorted list (made by the steps up to the sort), and the chain from

@@ -54,6 +54,8 @@ namespace PurrNet.Cheetah.CSharp
             // of `Source`: the local's name and what it holds (Lowerer.Linq.Query.cs, `Staged`)
             public string Made;
             public ITypeSymbol MadeElement;
+            // The lines that make that list, or the groups, until they are written (Lowerer.Linq.Many.cs, `Making`)
+            public List<string> Making;
             // Whether the loop goes from the last element to the first (`Last(test)` of a list, as .NET looks for it)
             public bool Backwards;
             // The groups a GroupBy before made, which the chain goes through in place of `Source` (Lowerer.Linq.Group.cs):
@@ -567,6 +569,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (first == null)
                     return null;
                 tail.Made = sortedList;
+                tail.Making = MakingOf(chain).Concat(first).ToList();
                 chain = tail;
             }
             else if (chain.End != null || sorted)
@@ -597,7 +600,7 @@ namespace PurrNet.Cheetah.CSharp
             lines = Finished(lines, loop, fe.Expression);
             if (chain.Steps.Count > 0 && StepName(chain.Steps[0], model) is "Concat" or "Union")
                 lines = Joined(chain, lines, loop, fe.Expression);
-            return first.Concat(lines).ToList();
+            return first.Count > 0 ? MakingOf(chain).Concat(lines).ToList() : lines;
         }
 
         // A chain's lines where they stand alone, with those of a list one of its sources is made into before them
@@ -666,7 +669,7 @@ namespace PurrNet.Cheetah.CSharp
         Element ChainOpen(LinqChain chain, List<string> lines, string wanted, SyntaxNode at, ISymbol variable = null, SyntaxNode body = null, string key = null)
         {
             var steps = chain.Steps.Where(step => StepName(step, model) != "AsEnumerable").ToList();
-            var loop = new OpenLoop();
+            var loop = new OpenLoop { Of = chain };
             foreach (var step in chain.Steps)
             {
                 string name = StepName(step, model);
@@ -1000,12 +1003,9 @@ namespace PurrNet.Cheetah.CSharp
                 tail.Made = sorted;
                 bool wasQuiet = quietList;
                 quietList = true;
-                var rest = ChainLines(tail, into, declared, at, list);
+                var written = Making(MakingOf(chain).Concat(made).ToList(), tail, () => ChainLines(tail, into, declared, at, list));
                 quietList = wasQuiet;
-                if (rest == null)
-                    return null;
-                made.AddRange(rest);
-                return made;
+                return written;
             }
 
             switch (end)

@@ -382,7 +382,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether a step that gives each value once (`Distinct`, `Except`, `Intersect`) needs no set of those it has
         // met: none reaches it twice (a set's own values, or those of such a step before), or what follows comes out the
-        // same where one does (`Any`, `Contains`, the first, the least, a set).
+        // same where one does (`Any`, `Contains`, the first, the least, a set) and calls nothing, which would run twice.
         bool TwiceNoMatter(LinqChain chain, List<SyntaxNode> steps, int i)
         {
             for (int k = i - 1; ; k--)
@@ -399,7 +399,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(before is "Where" or "AsEnumerable" or "Take" or "Skip" or "TakeWhile" or "SkipWhile"))
                     break;
             }
-            return loopApart && chain.End != null && steps.Skip(i + 1).All(step => StepName(step, model) is "Where" or "Select" or "AsEnumerable")
+            return loopApart && chain.End != null && !Works(chain.End) && steps.Skip(i + 1).All(step => StepName(step, model) is "Where" or "Select" or "AsEnumerable" && !Works(step))
                 && Written(EndName(chain.End, model)) is "Any" or "All" or "Contains" or "First" or "FirstOrDefault" or "Min" or "Max" or "MinBy" or "MaxBy" or "ToHashSet";
         }
 
@@ -583,8 +583,8 @@ namespace PurrNet.Cheetah.CSharp
                 lines.AddRange(block);
                 return lines;
             }
-            // Before the loop, which runs where the run didn't end the chain
-            var looped = lines.Skip(loop.At).ToList();
+            // Before the loop, which runs where the run didn't end the chain, and what the loop goes through is made there
+            var looped = MakingOf(loop.Of).Concat(lines.Skip(loop.At)).ToList();
             var written = lines.Take(loop.At).Concat(block).ToList();
             if (ended == null)
                 return written.Concat(looped).ToList();
@@ -593,6 +593,24 @@ namespace PurrNet.Cheetah.CSharp
             written.AddRange(looped.Select(line => "    " + line));
             written.Add("}");
             return written;
+        }
+
+        // `first`, the lines that make what `tail` goes through (its groups, a sorted list), and then the chain's own, which
+        // `rest` writes. A `Prepend`'s value goes through the steps after it before any of that is made, as .NET sorts and
+        // groups when the second element is asked for, so its run takes them (Ran).
+        List<string> Making(List<string> first, LinqChain tail, Func<List<string>> rest)
+        {
+            tail.Making = first;
+            var written = rest();
+            return written == null ? null : MakingOf(tail).Concat(written).ToList();
+        }
+
+        static List<string> MakingOf(LinqChain chain)
+        {
+            var lines = chain?.Making ?? new List<string>();
+            if (chain != null)
+                chain.Making = null;
+            return lines;
         }
 
         // ---- A `foreach` over one, and `AddRange` of one ----
