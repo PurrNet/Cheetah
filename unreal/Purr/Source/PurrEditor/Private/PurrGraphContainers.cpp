@@ -70,7 +70,7 @@ const UEdGraphPin* FPurrGraphWriter::RunEach(const UEdGraphNode* Node)
 		Breaks.Add(Node, TEXT("Stop") + One.Mid(4));
 	}
 	RunBody(Node, Map ? Map->GetForEachPin() : Set->GetForEachPin(), FString());
-	return Next(Map ? Map->GetCompletedPin() : Set->GetCompletedPin());
+	return Follow(Map ? Map->GetCompletedPin() : Set->GetCompletedPin());
 }
 
 // ForEach of an enum's entries, in their order, but the one after the last that Unreal adds
@@ -122,7 +122,7 @@ const UEdGraphPin* FPurrGraphWriter::RunEntries(const UK2Node_ForEachElementInEn
 	Methods[Current].Own.Append({ One, Count });
 	Put(Node, FString::Printf(TEXT("for (int32 %s = 0; %s < %d; %s++)"), *Count, *Count, All.Num(), *Count));
 	RunBody(Node, Node->FindPin(UK2Node_ForEachElementInEnum::InsideLoopPinName), First);
-	return Next(Node->FindPin(S::PN_Then));
+	return Follow(Node->FindPin(S::PN_Then));
 }
 
 // Length, Contains and the others that change nothing have no Exec pins here, though a graph can show them. Not each one that

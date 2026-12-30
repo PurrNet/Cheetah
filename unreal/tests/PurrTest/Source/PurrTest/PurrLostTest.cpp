@@ -1,10 +1,11 @@
-// No node of a simulated graph is left out of the match without a word: those here are ones that what writes a graph
+// No node of a simulated graph, and no wire that runs one, is left out of the match without a word: those here are ones that what writes a graph
 // (PurrGraphWriter.cpp) loses, as nothing of its own nodes should be
 
 #include "PurrLostTest.h"
 
 #include "Engine/World.h"
 #include "K2Node_ExecutionSequence.h"
+#include "K2Node_MultiGate.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
 #include "PurrTestCheck.h"
@@ -55,6 +56,19 @@ void CheckLostNodes(UWorld* World)
 	Way.Compile();
 	Check(!FPurrBuild::Build(World) && Lost(Three) && !Lost(Two) && !Lost(Fork), TEXT("a node wired to a pin that nothing follows stops the build, and says it isn't in the match"));
 	Three->BreakAllNodeLinks();
+
+	Way.Then(Fork, One, TEXT("Maybe"));
+	Way.Compile();
+	Check(!FPurrBuild::Build(World) && Lost(Fork) && !Lost(One) && !Lost(Two), TEXT("a wire that nothing follows does too, where the node it comes to is in the match by another: on the node it comes from"));
+	FDrawing::Pin(Fork, TEXT("Maybe"), EGPD_Output)->BreakAllPinLinks();
+
+	// A MultiGate that an event only sets back runs none of its own pins there
+	UEdGraphNode* Gate = Way.Add<UK2Node_MultiGate>([](UK2Node_MultiGate*) {});
+	Way.Then(One, Gate, TEXT("then"), TEXT("Reset"));
+	Way.Then(Gate, Three, TEXT("Out 0"));
+	Way.Compile();
+	Check(FPurrBuild::Build(World) && !Gate->bHasCompilerMessage && !Three->bHasCompilerMessage, TEXT("what's wired to a MultiGate that is only reset isn't one that's left out"));
+	Gate->BreakAllNodeLinks();
 
 	UPurrTestSilent* Silent = Way.Add<UPurrTestSilent>([](UPurrTestSilent* Node) { Node->Struct = FRaceResult::StaticStruct(); Node->bSets = true; });
 	Way.Then(One, Silent);
