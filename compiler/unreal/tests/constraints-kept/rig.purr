@@ -1,4 +1,4 @@
-// What the editor writes of these: three cranes, each with a hook that stands still over its crate, and the door to the next level
+// What the editor writes of these: the cranes, each with a hook that stands still over its crate, and the door to the next level
 prefab Class_ACrane
 {
     ASimulatedActor; ACrane { Hold = PurrConstraint0 }; Transform;
@@ -7,12 +7,13 @@ prefab Class_ACrane
 
 event(EarlySpawned) Rig(with Main, mut World world)
 {
-    for (var i = 1; i < 4; i++)
+    for (var i = 1; i < 8; i++)
     {
         Entity hook = Spawn(ASimulatedActor, ACargo, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, i * 1000, 5200) });
         Entity crate = Spawn(ASimulatedActor, ACargo, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, i * 1000, 5000) });
         Entity crane = Spawn(Class_ACrane, Transform { localPosition = float3(0, i * 1000, 5100) });
-        world.Edit<ACrane>(crane, its) { its.Hook = hook; its.Crate = crate; its.Which = i; }
+        Entity bare = Spawn(ASimulatedActor, ACargo, Transform { localPosition = float3(500, i * 1000, 5000) });
+        world.Edit<ACrane>(crane, its) { its.Hook = hook; its.Crate = crate; its.Bare = bare; its.Which = i; }
     }
     Spawn(ASimulatedActor, ADoor, Transform { });
 }

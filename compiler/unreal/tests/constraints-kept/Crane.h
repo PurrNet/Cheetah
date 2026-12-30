@@ -6,6 +6,7 @@
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "Simulated.h"
 #include "PurrBody.h"
+#include "TimerManager.h"
 #include "Crane.generated.h"
 
 UCLASS()
@@ -28,9 +29,14 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> Hold;
 	UPROPERTY() TObjectPtr<ACargo> Hook;
 	UPROPERTY() TObjectPtr<ACargo> Crate;
-	UPROPERTY() int32 Which = 0; // 1 a weld, 2 a hinge, 3 a weld whose crate is destroyed, which nothing is said of
-	UPROPERTY() int32 Ticks = 0;
+	UPROPERTY() TObjectPtr<ACargo> Bare; // It has no body
+	// 1 is a weld and 2 a hinge. 3's crate is destroyed, which nothing is said of, and then it's given Bare, which is
+	// said. 4 is tied and kept in the very tick the level opens, and 5 tied in it and not kept. 6's hook is destroyed,
+	// and nullptr in its place is the world. 7's timer lets go in the very tick that ties it
+	UPROPERTY() int32 Which = 0;
+	UPROPERTY() FTimerHandle Due;
 	SIMULATE() void Work();
+	void LetGo();
 };
 
 // Opens the next level

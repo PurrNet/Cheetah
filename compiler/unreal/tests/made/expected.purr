@@ -645,17 +645,18 @@ void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaterni
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }
 }
 
-// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had
+// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had, or
+// the world where that's gone
 void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Entity second)
 {
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    Entity b = first == default ? was.First : first;
-    Entity a = second == default ? was.Second : second;
+    Entity b = first != default ? first : world.Exists(was.First) ? was.First : default;
+    Entity a = second != default ? second : world.Exists(was.Second) ? was.Second : default;
     float3 at = UnrealConstraintAt(world, e, self);
     quaternion turn = UnrealConstraintTurn(world, e, self);
     var onFirst = UnrealStandsAt(world, b, self);
     var onSecond = UnrealStandsAt(world, a, self);
-    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    if (was.Joint != default) was.Joint.Destroy(); // One made in this very tick too
     world.Edit<UPhysicsConstraintComponent>(e, its)
     {
         its.First = b;
@@ -675,14 +676,14 @@ void UnrealBreak(mut World world, Entity e)
 {
     Expected(e);
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    if (was.Joint != default) was.Joint.Destroy();
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Joint = default; its.Holds = false; its.Broken = true; }
 }
 
 bool UnrealIsBroken(World world, Entity e)
 {
     Expected(e);
-    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Has<Box3D.Joint>(its.Joint)));
+    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Exists(its.Joint)));
 }
 
 // How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings
@@ -913,8 +914,9 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
     if (its.First == its.Second) wrong = 5;
     mut byte said = wrong;
     if (wrong == 0 && (kind == 3 || kind == 4)) said = byte(UnrealIdle(its));
-    bool gone = (its.First != default && !world.Exists(its.First)) || (its.Second != default && !world.Exists(its.Second)); // An Actor destroyed is no mistake
-    if (said != 0 && said != its.Wrong && !gone) UnrealSayWrong(world, this, said);
+    bool gone = (its.First != default && !world.Exists(its.First)) || (its.Second != default && !world.Exists(its.Second));
+    if (gone) said = 0; // An Actor destroyed is no mistake
+    if (said != 0 && said != its.Wrong) UnrealSayWrong(world, this, said);
     its.Wrong = said;
     if (its.Joint != default && (wrong != 0 || kind != its.Kind))
     {
@@ -933,7 +935,7 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
         else if (kind == 3) its.Joint = Spawn(joint, breaks, UnrealHinge(its, axis, frame), UnrealDrive(its, kind, axis, frame));
         else if (kind == 4) its.Joint = Spawn(joint, breaks, UnrealBall(its, frame), UnrealDrive(its, kind, axis, frame));
         else its.Joint = Spawn(joint, breaks, Box3D.FilterJoint { });
-        this.Send(UnrealHeld { });
+        Scene.Keep(its.Joint); // It's no level's, and goes with its constraint (UnrealLetGo): one kept (Match::Keep) holds on when a level opens
         return;
     }
     Entity on = its.Joint;
@@ -955,10 +957,6 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
     if (kind == 4) world.Edit<Box3D.SphericalJoint>(on, now) { now = UnrealBall(its, frame); }
     if (kind > 1 && kind < 5) world.Edit<Box3D.JointDrive>(on, now) { now = UnrealDrive(its, kind, axis, frame); }
 }
-
-// Its joint is under it, so that it's kept with its Actor when a level opens (Match::Keep). One destroyed in this very tick never hears it
-event UnrealHeld { }
-event(UnrealHeld) UnrealTie(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.SetParent(this, false); }
 
 // Its joint goes with it, one made in the very tick that destroys its Actor too
 event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }

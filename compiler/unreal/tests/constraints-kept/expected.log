@@ -1,7 +1,22 @@
-1 at tick 25: the crate is 200 under the hook, broken 0
-1 at tick 60: the crate is 200 under the hook, broken 0
-2 at tick 25: the crate is 200 under the hook, broken 0
-2 at tick 60: the crate is 200 under the hook, broken 0
-3 at tick 25: the crate is 0 under the hook, broken 0
-3 at tick 60: the crate is 0 under the hook, broken 0
+1 at tick 25: the crate is 100 under the crane, broken 0
+1 at tick 45: the crate is 100 under the crane, broken 0
+1 at tick 60: the crate is 100 under the crane, broken 0
+2 at tick 25: the crate is 100 under the crane, broken 0
+2 at tick 45: the crate is 100 under the crane, broken 0
+2 at tick 60: the crate is 100 under the crane, broken 0
+3 at tick 25: the crate is 0 under the crane, broken 0
+3 at tick 45: the crate is 0 under the crane, broken 0
+3 at tick 60: the crate is 0 under the crane, broken 0
+4 at tick 25: the crate is 186 under the crane, broken 0
+4 at tick 45: the crate is 224 under the crane, broken 0
+4 at tick 60: the crate is 224 under the crane, broken 0
+5 at tick 25: the crate is 186 under the crane, broken 0
+6 at tick 25: the crate is 112 under the crane, broken 0
+6 at tick 45: the crate is 112 under the crane, broken 0
+6 at tick 60: the crate is 112 under the crane, broken 0
+7 lets go at tick 10: broken 0, and then 1
+7 at tick 25: the crate is 186 under the crane, broken 1
+7 at tick 45: the crate is 377 under the crane, broken 1
+7 at tick 60: the crate is 592 under the crane, broken 1
 the first level goes at 30
+The Physics Constraint at 0, 3000, 5100 holds nothing: one of the Actors it was given has no body. Give that a Purr Body and collision.

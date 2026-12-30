@@ -155,7 +155,7 @@ async function lower(name) {
         const made = join(out, ".purr", "native-debug", "gen");
         if (!readdirSync(made).some((file) => file.endsWith(".c") && readFileSync(join(made, file), "utf8").includes(".pure_start = true")))
             return fail(name, "  its start calls native code, so a Consensus room refuses it");
-        const said = played.said.split("\n").filter((line) => !line.startsWith("purr: ")); // The rest is the game's
+        const said = played.said.split("\n").filter((line) => !line.startsWith("purr: ") || line.includes(" rejected: ")); // What's the game's, and what it asked for in vain
         // A tick goes to as many threads as it's quickest on, and a line is said by its Actor's. Whose of a class comes first
         // is by how busy the machine is, so walks, paths, avoids, timers, lifespans, made, forces and constraints-kept, whose lines begin with their Actor's number, are held to each one's in order
         // (a crate says its walker's, and is another)

@@ -15,8 +15,10 @@ component ACrane
     Entity Hold;
     Entity Hook;
     Entity Crate;
+    Entity Bare;
     int Which = 0;
-    int Ticks = 0;
+    UnrealTimerHandle Due;
+    UnrealTimers purrTimers;
 }
 
 component ADoor
@@ -24,31 +26,73 @@ component ADoor
 }
 
 [Tick]
-system ACrane_Work(mut ACrane self, Transform purrPlace, mut World purrWorld)
+system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut World purrWorld)
 {
     Entity purrMe = this;
-    self.Ticks++;
-    if (self.Ticks == 1)
+    int At = purrTime.tick;
+    if (At == (((self.Which == 4) || (self.Which == 5)) ? 30 : (self.Which == 7) ? 10 : 1))
     {
         if (self.Which == 2)
         {
             purrWorld.Edit<UPhysicsConstraintComponent>(self.Hold, purrOther) { purrOther.Turns.z = 0; purrOther.Angles.z = 0; purrOther.Changed = true; }
         }
         UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, self.Hook);
-        Scene.Keep(purrMe);
-        Scene.Keep(self.Hook);
-        Scene.Keep(self.Crate);
+        if (self.Which != 5)
+        {
+            Scene.Keep(purrMe);
+            Scene.Keep(self.Hook);
+            Scene.Keep(self.Crate);
+        }
     }
-    if ((self.Ticks == 10) && (self.Which == 3))
+    if ((At == 5) && (self.Which == 7))
+    {
+        self.Due = self.purrTimers.Set(self.Due.id, purrMe, 1, 1, 0, purrTime.ticks, purrTime, 5.0 / 60.0, false, -1.0, false);
+    }
+    if ((At == 10) && (self.Which == 3))
     {
         self.Crate.Destroy();
     }
-    if ((self.Ticks != 25) && (self.Ticks != 60))
+    if ((At == 10) && (self.Which == 6))
+    {
+        self.Hook.Destroy();
+    }
+    if ((At == 20) && (self.Which == 3))
+    {
+        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Bare, self.Hook);
+    }
+    if ((At == 20) && (self.Which == 6))
+    {
+        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, default);
+    }
+    if ((At != 25) && (At != 45) && (At != 60))
     {
         return;
     }
-    double Under = purrWorld.Has<ACargo>(self.Crate) ? purrWorld.LocalToWorld(self.Hook).c3.xyz.z - purrWorld.LocalToWorld(self.Crate).c3.xyz.z : 0.0d;
-    Debug.Log($"{self.Which} at tick {self.Ticks}: the crate is {Under:F0} under the hook, broken {(UnrealIsBroken(purrWorld, self.Hold) ? 1 : 0)}");
+    double Under = purrWorld.Has<ACargo>(self.Crate) ? purrPlace.position.z - purrWorld.LocalToWorld(self.Crate).c3.xyz.z : 0.0d;
+    Debug.Log($"{self.Which} at tick {At}: the crate is {Under:F0} under the crane, broken {(UnrealIsBroken(purrWorld, self.Hold) ? 1 : 0)}");
+}
+
+void ACrane_LetGo() given (ACrane self, Time purrTime, mut World purrWorld)
+{
+    bool Broken = UnrealIsBroken(purrWorld, self.Hold);
+    UnrealBreak(purrWorld, self.Hold);
+    Debug.Log($"{self.Which} lets go at tick {purrTime.tick}: broken {(Broken ? 1 : 0)}, and then {(UnrealIsBroken(purrWorld, self.Hold) ? 1 : 0)}");
+}
+
+[After(ACrane_Work, ADoor_Wait)]
+[After(Box3D.PhysicsStages.Step)]
+system ACrane_purrTimers(mut ACrane self, Time purrTime)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self.purrTimers.Due(1, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                ACrane_LetGo();
+                break;
+        }
+    }
 }
 
 [Tick]
@@ -217,17 +261,18 @@ void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaterni
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }
 }
 
-// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had
+// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had, or
+// the world where that's gone
 void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Entity second)
 {
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    Entity b = first == default ? was.First : first;
-    Entity a = second == default ? was.Second : second;
+    Entity b = first != default ? first : world.Exists(was.First) ? was.First : default;
+    Entity a = second != default ? second : world.Exists(was.Second) ? was.Second : default;
     float3 at = UnrealConstraintAt(world, e, self);
     quaternion turn = UnrealConstraintTurn(world, e, self);
     var onFirst = UnrealStandsAt(world, b, self);
     var onSecond = UnrealStandsAt(world, a, self);
-    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    if (was.Joint != default) was.Joint.Destroy(); // One made in this very tick too
     world.Edit<UPhysicsConstraintComponent>(e, its)
     {
         its.First = b;
@@ -247,14 +292,14 @@ void UnrealBreak(mut World world, Entity e)
 {
     Expected(e);
     if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
-    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    if (was.Joint != default) was.Joint.Destroy();
     world.Edit<UPhysicsConstraintComponent>(e, its) { its.Joint = default; its.Holds = false; its.Broken = true; }
 }
 
 bool UnrealIsBroken(World world, Entity e)
 {
     Expected(e);
-    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Has<Box3D.Joint>(its.Joint)));
+    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Exists(its.Joint)));
 }
 
 // How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings
@@ -485,8 +530,9 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
     if (its.First == its.Second) wrong = 5;
     mut byte said = wrong;
     if (wrong == 0 && (kind == 3 || kind == 4)) said = byte(UnrealIdle(its));
-    bool gone = (its.First != default && !world.Exists(its.First)) || (its.Second != default && !world.Exists(its.Second)); // An Actor destroyed is no mistake
-    if (said != 0 && said != its.Wrong && !gone) UnrealSayWrong(world, this, said);
+    bool gone = (its.First != default && !world.Exists(its.First)) || (its.Second != default && !world.Exists(its.Second));
+    if (gone) said = 0; // An Actor destroyed is no mistake
+    if (said != 0 && said != its.Wrong) UnrealSayWrong(world, this, said);
     its.Wrong = said;
     if (its.Joint != default && (wrong != 0 || kind != its.Kind))
     {
@@ -505,7 +551,7 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
         else if (kind == 3) its.Joint = Spawn(joint, breaks, UnrealHinge(its, axis, frame), UnrealDrive(its, kind, axis, frame));
         else if (kind == 4) its.Joint = Spawn(joint, breaks, UnrealBall(its, frame), UnrealDrive(its, kind, axis, frame));
         else its.Joint = Spawn(joint, breaks, Box3D.FilterJoint { });
-        this.Send(UnrealHeld { });
+        Scene.Keep(its.Joint); // It's no level's, and goes with its constraint (UnrealLetGo): one kept (Match::Keep) holds on when a level opens
         return;
     }
     Entity on = its.Joint;
@@ -528,10 +574,6 @@ system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
     if (kind > 1 && kind < 5) world.Edit<Box3D.JointDrive>(on, now) { now = UnrealDrive(its, kind, axis, frame); }
 }
 
-// Its joint is under it, so that it's kept with its Actor when a level opens (Match::Keep). One destroyed in this very tick never hears it
-event UnrealHeld { }
-event(UnrealHeld) UnrealTie(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.SetParent(this, false); }
-
 // Its joint goes with it, one made in the very tick that destroys its Actor too
 event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }
 
@@ -542,6 +584,154 @@ event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World wo
 }
 
 quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Seconds as ticks, a whole number of them where it's that but for how a float holds it
+double UnrealTimerTicks(float seconds, float dt)
+{
+    double ticks = double(seconds) / double(dt);
+    double whole = Math.Floor(ticks + 0.5);
+    return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
+}
+
+// A timer of an Actor's (GetWorldTimerManager()), and the FTimerHandle that names it
+struct UnrealTimer
+{
+    int id; // 0 for none
+    int of; // The class whose method it calls, and which of those
+    int method;
+    double due; // The tick it's due in, or how many are left where it's paused
+    double every; // Ticks between its calls, where it loops
+    float rate;
+    bool loops;
+    bool once; // ...and is called once a tick at most
+    bool paused;
+    bool runs; // Its method is being called
+    bool late; // This tick's timers are being called, so the tick is counted (UnrealTimers.Of)
+    int since; // The tick it was set in or went on in, which isn't
+
+    bool Exists() { return id != 0; }
+    bool IsActive() { return id != 0 && !paused; }
+    bool IsPaused() { return id != 0 && paused; }
+    float Rate() { return id != 0 ? rate : -1.0; }
+    // As Unreal's have it: a tick's time is counted when its timers are called, after what the tick's methods ask
+    double Waits(double now, Time time, float delta) { return paused ? due : due - now + (late || since == time.tick ? 0.0 : double(delta) / double(time.dt)); }
+    float Left(double now, Time time, float delta) { return id != 0 ? float(runs ? 0.0 : Math.Max(Waits(now, time, delta), 0.0)) * time.dt : -1.0; }
+    float Went(double now, Time time, float delta) { return id != 0 ? rate - float(Waits(now, time, delta)) * time.dt : -1.0; }
+}
+
+struct UnrealTimerHandle
+{
+    Entity on;
+    int list; // Which class's component has it
+    int id;
+}
+
+struct UnrealTimers
+{
+    int last;
+    bool calls; // One of a class's is being called
+    double soonest; // The tick before which none of them is due, so most ticks look no further
+    List<UnrealTimer> all;
+
+    mut UnrealTimerHandle Set(int had, Entity on, int list, int of, int method, double now, Time time, float rate, bool loops, float first, bool once)
+    {
+        Clear(had);
+        if (!(rate > 0)) return default;
+        last++;
+        double every = UnrealTimerTicks(rate, time.dt);
+        double due = now + (first >= 0 ? UnrealTimerTicks(first, time.dt) : every);
+        soonest = Math.Min(soonest, due);
+        all.Add(UnrealTimer { id = last, of = of, method = method, due = due, every = every, rate = rate, loops = loops, once = once, since = time.tick });
+        return UnrealTimerHandle { on = on, list = list, id = last };
+    }
+
+    mut UnrealTimerHandle SetNext(Entity on, int list, int of, int method, double now, Time time)
+    {
+        last++;
+        soonest = Math.Min(soonest, now + 0.01);
+        all.Add(UnrealTimer { id = last, of = of, method = method, due = now + 0.01, every = 0.01, since = time.tick });
+        return UnrealTimerHandle { on = on, list = list, id = last };
+    }
+
+    int IndexOf(int id)
+    {
+        for (var i = 0; i < all.count; i++)
+            if (all[i].id == id) return i;
+        return -1;
+    }
+
+    UnrealTimer Of(int id)
+    {
+        var i = IndexOf(id);
+        if (i < 0) return default;
+        mut UnrealTimer it = all[i];
+        it.late = calls;
+        return it;
+    }
+
+    mut void Clear(int id)
+    {
+        var i = IndexOf(id);
+        if (i >= 0) all.RemoveAt(i);
+    }
+
+    mut void ClearAll() { all.Clear(); }
+
+    mut void Pause(int id, double now, Time time, float delta)
+    {
+        var i = IndexOf(id);
+        if (i < 0 || all[i].paused) return;
+        if (all[i].runs && !all[i].loops) { all.RemoveAt(i); return; } // It has nothing left to wait for
+        all[i].due = Of(id).Waits(now, time, delta);
+        all[i].paused = true;
+        all[i].runs = false;
+    }
+
+    mut void GoOn(int id, double now, Time time)
+    {
+        var i = IndexOf(id);
+        if (i < 0 || !all[i].paused) return;
+        all[i].paused = false;
+        all[i].due = now + Math.Max(all[i].due, 0.01);
+        all[i].since = time.tick;
+        soonest = Math.Min(soonest, all[i].due);
+    }
+
+    // The one that ran is gone, or waits again where it loops: once more now where it's due by then too. Then it's the
+    // longest due of a class's timers. False for none
+    mut bool Due(int of, double now, out int method)
+    {
+        method = -1;
+        calls = false;
+        mut int next = -1;
+        for (var i = 0; i < all.count; i++)
+            if (all[i].runs) next = i;
+        if (next >= 0 && !all[next].loops) { all.RemoveAt(next); next = -1; }
+        if (next >= 0)
+        {
+            all[next].due += all[next].every;
+            all[next].runs = false;
+            if (all[next].once) all[next].due += all[next].every * Math.Max(Math.Floor((now + 0.001 - all[next].due) / all[next].every) + 1, 0.0);
+            if (all[next].due > now + 0.001) next = -1;
+        }
+        if (next < 0)
+        {
+            for (var i = 0; i < all.count; i++)
+                if (all[i].of == of && !all[i].paused && all[i].due <= now + 0.001 && (next < 0 || all[i].due < all[next].due)) next = i;
+        }
+        if (next < 0)
+        {
+            soonest = 1e300;
+            for (var i = 0; i < all.count; i++)
+                if (!all[i].paused) soonest = Math.Min(soonest, all[i].due);
+            return false;
+        }
+        method = all[next].method;
+        all[next].runs = true;
+        calls = true;
+        return true;
+    }
+}
+
 
 component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads
 singleton UnrealOpening
