@@ -68,6 +68,9 @@ bool On(int step, mut Open open, Item made)
 
 Item Fresh(int hp) { return Item { hp = hp, name = "fresh" }; }
 
+enum Missing { All }
+Item KeptOne() given (Kept kept) fails Missing { return kept.item; }
+
 void Twice(Action content)
 {
     content();
@@ -149,6 +152,15 @@ system Turn(Time time, mut Open open, query (Den den, Digs digs) dens)
         foreach (var one in [Fresh(1), Item { hp = Dig(dens) }]) open.bag.items.Add(one);
     }
     if (open.bag.items.count > 9) open.bag.items.Clear();
+}
+
+// What a call at an entity gives where it isn't run is a default of its own
+[After(Turn)]
+system NotRun(Time time, mut Open open)
+{
+    if (open.hp != 1 || time.tick < 4) return;
+    var kept = KeptOne() at Maybe(this);
+    if (kept is Item one) open.bag.items.Add(one);
 }
 
 event(Ping ping) Heard(mut Open open)

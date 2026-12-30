@@ -7034,11 +7034,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         break;
     case E_DEFAULT:
         if (e->type.kind == TY_FAILABLE && e->given && e->given->fine) { // A call at an entity, which wasn't run
-            const type value = e->type.decl->fields.items[0].type;
             sb_printf(o, "((%s){.ok = true", c_type(e->type));
-            if (value.kind != TY_VOID) {
+            if (e->lhs) {
                 sb_put(o, ", .value = ");
-                gen_default(g, o, value);
+                gen_expr(g, o, e->lhs);
             }
             sb_put(o, "})");
             break;
@@ -28691,9 +28690,11 @@ static void gen_sample(gen *g, const decl *input)
         line(g, o, "(void)purr_dice;");
     }
     g->in_input = true;
+    const made_by by = gen_by_given(g, by_this_machine); // (In this machine's stores, or some of its own)
     if (input->body) {
         for (int i = 0; i < input->body->stmts.count; i++) gen_stmt(g, input->body->stmts.items[i]);
     }
+    g->by = by;
     g->in_input = false;
     if (!input->sent_in) gen_sample_camera(g);
     line(g, o, "return purr_self;");
@@ -28783,7 +28784,9 @@ static void gen_input_step(gen *g, const decl *input, const stmt *body, const ch
     sb_printf(o, "static %s %s%s(%s purr_self)\n{\n", name, fn, g->prog->uses_text ? "_body" : "", name);
     g->indent = 1;
     g->in_input = true;
+    const made_by by = gen_by_given(g, by_this_machine); // (In stores of its own, which end with it)
     for (int i = 0; i < body->stmts.count; i++) gen_stmt(g, body->stmts.items[i]);
+    g->by = by;
     g->in_input = false;
     line(g, o, "return purr_self;");
     g->indent = 0;

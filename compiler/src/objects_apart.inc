@@ -510,7 +510,7 @@ static int whose_value_of(whose_code *c, const expr *e)
     switch (e->kind) {
     case E_NAME: return whose_named(c, e);
     case E_NULL: return WHOSE_NOTHING;
-    case E_DEFAULT: return whose_default(e->type);
+    case E_DEFAULT: return e->lhs ? whose_value(c, e->lhs) : whose_default(e->type);
     case E_MEMBER: {
         const int of = e->object ? whose_value(c, e->object) : 0;
         if (e->property && e->property->get) {

@@ -3508,6 +3508,11 @@ static type check_default_value(checker *c, expr *e, const type want)
         return T_ERR;
     }
     e->type = want;
+    // Of a call at an entity that fails, and wasn't run: what it gives is a default of its own, which can make an object
+    if (want.kind == TY_FAILABLE && e->given && e->given->fine && wrapped_value(want).kind != TY_VOID) {
+        if (!e->lhs) *(e->lhs = NEW(expr)) = (expr){.kind = E_DEFAULT, .at = e->at, .spawn_archetype = -1};
+        check_default_value(c, e->lhs, wrapped_value(want));
+    }
     if (want.kind == TY_COMPONENT) want.decl->code_makes = true;
     if (want.kind == TY_STRING || want.kind == TY_LIST || want.kind == TY_MAP || want.kind == TY_SET) c->prog->uses_text = true;
     // Generated C writes the type of an enum's default, so it has the enum
