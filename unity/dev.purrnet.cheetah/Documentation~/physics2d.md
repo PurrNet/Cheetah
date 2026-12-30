@@ -101,7 +101,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, `hit.collider` is the same whichever of them it met, and what slides along it or falls through it hears one Enter and one Exit |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
-| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
+| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself (below) |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
 | A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Tiles your code changes in a match don't change them |
 | A `CompositeCollider2D` on a body that moves | One body of its merged shapes: give the object a `PurrRigidbody2D` (Make Simulated does). Unity's `Rigidbody2D` stays beside it, because the composite requires one, and the match doesn't use it |
@@ -125,6 +125,13 @@ does a kinematic `PurrRigidbody2D` on one ([Animation the match depends on](anim
 A `transform.position` or `transform.rotation` written in simulated code on a `PurrRigidbody2D`'s object puts the body
 there at the next step, its speed kept, as Unity's does; in a tick that also sets `rb.position` or `rb.rotation`, those
 win.
+
+**A `PurrRigidbody2D` under another object goes along where code moves that object**, as in Unity, whatever its **Body
+Type**. After `car.transform.position = start` the car's wheels are at the start too from the next step, each at the speed
+it had. A turn or a scale of the object takes them along as well, and so does `SetParent(hand, false)`.
+
+Where physics moves the object (a speed, a force, `MovePosition`), the bodies under it stay behind. Hold them to it with a
+joint, or give the child colliders and no `PurrRigidbody2D`. In Unity, a kinematic one goes along there too.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds
 and plays):

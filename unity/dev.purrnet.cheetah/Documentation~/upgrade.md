@@ -83,6 +83,10 @@ body rests now goes along the floor and meets the wall ahead, as in Unity, where
 before. Where a cast starts in a collider, its `normal` is now the way out of it, as in Unity. Code that skipped the floor's
 hit can go.
 
+**A `PurrRigidbody` or `PurrRigidbody2D` under another object** now goes along where your code moves, turns or scales that
+object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
+out first with `SetParent(null)`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

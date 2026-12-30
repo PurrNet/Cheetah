@@ -390,3 +390,54 @@ PURR_TEST(unity_moved_scenery)
     PURR_CHECK(object_has(scene, "Wall", " Transform {", true) && object_has(scene, "Wall", "Box3D.BoxAt { center = float3(0, 1, 0), size = float3(2, 1, 1) }", true));
     unity_sources_free(&s);
 }
+
+// A box of a body of its own, the Rider, under the Walker's object, as a prefab, with the facts `facts`, in `s`. With
+// `controller` the Walker is a CharacterController's
+static bool rider_baked(const char *name, const bool controller, const char *facts, unity_sources *s)
+{
+    static const unity_package box3d = {PURR_BOX3D_PACKAGE, "Box3D"};
+    static const char *const walks[] = {"114", SCRIPT(WALKER, ""), "143",
+                                        "CharacterController:\n  m_Enabled: 1\n  m_Height: 2\n  m_Radius: 0.5\n  m_SlopeLimit: 45\n  m_StepOffset: 0.3\n"
+                                        "  m_SkinWidth: 0.08\n  m_MinMoveDistance: 0.001\n  m_Center: {x: 0, y: 0, z: 0}\n", NULL};
+    static const char *const stands[] = {"114", SCRIPT(WALKER, ""), NULL};
+    static const char *const rides[] = {"114", SCRIPT(PURR_RIGIDBODY_GUID, "  m_Mass: 1\n  m_IsKinematic: 1\n"),
+                                        "65", "BoxCollider:\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n", NULL};
+    static char prefab[SCENE_BYTES];
+    strcpy(prefab, "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n");
+    object(prefab, 1000, "Walker", 0, 1100, PLAIN, ONE, controller ? walks : stands);
+    object(prefab, 1100, "Rider", 1000, 0, PLAIN, ONE, rides);
+    char *root = path_join(PURR_UNITY_MOVED_SCRATCH, name), *assets = path_join(root, "Assets");
+    sys_remove_tree(root);
+    const bool good = put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, facts) && put(root, "Assets/Walker.prefab", prefab)
+        && put(root, "Assets/Walker.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000010\n")
+        && put(root, "Assets/Scripts/Walker.cs.meta", "fileFormatVersion: 2\nguid: " WALKER "\n") && unity_assets_read(assets, &box3d, 1, s);
+    free(assets);
+    free(root);
+    return good;
+}
+
+// A body under another object goes where that does, also in a game whose code writes no Transform: under a
+// CharacterController, which Move moves, under what code sizes, and where code gives objects a parent. Under one nothing
+// moves, neither it nor the glue has anything of it
+PURR_TEST(unity_moved_what_a_body_is_under)
+{
+    static const char facts[] = "{ \"version\": 1, \"assembly\": \"Game\", \"identities\": [{ \"name\": \"Walker\", \"class\": \"Walker\", "
+                                "\"file\": \"Assets/Scripts/Walker.cs\", \"line\": 5, \"transform\": true, \"fields\": [], \"requires\": [], %s"
+                                "\"methods\": [], \"commands\": [] }], \"shapes\": [], \"enums\": []%s }\n";
+    static const struct {
+        const char *name, *own, *all;
+        bool controller, goes;
+    } games[] = {{"stands", "", "", false, false}, {"walks", "", "", true, true}, {"sized", "\"scalesTransform\": true, ", "", false, true},
+                 {"parents", "", ", \"setsParents\": true", false, true}};
+    for (size_t i = 0; i < sizeof games / sizeof *games; i++) {
+        char said[512];
+        snprintf(said, sizeof said, facts, games[i].own, games[i].all);
+        unity_sources s;
+        printf("    %s\n", games[i].name);
+        PURR_REQUIRE(rider_baked(games[i].name, games[i].controller, said, &s));
+        const char *glue = text_of(&s, "Library/Purr/Unity.Box3D.purr");
+        PURR_CHECK(times(text_of(&s, "Assets/Walker.prefab"), "Box3D.LeftAt;") == games[i].goes);
+        PURR_CHECK(games[i].goes ? has(glue, "system BodyUnderAtTransform(") : lacks(glue, "system BodyUnderAtTransform("));
+        unity_sources_free(&s);
+    }
+}

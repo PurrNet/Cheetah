@@ -896,9 +896,10 @@ static bool physics_hears(const node *n, const unsigned touches)
 
 // The package's glue as the game has it: `glue` (its own, with what the time scale adds), and its "partsSource" where
 // a part of that package's hears touches (physics_hears), its "movedSource" where the code moves objects by their
-// Transforms, its "partsMovedSource" where a collider may go on its body or be sized (unity_moved.inc), its
-// "partsOffsetSource" where code sets such a one's Offset, its "partsSizedSource" where code sets one's own size, and its
-// "boneSource" where a body is on an animated bone (body_at_bone). A game with none has the glue it always had, byte for byte
+// Transforms or gives them a parent, or a body is under one that goes another way (body_carried), its "partsMovedSource"
+// where a collider may go on its body or be sized (unity_moved.inc), its "partsOffsetSource" where code sets such a one's
+// Offset, its "partsSizedSource" where code sets one's own size, and its "boneSource" where a body is on an animated bone
+// (body_at_bone). A game with none has the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -907,7 +908,8 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const bool three = strcmp(lower, "box3d") == 0;
     const char *hears = (three ? p->parts_hear_3d : strcmp(lower, "box2d") == 0 && p->parts_hear_2d) ? g->parts : NULL;
     const char *switched = three && p->parts_switch_3d ? g->switched : NULL;
-    const char *moved = moves.any ? g->moved : NULL;
+    const bool carried = three ? p->bodies_carried_3d : strcmp(lower, "box2d") == 0 && p->bodies_carried_2d;
+    const char *moved = moves.any || moves.parents || carried ? g->moved : NULL;
     const char *parts_moved = (three ? p->parts_moved_3d : strcmp(lower, "box2d") == 0 && p->parts_moved_2d) ? g->parts_moved : NULL;
     const char *offset = !three && p->parts_offset_2d ? g->parts_offset : NULL;
     const char *own_size = parts_moved && (three ? p->parts_sized_3d : p->parts_sized_2d) ? g->parts_sized : NULL;

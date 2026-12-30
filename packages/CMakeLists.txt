@@ -1645,6 +1645,17 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_moved PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_moved COMMAND purr_box${dimension}d_unity_moved)
     set_tests_properties(purr_box${dimension}d_unity_moved PROPERTIES TIMEOUT 120)
+    # ...and one whose code moves what bodies of every kind are under (unity_carried.purr)
+    purr_add_game(purr_box${dimension}d_unity_carried
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_carried.purr
+        NAME unity_carried PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${moved_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_carried_test.c)
+    target_include_directories(purr_box${dimension}d_unity_carried PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_carried PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_carried PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_carried COMMAND purr_box${dimension}d_unity_carried)
+    set_tests_properties(purr_box${dimension}d_unity_carried PROPERTIES TIMEOUT 120)
     # ...and one whose code turns off objects under Rigidbodies too, some of them sized (unity_parts_off.purr)
     purr_add_game(purr_box${dimension}d_unity_parts_off
         SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_parts_off.purr

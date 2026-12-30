@@ -251,6 +251,10 @@ own before. Code that worked around that, such as a count of the shapes touched,
 body rests now goes along the floor and meets the wall ahead, as in Unity, where a box met the floor at a `distance` of 0
 before. Where a cast starts in a collider, its `normal` is now the way out of it, as in Unity. Code that skipped the floor's
 hit can go.
+
+**A `PurrRigidbody` or `PurrRigidbody2D` under another object** now goes along where your code moves, turns or scales that
+object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
+out first with `SetParent(null)`.
 :::
 
 :::godot godot-csharp
