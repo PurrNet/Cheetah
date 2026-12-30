@@ -1,5 +1,5 @@
 // Unity's NavMeshAgent made the match's PurrNavMeshAgent in a simulated class: every place the class names the type, its
-// path's statuses, and its path's corners, which the match's agent has as its own. An IDE offers it at any line the
+// path's statuses, what it says of the link it's on, and its path's corners, which the match's agent has as its own. An IDE offers it at any line the
 // lowering refuses for one (FixOffers.cs), and the porter makes it over all it ports together (Porter.Agents.cs).
 
 using System;
@@ -14,10 +14,15 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
     public static class AgentSwap
     {
         // Whether a refusal is of an agent of Unity's (Lowerer.NavigationWords), which this mends
-        public static bool Mends(string message) => message.Contains("then write `PurrNavMeshAgent` here");
+        public static bool Mends(string message) => message.Contains("then write `PurrNavMeshAgent` here") || MendsLink(message);
+
+        // ...or of Unity's OffMeshLinkData, in a class that may have no agent of its own
+        public static bool MendsLink(string message) => message.Contains("gives you a `Navigation.OffMeshLinkData`");
 
         static bool IsUnitys(ISymbol symbol, string name) =>
             symbol is INamedTypeSymbol type && type.Name == name && type.ContainingNamespace?.ToDisplayString() == "UnityEngine.AI";
+
+        public static bool IsAgent(ISymbol symbol) => IsUnitys(symbol, "NavMeshAgent");
 
         // The nodes of `type` this changes, each with what it's changed to, given itself with what's in it changed
         public static Dictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> Of(SyntaxNode type, SemanticModel model)
@@ -53,6 +58,7 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
                 string written = IsUnitys(symbol, "NavMeshAgent") ? Named("PurrNavMeshAgent")
                     : IsUnitys(symbol, "NavMeshPathStatus") && !(node.Parent is MemberAccessExpressionSyntax) ? Named("Navigation") + ".PathStatus"
                     : symbol is IFieldSymbol { IsConst: true } status && IsUnitys(status.ContainingType, "NavMeshPathStatus") ? Named("Navigation") + ".PathStatus." + status.Name.Substring("Path".Length)
+                    : IsUnitys(symbol, "OffMeshLinkData") ? Named("Navigation") + ".OffMeshLinkData"
                     : null;
                 if (written != null)
                     swaps[node] = now => (node is TypeSyntax && !(node.Parent is MemberAccessExpressionSyntax) && symbol is INamedTypeSymbol

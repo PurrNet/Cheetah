@@ -143,11 +143,14 @@ static bool referenced_unplaced(const node *n)
     return true;
 }
 
+static void links_referenced(const node *n, const owned *o); // The objects a link's ends are at (unity_links.inc)
+
 static void referenced_under(const project *p, const node *n)
 {
     for (int i = 0; n->purr && i < n->component_count; i++) referenced_values(n, n->components[i].values);
     for (int i = 0; i < n->owned_count; i++) {
         const owned *o = &n->owned[i];
+        if (link_component(o->component)) links_referenced(n, o);
         if (o->removed || !o->ref_count || physics_component(o->component)) continue;
         const unity_component_rules *rules = unity_rules_of(&p->mappings, o->component->name);
         if (rules && rules->hidden) continue;

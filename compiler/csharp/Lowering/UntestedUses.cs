@@ -42,7 +42,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!line.StartsWith(Start, StringComparison.Ordinal))
                     continue;
-                var parts = line.TrimEnd('\r', '\n').Split(new[] { '\t' }, 8);
+                // (the link an agent got to, by the name it has in Godot: Lowerer.Touches.cs)
+                var parts = line.TrimEnd('\r', '\n').Replace(".overLink.link", ".Owner").Split(new[] { '\t' }, 8);
                 if (parts.Length == 8 && int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out int at)
                     && int.TryParse(parts[4], NumberStyles.None, CultureInfo.InvariantCulture, out int below)
                     && uint.TryParse(parts[5], NumberStyles.None, CultureInfo.InvariantCulture, out uint mark))
@@ -88,7 +89,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The fields of what a Godot build finds by its path, and a local a line got it into
-        static readonly string[] GodotPaths = { "godot_ray_", "godot_shape_", "godot_obstacle_", "godot_region_" };
+        static readonly string[] GodotPaths = { "godot_ray_", "godot_shape_", "godot_obstacle_", "godot_region_", "godot_link_" };
 
         static bool FoundByPath(SyntaxNode at)
         {
@@ -98,8 +99,13 @@ namespace PurrNet.Cheetah.CSharp
             // (...or a field, by the class's _Ready)
             var value = held != null ? held.Initializer?.Value : at.FirstAncestorOrSelf<ClassDeclarationSyntax>()?.Members.OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == "_Ready")
                 .SelectMany(m => m.DescendantNodes().OfType<AssignmentExpressionSyntax>()).FirstOrDefault(a => Bare(a.Left.ToString()) == name)?.Right;
+            // (its type is said before it or after it too: `(RayCast3D)GetNode("Ground")`)
+            string cast = "";
+            for (; value is CastExpressionSyntax || value is ParenthesizedExpressionSyntax || value.IsKind(SyntaxKind.AsExpression); )
+                (value, cast) = value is ParenthesizedExpressionSyntax inner ? (inner.Expression, cast) : value is CastExpressionSyntax to ? (to.Expression, "<" + to.Type + ">")
+                    : (((BinaryExpressionSyntax)value).Left, "<" + ((BinaryExpressionSyntax)value).Right + ">");
             return value is InvocationExpressionSyntax { ArgumentList: { Arguments: { Count: 1 } given } } got && given[0].Expression is LiteralExpressionSyntax
-                && Regex.IsMatch(got.Expression.ToString(), @"^(this\.)?GetNode<(Godot\.)?(RayCast|CollisionShape|NavigationObstacle|NavigationRegion)[23]D>$");
+                && Regex.IsMatch(got.Expression + cast, @"^(this\.)?GetNode<(Godot\.)?(RayCast|CollisionShape|NavigationObstacle|NavigationRegion|NavigationLink)[23]D>$");
         }
 
         // A path a build named from the project's folder is the end of the whole one an IDE gives

@@ -177,7 +177,7 @@ namespace PurrNet.Cheetah.CSharp
 
             if (symbol is IFieldSymbol mode && GodotProcessConstant(m, mode) is string turned)
                 return turned;
-            if (type == "Key" || type == "MouseButton")
+            if (type == "Key" || type == "MouseButton" || type == "PathSegmentType") // (...and what `Events.WaypointReached` says of a corner)
             {
                 if (symbol is IFieldSymbol f && f.HasConstantValue)
                     return Convert.ToInt32(f.ConstantValue, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);

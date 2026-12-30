@@ -446,7 +446,7 @@ namespace PurrNet.Cheetah.CSharp
                 text.Append('\n').Append(helper);
             TagFieldsStudy(); // A tag a field read as a tag can be is a tag the code names (Identity.TagFields)
             if (!inProject)
-                text.Append(TagDeclarations()).Append(LayerDeclarations()).Append(ActiveDeclarations()).Append(NameDeclarations());
+                text.Append(TagDeclarations()).Append(LayerDeclarations()).Append(NavMeshNamesDeclarations()).Append(ActiveDeclarations()).Append(NameDeclarations());
             text.Append(TagFieldDeclarations());
             if (!inProject)
                 text.Append(TagNumberDeclarations()); // The tags as numbers, where the C# is a folder's (Identity.TagSearch)
@@ -682,10 +682,11 @@ namespace PurrNet.Cheetah.CSharp
         // Null for any other type
         static string NavigationWords(ITypeSymbol type, string said, string member = null)
         {
-            if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI" || IsNavMeshObstacle(type)) // (an obstacle is the match's: Unity.Agents)
+            if (type?.ContainingNamespace?.ToDisplayString() != "UnityEngine.AI" || IsUnitysOwn(type)) // (an obstacle and a link are the match's: Unity.Agents)
                 return null;
             return $"{said} is Unity's own navigation, which every machine would work out differently. "
                 + (type.Name == "NavMeshAgent" ? "Use a PurrNavMeshAgent, which has the same members: right-click the NavMeshAgent in the Inspector and pick Make Simulated (PurrNavMeshAgent), then write `PurrNavMeshAgent` here"
+                    : type.Name == "OffMeshLinkData" ? "A PurrNavMeshAgent gives you a `Navigation.OffMeshLinkData`, which has the same members: write that, or `var`"
                     : member == "avoidancePredictionTime" ? "How far ahead the match's agents look for each other is always the same. Remove this line"
                     : member == "pathfindingIterationsPerFrame" ? "The match finds a whole path in the tick that asks for it. Remove this line"
                     : "In a [Simulate] method, ask the baked NavMesh with `Navigation.FindPath(transform.position, goal, corners);`, `Navigation.Nearest` or `Navigation.Raycast`, or send a PurrNavMeshAgent there");

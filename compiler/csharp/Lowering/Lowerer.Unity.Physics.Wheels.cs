@@ -330,7 +330,7 @@ namespace PurrNet.Cheetah.CSharp
         // (`.Length`, no list)
         string KeptAloneSearch(FoundQuery query, string name, string entity, bool first, bool counted)
         {
-            string rows = "query (with " + QueryComponent(query) + ") rows", unitys = IsWheel(query.Type) ? "WheelCollider" : IsCar(query.Type) ? "PurrCar" : IsPurrAnimator(query.Type) ? "Animator" : IsNavMeshObstacle(query.Type) ? query.Type.Name : IsAgent(query.Type) ? query.Type.Name.Substring("Purr".Length) : "CharacterController", noun = KeptNoun(query.Type);
+            string rows = "query (with " + QueryComponent(query) + ") rows", unitys = IsWheel(query.Type) ? "WheelCollider" : IsCar(query.Type) ? "PurrCar" : IsPurrAnimator(query.Type) ? "Animator" : IsUnitysOwn(query.Type) ? query.Type.Name : IsAgent(query.Type) ? query.Type.Name.Substring("Purr".Length) : "CharacterController", noun = KeptNoun(query.Type);
             string one = (noun is "animator" or "agent" or "obstacle" ? "an " : "a ") + noun;
             helpers[name] = counted
                 ? $"// Unity's FindObjectsOfType<{unitys}>().Length: how many entities have {one}\n" +

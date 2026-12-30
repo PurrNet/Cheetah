@@ -40,8 +40,8 @@ static partial class Program
     }
 
     // The engine's own components whose members the simulation keeps
-    static readonly string[] ReferenceEngines = { "Transform", "BoxCollider", "SphereCollider", "CapsuleCollider", "BoxCollider2D", "CircleCollider2D", "CapsuleCollider2D", "AI.NavMeshObstacle" };
-    static readonly string[] ReferenceGodots = { "RayCast3D", "RayCast2D", "NavigationObstacle3D", "NavigationRegion3D" };
+    static readonly string[] ReferenceEngines = { "Transform", "BoxCollider", "SphereCollider", "CapsuleCollider", "BoxCollider2D", "CircleCollider2D", "CapsuleCollider2D", "AI.NavMeshObstacle", "AI.OffMeshLink", "Unity.AI.Navigation.NavMeshLink" };
+    static readonly string[] ReferenceGodots = { "RayCast3D", "RayCast2D", "NavigationObstacle3D", "NavigationRegion3D", "NavigationLink3D" };
 
     static int ReferenceCoverage(string folder, string purrc, bool update)
     {
@@ -168,7 +168,7 @@ static partial class Program
                 add(type, type.Name);
         }
         foreach (string name in godotHost ? ReferenceGodots : ReferenceEngines)
-            add(known.GetTypeByMetadataName((godotHost ? "Godot." : "UnityEngine.") + name) ?? throw new InvalidOperationException("no " + name), name.Substring(name.LastIndexOf('.') + 1));
+            add(known.GetTypeByMetadataName((godotHost ? "Godot." : name.StartsWith("Unity.", StringComparison.Ordinal) ? "" : "UnityEngine.") + name) ?? throw new InvalidOperationException("no " + name), name.Substring(name.LastIndexOf('.') + 1));
         return found.OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
     }
 
@@ -253,7 +253,7 @@ static partial class Program
             foreach (var c in classes)
             {
                 var text = new StringBuilder();
-                text.Append(godotHost ? "using Godot;" : c.Name == "NavMeshObstacle" ? "using UnityEngine; using UnityEngine.AI;" : "using UnityEngine;").Append(" using PurrNet.Cheetah;\n");
+                text.Append(godotHost ? "using Godot;" : c.Name == "NavMeshObstacle" || c.Name.EndsWith("MeshLink", StringComparison.Ordinal) ? "using UnityEngine; using UnityEngine.AI; using Unity.AI.Navigation;" : "using UnityEngine;").Append(" using PurrNet.Cheetah;\n");
                 text.Append("public partial class ").Append(c.Script).Append(" : SimulatedIdentity\n{\n    ");
                 text.Append(c.Asked ? $"public {c.Script} a; public {c.Script} b;" : $"{field}{c.Name} a; {field}{c.Name} b;");
                 text.Append(" public float number; public int whole; public bool flag; public Vector2 vector2; public Vector3 vector3; public Quaternion quaternion;\n");

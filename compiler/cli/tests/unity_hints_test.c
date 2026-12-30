@@ -33,8 +33,13 @@ static bool truth(const json *answer, const char *key)
     return v && v->kind == JSON_TRUE;
 }
 
-// What walks the NavMeshes, and what's in its way, which no UnityOnlyPhysics keeps Unity's
-static bool navigation(const char *kind) { return strcmp(kind, "PurrNavMeshAgent") == 0 || strcmp(kind, "NavMeshObstacle") == 0; }
+// What walks the NavMeshes, what's in its way and what it goes over, which no UnityOnlyPhysics keeps Unity's: what the record says of an
+// object with one. NULL for any other kind
+static const char *navigation(const char *kind)
+{
+    return strcmp(kind, "PurrNavMeshAgent") == 0 ? "agent" : strcmp(kind, "NavMeshObstacle") == 0 ? "obstacle"
+           : strcmp(kind, "NavMeshLink") == 0 || strcmp(kind, "OffMeshLink") == 0 ? "link" : NULL;
+}
 
 // Every kind the bake reads has an answer that says what it does with one: simulated, with what it becomes, or left
 // out, with why; and the package's UnityOnlyPhysics keeps what is under it Unity's. Seen failing with a kind left out of
@@ -197,6 +202,8 @@ static const char *const kinds_scene[] = {
     // What walks a NavMesh, which this game's code does (below), and what's in its way
     OBJECT(48, "PurrNavMeshAgent") TWIN(48, 2, "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " PURR_NAVMESH_AGENT_GUID ", type: 3}\n", "  m_Speed: 2\n"),
     OBJECT(49, "NavMeshObstacle") "--- !u!208 &4902\nNavMeshObstacle:\n  m_GameObject: {fileID: 4900}\n  m_Enabled: 1\n  m_Carve: 1\n",
+    OBJECT(56, "NavMeshLink") TWIN(56, 2, "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " NAVMESH_LINK_GUID ", type: 3}\n", "  m_SerializedVersion: 1\n"),
+    OBJECT(57, "OffMeshLink") "--- !u!191 &5702\nOffMeshLink:\n  m_GameObject: {fileID: 5700}\n  m_Enabled: 1\n  m_Start: {fileID: 5601}\n  m_End: {fileID: 5701}\n",
     // Its physics Unity's, by the package's UnityOnlyPhysics above it
     "--- !u!1 &5000\nGameObject:\n  m_Component:\n  - component: {fileID: 5001}\n  m_Name: Kept\n  m_IsActive: 1\n"
     "--- !u!4 &5001\nTransform:\n  m_GameObject: {fileID: 5000}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
@@ -229,6 +236,7 @@ static const struct {
     {"PurrFrictionJoint2D", "Box2D.MotorJoint"}, {"PlatformEffector2D", "Box2D.OneWay"},
     {"TilemapCollider2D", "Box2D.Polygon"}, {"CompositeCollider2D", "Box2D.Polygon"},
     {"PurrNavMeshAgent", "Navigation.Agent"}, {"NavMeshObstacle", "Navigation.Obstacle"},
+    {"NavMeshLink", "Navigation.Link"}, {"OffMeshLink", "Navigation.Link"},
 };
 
 // The scene's text of the root entity `name`, up to its closing brace (malloc'd), or NULL
@@ -353,7 +361,7 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
         const json *a = answers && answers->count == 1 ? answers->items[0] : NULL;
         const json *object = object_at(objects, kind);
         if (!object) printf("    no object of the record is named %s, as a kind the bake reads (add it to the scene)\n", kind);
-        PURR_CHECK(a && object && (navigation(kind) ? listed(json_get(object, "why"), strcmp(kind, "NavMeshObstacle") == 0 ? "obstacle" : "agent")
+        PURR_CHECK(a && object && (navigation(kind) ? listed(json_get(object, "why"), navigation(kind))
                                                     : listed(json_get(object, "kinds"), kind)));
         if (!a || !object) continue;
         if (strcmp(kind, "Rigidbody") == 0 || strcmp(kind, "Rigidbody2D") == 0) {
