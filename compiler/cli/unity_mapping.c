@@ -213,10 +213,10 @@ static bool read_file(unity_mappings *out, const char *path, const char *package
     bool ok = root && root->kind == JSON_OBJECT;
     if (!ok) say_error_at(path, 0, 0, "this file must be a JSON object with \"components\" and \"source\"");
     if (source && source->kind == JSON_ARRAY) {
-        const size_t length = strlen(package) + 64;
+        const size_t length = strlen(path) + 64;
         char *first = malloc(length);
         if (!first) abort();
-        snprintf(first, length, "// From %s's unity.json: the package's Purr for a Unity project\n", package);
+        snprintf(first, length, "// From %s: the package's Purr for a Unity project\n", path);
         char *text = joined(first, source);
         free(first);
         // ...and what a game with a part whose object has a script that hears touches has (unity_physics.inc, parts_glue)

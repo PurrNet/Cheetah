@@ -18,6 +18,7 @@
         { "name": "g1", "key": "g1", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "h", "key": "h", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "crate", "key": "crate", "kind": "prefab", "serialized": true, "spawned": { "file": "Driver.cs", "line": 60 }, "shape": 1 },
+        { "name": "sleeper", "key": "sleeper", "kind": "prefab", "serialized": true, "spawned": { "file": "Driver.cs", "line": 71 }, "shape": 1 },
         { "name": "made", "key": "made", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 2 },
         { "name": "a1Here", "key": "a1Here", "kind": "state", "serialized": true, "shape": 3 },

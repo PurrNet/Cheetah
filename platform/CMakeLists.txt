@@ -394,6 +394,17 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed_network PROPERTIES TIMEOUT 120)
 endif()
 
+# A match on this machine's own port that another program has, as the program that waits for it hears how that went. A page
+# has no port
+if(NOT PURR_WEB)
+    purr_add_game(purr_platform_embed_port SOURCES tests/embed_port.purr NAME game EMBED
+        HOST tests/embed_port.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_include_directories(purr_platform_embed_port PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
+    target_link_libraries(purr_platform_embed_port PRIVATE purr_platform)
+    add_test(NAME purr_platform_embed_port COMMAND purr_platform_embed_port)
+    set_tests_properties(purr_platform_embed_port PROPERTIES TIMEOUT 60)
+endif()
+
 # A match in a Consensus room of the embed's own (src/consensus.c): several of this program, a process each, through a
 # balancer and a relay of PurrLay's protocol on this machine, and on the web a frame of one page each
 # (tests/consensus_rooms.mjs)
@@ -707,7 +718,7 @@ if(NOT PURR_WEB)
     add_test(NAME purr_platform_io COMMAND purr_platform_io)
 
     # The WebRTC stack (src/rtc), piece by piece.
-    add_executable(purr_platform_rtc tests/rtc.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    add_executable(purr_platform_rtc tests/rtc.c tests/websocket.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
     target_include_directories(purr_platform_rtc PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
     target_link_libraries(purr_platform_rtc PRIVATE purr_platform)
     add_test(NAME purr_platform_rtc COMMAND purr_platform_rtc)

@@ -1,0 +1,84 @@
+// `loose entity` in a prefab's text: made in the same Spawn as the rest, under nothing. A [Made] function has each go
+// where its root is until the tick ends, and leaves what code gave one itself
+settings { startScene = Main; }
+
+scene Main { }
+
+component Spot { float3 at; float3 from; } // from: where its root had it, that it was last put by
+component Beside { Entity<Spot> root; float3 offset; }
+component Mount { Entity<Named> barrel; Entity<Spot> gun; Entity<Named> sight; Entity<Named> shield; }
+component Named { int number; }
+
+[Made] void PutBeside(mut Spot spot, Beside beside, World world)
+{
+    if (!world.TryGet<Spot>(beside.root, out var root)) return;
+    float3 from = root.at + beside.offset;
+    if (from == spot.from) return;
+    spot.at += from - spot.from;
+    spot.from = from;
+}
+
+event(EarlySpawned) MadeBeside(mut Spot spot, Beside beside, World world) { PutBeside(spot, beside, world); }
+
+// ...and what is under one of those goes by where it stands: a look at the Transform of what was just made looks at its Spot,
+// which looks at its root's
+[Made] void StandAt(mut Transform transform, World world, Entity entity)
+{
+    if (world.TryGet<Spot>(entity, out var spot)) transform.localPosition = spot.at;
+}
+event(EarlySpawned) MadeStand(mut Transform transform, World world) { StandAt(transform, world, this); }
+
+singleton Probe
+{
+    int step;
+    Entity<Mount> made;
+    float3 seen; float3 seenMoved; float3 later;
+    bool barrelUnder; bool gunUnder; bool sightUnder; int children;
+    float3 sightAt; float3 sightMoved;
+    bool apart; // A tick later: the gun and the shield under nothing, the barrel and the sight under what the text has them in
+    long heard; // The numbers of those that heard they're there, in order, and whose each was as it heard
+    long whose;
+}
+
+int Whose(World world, Entity e)
+{
+    if (!world.Has<Owner>(e)) return 0;
+    return world.Get<Owner>(e).player == PlayerID(1) ? 1 : 9;
+}
+
+event(EarlySpawned) Heard(Named named, mut Probe probe, World world)
+{
+    probe.heard = probe.heard * 10 + named.number;
+    probe.whose = probe.whose * 10 + Whose(world, this);
+}
+
+system Run(mut Probe probe, mut World world)
+{
+    if (probe.step == 1)
+    {
+        var made = Spawn(Turret, Spot { at = float3(10, 0, 0) });
+        probe.made = made;
+        var mount = world.Get<Mount>(made);
+        probe.sightAt = world.LocalToWorld(mount.sight).c3.xyz;
+        probe.seen = world.Get<Spot>(mount.gun).at;
+        world.Set<Spot>(made, Spot { at = float3(20, 0, 0) }); // Its root goes on: so does what stands beside it
+        mut var gun = world.Get<Spot>(mount.gun);
+        probe.seenMoved = gun.at;
+        gun.at.z = 7; // ...and what code gave the gun itself stays
+        world.Set<Spot>(mount.gun, gun);
+        world.Set<Spot>(made, Spot { at = float3(30, 0, 0) });
+        probe.sightMoved = world.LocalToWorld(mount.sight).c3.xyz;
+        probe.barrelUnder = world.Parent(mount.barrel) == made;
+        probe.gunUnder = world.Parent(mount.gun) == made;
+        probe.sightUnder = world.Parent(mount.sight) == mount.gun;
+        probe.children = world.ChildCount(made);
+    }
+    if (probe.step == 2)
+    {
+        var mount = world.Get<Mount>(probe.made);
+        probe.apart = world.Parent(mount.gun) == default && world.Parent(mount.shield) == default && world.Parent(mount.barrel) == probe.made
+            && world.Parent(mount.sight) == mount.gun;
+        probe.made.Destroy();
+    }
+    if (probe.step == 3) Spawn(Turret, Spot, Owner { player = PlayerID(1) });
+}

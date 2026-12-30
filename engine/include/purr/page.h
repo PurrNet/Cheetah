@@ -328,11 +328,24 @@ void purr_page_give(purr_page *p);
 
 // Lets go of `refs` references; the last one lets go of the page
 // (purr_page_give). NULL does nothing.
+// A holder releasing its own references does so exclusively (a world is only
+// written or freed on one thread). Seeing refs == `refs` with acquire therefore
+// means every other holder has already finished its release and synchronized
+// with this load, so no other thread can reach `p` to retain or release it;
+// we can drop it straight to the spare pool without an atomic RMW.
 static inline void purr_page_release(purr_page *p, const uint32_t refs)
 {
     if (!p) return;
+    if (__atomic_load_n(&p->refs, __ATOMIC_ACQUIRE) == refs) {
+        __atomic_store_n(&p->refs, 0u, __ATOMIC_RELAXED);
+        purr_page_give(p);
+        return;
+    }
     if (__builtin_expect(__atomic_sub_fetch(&p->refs, refs, __ATOMIC_ACQ_REL) == 0u, 0)) purr_page_give(p);
 }
+
+// Lets go of one reference to each of `count` pages (NULLs skipped), reaching this thread's spare pool once.
+void purr_page_release_many(purr_page *const *pages, uint32_t count);
 
 // Memory for a page of `size` bytes, with whatever was there in it, header
 // and all: for a page whose every byte is about to be set. It's one that was

@@ -73,14 +73,19 @@ event(UnityEngine.Enabling) Lit_OnEnabled_TurnedOn(mut Lit lit, mut Stamps stamp
 }
 
 event Lit_Started { }
+[Sparse, TickEnd] component Lit_StartSent { }
 
 [After(Lit_OnEarlySpawned_TurnedOn, Lit_OnEnabled_TurnedOn)]
 event(UnityEngine.Enabling) Lit_Starts_TurnedOn(with Lit, World world)
 {
-    if (world.Has<UnityEngine.Unawoken>(this)) this.Send(Lit_Started { });
+    if (world.Has<UnityEngine.Unawoken>(this))
+    {
+        this.Add(Lit_StartSent);
+        this.Send(Lit_Started { });
+    }
 }
 
-event(Spawned) Lit_OnSpawned(mut Lit lit, mut Stamps stamps, without UnityEngine.Inactive)
+event(Spawned) Lit_OnSpawned(mut Lit lit, mut Stamps stamps, without Lit_StartSent, without UnityEngine.Inactive)
 {
     lit.starts += 1;
     stamps.next += 1;

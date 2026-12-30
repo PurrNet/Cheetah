@@ -280,6 +280,12 @@ static void gen_predict_far(gen *g)
                   "        e = parent;\n    }\n");
     }
     sb_put(o, "    return purr_shard_where(w, e, p);\n}\n\n");
+    if (!comp_stored_count(g, far)) { // Nothing has a position
+        sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player)\n{\n"
+                  "    (void)world; (void)player;\n    return false;\n}\n\n");
+        gen_near_same(g);
+        return;
+    }
     sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player)\n{\n"
               "    purr_world *w = world;\n"
               "    double lo[3] = {0.0, 0.0, 0.0}, hi[3] = {0.0, 0.0, 0.0};\n"

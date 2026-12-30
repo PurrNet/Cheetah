@@ -23,14 +23,19 @@ event(UnityEngine.Enabling) Cargo_OnEarlySpawned_TurnedOn(mut Cargo cargo, World
 }
 
 event Cargo_Started { }
+[Sparse, TickEnd] component Cargo_StartSent { }
 
 [After(Cargo_OnEarlySpawned_TurnedOn)]
 event(UnityEngine.Enabling) Cargo_Starts_TurnedOn(with Cargo, World world)
 {
-    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Cargo_Started { });
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this))
+    {
+        this.Add(Cargo_StartSent);
+        this.Send(Cargo_Started { });
+    }
 }
 
-event(Spawned) Cargo_OnSpawned(mut Cargo cargo, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+event(Spawned) Cargo_OnSpawned(mut Cargo cargo, without Cargo_StartSent, without UnityEngine.Inactive, without UnityEngine.Unstarted)
 {
     cargo.starts += 1;
 }
@@ -51,13 +56,18 @@ component Depot
 }
 
 event Depot_Started { }
+[Sparse, TickEnd] component Depot_StartSent { }
 
 event(UnityEngine.Enabling) Depot_Starts_TurnedOn(with Depot, World world)
 {
-    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Depot_Started { });
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this))
+    {
+        this.Add(Depot_StartSent);
+        this.Send(Depot_Started { });
+    }
 }
 
-event(Spawned) Depot_Start(Transform transform, mut Depot depot, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+event(Spawned) Depot_Start(Transform transform, mut Depot depot, without Depot_StartSent, without UnityEngine.Inactive, without UnityEngine.Unstarted)
 {
     for (int i = 0; i < 2; i++)
     {

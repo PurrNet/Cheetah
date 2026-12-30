@@ -3,18 +3,12 @@
 namespace UnityEngine
 {
     // Gravity and Bounce Threshold (ProjectSettings/DynamicsManager.asset), as the match starts: code that
-    // sets Physics.gravity goes over it
+    // sets Physics.gravity goes over it. And Linear and Angular Damping slow a body once a step, as in Unity
     event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)
     {
         physics.gravity = float3(0, -20, 0);
         physics.bounceSpeed = 3;
-    }
-
-    // Linear and Angular Damping slow a body once a step in Unity
-    [Before(Box3D.PhysicsStages.Step)]
-    system ProjectDamping()
-    {
-        Box3D.DampOnce();
+        physics.dampOnce = true;
     }
 }
 

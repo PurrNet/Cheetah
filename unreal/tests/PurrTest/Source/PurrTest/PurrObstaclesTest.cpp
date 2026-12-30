@@ -42,7 +42,7 @@ namespace
 		TSet<AActor*> Before;
 		TStrongObjectPtr<UNavigationSystemV1> System;
 
-		// Two rooms and the one way between them, 8 m by 6, as compiler/unreal/tests/obstacles-doors has them. Or a hall of 16 by 10
+		// Two rooms and the one way between them, 9 m by 6, nearly as compiler/unreal/tests/obstacles-doors has them. Or a hall of 16 by 10
 		explicit FHalls(UWorld* In, bool bHall = false) : World(In)
 		{
 			for (TActorIterator<AActor> One(World); One; ++One) Before.Add(*One);
@@ -52,7 +52,7 @@ namespace
 			}
 			else
 			{
-				Lay(FVector(100, 300, -50), FVector(270, 670, 100));
+				Lay(FVector(50, 300, -50), FVector(370, 670, 100)); // Wider, for a Large one: before 5.8 Unreal has no ground for it in the others
 				Lay(FVector(400, 100, -50), FVector(870, 270, 100));
 				Lay(FVector(700, 300, -50), FVector(270, 670, 100));
 			}
@@ -118,6 +118,25 @@ namespace
 				if (Nav->GetConfig().Name == Agent) return *Nav;
 			}
 			return nullptr;
+		}
+
+		// How much ground each agent has, once what's being built is
+		bool Ground(FString& Said) const
+		{
+			bool bAll = true;
+			for (const TCHAR* Agent : { TEXT("Walker"), TEXT("Large") })
+			{
+				ARecastNavMesh* Nav = Of(Agent);
+				FRecastDebugGeometry Has;
+				if (Nav)
+				{
+					Nav->EnsureBuildCompletion();
+					Nav->GetDebugGeometryForTile(Has, FNavTileRef());
+				}
+				Said += FString::Printf(TEXT(", %s %d"), Agent, Has.MeshVerts.Num());
+				bAll = bAll && Has.MeshVerts.Num() > 0;
+			}
+			return bAll;
 		}
 
 		void Unlay()
@@ -344,6 +363,9 @@ namespace
 	{
 		FHalls Rooms(World);
 		Rooms.Paths(EMode::DynamicModifiersOnly);
+		FString Had;
+		const bool bHad = Rooms.Ground(Had);
+		Check(bHad, *FString::Printf(TEXT("each agent has ground in the rooms, in corners%s"), *Had));
 		FHalls::Set(Rooms.Of(TEXT("Large")), EMode::Dynamic);
 		ATarPit* Pit = Put<ATarPit>(World, FVector(700, 300, 0));
 		Pit->Pool->SetSphereRadius(110);
@@ -355,6 +377,9 @@ namespace
 		Door->Slab->SetRelativeTransform(FTransform(FRotator::ZeroRotator, FVector(-300, 200, 0), FVector(2.4, 0.4, 2)));
 		Door->Slab->SetMobility(EComponentMobility::Movable);
 		Blocks(*Door->Slab);
+		Had.Reset();
+		const bool bHas = Rooms.Ground(Had);
+		Check(bHas, *FString::Printf(TEXT("and with a door and a slab in them%s"), *Had));
 		Check(FPurrBuild::Build(World), TEXT("a level whose code changes what cuts the ground builds"));
 		FListens Listens;
 		Check(Match->Start(FString()), TEXT("...and plays"));

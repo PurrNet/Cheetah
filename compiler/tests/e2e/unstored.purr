@@ -1,0 +1,134 @@
+// Code for components that no entity ever has: a script written before anything of its kind is in a scene. It compiles, and
+// finds nothing. Each is used in one way alone, so that no other way of using it has what that one needs written.
+component Clerk { int turn; }
+singleton Results { int failures; int checks; int ran; }
+scene Main { }
+
+// Nothing here has a position, so nothing is ever too far to predict: that mark is one more that no entity has. An engine
+// build's packet looks for it (the same game with EMBED)
+settings { predictionRange = 10; }
+
+void Check(int got, int want, mut Results results)
+{
+    results.checks++;
+    if (got == want) return;
+    results.failures++;
+    Debug.Log("want " + want + " got " + got);
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Clerk); }
+
+// Edited, with a loop over all of them in what the block calls (compiler/src/held_rows.inc), and in the block itself
+component Edited { int score; }
+int EditedTotal() given (query (Edited each) all) { mut int sum = 0; foreach (var e in all) sum += e.each.score; return sum; }
+[Tick]
+system Edits(mut Clerk clerk, mut Results results, query (Edited each) all, mut World world)
+{
+    world.Edit<Edited>(this, edited)
+    {
+        edited.score = 2;
+        clerk.turn = EditedTotal();
+        foreach (var e in all) { edited.score++; clerk.turn += e.each.score; }
+        results.ran++;
+    }
+    Check(clerk.turn, 0, results);
+    Check(EditedTotal(), 0, results);
+}
+
+// Changed by a system of their own, which then goes through all of them: here, in what it calls, and in the loop's steps
+component Stepped { int score; List<int> items; string label; }
+int SteppedTotal() given (query (Stepped each) all) { mut int sum = 0; foreach (var s in all) sum += s.each.score; return sum; }
+[Tick]
+system Steps(mut Stepped stepped, query (Stepped each) all, mut Results results)
+{
+    stepped.score = 11;
+    stepped.items.Add(1);
+    stepped.label = "now";
+    foreach (var s in all) { stepped.score++; results.ran += s.each.score + s.each.items.count; }
+    results.ran += SteppedTotal();
+}
+
+// A method of theirs, and a function that's handed one
+component Handed
+{
+    int score;
+    mut int Step(query (Handed each) all) { score = 0; foreach (var h in all) score += h.each.score + 1; return score; }
+}
+int Grow(int by) given (mut Handed handed, query (Handed each) all)
+{
+    handed.score += by;
+    mut int sum = 0;
+    foreach (var h in all) sum += h.each.score;
+    return sum;
+}
+[Tick]
+system Hands(mut Handed handed, query (Handed each) all, mut Results results) { results.ran += handed.Step(all) + Grow(3); }
+
+// Told of an event, and in a coroutine
+event Poke { int by; }
+component Poked { int score; }
+[Tick]
+system Pokes(with Clerk) { this.Send(Poke { by = 1 }); }
+event(Poke p) WhenPoked(mut Poked poked, query (Poked each) all, mut Results results)
+{
+    poked.score += p.by;
+    foreach (var o in all) results.ran += o.each.score;
+}
+event Slow { }
+component Waits { int score; }
+int WaitsTotal() given (query (Waits each) all) { mut int sum = 0; foreach (var w in all) sum += w.each.score; return sum; }
+[Tick]
+system Slows(with Clerk) { this.Send(Slow); }
+async event(Slow) Slowly(mut Waits waits, mut Results results)
+{
+    waits.score = 5;
+    results.ran += WaitsTotal();
+    await Wait.Ticks(1);
+    waits.score = 6;
+    results.ran += WaitsTotal();
+}
+
+// Asked for, read, set, taken away and gone through
+component Asked { int score; }
+component Read { int score; }
+component Tried { int score; }
+component Written { int score; string label; }
+component Taken { int score; string label; }
+component Gone { }
+component Counted { int score; }
+component Left { int score; }
+[Sparse] component Rare { int score; }
+[Tick]
+system Asks(with Clerk, query (Counted each) counted, query (with Clerk, without Left) left, mut Results results, mut World world)
+{
+    Check(world.Has<Asked>(this) ? 1 : 0, 0, results);
+    Check(world.Get<Read>(this).score, 0, results);
+    Check(world.TryGet<Tried>(this, out Tried tried) ? tried.score : -1, -1, results);
+    world.Set<Written>(this, Written { score = 1, label = "a" });
+    this.Remove(Taken);
+    this.Remove(Gone);
+    this.Remove(Rare);
+    mut int rows = 0;
+    foreach (var c in counted) rows += 1 + c.each.score;
+    foreach (var l in left) rows += 10;
+    Check(rows, 10, results);
+}
+
+// In a prefab nobody spawns
+component Packed { int score; }
+prefab Box { Packed { score = 3 }; }
+int PackedTotal() given (query (Packed each) all) { mut int sum = 0; foreach (var p in all) sum += p.each.score; return sum; }
+[Tick]
+system Packs(mut Packed packed, mut Results results) { packed.score++; results.ran += PackedTotal(); }
+[Tick]
+system EditsPacked(with Clerk, mut Results results, mut World world)
+{
+    world.Edit<Packed>(this, packed) { packed.score = 2; results.ran += 1 + PackedTotal(); }
+}
+
+// Drawn
+component Drawn { int score; }
+local singleton Drawings { int rows; }
+view Draw(Drawn drawn, mut Drawings drawings) { drawings.rows += 1 + drawn.score; }
+view DrawAll(with Clerk, query (Drawn each) all, mut Drawings drawings) { foreach (var d in all) drawings.rows += 1 + d.each.score; }
+view Confirms(verified Drawn drawn, mut Drawings drawings) { drawings.rows += 1 + drawn.score; }

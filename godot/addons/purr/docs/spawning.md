@@ -52,6 +52,8 @@ simulated parent and neither is a physics body, both values are local to that pa
 For example, a 2D stamp saved at (36, 22) with a rotation of 0.75 radians keeps that rotation
 when you override only its position. If you override only the rotation, its local offset stays (36, 22).
 
+A scene with nothing to set is added in one line: `add_child(crate_scene.instantiate() as Crate)`.
+
 For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
 (`p.linear_velocity = Vector3.UP`) and the nodes in its exported fields (`p.gun.ammo = 3`). All of that is part of the spawn.
 Its own `#@on(early_spawned)` runs at the end of the tick, after those lines.
@@ -63,9 +65,17 @@ Where it goes is the line that adds it, as in Godot:
 | `add_child(p)` | This node | This node |
 | `add_sibling(p)` | This node's parent | The parent |
 | `course.add_child(p)`, `course` another simulated node | `course` | `course` |
+| `owner.add_child(p)` | The root of the scene this node was placed in | That root |
+| `get_tree().current_scene.add_child(p)` | None: the top of the match's scene | The world |
+| `get_tree().root.add_child(p)` | None, and it [stays when the scene changes](scene-loads.md#keeping-an-object-across-loads) | The world |
+
+The deferred forms mean the same, as the match adds nodes at the end of the tick either way: `add_child.call_deferred(p)`,
+`call_deferred("add_child", p)`. A node that has no owner in the match, such as the root of a scene that code instantiates or a
+node of a scene whose root isn't simulated, has `owner.add_child(p)` put `p` at the top of the scene.
 
 A node spawned under another moves with it. Under a physics body it doesn't: a body moves in the world, so the new node
-stays at the top of the scene, where its `position` put it.
+stays at the top of the scene, where its `position` put it. Inside a scene, what's under a plain `Node` goes along too,
+which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `Node2D` in its place does the same in both.
 
 ## Removing it when they leave
 

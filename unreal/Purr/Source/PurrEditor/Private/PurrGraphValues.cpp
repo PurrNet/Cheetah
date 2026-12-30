@@ -1126,7 +1126,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			: Said == TEXT("MatchMeshGetTriangles") ? TEXT("It's the order Unreal draws them in, for Event Tick and this machine's own events. In the match they're the mesh's Indices.")
 			: Said.StartsWith(TEXT("Random")) ? TEXT("Each machine would roll its own. Use Match Random Integer or Match Random Float.")
 			: Said == TEXT("LinearColor_SetRandomHue") ? TEXT("Each machine would roll its own. Use HSV to RGB, with Match Random Float from 0 to 360 for its Hue.")
-			: Said.StartsWith(TEXT("Array_Random")) || Said == TEXT("Array_ShuffleFromStream") ? TEXT("Each machine would roll its own. Use Match Random Integer from 0 to the array's Last Index, and Get with it. Shuffle works, and rolls the match's.")
+			: Purr::RollsArray(Name) ? Purr::RollsArray(Name)
 			: Of->IsChildOf(UCurveBase::StaticClass()) ? TEXT("In the match a curve gives its value at a time: Get Float Value or Get Vector Value, and Get Time Range.")
 			: bLibrary ? TEXT("The match has no such function yet. Work it out with the simpler math nodes.")
 			: TEXT("A simulated graph can't call it: only this machine would. Set a variable here, and do this in Event Tick by what the variable says."));
@@ -1185,7 +1185,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			return Fail(Node, FString::Printf(TEXT("Choose '%s' on the node, with no wire to it: the match's build reads it."), *Pin->GetDisplayName().ToString()));
 		}
 		const bool bThis = Pin && !Past(Pin) && Function->GetMetaData(FBlueprintMetadata::MD_DefaultToSelf) == It->GetName();
-		Takes.Add(bThis ? FString(Me) : Pin && bNamed ? In(Pin) : FString());
+		Takes.Add(bThis ? FString(Me) : !Pin || !bNamed ? FString() : bOwn && ByReference(Function, It->GetFName()) ? Place(Pin) : In(Pin));
 	}
 	if (Form)
 	{

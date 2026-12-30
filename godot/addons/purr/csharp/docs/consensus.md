@@ -84,12 +84,12 @@ With **Always Checked**, a join can fail, and the player [is told why](who-joins
 
 ## Watch a match again
 
-purrnet.dev can play a room's match again, on your project's **Matches** page. It needs a build of the same simulation, made
-with your project linked. One build for any platform is enough. If the match's code was changed while it ran, it plays up to
-the change.
+purrnet.dev can play a room's match again, on your project's **Matches** page. It needs the simulation of the build that was
+played, which is sent for you when you make a build with your project linked: the match's code and the data it reads,
+never your art, view code or source files. One build for any platform is enough. A match you play while developing can't
+be watched until you make a build of the same simulation. If its code was changed while it ran, it plays up to the change.
 
-That build sends us the match's code, compiled and as Purr, so we can validate matches and hotfix broken ones. Nothing else
-in your project is sent. If it can't be sent, a warning says why, and your build is still made. Build again to send it.
+If the file can't be sent, a warning says why, and your build is still made. Build again to send it.
 
 ## When a player's Wi-Fi stalls
 
@@ -127,6 +127,9 @@ the same moment, as soon as each machine has built it. Until then the match play
 seconds the console says who is missing the change.
 
 A new field or asset isn't sent. It goes in once everyone has it, for example from the same commit.
+
+A room keeps the most players it takes, and Early Inputs once it was opened with them on. A change to those waits until
+you leave the room, and the console says so.
 
 After a change, joining the room takes the code it runs now. Someone with the older code is told so, and can join once
 they have the change. A built game never changes code.

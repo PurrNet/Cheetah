@@ -210,7 +210,8 @@ func _initialize() -> void:
 	var rate := RegEx.create_from_string("length = 0\\.7[0-9]*, rate = ([0-9.]+), frames = 48").search(text)
 	check(rate != null and absf(float(rate.get_string(1)) * LENGTH - 47) < 0.0001, "a rate that reaches frame 47 at 0.77 s: " + text)
 	check("this.Send(Godot.Signals.step { loud = e.floatParameter, foot = e.clip.eventStrings[e.index] })" in text, "the clip's event is the signal: " + text)
-	check("parameterNames = [\"go\", \"speed\", \"crouched\", \"combo\"]" in text, "the lowest priority's transition is first, and a disabled one none: " + text)
+	check("parameterNames = [\"go\", \"speed\", \"crouched\", \"combo\", \"never\"]" in text, "the lowest priority's transition is first, and a disabled one's name is there too: " + text)
+	check(d.controller.states.all(func(s: Dictionary) -> bool: return s.name != "Idle" or s.transitions.size() == 2), "a disabled one is never taken: %s" % [d.controller.states])
 	check("kind = Animator.ParameterKind.Trigger" in text, "a condition a script sets as a trigger is one: " + text)
 	check("ConditionMode.GreaterOrEqual" in text and "ConditionMode.IfNot" in text and "ConditionMode.Equals" in text, "each part of an advance expression: " + text)
 
@@ -259,6 +260,18 @@ func _initialize() -> void:
 	check(d.faults.is_empty() and d.controller.states.all(func(s: Dictionary) -> bool: return s.transitions.is_empty()), "none of them is taken: %s" % [d.controller.states])
 	var idle := PurrBuildAnimator.never_taken(guard)
 	check(idle.size() == 1 and "Idle to Jump" in idle[0] and "Advance Mode" in idle[0] and "Auto" in idle[0], "the one with a condition is said: %s" % [idle])
+	guard.free()
+
+	# ...and code may set what such a one names, as in Godot, where nothing comes of it: only what no transition names is refused
+	guard = object({"Idle": plays("idle"), "Jump": plays("idle")}, {"idle": animation(1.0)})
+	connect_(guard, "Start", "Idle", {"advance_mode": 2, "advance_condition": "ready"})
+	connect_(guard, "Idle", "Jump", {"advance_condition": "go", "advance_expression": "speed > 2 and velocity.y < 0"})
+	d = PurrBuildAnimator.describe(guard)
+	check(d.faults.is_empty(), "an expression of a transition that's never taken is nothing to the match: %s" % [d.faults])
+	got = baked(d, [use, use.merged({"name": "go", "type": "Bool"}, true), use.merged({"name": "ready", "type": "Bool"}, true)])
+	check(got[0] == 0, "code sets what a transition at Enabled names: " + got[1])
+	got = baked(d, [use.merged({"name": "sped"}, true)])
+	check(got[0] != 0 and "PGD0201" in got[1] and "\"go\"" in got[1], "and no other: " + got[1])
 	guard.free()
 
 	# What the match can't play or read is an error, never left out

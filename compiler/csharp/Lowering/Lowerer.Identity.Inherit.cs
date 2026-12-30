@@ -227,7 +227,7 @@ namespace PurrNet.Cheetah.CSharp
             bool changed = false;
             foreach (var target in targets)
                 if (facts.TryGetValue(target, out var body))
-                    changed |= PassesForMember(f, body);
+                    changed |= PassesForMember(f, body) | Altered(f, body);
             if (site.Through == null)
             {
                 // Open call on this entity (`ApplyEffect(player)`): what its bodies reach is purrc's to hand on; what they
@@ -1091,6 +1091,7 @@ namespace PurrNet.Cheetah.CSharp
             Declare(method, syntax, syntax.Identifier);
             identityNames.Add(viewedName);
             Line(0, $"// `{method.ContainingType.Name}.{method.Name}` as a function, for `base.{method.Name}(...)` in an override");
+            CoroutineMark(syntax, method);
             Line(0, (IsWaiting(method) ? "async " : "") + "void " + viewedName + "(" + Parameters(method.Parameters, syntax) + ")" + Given(given));
             bool heard = f.Heard;
             f.Heard = true; // Its entity is `self`: there's no `this` in a function

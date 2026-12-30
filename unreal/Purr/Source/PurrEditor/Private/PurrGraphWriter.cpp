@@ -902,9 +902,21 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 	Running.SetNum(Had);
 }
 
+// What an entry's graph is, or what an event overrides. Null for an event of its own, which is given copies
+static const UFunction* Declares(const UEdGraphNode* Node)
+{
+	if (const UK2Node_Event* Event = Cast<UK2Node_Event>(Node))
+	{
+		return Event->bOverrideFunction ? Event->FindEventSignatureFunction() : nullptr;
+	}
+	const UClass* Of = Node->IsA<UK2Node_FunctionEntry>() ? FBlueprintEditorUtils::FindBlueprintForNodeChecked(Node)->GeneratedClass.Get() : nullptr;
+	return Of ? Of->FindFunctionByName(Node->GetGraph()->GetFName()) : nullptr;
+}
+
 FString FPurrGraphWriter::Params(const UEdGraphNode* Node)
 {
 	TArray<FString> All;
+	const UFunction* Its = Declares(Node);
 	for (const UEdGraphPin* Pin : Node->Pins)
 	{
 		if (Pin->Direction != EGPD_Output || IsExec(Pin) || Pin->ParentPin || Pin->PinType.PinCategory == S::PC_Delegate || Pin->PinName == WorldContext)
@@ -915,6 +927,11 @@ FString FPurrGraphWriter::Params(const UEdGraphNode* Node)
 		if (Type.IsEmpty())
 		{
 			Fail(Node, FString::Printf(TEXT("The match can't take '%s', %s."), *Pin->GetDisplayName().ToString(), *S::TypeToText(Pin->PinType).ToString()));
+			continue;
+		}
+		if (Its && ByReference(Its, Pin->PinName))
+		{
+			All.Add(Type + TEXT("& ") + Purr::CodeName(Pin->PinName.ToString()));
 			continue;
 		}
 		const bool bWhole = Pin->PinType.IsContainer() || Type == TEXT("FString") || (Cast<UK2Node_MatchEvent>(Node) && Type != TEXT("FPlayerID"));
@@ -937,6 +954,17 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Whole(const UEdGraphNode* From
 		FString Name;
 		One.Split(TEXT(" "), nullptr, &Name, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
 		Methods[0].Own.Add(Name);
+	}
+	const UFunction* Overridden = From->IsA<UK2Node_Event>() ? Declares(From) : nullptr;
+	for (const UEdGraphPin* Pin : From->Pins) // An event has a copy, whatever its function takes, as an event graph goes on after its caller
+	{
+		if (Overridden && Pin->Direction == EGPD_Output && !IsExec(Pin) && !Pin->ParentPin && !TypeName(Pin->PinType).IsEmpty() && ByReference(Overridden, Pin->PinName))
+		{
+			const FString Name = Purr::CodeName(Pin->PinName.ToString()), Its = Name + TEXT("_Its");
+			Locals.Add(FString::Printf(TEXT("%s %s = %s;"), *TypeName(Pin->PinType), *Its, *Name));
+			Kept.Add(Pin, Its);
+			Methods[0].Own.Add(Its);
+		}
 	}
 	Begin(From);
 	if (const UK2Node_MatchCommand* Asks = Cast<UK2Node_MatchCommand>(From))
@@ -1021,6 +1049,17 @@ TArray<FPurrGraphWriter::FLine> FPurrGraphWriter::Function(const UEdGraph* Graph
 	if (bLibrary)
 	{
 		Me = TEXT("nullptr");
+	}
+	const UFunction* Its = Declares(Entry), *First = Its ? Declared(Its) : nullptr;
+	for (const UEdGraphPin* Pin : Entry->Pins)
+	{
+		if (First && Pin->Direction == EGPD_Output && Pin->PinType.IsArray() && !Pin->PinType.bIsConst && !ByReference(First, Pin->PinName) && IsChanged(Pin))
+		{
+			const UObject* By = First->GetOwnerClass()->ClassGeneratedBy;
+			const FString Where = By ? By->GetName() : First->GetOwnerClass()->GetName(), Name = Pin->GetDisplayName().ToString();
+			Fail(Entry, FString::Printf(TEXT("It changes the array '%s' it's given, which the %s of %s doesn't say, so its caller's would stay as it was. %s To change a copy, set a local variable to it."), *Name, *First->GetName(), *Where,
+				*(By ? FString::Printf(TEXT("In %s open %s, and tick Pass-by-Reference on '%s'."), *Where, *First->GetName(), *Name) : FString::Printf(TEXT("In C++ take it as UPARAM(ref) TArray<...>& %s."), *Name))));
+		}
 	}
 	if (Over) // As C++ overrides it, which purr reads as the method itself (compiler/unreal/lex.c)
 	{

@@ -11,7 +11,7 @@ namespace Godot.Levels
         else SceneLoads.To(0);
     }
 
-    void FieldScene(string field)
+    void Packed(Prefab scene)
     {
         SceneLoads.To(1);
     }

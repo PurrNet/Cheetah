@@ -137,6 +137,11 @@ func _initialize() -> void:
 		for f in files:
 			if not f in want and f != "pack":
 				failures.append("the staged export has %s, which an exported game doesn't load" % f)
+		# What Windows' signtool signs none of goes apart from the libraries, all of it
+		var wrong := PurrExport._apart(staged.folder)
+		var apart := Array(DirAccess.get_files_at(ProjectSettings.globalize_path(PurrExport.WINDOWS_DATA)))
+		if wrong != "" or apart.any(func(f: String) -> bool: return f.ends_with(".dll")) or files.any(func(f: String) -> bool: return not f.ends_with(".dll") and not f in apart):
+			failures.append("a Windows export's files beside its libraries: %s%s, of %s" % [wrong, ", ".join(apart), ", ".join(files)])
 		if failures.is_empty():
 			print("desktop staged: %s in %s" % [", ".join(files), staged.folder])
 

@@ -4,10 +4,11 @@ extends SimulatedIdentity
 # Test-only: makes crates and asks of each, in the tick that makes it, what a body can be asked (rig.tscn). play_made.gd knows
 # each by its `kind`
 
-const POST := preload("res://tests/made/gdscript/post.tscn")
+const POST := preload("res://tests/made/post.tscn")
 
 @export var crate: PackedScene
 @export var hero: PackedScene
+@export var wide: RigGauge
 var ticks := 0
 var kept: RigCrate
 var many: Array[RigCrate]
@@ -19,6 +20,7 @@ var walked := Vector3.ZERO
 var launched := Vector3.ZERO
 var layer := 0
 var gauged := 0
+var spread := Vector3.ZERO
 
 
 #@simulate
@@ -75,7 +77,7 @@ func make_more() -> void:
 	# Off the wall's layers, and on them as its scene has it
 	var f := crate.instantiate() as RigCrate
 	f.position = Vector3(0, 18, 0)
-	add_sibling(f)
+	get_tree().root.add_child(f)
 	f.kind = 6
 	f.collision_layer = 8
 	f.set_collision_mask_value(2, false)
@@ -84,13 +86,13 @@ func make_more() -> void:
 	f.linear_velocity = Vector3(4, 0, 0)
 	var g := crate.instantiate() as RigCrate
 	g.position = Vector3(0, 21, 0)
-	add_sibling(g)
+	owner.add_child(g)
 	g.kind = 7
 	g.linear_velocity = Vector3(4, 0, 0)
 	# A character, going on from there
 	var h := hero.instantiate() as RigHero
 	h.position = Vector3(0, 42, 0)
-	add_sibling(h)
+	get_tree().current_scene.add_child(h)
 	h.kind = 10
 	h.velocity = Vector3(1, 0, 0)
 	h.velocity += Vector3(1, 0, 0)
@@ -101,14 +103,19 @@ func make_more() -> void:
 	k.kind = layer + 3
 	layer += 1
 	k.launch(Vector3(1, 0, 0))
-	add_sibling(k)
+	add_sibling.call_deferred(k)
 	launched = k.launch(Vector3(1, 0, 0))
 	# By a node under it, in a field its scene sets
 	var p := POST.instantiate() as RigPost
 	add_sibling(p)
 	p.gauge.count = 3
 	p.gauge.marks.append(p.gauge.count)
-	gauged = p.gauge.raise(2) * 10 + p.gauge.count
+	gauged = p.gauge.raise(2) * 10 + p.gauge.count + p.gauge.marks.size() * 100
+	# Under one twice as large, and moved on once a line has looked at what's under it
+	var t := POST.instantiate() as RigPost
+	wide.add_child(t)
+	spread = t.gauge.global_position
+	t.position = Vector3(10, 0, 0)
 	# A few, put once they're added
 	for i in 3:
 		var each := crate.instantiate() as RigCrate

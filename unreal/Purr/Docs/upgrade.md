@@ -51,6 +51,24 @@ version or clear it so the plugin uses its own.)
 Where you installed the plugin from **Tools > PurrNet > PurrNet Packages**, press **Update** there instead, and restart
 Unreal when it asks.
 
+## From 0.58 and older
+
+Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
+answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
+decided by what two players do in the same tick.
+
+**A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
+Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
+
+A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
+type, a number you choose:
+
+| Before | Now |
+|---|---|
+| `purr_session_listen_data(s, receive, user)` | `purr_session_hear_packets(s, &type, 1, receive, user)`. `receive` is given the packet's type in place of the sender's connection |
+| `purr_session_send_data(s, data, size)` | `purr_session_send_packet(s, type, NULL, 0, data, size)`, which returns `PURR_PACKET_SENT` or why it wasn't sent |
+| `purr_session_data_generation(s)` | `purr_session_generation(s)` |
+
 ## From 0.55 and older
 
 A match no longer starts by itself as a level loads: it starts when

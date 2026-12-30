@@ -317,7 +317,7 @@ namespace PurrNet.Cheetah.CSharp
             switch (s)
             {
                 case ExpressionStatementSyntax e when KeptLine(e.Expression) is string kept: // (Identity.Statics)
-                    return kept;
+                    return KeptParts(e.Expression) is string parts ? "{ " + kept + " " + parts + " }" : kept;
                 case ExpressionStatementSyntax e when IsCollectionStatement(e.Expression) || IsCapacitySet(e.Expression) || Strip(e.Expression) is InvocationExpressionSyntax whole && IsWholeArrayCall(model.GetSymbolInfo(whole).Symbol as IMethodSymbol):
                     return null;
                 case ReturnStatementSyntax r when IsLoopReturn(r):
@@ -339,8 +339,7 @@ namespace PurrNet.Cheetah.CSharp
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`
                 case YieldStatementSyntax y when Yielded(y) is List<string> lines:
-                    return lines.Count == 1 && !lines[0].StartsWith("while", StringComparison.Ordinal)
-                        && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
+                    return lines.Count == 1 && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
             }
             return null;
         }
@@ -440,6 +439,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (ChainedStatement(e, depth)) // `a = b = 0;` (Lowerer.Forms.Chained.cs)
                 return;
+            if (CoalesceStatement(e, depth)) // `lanes[Next()] ??= first;` (Lowerer.Maybe.cs)
+                return;
             if (GodotWritten(e, e, depth)) // `=> Other.LinearVelocity = v;` (a statement's is written before: StatementsAsWritten)
                 return;
             if (ArrayAssigned(e, depth))
@@ -495,7 +496,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsCollection(m.ContainingType, "Dictionary") && m.Name == "Add" && call.ArgumentList.Arguments.Count == 2 && Hinted(call, m))
                     return Expression(access.Expression) + "[" + Expression(call.ArgumentList.Arguments[0].Expression) + "] = " + Expression(call.ArgumentList.Arguments[1].Expression) + ";";
             }
-            return Expression(e) + ";";
+            string said = Expression(e);
+            return e is ConditionalAccessExpressionSyntax && said.EndsWith("}", StringComparison.Ordinal) ? said : said + ";"; // (`b?.transform.SetParent(p);`, two lines of its own: ChainedCall)
         }
 
         string Return(ExpressionSyntax value)
@@ -572,7 +574,8 @@ namespace PurrNet.Cheetah.CSharp
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
             bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
-            string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) ? "var" : TypeOf(local, type, d.Type);
+            // ...and so does one given a scene by its path, which names a prefab only where its type is said (Godot.Prefabs)
+            string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) && !GodotNamesLoaded(v.Initializer?.Value, model) ? "var" : TypeOf(local, type, d.Type);
             string text = (mut ? "mut " : "") + typeName + " " + v.Identifier.ValueText;
             if (v.Initializer != null)
                 text += " = " + Expression(v.Initializer.Value);

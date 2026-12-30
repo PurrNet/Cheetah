@@ -1,0 +1,26 @@
+// A Unity project's game, as far as the package goes (as unity.purr is, with the Purr the package's unity.json adds to
+// one), that hides something: a door on a hinge to the world, whose static body is under the door as purr unity bakes it
+// and whose motor holds the door against its limit, 30 degrees from where it began. A player's world is the server's
+// projection for it, whose bodies Box3D hasn't made yet: the hinge is still where the match began, so the door is held at
+// the limit there too, and not at one measured from where the door is as the projection comes (test/unity_joined_test.c).
+using Box3D;
+settings { maxPlayers = 2; }
+
+scene Main { }
+
+component Door { }
+
+component Hinge { }
+
+component Hand { int card; } // Hidden from every player: the match has projections
+
+event(EarlySpawned) Build(with Main)
+{
+    // First: entities a player's world makes go after the last it was sent, and the server's after the last it has
+    Spawn(Hand { card = 7 }, Visibility { group = Visibility.CreateGroup(Audience.None) });
+    var door = Spawn(Transform { localPosition = float3(3, 4, 0) }, Body { gravityScale = 0 }, Box { size = float3(2, 0.2, 1) }, Door);
+    var world = Spawn(Transform { localPosition = float3(-1, 0, 0) }, Body { type = BodyType.Static },
+        RevoluteJoint { enableLimit = true, lowerAngle = -0.523598776, upperAngle = 0.523598776, enableMotor = true, motorSpeed = 2, maxMotorTorque = 10000 }, Hinge);
+    world.SetParent(door, false);
+    world.Add(Joint { a = door, b = world, anchorA = float3(-1, 0, 0) });
+}

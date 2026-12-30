@@ -246,6 +246,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (code != null && code.Each)
                         Line(0, "[Each]");
+                    CoroutineMark(syntax, method);
                     Line(0, head + " " + TurningName(ViewName(method)) + "(" + string.Join(", ", list) + ")");
                     Body(syntax, 0);
                 }
@@ -562,6 +563,7 @@ namespace PurrNet.Cheetah.CSharp
                     Report(syntax.Identifier, "PCS0499", $"[Native] method '{method.Name}' needs simulation state. Pass the values it reads as arguments.");
                 Line(0, "[Native]");
             }
+            CoroutineMark(syntax, method);
             Line(0, Signature(method, syntax));
             Body(syntax, 0);
         }
@@ -770,7 +772,7 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth, read);
                 Line(depth, returned);
             }
-            else if (!ShownStatement(expression, depth) && !RaiseStatement(expression, depth) && !(code != null && registries.Count > 0 && IsRegistryKeeping(expression))
+            else if (!GodotSpawnBody(expression, depth) && !ShownStatement(expression, depth) && !RaiseStatement(expression, depth) && !(code != null && registries.Count > 0 && IsRegistryKeeping(expression))
                 && !(expression.Parent?.Parent is MethodDeclarationSyntax && KeepsAcrossScenes(expression, depth))
                 && !LastSiblingBody(expression, depth)) // `=> transform.SetAsLastSibling()`, as the statements it is (Identity.Names)
                 ExpressionStatement(expression, depth);
@@ -815,6 +817,8 @@ namespace PurrNet.Cheetah.CSharp
             SharedStores(body);
             ChangedCopies(body);
             CopiedRows(body);
+            HandedStructs(body);
+            HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is

@@ -37,6 +37,7 @@ namespace PurrNet.Cheetah.Unity
         [SerializeField, HideInInspector] internal bool telemetry; // Whether it sends any, and what it says of the project (PurrTelemetry)
         [SerializeField, HideInInspector] internal string version = "", telemetryProject = "";
         [SerializeField, HideInInspector] internal Object consolePanel, consoleStyle;
+        [SerializeField, HideInInspector] internal KeyCode consoleKey; // What opens the console, which a development build has
 
 #if UNITY_EDITOR
         internal static UnityEngine.UIElements.PanelSettings ConsolePanel =>
@@ -63,6 +64,7 @@ namespace PurrNet.Cheetah.Unity
         internal static string Authenticator;
         internal static bool Telemetry;
         internal static string Version, TelemetryProject;
+        internal static KeyCode ConsoleKey;
         static Dictionary<(string, long), Object> assetByKey; // Assets by GUID and ID, made as the first is asked for
 
         void Awake()
@@ -85,6 +87,7 @@ namespace PurrNet.Cheetah.Unity
             Telemetry = telemetry;
             Version = version;
             TelemetryProject = telemetryProject;
+            ConsoleKey = consoleKey;
 #if PURR_HAS_DEV_CONSOLE && !UNITY_EDITOR
             ConsolePanel = consolePanel as UnityEngine.UIElements.PanelSettings;
             ConsoleStyle = consoleStyle as UnityEngine.UIElements.StyleSheet;

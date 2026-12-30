@@ -1,7 +1,7 @@
 using Godot;
 using PurrNet.Cheetah;
 
-// What a node code makes can't be given, and what its spawn can't be written with
+// What a node code makes can't be given
 public partial class BadSpawn : SimulatedIdentity
 {
     [Export] public PackedScene CrateScene;
@@ -17,35 +17,4 @@ public partial class BadSpawn : SimulatedIdentity
         AddSibling(crate);
     }
 
-    public bool Skip;
-
-    [Simulate]
-    void OtherScene()
-    {
-        foreach (var other in FindAll<BadSpawn>())
-        {
-            var crate = other.CrateScene.Instantiate<BadSlides>(); // expect: PGC0003
-            AddSibling(crate);
-            var second = other.CrateScene.Instantiate() as BadSlides; // expect: PGC0003
-            AddChild(second);
-        }
-    }
-
-    [Export] public PackedScene OtherCrate;
-
-    [Simulate]
-    void ChooseScene()
-    {
-        var crate = (Skip ? CrateScene : OtherCrate).Instantiate<BadSlides>(); // expect: PGC0003
-        AddChild(crate);
-    }
-
-    [Simulate]
-    void AssignSpawn()
-    {
-        BadSlides crate;
-        if (Skip) crate = CrateScene.Instantiate<BadSlides>(); // expect: PGC0003
-        else crate = OtherCrate.Instantiate<BadSlides>(); // expect: PGC0003
-        AddSibling(crate); // expect: PCS0200
-    }
 }
