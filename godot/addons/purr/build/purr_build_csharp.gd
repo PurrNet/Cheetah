@@ -1705,8 +1705,8 @@ func _emit_fill(out: PackedStringArray, scene_nodes: Array, fixed_nodes: Array, 
 			return "%s { node = %d }" % ["GodotFixed" if n.has("scenery") and not n.has("contact_node") else "GodotSource", n.id],
 		"shape_of": func(path: String) -> String:
 			return "" if path == "" else "GodotSource { node = %d }" % (_node_id(path) if level == "" else _level_shape_id(path, level)),
-		"joint": func(j: Dictionary, bodies: Dictionary) -> PackedStringArray:
-			return _joint_lines(j, bodies) if phys_mode == ("2d" if j.joint.get("flat", false) else "3d") else PackedStringArray(),
+		"joint": func(j: Dictionary, bodies: Dictionary, over: String) -> PackedStringArray:
+			return _joint_lines(j, bodies, false, over) if phys_mode == ("2d" if j.joint.get("flat", false) else "3d") else PackedStringArray(),
 	})):
 		out.append("    " + line)
 	_takes = _takes or lower.carried
@@ -1728,12 +1728,13 @@ func _says(more: Dictionary) -> Dictionary:
 	})
 
 
-# A scene's joint (PurrLowerJoints), refused as a GDScript game's is; `under`: a scene code makes (_spawn_parts)
-func _joint_lines(j: Dictionary, bodies: Dictionary, under := false) -> PackedStringArray:
+# A scene's joint (PurrLowerJoints), refused as a GDScript game's is; `under`: a scene code makes (_spawn_parts); `over`: the
+# node it goes with, "" for none
+func _joint_lines(j: Dictionary, bodies: Dictionary, under := false, over := "") -> PackedStringArray:
 	var lower := PurrLower.new()
 	lower._file = j.get("scene", "")
 	var out := PackedStringArray()
-	for line in PurrLowerJoints.lines(lower, j, bodies, "this" if under else ""):
+	for line in PurrLowerJoints.lines(lower, j, bodies, "this" if under else "", over):
 		out.append(line)
 	for e in lower.errors:
 		diagnostics.append(e.merged({"severity": "error", "notes": []}))
@@ -1930,7 +1931,7 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 		"shape_of": func(path: String) -> String: return part.call(s.shape_parts[path] if path != "" else -1),
 		"links": func(n: Dictionary, names: Dictionary) -> PackedStringArray:
 			return _link_lines(n, names) if n.path != "." else _root_links(linked, root_comps, names, params),
-		"joint": func(j: Dictionary, bodies: Dictionary) -> PackedStringArray: return _joint_lines(j, bodies, true),
+		"joint": func(j: Dictionary, bodies: Dictionary, over: String) -> PackedStringArray: return _joint_lines(j, bodies, true, over),
 		"owned": func(n: Dictionary) -> bool: return not n.has("scenery"),
 	}), {"name": "this", "node": at_root, "owner": "owner.player", "size": at_root.scale if by_body else one}))
 	s["carried"] = above_root or lower._carries
