@@ -1,0 +1,37 @@
+using Box2D;
+
+// Balls thrown at the ground, and what the hit made them spin (spin_test.c). Beside them one that spins from the start.
+scene Main { }
+
+component Ball
+{
+    int ordinal;
+    float radius;
+    float2 before; // How fast it went before the last step
+}
+
+component Top { }
+
+const float[3] RADII = [0.11, 0.2, 0.5];
+const float2[4] THROWS = [float2(28, -12), float2(-28, -12), float2(-60, -30), float2(10, -2)];
+
+// Each ball has a floor of its own, so none meet
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.sleeping = false;
+    for (int i = 0; i < RADII.count * THROWS.count; i++)
+    {
+        var radius = RADII[i % RADII.count];
+        var place = float2(i % 4 * 200 - 300, i / 4 * 60);
+        Spawn(Body { type = BodyType.Static, position = place - float2(0, 0.5) }, Box { size = float2(180, 1), friction = 0.4, bounce = 0.6 });
+        Spawn(Body { position = place + float2(0, 0.5 + radius), velocity = THROWS[i / RADII.count] }, Circle { radius = radius, friction = 0.4, bounce = 0.6 },
+              Ball { ordinal = i, radius = radius });
+    }
+    Spawn(Body { position = float2(0, 500), spin = 400, gravityScale = 0 }, Circle, Top);
+}
+
+[Before(PhysicsStages.Step)]
+system Look(Body body, mut Ball ball)
+{
+    ball.before = body.velocity;
+}

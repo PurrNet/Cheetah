@@ -62,6 +62,19 @@ typedef struct b3WorkerContext
 	void* userTask;
 } b3WorkerContext;
 
+// Purr: a spin past the cap is cut to it, and one that isn't a number to none
+static b3Vec3 b3CapSpin( b3Vec3 w, float maxSpeed, uint32_t* flags )
+{
+	if ( b3Dot( w, w ) <= maxSpeed * maxSpeed || ( ( *flags & b3_allowFastRotation ) != 0 && b3IsValidVec3( w ) ) )
+	{
+		return w;
+	}
+
+	*flags |= b3_isSpeedCapped;
+	w = b3MulSV( maxSpeed / b3Length( w ), w );
+	return b3IsValidVec3( w ) ? w : b3Vec3_zero;
+}
+
 // Integrate velocities, apply damping, and gyroscopic torque
 static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* context )
 {
@@ -79,6 +92,8 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	bool dampOnce = context->dampOnce;
 	bool dampNow = context->subStep == 0;
 	float dt = context->dt;
+
+	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
@@ -119,6 +134,9 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 
 		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
 		w = b3MulAdd( angularVelocityDelta, angularDamping, w );
+
+		// Purr: capped here, before anything is warm started, and not once the body moves (../CHANGES.md)
+		w = b3CapSpin( w, maxAngularSpeed, &state->flags );
 
 		// Gyroscopic torque by solving this nonlinear equation using Newton-Raphson.
 		// I * (w2 - w1) + h * cross(w2, I * w2) = 0
@@ -199,7 +217,6 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 	float maxLinearSpeed = context->maxLinearVelocity;
 	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
 	float maxLinearSpeedSquared = maxLinearSpeed * maxLinearSpeed;
-	float maxAngularSpeedSquared = maxAngularSpeed * maxAngularSpeed;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
@@ -227,18 +244,14 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		}
 
 		// Clamp to max angular speed
-		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) && ( ( state->flags & b3_allowFastRotation ) == 0 || !b3IsValidVec3( w ) ) )
-		{
-			float ratio = maxAngularSpeed / b3Length( w );
-			w = b3MulSV( ratio, w );
-			w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
-			state->flags |= b3_isSpeedCapped;
-		}
+		// Purr: only how far the body turns. The spin may have friction in it that the relax is about to take back whole
+		b3Vec3 turned = b3CapSpin( w, maxAngularSpeed, &state->flags );
+		w = b3IsValidFloat( b3Dot( w, w ) ) ? w : turned;
 
 		state->linearVelocity = v;
 		state->angularVelocity = w;
 		state->deltaPosition = b3MulAdd( state->deltaPosition, h, v );
-		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, w ) );
+		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, turned ) );
 	}
 
 	b3TracyCZoneEnd( integrate_positions );
@@ -940,6 +953,7 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 	float timeStep = stepContext->dt;
 	float invTimeStep = stepContext->inv_dt;
 	uint16_t worldId = world->worldId;
+	float maxAngularSpeed = B3_MAX_ROTATION * invTimeStep;
 
 	// The body move event array has should already have the correct size
 	b3BodyMoveEvent* moveEvents = world->bodyMoveEvents.data;
@@ -965,6 +979,9 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 			sim->flags |= b3_isUnstable;
 			taskContext->unstableCount += 1;
 		}
+
+		// Purr: what the last substep left past the cap
+		state->angularVelocity = b3CapSpin( state->angularVelocity, maxAngularSpeed, &state->flags );
 
 		b3Vec3 v = state->linearVelocity;
 		b3Vec3 w = state->angularVelocity;

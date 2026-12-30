@@ -11,6 +11,21 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### The spin that a hard hit gives (2026-12-30)
+
+Upstream cuts a spin past its cap (`B2_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
+each substep. In the one after a hit the spin has the hit's friction twice there: it's warm started, and only the relax,
+which comes next, takes it back. Cut in between, the spin lost more than it had got: a ball of 22 cm that came
+down at 13 m/s and 28 m/s forward, at 60 steps a second, spun backward at 40 radians a second.
+
+- **`b2CapSpin`** (`solver.c`) cuts a spin as each substep begins, before anything is warm started, and once more as the
+  step ends.
+- **`b2IntegratePositionsTask`** turns the body no further than the cap, and leaves its spin to the relax. One that isn't
+  a number still stops the body.
+
+What it must keep: a body that doesn't reach the cap in any substep gives the same bits as before. `purr_box2d_spin`
+tests it.
+
 ### Joints torn apart by code (2026-12-30)
 
 A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together

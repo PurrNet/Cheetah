@@ -1,0 +1,43 @@
+using Box3D;
+
+// Balls thrown at the ground, on a box and on a mesh, and what the hit made them spin (spin_test.c). Beside them two that spin
+// from the start, one as fast as it's told.
+scene Main { }
+
+component Ball
+{
+    int ordinal;
+    float radius;
+    float3 before; // How fast it went before the last step
+}
+
+component Top { }
+
+const float[3] RADII = [0.11, 0.2, 0.5];
+const float3[4] THROWS = [float3(28, -12, 0), float3(0, -12, 28), float3(-60, -30, 0), float3(10, -2, 0)];
+
+// Each ball has a floor of its own, so none meet
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.sleeping = false;
+    for (int i = 0; i < RADII.count * THROWS.count * 2; i++)
+    {
+        var radius = RADII[i % RADII.count];
+        var place = float3(i % 6 * 100 - 250, i / 6 * 60, 0);
+        if (i < RADII.count * THROWS.count)
+            Spawn(Body { type = BodyType.Static, position = place - float3(0, 0.5, 0) }, Box { size = float3(90, 1, 90), friction = 0.4, bounce = 0.6 });
+        else
+            Spawn(Body { type = BodyType.Static, position = place },
+                  MeshCollider { vertices = [float3(-45, 0, -45), float3(-45, 0, 45), float3(45, 0, 45), float3(45, 0, -45)], indices = [0, 1, 2, 0, 2, 3], friction = 0.4, bounce = 0.6 });
+        Spawn(Body { position = place + float3(0, 0.5 + radius, -10), velocity = THROWS[i / RADII.count % THROWS.count] }, Sphere { radius = radius, friction = 0.4, bounce = 0.6 },
+              Ball { ordinal = i, radius = radius });
+    }
+    Spawn(Body { position = float3(0, 500, 0), angularVelocity = float3(0, 400, 0), gravityScale = 0 }, Sphere, Top);
+    Spawn(Body { position = float3(0, 510, 0), angularVelocity = float3(0, 400, 0), gravityScale = 0 }, Sphere, BodySettings { fastRotation = true }, Top);
+}
+
+[Before(PhysicsStages.Step)]
+system Look(Body body, mut Ball ball)
+{
+    ball.before = body.velocity;
+}
