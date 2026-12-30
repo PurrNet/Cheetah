@@ -326,7 +326,9 @@ namespace PurrNet.Cheetah
             var visible = type.IsExplicitLayout ? BindingFlags.Public : BindingFlags.Public | BindingFlags.NonPublic;
             foreach (var field in type.GetFields(BindingFlags.Instance | visible))
             {
+#pragma warning disable SYSLIB0050 // [NonSerialized] is asked for, and nothing is serialized
                 if (field.IsNotSerialized) continue;
+#pragma warning restore SYSLIB0050
                 if (!field.IsPublic && type.Namespace == "System") throw No(where, $"is a {type.Name}");
                 found.Add(field);
             }
