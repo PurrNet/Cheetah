@@ -1139,7 +1139,7 @@ func _unplayed(root: Node, node: Node, d: Dictionary) -> void:
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
 	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
-		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % root.get_path_to(node))
+		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % _named(root, node))
 	_unplayed_top_level(root, node, d)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
@@ -1190,6 +1190,12 @@ static func _named(root: Node, node: Node) -> String:
 func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
 	if d.is_empty() or d.has("joint") or d.has("wheel"):
 		return
+	var on: Dictionary = d.get("bone", d.get("posed", {}))
+	if not on.is_empty():
+		if on.has("loose"):
+			_warn(root, "%s has Top Level on, which the match doesn't do for what's on a bone: there that goes along with %s. Turn Top Level off." % [
+				_named(root, root.get_node(NodePath(on.loose))), _named(root, root.get_node(NodePath(on.animator)))])
+		return
 	var made := root.has_meta(MADE_BY_CODE)
 	var body: String = d.get("body", {}).get("type", "")
 	var top := node
@@ -1201,31 +1207,30 @@ func _unplayed_top_level(root: Node, node: Node, d: Dictionary) -> void:
 	if top == root:
 		_warn(root, said + " the match does for bodies only: there it goes along with any simulated node that code adds it to. Turn Top Level off, and add it to a node that isn't simulated.")
 		return
-	var it := "it" if top == node else "%s, which is under it," % root.get_path_to(node)
-	var short := "it" if top == node else str(node.name)
-	var its := "its" if top == node else "%s's" % node.name
-	var on: Dictionary = d.get("bone", d.get("posed", {}))
-	if not on.is_empty():
-		var animated := root.get_node(NodePath(on.animator))
-		if animated.is_ancestor_of(top):
-			_warn(root, said + " the match doesn't do for what's on a bone: there %s goes along with %s. Turn Top Level off." % [it, _named(root, animated)])
-		return
+	var own := top == node
+	var it := "it" if own else "%s, which is under it," % root.get_path_to(node)
 	if body != "":
-		var from := "begins from where %s is put, not where its own place says" % root.name
-		if not made or d.get("carried", "") != "":
-			return
-		if body in ["Static", "Kinematic", "Area"]:   # (which would go along with what they're under)
-			_warn(root, said + " in a scene that code makes only keeps %s from going along with %s: in the match it %s. Keep Top Level on, and set %s `global_position` in code." % [it, root.name, from, its])
-		else:
-			_warn(root, said + " does nothing in the match in a scene that code makes: there %s %s. Turn Top Level off, and place %s in code." % [it, from, short])
+		if made and d.get("carried", "") == "":
+			_warn(root, said + " in a scene that code makes doesn't say where %s begins: in the match that's from where %s is put, and turned as %s is. Keep Top Level on, and set %s `%s` and `%s` in code." % [
+				it, root.name, root.name, "its" if own else "%s's" % node.name, _in_code("global_position"), _in_code("global_rotation")])
 		return
 	var above: Node = root.get_node(NodePath(d.parent)) if d.get("parent", "") != "" else root if made else null
 	if above == null or not above.is_ancestor_of(top):   # (or both go with it)
 		return
+	var short := "it" if own else str(node.name)
 	var out := "move %s out from under %s" % [short, root.get_path_to(above)] if above != root else "give the scene a plain root, with both under that"
-	if made:   # (code can only add a scene whose root has a simulated script)
-		out = "set %s `global_position` each tick" % its if d["class"] == "" else "make %s a scene of its own, which code adds beside %s" % [short, root.name]
-	_warn(root, said + " the match does for bodies only: there %s goes along with %s. Turn Top Level off, and %s." % [it, _named(root, above), out])
+	if made and d["class"] == "":
+		out = "%sset its `%s` each tick" % ["" if own else "move %s out from under %s, and " % [short, root.get_path_to(top)], _in_code("global_position")]
+	elif made:   # (code can only add a scene whose root has a simulated script)
+		out = "make %s a scene of its own, which code adds beside %s" % [short, root.name]
+	# (off on a node above, the bodies under that would go along too)
+	out = "Turn Top Level off, and " + out if own else out[0].to_upper() + out.substr(1)
+	_warn(root, said + " the match does for bodies only: there %s goes along with %s. %s." % [it, _named(root, above), out])
+
+
+# A property as the game's scripts name it: a C# game's are in PascalCase
+func _in_code(property: String) -> String:
+	return property.to_pascal_case() if fields_held.is_valid() else property
 
 
 # A character's settings that aren't Godot's defaults and that the match moves it without. In Floating only Axis Lock counts

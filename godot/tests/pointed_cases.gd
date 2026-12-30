@@ -290,7 +290,7 @@ func _top_level() -> void:
 			["localPosition = float3(3.0, 0.0, 0.0)", "localPosition = float3(104.0, 0.0, 0.0)", "localPosition = float3(5.0, 0.0, 0.0)", "localPosition = float3(6.0, 0.0, 0.0)"])
 		_says("%s: ...and is said of one that goes along with another all the same" % d, ["PGD0092 Cart/Flag has Top Level on, which the match does for bodies only: there it goes along with Cart. "])
 		_lower(_root([node.call("Cart", s, 0.0, false, [node.call("Rack", {}, 10.0, true, [node.call("Flag", s, 3.0, false)])])], flat), [s])
-		_says("%s: ...and of a plain node between the two" % d, ["PGD0092 Cart/Rack has Top Level on, which the match does for bodies only: there Cart/Rack/Flag, which is under it, goes along with Cart. "])
+		_says("%s: ...and of a plain node between the two" % d, ["PGD0092 Cart/Rack has Top Level on, which the match does for bodies only: there Cart/Rack/Flag, which is under it, goes along with Cart. Move Flag out from under Cart."])
 		_lower(node.call("Main", s, 0.0, false, [node.call("Flag", s, 3.0, true)]), [s])
 		_says("%s: ...and of one under a simulated root" % d, ["PGD0092 Flag has Top Level on, which the match does for bodies only: there it goes along with Main. Turn Top Level off, and give the scene a plain root, with both under that."])
 
@@ -311,11 +311,20 @@ func _top_level() -> void:
 		made.call(node.call("Bullet", bullet, 0.0, false, [node.call("Flag", s, 3.0, true), solid.call("StaticBody", "Wall"), solid.call("RigidBody", "Crate")]))
 		_says("%s: ...and of what is under it, a body too" % d, [
 			"PGD0092 Flag has Top Level on, which the match does for bodies only: there it goes along with Bullet. Turn Top Level off, and make it a scene of its own, which code adds beside Bullet.",
-			"PGD0092 Wall has Top Level on, which in a scene that code makes only keeps it from going along with Bullet: in the match it begins from where Bullet is put, not where its own place says. Keep Top Level on, and set its `global_position` in code.",
-			"PGD0092 Crate has Top Level on, which does nothing in the match in a scene that code makes: there it begins from where Bullet is put, not where its own place says. Turn Top Level off, and place it in code."])
-		made.call(_set_spot(node.call("Bullet", bullet, 0.0, false, [node.call("Rack", {}, 3.0, true, [node.call("Spot", {}, 5.0, false)])]), ".", "Rack/Spot"))
+			"PGD0092 Wall has Top Level on, which in a scene that code makes doesn't say where it begins: in the match that's from where Bullet is put, and turned as Bullet is. Keep Top Level on, and set its `global_position` and `global_rotation` in code.",
+			"PGD0092 Crate has Top Level on, which in a scene that code makes doesn't say where it begins: in the match that's from where Bullet is put, and turned as Bullet is. Keep Top Level on, and set its `global_position` and `global_rotation` in code."])
+		made.call(_set_spot(node.call("Bullet", bullet, 0.0, false, [node.call("Spot", {}, 5.0, true)]), ".", "Spot"))
 		_says("%s: ...and of a node with no script, which can't be a scene of its own" % d, [
-			"PGD0092 Rack has Top Level on, which the match does for bodies only: there Rack/Spot, which is under it, goes along with Bullet. Turn Top Level off, and set Spot's `global_position` each tick."])
+			"PGD0092 Spot has Top Level on, which the match does for bodies only: there it goes along with Bullet. Turn Top Level off, and set its `global_position` each tick."])
+
+		# What's under one is taken out from under it, as the bodies there need it on
+		var wall: Node = solid.call("StaticBody", "Wall")
+		wall.top_level = false
+		made.call(_set_spot(node.call("Bullet", bullet, 0.0, false, [node.call("Rack", {}, 3.0, true, [node.call("Spot", {}, 5.0, false), node.call("Flag", s, 1.0, false), wall])]), ".", "Rack/Spot"))
+		_says("%s: ...and of all that's under one node, with nothing that goes against the rest" % d, [
+			"PGD0092 Rack has Top Level on, which the match does for bodies only: there Rack/Spot, which is under it, goes along with Bullet. Move Spot out from under Rack, and set its `global_position` each tick.",
+			"PGD0092 Rack has Top Level on, which the match does for bodies only: there Rack/Flag, which is under it, goes along with Bullet. Make Flag a scene of its own, which code adds beside Bullet.",
+			"PGD0092 Rack has Top Level on, which in a scene that code makes doesn't say where Rack/Wall, which is under it, begins: in the match that's from where Bullet is put, and turned as Bullet is. Keep Top Level on, and set Wall's `global_position` and `global_rotation` in code."])
 
 
 func _animated() -> void:
@@ -350,8 +359,22 @@ func _bones() -> void:
 	hand.bone_name = "hand"
 	skeleton.top_level = true
 	_lower(_set_spot(_root([_node(Node3D.new(), "Hero", s, [PurrAnimator.new(), skeleton])]), "Hero", "Hero/Skeleton/Hand/Spot"), [s])
-	_says("Top Level over a bone is said of what's on it", ["PGD0092 Hero/Skeleton has Top Level on, which the match doesn't do for what's on a bone: there Hero/Skeleton/Hand/Spot, which is under it, goes along with Hero. Turn Top Level off.",
-		"there Hero/Skeleton/Hand/Fist, which is under it, goes along with Hero. Turn Top Level off."])
+	_says("Top Level over a bone is said, once for all that's on it", ["PGD0092 Hero/Skeleton has Top Level on, which the match doesn't do for what's on a bone: there that goes along with Hero. Turn Top Level off."])
+
+	# ...over the bone, not over what's on it, where the BoneAttachment3D isn't under its skeleton
+	for loose: String in ["Hand", "Gear", "Model"]:
+		skeleton = Skeleton3D.new()
+		skeleton.add_bone("hand")
+		hand = BoneAttachment3D.new()
+		_node(hand, "Hand", {}, [_node(Marker3D.new(), "Spot", {}, [])])
+		hand.bone_name = "hand"
+		var model := _node(Node3D.new(), "Model", {}, [_node(skeleton, "Skeleton", {}, [])])
+		var hero := _node(Node3D.new(), "Hero", s, [PurrAnimator.new(), model, _node(Node3D.new(), "Gear", {}, [hand])])
+		hand.set_use_external_skeleton(true)
+		hand.set_external_skeleton(^"../../Model/Skeleton")
+		(hero.find_child(loose, true, false) as Node3D).top_level = true
+		_lower(_set_spot(_root([hero]), "Hero", "Hero/Gear/Hand/Spot"), [s])
+		_says("...with Top Level on %s" % loose, ["PGD0092 Hero/Model has Top Level on, which the match doesn't do for what's on a bone: there that goes along with Hero. Turn Top Level off."] if loose == "Model" else [])
 
 
 func _types() -> void:

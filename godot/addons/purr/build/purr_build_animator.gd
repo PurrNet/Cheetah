@@ -729,8 +729,8 @@ static func on_bone(root: Node, body: Node, carrier: Node = null) -> Dictionary:
 	var model: Transform3D = on.model
 	if on.object is CollisionObject3D:   # an object with a body has no size in the match
 		model = Transform3D(Basis.from_scale(_size_of(root, on.object)), Vector3.ZERO) * model
-	return {"animator": str(root.get_path_to(on.object)), "on": "bone = %d, shape = Animator.BoneShape.Body, %s, center = %s, axis = %s" % [
-		on.bone, _fmt_model(model), _fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized())]}
+	return _loose(root, on, {"animator": str(root.get_path_to(on.object)), "on": "bone = %d, shape = Animator.BoneShape.Body, %s, center = %s, axis = %s" % [
+		on.bone, _fmt_model(model), _fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized())]})
 
 
 ## The bone a node with no body goes with, by the BoneAttachment3D it's under: {animator (as above), above (the path of the
@@ -747,8 +747,21 @@ static func posed(root: Node, node: Node, parent: String) -> Dictionary:
 	var object: Node3D = on.object
 	var above: Node3D = up if up is Node3D and (up == object or object.is_ancestor_of(up)) else object
 	var model := _in_scene(root, above).affine_inverse() * _in_scene(root, on.skeleton)
-	return {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s" % [on.bone, _fmt_model(model)],
-		"kept": "" if node is BoneAttachment3D else "center = %s, axis = %s, size = %s" % [_fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]}
+	return _loose(root, on, {"animator": str(root.get_path_to(object)), "above": str(root.get_path_to(above)), "on": "bone = %d, %s" % [on.bone, _fmt_model(model)],
+		"kept": "" if node is BoneAttachment3D else "center = %s, axis = %s, size = %s" % [_fmt_vector(on.held.origin), _fmt_turn(on.held.basis.get_rotation_quaternion().normalized()), _fmt_vector(on.held.basis.get_scale())]})
+
+
+# `d` of what's on the bone `on`, with `loose` where Top Level keeps that bone from going with the animator's object in Godot:
+# the path of the node that has it on, the skeleton or one between the two, or the BoneAttachment3D under it. In 2D the bones
+# are nodes themselves
+static func _loose(root: Node, on: Dictionary, d: Dictionary) -> Dictionary:
+	var at: Node = on.from
+	while at != on.object:
+		if at.get("top_level"):
+			d["loose"] = str(root.get_path_to(at))
+			return d
+		at = at.get_parent()
+	return d
 
 
 ## Whether what the runner shows of a described node is the pose's to place: a 2D one on a bone, which its own parents have in
@@ -764,8 +777,8 @@ static func _on_bone_2d(root: Node, body: Node2D, carrier: Node) -> Dictionary:
 	var held: Transform2D = on.held
 	# An object with a body has no size in the match
 	var size: Vector2 = PurrBuild2D.place_of(root, on.object).scale if on.object is CollisionObject2D else Vector2.ONE
-	return {"animator": str(root.get_path_to(on.object)), "on": "bone = %d, shape = Animator.BoneShape.Body, scale = %s, center = %s, axis = %s" % [
-		on.bone, _fmt_vector(Vector3(size.x, size.y, 1.0)), _fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)), _fmt_turn(Quaternion(Vector3.BACK, held.get_rotation()))]}
+	return _loose(root, on, {"animator": str(root.get_path_to(on.object)), "on": "bone = %d, shape = Animator.BoneShape.Body, scale = %s, center = %s, axis = %s" % [
+		on.bone, _fmt_vector(Vector3(size.x, size.y, 1.0)), _fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)), _fmt_turn(Quaternion(Vector3.BACK, held.get_rotation()))]})
 
 
 # ...where every Node2D between a bone and the animator's object is a bone too: `up`, the simulated node it's under, is one or
@@ -777,10 +790,10 @@ static func _posed_2d(root: Node, node: Node2D, up: Node) -> Dictionary:
 	var under: int = on.at.get(up, -1)
 	var held: Transform2D = on.held
 	var size := held.get_scale()
-	return {"animator": str(root.get_path_to(on.object)), "above": str(root.get_path_to(up if under >= 0 else on.object)),
+	return _loose(root, on, {"animator": str(root.get_path_to(on.object)), "above": str(root.get_path_to(up if under >= 0 else on.object)),
 		"on": "bone = %d, under = %d" % [on.bone, under],
 		"kept": "" if on.at.has(node) else "center = %s, axis = %s, size = %s" % [_fmt_vector(Vector3(held.origin.x, held.origin.y, 0.0)),
-			_fmt_turn(Quaternion(Vector3.BACK, held.get_rotation())), _fmt_vector(Vector3(size.x, size.y, 1.0))]}
+			_fmt_turn(Quaternion(Vector3.BACK, held.get_rotation())), _fmt_vector(Vector3(size.x, size.y, 1.0))]})
 
 
 ## Whether a 2D node is a bone the match plays
@@ -788,8 +801,8 @@ static func is_bone_2d(root: Node, node: Node2D) -> bool:
 	return _held_by_2d(root, node, null).get("at", {}).has(node)
 
 
-# The 2D bone a node is or is held on: {object (whose PurrAnimator plays it), at ({bone's node: its number}), bone, held (the
-# node in the bone's frame)}. {} with none, or where `under`, a node above it, is as near
+# The 2D bone a node is or is held on: {object (whose PurrAnimator plays it), at ({bone's node: its number}), bone, from (its
+# node), held (the node in the bone's frame)}. {} with none, or where `under`, a node above it, is as near
 static func _held_by_2d(root: Node, node: Node2D, under: Node) -> Dictionary:
 	var object: Node = node if node != root else null
 	while object != null and object != root:
@@ -804,7 +817,7 @@ static func _held_by_2d(root: Node, node: Node2D, under: Node) -> Dictionary:
 		var at: Node = node
 		while at != object and at is Node2D and at != under:
 			if d.bone_of.has(at):
-				return {"object": object, "at": d.bone_of, "bone": d.bone_of[at], "held": held}
+				return {"object": object, "at": d.bone_of, "bone": d.bone_of[at], "from": at, "held": held}
 			if (at as Node2D).top_level:
 				return {}
 			held = (at as Node2D).transform * held
@@ -823,8 +836,9 @@ static func _in_scene(root: Node, node: Node3D) -> Transform3D:
 	return t
 
 
-# The bone a node is held on: {object (whose PurrAnimator plays it), skeleton, model (the skeleton on the object), bone, held
-# (the node in the bone's frame)}. {} with none, or where `under`, a node above it, is nearer than the BoneAttachment3D
+# The bone a node is held on: {object (whose PurrAnimator plays it), skeleton, model (the skeleton on the object), bone, from
+# (what has the bone's place in Godot: the BoneAttachment3D under the skeleton, or the skeleton), held (the node in the bone's
+# frame)}. {} with none, or where `under`, a node above it, is nearer than the BoneAttachment3D
 static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 	if not body is Node3D or (body as Node3D).top_level:
 		return {}
@@ -859,7 +873,7 @@ static func _held_by(root: Node, body: Node, under: Node) -> Dictionary:
 			bone = i
 	if bone < 0:
 		return {}
-	return {"object": object, "skeleton": skeleton, "model": model, "bone": bone, "held": held}
+	return {"object": object, "skeleton": skeleton, "model": model, "bone": bone, "from": attached if attached.get_parent() == skeleton else skeleton, "held": held}
 
 
 static func _fmt_model(model: Transform3D) -> String:
