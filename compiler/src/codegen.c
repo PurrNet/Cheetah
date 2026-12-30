@@ -9480,6 +9480,27 @@ static void declare_given_outs(gen *g, const stmt *block)
     for (int i = 0; i < block->given_outs.count; i++) declare_out(g, block->given_outs.items[i]);
 }
 
+// A loop's condition is worked out again each round: where the call isn't run then, what those of its `out`s hold is their
+// type's default, not what the round before made
+static void default_given_outs(gen *g, const expr *e)
+{
+    if (!e) return;
+    for (int i = 0; e->kind == E_BLOCK && i < e->block->given_outs.count; i++) {
+        const stmt *l = e->block->given_outs.items[i];
+        indent(g, &g->c);
+        sb_printf(&g->c, "%s = ", local_cname(g, l->name));
+        gen_default(g, &g->c, l->type);
+        sb_put(&g->c, ";\n");
+    }
+    default_given_outs(g, e->object);
+    if (e->kind == E_SWITCH) return; // Each arm declares its own
+    default_given_outs(g, e->cond);
+    default_given_outs(g, e->lhs);
+    default_given_outs(g, e->rhs);
+    for (int i = 0; i < e->args.count; i++) default_given_outs(g, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) default_given_outs(g, e->inits.items[i].value);
+}
+
 static void declare_outs(gen *g, const expr *e)
 {
     if (!e) return;
@@ -10758,6 +10779,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 // What runs in order goes before the condition, each round.
                 line(g, o, "while (true) {");
                 g->indent++;
+                if (g->prog->out_args) default_given_outs(g, s->cond);
                 declare_bindings(g, s->cond);
                 hoist_spawns(g, s->cond);
                 line(g, o, "if (!(%s)) break;", condition_text(g, s->cond));

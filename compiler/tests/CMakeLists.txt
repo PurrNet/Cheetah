@@ -2118,6 +2118,7 @@ purr_e2e_test(given_open) # ...or a generic's code, whose types say which
 purr_e2e_test(given_outs) # ...and what a call at an entity makes with an `out`, where there is none too
 purr_e2e_test(given_fails) # ...and one there of a function that fails
 purr_e2e_test(given_maybe) # ...and one at a Maybe, which does nothing at all where there's nobody
+purr_e2e_test(given_loops) # ...and in a loop's condition, whose rounds each make their own
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)
