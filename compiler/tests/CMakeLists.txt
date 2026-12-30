@@ -849,6 +849,15 @@ endforeach()
 purr_e2e_test(identity_active_moved SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/objects.tprefab"
     e2e/identity_active_moved_scene.purr)
+# What is above the objects at the top of a Unity scene, which the match has under the scene's own entity
+# (compiler/csharp/tests/identity-scene-top), with what Unity's build declares: its own, and identity-active-moved's
+foreach(file identity-scene-top.purr.expected bake.purr objects.tprefab)
+    string(REPLACE "identity-scene-top.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-scene-top/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_scene_top SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_scene_top/objects.tprefab" e2e/identity_scene_top_scene.purr)
 # A game's ScriptableObjects as the build's data: what
 # compiler/csharp/tests/identity-assets lowers to, with its rows.tprefab for what Unity's bake writes of the assets
 foreach(file identity-assets.purr.expected rows.tprefab objects.tprefab)
