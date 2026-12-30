@@ -240,9 +240,10 @@ static func map_method(ctx: PurrLowerCtx, e: Dictionary, map: String, type: Stri
 		return []
 	if texts.size() < TAKES[name][0] or texts.size() > TAKES[name][1]:
 		return ctx._bad_arity(e, "Dictionary." + name, TAKES[name][0 if texts.size() < TAKES[name][0] else 1])
-	if name in ["merge", "merged", "assign"] and args[0][1] not in [type, "EmptyDictionary"] and not (_all_written(e.args[0]) and ctx.lower.purr_of_ctx(args[0][1]) == ctx.lower.purr_of_ctx(type)):
-		if args[0][1] != "":   # (what has none was told already)
-			ctx.err(e, "PGD0022", "`%s()` takes another `%s`, and this is a `%s`. Put it in a typed local first: `var more: %s = { ... }`." % [name, type, args[0][1], type])
+	var given: String = args[0][1]
+	if name in ["merge", "merged", "assign"] and not given in [type, "EmptyDictionary"] and not (_is_written(e.args[0]) and ctx.lower.purr_of_ctx(given) == ctx.lower.purr_of_ctx(type)):
+		if given != "":   # (what has none was told already)
+			ctx.err(e, "PGD0022", "`%s()` takes another `%s`, and this is a `%s`. Put it in a typed local first: `var more: %s = { ... }`." % [name, type, given, type])
 		return ["", ""]
 	var over := texts[1] if texts.size() > 1 else "false"
 	match name:
@@ -357,10 +358,10 @@ static func _applied(ctx: PurrLowerCtx, fn: Dictionary, name: String, given: Arr
 	return r
 
 
-# Whether `e` is a dictionary written right there, which is of the type it's wanted as, or an `if else` of two
-static func _all_written(e: Dictionary) -> bool:
+# Whether `e` is a dictionary written right there, which is of the type it's wanted as, or an `if else` with one
+static func _is_written(e: Dictionary) -> bool:
 	e = written(e)
-	return e.k == "dictionary" or e.k == "ternary" and _all_written(e.a) and _all_written(e.b)
+	return e.k == "dictionary" or e.k == "ternary" and (_is_written(e.a) or _is_written(e.b))
 
 
 ## An expression without the brackets around it

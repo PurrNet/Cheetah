@@ -89,6 +89,7 @@ var _put_backs := [[]]   # what each call or assignment being lowered took out t
 var _names := {}         # the locals named so far for what is taken out or kept ahead: how many asked for each (_named_once)
 var _unread := false     # the call being lowered is a statement: nothing reads what it gives
 var _put := 0            # how many were put back so far: a value read before one is kept ahead of it
+var _ran := 0            # how many calls went ahead besides: a value read before one is too, if it's only the line's
 var _kept := {}          # the locals _kept_ahead wrote, which hold what they were given
 var screen_locals := {}  # a local given the camera, the viewport or what they work out: its value, read where it's used
 var _blocks_done := 0    # how many blocks were lowered to their end
@@ -850,6 +851,7 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 	var said := []
 	var ends := []
 	var puts := []
+	var ran := []
 	var late := {}
 	var late_at := {}
 	for i in parts.size():
@@ -862,47 +864,44 @@ func _in_turn(parts: Array, how := Callable(), places := {}) -> Array:
 		said.append(r)
 		ends.append(_ahead.size())
 		puts.append(_put)
+		ran.append(_ran)
 		var own := _late(parts[i])
 		if own != "":
 			late[own] = true
 			late_at[i] = true
 	for i in range(parts.size() - 2, -1, -1):
-		if puts.back() > puts[i] and not late_at.has(i) and not places.has(i) and not _stays(parts[i]) and not _shared(parts[i], said[i][1], parts.slice(i + 1)):
+		if late_at.has(i) or places.has(i) or _stays(parts[i]) or puts.back() == puts[i] and ran.back() == ran[i]:
+			continue
+		var done := _done_to(parts[i], said[i][1], parts.slice(i + 1))
+		if done != PurrLowerOrder.EDITED and (puts.back() > puts[i] or done == PurrLowerOrder.SET or _only_here(parts[i], said[i][1])):
 			said[i] = _kept_before(said[i], parts[i], ends[i], "before")
 	return said
 
 
-# Whether `e` names an array or a dictionary that is there still when `after` has run: Godot hands over the one both have, so
-# what's done to it meanwhile is seen in it
-func _shared(e: Dictionary, type: String, after: Array) -> bool:
-	return PurrLower.by_reference(type) and _found_again(e, lower.order.changed_by(after, fname, aliases))
+# What `after`, which runs next, does to the array or the dictionary that `e` names: PurrLowerOrder.EDITED where it only
+# changes it, and SET where it only puts another there. 0 where that can't be told
+func _done_to(e: Dictionary, type: String, after: Array) -> int:
+	if not PurrLower.by_reference(type):
+		return 0
+	var names := []   # on the way to it, its own first
+	var at := PurrLowerLists.written(e)
+	while at.k == "attr":
+		names.append(at.name)
+		at = PurrLowerLists.written(at.obj)
+	if at.k == "name" and at.id != "self":
+		names.append(at.id)
+	if at.k != "name" or locals.get(at.id, "") == "Alias" or names.any(func(n: String) -> bool: return lower.has_function(PurrGDParser.GETTER % n)):
+		return 0
+	var changes := lower.order.changed_by(after, fname)
+	var edited: bool = changes.get(names[0], 0) & PurrLowerOrder.EDITED != 0
+	var is_set := names.any(func(n: String) -> bool: return changes.get(n, 0) & PurrLowerOrder.SET != 0)
+	return 0 if edited == is_set else PurrLowerOrder.EDITED if edited else PurrLowerOrder.SET
 
 
-# Whether `e` is the same place after `changes`: nothing on the way to it is set to another, no list there has other elements,
-# and what an index or an `if else` in it reads is as it was
-func _found_again(e: Dictionary, changes: Dictionary) -> bool:
-	var same := func(on: Dictionary) -> bool: return _found_again(on, changes)
-	var is_set := func(name: String) -> bool: return changes.get(name, 0) & PurrLowerOrder.SET != 0
-	var as_it_was := func(read: Dictionary) -> bool:
-		return not _calls(read) and not PurrLowerOrder.names_in(read).keys().any(func(name: String) -> bool:
-			return (changes.has(name) or aliases.has(name)) and not _own_local(name))
-	match e.k:
-		"name":
-			if locals.get(e.id, "") == "Alias" and not e.has("own"):
-				return _found_again(aliases[e.id], changes)
-			return not is_set.call(e.id) or locals.has(e.id) and not e.has("own")
-		"attr":
-			return not is_set.call(e.name) and same.call(e.obj)
-		"index", "data_get":
-			return not PurrLowerOrder.moved_in(e.obj, changes, aliases) and as_it_was.call(e.index) and same.call(e.obj)
-		"ternary":
-			return as_it_was.call(e.cond) and same.call(e.a) and same.call(e.b)
-		"call":   # (`hand()`, which only gives back the field `_hand`)
-			var fields = lower.order.only_gives(PurrLowerOrder.called(e))
-			return fields != null and not fields.any(is_set) and e.args.all(same) and (e.callee.k == "name" or same.call(e.callee.obj))
-		"paren", "data_some":
-			return same.call(e.e)
-	return false
+# Whether nothing but the line has what was read of `e`. Not so for an array, a dictionary or an object that is held somewhere:
+# Godot hands over that one, as it is by then
+func _only_here(e: Dictionary, type: String) -> bool:
+	return lower.order.sources(e).is_empty() if PurrLower.by_reference(type) else not lower.data.types.has(type.trim_suffix("?"))
 
 
 # A dictionary's keys and values, in that order: [[key, value], ...]
@@ -3008,8 +3007,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 				_ahead.append({"text": "mut %s %s = default;" % [lower.purr_of_ctx(a[1]), one], "line": e.line})
 				_ahead_block("if (%s)" % c[0], lines_a, "%s = %s;" % [one, a[0]], e.line)
 				_ahead_block("else", lines_b, "%s = %s;" % [one, b[0]], e.line)
-				if _runs_code(e):   # (what was read before it stays before it)
-					_put += 1
+				if _runs_code(e):
+					_ran += 1
 				return [one, a[1]]
 			if a[1] == "PlayerID" and b[1] == "int":
 				return ["(%s ? %s : %s)" % [c[0], a[0], _as_player_id(b)], "PlayerID"]
@@ -3325,8 +3324,10 @@ func _binary(e: Dictionary) -> Array:
 		var both := _named_once("both__%d_%d" % [e.line, e.col])
 		var lines := _ahead.slice(from)
 		_ahead.resize(from)
-		if _runs_code(e):
+		if _runs_code(e.l):
 			_put += 1
+		elif _runs_code(e.r):
+			_ran += 1
 		_ahead.append({"text": "mut bool %s = %s;" % [both, l[0]], "line": e.line})
 		_ahead_block("if (%s%s)" % ["" if op == "&&" else "!", both], lines, "%s = %s;" % [both, r[0]], e.line)
 		return [both, "bool"]
@@ -6712,8 +6713,8 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) ->
 	var r := expr(a) if given.is_empty() else given
 	if r[0] == "":
 		return r
-	if _runs_code(a):   # (what was read before it stays before it)
-		_put += 1
+	if _runs_code(a):
+		_ran += 1
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
 
 
