@@ -213,6 +213,11 @@ static void gen_workers(gen *g)
         sb_put(o, "    purr_heaps *saved_match = purr_world_heaps[PURR_IN_MATCH], *saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                   "    const uint64_t mark = purr_scratch_mark();\n    purr_text_use(&v->input_heap, &v->output_heap);\n"
                   "    const purr_jobs *previous = purr_worker_enter(v->jobs);\n");
+        // The objects its code makes are in stores of its own, as the match's code has them in the match's, for as long as it runs
+        const bool objects = mask_any(fn->shared_reads) || mask_any(fn->shared_writes) || mask_any(fn->shared_allocs) || mask_any(fn->shared_rcs);
+        const int stores = g->prog->shared_structs.count;
+        if (objects) sb_printf(o, "    purr_store *const saved_stores = purr_active_stores;\n    purr_store own_stores[%d] = {0};\n"
+                                  "    purr_stores_use(own_stores);\n", stores);
         // Built constant lists use packed handles, including in workers with no inputs.
         if (g->prog->assets.count) sb_put(o, "    purr_pack_use();\n");
         if (fn->result.kind == TY_STRING) sb_put(o, "    v->result = purr_text_temp(");
@@ -230,6 +235,8 @@ static void gen_workers(gen *g)
             gen_worker_capture(g, fn->result, "v->result", "&v->output_heap", "PURR_IN_LOCAL");
             sb_put(o, "    }\n");
         }
+        if (objects) sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) purr_store_free(&own_stores[i], purr_store_descs[i]);\n"
+                                  "    purr_stores_use(saved_stores);\n", stores);
         sb_put(o, "    purr_worker_leave(previous);\n    purr_scratch_reset(mark);\n    purr_text_use(saved_match, saved_local);\n}\n\n");
         sb_printf(o, "PURR_HELPER void purr_worker_begin_%s(purr_local *local, uint32_t ticket", id);
         for (int k = 0; k < fn->params.count; k++) sb_printf(o, ", %s input%d", c_type(fn->params.items[k].type), k);

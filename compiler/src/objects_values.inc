@@ -1,0 +1,274 @@
+// What goes into the match or out of it has plain values: a command, what a worker takes and gives, what C takes and gives.
+// The number of an object in a store means nothing there. So it is of what this machine keeps from one frame to the next, the
+// local state, and of what its own code makes: the stores are the match's, and that code only reads them.
+//
+// So a class with a field that keeps an object (objects_check.inc) has a second struct there: the same fields, by the same
+// names, with a plain value in each place (decl.values_of). A value goes from one to the other where the two meet: a worker
+// makes objects of what it's given before its first line, and what a command's call hands over is what its objects have
+// then. That is what PurrRemade<From, To> does, whose code is written here, for the types it's asked for: a class can hold
+// more of its own, so it calls itself.
+
+static bool objects_in(const type t, type_walk *been)
+{
+    if (!t.decl) return false;
+    if (is_kept(t)) return true;
+    switch (t.kind) {
+    case TY_LIST: case TY_MAP: case TY_SET: case TY_ARRAY: case TY_OPTIONAL: case TY_FAILABLE: case TY_STRUCT:
+        if (t.decl->values_of || t.decl->is_shared || t.decl->task_handle || !type_walk_new(been, t.decl)) return false;
+        for (int i = 0; i < t.decl->fields.count; i++) if (objects_in(t.decl->fields.items[i].type, been)) return true;
+        return false;
+    default: return false;
+    }
+}
+
+// Whether a value of `t` has a number of an object somewhere in it
+static bool holds_objects(const type t)
+{
+    type_walk been = {0};
+    return objects_in(t, &been);
+}
+
+// The type `t` with a plain value in every place of it
+static type valued(const checker *c, const type t, const loc at)
+{
+    if (!c->prog->objects || !holds_objects(t)) return t;
+    if (is_kept(t)) {
+        type in = unkept(t);
+        in.of = t.of;
+        return valued(c, in, at);
+    }
+    const field *f = t.decl->fields.items;
+    switch (t.kind) {
+    case TY_LIST: return list_of(c->prog, valued(c, type_inside(t, f[0].type), at));
+    case TY_MAP: return map_of(c->prog, f[0].type, valued(c, type_inside(t, f[1].type), at), false);
+    case TY_ARRAY: {
+        type now = array_of(c->prog, valued(c, type_inside(t, f[0].type), at), t.decl->array_length, at);
+        if (now.decl) now.decl->named |= t.decl->named;
+        return now;
+    }
+    case TY_OPTIONAL: return optional_type(c, valued(c, type_inside(t, f[0].type), at), at);
+    case TY_FAILABLE: return result_of(c->prog, valued(c, f[0].type, at), valued(c, f[1].type, at), false);
+    default: break;
+    }
+    if (is_stored_optional(t)) return optional_field_type(c, valued(c, type_inside(t, f[0].type), at), at);
+    decl *const g = t.decl->generic_of ? (decl *)t.decl->generic_of : t.decl;
+    const int count = t.decl->type_args.count;
+    type *const args = arena_alloc((size_t)(count + 1) * sizeof *args);
+    bool other = false;
+    for (int i = 0; i < count; i++) {
+        args[i] = valued(c, t.decl->type_args.items[i], at);
+        other |= args[i].decl != t.decl->type_args.items[i].decl;
+    }
+    decl *const d = struct_instance((checker *)c, g, args, at, false, NULL, other ? NULL : t.decl);
+    if (!d) return T_ERR;
+    const type now = {TY_STRUCT, d, t.of};
+    return other ? valued(c, now, at) : now;
+}
+
+// The type `t` with each class in it as the match has it, where `t` is of a value from outside: what a local that takes its
+// type from one is. (Not in this machine's own code, whose values stay plain)
+static type whole(const checker *c, const type t, const loc at)
+{
+    if (!t.decl || plain_code(c)) return t;
+    if (t.kind == TY_STRUCT) return t.decl->values_of ? (type){TY_STRUCT, t.decl->values_of, t.of} : t;
+    if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL) return t;
+    const type held = type_inside(t, t.decl->fields.items[t.kind == TY_MAP ? 1 : 0].type), now = whole(c, held, at);
+    if (now.decl == held.decl) return t;
+    return t.kind == TY_LIST ? list_of(c->prog, now) : t.kind == TY_MAP ? map_of(c->prog, t.decl->fields.items[0].type, now, false)
+        : t.kind == TY_ARRAY ? array_of(c->prog, now, t.decl->array_length, at) : optional_type(c, now, at);
+}
+
+static void outside_fields_of(const checker *c, decl *d)
+{
+    for (int k = 0; k < d->fields.count; k++) d->fields.items[k].type = valued(c, d->fields.items[k].type, d->fields.items[k].at);
+}
+
+// Once every field has its type: those of a command, which goes into the match, and of what is this machine's
+static void outside_fields(checker *c)
+{
+    if (!c->prog->objects) return;
+    for (int i = 0; i < c->prog->decls.count; i++) {
+        decl *d = c->prog->decls.items[i];
+        const bool local = d->is_local && (d->kind == DECL_COMPONENT || d->kind == DECL_SINGLETON || d->kind == DECL_EVENT);
+        if (local || (d->kind == DECL_EVENT && d->is_command)) outside_fields_of(c, d);
+    }
+    for (int i = 0; i < c->prog->local_parts.count; i++) outside_fields_of(c, c->prog->local_parts.items[i]);
+}
+
+// Whether this is a task of this machine's: one that has a part of the local state, or waits as its code does
+static bool local_task(const checker *c)
+{
+    const decl *d = c->method ? c->method : c->system;
+    if (!d || !d->is_async) return false;
+    if (d->is_local || d->is_view) return true;
+    for (int i = 0; i < d->params.count; i++) {
+        const param *p = &d->params.items[i];
+        if (p->placement_local) return true;
+        if ((p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) && p->type.decl && p->type.decl->is_local) return true;
+    }
+    return false;
+}
+
+// Whether what this code makes has plain values: it runs on this machine alone, which only reads the match's objects
+static bool plain_code(const checker *c)
+{
+    return c->prog->objects && (local_code(c) || local_task(c)) && !(c->method && c->method->is_worker);
+}
+
+// What a local of such code is, that is written with the type `t` and starts with `value`, unchecked: what's made for it,
+// a plain value, and what it reads elsewhere as that is
+static bool plain_local(const checker *c, const type t, const expr *value)
+{
+    return plain_code(c) && holds_objects(t) && (value->kind == E_LITERAL || value->kind == E_LIST || value->kind == E_DEFAULT || value->kind == E_NULL);
+}
+
+// `Row { count = 1 }`, unchecked, where a value with no objects goes: made as that
+static void literal_of_values(checker *c, expr *e, type want)
+{
+    if (want.kind == TY_OPTIONAL) want = wrapped_value(want);
+    if (want.kind != TY_STRUCT || !want.decl->values_of || e->lambda || e->type_arg_ref || e->command_value) return;
+    if (find_type(c, e->name, e->at) == want.decl->values_of) e->made_type = want.decl;
+}
+
+static expr *vl_member(const loc at, expr *of, const str name)
+{
+    expr *e = lb_expr(E_MEMBER, at);
+    e->object = of;
+    e->member = name;
+    e->taken = true;
+    return e;
+}
+
+// The code of PurrRemade<From, To>, for the two types it's for: `To { a = from.a, ... }`, and of a T? its value where
+// there's one. Of anything else it's `return from;`, which makes it a `To` as any line does
+static stmt *remade_body(const type from, const type to, const loc at)
+{
+    stmts_of all = {0};
+    stmt *back = lb_stmt(S_RETURN, at);
+    if (is_kept(from) || (to.kind != TY_OPTIONAL && to.kind != TY_STRUCT)) {
+        back->value = lb_name(at, str_from("from"));
+        back->value->taken = true;
+        vec_push(all, back);
+        return lb_block(at, &all);
+    }
+    if (to.kind == TY_OPTIONAL) {
+        back->value = lb_expr(E_DEFAULTED, at);
+        back->value->lhs = lb_name(at, str_from("from"));
+        back->value->taken = true;
+        stmt *none = lb_stmt(S_RETURN, at);
+        none->value = lb_expr(E_NULL, at);
+        vec_push(all, lb_if(lb_binary(at, T_EQ, lb_name(at, str_from("from")), lb_expr(E_NULL, at)), none, NULL));
+        vec_push(all, back);
+        return lb_block(at, &all);
+    }
+    expr *made = lb_expr(E_LITERAL, at);
+    made->name = to.decl->name;
+    made->made_type = to.decl;
+    for (int i = 0; i < to.decl->fields.count; i++) {
+        const str name = to.decl->fields.items[i].name;
+        const field_init one = {.name = name, .at = at, .value = vl_member(at, lb_name(at, str_from("from")), name)};
+        if (!to.decl->fields.items[i].hidden) vec_push(made->inits, one);
+    }
+    back->value = made;
+    vec_push(all, back);
+    return lb_block(at, &all);
+}
+
+// The function that makes a `to` of a `from`, which is the same but for what of it is kept as objects
+static decl *remake_of(checker *c, const type from, const type to, const loc at)
+{
+    const type args[2] = {from, to};
+    decl *const fn = generic_instance(c, c->prog->object_remake, args, at, (object_version){0});
+    if (!fn) return NULL;
+    if (!fn->generic_placed) fn->body = remade_body(from, to, at);
+    place_generic_instance(c, fn);
+    return fn;
+}
+
+// The match's result is written outside the match: once the code is checked, what gives the plain value of each field of it
+static void result_values(checker *c)
+{
+    for (int i = 0; c->prog->objects && i < c->prog->result_marks.count; i++) {
+        struct field_mark *const mark = &c->prog->result_marks.items[i];
+        const field *f = &mark->component->fields.items[mark->field];
+        const type held = is_stored_optional(f->type) ? f->type.decl->fields.items[0].type : f->type, plain = valued(c, held, mark->at);
+        if (!holds_objects(held)) continue;
+        mark->values = remake_of(c, held, plain, mark->at);
+        if (builds(c->prog)) mark_json(c->prog, plain, false);
+    }
+}
+
+// The checked expression `e`, a struct or a T?, as the type `want`, which is the same but for what of it is kept as objects
+static type remade(checker *c, expr *e, const type want)
+{
+    expr *held = NEW(expr);
+    *held = *e;
+    moved_expr(c, e, held);
+    held->prechecked = true;
+    decl *const fn = remake_of(c, held->type, want, held->at);
+    if (!fn) return e->type = T_ERR;
+    *e = *lb_expr(E_CALL, held->at);
+    e->end = held->end;
+    e->name = fn->name;
+    e->call = CALL_FUNCTION;
+    e->method = fn;
+    e->names_taken = true;
+    vec_push(e->args, held);
+    vec_push(e->arg_want, held->type);
+    decl *const from = reading_code(c);
+    if (from) {
+        const call_site site = {from, fn, e, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate,
+                                false, c->loop_depth > 0 || c->loop_header > 0};
+        vec_push(c->calls, site);
+    }
+    e->prechecked = true;
+    return e->type = want;
+}
+
+// The checked expression `e`, a plain value of a class that keeps objects in the match (valued), as one that does: for its
+// methods and its properties, which are of that one
+static type whole_again(checker *c, expr *e)
+{
+    const type t = e->type;
+    if (t.kind != TY_STRUCT || !t.decl || !t.decl->values_of) return t;
+    return remade(c, e, (type){TY_STRUCT, t.decl->values_of, t.of});
+}
+
+// Before the first line of a worker's or a command's code: an object of each plain value it's given, where its code keeps
+// one there or in it
+static void objects_on_entry(checker *c, decl *code, stmt *body, const bool command)
+{
+    if (!c->prog->objects || !body || body->kind != S_BLOCK) return;
+    const decl *payload = command ? code->params.items[0].type.decl : NULL;
+    if (command && (code->params.items[0].type.kind != TY_EVENT || !code->params.items[0].command_payload || !payload)) return;
+    stmts_of all = {0};
+    const int count = command ? payload->fields.count : code->params.count;
+    for (int i = 0; i < count; i++) {
+        param *const p = command ? NULL : &code->params.items[i];
+        const field *const f = command ? &payload->fields.items[i] : NULL;
+        const type_ref *const r = p ? p->type_ref : f->type_ref;
+        const type given = p ? p->type : read_type(f->type);
+        if (!r || !given.decl || given.kind == TY_GRID) continue;
+        const loc at = p ? p->name_at : f->at;
+        const str name = p ? p->name : f->name;
+        c->on_entry = true;
+        const type own = resolve_type(c, r, PLACE_LOCAL, at);
+        c->on_entry = false;
+        if (own.kind == TY_ERROR || same_type(own, given) || !same_but_kept(own, given)) continue;
+        expr *value;
+        if (p) {
+            sb given_name = {0};
+            sb_printf(&given_name, "purr_given_" STR_FMT, STR_ARG(name));
+            p->outside_name = p->name;
+            p->name = (str){given_name.data, (int)given_name.len};
+            value = lb_name(at, p->name);
+            value->taken = true;
+        } else value = vl_member(at, lb_name(at, code->params.items[0].name), name);
+        vec_push(all, lb_local(at, name, own, value));
+    }
+    if (!all.count) return;
+    for (int i = 0; i < body->stmts.count; i++) vec_push(all, body->stmts.items[i]);
+    body->stmts.items = all.items;
+    body->stmts.count = all.count;
+    body->stmts.cap = all.cap;
+}

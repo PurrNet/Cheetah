@@ -134,6 +134,8 @@ typedef struct checker {
     bool met_unknown;        // ...and a call's types went unknown there, so no generic took it, which isn't an error
     struct checker *root;    // ...the checker of the whole program, which what it makes goes back to
     const decl *signing; // The function whose parameters and result are being read
+    bool on_entry;       // The type being read is of a worker's or a command's own local, of what it's given (objects_on_entry)
+    bool goes_out;       // The value being checked is a call's of a worker or of C, or a command's: a copy, whoever has the objects in it
 } checker;
 
 // How far a generic struct's instantiation has been taken, as every struct is (program.instance_step): one made
@@ -2231,6 +2233,7 @@ static type optional_field_type(const checker *c, const type t, const loc at)
         vec_push(d->fields, f);
         optional.decl->stored = d;
         vec_push(c->prog->optional_fields, d);
+        if (c->prog->instance_step >= INSTANCE_ORDERED) order_struct(c->prog, d); // The others are in order already
     }
     return (type){TY_STRUCT, optional.decl->stored, optional.of};
 }
@@ -3647,9 +3650,11 @@ static type check_expr_want_checked(checker *c, expr *e, const type stored, cons
 {
     const type want = read_type(stored);
     if (is_kept(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) return check_expr_want_object(c, e, want, checked);
+    if (e->kind == E_LITERAL && !checked) literal_of_values(c, e, want);
     type t = check_expr_want_any(c, e, want, checked);
     if (is_kept(t) && same_value(unkept(t), want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) t = open_object(c, e); // What it is now
-    else if (c->prog->marks && t.decl && want.decl && t.decl != want.decl && same_but_kept(t, want)) t = plain_again(c, e, t, want);
+    else if (c->prog->objects && t.decl && want.decl && t.decl != want.decl
+             && same_but_kept(t, want.kind == TY_OPTIONAL && t.kind != TY_OPTIONAL ? wrapped_value(want) : want)) t = plain_again(c, e, t, want);
     if (want.kind == TY_STRUCT && t.kind == TY_STRUCT && want.decl->task_handle && t.decl->task_handle
         && t.decl->task_origin && !want.decl->task_origin && same_type(want.decl->task_value, t.decl->task_value))
         note_side(t.decl->task_origin, want.decl->task_local ? TASK_LOCAL : TASK_MATCH, e->at);
@@ -3774,7 +3779,7 @@ static type check_literal(checker *c, expr *e)
         diag_error(e->at, "a lambda needs a Func type from its field, parameter or local");
         return T_ERR;
     }
-    e->type_alias = e->command_value || e->type_arg_ref ? NULL : authored_alias(c, e->name, e->at);
+    e->type_alias = e->command_value || e->made_type || e->type_arg_ref ? NULL : authored_alias(c, e->name, e->at);
     if (e->type_alias && e->type_alias->type_param && e->type_alias->alias_type.kind == TY_ERROR) {
         // V { } where V isn't known: a probe's (probe_generic), whose errors here would be the type argument's
         for (int i = 0; i < e->inits.count; i++) check_expr_want(c, e->inits.items[i].value, T_ERR);
@@ -3790,7 +3795,7 @@ static type check_literal(checker *c, expr *e)
         }
         d = t.decl;
     } else {
-        d = e->command_value ? e->command_value : find_type(c, e->name, e->at); // A command's call made it: its payload
+        d = e->command_value ? e->command_value : e->made_type ? e->made_type : find_type(c, e->name, e->at); // A command's call made it: its payload
     }
     if (d && d->kind == DECL_GENERIC_STRUCT) {
         diag_error(e->at, "'" STR_FMT "' is generic: write its types, like '" STR_FMT "<int> { ... }'", STR_ARG(e->name), STR_ARG(e->name));
@@ -3814,6 +3819,7 @@ static type check_literal(checker *c, expr *e)
         for (int i = 0; i < e->inits.count; i++) check_expr_want(c, e->inits.items[i].value, T_ERR);
         return T_ERR;
     }
+    if (d->kind == DECL_STRUCT && plain_code(c)) d = valued(c, (type){TY_STRUCT, d}, e->at).decl;
     e->type_decl = d;
     if (d->kind == DECL_COMPONENT && !e->authored_unit) d->code_makes = true;
     if (str_eq_c(d->qualified, "Box3D.MeshCollider") || str_eq_c(d->qualified, "Box3D.HeightFieldCollider"))
@@ -3828,6 +3834,8 @@ static type check_literal(checker *c, expr *e)
         break;
     }
 
+    const bool goes_out = c->goes_out;
+    c->goes_out |= e->command_value != NULL;
     for (int i = 0; i < e->inits.count; i++) {
         field_init *init = &e->inits.items[i];
         for (int j = 0; j < d->fields.count; j++) {
@@ -3879,6 +3887,7 @@ static type check_literal(checker *c, expr *e)
             note_conversion(init->field->type, value);
         }
     }
+    c->goes_out = goes_out;
     return decl_type(d);
 }
 
@@ -5406,6 +5415,12 @@ static void out_mismatch(checker *c, const decl *m, const param *p, const expr *
     }
 }
 
+// What a call names the parameter `p` by
+static str param_called(const param *p)
+{
+    return p->outside_name.len ? p->outside_name : p->name;
+}
+
 // A query of an async function's own, which a call may leave out (task_world.inc, "A query left out")
 static bool task_query_own(const decl *m, const param *p);
 static int task_queries_own(const decl *m);
@@ -5451,13 +5466,13 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         named = true;
         int found = -1;
         for (int k = 0; k < count; k++) {
-            if (str_eq(m->params.items[k].name, name)) found = k;
+            if (str_eq(param_called(&m->params.items[k]), name)) found = k;
         }
         if (found < 0) {
             if (!quiet) {
                 diag_error(e->arg_name_at.items[i], "'" STR_FMT "' has no parameter '" STR_FMT "'", STR_ARG(m->name), STR_ARG(name));
                 suggestion s = suggest_start(name);
-                for (int k = 0; k < count; k++) suggest_consider(&s, m->params.items[k].name);
+                for (int k = 0; k < count; k++) suggest_consider(&s, param_called(&m->params.items[k]));
                 suggest_note(&s);
                 if (m->is_worker && str_eq_c(name, "priority")) {
                     diag_note("write 'priority:' last: '" STR_FMT "(..., priority: WorkerPriority.Background)'",
@@ -5664,7 +5679,8 @@ static void check_method_args(checker *c, expr *e, decl *m)
         vec_push(c->calls, site);
     }
     int *param_of = arena_alloc(sizeof(int) * (size_t)(e->args.count ? e->args.count : 1));
-    const bool bound = bind_args(c, e, m, param_of, true);
+    const bool bound = bind_args(c, e, m, param_of, true), goes_out = c->goes_out;
+    c->goes_out = takes_copies(m);
     for (int i = 0; i < e->args.count; i++) {
         expr *arg = e->args.items[i];
         const param *p = param_of[i] >= 0 ? &m->params.items[param_of[i]] : NULL;
@@ -5691,6 +5707,7 @@ static void check_method_args(checker *c, expr *e, decl *m)
         }
         c->resident_arg = NULL;
     }
+    c->goes_out = goes_out;
     for (int i = 0; i < m->params.count; i++) vec_push(e->arg_want, m->params.items[i].type);
     if (m->takes_action && !e->block) {
         diag_error(e->at, "'" STR_FMT "' needs a block after the call: '" STR_FMT "(...) { ... }'", STR_ARG(m->name),
@@ -6098,10 +6115,12 @@ static bool infer_type(const decl *g, const type_ref *pattern, type actual, type
     return true; // Its shape isn't the argument's: whether the instantiation takes it is the call's to say
 }
 
-// What of a type is kept as objects (objects_check.inc), which its name doesn't say: _kept, or by its depth, _kept1
+// What of a type is kept as objects (objects_check.inc), which its name doesn't say: _kept, or by its depth, _kept1; and
+// _values of a class that has none (objects_values.inc)
 static void put_kept_letters(sb *out, type t)
 {
     for (int depth = 0; t.decl && depth < 16; depth++) {
+        if (t.kind == TY_STRUCT && t.decl->values_of) sb_put(out, "values_");
         if (t.kind == TY_STRUCT && t.decl->is_object) {
             sb_put(out, "kept");
             if (depth) sb_printf(out, "%d", depth);
@@ -6521,6 +6540,7 @@ static void take_step(checker *c, decl *d, const int step)
     switch (step) {
     case INSTANCE_FIELDS:
         resolve_field_types(&nested, d);
+        for (int i = 0; d->values_of && i < d->fields.count; i++) d->fields.items[i].type = valued(c, d->fields.items[i].type, d->fields.items[i].at);
         for (int k = 0; k < d->generic_methods.count; k++) check_generic_decl(&nested, d->generic_methods.items[k]);
         break;
     case INSTANCE_ORDERED:
@@ -6587,12 +6607,13 @@ static void ready_struct_instances(checker *c, const int step)
 
 // Generic struct `g` with type arguments `args`: the instantiation that has them, a struct of the program's made
 // the first time and taken as far as every struct is. A probe's is its own, never the program's. With `value_of`, the
-// one whose values are objects in a store, of the struct whose own are plain (objects_check.inc); `g` can be that struct.
-static decl *struct_instance(checker *c, decl *g, const type *args, const loc at, const bool probe, decl *value_of)
+// one whose values are objects in a store, of the struct whose own are plain (objects_check.inc), and with `values_of`, the
+// one that has plain values everywhere, of the struct that has objects (objects_values.inc); `g` can be that struct.
+static decl *struct_instance(checker *c, decl *g, const type *args, const loc at, const bool probe, decl *value_of, decl *values_of)
 {
     for (int i = 0; !probe && i < g->generic_instances.count; i++) {
         decl *d = g->generic_instances.items[i];
-        bool same = d->value_of == value_of;
+        bool same = d->value_of == value_of && d->values_of == values_of;
         for (int k = 0; k < g->type_params.count && same; k++) same = same_type_arg(d->type_args.items[k], args[k]);
         if (same) return d;
     }
@@ -6615,8 +6636,10 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     d->is_shared = g->is_shared || value_of;
     d->is_object = g->is_object || value_of;
     d->is_box = g->is_box;
-    d->is_class = g->is_class;
+    d->is_class = g->is_class && !values_of;
     d->value_of = value_of;
+    d->values_of = values_of;
+    if (values_of) d->methods.count = d->generic_methods.count = d->properties.count = 0; // It's made the other for those (whole_again)
     for (int k = 0; value_of && k < d->methods.count; k++) {
         decl *m = d->methods.items[k];
         if (m->is_operator || str_eq_c(m->name, "Interpolate")) { // Those work on plain values: the struct's own do (class_operator)
@@ -6641,6 +6664,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     c_name_of(g, &cname);
     put_type_args_suffix(&cname, d);
     if (value_of) sb_put(&cname, "_object");
+    if (values_of) sb_put(&cname, "_values");
     d->c_name = cname.data;
     if (!probe) {
         vec_push(g->generic_instances, d);
@@ -6667,7 +6691,7 @@ static void probe_generic(checker *c, decl *g)
     const bool quiet = diag_quiet_warnings(true);
     checker probe = {.prog = c->prog, .fields_ordered = true, .unit = g->unit, .probing = true, .root = c->root};
     if (g->kind == DECL_GENERIC_STRUCT) {
-        decl *d = struct_instance(&probe, g, unknown, g->at, true, NULL);
+        decl *d = struct_instance(&probe, g, unknown, g->at, true, NULL, NULL);
         g->probe = d;
         for (int k = 0; d && k < d->generic_methods.count; k++) probe_generic(&probe, d->generic_methods.items[k]);
     } else {
@@ -6745,7 +6769,7 @@ static type resolve_instance(const checker *c, const type_ref *r, const type_pla
         if (!type_arg_ok(args[k], arg->at, g->type_params.items[k])) return T_ERR;
     }
     if (!type_rules_met(c, g, args, at, true)) return T_ERR;
-    decl *d = struct_instance((checker *)c, g, args, at, false, NULL);
+    decl *d = struct_instance((checker *)c, g, args, at, false, NULL, NULL);
     return d ? (type){TY_STRUCT, d} : T_ERR;
 }
 
@@ -6875,6 +6899,8 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
                                 c->statement_call == e, c->loop_depth > 0 || c->loop_header > 0};
         vec_push(c->calls, site);
     }
+    const bool goes_out = c->goes_out;
+    c->goes_out = takes_copies(m);
     for (int i = 0; i < written; i++) {
         expr *arg = e->args.items[i];
         const type want = m->params.items[param_of[best][i]].type;
@@ -6900,6 +6926,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         const type inner = want.kind == TY_OPTIONAL ? wrapped_value(want) : want;
         if (inner.kind == TY_BYTE && arg->type.kind == TY_INT && fold_int(arg, &value) && value >= 0 && value <= 255) arg->type = inner;
     }
+    c->goes_out = goes_out;
     for (int i = 0; i < m->params.count; i++) vec_push(e->arg_want, m->params.items[i].type);
     settle_args(e, m, param_of[best]);
     check_arg_types(c, e, m);
@@ -10236,6 +10263,7 @@ static type check_json_call(checker *c, expr *e)
                        STR_ARG(e->type_arg));
             return T_ERR;
         }
+        t = valued(c, t, e->type_arg_qual_at);
         const type source = e->args.items[0]->type;
         if (source.kind == TY_ERROR) return T_ERR;
         if (source.kind != TY_STRING && !(source.kind == TY_LIST && list_element(source).kind == TY_BYTE)) {
@@ -10253,6 +10281,10 @@ static type check_json_call(checker *c, expr *e)
             return T_ERR;
         }
         t = e->args.items[0]->type;
+        if (c->prog->objects && holds_objects(t)) { // What its objects have now
+            e->args.items[0]->taken = true;
+            t = check_expr_want_checked(c, e->args.items[0], valued(c, t, e->at), true);
+        }
         if (!json_takes(t, e->args.items[0]->at, "Json.Write")) return T_ERR;
     }
     const int root = json_root_of(c->prog, t);
@@ -10309,7 +10341,8 @@ static void check_match_result_attribute(checker *c, const decl *d, const field 
     const decl *in = NULL;
     const field *at = NULL;
     type why = T_ERR;
-    if (!json_holds(f->type, true, &why, &in, &at, outer, 0)) {
+    const type held = c->prog->objects ? valued(c, f->type, a->at) : f->type;
+    if (!json_holds(held, true, &why, &in, &at, outer, 0)) {
         if (in) diag_error(a->at, "the match's result can't hold %s, which is in '" STR_FMT "." STR_FMT "'", type_name(why), STR_ARG(in->name), STR_ARG(at->name));
         else diag_error(a->at, "the match's result can't hold %s", type_name(why));
         if (why.kind == TY_ENTITY || why.kind == TY_LOCAL_ENTITY)
@@ -10319,7 +10352,7 @@ static void check_match_result_attribute(checker *c, const decl *d, const field 
     }
     const struct field_mark mark = {(decl *)d, (int)(f - d->fields.items), a->at};
     vec_push(prog->result_marks, mark);
-    if (builds(prog)) mark_json(prog, f->type, false);
+    if (builds(prog) && same_type(held, f->type)) mark_json(prog, f->type, false); // (result_values, where it's another)
 }
 
 static type check_from_bytes(checker *c, expr *e)
@@ -10746,7 +10779,8 @@ static type check_method(checker *c, expr *e)
         return T_ERR;
     }
 
-    const type obj = check_read(c, e->object, str_eq_c(e->name, "Has"));
+    type obj = check_read(c, e->object, str_eq_c(e->name, "Has"));
+    if (obj.kind == TY_STRUCT && obj.decl->values_of) obj = whole_again(c, e->object);
     // A value of the game's type: its method's call says it (refuse_type_args), or picks the generic one
     if (stray_type_arg && !named_receiver && !(obj.kind == TY_ENTITY && (str_eq_c(e->name, "PatchVisibility") || str_eq_c(e->name, "DestroyAlone")))
         && !(obj.kind == TY_LIST && e->block && (str_eq_c(e->name, "Select") || str_eq_c(e->name, "Fold")))
@@ -12165,9 +12199,10 @@ static type check_member(checker *c, expr *e)
     c->device_whole_ok = e->object; // devices.gamepad reads what it names, not all of devices
     c->in_place_ok = e->object;     // state.tail reads its field where the state is
     c->member_object = e->object;
-    const type obj = check_read(c, e->object, false);
+    type obj = check_read(c, e->object, false);
     if (obj.kind == TY_ERROR) return T_ERR;
     if (is_data_value(obj)) return check_data_read(c, e, obj);
+    if (obj.kind == TY_STRUCT && obj.decl->values_of && find_property(obj.decl->values_of, e->member)) obj = whole_again(c, e->object);
 
     if (obj.kind == TY_STRUCT && obj.decl->task_handle) {
         if (!str_eq_c(e->member, "isRunning") && !str_eq_c(e->member, "isCompleted") && !str_eq_c(e->member, "isCancelled")) {
@@ -13426,6 +13461,7 @@ static type check_sort(checker *c, expr *e, const type list)
 }
 
 #include "list_blocks.inc"
+#include "objects_values.inc"
 #include "names_check.inc"
 #include "outs_check.inc"
 
@@ -17641,6 +17677,7 @@ static void check_var(checker *c, stmt *s)
             s->type = T_ERR;
         }
         if (optional) s->type = optional_type(c, s->type, at);
+        if (plain_local(c, s->type, s->value) || (local_task(c) && c->prog->objects)) s->type = valued(c, s->type, at);
         if (s->value->kind == E_DEFAULT || s->value->kind == E_NULL || (optional && s->value->kind == E_LIST)) {
             value = check_expr_want(c, s->value, s->type);
         } else if (s->value->kind == E_LIST && !is_box(s->type)) {
@@ -20700,6 +20737,7 @@ static void check_signature(checker *c, decl *m)
     // A function can return a grid code made: the caller's, in the scratch area, as a list is
     c->grid_param = !m->is_extern && !m->is_async && !m->is_operator && !m->is_interpolate && !m->is_worker;
     m->return_type = method_type(c, type_ref_or_text(m->return_type_ref, m->return_type_name), m->return_type_qual_at, true);
+    if (outside_match(c)) m->return_type = valued(c, m->return_type, m->return_type_qual_at);
     c->grid_param = false;
     if (holds_mesh(m->return_type) && (m->is_extern || m->is_async)) {
         diag_error(m->return_type_qual_at, m->is_extern ? "C can't return a Mesh" : "a task can't return a Mesh");
@@ -20740,6 +20778,7 @@ static void check_signature(checker *c, decl *m)
         c->grid_param = !m->is_extern && !m->is_operator && !m->is_interpolate && !m->takes_action;
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
+        if (outside_match(c)) p->type = valued(c, p->type, p->at);
         if (k < 64 && (m->object_version.params >> k & 1)) p->type = kept_type(c, p->type, p->at);
         param_of_object(c, m, p);
         if (p->type.kind == TY_INPUT) {
@@ -21462,6 +21501,7 @@ static void check_method_body(checker *c, decl *m)
     c->unit = m->unit;
     const int outs = c->outs;
     const int errors = diag_error_count();
+    if (m->is_worker) objects_on_entry(c, m, m->body, false);
     check_stmt(c, m->body);
     check_body_assigned(c, m, m->body, outs, errors);
     const type_kind ret = m->return_type.kind;
@@ -28537,9 +28577,12 @@ bool check(program *prog)
     c.declaring = NULL;
     for (int i = 0; i < prog->local_parts.count; i++) {
         c.unit = prog->local_parts.items[i]->unit;
+        if (prog->objects) c.declaring = prog->local_parts.items[i];
         resolve_field_types(&c, prog->local_parts.items[i]);
     }
+    c.declaring = NULL;
     data_resolve_shapes(&c);
+    outside_fields(&c);
     check_changed(&c); // Changed<Health.value>'s events, with the fields' types
     // Field references can instantiate a model before a later contract's
     // fields resolve. Build their checked catalogs once all field types exist.
@@ -28821,12 +28864,14 @@ bool check(program *prog)
         }
         const int errors = diag_error_count();
         const int outs = c.outs;
+        if (d->params.count && d->params.items[0].command_payload) objects_on_entry(&c, d, d->body, true);
         check_stmt(&c, d->body);
         check_body_assigned(&c, NULL, d->body, outs, errors);
         if (diag_error_count() == errors) vec_push(c.access_warnings, d); // Transitive Set can write a mutable binding
     }
     for (int i = replaced_before; i < prog->replaced.count; i++) check_replaced(&c, prog->replaced.items[i]);
     finish_callables(&c);
+    result_values(&c);
     // Called placements have been checked independently. An unused method is
     // still checked once, in match placement, so unused bodies don't hide errors.
     for (int i = 0; i < prog->components.count; i++) {

@@ -37644,22 +37644,31 @@ static void gen_match_result(gen *g)
               "    const uint64_t mark = purr_scratch_mark();\n");
     if (prog->uses_heap) sb_put(o, "    purr_heaps *match = purr_world_heaps[PURR_IN_MATCH], *local = purr_world_heaps[PURR_IN_LOCAL];\n"
                                    "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, local);\n");
+    bool objects = false;
+    for (int i = 0; i < prog->result_marks.count; i++) objects |= prog->result_marks.items[i].values != NULL;
+    if (objects) sb_put(o, "    purr_store *const stores = purr_active_stores;\n    purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
     sb_put(o, "    purr_str a = PURR_STR_EMPTY;\n");
     for (int i = 0; i < prog->result_marks.count; i++) {
         const field *f = &prog->result_marks.items[i].component->fields.items[prog->result_marks.items[i].field];
         const bool optional = is_stored_optional(f->type);
         sb value = {0};
         sb_printf(&value, "w->%s.%s%s%s", name, field_cname(f), optional ? "." : "", optional ? field_cname(&f->type.decl->fields.items[0]) : "");
+        const decl *const values = prog->result_marks.items[i].values;
         if (!whole) sb_printf(o, "    a = purr_str_add_cstr(a, \"%s\\\"" STR_FMT "\\\":\");\n", i ? "," : "{", STR_ARG(f->name));
+        sb plain = {0};
+        if (values) sb_printf(&plain, "purr_plain%d", i); // Its objects, as what they have now
         if (!optional) {
-            gen_json_write_part(o, f->type, value.data, "    ");
+            if (values) sb_printf(o, "    const %s %s = %s(%s);\n", c_type(values->return_type), plain.data, routine_cname(values), value.data);
+            gen_json_write_part(o, values ? values->return_type : f->type, values ? plain.data : value.data, "    ");
             continue;
         }
         sb_printf(o, "    if (w->%s.%s.%s) {\n", name, field_cname(f), field_cname(&f->type.decl->fields.items[1]));
-        gen_json_write_part(o, f->type.decl->fields.items[0].type, value.data, "        ");
+        if (values) sb_printf(o, "        const %s %s = %s(%s);\n", c_type(values->return_type), plain.data, routine_cname(values), value.data);
+        gen_json_write_part(o, values ? values->return_type : f->type.decl->fields.items[0].type, values ? plain.data : value.data, "        ");
         sb_put(o, "    } else {\n        a = purr_str_add_cstr(a, \"null\");\n    }\n");
     }
     if (!whole) sb_put(o, "    a = purr_str_add_cstr(a, \"}\");\n");
+    if (objects) sb_put(o, "    purr_stores_use(stores);\n");
     sb_put(o, "    const uint32_t size = (uint32_t)a.bytes;\n"
               "    if (size <= capacity) memcpy(out, a.ptr, size);\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(match, local);\n");
@@ -38285,13 +38294,19 @@ static layout_decls layout_kinds(const layout_decls *types)
     return out;
 }
 
-static int layout_index(const layout_decls *list, const decl *d)
+static int layout_row(const layout_decls *list, const decl *d)
 {
-    if (d->plain_of) d = d->plain_of;
     for (int i = 0; i < list->count; i++) {
         if (list->items[i] == d) return i;
     }
     return -1;
+}
+
+// Which type another program knows `d` as: a struct whose objects are plain values is the one it is that of
+static int layout_index(const layout_decls *list, const decl *d)
+{
+    if (d->plain_of) d = d->plain_of;
+    return layout_row(list, d->values_of ? d->values_of : d);
 }
 
 // The lists, arrays, maps, sets and grids the types' fields hold, and those these hold: each a type of the layout's
@@ -38453,9 +38468,9 @@ static const char *layout_field_name(const type t)
 static const char *layout_type_name(const decl *d)
 {
     const type t = {d->kind == DECL_COMPONENT ? TY_COMPONENT : TY_STRUCT, (decl *)d};
-    if (!d->part_of) return layout_name(t);
+    if (!d->part_of && !d->values_of) return layout_name(t);
     sb b = {0};
-    sb_printf(&b, STR_FMT " local", STR_ARG(d->qualified));
+    sb_printf(&b, STR_FMT " %s", STR_ARG(d->qualified), d->part_of ? "local" : "values");
     return b.data;
 }
 
@@ -38539,6 +38554,7 @@ typedef struct layout_refs {
     layout_decls types, enums, kinds;
     layout_helds helds;
     int objects;
+    bool shown; // The one another program is given (gen_plain_layout)
 } layout_refs;
 
 static int layout_object(const layout_refs *r, const decl *d)
@@ -38723,7 +38739,7 @@ static void gen_layout_field(sb *o, const layout_refs *r, const str name, const 
     }
     const int held = layout_holds(t) ? layout_held_index(&r->helds, t) : -1; // (None in what another program has: plain.h)
     const int ref = layout_holds(t)        ? held >= 0 ? r->types.count + held : -1
-                  : t.kind == TY_STRUCT    ? layout_index(&r->types, t.decl)
+                  : t.kind == TY_STRUCT    ? (r->shown ? layout_index : layout_row)(&r->types, t.decl)
                   : t.kind == TY_ENUM      ? layout_index(&r->enums, t.decl)
                   : named                  ? r->enums.count + layout_index(&r->kinds, named)
                                            : -1;
@@ -38814,7 +38830,7 @@ static void gen_plain_layout(gen *g, const layout_refs *of, const int enum_count
 {
     if (!g->prog->plains.count) return;
     sb *o = &g->c;
-    const layout_refs refs = {of->types, of->enums, of->kinds, {0}, 0};
+    const layout_refs refs = {of->types, of->enums, of->kinds, {0}, 0, true};
     for (int i = 0; i < refs.types.count; i++) {
         if (refs.types.items[i]->plain) gen_layout_fields(o, &refs, refs.types.items[i]->plain, "purr_plain_fields", i);
     }

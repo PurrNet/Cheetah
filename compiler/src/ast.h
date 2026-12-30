@@ -455,6 +455,7 @@ typedef struct param {
     str type_name;
     const type_ref *type_ref; // The type as written; NULL for `ownership` and the parameters the checker makes
     str name; // Empty for with/without, and for a trigger without a name: `event(EarlySpawned)`.
+    str outside_name; // ...what callers know it by, where the code's own local has that name (objects_on_entry)
     loc at;   // The first token, a modifier or the type
     type type;
     loc type_at;      // The type's name (the last part if it's qualified)
@@ -853,6 +854,7 @@ typedef struct decl {
     bool is_shared;   // `shared struct Slot { ... }`: reference-counted object in a purr_store
     bool is_object;   // ...by what its language means by it, not by a word (objects_check.inc): a place that has no T? always has one
     struct decl *value_of; // ...that is the same as this struct but for that, which places that keep a plain value have
+    struct decl *values_of; // This is `values_of` with plain values in every place, for what goes in and out of the match (objects_values.inc)
     bool is_class;    // Its values are objects in its language, and plain ones here wherever that is the same
     bool is_box;      // ...and what it is there for is the collection in its one field: PurrKept<List<int>>
     int shared_index; // Index in prog->shared_structs, or -1
@@ -1850,6 +1852,7 @@ struct expr {
     // takes an entity (decl.needs_target)
     bool implicit_target;
     struct decl *command_value; // E_LITERAL: the payload a command's call makes, of this command's type
+    struct decl *made_type;     // E_LITERAL the checker wrote: the struct it makes, whatever its name means there
     struct expr *command_namespace; // `Shop` of `Shop.Buy(1)`, a command's call written with its namespace (an E_CALL)
     bool payload_value;         // E_MEMBER: a value a command's code reads by name, `slot`, of its payload
 
@@ -2519,6 +2522,7 @@ typedef struct program {
     const struct names *names_found; // ...and what this one did
     const struct object_marks *objects_found; // ...those, or NULL where the game is right with values alone (objects_flow.h)
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
+    decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
     const struct sharing_options *sharing; // purrc --sharing: which places keep objects nobody else keeps (sharing.h), or NULL
@@ -2667,7 +2671,8 @@ typedef struct program {
     // The [Position] vectors of match components, which say where an entity is:
     // it goes by the first of the game's it has, then of the packages', then
     // by its Transform
-    VEC(struct field_mark { decl *component; int field; loc at; }) positions;
+    // (`values`: a [MatchResult] field's, where it holds objects: the function that gives its plain value)
+    VEC(struct field_mark { decl *component; int field; loc at; decl *values; }) positions;
     // [Together] Entity fields: what one names is kept on the same shard as the entity that has it
     VEC(struct field_mark) together;
     // The fields marked [MatchResult], all of one singleton, in its order (codegen.c, gen_match_result)

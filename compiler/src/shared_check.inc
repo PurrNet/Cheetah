@@ -347,6 +347,7 @@ static bool shared_take_calls(decl *fn)
     bool changed = false;
     for (int i = 0; i < fn->shared_calls.count; i++) {
         const decl *to = fn->shared_calls.items[i];
+        if (to->is_worker) continue; // Its objects are no one else's
         const comp_mask *from[] = {&to->shared_reads, &to->shared_writes, &to->shared_allocs, &to->shared_rcs};
         comp_mask *into[] = {&fn->shared_reads, &fn->shared_writes, &fn->shared_allocs, &fn->shared_rcs};
         for (int k = 0; k < 4; k++) {
@@ -1059,7 +1060,7 @@ static void plan_shared_alloc_gather(const program *prog, decl *sys)
 
 static void shared_check_local_access(const decl *d)
 {
-    if (!d) return;
+    if (!d || d->is_worker) return; // (A worker's are in stores of its own: gen_workers)
     if ((d->is_local || d->is_view)
         && (mask_any(d->shared_writes) || mask_any(d->shared_allocs) || mask_any(d->shared_rcs))) {
         diag_error(d->at, "local code or a view can't create or change a shared struct");

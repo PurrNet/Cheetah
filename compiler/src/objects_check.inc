@@ -112,6 +112,7 @@ static void objects_begin(program *prog)
     }
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
+        if (d->kind == DECL_GENERIC && d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) prog->object_remake = d;
         if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) continue;
         if (d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
             d->is_object = d->is_box = true;
@@ -154,7 +155,19 @@ static bool same_value(const type a, const type b) { return a.kind == b.kind && 
 
 static type check_expr_want_any(checker *c, expr *e, type stored, bool checked);
 static type check_expr_want_checked(checker *c, expr *e, type want, bool checked);
-static decl *struct_instance(checker *c, decl *g, const type *args, loc at, bool probe, decl *value_of);
+static decl *struct_instance(checker *c, decl *g, const type *args, loc at, bool probe, decl *value_of, decl *values_of);
+static type valued(const checker *c, type t, loc at);
+static type whole(const checker *c, type t, loc at);
+static type remade(checker *c, expr *e, type want);
+static type whole_again(checker *c, expr *e);
+static bool holds_objects(type t);
+static void outside_fields(checker *c);
+static void result_values(checker *c);
+static void literal_of_values(checker *c, expr *e, type want);
+static bool local_task(const checker *c);
+static bool plain_code(const checker *c);
+static bool plain_local(const checker *c, type t, const expr *value);
+static void objects_on_entry(checker *c, decl *code, stmt *body, bool command);
 static bool local_code(const checker *c);
 
 // The type of a place that keeps a `t` as an object
@@ -164,11 +177,11 @@ static type kept_type(const checker *c, const type t, const loc at)
     if (!is_value_of_object(t) || !c->prog->object_box) return t;
     if (t.kind == TY_STRUCT) {
         decl *g = t.decl->generic_of ? (decl *)t.decl->generic_of : t.decl;
-        decl *twin = struct_instance((checker *)c, g, t.decl->type_args.items, at, false, t.decl);
+        decl *twin = struct_instance((checker *)c, g, t.decl->type_args.items, at, false, t.decl, NULL);
         return twin ? (type){TY_STRUCT, twin, t.of} : T_ERR;
     }
     const type args[1] = {{t.kind, t.decl, NULL}};
-    decl *box = struct_instance((checker *)c, c->prog->object_box, args, at, false, NULL);
+    decl *box = struct_instance((checker *)c, c->prog->object_box, args, at, false, NULL, NULL);
     if (!box) return T_ERR;
     if (box->name.len > 8 && memcmp(box->name.ptr, "PurrKept", 8) == 0) { // What messages say of it: the collection, as it's written
         sb shown = {0};
@@ -197,17 +210,33 @@ static bool marked_kept(const checker *c, const loc at, const int part, const ty
     return (code->object_version.groups & group) != 0;
 }
 
+// Whether another program calls `m` with values of its own, and no world
+static bool native_code(const decl *m) { return m && attribute_named(m, "Native"); }
+
+// Whether what `m` is handed, and gives, is a copy by what it is: it runs outside the match
+static bool takes_copies(const decl *m) { return m->is_worker || m->is_extern || native_code(m); }
+
+// Whether what is being read is of a value that goes into the match or out of it, which has plain values (objects_values.inc):
+// a command's fields, what a worker, C or [Native] code takes and gives
+static bool outside_match(const checker *c)
+{
+    const decl *d = c->declaring;
+    if (d && (d->values_of || (d->kind == DECL_EVENT && d->is_command))) return true;
+    return c->signing && takes_copies(c->signing);
+}
+
 // Whether a type written at `place` can keep objects
 static bool keeps_objects(const checker *c, const type_place place)
 {
     if (!c->prog->object_box || (c->prog->objects == OBJECTS_STORED && !objects_unit(c->prog, c->unit))) return false;
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
+    if (c->on_entry) return true;
+    if (outside_match(c)) return false;
     const decl *d = c->declaring;
-    if (d && (d->kind == DECL_INPUT || d->data_shape || (d->kind == DECL_EVENT && d->is_command) || d->is_local)) return false;
-    // An operator works on values and gives one; C code and a worker have no way to a store
-    const decl *m = object_code(c);
-    if (m && (m->is_operator || str_eq_c(m->name, "Interpolate") || m->is_extern || m->is_worker)) return false;
-    return !local_code(c) && !c->in_input;
+    if (d && (d->kind == DECL_INPUT || d->data_shape || d->part_of || (d->is_local && (d->kind != DECL_FUNCTION || d->is_async)))) return false;
+    const decl *m = object_code(c); // (An operator works on values and gives one)
+    if (m && (m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m))) return false;
+    return !local_code(c) && !local_task(c) && !c->in_input;
 }
 
 // `place` has an object other places have too, and is one that can't: what it is that can't, and what to write
@@ -215,10 +244,9 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
 {
     const decl *d = c->declaring;
     const decl *m = object_code(c);
-    const char *what = d && d->kind == DECL_INPUT ? "an input" : d && d->kind == DECL_EVENT && d->is_command ? "a command"
-        : d && d->data_shape ? "a data row" : place == PLACE_CONST ? "a constant" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
-        : place == ARG_CELL ? "a grid" : m && m->is_extern ? "a C function" : m && m->is_worker ? "a worker"
-        : m && m->is_operator ? "an operator" : local_code(c) || (d && d->is_local) ? "local code" : "this";
+    const char *what = d && d->kind == DECL_INPUT ? "an input" : d && d->data_shape ? "a data row" : place == PLACE_CONST ? "a constant" : place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
+        : place == ARG_CELL ? "a grid"
+        : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : local_code(c) || local_task(c) || (d && (d->is_local || d->part_of)) ? "local code" : "this";
     diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
     diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
     return T_ERR;
@@ -226,7 +254,8 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
 
 static type kept_part(const checker *c, const type t, const type_place place, const loc written, const int part, const loc at)
 {
-    if (!is_value_of_object(t) || (c->prog->objects == OBJECTS_MARKED && !marked_kept(c, written, part, t)) || object_plain_list(c->prog, t)) return t;
+    if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry)) return t;
+    if ((c->prog->objects == OBJECTS_MARKED && !marked_kept(c, written, part, t)) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
     int kind;
     if (c->prog->objects == OBJECTS_MARKED
@@ -263,7 +292,7 @@ static type kept_parts(const checker *c, const type t, const type_place place, c
             if (args[i].kind == TY_ERROR) return T_ERR;
             other |= args[i].decl != t.decl->type_args.items[i].decl;
         }
-        decl *const d = other ? struct_instance((checker *)c, t.decl->generic_of, args, at, false, NULL) : t.decl;
+        decl *const d = other ? struct_instance((checker *)c, t.decl->generic_of, args, at, false, NULL, NULL) : t.decl;
         if (!d) return T_ERR;
         now = (type){TY_STRUCT, d, t.of};
     }
@@ -328,13 +357,53 @@ static type new_object(checker *c, expr *e, const type kept)
 
 static bool lost_object(const checker *c, const expr *e);
 static type made_again(checker *c, expr *e, type want);
+static bool same_but_kept(type a, type b);
+static type open_object(checker *c, expr *e);
+
+// The first field in a `t`, or in what it holds, that keeps an object
+static const field *kept_field(const type t, const int depth)
+{
+    for (int i = 0; t.decl && depth < 8 && i < t.decl->fields.count; i++) {
+        const field *f = &t.decl->fields.items[i];
+        const type held = is_stored_optional(f->type) ? f->type.decl->fields.items[0].type : f->type;
+        if (is_kept(held)) return is_collection(t) || t.kind == TY_OPTIONAL ? NULL : f;
+        const field *in = held.decl && !held.decl->is_shared && !held.decl->task_handle ? kept_field(held, depth + 1) : NULL;
+        if (in) return in;
+    }
+    return NULL;
+}
+
+// Whether the checked expression `e`, a `t` with objects of the match's in it, goes where this machine's own code would have
+// a copy of them: said, as in the game's language it has those
+static bool local_copy(const checker *c, const expr *e, const type t)
+{
+    if (!plain_code(c) || c->goes_out || e->taken) return false;
+    const field *f = kept_field(t, 0);
+    if (f) {
+        diag_error(e->at, "the '" STR_FMT "' of this %s is an object the match has in another place too, and local code can't keep one of those yet",
+                   STR_ARG(f->name), type_name(t));
+        diag_note("make one of its own here, with a copy of what it needs: '" STR_FMT " = value." STR_FMT ".Copy()'", STR_ARG(f->name), STR_ARG(f->name));
+    } else {
+        diag_error(e->at, "what is in this %s are objects the match has in other places too, and local code can't keep one of those yet", type_name(t));
+        diag_note("read them where the match has them, or keep a '.Copy()' of each");
+    }
+    return true;
+}
 
 // The checked expression `e`, a plain `t`, for a place of the type `want`, which is the same but for what of it is kept as
 // objects: made again as that
-static type plain_again(checker *c, expr *e, const type t, const type want)
+static type plain_again(checker *c, expr *e, type t, type want)
 {
-    if (c->prog->objects != OBJECTS_MARKED || !is_collection(t) || t.kind == TY_SET || is_kept(want)) return t;
-    return lost_object(c, e) ? T_ERR : made_again(c, e, want);
+    if (t.kind != TY_OPTIONAL && want.kind == TY_OPTIONAL) want = wrapped_value(want);
+    if (is_kept(want)) return t;
+    if (is_kept(t)) {
+        if (!same_but_kept(t, want)) return t;
+        t = open_object(c, e);
+        if (same_value(t, want)) return t;
+    }
+    if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL) return t;
+    if (holds_objects(want) ? lost_object(c, e) : local_copy(c, e, t)) return T_ERR;
+    return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL ? remade(c, e, want) : made_again(c, e, want);
 }
 
 // Whether the class of an object has an operator of its own for `op`. It works on plain values, which its operands are
@@ -358,6 +427,7 @@ static type open_box(checker *c, expr *e)
     const type t = box->type;
     memset(e, 0, sizeof *e);
     e->kind = E_MEMBER;
+    e->taken = box->taken;
     e->at = box->at;
     e->end = box->end;
     e->object = box;
@@ -381,6 +451,7 @@ static type open_object(checker *c, expr *e)
     const type plain = unkept(object->type);
     memset(e, 0, sizeof *e);
     e->kind = E_LITERAL;
+    e->taken = object->taken;
     e->at = object->at;
     e->end = object->end;
     e->name = plain.decl->name;
@@ -437,8 +508,6 @@ static bool assign_operator(checker *c, stmt *s, const type target, type value)
 }
 
 static type check_conditional(checker *c, expr *e, type want_list, bool checked);
-static type made_again(checker *c, expr *e, type want);
-static bool same_but_kept(type a, type b);
 static bool untyped_list_side(const expr *e);
 
 // Whether `e` is a place that this machine's code, which only reads the match, may give a name with a written type. That
@@ -498,6 +567,7 @@ static type check_expr_want_object(checker *c, expr *e, const type want, const b
     if (e->kind == E_CONDITIONAL) return e->type = check_conditional(c, e, want, checked); // Each side is one, or becomes one
     const bool written = e->kind == E_LIST || (e->kind == E_DEFAULT && kept.decl->is_box) || untyped_list_side(e);
     type t = check_expr_want_any(c, e, written ? plain : want, checked);
+    if (t.kind == TY_OPTIONAL && want.kind == TY_OPTIONAL && !same_value(t, want) && same_but_kept(t, want)) return plain_again(c, e, t, want);
     if (!same_value(t, plain) && !is_kept(t) && t.kind != TY_OPTIONAL && same_but_kept(t, plain)) t = plain_again(c, e, t, plain);
     if (!same_value(t, plain)) return t;
     return lost_object(c, e) ? T_ERR : new_object(c, e, kept);
@@ -523,6 +593,8 @@ static bool same_but_kept(type a, type b)
     case TY_GRID:
     case TY_OPTIONAL: return same_but_kept(a.decl->fields.items[0].type, b.decl->fields.items[0].type);
     case TY_STRUCT:
+        if (a.decl->values_of) return same_but_kept((type){TY_STRUCT, a.decl->values_of}, b);
+        if (b.decl->values_of) return same_but_kept(a, (type){TY_STRUCT, b.decl->values_of});
         if (!a.decl->generic_of || a.decl->generic_of != b.decl->generic_of) return same_type(a, b);
         for (int i = 0; i < a.decl->type_args.count; i++) {
             if (!same_but_kept(a.decl->type_args.items[i], b.decl->type_args.items[i])) return false;
@@ -604,7 +676,9 @@ static decl *version_called(checker *c, const expr *e, decl *m, const int *param
 static type kept_value(checker *c, expr *e, const type t, const loc at)
 {
     if (!c->prog->objects) return t;
-    const type kept = kept_here(c, t, PLACE_LOCAL, at, e->at);
+    // (A place of the match's, read by this machine's code, is read as the match has it)
+    const bool made = plain_code(c) && (local_task(c) || !(e->kind == E_NAME || e->kind == E_MEMBER || e->kind == E_INDEX)) && !e->copied;
+    const type kept = kept_here(c, made ? valued(c, t, e->at) : whole(c, t, e->at), PLACE_LOCAL, at, e->at);
     if (kept.kind == TY_ERROR || same_type(kept, t)) return kept;
     return is_value_of_object(t) && is_kept(kept) && same_value(unkept(kept), t) ? new_object(c, e, kept) : check_expr_want_checked(c, e, kept, true);
 }

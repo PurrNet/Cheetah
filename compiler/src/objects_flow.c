@@ -411,7 +411,7 @@ static shape *flow_call(ctx *c, const expr *e, const decl *d)
     flow *const f = c->f;
     const bool operator = e->kind == E_BINARY || e->kind == E_UNARY;
     const shape *self = e->object && !names_no_value(e->object) ? flow_expr(c, e->object) : NULL;
-    if (operator || !d || !d->body || d->is_operator) { // Of plain values, or not Purr's: what it gives is new
+    if (operator || !d || !d->body || d->is_operator || d->is_worker) { // Of plain values, or not the match's: what it gives is new
         if (operator) flow_expr(c, e->lhs), e->rhs ? flow_expr(c, e->rhs) : NULL;
         else flow_args(c, e);
         if (e->block) flow_stmt(c, e->block);
@@ -681,8 +681,9 @@ static void flow_stmt(ctx *c, const stmt *s)
 // ---------------------------------------------------------------------------
 // The game
 
-// Whether its code is this machine's: it reads the match's objects as the plain values they are then
-static bool local_code(const decl *d) { return d->is_local || d->is_view || d->listens; }
+// Whether its code is this machine's: it reads the match's objects as the plain values they are then. (A worker has a match
+// of its own, for its objects)
+static bool local_code(const decl *d) { return (d->is_local && !d->is_worker) || d->is_view || d->listens; }
 
 static void flow_code(flow *f, const decl *d, const stmt *body)
 {
@@ -816,7 +817,7 @@ static bool kept(const type t) { return t.kind == TY_STRUCT && t.decl && t.decl-
 static const expr *read_plainly(const expr *e)
 {
     while (e && (e->kind == E_DEFAULTED || e->kind == E_TRY) && !e->copied) e = e->lhs;
-    if (!e || e->copied) return NULL;
+    if (!e || e->copied || e->taken) return NULL;
     const expr *from = NULL;
     if (e->kind == E_LITERAL && e->of_value && e->inits.count == 1) from = e->inits.items[0].value;
     else if (e->kind == E_MEMBER && e->object && e->object->type.decl && e->object->type.decl->is_box) from = e->object;
@@ -841,15 +842,15 @@ static void lost_in_expr(const expr *e, void *with)
 {
     (void)with;
     if (e->kind == E_LIST) for (int i = 0; i < e->args.count; i++) lost(e->args.items[i]);
-    if (e->kind == E_LITERAL && !e->of_value) for (int i = 0; i < e->inits.count; i++) lost(e->inits.items[i].value);
+    if (e->kind == E_LITERAL && !e->of_value && !(e->type_decl && e->type_decl->values_of)) for (int i = 0; i < e->inits.count; i++) lost(e->inits.items[i].value);
     const bool grows = str_eq_c(e->name, "Add") || str_eq_c(e->name, "Insert") || str_eq_c(e->name, "Set") || str_eq_c(e->name, "Fill") || str_eq_c(e->name, "Resize");
     if (grows && (e->call == CALL_LIST || e->call == CALL_MAP || e->call == CALL_GRID)) for (int i = 0; i < e->args.count; i++) lost(e->args.items[i]);
 }
 
 static void lost_in_stmt(const stmt *s, void *with)
 {
-    (void)with;
-    if (s->kind == S_RETURN) lost(s->value);
+    const decl *const code = with;
+    if (s->kind == S_RETURN && !code->is_worker) lost(s->value); // (What a worker gives goes out of its match: plain values)
     if (s->kind != S_ASSIGN || s->op != T_ASSIGN) return;
     const expr *t = s->target;
     if (t->kind == E_MEMBER || t->kind == E_INDEX || (t->kind == E_NAME && t->bind == BIND_FIELD)) lost(s->value);
@@ -857,8 +858,8 @@ static void lost_in_stmt(const stmt *s, void *with)
 
 static void lost_in(flow *f, const decl *d, const stmt *body)
 {
-    (void)f;
-    if (body && !local_code(d) && !d->is_operator) each_in_stmt(body, &(each_in){.expr = lost_in_expr, .stmt = lost_in_stmt});
+    if (!body || local_code(d) || d->is_operator || (d->generic_of && d->generic_of == f->prog->object_remake)) return;
+    each_in_stmt(body, &(each_in){.expr = lost_in_expr, .stmt = lost_in_stmt, .with = (void *)d});
 }
 
 void objects_lost(const program *prog)
