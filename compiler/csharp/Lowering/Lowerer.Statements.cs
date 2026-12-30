@@ -533,7 +533,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsCollection(m.ContainingType, "Dictionary") && m.Name == "Add" && call.ArgumentList.Arguments.Count == 2 && Hinted(call, m))
                     return Expression(access.Expression) + "[" + Expression(call.ArgumentList.Arguments[0].Expression) + "] = " + Expression(call.ArgumentList.Arguments[1].Expression) + ";";
             }
-            return Expression(e) + ";";
+            string line = Expression(e);
+            return (OnlyGives(e, line) ? "_ = " : "") + line + ";";
         }
 
         string Return(ExpressionSyntax value)

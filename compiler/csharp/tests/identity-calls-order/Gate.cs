@@ -106,6 +106,19 @@ public class Gate : SimulatedIdentity
         Pick(1).transform.SetPositionAndRotation(Place(2), Quaternion.AngleAxis(Bump(3), Vector3.up)); // expect: PCS0903
     }
 
+    // A line that leaves what the engine's member gives still does what it's given
+    [Simulate]
+    void Leaves()
+    {
+        Mathf.Max(Bump(1), 3);
+        list.Contains(Bump(2));
+        "123".IndexOf(age + Bump(3).ToString());
+        transform.TransformPoint(Place(4));
+        Random.Range(0, 5);
+        Pick(5).GetComponent<Gate>();
+        new Vector3(Bump(6), 2, 3).Normalize();
+    }
+
     [On<Events.EarlySpawned>, With<Main>]
     static void Setup() => Match.Spawn(new Gate());
 }

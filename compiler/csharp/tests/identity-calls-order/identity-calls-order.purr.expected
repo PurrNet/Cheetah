@@ -87,6 +87,20 @@ system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
     }
 }
 
+[Tick]
+system Gate_Leaves(Transform transform, mut Gate gate, World world)
+{
+    _ = Math.Max(Gate_Bump(1), 3);
+    _ = gate.list.Contains(Gate_Bump(2));
+    _ = "123".IndexOf(gate.age + $"{Gate_Bump(3)}");
+    _ = Math.Transform(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), Gate_Place(4));
+    _ = Random.NextInt(0, 5);
+    var whose = Gate_Pick(5);
+    _ = whose;
+    mut float3 whose2 = float3(Gate_Bump(6), 2, 3);
+    whose2 = UnityVector3Normalized(whose2);
+}
+
 event(EarlySpawned) Gate_Setup(with Main)
 {
     Spawn(Gate, Transform);
@@ -189,4 +203,12 @@ float UnityMathfClamp(float value, float min, float max)
 quaternion UnityRotationOf(float4x4 matrix)
 {
     return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
 }
