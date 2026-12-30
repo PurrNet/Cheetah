@@ -264,6 +264,47 @@ static bool mover_face(const mover *m, const b3Vec3 p, const mover_plane *touch)
     return a.hit && b3Dot(a.normal, n) > 0.999f;
 }
 
+// Whether a hull that is no box has a face it can stand on whose plane passes the touch by a hundredth of the hull's size, or
+// 1 cm: what Unreal's sweep says it met there (FConvex::FindMostOpposingFace), so that it steps onto a pipe or a rock by a side
+// too steep where the next one isn't
+static bool mover_hull_stands(const mover *m, const b3Vec3 p, const mover_plane *touch)
+{
+    const b3ShapeId shape = shape_of(m->w, touch->shape);
+    if (b3Shape_GetType(shape) != b3_hullShape) return false;
+    const b3HullData *hull = b3Shape_GetHull(shape);
+    if (hull->vertexCount == 8 && hull->faceCount == 6) return false;
+    const b3Vec3 size = b3Sub(hull->aabb.upperBound, hull->aabb.lowerBound);
+    const float cm = 2 * B3_LINEAR_SLOP;
+    const float near = b3MaxFloat(cm, 0.01f * b3MaxFloat(size.x, b3MaxFloat(size.y, size.z)));
+    const b3WorldTransform pose = b3Body_GetTransform(b3Shape_GetBody(shape));
+    const b3Vec3 at = b3InvTransformWorldPoint(pose, b3ToPos(b3Add(p, touch->point)));
+    const b3Vec3 up = b3InvRotateVector(pose.q, upward(m, 1));
+    const b3Plane *planes = b3GetHullPlanes(hull);
+    for (int32_t i = 0; i < hull->faceCount; i++) {
+        if (b3Dot(planes[i].normal, up) >= m->walkable && b3AbsFloat(b3PlaneSeparation(planes[i], at)) < near) return true;
+    }
+    return false;
+}
+
+// Whether what it touches at `touch`, from `p`, is ground it can stand on: at an edge, that's what lies behind it
+static bool mover_stands(const mover *m, const b3Vec3 p, const mover_plane *touch)
+{
+    const b3Vec3 n = touch->plane.normal;
+    if (up_of(m, n) >= m->walkable) return true;
+    if (mover_hull_stands(m, p, touch)) return true;
+    if (mover_face(m, p, touch)) return false;
+    const b3Vec3 back = level(m, n);
+    const float across = b3Length(back);
+    if (across < 1.0e-3f) return true;
+    const float aside = 4 * B3_LINEAR_SLOP;
+    asked a = m->a;
+    a.ray = true;
+    a.hit = false;
+    const b3Vec3 behind = b3Add(b3MulAdd(b3Add(p, touch->point), -aside / across, back), upward(m, 2 * aside));
+    b3World_CastRay(m->w->id, b3ToPos(behind), upward(m, -4 * aside), m->filter, nearest, &a);
+    return a.hit && up_of(m, a.normal) >= m->walkable;
+}
+
 // Whether what it stands on at `p`, after a step, is no place to stand: something higher than `highest` (the feet it
 // started with and the step: its round bottom on the edge of a step too high, which it would climb a little at a
 // time), or a face too steep (an edge it rests on isn't one, as PhysX looks at the face it touches)
@@ -276,7 +317,7 @@ static bool mover_unfit(mover *m, const b3Vec3 p, const float highest)
         const float up = up_of(m, n);
         if (up <= 1.0e-3f) continue; // Beside it or above it, not under it
         if (up_of(m, p) + up_of(m, touch->point) > highest) return true;
-        if (up < m->walkable && mover_face(m, p, touch)) return true;
+        if (up < m->walkable && (m->z_up ? !mover_stands(m, p, touch) : mover_face(m, p, touch))) return true;
     }
     return false;
 }
@@ -404,24 +445,6 @@ static bool mover_squeeze(mover *m, b3Vec3 *p, const b3Vec3 motion, const float 
     return false;
 }
 
-// Whether what it touches at `touch`, from `p`, is ground it can stand on: at an edge, that's what lies behind it
-static bool mover_stands(const mover *m, const b3Vec3 p, const mover_plane *touch)
-{
-    const b3Vec3 n = touch->plane.normal;
-    if (up_of(m, n) >= m->walkable) return true;
-    if (mover_face(m, p, touch)) return false;
-    const b3Vec3 back = level(m, n);
-    const float across = b3Length(back);
-    if (across < 1.0e-3f) return true;
-    const float aside = 4 * B3_LINEAR_SLOP;
-    asked a = m->a;
-    a.ray = true;
-    a.hit = false;
-    const b3Vec3 behind = b3Add(b3MulAdd(b3Add(p, touch->point), -aside / across, back), upward(m, 2 * aside));
-    b3World_CastRay(m->w->id, b3ToPos(behind), upward(m, -4 * aside), m->filter, nearest, &a);
-    return a.hit && up_of(m, a.normal) >= m->walkable;
-}
-
 // Where it ended on ground too steep to stand on, and on nothing else: down that with what's left of its way, or of its
 // fall alone where that would take it up. What it touched then: ground it can stand on at the foot, or a ditch between
 // two such, which it stands in, as Unreal's does.
@@ -455,6 +478,9 @@ static int32_t mover_slip(mover *m, b3Vec3 *p, const b3Vec3 motion, const int32_
         for (int32_t k = 0; k < i && !stands && up_of(m, stood) - up_of(m, q) < B3_LINEAR_SLOP; k++)
             stands = up_of(m, m->planes[k].plane.normal) > 1.0e-3f && b3Dot(level(m, n), level(m, m->planes[k].plane.normal)) < 0;
     }
+    // Off the foot of a pipe onto the floor, no shorter than its way: nothing stopped it
+    const b3Vec3 side = level(m, motion);
+    if (stands && m->step != 0 && b3Dot(b3Sub(q, m->start), side) >= b3LengthSquared(side)) return flags;
     return stands ? flags | MOVER_SIDES : (flags & ~MOVER_BELOW) | MOVER_SIDES;
 }
 

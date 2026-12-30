@@ -1283,6 +1283,13 @@ target_include_directories(purr_box3d_curbs PRIVATE "${PROJECT_SOURCE_DIR}/tests
 target_link_libraries(purr_box3d_curbs PRIVATE purr_box3d)
 add_test(NAME purr_box3d_curbs COMMAND purr_box3d_curbs)
 
+# Characters as Unreal's, in centimeters and with z up: over a pipe no higher than their step
+purr_add_game(purr_box3d_centimeters SOURCES box3d/bridge.c box3d/test/centimeters.purr NAME centimeters PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/centimeters_test.c)
+target_include_directories(purr_box3d_centimeters PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_centimeters PRIVATE purr_box3d)
+add_test(NAME purr_box3d_centimeters COMMAND purr_box3d_centimeters)
+
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/characters_test.c)

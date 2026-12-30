@@ -1,0 +1,57 @@
+using Box3D;
+
+// Characters as Unreal's (centimeters_test.c): in centimeters, z up, kept 2 from what they touch, walking at up to 600 and down
+// again as far as a step, each in a lane of its own.
+scene Main { }
+
+singleton Yard { List<Entity> walkers; }
+
+component Walker { float3 way; float3 speed; float fall; bool stands; }
+
+[Before(PhysicsStages.Step)]
+system Centimeters() { UseLengthUnits(100); }
+
+event(EarlySpawned) Setup(with Main, mut Physics physics, mut Yard yard)
+{
+    physics.gravity = float3(0, 0, -980);
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, -50) }, Box { size = float3(4000, 40000, 100) });
+    // 0 to 4: a pipe 40 above the floor and as much in it, of 32 sides, long or not, met at five places of a step
+    for (int i = 0; i < 5; i++)
+    {
+        mut List<float3> pipe = [];
+        for (int side = 0; side < 32; side++)
+        {
+            float turn = Math.Radians((float(side) + 0.5) * 360 / 32);
+            for (int end = -1; end <= 1; end += 2) pipe.Add(float3(40 * Math.Cos(turn), (i < 3 ? 400 : 120) * end, 40 * Math.Sin(turn)));
+        }
+        Spawn(Body { type = BodyType.Static, position = float3(50, 1000 * i, 0) }, HullCollider { vertices = pipe });
+        Walks(yard, float3(-300 + 2 * i, 1000 * i, 90), float3(1, 0, 0));
+    }
+    // 5: a wedge whose side is at 60 degrees
+    Spawn(Body { type = BodyType.Static, position = float3(0, 5000, 0) }, HullCollider {
+        vertices = [float3(0, -200, 0), float3(0, 200, 0), float3(100, -200, 173.2), float3(100, 200, 173.2), float3(100, -200, 0), float3(100, 200, 0)] });
+    Walks(yard, float3(-300, 5000, 90), float3(1, 0, 0));
+}
+
+void Walks(mut Yard yard, float3 at, float3 way)
+{
+    yard.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = at }, Target, Walker { way = Math.Normalize(way) },
+                           Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) },
+                           CharacterController { slopeLimit = 44.765, stepOffset = 45, skinWidth = 2 }));
+}
+
+// As Unreal's: along the floor with a step up and as far down, and what stops it takes its speed
+[Before(PhysicsStages.Step)]
+system Walk(Physics physics, Time time, mut Walker walker, mut CharacterController controller, Capsule capsule, Body body, mut Target target)
+{
+    mut float3 speed = walker.speed + walker.way * 2048 * time.dt;
+    if (Math.Length(speed) > 600) speed = Math.Normalize(speed) * 600;
+    walker.fall = walker.stands ? 0.0 : walker.fall - 980 * time.dt;
+    controller.stepOffset = walker.stands ? 45 : 0;
+    mut float3 at = physics.Move(controller, capsule, body.position, speed * time.dt + float3(0, 0, walker.stands ? -45.0 : walker.fall * time.dt), time.dt, default, true);
+    walker.stands = (controller.collisionFlags & 4) != 0;
+    if ((controller.collisionFlags & 1) != 0) speed = (at - body.position) / time.dt;
+    walker.speed = float3(speed.x, speed.y, 0);
+    target.position = at;
+    target.moves = true;
+}
