@@ -886,6 +886,7 @@ static bool name_parts(const flow *f, naming *n, const expr *e, const int depth)
         if (e->swizzle_len || !e->object || !name_expr(f, n, e->object, depth + 1)) return false;
         const str member = e->field ? e->field->name : e->member;
         const decl *in = e->object->type.decl;
+        if (in && in->is_box) return true; // `all`, a list that's an object: what's in it has no name of its own
         if (in && in->kind == DECL_STRUCT && engines(in)) { // An engine's own struct as Purr has it: a hit's `transform`
             const char *name = diag_named(in->at, str_from(textf(STR_FMT "." STR_FMT, STR_ARG(in->name), STR_ARG(member)))).name;
             if (name) return put_name(n, str_from(last_part(name)));
