@@ -20217,7 +20217,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
             if (p->owner_world) capture(&out, p->type.decl->is_local ? "purr_local *" : p->mode == PARAM_MUT ? "purr_world *" : "const purr_world *", owner_name(g, p, "world"));
             if (p->mode == PARAM_MUT && p->type.kind == TY_STRING) capture(&out, "purr_textref", local_cname(g, p->name));
             else if (p->mode == PARAM_MUT) capture(&out, ptr_type("", c_type(p->type)), local_cname(g, p->name));
-            else if (p->type.kind == TY_RECORD || p->type.kind == TY_INPUT || p->view_time_param) capture(&out, ptr_type("const ", c_type(p->type)), local_cname(g, p->name));
+            else if (p->c_indirect || p->type.kind == TY_RECORD || p->type.kind == TY_INPUT || p->view_time_param) capture(&out, ptr_type("const ", c_type(p->type)), local_cname(g, p->name));
             else capture(&out, typed_list_param(g, fn, p) ? typed_list_cname(p->type) : c_type(p->type), local_cname(g, p->name));
             if (p->type.kind == TY_INPUT) capture(&out, ptr_type("const ", c_type(p->type)), prev_input_name(g, p->name));
             if (takes_where(p)) capture(&out, "uint32_t", where_name(g, p->name));
