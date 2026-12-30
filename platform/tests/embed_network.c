@@ -1503,6 +1503,52 @@ PURR_TEST(embed_network_a_server_with_no_player_rewinds)
     bench_end();
 }
 
+// A join that fails before anything is sent says why, in words to show the player
+PURR_TEST(embed_network_an_address_that_is_none_is_said)
+{
+    char *argv[] = {program, (char *)"--start"};
+    said_nothing_yet();
+    bench_start(2, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.1);
+    const struct { const char *address, *said; } joins[] = { // None of them a name to look up. The last a dedicated server's match
+        {"http://127.0.0.1", "http://127.0.0.1"}, {"10.0.0.1:99999", "10.0.0.1:99999"}, {":7777", ":7777"},
+        {"10.0.0.1:99999/3", "10.0.0.1:99999"}};
+    for (size_t i = 0; i < sizeof joins / sizeof *joins; i++) {
+        said_nothing_yet();
+        PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CONNECT, joins[i].address, 7777u));
+        run(0.1);
+        char want[PURR_MESSAGE_BYTES];
+#if defined(__wasi__)
+        snprintf(want, sizeof want, "A game in a browser can't join by address. Join with a room's code.");
+#else
+        snprintf(want, sizeof want, "Can't find %s. Check the address.", joins[i].said);
+#endif
+        PURR_CHECK(status().state == PURR_SESSION_OFFLINE && status().reason == PURR_DISCONNECT_FAILED);
+        PURR_CHECK(strcmp(status().message, want) == 0 && said(want));
+    }
+#if !defined(__wasi__)
+    // A long one is cut between two letters, and what to do is said after it. A port of 0 is none
+    char typed[256] = "a", want[PURR_MESSAGE_BYTES];
+    while (strlen(typed) + 3u < sizeof typed) strcat(typed, "\xe3\x81\x82");
+    snprintf(want, sizeof want, "Can't find %.178s. Check the address.", typed);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CONNECT, typed, 7777u));
+    run(0.1);
+    PURR_CHECK(strcmp(status().message, want) == 0);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CONNECT, "127.0.0.1:0", 7777u));
+    run(0.1);
+    PURR_CHECK(strcmp(status().message, "Can't find 127.0.0.1:0. Check the address.") == 0);
+    // A dedicated server's room by a code that is none: said once, and the reason stays
+    (void)told(bench.e);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "nope/3", 0u));
+    run(8.0);
+    uint32_t gone = 0;
+    for (const char *at = told(bench.e); (at = strstr(at, "gone ")) != NULL; at++) gone++;
+    PURR_CHECK(gone == 1u && strstr(status().message, "'nope' isn't a room code") != NULL);
+#endif
+    bench_end();
+}
+
 // A game's hosting mode has no call the mode has no use for: refused, saying what to change
 PURR_TEST(embed_network_a_hosting_mode_refuses_what_it_has_no_use_for)
 {
@@ -1796,7 +1842,8 @@ PURR_TEST(embed_network_under_the_least_and_none)
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "anywhere", 0u));
     run(0.1);
     PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_IDLE);
-    PURR_CHECK(status().state == PURR_SESSION_OFFLINE && said("game: gone Failed: \n"));
+    PURR_CHECK(status().state == PURR_SESSION_OFFLINE);
+    PURR_CHECK(said("game: gone Failed: The game's network couldn't join anywhere.\n"));
     // Said again at run time, with what it really carries: the next match opens on it
     purr_embed_network_supply(bench.e, true, 800u);
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
@@ -2266,6 +2313,25 @@ PURR_TEST(embed_network_proves_who_its_player_is)
         run(0.1);
         PURR_CHECK(status().state == PURR_SESSION_OFFLINE && said(ends[i]));
         PURR_CHECK(bench.state.ask == PURR_EMBED_NETWORK_IDLE);
+    }
+    // Left before the program has its proof: that comes late, and goes nowhere
+    purr_embed_authenticates(bench.e, PURR_EMBED_WHO_CHECKED);
+    for (uint32_t failed = 0; failed < 2; failed++) {
+        said_nothing_yet();
+        PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "over-there", 0u));
+        run(0.05);
+        PURR_CHECK(purr_embed_network_peer(bench.e, bench.state.serial, 0u, true));
+        bool wanted = false;
+        for (const double until = carrier.now + 5.0; !wanted && carrier.now < until; wanted = purr_embed_proof_wanted(bench.e)) {
+            purr_gate_update(gate, carrier.now);
+            step();
+        }
+        PURR_REQUIRE(wanted && purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u));
+        run(0.1);
+        if (failed) purr_embed_prove_failed(bench.e, "Steam isn't running.");
+        else purr_embed_prove(bench.e, (const uint8_t *)"ticket 0", 8u);
+        run(0.1);
+        PURR_CHECK(status().state == PURR_SESSION_OFFLINE && status().reason == PURR_DISCONNECT_LEFT && !said("gone Denied"));
     }
     bench_end();
     purr_gate_destroy(gate);
