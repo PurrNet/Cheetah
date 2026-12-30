@@ -2847,6 +2847,7 @@ add_test(NAME purrc_text_order_codegen
 purr_e2e_test(lists)
 purr_e2e_test(lists_held) # Lists in structs, and what stands in for lists inside lists
 purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in chunks, and C reading them
+purr_e2e_test(lists_from_names) # A list, a map or an array written out from names has copies of what they name
 purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements or chunks of them
 purr_e2e_test(inner_lists) # A list in a list's element or a map's value, handed to a function that changes it, and sorted
 purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'

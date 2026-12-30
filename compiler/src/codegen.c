@@ -6267,14 +6267,14 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         gen_expr(g, o, e->lhs);
         sb_put(o, ")");
         break;
-    case E_LIST: { // [a, b, c], in the scratch area
+    case E_LIST: { // [a, b, c], in the scratch area: each has lists of its own, as what a variable is given has
         if (e->type.kind == TY_ARRAY) { // An array's values, all of them
             const type element = e->type.decl->fields.items[0].type;
             sb_printf(o, "((%s){{", c_type(e->type));
             for (int i = 0; i < e->args.count; i++) {
                 if (i) sb_put(o, ", ");
                 if (element.kind == TY_STRING) sb_put(o, "purr_text_temp(");
-                gen_as(g, o, e->args.items[i], element);
+                gen_value_of(g, o, e->args.items[i], element);
                 if (element.kind == TY_STRING) sb_put(o, ")");
             }
             sb_put(o, "}})");
@@ -6291,7 +6291,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 sb_printf(o, "(%s[]){", elem_vtype(of));
                 for (int i = part; i < e->args.count; i += 2) {
                     if (i > 1) sb_put(o, ", ");
-                    gen_as(g, o, e->args.items[i], of);
+                    gen_value_of(g, o, e->args.items[i], of);
                 }
                 sb_put(o, "}, ");
             }
@@ -6331,7 +6331,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 gen_expr(g, o, e->args.items[i]);
                 sb_put(o, ")");
             } else {
-                gen_as(g, o, e->args.items[i], element);
+                gen_value_of(g, o, e->args.items[i], element);
             }
         }
         sb_printf(o, "}, %d, sizeof(%s))", e->args.count, elem_ctype(element));
