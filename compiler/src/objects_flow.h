@@ -24,3 +24,7 @@
 
 // The places of `prog`, which is checked and proved (program.found). NULL where no object is kept twice
 object_marks *objects_flow(program *prog);
+
+// In the game compiled again, each line that puts an object of a store where a plain value is kept, which would quietly be
+// another object from there on: an error. objects_flow says such a place keeps objects too, so this finds its faults
+void objects_lost(const program *prog);

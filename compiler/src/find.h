@@ -14,6 +14,7 @@ typedef struct each_in {
     void (*expr)(const expr *e, void *with);
     void (*stmt)(const stmt *s, void *with);
     void *with;
+    bool line; // Only what's of the line itself: the ones in a call's block are lines of their own
 } each_in;
 void each_in_expr(const expr *e, const each_in *each);
 void each_in_stmt(const stmt *s, const each_in *each);

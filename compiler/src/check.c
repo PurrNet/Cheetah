@@ -9384,7 +9384,7 @@ static void warn_unused_edits(const checker *c)
         if (!binding->read) {
             diag_warning(binding->name_at, "'" STR_FMT "' is never used, so the Edit changes nothing", STR_ARG(binding->name));
             diag_note("change it in the block, or remove the Edit");
-        } else if (!binding->written && !edit_places(c, binding)) {
+        } else if (!binding->written && !binding->object_changed && !edit_places(c, binding)) {
             diag_warning(binding->name_at, "'" STR_FMT "' is never changed, so the Edit only reads it", STR_ARG(binding->name));
             const str world = e->object->kind == E_NAME ? e->object->name : str_from("world");
             diag_note("read it with 'if (" STR_FMT ".TryGet<" STR_FMT ">(entity, out var " STR_FMT ")) { ... }'. An "
@@ -28934,6 +28934,7 @@ bool check(program *prog)
         if (says) check_made_attribute(prog->decls.items[i], says);
     }
     if (diag_error_count() == 0) find_made(prog);
+    if (prog->objects == OBJECTS_MARKED && diag_error_count() == 0) objects_lost(prog);
     if (prog->sharing && diag_error_count() == 0 && !prog->asset_metadata_only) { // (From the code as written, too)
         settle_sharing(prog);
         if (prog->objects_proved) {

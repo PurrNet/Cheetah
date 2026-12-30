@@ -150,7 +150,7 @@ static void nm_no_stmt(const stmt *s, void *with)
     (void)with;
 }
 
-static void nm_uses_in(checker *c, const expr *e) { if (e) each_in_expr(e, &(each_in){nm_use, nm_no_stmt, c}); }
+static void nm_uses_in(checker *c, const expr *e) { if (e) each_in_expr(e, &(each_in){nm_use, nm_no_stmt, c, true}); }
 
 // Each use in the line itself, and not in the statements in it
 static void nm_uses(checker *c, stmt *s)
@@ -396,7 +396,7 @@ static void nm_no_expr(const expr *e, void *with)
 static void nm_own(checker *c, stmt *s, stmts_of *before)
 {
     nm_made made = {c, s, before};
-    const each_in each = {nm_no_expr, nm_declared, &made};
+    const each_in each = {nm_no_expr, nm_declared, &made, true};
     if (s->kind == S_VAR) nm_declared(s, &made);
     if (s->kind == S_FOREACH) { // In each round
         stmts_of all = {0};

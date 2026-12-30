@@ -216,6 +216,7 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
     if (e->method) shared_note_call(fn, e->method);
     if (e->kind == E_LITERAL) {
         const decl *d = e->type_decl ? e->type_decl : e->type.decl;
+        if (!d) return; // In a branch a generic's type arguments leave out
         if (d->is_shared) shared_note_object(fn, d);
         if (e->of_value && !d->is_shared) shared_note_reads(fn, e->inits.items[0].value->type.decl, NULL); // The plain value of an object
         for (int i = 0; !e->of_value && i < d->fields.count; i++) {

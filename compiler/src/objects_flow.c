@@ -4,6 +4,7 @@
 #include "find.h"
 #include "names.h"
 #include "sharing.h"
+#include "types.h"
 
 #include <string.h>
 
@@ -799,4 +800,64 @@ object_marks *objects_flow(program *prog)
     }
     object_marks_sort(marks);
     return marks;
+}
+
+// ---------------------------------------------------------------------------
+// The game compiled again
+
+static bool kept(const type t) { return t.kind == TY_STRUCT && t.decl && t.decl->is_object; }
+
+// The object `e` is the plain value of, or NULL: the checker reads it so where a plain value goes (objects_check.inc)
+static const expr *read_plainly(const expr *e)
+{
+    while (e && (e->kind == E_DEFAULTED || e->kind == E_TRY) && !e->copied) e = e->lhs;
+    if (!e || e->copied) return NULL;
+    const expr *from = NULL;
+    if (e->kind == E_LITERAL && e->of_value && e->inits.count == 1) from = e->inits.items[0].value;
+    else if (e->kind == E_MEMBER && e->object && e->object->type.decl && e->object->type.decl->is_box) from = e->object;
+    return from && kept(from->type) && from->kind != E_LITERAL ? from : NULL;
+}
+
+static void lost(const expr *e)
+{
+    if (!e) return;
+    if (e->kind == E_CONDITIONAL || e->kind == E_COALESCE) {
+        lost(e->lhs);
+        lost(e->rhs);
+        return;
+    }
+    const expr *from = read_plainly(e);
+    if (!from) return;
+    diag_error(from->at, "this %s is an object the match has in another place too, and this line would keep a copy of it", type_name(e->type));
+    diag_note("purrc should have kept it as one here: tell PurrNet about this line. To have a copy, say so, with '.Copy()'");
+}
+
+static void lost_in_expr(const expr *e, void *with)
+{
+    (void)with;
+    if (e->kind == E_LIST) for (int i = 0; i < e->args.count; i++) lost(e->args.items[i]);
+    if (e->kind == E_LITERAL && !e->of_value) for (int i = 0; i < e->inits.count; i++) lost(e->inits.items[i].value);
+    const bool grows = str_eq_c(e->name, "Add") || str_eq_c(e->name, "Insert") || str_eq_c(e->name, "Set") || str_eq_c(e->name, "Fill") || str_eq_c(e->name, "Resize");
+    if (grows && (e->call == CALL_LIST || e->call == CALL_MAP || e->call == CALL_GRID)) for (int i = 0; i < e->args.count; i++) lost(e->args.items[i]);
+}
+
+static void lost_in_stmt(const stmt *s, void *with)
+{
+    (void)with;
+    if (s->kind == S_RETURN) lost(s->value);
+    if (s->kind != S_ASSIGN || s->op != T_ASSIGN) return;
+    const expr *t = s->target;
+    if (t->kind == E_MEMBER || t->kind == E_INDEX || (t->kind == E_NAME && t->bind == BIND_FIELD)) lost(s->value);
+}
+
+static void lost_in(flow *f, const decl *d, const stmt *body)
+{
+    (void)f;
+    if (body && !local_code(d) && !d->is_operator) each_in_stmt(body, &(each_in){.expr = lost_in_expr, .stmt = lost_in_stmt});
+}
+
+void objects_lost(const program *prog)
+{
+    flow f = {.prog = (program *)prog};
+    each_code(&f, lost_in);
 }

@@ -20,7 +20,8 @@ static const expr *in_expr(const walk *w, const expr *e)
     for (int i = 0; i < e->written.count; i++) if ((found = in_expr(w, e->written.items[i]))) return found;
     for (int i = 0; i < e->inits.count; i++) if ((found = in_expr(w, e->inits.items[i].value))) return found;
     if ((found = in_expr(w, e->lambda_body)) || (found = in_expr(w, e->priority_arg)) || (found = in_expr(w, e->callable_receiver))
-        || (found = in_expr(w, e->task_source)) || (found = in_stmt(w, e->block)) || (found = in_stmt(w, e->step))
+        || (found = in_expr(w, e->task_source))
+        || (!(w->each && w->each->line && e->kind != E_BLOCK) && (found = in_stmt(w, e->block))) || (found = in_stmt(w, e->step))
         || (found = in_stmt(w, e->compare[0])) || (found = in_stmt(w, e->compare[1])) || (found = in_stmt(w, e->out_local))) return found;
     return in_stmt(w, e->binding);
 }

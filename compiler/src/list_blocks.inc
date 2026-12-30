@@ -568,12 +568,12 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         vec_push(all, lb_local(at, answer, gives, lb_expr(E_LIST, at)));
         break;
     case LIST_SELECT:
-        said = gives;
+        said = c->prog->objects ? kept_parts(c, gives, PLACE_LOCAL, at, object_part(0, 0), at) : gives;
         gives = list_of(c->prog, said);
         vec_push(all, lb_local(at, answer, gives, lb_expr(E_LIST, at)));
         break;
     case LIST_FOLD:
-        said = gives;
+        said = gives = kept_here(c, gives, PLACE_LOCAL, e->args.items[1]->at, at);
         answer = e->args.items[1]->name; // The game's own name for it, which the block reads
         vec_push(all, lb_local(e->args.items[1]->at, answer, gives, e->args.items[0]));
         break;
@@ -634,7 +634,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         lb_flow f = {.c = c, .said = folds ? answer : (str){said_text.data, (int)said_text.len}, .returned = {returned_text.data, (int)returned_text.len}};
         lb_run(&f, own.items, own.count, &run);
         if (f.asks) vec_push(round, lb_local(at, f.returned, T_BOOL_, lb_bool(at, false)));
-        if (!folds) vec_push(round, lb_local(at, f.said, said, lb_expr(E_DEFAULT, at)));
+        if (!folds) vec_push(round, lb_local(e->block->at, f.said, said, lb_expr(E_DEFAULT, at)));
         for (int i = 0; i < run.count; i++) vec_push(round, run.items[i]);
         value = folds ? NULL : lb_name(at, f.said);
     }
@@ -702,7 +702,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         loop->step = lb_set(at, lb_name(at, place), lb_int(at, 1));
         loop->step->op = down ? T_MINUS_ASSIGN : T_PLUS_ASSIGN;
     } else {
-        loop = lb_stmt(S_FOREACH, at);
+        loop = lb_stmt(S_FOREACH, one->at); // (Each local is somewhere else: what it keeps is told by where, objects.h)
         loop->name = one->name;
         loop->name_at = one->at;
         loop->value = over;

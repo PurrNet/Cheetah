@@ -369,13 +369,14 @@ static void nothing(const stmt *s, void *with)
 static void rounds(walk *w, const stmt *body)
 {
     now head = copied(w, w->now);
-    w->inside++;
+    const int inside = w->inside;
+    w->inside = 0; // Its lines are lines, whatever the call is in
     for (int round = 0; round < 64; round++) {
         w->now = copied(w, head);
         walk_stmt(w, body);
         if (!join(w, &head, w->now)) break;
     }
-    w->inside--;
+    w->inside = inside;
     w->now = head;
 }
 
