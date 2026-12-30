@@ -534,9 +534,9 @@ if(MODE MATCHES "^spawner(_csharp)?$")
 endif()
 
 # The rig of collision shapes code turns off and on (tests/shapes), of bodies under nodes that move (tests/carried), or of
-# plain nodes that fields are set to (tests/pointed), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), of who it tells the way (tests/agents), or of scenes that another build numbers otherwise (tests/numbers), as this copy's main scene, its 3D scene or its 2D one; the same scenes
+# plain nodes that fields are set to (tests/pointed), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), of who it tells the way (tests/agents), of scenes that another build numbers otherwise (tests/numbers), or of objects of C#'s classes (tests/objects), as this copy's main scene, its 3D scene or its 2D one; the same scenes
 # for GDScript's scripts and for C#'s
-if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|numbers)(2d)?(_csharp)?$")
+if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|numbers|objects)(2d)?(_csharp)?$")
     set(rigs "${CMAKE_MATCH_1}")
     file(GLOB arena_files "${project}/*.gd" "${project}/*.gd.uid" "${project}/*.tscn")
     file(REMOVE ${arena_files})
@@ -571,6 +571,11 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|n
                 file(WRITE "${path}" "${scene}")
             endforeach()
         endforeach()
+        if(rigs STREQUAL "objects")   # C#'s alone
+            foreach(class RigOgre RigHud)
+                configure_file("${TESTS}/objects/${class}.cs.in" "${project}/tests/objects/${class}.cs" COPYONLY)
+            endforeach()
+        endif()
         foreach(path IN LISTS scenes)
             file(READ "${path}" scene)
             set(walked "")
@@ -1249,7 +1254,7 @@ elseif(MODE STREQUAL "physics")
     # Record each simulated tick even when the machine cannot draw a real-time frame per tick.
     godot("play" 120 --fixed-fps 120 --script res://tests/physics/play_physics.gd)
     shown_both_ways(360)
-elseif(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|numbers)(2d)?(_csharp)?$")
+elseif(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|numbers|objects)(2d)?(_csharp)?$")
     if(NOT DEFINED PURR OR NOT EXISTS "${PURR}")
         message(FATAL_ERROR "MODE=${MODE} needs -DPURR=<purr executable>, an installed purr that builds games")
     endif()

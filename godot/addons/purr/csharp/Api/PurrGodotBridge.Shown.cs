@@ -14,7 +14,8 @@ namespace PurrNet.Cheetah
         static class Asks
         {
             internal static readonly StringName Type = "_csharp_type", Match = "simulation", Has = "_shown_has", Bytes = "component_bytes",
-                Entities = "_component_entities", Frames = "_frames_shown", ShownBytes = "_shown_bytes", ShownFields = "_shown_fields";
+                Entities = "_component_entities", Frames = "_frames_shown", ShownBytes = "_shown_bytes", ShownFields = "_shown_fields",
+                Families = "_csharp_families";
         }
 
         // A component's number in the match's schema, by which a read asks the extension itself, with no call into
@@ -33,6 +34,7 @@ namespace PurrNet.Cheetah
         {
             types++;
             match = null;
+            Families.Clear();
         }
 
         // Whether the match has the component: false before there is one, which isn't kept

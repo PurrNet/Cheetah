@@ -166,6 +166,7 @@ namespace PurrNet.Cheetah.Unity
         public uint element;  // A list's element size
         public int shape = -1; // What it is and holds (PurrSchema.shapes)
         public bool accumulate; // An input's: what each set adds to until a tick takes it ([Accumulate])
+        public int kinds = -1; // An int that says what its struct is one of: the enum that names its numbers, by the game's classes
     }
 
     [Serializable]

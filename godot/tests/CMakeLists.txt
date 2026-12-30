@@ -86,6 +86,8 @@
 #     later ones, which have more scenes before those (numbers/), and one whose scene is gone is named and not shown
 #   purr_godot_pointed, purr_godot_pointed2d, purr_godot_csharp_pointed, purr_godot_csharp_pointed2d: plain nodes that
 #     simulated fields are set to (pointed/) are in the match for their places, go with what they're under and are shown there
+#   purr_godot_csharp_objects: objects of the game's own classes that the match keeps (objects/), alone, of a family and in each
+#     collection, as a HUD in plain C# reads them in each frame
 #   purr_godot_rays, purr_godot_rays2d, purr_godot_csharp_rays, purr_godot_csharp_rays2d: RayCast nodes simulated code asks
 #     (rays/) meet what Godot's would, by themselves and by force_raycast_update, and stay on a body that falls fast
 #   purr_godot_navigation, purr_godot_csharp_navigation: paths, rays and nearest ground over a scene's NavigationRegion3Ds
@@ -447,7 +449,7 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=spawner_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spawner_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_spawner PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents numbers)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents numbers objects)
         add_test(NAME purr_godot_csharp_${rig}
             COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

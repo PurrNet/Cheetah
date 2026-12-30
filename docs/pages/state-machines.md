@@ -334,7 +334,7 @@ public partial class Wolf : SimulatedIdentity
     public bool seesPrey;
     public float speed;
     public AudioSource howl;
-    WolfState state;
+    public WolfState state;
 
     [On<Events.EarlySpawned>] void Begin() => ChangeState(new WanderState());
 
@@ -357,17 +357,17 @@ public partial class Wolf : SimulatedIdentity
     public bool SeesPrey;
     public float Speed;
     [Export] public AudioStreamPlayer3D HowlSound;
-    WolfState state;
+    public WolfState State;
 
     [On<Events.EarlySpawned>] void Begin() => ChangeState(new WanderState());
 
-    [Simulate] void Think() => state.Tick(this);
+    [Simulate] void Think() => State.Tick(this);
 
     public void ChangeState(WolfState next)
     {
-        state?.Exit(this);
-        state = next;
-        state.Enter(this);
+        State?.Exit(this);
+        State = next;
+        State.Enter(this);
     }
 
     [ViewCall] public void Howl() => HowlSound.Play();
@@ -504,7 +504,34 @@ in now, once for each change, though the tick is replayed
 ([reacting when a field changes](views.md#reacting-when-a-field-changes)).
 
 :::unity godot-csharp
-With [a class for each state](#a-class-for-each-state), keep an enum beside the state, set it where the state changes,
-and read and hear the enum. A HUD, a `[View]` method and an `[OnChanged(...), Local]` handler are plain C#, which can't
-see the match's state objects yet: they get null, and the build warns (`PCS0601`).
+With [a class for each state](#a-class-for-each-state), a HUD asks which class the state is, and reads its fields:
+
+```csharp unity file=WolfHud.cs
+public class WolfHud : MonoBehaviour
+{
+    public Wolf wolf;
+    public UnityEngine.UI.Text label;
+
+    void Update() => label.text = wolf.state is HuntState hunt ? $"Hunting for {hunt.time:0.0} s" : "Wandering";
+}
+```
+
+```csharp godot-csharp file=WolfHud.cs
+public partial class WolfHud : Label
+{
+    [Export] public Wolf Wolf;
+
+    public override void _Process(double delta) =>
+        Text = Wolf.State is HuntState hunt ? $"Hunting for {hunt.Time:0.0} s" : "Wandering";
+}
+```
+
+What the HUD gets is this machine's copy of the match's object:
+
+- **An object you keep follows the match while the state is of that class**, as its fields are filled where they are.
+  When the state becomes another class, the field has another object, and the one you kept stays as it was.
+- **Its constructor isn't run for the copy**, nor are its fields' starting values: every field is the match's.
+- **Changing it in plain C# is refused** (`PCS0506`): send a [command](commands.md).
+- **An `[OnChanged(...), Local]` handler hears a change of any of its fields**, and is told two objects: as it was, and
+  as it is. For a change of state alone, compare their classes, or keep an enum beside the state and hear that.
 :::

@@ -209,9 +209,8 @@ namespace Identities.EditorTests
         }
 
         // An object an Inspector shows has the match's value in every field, whether plain C# reads it or not: a number,
-        // and what plain C# is never shown (an array, a list of text, rows of the game's own class with a prefab in
-        // them). Read as the Inspector reads them, through a SerializedObject. Its marks are the same before, in and
-        // after Play.
+        // an array, a list of text, rows of the game's own class with a prefab in them. Read as the Inspector reads
+        // them, through a SerializedObject. Its marks are the same before, in and after Play.
         [UnityTest]
         public IEnumerator AnInspectedObjectShowsTheMatchsValues()
         {
@@ -239,6 +238,11 @@ namespace Identities.EditorTests
                 Assert.IsTrue(runner.Pause(), $"the match pauses: {runner.travel.why}");
                 yield return Frames(2);
 
+                // Before any change: a field plain C# reads (MarketTests, the offers) has the match's in each frame
+                var component = market.GetComponent<Market>();
+                var prefabs = Held<Offer>(component, "offers").Select(o => o.prefab).ToArray();
+                var placed = Held<Stall>(component, "placed").ToArray();
+
                 Change(runner, market, "Market", "prices", v => v.items.Add(Number(13)));
                 Change(runner, market, "Market", "hidden", v => v.items.Clear());
                 Change(runner, market, "Market", "signs", v => v.items[1].text = "south");
@@ -252,9 +256,6 @@ namespace Identities.EditorTests
                 Change(runner, market, "Market", "placed", v => v.items.Reverse());
                 yield return Frames(2);
 
-                var component = market.GetComponent<Market>();
-                var prefabs = Held<Offer>(component, "offers").Select(o => o.prefab).ToArray();
-                var placed = Held<Stall>(component, "placed").ToArray();
                 var made = component.made;
                 component.made = -5; // What the object holds by itself: the frame's pass stores it again only as the match changes
                 var serialized = new SerializedObject(component);
