@@ -2920,6 +2920,11 @@ static bool lv_receiver_written(const expr *e)
     return writes(e);
 }
 
+static lv_mode lv_arg_mode(const expr *call, const int i)
+{
+    return call->method && i < call->method->params.count && call->method->params.items[i].mode == PARAM_MUT ? LVM_WHOLE : LVM_ARG;
+}
+
 static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
 {
     if (!e || s->stop) return;
@@ -2969,10 +2974,7 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
             if (lv_hands_kept(e, i, &writes)) { // Its elements read and written by the callee, as by the loop
                 lv_record(s, e->args.items[i], LV_ELEMENT, writes);
                 s->uses.items[s->uses.count - 1].handed = true;
-            } else {
-                const bool place = e->method && i < e->method->params.count && e->method->params.items[i].mode == PARAM_MUT;
-                lv_expr(s, e->args.items[i], place ? LVM_WHOLE : LVM_ARG);
-            }
+            } else lv_expr(s, e->args.items[i], lv_arg_mode(e, i));
         }
         return;
     case E_METHOD:
@@ -2981,7 +2983,7 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
             return;
         }
         if (e->object) lv_expr(s, e->object, lv_receiver_written(e) ? LVM_WHOLE : LVM_RECEIVER);
-        for (int i = 0; i < e->args.count; i++) lv_expr(s, e->args.items[i], LVM_ARG);
+        for (int i = 0; i < e->args.count; i++) lv_expr(s, e->args.items[i], lv_arg_mode(e, i));
         return;
     case E_BINARY: case E_COALESCE:
         lv_expr(s, e->lhs, LVM_READ);

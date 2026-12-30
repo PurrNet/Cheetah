@@ -138,9 +138,11 @@ system Go(mut Hero self, mut Board board, mut World world)
 }
 
 // Elements handed to change in a loop, whose lists are looked up once before it
-singleton Rounds { List<int> row = [1, 2, 3]; int[4] four; int count; bool ran; }
+struct Adder { int by; void Raise(mut int to) { to += by; } }
+singleton Rounds { List<int> row = [1, 2, 3]; List<int> was; Adder adder = Adder { by = 5 }; int[4] four; int count; bool ran; }
 
 int Doubled(mut int to) { to = to * 2 + 1; return to; }
+bool Nine(out int to) { to = 9; return true; }
 
 system Round(mut Rounds rounds)
 {
@@ -149,4 +151,24 @@ system Round(mut Rounds rounds)
     while (Doubled(rounds.row[2]) < 90) rounds.count += 1;
     for (mut int i = 0; i < 3; i += 1) { rounds.row[i] += 1; Doubled(rounds.row[i]); }
     for (mut int i = 0; i < 4; i += 1) Doubled(rounds.four[i]);
+    rounds.was = rounds.row; // One list in memory, until one of them changes
+    for (mut int i = 0; i < 3; i += 1) rounds.adder.Raise(rounds.row[i]);
+    if (Nine(out rounds.row[1])) Nine(out rounds.four[2]);
+}
+
+// What a function only reads is as it was handed, also where another argument is a part of it that changes
+singleton Table { List<List<int>> rows = [[1, 2, 3], [4], [5]]; List<int> alone = [1, 2, 3]; bool ran; }
+
+void Copy(mut List<int> row, List<List<int>> rows) { row.Add(1); row.Add(rows[0].count); }
+void Same(mut List<int> row, List<int> same) { row.Add(1); row.Add(same.count); }
+void Whole(mut List<int> row, Table table) { row.Add(1); row.Add(table.rows[0].count); }
+
+system Order(mut Table table)
+{
+    if (table.ran) return;
+    table.ran = true;
+    Copy(table.rows[0], table.rows);
+    Whole(table.rows[0], table);
+    Same(table.rows[1], table.rows[1]);
+    Same(table.alone, table.alone);
 }

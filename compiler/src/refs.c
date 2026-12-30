@@ -8,7 +8,7 @@
 
 #include <stdio.h>
 
-enum { DEPTH = 16, CALLS = 8 };
+enum { DEPTH = 16, CALLS = 8, LOOKS = 256 };
 
 // Where a place is: a component's or a singleton's, or a variable, and the fields of it down to the first element
 typedef struct where {
@@ -22,6 +22,7 @@ typedef struct where {
 typedef struct places {
     VEC(where) all;
     const decl *gave; // It's a copy of the place, which this function gave
+    int looked; // How many functions were gone through for them
 } places;
 
 typedef VEC(stmt *) stmts;
@@ -97,7 +98,7 @@ static bool find_all(const expr *e, places *out, const int deep)
     const decl *const m = called(e);
     if (!m || !m->gives_ref) return false;
     out->gave = m;
-    if (deep == CALLS) vec_push(out->all, (where){.any = true});
+    if (deep == CALLS || ++out->looked > LOOKS) vec_push(out->all, (where){.any = true});
     else each_in_stmt(m->body, &(each_in){no_expr, in_return, &(returned){e, out, deep + 1}});
     return true;
 }
@@ -107,8 +108,10 @@ static void in_return(const stmt *s, void *with)
 {
     const returned *r = with;
     const decl *const m = r->call->method;
-    places its = {0};
-    if (s->kind != S_RETURN || !s->value || !find_all(s->value, &its, r->deep)) return;
+    places its = {.looked = r->out->looked};
+    const bool found = s->kind == S_RETURN && s->value && find_all(s->value, &its, r->deep);
+    r->out->looked = its.looked;
+    if (!found) return;
     for (int i = 0; i < its.all.count; i++) {
         const where w = its.all.items[i];
         const expr *from = NULL;
@@ -137,22 +140,22 @@ static bool overlap(const where *a, const where *b)
 }
 
 // ---------------------------------------------------------------------------
-// An element's place, which is left behind once the list or the map it's in has another number of them
+// Which lists and maps of its caller's a function adds to or removes from. An element's place is left behind by that
 
-// The code a call runs, and the call of the code that one is in
-typedef struct running {
-    const expr *call;
-    const struct running *by;
-} running;
-
-// The way to a place, by the names of the outermost code: the fields down to it, and NULL for an element
+// The way to a list, by the names of the code: the fields down to it, and NULL for an element
 typedef struct way {
     const expr *name;
     const field *step[DEPTH];
     int count;
 } way;
 
-static bool find_way(const expr *e, const running *in, way *out)
+// Each list is a bit, of which more than there are share the last
+struct resizes {
+    VEC(way) lists;
+    uint64_t *after; // By parameter: those after which it uses what it was handed to change
+};
+
+static bool find_way(const expr *e, way *out)
 {
     const field *back[DEPTH];
     int count = 0;
@@ -162,72 +165,83 @@ static bool find_way(const expr *e, const running *in, way *out)
     }
     if (e->kind != E_NAME) return false; // (Another entity's, which is another's list)
     *out = (way){.name = e};
-    const expr *from = NULL;
-    for (int i = 0; in && e->bind == BIND_PARAM && i < in->call->method->params.count && i < in->call->args.count; i++)
-        if (str_eq(in->call->method->params.items[i].name, e->name)) from = in->call->args.items[i];
-    if (in && (!from || !find_way(from, in->by, out))) return false;
-    while (count && out->count < DEPTH) out->step[out->count++] = back[--count];
-    return !count;
-}
-
-// Whether `list` can be one that `to` is an element of, or in an element of
-static bool leads(const way *list, const way *to)
-{
-    if (list->count >= to->count || to->step[list->count] || list->name->bind != to->name->bind || !str_eq(list->name->name, to->name->name)) return false;
-    for (int i = 0; i < list->count; i++) if (list->step[i] != to->step[i]) return false;
+    while (count) out->step[out->count++] = back[--count];
     return true;
 }
 
-typedef struct resizing {
-    const way *of;
-    const running *in;
-    int deep;
-    bool found;
-} resizing;
+static bool one_name(const way *a, const way *b) { return a->name->bind == b->name->bind && str_eq(a->name->name, b->name->name); }
 
-static void resizing_stmt(const stmt *s, void *with);
+static uint64_t list_bit(struct resizes *h, const way *w)
+{
+    int i = 0;
+    for (; i < h->lists.count; i++) {
+        const way *one = &h->lists.items[i];
+        if (one->count == w->count && one_name(one, w) && !memcmp(one->step, w->step, sizeof *w->step * (size_t)w->count)) break;
+    }
+    if (i == h->lists.count && i < 64) vec_push(h->lists, *w);
+    return 1ull << (i < 64 ? i : 63);
+}
 
-static void resized(const expr *list, resizing *r)
+// What a function names `w`, by its caller's names
+static bool by_caller(const expr *call, const way *w, way *out)
+{
+    const expr *from = NULL;
+    for (int i = 0; w->name->bind == BIND_PARAM && i < call->method->params.count && i < call->args.count; i++)
+        if (str_eq(call->method->params.items[i].name, w->name->name)) from = call->args.items[i];
+    if (!from || !find_way(from, out) || out->count + w->count > DEPTH) return false;
+    memcpy(out->step + out->count, w->step, sizeof *w->step * (size_t)w->count);
+    out->count += w->count;
+    return true;
+}
+
+static uint64_t of_caller(struct resizes *h, const way *w) { return w->name->bind == BIND_PARAM ? list_bit(h, w) : 0; }
+
+// The bits of `of`, a function that `call` runs, as those of the one the call is in
+static uint64_t bits_of(struct resizes *h, const expr *call, const struct resizes *of, const uint64_t bits)
+{
+    uint64_t all = 0;
+    for (int i = 0; i < of->lists.count; i++) {
+        const way its = of->lists.items[i];
+        way w;
+        if (bits >> i & 1u && by_caller(call, &its, &w)) all |= of_caller(h, &w);
+    }
+    return all;
+}
+
+static uint64_t resized(struct resizes *h, const expr *e)
+{
+    static const char *const names[] = {"Add", "Insert", "Remove", "RemoveAt", "RemoveAll", "Clear", "Resize"};
+    way w;
+    uint64_t all = 0;
+    for (int i = 0; e->kind == E_METHOD && (e->call == CALL_LIST || e->call == CALL_MAP) && i < (int)(sizeof names / sizeof *names); i++)
+        if (str_eq_c(e->name, names[i]) && find_way(e->object, &w)) all |= of_caller(h, &w);
+    const decl *const m = called(e);
+    return m && m->resizes ? all | bits_of(h, e, m->resizes, ~0ull) : all;
+}
+
+static uint64_t resized_by(struct resizes *h, const stmt *s)
 {
     way w;
-    r->found |= find_way(list, r->in, &w) && leads(&w, r->of);
-}
-
-static void resizing_expr(const expr *e, void *with)
-{
-    resizing *r = with;
-    static const char *const names[] = {"Add", "Insert", "Remove", "RemoveAt", "RemoveAll", "Clear", "Resize"};
-    for (int i = 0; e->kind == E_METHOD && (e->call == CALL_LIST || e->call == CALL_MAP) && i < (int)(sizeof names / sizeof *names); i++) if (str_eq_c(e->name, names[i])) resized(e->object, r);
-    if (!called(e) || r->found || r->deep == CALLS) return;
-    resizing its = {r->of, &(running){e, r->in}, r->deep + 1, false};
-    each_in_stmt(called(e)->body, &(each_in){resizing_expr, resizing_stmt, &its});
-    r->found = its.found;
-}
-
-static void resizing_stmt(const stmt *s, void *with)
-{
-    if (s->kind == S_ASSIGN && s->target->kind == E_INDEX && s->target->object->type.kind == TY_MAP) resized(s->target->object, with);
+    return s->kind == S_ASSIGN && s->target->kind == E_INDEX && s->target->object->type.kind == TY_MAP && find_way(s->target->object, &w) ? of_caller(h, &w) : 0;
 }
 
 // ---------------------------------------------------------------------------
 // Whether a name is read after the place changed, on some way through the code it's named in
 
 typedef struct telling {
-    const way *element; // Whether it's named after its list has another number of them, and not after any change
-    const running *in;
+    struct resizes *lists; // Which lists have another number of elements by then. NULL for any change, which is bit 0
     const places *of;
     stmts names;        // The locals that are another name of it, or of a part of it
     const param *param; // ...or a parameter, of the function `call` runs: what changes is by that one's own names
     const expr *call;
     int inside;   // How many loops and switches of the code this is in
-    bool changed; // The place was, on some way here. Where nothing comes, it wasn't
-    bool left;    // ...on some way out of the loop this is in
-    bool told;    // It was read after
+    uint64_t changed; // The place was, on some way here. Where nothing comes, it wasn't
+    uint64_t left;    // ...on some way out of the loop this is in
+    uint64_t told;    // It was read after
 } telling;
 
 static void tell_expr(const expr *e, void *with);
 static void tell_stmt(const stmt *s, void *with);
-static void tell_moved(telling *t, const expr *e);
 
 static bool named(const telling *t, const expr *e)
 {
@@ -262,9 +276,9 @@ static void tell_expr(const expr *e, void *with)
     telling *t = with;
     if (e->kind == E_CONDITIONAL) {
         tell_expr(e->cond, t);
-        const bool before = t->changed;
+        const uint64_t before = t->changed;
         tell_expr(e->lhs, t);
-        const bool then = t->changed;
+        const uint64_t then = t->changed;
         t->changed = before;
         tell_expr(e->rhs, t);
         t->changed |= then;
@@ -277,38 +291,39 @@ static void tell_expr(const expr *e, void *with)
     }
     each_part_of_expr(e, &(each_in){tell_expr, tell_stmt, t});
     if (e->block) tell_stmt(e->block, t); // What it's handed to can run it twice
-    t->told |= t->changed && (named(t, e) || (e->object && named(t, e->object)));
-    if (t->element) {
-        tell_moved(t, e);
+    if (named(t, e) || (e->object && named(t, e->object))) t->told |= t->changed;
+    const decl *const m = called(e);
+    if (t->lists) {
+        for (int i = 0; m && m->resizes && i < m->params.count && i < e->args.count; i++) if (named(t, e->args.items[i])) t->told |= bits_of(t->lists, e, m->resizes, m->resizes->after[i]);
+        t->changed |= resized(t->lists, e);
         return;
     }
-    changes_of_expr(e, meets, t);
-    const decl *const m = called(e); // Handed on, it's read by that one's own name of it
-    for (int i = 0; m && t->changed && i < m->params.count && i < e->args.count; i++) t->told |= m->params.items[i].ref && named(t, e->args.items[i]);
+    changes_of_expr(e, meets, t); // Handed on, it's read by that one's own name of it
+    for (int i = 0; m && i < m->params.count && i < e->args.count; i++) if (m->params.items[i].ref && named(t, e->args.items[i])) t->told |= t->changed;
 }
 
 static void tell_stmt(const stmt *s, void *with)
 {
     telling *t = with;
     const each_in parts = {tell_expr, tell_stmt, t};
-    const bool before = t->changed, left = t->left;
+    const uint64_t before = t->changed, left = t->left;
     if ((s->kind == S_VAR || s->kind == S_FOREACH) && s->ref && named(t, s->value)) vec_push(t->names, (stmt *)s);
     switch (s->kind) {
     case S_RETURN:
     case S_FAIL:
         each_part_of_stmt(s, &parts);
-        t->changed = false;
+        t->changed = 0;
         return;
     case S_BREAK:
     case S_CONTINUE: // (Out of the code it's named in, where that is in the loop)
-        t->left |= t->inside && t->changed;
-        t->changed = false;
+        if (t->inside) t->left |= t->changed;
+        t->changed = 0;
         return;
     case S_IF: {
         tell_expr(s->cond, t);
-        const bool either = t->changed;
+        const uint64_t either = t->changed;
         tell_stmt(s->then_stmt, t);
-        const bool then = t->changed;
+        const uint64_t then = t->changed;
         t->changed = either;
         if (s->else_stmt) tell_stmt(s->else_stmt, t);
         t->changed |= then;
@@ -317,8 +332,8 @@ static void tell_stmt(const stmt *s, void *with)
     case S_SWITCH: {
         t->inside++;
         tell_expr(s->cond, t);
-        const bool each = t->changed;
-        bool after = each;
+        const uint64_t each = t->changed;
+        uint64_t after = each;
         for (int i = 0; i < s->cases.count; i++) {
             t->changed = each;
             for (int k = 0; k < s->cases.items[i].body.count; k++) tell_stmt(s->cases.items[i].body.items[k], t);
@@ -333,7 +348,7 @@ static void tell_stmt(const stmt *s, void *with)
     case S_FOREACH:
     case S_PARALLEL:
         t->inside++;
-        t->left = false;
+        t->left = 0;
         for (int round = 0; round < 2; round++) { // What one changes, the next one reads
             each_part_of_stmt(s, &parts);
             t->changed |= t->left | before;
@@ -343,29 +358,9 @@ static void tell_stmt(const stmt *s, void *with)
         return;
     default:
         each_part_of_stmt(s, &parts);
-        if (t->element) {
-            resizing r = {.of = t->element, .in = t->in};
-            resizing_stmt(s, &r);
-            t->changed |= r.found;
-        } else changes_of_stmt(s, meets, t);
+        if (t->lists) t->changed |= resized_by(t->lists, s);
+        else changes_of_stmt(s, meets, t);
     }
-}
-
-// What a call does to the list, and with the element it's handed on
-static void tell_moved(telling *t, const expr *e)
-{
-    const decl *const m = called(e);
-    const running its = {e, t->in};
-    for (int i = 0, deep = 0; m && !t->told && i < m->params.count && i < e->args.count; i++) {
-        if (m->params.items[i].mode != PARAM_MUT || !named(t, e->args.items[i])) continue;
-        for (const running *r = t->in; r; r = r->by) deep++;
-        telling in = {.element = t->element, .in = &its, .of = t->of, .param = &m->params.items[i], .call = e, .changed = t->changed};
-        if (deep < CALLS) tell_stmt(m->body, &in);
-        t->told = in.told;
-    }
-    resizing r = {.of = t->element, .in = t->in};
-    resizing_expr(e, &r);
-    t->changed |= r.found;
 }
 
 // ---------------------------------------------------------------------------
@@ -537,21 +532,6 @@ static void reaches(program *prog, const expr *place)
     }
 }
 
-// An element a function changes by a name of its own, after its list has another number of them, isn't the list's
-static void stays(const expr *e, const int arg)
-{
-    const param *const p = &e->method->params.items[arg];
-    const expr *of = e->args.items[arg];
-    way element;
-    while (is_part(of) && !(of->kind == E_INDEX && of->object->type.kind != TY_ARRAY)) of = of->object;
-    if (!is_part(of) || !find_way(e->args.items[arg], NULL, &element)) return;
-    telling t = {.element = &element, .in = &(running){e, NULL}, .of = &(places){0}, .param = p, .call = e};
-    tell_stmt(e->method->body, &t);
-    if (!t.told) return;
-    diag_error(e->args.items[arg]->at, "'" STR_FMT "' adds to or removes from what this is in, and then uses it as '" STR_FMT "', which is no longer in there", STR_ARG(e->method->name), STR_ARG(p->name));
-    diag_note("use '" STR_FMT "' before that, or hand it the index", STR_ARG(p->name));
-}
-
 static void in_call(const expr *e, void *with)
 {
     code *c = with;
@@ -562,7 +542,6 @@ static void in_call(const expr *e, void *with)
         const expr *arg = e->args.items[i];
         places of = {0};
         if (p->given) beside_part(c, e, p, arg);
-        if (p->mode == PARAM_MUT) stays(e, i);
         if (!p->ref || !same_type(arg->type, p->type) || !find_all(arg, &of, 0)) continue;
         const bool picked = root_of(arg)->kind == E_CONDITIONAL;
         bool copy = of.gave || (picked && find_in_expr(e, only_once, NULL));
@@ -624,7 +603,7 @@ static void renames(const renamed *r, const stmt *s)
 // Whether the name's read after a change. An error, where all there is is a copy
 static bool is_told(const stmt *s, const telling *t)
 {
-    if (!t->told || !t->of->gave) return t->told;
+    if (!t->told || !t->of->gave) return t->told != 0;
     diag_error(s->name_at, "'" STR_FMT "' is read after this can change, and what '" STR_FMT "' gives is a copy here, which stays as it was", STR_ARG(s->name), STR_ARG(t->of->gave->name));
     diag_note("read all it's needed for before that, or name the place itself instead of calling '" STR_FMT "'", STR_ARG(t->of->gave->name));
     return false;
@@ -720,6 +699,101 @@ static bool in_code(program *prog, const decl *of)
     return c.more;
 }
 
+// ---------------------------------------------------------------------------
+// An element a function changes by a name of its own, after its list has another number of them, isn't the list's
+
+typedef struct handings {
+    VEC(const expr *) calls;
+    VEC(decl *) all; // What they run, and what that calls
+} handings;
+
+static void runs(const expr *e, void *with)
+{
+    handings *h = with;
+    decl *const m = called(e);
+    if (!m || m->resizes) return;
+    m->resizes = NEW(struct resizes);
+    m->resizes->after = arena_alloc(sizeof *m->resizes->after * ((size_t)m->params.count + 1));
+    vec_push(h->all, m);
+}
+
+static bool hands(const param *p, const expr *arg)
+{
+    while (is_part(arg) && !(arg->kind == E_INDEX && arg->object->type.kind != TY_ARRAY)) arg = arg->object;
+    return p->mode == PARAM_MUT && is_part(arg);
+}
+
+static void in_element(const expr *e, void *with)
+{
+    const decl *const m = called(e);
+    if (!m || m->is_async || m->is_worker || m->native_entry) return;
+    bool any = false;
+    for (int i = 0; i < m->params.count && i < e->args.count; i++) any |= hands(&m->params.items[i], e->args.items[i]);
+    if (!any) return;
+    vec_push(((handings *)with)->calls, e);
+    runs(e, with);
+}
+
+static void its_lists(const expr *e, void *with) { resized(with, e); }
+static void its_maps(const stmt *s, void *with) { resized_by(with, s); }
+
+static bool more_known(const decl *m)
+{
+    struct resizes *h = m->resizes;
+    const int lists = h->lists.count;
+    bool more = false;
+    each_in_stmt(m->body, &(each_in){its_lists, its_maps, h});
+    for (int i = 0; h->lists.count && i < m->params.count; i++) {
+        if (m->params.items[i].mode != PARAM_MUT || is_held(m->params.items[i].type) || m->params.items[i].type.kind == TY_WORLD) continue;
+        telling t = {.lists = h, .param = &m->params.items[i]};
+        tell_stmt(m->body, &t);
+        more |= t.told != h->after[i];
+        h->after[i] = t.told;
+    }
+    return more || h->lists.count != lists;
+}
+
+static void left_behind(const expr *e)
+{
+    const decl *const m = e->method;
+    for (int i = 0; i < m->params.count && i < e->args.count; i++) {
+        way element, list;
+        bool told = false;
+        if (!hands(&m->params.items[i], e->args.items[i]) || !find_way(e->args.items[i], &element)) continue;
+        for (int k = 0; k < m->resizes->lists.count; k++) {
+            if (!(m->resizes->after[i] >> k & 1u) || !by_caller(e, &m->resizes->lists.items[k], &list) || !one_name(&list, &element)) continue;
+            told |= list.count < element.count && !element.step[list.count] && !memcmp(list.step, element.step, sizeof *list.step * (size_t)list.count);
+        }
+        if (!told) continue;
+        diag_error(e->args.items[i]->at, "'" STR_FMT "' adds to or removes from what this is in, and then uses it as '" STR_FMT "', which is no longer in there", STR_ARG(m->name), STR_ARG(m->params.items[i].name));
+        diag_note("use '" STR_FMT "' before that, or hand it the index", STR_ARG(m->params.items[i].name));
+    }
+}
+
+static void find_handings(const decl *d, handings *h)
+{
+    if (d && d->body) each_in_stmt(d->body, &(each_in){in_element, no_stmt, h});
+}
+
+static void check_handings(program *prog)
+{
+    handings h = {0};
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        find_handings(d, &h);
+        for (int k = 0; k < d->methods.count; k++) {
+            find_handings(d->methods.items[k], &h);
+            find_handings(d->methods.items[k]->placement_method, &h);
+        }
+    }
+    for (int i = 0; i < h.all.count; i++) each_in_stmt(h.all.items[i]->body, &(each_in){runs, no_stmt, &h});
+    for (bool more = true; more;) {
+        more = false;
+        for (int i = h.all.count - 1; i >= 0; i--) more |= more_known(h.all.items[i]);
+    }
+    for (int i = 0; i < h.calls.count; i++) left_behind(h.calls.items[i]);
+}
+
 void settle_refs(program *prog)
 {
     for (bool more = true; more && diag_error_count() == 0;) { // A name of a parameter that is a place now is one too
@@ -733,4 +807,5 @@ void settle_refs(program *prog)
             }
         }
     }
+    if (diag_error_count() == 0) check_handings(prog);
 }
