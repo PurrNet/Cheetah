@@ -433,6 +433,14 @@ target_include_directories(purr_box2d_shape_casts PRIVATE "${PROJECT_SOURCE_DIR}
 target_link_libraries(purr_box2d_shape_casts PRIVATE purr_box2d)
 add_test(NAME purr_box2d_shape_casts COMMAND purr_box2d_shape_casts)
 
+# Casts and sweeps from where a body rests: along a floor made of boxes they meet the wall on it, neither the floor nor
+# its next box, as Unity's and Godot's do
+purr_add_game(purr_box2d_resting SOURCES box2d/bridge.c box2d/test/resting.purr NAME resting PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/resting_test.c)
+target_include_directories(purr_box2d_resting PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_resting PRIVATE purr_box2d)
+add_test(NAME purr_box2d_resting COMMAND purr_box2d_resting)
+
 # One-way platforms (OneWay, Unity's PlatformEffector2D): through from below, held off while a touch lasts, solid from
 # above, sides with no friction, through a world made again from the match's image
 purr_add_game(purr_box2d_one_way SOURCES box2d/bridge.c box2d/test/one_way.purr NAME oneway PACKAGES Box2D box2d/box2d.purr

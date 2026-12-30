@@ -78,6 +78,11 @@ go at rest, set both to zero there too.
 tilemap's, a composite) now sends one Enter and one Exit, and one Stay a step, as in Unity, where each of its shapes sent its
 own before. Code that worked around that, such as a count of the shapes touched, can go.
 
+**A 2D cast** (`Collider2D.Cast`, `Rigidbody2D.Cast`, `BoxCast`, `CircleCast`, `CapsuleCast` and their All forms) from where a
+body rests now goes along the floor and meets the wall ahead, as in Unity, where a box met the floor at a `distance` of 0
+before. Where a cast starts in a collider, its `normal` is now the way out of it, as in Unity. Code that skipped the floor's
+hit can go.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

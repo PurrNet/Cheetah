@@ -2928,6 +2928,8 @@ static worldly worldly_cast(const b2ShapeProxy *shape, const b2Vec2 at, const fl
     return w;
 }
 
+#include "rests.inc"
+
 // What the shapes of a cast or a collider's ray met, each with which of the
 // cast shapes met it, so two alike sort the same on every machine.
 typedef struct shape_hit {
@@ -2943,6 +2945,7 @@ typedef struct shape_hits {
     bool cast; // A shape's cast, not a ray: `shape` moved along `way`
     int32_t caster;
     float skin; // A polygon's and a segment's, where a cast's point is told (meeting_of): `shape` has it
+    resting *rests; // A cast that passes by what its shape only rests on; else none
     worldly shape;
     b2Vec2 way;
     shape_hit *items;
@@ -2967,6 +2970,8 @@ static float collect_shape_hit(const b2ShapeId shape, const b2Pos point, const b
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
     if ((hits->own_body != 0 && body == hits->own_body) || owned(hits->own, id) || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    b2Vec2 out = normal;
+    if (hits->rests && rests_on_shape(hits->rests, shape, fraction, &out)) return -1.0f;
     const int32_t most = (int32_t)(UINT32_C(0x40000000) / sizeof *hits->items);
     if (hits->count == most) purr_out_of_memory();
     if (hits->count == hits->room) {
@@ -2984,7 +2989,7 @@ static float collect_shape_hit(const b2ShapeId shape, const b2Pos point, const b
         moved.pose.p = b2MulAdd(moved.pose.p, fraction, hits->way);
         each->hit.point = meeting_of(&moved, shape, each->hit.point, hits->skin);
     }
-    each->hit.normal = (purr_float2){normal.x, normal.y};
+    each->hit.normal = (purr_float2){out.x, out.y};
     each->hit.fraction = fraction;
     each->hit.any = true;
     each->caster = hits->caster;
@@ -3045,7 +3050,8 @@ static void give_shape_hits(purr_list_out *out)
 // Every shape the shapes meet moved along `way` from where they are, as the
 // last step left them (Unity's Collider2D.Cast and Rigidbody2D.Cast): each
 // cast shape's first touch of each, by Box2D's cast, nearest first, the
-// fraction of `way`. The cast shapes are passed over, and so is every other
+// fraction of `way`. With a skin, what they only rest on is passed by
+// (rests.inc). The cast shapes are passed over, and so is every other
 // shape of their bodies unless `siblings`; sensors are met where
 // `include_sensors`. Each is cast from its body's place, as the queries are. Each hit's point is where the two meet,
 // polygons and segments grown by `skin` there (meeting_of).
@@ -3074,6 +3080,12 @@ void b2t_cast_shapes(purr_list_out *out, const int64_t body, const int64_t *give
         const b2Vec2 from = w.pose.p;
         b2ShapeProxy proxy = proxy_of(&w);
         for (int k = 0; k < proxy.count; k++) proxy.points[k] = b2Sub(proxy.points[k], from);
+        resting rests;
+        hits->rests = NULL;
+        if (skin > 0.0f) {
+            rests = (resting){.shape = proxy, .from = from, .way = hits->way, .kind = RESTS_BODY, .body = owner};
+            hits->rests = &rests;
+        }
         b2World_CastShape(asked->id, b2ToPos(from), &proxy, (b2Vec2){way.x, way.y}, query_filter, collect_shape_hit, hits);
     }
     give_shape_hits(out);
@@ -3107,6 +3119,7 @@ void b2t_ray_past(purr_list_out *out, const int64_t body, const int64_t *given, 
     hits->include_sensors = include_sensors;
     hits->caster = 0;
     hits->cast = false;
+    hits->rests = NULL;
     b2World_CastRay(asked->id, b2ToPos((b2Vec2){from.x, from.y}), along, query_filter, collect_shape_hit, hits);
     give_shape_hits(out);
 }
@@ -3122,6 +3135,7 @@ void b2t_query_filter(int64_t category, int64_t mask, bool one_way, bool pieces)
 typedef struct search {
     int64_t ignore; // A body it doesn't meet: its own, usually
     bool include_sensors; // Whether sensors are met too (Unity's 2D queries meet triggers)
+    resting *rests; // A cast that passes by what its shape only rests on; else none
     met best;
     b2ShapeId best_shape; // ...the shape it is
 } search;
@@ -3164,8 +3178,10 @@ static float nearer(const b2ShapeId shape, const b2Pos point, const b2Vec2 norma
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
     if (body == s->ignore || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    b2Vec2 out = normal;
+    if (s->rests && rests_on_shape(s->rests, shape, fraction, &out)) return -1.0f;
     if (!s->best.any || fraction < s->best.fraction || (fraction == s->best.fraction && slot(id) < slot(s->best.shape))) {
-        s->best = (met){body, id, {(float)point.x, (float)point.y}, {normal.x, normal.y}, fraction, true};
+        s->best = (met){body, id, {(float)point.x, (float)point.y}, {out.x, out.y}, fraction, true};
         s->best_shape = shape;
     }
     return just_past(s->best.fraction);
@@ -3289,13 +3305,18 @@ met b2t_ray(const purr_float2 from, const purr_float2 to, const int64_t ignore, 
 // A shape moved from one place to another: where it first touches something.
 // The shape's points are around `from`, as a body's shapes are around its
 // place. One that touches something where it starts meets it there, as a ray
-// does.
+// does; with a skin, what it only rests on is passed by (rests.inc).
 static met cast(const b2ShapeProxy *shape, const purr_float2 from, const purr_float2 to, const int64_t ignore,
                 const bool include_sensors, const float skin)
 {
     search s = {.ignore = ignore, .include_sensors = include_sensors};
     const b2Vec2 along = {to.x - from.x, to.y - from.y};
     if (!real2((purr_float2){along.x, along.y}) || !real(skin)) return s.best;
+    resting rests;
+    if (skin > 0.0f) {
+        rests = (resting){.shape = *shape, .from = {from.x, from.y}, .way = along, .kind = RESTS_GIVEN};
+        s.rests = &rests;
+    }
     b2World_CastShape(asked->id, b2ToPos((b2Vec2){from.x, from.y}), shape, along, query_filter,
                       nearer, &s);
     // Its point the middle of where the two meet, polygons and segments grown by `skin`, as Unity's 2D has it
@@ -3350,6 +3371,7 @@ typedef struct cast_hits {
     const b2ShapeProxy *cast; // The shape cast, around `from`, `way` along; none for a ray
     b2Vec2 from, way;
     float skin; // ...a polygon's and a segment's where its point is told (meeting_of)
+    resting *rests; // One that passes by what it only rests on; else none
     met *items;
     int32_t count, room;
     met few[32];
@@ -3363,6 +3385,8 @@ static float collect_cast_hit(const b2ShapeId shape, const b2Pos point, const b2
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
     if (body == hits->ignore || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    b2Vec2 out = normal;
+    if (hits->rests && rests_on_shape(hits->rests, shape, fraction, &out)) return -1.0f;
     const int32_t most = (int32_t)(UINT32_C(0x40000000) / sizeof *hits->items);
     if (hits->count == most) purr_out_of_memory();
     if (hits->count == hits->room) {
@@ -3382,7 +3406,7 @@ static float collect_cast_hit(const b2ShapeId shape, const b2Pos point, const b2
         const worldly moved = worldly_cast(hits->cast, b2MulAdd(hits->from, fraction, hits->way), hits->skin);
         hit->point = meeting_of(&moved, shape, hit->point, hits->skin);
     }
-    hit->normal = (purr_float2){normal.x, normal.y};
+    hit->normal = (purr_float2){out.x, out.y};
     hit->fraction = fraction;
     hit->any = true;
     return 1.0f; // Keep the entire sweep: a nearer hit never clips the rest.
@@ -3426,6 +3450,7 @@ void b2t_ray_all(purr_list_out *out, const purr_float2 from, const purr_float2 t
     hits.ignore = ignore;
     hits.include_sensors = include_sensors;
     hits.cast = NULL;
+    hits.rests = NULL;
     hits.count = 0;
     hits.room = 32;
     hits.items = hits.few;
@@ -3446,6 +3471,12 @@ static void cast_all(purr_list_out *out, const b2ShapeProxy *shape, const purr_f
     hits.from = (b2Vec2){from.x, from.y};
     hits.way = along;
     hits.skin = skin;
+    resting rests;
+    hits.rests = NULL;
+    if (skin > 0.0f) {
+        rests = (resting){.shape = *shape, .from = hits.from, .way = along, .kind = RESTS_GIVEN};
+        hits.rests = &rests;
+    }
     hits.count = 0;
     hits.room = 32;
     hits.items = hits.few;
@@ -3830,7 +3861,8 @@ static worldly worldly_scene(const collider *c, const float skin)
 }
 
 // A shape cast past a past world's collider. Its point, where `meeting` (a shape's, not a ray's), is the middle of
-// where the two meet, polygons and segments grown by `skin`, as a cast of the world's own (meeting_of)
+// where the two meet, polygons and segments grown by `skin`, as a cast of the world's own (meeting_of), which passes by
+// what it only rests on too
 static met scene_cast(const collider *c, b2ShapeProxy query, const purr_float2 from, const purr_float2 to, const float skin,
                       const bool meeting)
 {
@@ -3851,12 +3883,38 @@ static met scene_cast(const collider *c, b2ShapeProxy query, const purr_float2 f
         result.point = scene_float(b2Add(scene_vec(c->position), hit.point));
         result.normal = scene_float(hit.normal); result.fraction = hit.fraction; result.any = true;
     }
+    if (meeting && skin > 0.0f) {
+        resting rests = {.shape = query, .from = scene_vec(from), .way = translation, .kind = RESTS_PAST, .found = true};
+        const worldly other = worldly_scene(c, 0.0f);
+        b2Vec2 out = scene_vec(result.normal);
+        if (rests_on(&rests, &other, result.fraction, &out)) return (met){0};
+        result.normal = scene_float(out);
+    }
     if (meeting) {
         const worldly moved = worldly_cast(&query, b2MulAdd(scene_vec(from), result.fraction, translation), skin);
         const worldly other = worldly_scene(c, skin);
         result.point = meeting_between(&moved, &other, result.point);
     }
     return result;
+}
+
+// Before a cast with a skin, what its shape rests on where it starts, among the colliders that are near its way: a past
+// world keeps no touches, so what it's flush with (rests.inc)
+static void scene_rest(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                       const b2ShapeProxy *query, const purr_float2 from, const int64_t ignore)
+{
+    offs.count = 0;
+    if (!real2(from)) return;
+    const worldly mine = worldly_cast(query, scene_vec(from), 0.0f);
+    for (int32_t i = 0; i < near_count; i++) {
+        if (near_way[i] < 0 || near_way[i] >= count) continue;
+        const collider *c = &colliders[near_way[i]];
+        if (c->sensor || c->body == ignore || !scene_real(c)) continue;
+        const worldly theirs = worldly_scene(c, 0.0f);
+        b2Vec2 out;
+        float distance;
+        if (way_out(&mine, &theirs, &out, &distance) && distance <= B2_LINEAR_SLOP) hold_off(out, distance, RESTS_APART);
+    }
 }
 
 bool b2t_scene_touch(const collider *a, const collider *b)
@@ -3903,6 +3961,12 @@ met b2t_scene_ray(const collider *c, const purr_float2 from, const purr_float2 t
     result.normal = scene_float(b2RotateVector(rot_of(c->angle), hit.normal)); result.fraction = hit.fraction; result.any = true;
     return result;
 }
+void b2t_scene_rest_box(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const box *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (box_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
 met b2t_scene_cast_box(const collider *c, const box *shape, const purr_float2 from, const float angle, const purr_float2 to, const float skin)
 {
     b2ShapeProxy query; if (!box_proxy(shape, angle, &query)) return (met){0};
@@ -3912,6 +3976,12 @@ bool b2t_scene_overlap_box(const collider *c, const box *shape, const purr_float
 {
     b2ShapeProxy query; if (!box_proxy(shape, angle, &query)) return false;
     return scene_overlap(c, query, from);
+}
+void b2t_scene_rest_circle(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const circle *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (circle_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
 }
 met b2t_scene_cast_circle(const collider *c, const circle *shape, const purr_float2 from, const float angle, const purr_float2 to, const float skin)
 {

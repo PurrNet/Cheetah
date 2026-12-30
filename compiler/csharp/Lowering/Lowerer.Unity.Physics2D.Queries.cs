@@ -555,8 +555,9 @@ namespace PurrNet.Cheetah.CSharp
         // Unity's 2D queries with the package's. A direction is made one long, and a query along none meets nothing; an
         // endless one reaches 10,000 meters, its fraction of that. Every query meets triggers (the package's sensors), as
         // Unity's do by its default setting (Physics2D.queriesHitTriggers), and a ray or a cast that starts in a collider
-        // meets it there, at no distance, its normal against the way, as Unity's by its default
-        // (Physics2D.queriesStartInColliders). A query's layers are its filter's mask. An overlap gives the entities of
+        // meets it there, at no distance, as Unity's by its default (Physics2D.queriesStartInColliders): a ray's normal is
+        // against the way, a cast's the way out of the collider. What a cast's shape only rests on is passed by along it
+        // (packages/box2d/rests.inc). A query's layers are its filter's mask. An overlap gives the entities of
         // the bodies whose colliders it found, each once, in the order the package keeps them, and the single one the
         // first of them.
         static readonly Dictionary<string, (string[] Needs, string Code)> Query2DHelpers = new Dictionary<string, (string[], string)>(StringComparer.Ordinal)
@@ -597,13 +598,11 @@ namespace PurrNet.Cheetah.CSharp
                 "}\n"),
             ["UnityCastHit2D"] = (new string[0],
                 "// What the package's cast met as Unity's RaycastHit2D: the shape's middle where it met is the centroid. A cast\n" +
-                "// that starts in a collider meets it there, its normal against the way, as Unity's.\n" +
+                "// that starts in a collider meets it there, its normal the way out of it, as Unity's.\n" +
                 "UnityRaycastHit2D UnityCastHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)\n" +
                 "{\n" +
                 "    float distance = met.fraction * reach;\n" +
-                "    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };\n" +
-                "    if (met.fraction == 0) hit.normal = -along;\n" +
-                "    return hit;\n" +
+                "    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };\n" +
                 "}\n"),
             ["UnityRayHits2D"] = (new[] { "UnityRayHit2D" },
                 "// What an All ray met, nearest first.\n" +

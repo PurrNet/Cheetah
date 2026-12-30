@@ -217,13 +217,11 @@ UnityRaycastHit2D UnityCapsuleCast2D(Box2D.Physics physics, float2 origin, float
 }
 
 // What the package's cast met as Unity's RaycastHit2D: the shape's middle where it met is the centroid. A cast
-// that starts in a collider meets it there, its normal against the way, as Unity's.
+// that starts in a collider meets it there, its normal the way out of it, as Unity's.
 UnityRaycastHit2D UnityCastHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
 {
     float distance = met.fraction * reach;
-    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
-    if (met.fraction == 0) hit.normal = -along;
-    return hit;
+    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
 }
 
 // What an All cast met, nearest first.

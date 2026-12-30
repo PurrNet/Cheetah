@@ -556,6 +556,13 @@ int32_t b2t_overlap_capsule(const capsule *shape, purr_float2 at, float angle, b
     if (!asked || !real2(at) || !capsule_proxy(shape, angle, &proxy)) return 0;
     return overlap(&proxy, at, include_sensors, parts, out);
 }
+void b2t_scene_rest_capsule(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const capsule *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (capsule_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
+
 met b2t_scene_cast_capsule(const collider *c, const capsule *shape, purr_float2 from, float angle, purr_float2 to, float skin)
 {
     b2ShapeProxy proxy;
@@ -594,6 +601,13 @@ int32_t b2t_overlap_polygon(const polygon_shape *shape, purr_float2 at, float an
     if (!asked || !real2(at) || !polygon_proxy(shape, angle, &proxy)) return 0;
     return overlap(&proxy, at, include_sensors, parts, out);
 }
+void b2t_scene_rest_polygon(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const polygon_shape *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (polygon_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
+
 met b2t_scene_cast_polygon(const collider *c, const polygon_shape *shape, purr_float2 from, float angle, purr_float2 to, float skin)
 {
     b2ShapeProxy proxy;
@@ -632,6 +646,13 @@ int32_t b2t_overlap_segment(const segment_shape *shape, purr_float2 at, float an
     if (!asked || !real2(at) || !segment_proxy(shape, angle, &proxy)) return 0;
     return overlap(&proxy, at, include_sensors, parts, out);
 }
+void b2t_scene_rest_segment(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const segment_shape *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (segment_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
+
 met b2t_scene_cast_segment(const collider *c, const segment_shape *shape, purr_float2 from, float angle, purr_float2 to, float skin)
 {
     b2ShapeProxy proxy;

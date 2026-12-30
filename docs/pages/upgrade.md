@@ -246,17 +246,28 @@ go at rest, set both to zero there too.
 **A 2D collider of several shapes** (a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a
 tilemap's, a composite) now sends one Enter and one Exit, and one Stay a step, as in Unity, where each of its shapes sent its
 own before. Code that worked around that, such as a count of the shapes touched, can go.
+
+**A 2D cast** (`Collider2D.Cast`, `Rigidbody2D.Cast`, `BoxCast`, `CircleCast`, `CapsuleCast` and their All forms) from where a
+body rests now goes along the floor and meets the wall ahead, as in Unity, where a box met the floor at a `distance` of 0
+before. Where a cast starts in a collider, its `normal` is now the way out of it, as in Unity. Code that skipped the floor's
+hit can go.
 :::
 
 :::godot godot-csharp
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
 where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
 where one whose TileSet has two physics layers was two bodies.
+
+**`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
+wall, as in Godot, where the next body of the floor stopped them before.
 :::
 
 :::web
 **A `TilemapCollider` or a `ChainCollider`** is now one collider to what touches it, and to `raycastAll` and `castAll`, where
 each of its shapes was met by itself before. Code that worked around that, such as a count of the tiles touched, can go.
+
+**`Physics2D.sweep`** along a floor made of several bodies no longer meets the next one of them as a wall, and neither does a
+`Physics2D.cast` with a `skin`.
 :::
 
 :::unreal

@@ -396,6 +396,11 @@ export namespace Physics2D {
 
     export interface CastOptions extends QueryOptions {
         readonly angle?: f32;
+        /**
+         * Grows a box's, a polygon's or a segment's outline by this much where the hit's `point` is told (default `0`; Unity
+         * has `0.01`). With one, a shape cast from where a body is also goes along what the body rests on without meeting it,
+         * and one that starts in a collider has the way out as its `normal`.
+         */
         readonly skin?: f32;
     }
 

@@ -85,6 +85,9 @@ decided by what two players do in the same tick.
 **A `TilemapCollider` or a `ChainCollider`** is now one collider to what touches it, and to `raycastAll` and `castAll`, where
 each of its shapes was met by itself before. Code that worked around that, such as a count of the tiles touched, can go.
 
+**`Physics2D.sweep`** along a floor made of several bodies no longer meets the next one of them as a wall, and neither does a
+`Physics2D.cast` with a `skin`.
+
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:
 

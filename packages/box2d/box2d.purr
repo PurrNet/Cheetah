@@ -546,6 +546,10 @@ singleton Physics
     // two meet there, so faces that meet flat meet at the middle of where they're
     // across, a polygon's and a segment's outline grown by `skin` (Unity's 2D has
     // 0.01, its Default Contact Offset); and so of every cast and CastAll below.
+    // With a skin, as Unity's: a shape in the place of a body passes by what the
+    // body only rests on, on the way along it or away from it, the next box of a
+    // floor too, and one that starts in something has the way out as its normal
+    // (rests.inc).
     bool Cast(Box shape, float2 from, float angle, float2 to, out RayHit hit, QueryFilter filter = default, float skin = 0)
     {
         if (!Ask())
@@ -1262,7 +1266,8 @@ singleton Physics
     // ...from anywhere: as if the body were at `at`, turned by `angle`, moved along `way` from there. Each shape meets
     // what it collides with, by its own layers, or what a `filter` says. The body's own sensors aren't cast unless
     // `castSensors`. What it's in where it starts is met there, with a fraction of 0 and no normal, or passed by with
-    // `includeStart` false. A chain or an edge on the body is cast as a line.
+    // `includeStart` false. The next body of a floor it goes along is no wall. A chain or an edge on the body is cast as a
+    // line.
     bool CastAll(Body body, float2 at, float angle, float2 way, out List<RayHit> hits, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
     {
         hits = [];
@@ -2739,7 +2744,9 @@ struct Query
     bool CastAll(Box shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(BoxBounds(shape, angle, from, to)))
+        var near = Candidates(BoxBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestBox(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2756,7 +2763,9 @@ struct Query
     bool CastAll(Circle shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(CircleBounds(shape, angle, from, to)))
+        var near = Candidates(CircleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCircle(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2831,7 +2840,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(BoxBounds(shape, angle, from, to)))
+        var near = Candidates(BoxBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestBox(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2891,7 +2902,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(CircleBounds(shape, angle, from, to)))
+        var near = Candidates(CircleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCircle(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -2994,7 +3007,9 @@ struct Query
     bool CastAll(Capsule shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(CapsuleBounds(shape, angle, from, to)))
+        var near = Candidates(CapsuleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCapsule(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3018,7 +3033,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(CapsuleBounds(shape, angle, from, to)))
+        var near = Candidates(CapsuleBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestCapsule(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3071,7 +3088,9 @@ struct Query
     bool CastAll(Polygon shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(PolygonBounds(PolygonShape(shape), angle, from, to)))
+        var near = Candidates(PolygonBounds(PolygonShape(shape), angle, from, to));
+        if (skin > 0) SceneRestPolygon(colliders, colliders.count, near, near.count, PolygonShape(shape), from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3095,7 +3114,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(PolygonBounds(PolygonShape(shape), angle, from, to)))
+        var near = Candidates(PolygonBounds(PolygonShape(shape), angle, from, to));
+        if (skin > 0) SceneRestPolygon(colliders, colliders.count, near, near.count, PolygonShape(shape), from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3148,7 +3169,9 @@ struct Query
     bool CastAll(Segment shape, float2 from, float angle, float2 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default, float skin = 0)
     {
         mut List<SceneHit> found = [];
-        foreach (var index in Candidates(SegmentBounds(shape, angle, from, to)))
+        var near = Candidates(SegmentBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestSegment(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3172,7 +3195,9 @@ struct Query
         hit = default;
         mut bool any = false;
         mut long nearestShape = 0;
-        foreach (var index in Candidates(SegmentBounds(shape, angle, from, to)))
+        var near = Candidates(SegmentBounds(shape, angle, from, to));
+        if (skin > 0) SceneRestSegment(colliders, colliders.count, near, near.count, shape, from, angle, ignore.id);
+        foreach (var index in near)
         {
             var collider = colliders[index];
             if (!filter.Matches(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
@@ -3333,10 +3358,16 @@ extern Collider BlendCollider(in Collider before, in Collider current, float alp
 extern Met SceneRay(in Collider collider, float2 from, float2 to);
 [NativeName("b2t_scene_touch")]
 extern bool SceneTouch(in Collider a, in Collider b);
+[NativeName("b2t_scene_rest_box")]
+extern void SceneRestBox(List<Collider> colliders, int count, List<int> near, int nearCount, in Box shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_box")]
 extern Met SceneCastBox(in Collider collider, in Box shape, float2 from, float angle, float2 to, float skin);
 [NativeName("b2t_scene_overlap_box")]
 extern bool SceneOverlapBox(in Collider collider, in Box shape, float2 at, float angle);
+[NativeName("b2t_scene_rest_circle")]
+extern void SceneRestCircle(List<Collider> colliders, int count, List<int> near, int nearCount, in Circle shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_circle")]
 extern Met SceneCastCircle(in Collider collider, in Circle shape, float2 from, float angle, float2 to, float skin);
 [NativeName("b2t_scene_overlap_circle")]
@@ -3840,6 +3871,9 @@ extern int OverlapCapsule(in Capsule shape, float2 at, float angle, bool include
 [NativeName("b2t_capsule_bounds")]
 extern SceneBounds CapsuleBounds(in Capsule shape, float rotation, float2 from, float2 to);
 
+[NativeName("b2t_scene_rest_capsule")]
+extern void SceneRestCapsule(List<Collider> colliders, int count, List<int> near, int nearCount, in Capsule shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_capsule")]
 extern Met SceneCastCapsule(in Collider collider, in Capsule shape, float2 from, float angle, float2 to, float skin);
 
@@ -3863,6 +3897,9 @@ extern int OverlapPolygon(in Hull shape, float2 at, float angle, bool includeSen
 [NativeName("b2t_polygon_bounds")]
 extern SceneBounds PolygonBounds(in Hull shape, float rotation, float2 from, float2 to);
 
+[NativeName("b2t_scene_rest_polygon")]
+extern void SceneRestPolygon(List<Collider> colliders, int count, List<int> near, int nearCount, in Hull shape, float2 from, float angle, long ignore);
+
 [NativeName("b2t_scene_cast_polygon")]
 extern Met SceneCastPolygon(in Collider collider, in Hull shape, float2 from, float angle, float2 to, float skin);
 
@@ -3885,6 +3922,9 @@ extern int OverlapSegment(in Segment shape, float2 at, float angle, bool include
 
 [NativeName("b2t_segment_bounds")]
 extern SceneBounds SegmentBounds(in Segment shape, float rotation, float2 from, float2 to);
+
+[NativeName("b2t_scene_rest_segment")]
+extern void SceneRestSegment(List<Collider> colliders, int count, List<int> near, int nearCount, in Segment shape, float2 from, float angle, long ignore);
 
 [NativeName("b2t_scene_cast_segment")]
 extern Met SceneCastSegment(in Collider collider, in Segment shape, float2 from, float angle, float2 to, float skin);

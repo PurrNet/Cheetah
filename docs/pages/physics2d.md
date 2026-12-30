@@ -936,10 +936,15 @@ collider it hit). A `Collider2D` a query gives is its object: `hit.collider.tran
 `hit.collider.GetComponent<Enemy>()` and `found == null` work as in Unity. An array a query gives has its `Length`,
 its elements and `foreach`. A query with no layer mask asks Unity's default, every layer but Ignore Raycast.
 
-Triggers are met by every query, and a ray or a cast that starts in a collider meets it there, at a `distance` of 0,
-its `normal` against the way it goes and a ray's `point` where it starts: Unity's with **Queries Hit Triggers** and
-**Queries Start In Colliders** on, their defaults. A project that turned either off is told so when the game is built,
-where its simulated code asks.
+Triggers are met by every query, and a ray or a cast that starts in a collider meets it there, at a `distance` of 0: a
+ray's `normal` is against the way it goes and its `point` where it starts, a cast's `normal` is the way out of the
+collider. That is Unity's with **Queries Hit Triggers** and **Queries Start In Colliders** on, their defaults. A project
+that turned either off is told so when the game is built, where its simulated code asks.
+
+A cast from where a body rests doesn't meet the floor under it, as in Unity: `rb.Cast(Vector2.right, hits, 5)` meets the
+wall ahead, over a floor made of many colliders too, and `rb.Cast(Vector2.down, hits, 0.1f)` meets the floor. So does a
+`Physics2D.BoxCast` of the body's own size from where the body is. A box from anywhere else meets what it touches where it
+starts.
 
 **Refused, PCS0533, each with what to write:**
 
