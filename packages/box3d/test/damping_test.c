@@ -75,6 +75,7 @@ static bool as_unity(const purr_world *w, const int tick)
 #define NEAR(got, want, what) right &= near(got, want, what, its.damping, tick)
             if (its.way == Way_Pushed) NEAR(body.velocity.x, unity[k].pushed, "pushed to"), NEAR(x, unity[k].pushed_at, "pushed as far as");
             if (its.way == Way_Thrown) NEAR(body.velocity.x, unity[k].thrown, "thrown, goes"), NEAR(x, unity[k].thrown_at, "thrown as far as");
+            // (not how far: gravity comes in each substep, so a fall is a little behind Unity's)
             if (its.way == Way_Falling) NEAR(body.velocity.y, unity[k].falling, "falls at");
             if (its.way == Way_Turned) NEAR(body.angularVelocity.y, unity[k].turned, "turned to");
             if (its.way == Way_Spun) NEAR(body.angularVelocity.y, unity[k].spun, "spun, turns at");
