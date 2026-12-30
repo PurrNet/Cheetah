@@ -522,7 +522,7 @@ typedef struct param {
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
     bool given_reread; // A query's: some read of it is through the World, as its loop changes it (given.inc)
-    bool given_bound;  // A query's `with`, made a binding for a call `at` its rows (given.inc)
+    bool given_bound;  // A `with`, made a binding for what a call reads of it: a system's own, or a query's (given.inc)
     bool given_kept;   // A query's binding: something reads it as the row has it (given.inc)
     bool given_named; // Its code names it only as the entity of a call that is given nothing of it (given.inc)
     // A function's query: the queries of systems that run once a tick it's handed, through whatever functions hand
@@ -1063,7 +1063,8 @@ typedef struct decl {
     struct given_code *given_code;
     bool given_made;             // It is one of those
     bool dispatch_hands;         // A dispatch's own, named for it: what looks up for one body what that takes (IHurt_Hurt_any_Body)
-    struct decl *given_wrapper;  // The function made for its calls at another entity whose value is used
+    VEC(struct decl *) given_wrappers; // The functions made for its calls at another entity whose value is used, one for each
+    const struct expr *given_mark;     // way the entity is marked: of one of those, the first call's mark, or NULL
     bool body_checked; // Prevents repeated checks of lazily instantiated placement methods
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
     property *accessor;       // A property's ordinary, inlineable getter or setter.
@@ -1705,7 +1706,26 @@ typedef struct given_call {
     int whose_arg;              // handed itself, which of its parameters
     int first;                  // How many of the written arguments, the first, are what the function is given, where another written one
                                 // changes something: they're worked out after the others, as the function's own reads are
+    int put;                    // How many of them, the first, purrc wrote: what the function is given
+    struct given_code **may;    // The functions it may be of, where their name and how many arguments it has don't say which
+    int may_count;
+    bool sure;                  // `callee` is the very function it means, among those of its name
+    bool fine;                  // E_DEFAULT, what a call that can fail gives where it isn't run: it didn't fail
+    bool loose;                 // Which one it means wasn't found: it's passed nothing, so it can't be one that is given something
 } given_call;
+
+// Which of the functions of one name a call means, found by checking the program, for what each function is given to be
+// worked out by it (given.inc)
+typedef struct call_pick {
+    loc at;           // The call, by its place and its name...
+    str name;
+    const char *in;   // ...and the instantiation of a generic it's in, or NULL,
+    loc in_of;        // of the one declared there
+    loc of;           // Where the function is declared
+    const char *made; // ...and which instantiation of it the call means, or NULL where it isn't generic
+} call_pick;
+
+typedef VEC(call_pick) call_picks;
 
 enum { HELD_READ_FIRST = 1, HELD_READ_LATE = 2 };
 
@@ -2069,6 +2089,12 @@ struct stmt {
     loc end; // The closing brace, or where a block cut short by a syntax error ends
     bool given_said;    // A local that is what a call at an entity gives: its type is what is assigned to it (given.inc)
     bool given_several; // The block is the statements one became, for the block around it to take in (given.inc)
+    bool given_unmade;  // An `if` that makes what a call's `out`s would have, where the call wasn't run (given.inc)
+    bool given_outside; // A local an `out` argument declares, which is in the `given_outs` of a block around it
+    // Of the block a call at an entity became: the locals its `out`s declare, which are of the code around the block. Each
+    // has a value after it, what the call made or its type's default (given.inc)
+    VEC(stmt *) given_outs;
+    VEC(expr *) given_sets; // ...and of one at a Maybe, the variables the code has already which its `out`s make, where it's run
     loc form_end; // The block stands for a `machine` or a `tree` statement (state_forms.inc): just past its '}'. Else no line
 
     // S_VAR
@@ -2360,6 +2386,9 @@ typedef struct program {
     bool made_over[2];    // ...or where it can have taken it from, to put it under what it spawned
     bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
+    const call_picks *picks; // What an earlier check of the same program found its calls to mean, or NULL
+    bool finds_picks;        // This check is that one, and says nothing: it stops once every body is checked
+    call_picks found;        // ...what it has found so far
     bool changes_world; // Some call is an Edit or a Set of a component: a query's row may be read after it (given.inc)
     int trees; // The `tree` statements parsed so far: each one's nodes are a constant with its number in its name
     bool uses_storage;   // Match code uses the server's store (Storage.Save, Load, Delete or List), first at storage_at

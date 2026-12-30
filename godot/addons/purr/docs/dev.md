@@ -12,6 +12,16 @@ Press the **backquote** key (the one with **~** on a US keyboard) while playing 
 | **Ctrl+L** | Clear the output and keep the history. |
 | **Esc** | Return to the game. |
 
+## Open it with another key
+
+Pick it in **Project Settings > Cheetah > Debug > Console Key**. Debug exports use it too. With **None**, no key opens the
+console.
+
+A function key, **Insert**, **Page Up** or **Page Down** also closes the console, like backquote. Any other key only opens
+it, since you may need that key while you type. Close it with **Esc** then.
+
+The key that opens the console can't have a [shortcut](#save-a-shortcut).
+
 ## Look around
 
 | Type | What you get |

@@ -51,6 +51,9 @@ namespace PurrNet.Cheetah.Unity
         Local = 11,
         ClearLocals = 12,
         LocalOk = 13,
+        // The keys that open the host's console, by name with a space between: a shortcut can't be on one, as it would
+        // never run. Names that aren't F1 to F12 change nothing, and "" is none. The host says it again of each program
+        Keys = 14,
     }
 
     // purr_embed_work_state (purr/embed.h)

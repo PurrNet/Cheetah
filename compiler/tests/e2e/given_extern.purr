@@ -1,0 +1,70 @@
+// C functions that share a name with functions that are given what they need (given_extern_c.c): which of them a call means
+// is known as for any others, whichever comes first, and a C one is given nothing
+
+settings { title = "given extern"; }
+scene Main { }
+component Unit { int hp; }
+component Aura { int a; }
+component Links { Entity<Unit> unit; Entity none; int n; }
+singleton Said { List<int> all; }
+void Say(int what) given (mut Said said) { said.all.Add(what); }
+
+// The C one last
+int Weigh(float by) given (mut Unit unit) { unit.hp += int(by); return unit.hp; }
+[NativeName("c_weigh")] extern int Weigh(int by);
+// ...and first, with another that takes two
+[NativeName("c_count")] extern int Count(int one);
+int Count(float one) given (mut Aura aura) { aura.a += int(one); return aura.a; }
+[NativeName("c_count_two")] extern int Count(int one, int two);
+// ...and beside a generic
+[NativeName("c_show")] extern int Show(int one);
+int Show<T>(T one) given (Unit unit) { return unit.hp; }
+// ...and in a namespace
+namespace Tools
+{
+    [NativeName("c_tool")] extern int Tool(int one);
+    int Tool(float one) given (mut Unit unit) { unit.hp += 100; return unit.hp; }
+}
+
+// What code between is given is what those it calls are
+int Weighs(int n) { return Weigh(n) + 1; }
+int Weighed(float by) { return Weigh(by) + 1; }
+int Counts() { return Count(1, 2) + Count(3); }
+struct Scale { int k; int Of(int n) { return Weigh(n) * k; } }
+
+event(EarlySpawned) Start(with Main)
+{
+    var unit = Spawn(Unit { hp = 10 }, Aura { a = 1 });
+    Spawn(Links { unit = unit });
+}
+
+// It has no Unit, and needs none for these
+[Tick] system Plain(Links links, Time time)
+{
+    if (time.tick != 1) return;
+    Say(Weigh(3)); // 30
+    Say(Count(4)); // 400
+    Say(Count(5, 6)); // 56
+    Say(Weighs(2) + Counts()); // 21 and 312
+    Say(Scale { k = 2 }.Of(4)); // 80
+    Say(Show(7)); // 7000
+    Say(Tools.Tool(8)); // 80000
+    Say(Weigh(1.0) at links.unit); // 11
+    Say(Count(2.0) at links.unit); // 3
+    Say(Show("a") at links.unit); // 11
+    Say(Tools.Tool(1.0) at links.unit); // 111
+    Say(Weighed(4.0) at links.unit); // 116
+    Say(Weighs(5) at Maybe(links.unit)); // 51
+    Say(Weigh(1.0) at Maybe(links.none)); // 0
+}
+
+[Tick] system Own(with Unit, with Aura, Time time)
+{
+    if (time.tick != 2) return;
+    Say(Weigh(3)); // 30
+    Say(Weigh(3.0)); // 118
+    Say(Count(4)); // 400
+    Say(Count(4.0)); // 7
+    Say(Show(1.5)); // 118
+    Say(Show(2)); // 2000
+}

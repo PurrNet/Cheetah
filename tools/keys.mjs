@@ -206,7 +206,7 @@ export const parts = {
     // The web: KeyboardEvent.code by purr's place, purr's mouse button by the DOM's number, the standard pad's by purr's
     web: () => {
         const mouse = MOUSE.map((_, dom) => MOUSE.findIndex((b) => b.web === dom));
-        return [`const KEYS = [\n${lines(KEYS.map((k) => `"${k.web}",`), "    ")}\n];`, `const MOUSE_BUTTON = [${mouse.join(", ")}];`,
+        return [`export const KEYS = [\n${lines(KEYS.map((k) => `"${k.web}",`), "    ")}\n] as const;`, `const MOUSE_BUTTON = [${mouse.join(", ")}];`,
             `const PAD_BUTTONS = [${PAD.map((b) => b.web).join(", ")}];`].join("\n");
     },
 
