@@ -640,7 +640,9 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         src->text = "shared struct PurrKept<PurrOf> { PurrOf value; }\nshared struct PurrConstantObjects { }\n"
                     "struct PurrRowMaybe<PurrOf> { PurrOf? value; }\n"
                     "PurrTo PurrRemade<PurrFrom, PurrTo>(PurrFrom from) { return default; }\n"
-                    "PurrTo PurrRemadeOr<PurrFrom, PurrTo, PurrError>(PurrFrom from) fails PurrError { return default; }\n";
+                    "PurrTo PurrRemadeOr<PurrFrom, PurrTo, PurrError>(PurrFrom from) fails PurrError { return default; }\n"
+                    "PurrOf PurrParts<PurrOf>(PurrOf from) { return default; }\n"
+                    "PurrOf PurrEntry<PurrKey, PurrOf>(mut Map<PurrKey, PurrOf> map, PurrKey key) { if (!map.Has(key)) map[key] = default; return map[key]; }\n";
         src->len = strlen(src->text);
         diag_add_source(src);
         token *toks = lex(src);

@@ -441,7 +441,7 @@ static expr *lb_held_object(const expr *list, stmts_of *before, const int depth)
 static expr *lb_held(const checker *c, expr *list, stmts_of *before, const int depth, const bool written)
 {
     if (list->bind == BIND_CONST || list->bind == BIND_ASSET) return lb_copy(list);
-    expr *const object = c->prog->objects ? lb_held_object(list, before, depth) : NULL;
+    expr *const object = c->prog->objects && !copies_objects(c) ? lb_held_object(list, before, depth) : NULL;
     if (object) return object;
     bool place = true;
     const expr *root = list;
@@ -795,7 +795,7 @@ static type made_again(checker *c, expr *e, const type want)
         loop = lb_stmt(S_FOREACH, at);
         loop->name = one;
         loop->name_at = at;
-        loop->typed = true; // (Its name is no developer's)
+        loop->typed = loop->names_same = true; // (Its name is no developer's)
         loop->value = lb_name(at, was);
         expr *value = lb_name(at, one);
         if (plain.kind == TY_MAP) {

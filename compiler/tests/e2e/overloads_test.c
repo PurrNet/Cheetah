@@ -110,3 +110,9 @@ PURR_TEST(overloads_the_engines_functions_take_names)
     PURR_CHECK(local.Readout.toward == 6.0f); // From 4 to 10 by a step of 2, in whatever order they're written
     PURR_CHECK(local.Readout.roll == 7);      // NextInt with a min, picked by its name: from 7 up to 8, 8 excluded
 }
+
+PURR_TEST(overloads_take_this_as_an_entity_of_what_the_code_asks_for)
+{
+    one_tick();
+    PURR_CHECK(world.Log.own == 3);
+}

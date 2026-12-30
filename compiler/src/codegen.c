@@ -890,6 +890,9 @@ static bool in_store(const expr *e)
 // ...or may be: a `mut` parameter of a function, or the value a `mut` method runs on, can be handed one
 static bool may_be_stored(const expr *e)
 {
+    if (e && (e->kind == E_CONDITIONAL || e->kind == E_COALESCE)) return may_be_stored(e->lhs) || may_be_stored(e->rhs);
+    if (e && (e->kind == E_DEFAULTED || e->kind == E_TRY)) return may_be_stored(e->lhs);
+    for (int i = 0; e && e->kind == E_SWITCH && i < e->args.count; i++) if (may_be_stored(e->args.items[i])) return true;
     if (in_store(e)) return true;
     while (e && (e->kind == E_MEMBER || e->kind == E_INDEX)) e = e->object;
     if (!e || e->kind != E_NAME) return false;
@@ -9036,9 +9039,9 @@ typedef VEC(operand) operand_list;
 // Whether `e` names a variable, or a part of one: a field, an element.
 static bool is_place(const expr *e)
 {
-    while (e->kind == E_MEMBER || e->kind == E_INDEX) {
+    while (e->kind == E_MEMBER || e->kind == E_INDEX || (e->kind == E_CALL && e->method && e->method->makes_entry)) {
         if (e->kind == E_MEMBER && e->data_field) return false; // A data row's field: a value, made as it's read
-        e = e->object;
+        e = e->kind == E_CALL ? e->args.items[0] : e->object;
     }
     return e->kind == E_NAME && (e->bind == BIND_LOCAL || e->bind == BIND_PARAM || e->bind == BIND_FIELD);
 }
@@ -9140,7 +9143,7 @@ static void call_operands(expr *e, operand_list *ops)
     if (e->kind == E_METHOD) {
         switch (e->call) {
         case CALL_METHOD: // (An object is a value of its own: which one it is, is read in its turn)
-            operand_push(ops, e->object, m->owner && m->owner->is_shared ? TAKEN : m->is_mut_method ? PLACE : use_of(e->object));
+            operand_push(ops, e->object, m->owner && m->owner->is_shared ? e->by_place ? use_of(e->object) : TAKEN : m->is_mut_method ? PLACE : use_of(e->object));
             break;
         case CALL_MAP: operand_push(ops, e->object, map_changes(e) ? PLACE : use_of(e->object)); break;
         case CALL_LIST:
@@ -9176,6 +9179,8 @@ static void call_operands(expr *e, operand_list *ops)
             const param *p = &m->params.items[i];
             if (p->mode == PARAM_MUT) {
                 role = PLACE;
+            } else if (p->names_object && e->by_place) {
+                role = use_of(arg); // (`Heal(c.best, Next(c))`: Purr's own code hands over the place, whatever is in it by then)
             } else if (p->type.kind == TY_INPUT) {
                 role = USED; // Borrowed context: no owned copy beside another argument.
             } else if (m->is_extern && p->mode == PARAM_IN && arg->type.kind == p->type.kind && arg->type.decl == p->type.decl
@@ -9298,7 +9303,7 @@ static void collect_ordered(expr *e, ordering *out, const bool later)
             break;
         }
         const int had = out->items.count;
-        if (stored_field(e)) { // Of the object `e.object` is as it's reached, whatever a call after makes it
+        if (stored_field(e) && !e->by_place) { // Of the object `e.object` is as it's reached, whatever a call after makes it
             take(&ops, e->object);
             collect_operands(out, &ops, later);
             break;
@@ -9332,8 +9337,8 @@ static void collect_ordered(expr *e, ordering *out, const bool later)
             break;
         }
         call_operands(e, &ops);
-        collect_operands(out, &ops, later && gets_component(e)); // (Whose component it is, before; the component, as it's used)
         const decl *m = e->call == CALL_FUNCTION || e->call == CALL_METHOD ? e->method : NULL;
+        collect_operands(out, &ops, later && (gets_component(e) || (m && m->makes_entry))); // (Whose component it is, before; the component, as it's used)
         // IsDead(Hurt(1)) in a method: the value it runs on is read as it's called
         for (int i = 0; out->strict && m && m->owner && e->kind == E_CALL && !m->is_mut_method && i < e->args.count; i++) {
             if (holds_writer(e->args.items[i])) out->forced = true;
@@ -9344,7 +9349,9 @@ static void collect_ordered(expr *e, ordering *out, const bool later)
             expr *arg = e->args.items[i];
             if (type_dim(arg->type) >= 2 && holds_ordered(arg)) out->forced = true;
         }
-        if (call_keeps_order(e)) {
+        if (m && m->makes_entry && later) {
+            out->forced = true; // (`named[1].hp = Next(c)`: the calls after it run before the statement, and it's found in that)
+        } else if (call_keeps_order(e)) {
             const ordered_item item = {e, false};
             vec_push(out->items, item);
         }
@@ -10000,7 +10007,7 @@ static const expr *foreach_place(gen *g, const expr *e)
     if (e->hoisted || (e->kind != E_MEMBER && e->kind != E_INDEX)) return e;
     expr *path = NEW(expr);
     *path = *e;
-    if (stored_field(e)) { // Of the object it is now, whatever its place comes to hold
+    if (stored_field(e) && !(e->by_place && is_place(e->object))) { // Of the object it is now, whatever its place comes to hold
         const char *whose = made_up(g, "whose");
         indent(g, &g->c);
         sb_printf(&g->c, "%s = ", const_decl(e->object->type, whose));

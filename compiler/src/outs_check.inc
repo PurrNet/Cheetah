@@ -17,7 +17,7 @@ static type keep_outs(checker *c, expr *e)
     const loc at = e->at, end = e->end;
     const int errors = diag_error_count();
     const type gives = e->type;
-    stmts_of all = {0}, back = {0};
+    stmts_of all = {0}, back = {0}, closed = {0};
     expr *call = NEW(expr), *const whole = lb_expr(E_BLOCK, at);
     *call = *e;
     moved_expr(c, e, call);
@@ -45,8 +45,12 @@ static type keep_outs(checker *c, expr *e)
         target->is_out = false;
         target->out_local = NULL;
         expr *value = lb_name(arg->at, own->name);
-        value->taken = true;
+        value->taken = !same_type(made, arg->type); // (One of the same type is a second name of what the call gave: objects_copied.inc)
         if (!arg->out_local || !arg->out_local->discard) vec_push(back, lb_set(at, target, value));
+        if (arg->out_local && !arg->out_local->is_mut) { // (Purr's `out var x` is only read, but by this)
+            arg->out_local->is_mut = true;
+            vec_push(closed, arg->out_local);
+        }
         call->args.items[i] = own;
     }
     call->prechecked = true;
@@ -60,6 +64,7 @@ static type keep_outs(checker *c, expr *e)
         check_stmt(c, back.items[i]);
         vec_push(all, back.items[i]);
     }
+    for (int i = 0; i < closed.count; i++) closed.items[i]->is_mut = false;
     whole->lhs = gives.kind == TY_VOID ? lb_int(at, 0) : lb_name(at, line->name);
     check_expr_any(c, whole->lhs);
     pop_scope(c);

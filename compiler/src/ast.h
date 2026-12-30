@@ -972,6 +972,7 @@ typedef struct decl {
     // them a DECL_ALIAS (type_param) that its code finds the parameter's name as, which no other code does
     struct decl *generic_of;
     bool object_takes;      // It changes a list, a map or a class's value it's handed, which can be an object in a store
+    bool makes_entry;       // PurrEntry: a call of it stands for the place `map[key]`, which is found when the place is
     uint64_t object_params; // ...and which of its parameters are one, a bit each, in this version of the function `generic_of`
     VEC(type) type_args;
     VEC(struct decl *) type_arg_decls;
@@ -1797,6 +1798,7 @@ struct expr {
     bool keeps_outs;   // One of its `out` variables is made as another type first (out_other)
     type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
+    bool by_place;     // In Purr's own code: the object it reaches or is handed is the one in its place once the statement's calls have run (objects_copied.inc)
     bool around;       // What a call changes, in an element it may move: it's handed a copy, which is put back (call_around)
     bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (mentions.h)
     prefab_instance *prefab;
@@ -2137,6 +2139,7 @@ struct stmt {
     struct entity_given *given; // A local that holds an entity: what it's given after its declaration, the last first
     bool unused;   // Nothing reads it (a local a statement declares): the checker warns
     bool typed;    // One of a list method's loop (list_blocks.inc): its type is known, and its name is checked there
+    bool names_same; // ...the checker's own, one more name of what its value is: in Purr's own code too (objects_copied.inc)
     int errors_before; // The errors reported before it was declared: more by its scope's end hide uses
     // A local an `out` argument declares, `out var health`: it has no value of
     // its own, and is unassigned until the call that makes it has run
@@ -2551,6 +2554,8 @@ typedef struct program {
     decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one
     decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
     decl *object_remake_or;    // ...and PurrRemadeOr<From, To, Error>, of what may have failed
+    decl *object_parts;        // ...PurrParts<T>, a component or an event with a copy of each object in it (objects_copied.inc)
+    decl *object_entry;        // ...PurrEntry<Key, T>, the object a map has for a key, made where it has none (objects_copied.inc)
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them

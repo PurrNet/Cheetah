@@ -58,6 +58,7 @@ singleton Log
     int namedListedOut;
     int nestedListedOut;
     int arrayListedOut;
+    int own;
     int setListedOut;
     int contextualList;
     int listCalls;
@@ -301,3 +302,10 @@ event(EarlySpawned) Setup(with Main, mut Log log)
     hurt.Send(Hit { damage = 3 });
     hurt.Send(Heal { amount = 2 });
 }
+
+// `this` goes where an overload takes an Entity of a component the code asks for
+int Own(int by, Entity<Player> who) given (World world) { return world.Has<Player>(who) ? by : 0; }
+int Own(int by, string who) { return -by; }
+
+[Tick]
+system Owned(Player player, mut Log log) { log.own = Own(3, this); }

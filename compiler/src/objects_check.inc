@@ -113,7 +113,9 @@ static void objects_begin(program *prog)
     }
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
-        if (d->kind == DECL_GENERIC && d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) *(str_eq_c(d->name, "PurrRemade") ? &prog->object_remake : &prog->object_remake_or) = d;
+        if (d->kind == DECL_GENERIC && d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
+            *(str_eq_c(d->name, "PurrRemade") ? &prog->object_remake : str_eq_c(d->name, "PurrParts") ? &prog->object_parts : str_eq_c(d->name, "PurrEntry") ? &prog->object_entry : &prog->object_remake_or) = d;
+        }
         if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) continue;
         if (d->unit && d->unit->src && strcmp(d->unit->src->path, OBJECTS_PRELUDE_PATH) == 0) {
             if (d->kind == DECL_STRUCT) {
@@ -175,6 +177,7 @@ static void result_values(checker *c);
 static void literal_of_values(checker *c, expr *e, type want);
 static void objects_on_entry(checker *c, decl *code, stmt *body, bool command);
 static bool local_code(const checker *c);
+static bool copies_objects(const checker *c);
 
 // The type of a place that keeps a `t` as an object
 static type kept_type(const checker *c, const type t, const loc at)
@@ -221,7 +224,7 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (!c->prog->object_box) return false;
     if (c->keeps_constant) return true;
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
-    if (c->on_entry) return true;
+    if (c->on_entry || c->keeps_all) return true;
     if (outside_match(c)) return false;
     if (!c->system && c->declaring && c->declaring->kind == DECL_INPUT) return false; // (Its fields go to the match: values)
     const decl *m = object_code(c); // (An operator works on values and gives one)
@@ -273,7 +276,7 @@ static bool second_grid(const checker *c, const expr *e)
 // What a `place` keeps of a `t`, which is all but the number of an object in it already
 static type kept_part(const checker *c, const type t, const type_place place, const loc at)
 {
-    if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry) || !objects_unit(c->prog, c->unit)) return t;
+    if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry) || !(c->keeps_all || objects_unit(c->prog, c->unit))) return t;
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
     if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
@@ -510,7 +513,7 @@ static const char *lasting_place(const expr *e)
 static bool lost_object(const checker *c, const expr *e)
 {
     while ((e->kind == E_DEFAULTED || e->kind == E_TRY) && !e->copied && !e->taken) e = e->lhs;
-    if (e->copied || e->taken || local_code(c)) return false; // (This machine's own code makes one of it)
+    if (e->copied || e->taken || local_code(c) || copies_objects(c)) return false; // (This machine's own code makes one of it, and so does Purr's)
     const char *of = lasting_place(e);
     if (!of) return false;
     diag_error(e->at, "the match would have this %s in more than one place, as an object, and %s can't hold one of those yet",
@@ -579,7 +582,7 @@ static decl *version_called(checker *c, const expr *e, decl *m, const int *param
         const expr *arg = e->args.items[i];
         const param *p = &m->params.items[param_of[i]];
         if (!p->type_ref || arg->is_out || untyped_arg(arg) || arg->type.kind == TY_ERROR) continue;
-        if (p->mode == PARAM_MUT && is_value_of_object(p->type) && is_kept(arg->type) && param_of[i] < 64) objects |= (uint64_t)1 << param_of[i];
+        if (p->mode == PARAM_MUT && is_value_of_object(p->type) && !same_type(p->type, arg->type) && same_but_kept(p->type, arg->type) && param_of[i] < 64) objects |= (uint64_t)1 << param_of[i];
     }
     if (!objects) return m;
     if (!m->body || m->is_virtual || m->is_override || m->is_worker || m->dispatch.count) {

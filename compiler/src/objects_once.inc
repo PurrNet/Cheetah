@@ -335,5 +335,6 @@ static bool once_through(const gen *g, const stmt *loop, const expr *field)
     if (!loop || !once_allowed(g) || loop->is_mut || loop->query || loop->parallel) return false;
     once_scan scan = {0};
     const decl *const d = once_owner(g, field);
-    return once_look(g, &scan, loop) && !mask_has(scan.moved, d->shared_index) && once_unwritten(&scan, d, field->field, NULL);
+    return once_look(g, &scan, loop) && !mask_has(scan.moved, d->shared_index) && once_unwritten(&scan, d, field->field, NULL)
+        && (!field->by_place || once_kept(g, &scan, field->object)); // (The list its place has each round: foreach_place)
 }

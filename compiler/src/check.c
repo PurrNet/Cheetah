@@ -130,6 +130,7 @@ typedef struct checker {
     const decl *signing; // The function whose parameters and result are being read
     bool on_entry;       // The type being read is of a worker's or a command's own local, of what it's given (objects_on_entry)
     bool keeps_constant; // The type being read is what the match has of a constant (constants_kept)
+    bool keeps_all;      // ...or of an object that code of values is handed, to change it where it is (version_called)
     bool goes_out;       // The value being checked is a call's of a worker or of C, or a command's: a copy, whoever has the objects in it
 } checker;
 
@@ -2528,6 +2529,7 @@ static type resolve_alias_at(const checker *c, decl *d, type_place place, loc at
 // type is metadata, so Task<Node> can be a field of Node without making Node
 // infinitely large. Results are stored separately in the owning world's tables.
 static void ensure_task_slots(program *prog, bool local);
+static type task_gives(const checker *c, type t, loc at);
 static type task_handle_of(program *prog, const type value, const bool local, decl *origin)
 {
     for (int i = 0; i < prog->task_handles.count; i++) {
@@ -2971,7 +2973,7 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
             type_ref plain = *held;
             plain.optional = false;
             plain.failure = NULL;
-            value = resolve_type(c, &plain, PLACE_RETURN, held->at);
+            value = task_gives(c, resolve_type(c, &plain, PLACE_RETURN, held->at), held->at);
             if (value.kind == TY_ERROR) return T_ERR;
             if (!result_value_ok(value, held->at, "a task's result")) return T_ERR;
             if (held->optional && held->failure) {
@@ -6150,8 +6152,9 @@ static void put_kept_letters(sb *out, type t)
             if (!t.decl->is_box) return;
             t = t.decl->fields.items[0].type;
         }
-        if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL) return;
-        t = t.decl->fields.items[t.kind == TY_MAP ? 1 : 0].type;
+        const bool entry = t.kind == TY_STRUCT && t.decl->builtin && t.decl->name.len > 6 && strncmp(t.decl->name.ptr, "Entry<", 6) == 0; // A map's (map_of)
+        if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && !entry) return;
+        t = t.decl->fields.items[t.kind == TY_MAP || entry ? 1 : 0].type;
     }
 }
 
@@ -6942,7 +6945,8 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         }
         const param *taken_by = &m->params.items[param_of[best][i]];
         if (c->prog->objects && same_but_kept(want, arg->type) && !same_type(want, arg->type)) check_expr_want_checked(c, arg, want, true);
-        if (taken_by->mode != PARAM_MUT && arg->bind == BIND_ASSET) check_expr_want_checked(c, arg, want, true);
+        const bool entity = want.of && type_is_entity(want.kind == TY_OPTIONAL ? wrapped_value(want) : want); // (`this` where an Entity<T> goes)
+        if (taken_by->mode != PARAM_MUT && (arg->bind == BIND_ASSET || entity)) check_expr_want_checked(c, arg, want, true);
         if ((arg->type.kind == TY_STRUCT || arg->type.kind == TY_ARRAY) && holds_long_array(arg->type)
             && (taken_by->mode != PARAM_MUT || taken_by->is_out)) {
             diag_error(arg->at, "'%s' holds an array of more than %d elements, so only a 'mut' parameter can take it",
@@ -13495,6 +13499,7 @@ static type check_sort(checker *c, expr *e, const type list)
 #include "objects_constants.inc"
 #include "element_check.inc"
 #include "outs_check.inc"
+#include "objects_copied.inc"
 
 // items.Add(x), items.Contains(x), ...: a list's methods. Those that change it
 // need it to be a variable or field that can be changed.
@@ -13954,7 +13959,8 @@ static type check_is(checker *c, expr *e)
         pattern = wrapped_value(t);
     }
     // `await Storage.Load(key) is List<byte> bytes`: what isn't the match's yet, for a name that has an object
-    if (is_wrapped(t) && !member && has_kept(pattern) && !has_kept(wrapped_value(t)) && same_but_kept(pattern, wrapped_value(t))) {
+    if (is_wrapped(t) && !member && (has_kept(pattern) || holds_objects(pattern)) && !has_kept(wrapped_value(t)) && !holds_objects(wrapped_value(t))
+        && same_but_kept(pattern, wrapped_value(t))) {
         t = remade(c, e->lhs, t.kind == TY_OPTIONAL ? optional_type(c, pattern, e->at) : result_of(c->prog, pattern, wrapped_error(t), false));
     }
     // ...and an error, which `fail` made or a function gave as the plain value it has
@@ -14128,6 +14134,10 @@ static type check_expr_value(checker *c, expr *e)
 // `is`, `!`, `try` and `var` take.
 static type check_expr_any_raw(checker *c, expr *e);
 static bool keeps_outs(const expr *e);
+static void own_outs(const checker *c, const expr *e);
+static void own_params(const checker *c, decl *m);
+static void own_element(const checker *c, stmt *s, type element);
+static void copy_objects(checker *c, stmt *body, int errors);
 static type keep_outs(checker *c, expr *e);
 static type check_expr_any(checker *c, expr *e)
 {
@@ -14136,6 +14146,7 @@ static type check_expr_any(checker *c, expr *e)
     const unit *saved = c->unit;
     if (e->authored_unit) c->unit = e->authored_unit;
     type result = check_expr_any_raw(c, e);
+    if (c->prog->objects) own_outs(c, e);
     if (c->prog->objects && keeps_outs(e)) result = keep_outs(c, e);
     c->unit = saved;
     return result;
@@ -18002,8 +18013,9 @@ static void check_stmt(checker *c, stmt *s)
                            STR_ARG(s->name));
             }
             const type declared = s->query ? T_ERR : local_type(c, s);
-            const bool copies = is_kept(declared) && same_value(unkept(declared), element); // Of plain values, as a data row's are
-            if (copies && must_store(c, element)) {
+            const bool copies = (is_kept(declared) && same_value(unkept(declared), element)) // Of plain values, as a data row's are
+                || (copies_objects(c) && same_but_kept(declared, element));                  // ...or Purr's own code's, which copies
+            if (copies && !copies_objects(c) && must_store(c, element)) {
                 diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
                 diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
@@ -18012,6 +18024,7 @@ static void check_stmt(checker *c, stmt *s)
             }
         }
         s->type = element;
+        own_element(c, s, element);
         if (!s->typed) check_reserved(s->name, s->name_at);
         if (name_declared(c, s->name)) {
             diag_error(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
@@ -20766,6 +20779,7 @@ static void check_signature(checker *c, decl *m)
     c->grid_param = !m->is_extern && !m->is_async && !m->is_operator && !m->is_interpolate && !m->is_worker;
     m->return_type = method_type(c, type_ref_or_text(m->return_type_ref, m->return_type_name), m->return_type_qual_at, true);
     if (outside_match(c)) m->return_type = valued(c, m->return_type, m->return_type_qual_at);
+    else if (m->is_async) m->return_type = task_gives(c, m->return_type, m->return_type_qual_at);
     c->grid_param = false;
     if (holds_mesh(m->return_type) && (m->is_extern || m->is_async)) {
         diag_error(m->return_type_qual_at, m->is_extern ? "C can't return a Mesh" : "a task can't return a Mesh");
@@ -20807,7 +20821,11 @@ static void check_signature(checker *c, decl *m)
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
         if (outside_match(c)) p->type = valued(c, p->type, p->at);
-        if (k < 64 && (m->object_params >> k & 1)) p->type = kept_type(c, p->type, p->at);
+        if (k < 64 && (m->object_params >> k & 1)) {
+            c->keeps_all = true;
+            p->type = kept_here(c, p->type, PLACE_FIELD, p->at);
+            c->keeps_all = false;
+        }
         param_of_object(c, m, p);
         if (p->type.kind == TY_INPUT) {
             if (m->is_async || m->is_extern || m->is_operator || m->is_interpolate) {
@@ -21530,7 +21548,9 @@ static void check_method_body(checker *c, decl *m)
     const int outs = c->outs;
     const int errors = diag_error_count();
     if (m->is_worker) objects_on_entry(c, m, m->body, false);
+    own_params(c, m);
     check_stmt(c, m->body);
+    copy_objects(c, m->body, errors);
     check_body_assigned(c, m, m->body, outs, errors);
     const type_kind ret = m->return_type.kind;
     if (ret != TY_VOID && ret != TY_ERROR && !always_returns(m->body)) {
@@ -21718,17 +21738,16 @@ static void check_changed(checker *c)
         }
         if (!ok) continue;
         if (fields.count == 0) {
-            diag_error(p->type_at, "'Changed' needs a field of '" STR_FMT "', like 'Changed<" STR_FMT ".%s>'",
-                       STR_ARG(of->name), STR_ARG(of->qualified), of->fields.count ? of->fields.items[0].name.ptr :
-                       "value");
+            diag_error(p->type_at, "'Changed' needs a field of '" STR_FMT "', like 'Changed<" STR_FMT "." STR_FMT ">'",
+                       STR_ARG(of->name), STR_ARG(of->qualified), STR_ARG(of->fields.count ? of->fields.items[0].name : str_from("value")));
             continue;
         }
         const field *last = fields.items[fields.count - 1];
         if (last->type.kind == TY_ERROR) continue;
         if (holds_shared(last->type) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
             diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', which is an object the match has in another place too", STR_ARG(last->name));
-            diag_note("watch one of its fields, like 'Changed<%.*s.%s>'", path.len, path.ptr,
-                      last->type.decl->fields.count ? last->type.decl->fields.items[0].name.ptr : "value");
+            diag_note("watch one of its fields, like 'Changed<" STR_FMT "." STR_FMT ">'", STR_ARG(path),
+                      STR_ARG(last->type.decl->fields.count ? last->type.decl->fields.items[0].name : str_from("value")));
             continue;
         }
         if (holds_heap(last->type) || (last->type.kind == TY_STRUCT && last->type.decl->is_box) || last->type.kind == TY_RESIDENT) {
@@ -25681,6 +25700,7 @@ static void check_sample(checker *c, decl *input)
     const int outs = c->outs;
     const int errors = diag_error_count();
     check_stmt(c, input->body);
+    copy_objects(c, input->body, errors);
     check_body_assigned(c, NULL, input->body, outs, errors);
     c->in_input = false;
     c->system = NULL;
@@ -25698,6 +25718,7 @@ static void check_sanitize(checker *c, decl *input)
     const int outs = c->outs;
     const int errors = diag_error_count();
     check_stmt(c, input->sanitize);
+    copy_objects(c, input->sanitize, errors);
     check_body_assigned(c, NULL, input->sanitize, outs, errors);
     c->in_sanitize = false;
     c->in_input = false;
@@ -28911,6 +28932,7 @@ bool check(program *prog)
             const int outs = c.outs;
             const int errors = diag_error_count();
             check_stmt(&c, input->extrapolate);
+            copy_objects(&c, input->extrapolate, errors);
             check_body_assigned(&c, NULL, input->extrapolate, outs, errors);
             c.in_input = c.in_sanitize = c.in_extrapolate = false;
             c.system = NULL;
@@ -28961,6 +28983,7 @@ bool check(program *prog)
         const int outs = c.outs;
         if (d->params.count && d->params.items[0].command_payload) objects_on_entry(&c, d, d->body, true);
         check_stmt(&c, d->body);
+        copy_objects(&c, d->body, errors);
         check_body_assigned(&c, NULL, d->body, outs, errors);
         if (diag_error_count() == errors) vec_push(c.access_warnings, d); // Transitive Set can write a mutable binding
     }

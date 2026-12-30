@@ -49,6 +49,9 @@ static type valued(const checker *c, const type t, const loc at)
     case TY_FAILABLE: return result_of(c->prog, valued(c, f[0].type, at), valued(c, f[1].type, at), false);
     default: break;
     }
+    for (int i = 0; t.decl->builtin && i < c->prog->maps.count; i++) { // What a foreach over a map gives
+        if (c->prog->maps.items[i]->entry == t.decl) return (type){TY_STRUCT, map_of(c->prog, f[0].type, valued(c, f[1].type, at), false).decl->entry, t.of};
+    }
     if (is_stored_optional(t)) return optional_field_type(c, valued(c, type_inside(t, f[0].type), at), at);
     decl *const g = t.decl->generic_of ? (decl *)t.decl->generic_of : t.decl;
     const int count = t.decl->type_args.count;
@@ -111,7 +114,7 @@ static stmt *remade_body(const type from, const type to, const loc at)
 {
     stmts_of all = {0};
     stmt *back = lb_stmt(S_RETURN, at);
-    if (is_kept(from) || (to.kind != TY_OPTIONAL && to.kind != TY_STRUCT)) {
+    if (is_kept(from) || is_box(to) || (to.kind != TY_OPTIONAL && to.kind != TY_STRUCT)) {
         back->value = lb_name(at, str_from("from"));
         back->value->taken = true;
         vec_push(all, back);
@@ -191,21 +194,20 @@ static void result_values(checker *c)
     }
 }
 
-// The checked expression `e`, a struct or a T?, as the type `want`, which is the same but for what of it is kept as objects
-static type remade(checker *c, expr *e, const type want)
+// The checked expression `e` as what `fn`, a function of the checker's own, makes of it: a `want`
+static type made_by_call(checker *c, expr *e, decl *fn, const type want)
 {
     expr *held = NEW(expr);
     *held = *e;
     moved_expr(c, e, held);
     held->prechecked = true;
-    decl *const fn = remake_of(c, held->type, want, held->at);
-    if (!fn) return e->type = T_ERR;
     *e = *lb_expr(E_CALL, held->at);
     e->end = held->end;
     e->name = fn->name;
     e->call = CALL_FUNCTION;
     e->method = fn;
     e->names_taken = true;
+    e->type_decl = held->type_decl; // (A component that Spawn or Add is given: which)
     vec_push(e->args, held);
     vec_push(e->arg_want, held->type);
     decl *const from = reading_code(c);
@@ -216,6 +218,13 @@ static type remade(checker *c, expr *e, const type want)
     }
     e->prechecked = true;
     return e->type = want;
+}
+
+// The checked expression `e`, a struct or a T?, as the type `want`, which is the same but for what of it is kept as objects
+static type remade(checker *c, expr *e, const type want)
+{
+    decl *const fn = remake_of(c, e->type, want, e->at);
+    return fn ? made_by_call(c, e, fn, want) : (e->type = T_ERR);
 }
 
 // The checked expression `e`, a plain value of a class that keeps objects in the match (valued), as one that does: for its
