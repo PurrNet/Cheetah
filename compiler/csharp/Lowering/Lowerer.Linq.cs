@@ -547,17 +547,6 @@ namespace PurrNet.Cheetah.CSharp
             if (chain.Steps.FirstOrDefault(step => !(StepName(step, model) is "Where" or "Select" or "AsEnumerable") && !IsOrder(StepName(step, model))
                     && !WrittenSteps.Contains(StepName(step, model))) is SyntaxNode unwritten)
                 return RefuseAt(unwritten, "PCS0550", NoLoopFor(unwritten));
-            // `foreach (var (name, points) in score.OrderBy(...))`: a loop over a query takes its item whole
-            if (call.Parent is ForEachVariableStatementSyntax apart && apart.Expression == call && ChainLooped(chain))
-            {
-                // (A dictionary's entries can't be kept in a list, as a sort needs them)
-                if ((chain.End != null || chain.Steps.Any(step => IsOrder(StepName(step, model)))) && EntryRefused(model.GetForEachStatementInfo(apart).ElementType, call) is string entry)
-                    return RefuseAt(call, "PCS0300", entry);
-                var part = (model.GetForEachStatementInfo(apart).ElementType as INamedTypeSymbol) is not INamedTypeSymbol item ? null
-                    : item.IsTupleType ? item.TupleElements[0].Name : item.Name == "KeyValuePair" ? "Key" : null;
-                return RefuseAt(apart.Variable, "PCS0550", $"A loop over a query can't take each item apart with `{Short(apart.Variable)}` in simulated code. "
-                    + $"Name the item: `foreach (var item in {Short(call)})`, and read its parts" + (part == null ? "." : $", like `item.{part}`."));
-            }
             if (chain.End == null)
                 return RefuseAt(call, "PCS0550", QueryUnread(call));
             // (What a group keeps in place of its rows, Lowerer.Linq.Group.Kept.cs)
