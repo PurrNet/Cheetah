@@ -70,6 +70,7 @@ namespace PurrNet.Cheetah.Unity
         /// <summary>What carries a match, or null for one with no room and nobody else in it, which isn't counted.</summary>
         internal static string TransportOf(IPurrNetwork network, uint consensus, bool server, int players, string room)
         {
+            if (players < 1) return null; // One just left, whose room is told as gone
             if (consensus == 2 || network is IConsensusNetwork) return "Consensus";
             if (server && players < 2 && room.Length == 0) return null;
             if (network != null) return network is IPurrNetworkSaysLost ? "PurrNet" : "Custom";
