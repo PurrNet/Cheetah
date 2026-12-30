@@ -1,5 +1,3 @@
-PUR0001 Node.AddChild: `call().AddChild(call(), call());`
-PUR0001 Node.AddChild: `call().GetParent<global::Godot.Node>().AddChild(call().GetParent<global::Godot.Node>(), call());`
 PUR0001 Node2D.GetWorld2D: `var kept = call().GetWorld2D();`
 PUR0001 Node2D.GetWorld2D: `var kept = call().GetParent<global::Godot.Node2D>().GetWorld2D();`
 PUR0001 Node3D.GetWorld3D: `var kept = call().GetWorld3D();`

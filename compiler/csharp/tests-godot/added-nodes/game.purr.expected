@@ -239,19 +239,19 @@ event(Spawned) Maker_Handed(Maker maker, mut World world)
     Godot.PutUnder(world, box, this);
 }
 
-event(Spawned) Maker_Counted(mut Maker maker, World world)
+event(Spawned) Maker_Counted(mut Maker maker, mut World world)
 {
     _ = Maker_Next();
     float3 onePosition = float3(0, 1, 0) * Maker_Next();
     _ = Maker_Next();
     int oneHp = Maker_Next();
-    Entity<Box> one = Spawn(Box { Armor = 2, Hp = oneHp }, Transform { localPosition = onePosition, localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this }); // @spawn 0 Box
-    one.SetParent(this, false);
+    Entity<Box> one = Spawn(maker.BoxScene, Box { Armor = 2, Hp = oneHp }, ifPresent: Transform { localPosition = onePosition }, ifPresent: Box3D.Body { position = onePosition });
+    Godot.PutUnder(world, one, this);
     int twoHp = Maker_Next();
     if (maker.Skip)
     {
-        Entity<Box> two = Spawn(Box { Hp = twoHp }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Box
-        two.SetParent(world.Parent(this), false);
+        Entity<Box> two = Spawn(maker.BoxScene, Box { Hp = twoHp });
+        Godot.PutBeside(world, two, this);
     }
     else
     {
@@ -259,19 +259,18 @@ event(Spawned) Maker_Counted(mut Maker maker, World world)
     }
 }
 
-event(Spawned) Maker_Told(mut Maker maker, World world)
+event(Spawned) Maker_Told(mut Maker maker, mut World world)
 {
     int oneArmor = maker.Seen;
     if (maker.Skip)
     {
-        int oneArmor2 = Maker_Next();
-        Entity<Box> one = Spawn(Box { Hp = 4, Armor = oneArmor2 }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Box
-        one.SetParent(world.Parent(this), false);
+        Entity<Box> one = Spawn(maker.BoxScene, Box { Hp = 4, Armor = Maker_Next() });
+        Godot.PutBeside(world, one, this);
     }
     else
     {
-        Entity<Box> one = Spawn(Box { Armor = oneArmor }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) }); // @spawn 0 Box
-        one.SetParent(world.Parent(this), false);
+        Entity<Box> one = Spawn(maker.BoxScene, Box { Armor = oneArmor });
+        Godot.PutBeside(world, one, this);
     }
 }
 

@@ -266,6 +266,8 @@ namespace PurrNet.Cheetah.CSharp
                 : e is PostfixUnaryExpressionSyntax post ? post.Operand : (e as PrefixUnaryExpressionSyntax)?.Operand;
             if (code == null || !(place is MemberAccessExpressionSyntax || place is ElementAccessExpressionSyntax))
                 return null;
+            if (statement is StatementSyntax line ? IsGodotSpawnLine(line) : IsGodotHost && GodotAddsNew(e, out _, out _) != null) // (which has an order of its own, with the lines before it)
+                return null;
             var from = Whose(FoundFrom(place));
             if (!(from is InvocationExpressionSyntax whose) || chainKept.ContainsKey(from) || !(from.Parent is MemberAccessExpressionSyntax member)
                 || !(model.GetSymbolInfo(member).Symbol is ISymbol asked) || asked.DeclaringSyntaxReferences.Length > 0

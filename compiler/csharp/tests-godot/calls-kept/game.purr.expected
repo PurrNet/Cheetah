@@ -6,6 +6,7 @@ settings
 
 component Gate
 {
+    Prefab<Gate> Scene;
     int Age;
     int Shots;
     float3 Way;
@@ -15,12 +16,7 @@ component Gate
 [Tick]
 system Gate_Make(mut Gate ownGate, mut World world)
 {
-    int gateAge = ownGate.Shots;
-    int gateShots = Gate_Bump(1);
-    mut Box3D.Body gateBody = GodotScene0_Box3D_Body();
-    gateBody.position = GodotScene0__position();
-    gateBody.rotation = GodotScene0__rotation();
-    Entity<Gate> gate = Spawn(Gate { Age = gateAge, Shots = gateShots }, gateBody, GodotScene { scene = 0 }); // @spawn 0 Gate
+    Entity<Gate> gate = Spawn(ownGate.Scene, Gate { Age = ownGate.Shots, Shots = Gate_Bump(1) });
     world.Edit<Gate>(gate, otherGate)
     {
         otherGate.Age += Gate_Bump(2);
@@ -31,15 +27,22 @@ system Gate_Make(mut Gate ownGate, mut World world)
 system Gate_Ask(mut Gate gate)
 {
     _ = Gate_Bump(1) > 0;
-    mut Box3D.Body madeBody = GodotScene0_Box3D_Body();
-    madeBody.position = GodotScene0__position();
-    madeBody.rotation = GodotScene0__rotation();
-    Spawn(Gate, madeBody, GodotScene { scene = 0 }); // @spawn 0 Gate
+    Spawn(gate.Scene);
     _ = Gate_Bump(2) > 0;
-    mut Box3D.Body made2Body = GodotScene0_Box3D_Body();
-    made2Body.position = GodotScene0__position();
-    made2Body.rotation = GodotScene0__rotation();
-    Spawn(Gate, made2Body, GodotScene { scene = 0 }); // @spawn 0 Gate
+    Spawn(gate.Scene);
+}
+
+[Tick]
+system Gate_Order(mut Gate ownGate)
+{
+    Prefab<Gate> gateScene = Gate_Which(1);
+    int gateAge = Gate_Bump(2);
+    _ = Gate_Near(3);
+    _ = Gate_Bump(4) > 0;
+    Spawn(gateScene, Gate { Age = gateAge });
+    _ = Gate_Which(5) == default;
+    Spawn(ownGate.Scene);
+    if (Gate_Which(6) == default) ownGate.Age = 1;
 }
 
 [Tick]
@@ -106,17 +109,22 @@ int Gate_Bump(int n) given (mut Gate gate)
     return n;
 }
 
-Entity<Gate> Gate_Pick(int n) given (mut Gate gate, Entity self)
+Prefab<Gate> Gate_Which(int n) given (mut Gate gate)
+{
+    return Gate_Bump(n) % 2 == 1 ? gate.Scene : default;
+}
+
+Entity<Gate> Gate_Near(int n) given (mut Gate gate, Entity self)
 {
     Gate_Bump(n);
     return Entity<Gate>(self);
 }
 
-Box3D.Body GodotScene0_Box3D_Body() { return Box3D.Body { }; } // @scene 0 Box3D.Body
-
-float3 GodotScene0__position() { return default; } // @scene 0 @position float3
-
-quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+Entity<Gate> Gate_Pick(int n) given (mut Gate gate, Entity self)
+{
+    Gate_Bump(n);
+    return Entity<Gate>(self);
+}
 
 // `DirectionTo` of what code works out once.
 float3 OnceDirectionTo(float3 a, float3 b)

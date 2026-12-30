@@ -33,6 +33,26 @@ public partial class Gate : SimulatedRigidBody3D
         AddSibling(Scene.Instantiate<Gate>(), Bump(2) > 0);
     }
 
+    PackedScene Which(int n) => Bump(n) % 2 == 1 ? Scene : null;
+
+    // The scene is worked out in its own line, before what the node goes under, and one that may be none is asked for
+    [Simulate]
+    void Order()
+    {
+        var gate = Which(1).Instantiate<Gate>();
+        gate.Age = Bump(2);
+        Near(3).AddChild(gate, Bump(4) > 0);
+        var last = Scene.Instantiate<Gate>();
+        AddChild(last, Which(5) == null);
+        if (Which(6) is null) Age = 1;
+    }
+
+    Gate Near(int n)
+    {
+        Bump(n);
+        return this;
+    }
+
     [Simulate]
     void Look()
     {
