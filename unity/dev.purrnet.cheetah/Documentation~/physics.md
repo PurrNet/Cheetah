@@ -1150,6 +1150,8 @@ world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var w
   **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
   bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
 - **A cast stops within 5 millimeters of the touch**: a sphere or a capsule that far into what it meets, a box that far
   short (Box3D's tolerance), where PhysX stops at the touch. A `SweepTest` is such a cast too. Along a way that grazes

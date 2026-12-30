@@ -1046,7 +1046,12 @@ A negative speed reverses the turn. The hinge limits still apply.
 
 The build reads joints and their settings from the scene. To spawn a crane during play, instantiate
 a packed scene containing its bodies and joints. Free the scene root to remove the assembly.
-Simulated code can't add or remove a single joint between existing bodies, retarget it or change its motor.
+
+A joint goes with the simulated node it's under. To cut a rope, put its joint under a node of its own, such as a `Node3D`
+with a simulated script, and free that node: what hung from it falls. One under a body it joins goes with that body alone,
+and a `RigidBody3D` isn't freed with what it's under, except with the root of a scene your code made: free the body itself.
+In a C# match with [`shards`](settings.md), a joint goes with no node. Other than that, simulated code can't add or remove a
+single joint between existing bodies, retarget it or change its motor.
 
 For a joint that breaks, or that welds two bodies, add a `PurrJoint3D` child to the joint and set its **Break Force**
 (newtons), **Break Torque** (newton meters) or **Fixed** (the joint made fully rigid). The bodies in **Node A** and
@@ -3078,6 +3083,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
   bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
 - **A cast stops within 5 millimeters of the touch**: a sphere or a capsule that far into what it meets, a box that far
   short (Box3D's tolerance), where PhysX stops at the touch. A `SweepTest` is such a cast too. Along a way that grazes

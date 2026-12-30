@@ -26,7 +26,7 @@ singleton Pieces
 // What the test has the next tick do, by the number of `Ask`; and to whom
 singleton Say { int ask; int again; }
 enum Ask { Nothing, Glow, GlowBuried, Dig, Guard, Spy, Follow, FollowBuried, Order, Keep, Douse, KeepBuried, Build, Finish, Recite,
-    Chain, Clear, Lamps, Snuff, Deep, Dice, Quiet, Hush, Bury }
+    Chain, Clear, Lamps, Snuff, Deep, Dice, Quiet, Hush, Bury, Blink, Shake }
 
 singleton Tally { List<int> order; int built; int followed; int rolled; }
 
@@ -174,6 +174,20 @@ system Snuff(mut Lamp lamp, Say say)
     if (lamp.number % 3 == 0) lamp.flicker.Cancel();
     if (lamp.number % 3 == 1) lamp.flicker = default;
 }
+// Counts every tick for as long as it's there
+async void Blink(mut Lamp lamp)
+{
+    while (true)
+    {
+        await Wait.Ticks(1);
+        lamp.number += 1000;
+    }
+}
+system StartBlinks(mut Lamp lamp, Say say) { if (say.again == int(Ask.Blink)) Blink(lamp); }
+
+// Everyone sees what comes of it, and only player 0 what it goes by
+system Shake(mut Body body, Vault vault, Say say) { if (say.again == int(Ask.Shake)) body.value += vault.gold; }
+
 system Clear(with Lamp, Say say) { if (say.again == int(Ask.Clear)) this.Destroy(); }
 
 // The same of each body, in its own code

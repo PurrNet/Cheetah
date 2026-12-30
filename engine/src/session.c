@@ -4310,7 +4310,7 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
         if (repair_tick == c->frame_ack + 1u && repair_tick <= s->tick && own_run_said != OWN_NONE) {
             // Against its own run, once it's known: it goes to the tick that goes to, so no stream has to catch up with
             // the ticks since. That's where the server was likely to be by now, so it may be a tick or two from there
-            const bool soon = own && (own->to <= s->tick || own->to - s->tick <= s->desc.tick_rate / 4u);
+            const bool soon = own && (s->ended || own->to <= s->tick || own->to - s->tick <= s->desc.tick_rate / 4u);
             if (soon && !c->sending && !c->whole_wanted) {
                 c->repair_pending = own->to;
                 c->repair_pending_stream = false;
@@ -7594,6 +7594,13 @@ void purr_server_update(purr_server *s, const double now)
         // asked again or needs none)
         if (c->repair_pending_own && c->repair_pending
             && (c->said_run->from != c->frame_ack || c->said_run->to != c->repair_pending)) c->repair_pending = 0;
+        // (...and one of a run that goes past the match's last tick, where the server was likely to be by now, would wait
+        // for a tick that never comes: it's put right as of the last one, whole, which its run says nothing about)
+        if (waits && c->repair_pending_own && c->repair_pending > s->tick) {
+            c->repair_pending = s->tick;
+            c->repair_pending_own = false;
+            c->repair_pending_stream = false;
+        }
         if (!c->used || c->welcoming || c->making || c->whole_wanted || !c->repair_pending
             || (c->repair_pending_own && c->repair_pending > s->tick)
             || (c->repair_pending_stream && c->repair_gap > 1u && s->tick - c->repair_streamed < c->repair_gap)) continue;
@@ -8252,6 +8259,11 @@ struct purr_client {
     // confirmed tick runs over it.
     uint32_t far_since;
     void *near_kept;
+    // The confirmed world with what's far tagged, to draw while no tick is predicted (drawn_world): the tick it's of, and
+    // the update it was made in. 0: none
+    void *far_drawn;
+    uint32_t far_drawn_tick;
+    uint64_t far_drawn_update;
     double slack_since;    // Since when it's had room to spare, to take delay back after a while
     double delay_hold_until; // No change of delay until then: the last one takes a round trip to show
 
@@ -8619,6 +8631,10 @@ static void drop_taken(purr_client *c)
     c->repair_candidate_world = NULL;
     c->repair_candidate_waiting = false;
     drop_own_run(c->game, &c->own);
+    free_world(c->game, c->far_drawn);
+    free(c->far_drawn);
+    c->far_drawn = NULL;
+    c->far_drawn_update = 0;
 }
 
 static void read_frame_names(const purr_client *c, pending_frame *f);
@@ -12830,6 +12846,25 @@ const void *purr_client_verified_world(const purr_client *c)
     return c->loaded ? world_at(c, c->verified) : NULL;
 }
 
+// The world of `tick` as views draw it. What's far from this machine's player is drawn from the confirmed worlds, at the
+// moment they're shown, by the tag that only predicted worlds have. A client with no tick past the last one confirmed (a
+// round trip shorter than a tick has it so once a tick) would draw a confirmed world, with everything as of the present:
+// what's far would jump there for a frame, and back. So it draws a copy of that world, tagged as a predicted tick's is.
+static const void *drawn_world(const purr_client *client, const uint32_t tick)
+{
+    purr_client *c = (purr_client *)(uintptr_t)client; // It keeps the copy, for the update's other views
+    const purr_game *g = c->game;
+    if (!g->predict_far || !c->predicts || tick > c->verified || c->player < 0) return world_at(c, tick);
+    if (!c->far_drawn) c->far_drawn = purr_alloc_zeroed(1, g->world_size);
+    if (c->far_drawn_update != c->updates || c->far_drawn_tick != tick) {
+        g->copy_world(c->far_drawn, world_at(c, tick));
+        g->predict_far(c->far_drawn, purr_player_from_index(c->player));
+        c->far_drawn_update = c->updates;
+        c->far_drawn_tick = tick;
+    }
+    return c->far_drawn;
+}
+
 purr_view_worlds purr_client_view(const purr_client *c)
 {
     const void *preparation = purr_preparation_view(c->mirror ? c->mirror->preparation : c->preparation);
@@ -12871,7 +12906,7 @@ purr_view_worlds purr_client_view(const purr_client *c)
     const uint32_t before = (uint32_t)verified_view;
     const double fraction = verified_view - (double)before;
     const uint32_t shown = fraction > 0.0 && before < c->verified ? before + 1u : before;
-    return (purr_view_worlds){.current = world_at(c, ahead),
+    return (purr_view_worlds){.current = drawn_world(c, ahead),
         .previous = ahead > c->first_tick && (!c->game->uses_finish || world_kept(c, ahead - 1u))
             ? world_at(c, ahead - 1u) : NULL,
         .alpha = (float)alpha, .verified = world_at(c, shown),
@@ -15092,6 +15127,7 @@ static void take_server_world(purr_client *c, const purr_server *s)
     forget_owed(c, s->tick);
     c->verified = s->tick;
     c->ahead = s->tick;
+    c->far_drawn_update = 0;
     c->let_go = c->input_guessed = c->far_from = UINT32_MAX;
     c->first_tick = s->tick;
     c->verified_view = (double)s->tick;

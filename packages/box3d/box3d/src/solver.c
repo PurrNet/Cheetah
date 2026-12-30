@@ -75,6 +75,11 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	b3Vec3 gravity = context->world->gravity;
 	float h = context->h;
 
+	// Purr: damped once a step (b3SetDampOnce)
+	bool dampOnce = context->dampOnce;
+	bool dampNow = context->subStep == 0;
+	float dt = context->dt;
+
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
 		b3BodySim* sim = sims + i;
@@ -97,9 +102,22 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 		float gravityScale = sim->invMass > 0.0f ? sim->gravityScale : 0.0f;
 
 		b3Vec3 linearVelocityDelta = b3Blend2( h * sim->invMass, sim->force, h * gravityScale, gravity );
-		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
-
 		b3Vec3 angularVelocityDelta = b3MulSV( h, b3MulMV( sim->invInertiaWorld, sim->torque ) );
+
+		// Purr: what the body had is damped for the whole step in its first substep, and what each substep adds as it
+		// does, so the step ends at (v + dt * a) * (1 - c * dt). A kinematic body goes as fast as it's told.
+		if ( dampOnce )
+		{
+			bool damped = sim->invMass > 0.0f;
+			float linearKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->linearDamping ) : 1.0f;
+			float angularKept = damped ? b3MaxFloat( 0.0f, 1.0f - dt * sim->angularDamping ) : 1.0f;
+			linearVelocityDelta = b3MulSV( linearKept, linearVelocityDelta );
+			angularVelocityDelta = b3MulSV( angularKept, angularVelocityDelta );
+			linearDamping = dampNow ? linearKept : 1.0f;
+			angularDamping = dampNow ? angularKept : 1.0f;
+		}
+
+		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
 		w = b3MulAdd( angularVelocityDelta, angularDamping, w );
 
 		// Gyroscopic torque by solving this nonlinear equation using Newton-Raphson.
@@ -199,18 +217,21 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		w.z = ( state->flags & b3_lockAngularZ ) ? 0.0f : w.z;
 
 		// Clamp to max linear speed
-		if ( b3Dot( v, v ) > maxLinearSpeedSquared )
+		// Purr: written so that a speed that isn't a number is caught too. Such a body stops, where the step would have asserted
+		if ( !( b3Dot( v, v ) <= maxLinearSpeedSquared ) )
 		{
 			float ratio = maxLinearSpeed / b3Length( v );
 			v = b3MulSV( ratio, v );
+			v = b3IsValidVec3( v ) ? v : b3Vec3_zero;
 			state->flags |= b3_isSpeedCapped;
 		}
 
 		// Clamp to max angular speed
-		if ( b3Dot( w, w ) > maxAngularSpeedSquared && ( state->flags & b3_allowFastRotation ) == 0 )
+		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) && ( ( state->flags & b3_allowFastRotation ) == 0 || !b3IsValidVec3( w ) ) )
 		{
 			float ratio = maxAngularSpeed / b3Length( w );
 			w = b3MulSV( ratio, w );
+			w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
 			state->flags |= b3_isSpeedCapped;
 		}
 
@@ -1398,6 +1419,9 @@ static void b3SolverTask( void* taskContext )
 			// stageIndex restarted each iteration
 			// syncBits still increases monotonically because the upper bits increase each iteration
 			int iterationStageIndex = stageIndex;
+
+			// Purr: no stage runs here, so no worker reads it meanwhile
+			context->subStep = subStepIndex;
 
 			// Integrate velocities
 			syncBits = ( bodySyncIndex << 16 ) | iterationStageIndex;
