@@ -63,6 +63,8 @@ export type Holder = { x: i32 }; // expect: PTS0008
 export type Mode = { x: i32 }; // expect: PTS0008
 
 export type Either = Cell | Point;
+export type Stance = "idle" | "wall-run";
+export type Size = 1 | 2;
 export type Both = Cell & Named;
 export type Box<T> = { value: T };
 export type Seed = i32;
