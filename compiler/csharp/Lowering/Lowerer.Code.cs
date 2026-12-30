@@ -816,6 +816,7 @@ namespace PurrNet.Cheetah.CSharp
             ChangedCopies(body);
             CopiedRows(body);
             HandedStructs(body);
+            HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             foreach (var target in Writes(body))
             {
                 // A field of an identity is the entity's, wherever the reference to it is kept: the name it is
