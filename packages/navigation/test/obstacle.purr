@@ -53,6 +53,8 @@ enum Orders
     Shape, // ...or of the shape that's set
     Layers, // region `who` is walked by those with the bits `to`.x
     Free, // the object it's on is under no other, and stays where it is
+    RemoveDestroy, // Remove and Destroy in one tick,
+    DestroyRemove, // ...and the other way round
 }
 
 singleton Setup
@@ -338,6 +340,8 @@ system Push(mut Thing thing, mut Transform at, Setup setup, Time time)
             case Orders.On: this.Remove(Navigation.Off); break;
             case Orders.Remove: this.Remove(Obstacle); break;
             case Orders.Destroy: this.Destroy(); break;
+            case Orders.RemoveDestroy: this.Remove(Obstacle); this.Destroy(); break;
+            case Orders.DestroyRemove: this.Destroy(); this.Remove(Obstacle); break;
             case Orders.Put: Navigation.SetObstacle(this, Told(setup)); break;
             case Orders.Move: thing.goes = setup.to; break;
             case Orders.Turn: thing.turns = setup.to.y; break;
